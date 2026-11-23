@@ -56,8 +56,9 @@ pub struct ProjectSnapshot {
     comment_threads: Vec<CommentThread>,
     notes: Vec<Note>,
     index: ProjectIndex,
-    /// How changes on this state give out new IDs (ADR 0019); *Main* after loading.
-    id_scheme: IdScheme,
+    /// How changes on this state give out new IDs (ADR 0019); `None` after loading, which
+    /// gives out IDs like *Main* but does not make a Branch ID an error (#457).
+    id_scheme: Option<IdScheme>,
 }
 
 impl ProjectSnapshot {
@@ -110,7 +111,7 @@ impl ProjectSnapshot {
             comment_threads,
             notes,
             index,
-            id_scheme: IdScheme::Main,
+            id_scheme: None,
         }
     }
 
@@ -128,7 +129,8 @@ impl ProjectSnapshot {
                 ));
             }
         }
-        Self::from_records(self.root.clone(), records).with_id_scheme(self.id_scheme.clone())
+        Self::from_records(self.root.clone(), records)
+            .with_optional_id_scheme(self.id_scheme.clone())
     }
 
     /// The project state of only those records whose path `keeps`, built like a loaded
@@ -140,12 +142,18 @@ impl ProjectSnapshot {
             .filter(|record| keeps(&record.relative_path))
             .cloned()
             .collect();
-        Self::from_records(self.root.clone(), records).with_id_scheme(self.id_scheme.clone())
+        Self::from_records(self.root.clone(), records)
+            .with_optional_id_scheme(self.id_scheme.clone())
     }
 
     /// This state with the ID-Schema `scheme` (ADR 0019): the changes checked on it, and on
     /// the states after them, give out new IDs by it.
     pub fn with_id_scheme(mut self, scheme: IdScheme) -> Self {
+        self.id_scheme = Some(scheme);
+        self
+    }
+
+    fn with_optional_id_scheme(mut self, scheme: Option<IdScheme>) -> Self {
         self.id_scheme = scheme;
         self
     }
@@ -153,7 +161,15 @@ impl ProjectSnapshot {
     /// How changes on this state give out new IDs; *Main* unless
     /// [`with_id_scheme`](Self::with_id_scheme) set another.
     pub fn id_scheme(&self) -> &IdScheme {
-        &self.id_scheme
+        static MAIN: IdScheme = IdScheme::Main;
+        self.id_scheme.as_ref().unwrap_or(&MAIN)
+    }
+
+    /// Whether [`with_id_scheme`](Self::with_id_scheme) set *Main* explicitly, as the
+    /// Application Orchestrator does for the open state on `main`; only then is a Branch ID an
+    /// error (`branchIdOnMain`). A loaded state, e.g. a merge result, has no scheme.
+    pub fn is_explicitly_main(&self) -> bool {
+        matches!(self.id_scheme, Some(IdScheme::Main))
     }
 
     pub fn root(&self) -> &Path {

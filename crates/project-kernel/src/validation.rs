@@ -14,7 +14,7 @@ use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
 use crate::component_kind::ComponentKind;
 use crate::id_counters::ID_COUNTERS_RECORD;
-use crate::id_scheme::has_id_prefix;
+use crate::id_scheme::{IdForm, has_id_prefix};
 use crate::merge::{is_merge_log_path, merge_log_warnings};
 use crate::note::validate_notes;
 use crate::numerical_interpretation::round_coordinate;
@@ -56,6 +56,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_notes(snapshot, &mut diagnostics);
     validate_documentation_warnings(snapshot, &mut diagnostics);
     validate_duplicate_entity_ids(snapshot, &mut diagnostics);
+    validate_duplicate_branch_ids(snapshot, &mut diagnostics);
     provenance_warnings(snapshot, &mut diagnostics);
     merge_log_warnings(snapshot, &mut diagnostics);
 
@@ -505,6 +506,7 @@ fn validate_object_records(
         validate_object_cad_references(record, json, snapshot, diagnostics);
         validate_object_type(record, json, diagnostics);
         validate_id_prefix(record, json, diagnostics);
+        validate_id_form(record, json, snapshot, diagnostics);
         validate_object_role(record, json, diagnostics);
         validate_role_compatibility(record, json, diagnostics);
         validate_storey_references(record, json, &storey_ids, diagnostics);
@@ -549,6 +551,71 @@ fn validate_object_id(
                 Some(record.relative_path().to_path_buf()),
                 format!("3D Object id {id} must match its stable object record filename"),
             ));
+        }
+    }
+}
+
+/// The form of the ID of an object and of its `branchId` (#457, ADR 0019). An ID without `~`
+/// needs only a prefix, a hyphen and a rest, so IDs of older projects such as `wall-anbau-001`
+/// stay valid; one with `~` must be a Branch ID. `branchId` must be a Branch ID and sits only
+/// at a record with a Main ID. A Branch ID on `main` is an error only if the state is
+/// explicitly *Main* (see `ProjectSnapshot::is_explicitly_main`).
+fn validate_id_form(
+    record: &ProjectRecord,
+    json: &Value,
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let path = || Some(record.relative_path().to_path_buf());
+    let id = string_field(json, "id");
+    if let Some(id) = id {
+        let is_branch_form = matches!(IdForm::of(id), Some(IdForm::Branch { .. }));
+        let well_formed = if id.contains('~') {
+            is_branch_form
+        } else {
+            id.split_once('-')
+                .is_some_and(|(prefix, rest)| !prefix.is_empty() && !rest.is_empty())
+        };
+        if !well_formed {
+            diagnostics.push(
+                ValidationDiagnostic::error(
+                    path(),
+                    format!(
+                        "3D Object id {id} is neither a Main ID like wall-001 nor a Branch ID like wall~DV-7f3k9q"
+                    ),
+                )
+                .with_code("idForm"),
+            );
+        } else if is_branch_form && snapshot.is_explicitly_main() {
+            diagnostics.push(
+                ValidationDiagnostic::error(
+                    path(),
+                    format!("3D Object id {id} is a Branch ID, but this is main"),
+                )
+                .with_code("branchIdOnMain"),
+            );
+        }
+    }
+    if let Some(branch_id) = json.get("branchId") {
+        let id = id.unwrap_or_default();
+        let shown = branch_id.as_str().unwrap_or("(not a string)");
+        let branch_form = branch_id
+            .as_str()
+            .is_some_and(|text| matches!(IdForm::of(text), Some(IdForm::Branch { .. })));
+        let message = if !branch_form {
+            Some(format!(
+                "branchId {shown} of 3D Object {id} is not a Branch ID like wall~DV-7f3k9q"
+            ))
+        } else if id.contains('~') {
+            Some(format!(
+                "3D Object {id} has a Branch ID as its id and must not have a branchId"
+            ))
+        } else {
+            None
+        };
+        if let Some(message) = message {
+            diagnostics
+                .push(ValidationDiagnostic::error(path(), message).with_code("branchIdField"));
         }
     }
 }
@@ -1045,6 +1112,41 @@ fn validate_duplicate_entity_ids(
                     first_path.display()
                 ),
             ));
+        }
+    }
+}
+
+/// The `branchId` of a 3D Object (#457) is an ID like any other: no other record has it as
+/// its `id` or `branchId`.
+fn validate_duplicate_branch_ids(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let mut first_path_by_id = BTreeMap::<&str, &Path>::new();
+    for object in snapshot.objects() {
+        first_path_by_id.insert(object.id(), object.record_path());
+    }
+    for record in snapshot.object_records() {
+        let Some(branch_id) = record
+            .json()
+            .and_then(|json| string_field(json, "branchId"))
+        else {
+            continue;
+        };
+        match first_path_by_id.insert(branch_id, record.relative_path()) {
+            Some(first_path) if first_path != record.relative_path() => {
+                diagnostics.push(
+                    ValidationDiagnostic::error(
+                        Some(record.relative_path().to_path_buf()),
+                        format!(
+                            "Project Entity ID {branch_id} is already used by {}",
+                            first_path.display()
+                        ),
+                    )
+                    .with_code("duplicateId"),
+                );
+            }
+            _ => {}
         }
     }
 }
