@@ -30,6 +30,7 @@ mod door_creation;
 mod general_material;
 mod hatch_orientation;
 mod id_counters;
+mod id_rewrite;
 mod id_scheme;
 mod intersection_group;
 mod layer_lock;
@@ -146,15 +147,18 @@ pub use derived_outputs::{
 };
 pub use door_creation::NewDoor;
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
+pub use id_rewrite::{OldId, rename_ids, with_renamed_ids};
 pub use id_scheme::{
     BRANCH_ID_ALPHABET, BRANCH_ID_RANDOM_LENGTH, IdForm, IdRandom, IdScheme, is_branch_code,
 };
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
+pub use merge::{IdMove, MainId};
 pub use merge::{
     MergeAnswer, MergeError, MergeFix, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus,
     MergeLog, MergeLogKind, MergeMark, MergeOutcome, MergePreview, MergeResult, MergeResultEntry,
     MergeResultOperation, MergeSession, MergeSide, MergeState, ParameterConflict, Renumbering,
-    TakeOver, read_merge_logs, resolve_old_id, revert_merge_outcome, write_merge_outcome,
+    TakeOver, current_id, read_merge_logs, resolve_old_id, revert_merge_outcome,
+    write_merge_outcome,
 };
 pub use merge::{MergePart, OtherFiles};
 pub use note::{NewNote, Note, NoteEdit};

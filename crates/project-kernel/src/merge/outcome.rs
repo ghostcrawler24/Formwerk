@@ -1,6 +1,6 @@
 //! The result of a merge as records to write against the target, its check by the kernel,
 //! its repairs (fit, move, omit; #369), and the finish with the Provenance file and the text
-//! of the merge commit.
+//! of the merge commit; into `main` with the switch to the Main IDs (#458, ADR 0019).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -10,19 +10,22 @@ use serde_json::{Value, json};
 
 use super::items::descendants;
 use super::parts::PartsResult;
-use super::renumber::Renumbering;
+use super::provenance::MainId;
 use super::three_way::same;
 use super::{
     MergeAnswer, MergeFix, MergeInfo, MergeItemStatus, MergeOutcome, MergeResult, MergeResultEntry,
     MergeResultOperation, MergeState, Records, Side, kind_of,
 };
-use crate::id_counters::ID_COUNTERS_RECORD;
+use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
+use crate::id_rewrite::{OldId, rename_ids};
 use crate::opening_fit::fit_openings;
 use crate::opening_move::{OpeningMove, move_openings};
 use crate::record_diff::parameter_changes;
 use crate::validation::{RECORD_SCHEMA_VERSION, validate_project};
 use crate::writing::format_project_record;
-use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot, ValidationSeverity};
+use crate::{
+    ChangedRecord, IdForm, IdScheme, ProjectKernelError, ProjectSnapshot, ValidationSeverity,
+};
 
 /// Folder of the Provenance files of the merges, one file per merge.
 pub(super) const MERGE_PROVENANCE_FOLDER: &str = "provenance/merge";
@@ -332,19 +335,45 @@ pub(super) fn counters_text(
 }
 
 /// The finish of a merge whose result has no error: its records, the Provenance file and
-/// the text of the merge commit. `renumbered` are the parts of the incoming branch that got
-/// a new ID (#370), old and new.
+/// the text of the merge commit. Into `main` (`creation_times`, by Branch ID) every entity of
+/// the result with a Branch ID gets its Main ID, see [`switch_to_main_ids`].
 pub(super) fn finish(
     target_snapshot: &ProjectSnapshot,
     info: &MergeInfo,
-    renumbered: &[Renumbering],
     state: &MergeState,
+    creation_times: Option<&BTreeMap<String, i64>>,
     time: &str,
     short_id: &str,
 ) -> MergeOutcome {
     let result = state
         .result()
         .expect("the caller checked that the merge is done");
+    let mut records = result.records.clone();
+    let mut main_ids = Vec::new();
+    if let Some(creation_times) = creation_times {
+        let merged = target_snapshot.with_changes(&records);
+        let changes;
+        (main_ids, changes) = switch_to_main_ids(&merged, creation_times);
+        if !changes.is_empty() {
+            let switched = merged.with_changes(&changes);
+            let paths: BTreeSet<PathBuf> = records
+                .iter()
+                .chain(&changes)
+                .map(|record| record.path().to_path_buf())
+                .collect();
+            records = paths
+                .into_iter()
+                .filter_map(|path| {
+                    let after = switched
+                        .record(&path)
+                        .map(|record| record.text().to_string());
+                    let before = target_snapshot.record(&path).map(|record| record.text());
+                    (before != after.as_deref())
+                        .then(|| ChangedRecord::new(target_snapshot, path, after))
+                })
+                .collect();
+        }
+    }
     // A contradiction gives one answer per parameter, with its path.
     let answers = |items: &[super::MergeItem]| -> Vec<ProvenanceAnswer> {
         items
@@ -377,7 +406,7 @@ pub(super) fn finish(
         base_commit: &info.base_commit,
         target_commit: &info.target_commit,
         source_commit: &info.source_commit,
-        renumbered,
+        main_ids: &main_ids,
         answers: ProvenanceAnswers {
             step1: answers(&state.step1),
             step2: answers(&state.step2),
@@ -398,7 +427,6 @@ pub(super) fn finish(
         "{MERGE_PROVENANCE_FOLDER}/{}-{short_id}.json",
         time.replace(':', "-")
     ));
-    let mut records = result.records.clone();
     records.push(ChangedRecord::new(
         target_snapshot,
         path,
@@ -407,16 +435,17 @@ pub(super) fn finish(
     records.sort_by(|left, right| left.path().cmp(right.path()));
     MergeOutcome {
         records,
-        commit_message: commit_message(info, renumbered, state),
+        commit_message: commit_message(info, &main_ids, state),
         files: result.files.clone(),
     }
 }
 
 /// „Merge <source> in <target>“; after an empty line one line per answer that was not
 /// „behalten“ or „übernehmen“, one per contradiction („- wall-001 parameters.height: wie
-/// variante“), per repair of the result and per renumbering; after another the Validation
-/// Warnings of the result under `Warnungen:`, as the Model Commit lists them.
-fn commit_message(info: &MergeInfo, renumbered: &[Renumbering], state: &MergeState) -> String {
+/// variante“), per repair of the result and per Main ID given out („- wall~DV-7f3k9q heißt
+/// jetzt wall-015“); after another the Validation Warnings of the result under `Warnungen:`,
+/// as the Model Commit lists them.
+fn commit_message(info: &MergeInfo, main_ids: &[MainId], state: &MergeState) -> String {
     let mut message = format!("Merge {} in {}\n", info.source, info.target);
     let mut listed: String = state
         .step1
@@ -447,12 +476,11 @@ fn commit_message(info: &MergeInfo, renumbered: &[Renumbering], state: &MergeSta
                 .map(|(entity_id, fix)| format!("- {entity_id}: {}\n", fix.commit_word()))
         }))
         .collect();
-    for renumbering in renumbered {
+    for main_id in main_ids {
         listed.push_str(&format!(
-            "- {} aus {} heißt jetzt {}\n",
-            renumbering.from(),
-            renumbering.branch(),
-            renumbering.to()
+            "- {} heißt jetzt {}\n",
+            main_id.branch_id(),
+            main_id.main_id()
         ));
     }
     if !listed.is_empty() {
@@ -489,8 +517,8 @@ struct MergeProvenance<'a> {
     base_commit: &'a str,
     target_commit: &'a str,
     source_commit: &'a str,
-    /// The new IDs of the incoming branch renumbered, with their branch.
-    renumbered: &'a [Renumbering],
+    /// The Branch IDs that got their Main ID, into `main`; empty into another branch.
+    main_ids: &'a [MainId],
     answers: ProvenanceAnswers,
 }
 
@@ -511,4 +539,74 @@ struct ProvenanceAnswer {
     #[serde(skip_serializing_if = "Option::is_none")]
     path: Option<String>,
     decision: &'static str,
+}
+
+/// The entities of the result (the target with the result's `records`) with a Branch ID,
+/// each with the path of its record.
+pub(super) fn branch_id_records(
+    target_snapshot: &ProjectSnapshot,
+    result: &MergeResult,
+) -> Vec<(String, PathBuf)> {
+    branch_id_entities(&target_snapshot.with_changes(&result.records))
+        .into_iter()
+        .map(|(id, path, _)| (id, path))
+        .collect()
+}
+
+/// The entities of `snapshot` with a Branch ID: ID, path of the record and how many hosts it
+/// has.
+fn branch_id_entities(snapshot: &ProjectSnapshot) -> Vec<(String, PathBuf, usize)> {
+    let index = snapshot.index();
+    let count = index.entities().count();
+    index
+        .entities()
+        .filter(|entry| matches!(IdForm::of(entry.id()), Some(IdForm::Branch { .. })))
+        .map(|entry| {
+            let mut depth = 0;
+            let mut host = entry.host_reference();
+            while let Some(id) = host.filter(|_| depth <= count) {
+                depth += 1;
+                host = index.entity(id).and_then(|host| host.host_reference());
+            }
+            (
+                entry.id().to_string(),
+                entry.record_path().to_path_buf(),
+                depth,
+            )
+        })
+        .collect()
+}
+
+/// The Main ID of every entity of `merged` with a Branch ID (ADR 0019): hosts and entities
+/// without host first, then subblocks, each by `creation_times` and then by Branch ID; the
+/// numbers as a change on `main` gives them out (counters and every Main ID of `merged`).
+/// With the records that rename them, keep the Branch ID as `branchId` and count them in
+/// `id-counters.json`.
+fn switch_to_main_ids(
+    merged: &ProjectSnapshot,
+    creation_times: &BTreeMap<String, i64>,
+) -> (Vec<MainId>, Vec<ChangedRecord>) {
+    let mut entities = branch_id_entities(merged);
+    entities.sort_by_key(|(id, _, depth)| {
+        (
+            *depth > 0,
+            creation_times.get(id).copied().unwrap_or(i64::MAX),
+            id.clone(),
+        )
+    });
+    let main = merged.clone().with_id_scheme(IdScheme::Main);
+    let mut assignment = IdAssignment::new(&main);
+    let mut renamed = BTreeMap::new();
+    let mut main_ids = Vec::new();
+    for (id, _, _) in entities {
+        let Some(form) = IdForm::of(&id) else {
+            continue;
+        };
+        let main_id = assignment.next_id(form.prefix());
+        renamed.insert(id.clone(), main_id.clone());
+        main_ids.push(MainId::new(id, main_id));
+    }
+    let mut changes = rename_ids(merged, &renamed, OldId::AsBranchId);
+    changes.extend(assignment.changed_record());
+    (main_ids, changes)
 }

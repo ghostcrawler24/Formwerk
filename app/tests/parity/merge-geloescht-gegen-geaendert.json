@@ -1637,15 +1637,7 @@
               "height": 3.0
             }
           ],
-          "diagnostics": [
-            {
-              "severity": "error",
-              "entityId": "window~VA-m23ynw",
-              "recordPath": "objects/wall-001/window~VA-m23ynw.json",
-              "message": "3D Object id window~VA-m23ynw is a Branch ID, but this is main",
-              "code": "branchIdOnMain"
-            }
-          ],
+          "diagnostics": [],
           "geometryHints": [],
           "undo": null,
           "undoSteps": [],
@@ -1770,7 +1762,7 @@
                   "kind": "cut"
                 },
                 {
-                  "entityId": "window~VA-m23ynw",
+                  "entityId": "window-002",
                   "points": [
                     [
                       4.3,
@@ -1815,7 +1807,7 @@
                   "exteriorSide": "left"
                 },
                 {
-                  "entityId": "window~VA-m23ynw",
+                  "entityId": "window-002",
                   "hostId": "wall-001",
                   "kind": "window",
                   "centerDistance": 4.8,

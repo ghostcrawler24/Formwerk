@@ -273,9 +273,7 @@ fn two_computers_on_one_branch_give_different_branch_ids_and_pull_merges_them_wi
     };
     let entries = merge.step1.iter().chain(&merge.step2).collect::<Vec<_>>();
     assert!(
-        entries
-            .iter()
-            .all(|entry| entry.renamed_from.is_none() && entry.conflicts.is_empty()),
+        entries.iter().all(|entry| entry.conflicts.is_empty()),
         "{entries:?}"
     );
     {

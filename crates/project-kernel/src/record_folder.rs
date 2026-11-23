@@ -3,8 +3,7 @@
 //! an ID prefix and a counter in `id-counters.json` of their own, e.g. the Comment Threads
 //! under `comments/`. They are loaded, checked and written like every Project Record, so
 //! they get Undo, the Working Changes and the merge without a way of their own; the merge
-//! takes a record of each kind in [`RECORD_FOLDERS`] per field as an entry without host and
-//! renumbers a new one both branches gave the same ID (#395).
+//! takes a record of each kind in [`RECORD_FOLDERS`] per field as an entry without host (#395).
 //!
 //! A kind of them is one [`RecordFolder`]: where its files lie, the `type` and the prefix of
 //! its records, the checks every such record gets ([`RecordFolder::validate`]), how a new one

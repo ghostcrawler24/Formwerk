@@ -1,9 +1,8 @@
 //! Comment Threads in the merge (#395, Stories 47, 49, ADR 0016) at Seam A: three project
 //! states from `fixtures/merge/<case>/`. A thread is an entry without host, merged per field:
 //! the replies of both branches (`entries` by key) come together without a contradiction,
-//! „erledigt“ in one branch and a reply in the other go per field. A new thread both branches
-//! gave the same ID is renumbered in the incoming branch like a component, and its
-//! `objectRefs` follow a renumbered component.
+//! „erledigt“ in one branch and a reply in the other go per field. (A new thread with a Branch
+//! ID gets its Main ID in `main` with its `objectRefs` following, see `merge_main_ids.rs`.)
 
 use std::path::{Path, PathBuf};
 
@@ -107,65 +106,10 @@ fn replies_of_both_branches_come_together_and_resolved_goes_per_field() {
     );
 }
 
-#[test]
-fn a_new_thread_on_each_side_is_renumbered_and_its_object_refs_follow_the_wall() {
-    let mut session = start("kommentar-umnummeriert");
-    session.keep_all();
-    session.take_all_without_conflict();
-
-    let state = session.state();
-    assert_eq!(keys(state.step1()), ["new:wall-003", "new:comment-002"]);
-    assert_eq!(keys(state.step2()), ["new:wall-004", "new:comment-003"]);
-    assert_eq!(state.step2()[1].renamed_from(), Some("comment-002"));
-    let result = state.result().expect("both steps are done");
-    assert!(result.report().is_success());
-
-    let outcome = session.finish("2026-11-19T10:30:00Z", "k3f9").unwrap();
-    assert_eq!(
-        written_json(&outcome, "comments/comment-003.json"),
-        json!({
-            "id": "comment-003",
-            "recordSchemaVersion": 1,
-            "type": "commentThread",
-            "references": { "objectRefs": ["wall-001", "wall-004"] },
-            "resolved": false,
-            "entries": {
-                "20261119T102000Z-i001": reply(
-                    "Clara",
-                    "2026-11-19T10:20:00Z",
-                    "Trennwand an die Aussenwand anschliessen"
-                ),
-            }
-        }),
-        "the thread of the incoming branch keeps pointing at its own wall"
-    );
-    assert!(
-        !written_paths(&outcome).contains(&"comments/comment-002.json".to_string()),
-        "the target's thread stays as it is"
-    );
-    assert_eq!(
-        written_json(&outcome, "id-counters.json")["counters"],
-        json!({ "comment": 3, "wall": 4 })
-    );
-    assert_eq!(
-        written_json(&outcome, "provenance/merge/2026-11-19T10-30-00Z-k3f9.json")["renumbered"],
-        json!([
-            { "from": "wall-003", "to": "wall-004", "branch": "variante" },
-            { "from": "comment-002", "to": "comment-003", "branch": "variante" },
-        ])
-    );
-    assert_eq!(
-        outcome.commit_message(),
-        "Merge variante in main\n\n\
-         - wall-003 aus variante heißt jetzt wall-004\n\
-         - comment-002 aus variante heißt jetzt comment-003\n"
-    );
-}
-
 fn start(name: &str) -> MergeSession {
     let folder = case(name);
     let load = |side: &str| load_project(folder.join(side)).expect("fixture should load");
-    MergeSession::start(load("base"), load("target"), load("incoming"), info())
+    MergeSession::start(load("base"), load("target"), load("incoming"), info()).unwrap()
 }
 
 fn info() -> MergeInfo {
@@ -190,10 +134,6 @@ fn reply(author: &str, time: &str, text: &str) -> Value {
 
 fn set(value: Value) -> ParameterState {
     ParameterState::Set(value)
-}
-
-fn keys(items: &[MergeItem]) -> Vec<&str> {
-    items.iter().map(MergeItem::key).collect()
 }
 
 type ParameterView = (String, ParameterState, ParameterState);

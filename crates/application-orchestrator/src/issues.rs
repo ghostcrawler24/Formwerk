@@ -18,8 +18,9 @@
 //! An ID the open model has names that component. One it lacks, which a merge renumbered
 //! after the issue or comment was written (#413), names the component under its new ID: the
 //! Provenance files of the merges (`provenance/merge/`) tell which, and the time each was
-//! written decides whether the merge came after it. A component shows the
-//! issues that name it so ([`Orchestrator::component_issues`]).
+//! written decides whether the merge came after it (M8). A Branch ID names the component
+//! under the Main ID it got in `main` (`mainIds`, ADR 0019), whenever it was written. A
+//! component shows the issues that name it so ([`Orchestrator::component_issues`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
@@ -27,8 +28,8 @@ use std::slice;
 use std::sync::{Arc, Mutex};
 
 use project_kernel::{
-    ComponentKind, IdForm, MergeLog, ProjectSnapshot, component_module, read_merge_logs,
-    resolve_old_id,
+    ComponentKind, IdForm, MergeLog, ProjectSnapshot, component_module, current_id,
+    read_merge_logs, resolve_old_id,
 };
 use remote_host::{AccessToken, HostComment, HostIssue, RemoteHost};
 use serde::Serialize;
@@ -188,7 +189,7 @@ impl Orchestrator {
 
     /// The issues read last ([`Orchestrator::known_github_issues`]) whose title, text or
     /// comments read so far mention the component `id` of the open model, directly or under
-    /// an ID it had before a merge renumbered it; open ones first, else in the order of the
+    /// its Branch ID or an ID it had before a merge renumbered it; open ones first, else in the order of the
     /// list. None for an ID the model does not have.
     pub fn component_issues(&self, id: &str) -> Result<Vec<ComponentIssue>, OrchestratorError> {
         let snapshot = &self.current_project()?.snapshot;
@@ -417,7 +418,8 @@ impl IssuesStart {
 struct Model {
     /// The IDs of its components.
     components: BTreeSet<String>,
-    /// The merges recorded in it, by time, with the components each renumbered.
+    /// The merges recorded in it, by time, with the Main IDs each gave out (and, from M8, the
+    /// components each renumbered).
     merges: Vec<MergeLog>,
 }
 
@@ -436,7 +438,8 @@ impl Model {
     /// The component of the open model the reference `#id`, written at `written_at`
     /// (RFC 3339), names: `id` itself while the open model has it; else `id` under the ID
     /// each merge since then gave it, one after the other, on the branch it merged from
-    /// ([`resolve_old_id`]); `None` if the model has none.
+    /// ([`resolve_old_id`], M8), and a Branch ID under the Main ID it got ([`current_id`],
+    /// ADR 0019); `None` if the model has none.
     fn current(&self, id: &str, written_at: &str) -> Option<String> {
         if self.components.contains(id) {
             return Some(id.to_string());
@@ -451,6 +454,7 @@ impl Model {
             .fold(id.to_string(), |id, merge| {
                 resolve_old_id(slice::from_ref(merge), &id, merge.source())
             });
+        let id = current_id(&self.merges, &id);
         self.components.contains(&id).then_some(id)
     }
 }

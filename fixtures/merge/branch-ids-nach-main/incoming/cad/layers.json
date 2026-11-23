@@ -5,6 +5,11 @@
       "id": "layer-001",
       "name": "Wand",
       "visible": true
+    },
+    {
+      "id": "layer~DV-9n5w2z",
+      "name": "Wand Variante",
+      "visible": true
     }
   ]
 }

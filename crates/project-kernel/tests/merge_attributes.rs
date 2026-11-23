@@ -1,7 +1,7 @@
 //! The merge of everything in the project beside the 3D Objects (#370, ADR 0016) at Seam A:
 //! three project states from `fixtures/merge/<case>/`. CAD Attributes go per entry and field
 //! in the same two steps as a component, a pen of a Pen Set per number as an entry of its
-//! own; a new entry both branches gave the same ID gets a new ID in the incoming branch; the
+//! own; a new entry both branches gave the same ID stops the merge (ADR 0019); the
 //! Project Settings go per field; the files under `provenance/` are united; any other file
 //! goes per file, a file both branches changed being a contradiction „wie Ziel / wie
 //! hereinkommend“.
@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use project_kernel::{
-    CadAttributeKind, MergeAnswer, MergeInfo, MergeItem, MergeItemStatus, MergePart,
+    CadAttributeKind, MergeAnswer, MergeError, MergeInfo, MergeItem, MergeItemStatus, MergePart,
     MergeResultOperation, MergeSession, ParameterState, load_other_files, load_project,
     write_merge_outcome,
 };
@@ -109,7 +109,8 @@ fn a_new_pen_set_is_one_entry_with_its_pens() {
         side("base"),
         load_project(incoming.path()).unwrap(),
         info(),
-    );
+    )
+    .unwrap();
     session.keep_all();
 
     let state = session.state();
@@ -137,60 +138,19 @@ fn a_new_pen_set_is_one_entry_with_its_pens() {
 }
 
 #[test]
-fn a_new_layer_on_each_side_with_the_same_id_is_renumbered_in_the_incoming_branch() {
-    let mut session = start("neuer-layer-auf-jeder-seite");
-    session.keep_all();
-    session.take_all_without_conflict();
+fn a_new_layer_on_each_side_with_the_same_id_stops_the_merge() {
+    let folder = case("neuer-layer-auf-jeder-seite");
+    let load = |side: &str| load_project(folder.join(side)).expect("fixture should load");
 
-    let state = session.state();
-    assert_eq!(
-        keys(state.step1()),
-        ["new:layer-002"],
-        "the target's layer keeps its ID"
-    );
-    assert_eq!(keys(state.step2()), ["new:wall-002", "new:layer-003"]);
-    assert_eq!(
-        session.part("layer-003"),
-        Some(MergePart::CadAttribute {
-            kind: CadAttributeKind::Layer,
-            name: "Innenwand".to_string(),
-            pen: None,
-        })
-    );
-    let result = state.result().expect("both steps are done");
-    assert!(result.report().is_success());
+    let error =
+        MergeSession::start(load("base"), load("target"), load("incoming"), info()).unwrap_err();
 
-    let outcome = session.finish("2026-11-19T10:12:00Z", "k3f9").unwrap();
-    let written = written(&outcome);
-    let text_of = |path: &str| {
-        written
-            .iter()
-            .find(|(written, _)| written == path)
-            .and_then(|(_, text)| text.clone())
-            .unwrap_or_else(|| panic!("{path} is written"))
-    };
     assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&text_of("cad/layers.json")).unwrap()["entries"],
-        json!([
-            { "id": "layer-001", "name": "Wand", "visible": true },
-            { "id": "layer-002", "name": "Fassade", "visible": true },
-            { "id": "layer-003", "name": "Innenwand", "visible": true },
-        ])
-    );
-    let wall: serde_json::Value =
-        serde_json::from_str(&text_of("objects/wall-002/object.json")).unwrap();
-    assert_eq!(wall["layerRef"], "layer-003", "the reference follows");
-    let counters: serde_json::Value = serde_json::from_str(&text_of("id-counters.json")).unwrap();
-    assert_eq!(counters["counters"], json!({ "layer": 3, "wall": 2 }));
-    let provenance: serde_json::Value =
-        serde_json::from_str(&text_of("provenance/merge/2026-11-19T10-12-00Z-k3f9.json")).unwrap();
-    assert_eq!(
-        provenance["renumbered"],
-        json!([{ "from": "layer-002", "to": "layer-003", "branch": "variante" }])
-    );
-    assert_eq!(
-        outcome.commit_message(),
-        "Merge variante in main\n\n- layer-002 aus variante heißt jetzt layer-003\n"
+        error,
+        MergeError::SameNewId {
+            entity_id: "layer-002".to_string()
+        },
+        "no renumbering since the Main ID (ADR 0019)"
     );
 }
 
@@ -205,6 +165,7 @@ fn settings_go_per_field_provenance_is_united_and_other_files_go_per_file() {
         load_project(side("incoming")).unwrap(),
         info(),
     )
+    .unwrap()
     .with_other_files([
         load_other_files(side("base")).unwrap(),
         load_other_files(folder.path()).unwrap(),
@@ -313,7 +274,7 @@ fn settings_go_per_field_provenance_is_united_and_other_files_go_per_file() {
 fn start(name: &str) -> MergeSession {
     let folder = case(name);
     let load = |side: &str| load_project(folder.join(side)).expect("fixture should load");
-    MergeSession::start(load("base"), load("target"), load("incoming"), info())
+    MergeSession::start(load("base"), load("target"), load("incoming"), info()).unwrap()
 }
 
 fn info() -> MergeInfo {

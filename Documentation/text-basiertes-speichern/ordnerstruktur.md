@@ -59,7 +59,7 @@ projekt/                                = Git-Repository
 ├── comments/comment-001.json           Comment Thread: Bauteile, Einträge (M8)      Gebaut
 ├── notes/note-001.json                 Notiz: Titel, Text, Autor (M8)               Gebaut
 ├── provenance/                         Herkunftsprotokoll: ai/, merge/              Gebaut
-│                                       Zuordnung Branch-ID → Main-ID (M9.3)         Beschlossen
+│                                       merge/: Zuordnung Branch-ID → Main-ID (`mainIds`)  Gebaut
 └── .cache/                             Berechnetes – nicht in Git                   Beschlossen
 ```
 
@@ -244,3 +244,16 @@ Gebaut mit [#455](https://github.com/ghostcrawler24/Formwerk/issues/455) ([ADR 0
 - *Neuer Branch* (auch *Branch hier anlegen*) macht auf dem neuen Branch sofort einen Commit „Branch <Name> angelegt (Kürzel <Code>)“, der nur diesen Eintrag ergänzt; Working Changes bleiben Working Changes. *Kürzel ändern…* macht einen Commit „Kürzel von <Name> geändert (<alt> → <neu>)“.
 - Im Merge wird die Datei ohne Eintrag vereinigt: pro Branch-Name gewinnt die Seite, die den Eintrag geändert hat, bei beiden das Ziel. So sammelt `main` alle je benutzten Kürzel; das Kürzel eines gelöschten Branch bleibt reserviert.
 - Eindeutig prüft der Dialog gegen die Datei im aktuellen Stand, die Spitzen aller lokalen Branches (auch `main`) und, mit Remote, aller Remote-Branches nach einem Fetch, den der Dialog beim Öffnen anstößt.
+
+## provenance/merge/
+
+Jeder Merge schreibt eine eigene Datei `provenance/merge/<Zeit>-<Kurz-ID>.json` (Zeit ohne `:`, Kurz-ID = die ersten sieben Zeichen des Commits der Quelle), zwei Branches schreiben nie dieselbe; Felder und Antworten siehe [Git-Struktur](../git-struktur/git-struktur-README.md#merge-und-konflikte). Seit [#458](https://github.com/ghostcrawler24/Formwerk/issues/458) ([ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)) hat sie das Feld **`mainIds`**: welche Branch ID beim ersten Ankommen in `main` welche Main ID bekam, in der Reihenfolge der Vergabe; leer bei einem Merge in einen anderen Branch.
+
+```json
+"mainIds": [
+  { "branchId": "wall~DV-7f3k9q", "mainId": "wall-015" },
+  { "branchId": "window~DV-2m8x4p", "mainId": "window-001" }
+]
+```
+
+Alle Dateien zusammen sind die **Zuordnungstabelle** Branch ID → Main ID; eine eigene Datei dafür gibt es nicht. Dateien aus M8 haben statt `mainIds` das Feld `renumbered` (`{"from": "wall-003", "to": "wall-004", "branch": "variante"}`) und bleiben lesbar; `moved` (`{"from": "wall-016", "to": "wall-017"}`) ist für das Nachrücken beim Pull auf `main` reserviert. Jedes dieser Felder darf fehlen.

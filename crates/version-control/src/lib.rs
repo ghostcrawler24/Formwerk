@@ -251,6 +251,20 @@ pub trait VersionControl {
         project_folder: &Path,
         commit_id: &str,
     ) -> Result<(), VersionControlError>;
+
+    /// When each record of `records` was created on the way from `base_commit` to
+    /// `tip_commit` (#458): for each pair of a path (relative to the project folder, joined
+    /// with `/`) and an ID, the time of the oldest commit `tip_commit` reaches and
+    /// `base_commit` does not whose file at that path contains the ID in quotes (a file of its
+    /// own, or an entry of a file of many such as `storeys.json`), in seconds since 1 January
+    /// 1970 (UTC); `None` where no such commit has it. In the order of `records`.
+    fn creation_times(
+        &self,
+        project_folder: &Path,
+        base_commit: &str,
+        tip_commit: &str,
+        records: &[(String, String)],
+    ) -> Result<Vec<Option<i64>>, VersionControlError>;
 }
 
 /// What a Remote is accessed with (#405), handed to each call and kept by none: for GitHub

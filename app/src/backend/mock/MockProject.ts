@@ -51,7 +51,15 @@ import { commentRecordPath, commentThreads } from "./Comments";
 import { branchCodeProblem, suggestBranchCode } from "./BranchCodes";
 import { compareModelScene, compareScene } from "./Compare";
 import { noteRecordPath, notes } from "./Notes";
-import { MockMerge, NOT_DONE, numberOf, RECORDS_WITHOUT_HOST_KINDS, takeOver } from "./Merge";
+import {
+  MockMerge,
+  NOT_DONE,
+  RECORDS_WITHOUT_HOST_KINDS,
+  sameNewId,
+  sameNewIdMessage,
+  switchToMainIds,
+  takeOver,
+} from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { detachedErrors } from "./Openings";
 import { pocketErrors } from "./Pockets";
@@ -74,7 +82,7 @@ import {
   type MockBranchIdScheme,
 } from "./Ids";
 import type { MockWallParameters } from "./WallParameters";
-import { workingChanges } from "./WorkingChanges";
+import { mockRecords, workingChanges } from "./WorkingChanges";
 
 /**
  * A folder on disk: a Formwerk project with the state the core would load from it, or a
@@ -276,6 +284,9 @@ export interface MockCommit {
 
 /** The kinds of {@link MockIdNumbers} counted per folder, by their ID prefix (#367). */
 const FOLDER_NUMBERS = ["wall", "slab", "window", "door", "storey", "comment", "note"] as const;
+
+/** The branch into which an object arrives with its Main ID (#458, ADR 0019). */
+const MAIN_BRANCH = "main";
 
 /** The core's message while a merge runs, for switching or creating a branch (#363). */
 export const SWITCH_WHILE_MERGING = "Während eines Merge lässt sich der Branch nicht wechseln.";
@@ -1083,20 +1094,13 @@ export class MockProject {
     if (base.id === incoming.id) {
       return nothingToMerge;
     }
-    const counters = new Map<string, number>();
-    for (const numbers of [this.numbers, incoming.numbers]) {
-      for (const prefix of FOLDER_NUMBERS) {
-        counters.set(prefix, Math.max(counters.get(prefix) ?? 0, numbers?.[prefix] ?? 0));
-      }
+    const sides = { base: base.state, target: this.#state, incoming: incoming.state };
+    // The same new ID on both sides stops the merge (ADR 0019, no renumbering).
+    const same = sameNewId(sides);
+    if (same !== null) {
+      return sameNewIdMessage(same);
     }
-    this.#merge = new MockMerge(
-      source,
-      target,
-      incoming.id,
-      current.id,
-      { base: base.state, target: this.#state, incoming: incoming.state },
-      counters,
-    );
+    this.#merge = new MockMerge(source, target, incoming.id, current.id, sides);
     return this.#merge.state();
   }
 
@@ -1159,9 +1163,9 @@ export class MockProject {
    * „Aus Branch übernehmen“ (#389), like `Orchestrator::take_over_from_branch`: the components
    * `entityIds` of the last commit of the branch `name` come into the current state, against
    * the common state of both branches (see `takeOver` in `Merge.ts`), as the Undo Step „Aus
-   * Branch übernehmen“; the counters take the highest number of both branches and the
-   * renumbered IDs. The core's message for the current branch, a branch that does not exist
-   * or has no commit, a current branch without a commit and no common state.
+   * Branch übernehmen“; the counters take the highest number of both branches. The core's
+   * message for the current branch, a branch that does not exist or has no commit, a current
+   * branch without a commit and no common state.
    */
   takeOverFromBranch(name: string, entityIds: readonly string[]): Result<ChangeResult, ErrorMessage> {
     const refused = (message: string): Result<ChangeResult, ErrorMessage> => ({
@@ -1200,16 +1204,11 @@ export class MockProject {
           entityIds,
           name,
           target,
-          counters,
         );
         if (typeof taken === "string") {
           return invalid(taken);
         }
-        const highest = (prefix: (typeof FOLDER_NUMBERS)[number]) =>
-          Math.max(
-            counters.get(prefix) ?? 0,
-            ...taken.renumbered.map(({ to }) => numberOf(to, prefix) ?? 0),
-          );
+        const highest = (prefix: (typeof FOLDER_NUMBERS)[number]) => counters.get(prefix) ?? 0;
         return changedTo(taken.state, {
           numbers: {
             wall: highest("wall"),
@@ -1281,16 +1280,31 @@ export class MockProject {
     if (this.#state !== this.#committed) {
       return "Der Merge wurde nicht abgeschlossen: Es gibt Working Changes, die nicht committet sind.";
     }
-    const result = merge.result()!;
+    let result = merge.result()!;
     this.#merge = null;
-    // `id-counters.json` takes the highest number of both branches, then the renumbered IDs.
+    // `id-counters.json` takes the highest number of both branches.
     const incoming = this.#commits.get(merge.sourceCommit)?.numbers;
-    const highest = (prefix: (typeof FOLDER_NUMBERS)[number]) =>
-      Math.max(
-        this.numbers[prefix] ?? 0,
-        incoming?.[prefix] ?? 0,
-        ...merge.renumbered.map(({ to }) => numberOf(to, prefix) ?? 0),
-      );
+    const counters = new Map<string, number>(
+      FOLDER_NUMBERS.map((prefix) => [
+        prefix,
+        Math.max(this.numbers[prefix] ?? 0, incoming?.[prefix] ?? 0),
+      ]),
+    );
+    // Into `main` every object with a Branch ID gets its Main ID (#458), in the order of the
+    // commits of the source that created them; the merge commit names each.
+    let description = "";
+    if (merge.target === MAIN_BRANCH) {
+      const created = this.#creationOrder(merge.targetCommit, merge.sourceCommit);
+      const switched = switchToMainIds(result, counters, created);
+      result = switched.state;
+      for (const [prefix, number] of switched.numbers) {
+        counters.set(prefix, number);
+      }
+      description = switched.mainIds
+        .map(([branchId, mainId]) => `- ${branchId} heißt jetzt ${mainId}`)
+        .join("\n");
+    }
+    const highest = (prefix: (typeof FOLDER_NUMBERS)[number]) => counters.get(prefix) ?? 0;
     this.#restoreNumbers({
       ...this.numbers,
       wall: highest("wall"),
@@ -1317,7 +1331,7 @@ export class MockProject {
       merge.source === `${REMOTE_NAME}/${merge.target}` && this.#upstreams.has(merge.target)
         ? `Pull von ${merge.source}`
         : `Merge ${merge.source} in ${merge.target}`,
-      "",
+      description,
     );
     this.#undoSteps = [];
     this.#redoSteps = [];
@@ -1333,6 +1347,22 @@ export class MockProject {
   /** „Abbrechen“ (#363): forgets the merge; nothing was written. */
   mergeAbort(): void {
     this.#merge = null;
+  }
+
+  /**
+   * When an ID was created on the way from the common state of `target` and `source` to
+   * `source`, like `VersionControl::creation_times`: the place of the oldest commit there whose
+   * state has it, among all commits in their order (the mock's time); one no commit has last.
+   */
+  #creationOrder(target: string, source: string): (id: string) => number {
+    const base = this.#mergeBase(target, source);
+    const before = base === null ? new Set<string>() : this.#ancestors(base.id);
+    const after = new Set([...this.#ancestors(source)].filter((id) => !before.has(id)));
+    const commits = [...this.#commits.values()].filter(({ id }) => after.has(id));
+    return (id) => {
+      const index = commits.findIndex(({ state }) => mockRecords(state).has(id));
+      return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+    };
   }
 
   /** The newest commit both `left` and `right` come from; `null` without one. */

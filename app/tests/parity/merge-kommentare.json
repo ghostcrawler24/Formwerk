@@ -1938,15 +1938,7 @@
               "height": 3.0
             }
           ],
-          "diagnostics": [
-            {
-              "severity": "error",
-              "entityId": "wall~VA-m23ynw",
-              "recordPath": "objects/wall~VA-m23ynw/object.json",
-              "message": "3D Object id wall~VA-m23ynw is a Branch ID, but this is main",
-              "code": "branchIdOnMain"
-            }
-          ],
+          "diagnostics": [],
           "geometryHints": [],
           "undo": null,
           "undoSteps": [],
@@ -1998,7 +1990,7 @@
                   }
                 },
                 {
-                  "entityId": "wall~VA-m23ynw",
+                  "entityId": "wall-003",
                   "axis": [
                     [
                       0.0,
@@ -2067,7 +2059,7 @@
                   "kind": "cut"
                 },
                 {
-                  "entityId": "wall~VA-m23ynw",
+                  "entityId": "wall-003",
                   "points": [
                     [
                       0.0,
@@ -2136,9 +2128,9 @@
             ]
           },
           {
-            "id": "comment~VA-02smkj",
+            "id": "comment-003",
             "objectRefs": [
-              "wall~VA-m23ynw"
+              "wall-003"
             ],
             "resolved": false,
             "entries": [

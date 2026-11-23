@@ -139,7 +139,6 @@ fn item(
         parameter_changes,
         conflicts: Vec::new(),
         against: Vec::new(),
-        renamed_from: None,
         status: MergeItemStatus::Open,
     }
 }
@@ -310,7 +309,7 @@ pub(super) fn incoming_items(base: &Records, target: &Records, incoming: &Record
                     &mut raw.item.conflicts,
                 );
             }
-            // The same new ID on both sides with different records was renumbered at the
+            // The same new ID on both sides with different records stops the merge at the
             // start.
             MergeItemKind::Created => {}
             MergeItemKind::Restore => {}

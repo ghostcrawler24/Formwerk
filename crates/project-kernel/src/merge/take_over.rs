@@ -8,9 +8,7 @@
 //! - A component with an ID of the common state is the same component: its record is
 //!   replaced. One whose ID the current branch lacks comes with its ID.
 //! - One whose ID the current branch has, but not the common state, is another component: it
-//!   is renumbered like a new component of the incoming branch of a merge (ADR 0016,
-//!   `renumber.rs`), with its references and its folder, and a Provenance file under
-//!   `provenance/merge/` of kind `takeOver` keeps the renumbering.
+//!   is refused, as a merge does not start with it (ADR 0019, no renumbering).
 //! - A subblock whose host the current branch lacks is an invalid change.
 //! - The joins of the walls taken over are those of the other branch; the walls of the current
 //!   branch they are joined to join them back, and a join to a wall the current branch lacks
@@ -20,19 +18,15 @@
 //! Then the kernel checks the state like after any change.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
-
-use serde::Serialize;
 
 use super::items::descendants;
-use super::outcome::{MERGE_PROVENANCE_FOLDER, counters_text, object_records};
-use super::renumber::{Renumbering, renumber_incoming};
+use super::outcome::{counters_text, object_records};
+use super::three_way::same;
 use super::{MergeInfo, Record, Records, Side, kind_of};
 use crate::change_description::ChangeWork;
 use crate::component_kind::ComponentKind;
 use crate::connection::{WallEnd, WallEndRef, set_wall_connections, wall_connections};
-use crate::id_counters::{ID_COUNTERS_RECORD, numbered_id};
-use crate::writing::format_project_record;
+use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
 /// Input of „Aus Branch übernehmen“.
@@ -88,8 +82,7 @@ pub(crate) fn take_over_from_branch(
         common,
         entity_ids,
         info,
-        time,
-        short_id,
+        ..
     } = take_over;
     if entity_ids.is_empty() {
         return Err(ProjectKernelError::invalid_change(
@@ -98,31 +91,16 @@ pub(crate) fn take_over_from_branch(
     }
     let common = Side::of(common);
     let current = Side::of(snapshot);
-    let other_counters = Side::of(other).counters;
-    let (other, renumbered) = renumber_incoming(&common, &current, Side::of(other), &info.source);
-    let renamed = |id: &str| -> String {
-        renumbered
-            .iter()
-            .find(|renumbering| renumbering.from() == id)
-            .map_or(id, Renumbering::to)
-            .to_string()
-    };
-    let original = |id: &str| -> String {
-        renumbered
-            .iter()
-            .find(|renumbering| renumbering.to() == id)
-            .map_or(id, Renumbering::from)
-            .to_string()
-    };
+    let other = Side::of(other);
+    let other_counters = other.counters.clone();
 
-    // The components chosen with everything in them, by their ID after renumbering.
+    // The components chosen with everything in them.
     let mut taken: Vec<String> = Vec::new();
     for id in entity_ids {
-        let id = renamed(id);
+        let id = id.clone();
         if !other.records.contains_key(&id) {
             return Err(ProjectKernelError::invalid_change(format!(
-                "{} is no 3D Object on {}",
-                original(&id),
+                "{id} is no 3D Object on {}",
                 info.source
             )));
         }
@@ -141,11 +119,25 @@ pub(crate) fn take_over_from_branch(
                 message: format!(
                     "{} {} fehlt in {}; übernimm sie mit",
                     kind_of(&other.records[host]).display_name(),
-                    original(host),
+                    host,
                     info.target
                 ),
             });
         }
+    }
+
+    // Another component of the current branch with the same new ID (ADR 0019: none, as a
+    // branch gives out Branch IDs).
+    if let Some(id) = taken.iter().find(|id| {
+        !common.records.contains_key(*id)
+            && current
+                .records
+                .get(*id)
+                .is_some_and(|record| !same(Some(&record.json), Some(&other.records[*id].json)))
+    }) {
+        return Err(ProjectKernelError::Refused {
+            message: format!("{id} gibt es in {} schon als anderes Bauteil.", info.target),
+        });
     }
 
     let mut result = current.records.clone();
@@ -168,42 +160,11 @@ pub(crate) fn take_over_from_branch(
         let highest = counters.entry(prefix.clone()).or_insert(0);
         *highest = (*highest).max(*counter);
     }
-    let renumbered: Vec<Renumbering> = renumbered
-        .into_iter()
-        .filter(|renumbering| taken.iter().any(|id| id == renumbering.to()))
-        .collect();
-    for renumbering in &renumbered {
-        if let Some((prefix, number)) = numbered_id(renumbering.to()) {
-            let highest = counters.entry(prefix.to_string()).or_insert(0);
-            *highest = (*highest).max(number);
-        }
-    }
     if counters != current.counters {
         changed_records.push(ChangedRecord::new(
             snapshot,
             ID_COUNTERS_RECORD,
             Some(counters_text(snapshot, &counters)),
-        ));
-    }
-    if !renumbered.is_empty() {
-        let provenance = TakeOverProvenance {
-            kind: "takeOver",
-            time,
-            target: &info.target,
-            source: &info.source,
-            base_commit: &info.base_commit,
-            target_commit: &info.target_commit,
-            source_commit: &info.source_commit,
-            entity_ids,
-            renumbered: &renumbered,
-        };
-        changed_records.push(ChangedRecord::new(
-            snapshot,
-            PathBuf::from(format!(
-                "{MERGE_PROVENANCE_FOLDER}/{}-{short_id}.json",
-                time.replace(':', "-")
-            )),
-            Some(format_project_record(&provenance)),
         ));
     }
     changed_records.sort_by(|left, right| left.path().cmp(right.path()));
@@ -331,22 +292,4 @@ enum Back {
     Body(WallEndRef),
     /// Its end `0` butts against the body of the wall taken over `1`.
     OnBody(WallEnd, String),
-}
-
-/// The Provenance file `provenance/merge/<time>-<short id>.json` of a take-over that
-/// renumbered: the fields of a merge's, read by [`super::read_merge_logs`], with `kind`.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TakeOverProvenance<'a> {
-    kind: &'static str,
-    time: &'a str,
-    target: &'a str,
-    source: &'a str,
-    base_commit: &'a str,
-    target_commit: &'a str,
-    source_commit: &'a str,
-    /// The components chosen, by their ID on the source.
-    entity_ids: &'a [String],
-    /// The components taken over that got a new ID, with their branch.
-    renumbered: &'a [Renumbering],
 }

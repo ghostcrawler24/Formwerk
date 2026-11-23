@@ -553,7 +553,24 @@ fn restoring_a_wall_the_target_deleted_writes_the_wall_and_its_windows_as_incomi
         .unwrap();
     let state = orchestrator.merge_finish().unwrap();
 
-    assert_eq!(wall_files(folder.path()), wall_on_variante);
+    // In `main` the second window gets its Main ID (#458), with its Branch ID as `branchId`.
+    let as_in_main: Vec<(String, Vec<u8>)> = wall_on_variante
+        .into_iter()
+        .map(|(path, bytes)| match path.as_str() {
+            "objects/wall-001/window~VA-m23ynw.json" => (
+                "objects/wall-001/window-002.json".to_string(),
+                String::from_utf8(bytes)
+                    .unwrap()
+                    .replace(
+                        "\"id\": \"window~VA-m23ynw\",",
+                        "\"id\": \"window-002\",\n  \"branchId\": \"window~VA-m23ynw\",",
+                    )
+                    .into_bytes(),
+            ),
+            _ => (path, bytes),
+        })
+        .collect();
+    assert_eq!(wall_files(folder.path()), as_in_main);
     assert_eq!(state.scenes[0].walls.len(), 1);
     assert_eq!(
         merge_provenance(folder.path())["answers"]["step2"],
@@ -562,9 +579,9 @@ fn restoring_a_wall_the_target_deleted_writes_the_wall_and_its_windows_as_incomi
 }
 
 /// Both branches replied to comment-001, `variante` marked it „Erledigt“, and each branch
-/// started a thread comment-002 of its own (#395): the replies come together without a
-/// contradiction, `resolved` comes from `variante`, the thread of `variante` is renumbered,
-/// and the merge commit holds all of it.
+/// started a thread of its own (#395): the replies come together without a contradiction,
+/// `resolved` comes from `variante`, the thread of `variante` arrives in `main` with its Main
+/// ID (ADR 0019), and the merge commit holds all of it.
 #[test]
 fn comment_threads_of_both_branches_come_into_the_merge_commit() {
     let user_data = UserDataFolder::new();
@@ -577,8 +594,7 @@ fn comment_threads_of_both_branches_come_into_the_merge_commit() {
             .unwrap(),
     );
     orchestrator.model_commit("Kommentar", "").unwrap();
-    // Without a Branch Code `variante` gives out Main IDs, so both start a comment-002 (#456).
-    support::create_branch_without_code(&mut orchestrator, "variante");
+    orchestrator.create_branch("variante", Some("VA")).unwrap();
     assert_accepted(
         &orchestrator
             .reply_to_comment("comment-001", "In variante geprüft")
@@ -618,16 +634,10 @@ fn comment_threads_of_both_branches_come_into_the_merge_commit() {
         state
             .step2
             .iter()
-            .map(|entry| (
-                entry.key.as_str(),
-                entry.conflicts.len(),
-                entry.renamed_from.as_deref()
-            ))
+            .map(|entry| (entry.key.as_str(), entry.conflicts.len()))
             .collect::<Vec<_>>(),
-        [
-            ("chg:comment-001", 0, None),
-            ("new:comment-003", 0, Some("comment-002"))
-        ]
+        [("chg:comment-001", 0), ("new:comment~VA-m23ynw", 0)],
+        "the thread of `variante` has its Branch ID until the finish"
     );
     assert!(
         state
@@ -670,7 +680,7 @@ fn comment_threads_of_both_branches_come_into_the_merge_commit() {
     assert_eq!(head.parent_count(), 2);
     assert_eq!(
         head.message(),
-        Some("Merge variante in main\n\n- comment-002 aus variante heißt jetzt comment-003\n")
+        Some("Merge variante in main\n\n- comment~VA-m23ynw heißt jetzt comment-003\n")
     );
 }
 

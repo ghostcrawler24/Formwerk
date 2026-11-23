@@ -3,18 +3,20 @@
 //! of the AI. A file that is no valid entry is a Validation Warning at the log, not an Error:
 //! the log is no part of the model.
 //!
-//! „Aus Branch übernehmen“ (#389) writes a file of the same fields with `"kind":"takeOver"`
-//! when it renumbered a component; it is read the same way.
+//! „Aus Branch übernehmen“ (#389) writes a file of the same fields with `"kind":"takeOver"`;
+//! it is read the same way.
 //!
-//! An old reference „#wall-003“ means, depending on the branch it was written on, another
-//! component: [`resolve_old_id`] maps it with that branch or commit to today's ID.
+//! All files together are the table of the Main IDs (ADR 0019): `mainIds` lists, per merge
+//! into `main`, which Branch ID got which Main ID; [`current_id`] maps a Branch ID to today's
+//! ID without the branch it was written on. Files from before (M8) list `renumbered` instead:
+//! there an old reference „#wall-003“ means, depending on the branch it was written on,
+//! another component, and [`resolve_old_id`] maps it with that branch or commit.
 
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::outcome::MERGE_PROVENANCE_FOLDER;
-use super::renumber::Renumbering;
 use crate::ProjectSnapshot;
 use crate::validation::ValidationDiagnostic;
 
@@ -38,7 +40,84 @@ struct MergeLogEntry {
     base_commit: String,
     target_commit: String,
     source_commit: String,
+    /// The Main IDs the merge gave out (#458).
+    #[serde(default)]
+    main_ids: Vec<MainId>,
+    /// The Main IDs of the target that moved up to the next free number (Pull on `main`).
+    #[serde(default)]
+    moved: Vec<IdMove>,
+    /// The renumberings of a merge from before the Main ID (M8, #367).
+    #[serde(default)]
     renumbered: Vec<Renumbering>,
+}
+
+/// A Branch ID and the Main ID it got when its entity arrived in `main`, as `mainIds` of a
+/// Provenance file lists it: `{"branchId": "wall~DV-7f3k9q", "mainId": "wall-015"}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MainId {
+    branch_id: String,
+    main_id: String,
+}
+
+impl MainId {
+    pub(super) fn new(branch_id: String, main_id: String) -> Self {
+        Self { branch_id, main_id }
+    }
+
+    /// The ID the entity had in its branch, e.g. `wall~DV-7f3k9q`.
+    pub fn branch_id(&self) -> &str {
+        &self.branch_id
+    }
+
+    /// The ID it has since, e.g. `wall-015`.
+    pub fn main_id(&self) -> &str {
+        &self.main_id
+    }
+}
+
+/// A Main ID that moved up to another, as `moved` of a Provenance file lists it:
+/// `{"from": "wall-016", "to": "wall-017"}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IdMove {
+    from: String,
+    to: String,
+}
+
+impl IdMove {
+    pub fn from(&self) -> &str {
+        &self.from
+    }
+
+    pub fn to(&self) -> &str {
+        &self.to
+    }
+}
+
+/// A component of the incoming branch that got a new ID because the target created another
+/// one with the same ID (M8, #367), as the Provenance files from before the Main ID list it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Renumbering {
+    from: String,
+    to: String,
+    branch: String,
+}
+
+impl Renumbering {
+    /// The ID the component had on its branch, e.g. `wall-003`.
+    pub fn from(&self) -> &str {
+        &self.from
+    }
+
+    /// The ID it has since the merge, e.g. `wall-004`.
+    pub fn to(&self) -> &str {
+        &self.to
+    }
+
+    /// The branch on which it had the old ID, the source of the merge.
+    pub fn branch(&self) -> &str {
+        &self.branch
+    }
 }
 
 /// What wrote a Provenance file under `provenance/merge/`.
@@ -48,8 +127,7 @@ pub enum MergeLogKind {
     /// A merge of the source into the target.
     #[default]
     Merge,
-    /// „Aus Branch übernehmen“ (#389): components of the source taken into the target, only
-    /// written when one was renumbered.
+    /// „Aus Branch übernehmen“ (#389): components of the source taken into the target.
     TakeOver,
 }
 
@@ -90,7 +168,17 @@ impl MergeLog {
         &self.entry.source_commit
     }
 
-    /// The components of the source that got a new ID, with their branch.
+    /// The Branch IDs that got their Main ID.
+    pub fn main_ids(&self) -> &[MainId] {
+        &self.entry.main_ids
+    }
+
+    /// The Main IDs of the target that moved up.
+    pub fn moved(&self) -> &[IdMove] {
+        &self.entry.moved
+    }
+
+    /// The components of the source that got a new ID, with their branch (files from M8).
     pub fn renumbered(&self) -> &[Renumbering] {
         &self.entry.renumbered
     }
@@ -106,6 +194,15 @@ pub fn read_merge_logs(snapshot: &ProjectSnapshot) -> Vec<MergeLog> {
             })
         })
         .collect()
+}
+
+/// Today's ID of the entity with the Branch ID `id`: the Main ID a merge into `main` gave it
+/// (`mainIds` of `logs`), wherever the reference was written; otherwise `id` itself.
+pub fn current_id(logs: &[MergeLog], id: &str) -> String {
+    logs.iter()
+        .flat_map(MergeLog::main_ids)
+        .find(|main_id| main_id.branch_id() == id)
+        .map_or_else(|| id.to_string(), |main_id| main_id.main_id().to_string())
 }
 
 /// Today's ID of the component that had the ID `id` where it was written, `written_on` the

@@ -10,14 +10,14 @@
 //!
 //! `entries` is an object keyed by time and a short ID, not a list, so that entries two
 //! branches add merge key by key without a contradiction (ADR 0016); they are shown by
-//! `time`. `objectRefs` ends in `Refs`, so renumbering rewrites it. A reference to a component
+//! `time`. `objectRefs` ends in `Refs`, so renaming an ID rewrites it (`id_rewrite.rs`). A reference to a component
 //! that is gone is no warning: the thread stays.
 //!
 //! A thread may point at an issue on GitHub (#414): the optional field `issue`, the address of
 //! the issue as one text, `"https://github.com/anna/haus/issues/12"`, so that two branches that
 //! link different issues contradict in this one field and nobody mixes the halves of two links.
 //! Number and title are not stored: the number is the end of the address, the title comes from
-//! GitHub. Its name must not end in `Ref` or `Refs`, or renumbering would take it for a
+//! GitHub. Its name must not end in `Ref` or `Refs`, or renaming an ID would take it for a
 //! component ID.
 
 use std::path::{Path, PathBuf};

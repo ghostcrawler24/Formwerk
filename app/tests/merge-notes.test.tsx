@@ -8,8 +8,8 @@ import { branchMenu, newBranchButton, switchToBranch } from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
 // Notizen im Merge (#384): eine Notiz ist eine Zeile ohne Host („Notiz note-002 …“); legen beide
-// Branches eine neue Notiz-ID note-002 an, bleiben beide Notizen, die hereinkommende heißt
-// note~VA-m23ynw (bis #458).
+// Branches eine neue Notiz an, bleiben beide Notizen: die aus `variante` hat bis zum Abschluss
+// ihre Branch ID und bekommt dann note-003 (#458).
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -36,7 +36,7 @@ function rows(tab: HTMLElement, name: string): (string | null | undefined)[] {
   return Array.from(list.children, (row) => row.firstElementChild?.textContent);
 }
 
-test("a new note on each branch with the same ID keeps both notes, the incoming one renumbered", async () => {
+test("a new note on each branch keeps both notes, the incoming one with its Main ID at the finish", async () => {
   const backend = new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
     folders: { [FOLDER]: { project: musterhaus() } },
@@ -89,6 +89,6 @@ test("a new note on each branch with the same ID keeps both notes, the incoming 
   ).toEqual([
     { id: "note-001", title: "Start" },
     { id: "note-002", title: "Besprechung" },
-    { id: "note~VA-m23ynw", title: "Ortstermin" },
+    { id: "note-003", title: "Ortstermin" },
   ]);
 });

@@ -4305,19 +4305,20 @@ fn merge_ergebnis_nachbessern() {
 }
 
 #[test]
-fn merge_umnummerieren() {
+fn merge_nach_main_mit_wechsel() {
     check_parity(
-        "merge-umnummerieren",
-        "Merge mit gleicher neuer ID (#367): eine Wand, Model Commit; in variante eine zweite Wand mit Fenster, in main eine andere zweite Wand, je committet, beide heißen wall-002. Der Merge von variante nummeriert die hereinkommende Wand ohne Frage auf wall-003 um (Schritt 2 nennt den alten Namen), ihr Fenster kommt nach ihr; nach dem Abschluss stehen beide Wände im Projekt, und eine neue Wand zählt danach weiter (wall-004). Seit #456 hat die Wand aus variante eine Branch ID, und nichts wird umnummeriert, bis #458 dieses Golden ersetzt.",
+        "merge-nach-main-mit-wechsel",
+        "Merge nach main mit Wechsel auf die Main ID (#458, ADR 0019): eine Wand, Model Commit;          in variante (Kürzel VA) eine zweite Wand mit Fenster und ein Kommentar an ihr,          committet; in main eine andere Wand (wall-002), committet. Der Tab Merge zeigt bis zum          Abschluss nur die Branch IDs; der Abschluss gibt der Wand aus variante wall-003, ihrem          Fenster window-001 und dem Kommentar comment-001, Hosts vor Subblöcken, mit hostRef          und objectRefs, und nennt das im Merge-Commit; eine neue Wand zählt danach weiter          (wall-004).",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
             call("modelCommit", json!(["Erste Wand", ""])),
-            call("createBranch", json!(["variante"])),
+            call("createBranch", json!(["variante", "VA"])),
             call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
             call(
                 "createWindow",
                 json!([window("wall~VA-m23ynw", 2.0, "center", "left")]),
             ),
+            call("createComment", json!([["wall~VA-m23ynw"], "Höhe prüfen"])),
             call("modelCommit", json!(["Nordwand mit Fenster", ""])),
             call("switchBranch", json!(["main"])),
             call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
@@ -4325,9 +4326,10 @@ fn merge_umnummerieren() {
             call("mergeStart", json!(["variante"])),
             call("mergeKeepAll", json!([])),
             call("mergeTakeAllWithoutConflict", json!([])),
-            call("mergeTakeAllWithoutConflict", json!([])),
             call("mergeFinish", json!([])),
+            call("commentThreads", json!([])),
             call("workingChanges", json!([])),
+            call("history", json!([0, 1])),
             call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
         ],
     );

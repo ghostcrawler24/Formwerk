@@ -19,66 +19,41 @@ use support::{
 };
 
 #[test]
-fn taking_over_from_a_branch_is_one_undo_step_with_the_same_wall_replaced_and_a_new_one_renumbered()
-{
+fn taking_over_from_a_branch_is_one_undo_step_with_the_same_wall_replaced() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = variante_with_a_new_wall_and_window(&user_data, &folder);
     let before = project_files(folder.path());
 
     let result = orchestrator
-        .take_over_from_branch(
-            "variante",
-            &["wall-001".to_string(), "wall-003".to_string()],
-        )
+        .take_over_from_branch("variante", &["wall-001".to_string()])
         .unwrap();
 
     assert_accepted(&result);
     assert_eq!(result.state.undo.as_deref(), Some("Aus Branch übernehmen"));
     assert_eq!(
         walls_on(&result.state, "storey-ground"),
-        ["wall-001", "wall-002", "wall-003", "wall-004"]
+        ["wall-001", "wall-002", "wall-003"]
     );
     let changed: Vec<String> = project_files(folder.path())
         .into_iter()
         .filter(|file| !before.contains(file))
         .map(|(path, _)| path)
         .collect();
-    let [counters, wall_001, wall_004, window, provenance] = changed.as_slice() else {
-        panic!("{changed:?}");
-    };
-    assert_eq!(counters, "id-counters.json");
-    assert_eq!(wall_001, "objects/wall-001/object.json");
-    assert_eq!(wall_004, "objects/wall-004/object.json");
-    assert_eq!(window, "objects/wall-004/window-001.json");
-    assert!(
-        provenance.starts_with("provenance/merge/") && provenance.ends_with(".json"),
-        "{provenance}"
-    );
-    assert_eq!(record(folder.path(), wall_001)["parameters"]["height"], 3.0);
-    let provenance = record(folder.path(), provenance);
-    assert_eq!(provenance["kind"], "takeOver");
-    assert_eq!(provenance["target"], "main");
-    assert_eq!(provenance["source"], "variante");
     assert_eq!(
-        provenance["renumbered"],
-        serde_json::json!([{ "from": "wall-003", "to": "wall-004", "branch": "variante" }])
+        changed,
+        ["objects/wall-001/object.json"],
+        "no counter: `variante` gives out Branch IDs"
+    );
+    assert_eq!(
+        record(folder.path(), "objects/wall-001/object.json")["parameters"]["height"],
+        3.0
     );
     // Nothing was checked out.
     assert_eq!(current_branch(&orchestrator), "main");
 
     assert_accepted(&orchestrator.undo().unwrap());
-    // Like every Undo Step, Rückgängig gives no ID out again: only the counters stay.
-    let without_counters = |files: Vec<(String, Vec<u8>)>| {
-        files
-            .into_iter()
-            .filter(|(path, _)| path != "id-counters.json")
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        without_counters(project_files(folder.path())),
-        without_counters(before)
-    );
+    assert_eq!(project_files(folder.path()), before);
 }
 
 #[test]
@@ -89,13 +64,13 @@ fn a_window_without_its_wall_is_not_taken_over() {
     let before = project_files(folder.path());
 
     let error = orchestrator
-        .take_over_from_branch("variante", &["window-001".to_string()])
+        .take_over_from_branch("variante", &["window~VA-02smkj".to_string()])
         .unwrap_err();
 
     // The message the user acts on, without the prefix of an invalid change (#389).
     assert_eq!(
         error.to_string(),
-        "Wand wall-003 fehlt in main; übernimm sie mit"
+        "Wand wall~VA-m23ynw fehlt in main; übernimm sie mit"
     );
     assert_eq!(project_files(folder.path()), before);
     assert!(
@@ -136,8 +111,9 @@ fn copying_in_the_view_on_a_branch_and_pasting_gives_a_copy_with_a_new_id() {
 }
 
 /// A new project with the walls wall-001 from (0, 0) to (4, 0) and wall-002 from (0, 3) to
-/// (4, 3), both 2.8 m high, in its first Model Commit on main; the branch variante from there,
-/// with wall-001 3 m high and a new wall-003 from (0, 6) to (4, 6) with a window, committed;
+/// (4, 3), both 2.8 m high, in its first Model Commit on main; the branch variante (Branch Code
+/// `VA`) from there, with wall-001 3 m high and a new wall wall~VA-m23ynw from (0, 6) to
+/// (4, 6) with a window window~VA-02smkj, committed;
 /// back on main, another wall-003 from (0, 9) to (4, 9), committed.
 fn variante_with_a_new_wall_and_window(
     user_data: &UserDataFolder,
@@ -151,8 +127,7 @@ fn variante_with_a_new_wall_and_window(
         assert_accepted(&orchestrator.create_wall(&wall_from(start, end)).unwrap());
     }
     orchestrator.model_commit("Zwei Wände", "").unwrap();
-    // Without a Branch Code `variante` gives out Main IDs, so both start a wall-003 (#456).
-    support::create_branch_without_code(&mut orchestrator, "variante");
+    orchestrator.create_branch("variante", Some("VA")).unwrap();
     assert_accepted(
         &orchestrator
             .change_object_parameters(
@@ -169,7 +144,7 @@ fn variante_with_a_new_wall_and_window(
     assert_accepted(
         &orchestrator
             .create_window(&NewWindow {
-                host_ref: "wall-003".to_string(),
+                host_ref: "wall~VA-m23ynw".to_string(),
                 distance: 2.0,
                 anchor: OpeningAnchor::Center,
                 exterior_side: WallSide::Left,

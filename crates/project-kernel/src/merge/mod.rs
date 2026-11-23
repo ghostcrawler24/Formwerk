@@ -23,9 +23,12 @@
 //! contradiction (`conflicts`), answered per parameter „wie Ziel“ or „wie hereinkommend“
 //! under the key `<key>|<path>` while the other parameters of the component come along; the
 //! entry is taken once every contradiction is answered, and until then it keeps step 2 from
-//! being done. When both branches created a component with the same ID and different
-//! records, the incoming one is renumbered at the start ([`Renumbering`]); the kernel reads
-//! the renumberings back from the Provenance files ([`read_merge_logs`], [`resolve_old_id`]).
+//! being done. When both branches created an entity with the same ID and different records,
+//! the merge does not start ([`MergeError::SameNewId`]): a branch gives out Branch IDs, so
+//! two branches never create the same new ID (ADR 0019). Finishing a merge into `main`
+//! ([`MergeSession::finish_into_main`]) gives each entity of the result with a Branch ID its
+//! Main ID; the kernel reads the Main IDs back from the Provenance files
+//! ([`read_merge_logs`], [`current_id`]).
 //! A deletion against a change is one question at the topmost deleted component
 //! (the wall, not every window), and the answer holds for everything in it: the target
 //! deleted it and the incoming branch changed or added something in it ([`MergeItemKind::Restore`],
@@ -42,13 +45,14 @@ mod outcome;
 mod parts;
 mod preview;
 mod provenance;
-mod renumber;
 mod take_over;
 mod three_way;
 
-pub use provenance::{MergeLog, MergeLogKind, read_merge_logs, resolve_old_id};
+pub use provenance::{
+    IdMove, MainId, MergeLog, MergeLogKind, Renumbering, current_id, read_merge_logs,
+    resolve_old_id,
+};
 pub(crate) use provenance::{is_merge_log_path, merge_log_warnings};
-pub use renumber::Renumbering;
 pub use take_over::TakeOver;
 pub(crate) use take_over::take_over_from_branch;
 
@@ -94,8 +98,6 @@ pub struct MergeSession {
     /// write are changes against it.
     target_snapshot: ProjectSnapshot,
     info: MergeInfo,
-    /// The new components of the incoming branch renumbered at the start.
-    renumbered: Vec<Renumbering>,
     /// The answers by the key of their entry, `t:<key>` for step 1 and `i:<key>` for step 2.
     answers: BTreeMap<String, MergeAnswer>,
     /// The repairs of the result by component, in the order given; at most one per component.
@@ -243,8 +245,6 @@ pub struct MergeItem {
     parameter_changes: Vec<ParameterChange>,
     conflicts: Vec<ParameterConflict>,
     against: Vec<String>,
-    /// The ID a renumbered component had on the incoming branch.
-    renamed_from: Option<String>,
     status: MergeItemStatus,
 }
 
@@ -326,12 +326,6 @@ impl MergeItem {
             (MergeItemKind::Deleted, MergeAnswer::Skip, false) => Some("behalten"),
             _ => answer.commit_word(),
         }
-    }
-
-    /// The ID the component had on the incoming branch if the merge renumbered it, for
-    /// „hieß in variante wall-003“ (step 2 only).
-    pub fn renamed_from(&self) -> Option<&str> {
-        self.renamed_from.as_deref()
     }
 
     fn is_decided(&self) -> bool {
@@ -540,6 +534,9 @@ pub enum MergeError {
     NoErrorToFix { entity_id: String },
     /// The repair does not apply to the component, e.g. fitting what is no window or door.
     Fix { entity_id: String, message: String },
+    /// Both branches created an entity with this ID and different records: the merge does
+    /// not start (ADR 0019, no renumbering).
+    SameNewId { entity_id: String },
 }
 
 impl fmt::Display for MergeError {
@@ -577,6 +574,11 @@ impl fmt::Display for MergeError {
                     "{entity_id} lässt sich so nicht nachbessern: {message}"
                 )
             }
+            Self::SameNewId { entity_id } => write!(
+                formatter,
+                "Der Merge bricht ab: {entity_id} ist auf beiden Seiten neu angelegt, aber \
+                 nicht dasselbe Objekt."
+            ),
         }
     }
 }
@@ -585,40 +587,45 @@ impl std::error::Error for MergeError {}
 
 impl MergeSession {
     /// Starts the merge of `incoming` into `target`, both against their common state `base`,
-    /// without answers. A new component of `incoming` whose ID the target created with
-    /// another record is renumbered.
+    /// without answers. Refused with [`MergeError::SameNewId`] when both created an entity with
+    /// the same ID and different records: a 3D Object, a CAD Attribute, a Storey or a Project
+    /// Record without host.
     pub fn start(
         base: ProjectSnapshot,
         target: ProjectSnapshot,
         incoming: ProjectSnapshot,
         info: MergeInfo,
-    ) -> Self {
+    ) -> Result<Self, MergeError> {
         let base_side = Side::of(&base);
         let target_side = Side::of(&target);
-        let (mut incoming_side, renumbered) = renumber::renumber_incoming(
-            &base_side,
-            &target_side,
-            Side::of(&incoming),
-            &info.source,
-        );
-        let parts = parts::Parts::of(
-            [&base, &target, &incoming],
-            [&base_side, &target_side],
-            &mut incoming_side,
-            &renumbered,
-        );
-        Self {
+        let incoming_side = Side::of(&incoming);
+        let parts = parts::Parts::of([&base, &target, &incoming]);
+        if let Some(entity_id) = same_new_id(
+            [
+                &base_side.records,
+                &target_side.records,
+                &incoming_side.records,
+            ],
+            |_| true,
+        )
+        .or_else(|| {
+            same_new_id([&parts.base, &parts.target, &parts.incoming], |record| {
+                parts::has_entity_id(record)
+            })
+        }) {
+            return Err(MergeError::SameNewId { entity_id });
+        }
+        Ok(Self {
             base: base_side,
             target: target_side,
             incoming: incoming_side,
             target_snapshot: target,
             info,
-            renumbered,
             answers: BTreeMap::new(),
             fixes: Vec::new(),
             notes: Vec::new(),
             parts,
-        }
+        })
     }
 
     /// The merge with the files of the three states that are no Project Records (e.g. a
@@ -637,12 +644,6 @@ impl MergeSession {
 
     pub fn info(&self) -> &MergeInfo {
         &self.info
-    }
-
-    /// The new components of the incoming branch renumbered because the target created
-    /// another one with the same ID, by their old ID.
-    pub fn renumbered(&self) -> &[Renumbering] {
-        &self.renumbered
     }
 
     /// The entries of both steps and the result, from the three states and the answers.
@@ -766,7 +767,59 @@ impl MergeSession {
     /// which makes the name of its Provenance file unique: the records to write and delete
     /// and the text of the merge commit. Refused while a step is open or the result has a
     /// Validation Error.
+    /// IDs stay as they are: a merge into a branch other than `main`, where an object keeps the
+    /// Branch ID of its origin (ADR 0019).
     pub fn finish(&self, time: &str, short_id: &str) -> Result<MergeOutcome, MergeError> {
+        let state = self.finished_state()?;
+        Ok(outcome::finish(
+            &self.target_snapshot,
+            &self.info,
+            &state,
+            None,
+            time,
+            short_id,
+        ))
+    }
+
+    /// Finishes the merge into `main` like [`MergeSession::finish`], where every entity of the
+    /// result with a Branch ID arrives for the first time and gets its Main ID (ADR 0019): the
+    /// hosts and the entities without host first, then the subblocks, each group by its time
+    /// of creation in `creation_times` (by Branch ID, in seconds; one without a time after
+    /// those with one), at equal times by Branch ID. Each gets the next number of its prefix,
+    /// one more than the highest counter of the three states and every Main ID of the result.
+    /// Its folder or entry, its `id` and every reference to it follow, with the Branch ID as
+    /// `branchId` ([`crate::rename_ids`]); the Provenance file lists them under `mainIds`, the
+    /// merge commit one line „- <Branch ID> heißt jetzt <Main ID>“ each.
+    pub fn finish_into_main(
+        &self,
+        time: &str,
+        short_id: &str,
+        creation_times: &BTreeMap<String, i64>,
+    ) -> Result<MergeOutcome, MergeError> {
+        let state = self.finished_state()?;
+        Ok(outcome::finish(
+            &self.target_snapshot,
+            &self.info,
+            &state,
+            Some(creation_times),
+            time,
+            short_id,
+        ))
+    }
+
+    /// The entities of the result with a Branch ID, which [`MergeSession::finish_into_main`]
+    /// gives Main IDs, each with the path of its record (relative to the project folder): for
+    /// the orchestrator to find when each was created. Refused like the finish while a step is
+    /// open or the result has a Validation Error.
+    pub fn records_with_branch_ids(&self) -> Result<Vec<(String, PathBuf)>, MergeError> {
+        let state = self.finished_state()?;
+        let result = state.result().expect("the merge is done");
+        Ok(outcome::branch_id_records(&self.target_snapshot, result))
+    }
+
+    /// The state of a merge that can finish: both steps done, no Validation Error in the
+    /// result.
+    fn finished_state(&self) -> Result<MergeState, MergeError> {
         let state = self.state();
         let result = state.result().ok_or(MergeError::NotDone)?;
         let error_count = result
@@ -776,18 +829,7 @@ impl MergeSession {
         if error_count > 0 {
             return Err(MergeError::ResultHasErrors { error_count });
         }
-        let mut renumbered = self.renumbered.clone();
-        renumbered.extend(self.parts.renumbered().iter().map(|(from, to)| {
-            Renumbering::new(from.clone(), to.clone(), self.info.source.clone())
-        }));
-        Ok(outcome::finish(
-            &self.target_snapshot,
-            &self.info,
-            &renumbered,
-            &state,
-            time,
-            short_id,
-        ))
+        Ok(state)
     }
 
     /// Drops, with a note, the repairs of components that have no error in the result built
@@ -940,21 +982,7 @@ impl MergeSession {
         let parts_target = items::after_step1(&self.parts.base, &self.parts.target, &step1);
         let mut raw2 = items::incoming_items(&self.base.records, &target, &self.incoming.records);
         raw2.extend(self.parts.incoming_items(&parts_target));
-        let mut step2 = items::with_status(raw2, &self.answers, STEP2, items::removes_in_step2);
-        for item in &mut step2 {
-            item.renamed_from = self
-                .renumbered
-                .iter()
-                .map(|renumbering| (renumbering.from(), renumbering.to()))
-                .chain(
-                    self.parts
-                        .renumbered()
-                        .iter()
-                        .map(|(from, to)| (from.as_str(), to.as_str())),
-                )
-                .find(|(_, to)| *to == item.entity_id)
-                .map(|(from, _)| from.to_string());
-        }
+        let step2 = items::with_status(raw2, &self.answers, STEP2, items::removes_in_step2);
         let mut state = MergeState {
             step1,
             step2,
@@ -1000,6 +1028,25 @@ impl MergeSession {
         }
         Derived { state, unfixed }
     }
+}
+
+/// The first ID by which both the target and the incoming branch (of `[base, target,
+/// incoming]`) have a record the common state lacks, with different contents, among the
+/// records that are entities (`is_entity`).
+fn same_new_id(
+    [base, target, incoming]: [&Records; 3],
+    is_entity: impl Fn(&Record) -> bool,
+) -> Option<String> {
+    incoming
+        .iter()
+        .find(|(id, record)| {
+            !base.contains_key(*id)
+                && is_entity(record)
+                && target
+                    .get(*id)
+                    .is_some_and(|other| !three_way::same(Some(&other.json), Some(&record.json)))
+        })
+        .map(|(id, _)| id.clone())
 }
 
 /// The component kind of a record, `GenericObject`-like for an unknown type.

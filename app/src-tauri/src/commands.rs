@@ -32,11 +32,11 @@ use application_orchestrator::{
     RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
     StoreyScene, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
-use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{
-    BranchCodeSuggestion, HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide, MergeScenes, MergeState,
-    ModelBranch, ProjectRemote, SwitchChoice,
+    BranchCodeSuggestion, HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide,
+    MergeScenes, MergeState, ModelBranch, ProjectRemote, SwitchChoice,
 };
+use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
 
@@ -567,7 +567,7 @@ backend_commands! {
     /// „Auswahl in <aktueller Branch> übernehmen“ (#389): the components `entity_ids` of the
     /// last commit of the Model Branch `branch` come into the current branch, by the rules of
     /// the Project Kernel (the same component replaced, a new one with its ID, one whose ID the
-    /// current branch gave another component renumbered, a host with its windows and doors).
+    /// current branch gave another component refused, a host with its windows and doors).
     /// Accepted, it is the Undo Step „Aus Branch übernehmen“; blocked, `message` reads „Die
     /// Bauteile wurden nicht übernommen: …“. An error for the current branch, a branch that
     /// does not exist or has no commit, no common state, and a window whose wall the current
@@ -1042,8 +1042,9 @@ backend_commands! {
     fn known_github_issues() -> Result<Vec<GithubIssue>, ErrorMessage> => known_github_issues();
 
     /// The issues read last (`knownGithubIssues`) whose title, text or comments read so far
-    /// mention the component `id` of the open model, also under an ID it had before a merge
-    /// renumbered it (#413): number, title and whether it is open, open ones first.
+    /// mention the component `id` of the open model, also under its Branch ID (#458) or an ID
+    /// it had before a merge renumbered it (#413): number, title and whether it is open, open
+    /// ones first.
     fn component_issues(id: String) -> Result<Vec<ComponentIssue>, ErrorMessage> => component_issues(&id);
 
     use github_commands::github_issues;

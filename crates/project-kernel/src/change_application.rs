@@ -383,8 +383,7 @@ pub enum ProjectChange {
     /// Branch come into the current one, with the state of that branch and the common state of
     /// both (see [`crate::TakeOver`] and `merge/take_over.rs`): a host with its subblocks, the
     /// same component replaced, a new one with its ID, one whose ID the current branch gave
-    /// another component renumbered as in a merge (ADR 0016) with a Provenance file of kind
-    /// `takeOver`, joins to walls the current branch lacks dropped and the counters at the
+    /// another component refused (ADR 0019, no renumbering), joins to walls the current branch lacks dropped and the counters at the
     /// highest of both. The IDs new in the current branch are in
     /// [`ChangeOutcome::new_entity_ids`]. No ID and an ID the other branch lacks are an invalid
     /// change; a subblock whose host the current branch lacks is refused with a message for

@@ -352,8 +352,9 @@ export class MockGithub {
 
   /**
    * The issues read last of the repository at `address` whose title, text or comments read so
-   * far mention the component `id` of `ids`, open ones first (#413). The mock knows no
-   * renumbering by a merge: only references under the ID of today count.
+   * far mention the component `id` of `ids`, open ones first (#413). The mock knows neither a
+   * renumbering of M8 nor the Main IDs of a merge (#458): only references under the ID of today
+   * count.
    */
   componentIssues(address: string | null, ids: ReadonlySet<string>, id: string): ComponentIssue[] {
     const known = this.#known;

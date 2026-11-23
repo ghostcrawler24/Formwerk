@@ -254,7 +254,8 @@ fn two_branches_with_different_notes_merge_without_a_contradiction() {
             target_commit: "t".repeat(40),
             source_commit: "s".repeat(40),
         },
-    );
+    )
+    .unwrap();
     session.keep_all();
     session.take_all_without_conflict();
 

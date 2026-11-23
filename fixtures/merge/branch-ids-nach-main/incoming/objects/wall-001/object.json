@@ -1,18 +1,21 @@
 {
-  "id": "wall-003",
+  "id": "wall-001",
   "recordSchemaVersion": 1,
   "type": "wall",
   "role": "block",
-  "name": "Trennwand",
+  "name": "Aussenwand Süd",
   "layerRef": "layer-001",
   "references": {
-    "baseStorey": "storey-ground"
+    "baseStorey": "storey-ground",
+    "connections": {
+      "end": [{ "wallRef": "wall~DV-7f3k9q", "end": "start" }]
+    }
   },
   "placement": {
     "coordinateFrame": "project",
     "axis": [
-      [1.0, 1.0, 0.0],
-      [1.0, 3.0, 0.0]
+      [0.0, 0.0, 0.0],
+      [6.0, 0.0, 0.0]
     ]
   },
   "parameters": {

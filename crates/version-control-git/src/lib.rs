@@ -774,6 +774,54 @@ impl VersionControl for GitVersionControl {
             .map(drop)
             .map_err(failed)
     }
+
+    fn creation_times(
+        &self,
+        project_folder: &Path,
+        base_commit: &str,
+        tip_commit: &str,
+        records: &[(String, String)],
+    ) -> Result<Vec<Option<i64>>, VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let mut walk = repository.revwalk().map_err(failed)?;
+        // The oldest first: the first commit that has a record is the one that created it.
+        walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME | Sort::REVERSE)
+            .map_err(failed)?;
+        walk.push(Oid::from_str(tip_commit).map_err(failed)?)
+            .map_err(failed)?;
+        walk.hide(Oid::from_str(base_commit).map_err(failed)?)
+            .map_err(failed)?;
+        let mut times = vec![None; records.len()];
+        for oid in walk {
+            if times.iter().all(Option::is_some) {
+                break;
+            }
+            let commit = repository
+                .find_commit(oid.map_err(failed)?)
+                .map_err(failed)?;
+            let tree = commit.tree().map_err(failed)?;
+            for ((path, id), time) in records.iter().zip(&mut times) {
+                if time.is_some() {
+                    continue;
+                }
+                let entry = match tree.get_path(Path::new(path)) {
+                    Ok(entry) => entry,
+                    Err(error) if error.code() == ErrorCode::NotFound => continue,
+                    Err(error) => return Err(failed(error)),
+                };
+                let blob = entry
+                    .to_object(&repository)
+                    .and_then(|object| object.peel_to_blob())
+                    .map_err(failed)?;
+                let quoted = format!("\"{id}\"");
+                if String::from_utf8_lossy(blob.content()).contains(&quoted) {
+                    *time = Some(commit.time().seconds());
+                }
+            }
+        }
+        Ok(times)
+    }
 }
 
 /// Makes the local branch `name` from the remote-tracking branch `origin/<name>` with that as

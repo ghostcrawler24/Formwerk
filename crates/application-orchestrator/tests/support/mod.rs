@@ -328,18 +328,6 @@ pub fn set_author(project_folder: &Path, name: Option<&str>, email: Option<&str>
     }
 }
 
-/// A Model Branch `name` as before Branch Codes (#455): Git alone creates it at the last commit
-/// of the current branch, and the orchestrator switches to it. Without an entry in
-/// `branch-codes.json` it gives out Main IDs like `main` until it is migrated (#465, ADR 0019),
-/// for the tests of the renumbering of the merge (#367) until the Main ID replaces it (#458).
-pub fn create_branch_without_code(orchestrator: &mut Orchestrator, name: &str) {
-    let folder = orchestrator.project_state().unwrap().folder;
-    let repository = Repository::open(&folder).unwrap();
-    let head = repository.head().unwrap().peel_to_commit().unwrap();
-    repository.branch(name, &head, false).unwrap();
-    orchestrator.switch_branch(name, None).unwrap();
-}
-
 /// Messages of all commits reachable from HEAD, the newest first; empty while the branch of
 /// HEAD has no commit. (`Repository::is_empty` would compare HEAD with `init.defaultBranch`
 /// of the hidden configuration and miss `main`.)

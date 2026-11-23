@@ -12,9 +12,8 @@ use std::path::{Path, PathBuf};
 
 use project_fixture::ProjectFixture;
 use project_kernel::{
-    ChangeStatus, MergeInfo, MergeLogKind, ProjectChange, ProjectKernelError, ProjectSnapshot,
-    TakeOver, ValidationSeverity, apply_change, load_project, read_merge_logs, resolve_old_id,
-    validate_project,
+    ChangeStatus, MergeInfo, ProjectChange, ProjectKernelError, ProjectSnapshot, TakeOver,
+    ValidationSeverity, apply_change, load_project, validate_project,
 };
 use serde_json::{Value, json};
 
@@ -146,76 +145,25 @@ fn a_window_without_its_wall_in_the_current_branch_is_refused_naming_the_wall() 
     assert_eq!(project.files(), before);
 }
 
-/// Story 28 with ADR 0016: both branches created a `wall-003`; the one taken over becomes
-/// `wall-004` with its window, its folder and the join of `wall-002`, and a Provenance file of
-/// kind `takeOver` keeps the renumbering, so that „#wall-003“ written on `variante` resolves.
+/// Story 28 with ADR 0019: both branches created another `wall-003`; with Branch IDs this
+/// does not happen, and taking it over is refused instead of renumbering it.
 #[test]
-fn the_same_new_id_is_renumbered_with_a_provenance_file_of_the_take_over() {
+fn the_same_new_id_of_another_component_is_refused() {
     let project = side_copy("gleiche-neue-id", "target");
-    let own_wall = text(&project, "objects/wall-003/object.json");
+    let before = project.files();
 
-    let outcome = apply_change(
+    let error = apply_change(
         project.path(),
         &take_over("gleiche-neue-id", "incoming", &["wall-003"]),
     )
-    .unwrap();
+    .unwrap_err();
 
-    assert_eq!(
-        outcome.status(),
-        ChangeStatus::Accepted,
-        "{:?}",
-        outcome.report()
+    assert!(
+        matches!(&error, ProjectKernelError::Refused { message }
+            if message == "wall-003 gibt es in main schon als anderes Bauteil."),
+        "{error}"
     );
-    assert_eq!(outcome.new_entity_ids(), ["wall-004", "window-001"]);
-    assert_eq!(
-        written(&outcome),
-        [
-            "id-counters.json",
-            "objects/wall-002/object.json",
-            "objects/wall-004/object.json",
-            "objects/wall-004/window-001.json",
-            "provenance/merge/2026-11-19T10-12-00Z-k3f9.json",
-        ]
-    );
-    assert_eq!(text(&project, "objects/wall-003/object.json"), own_wall);
-    let wall = read(&project, "objects/wall-004/object.json");
-    assert_eq!(wall["id"], "wall-004");
-    assert_eq!(wall["name"], "Aussenwand Nord");
-    assert_eq!(
-        wall["references"]["connections"],
-        json!({ "start": [{ "wallRef": "wall-002", "end": "end" }] })
-    );
-    assert_eq!(
-        read(&project, "objects/wall-002/object.json")["references"]["connections"],
-        json!({ "end": [{ "wallRef": "wall-004", "end": "start" }] })
-    );
-    assert_eq!(
-        read(&project, "objects/wall-004/window-001.json")["references"]["hostRef"],
-        "wall-004"
-    );
-    assert_eq!(
-        read(&project, "id-counters.json")["counters"],
-        json!({ "wall": 4, "window": 1 })
-    );
-    let provenance = read(&project, "provenance/merge/2026-11-19T10-12-00Z-k3f9.json");
-    assert_eq!(provenance["kind"], "takeOver");
-    assert_eq!(provenance["target"], "main");
-    assert_eq!(provenance["source"], "variante");
-    assert_eq!(provenance["sourceCommit"], "s".repeat(40));
-    assert_eq!(
-        provenance["renumbered"],
-        json!([{ "from": "wall-003", "to": "wall-004", "branch": "variante" }])
-    );
-
-    let snapshot = load_project(project.path()).unwrap();
-    let logs = read_merge_logs(&snapshot);
-    assert_eq!(
-        logs.iter().map(|log| log.kind()).collect::<Vec<_>>(),
-        [MergeLogKind::TakeOver]
-    );
-    assert_eq!(resolve_old_id(&logs, "wall-003", "variante"), "wall-004");
-    assert_eq!(resolve_old_id(&logs, "wall-003", "main"), "wall-003");
-    assert_valid(&project);
+    assert_eq!(project.files(), before);
 }
 
 /// Story 32: the join of the wall taken over to a wall the current branch deleted falls away.

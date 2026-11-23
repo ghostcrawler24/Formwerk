@@ -5,9 +5,10 @@
 //! over the orchestrator's mutex and ask the host outside its lock (ADR 0008). The list
 //! stays in the orchestrator's memory, nothing of it in the project.
 //!
-//! At a component (#413) stand the issues that mention it, also under an ID a merge has
-//! renumbered since they were written, if the open model lacks that ID: the Provenance file
-//! of the merge tells it.
+//! At a component (#413) stand the issues that mention it, also under the Branch ID it had
+//! before it arrived in `main` (ADR 0019) or, from M8, under an ID a merge has renumbered
+//! since they were written, if the open model lacks that ID: the Provenance file of the merge
+//! tells it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,7 +16,7 @@ use std::sync::{Arc, Mutex};
 
 use ai_provider::{ApiKey, MemorySecretStore, SecretStore};
 use application_orchestrator::{
-    ComponentIssue, GithubIssue, GithubIssueComment, IssueTextPart, MergeAnswer, Orchestrator,
+    ComponentIssue, GithubIssue, GithubIssueComment, IssueTextPart, Orchestrator,
     create_github_issue, github_account, github_issue_comments, github_issues,
 };
 use git2::Repository;
@@ -308,6 +309,34 @@ fn an_id_the_model_lacks_names_the_component_a_later_merge_renumbered() {
 }
 
 #[test]
+fn a_branch_id_names_the_component_under_the_main_id_it_got_in_main() {
+    let user_data = UserDataFolder::new();
+    let host = FakeRemoteHost::new().with_issues(
+        REPOSITORY,
+        [HostIssue {
+            number: 23,
+            title: "#wall~VA-m23ynw zu dünn".to_string(),
+            body: String::new(),
+            created_at: "2999-01-01T00:00:00Z".to_string(),
+            ..wall_too_thin()
+        }],
+    );
+    let orchestrator = signed_in(&user_data, host);
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    project_with_a_wall(&orchestrator, &folder, REPOSITORY);
+    merge_into_main(&orchestrator);
+
+    let issues = github_issues(&orchestrator).unwrap();
+
+    // Whenever it was written: the table of the Main IDs needs no branch and no time.
+    assert_eq!(issues[0].title[0], renamed("wall~VA-m23ynw", "wall-002"));
+    assert_eq!(
+        orchestrator.lock().unwrap().component_issues("wall-002"),
+        Ok(vec![component_issue(23, "#wall~VA-m23ynw zu dünn", true)])
+    );
+}
+
+#[test]
 fn the_comments_read_stay_over_neu_laden_and_a_new_issue() {
     let user_data = UserDataFolder::new();
     let host = FakeRemoteHost::new()
@@ -441,24 +470,48 @@ fn project_with_a_wall(orchestrator: &Mutex<Orchestrator>, folder: &ProjectFixtu
         .unwrap();
 }
 
-/// Both branches create a wall-003; the merge of `variante` into `main` gives the one of
-/// `variante` the ID wall-004. `variante` is a branch without a Branch Code, which gives out
-/// Main IDs (#456).
+/// The state after a merge from before the Main ID (M8, #367): both branches created a
+/// wall-003, and the merge of `variante` into `main` gave the one of `variante` the ID
+/// wall-004, as its Provenance file with `renumbered` records. Since ADR 0019 no merge
+/// renumbers, so the walls and the file of that merge are written as M8 left them.
 fn renumbering_merge(orchestrator: &Mutex<Orchestrator>) {
     let mut orchestrator = orchestrator.lock().unwrap();
-    create_wall(&mut orchestrator, [0.0, 2.0], [4.0, 2.0]);
-    orchestrator.model_commit("Zwei Wände", "").unwrap();
-    support::create_branch_without_code(&mut orchestrator, "variante");
+    for y in [2.0, 8.0, 4.0] {
+        create_wall(&mut orchestrator, [0.0, y], [4.0, y]);
+    }
+    let folder = orchestrator.project_state().unwrap().folder;
+    fs::create_dir_all(folder.join("provenance/merge")).unwrap();
+    fs::write(
+        folder.join("provenance/merge/2026-11-19T10-12-00Z-1234567.json"),
+        r#"{
+  "time": "2026-11-19T10:12:00Z",
+  "target": "main",
+  "source": "variante",
+  "baseCommit": "1111111111111111111111111111111111111111",
+  "targetCommit": "2222222222222222222222222222222222222222",
+  "sourceCommit": "3333333333333333333333333333333333333333",
+  "renumbered": [{ "from": "wall-003", "to": "wall-004", "branch": "variante" }],
+  "answers": { "step1": [], "step2": [], "fixes": [] }
+}
+"#,
+    )
+    .unwrap();
+    orchestrator
+        .model_commit("Merge variante in main", "")
+        .unwrap();
+}
+
+/// A wall wall~VA-m23ynw drawn in `variante` (Branch Code `VA`) arrives in `main` by a merge
+/// and gets the Main ID wall-002.
+fn merge_into_main(orchestrator: &Mutex<Orchestrator>) {
+    let mut orchestrator = orchestrator.lock().unwrap();
+    orchestrator.model_commit("Erste Wand", "").unwrap();
+    orchestrator.create_branch("variante", Some("VA")).unwrap();
     create_wall(&mut orchestrator, [0.0, 4.0], [4.0, 4.0]);
     orchestrator.model_commit("Nordwand", "").unwrap();
     orchestrator.switch_branch("main", None).unwrap();
-    create_wall(&mut orchestrator, [0.0, 8.0], [4.0, 8.0]);
-    orchestrator.model_commit("Gartenwand", "").unwrap();
     orchestrator.merge_start("variante").unwrap();
     orchestrator.merge_keep_all().unwrap();
-    orchestrator
-        .merge_answer("new:wall-004", MergeAnswer::Take)
-        .unwrap();
     orchestrator.merge_take_all_without_conflict().unwrap();
     orchestrator.merge_finish().unwrap();
 }
