@@ -240,7 +240,7 @@ test("Gerade, then „Bogen: tangential“ on from it without a kink, then Gerad
     expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002", "wall-003"]),
   );
   const undo = within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" });
-  expect(undo).toHaveAttribute("title", "Rückgängig: Wände anlegen (Strg+Z)");
+  await waitFor(() => expect(undo).toHaveAttribute("title", "Rückgängig: Wände anlegen (Strg+Z)"));
   fireEvent.click(undo);
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual([]));
 });

@@ -345,8 +345,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -587,8 +586,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -608,8 +606,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -897,8 +894,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -918,8 +914,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -939,8 +934,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -1230,8 +1224,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -1251,8 +1244,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -1272,8 +1264,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -1603,8 +1594,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -1624,8 +1614,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -1645,8 +1634,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -2359,8 +2347,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -2380,8 +2367,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -2401,8 +2387,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -3107,8 +3092,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -3128,8 +3112,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -3149,8 +3132,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-004",
@@ -3170,8 +3152,7 @@
                         6.967009336
                       ]
                     ],
-                    "exteriorSide": "right",
-                    "warning": false
+                    "exteriorSide": "right"
                   }
                 ]
               }
@@ -3876,8 +3857,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -3897,8 +3877,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -3918,8 +3897,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -4599,8 +4577,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -4620,8 +4597,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -4641,8 +4617,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-004",
@@ -4662,8 +4637,7 @@
                         6.967009336
                       ]
                     ],
-                    "exteriorSide": "right",
-                    "warning": false
+                    "exteriorSide": "right"
                   }
                 ]
               }

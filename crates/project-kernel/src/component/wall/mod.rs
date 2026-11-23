@@ -44,6 +44,7 @@ impl ComponentModule for Wall {
             "Die Wand hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Wände, nie beides.",
             "Die Bezugsseite layer braucht einen Aufbau; referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten, und referenceOffset liegt zwischen 0 und der Gesamtdicke.",
             "Links und rechts gelten in Richtung der Achse, vom Anfang (placement.axis[0]) zum Ende gesehen: Mit der Bezugsseite left ist die Achse die linke Längsseite und die Wand liegt rechts davon, mit right umgekehrt; die Schichten des Aufbaus liegen von links nach rechts, und referenceLayerBoundary und referenceOffset zählen von links.",
+            "Innen und außen: Die Außenseite einer Wand ist die Seite, left oder right gesehen vom Anfang ihrer Achse zum Ende, die vom umschlossenen Bereich weg zeigt. In einem geschlossenen Wandzug, der im Grundriss gegen den Uhrzeigersinn läuft, ist das rechts (right), im Uhrzeigersinn links (left). Fenster und Tür nennen die Außenseite ihrer Wand in der Übersicht als exteriorDirection, einen Einheitsvektor im Grundriss von der Wand nach außen (das Fenster aus seiner exteriorSide, die Tür aus den Wänden um sie).",
             "Eine Verbindung (references.connections) nennt eine andere bestehende Wand, die zurück verbunden ist; verbundene Enden treffen sich im Grundriss, und ein T-Anschluss liegt auf der Bezugslinie zwischen den Enden der anderen Wand.",
         ]
     }

@@ -4,8 +4,8 @@
  * in it with the tool „Decke“ again, a „Teilungslinie“ across it and in each of its two slope
  * areas a „Gefälle“ of 2 % towards it → a wall with two windows and a door between them, both
  * windows given the type F01 of the standard set in the infobox → the end of the wall pulled
- * back until the second window would jut out of it: the change is blocked (a window that does
- * not fit its wall is a Validation Error, #352) and nothing changes → a Model Commit, then the
+ * back until the second window juts out of it: allowed since ADR 0018 (#432), the change goes
+ * through without error or warning → a Model Commit, then the
  * frame depth of F01 changed in the editor „Attribute › Fenstertypen“: both windows have the
  * new depth, and `git status` shows the file of the window types and nothing else.
  *
@@ -123,7 +123,7 @@ afterAll(async () => {
   }
 });
 
-test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two windows of type F01 and a door, shortened until a window juts out, which warns and is fitted back; a change of F01 changes both windows and only the file of the window types", async () => {
+test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two windows of type F01 and a door, shortened until a window juts out, which is allowed; a change of F01 changes both windows and only the file of the window types", async () => {
   await step("„Neues Projekt“ and „Rasterfang“ on: every click lands on the grid", async () => {
     await browser().$("button=Neues Projekt").click();
     await titleBar(browser()).$(`h1=${PROJECT_NAME}`).waitForDisplayed();
@@ -186,7 +186,7 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
 
   await step("„Gefälle“ from the Pet Palette in each slope area, 2 % towards the divider: two arrows, the halves meet at it", async () => {
     const plan = await floorPlan();
-    for (const slope of SLOPES) {
+    for (const [index, slope] of SLOPES.entries()) {
       await openPetPalette(plan, IN_SLAB, SLAB_ID);
       await petPalette().$('button[aria-label="Gefälle"]').click();
       await expectHint("Startpunkt des Gefälles klicken, Escape bricht ab.");
@@ -199,6 +199,10 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
       await browser().keys("Enter");
       await expectHistory({ undo: "Gefälle setzen", redo: null });
       await field.waitForExist({ reverse: true });
+      // The second slope has the Undo Step of the first: the file tells.
+      await expect
+        .poll(() => slabRecord().parameters.slopes?.length, { timeout: WAIT_TIMEOUT_MS })
+        .toBe(index + 1);
     }
     expect(slabRecord().parameters.slopes).toEqual([
       { start: [-4.5, 1.8], direction: [1, 0], slope: 0.02 },
@@ -257,19 +261,21 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
     }
   });
 
-  await step("the end of the wall pulled back from 6 to 5.2 m: the second window would jut out of it, so the change is blocked (#352), the wall, the windows and the Undo Step stay and nothing is reported", async () => {
+  await step("the end of the wall pulled back from 6 to 5.2 m: the second window juts out of it, which is allowed (ADR 0018), so the change goes through, the windows stay and nothing is reported", async () => {
     const plan = await floorPlan();
     await selectAt(plan, ON_WALL, WALL_ID);
     await plan.click(WALL.end);
     await expectHint("Neues Ende klicken, Escape bricht ab.");
     await plan.click(NEW_END);
-    // The window would reach 0.3 m beyond the new end: a Validation Error, which blocks the
-    // change like any other. Nothing changes, and no Undo Step is made.
-    await expectHistory({ undo: "Einstellungen ändern", redo: null });
-    expect(axisOf(WALL_ID)).toEqual([
-      [-2, -2],
-      [4, -2],
-    ]);
+    // The window reaches 0.3 m beyond the new end: no error and no warning, only the note in
+    // its settings dialog.
+    await expectHistory({ undo: "Ecke verschieben", redo: null });
+    // The start stays; the new end snaps onto the axis rather than the grid, within a pixel
+    // of the click (as in #350).
+    const [start, end] = axisOf(WALL_ID);
+    expect(start).toEqual([-2, -2]);
+    expect(end![1]).toBeCloseTo(-2, 9);
+    expectNear(end![0], 3.2);
     expectNear(centreOf(WINDOWS[0].id), 1.5);
     expectNear(centreOf(WINDOWS[1].id), 5);
     await expectCounters("0 Fehler · 0 Warnungen");
@@ -373,7 +379,10 @@ function petPalette(): ChainablePromiseElement {
 
 /**
  * Selects the component `entityId` at `offset` with „Auswahl“, unless it is, and opens the
- * Pet Palette on its body with a second click there.
+ * Pet Palette on its body with a second click there. The pointer then leaves the plan at once:
+ * resting 500 ms on the grid point there would keep it for the track, and its track lines
+ * would catch the next clicks of the action, e.g. an end of the slope divider 0.12 m beyond
+ * the edge of the slab (#451).
  */
 async function openPetPalette(
   plan: WebdriverIO.Element,
@@ -384,6 +393,7 @@ async function openPetPalette(
     await selectAt(plan, offset, entityId);
   }
   await plan.click(offset);
+  await browser().$(".statusbar-hint").moveTo();
   await petPalette().waitForDisplayed();
 }
 

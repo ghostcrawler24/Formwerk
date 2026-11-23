@@ -299,6 +299,7 @@ export type ActionIcon =
   | "component-list"
   | "ai-chat"
   | "history"
+  | "ai-rounds"
   | "panel"
   // A view to full screen and back to the splitscreen (Merge, #378).
   | "full-screen"
@@ -357,6 +358,7 @@ export type ActionIcon =
   | "slope-divider"
   // The tool *Fenster* and the anchor points of its infobox (#331).
   | "window"
+  | "window-corner"
   | "anchor-left"
   | "anchor-center"
   | "anchor-right"

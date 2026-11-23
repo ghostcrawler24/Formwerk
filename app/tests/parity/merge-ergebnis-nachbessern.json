@@ -1,5 +1,5 @@
 {
-  "about": "Ergebnis prüfen und nachbessern (#369): eine 4 m lange Wand mit einem Fenster bei 2 m,          Model Commit; in variante endet die Wand bei 3 m, in main sitzt das Fenster bei 3.2 m,          je committet. Im Ergebnis des Merge ragt das Fenster heraus: ein Fehler, der den          Abschluss sperrt; die Wand hat keinen Fehler zum Nachbessern. „Einpassen“ behebt ihn,          dann geht der Abschluss.",
+  "about": "Ergebnis prüfen und nachbessern (#369): eine 4 m lange Wand mit einem Fenster bei 2 m,          Model Commit; in variante endet die Wand bei 2,5 m, in main sitzt das Fenster bei 3.2 m,          je committet. Im Ergebnis des Merge berührt das Fenster seine Wand nicht mehr (ADR 0018):          ein Fehler, der den Abschluss sperrt; die Wand hat keinen Fehler zum Nachbessern. „Einpassen“ behebt ihn,          dann geht der Abschluss.",
   "folder": "merge-ergebnis-nachbessern",
   "start": {
     "status": "ok",
@@ -345,8 +345,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -396,7 +395,7 @@
             "end": "end"
           },
           "target": [
-            3.0,
+            2.5,
             0.0
           ]
         }
@@ -455,7 +454,7 @@
                         0.0
                       ],
                       [
-                        3.0,
+                        2.5,
                         0.0
                       ]
                     ],
@@ -487,29 +486,6 @@
                       ],
                       [
                         0.0,
-                        0.12
-                      ]
-                    ],
-                    "pen": 1,
-                    "kind": "cut"
-                  },
-                  {
-                    "entityId": "wall-001",
-                    "points": [
-                      [
-                        2.5,
-                        -0.12
-                      ],
-                      [
-                        3.0,
-                        -0.12
-                      ],
-                      [
-                        3.0,
-                        0.12
-                      ],
-                      [
-                        2.5,
                         0.12
                       ]
                     ],
@@ -559,8 +535,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -728,8 +703,7 @@
                       0.0
                     ]
                   ],
-                  "exteriorSide": "left",
-                  "warning": false
+                  "exteriorSide": "left"
                 }
               ]
             }
@@ -903,8 +877,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -1003,7 +976,7 @@
                         0.0
                       ],
                       [
-                        3.0,
+                        2.5,
                         0.0,
                         0.0
                       ]
@@ -1103,7 +1076,7 @@
                         0.0
                       ],
                       [
-                        3.0,
+                        2.5,
                         0.0,
                         0.0
                       ]
@@ -1203,7 +1176,7 @@
                         0.0
                       ],
                       [
-                        3.0,
+                        2.5,
                         0.0,
                         0.0
                       ]
@@ -1256,7 +1229,7 @@
                           0.0
                         ],
                         [
-                          3.0,
+                          2.5,
                           0.0,
                           0.0
                         ]
@@ -1289,8 +1262,8 @@
                 "severity": "error",
                 "entityId": "window-001",
                 "recordPath": "objects/wall-001/window-001.json",
-                "message": "window opening window-001 extends beyond host wall length 3",
-                "code": "openingDoesNotFit"
+                "message": "window opening window-001 does not touch its host wall wall-001",
+                "code": "subblockDetached"
               }
             ],
             "canFinish": false,
@@ -1411,7 +1384,7 @@
                         0.0
                       ],
                       [
-                        3.0,
+                        2.5,
                         0.0,
                         0.0
                       ]
@@ -1464,7 +1437,7 @@
                           0.0
                         ],
                         [
-                          3.0,
+                          2.5,
                           0.0,
                           0.0
                         ]
@@ -1476,20 +1449,8 @@
               {
                 "entityId": "window-001",
                 "name": "Fenster",
-                "operation": "updated",
-                "parameters": [
-                  {
-                    "path": "parameters.opening.centerDistanceAlongHost",
-                    "before": {
-                      "state": "set",
-                      "value": 2.0
-                    },
-                    "after": {
-                      "state": "set",
-                      "value": 2.5
-                    }
-                  }
-                ]
+                "operation": "unchanged",
+                "parameters": []
               }
             ],
             "report": [],
@@ -1550,7 +1511,7 @@
                       0.0
                     ],
                     [
-                      3.0,
+                      2.5,
                       0.0
                     ]
                   ],
@@ -1573,11 +1534,11 @@
                       -0.12
                     ],
                     [
-                      2.0,
+                      1.5,
                       -0.12
                     ],
                     [
-                      2.0,
+                      1.5,
                       0.12
                     ],
                     [
@@ -1592,19 +1553,19 @@
                   "entityId": "window-001",
                   "points": [
                     [
-                      2.0,
+                      1.5,
                       -0.12
                     ],
                     [
-                      3.0,
+                      2.5,
                       -0.12
                     ],
                     [
-                      3.0,
+                      2.5,
                       0.12
                     ],
                     [
-                      2.0,
+                      1.5,
                       0.12
                     ]
                   ],
@@ -1617,22 +1578,21 @@
                   "entityId": "window-001",
                   "hostId": "wall-001",
                   "kind": "window",
-                  "centerDistance": 2.5,
+                  "centerDistance": 2.0,
                   "width": 1.0,
                   "bottom": 0.9,
                   "top": 2.15,
                   "ends": [
                     [
-                      2.0,
+                      1.5,
                       0.0
                     ],
                     [
-                      3.0,
+                      2.5,
                       0.0
                     ]
                   ],
-                  "exteriorSide": "left",
-                  "warning": false
+                  "exteriorSide": "left"
                 }
               ]
             }

@@ -5,14 +5,20 @@
 //! door stays flat: in an arc wall it stands on the chord between its ends on the arc. The
 //! hole it sits in is the wall's ([`crate::WallOpening`]). #336 adds the second leaf of a
 //! double door, the leaf all of glass and the leaf with a glazed cutout, the undercut, the
-//! handle, and the swing arc dashed or left out.
+//! handle, and the swing arc dashed or left out. #444 sinks the panels of a panelled leaf
+//! into either face. #442 adds the sliding door in front of the wall (`door_body/sliding.rs`):
+//! its closed leaf stands beside the wall without a frame, and its plan shows the leaf where
+//! it runs to; #443 the sliding door into the wall, whose leaf stands in its pocket and whose
+//! plan shows the pocket.
+
+mod sliding;
 
 use project_kernel::{LeafKind, OpeningParameters, SwingArc, WallSide};
 
 use crate::contract::CHORD_TOLERANCE;
 use crate::{
-    DisplayMesh, FaceNames, GeometryEngine, GeometryError, PlanLine, PlanLineKind, Profile,
-    Segment, Solid,
+    DisplayMesh, FaceNames, GeometryEngine, GeometryError, OpeningPocket, PlanLine, PlanLineKind,
+    Profile, Segment, Solid,
 };
 
 /// The thickness of the glass in a glazed cutout, in the middle of the leaf (metres); at most
@@ -32,8 +38,8 @@ const HANDLE_SIZE: f64 = 0.02;
 /// (metres).
 const ARC_DASH: [f64; 2] = [0.05, 0.05];
 
-/// By how much the cutout reaches beyond the faces of the leaf it is cut out of (metres), so
-/// that it cuts cleanly through it.
+/// By how much the cutout reaches beyond the faces of the leaf it is cut out of, and the
+/// recess of a panel beyond the face it is sunk into (metres), so that it cuts cleanly.
 const CUTOUT_OVERLAP: f64 = 0.001;
 
 /// A door from the Project Kernel's typed opening parameters, in neutral types: where its
@@ -77,10 +83,37 @@ pub struct DoorBody {
     /// The glazed cutout of each leaf: from its hinge edge and from its bottom, its width and
     /// its height (metres); `None` without one.
     pub cutout: Option<[f64; 4]>,
+    /// The panels of each leaf of a panelled leaf (#444): how many rows and columns, then the
+    /// width of the stiles round and between them and how deep each panel is sunk into either
+    /// face (metres); `None` without them.
+    pub panels: Option<([u32; 2], [f64; 2])>,
     /// The opening angle of each leaf in the floor plan (degrees).
     pub swing_angle: f64,
     /// How the swing arc is drawn.
     pub swing_arc: SwingArc,
+    /// Where the long faces of the wall lie at the opening across the axis towards its left
+    /// (metres), the left one first; a sliding door stands in front of one of them.
+    pub wall_faces: [f64; 2],
+    /// How a sliding door runs (#442); `None` for a hinged door, whose frame and leaves the
+    /// other fields describe.
+    pub sliding: Option<SlidingLeaf>,
+}
+
+/// The leaf of a sliding door in front of its wall (Schiebetür vor der Wand, #442), on the swing
+/// side of the door; it has no frame and does not touch the wall.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SlidingLeaf {
+    /// The direction the leaf runs to: `Left` towards the first end of the opening, the one
+    /// nearer the start of the axis of the wall, `Right` towards the second.
+    pub slide_to: WallSide,
+    /// How far the leaf covers the rough opening beyond either edge (metres).
+    pub overlap: f64,
+    /// How far it runs from its closed position to its open one (metres).
+    pub travel: f64,
+    /// The pocket in the wall the leaf runs into (#443): then the leaf stands in the middle of
+    /// the pocket, closes against the far edge of the opening and stays by its overlap in the
+    /// pocket. `None` for a leaf in front of the wall.
+    pub pocket: Option<OpeningPocket>,
 }
 
 impl From<&OpeningParameters> for DoorBody {
@@ -107,22 +140,38 @@ impl From<&OpeningParameters> for DoorBody {
             cutout: parts
                 .and_then(|parts| parts.leaf().cutout())
                 .map(|cutout| [cutout.x(), cutout.y(), cutout.width(), cutout.height()]),
+            panels: parts.and_then(|parts| parts.leaf().panels()).map(|panels| {
+                (
+                    [panels.rows(), panels.columns()],
+                    [panels.stile_width(), panels.depth()],
+                )
+            }),
             swing_angle: parts.map_or(90.0, |parts| parts.swing_symbol().angle()),
             swing_arc: parts.map_or(SwingArc::Solid, |parts| parts.swing_symbol().arc()),
+            wall_faces: opening.wall_faces(),
+            sliding: parts
+                .and_then(|parts| parts.sliding())
+                .map(|sliding| SlidingLeaf {
+                    slide_to: sliding.slide_to(),
+                    overlap: sliding.overlap(),
+                    travel: sliding.travel(opening.width()),
+                    pocket: sliding.pocket().map(OpeningPocket::from),
+                }),
         }
     }
 }
 
 /// One part of the door: a box along the chord from and to `along` (metres from its first
 /// end), across the axis from and to `across`, up from and to `up` (absolute z), whose faces
-/// all carry `name`; with `hole`, along and up, through it across.
+/// all carry `name`; less the boxes `cuts`, each along, across and up: the hole of a glazed
+/// cutout through it, the recesses of its panels.
 #[derive(Debug, Clone, PartialEq)]
 struct Part {
     name: &'static str,
     along: [f64; 2],
     across: [f64; 2],
     up: [f64; 2],
-    hole: Option<[[f64; 2]; 2]>,
+    cuts: Vec<[[f64; 2]; 3]>,
 }
 
 /// A leaf of the door in plan: where it lies along the chord and at which end its hinge is.
@@ -193,10 +242,14 @@ impl DoorBody {
     /// The parts of the door, in the order of their names: the two jambs and the head of the
     /// frame (`door-frame`), the jambs from the bottom of the rough opening up to the head;
     /// each closed leaf (`leaf`) inside the frame, flush with the face of the frame on the
-    /// swing side, from its undercut up to the head, with the hole of its glazed cutout; the
-    /// glass (`leaf-glass`) of the cutouts, or the whole leaf of a leaf all of glass; and the
-    /// handle (`handle`) of the active leaf on either face, near its edge away from the hinge.
+    /// swing side, from its undercut up to the head, with the hole of its glazed cutout or the
+    /// recesses of its panels; the glass (`leaf-glass`) of the cutouts, or the whole leaf of a
+    /// leaf all of glass; and the handle (`handle`) of the active leaf on either face, near its
+    /// edge away from the hinge.
     fn parts(&self) -> Vec<Part> {
+        if let Some(sliding) = &self.sliding {
+            return self.sliding_parts(sliding);
+        }
         let length = self.chord_length();
         let [gap, width] = [self.installation_gap, self.frame_width];
         let [bottom, top] = [self.floor + self.bottom, self.floor + self.top - gap];
@@ -207,7 +260,7 @@ impl DoorBody {
             along,
             across,
             up,
-            hole: None,
+            cuts: Vec::new(),
         };
         let [inside_from, inside_to] = [gap + width, length - gap - width];
         let leaf_across = match self.swing_side {
@@ -233,12 +286,22 @@ impl DoorBody {
         };
         let glass = self.leaf_kind == LeafKind::AllGlass;
         for leaf in &leaves {
+            let hole = cutout_of(leaf).map(|[along, up]| {
+                let across = [
+                    leaf_across[0] - CUTOUT_OVERLAP,
+                    leaf_across[1] + CUTOUT_OVERLAP,
+                ];
+                [along, across, up]
+            });
             parts.push(Part {
                 name: if glass { "leaf-glass" } else { "leaf" },
                 along: leaf.along,
                 across: leaf_across,
                 up: leaf_up,
-                hole: cutout_of(leaf),
+                cuts: hole
+                    .into_iter()
+                    .chain(self.panel_recesses(leaf, leaf_across, leaf_up))
+                    .collect(),
             });
         }
         let middle = (leaf_across[0] + leaf_across[1]) / 2.0;
@@ -249,7 +312,7 @@ impl DoorBody {
                 along,
                 across: [middle - half_glass, middle + half_glass],
                 up,
-                hole: None,
+                cuts: Vec::new(),
             });
         }
         if let Some(active) = leaves.first().filter(|_| self.handle) {
@@ -274,7 +337,7 @@ impl DoorBody {
                     along,
                     across,
                     up,
-                    hole: None,
+                    cuts: Vec::new(),
                 });
             }
         }
@@ -287,32 +350,63 @@ impl DoorBody {
     }
 
     /// The solid of the door: the union of its parts, each an extrusion whose faces carry the
-    /// name of the part (ADR 0007), a leaf less the hole of its cutout, whose faces carry its
-    /// name too; `None` for a door without any.
+    /// name of the part (ADR 0007), a leaf less the hole of its cutout or the recesses of its
+    /// panels, whose faces carry its name too; `None` for a door without any.
     pub fn solid(&self) -> Option<Solid> {
         self.parts()
             .iter()
             .map(|part| {
-                let solid = self.extrusion(part);
-                match part.hole {
-                    Some([along, up]) => {
-                        let across = [
-                            part.across[0] - CUTOUT_OVERLAP,
-                            part.across[1] + CUTOUT_OVERLAP,
-                        ];
-                        let hole = self.extrusion(&Part {
+                part.cuts
+                    .iter()
+                    .fold(self.extrusion(part), |solid, &[along, across, up]| {
+                        let cut = self.extrusion(&Part {
                             name: part.name,
                             along,
                             across,
                             up,
-                            hole: None,
+                            cuts: Vec::new(),
                         });
-                        Solid::Difference(Box::new(solid), Box::new(hole))
-                    }
-                    None => solid,
-                }
+                        Solid::Difference(Box::new(solid), Box::new(cut))
+                    })
             })
             .reduce(|first, second| Solid::Union(Box::new(first), Box::new(second)))
+    }
+
+    /// The recesses of the panels of `leaf` (#444), each along, across and up: in rows from
+    /// the bottom of the leaf at `up` and in columns along it, between stiles of their width
+    /// round and between them, sunk by their depth into either face of the leaf at `across`
+    /// and reaching a little beyond that face, so that they cut cleanly. None without panels
+    /// and where they do not fit, which the check of the door reports (`panelsDoNotFit`).
+    fn panel_recesses(&self, leaf: &Leaf, across: [f64; 2], up: [f64; 2]) -> Vec<[[f64; 2]; 3]> {
+        let Some(([rows, columns], [stile, depth])) = self.panels else {
+            return Vec::new();
+        };
+        if rows == 0 || columns == 0 || depth < 1e-6 || 2.0 * depth >= across[1] - across[0] {
+            return Vec::new();
+        }
+        // The size of each of `count` panels between `count + 1` stiles over `[from, to]`.
+        let size = |[from, to]: [f64; 2], count: u32| {
+            (to - from - f64::from(count + 1) * stile) / f64::from(count)
+        };
+        let [width, height] = [size(leaf.along, columns), size(up, rows)];
+        if width < 1e-6 || height < 1e-6 {
+            return Vec::new();
+        }
+        let faces = [
+            [across[0] - CUTOUT_OVERLAP, across[0] + depth],
+            [across[1] - depth, across[1] + CUTOUT_OVERLAP],
+        ];
+        let mut recesses = Vec::new();
+        for row in 0..rows {
+            let bottom = up[0] + stile + f64::from(row) * (height + stile);
+            for column in 0..columns {
+                let start = leaf.along[0] + stile + f64::from(column) * (width + stile);
+                for face in faces {
+                    recesses.push([[start, start + width], face, [bottom, bottom + height]]);
+                }
+            }
+        }
+        recesses
     }
 
     /// The display mesh of the door with its ID, its triangles grouped by the names of its
@@ -336,6 +430,9 @@ impl DoorBody {
     /// in dashes of 5 cm with 5 cm between them from the opened leaf, each a line of its own;
     /// no arc for `None`. The closed leaves are not drawn.
     pub fn plan_lines(&self, cut_z: f64) -> Vec<PlanLine> {
+        if let Some(sliding) = &self.sliding {
+            return self.sliding_plan_lines(sliding, cut_z);
+        }
         let parts = self.parts();
         let mut lines: Vec<PlanLine> = parts
             .iter()

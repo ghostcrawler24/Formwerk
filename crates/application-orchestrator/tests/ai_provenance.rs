@@ -38,6 +38,7 @@ fn open_with(user_data: &UserDataFolder, script: &str) -> (Mutex<Orchestrator>, 
 
 fn order(mode: AiMode, text: &str) -> AiOrder {
     AiOrder {
+        max_rounds: None,
         text: text.to_string(),
         mode,
         provider: None,
@@ -446,6 +447,7 @@ fn the_log_names_the_standard_model_of_the_user_when_the_order_names_none() {
         .set_default_model("fake", Some("modell-standard"))
         .unwrap();
     let order = AiOrder {
+        max_rounds: None,
         model: None,
         ..order(AiMode::FullAccess, "Lege eine Wand an")
     };

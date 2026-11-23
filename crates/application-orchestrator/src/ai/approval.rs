@@ -521,7 +521,7 @@ impl OpenSet {
         scenes: &ProjectScenes,
         undecided: &[usize],
     ) {
-        let proposed = proposed(self.set.entries(), undecided);
+        let mut proposed = proposed(self.set.entries(), undecided);
         let after: ProjectSnapshot = self
             .set
             .checked_snapshot()
@@ -530,6 +530,7 @@ impl OpenSet {
         let after = self
             .meshes
             .scenes(engine, &after, None, pen_sets, renovation_filter, sources);
+        mark_hosts(&mut proposed, [&after, scenes]);
         let shown = |id: &str| match proposed.get(id) {
             Some(AiProposed::Deleted) | None => None,
             Some(&kind) => Some(kind),
@@ -602,6 +603,26 @@ fn proposed(entries: &[SetEntry], undecided: &[usize]) -> BTreeMap<String, AiPro
         }
     }
     proposed
+}
+
+/// Marks the walls of the proposed windows and doors among the openings of `scenes` (after
+/// and before) changed, unless they are proposed themselves: a window or door changes the
+/// hole in its wall and, as a corner window, in its partner wall, so the preview shows them
+/// as they would be (Story 32).
+fn mark_hosts(proposed: &mut BTreeMap<String, AiProposed>, scenes: [&ProjectScenes; 2]) {
+    let hosts: Vec<String> = scenes
+        .iter()
+        .flat_map(|scenes| &scenes.per_storey)
+        .flat_map(|scene| scene.openings.iter().flatten())
+        .filter(|opening| proposed.contains_key(&opening.entity_id))
+        .flat_map(|opening| {
+            let partner = opening.corner.as_ref().map(|corner| &corner.partner_id);
+            std::iter::once(&opening.host_id).chain(partner).cloned()
+        })
+        .collect();
+    for host in hosts {
+        proposed.entry(host).or_insert(AiProposed::Updated);
+    }
 }
 
 /// `scene` with only the components `mark` gives a mark, its walls and meshes marked.

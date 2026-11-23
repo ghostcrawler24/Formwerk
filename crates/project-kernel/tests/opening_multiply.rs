@@ -128,10 +128,12 @@ fn three_copies_get_new_ids_their_own_files_and_the_centres_at_the_spacing() {
 }
 
 #[test]
-fn a_copy_beyond_the_end_of_the_wall_blocks_the_whole_change() {
+fn a_copy_off_the_end_of_the_wall_blocks_the_whole_change() {
     let fixture = wall_with_a_window("layer-001");
 
-    let outcome = apply_change(fixture.path(), &multiply("window-001", 2, 2.5)).unwrap();
+    // The second copy from 6.5 to 7.5 m, no longer touching the wall of 6 m; one that only
+    // reaches beyond it is allowed (ADR 0018).
+    let outcome = apply_change(fixture.path(), &multiply("window-001", 2, 3.0)).unwrap();
 
     assert_eq!(outcome.status(), ChangeStatus::Blocked);
     assert!(outcome.changed_records().is_empty());
@@ -139,7 +141,7 @@ fn a_copy_beyond_the_end_of_the_wall_blocks_the_whole_change() {
         outcome
             .report()
             .diagnostics_of(ValidationSeverity::Error)
-            .any(|diagnostic| diagnostic.code() == Some("openingDoesNotFit"))
+            .any(|diagnostic| diagnostic.code() == Some("subblockDetached"))
     );
     assert!(
         !fixture

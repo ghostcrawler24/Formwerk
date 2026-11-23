@@ -112,6 +112,13 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             true,
         ),
         (
+            // Only of Window and Door Types, for the AI (#434): the locks apply.
+            ProjectChange::ChangeOpeningTypes(Vec::new()),
+            "Attribute ändern",
+            "Die Attribute wurden nicht geändert",
+            false,
+        ),
+        (
             ProjectChange::JoinCorners(vec!["wall-001".to_string(), "wall-002".to_string()]),
             "Schnittpunkt",
             "Die Wände wurden nicht zum Schnittpunkt geführt",
@@ -737,10 +744,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::DeleteNote(_) => 44,
         ProjectChange::TakeOverFromBranch(_) => 45,
         ProjectChange::LinkCommentToIssue(_) => 46,
+        ProjectChange::ChangeOpeningTypes(_) => 47,
     }
 }
 
-const VARIANTS: usize = 47;
+const VARIANTS: usize = 48;
 
 #[test]
 fn every_variant_is_described() {

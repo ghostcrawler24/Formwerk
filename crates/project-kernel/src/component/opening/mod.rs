@@ -1,15 +1,19 @@
 //! What window and door share: an opening hosted by a wall, a Subblock in the coordinate
-//! frame of its host, and the check „Öffnung passt in die Wand“. Where it sits in the wall is
-//! read typed, once, as [`OpeningPlacement`]; the two kinds differ only in the field of the
-//! height above the floor of the wall (`sillHeight`, `thresholdHeight`). The fields both kinds
-//! share stand in `fields.rs`, the typed opening parameters in `typed.rs` (#331), the reveal
-//! and its check in `reveal.rs` (#343), the Window and Door Types with their values in
-//! `types.rs` (#344).
+//! frame of its host, and the check that it touches its wall, beyond which it may reach (ADR
+//! 0018, `protrusion.rs`). Where it sits in the wall is read typed, once, as
+//! [`OpeningPlacement`]; the two kinds differ only in the field of the height above the floor
+//! of the wall (`sillHeight`, `thresholdHeight`). The fields both kinds share stand in
+//! `fields.rs`, the typed opening parameters in `typed.rs` (#331), the reveal and its check in
+//! `reveal.rs` (#343), the Window and Door Types with their values in `types.rs` (#344), the
+//! shape of a window, arched or round, with its checks in `shape.rs` (#439).
 
+pub(crate) mod corner;
 pub(in crate::component) mod fields;
 pub(crate) mod height;
+mod protrusion;
 mod quantities;
 pub(crate) mod reveal;
+pub(crate) mod shape;
 mod slab_below;
 pub(crate) mod standard_types;
 pub(crate) mod typed;
@@ -19,6 +23,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
+use super::door::pocket;
 use super::placement::CoordinateFrame;
 use super::shape::{
     aabb_from_points, normalized_vector, offset_point, plan_point, round_length, round_quantity,
@@ -30,21 +35,22 @@ use crate::numerical_interpretation::{
     number_field, resolved_wall_height, wall_axis, wall_axis_arc, wall_axis_length,
 };
 use crate::representation::{EntityKind, object_host_reference, string_field};
+use crate::slab_from_walls::enclosed_by_axes;
 use crate::validation::ValidationDiagnostic;
 use crate::{ProjectRecord, ProjectSnapshot};
 
-/// The code of the Validation Error „Öffnung passt nicht in die Wand“ (#330, an error since
-/// #352, ADR 0016): the opening reaches beyond the length or the height of its wall. Formwerk
-/// moves and shrinks nothing by itself, so the change that caused it is blocked.
-const OPENING_DOES_NOT_FIT: &str = "openingDoesNotFit";
+pub use protrusion::Protrusion;
+pub(crate) use protrusion::protrudes;
+
+/// The code of the Validation Error „Öffnung berührt ihre Wand nicht“ (ADR 0018, #432): the
+/// rough opening has no point in common with the area of its wall. Reaching beyond the wall is
+/// allowed (`protrusion.rs`); Formwerk moves and shrinks nothing by itself, so the change that
+/// detaches an opening is blocked.
+const SUBBLOCK_DETACHED: &str = "subblockDetached";
 
 /// The code of the Validation Error „Öffnungen überschneiden sich“ (#330): two openings of
 /// one wall cover a common area of it.
 const OPENINGS_OVERLAP: &str = "openingsOverlap";
-
-/// An opening reaches beyond its wall only by more than this many metres, so that one brought
-/// exactly to the edge by „In Wand einpassen“ (#347) does not, also after rounding.
-const FIT_TOLERANCE: f64 = 1e-9;
 
 /// Two openings count as overlapping only by more than this many metres, so that openings
 /// which touch, also after rounding, do not.
@@ -101,10 +107,10 @@ impl OpeningPlacement {
     }
 }
 
-/// „Öffnung passt in die Wand“ for `record`, an opening of the kind `kind` whose height above
-/// the floor of its wall is `parameters.<vertical_offset>`: a Subblock of a wall, in the
-/// coordinate frame `host`, with its opening declared, of a width and height greater than
-/// zero, within the length and the height of the wall.
+/// The check of `record`, an opening of the kind `kind` whose height above the floor of its
+/// wall is `parameters.<vertical_offset>`: a Subblock of a wall, in the coordinate frame
+/// `host`, with its opening declared, of a width and height greater than zero, touching the
+/// area of the wall at least at a point (ADR 0018); it may reach beyond it.
 pub(super) fn validate(
     snapshot: &ProjectSnapshot,
     record: &ProjectRecord,
@@ -119,10 +125,6 @@ pub(super) fn validate(
     let object_type = kind.record_text();
     let error = |message: String| {
         ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
-    };
-    let misfit = |message: String| {
-        ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
-            .with_code(OPENING_DOES_NOT_FIT)
     };
 
     let id = string_field(json, "id").unwrap_or("<unknown>");
@@ -190,18 +192,6 @@ pub(super) fn validate(
     let host_json = snapshot
         .record(host.record_path())
         .and_then(ProjectRecord::json);
-    if let Some(wall_length) = host_json.and_then(wall_axis_length) {
-        let left_edge = center_distance - width / 2.0;
-        let right_edge = center_distance + width / 2.0;
-        if left_edge < -FIT_TOLERANCE || right_edge > wall_length + FIT_TOLERANCE {
-            diagnostics.push(misfit(format!(
-                "{object_type} opening {id} extends beyond host wall length {wall_length}"
-            )));
-        }
-    }
-    // Without a length, the host's axis or arc angle is unreadable, which is a Validation
-    // Error of the host wall itself (see `wall/validation.rs`), so the check is never skipped
-    // silently.
     diagnostics.extend(reveal::reveal_errors(
         snapshot,
         record,
@@ -240,26 +230,55 @@ pub(super) fn validate(
         return diagnostics;
     };
 
-    if offset < -FIT_TOLERANCE || offset + height > wall_height + FIT_TOLERANCE {
-        diagnostics.push(misfit(format!(
-            "{object_type} opening {id} extends beyond host wall height {wall_height}"
-        )));
+    // Without a length, the host's axis or arc angle is unreadable, which is a Validation
+    // Error of the host wall itself (see `wall/validation.rs`), so the check is never skipped
+    // silently.
+    let area = host_json
+        .and_then(wall_axis_length)
+        .map(|length| protrusion::HostArea {
+            length,
+            height: wall_height,
+        });
+    let coverage = Coverage {
+        along: [center_distance - width / 2.0, center_distance + width / 2.0],
+        up: [offset, offset + height],
+    };
+    // An opening without a size greater than zero has an error of its own. A pocket door
+    // touches its wall also with its pocket alone (#443).
+    let sized = width > 0.0 && height > 0.0;
+    let pocket = pocket::coverage(snapshot, json, &coverage);
+    let touches = |area: protrusion::HostArea| {
+        area.touches(&coverage) || pocket.as_ref().is_some_and(|pocket| area.touches(pocket))
+    };
+    // A corner window touches as a whole, by either leg (#440).
+    if sized && area.is_some_and(|area| !touches(area)) && !corner::leg_touches(snapshot, json) {
+        diagnostics.push(
+            error(format!(
+                "{object_type} opening {id} does not touch its host wall {host_ref}"
+            ))
+            .with_code(SUBBLOCK_DETACHED),
+        );
     }
     diagnostics.extend(overlap_errors(snapshot, record, json, host_ref));
     diagnostics
 }
 
 /// The area an opening covers in the unrolled side of its wall: from and to along the axis,
-/// from and to above the floor of the wall (metres).
-struct Coverage {
-    along: [f64; 2],
-    up: [f64; 2],
+/// from and to above the floor of the wall (metres). A part of it, e.g. the pocket of a pocket
+/// door (`door/pocket.rs`, #443), covers an area of its own.
+pub(in crate::component) struct Coverage {
+    pub(in crate::component) along: [f64; 2],
+    pub(in crate::component) up: [f64; 2],
 }
 
 impl Coverage {
     /// What the opening `json` covers; `None` if a field is missing or its size is not
     /// greater than zero (a Validation Error of its own).
-    fn of(snapshot: &ProjectSnapshot, host_json: &Value, json: &Value) -> Option<Self> {
+    pub(in crate::component) fn of(
+        snapshot: &ProjectSnapshot,
+        host_json: &Value,
+        json: &Value,
+    ) -> Option<Self> {
         let OpeningPlacement {
             center_distance,
             width,
@@ -273,7 +292,7 @@ impl Coverage {
         })
     }
 
-    fn overlaps(&self, other: &Self) -> bool {
+    pub(in crate::component) fn overlaps(&self, other: &Self) -> bool {
         let overlap = |a: [f64; 2], b: [f64; 2]| {
             a[0] < b[1] - OVERLAP_TOLERANCE && b[0] < a[1] - OVERLAP_TOLERANCE
         };
@@ -284,7 +303,8 @@ impl Coverage {
 /// „Öffnungen überschneiden sich“ for `record`, an opening of the wall `host_ref`: one
 /// Validation Error for each other opening of the wall that covers a common area with it and
 /// whose ID is smaller, so that a pair is reported once, on the opening with the larger ID;
-/// the message names both.
+/// the message names both. A corner window (#440) is checked by each leg in its wall, and
+/// the second legs of the corner windows whose partner a wall is count among its openings.
 fn overlap_errors(
     snapshot: &ProjectSnapshot,
     record: &ProjectRecord,
@@ -292,52 +312,66 @@ fn overlap_errors(
     host_ref: &str,
 ) -> Vec<ValidationDiagnostic> {
     let id = string_field(json, "id").unwrap_or("<unknown>");
-    let Some(host_json) = snapshot
-        .last_object(host_ref)
-        .and_then(|host| snapshot.record(host.record_path()))
-        .and_then(ProjectRecord::json)
-    else {
-        return Vec::new();
-    };
-    let Some(coverage) = Coverage::of(snapshot, host_json, json) else {
-        return Vec::new();
-    };
     let object_type = string_field(json, "type").unwrap_or("opening");
     let mut diagnostics = Vec::new();
-    // Only the 3D Objects of the same wall, told by their index, so that the records and the
-    // coverage of the openings of the other walls are not read for each opening (#302).
-    let others = snapshot
-        .objects()
-        .iter()
-        .filter(|object| object.host_reference() == Some(host_ref))
-        .filter_map(|object| snapshot.record(object.record_path()));
-    for other_record in others {
-        let Some(other) = other_record.json() else {
+    let leg = corner::leg_of(snapshot, json);
+    let parts = std::iter::once((host_ref, json))
+        .chain(leg.as_ref().map(|(wall, leg)| (wall.as_str(), leg)));
+    for (wall_id, part) in parts {
+        let Some(host_json) = snapshot
+            .last_object(wall_id)
+            .and_then(|host| snapshot.record(host.record_path()))
+            .and_then(ProjectRecord::json)
+        else {
             continue;
         };
-        let other_kind = ComponentKind::of_record(other);
-        let other_id = string_field(other, "id").unwrap_or("<unknown>");
-        if !other_kind.is_hosted_opening()
-            || string_field(other, "role") != Some("subblock")
-            || object_host_reference(other) != Some(host_ref)
-            || other_record.relative_path() == record.relative_path()
-            || other_id >= id
-        {
+        let Some(coverage) = Coverage::of(snapshot, host_json, part) else {
             continue;
-        }
-        if Coverage::of(snapshot, host_json, other)
-            .is_some_and(|other_coverage| coverage.overlaps(&other_coverage))
-        {
-            diagnostics.push(
-                ValidationDiagnostic::error(
-                    Some(record.relative_path().to_path_buf()),
-                    format!(
-                        "{object_type} opening {id} overlaps {} opening {other_id}",
-                        other_kind.record_text()
-                    ),
-                )
-                .with_code(OPENINGS_OVERLAP),
+        };
+        let mut overlaps = |other_kind: &ComponentKind, other_id: &str, other: &Value| {
+            if other_id < id
+                && Coverage::of(snapshot, host_json, other)
+                    .is_some_and(|other_coverage| coverage.overlaps(&other_coverage))
+            {
+                diagnostics.push(
+                    ValidationDiagnostic::error(
+                        Some(record.relative_path().to_path_buf()),
+                        format!(
+                            "{object_type} opening {id} overlaps {} opening {other_id}",
+                            other_kind.record_text()
+                        ),
+                    )
+                    .with_code(OPENINGS_OVERLAP),
+                );
+            }
+        };
+        // Only the 3D Objects of the same wall, told by their index, so that the records and
+        // the coverage of the openings of the other walls are not read for each opening (#302).
+        let others = snapshot
+            .objects()
+            .iter()
+            .filter(|object| object.host_reference() == Some(wall_id))
+            .filter_map(|object| snapshot.record(object.record_path()));
+        for other_record in others {
+            let Some(other) = other_record.json() else {
+                continue;
+            };
+            let other_kind = ComponentKind::of_record(other);
+            if !other_kind.is_hosted_opening()
+                || string_field(other, "role") != Some("subblock")
+                || object_host_reference(other) != Some(wall_id)
+                || other_record.relative_path() == record.relative_path()
+            {
+                continue;
+            }
+            overlaps(
+                &other_kind,
+                string_field(other, "id").unwrap_or("<unknown>"),
+                other,
             );
+        }
+        for (object, other) in corner::legs_in(snapshot, wall_id) {
+            overlaps(object.kind(), object.id(), &other);
         }
     }
     diagnostics
@@ -402,8 +436,9 @@ pub(super) fn bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<B
 
 /// Width, height, the distance of the centre of the opening `json` from the start of its
 /// wall and the centre itself (`center` as `[x, y]`, on the arc of a curved wall), and the
-/// height above the floor of the wall if the opening has one (`sillHeight`, a window), for
-/// the overview of the AI.
+/// height above the floor of the wall if the opening has one (`sillHeight`, a window), then
+/// those from its type ([`type_key_values`]), for the overview of the AI; then `protrudes`,
+/// the directions in which it reaches beyond its wall (ADR 0018), only if it does.
 pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
     let Some(placement) = OpeningPlacement::of(json) else {
         return Vec::new();
@@ -425,7 +460,108 @@ pub(super) fn key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'sta
     {
         values.push(("sillHeight", json!(round_length(sill_height))));
     }
+    values.extend(type_key_values(snapshot, json));
+    let protrusions = protrudes(snapshot, json);
+    if !protrusions.is_empty() {
+        let directions: Vec<&str> = protrusions.into_iter().map(Protrusion::value).collect();
+        values.push(("protrudes", json!(directions)));
+    }
     values
+}
+
+/// The Kennwerte of the opening `json` from its type (#433): `type`, the ID and code of its
+/// type if it has one; `overrides`, how many values of the type it overrides, if any; and
+/// `shape`, as it resolves with the type, if it is not a rectangle.
+fn type_key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
+    let mut values = Vec::new();
+    if let Some(entry) = types::type_of(snapshot, json) {
+        let code = entry.json().get("code").cloned().unwrap_or(Value::Null);
+        values.push(("type", json!({ "id": entry.id(), "code": code })));
+    }
+    let overrides = string_field(json, "id")
+        .and_then(|id| types::parameter_origins(snapshot, id).ok())
+        .map_or(0, |origins| {
+            origins
+                .iter()
+                .filter(|(_, origin)| *origin == types::ValueOrigin::Override)
+                .count()
+        });
+    if overrides > 0 {
+        values.push(("overrides", json!(overrides)));
+    }
+    let resolved = types::resolved(snapshot, json);
+    if let Some(shape) = resolved
+        .pointer("/parameters/shape")
+        .and_then(Value::as_str)
+        .filter(|shape| *shape != "rectangle")
+    {
+        values.push(("shape", json!(shape)));
+    }
+    values
+}
+
+/// The unit vector in plan from the wall of the opening `json` towards its side `side`, seen
+/// from the start of the axis to its end, for the Kennwert `exteriorDirection` (#433): on an
+/// arc wall at the centre of the opening; `None` if the opening or its host is unreadable.
+pub(super) fn exterior_direction(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+    side: typed::WallSide,
+) -> Option<Value> {
+    let placement = OpeningPlacement::of(json)?;
+    let host = snapshot.first_object(object_host_reference(json)?)?;
+    let host_json = snapshot.record(host.record_path())?.json()?;
+    let left = left_of_axis(host_json, placement.center_distance)?;
+    Some(plan_point(match side {
+        typed::WallSide::Left => left,
+        typed::WallSide::Right => left.map(|component| -component),
+    }))
+}
+
+/// How far beside the axis of its wall [`wall_exterior_side`] looks for an enclosed area.
+const EXTERIOR_PROBE: f64 = 0.01;
+
+/// The exterior side of the wall of the opening `json` at its centre (#449): the side, seen
+/// from the start of the axis to its end, that faces away from the area the axes of the walls
+/// of its Storey enclose, as the rule of the wall says. `None` where both sides or neither
+/// lie in such an area (an inner or a free-standing wall), or the opening or its host is
+/// unreadable.
+pub(super) fn wall_exterior_side(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+) -> Option<typed::WallSide> {
+    let placement = OpeningPlacement::of(json)?;
+    let host = snapshot.first_object(object_host_reference(json)?)?;
+    let host_json = snapshot.record(host.record_path())?.json()?;
+    let base_storey = host_json
+        .get("references")
+        .and_then(|references| string_field(references, "baseStorey"))?;
+    let centre = center(snapshot, json, placement.center_distance)?;
+    let left = left_of_axis(host_json, placement.center_distance)?;
+    let beside = |sign: f64| {
+        [
+            centre[0] + sign * EXTERIOR_PROBE * left[0],
+            centre[1] + sign * EXTERIOR_PROBE * left[1],
+        ]
+    };
+    match enclosed_by_axes(snapshot, base_storey, [beside(1.0), beside(-1.0)]) {
+        [true, false] => Some(typed::WallSide::Right),
+        [false, true] => Some(typed::WallSide::Left),
+        _ => None,
+    }
+}
+
+/// The unit vector in plan to the left of the axis of the wall `host_json`, seen from its
+/// start to its end, `center_distance` metres along it; on an arc wall square to the arc.
+fn left_of_axis(host_json: &Value, center_distance: f64) -> Option<[f64; 2]> {
+    Some(match wall_axis_arc(host_json)? {
+        Some(arc) => arc.left_at(center_distance),
+        None => {
+            let [start, end] = wall_axis(host_json)?;
+            let direction = normalized_vector(start, end)?;
+            [-direction[1], direction[0]]
+        }
+    })
 }
 
 /// The centre of the opening `json` in plan, `center_distance` metres along the axis of its

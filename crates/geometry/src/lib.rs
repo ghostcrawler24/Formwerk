@@ -36,20 +36,23 @@ pub mod contract;
 mod corner;
 mod door_body;
 mod plan_lines;
+mod shaped;
 mod slab_body;
 mod slab_joint;
 mod solid;
 mod wall_body;
 mod wall_opening;
+mod wall_pocket;
 mod window_body;
 
-pub use door_body::DoorBody;
+pub use door_body::{DoorBody, SlidingLeaf};
 pub use plan_lines::{PlanLine, PlanLineKind};
 pub use slab_body::{SLOPE_DIVIDER, SlabBody, SlabSlope};
-pub use solid::{FaceNames, Plane, Profile, Segment, Solid, circle_through};
+pub use solid::{FaceNames, Placement, Plane, Profile, Segment, Solid, circle_through};
 pub use wall_body::{LayerKind, WallBody, WallCorner, WallEnd, WallTee};
 pub use wall_opening::{Reveal, WallOpening};
-pub use window_body::{DivisionBody, FieldBody, SillBody, WindowBody};
+pub use wall_pocket::OpeningPocket;
+pub use window_body::{CornerBody, DivisionBody, FieldBody, SillBody, WindowBody};
 
 /// Height of the floor plan's cut plane above the elevation of its Storey (metres); fixed
 /// in M3, set per View from M14 on.
@@ -164,6 +167,8 @@ pub enum SolidDefect {
     /// area, so that the layer runs out to no thickness and the layers above it would press
     /// into those below.
     LayerRunsOut,
+    /// The axes of a placed solid ([`crate::Placement`]) are no unit vectors at right angles.
+    Skewed,
 }
 
 impl fmt::Display for SolidDefect {
@@ -179,6 +184,7 @@ impl fmt::Display for SolidDefect {
             Self::TrimmedAway => "the plane of a trim cuts the whole solid away",
             Self::PlaneAlongExtrusion => "the plane of a slope runs along the extrusion",
             Self::LayerRunsOut => "a layer in slope runs out to no thickness",
+            Self::Skewed => "the axes of a placed solid are not at right angles",
         })
     }
 }

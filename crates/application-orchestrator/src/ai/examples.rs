@@ -62,8 +62,8 @@ macro_rules! example {
     };
 }
 
-/// The examples, one per command of `propose_change`: the files after, of those the ones
-/// that were there before (`changed`), and the deleted ones.
+/// The examples, one per command of `propose_change`, a new one at the end: the files after,
+/// of those the ones that were there before (`changed`), and the deleted ones.
 const EXAMPLES: &[Example] = &[
     example!(
         "adjustWalls",
@@ -180,6 +180,94 @@ const EXAMPLES: &[Example] = &[
             "objects/wall-001/object.json",
             "objects/wall-002/object.json"
         ]
+    ),
+    example!(
+        "createWindow",
+        after: ["id-counters.json", "objects/wall-001/window-001.json"],
+        changed: ["id-counters.json"]
+    ),
+    example!(
+        "createSlab",
+        after: ["id-counters.json", "objects/slab-001/object.json"],
+        changed: ["id-counters.json"]
+    ),
+    example!(
+        "createSlabFromWalls",
+        after: ["id-counters.json", "objects/slab-001/object.json"],
+        changed: ["id-counters.json"]
+    ),
+    example!(
+        "createSlabCutout",
+        after: ["objects/slab-001/object.json"],
+        changed: ["objects/slab-001/object.json"]
+    ),
+    example!(
+        "editSlabOutline",
+        after: ["objects/slab-001/object.json"],
+        changed: ["objects/slab-001/object.json"]
+    ),
+    example!(
+        "editSlabSlope",
+        after: ["objects/slab-001/object.json"],
+        changed: ["objects/slab-001/object.json"]
+    ),
+    example!(
+        "createDoor",
+        after: ["id-counters.json", "objects/wall-004/door-002.json"],
+        changed: ["id-counters.json"]
+    ),
+    example!(
+        "moveOpenings",
+        after: ["objects/wall-002/door-001.json"],
+        changed: ["objects/wall-002/door-001.json"]
+    ),
+    example!(
+        "multiplyOpening",
+        after: ["id-counters.json", "objects/wall-001/window-003.json"],
+        changed: ["id-counters.json"]
+    ),
+    example!(
+        "rehostOpening",
+        after: ["objects/wall-004/window-002.json"],
+        deleted: ["objects/wall-001/window-002.json"]
+    ),
+    example!(
+        "fitOpenings",
+        after: ["objects/wall-001/window-002.json"],
+        changed: ["objects/wall-001/window-002.json"]
+    ),
+    example!(
+        "flipOpenings",
+        after: ["objects/wall-002/door-001.json"],
+        changed: ["objects/wall-002/door-001.json"]
+    ),
+    example!(
+        "resetToType",
+        after: ["objects/wall-001/window-001.json"],
+        changed: ["objects/wall-001/window-001.json"]
+    ),
+    example!(
+        "takeIntoType",
+        after: ["cad/window-types.json", "objects/wall-001/window-001.json"],
+        changed: ["cad/window-types.json", "objects/wall-001/window-001.json"]
+    ),
+    example!(
+        "saveAsType",
+        after: [
+            "cad/window-types.json",
+            "id-counters.json",
+            "objects/wall-001/window-001.json"
+        ],
+        changed: [
+            "cad/window-types.json",
+            "id-counters.json",
+            "objects/wall-001/window-001.json"
+        ]
+    ),
+    example!(
+        "changeOpeningTypes",
+        after: ["cad/window-types.json"],
+        changed: ["cad/window-types.json"]
     ),
 ];
 

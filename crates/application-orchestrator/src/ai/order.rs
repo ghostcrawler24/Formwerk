@@ -24,6 +24,11 @@ pub struct AiOrder {
     #[serde(default)]
     #[specta(optional)]
     pub model: Option<String>,
+    /// The most rounds (request → tools → results) the order may take, 1 to 100 (#452); left
+    /// out: [`super::DEFAULT_MAX_ROUNDS`]. The UI sends the setting of the user.
+    #[serde(default)]
+    #[specta(optional)]
+    pub max_rounds: Option<u32>,
 }
 
 /// The AI Interaction Mode of an order: how far the AI may go.

@@ -156,9 +156,11 @@ test("two clicks and 2 % set the slope of the whole slab, and the plan shows its
   expect(screen.queryByRole("textbox", { name: "Gefälle" })).toBeNull();
   // The contour and the arrow: its shaft and its head.
   await waitFor(() => expect(slabLines(plan)).toBe(3));
-  expect(
-    within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
-  ).toHaveAttribute("title", "Rückgängig: Gefälle setzen (Strg+Z)");
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
+    ).toHaveAttribute("title", "Rückgängig: Gefälle setzen (Strg+Z)"),
+  );
 });
 
 test("a value in degrees counts with „°“, a layer goes in „Schicht“, what is no slope or layer is marked, and a second slope replaces the first", async () => {

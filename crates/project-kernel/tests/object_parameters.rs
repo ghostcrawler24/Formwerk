@@ -956,7 +956,7 @@ fn applicable_settings_leave_out_what_does_not_apply_with_the_others_and_empty_v
 }
 
 #[test]
-fn a_lower_wall_than_its_door_is_blocked_and_the_door_stays_as_it_is() {
+fn a_wall_lower_than_its_door_goes_through_and_the_door_reaches_beyond_it() {
     let fixture = ProjectFixture::new();
     for path in [
         "objects/wall-001/object.json",
@@ -980,18 +980,17 @@ fn a_lower_wall_than_its_door_is_blocked_and_the_door_stays_as_it_is() {
     )
     .unwrap();
 
-    assert_eq!(outcome.status(), project_kernel::ChangeStatus::Blocked);
-    assert!(outcome.changed_records().is_empty());
+    // Reaching beyond the wall is allowed (ADR 0018).
+    assert_eq!(
+        outcome.status(),
+        project_kernel::ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
     let errors = outcome
         .report()
         .diagnostics_of(project_kernel::ValidationSeverity::Error)
         .map(|diagnostic| diagnostic.message().to_string())
         .collect::<Vec<_>>();
-    assert!(
-        errors
-            .iter()
-            .any(|error| error
-                .starts_with("door opening door-001 extends beyond host wall height 2")),
-        "{errors:?}"
-    );
+    assert_eq!(errors, Vec::<String>::new());
 }

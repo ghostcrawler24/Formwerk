@@ -302,7 +302,7 @@ fn the_message_of_a_project_with_validation_warnings_lists_them_after_the_users_
 }
 
 #[test]
-fn an_opening_that_does_not_fit_its_wall_is_an_error_and_blocks_the_commit() {
+fn a_project_with_an_opening_reaching_beyond_its_wall_is_committable_without_a_warning() {
     let user_data = UserDataFolder::new();
     let fixture = ProjectFixture::new();
     for path in [
@@ -330,12 +330,15 @@ fn an_opening_that_does_not_fit_its_wall_is_an_error_and_blocks_the_commit() {
     orchestrator.open_project(fixture.path()).unwrap();
     set_test_author(fixture.path());
 
-    let error = orchestrator
-        .model_commit("Fenster zu breit", "")
-        .expect_err("an opening that does not fit blocks a Model Commit (#352)");
+    orchestrator
+        .model_commit("Fenster ragt heraus", "")
+        .expect("reaching beyond the wall is no error and no warning (ADR 0018)");
 
-    assert_eq!(error, OrchestratorError::CommitBlocked { error_count: 1 });
-    assert_no_commit(fixture.path());
+    assert_eq!(
+        history(&Repository::open(fixture.path()).unwrap()),
+        ["Fenster ragt heraus
+"]
+    );
 }
 
 #[test]

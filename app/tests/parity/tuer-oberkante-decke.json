@@ -906,8 +906,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   }
                 ]
               }
@@ -1253,8 +1252,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   },
                   {
                     "entityId": "door-002",
@@ -1276,8 +1274,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   }
                 ]
               }
@@ -1612,8 +1609,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   },
                   {
                     "entityId": "door-002",
@@ -1635,8 +1631,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   }
                 ]
               }
@@ -1972,8 +1967,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   },
                   {
                     "entityId": "door-002",
@@ -1995,8 +1989,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   }
                 ]
               }
@@ -2321,8 +2314,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   },
                   {
                     "entityId": "door-002",
@@ -2344,8 +2336,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   }
                 ]
               }

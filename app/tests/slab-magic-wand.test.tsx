@@ -95,7 +95,9 @@ test("the method „Zauberstab“ makes a slab along the inner faces of the room
   expect(createSlabFromWalls).toHaveBeenCalledWith(sentWand([2, 2], "inside"));
   expect(createSlab).not.toHaveBeenCalled();
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toContain("slab-001"));
-  expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Decke aus Wänden (Strg+Z)");
+  await waitFor(() =>
+    expect(undoCommand()).toHaveAttribute("title", "Rückgängig: Decke aus Wänden (Strg+Z)"),
+  );
 
   // Along the axes with the edge chosen.
   fireEvent.change(edge, { target: { value: "axis" } });

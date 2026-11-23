@@ -1,5 +1,6 @@
 //! The loop of an order: request → tool calls → run the tools → results back, until the AI
-//! answers without calling a tool, at most [`MAX_ROUNDS`] times.
+//! answers without calling a tool, at most as many times as the order allows (#452, [`DEFAULT_MAX_ROUNDS`] without a
+//! number).
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -22,9 +23,13 @@ use super::tools;
 use super::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 use crate::Orchestrator;
 
-/// Most requests to the provider in one order; an AI that still calls tools then gets no
-/// further round.
-pub const MAX_ROUNDS: usize = 10;
+/// Most requests to the provider in one order when the order names no number
+/// ([`AiOrder::max_rounds`]); an AI that still calls tools then gets no further round.
+pub const DEFAULT_MAX_ROUNDS: u32 = 10;
+
+/// The highest number of rounds an order or the setting of the user may allow (#452); the
+/// lowest is 1.
+pub const MAX_ROUNDS_LIMIT: u32 = 100;
 
 /// Runs `order` on the open project of `orchestrator` and returns how it ended. It blocks
 /// until then, so the app runs it on a thread of its own.
@@ -145,7 +150,7 @@ fn run_order(
                 }),
             store: orchestrator.ai.secret_store(),
             fetcher: orchestrator.page_fetcher(),
-            system: system_text(&open.snapshot, order.mode, &offered)
+            system: system_text(&open.snapshot, &open.report, order.mode, &offered)
                 + &references::details(&orchestrator, &order.text),
             project: orchestrator.ai.project,
             offered,
@@ -214,6 +219,10 @@ fn run_order(
         text.push_str("\n\nLinks:\n");
         text.push_str(&prepared.links.join("\n"));
     }
+    let rounds = order
+        .max_rounds
+        .unwrap_or(DEFAULT_MAX_ROUNDS)
+        .clamp(1, MAX_ROUNDS_LIMIT);
     let mut select = Vec::new();
     let mut request = AiRequest {
         model,
@@ -226,7 +235,7 @@ fn run_order(
         key,
         address: server.address().map(str::to_string),
     };
-    for _ in 0..MAX_ROUNDS {
+    for _ in 0..rounds {
         if cancel.is_cancelled() {
             return cancelled(lines);
         }
@@ -310,7 +319,7 @@ fn run_order(
     }
     failed(
         lines,
-        &format!("Die KI hat nach {MAX_ROUNDS} Runden noch keine Antwort gegeben."),
+        &format!("Die KI hat nach {rounds} Runden noch keine Antwort gegeben."),
     )
 }
 

@@ -12,15 +12,15 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use geometry::{
-    DisplayMesh, DoorBody, FaceNames, GeometryEngine, GeometryError, LayerKind, Plane, Profile,
-    Reveal, SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody, WallOpening, WindowBody,
-    contract, slab_meshes, wall_meshes,
+    DisplayMesh, DoorBody, FaceNames, GeometryEngine, GeometryError, LayerKind, OpeningPocket,
+    Placement, Plane, Profile, Reveal, SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody,
+    WallOpening, WindowBody, contract, slab_meshes, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
 use project_kernel::{
-    DerivedProjectOutputs, ProjectSnapshot, WallSide, derive_opening_parameters,
-    derive_project_outputs, derive_wall_parameters, load_project,
+    DerivedProjectOutputs, OpeningShape, ProjectSnapshot, ShapeOutline, WallSide,
+    derive_opening_parameters, derive_project_outputs, derive_wall_parameters, load_project,
 };
 use serde_json::{Value, json};
 
@@ -947,6 +947,8 @@ fn a_window_cuts_its_rough_opening_out_of_every_layer_and_names_the_reveals() {
             top: 2.1,
             exterior_side: Some(WallSide::Left),
             reveal: Reveal::default(),
+            outline: None,
+            pocket: None,
         }],
         ..second_wall("wall-window")
     };
@@ -976,6 +978,152 @@ fn a_window_cuts_its_rough_opening_out_of_every_layer_and_names_the_reveals() {
     }
 }
 
+#[test]
+fn a_window_that_reaches_beyond_its_wall_cuts_only_the_part_in_the_wall() {
+    // ADR 0018 (#432): a window of 1.2 × 1.2 m from 3.4 to 4.6 m along the 4 m wall and from
+    // 2.0 to 3.2 m above its axis reaches beyond its end and its top; the hole is the corner
+    // of 0.6 × 0.8 m that lies in the wall, and the wall stays a closed body.
+    let wall = WallBody {
+        openings: vec![WallOpening {
+            entity_id: "window-001".to_string(),
+            ends: [[3.4, 3.0], [4.6, 3.0]],
+            bottom: 2.0,
+            top: 3.2,
+            exterior_side: Some(WallSide::Left),
+            reveal: Reveal::default(),
+            outline: None,
+            pocket: None,
+        }],
+        ..second_wall("wall-window")
+    };
+
+    let meshes = wall
+        .display_meshes(&OpenCascadeEngine)
+        .expect("the wall with a window reaching beyond it should become display meshes");
+
+    assert_eq!(meshes.len(), 1, "one mesh for the one layer");
+    let mesh = &meshes[0];
+    assert_valid_buffers(mesh);
+    assert_closed_and_outward(mesh);
+    let expected = (4.0 * 2.8 - 0.6 * 0.8) * 0.24;
+    let volume = signed_volume(mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be the wall's without the part of the window in it, {expected}"
+    );
+}
+
+#[test]
+fn an_arched_and_a_round_window_cut_holes_of_their_outline_out_of_every_layer() {
+    // #439: the wall of 0.1 + 0.14 m with a window 1.2 m wide from 0.9 to 2.1 m above its
+    // axis, with a segmental arch rising 0.3 m (radius 0.75 m) or round.
+    let pi = std::f64::consts::PI;
+    for (shape, rise, area, reveals) in [
+        (
+            OpeningShape::SegmentalArch,
+            0.3,
+            // 1.2 × 0.9 m and the segment: r² acos((r − h) / r) − (r − h) · c.
+            1.2 * 0.9 + 0.5625 * 0.6f64.acos() - 0.45 * 0.6,
+            vec!["reveal-left", "reveal-right", "reveal-bottom", "reveal-top"],
+        ),
+        (
+            OpeningShape::Round,
+            0.6,
+            pi * 0.36,
+            vec!["reveal-bottom", "reveal-top"],
+        ),
+    ] {
+        let wall = WallBody {
+            layer_thicknesses: vec![0.1, 0.14],
+            layer_materials: vec![None, None],
+            layer_priorities: vec![0, 0],
+            layer_kinds: vec![LayerKind::Core, LayerKind::Core],
+            openings: vec![WallOpening {
+                outline: Some(ShapeOutline::new(shape, rise, [0.0, 1.2], [0.9, 2.1])),
+                ..window_with(WallSide::Left, Reveal::default())
+            }],
+            ..second_wall("wall-window")
+        };
+
+        let layers = layer_volumes(&wall);
+
+        assert_eq!(layers.len(), 2, "one mesh per layer");
+        for ((mesh, volume), thickness) in layers.iter().zip([0.1, 0.14]) {
+            let expected = (4.0 * 2.8 - area) * thickness;
+            assert!(
+                (volume - expected).abs() <= 1e-3 * expected,
+                "{shape:?}: volume {volume} should be the layer's without the hole, {expected}"
+            );
+            let names = group_names(mesh);
+            for reveal in &reveals {
+                assert!(names.contains(reveal), "{shape:?}: {reveal} in {names:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_arched_and_a_round_window_are_closed_meshes_whose_frame_and_glass_follow_the_outline() {
+    // #439: windows 1.2 m wide with a gap of 1 cm, a frame 7 cm wide and deep, glass 2.4 cm
+    // thick. A round arch 1.4 m high springs 0.8 m above its bottom: the frame lies between
+    // the half circles of 0.59 and 0.52 m above 0.79 and 0.72 m of straight sides, its
+    // glass fills it. Divided by a mullion 8 cm wide in its middle, the mullion runs up to
+    // the arch and the glass of the two fields ends there. A round window 1.2 m high has a
+    // frame between the circles of 0.59 and 0.52 m.
+    let pi = std::f64::consts::PI;
+    let quarter = |t: f64, r: f64| (t * (r * r - t * t).sqrt() + r * r * (t / r).asin()) / 2.0;
+    let arch_outer = 1.18 * 0.79 + pi * 0.59 * 0.59 / 2.0;
+    let arch_inner = 1.04 * 0.72 + pi * 0.52 * 0.52 / 2.0;
+    // The mullion from 0.07 m up to the arch round 0.79 m in the frame size.
+    let mullion = 0.08 * 0.72 + quarter(0.04, 0.52) - quarter(-0.04, 0.52);
+    let round_outer = pi * 0.59 * 0.59;
+    let round_inner = pi * 0.52 * 0.52;
+    for (name, parameters, names, expected) in [
+        (
+            "round arch",
+            r#""shape":"roundArch""#,
+            vec!["frame", "glass"],
+            (arch_outer - arch_inner) * 0.07 + arch_inner * 0.024,
+        ),
+        (
+            "divided round arch",
+            r#""shape":"roundArch","division":{"mullions":[{"position":0.59,"width":0.08}]}"#,
+            vec!["frame", "mullion", "glass"],
+            (arch_outer - arch_inner + mullion) * 0.07 + (arch_inner - mullion) * 0.024,
+        ),
+        (
+            "round",
+            r#""shape":"round","opening":{"centerDistanceAlongHost":2.0,"width":1.2,"height":1.2}"#,
+            vec!["frame", "glass"],
+            (round_outer - round_inner) * 0.07 + round_inner * 0.024,
+        ),
+    ] {
+        let fixture = ProjectFixture::new();
+        fixture.write(
+            "objects/wall-001/window-001.json",
+            format!(
+                r#"{{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":2.0,"width":1.2,"height":1.4}},"sillHeight":0.8,"exteriorSide":"left",{parameters}}}}}"#
+            ),
+        );
+        let snapshot = load_project(fixture.path()).unwrap();
+        let body = WindowBody::from(&derive_opening_parameters(&snapshot)[0]);
+
+        let mesh = body
+            .display_mesh(&OpenCascadeEngine)
+            .unwrap_or_else(|error| panic!("{name} should become a display mesh: {error}"))
+            .expect("the window has parts");
+
+        assert_valid_buffers(&mesh);
+        assert_closed_and_outward(&mesh);
+        assert_eq!(group_names(&mesh), names, "{name}");
+        let volume = signed_volume(&mesh);
+        assert!(
+            (volume - expected).abs() <= 1e-3 * expected,
+            "{name}: volume {volume} should be that of the parts, {expected}"
+        );
+    }
+}
+
 /// The window of 1.2 × 1.2 m from 0.9 m above the axis of [`second_wall`], round 2 m along
 /// it, outside on `side`, with the reveal `reveal` (#343).
 fn window_with(side: WallSide, reveal: Reveal) -> WallOpening {
@@ -986,6 +1134,8 @@ fn window_with(side: WallSide, reveal: Reveal) -> WallOpening {
         top: 2.1,
         exterior_side: Some(side),
         reveal,
+        outline: None,
+        pocket: None,
     }
 }
 
@@ -1272,6 +1422,8 @@ fn a_door_cuts_its_rough_opening_from_the_bottom_of_every_layer() {
             top: 2.1,
             exterior_side: None,
             reveal: Reveal::default(),
+            outline: None,
+            pocket: None,
         }],
         ..second_wall("wall-door")
     };
@@ -1291,6 +1443,90 @@ fn a_door_cuts_its_rough_opening_from_the_bottom_of_every_layer() {
             "volume {volume} should be the layer's without the door, {expected}"
         );
     }
+}
+
+/// A door of 0.9 × 2.1 m on the floor of a wall of 0.1 + 0.14 m like [`second_wall`], from
+/// `from` along it, with a pocket (#443) from and to `along` the chord from the end of the
+/// door nearer the start and from and to `across` the axis.
+fn wall_with_pocket(from: f64, along: [f64; 2], across: [f64; 2]) -> WallBody {
+    WallBody {
+        layer_thicknesses: vec![0.1, 0.14],
+        layer_materials: vec![None, None],
+        layer_priorities: vec![0, 0],
+        layer_kinds: vec![LayerKind::Core, LayerKind::Core],
+        openings: vec![WallOpening {
+            entity_id: "door-001".to_string(),
+            ends: [[from, 3.0], [from + 0.9, 3.0]],
+            bottom: 0.0,
+            top: 2.1,
+            exterior_side: None,
+            reveal: Reveal::default(),
+            outline: None,
+            pocket: Some(OpeningPocket {
+                along,
+                along_in_wall: Some(along),
+                across,
+            }),
+        }],
+        ..second_wall("wall-pocket")
+    }
+}
+
+#[test]
+fn a_wall_with_a_pocket_is_one_closed_body_per_layer_less_the_hole_and_the_pocket() {
+    // #443: the door from 1.55 to 2.45 m, its pocket 6 cm thick round the axis from 2.45 to
+    // 3.4 m and as high as the door: 1 cm of it lies in the left layer (0.02 to 0.12 m across
+    // the axis), 5 cm in the right one; the pocket opens into the hole of the door.
+    let wall = wall_with_pocket(1.55, [0.9, 1.85], [-0.03, 0.03]);
+
+    let meshes = layer_volumes(&wall);
+
+    assert_eq!(meshes.len(), 2, "one mesh per layer");
+    for ((mesh, volume), [thickness, in_pocket]) in meshes.iter().zip([[0.1, 0.01], [0.14, 0.05]]) {
+        assert_volume(
+            *volume,
+            (4.0 * 2.8 - 0.9 * 2.1) * thickness - 0.95 * 2.1 * in_pocket,
+            "the layer's without the door and the pocket",
+        );
+        assert!(
+            group_names(mesh).contains(&"pocket"),
+            "{:?}",
+            group_names(mesh)
+        );
+    }
+}
+
+#[test]
+fn a_pocket_up_to_the_end_of_its_wall_or_beyond_it_cuts_the_wall_open_there() {
+    // The door from 2.15 to 3.05 m, its pocket from 3.05 m to the end of the wall at 4 m, as
+    // „In Wand einpassen“ leaves it, and one 0.3 m beyond it: both open the end of the wall.
+    for along in [[0.9, 1.85], [0.9, 2.15]] {
+        let wall = wall_with_pocket(2.15, along, [-0.03, 0.03]);
+
+        let meshes = layer_volumes(&wall);
+
+        for ((_, volume), [thickness, in_pocket]) in meshes.iter().zip([[0.1, 0.01], [0.14, 0.05]])
+        {
+            assert_volume(
+                *volume,
+                (4.0 * 2.8 - 0.9 * 2.1) * thickness - 0.95 * 2.1 * in_pocket,
+                "the layer's without the door and the part of the pocket in the wall",
+            );
+        }
+    }
+}
+
+#[test]
+fn a_pocket_without_thickness_is_reported_before_open_cascade() {
+    let wall = wall_with_pocket(1.55, [0.9, 1.85], [0.0, 0.0]);
+
+    assert_eq!(
+        wall.display_meshes(&OpenCascadeEngine),
+        Err(GeometryError::InvalidSolid {
+            entity_id: "wall-pocket".to_string(),
+            defect: SolidDefect::Degenerate,
+        })
+    );
 }
 
 #[test]
@@ -1376,6 +1612,48 @@ fn a_leaf_with_a_glazed_cutout_holds_its_glass_and_the_handle_stands_on_either_f
 }
 
 #[test]
+fn a_sliding_door_in_front_of_the_wall_is_one_closed_mesh_of_its_leaf_with_cutout_and_handle() {
+    // #442: the leaf 1.0 m wide (the opening 0.9 m and 5 cm of overlap on either side), from
+    // 2 cm of undercut up to 2.1 m, 4 cm thick, 6 cm from the wall; less the cutout of
+    // 0.4 × 0.8 m, with its glass 1 cm thick and the handle of two boxes of 12 × 5 × 2 cm.
+    let mesh = door_mesh(
+        r#""doorKind":"sliding","slideTo":"left","swingSide":"left","undercut":0.02,"handle":true,"leaf":{"kind":"glazedCutout"}"#,
+    );
+
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["leaf", "leaf-glass", "handle"]);
+    let leaf = (1.0 * 2.08 - 0.4 * 0.8) * 0.04;
+    let glass = 0.4 * 0.8 * 0.01;
+    let handle = 2.0 * 0.12 * 0.05 * 0.02;
+    let expected = leaf + glass + handle;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts, {expected}"
+    );
+}
+
+#[test]
+fn a_pocket_door_is_one_closed_mesh_of_its_leaf_in_the_middle_of_the_wall() {
+    // #443: the leaf 0.95 m long (the opening 0.9 m and 5 cm into the pocket), up to 2.1 m and
+    // 4 cm thick, with the handle near the edge away from the pocket.
+    let mesh =
+        door_mesh(r#""doorKind":"sliding","slidingKind":"pocket","slideTo":"right","handle":true"#);
+
+    assert_eq!(group_names(&mesh), ["leaf", "handle"]);
+    let expected = 0.95 * 2.1 * 0.04 + 2.0 * 0.12 * 0.05 * 0.02;
+    assert_volume(
+        signed_volume(&mesh),
+        expected,
+        "that of the leaf and the handle",
+    );
+}
+
+#[test]
 fn a_double_door_of_glass_in_a_wraparound_frame_as_deep_as_the_wall() {
     // #336: the frame 0.24 m deep like the wall, two leaves of glass side by side filling it.
     let mesh = door_mesh(
@@ -1395,6 +1673,159 @@ fn a_double_door_of_glass_in_a_wraparound_frame_as_deep_as_the_wall() {
     assert!(
         (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
         "volume {volume} should be that of the parts, {expected}"
+    );
+}
+
+/// A project of two walls 2.8 m high at an L corner (#440): `wall-001` from (0, 0) to (4, 0),
+/// 0.24 m thick, its end connected to the start of `wall-002` from (4, 0) to (4, 3),
+/// `thickness_002` thick; with `corner`, the JSON of `parameters.corner`, `window-001` a
+/// corner window at the end of `wall-001`: its own leg from 3.0 to 4.0, 1.25 m high from a
+/// sill of 0.9 m, outside to the right.
+fn corner_project(thickness_002: f64, corner: Option<&str>) -> ProjectFixture {
+    let fixture = ProjectFixture::new();
+    let wall = |id: &str, start: [f64; 2], end: [f64; 2], thickness: f64, connections: &str| {
+        format!(
+            r#"{{"id":"{id}","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{{"baseStorey":"storey-ground","connections":{connections}}},"placement":{{"coordinateFrame":"project","axis":[[{},{},0.0],[{},{},0.0]]}},"parameters":{{"height":2.8,"thickness":{thickness}}}}}"#,
+            start[0], start[1], end[0], end[1]
+        )
+    };
+    fixture.write(
+        "objects/wall-001/object.json",
+        wall(
+            "wall-001",
+            [0.0, 0.0],
+            [4.0, 0.0],
+            0.24,
+            r#"{"end":[{"wallRef":"wall-002","end":"start"}]}"#,
+        ),
+    );
+    fixture.write(
+        "objects/wall-002/object.json",
+        wall(
+            "wall-002",
+            [4.0, 0.0],
+            [4.0, 3.0],
+            thickness_002,
+            r#"{"start":[{"wallRef":"wall-001","end":"end"}]}"#,
+        ),
+    );
+    if let Some(corner) = corner {
+        fixture.write(
+            "objects/wall-001/window-001.json",
+            format!(
+                r#"{{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":3.5,"width":1.0,"height":1.25}},"sillHeight":0.9,"exteriorSide":"right","sillInterior":{{}},"sillExterior":{{}},"corner":{corner}}}}}"#
+            ),
+        );
+    }
+    fixture
+}
+
+/// The volume of all the layers of all the walls of the project of `fixture`.
+fn walls_volume(fixture: &ProjectFixture) -> f64 {
+    let snapshot = load_project(fixture.path()).unwrap();
+    wall_meshes(&OpenCascadeEngine, &snapshot)
+        .iter()
+        .map(|mesh| {
+            let mesh = mesh
+                .as_ref()
+                .expect("every wall should become display meshes");
+            assert_valid_buffers(mesh);
+            assert_closed_and_outward(mesh);
+            signed_volume(mesh)
+        })
+        .sum()
+}
+
+#[test]
+fn a_corner_window_cuts_its_legs_out_of_both_walls_also_after_one_gets_thicker() {
+    // #440: the holes of both legs, 1.25 m high, take from the footprint the own leg up to
+    // the partner wall, the corner and the second leg from the own wall on: t1 · 1.0 m +
+    // t2 · 0.8 m, whatever the cut at the corner.
+    let corner = r#"{"end":"end","legWidth":0.8,"post":{"width":0.1}}"#;
+    for thickness in [0.24, 0.36] {
+        let removed = walls_volume(&corner_project(thickness, None))
+            - walls_volume(&corner_project(thickness, Some(corner)));
+
+        let expected = 1.25 * (0.24 * 1.0 + thickness * 0.8);
+        assert!(
+            (removed - expected).abs() <= VOLUME_TOLERANCE * expected * 10.0,
+            "the holes in walls {thickness} thick should take {expected}, took {removed}"
+        );
+    }
+}
+
+/// The display mesh of the corner window of [`corner_project`] with `corner`, valid, closed
+/// and facing outwards.
+fn corner_window_mesh(thickness_002: f64, corner: &str) -> DisplayMesh {
+    let fixture = corner_project(thickness_002, Some(corner));
+    let snapshot = load_project(fixture.path()).unwrap();
+    let opening = derive_opening_parameters(&snapshot)
+        .into_iter()
+        .find(|opening| opening.entity_id() == "window-001")
+        .unwrap();
+    assert!(opening.corner().is_some(), "the window is a corner window");
+    let mesh = WindowBody::from(&opening)
+        .display_mesh(&OpenCascadeEngine)
+        .expect("the corner window should become a display mesh")
+        .expect("the corner window has parts");
+    assert_eq!(mesh.entity_id, "window-001");
+    assert_valid_buffers(&mesh);
+    assert_closed_and_outward(&mesh);
+    mesh
+}
+
+#[test]
+fn a_corner_window_with_a_corner_post_is_one_closed_body_of_both_legs() {
+    let corner = r#"{"end":"end","legWidth":0.8,"post":{"width":0.1}}"#;
+
+    let mesh = corner_window_mesh(0.24, corner);
+
+    assert_eq!(
+        group_names(&mesh),
+        ["frame", "glass", "sill-interior", "sill-exterior"]
+    );
+    // Frame, glass and sills of both legs: the glass alone, 2.4 cm thick, of 0.87 × 1.09 m and
+    // 0.67 × 1.09 m (#440, the kernel's quantities), so more than that.
+    assert!(signed_volume(&mesh) > (0.87 + 0.67) * 1.09 * 0.024);
+    // Both legs: the body reaches along wall-001 and up wall-002.
+    let ys = mesh.positions.chunks(3).map(|point| f64::from(point[1]));
+    assert!(ys.fold(f64::MIN, f64::max) > 0.7);
+}
+
+#[test]
+fn an_all_glass_corner_is_one_closed_body_also_at_a_thicker_partner_wall() {
+    let corner = r#"{"end":"end","legWidth":0.8,"post":null}"#;
+
+    for thickness in [0.24, 0.36] {
+        let mesh = corner_window_mesh(thickness, corner);
+
+        assert!(group_names(&mesh).contains(&"glass"));
+    }
+}
+
+#[test]
+fn a_panelled_leaf_is_one_closed_body_with_its_panels_sunk_into_either_face() {
+    // #444: the leaf 0.78 × 2.04 m, 4 cm thick, with 2 × 2 panels between stiles of 10 cm:
+    // each panel (0.78 − 3 × 0.1) / 2 = 0.24 m wide and (2.04 − 3 × 0.1) / 2 = 0.87 m high,
+    // 1 cm deep on either face.
+    let mesh = door_mesh(
+        r#""leaf":{"kind":"panelled","panels":{"rows":2,"columns":2,"stileWidth":0.1,"depth":0.01}}"#,
+    );
+
+    let names: Vec<&str> = mesh
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert_eq!(names, ["door-frame", "leaf"]);
+    let frame = (0.88 * 2.09 - 0.78 * 2.04) * 0.1;
+    let panels = 2.0 * 4.0 * 0.24 * 0.87 * 0.01;
+    let leaf = 0.78 * 2.04 * 0.04 - panels;
+    let expected = frame + leaf;
+    let volume = signed_volume(&mesh);
+    assert!(
+        (volume - expected).abs() <= VOLUME_TOLERANCE * expected,
+        "volume {volume} should be that of the parts less the panels, {expected}"
     );
 }
 
@@ -1769,6 +2200,61 @@ fn invalid_operand_of_a_boolean_is_reported_before_open_cascade() {
         assert_eq!(
             OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
             Err(invalid(SolidDefect::NotClosed))
+        );
+    }
+}
+
+#[test]
+fn placed_solid_with_skewed_axes_or_an_arch_too_flat_is_reported_before_open_cascade() {
+    // An arched profile upright in a wall along x (#439): 1 m wide, springing at 1 m.
+    let arch = |rise: f64| Profile {
+        z: 0.0,
+        start: [0.0, 0.0],
+        segments: vec![
+            Segment::Line { end: [1.0, 0.0] },
+            Segment::Line { end: [1.0, 1.0] },
+            Segment::Arc {
+                through: [0.5, 1.0 + rise],
+                end: [0.0, 1.0],
+            },
+            Segment::Line { end: [0.0, 0.0] },
+        ],
+    };
+    let placed = |profile: Profile, y_axis: [f64; 3]| Solid::Placed {
+        solid: Box::new(extrusion(profile)),
+        placement: Placement {
+            origin: [0.0, 0.12, 0.0],
+            x_axis: [1.0, 0.0, 0.0],
+            y_axis,
+        },
+    };
+
+    assert!(
+        OpenCascadeEngine
+            .tessellate(&placed(arch(0.5), [0.0, 0.0, 1.0]), "window-arch")
+            .is_ok()
+    );
+    for (name, solid, defect) in [
+        (
+            "skewed",
+            placed(arch(0.5), [0.6, 0.0, 0.8]),
+            SolidDefect::Skewed,
+        ),
+        (
+            "not unit",
+            placed(arch(0.5), [0.0, 0.0, 2.0]),
+            SolidDefect::Skewed,
+        ),
+        (
+            "flat arch",
+            placed(arch(1e-7), [0.0, 0.0, 1.0]),
+            SolidDefect::Degenerate,
+        ),
+    ] {
+        assert_eq!(
+            OpenCascadeEngine.tessellate(&solid, "wall-invalid"),
+            Err(invalid(defect)),
+            "{name}"
         );
     }
 }

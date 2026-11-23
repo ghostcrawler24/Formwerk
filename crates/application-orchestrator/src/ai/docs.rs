@@ -192,7 +192,8 @@ fn attribute_kinds() -> Vec<(String, project_kernel::CadAttributeKind)> {
 }
 
 /// A kind of CAD Attribute: its file, its IDs and the fields of an entry, with the values
-/// of a new entry in `snapshot`.
+/// of a new entry in `snapshot`, and the term of the glossary for it where there is one, e.g.
+/// what a Window Type holds and how a window overrides it (#434).
 fn attribute(
     name: &str,
     kind: project_kernel::CadAttributeKind,
@@ -201,7 +202,7 @@ fn attribute(
     let standards = snapshot
         .map(|snapshot| new_cad_attribute_values(snapshot, kind))
         .unwrap_or_default();
-    format!(
+    let mut text = format!(
         "# Attributart `{name}` ({})\n\nDie Einträge stehen in `{}`, unter `entries`, mit IDs wie \
          `{}-001`.\n\n## Felder eines Eintrags\n\n{}",
         kind.label(),
@@ -212,7 +213,11 @@ fn attribute(
             &standards,
             None
         )
-    )
+    );
+    if let Some(entry) = term(kind.label()) {
+        text.push_str(&format!("\n## Begriff\n\n{entry}\n"));
+    }
+    text
 }
 
 /// The Project Settings in `project.json`.

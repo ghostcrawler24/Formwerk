@@ -13,13 +13,15 @@ import type {
   SceneWall,
   StoreyScene,
 } from "../BackendClient";
-import { facesAcrossAxis, roundCoordinate } from "../../plan/WallPlan";
+import { facesAcrossAxis, roundCoordinate, wallLength } from "../../plan/WallPlan";
 import type { MockAttributeEntry } from "./Attributes";
 import { blockedBy, changedTo, invalid, noChange, type MockChange, type MockProjectState } from "./MockProject";
+import { sceneCorner } from "./Corner";
 import {
   MOCK_WINDOW_PARAMETERS,
   MOCK_WINDOW_PRESET_PARAMETERS,
   MOCK_WINDOW_PRESETS,
+  cornerErrors,
   openingRecordPath,
   openingsOf,
   overlapErrors,
@@ -32,6 +34,7 @@ import {
 import { typeKeys, typeKindOf, typeRefError, typeValues, TYPE_REF } from "./OpeningTypes";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./RenovationStatus";
 import { revealErrors, revealValues, sceneReveal } from "./Reveal";
+import { sceneShape } from "./WindowShape";
 import { referenceAboveFloor } from "./SlabBelow";
 import {
   doorBoundErrors,
@@ -41,6 +44,9 @@ import {
   MOCK_DOOR_PRESET_PARAMETERS,
   MOCK_DOOR_PRESETS,
   NARROW_DOOR,
+  SLIDE_BEYOND_WALL,
+  slideTravel,
+  slidingKind,
   withDoorValue,
 } from "./Doors";
 import { MOCK_MINIMUM_DOOR_CLEAR_WIDTH } from "./ProjectSettings";
@@ -162,6 +168,65 @@ export function narrowDoorHints(state: MockProjectState): ProjectDiagnostic[] {
               recordPath: openingRecordPath(opening),
               message: `door ${opening.entityId} has a clear width of ${clearWidth} m, below the minimum of ${minimum} m`,
               code: NARROW_DOOR,
+            },
+          ]
+        : [];
+    }),
+  );
+}
+
+/**
+ * The kernel's Validation Errors of the corners of every corner window of `state` (#440, see
+ * `cornerErrors`), as it validates the project anew after every change: deleting, curving or
+ * moving away its partner wall takes the L corner and is blocked (Review M5.1).
+ */
+export function cornerWindowErrors(state: MockProjectState): ProjectDiagnostic[] {
+  const walls = state.project.scenes.flatMap((scene) => scene.walls);
+  return state.project.scenes.flatMap((scene) =>
+    openingsOf(scene).flatMap((opening) =>
+      opening.kind === "window"
+        ? cornerErrors(opening, openingParameters(state, opening.entityId) ?? {}, walls)
+        : [],
+    ),
+  );
+}
+
+/**
+ * The kernel's warnings „Schiebetür läuft über das Wandende“ (#442) of every sliding door of
+ * `state`: its leaf, from where it is closed (the rough opening and the overlap on either side) to
+ * where it has run to, leaves the length of its wall; a warning, no block.
+ */
+export function slideBeyondWallHints(state: MockProjectState): ProjectDiagnostic[] {
+  return state.project.scenes.flatMap((scene) =>
+    openingsOf(scene).flatMap((opening) => {
+      const values = openingParameters(state, opening.entityId);
+      const wall = scene.walls.find(({ entityId }) => entityId === opening.hostId);
+      // The leaf of a pocket door runs into its pocket (#443).
+      if (
+        opening.kind !== "door" ||
+        values === null ||
+        slidingKind(values) !== "surface" ||
+        wall === undefined
+      ) {
+        return [];
+      }
+      const overlap = Number(values.overlap ?? 0);
+      const closed = [
+        opening.centerDistance - opening.width / 2 - overlap,
+        opening.centerDistance + opening.width / 2 + overlap,
+      ];
+      const shift = slideTravel(opening.width, overlap) * (values.slideTo === "right" ? 1 : -1);
+      const from = roundCoordinate(Math.min(closed[0], closed[0] + shift));
+      const to = roundCoordinate(Math.max(closed[1], closed[1] + shift));
+      const length = roundCoordinate(wallLength(wall));
+      return from < -1e-9 || to > length + 1e-9
+        ? [
+            {
+              severity: "warning" as const,
+              entityId: opening.entityId,
+              recordPath: openingRecordPath(opening),
+              message: `door ${opening.entityId} slides beyond its wall ${opening.hostId}: its leaf runs from ${from} m to ${to} m of ${length} m`,
+              code: SLIDE_BEYOND_WALL,
             },
           ]
         : [];
@@ -346,7 +411,19 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       );
       const opening: SceneOpening = { ...found.opening };
       delete opening.reveal;
+      delete opening.shape;
+      delete opening.archRise;
+      delete opening.corner;
       const reveal = sceneReveal(next);
+      // The corner of a corner window as its values now are (#441).
+      const corner =
+        isDoor || edges.corner !== true
+          ? undefined
+          : sceneCorner(opening, found.scene.walls, {
+              end: edges["corner.end"] === "start" ? "start" : "end",
+              legWidth: Number(edges["corner.legWidth"]),
+              post: edges["corner.post"] === false ? null : Number(edges["corner.post.width"]),
+            });
       moved.set(id, {
         ...opening,
         width: Number(next.width),
@@ -354,8 +431,9 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
         top: roundCoordinate(bottom + Number(next.height)),
         ...(isDoor
           ? { hingeSide: side(next.hingeSide), swingSide: side(next.swingSide) }
-          : { exteriorSide: side(next.exteriorSide) }),
+          : { exteriorSide: side(next.exteriorSide), ...sceneShape(next) }),
         ...(reveal === undefined ? {} : { reveal }),
+        ...(corner === undefined ? {} : { corner }),
       });
     }
     const errors = lockErrors(
@@ -385,7 +463,11 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
     // Each pair once, also of two windows that both change.
     for (const opening of moved.values()) {
       const scene = scenes.find((candidate) => openingsOf(candidate).includes(opening));
-      for (const error of overlapErrors(opening, scene === undefined ? [] : openingsOf(scene))) {
+      for (const error of overlapErrors(
+        opening,
+        scene === undefined ? [] : openingsOf(scene),
+        scene?.walls,
+      )) {
         if (!errors.some(({ message }) => message === error.message)) {
           errors.push(error);
         }
@@ -394,6 +476,10 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
     for (const [id, opening] of moved) {
       const values = resolvedById.get(id) ?? {};
       errors.push(...rulesOf(opening.kind).boundErrors(opening, values));
+      if (opening.kind === "window") {
+        const walls = scenes.flatMap((scene) => scene.walls);
+        errors.push(...cornerErrors(opening, values, walls));
+      }
       const missingType = typeRefError(
         state.attributes,
         opening,

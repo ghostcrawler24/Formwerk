@@ -1271,9 +1271,9 @@ async createSlabFromWalls(wand: SlabFromWalls) : Promise<Result<ChangeResult, Er
  * `right`), with the parameters `window.parameters` of its Main Node, e.g. the
  * Werkzeug-Voreinstellungen of the tool `window` (`tool_presets`); a Layer the project
  * lacks falls back to the first, and `notice` says so. Accepted, it is the Undo Step
- * „Fenster anlegen“ and writes `objects/<wall>/<window>.json`. One reaching beyond the
- * wall or over another opening of it is `blocked` (ADR 0016), nothing is
- * written, and `message` reads „Das Fenster wurde nicht angelegt: …“. An error means
+ * „Fenster anlegen“ and writes `objects/<wall>/<window>.json`. One not touching the
+ * wall or over another opening of it is `blocked`, one reaching beyond it is allowed
+ * (ADR 0018); nothing is written, and `message` reads „Das Fenster wurde nicht angelegt: …“. An error means
  * there is no open project, the host is no wall, a parameter is unknown or of the wrong
  * kind, or the project folder could not be read or written.
  */
@@ -1289,8 +1289,8 @@ async createWindow(window: NewWindow) : Promise<Result<ChangeResult, ErrorMessag
  * „Öffnung verschieben“: gives the windows and doors `moves` new centres along their
  * walls (`centerDistance`, metres from the start of the axis), in one change; only the
  * centre of each file changes. Accepted, it is the Undo Step „Öffnung verschieben“. An
- * opening reaching beyond its wall or overlapping another one is `blocked` (ADR 0016),
- * unless the project had that error already; nothing is written, and `message` reads „Die Öffnung wurde nicht
+ * opening no longer touching its wall or overlapping another one is `blocked`, one
+ * reaching beyond it is allowed (ADR 0018), unless the project had that error already; nothing is written, and `message` reads „Die Öffnung wurde nicht
  * verschoben: …“. An ID that is no window or door, a centre that is not finite and no
  * move at all are an error with the kernel's text.
  */
@@ -1307,8 +1307,8 @@ async moveOpenings(moves: OpeningMove[]) : Promise<Result<ChangeResult, ErrorMes
  * `multiplyOpening.entityId` along its wall, `multiplyOpening.distance` metres apart (and
  * from the original to the first copy; negative towards the start of the axis). Each copy
  * gets a new ID and a file of its own in the folder of the wall; accepted, it is one Undo
- * Step „Öffnung multiplizieren“. A copy reaching beyond its wall or overlapping another
- * opening is `blocked` (ADR 0016), nothing is written, and `message` reads „Die
+ * Step „Öffnung multiplizieren“. A copy not touching its wall or overlapping another
+ * opening is `blocked`, one reaching beyond it is allowed (ADR 0018); nothing is written, and `message` reads „Die
  * Öffnung wurde nicht multipliziert: …“. An ID that is no window or door, no copy at all
  * and a distance that is not finite are an error with the kernel's text.
  */
@@ -1325,8 +1325,9 @@ async multiplyOpening(multiplyOpening: MultiplyOpening) : Promise<Result<ChangeR
  * `rehost.hostRef` at the centre `rehost.centerDistance` (metres from the start of its
  * axis); it keeps ID and values, its file goes into the folder of the new wall, and a
  * wall running the other way swaps the sides so that outside stays outside. Accepted, it
- * is the Undo Step „Öffnung in andere Wand verschieben“. One reaching beyond the wall or
- * overlapping another opening is `blocked` (ADR 0016), nothing is written,
+ * is the Undo Step „Öffnung in andere Wand verschieben“. One not touching the wall or
+ * overlapping another opening is `blocked`, one reaching beyond it is allowed (ADR 0018);
+ * nothing is written,
  * and `message` reads „Die Öffnung wurde nicht in die andere Wand verschoben: …“. An ID
  * that is no window or door, a host that is no wall and a centre that is not finite are an
  * error with the kernel's text.
@@ -1363,8 +1364,8 @@ async flipOpenings(flip: OpeningFlip) : Promise<Result<ChangeResult, ErrorMessag
  * parameters `door.parameters` of its Main Node, e.g. the Werkzeug-Voreinstellungen of
  * the tool `door` (`tool_presets`); a Layer the project lacks falls back to the first, and
  * `notice` says so. Accepted, it is the Undo Step „Tür anlegen“ and writes
- * `objects/<wall>/<door>.json`. One reaching beyond the wall or over another opening of
- * it is `blocked` (ADR 0016), nothing is written, and `message` reads „Die
+ * `objects/<wall>/<door>.json`. One not touching the wall or over another opening of
+ * it is `blocked`, one reaching beyond it is allowed (ADR 0018); nothing is written, and `message` reads „Die
  * Tür wurde nicht angelegt: …“. An error means there is no open project, the host is no
  * wall, a parameter is unknown or of the wrong kind, or the project folder could not be
  * read or written.
@@ -1920,6 +1921,25 @@ async setDefaultModel(provider: string, model: string | null) : Promise<Result<A
 }
 },
 /**
+ * The most rounds an order to the AI may take (#452), as the user set it, else 10; it lies
+ * in the user-local folder, never in the project.
+ */
+async aiMaxRounds() : Promise<number> {
+    return await TAURI_INVOKE("ai_max_rounds");
+},
+/**
+ * Sets the most rounds an order may take (#452), 1 to 100, and answers with it. An error for
+ * another number, which changes nothing.
+ */
+async setAiMaxRounds(rounds: number) : Promise<Result<number, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_ai_max_rounds", { rounds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The current conversation of the open project (#220, #281): its lines and the provider
  * and model chosen, empty if there is none. Every conversation lies as a file of its own
  * in the user-local folder, never in the project. An error without an open project.
@@ -2434,7 +2454,12 @@ provider?: string | null;
 /**
  * The model by the provider's ID; left out: the provider's standard model.
  */
-model?: string | null }
+model?: string | null; 
+/**
+ * The most rounds (request → tools → results) the order may take, 1 to 100 (#452); left
+ * out: [`super::DEFAULT_MAX_ROUNDS`]. The UI sends the setting of the user.
+ */
+maxRounds?: number | null }
 /**
  * The files and links of an order, as the UI sends them next to the [`super::AiOrder`].
  */
@@ -4281,9 +4306,10 @@ readOnly?: boolean }
  * for the Project Settings „Projektinfo“, „Einheiten“, „Höhenbezug“, „Allgemein“ for
  * a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall; of a
  * window or door (#331) „Lage“, „Höhe“, „Maße“, „Rahmen“, „Teilung“, „Verglasung“,
- * „Fensterbank“, „Laibung“, „Türblatt“, „Zarge“ and „Aufschlag“.
+ * „Fensterbank“, „Laibung“, „Türblatt“, „Zarge“ and „Aufschlag“, and since M5.1 „Form“ and
+ * „Eckfenster“.
  */
-export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces" | "slope" | "placement" | "height" | "dimensions" | "frame" | "division" | "glazing" | "sill" | "reveal" | "leaf" | "doorFrame" | "swing"
+export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces" | "slope" | "placement" | "height" | "dimensions" | "frame" | "division" | "glazing" | "sill" | "reveal" | "leaf" | "doorFrame" | "swing" | "shape" | "corner"
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
  * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
@@ -4460,6 +4486,11 @@ height: number }
  */
 export type ProjectUnits = { length: LengthUnit; lengthDecimals: number; area: AreaUnit; areaDecimals: number; volume: VolumeUnit; volumeDecimals: number; angle: AngleUnit; angleDecimals: number }
 /**
+ * A direction in which an opening reaches beyond its wall (ADR 0018): above its top, below
+ * its bottom, before the start or past the end of its axis.
+ */
+export type Protrusion = "top" | "bottom" | "start" | "end"
+/**
  * What a Pull did (#406).
  */
 export type PullOutcome = 
@@ -4523,6 +4554,32 @@ export type RenovationFilter =
  * Components under demolition and those that exist, no new ones (Abbruch und Bestand).
  */
 "demolitionAndExisting"
+/**
+ * The corner of a corner window of the scene (#440), for its tool and its settings: the
+ * partner wall, computed from the L corner at `end`, and the second leg in it.
+ */
+export type SceneCorner = { 
+/**
+ * ID of the partner wall.
+ */
+partnerId: string; 
+/**
+ * The end of the axis of the window's wall at which the corner lies (`corner.end`).
+ */
+end: WallEnd; 
+/**
+ * Width of the second leg along the axis of the partner wall (metres).
+ */
+legWidth: number; 
+/**
+ * The two ends of the second leg on the axis of the partner wall in plan, `[x, y]`, the
+ * one nearer its start first; one of them is the crossing of the axes.
+ */
+legEnds: [([number, number]), ([number, number])]; 
+/**
+ * Width of the corner post (Eckpfosten); left out for a corner all of glass.
+ */
+postWidth?: number | null }
 /**
  * A cut area of a wall in the floor plan with its fill: one layer, or neighbouring layers
  * of the same Building Material, which show without a line between them.
@@ -4824,10 +4881,11 @@ hingeSide?: WallSide | null;
  */
 swingSide?: WallSide | null; 
 /**
- * Whether the kernel's check gives it a Validation Warning or the Validation Error that
- * it reaches beyond its wall (`openingDoesNotFit`, ADR 0016): what the plan marks.
+ * The directions in which its rough opening reaches beyond its wall, in the order top,
+ * bottom, start, end (ADR 0018): a derived value, no Validation Error or Warning, which
+ * the settings dialog notes. Left out (`None`) while it lies whole in its wall.
  */
-warning: boolean; 
+protrudes?: Protrusion[] | null; 
 /**
  * Whether its Layer is locked (#171).
  */
@@ -4840,7 +4898,23 @@ aiAccess: AiAccess;
  * Its reveal (#343); left out (`None`) for a straight one without rebate and wrapped
  * layer, so that an opening without it has a straight reveal.
  */
-reveal?: SceneReveal | null }
+reveal?: SceneReveal | null; 
+/**
+ * The corner of a corner window (#440): its partner wall and its second leg there. Left
+ * out (`None`) for any other window and a door, and for a corner window without its L
+ * corner (a Validation Error).
+ */
+corner?: SceneCorner | null; 
+/**
+ * The shape of an arched or round window (#439): `segmentalArch`, `roundArch` or
+ * `round`. Left out (`None`) for a rectangle; `top` is the crown of its arch.
+ */
+shape?: string | null; 
+/**
+ * How far the arch of an arched window rises above its springline (metres): `archRise`
+ * of a segmental arch, half the width of a round arch. Left out for any other shape.
+ */
+archRise?: number | null }
 /**
  * A closed outline in the floor plan, drawn with a pen.
  */

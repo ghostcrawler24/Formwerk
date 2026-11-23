@@ -100,7 +100,9 @@ test("„Als Issue anlegen“ makes the issue of the thread and shows it as a li
 
   const link = await within(thread).findByRole("link", { name: "#13 Brüstung prüfen" });
   expect(create).toHaveBeenCalledExactlyOnceWith("comment-001");
-  expect(undoButton()).toHaveAttribute("title", "Rückgängig: Mit Issue verknüpfen (Strg+Z)");
+  await waitFor(() =>
+    expect(undoButton()).toHaveAttribute("title", "Rückgängig: Mit Issue verknüpfen (Strg+Z)"),
+  );
   fireEvent.click(link);
   expect(backend.openedGithubPages()).toEqual(["https://github.com/octocat/musterhaus/issues/13"]);
 
@@ -121,13 +123,17 @@ test("„Mit Issue verknüpfen…“ lists the issues of GitHub; a click links o
   await within(thread).findByRole("link", { name: "#12 Dach dämmen" });
   expect(link).toHaveBeenCalledExactlyOnceWith("comment-001", 12);
   expect(within(thread).queryByRole("group", { name: "Issue wählen" })).toBeNull();
-  expect(undoButton()).toHaveAttribute("title", "Rückgängig: Mit Issue verknüpfen (Strg+Z)");
+  await waitFor(() =>
+    expect(undoButton()).toHaveAttribute("title", "Rückgängig: Mit Issue verknüpfen (Strg+Z)"),
+  );
 
   await choose(thread, "Verknüpfung lösen");
 
   await waitFor(() => expect(within(thread).queryByRole("link")).toBeNull());
   expect(unlink).toHaveBeenCalledExactlyOnceWith("comment-001");
-  expect(undoButton()).toHaveAttribute("title", "Rückgängig: Verknüpfung lösen (Strg+Z)");
+  await waitFor(() =>
+    expect(undoButton()).toHaveAttribute("title", "Rückgängig: Verknüpfung lösen (Strg+Z)"),
+  );
 });
 
 test("a project whose Remote is not on GitHub has no menu at the thread", async () => {

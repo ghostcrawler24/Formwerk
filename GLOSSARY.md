@@ -58,7 +58,7 @@ _Avoid_: Kommentar, Notiz
 _Avoid_: Host Object
 
 **Subblock**:
-3D Object, das nur in seinem Host existiert, z. B. ein Fenster. Kann selbst Subblocks haben, ohne Tiefenbegrenzung.
+3D Object, das nur in seinem Host existiert, z. B. ein Fenster. Kann selbst Subblocks haben, ohne Tiefenbegrenzung. Darf aus seinem Host herausragen (kein Fehler, keine Warnung), muss ihn aber immer berühren ([ADR 0018](docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)).
 _Avoid_: Child Object
 
 **Freeform (Freiform)**:
@@ -115,6 +115,10 @@ _Avoid_: Face, Mesh-Fläche
 3D Object, das einen Raum beschreibt: Name, Nummer, Kategorie und Flächen.
 _Avoid_: Space, Room-Objekt
 
+**Arch (Stichbogen, Rundbogen)**:
+Oberer Abschluss eines Fensters als Kreisbogen über seinem Bogenansatz: der Stichbogen (`segmentalArch`) mit eigener Stichhöhe (`archRise`), höchstens der halben Breite, der Rundbogen (`roundArch`) als Halbkreis mit der halben Breite als Stich. Die Höhe des Fensters misst bis zum Scheitel. Daneben das Rundfenster (`round`), ein Kreis so breit wie hoch.
+_Avoid_: Segmentbogen, Bogenhöhe (für die Stichhöhe)
+
 **Opening (Öffnung)**:
 Subblock, der einen Durchbruch beliebiger Form in Wand, Decke oder Dach schneidet. Nicht zu verwechseln mit der Aussparung (innerer Umriss einer Decke) und dem Loch (Object Component).
 _Avoid_: Hole, Aussparung
@@ -122,6 +126,10 @@ _Avoid_: Hole, Aussparung
 **Empty Window (leeres Fenster)**:
 Fenster ohne Rahmen und Glas, z. B. ein Durchgang oder eine Nische, mit allem, was ein Fenster in seiner Wand kann. Keine Opening: Es sitzt nur in einer Wand und hat die Rechteckform eines Fensters.
 _Avoid_: Leere Öffnung
+
+**Panelled Leaf (Kassettentürblatt)**:
+Türblatt mit Kassetten: rechteckige Vertiefungen auf beiden Seiten in Zeilen und Spalten, getrennt von Friesen gleicher Breite am Rand und zwischen den Kassetten. Blattart `panelled` mit `leaf.panels`; ohne Glas.
+_Avoid_: Füllungstür (für das Blatt), Paneel
 
 **Slope Area (Gefällefläche)**:
 Teil einer Decke oder einer ihrer Schichten mit eigenem Gefälle, begrenzt vom Umriss und von Teilungslinien (Grat, Kehle). Benachbarte Gefälleflächen treffen sich an ihrer Teilungslinie auf gleicher Höhe. Gespeichert werden nur die Teilungslinien und je Gefällefläche ein Pfeil, nie die Fläche selbst; ohne Pfeil liegt sie eben.
@@ -155,12 +163,24 @@ Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes a
 CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann. In der Wand liegen die Schichten in ihrer Reihenfolge von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen.
 _Avoid_: Composite, Mehrschichtaufbau
 
+**Corner Window (Eckfenster)**:
+Fenster, das über eine verknüpfte Wandecke (L) in die Partnerwand läuft: ein Schenkel in der eigenen Wand, der zweite in der Partnerwand, die aus der Verknüpfung berechnet wird. Beide Schenkel messen ab dem Schnittpunkt der Wandachsen. Die Schenkel treffen sich an einem Eckpfosten oder als Ganzglasecke; der zweite Schenkel kann eine eigene Teilung haben. Feld `corner` am Fenster, kein Wert des Fenstertyps.
+_Avoid_: Winkelfenster
+
 **Window Type / Door Type (Fenstertyp, Türtyp)**:
-CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben.
+CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben. *Auf Typ zurücksetzen* nimmt einen überschriebenen Wert wieder aus dem Typ, *In Typ übernehmen* macht ihn zum Wert des Typs, *Als Typ speichern* macht aus den Werten eines Fensters einen neuen Typ.
 _Avoid_: Favorit, Vorlage
 
 **Layer Kind (Schichtart)**:
 Art einer Schicht eines Assembly, Feld `kind`: Kern (`core`), andere Schicht (`other`) oder Endbearbeitung (`finish`). An Anschlüssen gewinnt ein Kern gegen eine Endbearbeitung, sonst entscheidet die Verschneidungspriorität des Building Material.
+
+**Sliding Door (Schiebetür)**:
+Tür (`doorKind` `sliding`) mit einem Blatt, das nicht aufschlägt, sondern läuft: vor der Wand auf der Wandseite `swingSide` (`slidingKind` `surface`), in die Richtung `slideTo` (zum Anfang oder Ende der Wandachse), mit der Überdeckung `overlap` an den Rändern der Öffnung. Bandseite, Drehrichtung nach DIN und Aufschlag-Symbol hat sie nicht. Läuft das Blatt über das Wandende, ist das eine Warnung (`slideBeyondWall`).
+_Avoid_: Schiebefenster (anderes Bauteil), Schiebetor
+
+**Wall Pocket (Wandtasche)**:
+Hohlraum in der Mitte einer Wand neben der Öffnung einer Schiebetür, die in die Wand läuft (`slidingKind` `pocket`): so hoch wie die Öffnung, so lang wie das Blatt und so dick wie das Blatt plus das Spiel `pocketClearance` der Projekt-Einstellungen auf jeder Seite. Sie gehört zur Tür und wandert mit ihr; reicht sie über das Wandende, ragt die Tür heraus. Überschneidet sie eine andere Öffnung oder deren Tasche (`pocketOverlap`) oder ist die Wand nicht dicker als sie (`wallTooThinForPocket`), ist das ein Fehler.
+_Avoid_: Schiebetürkasten, Laufkasten
 
 **Line Type (Linientyp)**:
 CAD Attribute, das festlegt, wie eine Linie gezeichnet wird: durchgezogen, gestrichelt oder als Symbollinie.

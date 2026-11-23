@@ -1,5 +1,5 @@
 {
-  "about": "„Öffnung multiplizieren“ (#339): zwei Kopien eines Fensters mit Abstand, eine Kopie über das Wandende hinaus (blockiert, ADR 0016), eine Kopie auf das Fenster (blockiert), kein Fenster / keine Kopie (Fehler), Rückgängig.",
+  "about": "„Öffnung multiplizieren“ (#339): zwei Kopien eines Fensters mit Abstand, eine Kopie ganz über das Wandende hinaus (berührt die Wand nicht, blockiert, ADR 0018), eine Kopie auf das Fenster (blockiert), kein Fenster / keine Kopie (Fehler), Rückgängig.",
   "folder": "oeffnung-multiplizieren",
   "start": {
     "status": "ok",
@@ -345,8 +345,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -619,8 +618,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -640,8 +638,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -661,8 +658,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -677,7 +673,7 @@
         {
           "entityId": "window-003",
           "count": 1,
-          "distance": 2.5
+          "distance": 3.0
         }
       ],
       "answer": {
@@ -689,11 +685,11 @@
               "severity": "error",
               "entityId": "window-004",
               "recordPath": "objects/wall-001/window-004.json",
-              "message": "window opening window-004 extends beyond host wall length 6",
-              "code": "openingDoesNotFit"
+              "message": "window opening window-004 does not touch its host wall wall-001",
+              "code": "subblockDetached"
             }
           ],
-          "message": "Die Öffnung wurde nicht multipliziert: window opening window-004 extends beyond host wall length 6.",
+          "message": "Die Öffnung wurde nicht multipliziert: window opening window-004 does not touch its host wall wall-001.",
           "entries": [],
           "state": {
             "name": "oeffnung-multiplizieren",
@@ -932,8 +928,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -953,8 +948,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -974,8 +968,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -1245,8 +1238,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-002",
@@ -1266,8 +1258,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   },
                   {
                     "entityId": "window-003",
@@ -1287,8 +1278,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }
@@ -1494,8 +1484,7 @@
                         0.0
                       ]
                     ],
-                    "exteriorSide": "left",
-                    "warning": false
+                    "exteriorSide": "left"
                   }
                 ]
               }

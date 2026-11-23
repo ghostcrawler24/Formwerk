@@ -18,8 +18,8 @@ import { openingEnds, openingsOf, overlapErrors } from "../Openings";
  * ID of its kind in the scene of its wall; they keep everything else of the original (and its
  * parameters). An ID that is no window or door, no copy and a distance that is not finite are
  * the kernel's errors. An original on a locked Layer and a copy that overlaps another opening
- * (also another copy) or reaches beyond its wall block the whole change in the kernel's
- * wording.
+ * (also another copy) or does not touch its wall block the whole change in the kernel's
+ * wording; one that reaches beyond it is allowed (ADR 0018).
  */
 export function multiplyOpening({ entityId, count, distance }: MultiplyOpening): MockChange {
   return (state, numbers) => {

@@ -29,10 +29,10 @@ impl Orchestrator {
     /// („Parallel zur Ziel-Wand und daher nicht angepasst: wall-005.“), also when they are
     /// all there is, which changes no file and is no Undo Step.
     ///
-    /// A change the kernel blocks (a window or door in the part cut off) is a result with
-    /// [`crate::ChangeStatus::Blocked`] („Die Wände wurden nicht angepasst: …“). An error
-    /// means there is no open project, there are no walls, the target is among them, an ID
-    /// names no wall, a wall is an arc wall, or the kernel could not read or write the
+    /// A change the kernel blocks (a window or door that no longer touches its wall) is a
+    /// result with [`crate::ChangeStatus::Blocked`] („Die Wände wurden nicht angepasst: …“).
+    /// An error means there is no open project, there are no walls, the target is among them,
+    /// an ID names no wall, a wall is an arc wall, or the kernel could not read or write the
     /// project folder.
     pub fn adjust_walls(&mut self, adjust: &WallAdjust) -> Result<ChangeResult, OrchestratorError> {
         let adjust = project_kernel::WallAdjust::from(adjust);

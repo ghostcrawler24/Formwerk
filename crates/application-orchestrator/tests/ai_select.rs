@@ -30,6 +30,7 @@ fn open_with(
 
 fn order(text: &str) -> AiOrder {
     AiOrder {
+        max_rounds: None,
         text: text.to_string(),
         mode: AiMode::Ask,
         provider: None,
@@ -209,4 +210,69 @@ fn the_system_text_of_the_ask_mode_has_the_rule_to_change_nothing_and_names_the_
         "{system}"
     );
     assert!(system.contains("select_by_criteria"), "{system}");
+}
+
+#[test]
+fn the_tool_selects_the_windows_of_a_wall_and_names_all_fields_of_a_criterion() {
+    let user_data = UserDataFolder::new();
+    let provider = Arc::new(
+        ScriptedProvider::from_json(
+            r#"[
+                { "toolCalls": [{ "name": "select_by_criteria", "arguments": {
+                    "criteria": [
+                        { "field": "type", "operator": "is", "value": "window" },
+                        { "field": "host", "operator": "is", "value": "wall-001" },
+                        { "field": "typeRef", "operator": "is", "value": null }
+                    ]
+                } }] },
+                { "text": "Ein Fenster." }
+            ]"#,
+        )
+        .unwrap(),
+    );
+    let project = support::fixture_project("valid-wall-hosted-opening");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    orchestrator.add_ai_provider("fake", "Fake", provider.clone());
+    let orchestrator = Mutex::new(orchestrator);
+
+    let end = run(
+        &orchestrator,
+        &order("Wähle die Fenster ohne Typ in wall-001."),
+    );
+
+    assert_eq!(end.select, ["window-001"]);
+    let tool = provider.requests()[0]
+        .tools
+        .iter()
+        .find(|tool| tool.name == "select_by_criteria")
+        .unwrap()
+        .clone();
+    let fields =
+        tool.input_schema["properties"]["criteria"]["items"]["properties"]["field"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|field| field.as_str().unwrap().to_string())
+            .collect::<Vec<_>>();
+    assert_eq!(
+        fields,
+        [
+            "type",
+            "layer",
+            "assembly",
+            "buildingMaterial",
+            "storey",
+            "height",
+            "thickness",
+            "name",
+            "renovationStatus",
+            "function",
+            "windowType",
+            "doorType",
+            "typeRef",
+            "host"
+        ]
+    );
+    assert!(tool.description.contains("typeRef") && tool.description.contains("host"));
 }

@@ -481,7 +481,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 10.0,
                       "exteriorAngle": 0.0,
@@ -752,7 +751,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 10.0,
                       "exteriorAngle": 0.0,
@@ -781,7 +779,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 10.0,
                       "exteriorAngle": 0.0,
@@ -1034,7 +1031,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 20.0,
                       "exteriorAngle": 0.0,
@@ -1063,7 +1059,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 10.0,
                       "exteriorAngle": 0.0,
@@ -1312,7 +1307,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 10.0,
                       "exteriorAngle": 0.0,
@@ -1341,7 +1335,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 10.0,
                       "exteriorAngle": 0.0,
@@ -1584,7 +1577,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 20.0,
                       "exteriorAngle": 0.0,
@@ -1613,7 +1605,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 10.0,
                       "exteriorAngle": 0.0,
@@ -1857,7 +1848,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 10.0,
                       "exteriorAngle": 0.0,
@@ -1886,7 +1876,6 @@
                       ]
                     ],
                     "exteriorSide": "left",
-                    "warning": false,
                     "reveal": {
                       "interiorAngle": 10.0,
                       "exteriorAngle": 0.0,

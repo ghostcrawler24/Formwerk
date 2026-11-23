@@ -23,9 +23,12 @@ import { footprint, roundCoordinate } from "../../plan/WallPlan";
 import { withAiAccess } from "../MockComponents";
 import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
-import { openingMisfitErrors, openingsOf, withOpenings } from "./Openings";
+import { withLegs } from "./Corner";
+import { detachedErrors, openingsOf, withOpenings } from "./Openings";
+import { pocketErrors, pocketOf } from "./Pockets";
 import {
   narrowDoorHints,
+  slideBeyondWallHints,
   openingOutline,
   openingParameters,
   openingsOnLayers,
@@ -34,6 +37,7 @@ import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
 import { hiddenByRenovationFilter } from "./RenovationFilter";
 import { revealSides } from "./Reveal";
+import { atPlane } from "./WindowShape";
 import { slabsOnLayers } from "./Slabs";
 import { wallParameters, wallsOnLayers } from "./WallParameters";
 
@@ -256,7 +260,8 @@ const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
  * in the core: its outline seen from above (`view`), its arcs split into chords (#304), after
  * the walls; each of its cut-outs is one more line (#307), and its slope arrows (#314) and
  * slope dividers (#315) are lines of it after all the outlines. A window or door the cut
- * plane passes through cuts its wall apart (#332), also one hidden, among `holes` (by default
+ * plane passes through cuts its wall apart (#332), an arched or round one as wide as its
+ * outline at the plane (#439), also one hidden, among `holes` (by default
  * the openings of `scene`); after the slabs each opening of `scene` is the area of
  * its hole across its wall (see {@link openingOutline}), an outline without a line, which a
  * click hits. The cut plane lies 1.10 m above the Storey, so above the floor of a wall less
@@ -269,6 +274,8 @@ export function withMockPlan(
 ): StoreyScene {
   const slabs = scene.slabs ?? [];
   const openings = openingsOf(scene);
+  // The second leg of a corner window cuts its partner wall and has its area there (#441).
+  const allHoles = withLegs(holes, scene.walls);
   // The windows have their own lines in the core (#333), which the mock does not draw.
   const notWalls = new Set([
     ...slabs.map((slab) => slab.entityId),
@@ -280,10 +287,13 @@ export function withMockPlan(
       .flatMap((mesh) =>
         cutByOpenings(
           convexHull(mesh.positions),
-          holes.filter(({ hostId, bottom, top }) => {
-            const plane = MOCK_CUT_PLANE - floorOf(hostId);
-            return hostId === mesh.entityId && bottom <= plane && plane < top;
-          }),
+          allHoles
+            .filter(({ hostId, bottom, top }) => {
+              const plane = MOCK_CUT_PLANE - floorOf(hostId);
+              return hostId === mesh.entityId && bottom <= plane && plane < top;
+            })
+            // An arched or round window as narrow as it is at the plane (#439).
+            .map((opening) => atPlane(opening, MOCK_CUT_PLANE - floorOf(opening.hostId))),
           scene.walls.find(({ entityId }) => entityId === mesh.entityId),
         ).map((points) => ({
           entityId: mesh.entityId,
@@ -299,7 +309,7 @@ export function withMockPlan(
       kind: "view" as const,
     })),
   ];
-  const openingOutlines = openings.flatMap((opening) => {
+  const openingOutlines = withLegs(openings, scene.walls).flatMap((opening) => {
     const wall = scene.walls.find(({ entityId }) => entityId === opening.hostId);
     const points = wall === undefined ? [] : openingOutline(opening, wall);
     return points.length === 0
@@ -574,7 +584,7 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  * state, so that they come back when the Layer is shown again (the hole of a window stays in
  * the plan of its wall). The meshes of walls on a Layer shown as wireframe are wireframe. The
  * diagnostics are those of the project, the warnings of the slopes (see `slopeWarnings`) and
- * those of the openings that no longer fit into their walls (see `openingMisfitErrors`, #330, #352).
+ * those of the openings that no longer touch their walls (see `detachedErrors`, ADR 0018).
  * The state names the Umbau-Filter `renovationFilter`, like the core.
  */
 export function derivedState(
@@ -612,8 +622,9 @@ export function derivedState(
     slabs: scene.slabs
       ?.filter((slab) => !hidden.has(slab.entityId))
       .map((slab) => withAiAccess(withLock(slab, locked), state.lockedForAi)),
-    // Each window and door where its wall puts it now, with its warning (#331).
-    openings: withOpenings(scene)
+    // Each window and door where its wall puts it now, with where it reaches beyond it (#331,
+    // ADR 0018).
+    openings: withOpenings(scene, (opening) => pocketOf(state, opening))
       .openings?.filter((opening) => !hidden.has(opening.entityId))
       .map((opening) => withAiAccess(withLock(opening, locked), state.lockedForAi)),
   }));
@@ -621,7 +632,7 @@ export function derivedState(
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
     // Settings, like the kernel validates them anew after every change.
-    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...openingMisfitErrors(state), ...narrowDoorHints(state)],
+    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state), ...slideBeyondWallHints(state), ...pocketErrors(state)],
     scenes: shown
       .map((scene, index) =>
         withMockPlan(

@@ -44,7 +44,15 @@ import {
   type ToolInstance,
 } from "./ToolRegistry";
 import type { PointerField } from "./PointerField";
-import { EMPTY_TRACK, keptAt, trackElapsed, trackMoved, wallUnder, type TrackState } from "./Track";
+import {
+  EMPTY_TRACK,
+  keptAt,
+  trackElapsed,
+  trackLeft,
+  trackMoved,
+  wallUnder,
+  type TrackState,
+} from "./Track";
 import { useUserOriginAction } from "./UserOriginAction";
 import { useWallInfobox } from "./WallInfobox";
 import { useSlabInfobox } from "./SlabInfobox";
@@ -112,6 +120,8 @@ export interface Tools {
   ) => void;
   /** Hands the tools the IDs of the components under the pointer, on each change. */
   readonly onHover: (entityIds: readonly string[]) => void;
+  /** The pointer left the viewport: the track rests on no point any longer (#451). */
+  readonly onLeave: () => void;
   /** Hands the tools a drag of the viewport. */
   readonly onDrag: (drag: ViewportDrag) => void;
   /** Hands the tools the ID of a double-clicked component, `null` beside every one. */
@@ -665,6 +675,7 @@ export function useTools({
         instance.onHover?.(entityIds);
       }
     },
+    onLeave: () => setTrack(trackLeft),
     onDrag: (drag) => shown.onDrag?.(drag),
     onContextPick: contextPick.onContextPick,
     contextMenu: contextPick.contextMenu,

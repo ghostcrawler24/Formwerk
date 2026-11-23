@@ -258,6 +258,33 @@ fn of_two_slabs_below_the_door_the_one_whose_top_lies_nearest_the_foot_of_the_wa
 }
 
 #[test]
+fn a_slab_over_the_room_does_not_count_and_the_door_stands_on_the_slab_below_it() {
+    let fixture = project();
+    // A slab over the room, drawn before the door: its bottom on the top of the wall.
+    write_slab(&fixture, "slab-003", 0.0, json!({ "baseOffset": 2.8 }));
+
+    create_door(&fixture, Vec::new());
+
+    assert_near(threshold(&fixture), 0.1);
+}
+
+#[test]
+fn without_a_slab_below_it_a_slab_over_the_room_does_not_count_either() {
+    let fixture = project();
+    write_slab(&fixture, "slab-001", 2.5, json!({}));
+    // The only slab at the door lies over the room, its top 3.05 m above the foot of the
+    // wall of 2.8 m.
+    write_slab(&fixture, "slab-003", 0.0, json!({ "baseOffset": 2.8 }));
+
+    create_door(
+        &fixture,
+        vec![ParameterSetting::number("thresholdHeight", 0.02)],
+    );
+
+    assert_near(threshold(&fixture), 0.02);
+}
+
+#[test]
 fn changing_the_build_up_of_the_slab_below_moves_the_door() {
     let fixture = project();
     create_door(&fixture, Vec::new());

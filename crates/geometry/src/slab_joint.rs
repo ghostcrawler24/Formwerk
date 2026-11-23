@@ -189,5 +189,9 @@ fn named(solid: &Solid, name: &str) -> Solid {
             plane: *plane,
             name: name.to_string(),
         },
+        Solid::Placed { solid, placement } => Solid::Placed {
+            solid: Box::new(named(solid, name)),
+            placement: *placement,
+        },
     }
 }

@@ -1,0 +1,12 @@
+{
+  "change": {
+    "type": "changeOpeningTypes",
+    "edits": [
+      {
+        "action": "change",
+        "id": "window-type-001",
+        "settings": [{ "key": "frame.width", "value": 0.1 }]
+      }
+    ]
+  }
+}

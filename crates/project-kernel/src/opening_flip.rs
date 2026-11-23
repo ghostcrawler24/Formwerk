@@ -2,12 +2,18 @@
 //! change like in „Einstellungen ändern“, but under a title of their own. Mirroring a door
 //! swaps its hinge side (`hingeSide`), mirroring a window mirrors its division with the hinge
 //! of every field; changing the swing swaps the swing side (`swingSide`) of a door. The
-//! direction after DIN is computed from the sides and follows by itself.
+//! direction after DIN is computed from the sides and follows by itself. A sliding door has no
+//! hinge (#442): mirroring it swaps its direction (`slideTo`), the wall side it runs on is its
+//! swing side.
 
 use serde_json::Value;
 
+use crate::component::door::fields::{self as door_fields, SLIDE_TO};
+use crate::component::opening::typed::DoorKind;
+use crate::component::opening::types;
 use crate::component::window::fields::mirror;
 use crate::connection::RecordEdits;
+use crate::object_parameters::ParameterValue;
 use crate::{ChangedRecord, ComponentKind, ProjectKernelError, ProjectSnapshot};
 
 /// What is flipped on the windows and doors of an [`OpeningFlip`].
@@ -71,6 +77,9 @@ pub(crate) fn flip_openings(
                     "{entity_id} is a window, which has no swing to change"
                 )));
             }
+            (_, OpeningFlipKind::Hinge) if sliding(snapshot, &json) => {
+                swap_slide(&mut json, snapshot);
+            }
             (_, OpeningFlipKind::Hinge) => swap_side(&mut json, entity_id, "hingeSide")?,
             (_, OpeningFlipKind::Swing) => swap_side(&mut json, entity_id, "swingSide")?,
         }
@@ -101,4 +110,22 @@ fn swap_side(json: &mut Value, entity_id: &str, key: &str) -> Result<(), Project
         }
     };
     Ok(())
+}
+
+/// Whether the door `json` is a sliding door, with the values of its type.
+fn sliding(snapshot: &ProjectSnapshot, json: &Value) -> bool {
+    door_fields::door_kind(&types::resolved(snapshot, json)) == DoorKind::Sliding
+}
+
+/// The value of the door parameter `key` of `json` with the values of its type.
+fn door_value(snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
+    door_fields::value_of(key, &types::resolved(snapshot, json))
+}
+
+/// Swaps `parameters.slideTo` of the sliding door `json` between `left` and `right`; a door
+/// without one runs to the left, as its standard value says.
+fn swap_slide(json: &mut Value, snapshot: &ProjectSnapshot) {
+    let to_right =
+        door_value(snapshot, json, SLIDE_TO) != Some(ParameterValue::Text("right".into()));
+    json["parameters"][SLIDE_TO] = Value::from(if to_right { "right" } else { "left" });
 }

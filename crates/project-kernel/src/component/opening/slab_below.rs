@@ -1,9 +1,11 @@
 //! Die Decke unter der Öffnung (#348): what the height reference `slabTop` measures from. Of
 //! the slabs on the Base Storey of the wall whose outline holds the centre of the opening in
-//! plan (not in a cut-out), the one whose top there, with its slope, lies nearest the foot of
-//! the wall; the first of them in the order of the snapshot's 3D Objects where two lie as
-//! near. It is never stored: the kernel finds it again for every derivation, and it stands
-//! in the cache key of the opening and of its wall, no other slab.
+//! plan (not in a cut-out) and whose top there, with its slope, lies below the top of the
+//! wall, the one whose top lies nearest the foot of the wall; the first of them in the order
+//! of the snapshot's 3D Objects where two lie as near. A slab over the room, its top at or
+//! above the top of the wall, is no slab below the opening (#448). It is never stored: the
+//! kernel finds it again for every derivation, and it stands in the cache key of the opening
+//! and of its wall, no other slab.
 
 use serde_json::Value;
 
@@ -13,7 +15,7 @@ use crate::ProjectSnapshot;
 use crate::component::slab::typed::slab_top_at;
 use crate::component_kind::ComponentKind;
 use crate::derivation::met_derivation_input;
-use crate::numerical_interpretation::{wall_axis, wall_axis_arc};
+use crate::numerical_interpretation::{resolved_wall_height, wall_axis, wall_axis_arc};
 use crate::representation::string_field;
 
 /// The slab below an opening and the height of its top at the centre of the opening.
@@ -32,6 +34,7 @@ pub(super) fn slab_below(
 ) -> Option<SlabBelow> {
     let centre = centre_in_plan(host_json, OpeningPlacement::of(json)?.center_distance)?;
     let floor = wall_axis(host_json)?[0][2];
+    let wall_top = resolved_wall_height(snapshot, host_json).map(|height| floor + height);
     let base_storey = host_json
         .get("references")
         .and_then(|references| string_field(references, "baseStorey"))?;
@@ -45,9 +48,13 @@ pub(super) fn slab_below(
                 .get("references")
                 .and_then(|references| string_field(references, "baseStorey"));
             (storey == Some(base_storey)).then_some(())?;
+            let top = slab_top_at(snapshot, slab, centre)?;
+            wall_top
+                .is_none_or(|wall_top| top < wall_top)
+                .then_some(())?;
             Some(SlabBelow {
                 id: object.id().to_string(),
-                top: slab_top_at(snapshot, slab, centre)?,
+                top,
             })
         })
         .min_by(|a, b| (a.top - floor).abs().total_cmp(&(b.top - floor).abs()))

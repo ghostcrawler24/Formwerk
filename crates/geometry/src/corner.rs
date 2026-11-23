@@ -604,17 +604,19 @@ pub(crate) fn notches(wall: &WallBody, body: &Body) -> Vec<Notch> {
 /// straight axis and with a straight reveal run square to its chord through its two ends. A
 /// splayed reveal gives way towards the faces and bends at the middle of the wall, a rebate
 /// and the wrapped layer narrow the notch of their layer (#343, like the hole in 3D,
-/// [`crate::WallOpening::plan_sides`]).
+/// [`crate::WallOpening::plan_sides`]); an arched or round opening is as wide as its outline
+/// at the cut plane `height` metres above the axis (#439).
 pub(crate) fn opening_notches(
     wall: &WallBody,
     body: &Body,
     openings: &[&crate::WallOpening],
+    height: f64,
 ) -> Vec<Notch> {
     let faces = layer_faces(wall);
     let mut notches = Vec::new();
     for opening in openings {
         for layer in 0..wall.layer_thicknesses.len() {
-            let Some(reveals) = opening.plan_sides(wall, body, layer) else {
+            let Some(reveals) = opening.plan_sides(wall, body, layer, height) else {
                 continue;
             };
             let middle = (faces[layer] + faces[layer + 1]) / 2.0;

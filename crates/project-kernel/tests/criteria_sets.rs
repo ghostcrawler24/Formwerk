@@ -294,7 +294,7 @@ fn an_unknown_field_or_operator_or_a_value_of_the_wrong_kind_is_a_validation_err
         messages(&report, ValidationSeverity::Error),
         [
             "Criteria Set criteria-001 criterion 1: unknown field \"colour\"; the fields are \
-             type, layer, assembly, buildingMaterial, storey, height, thickness, name, renovationStatus, function, windowType, doorType",
+             type, layer, assembly, buildingMaterial, storey, height, thickness, name, renovationStatus, function, windowType, doorType, typeRef, host",
             "Criteria Set criteria-001 criterion 2: the field \"height\" has no operator \
              \"contains\"; it has is, isNot, lessThan, greaterThan",
             "Criteria Set criteria-001 criterion 3: the value of \"thickness\" needs to be a \
@@ -412,5 +412,29 @@ fn deleting_a_layer_a_set_names_is_not_blocked_by_the_set() {
     assert_eq!(
         messages(&report(&fixture), ValidationSeverity::Warning),
         ["Criteria Set criteria-001 criterion 1 references missing Layer layer-002"]
+    );
+}
+
+#[test]
+fn a_set_naming_a_missing_opening_type_is_valid_with_a_warning() {
+    let fixture = project_with_walls();
+
+    let status = change(
+        &fixture,
+        vec![new_set(
+            "Typ weg",
+            &[
+                ("typeRef", "is", text("window-type-009")),
+                ("host", "is", text("wall-001")),
+            ],
+        )],
+    );
+
+    assert_eq!(status, ChangeStatus::Accepted);
+    assert_eq!(
+        messages(&report(&fixture), ValidationSeverity::Warning),
+        [
+            "Criteria Set criteria-001 criterion 1 references missing Window or Door Type window-type-009"
+        ]
     );
 }

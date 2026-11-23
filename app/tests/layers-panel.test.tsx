@@ -147,9 +147,11 @@ test("each switch and the Verschneidungsgruppe show their layer and change it at
     [{ action: "change", id: "layer-001", settings: [{ key: "locked", value: true }] }],
     "Layer ändern",
   );
-  expect(within(banner()).getByRole("button", { name: "Rückgängig" })).toHaveAttribute(
-    "title",
-    "Rückgängig: Layer ändern (Strg+Z)",
+  await waitFor(() =>
+    expect(within(banner()).getByRole("button", { name: "Rückgängig" })).toHaveAttribute(
+      "title",
+      "Rückgängig: Layer ändern (Strg+Z)",
+    ),
   );
 
   fireEvent.change(group, { target: { value: "x" } });
@@ -229,9 +231,11 @@ test("„Alle Layer einblenden“ shows every hidden layer as a step of its own 
     "Alle Layer einblenden",
   );
   expect(switchOf(tree, "Sichtbar: Möbel")).toHaveAttribute("aria-pressed", "true");
-  expect(within(banner()).getByRole("button", { name: "Rückgängig" })).toHaveAttribute(
-    "title",
-    "Rückgängig: Alle Layer einblenden (Strg+Z)",
+  await waitFor(() =>
+    expect(within(banner()).getByRole("button", { name: "Rückgängig" })).toHaveAttribute(
+      "title",
+      "Rückgängig: Alle Layer einblenden (Strg+Z)",
+    ),
   );
 });
 

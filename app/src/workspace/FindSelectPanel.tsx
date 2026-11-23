@@ -37,7 +37,9 @@ type CriterionField =
   | "renovationStatus"
   | "function"
   | "windowType"
-  | "doorType";
+  | "doorType"
+  | "typeRef"
+  | "host";
 
 /** The operators of a criterion. */
 type CriterionOperator = "is" | "isNot" | "lessThan" | "greaterThan" | "contains";
@@ -49,6 +51,8 @@ type CriterionOperator = "is" | "isNot" | "lessThan" | "greaterThan" | "contains
 type ValueKind =
   | { readonly kind: "type" }
   | { readonly kind: "attribute"; readonly attribute: CadAttributeKind }
+  | { readonly kind: "openingType" }
+  | { readonly kind: "host" }
   | { readonly kind: "storey" }
   | { readonly kind: "status" }
   | { readonly kind: "function" }
@@ -119,6 +123,13 @@ const FIELDS: readonly {
     operators: ["is", "isNot"],
     value: { kind: "attribute", attribute: "doorType" },
   },
+  {
+    field: "typeRef",
+    label: "Fenster-/Türtyp",
+    operators: ["is", "isNot"],
+    value: { kind: "openingType" },
+  },
+  { field: "host", label: "Wand", operators: ["is", "isNot"], value: { kind: "host" } },
 ];
 
 /** The functions of a slab (#305) a criterion on `function` can name, as the kernel lists them. */
@@ -173,6 +184,8 @@ const START: readonly Criterion[] = [{ field: "type", operator: "is", value: "wa
 interface Choices {
   readonly attributes: readonly CadAttributeList[];
   readonly storeys: ProjectState["storeys"];
+  /** The IDs of the walls of every Storey, for `host`. */
+  readonly walls: readonly string[];
 }
 
 /**
@@ -220,7 +233,11 @@ export function FindSelectPanel({
   const units = useUnits();
   const target = useCurrentSelectionTarget(targets);
   const attributes = useCadAttributes(project);
-  const choices: Choices = { attributes, storeys: project.storeys };
+  const choices: Choices = {
+    attributes,
+    storeys: project.storeys,
+    walls: project.scenes.flatMap((scene) => scene.walls.map((wall) => wall.entityId)),
+  };
   const nextKey = useRef(0);
   const newKey = () => nextKey.current++;
   const [rows, setRows] = useState<readonly CriterionRow[]>(() =>
@@ -549,6 +566,18 @@ function optionsOf(
         ),
         { value: NONE, label: "keiner" },
       ];
+    case "openingType":
+      return [
+        ...(["windowType", "doorType"] as const).flatMap((kind) =>
+          (choices.attributes.find((list) => list.kind === kind)?.entries ?? []).map((entry) => ({
+            value: entry.id,
+            label: attributeLabel(entry),
+          })),
+        ),
+        { value: NONE, label: "keiner" },
+      ];
+    case "host":
+      return choices.walls.map((id) => ({ value: id, label: id }));
     default:
       return [];
   }
@@ -607,6 +636,7 @@ function criterionOf(row: CriterionRow, units: ProjectUnits): Criterion | null {
       return metres === null ? null : { field: row.field, operator: row.operator, value: metres };
     }
     case "attribute":
+    case "openingType":
       return {
         field: row.field,
         operator: row.operator,

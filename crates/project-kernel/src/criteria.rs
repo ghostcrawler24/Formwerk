@@ -22,12 +22,15 @@ use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, strin
 ///   (a component without the field is `new`, #319) and `function` (the function of a slab,
 ///   `parameters.function`: `floor` without one; none for any other object), `windowType`
 ///   and `doorType` (the Window or Door Type a window or door names in `references.typeRef`,
-///   #346; none for any other object).
+///   #346; none for any other object), `typeRef` (the Window or Door Type of either, the
+///   same value) and `host` (the wall a window or door stands in, `references.hostRef`;
+///   none for any other object). The `storey` of a window or door is the Base Storey of
+///   its wall.
 /// - `operator`: `is` and `isNot` for every field; `lessThan` and `greaterThan` for
 ///   `height` and `thickness`; `contains` for `name`.
 /// - `value`: a text for `type`, `storey`, `name` and `function`; one of `existing`,
 ///   `demolish` and `new` for `renovationStatus`; an ID for `layer`, `assembly`,
-///   `buildingMaterial`, `windowType` and `doorType`, or `null` for none (e.g. `assembly is
+///   `buildingMaterial`, `windowType`, `doorType`, `typeRef` and `host`, or `null` for none (e.g. `assembly is
 ///   null`: direct thickness);
 ///   a number for `height` and `thickness`.
 ///
@@ -40,7 +43,7 @@ pub struct Criterion {
 }
 
 /// The fields of a criterion, in the order the reasons name them.
-pub(crate) const FIELDS: [&str; 12] = [
+pub(crate) const FIELDS: [&str; 14] = [
     "type",
     "layer",
     "assembly",
@@ -53,6 +56,8 @@ pub(crate) const FIELDS: [&str; 12] = [
     "function",
     "windowType",
     "doorType",
+    "typeRef",
+    "host",
 ];
 
 /// The operators of a criterion, in the order the reasons name them.
@@ -102,6 +107,8 @@ pub fn select_by_criteria(
 pub(crate) enum CriterionReference<'c> {
     CadAttribute(CadAttributeKind, &'c str),
     Storey(&'c str),
+    /// A Window or Door Type, whichever of them has the ID.
+    OpeningType(&'c str),
 }
 
 /// Why `criterion` is invalid, in the words of [`select_by_criteria`] (without its
@@ -121,6 +128,7 @@ pub(crate) fn check_criterion(
         "buildingMaterial" => attribute(CadAttributeKind::BuildingMaterial),
         "windowType" => attribute(CadAttributeKind::WindowType),
         "doorType" => attribute(CadAttributeKind::DoorType),
+        "typeRef" => Some(CriterionReference::OpeningType(id)),
         "storey" => Some(CriterionReference::Storey(id)),
         _ => None,
     })
@@ -142,6 +150,10 @@ struct Properties<'a> {
     /// The type a window or door names (#346), by the kind of the object.
     window_type: Option<&'a str>,
     door_type: Option<&'a str>,
+    /// The type a window or door names, whichever of them it is.
+    type_ref: Option<&'a str>,
+    /// The wall a window or door stands in.
+    host: Option<&'a str>,
 }
 
 impl<'a> Properties<'a> {
@@ -160,9 +172,7 @@ impl<'a> Properties<'a> {
                 .flatten()
                 .filter_map(|layer| layer.material().map(str::to_string))
                 .collect(),
-            storey: json
-                .and_then(|json| json.get("references"))
-                .and_then(|references| string_field(references, "baseStorey")),
+            storey: base_storey(snapshot, json),
             height: json.and_then(|json| resolved_wall_height(snapshot, json)),
             thickness: layers
                 .map(|layers| round_coordinate(layers.iter().map(|layer| layer.thickness()).sum())),
@@ -173,8 +183,27 @@ impl<'a> Properties<'a> {
                 .or((object.kind() == &ComponentKind::Slab).then_some("floor")),
             window_type: type_of(json, object, &ComponentKind::Window),
             door_type: type_of(json, object, &ComponentKind::Door),
+            type_ref: type_of(json, object, &ComponentKind::Window)
+                .or_else(|| type_of(json, object, &ComponentKind::Door)),
+            host: host_of(json),
         }
     }
+}
+
+/// The Base Storey of the record `json`; for a window or door, which has none, that of its
+/// wall.
+fn base_storey<'a>(snapshot: &'a ProjectSnapshot, json: Option<&'a Value>) -> Option<&'a str> {
+    let references = json?.get("references")?;
+    string_field(references, "baseStorey").or_else(|| {
+        let host = snapshot.first_object(string_field(references, "hostRef")?)?;
+        let wall = snapshot.record(host.record_path())?.json()?;
+        string_field(wall.get("references")?, "baseStorey")
+    })
+}
+
+/// The wall `json` names in `references.hostRef`, if it does.
+fn host_of(json: Option<&Value>) -> Option<&str> {
+    string_field(json?.get("references")?, "hostRef")
 }
 
 /// The type the window or door `object` names in `references.typeRef`, if it is of `kind`.
@@ -234,6 +263,8 @@ enum ReferenceField {
     BuildingMaterial,
     WindowType,
     DoorType,
+    TypeRef,
+    Host,
 }
 
 #[derive(Clone, Copy)]
@@ -355,6 +386,8 @@ impl Condition {
             "buildingMaterial" => reference(ReferenceField::BuildingMaterial),
             "windowType" => reference(ReferenceField::WindowType),
             "doorType" => reference(ReferenceField::DoorType),
+            "typeRef" => reference(ReferenceField::TypeRef),
+            "host" => reference(ReferenceField::Host),
             "height" => length(LengthField::Height),
             _ => length(LengthField::Thickness),
         }
@@ -394,6 +427,8 @@ impl Condition {
                     ReferenceField::Assembly => properties.assembly == value.as_deref(),
                     ReferenceField::WindowType => properties.window_type == value.as_deref(),
                     ReferenceField::DoorType => properties.door_type == value.as_deref(),
+                    ReferenceField::TypeRef => properties.type_ref == value.as_deref(),
+                    ReferenceField::Host => properties.host == value.as_deref(),
                     ReferenceField::BuildingMaterial => match value {
                         None => properties.materials.is_empty(),
                         Some(material) => properties.materials.contains(material),

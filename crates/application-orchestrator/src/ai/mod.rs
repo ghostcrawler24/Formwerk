@@ -74,7 +74,7 @@ pub use models::{AiModel, AiProviderInfo};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 pub use prices::{AiPrice, AiPriceList};
 pub use proposal::ProposedChange;
-pub use run::{MAX_ROUNDS, run_ai_order, run_ai_order_with};
+pub use run::{DEFAULT_MAX_ROUNDS, MAX_ROUNDS_LIMIT, run_ai_order, run_ai_order_with};
 pub use servers::AiServer;
 pub(crate) use state::AiState;
 pub use usage::{AiOrderUsage, AiUsage, AiUsageRow};

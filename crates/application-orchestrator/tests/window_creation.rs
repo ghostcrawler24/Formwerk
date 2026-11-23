@@ -89,10 +89,13 @@ fn a_window_created_through_the_orchestrator_stands_in_the_scene_and_cuts_its_wa
             exterior_side: Some(WallSide::Left),
             hinge_side: None,
             swing_side: None,
-            warning: false,
+            protrudes: None,
             locked: false,
             ai_access: Default::default(),
             reveal: None,
+            corner: None,
+            shape: None,
+            arch_rise: None,
         }]
     );
     // The wall is built again, with the hole of its window.
@@ -104,7 +107,7 @@ fn a_window_created_through_the_orchestrator_stands_in_the_scene_and_cuts_its_wa
 }
 
 #[test]
-fn a_window_that_reaches_beyond_its_wall_is_blocked_with_the_kernels_text() {
+fn a_window_that_does_not_touch_its_wall_is_blocked_with_the_kernels_text() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
@@ -114,7 +117,8 @@ fn a_window_that_reaches_beyond_its_wall_is_blocked_with_the_kernels_text() {
         .unwrap();
     let presets = orchestrator.tool_presets("window").unwrap();
 
-    let result = orchestrator.create_window(&window(3.8, presets)).unwrap();
+    // Wholly beyond the end of the 4 m wall; one only reaching beyond it is allowed (ADR 0018).
+    let result = orchestrator.create_window(&window(5.0, presets)).unwrap();
 
     assert_eq!(
         result.status,
@@ -123,7 +127,7 @@ fn a_window_that_reaches_beyond_its_wall_is_blocked_with_the_kernels_text() {
     assert_eq!(
         result.message.as_deref(),
         Some(
-            "Das Fenster wurde nicht angelegt: window opening window-001 extends beyond host wall length 4."
+            "Das Fenster wurde nicht angelegt: window opening window-001 does not touch its host wall wall-001."
         )
     );
     assert!(openings(&result.state).is_empty());
@@ -170,8 +174,11 @@ fn the_presets_of_the_window_start_with_the_standard_values_and_live_in_the_user
             set("width", number(1.0)),
             set("height", number(1.25)),
             set("installationGap", number(0.01)),
-            set("heightReference", None),
-            set("heightAnchor", None),
+            // The shape (#439): none, a rectangle.
+            set("shape", text("rectangle")),
+            set("archRise", None),
+            set("heightReference", text("wallBase")),
+            set("heightAnchor", text("bottom")),
             set("sillHeight", number(0.9)),
             set("headHeight", None),
             set("exteriorSide", text("left")),
@@ -204,12 +211,28 @@ fn the_presets_of_the_window_start_with_the_standard_values_and_live_in_the_user
             set("sillExterior.sideOverhang", number(0.02)),
             set("sillExterior.materialRef", None),
             // The reveal (#343): a new window leaves it out and so has a straight one.
-            set("interiorAngle", None),
-            set("exteriorAngle", None),
-            set("headAngle", None),
-            set("sillAngle", None),
-            set("rebateDepth", None),
+            set("interiorAngle", number(0.0)),
+            set("exteriorAngle", number(0.0)),
+            set("headAngle", number(0.0)),
+            set("sillAngle", number(0.0)),
+            set("rebateDepth", number(0.0)),
             set("wrapLayer", None),
+            // The corner of a corner window (#440): a new window has none.
+            set("corner", Some(ParameterValue::Switch(false))),
+            set("corner.end", None),
+            set("corner.legWidth", None),
+            set("corner.post", None),
+            set("corner.post.width", None),
+            // The division of the second leg (#441): off like the window's.
+            set("corner.division", Some(ParameterValue::Switch(false))),
+            set(
+                "corner.division.mullions",
+                Some(ParameterValue::Rows(Vec::new()))
+            ),
+            set(
+                "corner.division.transoms",
+                Some(ParameterValue::Rows(Vec::new()))
+            ),
             set("layerRef", text("layer-001")),
             // The Window Type (#344), none.
             set("typeRef", None),

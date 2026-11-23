@@ -10,9 +10,11 @@
 //! of the three corners counts; a trim's plane has no bounds), among the faces whose normal
 //! runs along the triangle's. The normal tells a bottom or top apart from the side of an
 //! arc segment that its corners also touch. Where faces coincide, the one that comes first
-//! wins: the faces of the extrusions in the order of the solid, then the trims' planes.
+//! wins: the faces of the extrusions in the order of the solid, then the trims' planes. The
+//! extrusions of a placed solid are measured in its coordinates, its trims' planes moved
+//! into place.
 
-use geometry::{FaceGroup, Plane, Profile, Solid};
+use geometry::{FaceGroup, Placement, Plane, Profile, Solid};
 use glam::{DVec2, DVec3};
 
 use crate::check::Curve;
@@ -40,7 +42,7 @@ pub(crate) fn grouped(
     let names = solid.face_names();
     let position = |name: &str| names.iter().position(|other| *other == name).unwrap_or(0);
     let (mut extrusions, mut cuts) = (Vec::new(), Vec::new());
-    collect_operations(solid, &mut extrusions, &mut cuts);
+    collect_operations(solid, &crate::UNPLACED, &mut extrusions, &mut cuts);
     let faces: Vec<NamedFace> = extrusions
         .iter()
         .flat_map(|extrusion| extrusion.faces(&names))
@@ -104,12 +106,13 @@ fn nearest_face<'a>(faces: &'a [NamedFace<'a>], corners: [DVec3; 3]) -> Option<&
     nearest(true).or_else(|| nearest(false))
 }
 
-/// The extrusions of the solid and the planes of its trims with the names of their cut
-/// faces, each in the solid's order.
+/// The extrusions of the solid, its coordinates in `placement`, and the planes of its trims
+/// in project coordinates with the names of their cut faces, each in the solid's order.
 fn collect_operations<'a>(
     solid: &'a Solid,
+    placement: &Placement,
     extrusions: &mut Vec<Extrusion<'a>>,
-    cuts: &mut Vec<(&'a Plane, &'a str)>,
+    cuts: &mut Vec<(Plane, &'a str)>,
 ) {
     match solid {
         Solid::Extrude {
@@ -118,6 +121,7 @@ fn collect_operations<'a>(
             names,
         } => extrusions.push(Extrusion {
             profile,
+            placement: *placement,
             vector: DVec3::from(*vector),
             sides: profile
                 .edges()
@@ -135,19 +139,31 @@ fn collect_operations<'a>(
             top: &names.top,
         }),
         Solid::Union(first, second) | Solid::Difference(first, second) => {
-            collect_operations(first, extrusions, cuts);
-            collect_operations(second, extrusions, cuts);
+            collect_operations(first, placement, extrusions, cuts);
+            collect_operations(second, placement, extrusions, cuts);
         }
         Solid::Trim { solid, plane, name } => {
-            collect_operations(solid, extrusions, cuts);
-            cuts.push((plane, name));
+            collect_operations(solid, placement, extrusions, cuts);
+            cuts.push((
+                Plane {
+                    point: placement.point(plane.point),
+                    normal: placement.vector(plane.normal),
+                },
+                name,
+            ));
         }
+        Solid::Placed {
+            solid,
+            placement: inner,
+        } => collect_operations(solid, &placement.then(inner), extrusions, cuts),
     }
 }
 
-/// An extrusion of the solid with the geometry of its profile worked out.
+/// An extrusion of the solid with the geometry of its profile worked out, in the
+/// coordinates of its placement.
 struct Extrusion<'a> {
     profile: &'a Profile,
+    placement: Placement,
     vector: DVec3,
     /// The segments of the profile, each with the name of the face it sweeps.
     sides: Vec<(Curve, &'a str)>,
@@ -174,8 +190,19 @@ impl<'a> Extrusion<'a> {
         sides.chain(caps).collect()
     }
 
-    /// The point of the profile's plane that `point` was swept from along the vector, and
-    /// how far along the vector it lies (0 in the profile's plane, 1 at the top).
+    /// The point `point` of project coordinates in the coordinates of the extrusion.
+    fn local(&self, point: DVec3) -> DVec3 {
+        DVec3::from(self.placement.local_point(point.to_array()))
+    }
+
+    /// The direction `vector` of the coordinates of the extrusion in project coordinates.
+    fn placed(&self, vector: DVec3) -> DVec3 {
+        DVec3::from(self.placement.vector(vector.to_array()))
+    }
+
+    /// The point of the profile's plane that `point` (in the coordinates of the extrusion)
+    /// was swept from along the vector, and how far along the vector it lies (0 in the
+    /// profile's plane, 1 at the top).
     fn swept_from(&self, point: DVec3) -> (DVec2, f64) {
         let along = (point.z - self.profile.z) / self.vector.z;
         (point.truncate() - self.vector.truncate() * along, along)
@@ -217,14 +244,12 @@ impl NamedFace<'_> {
     fn normal_at(&self, point: DVec3) -> Option<DVec3> {
         match &self.kind {
             FaceKind::Side(extrusion, curve) => {
-                let (from, _) = extrusion.swept_from(point);
+                let (from, _) = extrusion.swept_from(extrusion.local(point));
                 let direction = curve.direction_at(from);
-                direction
-                    .extend(0.0)
-                    .cross(extrusion.vector)
-                    .try_normalize()
+                let normal = direction.extend(0.0).cross(extrusion.vector);
+                extrusion.placed(normal).try_normalize()
             }
-            FaceKind::Cap(..) => Some(DVec3::Z),
+            FaceKind::Cap(extrusion, _) => Some(extrusion.placed(DVec3::Z)),
             FaceKind::Cut { normal, .. } => Some(*normal),
         }
     }
@@ -246,11 +271,12 @@ impl NamedFace<'_> {
     fn corner_distance(&self, corner: DVec3, limit: f64) -> f64 {
         match &self.kind {
             FaceKind::Side(extrusion, curve) => {
-                let (from, along) = extrusion.swept_from(corner);
+                let (from, along) = extrusion.swept_from(extrusion.local(corner));
                 let beyond = (along - along.clamp(0.0, 1.0)).abs() * extrusion.vector.length();
                 curve.distance_to(from) + beyond
             }
             FaceKind::Cap(extrusion, shift) => {
+                let corner = extrusion.local(corner);
                 let height = (corner.z - extrusion.profile.z - shift.z).abs();
                 if height >= limit {
                     return height;

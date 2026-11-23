@@ -59,27 +59,59 @@ fn command_name(change: &ProposedChange) -> &'static str {
         ProposedChange::CurveWall(_) => "curveWall",
         ProposedChange::AdjustWalls(_) => "adjustWalls",
         ProposedChange::ChangeStoreys { .. } => "changeStoreys",
+        ProposedChange::CreateWindow(_) => "createWindow",
+        ProposedChange::CreateSlab(_) => "createSlab",
+        ProposedChange::CreateSlabFromWalls(_) => "createSlabFromWalls",
+        ProposedChange::CreateSlabCutout(_) => "createSlabCutout",
+        ProposedChange::EditSlabOutline(_) => "editSlabOutline",
+        ProposedChange::EditSlabSlope(_) => "editSlabSlope",
+        ProposedChange::CreateDoor(_) => "createDoor",
+        ProposedChange::MoveOpenings { .. } => "moveOpenings",
+        ProposedChange::MultiplyOpening(_) => "multiplyOpening",
+        ProposedChange::RehostOpening(_) => "rehostOpening",
+        ProposedChange::FitOpenings { .. } => "fitOpenings",
+        ProposedChange::FlipOpenings(_) => "flipOpenings",
+        ProposedChange::ResetToType(_) => "resetToType",
+        ProposedChange::TakeIntoType(_) => "takeIntoType",
+        ProposedChange::SaveAsType(_) => "saveAsType",
+        ProposedChange::ChangeOpeningTypes { .. } => "changeOpeningTypes",
     }
 }
 
-/// The names of the commands, one per variant of [`ProposedChange`]; the folders of the
+/// The names of the commands, one per variant of [`ProposedChange`], sorted; the folders of the
 /// examples must be exactly these (see [`every_command_has_an_example`]).
-const COMMANDS: [&str; 17] = [
+const COMMANDS: &[&str] = &[
     "adjustWalls",
     "changeObjectParameters",
+    "changeOpeningTypes",
     "changeStoreys",
+    "createDoor",
+    "createSlab",
+    "createSlabCutout",
+    "createSlabFromWalls",
     "createWall",
     "createWalls",
+    "createWindow",
     "curveWall",
     "deleteObjects",
+    "editSlabOutline",
+    "editSlabSlope",
+    "fitOpenings",
+    "flipOpenings",
     "joinCorners",
     "moveCorner",
     "moveObjects",
+    "moveOpenings",
     "moveToStoreys",
+    "multiplyOpening",
     "offsetWall",
+    "rehostOpening",
+    "resetToType",
+    "saveAsType",
     "splitObjects",
     "splitWall",
     "switchReferenceSides",
+    "takeIntoType",
     "transformObjects",
     "trimWall",
 ];
@@ -160,6 +192,7 @@ fn play(name: &str) -> Played {
     let before = project_files(project.path());
     let orchestrator = Mutex::new(orchestrator);
     let order = AiOrder {
+        max_rounds: None,
         text: format!("Beispiel {name}"),
         mode: AiMode::FullAccess,
         provider: None,
@@ -293,8 +326,10 @@ fn every_example_gives_the_files_after() {
 #[test]
 fn every_command_has_an_example() {
     let names = example_names();
+    let mut commands = COMMANDS.to_vec();
+    commands.sort_unstable();
     assert_eq!(
-        names, COMMANDS,
+        names, commands,
         "there is one example for each command of propose_change, and no other folder"
     );
     for name in names {
@@ -328,6 +363,7 @@ fn descriptions() -> Vec<String> {
     orchestrator.open_project(project.path()).unwrap();
     orchestrator.add_ai_provider("fake", "Fake", provider.clone());
     let order = AiOrder {
+        max_rounds: None,
         text: "Wie gehen die Befehle?".to_string(),
         mode: AiMode::Ask,
         provider: None,

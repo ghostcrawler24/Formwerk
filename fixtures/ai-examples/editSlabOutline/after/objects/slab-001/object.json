@@ -1,0 +1,48 @@
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      {
+        "point": [
+          0.12,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          8.38,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          8.38,
+          5.88
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          0.12,
+          5.88
+        ],
+        "bulge": 0.0
+      }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}

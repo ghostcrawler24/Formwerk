@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 5 -->
+<!-- Version der Agent-Doku: 6 -->
 
 # Formwerk-Projekt für Agents
 
@@ -74,6 +74,7 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 - Die Wand hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Wände, nie beides.
 - Die Bezugsseite layer braucht einen Aufbau; referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten, und referenceOffset liegt zwischen 0 und der Gesamtdicke.
 - Links und rechts gelten in Richtung der Achse, vom Anfang (placement.axis[0]) zum Ende gesehen: Mit der Bezugsseite left ist die Achse die linke Längsseite und die Wand liegt rechts davon, mit right umgekehrt; die Schichten des Aufbaus liegen von links nach rechts, und referenceLayerBoundary und referenceOffset zählen von links.
+- Innen und außen: Die Außenseite einer Wand ist die Seite, left oder right gesehen vom Anfang ihrer Achse zum Ende, die vom umschlossenen Bereich weg zeigt. In einem geschlossenen Wandzug, der im Grundriss gegen den Uhrzeigersinn läuft, ist das rechts (right), im Uhrzeigersinn links (left). Fenster und Tür nennen die Außenseite ihrer Wand in der Übersicht als exteriorDirection, einen Einheitsvektor im Grundriss von der Wand nach außen (das Fenster aus seiner exteriorSide, die Tür aus den Wänden um sie).
 - Eine Verbindung (references.connections) nennt eine andere bestehende Wand, die zurück verbunden ist; verbundene Enden treffen sich im Grundriss, und ein T-Anschluss liegt auf der Bezugslinie zwischen den Enden der anderen Wand.
 
 ## Bauteilart `slab` (Decke)
@@ -101,6 +102,7 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 ### Regeln
 
 - Die Decke steht auf einem Base Storey des Projekts (references.baseStorey); ihre Bezugslinie liegt auf dessen Höhe plus baseOffset, und die Bezugsseite sagt, welche Fläche der Decke das ist.
+- Die Decke über einem Raum liegt auf dem Geschoss darüber (baseStorey das Geschoss darüber, Bezugsseite top: ihre Oberkante auf dessen Höhe) oder auf dem Geschoss des Raums mit baseOffset gleich der Geschosshöhe (height des Storeys). Wo eine Decke liegt, nennt die Übersicht als top: die Höhe ihrer Oberkante über der Projektnull, ohne Gefälle.
 - Die Bezugsseite der Decke ist top, bottom, center, layer oder free (fehlt sie: top); layer braucht einen Aufbau, referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten (von oben gezählt), und referenceOffset liegt zwischen 0 und der Gesamtdicke, gemessen ab der Oberkante.
 - Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge des Abschnitts zum nächsten Punkt (0 gerade, sonst ein Bogen: Tangens eines Viertels des Zentriwinkels, positiv gegen den Uhrzeigersinn; ein Kreis sind zwei Punkte mit bulge 1), der sich nicht selbst schneidet oder berührt; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.
 - Die Aussparungen (placement.cutouts) sind Ringe im Format des Umrisses und gehen durch alle Schichten; jede liegt innerhalb des Umrisses, ohne ihn zu berühren, und überlappt oder berührt keine andere.
@@ -147,6 +149,8 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `installationGap` (Einbaufuge), im Record `parameters.installationGap`: Länge in m; Grenzen: ≥ 0
 - `frameWidth` (Rahmenmaß Breite), kein Feld des Records (folgt aus anderen Feldern): Länge in m
 - `frameHeight` (Rahmenmaß Höhe), kein Feld des Records (folgt aus anderen Feldern): Länge in m
+- `shape` (Form), im Record `parameters.shape`: eins von `rectangle` (Rechteck), `segmentalArch` (Stichbogen), `roundArch` (Rundbogen), `round` (Rund)
+- `archRise` (Stichhöhe), im Record `parameters.archRise`: Länge in m; Grenzen: > 0; nur mit shape = segmentalArch
 - `heightReference` (Bezug der Höhe), im Record `parameters.heightReference`: eins von `wallBase` (Wandunterkante), `storey` (Geschoss), `projectZero` (Projektnull), `slabTop` (Oberkante der Decke)
 - `heightAnchor` (Anker der Höhe), im Record `parameters.heightAnchor`: eins von `bottom` (Unterkante fest), `top` (Oberkante fest)
 - `sillHeight` (Brüstungshöhe), im Record `parameters.sillHeight`: Länge in m; nur mit heightAnchor ≠ top
@@ -192,6 +196,18 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `sillAngle` (Winkel Brüstung), im Record `parameters.reveal.sillAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
 - `rebateDepth` (Anschlag), im Record `parameters.reveal.rebateDepth`: Länge in m; Grenzen: ≥ 0
 - `wrapLayer` (Umgeschlagene Schicht), im Record `parameters.reveal.wrapLayer`: ganze Zahl; darf leer sein; Grenzen: ≥ 1
+- `corner` (Eckfenster), im Record `parameters.corner`: true oder false
+- `corner.end` (Ecke am Wandende), im Record `parameters.corner.end`: eins von `start` (Anfang), `end` (Ende); nur mit corner = true
+- `corner.legWidth` (Breite Schenkel Partnerwand), im Record `parameters.corner.legWidth`: Länge in m; Grenzen: > 0; nur mit corner = true
+- `corner.post` (Eckpfosten), im Record `parameters.corner.post`: true oder false; nur mit corner = true
+- `corner.post.width` (Breite Eckpfosten), im Record `parameters.corner.post.width`: Länge in m; Grenzen: > 0; nur mit corner.post = true
+- `corner.division` (Teilung zweiter Schenkel), im Record `parameters.corner.division`: true oder false; nur mit corner = true
+- `corner.division.mullions` (Pfosten zweiter Schenkel), im Record `parameters.corner.division.mullions`: Tabelle, eine Zeile je Pfosten zweiter Schenkel mit diesen Spalten; nur mit corner.division = true
+  - `position` (Lage von links): Länge in m
+  - `width` (Breite): Länge in m; Grenzen: > 0
+- `corner.division.transoms` (Kämpfer zweiter Schenkel), im Record `parameters.corner.division.transoms`: Tabelle, eine Zeile je Kämpfer zweiter Schenkel mit diesen Spalten; nur mit corner.division = true
+  - `position` (Lage von unten): Länge in m
+  - `width` (Breite): Länge in m; Grenzen: > 0
 - `layerRef` (Layer), im Record `layerRef`: ID eines Eintrags Layer
 - `typeRef` (Typ), im Record `references.typeRef`: ID eines Eintrags Window Type; darf leer sein
 - `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
@@ -200,15 +216,18 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 ### Regeln
 
 - Das Fenster ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).
-- Die Öffnung soll ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Brüstungshöhe (sillHeight) ab 0 und plus Höhe nicht höher als die Wand. Ragt sie heraus, ist das ein Validation Error (Code openingDoesNotFit), der jede Änderung blockiert, nach der sie nicht passt.
+- Die Öffnung darf über Länge und Höhe ihrer Wand hinausragen; das ist weder Fehler noch Warnung, nur der abgeleitete Wert protrudes (Richtungen top, bottom, start, end) und nichts, das zu reparieren ist. Ein Validation Error (Code subblockDetached), der jede Änderung blockiert, nach der er auftritt, ist nur eine Öffnung, deren Rohbaumaß (Länge entlang der Achse, Höhe über der Wandunterkante) keinen Punkt mit der Wand gemeinsam hat; Berühren an einer Kante oder Ecke genügt.
 - Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.
 - Die Brüstungshöhe (sillHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber. Mit heightReference (wallBase, storey oder projectZero) misst der Wert stattdessen von der Wandunterkante, der Höhe (elevation) des Base Storey oder von Projektnull, und mit heightAnchor top fixiert headHeight die Oberkante; die Höhe ändern verschiebt dann die Unterkante.
-- Die Außenseite des Fensters (exteriorSide) ist die Seite der Wand, left oder right, gesehen vom Anfang ihrer Achse zum Ende; ohne sie left.
+- Die Außenseite des Fensters (exteriorSide) ist die Seite der Wand, left oder right, gesehen vom Anfang ihrer Achse zum Ende; ohne sie left. Sie zeigt vom umschlossenen Bereich weg: in einem geschlossenen Wandzug gegen den Uhrzeigersinn ist sie right, im Uhrzeigersinn left. Die Übersicht nennt sie als exteriorDirection, einen Einheitsvektor im Grundriss von der Wand nach außen, bei der Bogenwand an der Mitte des Fensters.
 - Rahmen und Glas sitzen um die Einbaufuge (installationGap, ab 0) kleiner im Rohbaumaß; das Rahmenmaß (frameWidth, frameHeight) ist berechnet. Die Einbauposition (insetReference exterior, interior, center oder core mit insetOffset) legt den Rahmen in die Tiefe der Wand.
 - Jede Ansichtsbreite des Rahmens (frame.width oder frame.widths.top/bottom/left/right, links und rechts von außen gesehen) ist größer als 0 und kleiner als das halbe Rahmenmaß quer dazu; ein leeres Fenster (windowKind empty) hat weder Rahmen noch Glas.
 - Die Teilung (division, nur beim Fenster standard) teilt den Rahmen mit Pfosten (division.mullions, Lage der Mitte von links von außen gesehen) und Kämpfern (division.transoms, Lage der Mitte von unten), je mit Breite größer als 0, im Rahmenmaß gemessen und ganz in der lichten Rahmenöffnung; jedes Feld dazwischen ist breiter als 0. Die Felder (division.fields) sind ein Raster: die Reihen zwischen den Kämpfern von unten, in jeder ein Feld je Platz zwischen den Pfosten von links, je mit Öffnungsart (operation fixed, turn, tiltTurn, tilt) und Anschlag (hinge left oder right); ohne Raster ist jedes Feld fest.
+- Die Form (shape) ist rectangle (Standard, ohne Angabe ein Rechteck), segmentalArch (Stichbogen, Stichhöhe archRise größer als 0 und höchstens die halbe Breite), roundArch (Rundbogen, Stich die halbe Breite) oder round (Kreis, so breit wie hoch). Die Höhe misst bis zum Scheitel; Herausragen, Berühren und Überschneidung prüfen das umschreibende Rechteck. Der Bogen ist höchstens so hoch wie das Fenster und steigt beim Fenster mit Rahmen höher als Einbaufuge und Ansichtsbreite oben; sonst Fehler (Code shapeInvalid), ebenso ein Kämpfer über dem Bogenansatz (Pfosten enden am Bogen). Ein Rundfenster hat keine Teilung (Fehler, Code shapeWithoutDivision). Bogen und Kreis nur mit gerader Laibung oder Anschlag (Fehler, Code revealNotForShape). shape und archRise sind Werte des Fenstertyps.
 - Die Fensterbänke innen und außen (sillInterior, sillExterior) sind je für sich da oder nicht, mit Ausladung über die Wandfläche, Dicke und seitlichem Überstand.
 - Die Laibung (parameters.reveal) ist ohne Angaben gerade. Die Winkel innen, außen, am Sturz und an der Brüstung (interiorAngle, exteriorAngle, headAngle, sillAngle) liegen von 0 bis 60 Grad und gelten ab der Mitte des Rahmens (Einbauposition); der Anschlag (rebateDepth) ist kleiner als die äußere Schicht der Wand (die auf der Außenseite); die umgeschlagene Schicht (wrapLayer) zählt von 1 an der linken Wandfläche und ist eine Schicht der Wand; sie reicht bis an den Rahmen.
+- Ein Eckfenster (parameters.corner, Gruppe Eckfenster, eigene Werte des Fensters und nicht des Typs) läuft über die L-Ecke am Ende corner.end (start oder end) seiner Wandachse in die Partnerwand, die nicht gespeichert, sondern aus der Verknüpfung berechnet wird. Beide Schenkel messen entlang ihrer Achse ab dem Schnittpunkt der Achsen: der eigene (opening.width) endet dort, der zweite (corner.legWidth) beginnt dort. Höhe, Brüstung, Rahmen, Verglasung, Fensterbänke, Laibung, Außenseite und Typ gelten für beide; corner.post ist ein Eckpfosten mit width oder null für die Ganzglasecke, corner.division die Teilung des zweiten Schenkels. Fehler: cornerWithoutConnection (keine L-Verknüpfung mit genau einer geraden Wand an diesem Ende, oder ein T), cornerWindowNotAtCorner (der eigene Schenkel endet nicht am Schnittpunkt), openingsOverlap auch mit den Öffnungen der Partnerwand; nur ein Fenster standard in Rechteckform. Ein Schenkel darf herausragen, das Fenster als Ganzes muss berühren.
+- Die Übersicht nennt beim Fenster shape, wenn es kein Rechteck ist (wie sie mit dem Typ gilt), und beim Eckfenster cornerPartner, die ID der Partnerwand (fehlt ohne L-Ecke), und cornerLegWidth, die Breite des zweiten Schenkels.
 - Das Fenster liegt auf einem Layer des Projekts (layerRef).
 
 ## Bauteilart `door` (Tür)
@@ -224,14 +243,17 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `heightAnchor` (Anker der Höhe), im Record `parameters.heightAnchor`: eins von `bottom` (Unterkante fest), `top` (Oberkante fest)
 - `thresholdHeight` (Schwellenhöhe), im Record `parameters.thresholdHeight`: Länge in m; nur mit heightAnchor ≠ top
 - `headHeight` (Sturzhöhe), im Record `parameters.headHeight`: Länge in m; nur mit heightAnchor = top
-- `hingeSide` (Bandseite), im Record `parameters.hingeSide`: eins von `left` (Links), `right` (Rechts)
-- `swingSide` (Aufschlagseite), im Record `parameters.swingSide`: eins von `left` (Links), `right` (Rechts)
-- `handing` (Drehrichtung), kein Feld des Records (folgt aus anderen Feldern): eins von `dinLeft` (DIN links), `dinRight` (DIN rechts)
+- `doorKind` (Art der Tür), im Record `parameters.doorKind`: eins von `single` (Einflügelig), `double` (Zweiflügelig), `sliding` (Schiebetür)
+- `slidingKind` (Laufart), im Record `parameters.slidingKind`: eins von `surface` (Vor der Wand), `pocket` (In die Wand); nur mit doorKind = sliding
+- `slideTo` (Schieberichtung), im Record `parameters.slideTo`: eins von `left` (Zum Anfang), `right` (Zum Ende); nur mit doorKind = sliding
+- `overlap` (Überdeckung), im Record `parameters.overlap`: Länge in m; Grenzen: ≥ 0; nur mit doorKind = sliding
+- `hingeSide` (Bandseite), im Record `parameters.hingeSide`: eins von `left` (Links), `right` (Rechts); nur mit doorKind ≠ sliding
+- `swingSide` (Aufschlagseite), im Record `parameters.swingSide`: eins von `left` (Links), `right` (Rechts); nur mit slidingKind ≠ pocket
+- `handing` (Drehrichtung), kein Feld des Records (folgt aus anderen Feldern): eins von `dinLeft` (DIN links), `dinRight` (DIN rechts); nur mit doorKind ≠ sliding
 - `insetReference` (Einbauposition), im Record `parameters.insetReference`: eins von `exterior` (Außen), `interior` (Innen), `center` (Mitte), `core` (Kernschicht)
 - `insetOffset` (Abstand zur Einbauposition), im Record `parameters.insetOffset`: Länge in m
-- `doorKind` (Art der Tür), im Record `parameters.doorKind`: eins von `single` (Einflügelig), `double` (Zweiflügelig)
 - `activeLeafShare` (Anteil Gangflügel), im Record `parameters.activeLeafShare`: Zahl; Grenzen: > 0, < 1; nur mit doorKind = double
-- `leaf.kind` (Blattart), im Record `parameters.leaf.kind`: eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas)
+- `leaf.kind` (Blattart), im Record `parameters.leaf.kind`: eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas), `panelled` (Kassetten)
 - `leaf.thickness` (Blattdicke), im Record `parameters.leaf.thickness`: Länge in m; Grenzen: > 0
 - `leaf.materialRef` (Baustoff Türblatt), im Record `parameters.leaf.materialRef`: ID eines Eintrags Building Material; darf leer sein
 - `leaf.cutout.x` (Ausschnitt ab Bandkante), im Record `parameters.leaf.cutout.x`: Länge in m; nur mit leaf.kind = glazedCutout
@@ -239,15 +261,19 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - `leaf.cutout.width` (Breite Ausschnitt), im Record `parameters.leaf.cutout.width`: Länge in m; Grenzen: > 0; nur mit leaf.kind = glazedCutout
 - `leaf.cutout.height` (Höhe Ausschnitt), im Record `parameters.leaf.cutout.height`: Länge in m; Grenzen: > 0; nur mit leaf.kind = glazedCutout
 - `leaf.cutout.glazing` (Verglasung Ausschnitt), im Record `parameters.leaf.cutout.glazing`: ID eines Eintrags Building Material; darf leer sein; nur mit leaf.kind = glazedCutout
+- `leaf.panels.rows` (Kassettenzeilen), im Record `parameters.leaf.panels.rows`: ganze Zahl; Grenzen: ≥ 1; nur mit leaf.kind = panelled
+- `leaf.panels.columns` (Kassettenspalten), im Record `parameters.leaf.panels.columns`: ganze Zahl; Grenzen: ≥ 1; nur mit leaf.kind = panelled
+- `leaf.panels.stileWidth` (Friesbreite), im Record `parameters.leaf.panels.stileWidth`: Länge in m; Grenzen: > 0; nur mit leaf.kind = panelled
+- `leaf.panels.depth` (Kassettentiefe), im Record `parameters.leaf.panels.depth`: Länge in m; Grenzen: > 0; nur mit leaf.kind = panelled
 - `undercut` (Bodenluft), im Record `parameters.undercut`: Länge in m; Grenzen: ≥ 0
 - `handle` (Griff), im Record `parameters.handle`: true oder false
 - `doorFrame.kind` (Zargenart), im Record `parameters.doorFrame.kind`: eins von `block` (Blockzarge), `wraparound` (Umfassungszarge)
 - `doorFrame.width` (Ansichtsbreite), im Record `parameters.doorFrame.width`: Länge in m; Grenzen: > 0
 - `doorFrame.depth` (Zargentiefe), im Record `parameters.doorFrame.depth`: Länge in m; Grenzen: > 0; nur mit doorFrame.kind = block
 - `doorFrame.materialRef` (Baustoff Zarge), im Record `parameters.doorFrame.materialRef`: ID eines Eintrags Building Material; darf leer sein
-- `swingSymbol.angle` (Öffnungswinkel), im Record `parameters.swingSymbol.angle`: Winkel in Grad; Grenzen: > 0, ≤ 180
-- `swingSymbol.arc` (Aufschlagbogen), im Record `parameters.swingSymbol.arc`: eins von `solid` (Voll), `dashed` (Gestrichelt), `none` (Aus)
-- `swingSymbol.pen` (Stift des Symbols), im Record `parameters.swingSymbol.pen`: Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `swingSymbol.angle` (Öffnungswinkel), im Record `parameters.swingSymbol.angle`: Winkel in Grad; Grenzen: > 0, ≤ 180; nur mit doorKind ≠ sliding
+- `swingSymbol.arc` (Aufschlagbogen), im Record `parameters.swingSymbol.arc`: eins von `solid` (Voll), `dashed` (Gestrichelt), `none` (Aus); nur mit doorKind ≠ sliding
+- `swingSymbol.pen` (Stift des Symbols), im Record `parameters.swingSymbol.pen`: Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255; nur mit doorKind ≠ sliding
 - `interiorAngle` (Winkel innen), im Record `parameters.reveal.interiorAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
 - `exteriorAngle` (Winkel außen), im Record `parameters.reveal.exteriorAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
 - `headAngle` (Winkel Sturz), im Record `parameters.reveal.headAngle`: Winkel in Grad; Grenzen: ≥ 0, ≤ 60
@@ -262,16 +288,22 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 ### Regeln
 
 - Die Tür ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).
-- Die Öffnung soll ganz in ihrer Wand liegen: ihre Mitte (centerDistanceAlongHost) mindestens die halbe Breite vom Anfang und vom Ende der Achse, Schwellenhöhe (thresholdHeight) ab 0 und plus Höhe nicht höher als die Wand. Ragt sie heraus, ist das ein Validation Error (Code openingDoesNotFit), der jede Änderung blockiert, nach der sie nicht passt.
+- Die Öffnung darf über Länge und Höhe ihrer Wand hinausragen; das ist weder Fehler noch Warnung, nur der abgeleitete Wert protrudes (Richtungen top, bottom, start, end) und nichts, das zu reparieren ist. Ein Validation Error (Code subblockDetached), der jede Änderung blockiert, nach der er auftritt, ist nur eine Öffnung, deren Rohbaumaß (Länge entlang der Achse, Höhe über der Wandunterkante) keinen Punkt mit der Wand gemeinsam hat; Berühren an einer Kante oder Ecke genügt.
 - Zwei Öffnungen derselben Wand dürfen sich nicht überschneiden (Fehler, Code openingsOverlap); Öffnungen, die sich nur berühren oder übereinander liegen, sind gültig.
-- Die Schwellenhöhe (thresholdHeight) misst von der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset), bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber.
-- Die Tür ist eine Drehflügeltür, einflügelig (doorKind single) oder zweiflügelig (double, Anteil des Gangflügels activeLeafShare größer als 0 und kleiner als 1, nur bei double): die Bandseite (hingeSide) ist die Kante der Öffnung zum Anfang der Wandachse (left) oder zu ihrem Ende (right), bei zweiflügeligen die des Gangflügels, die Aufschlagseite (swingSide) die Wandseite, left oder right gesehen vom Anfang der Achse zum Ende, zu der die Türblätter aufgehen; ohne sie je left.
+- Die Schwellenhöhe (thresholdHeight) misst bis zur Unterkante der Öffnung; deren Oberkante liegt um ihre Höhe (opening.height) darüber. Eine neue Tür misst ab der Oberkante der Decke unter ihr (heightReference slabTop): der Decke auf dem Base Storey der Wand, deren Umriss die Mitte der Tür im Grundriss enthält und deren Oberkante dort unter der Oberkante der Wand liegt, bei mehreren der, deren Oberkante der Wandunterkante am nächsten liegt. Eine Decke über dem Raum (Oberkante auf oder über der Oberkante der Wand) zählt nicht; ohne Decke darunter misst die Schwelle ab der Unterkante der Wand, der Höhe ihrer Achse (Base Storey plus baseOffset). Mit heightReference wallBase, storey oder projectZero misst sie stattdessen von der Wandunterkante, der Höhe (elevation) des Base Storey oder von Projektnull.
+- Die Tür ist eine Drehflügeltür, einflügelig (doorKind single) oder zweiflügelig (double, Anteil des Gangflügels activeLeafShare größer als 0 und kleiner als 1, nur bei double), oder eine Schiebetür (doorKind sliding, siehe unten); bei der Drehflügeltür ist die Bandseite (hingeSide) die Kante der Öffnung zum Anfang der Wandachse (left) oder zu ihrem Ende (right), bei zweiflügeligen die des Gangflügels, die Aufschlagseite (swingSide) die Wandseite, left oder right gesehen vom Anfang der Achse zum Ende, zu der die Türblätter aufgehen; ohne sie je left.
+- Die Schiebetür (doorKind sliding) hat ein Blatt, das vor der Wand läuft (slidingKind surface, siehe unten für pocket): auf der Wandseite swingSide, ohne die Wand zu berühren, in die Richtung slideTo (left zum Anfang der Wandachse, right zu ihrem Ende) und mit der Überdeckung overlap (ab 0, Standard 0,05 m) des Blatts über beide Ränder der Öffnung; Blattarten, Zarge, Bodenluft und Griff wie bei der Drehflügeltür. Bandseite (hingeSide), Drehrichtung nach DIN (handing), Aufschlag-Symbol (swingSymbol) und Öffnungswinkel gelten nicht, slidingKind, slideTo und overlap nur bei der Schiebetür.
+- Läuft das Blatt einer Schiebetür aus seiner geschlossenen Lage in die Richtung slideTo über das Ende der Wand hinaus, ist das nur eine Warnung (Code slideBeyondWall), keine Sperre; das lichte Maß rechnet wie bei der Drehflügeltür, der Hinweis narrowDoor gilt.
+- Die Schiebetür, die in die Wand läuft (slidingKind pocket), hat eine Wandtasche: einen Hohlraum in der Mitte der Wand neben der Öffnung auf der Seite slideTo, so hoch wie die Öffnung, so lang wie das Blatt (Öffnungsbreite plus overlap; das geschlossene Blatt schließt an der anderen Kante der Öffnung und steckt um overlap in der Tasche) und so dick wie das Blatt plus pocketClearance der Projekt-Einstellungen (Standard 0,01 m) auf jeder Seite. Sie geht zu keiner Wandseite auf: die Aufschlagseite (swingSide) gilt für sie nicht. Die Tasche gehört zur Tür und wandert mit ihr; reicht sie über das Wandende, ragt die Tür heraus (protrudes, keine Warnung slideBeyondWall), und In Wand einpassen holt auch die Tasche ganz in die Wand.
+- Überschneidet die Wandtasche eine andere Öffnung derselben Wand oder deren Tasche (Fehler, Code pocketOverlap) oder ist die Wand nicht dicker als die Tasche (Fehler, Code wallTooThinForPocket), ist die Änderung blockiert.
 - Die Drehrichtung nach DIN (handing, dinLeft oder dinRight, gesehen von der Aufschlagseite) und das lichte Maß (clearWidth, clearHeight: Rohbaumaß minus Einbaufuge und Ansichtsbreite der Zarge links, rechts und oben, bei zweiflügeligen die Breite des Gangflügels) sind berechnet, nie gespeichert.
 - Liegt das lichte Maß (clearWidth) unter minimumDoorClearWidth der Projekt-Einstellungen (Standard 0,80 m), gibt es nur einen Hinweis (Warnung mit Code narrowDoor); die Tür bleibt, wie sie ist.
-- Das Türblatt (leaf.kind) ist glatt (plain), hat einen Glasausschnitt (glazedCutout, leaf.cutout mit x ab Bandkante, y ab Blattunterkante, width, height, glazing; ganz innerhalb jedes Blatts) oder ist ganz aus Glas (allGlass); Bodenluft (undercut) ab 0, Griff (handle) ein oder aus.
+- Das Türblatt (leaf.kind) ist glatt (plain), hat einen Glasausschnitt (glazedCutout, leaf.cutout mit x ab Bandkante, y ab Blattunterkante, width, height, glazing; ganz innerhalb jedes Blatts), ist ganz aus Glas (allGlass) oder hat Kassetten (panelled); Bodenluft (undercut) ab 0, Griff (handle) ein oder aus.
+- Ein Türblatt mit Kassetten (leaf.kind panelled) hat leaf.panels: rows Zeilen und columns Spalten (ganze Zahlen ab 1) zwischen Friesen der Breite stileWidth am Rand und zwischen den Kassetten, je depth tief auf beiden Seiten des Blatts. Füllen die Friese das Blatt aus (keine Kassette breiter oder höher als 0, bei zweiflügeligen im schmaleren Blatt) oder ist 2 × depth nicht kleiner als leaf.thickness, ist das ein Validation Error (Code panelsDoNotFit).
 - Türblatt (leaf.thickness) und Zarge (doorFrame.width, bei der Blockzarge doorFrame.kind block auch doorFrame.depth) sind größer als 0; die Einbauposition (insetReference, insetOffset) legt die Blockzarge in die Tiefe der Wand, die Umfassungszarge (wraparound) reicht von Wandfläche zu Wandfläche.
 - Das Aufschlag-Symbol im Grundriss (swingSymbol) zeigt jedes Blatt um angle (größer als 0, höchstens 180 Grad) geöffnet, den Bogen voll (solid), gestrichelt (dashed) oder nicht (none), im Stift pen, ohne ihn im Konturstift der Wand.
 - Die Tür liegt auf einem Layer des Projekts (layerRef).
+- Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, bei der Drehflügeltür hingeSide und die Drehrichtung nach DIN (handing), bei der Schiebetür statt dessen slidingKind (surface oder pocket) und slideTo, die Blattart leafKind (plain, glazedCutout, allGlass oder panelled) exteriorDirection und bei der Drehflügeltür swingDirection, beide Einheitsvektoren im Grundriss von der Wand weg, bei der Bogenwand an der Mitte der Tür. exteriorDirection ist wie beim Fenster die Außenseite der Wand: die Seite, die vom Bereich weg zeigt, den die Achsen der Wände des Geschosses umschließen; sie fehlt, wo beide Seiten oder keine in einem solchen Bereich liegen (Innenwand zwischen zwei Räumen, freistehende Wand). swingDirection zeigt zur Aufschlagseite (swingSide), in die das Blatt aufgeht; bei der Schiebetür fehlt sie, bei der Schiebetür in die Wand (pocket) auch swingSide. swingSide ist left oder right gesehen vom Anfang der Wandachse zum Ende, nicht von der Tür aus: Geht die Tür nach außen auf, ist swingDirection gleich exteriorDirection, geht sie nach innen auf, entgegengesetzt; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen und mit left nach innen auf.
 
 ## Bauteilart `genericObject`
 
@@ -316,6 +348,12 @@ Die Einträge stehen in `cad/pen-sets.json`, unter `entries`, mit IDs wie `pen-s
   - `width` (Dicke (mm)): Zahl; Grenzen: > 0
   - `description` (Beschreibung): Text; darf leer sein
 
+### Begriff
+
+**Pen Set (Stiftset)**:
+Benannte Zuordnung aller Stiftnummern zu Farbe und Dicke.
+_Avoid_: Pen Table
+
 ## Attributart `hatchPattern` (Hatch Pattern)
 
 Die Einträge stehen in `cad/hatch-patterns.json`, unter `entries`, mit IDs wie `hatch-001`.
@@ -336,6 +374,11 @@ Die Einträge stehen in `cad/hatch-patterns.json`, unter `entries`, mit IDs wie 
 - `useWith.cut` (Verwenden mit Schnittschraffur): true oder false
 - `useWith.cover` (Verwenden mit Deckschraffur): true oder false
 
+### Begriff
+
+**Hatch Pattern (Schraffur-Muster)**:
+Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes aufgebaut.
+
 ## Attributart `surface` (Surface)
 
 Die Einträge stehen in `cad/surfaces.json`, unter `entries`, mit IDs wie `surface-001`.
@@ -354,6 +397,11 @@ Die Einträge stehen in `cad/surfaces.json`, unter `entries`, mit IDs wie `surfa
 - `emission.color` (Leuchtfarbe): Farbe `#rrggbb`; darf leer sein
 - `emission.strength` (Leuchtstärke): Zahl; darf leer sein; Grenzen: ≥ 0
 
+### Begriff
+
+**Surface (Oberfläche)**:
+Aussehen in 3D: Farbe, Textur, Rauheit, Metall, Transparenz, Emission (Leuchten); Transparenz auch aus dem Alphakanal der Textur.
+
 ## Attributart `buildingMaterial` (Building Material)
 
 Die Einträge stehen in `cad/building-materials.json`, unter `entries`, mit IDs wie `material-001`.
@@ -371,6 +419,12 @@ Die Einträge stehen in `cad/building-materials.json`, unter `entries`, mit IDs 
 - `physical.heatCapacity` (Wärmekapazität (J/kgK)): Zahl; darf leer sein; Grenzen: ≥ 0
 - `environmental.embodiedEnergy` (Graue Energie (MJ/kg)): Zahl; darf leer sein; Grenzen: ≥ 0
 - `environmental.embodiedCarbon` (CO₂-Äquivalent (kg CO₂-eq/kg)): Zahl; darf leer sein; Grenzen: ≥ 0
+
+### Begriff
+
+**Building Material (Baustoff)**:
+CAD Attribute, das 2D und 3D verbindet: Schnittschraffur, Stifte der Schnittfläche, Surface, Verschneidungspriorität. Ist ein Parameter im Node, kein eigener Node.
+_Avoid_: Material
 
 ## Attributart `assembly` (Assembly)
 
@@ -392,6 +446,12 @@ Die Einträge stehen in `cad/assemblies.json`, unter `entries`, mit IDs wie `ass
 - `useWith.slab` (Verwenden mit Decke): true oder false
 - `useWith.roof` (Verwenden mit Dach): true oder false
 
+### Begriff
+
+**Assembly (Aufbau)**:
+CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann. In der Wand liegen die Schichten in ihrer Reihenfolge von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen.
+_Avoid_: Composite, Mehrschichtaufbau
+
 ## Attributart `lineType` (Line Type)
 
 Die Einträge stehen in `cad/line-types.json`, unter `entries`, mit IDs wie `line-type-001`.
@@ -405,6 +465,12 @@ Die Einträge stehen in `cad/line-types.json`, unter `entries`, mit IDs wie `lin
   - `gap` (Lücke): Zahl; Grenzen: > 0
 - `scale` (Gebunden an): eins von `paper` (Papier (mm)), `model` (Modell (m))
 
+### Begriff
+
+**Line Type (Linientyp)**:
+CAD Attribute, das festlegt, wie eine Linie gezeichnet wird: durchgezogen, gestrichelt oder als Symbollinie.
+_Avoid_: Linienart, Line Style
+
 ## Attributart `criteriaSet` (Criteria Set)
 
 Die Einträge stehen in `cad/criteria.json`, unter `entries`, mit IDs wie `criteria-001`.
@@ -413,9 +479,15 @@ Die Einträge stehen in `cad/criteria.json`, unter `entries`, mit IDs wie `crite
 
 - `name` (Name): Text
 - `criteria` (Kriterien): Tabelle, eine Zeile je Zeile mit diesen Spalten
-  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status), `function` (Funktion), `windowType` (Fenstertyp), `doorType` (Türtyp)
+  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status), `function` (Funktion), `windowType` (Fenstertyp), `doorType` (Türtyp), `typeRef` (Fenster-/Türtyp), `host` (Wand)
   - `operator` (Vergleich): eins von `is` (ist), `isNot` (ist nicht), `lessThan` (kleiner als), `greaterThan` (größer als), `contains` (enthält)
   - `value` (Wert): Wert eines Kriteriums, Zahl oder Text je nach Feld; darf leer sein
+
+### Begriff
+
+**Criteria Set (Kriterien-Set)**:
+Gespeicherte Bedingungen, welche Bauteile gemeint sind, z. B. „alle tragenden Wände im EG“.
+_Avoid_: Filter, Query
 
 ## Attributart `layerCombination` (Layer Combination)
 
@@ -431,6 +503,11 @@ Die Einträge stehen in `cad/layer-combinations.json`, unter `entries`, mit IDs 
   - `wireframe` (Drahtmodell): true oder false
   - `intersectionGroup` (Verschneidungsgruppe): ganze Zahl; Grenzen: ≥ 0
 
+### Begriff
+
+**Layer Combination (Layer-Kombination)**:
+Benannter Zustand aller Layer (sichtbar, gesperrt, Drahtmodell, Verschneidungsgruppe), den eine Saved View wählt.
+
 ## Attributart `windowType` (Window Type)
 
 Die Einträge stehen in `cad/window-types.json`, unter `entries`, mit IDs wie `window-type-001`.
@@ -439,6 +516,8 @@ Die Einträge stehen in `cad/window-types.json`, unter `entries`, mit IDs wie `w
 
 - `code` (Kürzel): Text
 - `name` (Name): Text
+- `shape` (Form): eins von `rectangle` (Rechteck), `segmentalArch` (Stichbogen), `roundArch` (Rundbogen), `round` (Rund); darf leer sein
+- `archRise` (Stichhöhe): Länge in m; darf leer sein; Grenzen: > 0; nur mit shape = segmentalArch
 - `windowKind` (Art): eins von `standard` (Fenster), `empty` (Leeres Fenster); darf leer sein
 - `frame.sides` (Ansichtsbreiten): eins von `coupled` (Gekoppelt), `perSide` (Je Seite); darf leer sein; nur mit windowKind = standard
 - `frame.width` (Ansichtsbreite): Länge in m; darf leer sein; Grenzen: > 0; nur mit frame.sides = coupled
@@ -478,6 +557,12 @@ Die Einträge stehen in `cad/window-types.json`, unter `entries`, mit IDs wie `w
 - `rebateDepth` (Anschlag): Länge in m; darf leer sein; Grenzen: ≥ 0
 - `wrapLayer` (Umgeschlagene Schicht): ganze Zahl; darf leer sein; Grenzen: ≥ 1
 
+### Begriff
+
+**Window Type / Door Type (Fenstertyp, Türtyp)**:
+CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben. *Auf Typ zurücksetzen* nimmt einen überschriebenen Wert wieder aus dem Typ, *In Typ übernehmen* macht ihn zum Wert des Typs, *Als Typ speichern* macht aus den Werten eines Fensters einen neuen Typ.
+_Avoid_: Favorit, Vorlage
+
 ## Attributart `doorType` (Door Type)
 
 Die Einträge stehen in `cad/door-types.json`, unter `entries`, mit IDs wie `door-type-001`.
@@ -486,9 +571,11 @@ Die Einträge stehen in `cad/door-types.json`, unter `entries`, mit IDs wie `doo
 
 - `code` (Kürzel): Text
 - `name` (Name): Text
-- `doorKind` (Art der Tür): eins von `single` (Einflügelig), `double` (Zweiflügelig); darf leer sein
+- `doorKind` (Art der Tür): eins von `single` (Einflügelig), `double` (Zweiflügelig), `sliding` (Schiebetür); darf leer sein
+- `slidingKind` (Laufart): eins von `surface` (Vor der Wand), `pocket` (In die Wand); darf leer sein; nur mit doorKind = sliding
+- `overlap` (Überdeckung): Länge in m; darf leer sein; Grenzen: ≥ 0; nur mit doorKind = sliding
 - `activeLeafShare` (Anteil Gangflügel): Zahl; darf leer sein; Grenzen: > 0, < 1; nur mit doorKind = double
-- `leaf.kind` (Blattart): eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas); darf leer sein
+- `leaf.kind` (Blattart): eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas), `panelled` (Kassetten); darf leer sein
 - `leaf.thickness` (Blattdicke): Länge in m; darf leer sein; Grenzen: > 0
 - `leaf.materialRef` (Baustoff Türblatt): ID eines Eintrags Building Material; darf leer sein
 - `leaf.cutout.x` (Ausschnitt ab Bandkante): Länge in m; darf leer sein; nur mit leaf.kind = glazedCutout
@@ -496,21 +583,31 @@ Die Einträge stehen in `cad/door-types.json`, unter `entries`, mit IDs wie `doo
 - `leaf.cutout.width` (Breite Ausschnitt): Länge in m; darf leer sein; Grenzen: > 0; nur mit leaf.kind = glazedCutout
 - `leaf.cutout.height` (Höhe Ausschnitt): Länge in m; darf leer sein; Grenzen: > 0; nur mit leaf.kind = glazedCutout
 - `leaf.cutout.glazing` (Verglasung Ausschnitt): ID eines Eintrags Building Material; darf leer sein; nur mit leaf.kind = glazedCutout
+- `leaf.panels.rows` (Kassettenzeilen): ganze Zahl; darf leer sein; Grenzen: ≥ 1; nur mit leaf.kind = panelled
+- `leaf.panels.columns` (Kassettenspalten): ganze Zahl; darf leer sein; Grenzen: ≥ 1; nur mit leaf.kind = panelled
+- `leaf.panels.stileWidth` (Friesbreite): Länge in m; darf leer sein; Grenzen: > 0; nur mit leaf.kind = panelled
+- `leaf.panels.depth` (Kassettentiefe): Länge in m; darf leer sein; Grenzen: > 0; nur mit leaf.kind = panelled
 - `undercut` (Bodenluft): Länge in m; darf leer sein; Grenzen: ≥ 0
 - `handle` (Griff): true oder false; darf leer sein
 - `doorFrame.kind` (Zargenart): eins von `block` (Blockzarge), `wraparound` (Umfassungszarge); darf leer sein
 - `doorFrame.width` (Ansichtsbreite): Länge in m; darf leer sein; Grenzen: > 0
 - `doorFrame.depth` (Zargentiefe): Länge in m; darf leer sein; Grenzen: > 0; nur mit doorFrame.kind = block
 - `doorFrame.materialRef` (Baustoff Zarge): ID eines Eintrags Building Material; darf leer sein
-- `swingSymbol.angle` (Öffnungswinkel): Winkel in Grad; darf leer sein; Grenzen: > 0, ≤ 180
-- `swingSymbol.arc` (Aufschlagbogen): eins von `solid` (Voll), `dashed` (Gestrichelt), `none` (Aus); darf leer sein
-- `swingSymbol.pen` (Stift des Symbols): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `swingSymbol.angle` (Öffnungswinkel): Winkel in Grad; darf leer sein; Grenzen: > 0, ≤ 180; nur mit doorKind ≠ sliding
+- `swingSymbol.arc` (Aufschlagbogen): eins von `solid` (Voll), `dashed` (Gestrichelt), `none` (Aus); darf leer sein; nur mit doorKind ≠ sliding
+- `swingSymbol.pen` (Stift des Symbols): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255; nur mit doorKind ≠ sliding
 - `interiorAngle` (Winkel innen): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
 - `exteriorAngle` (Winkel außen): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
 - `headAngle` (Winkel Sturz): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
 - `sillAngle` (Winkel Brüstung): Winkel in Grad; darf leer sein; Grenzen: ≥ 0, ≤ 60
 - `rebateDepth` (Anschlag): Länge in m; darf leer sein; Grenzen: ≥ 0
 - `wrapLayer` (Umgeschlagene Schicht): ganze Zahl; darf leer sein; Grenzen: ≥ 1
+
+### Begriff
+
+**Window Type / Door Type (Fenstertyp, Türtyp)**:
+CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben. *Auf Typ zurücksetzen* nimmt einen überschriebenen Wert wieder aus dem Typ, *In Typ übernehmen* macht ihn zum Wert des Typs, *Als Typ speichern* macht aus den Werten eines Fensters einen neuen Typ.
+_Avoid_: Favorit, Vorlage
 
 ## Projekt-Dateien
 
@@ -534,6 +631,7 @@ Die Felder stehen in `project.json`, unter `settings`, ausser `name` oben.
 - `referenceElevation` (Bezugshöhe ±0.00 über Meer): Länge in m
 - `minimumSlope` (Mindestgefälle Flachdach (%)): Zahl; Grenzen: ≥ 0
 - `minimumDoorClearWidth` (Mindestbreite Tür, lichtes Maß): Länge in m; Grenzen: ≥ 0
+- `pocketClearance` (Spiel Wandtasche je Seite): Länge in m; Grenzen: ≥ 0
 
 ## `storeys`: Storeys
 
@@ -2434,6 +2532,1658 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
+### `createWindow`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createWindow",
+    "hostRef": "wall-001",
+    "distance": 4.0,
+    "anchor": "center",
+    "exteriorSide": "right",
+    "parameters": [
+      { "key": "width", "value": 1.25 },
+      { "key": "height", "value": 1.25 },
+      { "key": "sillHeight", "value": 0.9 }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "window": 1
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 4.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0,
+    "windowKind": "standard",
+    "frame": {
+      "width": 0.07,
+      "depth": 0.07
+    },
+    "glazing": {
+      "thickness": 0.024,
+      "panes": 2
+    }
+  }
+}
+```
+
+### `createSlab`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createSlab",
+    "baseStorey": "storey-ground",
+    "outline": [
+      { "point": [-0.12, -0.12], "bulge": 0 },
+      { "point": [8.12, -0.12], "bulge": 0 },
+      { "point": [8.12, 6.12], "bulge": 0 },
+      { "point": [-0.12, 6.12], "bulge": 0 }
+    ],
+    "parameters": [
+      { "key": "thickness", "value": 0.2 },
+      { "key": "baseOffset", "value": 3.0 }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "slab": 1
+  }
+}
+```
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      {
+        "point": [
+          -0.12,
+          -0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          8.12,
+          -0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          8.12,
+          6.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          -0.12,
+          6.12
+        ],
+        "bulge": 0.0
+      }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}
+```
+
+### `createSlabFromWalls`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createSlabFromWalls",
+    "baseStorey": "storey-ground",
+    "point": [4.0, 3.0],
+    "edge": "inside",
+    "slabId": null,
+    "parameters": [{ "key": "thickness", "value": 0.2 }]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "slab": 1
+  }
+}
+```
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      {
+        "point": [
+          0.12,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          5.88
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          0.12,
+          5.88
+        ],
+        "bulge": 0.0
+      }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2
+  }
+}
+```
+
+### `createSlabCutout`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createSlabCutout",
+    "slabId": "slab-001",
+    "ring": [
+      { "point": [2.0, 1.5], "bulge": 0 },
+      { "point": [4.0, 1.5], "bulge": 0 },
+      { "point": [4.0, 3.0], "bulge": 0 },
+      { "point": [2.0, 3.0], "bulge": 0 }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      { "point": [0.12, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 5.88], "bulge": 0.0 },
+      { "point": [0.12, 5.88], "bulge": 0.0 }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      {
+        "point": [
+          0.12,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          5.88
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          0.12,
+          5.88
+        ],
+        "bulge": 0.0
+      }
+    ],
+    "cutouts": [
+      [
+        {
+          "point": [
+            2.0,
+            1.5
+          ],
+          "bulge": 0.0
+        },
+        {
+          "point": [
+            4.0,
+            1.5
+          ],
+          "bulge": 0.0
+        },
+        {
+          "point": [
+            4.0,
+            3.0
+          ],
+          "bulge": 0.0
+        },
+        {
+          "point": [
+            2.0,
+            3.0
+          ],
+          "bulge": 0.0
+        }
+      ]
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}
+```
+
+### `editSlabOutline`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "editSlabOutline",
+    "slabId": "slab-001",
+    "ring": { "kind": "outline" },
+    "operation": { "kind": "offsetEdge", "edge": 1, "distance": 0.5 }
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      { "point": [0.12, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 5.88], "bulge": 0.0 },
+      { "point": [0.12, 5.88], "bulge": 0.0 }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      {
+        "point": [
+          0.12,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          8.38,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          8.38,
+          5.88
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          0.12,
+          5.88
+        ],
+        "bulge": 0.0
+      }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}
+```
+
+### `editSlabSlope`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "editSlabSlope",
+    "slabId": "slab-001",
+    "operation": {
+      "kind": "set",
+      "index": null,
+      "slope": { "start": [0.12, 0.12], "direction": [0, 1], "slope": 0.02, "layer": null }
+    }
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      { "point": [0.12, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 5.88], "bulge": 0.0 },
+      { "point": [0.12, 5.88], "bulge": 0.0 }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      {
+        "point": [
+          0.12,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          5.88
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          0.12,
+          5.88
+        ],
+        "bulge": 0.0
+      }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0,
+    "slopes": [
+      {
+        "start": [
+          0.12,
+          0.12
+        ],
+        "direction": [
+          0.0,
+          1.0
+        ],
+        "slope": 0.02
+      }
+    ]
+  }
+}
+```
+
+### `createDoor`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createDoor",
+    "hostRef": "wall-004",
+    "distance": 3.0,
+    "anchor": "center",
+    "hingeSide": "left",
+    "swingSide": "left",
+    "parameters": [
+      { "key": "width", "value": 1.01 },
+      { "key": "height", "value": 2.135 }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 2,
+    "window-type": 1
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 2,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 2,
+    "window-type": 1
+  }
+}
+```
+
+`objects/wall-004/door-002.json`
+
+```json
+{
+  "id": "door-002",
+  "recordSchemaVersion": 1,
+  "type": "door",
+  "role": "subblock",
+  "name": "Tür",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-004"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 3.0,
+      "width": 1.01,
+      "height": 2.135
+    },
+    "installationGap": 0.01,
+    "heightReference": "slabTop",
+    "thresholdHeight": 0.0,
+    "doorKind": "single",
+    "hingeSide": "left",
+    "swingSide": "left",
+    "insetReference": "center",
+    "insetOffset": 0.0,
+    "leaf": {
+      "kind": "plain",
+      "thickness": 0.04
+    },
+    "undercut": 0.01,
+    "handle": true,
+    "doorFrame": {
+      "kind": "block",
+      "width": 0.05,
+      "depth": 0.1
+    },
+    "swingSymbol": {
+      "angle": 90.0,
+      "arc": "solid"
+    }
+  }
+}
+```
+
+### `moveOpenings`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "moveOpenings",
+    "moves": [{ "entityId": "door-001", "centerDistance": 4.5 }]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-002/door-001.json`
+
+```json
+{
+  "id": "door-001",
+  "recordSchemaVersion": 1,
+  "type": "door",
+  "role": "subblock",
+  "name": "Tür",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-002",
+    "typeRef": "door-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 3.0,
+      "width": 1.0,
+      "height": 2.1
+    },
+    "installationGap": 0.01,
+    "heightReference": "slabTop",
+    "thresholdHeight": 0.0,
+    "hingeSide": "left",
+    "swingSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-002/door-001.json`
+
+```json
+{
+  "id": "door-001",
+  "recordSchemaVersion": 1,
+  "type": "door",
+  "role": "subblock",
+  "name": "Tür",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-002",
+    "typeRef": "door-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 4.5,
+      "width": 1.0,
+      "height": 2.1
+    },
+    "installationGap": 0.01,
+    "heightReference": "slabTop",
+    "thresholdHeight": 0.0,
+    "hingeSide": "left",
+    "swingSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+### `multiplyOpening`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "multiplyOpening",
+    "entityId": "window-001",
+    "count": 1,
+    "distance": 2.0
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 2,
+    "window-type": 1
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 3,
+    "window-type": 1
+  }
+}
+```
+
+`objects/wall-001/window-003.json`
+
+```json
+{
+  "id": "window-003",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 4.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0,
+    "frame": {
+      "depth": 0.07
+    }
+  }
+}
+```
+
+### `rehostOpening`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "rehostOpening",
+    "entityId": "window-002",
+    "hostRef": "wall-004",
+    "centerDistance": 3.0
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-001/window-002.json`
+
+```json
+{
+  "id": "window-002",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 6.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-004/window-002.json`
+
+```json
+{
+  "id": "window-002",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-004",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 3.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+Gelöschte Dateien:
+
+- `objects/wall-001/window-002.json`
+
+### `fitOpenings`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "fitOpenings",
+    "entityIds": ["window-002"]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-001/window-002.json`
+
+```json
+{
+  "id": "window-002",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 7.6,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-001/window-002.json`
+
+```json
+{
+  "id": "window-002",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 7.375,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+### `flipOpenings`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "flipOpenings",
+    "entityIds": ["door-001"],
+    "flip": "swing"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-002/door-001.json`
+
+```json
+{
+  "id": "door-001",
+  "recordSchemaVersion": 1,
+  "type": "door",
+  "role": "subblock",
+  "name": "Tür",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-002",
+    "typeRef": "door-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 3.0,
+      "width": 1.0,
+      "height": 2.1
+    },
+    "installationGap": 0.01,
+    "heightReference": "slabTop",
+    "thresholdHeight": 0.0,
+    "hingeSide": "left",
+    "swingSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-002/door-001.json`
+
+```json
+{
+  "id": "door-001",
+  "recordSchemaVersion": 1,
+  "type": "door",
+  "role": "subblock",
+  "name": "Tür",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-002",
+    "typeRef": "door-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 3.0,
+      "width": 1.0,
+      "height": 2.1
+    },
+    "installationGap": 0.01,
+    "heightReference": "slabTop",
+    "thresholdHeight": 0.0,
+    "hingeSide": "left",
+    "swingSide": "left",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+### `resetToType`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "resetToType",
+    "entityId": "window-001",
+    "key": "frame.depth"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0,
+    "frame": {
+      "depth": 0.07
+    }
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+### `takeIntoType`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "takeIntoType",
+    "entityId": "window-001",
+    "key": "frame.depth"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`cad/window-types.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "window-type-001",
+      "code": "F01",
+      "name": "Standard",
+      "values": {
+        "frame": {
+          "depth": 0.08
+        }
+      }
+    }
+  ]
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0,
+    "frame": {
+      "depth": 0.07
+    }
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`cad/window-types.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "window-type-001",
+      "code": "F01",
+      "name": "Standard",
+      "values": {
+        "frame": {
+          "depth": 0.07
+        }
+      }
+    }
+  ]
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+### `saveAsType`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "saveAsType",
+    "entityId": "window-001",
+    "name": "Holz-Alu"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`cad/window-types.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "window-type-001",
+      "code": "F01",
+      "name": "Standard",
+      "values": {
+        "frame": {
+          "depth": 0.08
+        }
+      }
+    }
+  ]
+}
+```
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 2,
+    "window-type": 1
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0,
+    "frame": {
+      "depth": 0.07
+    }
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`cad/window-types.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "window-type-001",
+      "code": "F01",
+      "name": "Standard",
+      "values": {
+        "frame": {
+          "depth": 0.08
+        }
+      }
+    },
+    {
+      "id": "window-type-002",
+      "code": "F02",
+      "name": "Holz-Alu",
+      "values": {
+        "frame": {
+          "depth": 0.07
+        }
+      }
+    }
+  ]
+}
+```
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "door": 1,
+    "door-type": 1,
+    "line-type": 4,
+    "window": 2,
+    "window-type": 2
+  }
+}
+```
+
+`objects/wall-001/window-001.json`
+
+```json
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-002"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}
+```
+
+### `changeOpeningTypes`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "changeOpeningTypes",
+    "edits": [
+      {
+        "action": "change",
+        "id": "window-type-001",
+        "settings": [{ "key": "frame.width", "value": 0.1 }]
+      }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`cad/window-types.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "window-type-001",
+      "code": "F01",
+      "name": "Standard",
+      "values": {
+        "frame": {
+          "depth": 0.08
+        }
+      }
+    }
+  ]
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`cad/window-types.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "window-type-001",
+      "code": "F01",
+      "name": "Standard",
+      "values": {
+        "frame": {
+          "depth": 0.08,
+          "width": 0.1
+        }
+      }
+    }
+  ]
+}
+```
+
 ## Begriffe
 
 **Project Entity**:
@@ -2488,7 +4238,7 @@ _Avoid_: Kommentar, Notiz
 _Avoid_: Host Object
 
 **Subblock**:
-3D Object, das nur in seinem Host existiert, z. B. ein Fenster. Kann selbst Subblocks haben, ohne Tiefenbegrenzung.
+3D Object, das nur in seinem Host existiert, z. B. ein Fenster. Kann selbst Subblocks haben, ohne Tiefenbegrenzung. Darf aus seinem Host herausragen (kein Fehler, keine Warnung), muss ihn aber immer berühren ([ADR 0018](docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)).
 _Avoid_: Child Object
 
 **Freeform (Freiform)**:
@@ -2545,6 +4295,10 @@ _Avoid_: Face, Mesh-Fläche
 3D Object, das einen Raum beschreibt: Name, Nummer, Kategorie und Flächen.
 _Avoid_: Space, Room-Objekt
 
+**Arch (Stichbogen, Rundbogen)**:
+Oberer Abschluss eines Fensters als Kreisbogen über seinem Bogenansatz: der Stichbogen (`segmentalArch`) mit eigener Stichhöhe (`archRise`), höchstens der halben Breite, der Rundbogen (`roundArch`) als Halbkreis mit der halben Breite als Stich. Die Höhe des Fensters misst bis zum Scheitel. Daneben das Rundfenster (`round`), ein Kreis so breit wie hoch.
+_Avoid_: Segmentbogen, Bogenhöhe (für die Stichhöhe)
+
 **Opening (Öffnung)**:
 Subblock, der einen Durchbruch beliebiger Form in Wand, Decke oder Dach schneidet. Nicht zu verwechseln mit der Aussparung (innerer Umriss einer Decke) und dem Loch (Object Component).
 _Avoid_: Hole, Aussparung
@@ -2552,6 +4306,10 @@ _Avoid_: Hole, Aussparung
 **Empty Window (leeres Fenster)**:
 Fenster ohne Rahmen und Glas, z. B. ein Durchgang oder eine Nische, mit allem, was ein Fenster in seiner Wand kann. Keine Opening: Es sitzt nur in einer Wand und hat die Rechteckform eines Fensters.
 _Avoid_: Leere Öffnung
+
+**Panelled Leaf (Kassettentürblatt)**:
+Türblatt mit Kassetten: rechteckige Vertiefungen auf beiden Seiten in Zeilen und Spalten, getrennt von Friesen gleicher Breite am Rand und zwischen den Kassetten. Blattart `panelled` mit `leaf.panels`; ohne Glas.
+_Avoid_: Füllungstür (für das Blatt), Paneel
 
 **Slope Area (Gefällefläche)**:
 Teil einer Decke oder einer ihrer Schichten mit eigenem Gefälle, begrenzt vom Umriss und von Teilungslinien (Grat, Kehle). Benachbarte Gefälleflächen treffen sich an ihrer Teilungslinie auf gleicher Höhe. Gespeichert werden nur die Teilungslinien und je Gefällefläche ein Pfeil, nie die Fläche selbst; ohne Pfeil liegt sie eben.
@@ -2583,12 +4341,24 @@ Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes a
 CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann. In der Wand liegen die Schichten in ihrer Reihenfolge von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen.
 _Avoid_: Composite, Mehrschichtaufbau
 
+**Corner Window (Eckfenster)**:
+Fenster, das über eine verknüpfte Wandecke (L) in die Partnerwand läuft: ein Schenkel in der eigenen Wand, der zweite in der Partnerwand, die aus der Verknüpfung berechnet wird. Beide Schenkel messen ab dem Schnittpunkt der Wandachsen. Die Schenkel treffen sich an einem Eckpfosten oder als Ganzglasecke; der zweite Schenkel kann eine eigene Teilung haben. Feld `corner` am Fenster, kein Wert des Fenstertyps.
+_Avoid_: Winkelfenster
+
 **Window Type / Door Type (Fenstertyp, Türtyp)**:
-CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben.
+CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben. *Auf Typ zurücksetzen* nimmt einen überschriebenen Wert wieder aus dem Typ, *In Typ übernehmen* macht ihn zum Wert des Typs, *Als Typ speichern* macht aus den Werten eines Fensters einen neuen Typ.
 _Avoid_: Favorit, Vorlage
 
 **Layer Kind (Schichtart)**:
 Art einer Schicht eines Assembly, Feld `kind`: Kern (`core`), andere Schicht (`other`) oder Endbearbeitung (`finish`). An Anschlüssen gewinnt ein Kern gegen eine Endbearbeitung, sonst entscheidet die Verschneidungspriorität des Building Material.
+
+**Sliding Door (Schiebetür)**:
+Tür (`doorKind` `sliding`) mit einem Blatt, das nicht aufschlägt, sondern läuft: vor der Wand auf der Wandseite `swingSide` (`slidingKind` `surface`), in die Richtung `slideTo` (zum Anfang oder Ende der Wandachse), mit der Überdeckung `overlap` an den Rändern der Öffnung. Bandseite, Drehrichtung nach DIN und Aufschlag-Symbol hat sie nicht. Läuft das Blatt über das Wandende, ist das eine Warnung (`slideBeyondWall`).
+_Avoid_: Schiebefenster (anderes Bauteil), Schiebetor
+
+**Wall Pocket (Wandtasche)**:
+Hohlraum in der Mitte einer Wand neben der Öffnung einer Schiebetür, die in die Wand läuft (`slidingKind` `pocket`): so hoch wie die Öffnung, so lang wie das Blatt und so dick wie das Blatt plus das Spiel `pocketClearance` der Projekt-Einstellungen auf jeder Seite. Sie gehört zur Tür und wandert mit ihr; reicht sie über das Wandende, ragt die Tür heraus. Überschneidet sie eine andere Öffnung oder deren Tasche (`pocketOverlap`) oder ist die Wand nicht dicker als sie (`wallTooThinForPocket`), ist das ein Fehler.
+_Avoid_: Schiebetürkasten, Laufkasten
 
 **Line Type (Linientyp)**:
 CAD Attribute, das festlegt, wie eine Linie gezeichnet wird: durchgezogen, gestrichelt oder als Symbollinie.

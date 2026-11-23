@@ -349,12 +349,6 @@ const PREVIEW_DRAWERS = {
       ),
     screenBound: true,
   },
-  // Above the point, a triangle with an exclamation mark; its text is the tooltip.
-  warningSign: {
-    draw: (shape, context) =>
-      context.addLabel("viewport-warning-sign", "\u26A0", shape.point, -8, -26, shape.text),
-    screenBound: true,
-  },
 } as const satisfies { [K in PreviewShape["kind"]]: PreviewEntry<K> };
 
 /** Every kind of preview shape the table draws. */

@@ -125,7 +125,7 @@ const OWN_GROUPS: readonly ParameterDefinition["group"][] = [
 ];
 
 /** The sides of a window or door, which stay with it. */
-const SIDES = ["exteriorSide", "hingeSide", "swingSide"];
+const SIDES = ["exteriorSide", "hingeSide", "swingSide", "slideTo"];
 
 /** Whether `kind` is a Window or Door Type. */
 export function isTypeKind(kind: CadAttributeKind): kind is keyof typeof TYPE_KINDS {

@@ -144,11 +144,22 @@ fn several_windows_move_in_one_change_each_to_its_own_centre() {
 }
 
 #[test]
-fn a_move_beyond_the_wall_is_blocked_and_the_files_stay() {
+fn a_move_beyond_the_end_of_the_wall_goes_through() {
+    let fixture = wall_with_two_windows("layer-001");
+
+    // Reaching beyond the wall is allowed (ADR 0018).
+    accept(&fixture, &moves(&[("window-002", 5.8)]));
+
+    assert_eq!(center(&fixture, WINDOW_002), 5.8);
+}
+
+#[test]
+fn a_move_off_the_wall_is_blocked_and_the_files_stay() {
     let fixture = wall_with_two_windows("layer-001");
     let second = read(&fixture, WINDOW_002);
 
-    let outcome = apply_change(fixture.path(), &moves(&[("window-002", 5.8)])).unwrap();
+    // From 6.5 to 7.5 m, no longer touching the wall of 6 m.
+    let outcome = apply_change(fixture.path(), &moves(&[("window-002", 7.0)])).unwrap();
 
     assert_eq!(outcome.status(), ChangeStatus::Blocked);
     assert!(outcome.changed_records().is_empty());
@@ -156,7 +167,7 @@ fn a_move_beyond_the_wall_is_blocked_and_the_files_stay() {
         outcome
             .report()
             .diagnostics_of(ValidationSeverity::Error)
-            .any(|diagnostic| diagnostic.code() == Some("openingDoesNotFit"))
+            .any(|diagnostic| diagnostic.code() == Some("subblockDetached"))
     );
     assert_eq!(read(&fixture, WINDOW_002), second);
 }

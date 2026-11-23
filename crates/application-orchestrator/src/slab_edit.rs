@@ -145,12 +145,6 @@ impl Orchestrator {
         &mut self,
         edit: &SlabOutlineEdit,
     ) -> Result<ChangeResult, OrchestratorError> {
-        self.apply(&ProjectChange::EditSlabOutline(
-            project_kernel::SlabOutlineEdit {
-                slab_id: edit.slab_id.clone(),
-                ring: edit.ring.into(),
-                operation: edit.operation.clone().into(),
-            },
-        ))
+        self.apply(&ProjectChange::EditSlabOutline(edit.for_kernel()))
     }
 }

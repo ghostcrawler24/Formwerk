@@ -1,0 +1,10 @@
+{
+  "change": {
+    "type": "createSlabFromWalls",
+    "baseStorey": "storey-ground",
+    "point": [4.0, 3.0],
+    "edge": "inside",
+    "slabId": null,
+    "parameters": [{ "key": "thickness", "value": 0.2 }]
+  }
+}

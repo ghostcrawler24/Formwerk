@@ -4,8 +4,8 @@
 //! the second click as hinge side and swing side; only the centre and the two sides are
 //! stored.
 
-use crate::component::door::fields::{self, HINGE_SIDE, SWING_SIDE, door_fields};
-use crate::component::opening::typed::WallSide;
+use crate::component::door::fields::{self, HINGE_SIDE, SLIDE_TO, SWING_SIDE, door_fields};
+use crate::component::opening::typed::{DoorKind, WallSide};
 use crate::component_kind::ComponentKind;
 use crate::object_parameters::ParameterSetting;
 use crate::opening_creation::{NewOpening, OpeningAnchor, create_opening, side_setting};
@@ -38,11 +38,25 @@ pub struct NewDoor {
 
 /// „Tür anlegen“: the ID of the new door, its record in the folder of its wall and
 /// `id-counters.json` with the counter of the ID (see [`create_opening`]); its hinge side and
-/// its swing side from the tool.
+/// its swing side from the tool. A sliding door (`doorKind` `sliding` among the parameters, #442)
+/// has no hinge: the side of the tool's hinge is the direction it runs to (`slideTo`).
 pub(crate) fn create_door(
     snapshot: &ProjectSnapshot,
     door: &NewDoor,
 ) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
+    let kind = door
+        .parameters
+        .iter()
+        .rfind(|setting| setting.key == fields::DOOR_KIND)
+        .and_then(|setting| setting.value.as_ref());
+    let sliding = fields::door_kind_of(kind) == DoorKind::Sliding;
+    let mut sides = vec![
+        side_setting(HINGE_SIDE, door.hinge_side.value()),
+        side_setting(SWING_SIDE, door.swing_side.value()),
+    ];
+    if sliding {
+        sides.push(side_setting(SLIDE_TO, door.hinge_side.value()));
+    }
     create_opening(
         snapshot,
         NewOpening {
@@ -53,10 +67,7 @@ pub(crate) fn create_door(
             distance: door.distance,
             anchor: door.anchor,
             parameters: &door.parameters,
-            sides: vec![
-                side_setting(HINGE_SIDE, door.hinge_side.value()),
-                side_setting(SWING_SIDE, door.swing_side.value()),
-            ],
+            sides,
         },
     )
 }

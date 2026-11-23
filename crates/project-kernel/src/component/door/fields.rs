@@ -17,7 +17,14 @@
 //! a double door, the cutout only to its leaf, the depth only to a block frame). The clear size
 //! (lichtes Maß) and the direction of rotation after DIN are computed, never stored. A field
 //! the record of an older door lacks, one with only `opening` and `thresholdHeight`, reads as
-//! its standard value: such a door has no handle and no undercut, a new one has both.
+//! its standard value: such a door has no handle and no undercut, a new one has both. #444
+//! adds the panelled leaf with its panels (rows, columns, stile width, depth).
+//!
+//! #442 adds the sliding door in front of the wall: `doorKind` `sliding` with its kind
+//! (`slidingKind`), its direction (`slideTo`, a side that stays with the door) and the overlap
+//! of its leaf. What applies only to it carries the condition `doorKind` is `sliding`; the hinge
+//! side, the direction after DIN and the swing symbol the condition that it is not. `doorKind`
+//! comes before the sides so that a field is written after the one its condition reads.
 
 use serde_json::Value;
 
@@ -28,6 +35,7 @@ use super::super::opening::height::{head_height as head_height_of, height_fields
 use crate::ProjectSnapshot;
 use crate::cad_attribute_table::pen;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
+use crate::component::opening::typed::{DoorKind, SlidingKind};
 use crate::numerical_interpretation::round_coordinate;
 use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
@@ -53,17 +61,55 @@ const STANDARD_ACTIVE_LEAF_SHARE: f64 = 0.5;
 /// bottom, and how wide and high it is (metres).
 const STANDARD_CUTOUT: [f64; 4] = [0.2, 1.0, 0.4, 0.8];
 
+/// How many rows and columns of panels a panelled leaf has without them (#444).
+const STANDARD_PANEL_GRID: [f64; 2] = [2.0, 1.0];
+
+/// The width of the stiles (Friese) round and between the panels of a panelled leaf and the
+/// depth of its panels on each face, without them (metres, #444).
+const STANDARD_PANELS: [f64; 2] = [0.12, 0.01];
+
 /// The undercut (Bodenluft) of a new door (metres); a door without one has none.
 const NEW_UNDERCUT: f64 = 0.01;
 
 /// The opening angle of the swing symbol without one (degrees).
 const STANDARD_SWING_ANGLE: f64 = 90.0;
 
-/// Key of the kind of the door, `parameters.doorKind`: `single` or `double`.
-pub(in crate::component) const DOOR_KIND: &str = "doorKind";
+/// The overlap of the leaf of a sliding door without one (metres): how far it covers the
+/// rough opening beyond either edge.
+const STANDARD_OVERLAP: f64 = 0.05;
 
-/// Key of the kind of the leaf, `parameters.leaf.kind`: `plain`, `glazedCutout` or `allGlass`.
+/// Key of the kind of the door, `parameters.doorKind`: `single`, `double` or `sliding`.
+pub(crate) const DOOR_KIND: &str = "doorKind";
+
+/// The value of `parameters.doorKind` of a sliding door (Schiebetür, #442).
+pub(crate) const SLIDING: &str = "sliding";
+
+/// Key of the kind of a sliding door, `parameters.slidingKind`: `surface`, running on the face
+/// of the wall on its swing side, or `pocket`, running into its wall (#443).
+pub(in crate::component) const SLIDING_KIND: &str = "slidingKind";
+
+/// The value of `parameters.slidingKind` of a sliding door that runs into a pocket inside its
+/// wall (Wandtasche, #443).
+pub(in crate::component) const POCKET: &str = "pocket";
+
+/// The value of `parameters.slidingKind` of a sliding door that runs on the face of its wall
+/// (#442), the standard.
+const SURFACE: &str = "surface";
+
+/// Key of the direction of a sliding door, `parameters.slideTo` (Schieberichtung): `left` to
+/// the start of the axis of the wall, `right` to its end. A side like the hinge side, so it
+/// stays with the door and is no value of its type.
+pub(crate) const SLIDE_TO: &str = "slideTo";
+
+/// Key of the overlap of the leaf of a sliding door, `parameters.overlap` (Überdeckung).
+pub(in crate::component) const OVERLAP: &str = "overlap";
+
+/// Key of the kind of the leaf, `parameters.leaf.kind`: `plain`, `glazedCutout`, `allGlass` or
+/// `panelled` (#444).
 pub(in crate::component) const LEAF_KIND: &str = "leaf.kind";
+
+/// The value of `parameters.leaf.kind` of a leaf with panels (Kassetten, #444).
+pub(in crate::component) const PANELLED: &str = "panelled";
 
 /// Key of the kind of the frame, `parameters.doorFrame.kind`: `block` or `wraparound`.
 pub(in crate::component) const FRAME_KIND: &str = "doorFrame.kind";
@@ -75,7 +121,7 @@ pub(crate) const HINGE_SIDE: &str = "hingeSide";
 
 /// Key of the swing side of the door, `parameters.swingSide` (Aufschlagseite): the side of the
 /// wall, `left` or `right` seen from the start of its axis to its end, to which the leaf
-/// opens.
+/// opens; a sliding door in front of the wall runs on it, one into the wall has none.
 pub(crate) const SWING_SIDE: &str = "swingSide";
 
 /// How a field of the door is read from the record `json`.
@@ -141,12 +187,12 @@ pub(super) fn record_path(key: &str) -> Option<String> {
 /// The standard value of each parameter of the door in `snapshot`, in the order of its list:
 /// on the Layer „Wand“ of the project, else its first.
 pub(super) fn standard_values(snapshot: &ProjectSnapshot) -> Vec<ParameterSetting> {
-    door_fields().initial_values(snapshot)
+    door_fields().preset_values(snapshot)
 }
 
 /// The value of the door parameter `key` in the record `json`, `None` for none and for a key
 /// that is no field of the door.
-pub(in crate::component) fn value_of(key: &str, json: &Value) -> Option<ParameterValue> {
+pub(crate) fn value_of(key: &str, json: &Value) -> Option<ParameterValue> {
     let field = field(key)?;
     (field.read)(&field.field, json)
 }
@@ -198,6 +244,19 @@ fn fields() -> Vec<DoorField> {
         })
     };
     let left = ParameterValue::Text("left".to_string());
+    // What applies only to a sliding door (#442), and what only to a door that is none.
+    let sliding = only_with(DOOR_KIND, SLIDING);
+    let hinged = Some(ParameterCondition {
+        key: DOOR_KIND.to_string(),
+        values: vec![Some(text(SLIDING))],
+        negated: true,
+    });
+    // What a door that runs into its wall (#443) lacks: it opens to neither side of it.
+    let not_into_wall = Some(ParameterCondition {
+        key: SLIDING_KIND.to_string(),
+        values: vec![Some(text(POCKET))],
+        negated: true,
+    });
     let [width, height] = STANDARD_DOOR_SIZE;
     let [frame_width, frame_depth] = STANDARD_DOOR_FRAME;
     // A length greater than zero at `parameters.<key>` with its standard value `standard`.
@@ -313,26 +372,72 @@ fn fields() -> Vec<DoorField> {
         DoorField::new(anchor),
         DoorField::new(threshold_height),
         DoorField::new(head_height).read_by(|_, json| head_height_of(json).map(number)),
-        side(HINGE_SIDE, "Bandseite", ["Links", "Rechts"]),
-        side(SWING_SIDE, "Aufschlagseite", ["Links", "Rechts"]),
-        computed(
-            "handing",
-            "Drehrichtung",
-            ParameterGroup::Swing,
-            ParameterKind::Choice(vec![
-                ParameterOption::new("dinLeft", "DIN links"),
-                ParameterOption::new("dinRight", "DIN rechts"),
-            ]),
-            |_, json| Some(ParameterValue::Text(handing(json).to_string())),
-        ),
-        DoorField::new(inset_reference),
-        DoorField::new(inset_offset),
+        // The kind of the door comes first, so that what applies only to a hinged or only to
+        // a sliding door is written after it (#442).
         choice(
             DOOR_KIND,
             "Art der Tür",
             ParameterGroup::Leaf,
-            &[("single", "Einflügelig"), ("double", "Zweiflügelig")],
+            &[
+                ("single", "Einflügelig"),
+                ("double", "Zweiflügelig"),
+                (SLIDING, "Schiebetür"),
+            ],
         ),
+        applying(
+            choice(
+                SLIDING_KIND,
+                "Laufart",
+                ParameterGroup::Leaf,
+                &[(SURFACE, "Vor der Wand"), (POCKET, "In die Wand")],
+            ),
+            &sliding,
+        ),
+        applying(
+            side(SLIDE_TO, "Schieberichtung", ["Zum Anfang", "Zum Ende"]),
+            &sliding,
+        ),
+        applying(
+            DoorField::new(
+                SchemaField::new(ParameterDefinition {
+                    min: Some(ParameterBound {
+                        value: 0.0,
+                        inclusive: true,
+                    }),
+                    ..parameter(
+                        OVERLAP,
+                        "Überdeckung",
+                        ParameterGroup::Leaf,
+                        ParameterKind::Length,
+                    )
+                })
+                .at("parameters.overlap")
+                .standard(number(STANDARD_OVERLAP))
+                .initial(InitialValue::Value(number(STANDARD_OVERLAP))),
+            ),
+            &sliding,
+        ),
+        // The hinge, the direction after DIN and the swing symbol are those of a hinged door.
+        applying(side(HINGE_SIDE, "Bandseite", ["Links", "Rechts"]), &hinged),
+        applying(
+            side(SWING_SIDE, "Aufschlagseite", ["Links", "Rechts"]),
+            &not_into_wall,
+        ),
+        applying(
+            computed(
+                "handing",
+                "Drehrichtung",
+                ParameterGroup::Swing,
+                ParameterKind::Choice(vec![
+                    ParameterOption::new("dinLeft", "DIN links"),
+                    ParameterOption::new("dinRight", "DIN rechts"),
+                ]),
+                |_, json| Some(ParameterValue::Text(handing(json).to_string())),
+            ),
+            &hinged,
+        ),
+        DoorField::new(inset_reference),
+        DoorField::new(inset_offset),
         // Of the width between the jambs.
         DoorField::new(
             SchemaField::new(ParameterDefinition {
@@ -361,6 +466,7 @@ fn fields() -> Vec<DoorField> {
                 ("plain", "Glatt"),
                 ("glazedCutout", "Mit Glasausschnitt"),
                 ("allGlass", "Ganzglas"),
+                (PANELLED, "Kassetten"),
             ],
         ),
         length(
@@ -384,6 +490,25 @@ fn fields() -> Vec<DoorField> {
             SchemaField::new(ParameterDefinition {
                 condition: glazed_cutout.clone(),
                 ..parameter(key, label, ParameterGroup::Leaf, ParameterKind::Length)
+            })
+            .at(&format!("parameters.{key}"))
+            .standard(number(standard))
+            .initial(InitialValue::Value(number(standard))),
+        )
+    };
+    let panelled = only_with(LEAF_KIND, PANELLED);
+    let [rows, columns] = STANDARD_PANEL_GRID;
+    let [stile_width, panel_depth] = STANDARD_PANELS;
+    // How many rows or columns of panels a panelled leaf has, a whole number from 1 (#444).
+    let count = |key: &str, label: &str, standard: f64| {
+        DoorField::new(
+            SchemaField::new(ParameterDefinition {
+                min: Some(ParameterBound {
+                    value: 1.0,
+                    inclusive: true,
+                }),
+                condition: panelled.clone(),
+                ..parameter(key, label, ParameterGroup::Leaf, ParameterKind::Integer)
             })
             .at(&format!("parameters.{key}"))
             .standard(number(standard))
@@ -418,6 +543,28 @@ fn fields() -> Vec<DoorField> {
                 ParameterGroup::Leaf,
             ),
             &glazed_cutout,
+        ),
+        // The panels of a panelled leaf (#444): their rows and columns, the stiles round and
+        // between them, their depth on each face; checked in `panels.rs`.
+        count("leaf.panels.rows", "Kassettenzeilen", rows),
+        count("leaf.panels.columns", "Kassettenspalten", columns),
+        applying(
+            length(
+                "leaf.panels.stileWidth",
+                "Friesbreite",
+                ParameterGroup::Leaf,
+                stile_width,
+            ),
+            &panelled,
+        ),
+        applying(
+            length(
+                "leaf.panels.depth",
+                "Kassettentiefe",
+                ParameterGroup::Leaf,
+                panel_depth,
+            ),
+            &panelled,
         ),
         // A door without one has none, a new door 1 cm.
         DoorField::new(
@@ -476,42 +623,51 @@ fn fields() -> Vec<DoorField> {
             "Baustoff Zarge",
             ParameterGroup::DoorFrame,
         ),
-        DoorField::new(
-            SchemaField::new(ParameterDefinition {
-                min: greater_than_zero,
-                max: Some(ParameterBound {
-                    value: 180.0,
-                    inclusive: true,
-                }),
-                ..parameter(
-                    "swingSymbol.angle",
-                    "Öffnungswinkel",
-                    ParameterGroup::Swing,
-                    ParameterKind::Angle,
-                )
-            })
-            .at("parameters.swingSymbol.angle")
-            .standard(number(STANDARD_SWING_ANGLE))
-            .initial(InitialValue::Value(number(STANDARD_SWING_ANGLE))),
+        applying(
+            DoorField::new(
+                SchemaField::new(ParameterDefinition {
+                    min: greater_than_zero,
+                    max: Some(ParameterBound {
+                        value: 180.0,
+                        inclusive: true,
+                    }),
+                    ..parameter(
+                        "swingSymbol.angle",
+                        "Öffnungswinkel",
+                        ParameterGroup::Swing,
+                        ParameterKind::Angle,
+                    )
+                })
+                .at("parameters.swingSymbol.angle")
+                .standard(number(STANDARD_SWING_ANGLE))
+                .initial(InitialValue::Value(number(STANDARD_SWING_ANGLE))),
+            ),
+            &hinged,
         ),
-        choice(
-            "swingSymbol.arc",
-            "Aufschlagbogen",
-            ParameterGroup::Swing,
-            &[
-                ("solid", "Voll"),
-                ("dashed", "Gestrichelt"),
-                ("none", "Aus"),
-            ],
+        applying(
+            choice(
+                "swingSymbol.arc",
+                "Aufschlagbogen",
+                ParameterGroup::Swing,
+                &[
+                    ("solid", "Voll"),
+                    ("dashed", "Gestrichelt"),
+                    ("none", "Aus"),
+                ],
+            ),
+            &hinged,
         ),
         // Without one the pen of the contour of the wall.
-        DoorField::new(
-            SchemaField::new(ParameterDefinition {
-                group: ParameterGroup::Swing,
-                optional: true,
-                ..pen("swingSymbol.pen", "Stift des Symbols")
-            })
-            .at("parameters.swingSymbol.pen"),
+        applying(
+            DoorField::new(
+                SchemaField::new(ParameterDefinition {
+                    group: ParameterGroup::Swing,
+                    optional: true,
+                    ..pen("swingSymbol.pen", "Stift des Symbols")
+                })
+                .at("parameters.swingSymbol.pen"),
+            ),
+            &hinged,
         ),
     ]);
     fields.extend(reveal_fields().into_iter().map(DoorField::new));
@@ -528,6 +684,30 @@ fn fields() -> Vec<DoorField> {
     ));
     fields.push(DoorField::new(type_field(CadAttributeKind::DoorType)));
     fields
+}
+
+/// The kind of the door `value` of `parameters.doorKind` names: single without one or for
+/// another value, like its standard.
+pub(crate) fn door_kind_of(value: Option<&ParameterValue>) -> DoorKind {
+    match value {
+        Some(ParameterValue::Text(kind)) if kind == "double" => DoorKind::Double,
+        Some(ParameterValue::Text(kind)) if kind == SLIDING => DoorKind::Sliding,
+        _ => DoorKind::Single,
+    }
+}
+
+/// The kind of the door `json` (`doorKind`), see [`door_kind_of`].
+pub(crate) fn door_kind(json: &Value) -> DoorKind {
+    door_kind_of(value_of(DOOR_KIND, json).as_ref())
+}
+
+/// How the door `json` slides (`slidingKind`): on the face of its wall without a value or for
+/// another one; `None` for a door that does not slide.
+pub(in crate::component) fn sliding_kind(json: &Value) -> Option<SlidingKind> {
+    (door_kind(json) == DoorKind::Sliding).then(|| match value_of(SLIDING_KIND, json) {
+        Some(ParameterValue::Text(kind)) if kind == POCKET => SlidingKind::Pocket,
+        _ => SlidingKind::Surface,
+    })
 }
 
 /// The side `key` (`hingeSide` or `swingSide`) of the door `json`: `left` or `right`, `left`

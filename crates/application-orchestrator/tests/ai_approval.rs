@@ -35,6 +35,7 @@ fn open_with(user_data: &UserDataFolder, script: &str) -> (Mutex<Orchestrator>, 
 
 fn approval(text: &str) -> AiOrder {
     AiOrder {
+        max_rounds: None,
         text: text.to_string(),
         mode: AiMode::Approval,
         provider: None,

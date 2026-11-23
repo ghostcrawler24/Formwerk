@@ -13,7 +13,7 @@
   },
   "parameters": {
     "opening": {
-      "centerDistanceAlongHost": 3.8,
+      "centerDistanceAlongHost": 5.0,
       "width": 1.0,
       "height": 1.2
     },

@@ -1006,6 +1006,7 @@ export class Viewport {
           break;
         case "pointerLeft":
           this.#pointer.leave();
+          this.#options.onLeave?.();
           break;
         case "pointer":
           this.#options.onPointer?.(pointerOf(intent.pointer));

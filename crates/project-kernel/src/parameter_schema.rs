@@ -216,6 +216,29 @@ impl ParameterSchema {
             .collect()
     }
 
+    /// The values the Werkzeug-Voreinstellungen of a tool start with in `snapshot`, for each
+    /// field in their order: its initial value, else the standard value of a field that always
+    /// applies (one without a condition), `None` for neither.
+    /// Unlike [`ParameterSchema::initial_values`] a field a new record leaves out (e.g. the
+    /// straight reveal of a window) still has the value it reads without one, so that a
+    /// required field of the dialog is not empty before anything is changed (#446).
+    pub fn preset_values(&self, snapshot: &ProjectSnapshot) -> Vec<ParameterSetting> {
+        self.fields
+            .iter()
+            .map(|field| ParameterSetting {
+                key: field.definition.key.clone(),
+                value: match &field.initial {
+                    InitialValue::None if field.definition.condition.is_none() => {
+                        field.standard.clone()
+                    }
+                    InitialValue::None => None,
+                    InitialValue::Value(value) => Some(value.clone()),
+                    InitialValue::FromProject(initial) => initial(snapshot, &field.definition),
+                },
+            })
+            .collect()
+    }
+
     /// `settings` in the order of the fields, those of no field at the end, each group in its
     /// own order: so a field is written after the fields before it, e.g. one whose condition
     /// reads another, or a table whose rows another one places (#302, windows and doors).

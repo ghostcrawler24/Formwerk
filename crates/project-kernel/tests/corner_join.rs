@@ -260,7 +260,7 @@ fn rueckgaengig_restores_both_walls_byte_for_byte() {
 }
 
 #[test]
-fn a_window_that_no_longer_fits_its_shortened_wall_blocks_the_join() {
+fn a_window_that_reaches_beyond_its_shortened_wall_does_not_block_the_join() {
     // The window spans 1.5 to 2.5 m along wall-001, which would end at 2.2 m.
     let fixture = project_with_walls(&[([0.0, 0.0], [4.0, 0.0]), ([2.2, 3.0], [2.2, -1.0])]);
     let window = include_str!(
@@ -270,18 +270,19 @@ fn a_window_that_no_longer_fits_its_shortened_wall_blocks_the_join() {
 
     let outcome = apply_change(fixture.path(), &join_corners(&["wall-001", "wall-002"])).unwrap();
 
-    assert_eq!(outcome.status(), project_kernel::ChangeStatus::Blocked);
-    assert!(outcome.changed_records().is_empty());
+    // Reaching beyond the wall is allowed (ADR 0018).
+    assert_eq!(
+        outcome.status(),
+        project_kernel::ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
     let errors = outcome
         .report()
         .diagnostics_of(project_kernel::ValidationSeverity::Error)
         .map(|diagnostic| diagnostic.message().to_string())
         .collect::<Vec<_>>();
-    assert!(
-        errors.iter().any(|error| error
-            .starts_with("window opening window-001 extends beyond host wall length 2.2")),
-        "{errors:?}"
-    );
+    assert_eq!(errors, Vec::<String>::new());
 }
 
 #[test]

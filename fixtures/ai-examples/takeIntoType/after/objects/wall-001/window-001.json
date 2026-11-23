@@ -1,0 +1,27 @@
+{
+  "id": "window-001",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-001",
+    "typeRef": "window-type-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.25,
+      "height": 1.25
+    },
+    "installationGap": 0.01,
+    "sillHeight": 0.9,
+    "exteriorSide": "right",
+    "insetReference": "center",
+    "insetOffset": 0.0
+  }
+}

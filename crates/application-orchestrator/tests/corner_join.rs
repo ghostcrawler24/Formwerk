@@ -73,10 +73,10 @@ fn joined_walls_end_in_their_corner_connected_and_rueckgaengig_takes_it_back() {
 }
 
 #[test]
-fn a_join_after_which_a_window_no_longer_fits_is_blocked_and_the_message_names_the_window() {
+fn a_join_after_which_a_window_reaches_beyond_its_wall_goes_through() {
     let user_data = UserDataFolder::new();
     // wall-001 from (0, 0) to (4, 0) with a window from 1.5 to 2.5 m along it; wall-002
-    // crosses it at x = 2.2, so the window no longer fits (#330).
+    // crosses it at x = 2.2, so the window reaches beyond it, which is allowed (ADR 0018).
     let project = support::fixture_project("valid-wall-hosted-opening");
     project.write(
         "objects/wall-002/object.json",
@@ -100,15 +100,22 @@ fn a_join_after_which_a_window_no_longer_fits_is_blocked_and_the_message_names_t
         .join_corners(&ids(&["wall-001", "wall-002"]))
         .unwrap();
 
-    assert_eq!(joined.status, ChangeStatus::Blocked, "{:?}", joined.message);
-    let message = joined.message.unwrap_or_default();
-    assert!(message.contains("window-001"), "{message}");
-    assert!(
-        message.contains("extends beyond host wall length 2.2"),
-        "{message}"
+    assert_eq!(
+        joined.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        joined.message
     );
-    // Nothing was changed: the state keeps the wall at its length.
-    assert_eq!(joined.state.undo, None);
+    // No error and no warning of the window; the narrow door of the fixture keeps its hint.
+    assert_eq!(
+        joined
+            .state
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.code.as_deref())
+            .collect::<Vec<_>>(),
+        [Some("narrowDoor")]
+    );
 }
 
 /// The display mesh of `entity_id` in the scenes of `state`.

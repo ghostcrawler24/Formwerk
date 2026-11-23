@@ -8,7 +8,8 @@
 //!
 //! A T joint on the body of the wall whose end no longer lies on the new reference line
 //! dissolves, in both walls. Hosted windows and doors keep their distance along the axis;
-//! one that no longer fits is a Validation Error that blocks it (ADR 0016).
+//! one may reach beyond the wall (ADR 0018); one that no longer touches it is a Validation
+//! Error that blocks it.
 
 use serde_json::{Map, Value};
 

@@ -105,6 +105,7 @@ fn run(
     attachments: &AiOrderAttachments,
 ) -> AiOrderEnd {
     let order = AiOrder {
+        max_rounds: None,
         text: "Schau dir das an.".to_string(),
         mode: AiMode::Ask,
         provider: None,
@@ -206,6 +207,7 @@ fn an_order_without_a_model_is_checked_against_and_sent_with_the_standard_model_
         .set_default_model("fake", Some("klein-1"))
         .unwrap();
     let order = AiOrder {
+        max_rounds: None,
         text: "Schau dir das an.".to_string(),
         mode: AiMode::Ask,
         provider: None,
@@ -373,6 +375,7 @@ fn the_provenance_log_names_the_attachments_and_not_their_content() {
     let orchestrator = Mutex::new(orchestrator);
 
     let order = AiOrder {
+        max_rounds: None,
         text: "Lege eine Wand an.".to_string(),
         mode: AiMode::FullAccess,
         provider: None,

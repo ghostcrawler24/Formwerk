@@ -2,7 +2,10 @@
 //! overview of the model the AI always gets.
 
 use ai_provider::AiTool;
-use project_kernel::{Object3d, ProjectSnapshot, component_module, object_description};
+use project_kernel::{
+    Object3d, ProjectSnapshot, ValidationReport, ValidationSeverity, component_module,
+    object_description,
+};
 use serde_json::{Map, Value, json};
 
 use super::AiMode;
@@ -19,7 +22,12 @@ const ASK_RULES: &str = "Modus: Ask. Du beantwortest Fragen zum Projekt und änd
 /// the AI reads those with the tool `read_component`. The reading tools of M3.8,
 /// `read_project_file` and `describe_type`, it names only if they are among the `offered`
 /// tools (#290).
-pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode, offered: &[AiTool]) -> String {
+pub(crate) fn system_text(
+    snapshot: &ProjectSnapshot,
+    report: &ValidationReport,
+    mode: AiMode,
+    offered: &[AiTool],
+) -> String {
     let offers = |name: &str| offered.iter().any(|tool| tool.name == name);
     let mut reading = String::new();
     if offers(READ_PROJECT_FILE) {
@@ -71,15 +79,18 @@ pub(crate) fn system_text(snapshot: &ProjectSnapshot, mode: AiMode, offered: &[A
          auch in Schnitt, Ansicht und 3D; Punkte nennst du als [x, y] in Metern, ein Storey liegt \
          auf seiner Höhe (elevation).\n\
          Übersicht des Modells (JSON):\n{}",
-        overview(snapshot)
+        overview(snapshot, report)
     )
 }
 
 /// The compact overview of the model as JSON: the Storeys (ID, name, elevation, height) and
 /// the 3D Objects with ID, type, name and Storeys, each Subblock under its host
 /// (`subblocks`); with the description and the Kennwerte (`keyValues`, from the module of the
-/// Component Kind) of each, but not all parameters.
-pub(crate) fn overview(snapshot: &ProjectSnapshot) -> String {
+/// Component Kind) of each, but not all parameters. A 3D Object that the Validation Report
+/// has messages for carries them as `findings` (`severity`, `code` if it has one, `message`),
+/// as the panel Prüfung shows them, but without the filters of the user's workspace; a
+/// component without a message has no such field.
+pub(crate) fn overview(snapshot: &ProjectSnapshot, report: &ValidationReport) -> String {
     let storeys: Vec<Value> = snapshot
         .storeys()
         .iter()
@@ -101,13 +112,18 @@ pub(crate) fn overview(snapshot: &ProjectSnapshot) -> String {
     let components: Vec<Value> = objects
         .iter()
         .filter(|object| !hosted(object))
-        .map(|object| component(snapshot, object, objects))
+        .map(|object| component(snapshot, report, object, objects))
         .collect();
     json!({ "storeys": storeys, "components": components }).to_string()
 }
 
 /// `object` in the overview, with the Subblocks among `objects` hosted by it.
-fn component(snapshot: &ProjectSnapshot, object: &Object3d, objects: &[Object3d]) -> Value {
+fn component(
+    snapshot: &ProjectSnapshot,
+    report: &ValidationReport,
+    object: &Object3d,
+    objects: &[Object3d],
+) -> Value {
     let mut entry = Map::new();
     entry.insert("id".to_string(), json!(object.id()));
     entry.insert("type".to_string(), json!(object.object_type()));
@@ -130,13 +146,34 @@ fn component(snapshot: &ProjectSnapshot, object: &Object3d, objects: &[Object3d]
     if !key_values.is_empty() {
         entry.insert("keyValues".to_string(), Value::Object(key_values));
     }
+    let findings: Vec<Value> = report
+        .diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.project_entity_id() == Some(object.id()))
+        .map(|diagnostic| {
+            let mut finding = Map::new();
+            let severity = match diagnostic.severity() {
+                ValidationSeverity::Error => "error",
+                ValidationSeverity::Warning => "warning",
+            };
+            finding.insert("severity".to_string(), json!(severity));
+            if let Some(code) = diagnostic.code() {
+                finding.insert("code".to_string(), json!(code));
+            }
+            finding.insert("message".to_string(), json!(diagnostic.message()));
+            Value::Object(finding)
+        })
+        .collect();
+    if !findings.is_empty() {
+        entry.insert("findings".to_string(), Value::Array(findings));
+    }
     if !object.storey_references().is_empty() {
         entry.insert("storeys".to_string(), json!(object.storey_references()));
     }
     let subblocks: Vec<Value> = objects
         .iter()
         .filter(|other| other.host_reference() == Some(object.id()))
-        .map(|other| component(snapshot, other, objects))
+        .map(|other| component(snapshot, report, other, objects))
         .collect();
     if !subblocks.is_empty() {
         entry.insert("subblocks".to_string(), Value::Array(subblocks));

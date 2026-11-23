@@ -377,3 +377,47 @@ fn in_plan_the_cut_mullion_and_the_glass_of_each_field_are_contour() {
     assert_eq!(of(PlanLineKind::Contour), 5);
     assert_eq!(of(PlanLineKind::View), 1);
 }
+
+#[test]
+fn a_round_window_has_a_round_frame_and_glass_cut_as_wide_as_they_are_at_the_plane() {
+    // #439: a circle of 1.2 m round 1.4 m above the floor, from 1.4 to 2.6 along x; the frame
+    // from 0.59 m to 0.52 m round its centre, the glass inside it.
+    let body = body(json!({ "shape": "round", "opening": {
+        "centerDistanceAlongHost": 2.0, "width": 1.2, "height": 1.2
+    } }));
+    let rounded = |points: &[[f64; 2]]| {
+        points
+            .iter()
+            .map(|point| point.map(|value| (value * 1e9).round() / 1e9 + 0.0))
+            .collect::<Vec<_>>()
+    };
+    let contours = |cut_z: f64| -> Vec<Vec<[f64; 2]>> {
+        body.plan_lines(cut_z)
+            .iter()
+            .filter(|line| line.kind == PlanLineKind::Contour)
+            .map(|line| rounded(&line.points))
+            .collect()
+    };
+    let strip = |from: f64, to: f64, half: f64| {
+        rounded(&[
+            [from, -half],
+            [to, -half],
+            [to, half],
+            [from, half],
+            [from, -half],
+        ])
+    };
+
+    // Through the centre: the frame on either side of the glass.
+    assert_eq!(
+        contours(1.4),
+        [
+            strip(1.41, 1.48, 0.035),
+            strip(2.52, 2.59, 0.035),
+            strip(1.48, 2.52, 0.012),
+        ]
+    );
+    // Above the glass the frame is one piece: half the chord √(0.59² − 0.55²).
+    let half = (0.59f64 * 0.59 - 0.55 * 0.55).sqrt();
+    assert_eq!(contours(1.95), [strip(2.0 - half, 2.0 + half, 0.035)]);
+}

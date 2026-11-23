@@ -1,0 +1,6 @@
+{
+  "change": {
+    "type": "moveOpenings",
+    "moves": [{ "entityId": "door-001", "centerDistance": 4.5 }]
+  }
+}

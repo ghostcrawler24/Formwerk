@@ -18,9 +18,9 @@ Diese Seite hält fest, was die integrierte KI von Formwerk heute sieht und tun 
 
 | Werkzeug | Was es tut |
 | --- | --- |
-| `overview` (*Übersicht*) | Die kompakte Übersicht des Modells, wie sie jetzt ist: Storeys (ID, Name, Höhe, Höhenlage) und Bauteile mit ID, Typ, Name, Storeys und Host-Baum, **ohne Parameter**. Dieselbe Übersicht steht schon im Systemtext. |
-| `read_component` (*Bauteil lesen*) | Die Parameter eines Bauteils (Längen in Metern, Winkel in Grad). |
-| `select_by_criteria` (*Nach Kriterien auswählen*) | Wählt die Bauteile, die alle Kriterien treffen, in der aktiven View aus und gibt ihre IDs zurück. Felder `type`, `layer`, `assembly`, `buildingMaterial`, `storey`, `height`, `thickness`, `name`; Vergleiche `is`, `isNot`, `lessThan`, `greaterThan`, `contains`. Ändert nichts. |
+| `overview` (*Übersicht*) | Die kompakte Übersicht des Modells, wie sie jetzt ist: Storeys (ID, Name, Höhe, Höhenlage) und Bauteile mit ID, Typ, Name, Beschreibung, Storeys, Host-Baum (Fenster und Türen unter ihrer Wand) und Kennwerten (`keyValues`, siehe [KI-Änderungsablauf](ki-aenderungsablauf.md#kennwerte-und-beschreibung-in-der-übersicht)), dazu je Bauteil die Meldungen des Validation Report (`findings` mit `severity`, `code`, `message`, nur wenn vorhanden; [#437](https://github.com/ghostcrawler24/Formwerk/issues/437)). Alle Parameter liefert `read_component`. Dieselbe Übersicht steht schon im Systemtext. |
+| `read_component` (*Bauteil lesen*) | Die Parameter eines Bauteils (Längen in Metern, Winkel in Grad); bei Fenster und Tür mit Typ die mit dem Typ aufgelösten Werte und dazu `fromType` (Schlüssel der Werte aus dem Typ) und `overridden` (Schlüssel der überschriebenen Typwerte; [#434](https://github.com/ghostcrawler24/Formwerk/issues/434)). |
+| `select_by_criteria` (*Nach Kriterien auswählen*) | Wählt die Bauteile, die alle Kriterien treffen, in der aktiven View aus und gibt ihre IDs zurück. Felder `type`, `layer`, `assembly`, `buildingMaterial`, `storey` (bei Fenster und Tür das Base Storey der Wand), `height`, `thickness`, `name`, `renovationStatus`, `function`, `windowType`, `doorType` und seit [#438](https://github.com/ghostcrawler24/Formwerk/issues/438) `typeRef` (Fenster- oder Türtyp, `null` für ohne Typ) und `host` (Wand eines Fensters oder einer Tür); Vergleiche `is`, `isNot`, `lessThan`, `greaterThan`, `contains`. Ändert nichts. |
 | `propose_change` (*Änderung vorschlagen*) | Ein Eintrag des AI Change Set: eine der Änderungen, die der Nutzer per Befehl macht (Liste unten). Formwerk prüft ihn sofort und antwortet mit Nummer und Ergebnis; ein ungültiger Eintrag darf genau einmal ersetzt werden (`replaces`, AI Repair Attempt). |
 
 ### Befehle, die die KI vorschlagen kann
@@ -31,6 +31,11 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 | --- | --- |
 | `createWall` | Wand anlegen |
 | `createWalls` | Wände anlegen (Reihe, Ring oder einzeln) |
+| `createSlab` | Decke anlegen ([#435](https://github.com/ghostcrawler24/Formwerk/issues/435)) |
+| `createSlabFromWalls` | Decke aus Wänden (Zauberstab; mit `slabId` Aussparung aus Wänden) |
+| `createSlabCutout` | Aussparung anlegen ([#436](https://github.com/ghostcrawler24/Formwerk/issues/436)) |
+| `editSlabOutline` | Umriss bearbeiten (Punkt einfügen, verschieben, löschen; Polygon addieren, abziehen; Kante versetzen, krümmen; Kantenwinkel) |
+| `editSlabSlope` | Gefälle setzen, verschieben, drehen, löschen; Teilungslinien |
 | `moveObjects` | Verschieben |
 | `moveCorner` | Ecke verschieben, mit Verknüpfung am Ziel |
 | `splitWall` | Wand teilen (neue Ecke auf der Achse) |
@@ -46,6 +51,17 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 | `curveWall` | Kante krümmen |
 | `adjustWalls` | Anpassen |
 | `changeStoreys` | Geschosse ändern |
+| `createWindow` | Fenster anlegen (Wand, Abstand mit Anker, Außenseite, Parameter inkl. `typeRef`; [#433](https://github.com/ghostcrawler24/Formwerk/issues/433)) |
+| `createDoor` | Tür anlegen (Wand, Abstand mit Anker, Bandseite, Aufschlagseite, Parameter inkl. `typeRef`; [#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `moveOpenings` | Öffnung verschieben (entlang der Wand; [#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `multiplyOpening` | Öffnung multiplizieren ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `rehostOpening` | Öffnung in andere Wand verschieben ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `fitOpenings` | In Wand einpassen ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `flipOpenings` | Links/rechts spiegeln, Aufschlag wechseln ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `resetToType` | Auf Typ zurücksetzen ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `takeIntoType` | In Typ übernehmen ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `saveAsType` | Als Typ speichern ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `changeOpeningTypes` | Attribute ändern, nur Fenster- und Türtypen; jede andere Attributart ist ungültig ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
 
 ### Kontext eines Auftrags
 
@@ -56,10 +72,10 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 
 ### Grenzen
 
-- **Höchstens 10 Runden** (Anfrage → Werkzeuge → Ergebnisse) je Auftrag, dann endet er als fehlgeschlagen.
+- **Höchstens so viele Runden** (Anfrage → Werkzeuge → Ergebnisse) je Auftrag, wie eingestellt sind (1 bis 100, Standard 10; seit [#452](https://github.com/ghostcrawler24/Formwerk/issues/452), Feld `maxRounds` des Auftrags, Einstellung des Nutzers im Chat), dann endet er als fehlgeschlagen („Die KI hat nach 15 Runden noch keine Antwort gegeben.“).
 - **Ein AI Repair Attempt** je ungültigem Eintrag; ein Verstoß gegen AI Access oder einen gesperrten Layer geht nicht an die Reparatur, sondern an die Nachfrage beim Nutzer.
 - **Gesperrte Bauteile** (AI Access `locked`, gesperrter Layer) ändert die KI nicht, auch nicht indirekt; lesen darf sie sie.
-- **Nicht vorschlagen** kann die KI *AI Access ändern*, Wiederherstellen, *CAD-Attribute ergänzen*, *Attribute ändern* und die Projekt-Einstellungen.
+- **Nicht vorschlagen** kann die KI *AI Access ändern*, Wiederherstellen, *CAD-Attribute ergänzen*, *Attribute ändern* (außer für Fenster- und Türtypen, `changeOpeningTypes`) und die Projekt-Einstellungen.
 - **Kein Streaming:** Eine Antwort kommt ganz (Claude: höchstens 16 000 Tokens).
 
 ## Was fehlt
@@ -72,7 +88,8 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 - **Keine Kataloge:** Kein Werkzeug listet Layer, Assemblies, Building Materials oder Surfaces; die KI kennt deren IDs nur, wenn ein Bauteil sie nennt.
 - **Kriterien ohne Lage:** `select_by_criteria` kennt weder Länge, Lage, Verbindungen noch ID; „die Wand links“ oder „alle Wände an der Ecke“ muss die KI aus den Parametern selbst ableiten.
 - **Felder ohne eigenen Befehl** (z. B. eine Beschreibung oder einzelne Felder der Bauteil-Datei) kann die KI nicht ändern; einen Schreibweg über Patches gibt es nicht.
-- **Fenster und Türen anlegen** kann die KI nicht: Einen Befehl dafür gibt es noch nicht (M5).
+- **Fenster und Türen** legt die KI seit M5.1 an und bearbeitet sie samt ihren Typen und Formen ([#433](https://github.com/ghostcrawler24/Formwerk/issues/433), [#434](https://github.com/ghostcrawler24/Formwerk/issues/434), [#445](https://github.com/ghostcrawler24/Formwerk/issues/445)); die Decke ebenso ([#435](https://github.com/ghostcrawler24/Formwerk/issues/435), [#436](https://github.com/ghostcrawler24/Formwerk/issues/436)). Das „Fertig, wenn“ von M5.1 prüft es als Szenario ohne Netz ([#446](https://github.com/ghostcrawler24/Formwerk/issues/446), siehe [KI-Änderungsablauf](ki-aenderungsablauf.md#prüfen-im-modell)).
+- **Testauftrag M5.1** (`decke-fenster-tuer`, Meilenstein `M5.1`, Kategorie `zeichnen`, Approval Mode; Wunsch des Nutzers 22.11.2026, [#446](https://github.com/ghostcrawler24/Formwerk/issues/446)): eine Decke über dem Raum aus den vier Aussenwänden, ein Fenster in der Südwand, eine Tür in der Ostwand, dann das Fenster breiter und die Tür verschoben. Die Breite und die Lage prüft die Antwort der KI (`answerContains`), den Rest die Kriterien `type` und `host`. Echte KI-Tests laufen nur noch gegen die echte API und nur mit Haiku 5.5; die Szenarien ohne Netz prüfen die Verdrahtung und zählen nicht als KI-Test (Regel in `docs/agents/workflow.md`).
 - **Fragen zur Software** aus der Doku von Formwerk beantwortet die KI nicht ([#233](https://github.com/ghostcrawler24/Formwerk/issues/233)).
 
 ## Testaufträge und Lauf
@@ -108,8 +125,8 @@ Gebaut mit [#280](https://github.com/ghostcrawler24/Formwerk/issues/280). Ein wi
   - Beide zusammen, keine von beiden, ein unbekannter Meilenstein oder eine unbekannte ID: Der Lauf bricht mit einer Meldung ab, die die Meilensteine und die IDs des Katalogs nennt. Tests ohne Netz (`ai_tasks.rs`) prüfen die Auswahl (`select` in `support/ai_tasks.rs`) und dass jeder Auftrag `milestone` und `category` hat; sie prüfen weiter alle Aufträge.
   - Das Ergebnis-JSON nennt die Auswahl (`selection`: `milestone` oder `null`, `ids` in der Reihenfolge des Katalogs); jedes Ergebnis eines Auftrags trägt `milestone` und `category`.
 - **API-Key** aus der Umgebungsvariable `FORMWERK_AI_TASKS_KEY`; ohne sie bricht der Lauf vor jeder Anfrage mit einer Meldung ab.
-- **Modell** fest im Lauf: `claude-sonnet-5-5` (Konstante `MODEL`), bei „vorher“ und „nachher“ dasselbe.
-- **Kostengrenze** je Lauf: höchstens 5 USD, mit der Umgebungsvariable `FORMWERK_AI_TASKS_BUDGET_USD` überschreibbar. Gezählt wird nach jeder Antwort des Anbieters, aus ihren Tokens und dem Preis des Modells in der Preisliste des Orchestrators (`claude-sonnet-5-5`: 2 / 10 USD je Million Tokens ein / aus). Ist die Grenze erreicht, geht keine Anfrage mehr hinaus: Der laufende Auftrag scheitert mit `failure` „Budget erreicht“, die übrigen stehen mit `status: "skipped"` und `failure` „nicht gelaufen (Budget)“ im Ergebnis. Der Lauf gibt die Kosten nach jedem Auftrag aus. Ein Test ohne Netz (`a_budget_stops_the_run_after_the_answer_that_crosses_it_and_skips_the_other_tasks`) prüft das.
+- **Modell** fest im Lauf: `claude-haiku-5-5` (Konstante `MODEL`, keine Variable; Beschluss des Nutzers 22.11.2026: echte KI-Tests nur mit echten API-Aufrufen und nur mit Haiku 5.5). Die Läufe „vorher“ und „nachher“ vom 01.11.2026 liefen mit `claude-sonnet-5-5`; ihre Tabellen bleiben unverändert stehen.
+- **Kostengrenze** je Lauf: höchstens 5 USD, mit der Umgebungsvariable `FORMWERK_AI_TASKS_BUDGET_USD` überschreibbar. Gezählt wird nach jeder Antwort des Anbieters, aus ihren Tokens und dem Preis des Modells in der Preisliste des Orchestrators (`claude-haiku-5-5`: 0,10 / 0,50 USD je Million Tokens ein / aus). Ist die Grenze erreicht, geht keine Anfrage mehr hinaus: Der laufende Auftrag scheitert mit `failure` „Budget erreicht“, die übrigen stehen mit `status: "skipped"` und `failure` „nicht gelaufen (Budget)“ im Ergebnis. Der Lauf gibt die Kosten nach jedem Auftrag aus. Ein Test ohne Netz (`a_budget_stops_the_run_after_the_answer_that_crosses_it_and_skips_the_other_tasks`) prüft das.
 - **Variante** aus `FORMWERK_AI_VARIANT` (ohne sie `heute`): welche der Werkzeuge des Orchestrators die KI bekommt (ein Eintrag in `VARIANTS`). `heute` sind die Werkzeuge nach M10 (`overview`, `read_component`, `select_by_criteria`, `propose_change`); `lesen` ([#290](https://github.com/ghostcrawler24/Formwerk/issues/290)) sind dieselben und dazu `read_project_file` und `describe_type`; `patch` ([#289](https://github.com/ghostcrawler24/Formwerk/issues/289)) sind die von `heute` und dazu `propose_patch`, mit eingeschaltetem Patch-Prototyp im Orchestrator; nach dem Auftrag wendet der Lauf die gültigen Patches in ihrer Reihenfolge auf seine Kopie des Projekts an, so dass die Erwartung auf dem geprüften Stand gilt. Die Werkzeuge beschränkt der Orchestrator selbst (`Orchestrator::set_ai_tool_limit`, nur für den Lauf, die App setzt es nie), und der **Systemtext nennt nur die angebotenen**: In `heute` und `patch` fehlen die Sätze zu `read_project_file` und `describe_type`. Ein Test ohne Netz (`each_variant_offers_its_tools_and_the_system_text_names_only_those`) bildet jede Variante auf ihre Werkzeuge ab.
 - Im **Approval Mode** nimmt der Lauf alle gültigen Einträge an. Danach öffnet er das Projekt neu, damit ein offenes Set verfällt und sein Provenance Log geschrieben ist.
 - **Ergebnis** als JSON in `target/ai-tasks/<Variante>.json`: je Auftrag `success` (Erwartung erreicht), `checks` (jede Prüfung mit `met` und dem Gefundenen), `status`, `toolCalls` (Namen in Reihenfolge), `tokens` (`input`, `output`), `costUsd` (geschätzt nach der Preisliste), `repairAttempts` (aus dem Provenance Log), `answer`, `failure`; dazu `summary` mit den Summen und der Grenze (`budgetUsd`, `costUsd` die tatsächlichen Kosten). Die Zusammenfassung trägt man von Hand hier ein.
@@ -351,6 +368,18 @@ Was die Kommentare schon zeigen (gesammelt, ausgewertet erst im AI Harness):
 - **Rolle einer Wand:** Ob eine Wand aussen, innen oder frei stehend ist, leitet die KI aus Namen und Beschreibung ab. Ein Feld dafür würde die Zuordnung eindeutig machen.
 - **Kontext der Nachfrage:** Die Ergebnisse der Werkzeugaufrufe (z. B. die Antwort von `propose_change`) und der Stand vor dem Auftrag fehlen der Nachfrage. Ein echtes Fortsetzen des Gesprächs beim Anbieter gibt es im Orchestrator nicht; das gehört zum Harness.
 - **Schema der Befehle:** Das Format von `changeObjectParameters` leitete die KI aus dem Muster ab, statt es mit `describe_type` nachzuschlagen.
+
+## Lauf M5.1 (Haiku 5.5)
+
+Erster Lauf nach dem Beschluss vom 22.11.2026 (echte KI-Tests nur mit echten API-Aufrufen und nur mit Haiku 5.5). Der neue Auftrag von M5.1, `decke-fenster-tuer`, ausgewählt über `FORMWERK_AI_TASKS_MILESTONE=M5.1`, Variante `lesen`, Modell `claude-haiku-5-5`, Datum: 22.11.2026, Lauf `lauf-1795369458`, Stand des Codes: `m5.1-formen-ki` bei `fa280339` (alle Tickets #432–#446 und die Review-Befunde). Der Koordinator hat den Lauf gestartet; Ergebnis: **1 von 1 erreicht, 0,024 USD** (Grenze 5 USD), 10 Werkzeugaufrufe (4 × `describe_type`, 6 × `propose_change`), 194 708 Tokens ein, 3 978 aus, **ein Reparaturversuch**. Das Gespräch liegt im Archiv des Testprojekts (`ai/tests/project/` im Benutzerordner der App), der Kommentar in `ai/tests/kommentare/lauf-1795369458.md`.
+
+Die KI legte die Decke über den Achsen (0, 0)–(8, 6) an (20 cm, Oberkante 3,00 m), das Fenster in die Südwand (später 2,00 m breit) und die Tür in die Ostwand (danach mit der Mitte bei 4,50 m).
+
+**Befunde des Laufs** (für Folgetickets):
+
+- **Höhenbezug der Tür:** Der Standardbezug der Tür ist die Oberkante der Decke. Mit der eben angelegten Decke *über* dem Raum (Oberkante 3,00 m) läge die Tür über der Wand (2,80 m) und wäre losgelöst; die KI hat sie deshalb von sich aus auf das Geschoss bezogen (Schwelle 0 m) – daher der Reparaturversuch. Gemeint ist laut Spec (Story 18) die Decke *unter* der Tür, auf deren Fertigboden die Schwelle liegt; welche Decke der Bezug wählt, ist zu prüfen.
+- **`exteriorDirection` der Tür:** Bei der Tür kommt sie aus der Aufschlagseite (`swingSide`); die KI las [-1, 0] (Westen) als „Außenseite“ und wunderte sich, dass eine Ostwand außen nach Westen zeigt. Name oder Erklärung in `describe_type door` schärfen.
+- **Vorschläge der KI:** Außenrichtung je Wand in der Übersicht; nach Änderungen `read_component` für die Endwerte; Bedeutung von `swingSide` (links/rechts, innen/außen) eindeutig erklären.
 
 ## Folgerungen für den AI Harness
 

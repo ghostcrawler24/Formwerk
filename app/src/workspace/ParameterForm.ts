@@ -101,7 +101,9 @@ export const PARAMETER_GROUPS: readonly {
   { group: "structure", label: "Aufbau" },
   // Of a window or door (#331).
   { group: "placement", label: "Lage" },
+  { group: "corner", label: "Eckfenster" },
   { group: "dimensions", label: "Maße" },
+  { group: "shape", label: "Form" },
   { group: "height", label: "Höhe" },
   { group: "frame", label: "Rahmen" },
   { group: "division", label: "Teilung" },
@@ -290,8 +292,10 @@ function valueOfText(
  * Whether the field of `parameter` applies with the fields as they are: always without a
  * condition, otherwise while the field it names holds one of its values (`null` for none),
  * or with `negated` while it holds none of them. Never while that field holds no valid
- * value, e.g. „verschieden“, nor while it does not apply itself (#333: the widths of the frame
- * of an empty window, whose choice of coupled widths does not apply).
+ * value, e.g. „verschieden“. A field that does not apply itself holds none of the values: so
+ * not with a plain condition (#333: the widths of the frame of an empty window, whose choice
+ * of coupled widths does not apply), but with `negated` (the swing side of a hinged door, whose
+ * kind of sliding does not apply, Review M5.1).
  */
 export function applies(
   parameter: ParameterDefinition,
@@ -304,8 +308,11 @@ export function applies(
     return true;
   }
   const other = parameters.find((candidate) => candidate.key === condition.key);
-  if (other === undefined || !applies(other, parameters, form, units)) {
+  if (other === undefined) {
     return false;
+  }
+  if (!applies(other, parameters, form, units)) {
+    return condition.negated;
   }
   const value = fieldValue(other, form, units);
   return value !== undefined && condition.values.includes(value) !== condition.negated;

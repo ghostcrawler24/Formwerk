@@ -6,7 +6,6 @@
 use project_kernel::ProjectChange;
 use serde::Deserialize;
 
-use crate::tool_presets::new_slab_parameters;
 use crate::{ChangeResult, Orchestrator, OrchestratorError, ParameterSetting};
 
 /// Which edges of the walls the outline of „Decke aus Wänden“ follows.
@@ -62,19 +61,8 @@ impl Orchestrator {
         &mut self,
         wand: &SlabFromWalls,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
-        // A cut-out takes no parameters.
-        let (parameters, notice) = match wand.slab_id {
-            None => new_slab_parameters(snapshot, &wand.parameters),
-            Some(_) => (Vec::new(), None),
-        };
-        let change = ProjectChange::CreateSlabFromWalls(project_kernel::SlabFromWalls {
-            base_storey: wand.base_storey.clone(),
-            point: wand.point,
-            edge: wand.edge.into(),
-            slab_id: wand.slab_id.clone(),
-            parameters: parameters.into_iter().map(Into::into).collect(),
-        });
+        let (wand, notice) = wand.for_kernel(&self.current_project()?.snapshot);
+        let change = ProjectChange::CreateSlabFromWalls(wand);
         let mut result = self.apply(&change)?;
         result.add_notice(notice);
         Ok(result)

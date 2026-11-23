@@ -2,8 +2,9 @@
  * Die Decke unter der Öffnung (#348) in the mock, like the kernel (`opening/slab_below.rs`):
  * with the height reference `slabTop` a door or window measures its height from the top of
  * the slab below it. Of the slabs in the scene of its wall whose outline holds the centre of the
- * opening in plan (not in a cut-out), the one whose top there lies nearest the floor of the
- * wall; without one the floor of the wall. The mock slopes the top only by the first slope of a
+ * opening in plan (not in a cut-out) and whose top there lies below the top of the wall, the one
+ * whose top lies nearest the floor of the wall; without one the floor of the wall. A slab over
+ * the room is no slab below the opening (#448). The mock slopes the top only by the first slope of a
  * slab without slope dividers, and it moves no opening when the slab below it changes.
  */
 
@@ -36,9 +37,10 @@ export function referenceAboveFloor(
     return 0;
   }
   const point = pointBeside(wall, centre, 0);
+  const wallTop = floor + wall.height;
   const tops = (scene.slabs ?? []).flatMap((slab) => {
     const top = slabTopAt(slab, point);
-    return top === null ? [] : [top];
+    return top === null || top >= wallTop ? [] : [top];
   });
   if (tops.length === 0) {
     return 0;

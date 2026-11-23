@@ -11,6 +11,7 @@ import {
 } from "../MockProject";
 import {
   doorBoundErrors,
+  doorKind,
   inDoorFieldOrder,
   MOCK_DOOR_PARAMETERS,
   MOCK_DOOR_PRESETS,
@@ -51,14 +52,19 @@ export function createDoor(door: NewDoor): MockChange {
     for (const { key, value } of door.parameters) {
       merged[key] = value;
     }
+    // The sides of the tool win over those of the parameters; a sliding door (#442) has no hinge,
+    // the side of the tool's hinge is the direction it runs to.
+    merged.hingeSide = door.hingeSide;
+    merged.swingSide = door.swingSide;
+    if (doorKind(merged) === "sliding") {
+      merged.slideTo = door.hingeSide;
+    }
     let values: MockDoorParameters = {};
     for (const { key, value } of inDoorFieldOrder(
       Object.entries(merged).map(([key, value]) => ({ key, value: value ?? null })),
     )) {
       values = withDoorValue(values, key, value);
     }
-    values.hingeSide = door.hingeSide;
-    values.swingSide = door.swingSide;
     // With a type the door takes its values from it (#344).
     const typeRef = values.typeRef ?? null;
     if (typeRef !== null) {
@@ -85,9 +91,9 @@ export function createDoor(door: NewDoor): MockChange {
       top: roundCoordinate(bottom + Number(values.height)),
       ends: openingEnds(wall, centre, width),
       exteriorSide: null,
-      hingeSide: door.hingeSide,
+      // Of a sliding door none is written: it reads as its standard value `left`.
+      hingeSide: values.hingeSide === "right" ? "right" : "left",
       swingSide: door.swingSide,
-      warning: false,
       locked: false,
       aiAccess: "free",
       ...(reveal === undefined ? {} : { reveal }),
@@ -99,7 +105,7 @@ export function createDoor(door: NewDoor): MockChange {
       `objects/${wall.entityId}/${entityId}.json`,
     );
     const errors: ProjectDiagnostic[] = [
-      ...overlapErrors(added, openingsOf(scene)),
+      ...overlapErrors(added, openingsOf(scene), scene.walls),
       ...doorBoundErrors(added, resolved),
       ...(missingType === null ? [] : [missingType]),
     ];

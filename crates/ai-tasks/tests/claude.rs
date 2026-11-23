@@ -25,7 +25,7 @@ use ai_tasks::{
 };
 
 /// The model of the run against Claude, the same before and after M3.8 (spec #279).
-const MODEL: &str = "claude-sonnet-5-5";
+const MODEL: &str = "claude-haiku-5-5";
 
 /// What a run may cost at most without [`BUDGET_VARIABLE`], in USD.
 const BUDGET_USD: f64 = 5.0;

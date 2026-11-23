@@ -4,18 +4,33 @@
 //! frame is divided by mullions and transoms into fields, each with its glass and, if it
 //! opens, its sash, where the Project Kernel's typed opening parameters put them. The window
 //! stays flat: in an arc wall it stands on the chord between its ends on the arc. The hole
-//! it sits in is the wall's ([`crate::WallOpening`]).
+//! it sits in is the wall's ([`crate::WallOpening`]). A corner window (#440) is one body of
+//! its two legs, each in its wall; what reaches the corner meets the other leg on the mitre.
+//! An arched or round window (#439) has a frame that follows its outline, and what lies
+//! inside the frame ends at the arch: the mullions, the transoms, the sashes and the glass.
 
-use project_kernel::{OpeningParameters, WallSide};
+use project_kernel::{OpeningParameters, OutlineKind, ShapeOutline, WallSide};
 
+use crate::shaped::{self, named_alike};
 use crate::{
-    DisplayMesh, FaceNames, GeometryEngine, GeometryError, PlanLine, PlanLineKind, Profile,
+    DisplayMesh, FaceNames, GeometryEngine, GeometryError, PlanLine, PlanLineKind, Plane, Profile,
     Segment, Solid,
 };
+
+/// How far the solid a part of an arched or round window loses reaches beyond the part across
+/// the wall and beyond the arch (metres), so that no face of it lies on a face of the part.
+const CUT_MARGIN: f64 = 0.01;
+
+/// Lengths closer than this count as equal (metres).
+const TOLERANCE: f64 = 1e-9;
 
 /// Parts thinner than this in any direction (metres) are left out: a frame of no width, a
 /// sill of no thickness.
 const SMALLEST_PART: f64 = 1e-6;
+
+/// How far a part of a leg of a corner window reaches beyond the mitre before it is cut there
+/// (metres), so that no face of it lies on the mitre before the cut.
+const BEYOND_MITRE: f64 = 0.01;
 
 /// A window from the Project Kernel's typed opening parameters, in neutral types: where its
 /// rough opening lies in its wall and the sizes of its parts.
@@ -52,6 +67,25 @@ pub struct WindowBody {
     pub division: Option<DivisionBody>,
     /// The sill inside and the sill outside, while they are switched on.
     pub sills: [Option<SillBody>; 2],
+    /// The outline of an arched or round window (#439), along the chord from its first end
+    /// and up from the floor like `bottom` and `top`; `None` for a rectangle.
+    pub outline: Option<ShapeOutline>,
+    /// The corner of a leg of a corner window (#440): its frame runs up to the end at the
+    /// corner without installation gap, and what reaches that end meets the other leg on the
+    /// mitre; `None` for any other window.
+    pub corner: Option<CornerBody>,
+    /// The second leg of a corner window, in the partner wall, a body built with this one;
+    /// `None` for any other window and for the second leg itself.
+    pub leg: Option<Box<WindowBody>>,
+}
+
+/// The corner of a leg of a corner window (#440).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CornerBody {
+    /// Which of the ends lies at the corner: 0 or 1.
+    pub at: usize,
+    /// Two points in plan on the vertical plane where the legs meet (the mitre).
+    pub mitre: [[f64; 2]; 2],
 }
 
 /// A sill of a [`WindowBody`]: from the frame across the face of the wall, on the bottom of
@@ -137,19 +171,47 @@ impl From<&OpeningParameters> for WindowBody {
                 sill(parts.and_then(|parts| parts.sill_interior())),
                 sill(parts.and_then(|parts| parts.sill_exterior())),
             ],
+            corner: opening.corner().map(|corner| CornerBody {
+                at: corner.at(),
+                mitre: corner.mitre(),
+            }),
+            leg: opening
+                .corner()
+                .and_then(|corner| corner.leg())
+                .map(|leg| Box::new(Self::from(leg))),
+            outline: Some(opening.outline())
+                .filter(|outline| outline.kind() != OutlineKind::Rectangle),
         }
     }
 }
 
 /// One part of the window: a box along the chord from and to `along` (metres from its first
 /// end), across the axis from and to `across`, up from and to `up` (absolute z), whose faces
-/// all carry `name`.
+/// all carry `name`; cut at the mitre of a corner window if `mitred` (#440); in an arched or
+/// round window shaped in the plane of the wall (`shape`).
 #[derive(Debug, Clone, PartialEq)]
 struct Part {
     name: &'static str,
     along: [f64; 2],
     across: [f64; 2],
     up: [f64; 2],
+    mitred: bool,
+    shape: PartShape,
+}
+
+/// How a part of an arched or round window is shaped in the plane of its wall (#439), its
+/// outlines along the chord and up in absolute z like the part.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum PartShape {
+    /// The box itself.
+    Box,
+    /// The outline the box encloses: the glass of a field that fills the arch or the circle.
+    Outline(ShapeOutline),
+    /// The box less what lies above the arch of this outline: a mullion, a transom, a sash or
+    /// the glass of a field up to the arch.
+    UnderArch(ShapeOutline),
+    /// The first outline less the second: the frame.
+    Ring(ShapeOutline, ShapeOutline),
 }
 
 impl WindowBody {
@@ -170,31 +232,55 @@ impl WindowBody {
         let frame_across = [outer.min(inner), outer.max(inner)];
         let mut parts = Vec::new();
         let [mut along_from, mut along_to] = [gap, length - gap];
+        // The frame of a leg of a corner window runs up to the corner (#440).
+        match self.corner.map(|corner| corner.at) {
+            Some(0) => along_from = 0.0,
+            Some(_) => along_to = length,
+            None => {}
+        }
+        let [frame_from, frame_to] = [along_from, along_to];
         let [mut up_from, mut up_to] = [floor + bottom + gap, floor + top - gap];
+        // The outline of an arched or round window in absolute z, inside the installation gap
+        // (#439), and inside the frame.
+        let shaped = self
+            .outline
+            .map(|outline| outline.moved(0.0, floor).inset([gap; 4]));
+        let mut inside_frame = shaped;
         if let Some([width_top, width_bottom, left, right]) = self.frame {
             // Seen from outside on the left face the end of the chord lies to the left.
             let [at_start, at_end] = match self.exterior_side {
                 WallSide::Left => [right, left],
                 WallSide::Right => [left, right],
             };
+            inside_frame =
+                shaped.map(|outline| outline.inset([width_top, width_bottom, at_start, at_end]));
             let frame = |along: [f64; 2], up: [f64; 2]| Part {
                 name: "frame",
                 along,
                 across: frame_across,
                 up,
+                mitred: false,
+                shape: PartShape::Box,
             };
-            parts.extend([
-                frame([along_from, along_from + at_start], [up_from, up_to]),
-                frame([along_to - at_end, along_to], [up_from, up_to]),
-                frame(
-                    [along_from + at_start, along_to - at_end],
-                    [up_from, up_from + width_bottom],
-                ),
-                frame(
-                    [along_from + at_start, along_to - at_end],
-                    [up_to - width_top, up_to],
-                ),
-            ]);
+            match (shaped, inside_frame) {
+                // One frame round the arch or the circle.
+                (Some(outer), Some(inner)) => parts.push(Part {
+                    shape: PartShape::Ring(outer, inner),
+                    ..frame(outer.along(), outer.up())
+                }),
+                _ => parts.extend([
+                    frame([along_from, along_from + at_start], [up_from, up_to]),
+                    frame([along_to - at_end, along_to], [up_from, up_to]),
+                    frame(
+                        [along_from + at_start, along_to - at_end],
+                        [up_from, up_from + width_bottom],
+                    ),
+                    frame(
+                        [along_from + at_start, along_to - at_end],
+                        [up_to - width_top, up_to],
+                    ),
+                ]),
+            }
             along_from += at_start;
             along_to -= at_end;
             up_from += width_bottom;
@@ -206,13 +292,13 @@ impl WindowBody {
             along,
             across: [middle - thickness / 2.0, middle + thickness / 2.0],
             up,
+            mitred: false,
+            shape: PartShape::Box,
         };
         match (&self.division, self.glass) {
             (Some(division), glass_thickness) => {
                 // From the frame size, across from its left seen from outside and up from its
                 // bottom, into the chord and up the wall.
-                let frame_from = gap;
-                let frame_to = length - gap;
                 let along = |[from, to]: [f64; 2]| match self.exterior_side {
                     WallSide::Left => [frame_to - to, frame_to - from],
                     WallSide::Right => [frame_from + from, frame_from + to],
@@ -224,6 +310,8 @@ impl WindowBody {
                     along,
                     across: frame_across,
                     up,
+                    mitred: false,
+                    shape: PartShape::Box,
                 };
                 for &mullion in &division.mullions {
                     parts.push(member("mullion", along(mullion), [up_from, up_to]));
@@ -288,6 +376,8 @@ impl WindowBody {
                 along: [-sill.side_overhang, length + sill.side_overhang],
                 across: [from.min(to), from.max(to)],
                 up: [floor + bottom, floor + bottom + sill.thickness],
+                mitred: false,
+                shape: PartShape::Box,
             });
         }
         parts.retain(|part| {
@@ -295,7 +385,79 @@ impl WindowBody {
                 .iter()
                 .all(|[from, to]| to - from >= SMALLEST_PART)
         });
+        if let Some(corner) = self.corner {
+            self.reach_mitre(&mut parts, corner);
+        }
+        if let Some(inner) = inside_frame {
+            for part in parts.iter_mut() {
+                if ["mullion", "transom", "sash", "glass"].contains(&part.name) {
+                    part.shape = within(part, inner);
+                }
+            }
+        }
         parts
+    }
+
+    /// Lengthens each part of a leg of a corner window that reaches the end at the corner
+    /// (the frame at the head and the bottom, the half corner post, the glass of a corner all
+    /// of glass, the transoms, the sills) on beyond the mitre, where [`Self::extrusion`] cuts
+    /// it, so that it meets the same part of the other leg there (#440).
+    fn reach_mitre(&self, parts: &mut [Part], corner: CornerBody) {
+        let length = self.chord_length();
+        let [m0, m1] = corner.mitre.map(|point| self.local(point));
+        if (m1[1] - m0[1]).abs() < 1e-12 {
+            // A mitre along the chord meets no corner.
+            return;
+        }
+        // Where along the chord the mitre lies at `across`.
+        let mitre_at = |across: f64| m0[0] + (across - m0[1]) * (m1[0] - m0[0]) / (m1[1] - m0[1]);
+        for part in parts.iter_mut() {
+            let [a, b] = part.across.map(mitre_at);
+            if corner.at == 0 && part.along[0] <= 1e-9 {
+                part.along[0] = part.along[0].min(a).min(b) - BEYOND_MITRE;
+                part.mitred = true;
+            } else if corner.at != 0 && part.along[1] >= length - 1e-9 {
+                part.along[1] = part.along[1].max(a).max(b) + BEYOND_MITRE;
+                part.mitred = true;
+            }
+        }
+    }
+
+    /// The point `point` in plan as along the chord from its first end and across it towards
+    /// its left, the inverse of [`Self::point`].
+    fn local(&self, point: [f64; 2]) -> [f64; 2] {
+        let [from, to] = self.ends;
+        let length = self.chord_length();
+        let direction = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
+        let offset = [point[0] - from[0], point[1] - from[1]];
+        [
+            offset[0] * direction[0] + offset[1] * direction[1],
+            -offset[0] * direction[1] + offset[1] * direction[0],
+        ]
+    }
+
+    /// The mitre of a leg of a corner window as a vertical plane whose front, which a
+    /// [`Solid::Trim`] cuts away, lies beyond the corner; `None` for any other window.
+    fn mitre_plane(&self) -> Option<Plane> {
+        let corner = self.corner?;
+        let [m0, m1] = corner.mitre;
+        let normal = [-(m1[1] - m0[1]), m1[0] - m0[0]];
+        let length = self.chord_length();
+        let [outer, inner] = self.inset_faces;
+        let beyond = self.point(
+            if corner.at == 0 {
+                -100.0
+            } else {
+                length + 100.0
+            },
+            (outer + inner) / 2.0,
+        );
+        let side = normal[0] * (beyond[0] - m0[0]) + normal[1] * (beyond[1] - m0[1]);
+        let sign = if side < 0.0 { -1.0 } else { 1.0 };
+        Some(Plane {
+            point: [m0[0], m0[1], self.floor],
+            normal: [normal[0] * sign, normal[1] * sign, 0.0],
+        })
     }
 
     /// The solid of the window: the union of its parts, each an extrusion whose faces carry
@@ -304,8 +466,36 @@ impl WindowBody {
     pub fn solid(&self) -> Option<Solid> {
         self.parts()
             .iter()
-            .map(|part| self.extrusion(part))
+            .map(|part| self.part_solid(part))
+            .chain(self.leg.as_ref().and_then(|leg| leg.solid()))
             .reduce(|first, second| Solid::Union(Box::new(first), Box::new(second)))
+    }
+
+    /// The solid of `part`: its box, or in an arched or round window its outline upright in
+    /// the wall, the frame as the outer outline less the inner one, a part up to the arch as
+    /// its box less what lies above the arch (#439).
+    fn part_solid(&self, part: &Part) -> Solid {
+        let widened = [part.across[0] - CUT_MARGIN, part.across[1] + CUT_MARGIN];
+        let upright = |profile: Profile, across: [f64; 2]| {
+            let names = named_alike(&profile, part.name);
+            let [from, _] = self.ends;
+            shaped::upright(from, self.direction(), profile, across, names)
+        };
+        match part.shape {
+            PartShape::Box => self.extrusion(part),
+            PartShape::Outline(outline) => upright(shaped::profile(&outline).0, part.across),
+            PartShape::Ring(outer, inner) => Solid::Difference(
+                Box::new(upright(shaped::profile(&outer).0, part.across)),
+                Box::new(upright(shaped::profile(&inner).0, widened)),
+            ),
+            PartShape::UnderArch(outline) => match shaped::above_arch(&outline, CUT_MARGIN) {
+                Some(above) => Solid::Difference(
+                    Box::new(self.extrusion(part)),
+                    Box::new(upright(above, widened)),
+                ),
+                None => self.extrusion(part),
+            },
+        }
     }
 
     /// The display mesh of the window with its ID, its triangles grouped by the names of its
@@ -324,6 +514,7 @@ impl WindowBody {
     /// as view line, seen from above; nothing of the parts above it. Each outline is closed,
     /// its first point repeated at the end.
     pub fn plan_lines(&self, cut_z: f64) -> Vec<PlanLine> {
+        let mitre = self.mitre_plane();
         self.parts()
             .iter()
             .filter_map(|part| {
@@ -334,10 +525,34 @@ impl WindowBody {
                 } else {
                     return None;
                 };
-                let mut points = self.outline(part);
-                points.push(points[0]);
-                Some(PlanLine { kind, points })
+                // Where along the cut plane passes through it; a part below it seen whole.
+                let spans = match kind {
+                    PlanLineKind::Contour => part_spans(part, cut_z),
+                    _ => vec![part.along],
+                };
+                Some(spans.into_iter().filter_map(move |along| {
+                    let outline = self.outline(&Part {
+                        along,
+                        ..part.clone()
+                    });
+                    let mut points = match (part.mitred, mitre) {
+                        (true, Some(mitre)) => behind(&outline, &mitre),
+                        _ => outline,
+                    };
+                    if points.len() < 3 {
+                        return None;
+                    }
+                    points.push(points[0]);
+                    Some(PlanLine { kind, points })
+                }))
             })
+            .flatten()
+            .chain(
+                self.leg
+                    .as_ref()
+                    .map(|leg| leg.plan_lines(cut_z))
+                    .unwrap_or_default(),
+            )
             .collect()
     }
 
@@ -347,11 +562,17 @@ impl WindowBody {
         (to[0] - from[0]).hypot(to[1] - from[1])
     }
 
-    /// The point `along` the chord from its first end and `across` it towards its left.
-    fn point(&self, along: f64, across: f64) -> [f64; 2] {
+    /// The unit direction of the chord from its first end to the other one.
+    fn direction(&self) -> [f64; 2] {
         let [from, to] = self.ends;
         let length = self.chord_length();
-        let direction = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
+        [(to[0] - from[0]) / length, (to[1] - from[1]) / length]
+    }
+
+    /// The point `along` the chord from its first end and `across` it towards its left.
+    fn point(&self, along: f64, across: f64) -> [f64; 2] {
+        let [from, _] = self.ends;
+        let direction = self.direction();
         [
             from[0] + direction[0] * along - direction[1] * across,
             from[1] + direction[1] * along + direction[0] * across,
@@ -369,10 +590,11 @@ impl WindowBody {
         ]
     }
 
-    /// The extrusion of `part`: its outline in plan extruded up from its bottom to its top.
+    /// The extrusion of `part`: its outline in plan extruded up from its bottom to its top;
+    /// cut at the mitre of a corner window where it reaches it (#440).
     fn extrusion(&self, part: &Part) -> Solid {
         let corners = self.outline(part);
-        Solid::Extrude {
+        let extrusion = Solid::Extrude {
             profile: Profile {
                 z: part.up[0],
                 start: corners[0],
@@ -388,6 +610,88 @@ impl WindowBody {
                 bottom: part.name.to_string(),
                 top: part.name.to_string(),
             },
+        };
+        match (part.mitred, self.mitre_plane()) {
+            (true, Some(plane)) => Solid::Trim {
+                solid: Box::new(extrusion),
+                plane,
+                name: part.name.to_string(),
+            },
+            _ => extrusion,
+        }
+    }
+}
+
+/// The polygon `points` in plan cut at the vertical plane `plane`: what lies behind it
+/// (Sutherland-Hodgman for one plane).
+fn behind(points: &[[f64; 2]], plane: &Plane) -> Vec<[f64; 2]> {
+    let distance = |point: [f64; 2]| {
+        (point[0] - plane.point[0]) * plane.normal[0]
+            + (point[1] - plane.point[1]) * plane.normal[1]
+    };
+    let mut kept = Vec::new();
+    for (index, &point) in points.iter().enumerate() {
+        let next = points[(index + 1) % points.len()];
+        let [here, there] = [distance(point), distance(next)];
+        if here <= 0.0 {
+            kept.push(point);
+        }
+        if (here < 0.0 && there > 0.0) || (here > 0.0 && there < 0.0) {
+            let share = here / (here - there);
+            kept.push([
+                point[0] + (next[0] - point[0]) * share,
+                point[1] + (next[1] - point[1]) * share,
+            ]);
+        }
+    }
+    kept
+}
+
+/// How `part`, inside the frame of an arched or round window whose clear outline is `inner`
+/// (#439), is shaped: the outline itself where the part covers it whole (the glass of an
+/// undivided window), the box up to the arch where it reaches above the springline, else the
+/// box.
+fn within(part: &Part, inner: ShapeOutline) -> PartShape {
+    let covers = |part: [f64; 2], outline: [f64; 2]| {
+        part[0] <= outline[0] + TOLERANCE && part[1] >= outline[1] - TOLERANCE
+    };
+    if covers(part.along, inner.along()) && covers(part.up, inner.up()) {
+        return PartShape::Outline(inner);
+    }
+    match inner.kind() {
+        OutlineKind::Arch { spring } if part.up[1] > spring + TOLERANCE => {
+            PartShape::UnderArch(inner)
+        }
+        _ => PartShape::Box,
+    }
+}
+
+/// Where along the chord the cut plane at `cut_z` passes through `part`: its whole length for
+/// a box; in an arched or round window (#439) as far as its outline reaches there, the frame
+/// on either side of the clear outline.
+fn part_spans(part: &Part, cut_z: f64) -> Vec<[f64; 2]> {
+    let overlap = |[a0, a1]: [f64; 2], [b0, b1]: [f64; 2]| {
+        let [from, to] = [a0.max(b0), a1.min(b1)];
+        (to - from > TOLERANCE).then_some([from, to])
+    };
+    match part.shape {
+        PartShape::Box => vec![part.along],
+        PartShape::Outline(outline) | PartShape::UnderArch(outline) => outline
+            .span_at(cut_z)
+            .and_then(|span| overlap(span, part.along))
+            .into_iter()
+            .collect(),
+        PartShape::Ring(outer, inner) => {
+            let Some([from, to]) = outer.span_at(cut_z) else {
+                return Vec::new();
+            };
+            match inner.span_at(cut_z) {
+                Some([inner_from, inner_to]) => [[from, inner_from], [inner_to, to]]
+                    .into_iter()
+                    .filter(|[a, b]| b - a > TOLERANCE)
+                    .collect(),
+                None => vec![[from, to]],
+            }
         }
     }
 }

@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use ai_provider::{ModelInfo, ModelList};
 use serde::{Deserialize, Serialize};
 
+use super::run::{DEFAULT_MAX_ROUNDS, MAX_ROUNDS_LIMIT};
 use super::servers::AiServer;
 use super::state::KnownProvider;
 use crate::{Orchestrator, OrchestratorError};
@@ -22,6 +23,8 @@ const SETTINGS_FILE: &str = "settings.json";
 struct AiSettings {
     /// The standard model by the ID of the provider, set by the user.
     default_models: BTreeMap<String, String>,
+    /// The most rounds of an order the user allows (#452); left out: the standard.
+    max_rounds: Option<u32>,
 }
 
 /// A provider as the chat head and *Konten* show it: its models and its standard model.
@@ -109,6 +112,34 @@ impl Orchestrator {
         store.write(SETTINGS_FILE, &settings)?;
         let server = self.local_server_of(&known);
         Ok(provider_info(&known, &settings, server))
+    }
+
+    /// The most rounds an order may take, as the user set it (#452); the standard 10 if they
+    /// did not. It lies in the store of the user, never in the project.
+    pub fn ai_max_rounds(&self) -> u32 {
+        let settings: AiSettings = self.ai_store().read(SETTINGS_FILE);
+        settings
+            .max_rounds
+            .filter(|rounds| (1..=MAX_ROUNDS_LIMIT).contains(rounds))
+            .unwrap_or(DEFAULT_MAX_ROUNDS)
+    }
+
+    /// Sets the most rounds an order may take (1 to 100) in the store of the user and returns
+    /// it. An error for another number, which changes nothing, or if the store cannot be
+    /// written.
+    pub fn set_ai_max_rounds(&mut self, rounds: u32) -> Result<u32, OrchestratorError> {
+        if !(1..=MAX_ROUNDS_LIMIT).contains(&rounds) {
+            return Err(OrchestratorError::Ai {
+                message: format!(
+                    "Die Höchstzahl der Runden liegt zwischen 1 und {MAX_ROUNDS_LIMIT}."
+                ),
+            });
+        }
+        let store = self.ai_store();
+        let mut settings: AiSettings = store.read(SETTINGS_FILE);
+        settings.max_rounds = Some(rounds);
+        store.write(SETTINGS_FILE, &settings)?;
+        Ok(rounds)
     }
 
     /// The model an order to the provider `provider` goes to when it names none: the

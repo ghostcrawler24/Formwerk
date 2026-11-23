@@ -34,6 +34,7 @@ fn open_with(
 
 fn ask(text: &str) -> AiOrder {
     AiOrder {
+        max_rounds: None,
         text: text.to_string(),
         mode: AiMode::Ask,
         provider: None,
@@ -102,7 +103,7 @@ fn an_order_in_ask_mode_gets_the_answer_with_the_overview_and_its_key_values_in_
     // #284: the overview has the Kennwerte (a wall's thickness), but not all parameters.
     assert!(context.contains("keyValues"), "{context}");
     assert!(context.contains("0.24"), "{context}");
-    for parameter in ["thresholdHeight", "centerDistanceAlongHost"] {
+    for parameter in ["insetOffset", "centerDistanceAlongHost"] {
         assert!(
             !context.contains(parameter),
             "the context should hold no other parameter, holds {parameter}:\n{context}"

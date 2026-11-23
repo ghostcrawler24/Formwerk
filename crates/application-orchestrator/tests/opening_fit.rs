@@ -1,10 +1,11 @@
 //! „In Wand einpassen“ (#347) at Seam B (ADR 0001): the orchestrator passes the IDs on to the
-//! Project Kernel, keeps the result as one Undo Step, and the scene carries the warning at
-//! the opening only while it does not fit; the hint „schmale Tür“ is no such warning.
+//! Project Kernel, keeps the result as one Undo Step, and the scene carries the directions in
+//! which the opening reaches beyond its wall only while it does (ADR 0018); the hint „schmale
+//! Tür“ is no such value.
 
 use application_orchestrator::{
     ChangeStatus, NewDoor, NewWindow, OpeningAnchor, Orchestrator, ParameterSetting, ProjectState,
-    WallSide,
+    Protrusion, WallSide,
 };
 
 mod support;
@@ -34,7 +35,7 @@ fn project(orchestrator: &mut Orchestrator) -> ProjectFixture {
 }
 
 /// Moves `window-001` to 5.8 m, beyond the end of the wall, by editing its file and opens the
-/// project again: since #352 no change makes an opening that does not fit.
+/// project again.
 fn push_beyond_the_wall(orchestrator: &mut Orchestrator, folder: &ProjectFixture) {
     let path = folder.path().join("objects/wall-001/window-001.json");
     let mut record: serde_json::Value =
@@ -46,8 +47,9 @@ fn push_beyond_the_wall(orchestrator: &mut Orchestrator, folder: &ProjectFixture
     orchestrator.open_project(folder.path()).unwrap();
 }
 
-/// The centre and the warning flag of each opening of the scene.
-fn openings(state: &ProjectState) -> Vec<(String, f64, bool)> {
+/// The centre and the directions in which it reaches beyond its wall of each opening of the
+/// scene.
+fn openings(state: &ProjectState) -> Vec<(String, f64, Option<Vec<Protrusion>>)> {
     state
         .scenes
         .iter()
@@ -56,7 +58,7 @@ fn openings(state: &ProjectState) -> Vec<(String, f64, bool)> {
             (
                 opening.entity_id.clone(),
                 opening.center_distance,
-                opening.warning,
+                opening.protrudes.clone(),
             )
         })
         .collect()
@@ -67,13 +69,16 @@ fn ids(ids: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn fitting_an_opening_into_its_wall_is_one_undo_step_and_takes_the_warning_from_the_scene() {
+fn fitting_an_opening_into_its_wall_is_one_undo_step_and_takes_the_protrusion_from_the_scene() {
     let user_data = UserDataFolder::new();
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     let folder = project(&mut orchestrator);
     push_beyond_the_wall(&mut orchestrator, &folder);
     let before = orchestrator.project_state().unwrap();
-    assert_eq!(openings(&before), [("window-001".to_string(), 5.8, true)]);
+    assert_eq!(
+        openings(&before),
+        [("window-001".to_string(), 5.8, Some(vec![Protrusion::End]))]
+    );
 
     let fitted = orchestrator.fit_openings(&ids(&["window-001"])).unwrap();
 
@@ -81,18 +86,18 @@ fn fitting_an_opening_into_its_wall_is_one_undo_step_and_takes_the_warning_from_
     assert_eq!(fitted.state.undo.as_deref(), Some("In Wand einpassen"));
     assert_eq!(
         openings(&fitted.state),
-        [("window-001".to_string(), 5.5, false)]
+        [("window-001".to_string(), 5.5, None)]
     );
 
-    // Undo would bring the opening that does not fit back: that is blocked since #352.
+    // Reaching beyond the wall is allowed, so Undo brings it back.
     let undone = orchestrator.undo().unwrap();
 
-    assert_eq!(undone.status, ChangeStatus::Blocked);
-    assert_eq!(openings(&undone.state), openings(&fitted.state));
+    assert_accepted(&undone);
+    assert_eq!(openings(&undone.state), openings(&before));
 }
 
 #[test]
-fn a_door_that_is_too_narrow_has_the_hint_in_the_diagnostics_but_no_warning_in_the_scene() {
+fn a_door_that_is_too_narrow_has_the_hint_in_the_diagnostics_but_no_protrusion_in_the_scene() {
     let user_data = UserDataFolder::new();
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     let _folder = project(&mut orchestrator);
@@ -119,7 +124,7 @@ fn a_door_that_is_too_narrow_has_the_hint_in_the_diagnostics_but_no_warning_in_t
         .into_iter()
         .find(|(id, ..)| id == "door-001")
         .unwrap();
-    assert!(!door.2);
+    assert_eq!(door.2, None);
 }
 
 #[test]

@@ -500,17 +500,6 @@ export interface PreviewCopySign {
 }
 
 /**
- * The warning sign (#347) at `point`, the same size on the screen at every zoom, above it:
- * a component of the plan that the Prüfung warns about, e.g. a window that does not fit its
- * wall. `text` says why, as the tooltip.
- */
-export interface PreviewWarningSign {
-  readonly kind: "warningSign";
-  readonly point: ProjectPoint;
-  readonly text: string;
-}
-
-/**
  * One shape of the preview, which shows over the scene what a tool is doing; `kind` says
  * which shape it is.
  */
@@ -525,8 +514,7 @@ export type PreviewShape =
   | PreviewLabel
   | PreviewUserOrigin
   | PreviewArea
-  | PreviewCopySign
-  | PreviewWarningSign;
+  | PreviewCopySign;
 
 /** The pointer over the viewport in project coordinates: moved, or clicked. */
 export interface ViewportPointer {
@@ -632,6 +620,11 @@ export interface ViewportOptions {
    * to step through the components under the pointer.
    */
   readonly onHover?: (entityIds: readonly string[]) => void;
+  /**
+   * The pointer left the view, also for something over it, e.g. the Pet Palette (#451): it
+   * rests on no point of the view any longer.
+   */
+  readonly onLeave?: () => void;
   /** A drag with the primary button, each move after `onPointer`. */
   readonly onDrag?: (drag: ViewportDrag) => void;
   /**

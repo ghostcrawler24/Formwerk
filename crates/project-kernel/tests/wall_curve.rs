@@ -249,11 +249,11 @@ fn undo_of_curving_restores_every_file_byte_for_byte() {
 }
 
 #[test]
-fn a_window_that_no_longer_fits_the_wall_made_straight_blocks_the_change() {
+fn a_window_that_no_longer_touches_the_wall_made_straight_blocks_the_change() {
     let fixture = project_with_wall();
     accept(&fixture, &curve_wall("wall-001", [2.0, -1.0]));
-    // The half circle is 2π ≈ 6.28 m long; the window reaches 6.0 m along it, beyond the
-    // 4 m of the chord.
+    // The half circle is 2π ≈ 6.28 m long; the window lies from 5.0 to 6.0 m along it, wholly
+    // beyond the 4 m of the chord, so it would no longer touch the straight wall (ADR 0018).
     let window = r#"{"id":"window-001","recordSchemaVersion":1,"type":"window","role":"subblock","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":5.5,"width":1.0,"height":1.2},"sillHeight":0.9}}"#;
     fixture.write("objects/wall-001/window-001.json", window);
 
@@ -266,9 +266,8 @@ fn a_window_that_no_longer_fits_the_wall_made_straight_blocks_the_change() {
         .diagnostics_of(project_kernel::ValidationSeverity::Error)
         .map(|diagnostic| diagnostic.message().to_string())
         .collect::<Vec<_>>();
-    assert!(
-        errors.iter().any(|error| error
-            .starts_with("window opening window-001 extends beyond host wall length 4")),
-        "{errors:?}"
+    assert_eq!(
+        errors,
+        ["window opening window-001 does not touch its host wall wall-001"]
     );
 }

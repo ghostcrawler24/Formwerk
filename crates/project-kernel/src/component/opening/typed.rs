@@ -5,19 +5,25 @@
 //! follows them. Since #333 they hold the installation of the opening in the depth of its
 //! wall and the parts of a window, frame, glazing and sills, which the geometry builds its
 //! body from ([`WindowParts`]); since #341 the division of a window by mullions and transoms
-//! with its fields ([`WindowDivision`]).
+//! with its fields ([`WindowDivision`]); since #439 the shape of a window and its outline in
+//! the wall (`shape.rs`); since #440 the corner of a corner window with its second leg in the
+//! partner wall ([`OpeningCorner`], `corner.rs`).
 
 use serde_json::Value;
 
 use super::OpeningPlacement;
+use super::Protrusion;
+use super::corner::{self, Corner, LegAtCorner, OpeningCorner, legs_in};
 use super::fields::{installation_gap, installation_position};
 use super::height::bottom_above_floor;
+use super::protrusion::protrudes;
 use super::reveal::OpeningReveal;
+use super::shape::{OpeningShape, ShapeOutline, arch_rise};
 use super::slab_below::slab_below_derivation_input;
 use super::types::{resolved, type_derivation_input};
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
-use crate::component::component_module;
 use crate::component::door::fields as door_fields;
+use crate::component::door::{pocket, sliding};
 use crate::component::wall::wall_faces;
 use crate::component::window::fields::{
     FRAME_SIDE_KEYS, SILLS, WINDOW_KIND, division_bars, division_grid, frame_size, is_divided,
@@ -28,10 +34,11 @@ use crate::derivation::{
     DerivedOutputKind, DerivedOutputMetadata, WallLayer, cad_attribute, met_derivation_input,
     wall_layers,
 };
-use crate::numerical_interpretation::{round_coordinate, wall_axis, wall_axis_arc};
+use crate::numerical_interpretation::{
+    round_coordinate, wall_axis, wall_axis_arc, wall_axis_length,
+};
 use crate::object_parameters::ParameterValue;
 use crate::representation::{Object3d, ProjectSnapshot, object_host_reference, string_field};
-use crate::validation::ValidationSeverity;
 
 /// Which kind of opening: a window or a door, both hosted by a wall.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,8 +78,8 @@ impl WallSide {
 /// (`references.hostRef`) is a wall with a readable axis, its rough opening
 /// `parameters.opening` with a width and height greater than zero, and its height above the
 /// floor of the wall (`parameters.sillHeight` of a window, `parameters.thresholdHeight` of a
-/// door). Validity is not required: an opening that reaches beyond its wall keeps its
-/// parameters, with its error (ADR 0016).
+/// door). Validity is not required: an opening that does not touch its wall keeps its
+/// parameters, with its error (ADR 0018).
 pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParameters> {
     snapshot
         .objects()
@@ -98,6 +105,39 @@ pub(crate) fn opening_parameters_of(
     // The values of its type where the window or door has none of its own (#344).
     let resolved = resolved(snapshot, own);
     let json = resolved.as_ref();
+    let corner = match kind {
+        OpeningKind::Window => Corner::of(snapshot, json),
+        OpeningKind::Door => None,
+    };
+    let Some(corner) = corner else {
+        return parameters_in_wall(snapshot, object, kind, own, json, None);
+    };
+    // A corner window (#440): its own leg in its wall, the second leg in the partner wall,
+    // each with its frame ending at the corner.
+    let mut opening =
+        parameters_in_wall(snapshot, object, kind, own, json, Some(corner.own_leg()))?;
+    let leg = corner.leg_json(snapshot, json).and_then(|leg| {
+        parameters_in_wall(snapshot, object, kind, own, &leg, Some(corner.second_leg()))
+    });
+    if let Some(leg) = leg {
+        opening.corner = Some(corner.openings(&opening, leg));
+    }
+    Some(opening)
+}
+
+/// The typed opening parameters of the 3D Object `object` of the kind `kind`, from its record
+/// `own` and its values `json` resolved with its type (for a corner window one of its legs);
+/// `corner` gives how the leg meets the corner, so that its frame ends there
+/// ([`corner::parts_json`]).
+fn parameters_in_wall(
+    snapshot: &ProjectSnapshot,
+    object: &Object3d,
+    kind: OpeningKind,
+    own: &Value,
+    json: &Value,
+    corner: Option<LegAtCorner>,
+) -> Option<OpeningParameters> {
+    let record = snapshot.record(object.record_path())?;
     if string_field(json, "role") != Some("subblock") {
         return None;
     }
@@ -120,9 +160,12 @@ pub(crate) fn opening_parameters_of(
         OpeningKind::Window => Some(exterior_side(json)),
         OpeningKind::Door => None,
     };
-    let window = match kind {
-        OpeningKind::Window => Some(WindowParts::of(snapshot, json)),
-        OpeningKind::Door => None,
+    let window = match (kind, corner) {
+        (OpeningKind::Window, Some(leg)) => {
+            Some(WindowParts::of(snapshot, &corner::parts_json(json, leg)))
+        }
+        (OpeningKind::Window, None) => Some(WindowParts::of(snapshot, json)),
+        (OpeningKind::Door, _) => None,
     };
     let mut door = match kind {
         OpeningKind::Window => None,
@@ -138,6 +181,12 @@ pub(crate) fn opening_parameters_of(
         .filter(|door| door.frame.kind == DoorFrameKind::Wraparound);
     if let Some(door) = wraparound {
         door.frame.depth = round_coordinate((wall_faces[0] - wall_faces[1]).abs());
+    }
+    // The pocket of a pocket door lies in its wall (#443).
+    if let Some(sliding) = door.as_mut().and_then(|door| door.sliding.as_mut()) {
+        sliding.pocket = pocket::of(snapshot, host_json, json).map(|(along, across)| {
+            WallPocket::new(along, across, center_distance - width / 2.0, host_json)
+        });
     }
     let depth = window
         .as_ref()
@@ -158,6 +207,18 @@ pub(crate) fn opening_parameters_of(
         )?,
     };
     let gap = installation_gap(json);
+    // Only a window has a shape (#439).
+    let shape = match kind {
+        OpeningKind::Window => OpeningShape::of(json),
+        OpeningKind::Door => OpeningShape::Rectangle,
+    };
+    let arch_rise = arch_rise(json, shape, width, height);
+    let outline = ShapeOutline::new(
+        shape,
+        arch_rise,
+        [0.0, width],
+        [bottom, round_coordinate(bottom + height)],
+    );
     let materials = window
         .as_ref()
         .map(WindowParts::materials)
@@ -180,31 +241,25 @@ pub(crate) fn opening_parameters_of(
         window,
         door,
         ends: ends_in_plan(host_json, center_distance, width)?,
-        has_warning: component_module(object.kind()).is_some_and(|module| {
-            module
-                .validate(snapshot, record, own)
-                .iter()
-                .any(|diagnostic| {
-                    // The hint „schmale Tür“ depends on the Project Settings, not on
-                    // the opening and its wall, and is no misfit.
-                    (diagnostic.severity() == ValidationSeverity::Warning
-                        && diagnostic.code() != Some("narrowDoor"))
-                        || diagnostic.code() == Some("openingDoesNotFit")
-                })
-        }),
+        protrudes: protrudes(snapshot, json),
         metadata: DerivedOutputMetadata::new(
             object.id(),
             DerivedOutputKind::OpeningParameters,
             &format!(
-                "{}{}{}{}{}",
+                "{}{}{}{}{}{}",
                 record.text(),
                 type_derivation_input(snapshot, own),
                 met_derivation_input(snapshot, &[host_id.to_string()]),
                 materials_derivation_input(snapshot, &materials),
                 slab_below_derivation_input(snapshot, host_json, json),
+                pocket::derivation_input(snapshot, json),
             ),
         ),
         reveal: OpeningReveal::of(json),
+        corner: None,
+        shape,
+        arch_rise,
+        outline,
     })
 }
 
@@ -220,7 +275,7 @@ fn bottom_key(kind: OpeningKind) -> &'static str {
 }
 
 /// `parameters.exteriorSide` of the window `json`; `left` without one or for another value.
-pub(super) fn exterior_side(json: &Value) -> WallSide {
+pub(in crate::component) fn exterior_side(json: &Value) -> WallSide {
     json.pointer("/parameters/exteriorSide")
         .and_then(Value::as_str)
         .and_then(WallSide::from_value)
@@ -280,9 +335,13 @@ pub struct OpeningParameters {
     window: Option<WindowParts>,
     door: Option<DoorParts>,
     ends: [[f64; 2]; 2],
-    has_warning: bool,
+    protrudes: Vec<Protrusion>,
     metadata: DerivedOutputMetadata,
     reveal: OpeningReveal,
+    corner: Option<OpeningCorner>,
+    shape: OpeningShape,
+    arch_rise: f64,
+    outline: ShapeOutline,
 }
 
 impl OpeningParameters {
@@ -388,10 +447,11 @@ impl OpeningParameters {
         self.ends
     }
 
-    /// Whether the check of the opening gives it a Validation Warning or the error that it
-    /// reaches beyond its wall (code `openingDoesNotFit`, ADR 0016): what the scene marks.
-    pub fn has_warning(&self) -> bool {
-        self.has_warning
+    /// The directions in which the rough opening reaches beyond its wall, in the order top,
+    /// bottom, start, end; empty while it lies whole in it (ADR 0018). Derived, never stored,
+    /// and no Validation Error or Warning: what the settings dialog of the opening notes.
+    pub fn protrudes(&self) -> &[Protrusion] {
+        &self.protrudes
     }
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {
@@ -402,13 +462,60 @@ impl OpeningParameters {
     pub fn reveal(&self) -> &OpeningReveal {
         &self.reveal
     }
+
+    /// The corner of a corner window (#440): on its own leg, in its wall, with the second leg
+    /// in the partner wall, and on that leg; `None` for any other window and a door, and for a
+    /// corner window without its L corner (a Validation Error).
+    pub fn corner(&self) -> Option<&OpeningCorner> {
+        self.corner.as_ref()
+    }
+
+    pub(super) fn set_corner(&mut self, corner: OpeningCorner) {
+        self.corner = Some(corner);
+    }
+
+    /// The shape of a window (`parameters.shape`, #439); a door is a rectangle.
+    pub fn shape(&self) -> OpeningShape {
+        self.shape
+    }
+
+    /// How far the arch of an arched window rises above its springline (metres, #439):
+    /// `archRise` of a segmental arch, half the width of a round arch; 0 for a rectangle, half
+    /// the height for a circle.
+    pub fn arch_rise(&self) -> f64 {
+        self.arch_rise
+    }
+
+    /// The outline of the rough opening in its wall (#439): along the chord from the end
+    /// nearer the start of the axis, from 0 to the width, up from the floor of the wall, from
+    /// the bottom of the opening to its top, the crown of an arch.
+    pub fn outline(&self) -> ShapeOutline {
+        self.outline
+    }
+
+    /// The outline of the glass of a window inside its frame (#439), in the frame size like
+    /// the fields of its division: across from the left of the frame seen from outside, up
+    /// from its bottom; the frame size itself for an empty window. `None` for a door.
+    pub fn glass_outline(&self) -> Option<ShapeOutline> {
+        let window = self.window.as_ref()?;
+        let gap = self.installation_gap;
+        let frame = self
+            .outline
+            .inset([gap; 4])
+            .moved(-gap, -(self.bottom + gap));
+        Some(match window.frame() {
+            Some(widths) => frame.inset(widths.widths()),
+            None => frame,
+        })
+    }
 }
 
 /// The derivation input of the openings the wall `wall_id` hosts, in the order of the
 /// snapshot's 3D Objects: the text of each Project Record of a window or door whose
 /// `references.hostRef` names the wall, readable or not, with its type (#344) and the slab
-/// below one measured from its top (#348). Empty for a wall without openings, so that its
-/// cache key stays as it was.
+/// below one measured from its top (#348); then the same of each corner window whose second
+/// leg the wall cuts out of itself, being its partner wall (#440). Empty for a wall without
+/// openings, so that its cache key stays as it was.
 pub(crate) fn hosted_derivation_input(snapshot: &ProjectSnapshot, wall_id: &str) -> String {
     let wall_json = snapshot
         .first_object(wall_id)
@@ -428,13 +535,30 @@ pub(crate) fn hosted_derivation_input(snapshot: &ProjectSnapshot, wall_id: &str)
                 format!(
                     "
 # hosts {}
-{}{}{slab}",
+{}{}{slab}{}",
                     object.id(),
                     record.text(),
-                    type_derivation_input(snapshot, json)
+                    type_derivation_input(snapshot, json),
+                    pocket::derivation_input(snapshot, json),
                 )
             })
         })
+        .chain(
+            legs_in(snapshot, wall_id)
+                .into_iter()
+                .filter_map(|(object, _)| {
+                    // The corner windows whose second leg the wall cuts out of itself (#440).
+                    let record = snapshot.record(object.record_path())?;
+                    Some(format!(
+                        "
+# leg of {}
+{}{}",
+                        object.id(),
+                        record.text(),
+                        type_derivation_input(snapshot, record.json()?)
+                    ))
+                }),
+        )
         .collect()
 }
 
@@ -899,15 +1023,52 @@ pub struct DoorParts {
     leaf: DoorLeaf,
     frame: DoorFrame,
     swing_symbol: SwingSymbol,
+    sliding: Option<Sliding>,
 }
 
-/// Whether a door has one leaf or two (`parameters.doorKind`).
+/// Whether a door has one leaf or two, or one that slides (`parameters.doorKind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DoorKind {
     Single,
     /// An active leaf (Gangflügel) at the hinge side and a standing leaf (Standflügel) at the
     /// other jamb, both opening to the swing side.
     Double,
+    /// A sliding door (Schiebetür, #442): one leaf that runs ([`DoorParts::sliding`]) instead
+    /// of swinging; it has no hinge side, no direction after DIN and no swing symbol.
+    Sliding,
+}
+
+/// How a sliding door runs (`parameters.slidingKind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlidingKind {
+    /// Vor der Wand: the leaf runs on the face of the wall on the swing side of the door, in
+    /// front of the opening, and does not touch the wall.
+    Surface,
+    /// In die Wand (#443): the leaf runs into a pocket inside the wall beside the opening
+    /// ([`Sliding::pocket`]).
+    Pocket,
+}
+
+/// The slide of a sliding door (`parameters.slidingKind`, `slideTo`, `overlap`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sliding {
+    kind: SlidingKind,
+    slide_to: WallSide,
+    overlap: f64,
+    pocket: Option<WallPocket>,
+}
+
+/// The wall pocket (Wandtasche, #443) of a pocket door: a cavity inside its wall beside the
+/// opening on the side its leaf runs to, as high as the opening, as long as the leaf (the
+/// opening and the overlap) and as thick as the leaf and the clearance of the Project Settings
+/// on either side, round the middle of the wall. Positions along run along the chord of the
+/// opening from its end nearer the start of the axis of the wall (metres), across like
+/// [`OpeningParameters::wall_faces`] towards the left of the axis.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WallPocket {
+    along: [f64; 2],
+    along_in_wall: Option<[f64; 2]>,
+    across: [f64; 2],
 }
 
 /// What a leaf is made of (`parameters.leaf.kind`).
@@ -918,6 +1079,8 @@ pub enum LeafKind {
     GlazedCutout,
     /// All of glass, its Building Material that of the leaf.
     AllGlass,
+    /// With panels sunk into either face ([`DoorLeaf::panels`], #444).
+    Panelled,
 }
 
 /// The kind of the frame of a door (`parameters.doorFrame.kind`).
@@ -945,6 +1108,18 @@ pub struct DoorLeaf {
     material: Option<String>,
     surface: Option<String>,
     cutout: Option<LeafCutout>,
+    panels: Option<LeafPanels>,
+}
+
+/// The panels of a panelled leaf (`parameters.leaf.panels`, #444), in each leaf alike: in rows
+/// and columns between stiles (Friese) of one width round and between them, each sunk as deep
+/// into either face.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LeafPanels {
+    rows: u32,
+    columns: u32,
+    stile_width: f64,
+    depth: f64,
 }
 
 /// The glazed cutout of a leaf (`parameters.leaf.cutout`), in each leaf alike from its hinge
@@ -996,6 +1171,7 @@ impl DoorParts {
         let leaf_kind = match text(door_fields::LEAF_KIND).as_str() {
             "glazedCutout" => LeafKind::GlazedCutout,
             "allGlass" => LeafKind::AllGlass,
+            door_fields::PANELLED => LeafKind::Panelled,
             _ => LeafKind::Plain,
         };
         let cutout = (leaf_kind == LeafKind::GlazedCutout).then(|| {
@@ -1009,11 +1185,16 @@ impl DoorParts {
                 material,
             }
         });
+        // Rows and columns are whole numbers; fewer than 1 is an error of their bounds.
+        let count = |key: &str| length(key).max(0.0) as u32;
+        let panels = (leaf_kind == LeafKind::Panelled).then(|| LeafPanels {
+            rows: count("leaf.panels.rows"),
+            columns: count("leaf.panels.columns"),
+            stile_width: length("leaf.panels.stileWidth"),
+            depth: length("leaf.panels.depth"),
+        });
         Self {
-            kind: match text(door_fields::DOOR_KIND).as_str() {
-                "double" => DoorKind::Double,
-                _ => DoorKind::Single,
-            },
+            kind: door_fields::door_kind(json),
             hinge_side: side(door_fields::HINGE_SIDE),
             swing_side: side(door_fields::SWING_SIDE),
             clear_size: door_fields::clear_size(json).unwrap_or([0.0, 0.0]),
@@ -1026,6 +1207,7 @@ impl DoorParts {
                 surface: material_surface(snapshot, leaf_material.as_deref()),
                 material: leaf_material,
                 cutout,
+                panels,
             },
             frame: DoorFrame {
                 kind: match text(door_fields::FRAME_KIND).as_str() {
@@ -1037,6 +1219,13 @@ impl DoorParts {
                 surface: material_surface(snapshot, frame_material.as_deref()),
                 material: frame_material,
             },
+            sliding: door_fields::sliding_kind(json).map(|kind| Sliding {
+                kind,
+                slide_to: side(door_fields::SLIDE_TO),
+                overlap: length(door_fields::OVERLAP),
+                // Set with the wall (`opening_parameters_of`).
+                pocket: None,
+            }),
             swing_symbol: SwingSymbol {
                 angle: length("swingSymbol.angle"),
                 arc: match text("swingSymbol.arc").as_str() {
@@ -1119,6 +1308,81 @@ impl DoorParts {
     pub fn swing_symbol(&self) -> &SwingSymbol {
         &self.swing_symbol
     }
+
+    /// How a sliding door runs; `None` for a hinged door (#442).
+    pub fn sliding(&self) -> Option<&Sliding> {
+        self.sliding.as_ref()
+    }
+}
+
+impl Sliding {
+    pub fn kind(&self) -> SlidingKind {
+        self.kind
+    }
+
+    /// The direction the leaf runs to (`slideTo`): `Left` to the start of the axis of the
+    /// wall, `Right` to its end.
+    pub fn slide_to(&self) -> WallSide {
+        self.slide_to
+    }
+
+    /// How far the leaf covers the rough opening beyond either edge (metres).
+    pub fn overlap(&self) -> f64 {
+        self.overlap
+    }
+
+    /// How far the leaf runs from the closed position to the open one for a rough opening
+    /// `opening_width` wide (metres, rounded to 1e-9 m): in front of the wall the opening and
+    /// the overlap, so that it leaves the opening free; into the wall the opening, from the
+    /// far edge of the opening into its pocket (#443).
+    pub fn travel(&self, opening_width: f64) -> f64 {
+        match self.kind {
+            SlidingKind::Surface => sliding::travel(opening_width, self.overlap),
+            SlidingKind::Pocket => round_coordinate(opening_width),
+        }
+    }
+
+    /// The pocket in the wall of a door that runs into it; `None` for one in front of the
+    /// wall and for one whose wall has no readable faces (#443).
+    pub fn pocket(&self) -> Option<&WallPocket> {
+        self.pocket.as_ref()
+    }
+}
+
+impl WallPocket {
+    /// The pocket from and to `along` the axis of the wall `host_json` (metres from its start)
+    /// and from and to `across`, for an opening whose end nearer the start lies `from` along
+    /// the axis.
+    fn new(along: [f64; 2], across: [f64; 2], from: f64, host_json: &Value) -> Self {
+        let relative = |[start, end]: [f64; 2]| [start - from, end - from].map(round_coordinate);
+        let along_in_wall = wall_axis_length(host_json).and_then(|length| {
+            let [start, end] = [along[0].max(0.0), along[1].min(length)];
+            (end - start > 1e-9).then(|| relative([start, end]))
+        });
+        Self {
+            along: relative(along),
+            along_in_wall,
+            across,
+        }
+    }
+
+    /// From and to where the pocket lies along the chord of the opening, from its end nearer
+    /// the start of the axis (metres): past its other end, or before this one.
+    pub fn along(&self) -> [f64; 2] {
+        self.along
+    }
+
+    /// The part of [`Self::along`] within the length of the wall, where the pocket is a cavity
+    /// in it; `None` for a pocket wholly beyond the wall (ADR 0018).
+    pub fn along_in_wall(&self) -> Option<[f64; 2]> {
+        self.along_in_wall
+    }
+
+    /// Its faces across the axis towards its left (metres), the one nearer the right face of
+    /// the wall first.
+    pub fn across(&self) -> [f64; 2] {
+        self.across
+    }
 }
 
 impl DoorLeaf {
@@ -1147,11 +1411,17 @@ impl DoorLeaf {
         self.cutout.as_ref()
     }
 
+    /// The panels; `None` for another kind of leaf (#444).
+    pub fn panels(&self) -> Option<&LeafPanels> {
+        self.panels.as_ref()
+    }
+
     /// ID of the Surface of the glass of the leaf: of the glazing of its cutout, of the
-    /// Building Material of a leaf all of glass; `None` for a plain leaf and without one.
+    /// Building Material of a leaf all of glass; `None` for a plain or panelled leaf and
+    /// without one.
     pub fn glass_surface(&self) -> Option<&str> {
         match self.kind {
-            LeafKind::Plain => None,
+            LeafKind::Plain | LeafKind::Panelled => None,
             LeafKind::GlazedCutout => self.cutout.as_ref()?.surface(),
             LeafKind::AllGlass => self.surface(),
         }
@@ -1186,6 +1456,28 @@ impl LeafCutout {
     /// exist.
     pub fn surface(&self) -> Option<&str> {
         self.surface.as_deref()
+    }
+}
+
+impl LeafPanels {
+    /// How many rows of panels, from the bottom of the leaf up.
+    pub fn rows(&self) -> u32 {
+        self.rows
+    }
+
+    /// How many columns of panels, along the leaf.
+    pub fn columns(&self) -> u32 {
+        self.columns
+    }
+
+    /// The width of the stiles (Friese) round and between the panels (metres).
+    pub fn stile_width(&self) -> f64 {
+        self.stile_width
+    }
+
+    /// How deep each panel is sunk into either face of the leaf (metres).
+    pub fn depth(&self) -> f64 {
+        self.depth
     }
 }
 

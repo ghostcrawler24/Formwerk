@@ -89,6 +89,12 @@ fn engine_that_ignores_the_subtracted_solid_breaks_the_contract() {
 }
 
 #[test]
+#[should_panic(expected = "bounding box of `placed-arch`")]
+fn engine_that_ignores_the_placement_breaks_the_contract() {
+    contract::assert_fulfilled_by(&UnplacedEngine);
+}
+
+#[test]
 #[should_panic(expected = "exactly one group")]
 fn mesh_without_groups_breaks_the_contract() {
     contract::assert_fulfilled_by(&BrokenEngine(|mesh| {
@@ -285,6 +291,22 @@ fn map_extrusions(solid: &Solid, change: &dyn Fn(&Solid) -> Solid) -> Solid {
             plane: *plane,
             name: name.clone(),
         },
+        Solid::Placed { solid, placement } => Solid::Placed {
+            solid: Box::new(map_extrusions(solid, change)),
+            placement: *placement,
+        },
+    }
+}
+
+/// [`PrismEngine`] that builds a placed solid where it lies in its own coordinates.
+struct UnplacedEngine;
+
+impl GeometryEngine for UnplacedEngine {
+    fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError> {
+        match solid {
+            Solid::Placed { solid, .. } => PrismEngine.tessellate(solid, entity_id),
+            other => PrismEngine.tessellate(other, entity_id),
+        }
     }
 }
 

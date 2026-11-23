@@ -100,16 +100,17 @@ fn an_overlap_and_a_copy_beyond_the_wall_are_blocked_with_the_kernels_text() {
     );
     assert_eq!(centres(&blocked.state).len(), 1);
 
-    // A copy that reaches beyond the wall is no warning since #352 but an error.
+    // A copy that only reaches beyond the wall is allowed (ADR 0018), one off it is an
+    // error.
     let beyond = orchestrator
-        .multiply_opening(&multiply("window-001", 1, 5.0))
+        .multiply_opening(&multiply("window-001", 1, 6.0))
         .unwrap();
 
     assert_eq!(beyond.status, ChangeStatus::Blocked);
     assert_eq!(
         beyond.message.as_deref(),
         Some(
-            "Die Öffnung wurde nicht multipliziert: window opening window-002 extends beyond host wall length 6."
+            "Die Öffnung wurde nicht multipliziert: window opening window-002 does not touch its host wall wall-001."
         )
     );
     assert_eq!(centres(&beyond.state).len(), 1);

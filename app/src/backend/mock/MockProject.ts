@@ -52,7 +52,9 @@ import { compareModelScene, compareScene } from "./Compare";
 import { noteRecordPath, notes } from "./Notes";
 import { MockMerge, NOT_DONE, numberOf, RECORDS_WITHOUT_HOST_KINDS, takeOver } from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
-import { openingMisfitErrors } from "./Openings";
+import { detachedErrors } from "./Openings";
+import { pocketErrors } from "./Pockets";
+import { cornerWindowErrors } from "./OpeningSettings";
 import {
   NO_REMOTE,
   noUpstream,
@@ -225,7 +227,7 @@ export function invalid(message: string): MockOutcome {
   return { status: "invalid", message };
 }
 
-/** The Undo Steps of the changes that may mend an opening that does not fit (#352). */
+/** The Undo Steps of the changes that may mend an opening that does not touch its wall. */
 const MENDING_STEPS: ReadonlySet<string> = new Set([
   "In Wand einpassen",
   "Öffnung verschieben",
@@ -233,8 +235,8 @@ const MENDING_STEPS: ReadonlySet<string> = new Set([
   "Öffnung in andere Wand verschieben",
 ]);
 
-/** What names a misfit, as the kernel compares errors of two states: opening and message. */
-function misfitKey(error: ProjectDiagnostic): string {
+/** What names an error, as the kernel compares errors of two states: opening and message. */
+function errorKey(error: ProjectDiagnostic): string {
   return `${error.recordPath}
 ${error.message}`;
 }
@@ -1262,14 +1264,20 @@ export class MockProject {
       case "unchanged":
         return accepted(this.answer(), [], outcome.notice);
       case "changed": {
-        // An opening that does not fit into its wall is a Validation Error (#352), which
+        // An opening that does not touch its wall is a Validation Error (ADR 0018), which
         // blocks the change like any other. The changes that mend it only refuse a new one.
-        const known = new Set(openingMisfitErrors(before).map(misfitKey));
-        const misfits = openingMisfitErrors(outcome.state).filter(
-          (error) => !MENDING_STEPS.has(stepName) || !known.has(misfitKey(error)),
+        const known = new Set(detachedErrors(before).map(errorKey));
+        // The errors of the pockets of pocket doors (#443) and of the corners of corner
+        // windows (#440) block every change after which they are.
+        const detached = [
+          ...detachedErrors(outcome.state),
+          ...pocketErrors(outcome.state),
+          ...cornerWindowErrors(outcome.state),
+        ].filter(
+          (error) => !MENDING_STEPS.has(stepName) || !known.has(errorKey(error)),
         );
-        if (misfits.length > 0) {
-          return this.apply(() => blockedBy(misfits, outcome.state), stepName, notDone);
+        if (detached.length > 0) {
+          return this.apply(() => blockedBy(detached, outcome.state), stepName, notDone);
         }
         const { wall, slab, window, door, storey, comment, note, attributes } = outcome.numbers;
         if (wall !== undefined) {
@@ -1554,7 +1562,7 @@ function reportAfter(
   errors: readonly ProjectDiagnostic[],
 ): ProjectDiagnostic[] {
   const path = ({ recordPath }: ProjectDiagnostic) => recordPath ?? "";
-  // An error of `errors` that `diagnostics` hold already, e.g. an opening that does not fit,
+  // An error of `errors` that `diagnostics` hold already, e.g. an opening off its wall,
   // is one entry of the report.
   const known = (error: ProjectDiagnostic) =>
     diagnostics.some(

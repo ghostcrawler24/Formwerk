@@ -4,6 +4,7 @@ import { roundCoordinate, wallLength } from "../../../plan/WallPlan";
 import { blockedBy, changedTo, invalid, noChange, type MockChange } from "../MockProject";
 import { findOpening, lockErrors, openingParameters } from "../OpeningSettings";
 import { openingEnds, openingsOf, overlapErrors } from "../Openings";
+import { fittedWithPocket, pocketLeaf, type MockPocketLeaf } from "../Pockets";
 
 /**
  * „In Wand einpassen“ (#347) like the core: each window or door of `entityIds` that reaches
@@ -12,7 +13,7 @@ import { openingEnds, openingsOf, overlapErrors } from "../Openings";
  * to the wall, round its middle. One that fits stays as it is; if none changes, there is no
  * change. No ID and an ID that is no window or door are the kernel's errors. An opening on a
  * locked Layer and one that then overlaps another opening of its wall block the change in the
- * kernel's wording.
+ * kernel's wording. A pocket door is fitted together with its pocket (#443).
  */
 export function fitOpenings(entityIds: string[]): MockChange {
   return (state) => {
@@ -30,7 +31,7 @@ export function fitOpenings(entityIds: string[]): MockChange {
         return invalid(`invalid change: ${entityId} and its wall cannot be read to fit it into the wall`);
       }
       const { opening } = found;
-      const next = fittedOpening(opening, wall);
+      const next = fittedOpening(opening, wall, pocketLeaf(openingParameters(state, entityId)));
       if (next !== opening) {
         fitted.set(entityId, next);
       }
@@ -71,8 +72,15 @@ export function fitOpenings(entityIds: string[]): MockChange {
  * the height, shrunk only where it is larger), with its new ends; `opening` itself if it fits.
  * The merge (#369) fits an opening of its result with it.
  */
-export function fittedOpening(opening: SceneOpening, wall: SceneWall): SceneOpening {
-  const [centre, width] = fittedInto(opening.centerDistance, opening.width, wallLength(wall));
+export function fittedOpening(
+  opening: SceneOpening,
+  wall: SceneWall,
+  pocket?: MockPocketLeaf,
+): SceneOpening {
+  // A pocket door is fitted with its pocket (#443).
+  const [centre, width] =
+    (pocket === undefined ? undefined : fittedWithPocket(opening, pocket, wallLength(wall))) ??
+    fittedInto(opening.centerDistance, opening.width, wallLength(wall));
   const [middle, height] = fittedInto(
     (opening.bottom + opening.top) / 2,
     opening.top - opening.bottom,

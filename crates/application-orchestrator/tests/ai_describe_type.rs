@@ -31,6 +31,7 @@ fn open_with(
 
 fn order(text: &str, mode: AiMode) -> AiOrder {
     AiOrder {
+        max_rounds: None,
         text: text.to_string(),
         mode,
         provider: None,
@@ -154,7 +155,11 @@ fn describe_type_gives_the_rules_of_an_opening_and_the_fields_of_attributes_proj
     let [window, assembly, project, storeys] = results.as_slice() else {
         panic!("four results: {results:?}");
     };
-    assert!(window.contains("ganz in ihrer Wand"), "{window}");
+    assert!(
+        window.contains("darf über Länge und Höhe ihrer Wand hinausragen"),
+        "{window}"
+    );
+    assert!(window.contains("subblockDetached"), "{window}");
     // The layers of an Assembly are a table, a row per layer with its columns.
     assert!(
         field_line(assembly, "layers").contains("Tabelle"),
@@ -223,7 +228,7 @@ fn describe_type_gives_the_fields_of_a_command_and_what_blocks_it() {
     );
     // From the doc comment of the command, and what blocks every command.
     assert!(command.contains("Blocked when"), "{command}");
-    assert!(command.contains("no longer fits"), "{command}");
+    assert!(command.contains("no longer touches"), "{command}");
     assert!(command.contains("Validation Error"), "{command}");
 }
 

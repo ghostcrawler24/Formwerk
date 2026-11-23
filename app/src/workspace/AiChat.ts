@@ -20,6 +20,9 @@ import type { SelectionTargets } from "./SelectionTarget";
 /** A line of the chat: what the user wrote, or a line an order added. */
 export type ChatLine = AiChatLine;
 
+/** The most rounds of an order when the user set no number; as in the core (#452). */
+export const DEFAULT_MAX_ROUNDS = 10;
+
 /** The AI Interaction Mode a new chat starts in. */
 export const START_MODE: AiMode = "approval";
 
@@ -53,6 +56,13 @@ export interface AiChat {
   readonly mode: AiMode;
   /** What the last order of this session took (#231); `null` before an order ended. */
   readonly usage: AiOrderUsage | null;
+  /** The most rounds an order may take (#452), the setting of the user: 10 until they set one. */
+  readonly maxRounds: number;
+  /**
+   * Sets the most rounds of the following orders; a whole number from 1 to 100 is kept for the
+   * user, any other value changes nothing.
+   */
+  setMaxRounds(rounds: number): void;
   /** Chooses the provider `id`; the model becomes its standard model. */
   setProvider(id: string): void;
   /** Chooses the model `name`, one of the provider's list or any other. */
@@ -141,6 +151,7 @@ export function useAiChat(
   const [choice, setChoice] = useState<Choice>({ provider: null, model: null });
   const [mode, setMode] = useState<AiMode>(START_MODE);
   const [usage, setUsage] = useState<AiOrderUsage | null>(null);
+  const [maxRounds, setMaxRoundsState] = useState(DEFAULT_MAX_ROUNDS);
   const [view, setView] = useState<ChatView>({ kind: "chat" });
   // Whether the saved chat is loaded, and the last chat loaded or saved (as text).
   const [loaded, setLoaded] = useState(false);
@@ -171,6 +182,19 @@ export function useAiChat(
   useEffect(() => {
     let current = true;
     void load(() => current);
+    return () => {
+      current = false;
+    };
+  }, [backend]);
+
+  // The setting of the user (#452) lies in the user-local folder of the backend.
+  useEffect(() => {
+    let current = true;
+    void backend.aiMaxRounds().then((rounds) => {
+      if (current) {
+        setMaxRoundsState(rounds);
+      }
+    });
     return () => {
       current = false;
     };
@@ -277,6 +301,18 @@ export function useAiChat(
     model,
     mode,
     usage,
+    maxRounds,
+    setMaxRounds(rounds) {
+      if (!Number.isInteger(rounds) || rounds < 1 || rounds > 100) {
+        return;
+      }
+      setMaxRoundsState(rounds);
+      void backend.setAiMaxRounds(rounds).then((result) => {
+        if (result.status !== "ok") {
+          void backend.aiMaxRounds().then(setMaxRoundsState);
+        }
+      });
+    },
     setProvider: (id) => setChoice({ provider: id, model: null }),
     setModel: (name) => setChoice({ provider: provider?.id ?? null, model: name }),
     setMode,
@@ -350,6 +386,8 @@ export function useAiChat(
         mode,
         ...(provider === undefined ? {} : { provider: provider.id }),
         ...(model === "" ? {} : { model }),
+        // Left out for the standard: the core then takes its 10 (#452).
+        ...(maxRounds === DEFAULT_MAX_ROUNDS ? {} : { maxRounds }),
       };
       const sending =
         attachments === undefined || attached.length === 0

@@ -6,7 +6,6 @@
 use project_kernel::ProjectChange;
 use serde::{Deserialize, Serialize};
 
-use crate::tool_presets::new_parameters;
 use crate::{ChangeResult, Orchestrator, OrchestratorError, ParameterSetting};
 
 /// Which point of a window or door its distance along the wall gives: its edge nearer the
@@ -81,23 +80,15 @@ impl Orchestrator {
     /// A Layer the project lacks falls back to the first Layer instead of blocking the
     /// window; [`ChangeResult::notice`] says so.
     ///
-    /// A window the kernel blocks, e.g. one over another opening of the wall or one reaching
-    /// beyond it (a Validation Error, ADR 0016), is a result
+    /// A window the kernel blocks, e.g. one over another opening of the wall or one that does
+    /// not touch it (a Validation Error; reaching beyond it is allowed, ADR 0018), is a result
     /// with [`crate::ChangeStatus::Blocked`] and the message „Das Fenster wurde nicht
     /// angelegt: …“. An error means there is no open project, the host is no wall, a
     /// parameter is unknown or of the wrong kind, or the kernel could not read or write the
     /// project folder.
     pub fn create_window(&mut self, window: &NewWindow) -> Result<ChangeResult, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
-        let (parameters, notice) = new_parameters(snapshot, "window", &window.parameters);
-        let change = ProjectChange::CreateWindow(project_kernel::NewWindow {
-            host_ref: window.host_ref.clone(),
-            distance: window.distance,
-            anchor: window.anchor.into(),
-            exterior_side: window.exterior_side.into(),
-            parameters: parameters.into_iter().map(Into::into).collect(),
-        });
-        let mut result = self.apply(&change)?;
+        let (window, notice) = window.for_kernel(&self.current_project()?.snapshot);
+        let mut result = self.apply(&ProjectChange::CreateWindow(window))?;
         result.add_notice(notice);
         Ok(result)
     }

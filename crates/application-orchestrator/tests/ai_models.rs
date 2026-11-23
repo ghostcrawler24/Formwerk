@@ -102,6 +102,7 @@ fn the_chosen_provider_and_model_go_into_the_request_to_the_adapter() {
     let (orchestrator, _project) = open(&user_data, "valid-wall-hosted-opening", provider);
 
     let order = AiOrder {
+        max_rounds: None,
         text: "Hallo?".to_string(),
         mode: AiMode::Ask,
         provider: Some("listed".to_string()),

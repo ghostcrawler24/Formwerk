@@ -355,3 +355,32 @@ fn a_preset_with_the_renovation_status_makes_a_new_wall_with_that_status() {
     .unwrap();
     assert_eq!(file["wall"]["renovationStatus"], json!("demolish"));
 }
+
+/// Every parameter of the presets of the window and the door that always applies and cannot be
+/// empty has a value in a new project, so that OK of the dialog is not blocked by an empty
+/// required field before anything is changed (#446: anchor of the height, the angles and the
+/// rebate of the reveal of the door had none).
+#[test]
+fn a_new_project_gives_the_window_and_the_door_a_value_for_every_required_preset() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+
+    for tool in ["window", "door"] {
+        let presets = orchestrator.tool_presets(tool).unwrap();
+        let empty: Vec<String> = project_kernel::preset_parameter_list(tool)
+            .unwrap()
+            .into_iter()
+            .filter(|parameter| !parameter.optional && parameter.condition.is_none())
+            .filter(|parameter| {
+                presets
+                    .iter()
+                    .find(|setting| setting.key == parameter.key)
+                    .is_none_or(|setting| setting.value.is_none())
+            })
+            .map(|parameter| parameter.key)
+            .collect();
+        assert!(empty.is_empty(), "{tool}: no value for {empty:?}");
+    }
+}

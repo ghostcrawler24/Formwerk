@@ -212,31 +212,15 @@ export function FloorPlan({
   useLayoutEffect(() => {
     setSegmentAt(segmentOpen ? (at) => at ?? clickAt : null);
   }, [segmentOpen, clickAt]);
-  // The warning signs of the openings that do not fit their walls (#347), the user origin and
-  // the Markierungsbereich, if set, in the preview of every tool.
-  const warnings = useMemo(
-    (): readonly PreviewShape[] =>
-      (scene.openings ?? []).flatMap((opening) =>
-        opening.warning
-          ? [
-              {
-                kind: "warningSign",
-                point: placeOf(scene, opening.entityId) ?? { x: 0, y: 0 },
-                text: `${opening.entityId} passt nicht in die Wand`,
-              } as const,
-            ]
-          : [],
-      ),
-    [scene],
-  );
+  // The user origin and the Markierungsbereich, if set, in the preview of every tool. An
+  // opening that reaches beyond its wall has no sign in the plan (ADR 0018).
   const preview = useMemo(
     (): readonly PreviewShape[] => [
-      ...warnings,
       ...(userOrigin === null ? [] : [{ kind: "userOrigin", point: userOrigin } as const]),
       ...(marquee === null ? [] : [marqueeOutline(marquee.points)]),
       ...tools.preview,
     ],
-    [warnings, userOrigin, marquee, tools.preview],
+    [userOrigin, marquee, tools.preview],
   );
   // The pointer, its place over the plan and its coordinates in the status bar (#197).
   const pointer = usePointerState({ aids, preview, tool: tools.pointerTool });
@@ -330,6 +314,7 @@ export function FloorPlan({
           }}
           onPointer={followPointer}
           onHover={tools.onHover}
+          onLeave={tools.onLeave}
           onDrag={tools.onDrag}
           onScale={followScale}
           showAllSignal={showAllSignal}

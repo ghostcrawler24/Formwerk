@@ -174,9 +174,11 @@ test("Punkt verschieben moves a point of the outline through the backend, one Un
       { x: 1, y: 3 },
     ]),
   );
-  expect(
-    within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
-  ).toHaveAttribute("title", "Rückgängig: Punkt verschieben (Strg+Z)");
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
+    ).toHaveAttribute("title", "Rückgängig: Punkt verschieben (Strg+Z)"),
+  );
 });
 
 test("Punkt einfügen at an edge of the cut-out sends the new point after the start of the edge", async () => {

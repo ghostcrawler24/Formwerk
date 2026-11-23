@@ -124,6 +124,13 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       <path d="M9 5.5V9l2.5 1.5" />
     </>
   ),
+  // An arrow that runs round in a circle (Höchstens Runden des KI-Chats, #452).
+  "ai-rounds": (
+    <>
+      <path d="M14.5 9A5.5 5.5 0 1 1 12.9 5.1" />
+      <path d="M13.5 2.5v3h-3" />
+    </>
+  ),
   // A window with a bar at its side (a panel without a symbol of its own).
   panel: <path d="M2.5 3.5h13v11h-13zM7 3.5v11" strokeLinejoin="round" />,
   // Four corners pointing outwards (Vollbild, #378).
@@ -335,6 +342,15 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
     <>
       <rect x="3" y="2.5" width="12" height="13" rx="0.5" />
       <path d="M9 2.5v13M3 8.5h12" />
+    </>
+  ),
+  // The method *Eckfenster* of the tool *Fenster* (#441): two windows in plan, one in each wall
+  // of an L corner.
+  "window-corner": (
+    <>
+      <path d="M2 4.5h10.5v10.5" />
+      <path d="M2 8.5h6.5V15" />
+      <path d="M6 4.5v4M12.5 11H8.5" strokeDasharray="1.6 1.4" />
     </>
   ),
   // The anchor points of the window in the infobox (#331): a window in plan in its wall, the

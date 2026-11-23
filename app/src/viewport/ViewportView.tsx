@@ -73,6 +73,8 @@ export interface ViewportViewProps {
   onPointer?: (pointer: ViewportPointer) => void;
   /** See {@link ViewportOptions.onHover}. */
   onHover?: (entityIds: readonly string[]) => void;
+  /** See {@link ViewportOptions.onLeave}. */
+  onLeave?: () => void;
   /** See {@link ViewportOptions.onDrag}. */
   onDrag?: (drag: ViewportDrag) => void;
   /** See {@link ViewportOptions.onScale}. */
@@ -143,6 +145,7 @@ export function ViewportView({
   onContextPick,
   onPointer,
   onHover,
+  onLeave,
   onDrag,
   onScale,
   showAllSignal = 0,
@@ -164,6 +167,7 @@ export function ViewportView({
     onContextPick,
     onPointer,
     onHover,
+    onLeave,
     onDrag,
     onScale,
     onView,
@@ -175,6 +179,7 @@ export function ViewportView({
       onContextPick,
       onPointer,
       onHover,
+      onLeave,
       onDrag,
       onScale,
       onView,
@@ -194,6 +199,7 @@ export function ViewportView({
         handlers.current.onContextPick?.(entityId, pointer, hotspots, entityIds),
       onPointer: (pointer) => handlers.current.onPointer?.(pointer),
       onHover: (entityIds) => handlers.current.onHover?.(entityIds),
+      onLeave: () => handlers.current.onLeave?.(),
       onDrag: (drag) => handlers.current.onDrag?.(drag),
       onScale: (pixelsPerMetre) => handlers.current.onScale?.(pixelsPerMetre),
       onView: (shown) => handlers.current.onView?.(shown),

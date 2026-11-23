@@ -1,0 +1,8 @@
+{
+  "change": {
+    "type": "editSlabOutline",
+    "slabId": "slab-001",
+    "ring": { "kind": "outline" },
+    "operation": { "kind": "offsetEdge", "edge": 1, "distance": 0.5 }
+  }
+}

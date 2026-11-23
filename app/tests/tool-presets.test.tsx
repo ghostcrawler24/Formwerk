@@ -242,3 +242,29 @@ test("a preset Assembly the project lacks still gives a wall, with the fallback 
     "Den Aufbau „assembly-099“ der Voreinstellung gibt es im Projekt nicht; die Wand hat die Dicke 0,24 m ohne Baustoff.",
   );
 });
+
+test.each(["Fenster", "Tür"] as const)(
+  "in a new project the presets of „%s“ have every required field filled, so OK is enabled before any change (#446)",
+  async (tool) => {
+    const backend = musterhausBackend();
+    const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
+    await openPlan(backend);
+    const button = await findToolButton(tool);
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toHaveAttribute("aria-pressed", "true"));
+    fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+
+    const dialog = await presetsDialog();
+
+    expect(within(dialog).getByRole("combobox", { name: "Anker der Höhe" })).toHaveValue("bottom");
+    for (const name of ["Winkel innen", "Winkel außen", "Winkel Sturz", "Winkel Brüstung"]) {
+      expect(within(dialog).getByRole("textbox", { name: new RegExp(`^${name}`) })).toHaveValue("0.0");
+    }
+    expect(within(dialog).getByRole("textbox", { name: /^Anschlag/ })).toHaveValue("0.00");
+    expect(within(dialog).getByRole("button", { name: "OK" })).toBeEnabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Nothing changed, so nothing is saved.
+    expect(saveToolPresets).not.toHaveBeenCalled();
+  },
+);

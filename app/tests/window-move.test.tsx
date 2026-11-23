@@ -45,7 +45,6 @@ function opening(entityId: string, centre: number): SceneOpening {
       [centre + 0.5, 0],
     ],
     exteriorSide: "left",
-    warning: false,
     locked: false,
     aiAccess: "free",
   };
@@ -191,7 +190,7 @@ test("typing a distance sets the new centre that far along the wall from the ref
   ]);
 });
 
-test("a window moved beyond the end of its wall is blocked and stays where it is (#352)", async () => {
+test("a window moved beyond the end of its wall goes there and reaches beyond it (ADR 0018)", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
   click(plan, ON_WINDOW_002);
@@ -204,6 +203,6 @@ test("a window moved beyond the end of its wall is blocked and stays where it is
     state.status === "ok"
       ? state.data.scenes[0].openings?.find(({ entityId }) => entityId === "window-002")
       : undefined;
-  expect(moved?.centerDistance).toBe(4);
-  expect(moved?.warning).toBe(false);
+  expect(moved?.centerDistance).toBe(5.8);
+  expect(moved?.protrudes).toEqual(["end"]);
 });

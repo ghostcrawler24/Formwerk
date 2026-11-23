@@ -238,7 +238,6 @@ function windowAndSlabBackend(): MockBackendClient {
             [1.6, 0],
           ],
           exteriorSide: "left",
-          warning: false,
           locked: false,
           aiAccess: "free",
         },

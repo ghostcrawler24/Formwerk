@@ -142,9 +142,10 @@ test("„Schnittpunkt“ sends both walls, which then end in their corner, and S
 
   expect(joinCorners).toHaveBeenCalledOnce();
   expect(joinCorners).toHaveBeenCalledWith(["wall-001", "wall-002"]);
-  expect(
-    await actionWhen("Rückgängig", true).then((button) => button.getAttribute("title")),
-  ).toBe("Rückgängig: Schnittpunkt (Strg+Z)");
+  const undoButton = await actionWhen("Rückgängig", true);
+  await waitFor(() =>
+    expect(undoButton).toHaveAttribute("title", "Rückgängig: Schnittpunkt (Strg+Z)"),
+  );
   expect(await axes(backend)).toMatchObject({
     "wall-001": [
       [0, 0],
@@ -213,9 +214,10 @@ test("at an end of two selected walls the Pet Palette offers „Schnittpunkt“ 
   expect(joinCorners).toHaveBeenCalledExactlyOnceWith(["wall-001", "wall-002"]);
   expect(palette()).toBeNull();
   expect(screen.getByRole("contentinfo")).not.toHaveTextContent("Escape bricht ab.");
-  expect(
-    await actionWhen("Rückgängig", true).then((button) => button.getAttribute("title")),
-  ).toBe("Rückgängig: Schnittpunkt (Strg+Z)");
+  const undoButton = await actionWhen("Rückgängig", true);
+  await waitFor(() =>
+    expect(undoButton).toHaveAttribute("title", "Rückgängig: Schnittpunkt (Strg+Z)"),
+  );
   expect(moveCorner).not.toHaveBeenCalled();
   expect((await axes(backend))["wall-002"]).toEqual([
     [4.5, 0],
@@ -270,7 +272,8 @@ test("the context menu offers „Schnittpunkt“ for two selected walls, greyed 
 
   expect(joinCorners).toHaveBeenCalledExactlyOnceWith(["wall-001", "wall-002"]);
   expect(screen.queryByRole("menu")).toBeNull();
-  expect(
-    await actionWhen("Rückgängig", true).then((button) => button.getAttribute("title")),
-  ).toBe("Rückgängig: Schnittpunkt (Strg+Z)");
+  const undoButton = await actionWhen("Rückgängig", true);
+  await waitFor(() =>
+    expect(undoButton).toHaveAttribute("title", "Rückgängig: Schnittpunkt (Strg+Z)"),
+  );
 });

@@ -851,6 +851,12 @@ impl<'a> EntryCheck<'a> {
                     .any(|storey| storey.id() == id);
                 (!exists).then(|| format!("Storey {id}"))
             }
+            CriterionReference::OpeningType(id) => {
+                let resolves = [CadAttributeKind::WindowType, CadAttributeKind::DoorType]
+                    .into_iter()
+                    .any(|kind| resolves(self.snapshot, id, kind));
+                (!resolves).then(|| format!("Window or Door Type {id}"))
+            }
         }
     }
 

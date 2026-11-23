@@ -65,7 +65,14 @@ fn the_selection_names_the_tasks_of_a_milestone_or_exactly_the_given_ids() {
     let ids = |tasks: &[ai_tasks::Task]| -> Vec<String> {
         tasks.iter().map(|task| task.id.clone()).collect()
     };
-    let every = ids(&tasks());
+    let of_milestone = |milestone: &str| -> Vec<String> {
+        tasks()
+            .iter()
+            .filter(|task| task.milestone == milestone)
+            .map(|task| task.id.clone())
+            .collect()
+    };
+    let every = of_milestone("M3.8");
 
     let by_milestone = select(tasks(), Some("M3.8"), None).unwrap();
     assert_eq!(ids(&by_milestone.tasks), every);
@@ -73,6 +80,10 @@ fn the_selection_names_the_tasks_of_a_milestone_or_exactly_the_given_ids() {
         serde_json::to_value(&by_milestone.selection).unwrap(),
         serde_json::json!({ "milestone": "M3.8", "ids": every }),
     );
+
+    // M5.1 has its one order of its own (spec #431, #446).
+    let by_m5_1 = select(tasks(), Some("M5.1"), None).unwrap();
+    assert_eq!(ids(&by_m5_1.tasks), ["decke-fenster-tuer"]);
 
     // The order of the catalog counts, not the order of the ids, and spaces do not.
     let by_ids = select(tasks(), None, Some(" wand-teilen, raum-4x5 ")).unwrap();
@@ -117,9 +128,10 @@ fn every_expectation_holds_after_its_solution_and_not_on_the_project_before() {
 }
 
 #[test]
-fn the_orders_test_only_what_the_app_has_now_and_so_no_window_or_door() {
-    // Windows and doors come with M5 (docs/plan.md); until then neither the project the
-    // orders start from nor an order names one (rule in docs/agents/workflow.md).
+fn the_orders_test_only_what_the_app_has_now_so_walls_windows_doors_and_slabs() {
+    // Windows and doors are there since M5, slabs since M4 (docs/plan.md), so an order may name
+    // them; the project the orders start from holds walls only, and an order names only what
+    // the app has now (rule in docs/agents/workflow.md), nothing of what comes later.
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ai-tasks");
     let snapshot = project_kernel::load_project(fixture.join("project")).unwrap();
     let kinds: Vec<(&str, &ComponentKind)> = snapshot
@@ -132,7 +144,7 @@ fn the_orders_test_only_what_the_app_has_now_and_so_no_window_or_door() {
         "{kinds:?}"
     );
     let catalog = std::fs::read_to_string(fixture.join("tasks.json")).unwrap();
-    for word in ["window", "door", "Fenster", "Tür"] {
+    for word in ["staircase", "Treppe", "roof", "Dach"] {
         assert!(!catalog.contains(word), "tasks.json names {word}");
     }
 }

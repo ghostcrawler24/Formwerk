@@ -1,13 +1,17 @@
-//! „In Wand einpassen“ (#347): a window or door that reaches beyond its wall (the Validation
-//! Error `openingDoesNotFit`, ADR 0016) is brought into it. Its centre is shifted into the range where
+//! „In Wand einpassen“ (#347): a window or door that reaches beyond its wall (allowed, the
+//! derived value `protrudes`, ADR 0018) or no longer touches it (the Validation Error
+//! `subblockDetached`) is brought into it. Its centre is shifted into the range where
 //! the opening lies within the length of the wall, and its height above the floor into the
 //! range within the height of the wall (at the fixed edge of its anchor and measured from its
 //! reference, `height.rs`); only an opening wider or taller than the wall is
 //! shrunk, to the wall, round its middle. Its anchor and everything else stay. An overlap with
-//! another opening afterwards blocks the change, the validation of the project says so.
+//! another opening afterwards blocks the change, the validation of the project says so. A pocket
+//! door is fitted with its pocket (#443): the two together are brought into the length of the
+//! wall, and only its opening is narrowed where they are longer than the wall.
 
 use serde_json::Value;
 
+use crate::component::door::pocket::PocketLeaf;
 use crate::component::opening::height::fit_into_height;
 use crate::connection::RecordEdits;
 use crate::numerical_interpretation::{
@@ -63,12 +67,18 @@ pub(crate) fn fit_openings(
         let (length, wall_height) = wall_axis_length(wall)
             .zip(resolved_wall_height(snapshot, wall))
             .ok_or_else(unreadable)?;
+        let pocket = snapshot
+            .record(object.record_path())
+            .and_then(|record| record.json())
+            .and_then(|json| PocketLeaf::of(snapshot, json));
         let json = edits.object_mut(id).ok_or_else(unreadable)?;
         let read = |json: &Value, pointer: &str| json.pointer(pointer).and_then(Value::as_f64);
         let (Some(center), Some(width)) = (read(json, CENTER), read(json, WIDTH)) else {
             return Err(unreadable());
         };
-        let [center, width] = fitted(center, width, length);
+        let [center, width] = pocket
+            .and_then(|pocket| pocket.fitted(length))
+            .unwrap_or_else(|| fitted(center, width, length));
         set(json, CENTER, center);
         set(json, WIDTH, width);
         // Height and heights above the floor, at the fixed edge of the anchor.

@@ -16,6 +16,32 @@ import { MOCK_REVEAL_PARAMETERS } from "./Reveal";
 /** The parameter values of a door in the mock, by key of {@link MOCK_DOOR_PARAMETERS}. */
 export type MockDoorParameters = MockWindowParameters;
 
+/** The value of `leaf.kind` of a leaf with panels (#444). */
+const PANELLED = "panelled";
+
+/** The value of `slidingKind` of a sliding door on the face of its wall (#442). */
+const SURFACE = "surface";
+
+/** The value of `slidingKind` of a sliding door into its wall (#443). */
+const POCKET = "pocket";
+
+/** The kind of the door with the values `values` (`doorKind`), like the kernel: single without one. */
+export function doorKind(values: MockDoorParameters | null | undefined): "single" | "double" | "sliding" {
+  const kind = values?.doorKind;
+  return kind === "double" || kind === "sliding" ? kind : "single";
+}
+
+/**
+ * How the door with the values `values` slides (`slidingKind`), like the kernel: on the face of its
+ * wall without a value; `null` for a door that does not slide.
+ */
+export function slidingKind(values: MockDoorParameters | null | undefined): "surface" | "pocket" | null {
+  if (doorKind(values) !== "sliding") {
+    return null;
+  }
+  return values?.slidingKind === POCKET ? POCKET : SURFACE;
+}
+
 /** The parameter list of the door, as the kernel describes it, with the mock's Layers. */
 export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
   const parameter = (
@@ -62,6 +88,13 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
     options: pairs.map(([value, label]) => ({ value, label })),
   });
   const glazedCutout = onlyWith("leaf.kind", "glazedCutout");
+  const panelled = onlyWith("leaf.kind", "panelled");
+  const atLeastOne = { min: { value: 1, inclusive: true } };
+  // What applies only to a sliding door (#442), and what only to a door that is none.
+  const sliding = onlyWith("doorKind", "sliding");
+  const hinged = { condition: { key: "doorKind", values: ["sliding"], negated: true } };
+  // A door into the wall (#443) opens to neither side of it.
+  const notIntoWall = { condition: { key: "slidingKind", values: [POCKET], negated: true } };
   return [
     parameter("width", "Breite", "dimensions", "length", greaterThanZero),
     parameter("height", "Höhe", "dimensions", "length", greaterThanZero),
@@ -90,14 +123,32 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
     parameter("headHeight", "Sturzhöhe", "height", "length", {
       condition: { key: "heightAnchor", values: ["top"], negated: false },
     }),
-    parameter("hingeSide", "Bandseite", "swing", "choice", { options: sides }),
-    parameter("swingSide", "Aufschlagseite", "swing", "choice", { options: sides }),
+    // #442: the kind of the door comes first, so that what applies only to a hinged or only to a
+    // sliding door is written after it.
+    parameter("doorKind", "Art der Tür", "leaf", "choice", {
+      ...options(["single", "Einflügelig"], ["double", "Zweiflügelig"], ["sliding", "Schiebetür"]),
+    }),
+    parameter("slidingKind", "Laufart", "leaf", "choice", {
+      ...options([SURFACE, "Vor der Wand"], [POCKET, "In die Wand"]),
+      ...sliding,
+    }),
+    parameter("slideTo", "Schieberichtung", "swing", "choice", {
+      ...options(["left", "Zum Anfang"], ["right", "Zum Ende"]),
+      ...sliding,
+    }),
+    parameter("overlap", "Überdeckung", "leaf", "length", {
+      min: { value: 0, inclusive: true },
+      ...sliding,
+    }),
+    parameter("hingeSide", "Bandseite", "swing", "choice", { options: sides, ...hinged }),
+    parameter("swingSide", "Aufschlagseite", "swing", "choice", { options: sides, ...notIntoWall }),
     parameter("handing", "Drehrichtung", "swing", "choice", {
       options: [
         { value: "dinLeft", label: "DIN links" },
         { value: "dinRight", label: "DIN rechts" },
       ],
       readOnly: true,
+      ...hinged,
     }),
     parameter("insetReference", "Einbauposition", "placement", "choice", {
       options: [
@@ -110,16 +161,18 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
     parameter("insetOffset", "Abstand zur Einbauposition", "placement", "length"),
     // #336: one or two leaves, the kind of the leaf with its cutout, undercut, handle, the
     // kind of the frame and the swing symbol.
-    parameter("doorKind", "Art der Tür", "leaf", "choice", {
-      ...options(["single", "Einflügelig"], ["double", "Zweiflügelig"]),
-    }),
     parameter("activeLeafShare", "Anteil Gangflügel", "leaf", "number", {
       ...greaterThanZero,
       max: { value: 1, inclusive: false },
       ...onlyWith("doorKind", "double"),
     }),
     parameter("leaf.kind", "Blattart", "leaf", "choice", {
-      ...options(["plain", "Glatt"], ["glazedCutout", "Mit Glasausschnitt"], ["allGlass", "Ganzglas"]),
+      ...options(
+        ["plain", "Glatt"],
+        ["glazedCutout", "Mit Glasausschnitt"],
+        ["allGlass", "Ganzglas"],
+        [PANELLED, "Kassetten"],
+      ),
     }),
     parameter("leaf.thickness", "Blattdicke", "leaf", "length", greaterThanZero),
     material("leaf.materialRef", "Baustoff Türblatt", "leaf"),
@@ -134,6 +187,11 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
       ...glazedCutout,
     }),
     material("leaf.cutout.glazing", "Verglasung Ausschnitt", "leaf", glazedCutout),
+    // #444: the panels of a panelled leaf.
+    parameter("leaf.panels.rows", "Kassettenzeilen", "leaf", "integer", { ...atLeastOne, ...panelled }),
+    parameter("leaf.panels.columns", "Kassettenspalten", "leaf", "integer", { ...atLeastOne, ...panelled }),
+    parameter("leaf.panels.stileWidth", "Friesbreite", "leaf", "length", { ...greaterThanZero, ...panelled }),
+    parameter("leaf.panels.depth", "Kassettentiefe", "leaf", "length", { ...greaterThanZero, ...panelled }),
     parameter("undercut", "Bodenluft", "leaf", "length", { min: { value: 0, inclusive: true } }),
     parameter("handle", "Griff", "leaf", "switch"),
     parameter("doorFrame.kind", "Zargenart", "doorFrame", "choice", {
@@ -148,14 +206,17 @@ export const MOCK_DOOR_PARAMETERS: ParameterDefinition[] = (() => {
     parameter("swingSymbol.angle", "Öffnungswinkel", "swing", "angle", {
       ...greaterThanZero,
       max: { value: 180, inclusive: true },
+      ...hinged,
     }),
     parameter("swingSymbol.arc", "Aufschlagbogen", "swing", "choice", {
       ...options(["solid", "Voll"], ["dashed", "Gestrichelt"], ["none", "Aus"]),
+      ...hinged,
     }),
     parameter("swingSymbol.pen", "Stift des Symbols", "swing", "pen", {
       optional: true,
       min: { value: 1, inclusive: true },
       max: { value: 255, inclusive: true },
+      ...hinged,
     }),
     ...MOCK_REVEAL_PARAMETERS,
     parameter("layerRef", "Layer", "display", "cadAttribute", {
@@ -185,6 +246,20 @@ export const MOCK_DOOR_PRESET_PARAMETERS: ParameterDefinition[] = MOCK_DOOR_PARA
 /** The code of the hint „schmale Tür“, as the kernel gives it (#347). */
 export const NARROW_DOOR = "narrowDoor";
 
+/** The code of the error that the panels of a panelled leaf do not fit in it (#444). */
+export const PANELS_DO_NOT_FIT = "panelsDoNotFit";
+
+/** The code of the warning „Schiebetür läuft über das Wandende“ (#442). */
+export const SLIDE_BEYOND_WALL = "slideBeyondWall";
+
+/**
+ * How far the leaf of a sliding door runs for a rough opening `width` wide and an `overlap`, like
+ * the kernel (`sliding::travel`): the width and the overlap.
+ */
+export function slideTravel(width: number, overlap: number): number {
+  return roundCoordinate(width + overlap);
+}
+
 /** The standard values of the Werkzeug-Voreinstellungen of the door, as in the core. */
 export const MOCK_DOOR_PRESETS: MockDoorParameters = {
   width: 1,
@@ -192,7 +267,13 @@ export const MOCK_DOOR_PRESETS: MockDoorParameters = {
   installationGap: 0.01,
   // A new door measures its threshold from the top of the slab below it (#348).
   heightReference: "slabTop",
-  heightAnchor: null,
+  heightAnchor: "bottom",
+  // The straight reveal a new opening reads without one; the dialog needs a value (#446).
+  interiorAngle: 0,
+  exteriorAngle: 0,
+  headAngle: 0,
+  sillAngle: 0,
+  rebateDepth: 0,
   thresholdHeight: 0,
   headHeight: null,
   hingeSide: "left",
@@ -200,6 +281,9 @@ export const MOCK_DOOR_PRESETS: MockDoorParameters = {
   insetReference: "center",
   insetOffset: 0,
   doorKind: "single",
+  slidingKind: "surface",
+  slideTo: "left",
+  overlap: 0.05,
   activeLeafShare: 0.5,
   "leaf.kind": "plain",
   "leaf.thickness": 0.04,
@@ -209,6 +293,10 @@ export const MOCK_DOOR_PRESETS: MockDoorParameters = {
   "leaf.cutout.width": 0.4,
   "leaf.cutout.height": 0.8,
   "leaf.cutout.glazing": null,
+  "leaf.panels.rows": 2,
+  "leaf.panels.columns": 1,
+  "leaf.panels.stileWidth": 0.12,
+  "leaf.panels.depth": 0.01,
   undercut: 0.01,
   handle: true,
   "doorFrame.kind": "block",
@@ -230,7 +318,7 @@ export const MOCK_DOOR_PRESETS: MockDoorParameters = {
 function leafWidths(values: MockDoorParameters): number[] {
   const border = Number(values.installationGap ?? 0.01) + Number(values["doorFrame.width"] ?? 0.05);
   const between = roundCoordinate(Number(values.width) - 2 * border);
-  if (values.doorKind !== "double") {
+  if (doorKind(values) !== "double") {
     return [between];
   }
   const active = roundCoordinate(between * Number(values.activeLeafShare ?? 0.5));
@@ -324,17 +412,43 @@ export function doorBoundErrors(
     const below = max === null || value < max.value || (max.inclusive && value === max.value);
     return above && below ? [] : [error(`${key} must be ${boundsText(parameter)}`)];
   });
+  const leafWidth = Math.min(...leafWidths(values));
+  const border = Number(values.installationGap ?? 0.01) + Number(values["doorFrame.width"] ?? 0.05);
+  const leafHeight = roundCoordinate(Number(values.height) - border - Number(values.undercut ?? 0));
+  if (values["leaf.kind"] === PANELLED && !panelsFit(values, leafWidth, leafHeight)) {
+    const thickness = Number(values["leaf.thickness"] ?? 0.04);
+    errors.push({
+      ...error(`leaf.panels do not fit in the leaf ${leafWidth} × ${leafHeight} × ${thickness}`),
+      code: PANELS_DO_NOT_FIT,
+    });
+  }
   if (values["leaf.kind"] !== "glazedCutout") {
     return errors;
   }
   const [x, y, width, height] = ["x", "y", "width", "height"].map((key) =>
     Number(values[`leaf.cutout.${key}`] ?? 0),
   );
-  const leafWidth = Math.min(...leafWidths(values));
-  const border = Number(values.installationGap ?? 0.01) + Number(values["doorFrame.width"] ?? 0.05);
-  const leafHeight = roundCoordinate(Number(values.height) - border - Number(values.undercut ?? 0));
   if (width > 0 && height > 0 && !(x > 0 && y > 0 && x + width < leafWidth && y + height < leafHeight)) {
     errors.push(error(`leaf.cutout must lie inside the leaf ${leafWidth} × ${leafHeight}`));
   }
   return errors;
+}
+
+/**
+ * Whether the panels of a panelled leaf with `values` fit in its leaf `leafWidth` × `leafHeight`
+ * (of a double door the narrower one), like the core (#444): each panel wider and higher than 0
+ * between the stiles, and twice their depth less than the thickness of the leaf. Rows or columns
+ * below 1 are an error of their bounds, not this one.
+ */
+function panelsFit(values: MockDoorParameters, leafWidth: number, leafHeight: number): boolean {
+  const [rows, columns, stile, depth] = ["rows", "columns", "stileWidth", "depth"].map((key) =>
+    Number(values[`leaf.panels.${key}`] ?? 0),
+  );
+  if (rows < 1 || columns < 1) {
+    return true;
+  }
+  const thickness = Number(values["leaf.thickness"] ?? 0.04);
+  const panelWidth = roundCoordinate((leafWidth - (columns + 1) * stile) / columns);
+  const panelHeight = roundCoordinate((leafHeight - (rows + 1) * stile) / rows);
+  return panelWidth > 0 && panelHeight > 0 && 2 * depth < thickness;
 }

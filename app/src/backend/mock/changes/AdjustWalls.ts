@@ -13,7 +13,8 @@ import { rebuiltMesh } from "../Scene";
  * parallel to the target stay as they are, and the notice names them. The kernel's invalid
  * changes are errors with its text. The mock adjusts only walls of the target's Storey.
  * Windows and doors of a wall whose start moves keep their place in plan (see
- * `withShiftedOpenings`); one that no longer fits is the error that blocks the change.
+ * `withShiftedOpenings`); one that no longer touches its wall is the error that blocks the
+ * change, one that reaches beyond it is allowed (ADR 0018).
  */
 export function adjustWalls({ wallIds, targetWall }: WallAdjust): MockChange {
   return (state) => {

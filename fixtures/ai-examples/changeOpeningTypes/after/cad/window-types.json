@@ -1,0 +1,16 @@
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "window-type-001",
+      "code": "F01",
+      "name": "Standard",
+      "values": {
+        "frame": {
+          "depth": 0.08,
+          "width": 0.1
+        }
+      }
+    }
+  ]
+}

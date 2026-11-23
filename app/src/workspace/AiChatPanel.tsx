@@ -18,6 +18,7 @@ import {
 } from "./AiTestRuns";
 import { modelNote } from "./AiModels";
 import { lapsedLines, useAiOpenSet } from "./AiOpenSet";
+import { AiRoundsButton } from "./AiRoundsButton";
 import { AiProposals, CHANGE_DONE } from "./AiProposals";
 import { formatCost, formatTokens } from "./AiUsage";
 import {
@@ -280,6 +281,7 @@ export function AiChatPanel({
         >
           Auswahl übernehmen
         </button>
+        <AiRoundsButton chat={chat} />
         <button
           type="button"
           className="btn"

@@ -79,6 +79,14 @@ export function trackMoved(
 }
 
 /**
+ * The track once the pointer has left the view, e.g. for the Pet Palette over it (#451): it
+ * rests on no point any longer, the kept points stay. Unchanged, the same object.
+ */
+export function trackLeft(track: TrackState): TrackState {
+  return track.resting === null ? track : { ...track, resting: null };
+}
+
+/**
  * The track at `time` (ms): once the pointer has rested on its point for
  * {@link DWELL_MILLISECONDS}, that point is kept, unless it is already; the oldest goes
  * beyond {@link KEPT_POINTS}.

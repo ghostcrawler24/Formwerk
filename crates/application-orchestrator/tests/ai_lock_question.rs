@@ -74,6 +74,7 @@ fn moving_wall(orders: usize) -> String {
 
 fn run(orchestrator: &Mutex<Orchestrator>, mode: AiMode) -> AiOrderEnd {
     let order = AiOrder {
+        max_rounds: None,
         text: "Verschiebe die Wand".to_string(),
         mode,
         provider: None,

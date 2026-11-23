@@ -192,3 +192,37 @@ test("the door snaps to the middle of the wall like the window (#340)", async ()
   await waitFor(() => expect(createDoor).toHaveBeenCalledOnce());
   expect(createDoor.mock.calls[0][0]).toMatchObject({ distance: 2, anchor: "center" });
 });
+
+test("with the kind Schiebetür in its presets the tool shows an arrow instead of the swing symbol and the door runs to the side of the click (#442)", async () => {
+  const backend = musterhausBackend();
+  await backend.saveToolPresets("door", [{ key: "doorKind", value: "sliding" }]);
+  const createDoor = vi.spyOn(backend, "createDoor");
+  const plan = await openDoorTool(backend);
+  await findAnchorGroup();
+
+  click(plan, 2, 0);
+  // Towards the start of the wall: the leaf runs there, 1.05 m from the middle of the door.
+  move(plan, 1.8, 0.6);
+
+  await waitFor(() => expect(previewLines(plan).length).toBe(3));
+  const [shaft] = previewLines(plan);
+  expect(rounded(shaft.start)).toEqual({ x: 2, y: 0.22 });
+  expect(rounded(shaft.end)).toEqual({ x: 0.95, y: 0.22 });
+  fireEvent.click(plan, clientPoint(plan, { x: 1.8, y: 0.6 }, CENTRE));
+
+  await waitFor(() => expect(createDoor).toHaveBeenCalledOnce());
+  expect(createDoor).toHaveBeenCalledWith(
+    expect.objectContaining({
+      hingeSide: "left",
+      swingSide: "left",
+      parameters: expect.arrayContaining([{ key: "doorKind", value: "sliding" }]),
+    }),
+  );
+  await waitFor(async () => {
+    const values = await backend.objectParameters(["door-001"]);
+    const value = (key: string) =>
+      values.status === "ok" ? values.data.find((setting) => setting.key === key)?.value : undefined;
+    expect(value("slideTo")).toBe("left");
+    expect(value("doorKind")).toBe("sliding");
+  });
+});

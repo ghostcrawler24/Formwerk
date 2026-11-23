@@ -1,7 +1,7 @@
 //! „Dicke oder Aufbau“ of a wall or slab: `parameters.thickness` or an Assembly
 //! (`parameters.assemblyRef`), exactly one of them.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::component_kind::ComponentKind;
@@ -13,6 +13,8 @@ use crate::object_parameters::{
 use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
 use crate::{ProjectRecord, ProjectSnapshot};
+
+use super::shape::round_length;
 
 /// The thickness of a wall or slab, `parameters.thickness`, greater than zero.
 pub(super) fn thickness() -> ParameterDefinition {
@@ -28,6 +30,28 @@ pub(super) fn thickness() -> ParameterDefinition {
             ParameterKind::Length,
         )
     }
+}
+
+/// „Dicke oder Aufbau“ of the wall or slab `json` for the Kennwerte of the overview of the
+/// AI: `thickness` rounded to the millimetre, else `assembly` with ID and name of its
+/// Assembly; none if it has neither (or an Assembly the project lacks).
+pub(super) fn thickness_or_assembly(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+) -> Option<(&'static str, Value)> {
+    let parameters = json.get("parameters")?;
+    if let Some(thickness) = number_field(parameters, "thickness") {
+        return Some(("thickness", json!(round_length(thickness))));
+    }
+    let assembly = cad_attribute(
+        snapshot,
+        CadAttributeKind::Assembly,
+        string_field(parameters, "assemblyRef")?,
+    )?;
+    Some((
+        "assembly",
+        json!({ "id": assembly.id(), "name": assembly.name() }),
+    ))
 }
 
 /// Total thickness of a wall or slab: `parameters.thickness`, or the sum of the layers'

@@ -41,6 +41,7 @@ fn open(
 
 fn order(model: &str) -> AiOrder {
     AiOrder {
+        max_rounds: None,
         text: "Wie dick ist die Wand?".to_string(),
         mode: AiMode::Ask,
         provider: None,

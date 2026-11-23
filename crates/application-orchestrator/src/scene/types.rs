@@ -84,6 +84,28 @@ pub enum OpeningKind {
     Door,
 }
 
+/// A direction in which an opening reaches beyond its wall (ADR 0018): above its top, below
+/// its bottom, before the start or past the end of its axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum Protrusion {
+    Top,
+    Bottom,
+    Start,
+    End,
+}
+
+impl From<project_kernel::Protrusion> for Protrusion {
+    fn from(direction: project_kernel::Protrusion) -> Self {
+        match direction {
+            project_kernel::Protrusion::Top => Self::Top,
+            project_kernel::Protrusion::Bottom => Self::Bottom,
+            project_kernel::Protrusion::Start => Self::Start,
+            project_kernel::Protrusion::End => Self::End,
+        }
+    }
+}
+
 /// A window or door of a Storey's scene (#331): where it sits in its wall, as the tools work
 /// with it, e.g. to refuse a window over another one.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -116,9 +138,12 @@ pub struct SceneOpening {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub swing_side: Option<WallSide>,
-    /// Whether the kernel's check gives it a Validation Warning or the Validation Error that
-    /// it reaches beyond its wall (`openingDoesNotFit`, ADR 0016): what the plan marks.
-    pub warning: bool,
+    /// The directions in which its rough opening reaches beyond its wall, in the order top,
+    /// bottom, start, end (ADR 0018): a derived value, no Validation Error or Warning, which
+    /// the settings dialog notes. Left out (`None`) while it lies whole in its wall.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub protrudes: Option<Vec<Protrusion>>,
     /// Whether its Layer is locked (#171).
     pub locked: bool,
     /// Whether the AI may change it (#225).
@@ -128,6 +153,42 @@ pub struct SceneOpening {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub reveal: Option<SceneReveal>,
+    /// The corner of a corner window (#440): its partner wall and its second leg there. Left
+    /// out (`None`) for any other window and a door, and for a corner window without its L
+    /// corner (a Validation Error).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub corner: Option<SceneCorner>,
+    /// The shape of an arched or round window (#439): `segmentalArch`, `roundArch` or
+    /// `round`. Left out (`None`) for a rectangle; `top` is the crown of its arch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub shape: Option<String>,
+    /// How far the arch of an arched window rises above its springline (metres): `archRise`
+    /// of a segmental arch, half the width of a round arch. Left out for any other shape.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub arch_rise: Option<f64>,
+}
+
+/// The corner of a corner window of the scene (#440), for its tool and its settings: the
+/// partner wall, computed from the L corner at `end`, and the second leg in it.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneCorner {
+    /// ID of the partner wall.
+    pub partner_id: String,
+    /// The end of the axis of the window's wall at which the corner lies (`corner.end`).
+    pub end: WallEnd,
+    /// Width of the second leg along the axis of the partner wall (metres).
+    pub leg_width: f64,
+    /// The two ends of the second leg on the axis of the partner wall in plan, `[x, y]`, the
+    /// one nearer its start first; one of them is the crossing of the axes.
+    pub leg_ends: [[f64; 2]; 2],
+    /// Width of the corner post (Eckpfosten); left out for a corner all of glass.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub post_width: Option<f64>,
 }
 
 /// The reveal of a [`SceneOpening`] (#343), with the values of `parameters.reveal`.

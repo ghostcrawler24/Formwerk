@@ -180,9 +180,12 @@ export class ProposedShapes {
   }
 }
 
-/** The components `proposal` marks, each once, from its walls if it has some, else its meshes. */
+/**
+ * The components `proposal` marks, each once: first from its walls, then from its meshes, which
+ * also hold a window, door or slab without a wall in the proposal (#433).
+ */
 function proposedComponents(proposal: ViewportProposal | null): ViewportProposedComponent[] {
-  const parts = proposal === null ? [] : (proposal.walls ?? proposal.meshes);
+  const parts = proposal === null ? [] : [...(proposal.walls ?? []), ...proposal.meshes];
   const components: ViewportProposedComponent[] = [];
   for (const part of parts) {
     if (part.proposed != null && !components.some((other) => other.entityId === part.entityId)) {

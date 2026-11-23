@@ -43,7 +43,6 @@ const WINDOW: SceneOpening = {
     [1.5, 0],
   ],
   exteriorSide: "left",
-  warning: false,
   locked: false,
   aiAccess: "free",
 };
@@ -64,7 +63,6 @@ const DOOR: SceneOpening = {
   exteriorSide: null,
   hingeSide: "left",
   swingSide: "left",
-  warning: false,
   locked: false,
   aiAccess: "free",
 };

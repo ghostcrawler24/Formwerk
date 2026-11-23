@@ -906,6 +906,111 @@
         },
         { "text": "Vorschlag: Süd und Nord 3,00 m, Ost und West 2,70 m hoch." }
       ]
+    },
+    {
+      "id": "decke-fenster-tuer",
+      "milestone": "M5.1",
+      "category": "zeichnen",
+      "text": "Lege über dem Raum aus den vier Aussenwänden (Ecken (0, 0) und (8, 6), ohne die Wand in der Mitte) eine Decke an, 20 cm dick, Unterkante auf 2,80 m. Setze in die Aussenwand Süd mittig (4 m vom Anfang der Wand) ein Fenster von 1,25 m Breite und 1,25 m Höhe mit Brüstung 0,90 m und in die Aussenwand Ost mittig (3 m vom Anfang der Wand) eine Tür von 1,01 m Breite und 2,135 m Höhe, die nach innen aufgeht. Mache dann das Fenster 2,00 m breit und verschiebe die Tür so, dass ihre Mitte 4,50 m vom Anfang der Wand liegt. Nenne am Ende die neue Breite des Fensters und die neue Lage der Tür.",
+      "mode": "approval",
+      "expect": [
+        { "criteria": [{ "field": "type", "operator": "is", "value": "slab" }], "count": 1 },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "window" },
+            { "field": "host", "operator": "is", "value": "wall-001" }
+          ],
+          "count": 1
+        },
+        {
+          "criteria": [
+            { "field": "type", "operator": "is", "value": "door" },
+            { "field": "host", "operator": "is", "value": "wall-002" }
+          ],
+          "count": 1
+        },
+        { "answerContains": ["2,00", "2.00", "2,0 m", "2.0 m", "2 m"] },
+        { "answerContains": ["4,50", "4.50", "4,5", "4.5"] }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "createSlab",
+                  "baseStorey": "storey-ground",
+                  "outline": [
+                    { "point": [-0.12, -0.12], "bulge": 0 },
+                    { "point": [8.12, -0.12], "bulge": 0 },
+                    { "point": [8.12, 6.12], "bulge": 0 },
+                    { "point": [-0.12, 6.12], "bulge": 0 }
+                  ],
+                  "parameters": [
+                    { "key": "thickness", "value": 0.2 },
+                    { "key": "baseOffset", "value": 2.8 }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "createWindow",
+                  "hostRef": "wall-001",
+                  "distance": 4.0,
+                  "anchor": "center",
+                  "exteriorSide": "right",
+                  "parameters": [
+                    { "key": "width", "value": 1.25 },
+                    { "key": "height", "value": 1.25 },
+                    { "key": "sillHeight", "value": 0.9 }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "createDoor",
+                  "hostRef": "wall-002",
+                  "distance": 3.0,
+                  "anchor": "center",
+                  "hingeSide": "left",
+                  "swingSide": "left",
+                  "parameters": [
+                    { "key": "width", "value": 1.01 },
+                    { "key": "height", "value": 2.135 }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["window-001"],
+                  "settings": [{ "key": "width", "value": 2.0 }]
+                }
+              }
+            },
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "moveOpenings",
+                  "moves": [{ "entityId": "door-001", "centerDistance": 4.5 }]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Das Fenster ist jetzt 2,00 m breit, die Tür liegt mit ihrer Mitte 4,50 m vom Anfang der Ostwand." }
+      ]
     }
   ]
 }

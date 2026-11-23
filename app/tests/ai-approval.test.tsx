@@ -79,12 +79,39 @@ function openSet(): AiOpenSet {
   };
 }
 
-function musterhausBackend(): MockBackendClient {
+/**
+ * The open set of the order „Räum auf“ with one entry that creates window-001 in wall-001 (#433):
+ * its preview has no wall, only the mesh of the window, marked `created`.
+ */
+function windowSet(): AiOpenSet {
+  const scene = mockStoreyScene("storey-ground", [
+    { entityId: "window-001", start: { x: 1.4, y: 0 }, end: { x: 2.6, y: 0 } },
+  ]);
+  scene.walls = [];
+  scene.meshes = scene.meshes.map((mesh) => ({ ...mesh, proposed: "created" as const }));
+  return {
+    order: "Räum auf",
+    entries: [
+      {
+        number: 1,
+        title: "Fenster anlegen",
+        status: "open",
+        acceptable: true,
+        dependsOn: [],
+        changes: [{ entityId: "window-001", label: "Fenster window-001", operation: "created" }],
+        warnings: [],
+      },
+    ],
+    preview: { scenes: [scene], allStoreysScene: { meshes: scene.meshes, surfaces: [] } },
+  };
+}
+
+function musterhausBackend(set: AiOpenSet = openSet()): MockBackendClient {
   return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
     folders: { [FOLDER]: { project: musterhaus() } },
     ai: {
-      replies: [{ lines: [{ kind: "ai", text: "Vorschlag fertig." }], openSet: openSet() }],
+      replies: [{ lines: [{ kind: "ai", text: "Vorschlag fertig." }], openSet: set }],
     },
   });
 }
@@ -134,6 +161,14 @@ test("the floor plan gets the preview of the open set as data with `proposed` an
   );
   // The scene of the project stays as it is; the preview is drawn over it.
   expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002", "wall-003"]);
+});
+
+test("a proposed window, without a wall in the preview, is marked in the floor plan from its mesh", async () => {
+  const plan = await orderProposals(musterhausBackend(windowSet()));
+
+  await waitFor(() =>
+    expect(viewportContent(plan)?.proposed).toEqual([{ entityId: "window-001", proposed: "created" }]),
+  );
 });
 
 test("each entry is accepted or rejected, an entry with an open dependency is greyed out, and all are decided at once", async () => {

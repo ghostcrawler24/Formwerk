@@ -19,6 +19,7 @@ use super::super::opening::fields::{
     installation_fields, installation_gap, reveal_fields, rough_opening_fields, type_field,
 };
 use super::super::opening::height::{head_height as head_height_of, height_fields};
+use super::super::opening::shape::shape_fields;
 use super::super::opening::types::TYPE_REF;
 use crate::ProjectSnapshot;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
@@ -156,7 +157,7 @@ pub(super) fn record_path(key: &str) -> Option<String> {
 /// The standard value of each parameter of the window in `snapshot`, in the order of its
 /// list: on the Layer „Wand“ of the project, else its first.
 pub(super) fn standard_values(snapshot: &ProjectSnapshot) -> Vec<ParameterSetting> {
-    window_fields().initial_values(snapshot)
+    window_fields().preset_values(snapshot)
 }
 
 /// The value of the window parameter `key` in the record `json`, `None` for none and for a
@@ -262,6 +263,8 @@ fn fields() -> Vec<WindowField> {
             frame_size(json).map(|[_, height]| number(height))
         }),
     ]);
+    // The shape (#439): rectangle, arches or round, with the rise of a segmental arch.
+    fields.extend(shape_fields().into_iter().map(WindowField::new));
     fields.extend([
         // The height: reference and anchor, the sill height (anchor at the bottom) and the
         // head height (anchor at the top), see `opening/height.rs`.
@@ -460,6 +463,7 @@ fn fields() -> Vec<WindowField> {
         ]);
     }
     fields.extend(reveal_fields().into_iter().map(WindowField::new));
+    fields.extend(corner_fields());
     fields.push(WindowField::new(
         SchemaField::new(parameter(
             "layerRef",
@@ -580,6 +584,289 @@ fn division_fields(standard_window: &Option<ParameterCondition>) -> Vec<WindowFi
         .read_by(read_fields)
         .written_by(write_fields),
     ]
+}
+
+/// Key of the corner of a corner window (Eckfenster, #440), `parameters.corner`: on while the
+/// record has its object, with `end`, `legWidth`, `post` and `division` in it.
+pub(in crate::component) const CORNER: &str = "corner";
+
+/// Key of the division of the second leg of a corner window (#441), `parameters.corner.division`:
+/// on while the corner has its object, with the tables `mullions` and `transoms` in it.
+const CORNER_DIVISION: &str = "corner.division";
+
+/// Width of the second leg of a corner window without one (metres).
+pub(in crate::component) const STANDARD_LEG_WIDTH: f64 = 1.0;
+
+/// Width of the corner post (Eckpfosten) of a corner window without one (metres).
+pub(in crate::component) const STANDARD_POST_WIDTH: f64 = 0.1;
+
+/// The fields of the corner of a corner window (#440, group Eckfenster, values of the window
+/// and not of its type): its switch, the end of the axis of its wall at which the corner lies
+/// (`corner.end`, `start` or `end`), the width of the second leg in the partner wall
+/// (`corner.legWidth`), and whether the legs meet at a corner post (`corner.post`, an object
+/// with its width, standard) or all of glass (`null`). The division of the second leg
+/// (`corner.division` with its tables `corner.division.mullions` and `.transoms`, like
+/// `division`, all its fields fixed) is a switch of its own (#441).
+fn corner_fields() -> Vec<WindowField> {
+    let parameter = ParameterDefinition::new;
+    let group = ParameterGroup::Corner;
+    let only_with = |key: &str| {
+        Some(ParameterCondition {
+            key: key.to_string(),
+            values: vec![Some(ParameterValue::Switch(true))],
+            negated: false,
+        })
+    };
+    let greater_than_zero = Some(ParameterBound {
+        value: 0.0,
+        inclusive: false,
+    });
+    vec![
+        // On while the record has the object of the corner, like a sill.
+        WindowField::new(
+            SchemaField::new(parameter(
+                CORNER,
+                "Eckfenster",
+                group,
+                ParameterKind::Switch,
+            ))
+            .at("parameters.corner")
+            .standard(ParameterValue::Switch(false))
+            .initial(InitialValue::Value(ParameterValue::Switch(false))),
+        )
+        .read_by(|field, json| {
+            Some(ParameterValue::Switch(
+                field_at(json, &field.path).is_some_and(Value::is_object),
+            ))
+        })
+        .written_by(write_corner_switch),
+        WindowField::new(
+            SchemaField::new(ParameterDefinition {
+                condition: only_with(CORNER),
+                ..parameter(
+                    "corner.end",
+                    "Ecke am Wandende",
+                    group,
+                    ParameterKind::Choice(vec![
+                        ParameterOption::new("start", "Anfang"),
+                        ParameterOption::new("end", "Ende"),
+                    ]),
+                )
+            })
+            .at("parameters.corner.end")
+            .standard(text("end")),
+        )
+        .written_by(write_into_existing),
+        WindowField::new(
+            SchemaField::new(ParameterDefinition {
+                condition: only_with(CORNER),
+                min: greater_than_zero,
+                ..parameter(
+                    "corner.legWidth",
+                    "Breite Schenkel Partnerwand",
+                    group,
+                    ParameterKind::Length,
+                )
+            })
+            .at("parameters.corner.legWidth")
+            .standard(number(STANDARD_LEG_WIDTH)),
+        )
+        .written_by(write_into_existing),
+        // On (a corner post) unless the record has `null` for it (all of glass).
+        WindowField::new(
+            SchemaField::new(ParameterDefinition {
+                condition: only_with(CORNER),
+                ..parameter("corner.post", "Eckpfosten", group, ParameterKind::Switch)
+            })
+            .at("parameters.corner.post")
+            .standard(ParameterValue::Switch(true)),
+        )
+        .read_by(|field, json| {
+            json.pointer("/parameters/corner")?.as_object()?;
+            Some(ParameterValue::Switch(
+                !field_at(json, &field.path).is_some_and(Value::is_null),
+            ))
+        })
+        .written_by(write_post_switch),
+        WindowField::new(
+            SchemaField::new(ParameterDefinition {
+                condition: only_with("corner.post"),
+                min: greater_than_zero,
+                ..parameter(
+                    "corner.post.width",
+                    "Breite Eckpfosten",
+                    group,
+                    ParameterKind::Length,
+                )
+            })
+            .at("parameters.corner.post.width")
+            .standard(number(STANDARD_POST_WIDTH)),
+        )
+        .written_by(write_post_width),
+        // On while the object of the division of the second leg is in the corner.
+        WindowField::new(
+            SchemaField::new(ParameterDefinition {
+                condition: only_with(CORNER),
+                ..parameter(
+                    CORNER_DIVISION,
+                    "Teilung zweiter Schenkel",
+                    group,
+                    ParameterKind::Switch,
+                )
+            })
+            .at("parameters.corner.division")
+            .standard(ParameterValue::Switch(false))
+            .initial(InitialValue::Value(ParameterValue::Switch(false))),
+        )
+        // Off without a corner, like the division: the presets of the window name it off.
+        .read_by(|field, json| {
+            Some(ParameterValue::Switch(
+                field_at(json, &field.path).is_some_and(Value::is_object),
+            ))
+        })
+        .written_by(write_corner_division_switch),
+        corner_bar(
+            "corner.division.mullions",
+            "Pfosten zweiter Schenkel",
+            "Lage von links",
+        ),
+        corner_bar(
+            "corner.division.transoms",
+            "Kämpfer zweiter Schenkel",
+            "Lage von unten",
+        ),
+    ]
+}
+
+/// The table of the mullions or transoms of the division of the second leg of a corner window,
+/// rows `{position, width}` like those of `division`, while its division is on. The fields of
+/// the second leg are all fixed, it has no grid.
+fn corner_bar(key: &str, label: &str, position: &str) -> WindowField {
+    let parameter = ParameterDefinition::new;
+    let group = ParameterGroup::Corner;
+    WindowField::new(
+        SchemaField::new(ParameterDefinition {
+            condition: Some(ParameterCondition {
+                key: CORNER_DIVISION.to_string(),
+                values: vec![Some(ParameterValue::Switch(true))],
+                negated: false,
+            }),
+            row_label: Some(label.to_string()),
+            ..parameter(
+                key,
+                label,
+                group,
+                ParameterKind::Table(vec![
+                    parameter("position", position, group, ParameterKind::Length),
+                    ParameterDefinition {
+                        min: Some(ParameterBound {
+                            value: 0.0,
+                            inclusive: false,
+                        }),
+                        ..parameter("width", "Breite", group, ParameterKind::Length)
+                    },
+                ]),
+            )
+        })
+        .at(&format!("parameters.{key}"))
+        .standard(ParameterValue::Rows(Vec::new()))
+        .initial(InitialValue::Value(ParameterValue::Rows(Vec::new()))),
+    )
+    .written_by(write_into_existing)
+}
+
+/// On adds the object of the division of the second leg, with no bars, off removes it with
+/// them; only into the corner of a corner window.
+fn write_corner_division_switch(
+    field: &SchemaField,
+    json: &mut Value,
+    reads: &Value,
+    value: Option<&ParameterValue>,
+) {
+    let Some(corner) = json
+        .pointer_mut("/parameters/corner")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    match value {
+        Some(ParameterValue::Switch(true)) => {
+            if !field_at(reads, &field.path).is_some_and(Value::is_object) {
+                corner.insert("division".to_string(), Value::Object(Map::new()));
+            }
+        }
+        _ => {
+            corner.shift_remove("division");
+        }
+    }
+}
+
+/// On adds the object of the corner, with no values of its own, which read as the standard
+/// ones; off removes it with them.
+fn write_corner_switch(
+    field: &SchemaField,
+    json: &mut Value,
+    reads: &Value,
+    value: Option<&ParameterValue>,
+) {
+    let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut) else {
+        return;
+    };
+    match value {
+        Some(ParameterValue::Switch(true)) => {
+            if !field_at(reads, &field.path).is_some_and(Value::is_object) {
+                parameters.insert(CORNER.to_string(), Value::Object(Map::new()));
+            }
+        }
+        _ => {
+            parameters.shift_remove(CORNER);
+        }
+    }
+}
+
+/// On gives the corner a corner post, with the width it had, off makes it all of glass
+/// (`null`); only into the corner of a corner window.
+fn write_post_switch(
+    _field: &SchemaField,
+    json: &mut Value,
+    _reads: &Value,
+    value: Option<&ParameterValue>,
+) {
+    let Some(corner) = json
+        .pointer_mut("/parameters/corner")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    match value {
+        Some(ParameterValue::Switch(false)) => {
+            corner.insert("post".to_string(), Value::Null);
+        }
+        _ => {
+            if !corner.get("post").is_some_and(Value::is_object) {
+                corner.insert("post".to_string(), Value::Object(Map::new()));
+            }
+        }
+    }
+}
+
+/// Writes the width of the corner post into the corner of a corner window that has a post.
+fn write_post_width(
+    field: &SchemaField,
+    json: &mut Value,
+    reads: &Value,
+    value: Option<&ParameterValue>,
+) {
+    let all_glass = reads
+        .pointer("/parameters/corner/post")
+        .is_some_and(Value::is_null);
+    if reads
+        .pointer("/parameters/corner")
+        .is_some_and(Value::is_object)
+        && !all_glass
+    {
+        write_at_path(field, json, reads, value);
+    }
 }
 
 /// The rows `{position, width}` of the mullions (`mullions`) or transoms (`transoms`) of the
@@ -779,7 +1066,7 @@ pub(crate) fn in_field_order(settings: &[ParameterSetting]) -> Vec<&ParameterSet
 /// between them and the frame that is not wider (higher) than zero, in the order of the
 /// record, then a grid of fields that has not one row more than transoms and not one field per
 /// row more than mullions. Nothing for a window without division or an empty one.
-pub(super) fn division_errors(json: &Value) -> Vec<String> {
+pub(in crate::component) fn division_errors(json: &Value) -> Vec<String> {
     let mut errors = Vec::new();
     if !is_divided(json) || value_of(WINDOW_KIND, json) == Some(text("empty")) {
         return errors;
@@ -1075,15 +1362,18 @@ fn text(text: &str) -> ParameterValue {
 /// What the record `json` of a window holds outside the bounds of its fields, as the end of a
 /// message after the window, e.g. `frame.width must be greater than zero`: each number that
 /// stands in the record at the path of a field with bounds, in the order of the fields (the
-/// rough opening has its own messages), then each width of the frame of a standard window
-/// that is not less than half the frame size across it, the widths of the left and the right
-/// side against the frame width, those of the top and the bottom against its height.
+/// rough opening and the rise of an arch have their own messages), then each width of the
+/// frame of a standard window that is not less than half the frame size across it, the widths
+/// of the left and the right side against the frame width, those of the top and the bottom
+/// against its height.
 pub(in crate::component) fn bound_errors(json: &Value) -> Vec<String> {
     let mut errors = Vec::new();
     for field in fields() {
         let definition = &field.field.definition;
         if !field.in_record
-            || ["width", "height"].contains(&definition.key.as_str())
+            // The rough opening and the rise of the arch (#439, `opening/shape.rs`) have
+            // their own messages.
+            || ["width", "height", "archRise"].contains(&definition.key.as_str())
             || (definition.min.is_none() && definition.max.is_none())
         {
             continue;

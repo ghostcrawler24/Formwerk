@@ -316,7 +316,7 @@ fn opening_record(
 }
 
 #[test]
-fn an_opening_that_does_not_fit_into_its_wall_is_a_validation_error() {
+fn an_opening_that_reaches_beyond_its_wall_is_valid_without_diagnostic() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/wall-001/window-too-long.json",
@@ -329,29 +329,35 @@ fn an_opening_that_does_not_fit_into_its_wall_is_a_validation_error() {
 
     let report = validate(&fixture);
 
+    assert_eq!(report.status(), ValidationStatus::Valid);
+    assert_eq!(diagnostic_tuples(&report), []);
+}
+
+#[test]
+fn an_opening_that_does_not_touch_its_wall_is_a_validation_error_naming_both() {
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "objects/wall-001/window-detached.json",
+        opening_record("window", "window-detached", 5.0, 1.0, 0.8, 1.0),
+    );
+
+    let report = validate(&fixture);
+
     assert_eq!(report.status(), ValidationStatus::Invalid);
     assert_eq!(
         diagnostic_tuples(&report),
-        [
-            (
-                ValidationSeverity::Error,
-                Some(Path::new("objects/wall-001/door-too-high.json")),
-                Some("door-too-high"),
-                "door opening door-too-high extends beyond host wall height 2.8",
-            ),
-            (
-                ValidationSeverity::Error,
-                Some(Path::new("objects/wall-001/window-too-long.json")),
-                Some("window-too-long"),
-                "window opening window-too-long extends beyond host wall length 4",
-            ),
-        ]
+        [(
+            ValidationSeverity::Error,
+            Some(Path::new("objects/wall-001/window-detached.json")),
+            Some("window-detached"),
+            "window opening window-detached does not touch its host wall wall-001",
+        )]
     );
     assert!(
         report
             .diagnostics()
             .iter()
-            .all(|diagnostic| diagnostic.code() == Some("openingDoesNotFit"))
+            .all(|diagnostic| diagnostic.code() == Some("subblockDetached"))
     );
 }
 

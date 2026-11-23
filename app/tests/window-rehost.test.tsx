@@ -42,7 +42,6 @@ function opening(entityId: string, centre: number, hostId = "wall-001"): SceneOp
       [centre + 0.5, y],
     ],
     exteriorSide: "left",
-    warning: false,
     locked: false,
     aiAccess: "free",
   };

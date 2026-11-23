@@ -764,9 +764,9 @@ backend_commands! {
     /// `right`), with the parameters `window.parameters` of its Main Node, e.g. the
     /// Werkzeug-Voreinstellungen of the tool `window` (`tool_presets`); a Layer the project
     /// lacks falls back to the first, and `notice` says so. Accepted, it is the Undo Step
-    /// „Fenster anlegen“ and writes `objects/<wall>/<window>.json`. One reaching beyond the
-    /// wall or over another opening of it is `blocked` (ADR 0016), nothing is
-    /// written, and `message` reads „Das Fenster wurde nicht angelegt: …“. An error means
+    /// „Fenster anlegen“ and writes `objects/<wall>/<window>.json`. One not touching the
+    /// wall or over another opening of it is `blocked`, one reaching beyond it is allowed
+    /// (ADR 0018); nothing is written, and `message` reads „Das Fenster wurde nicht angelegt: …“. An error means
     /// there is no open project, the host is no wall, a parameter is unknown or of the wrong
     /// kind, or the project folder could not be read or written.
     fn create_window(window: NewWindow) -> Result<ChangeResult, ErrorMessage>
@@ -775,8 +775,8 @@ backend_commands! {
     /// „Öffnung verschieben“: gives the windows and doors `moves` new centres along their
     /// walls (`centerDistance`, metres from the start of the axis), in one change; only the
     /// centre of each file changes. Accepted, it is the Undo Step „Öffnung verschieben“. An
-    /// opening reaching beyond its wall or overlapping another one is `blocked` (ADR 0016),
-    /// unless the project had that error already; nothing is written, and `message` reads „Die Öffnung wurde nicht
+    /// opening no longer touching its wall or overlapping another one is `blocked`, one
+    /// reaching beyond it is allowed (ADR 0018), unless the project had that error already; nothing is written, and `message` reads „Die Öffnung wurde nicht
     /// verschoben: …“. An ID that is no window or door, a centre that is not finite and no
     /// move at all are an error with the kernel's text.
     fn move_openings(moves: Vec<OpeningMove>) -> Result<ChangeResult, ErrorMessage>
@@ -786,8 +786,8 @@ backend_commands! {
     /// `multiplyOpening.entityId` along its wall, `multiplyOpening.distance` metres apart (and
     /// from the original to the first copy; negative towards the start of the axis). Each copy
     /// gets a new ID and a file of its own in the folder of the wall; accepted, it is one Undo
-    /// Step „Öffnung multiplizieren“. A copy reaching beyond its wall or overlapping another
-    /// opening is `blocked` (ADR 0016), nothing is written, and `message` reads „Die
+    /// Step „Öffnung multiplizieren“. A copy not touching its wall or overlapping another
+    /// opening is `blocked`, one reaching beyond it is allowed (ADR 0018); nothing is written, and `message` reads „Die
     /// Öffnung wurde nicht multipliziert: …“. An ID that is no window or door, no copy at all
     /// and a distance that is not finite are an error with the kernel's text.
     fn multiply_opening(multiply_opening: MultiplyOpening) -> Result<ChangeResult, ErrorMessage>
@@ -797,8 +797,9 @@ backend_commands! {
     /// `rehost.hostRef` at the centre `rehost.centerDistance` (metres from the start of its
     /// axis); it keeps ID and values, its file goes into the folder of the new wall, and a
     /// wall running the other way swaps the sides so that outside stays outside. Accepted, it
-    /// is the Undo Step „Öffnung in andere Wand verschieben“. One reaching beyond the wall or
-    /// overlapping another opening is `blocked` (ADR 0016), nothing is written,
+    /// is the Undo Step „Öffnung in andere Wand verschieben“. One not touching the wall or
+    /// overlapping another opening is `blocked`, one reaching beyond it is allowed (ADR 0018);
+    /// nothing is written,
     /// and `message` reads „Die Öffnung wurde nicht in die andere Wand verschoben: …“. An ID
     /// that is no window or door, a host that is no wall and a centre that is not finite are an
     /// error with the kernel's text.
@@ -821,8 +822,8 @@ backend_commands! {
     /// parameters `door.parameters` of its Main Node, e.g. the Werkzeug-Voreinstellungen of
     /// the tool `door` (`tool_presets`); a Layer the project lacks falls back to the first, and
     /// `notice` says so. Accepted, it is the Undo Step „Tür anlegen“ and writes
-    /// `objects/<wall>/<door>.json`. One reaching beyond the wall or over another opening of
-    /// it is `blocked` (ADR 0016), nothing is written, and `message` reads „Die
+    /// `objects/<wall>/<door>.json`. One not touching the wall or over another opening of
+    /// it is `blocked`, one reaching beyond it is allowed (ADR 0018); nothing is written, and `message` reads „Die
     /// Tür wurde nicht angelegt: …“. An error means there is no open project, the host is no
     /// wall, a parameter is unknown or of the wrong kind, or the project folder could not be
     /// read or written.
@@ -1056,6 +1057,14 @@ backend_commands! {
     /// the project. Answers with the provider. An error for an unknown provider.
     fn set_default_model(provider: String, model: Option<String>)
         -> Result<AiProviderInfo, ErrorMessage> => set_default_model(&provider, model.as_deref());
+
+    /// The most rounds an order to the AI may take (#452), as the user set it, else 10; it lies
+    /// in the user-local folder, never in the project.
+    fn ai_max_rounds() -> u32 => ai_max_rounds();
+
+    /// Sets the most rounds an order may take (#452), 1 to 100, and answers with it. An error for
+    /// another number, which changes nothing.
+    fn set_ai_max_rounds(rounds: u32) -> Result<u32, ErrorMessage> => set_ai_max_rounds(rounds);
 
     /// The current conversation of the open project (#220, #281): its lines and the provider
     /// and model chosen, empty if there is none. Every conversation lies as a file of its own

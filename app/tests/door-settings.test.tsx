@@ -36,7 +36,6 @@ const DOOR: SceneOpening = {
   exteriorSide: null,
   hingeSide: "left",
   swingSide: "left",
-  warning: false,
   locked: false,
   aiAccess: "free",
 };
@@ -118,4 +117,93 @@ test("the clear width of a double door is that of its active leaf", async () => 
   expect(value("doorKind")).toBe("double");
   // 0.88 m between the jambs, 60 % of it.
   expect(value("clearWidth")).toBe(0.528);
+});
+
+test("a panelled leaf shows its rows, columns, stile width and depth, and panels that do not fit are refused", async () => {
+  // #444: the Blattart Kassetten with its fields, only while it is chosen.
+  const backend = musterhausBackend();
+  const dialog = await doorSettings(backend);
+  const leaf = within(dialog).getByRole("group", { name: "Türblatt" });
+  expect(within(leaf).queryByRole("textbox", { name: "Friesbreite (m)" })).toBeNull();
+
+  choose(dialog, "Blattart", "panelled");
+
+  expect(within(leaf).getByRole("combobox", { name: "Blattart" })).toHaveDisplayValue("Kassetten");
+  expect(within(leaf).getByRole("textbox", { name: "Kassettenzeilen" })).toHaveValue("2");
+  expect(within(leaf).getByRole("textbox", { name: "Kassettenspalten" })).toHaveValue("1");
+  expect(within(leaf).getByRole("textbox", { name: "Friesbreite (m)" })).toHaveValue("0.12");
+  expect(within(leaf).getByRole("textbox", { name: "Kassettentiefe (m)" })).toHaveValue("0.01");
+  const columns = within(leaf).getByRole("textbox", { name: "Kassettenspalten" });
+  fireEvent.change(columns, { target: { value: "2" } });
+  fireEvent.blur(columns);
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  const values = await backend.objectParameters(["door-001"]);
+  const value = (key: string) =>
+    values.status === "ok" ? values.data.find((setting) => setting.key === key)?.value : undefined;
+  expect(value("leaf.kind")).toBe("panelled");
+  expect(value("leaf.panels.columns")).toBe(2);
+  // 0.88 m between the jambs: five stiles of 0.2 m leave no panel.
+  const refused = await backend.changeObjectParameters(["door-001"], [
+    { key: "leaf.panels.columns", value: 4 },
+    { key: "leaf.panels.stileWidth", value: 0.2 },
+  ]);
+  expect(refused.status === "ok" && refused.data.status).toBe("blocked");
+  expect(refused.status === "ok" && refused.data.report.map(({ code }) => code)).toEqual(["panelsDoNotFit"]);
+});
+
+test("the kind of door Schiebetür shows its direction, its overlap and its kind and takes the fields of a hinged door away (#442)", async () => {
+  const backend = musterhausBackend();
+  const dialog = await doorSettings(backend);
+  const swing = within(dialog).getByRole("group", { name: "Aufschlag" });
+  expect(within(swing).getByRole("combobox", { name: "Bandseite" })).toBeVisible();
+  expect(within(dialog).queryByRole("combobox", { name: "Schieberichtung" })).toBeNull();
+  expect(within(dialog).queryByRole("textbox", { name: "Überdeckung (m)" })).toBeNull();
+
+  choose(dialog, "Art der Tür", "sliding");
+
+  expect(within(dialog).getByRole("combobox", { name: "Laufart" })).toHaveValue("surface");
+  expect(within(swing).getByRole("combobox", { name: "Schieberichtung" })).toHaveValue("left");
+  expect(within(dialog).getByRole("textbox", { name: "Überdeckung (m)" })).toHaveValue("0.05");
+  // The wall side stays, what belongs to a swing goes.
+  expect(within(swing).getByRole("combobox", { name: "Aufschlagseite" })).toBeVisible();
+  expect(within(swing).queryByRole("combobox", { name: "Bandseite" })).toBeNull();
+  expect(within(swing).queryByText("Drehrichtung")).toBeNull();
+  expect(within(swing).queryByRole("combobox", { name: "Aufschlagbogen" })).toBeNull();
+  expect(within(swing).queryByRole("textbox", { name: "Öffnungswinkel (°)" })).toBeNull();
+
+  choose(dialog, "Schieberichtung", "right");
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const values = await backend.objectParameters(["door-001"]);
+  const value = (key: string) =>
+    values.status === "ok" ? values.data.find((setting) => setting.key === key)?.value : undefined;
+  expect(value("doorKind")).toBe("sliding");
+  expect(value("slideTo")).toBe("right");
+});
+
+test("a sliding door runs into the wall with the kind of running In die Wand (#443)", async () => {
+  const backend = musterhausBackend();
+  const dialog = await doorSettings(backend);
+  const swing = within(dialog).getByRole("group", { name: "Aufschlag" });
+  expect(within(swing).getByRole("combobox", { name: "Aufschlagseite" })).toBeVisible();
+
+  choose(dialog, "Art der Tür", "sliding");
+  const kind = within(dialog).getByRole("combobox", { name: "Laufart" });
+  expect(within(kind).getByRole("option", { name: "In die Wand" })).toBeInTheDocument();
+  choose(dialog, "Laufart", "pocket");
+  // Into the wall the door opens to neither side of it: no swing side (Review M5.1).
+  expect(within(swing).queryByRole("combobox", { name: "Aufschlagseite" })).toBeNull();
+  expect(within(swing).getByRole("combobox", { name: "Schieberichtung" })).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const values = await backend.objectParameters(["door-001"]);
+  const value = (key: string) =>
+    values.status === "ok" ? values.data.find((setting) => setting.key === key)?.value : undefined;
+  expect(value("slidingKind")).toBe("pocket");
+  // Like the kernel, the swing side does not apply to it.
+  const refused = await backend.changeObjectParameters(["door-001"], [{ key: "swingSide", value: "right" }]);
+  expect(refused.status === "error" && refused.error.message).toMatch(/swingSide does not apply/);
 });

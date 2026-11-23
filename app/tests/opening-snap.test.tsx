@@ -41,7 +41,6 @@ function opening(
       [centre + width / 2, 0],
     ],
     exteriorSide: "left",
-    warning: false,
     locked: false,
     aiAccess: "free",
   };

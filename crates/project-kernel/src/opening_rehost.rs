@@ -3,8 +3,9 @@
 //! of that wall (a rename in Git, the old file is gone) and its centre along the new wall is
 //! given. If the new wall runs the other way than the old one, the sides swap, so that the
 //! side in the room stays: outside stays outside, the hinge stays where it is in the room.
-//! Overlap with an opening of the new wall and reaching beyond it are Validation Errors that
-//! block the change (ADR 0016); the validation of the project does both.
+//! Overlap with an opening of the new wall and not touching it are Validation Errors that
+//! block the change; reaching beyond it is allowed (ADR 0018). The validation of the project
+//! does both.
 
 use serde_json::Value;
 
@@ -25,7 +26,7 @@ pub struct OpeningRehost {
 }
 
 /// The parameters that name a side of the wall, as `left` or `right`.
-const SIDES: [&str; 3] = ["exteriorSide", "hingeSide", "swingSide"];
+const SIDES: [&str; 4] = ["exteriorSide", "hingeSide", "swingSide", "slideTo"];
 
 /// The records of „In andere Wand verschieben“ `rehost`: the opening in the folder of the new
 /// wall, its old record deleted.

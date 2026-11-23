@@ -1,0 +1,10 @@
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "door-type-001",
+      "code": "T01",
+      "name": "Innentür"
+    }
+  ]
+}

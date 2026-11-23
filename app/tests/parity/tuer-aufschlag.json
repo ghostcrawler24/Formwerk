@@ -356,8 +356,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   }
                 ]
               }
@@ -549,8 +548,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   }
                 ]
               }
@@ -732,8 +730,7 @@
                     ],
                     "exteriorSide": null,
                     "hingeSide": "left",
-                    "swingSide": "left",
-                    "warning": false
+                    "swingSide": "left"
                   }
                 ]
               }

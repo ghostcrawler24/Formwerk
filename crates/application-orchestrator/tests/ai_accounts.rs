@@ -75,6 +75,7 @@ fn open_with_claude(
 
 fn ask_claude(text: &str) -> AiOrder {
     AiOrder {
+        max_rounds: None,
         text: text.to_string(),
         mode: AiMode::Ask,
         provider: Some("claude".to_string()),

@@ -1,7 +1,8 @@
 //! The check of a merge result and its repairs (#369, ADR 0016), at Seam B (ADR 0001): with a
 //! temporary project folder, the real Project Kernel and real libgit2. A window `main` moves
-//! to the end of its wall, while `variante` shortens the wall: together the window reaches
-//! beyond the wall, an error that blocks „Merge abschließen“ until „Einpassen“ repairs it.
+//! to the end of its wall, while `variante` shortens the wall: together the window no longer
+//! touches the wall (`subblockDetached`, ADR 0018), an error that blocks „Merge abschließen“
+//! until „Einpassen“ repairs it.
 //! The finish checks again that the current branch still stands on the commit of the start.
 
 use std::path::Path;
@@ -23,7 +24,7 @@ use support::{
 fn an_error_in_the_result_blocks_the_finish_until_fitting_repairs_it() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let (mut orchestrator, on_main) = window_beyond_the_shortened_wall(&user_data, &folder);
+    let (mut orchestrator, on_main) = window_off_the_shortened_wall(&user_data, &folder);
     let before = project_files(folder.path());
 
     let state = answered(&mut orchestrator);
@@ -50,7 +51,7 @@ fn an_error_in_the_result_blocks_the_finish_until_fitting_repairs_it() {
         .flat_map(|scene| scene.openings.iter().flatten())
         .find(|opening| opening.entity_id == "window-001")
         .unwrap();
-    assert_eq!(window.center_distance, 4.4);
+    assert_eq!(window.center_distance, 3.9);
     let message = Repository::open(folder.path())
         .unwrap()
         .head()
@@ -83,7 +84,7 @@ fn an_error_in_the_result_blocks_the_finish_until_fitting_repairs_it() {
 fn the_finish_is_refused_once_the_current_branch_has_a_new_commit() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let (mut orchestrator, _) = window_beyond_the_shortened_wall(&user_data, &folder);
+    let (mut orchestrator, _) = window_off_the_shortened_wall(&user_data, &folder);
     answered(&mut orchestrator);
     orchestrator
         .merge_fix("window-001", MergeFix::Omit)
@@ -112,7 +113,7 @@ fn answered(orchestrator: &mut Orchestrator) -> application_orchestrator::MergeS
 /// first Model Commit. On `variante` the wall ends at (5, 0) and gets the 0.9 m wide door-001
 /// at 1 m, too narrow for the standard (a Validation Warning); on `main` the window moves to
 /// 5.2 m. Each committed, `main` current, with the ID of its last commit.
-fn window_beyond_the_shortened_wall(
+fn window_off_the_shortened_wall(
     user_data: &UserDataFolder,
     folder: &ProjectFixture,
 ) -> (Orchestrator, String) {
@@ -146,7 +147,7 @@ fn window_beyond_the_shortened_wall(
                     wall_id: "wall-001".to_string(),
                     end: WallEnd::End,
                 },
-                target: [5.0, 0.0],
+                target: [4.5, 0.0],
                 connections: Vec::new(),
                 bodies: Vec::new(),
                 staying: Vec::new(),

@@ -42,7 +42,6 @@ function opening(entityId: string, centre: number): SceneOpening {
       [centre + 0.5, 0],
     ],
     exteriorSide: "left",
-    warning: false,
     locked: false,
     aiAccess: "free",
   };
@@ -165,7 +164,7 @@ test("a number below 1 or a spacing of 0 is refused in the dialog and OK stays g
   expect(multiplyOpening).not.toHaveBeenCalled();
 });
 
-test("a copy onto the window is blocked with the kernel's message; a copy beyond the end of the wall is blocked too", async () => {
+test("a copy onto the window is blocked with the kernel's message; a copy off the end of the wall is blocked too", async () => {
   const backend = musterhausBackend();
   const multiplyOpening = vi.spyOn(backend, "multiplyOpening");
   const plan = await openPlan(backend);
@@ -182,11 +181,13 @@ test("a copy onto the window is blocked with the kernel's message; a copy beyond
   expect(await centres(backend)).toEqual({ "window-001": 1 });
 
   await openPalette(plan);
-  await multiplyWith("1", "5");
+  // From 6.5 to 7.5 m, no longer touching the wall of 6 m; one only reaching beyond it is
+  // allowed (ADR 0018).
+  await multiplyWith("1", "6");
 
   await waitFor(() => expect(multiplyOpening).toHaveBeenCalledTimes(2));
   const beyond = await multiplyOpening.mock.results[1].value;
   expect(beyond.status === "ok" ? beyond.data.status : beyond.status).toBe("blocked");
-  expect(beyond.status === "ok" ? beyond.data.message : "").toContain("extends beyond host wall");
+  expect(beyond.status === "ok" ? beyond.data.message : "").toContain("does not touch its host wall");
   expect(await centres(backend)).toEqual({ "window-001": 1 });
 });

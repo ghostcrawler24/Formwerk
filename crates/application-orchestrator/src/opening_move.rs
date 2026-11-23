@@ -22,8 +22,8 @@ impl Orchestrator {
     /// only the centre of each file changes. One change and one Undo Step, also for several
     /// openings in different walls; the same centres again are none.
     ///
-    /// An opening that reaches beyond its wall afterwards is accepted with a Validation
-    /// Warning; an overlap with another opening is a result with
+    /// An opening that reaches beyond its wall afterwards is accepted (ADR 0018); one that no
+    /// longer touches it or overlaps another opening is a result with
     /// [`crate::ChangeStatus::Blocked`] („Die Öffnung wurde nicht verschoben: …“). An error
     /// means there is no open project, an ID names no window or door, a centre is not
     /// finite, or the kernel could not read or write the project folder.
@@ -31,15 +31,8 @@ impl Orchestrator {
         &mut self,
         moves: &[OpeningMove],
     ) -> Result<ChangeResult, OrchestratorError> {
-        let change = ProjectChange::MoveOpenings(
-            moves
-                .iter()
-                .map(|opening| project_kernel::OpeningMove {
-                    entity_id: opening.entity_id.clone(),
-                    center_distance: opening.center_distance,
-                })
-                .collect(),
-        );
-        self.apply(&change)
+        self.apply(&ProjectChange::MoveOpenings(
+            moves.iter().map(Into::into).collect(),
+        ))
     }
 }

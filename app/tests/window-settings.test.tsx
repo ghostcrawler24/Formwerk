@@ -55,7 +55,6 @@ function opening(
       [centre + width / 2, 0],
     ],
     exteriorSide: "left",
-    warning: false,
     locked: false,
     aiAccess: "free",
   };
@@ -160,7 +159,7 @@ test("a click in the hole of a window selects it and highlights it; Tab steps fr
   expect(highlighted(plan)).toEqual(["window-003"]);
 });
 
-test("a double click on a window opens its settings in the groups Lage, Maße, Höhe, Rahmen, Teilung, Verglasung, Fensterbank, Laibung, Darstellung and Allgemein; OK changes it", async () => {
+test("a double click on a window opens its settings in the groups Lage, Eckfenster, Maße, Form, Höhe, Rahmen, Teilung, Verglasung, Fensterbank, Laibung, Darstellung and Allgemein; OK changes it", async () => {
   const backend = musterhausBackend();
   const change = vi.spyOn(backend, "changeObjectParameters");
   const plan = await openPlan(backend);
@@ -177,7 +176,11 @@ test("a double click on a window opens its settings in the groups Lage, Maße, H
     // The type (#344).
     "Aufbau",
     "Lage",
+    // The corner window (#441).
+    "Eckfenster",
     "Maße",
+    // The shape (#439).
+    "Form",
     "Höhe",
     "Rahmen",
     "Teilung",
@@ -211,9 +214,12 @@ test("a double click on a window opens its settings in the groups Lage, Maße, H
   expect((await openings(backend)).find(({ entityId }) => entityId === "window-001")?.width).toBe(
     1.1,
   );
-  expect(command("Rückgängig")).toHaveAttribute(
-    "title",
-    "Rückgängig: Einstellungen ändern (Strg+Z)",
+  // The title of the action follows the state one effect later than the plan (`useAction`).
+  await waitFor(() =>
+    expect(command("Rückgängig")).toHaveAttribute(
+      "title",
+      "Rückgängig: Einstellungen ändern (Strg+Z)",
+    ),
   );
 });
 
@@ -466,4 +472,123 @@ test("a window set on a hidden Layer does not show; its wall does", async () => 
     "window-002",
     "window-003",
   ]);
+});
+
+// Das Eckfenster (#441) im Einstellungsdialog und in der Infobox des gewählten Fensters.
+
+/** The middle of the view of the L: the middle of both walls. */
+const CORNER_CENTRE: Metres = { x: 2, y: 1.5 };
+
+/**
+ * The mock with Musterhaus: wall-001 from (0, 0) to (4, 0) and wall-002 from (4, 0) to (4, 3),
+ * their corner connected, and the corner window window-001 set through the tool, its own leg
+ * from 3 to 4 m along wall-001, its second leg 1 m up wall-002.
+ */
+async function cornerWindowPlan(backend: MockBackendClient): Promise<HTMLElement> {
+  const plan = await openPlan(backend);
+  fireEvent.click(await findToolButton("Fenster"));
+  const infobox = within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+  const method = await within(infobox).findByRole("group", { name: "Methode" });
+  fireEvent.click(within(method).getByRole("button", { name: "Eckfenster" }));
+  const point = (x: number, y: number) => clientPoint(plan, { x, y }, CORNER_CENTRE);
+  fireEvent.pointerMove(plan, { ...point(3.7, 0), pointerId: 1 });
+  fireEvent.click(plan, point(3.7, 0));
+  fireEvent.pointerMove(plan, { ...point(3.5, -0.6), pointerId: 1 });
+  fireEvent.click(plan, point(3.5, -0.6));
+  await waitFor(() => expect(command("Rückgängig")).toHaveAttribute("title", "Rückgängig: Fenster anlegen (Strg+Z)"));
+  // Off with the tool, then the window is selected like another component.
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  fireEvent.click(plan, point(3.5, 0.05));
+  return plan;
+}
+
+function cornerBackend(): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  const scene = mockStoreyScene("storey-ground", [
+    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    { entityId: "wall-002", start: { x: 4, y: 0 }, end: { x: 4, y: 3 } },
+  ]);
+  scene.walls[0].connections = { start: [], end: [{ wallId: "wall-002", end: "start" }] };
+  scene.walls[1].connections = { start: [{ wallId: "wall-001", end: "end" }], end: [] };
+  project.scenes = [scene];
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-11-04T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+}
+
+test("the infobox of a selected corner window shows both leg widths, the corner post and the division of the second leg; all glass goes to the core", async () => {
+  const backend = cornerBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  await cornerWindowPlan(backend);
+
+  const infobox = within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" });
+  expect(await within(infobox).findByRole("textbox", { name: "Breite" })).toHaveValue("1.00");
+  expect(within(infobox).getByRole("textbox", { name: "Breite Schenkel Partnerwand" })).toHaveValue("1.00");
+  expect(within(infobox).getByRole("textbox", { name: "Breite Eckpfosten" })).toHaveValue("0.10");
+  expect(within(infobox).getByRole("combobox", { name: "Eckpfosten" })).toHaveValue("post");
+  expect(within(infobox).getByRole("combobox", { name: "Teilung zweiter Schenkel" })).toHaveValue("none");
+
+  fireEvent.change(within(infobox).getByRole("combobox", { name: "Eckpfosten" }), {
+    target: { value: "glass" },
+  });
+
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(["window-001"], [{ key: "corner.post", value: false }]),
+  );
+  await waitFor(() =>
+    expect(within(infobox).queryByRole("textbox", { name: "Breite Eckpfosten" })).toBeNull(),
+  );
+});
+
+test("the settings of a corner window have the group Eckfenster: its end, the second leg, the corner post and the division of the second leg; OK changes the leg", async () => {
+  const backend = cornerBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await cornerWindowPlan(backend);
+
+  fireEvent.dblClick(plan, clientPoint(plan, { x: 3.5, y: 0.05 }, CORNER_CENTRE));
+
+  const dialog = await settingsDialog();
+  const corner = within(dialog).getByRole("group", { name: "Eckfenster" });
+  expect(within(corner).getByRole("checkbox", { name: "Eckfenster" })).toBeChecked();
+  expect(within(corner).getByRole("combobox", { name: "Ecke am Wandende" })).toHaveValue("end");
+  expect(within(corner).getByRole("textbox", { name: "Breite Schenkel Partnerwand (m)" })).toHaveValue("1.00");
+  expect(within(corner).getByRole("checkbox", { name: "Eckpfosten" })).toBeChecked();
+  expect(within(corner).getByRole("textbox", { name: "Breite Eckpfosten (m)" })).toHaveValue("0.10");
+  expect(within(corner).getByRole("checkbox", { name: "Teilung zweiter Schenkel" })).not.toBeChecked();
+
+  fireEvent.change(within(corner).getByRole("textbox", { name: "Breite Schenkel Partnerwand (m)" }), {
+    target: { value: "0.8" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledWith(
+    ["window-001"],
+    expect.arrayContaining([{ key: "corner.legWidth", value: 0.8 }]),
+  );
+  const found = (await openings(backend)).find(({ entityId }) => entityId === "window-001");
+  expect(found?.corner).toMatchObject({ legWidth: 0.8, legEnds: [[4, 0], [4, 0.8]] });
+});
+
+test("a corner window whose own leg no longer ends at the corner is refused with the message of the kernel", async () => {
+  const backend = cornerBackend();
+  const plan = await cornerWindowPlan(backend);
+  fireEvent.dblClick(plan, clientPoint(plan, { x: 3.5, y: 0.05 }, CORNER_CENTRE));
+  const dialog = await settingsDialog();
+
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Breite (m)" }), {
+    target: { value: "0.8" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  expect(
+    (
+      await screen.findAllByText(
+        /window opening window-001 does not end at the corner of its wall wall-001 with wall-002 at 4/,
+      )
+    ).length,
+  ).toBeGreaterThan(0);
+  const found = (await openings(backend)).find(({ entityId }) => entityId === "window-001");
+  expect(found?.width).toBe(1);
 });

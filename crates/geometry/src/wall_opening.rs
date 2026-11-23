@@ -4,12 +4,16 @@
 //! splayed sides, head and sill, a rebate in the outer layer and a layer wrapped round into
 //! the reveal. In an arc wall the opening stays flat and sits on the chord between its ends on
 //! the arc. In the floor plan the same opening is a notch through every layer where the cut
-//! plane passes through it.
+//! plane passes through it. An arched or round window (#439) cuts a hole of its outline,
+//! upright in the wall, with a straight reveal or a rebate; in the floor plan its notch is as
+//! wide as the outline at the cut plane. The pocket of a pocket door (#443, `wall_pocket.rs`)
+//! is cut out with the hole.
 
-use project_kernel::{OpeningParameters, OpeningReveal, WallSide};
+use project_kernel::{OpeningParameters, OpeningReveal, OutlineKind, ShapeOutline, WallSide};
 
 use crate::corner::{self, Bend, Body, RevealSide};
-use crate::{FaceNames, Plane, Profile, Segment, Solid, WallBody};
+use crate::shaped::{self, OutlineSide};
+use crate::{FaceNames, OpeningPocket, Plane, Profile, Segment, Solid, WallBody};
 
 /// How far the hole reaches beyond the faces of the wall, and below its bottom or above its
 /// top where the opening reaches them (metres), so that no face of the hole lies on a face
@@ -23,7 +27,8 @@ pub struct WallOpening {
     /// ID of the window's or door's 3D Object.
     pub entity_id: String,
     /// The two ends of the opening on the axis of the wall in plan, the one nearer the start
-    /// first; the reveals at its sides run through them square to their chord.
+    /// first; the reveals at its sides run through them square to their chord. Of a leg of a
+    /// corner window (#440) the end at the corner lies beyond both walls.
     pub ends: [[f64; 2]; 2],
     /// Height of the bottom of the opening above the axis of the wall (metres).
     pub bottom: f64,
@@ -34,6 +39,13 @@ pub struct WallOpening {
     pub exterior_side: Option<WallSide>,
     /// Die Laibung (#343): straight by default.
     pub reveal: Reveal,
+    /// The outline of an arched or round window (#439), along the chord from the first end
+    /// and up from the axis of the wall; `None` for a rectangle, the one between the ends, the
+    /// bottom and the top.
+    pub outline: Option<ShapeOutline>,
+    /// The pocket of a pocket door beside the hole (#443), cut out with it; `None` for any
+    /// other opening.
+    pub pocket: Option<OpeningPocket>,
 }
 
 /// The reveal of a [`WallOpening`] (#343), as `project_kernel::OpeningReveal`. Its sides and
@@ -78,10 +90,27 @@ impl From<&OpeningReveal> for Reveal {
 }
 
 impl From<&OpeningParameters> for WallOpening {
+    /// The hole of the window or door `opening`; of a leg of a corner window (#440) with its
+    /// end at the corner moved on along the chord by `beyond`, so that the hole cuts through
+    /// the corner of both walls (each wall cuts only its own leg out of itself).
     fn from(opening: &OpeningParameters) -> Self {
+        let mut ends = opening.ends();
+        if let Some(corner) = opening.corner() {
+            let [from, to] = ends;
+            let length = (to[0] - from[0]).hypot(to[1] - from[1]);
+            if length > 0.0 {
+                let outward = if corner.at() == 1 { 1.0 } else { -1.0 };
+                let step = outward * corner.beyond() / length;
+                let at = corner.at().min(1);
+                ends[at] = [
+                    ends[at][0] + (to[0] - from[0]) * step,
+                    ends[at][1] + (to[1] - from[1]) * step,
+                ];
+            }
+        }
         Self {
             entity_id: opening.entity_id().to_string(),
-            ends: opening.ends(),
+            ends,
             bottom: opening.bottom(),
             top: opening.top(),
             exterior_side: opening.exterior_side(),
@@ -89,6 +118,13 @@ impl From<&OpeningParameters> for WallOpening {
                 frame: Some(opening.inset_faces()),
                 ..opening.reveal().into()
             },
+            outline: Some(opening.outline())
+                .filter(|outline| outline.kind() != OutlineKind::Rectangle),
+            pocket: opening
+                .door()
+                .and_then(|door| door.sliding())
+                .and_then(|sliding| sliding.pocket())
+                .map(OpeningPocket::from),
         }
     }
 }
@@ -153,33 +189,71 @@ impl WallOpening {
         let Some(hole) = Hole::of(self, wall, body, z) else {
             return solid;
         };
-        let cut = Solid::Difference(Box::new(solid), Box::new(hole.solid(layer)));
+        let cut = Solid::Difference(
+            Box::new(solid),
+            Box::new(self.with_pocket(&hole, wall, layer)),
+        );
         match hole.wrap_strip(layer) {
             Some(strip) => Solid::Union(Box::new(cut), Box::new(strip)),
             None => cut,
         }
     }
 
+    /// The hole in the layer `layer` of `wall`, with the pocket of a pocket door beside it
+    /// (#443) as one cavity ([`Solid::Union`]).
+    fn with_pocket(&self, hole: &Hole, wall: &WallBody, layer: usize) -> Solid {
+        let Some(pocket) = &self.pocket else {
+            return hole.solid(layer);
+        };
+        // Where the wall begins and ends along the chord, if it runs along it.
+        let ends = (wall.arc_angle == 0.0).then(|| {
+            [wall.axis_start, wall.axis_end].map(|[x, y, _]| {
+                (x - hole.from[0]) * hole.along[0] + (y - hole.from[1]) * hole.along[1]
+            })
+        });
+        let cut = pocket.cut(
+            |along, across| hole.point(along, across),
+            hole.width,
+            [hole.bottom, hole.top],
+            ends,
+        );
+        Solid::Union(Box::new(hole.solid(layer)), Box::new(cut))
+    }
+
     /// The two reveals of the opening in the layer `layer` of `wall` in plan, at the end
     /// nearer the start and at the other one, as [`cut_out_of`](Self::cut_out_of) makes them
     /// at the cut plane: square to the chord through its ends, splayed from the bend in the
     /// frame, bent there where it lies in the layer, and narrower by the rebate in the
-    /// outer layer and by the thickness of the wrapped layer in it (#343). `None` for an
-    /// opening without width.
+    /// outer layer and by the thickness of the wrapped layer in it (#343). An arched or round
+    /// opening (#439) is as wide as its outline, less the rebate, at the cut plane `height`
+    /// metres above the axis of the wall. `None` for an opening without width and for a layer
+    /// whose outline the cut plane misses.
     pub(crate) fn plan_sides(
         &self,
         wall: &WallBody,
         body: &Body,
         layer: usize,
+        height: f64,
     ) -> Option<[RevealSide; 2]> {
         let hole = Hole::of(self, wall, body, 0.0)?;
         let [left, right] = [*hole.faces.get(layer)?, *hole.faces.get(layer + 1)?];
-        let inset = hole.inset(layer)
-            + if hole.wrap_span(layer).is_some() {
-                left - right
-            } else {
-                0.0
-            };
+        let inset = match self.outline {
+            Some(outline) => {
+                let rebate = hole.inset(layer);
+                let [from, _] = outline
+                    .inset([rebate, 0.0, rebate, rebate])
+                    .span_at(height)?;
+                from
+            }
+            None => {
+                hole.inset(layer)
+                    + if hole.wrap_span(layer).is_some() {
+                        left - right
+                    } else {
+                        0.0
+                    }
+            }
+        };
         let straight = hole.reveal.exterior_angle == 0.0 && hole.reveal.interior_angle == 0.0;
         let bends = !straight && right < hole.bend_at && hole.bend_at < left;
         let side = |at: &dyn Fn(f64) -> [f64; 2], near: [f64; 2]| {
@@ -264,6 +338,8 @@ impl WallOpening {
 /// the ends of the opening (from the end nearer the start) and across it (towards its left,
 /// like across the axis), heights in project coordinates.
 struct Hole {
+    /// The outline of an arched or round opening in absolute z (#439).
+    outline: Option<ShapeOutline>,
     from: [f64; 2],
     along: [f64; 2],
     left: [f64; 2],
@@ -326,6 +402,7 @@ impl Hole {
         let has_sill = opening.bottom > 0.0;
         let has_head = opening.top < wall.height;
         Some(Self {
+            outline: opening.outline.map(|outline| outline.moved(0.0, z)),
             from,
             along,
             left: [-along[1], along[0]],
@@ -511,7 +588,8 @@ impl Hole {
     /// without a frame), the far face first; `None` for another layer and for one the frame
     /// or the bend lies in.
     fn wrap_span(&self, layer: usize) -> Option<[f64; 2]> {
-        if self.reveal.wrap_layer != Some(layer) {
+        // An arched or round opening wraps no layer (#439).
+        if self.reveal.wrap_layer != Some(layer) || self.outline.is_some() {
             return None;
         }
         let [left, right] = [*self.faces.get(layer)?, *self.faces.get(layer + 1)?];
@@ -532,6 +610,9 @@ impl Hole {
     /// wedges of a slanting head and sill inside the bend.
     fn solid(&self, layer: usize) -> Solid {
         let inset = self.inset(layer);
+        if let Some(outline) = self.outline {
+            return self.shaped(outline, inset);
+        }
         let top = if self.has_head {
             self.top - inset
         } else {
@@ -577,6 +658,46 @@ impl Hole {
         );
         let wedge = self.slanted(wedge, [self.bottom, top], ["reveal-top", "reveal-bottom"]);
         Solid::Union(Box::new(level), Box::new(wedge))
+    }
+
+    /// The hole of an arched or round opening (#439) in a layer whose rebate stands `inset`
+    /// into it: its outline narrower by it at the sides and lower at the crown, upright in
+    /// the wall and through it, reaching below the bottom of the wall where it has no sill (an
+    /// arch; a circle stays as it is). A splayed reveal, head or sill is left out, as the
+    /// Project Kernel allows none (`revealNotForShape`). Its faces name the reveals like
+    /// [`Self::solid`]: the bottom (the lower half of a circle) `reveal-bottom`, the arc (the
+    /// upper half) `reveal-top`, the sides `reveal-left` and `reveal-right`.
+    fn shaped(&self, outline: ShapeOutline, inset: f64) -> Solid {
+        let lower = if outline.kind() == OutlineKind::Circle {
+            0.0
+        } else {
+            outline.up()[0] - self.bottom
+        };
+        let outline = outline.inset([inset, -lower, inset, inset]);
+        let (profile, sides) = shaped::profile(&outline);
+        let names = FaceNames {
+            edges: sides
+                .iter()
+                .map(|side| {
+                    match side {
+                        OutlineSide::Bottom => "reveal-bottom",
+                        OutlineSide::End => self.at_to,
+                        OutlineSide::Top => "reveal-top",
+                        OutlineSide::Start => self.at_from,
+                    }
+                    .to_string()
+                })
+                .collect(),
+            bottom: "opening".to_string(),
+            top: "opening".to_string(),
+        };
+        shaped::upright(
+            self.from,
+            self.along,
+            profile,
+            [-self.reach, self.reach],
+            names,
+        )
     }
 
     /// The strip of the layer `layer` in the reveal if it is the wrapped one: from its face

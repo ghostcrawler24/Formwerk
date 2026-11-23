@@ -425,7 +425,7 @@ fn undo_of_an_adjustment_restores_every_file_byte_for_byte() {
 }
 
 #[test]
-fn a_window_that_no_longer_fits_the_shortened_wall_blocks_the_change() {
+fn a_window_that_reaches_beyond_the_shortened_wall_does_not_block_the_change() {
     // wall-001 from (0, 0) to (4, 0) hosts window-001 from 1.5 to 2.5 m; the target
     // wall-002 runs across at x = 2.2, so the end of wall-001 goes back to 2.2 m.
     let fixture = ProjectFixture::new();
@@ -443,16 +443,17 @@ fn a_window_that_no_longer_fits_the_shortened_wall_blocks_the_change() {
 
     let outcome = apply_change(fixture.path(), &adjust_walls(&["wall-001"], "wall-002")).unwrap();
 
-    assert_eq!(outcome.status(), project_kernel::ChangeStatus::Blocked);
-    assert!(outcome.changed_records().is_empty());
+    // Reaching beyond the wall is allowed (ADR 0018).
+    assert_eq!(
+        outcome.status(),
+        project_kernel::ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
     let errors = outcome
         .report()
         .diagnostics_of(project_kernel::ValidationSeverity::Error)
         .map(|diagnostic| diagnostic.message().to_string())
         .collect::<Vec<_>>();
-    assert!(
-        errors.iter().any(|error| error
-            .starts_with("window opening window-001 extends beyond host wall length 2.2")),
-        "{errors:?}"
-    );
+    assert_eq!(errors, Vec::<String>::new());
 }

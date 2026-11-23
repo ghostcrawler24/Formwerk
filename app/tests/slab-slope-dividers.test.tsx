@@ -152,7 +152,8 @@ test("two clicks draw a valley, then each slope area gets its own arrow, and the
   });
   // The contour and the valley.
   await waitFor(() => expect(slabLines(plan)).toHaveLength(2));
-  expect(undoTitle()).toBe("Rückgängig: Teilungslinie setzen (Strg+Z)");
+  // The title of the action follows the state one effect later than the plan (`useAction`).
+  await waitFor(() => expect(undoTitle()).toBe("Rückgängig: Teilungslinie setzen (Strg+Z)"));
 
   // Left of the valley an arrow falling towards it, then right of it a second one: a new
   // arrow, since it lies in the other slope area.
@@ -168,7 +169,7 @@ test("two clicks draw a valley, then each slope area gets its own arrow, and the
   // The contour, the valley and both arrows, shaft and head each.
   await waitFor(() => expect(slabLines(plan)).toHaveLength(6));
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(undoTitle()).toBe("Rückgängig: Gefälle setzen (Strg+Z)");
+  await waitFor(() => expect(undoTitle()).toBe("Rückgängig: Gefälle setzen (Strg+Z)"));
 });
 
 test("a valley the arrows do not meet at is refused with both slope areas in the message", async () => {

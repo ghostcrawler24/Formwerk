@@ -594,6 +594,7 @@ fn with_an_open_ai_change_set(orchestrator: Mutex<Orchestrator>) -> Mutex<Orches
     let end = run_ai_order(
         &orchestrator,
         &AiOrder {
+            max_rounds: None,
             text: "Lege eine Wand an".to_string(),
             mode: AiMode::Approval,
             provider: None,
