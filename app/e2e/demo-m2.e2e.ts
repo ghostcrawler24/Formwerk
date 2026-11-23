@@ -322,7 +322,8 @@ test("the demo of M2: two Storeys inserted, a wall moved, its corner moved and t
   await step("the entry under „Zuletzt verwendet“ opens the project with its three Storeys and „Rückgängig“ greyed out", async () => {
     await browser().$(".recent-project").click();
     await browser().$(`h1=${PROJECT_NAME}`).waitForDisplayed();
-    expect(await tabTitles()).toEqual([
+    // The branch in the titles comes with the branches, a moment after the project.
+    await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toEqual([
       "Grundriss Untergeschoss · main",
       "Grundriss Erdgeschoss · main",
       "Grundriss Obergeschoss · main",
