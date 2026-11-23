@@ -9,7 +9,7 @@ import { findToolButton } from "./shellButtons";
 
 // Notizen im Merge (#384): eine Notiz ist eine Zeile ohne Host („Notiz note-002 …“); legen beide
 // Branches eine neue Notiz-ID note-002 an, bleiben beide Notizen, die hereinkommende heißt
-// note-003.
+// note~VA-m23ynw (bis #458).
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -76,7 +76,7 @@ test("a new note on each branch with the same ID keeps both notes, the incoming 
 
   fireEvent.click(within(tab).getByRole("button", { name: "Alle behalten" }));
   await within(tab).findByRole("list", { name: "Schritt 2" });
-  expect(rows(tab, "Schritt 2")).toEqual(["Notiz note-003 erstellt (offen)"]);
+  expect(rows(tab, "Schritt 2")).toEqual(["Notiz note~VA-m23ynw erstellt (offen)"]);
 
   fireEvent.click(within(tab).getByRole("button", { name: "Alle ohne Widerspruch übernehmen" }));
   await within(tab).findByRole("list", { name: "Ergebnis" });
@@ -89,6 +89,6 @@ test("a new note on each branch with the same ID keeps both notes, the incoming 
   ).toEqual([
     { id: "note-001", title: "Start" },
     { id: "note-002", title: "Besprechung" },
-    { id: "note-003", title: "Ortstermin" },
+    { id: "note~VA-m23ynw", title: "Ortstermin" },
   ]);
 });
