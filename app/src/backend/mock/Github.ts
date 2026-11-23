@@ -468,9 +468,36 @@ function issueReference(id: string, ids: ReadonlySet<string>): IssueTextPart | n
     const number = Number(id);
     return number <= 0xffffffff ? { kind: "issue", number } : null;
   }
-  const inModel = ids.has(id);
+  const current = ids instanceof AliasedIds ? ids.resolve(id) : ids.has(id) ? id : null;
   // A Main ID like `wall-001` or a Branch ID like `wall~DV-7f3k9q` (#456).
   const form = idForm(id);
   const componentLike = form !== null && COMPONENT_PREFIXES.includes(form.prefix);
-  return inModel || componentLike ? { kind: "component", id, current: inModel ? id : null } : null;
+  return current !== null || componentLike ? { kind: "component", id, current } : null;
+}
+
+/**
+ * The IDs of the components of the model, which also know the ID an entity has under another
+ * one (#461): a Branch ID in a text names the entity under the ID its records have, which is its
+ * Main ID, and in a branch not updated yet the Main ID the Branch ID.
+ */
+export class AliasedIds extends Set<string> {
+  readonly #aliases: readonly { earlier: string; current: string; pending: boolean }[];
+
+  constructor(
+    ids: Iterable<string>,
+    aliases: readonly { earlier: string; current: string; pending: boolean }[],
+  ) {
+    super(ids);
+    this.#aliases = aliases;
+  }
+
+  /** The ID the records of the model have for `id`, written in either form; `null` if none. */
+  resolve(id: string): string | null {
+    if (this.has(id)) {
+      return id;
+    }
+    const alias = this.#aliases.find(({ earlier, current }) => earlier === id || current === id);
+    const record = alias === undefined ? null : alias.pending ? alias.earlier : alias.current;
+    return record !== null && this.has(record) ? record : null;
+  }
 }

@@ -102,7 +102,12 @@ import {
   mockTypeEntryValues,
   withTypeOptions,
 } from "./mock/OpeningTypes";
-import { criterionHolds, criterionProblem, type CriterionProperties } from "./mock/Criteria";
+import {
+  criterionHolds,
+  criterionProblem,
+  idProperties,
+  type CriterionProperties,
+} from "./mock/Criteria";
 import {
   MOCK_AUTHOR,
   MockProject,
@@ -129,7 +134,7 @@ import {
   REFUSED_THRICE,
   type MockAnswers,
 } from "./mock/IntoMain";
-import { MockGithub, type MockGithubIssue, type MockGithubState } from "./mock/Github";
+import { AliasedIds, MockGithub, type MockGithubIssue, type MockGithubState } from "./mock/Github";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
@@ -1673,6 +1678,22 @@ export class MockBackendClient implements BackendClient {
           return failure(`invalid criteria: criterion ${index + 1}: ${problem}`);
         }
       }
+      // `id` and `host` name an entity by its ID: either form finds it (#461), also in a branch
+      // that still has the Branch ID in its records.
+      const aliases = project.idAliases();
+      criteria = criteria.map((criterion) => {
+        const alias =
+          (criterion.field === "id" || criterion.field === "host") &&
+          criterion.operator !== "contains" &&
+          typeof criterion.value === "string"
+            ? aliases.find(
+                ({ earlier, current }) => earlier === criterion.value || current === criterion.value,
+              )
+            : undefined;
+        return alias === undefined
+          ? criterion
+          : { ...criterion, value: alias.pending ? alias.earlier : alias.current };
+      });
       // Like the core, nothing on a hidden or locked Layer (#171).
       // And none the Umbau-Filter hides (#326).
       const unselectable = new Set([
@@ -1695,6 +1716,7 @@ export class MockBackendClient implements BackendClient {
               const values = wallParameters(state, wall.entityId) ?? {};
               const assembly = typeof values.assemblyRef === "string" ? values.assemblyRef : null;
               const properties: CriterionProperties = {
+                ...idProperties(wall.entityId, aliases),
                 type: "wall",
                 layer: typeof values.layerRef === "string" ? values.layerRef : null,
                 assembly,
@@ -1723,6 +1745,7 @@ export class MockBackendClient implements BackendClient {
                       ? values.assemblyRef
                       : null;
                   const properties: CriterionProperties = {
+                    ...idProperties(slab.entityId, aliases),
                     type: "slab",
                     layer: typeof values.layerRef === "string" ? values.layerRef : null,
                     assembly,
@@ -1751,6 +1774,7 @@ export class MockBackendClient implements BackendClient {
                   const values = openingParameters(state, opening.entityId) ?? {};
                   const type = typeof values.typeRef === "string" ? values.typeRef : null;
                   const properties: CriterionProperties = {
+                    ...idProperties(opening.entityId, aliases),
                     type: opening.kind,
                     layer: typeof values.layerRef === "string" ? values.layerRef : null,
                     assembly: null,
@@ -2409,9 +2433,11 @@ function objectParameters(
 
 /** `answer`, or a failure with the core's message `answer`. */
 /** The IDs of the components of `project`, which references in issues name (#411). */
-function componentIds({ state, components }: MockProject): Set<string> {
-  return new Set(
+function componentIds(project: MockProject): AliasedIds {
+  const { state, components } = project;
+  return new AliasedIds(
     mockComponentList(state.project, components, state.lockedForAi).map(({ id }) => id),
+    project.idAliases(),
   );
 }
 

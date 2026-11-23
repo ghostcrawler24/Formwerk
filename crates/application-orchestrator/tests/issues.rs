@@ -336,6 +336,51 @@ fn a_branch_id_names_the_component_under_the_main_id_it_got_in_main() {
     );
 }
 
+/// A branch not updated since the merge still has the Branch ID in its records: the Main ID in
+/// a text names that wall, as does the Branch ID (#461).
+#[test]
+fn in_a_branch_not_updated_yet_both_forms_name_the_wall_it_still_has_under_the_branch_id() {
+    let user_data = UserDataFolder::new();
+    let host = FakeRemoteHost::new().with_issues(
+        REPOSITORY,
+        [HostIssue {
+            number: 23,
+            title: "#wall-002 und #wall~VA-m23ynw zu dünn".to_string(),
+            body: String::new(),
+            created_at: "2999-01-01T00:00:00Z".to_string(),
+            ..wall_too_thin()
+        }],
+    );
+    let orchestrator = signed_in(&user_data, host);
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    project_with_a_wall(&orchestrator, &folder, REPOSITORY);
+    merge_into_main(&orchestrator);
+    orchestrator
+        .lock()
+        .unwrap()
+        .switch_branch("variante", None)
+        .unwrap();
+
+    let issues = github_issues(&orchestrator).unwrap();
+
+    assert_eq!(issues[0].title[0], renamed("wall-002", "wall~VA-m23ynw"));
+    assert_eq!(
+        issues[0].title[2],
+        renamed("wall~VA-m23ynw", "wall~VA-m23ynw")
+    );
+    assert_eq!(
+        orchestrator
+            .lock()
+            .unwrap()
+            .component_issues("wall~VA-m23ynw"),
+        Ok(vec![component_issue(
+            23,
+            "#wall-002 und #wall~VA-m23ynw zu dünn",
+            true
+        )])
+    );
+}
+
 #[test]
 fn the_comments_read_stay_over_neu_laden_and_a_new_issue() {
     let user_data = UserDataFolder::new();

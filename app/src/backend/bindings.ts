@@ -3349,9 +3349,10 @@ staying?: string[] }
  * - `field`: `type` (the object type, e.g. `wall`), `layer` (Layer ID), `assembly`
  * (Assembly ID), `buildingMaterial` (Building Material ID, directly or in a layer of the
  * Assembly), `storey` (the Base Storey's ID), `height` and `thickness` (the total
- * thickness), both in metres, and `name`.
+ * thickness), both in metres, `name`, and `id` (the ID of the component: its Main ID or the
+ * Branch ID it had before, #461).
  * - `operator`: `is` and `isNot`; for `height` and `thickness` also `lessThan` and
- * `greaterThan`; for `name` also `contains` (regardless of case).
+ * `greaterThan`; for `name` and `id` also `contains` (regardless of case).
  * - `value`: a text for `type`, `storey` and `name`; an ID for `layer`, `assembly` and
  * `buildingMaterial`, or `null` for none (`assembly is null`: direct thickness); a
  * number for `height` and `thickness`. Any JSON value comes through to the Project
@@ -4519,6 +4520,25 @@ message: string;
  */
 code?: string | null }
 /**
+ * An entity that has a Main ID and had a Branch ID before (#461): texts with the Branch ID
+ * show the Main ID, with the tooltip „früher …“.
+ */
+export type ProjectIdAlias = { 
+/**
+ * The Branch ID, e.g. `wall~DV-7f3k9q`.
+ */
+earlier: string; 
+/**
+ * The Main ID `main` gave it, e.g. `wall-015`; the one shown.
+ */
+current: string; 
+/**
+ * Whether the open branch is not updated since: its records still have the Branch ID, and
+ * the Main ID is the display only (tooltip „im Branch noch …“). Selecting the entity
+ * takes `earlier` then.
+ */
+pending: boolean }
+/**
  * A Pen Set of the open project, to choose for a floor plan.
  */
 export type ProjectPenSet = { 
@@ -4617,7 +4637,13 @@ renovationFilter?: RenovationFilter;
  * [`crate::Orchestrator::migrate_current_branch`]. Left out otherwise; after *Abbrechen*
  * it stays until the project is opened again or another branch is checked out.
  */
-idMigrationPending?: string | null }
+idMigrationPending?: string | null; 
+/**
+ * The entities that have a Main ID and had a Branch ID before (#461, ADR 0019), by Branch
+ * ID: how to show the current ID for an old one in texts, search and the Infobox. Left
+ * out while there are none.
+ */
+idAliases?: ProjectIdAlias[] }
 /**
  * A Storey of the open project.
  */

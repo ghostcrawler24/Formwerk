@@ -80,6 +80,7 @@ export type {
   WallSide,
   WallSplit,
   WallTrim,
+  ProjectIdAlias,
   ProjectPenSet,
   TableGrid,
   ValueOrigin,

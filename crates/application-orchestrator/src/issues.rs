@@ -28,8 +28,8 @@ use std::slice;
 use std::sync::{Arc, Mutex};
 
 use project_kernel::{
-    ComponentKind, IdForm, MergeLog, ProjectSnapshot, component_module, current_id,
-    read_merge_logs, resolve_old_id,
+    ComponentKind, IdAlias, IdForm, MergeLog, component_module, current_id, read_merge_logs,
+    resolve_old_id,
 };
 use remote_host::{AccessToken, HostComment, HostIssue, RemoteHost};
 use serde::Serialize;
@@ -38,7 +38,7 @@ use crate::calendar::rfc3339_instant;
 use crate::github::{
     NOT_SIGNED_IN, forgetting_an_expired_account, github_error, host_error, lock, read_token,
 };
-use crate::{ChangeResult, CommentThread, Orchestrator, OrchestratorError};
+use crate::{ChangeResult, CommentThread, OpenProject, Orchestrator, OrchestratorError};
 
 /// The messages of the issues, word for word as the UI shows them.
 const NO_GITHUB_REPOSITORY: &str = "Das Projekt ist mit keinem Repository auf GitHub verbunden.";
@@ -167,7 +167,7 @@ impl Orchestrator {
     /// The issues read last of the project's repository ([`github_issues`]) with the comments
     /// read since, cut anew against the open model, without asking GitHub; none before.
     pub fn known_github_issues(&self) -> Result<Vec<GithubIssue>, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
+        let project = self.current_project()?;
         let Some(remote) = self.remote()? else {
             return Ok(Vec::new());
         };
@@ -177,7 +177,7 @@ impl Orchestrator {
             .as_ref()
             .filter(|known| known.address == remote.address)
             .map(|known| {
-                let model = Model::of(snapshot);
+                let model = Model::of(project);
                 known
                     .issues
                     .iter()
@@ -192,7 +192,7 @@ impl Orchestrator {
     /// its Branch ID or an ID it had before a merge renumbered it; open ones first, else in the order of the
     /// list. None for an ID the model does not have.
     pub fn component_issues(&self, id: &str) -> Result<Vec<ComponentIssue>, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
+        let project = self.current_project()?;
         let address = self.remote()?.map(|remote| remote.address);
         let Some(known) = self
             .github
@@ -202,7 +202,7 @@ impl Orchestrator {
         else {
             return Ok(Vec::new());
         };
-        let model = Model::of(snapshot);
+        let model = Model::of(project);
         let named = Some(id.to_string());
         let (open, closed): (Vec<_>, Vec<_>) = known
             .issues
@@ -261,7 +261,7 @@ pub fn github_issue_comments(
             .map_err(host_error)
     })?;
     let mut orchestrator = lock(orchestrator);
-    let model = Model::of(&orchestrator.current_project()?.snapshot);
+    let model = Model::of(orchestrator.current_project()?);
     let parts = comments
         .iter()
         .map(|comment| github_comment(comment, &model))
@@ -318,7 +318,7 @@ pub fn create_github_issue(
             orchestrator.github.issues = Some(known);
         }
     }
-    let model = Model::of(&orchestrator.current_project()?.snapshot);
+    let model = Model::of(orchestrator.current_project()?);
     Ok(github_issue(&created, None, &model))
 }
 
@@ -421,11 +421,16 @@ struct Model {
     /// The merges recorded in it, by time, with the Main IDs each gave out (and, from M8, the
     /// components each renumbered).
     merges: Vec<MergeLog>,
+    /// The IDs of the open model under another ID too (#461): a Main ID written in a text
+    /// names the entity a branch not updated yet still has under its Branch ID.
+    aliases: Vec<IdAlias>,
 }
 
 impl Model {
-    fn of(snapshot: &ProjectSnapshot) -> Self {
+    fn of(project: &OpenProject) -> Self {
+        let snapshot = &project.snapshot;
         Self {
+            aliases: project.id_aliases.clone(),
             components: snapshot
                 .objects()
                 .iter()
@@ -455,7 +460,13 @@ impl Model {
                 resolve_old_id(slice::from_ref(merge), &id, merge.source())
             });
         let id = current_id(&self.merges, &id);
-        self.components.contains(&id).then_some(id)
+        if self.components.contains(&id) {
+            return Some(id);
+        }
+        // `main` knows the Main ID of an object this branch has under its Branch ID.
+        IdAlias::find(&self.aliases, &id)
+            .map(|alias| alias.record_id().to_string())
+            .filter(|record| self.components.contains(record))
     }
 }
 

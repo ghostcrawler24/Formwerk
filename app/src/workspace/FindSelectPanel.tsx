@@ -39,7 +39,8 @@ type CriterionField =
   | "windowType"
   | "doorType"
   | "typeRef"
-  | "host";
+  | "host"
+  | "id";
 
 /** The operators of a criterion. */
 type CriterionOperator = "is" | "isNot" | "lessThan" | "greaterThan" | "contains";
@@ -130,6 +131,8 @@ const FIELDS: readonly {
     value: { kind: "openingType" },
   },
   { field: "host", label: "Wand", operators: ["is", "isNot"], value: { kind: "host" } },
+  // Either form of the ID finds the component: its Main ID and the Branch ID it had before (#461).
+  { field: "id", label: "ID", operators: ["is", "isNot", "contains"], value: { kind: "text" } },
 ];
 
 /** The functions of a slab (#305) a criterion on `function` can name, as the kernel lists them. */

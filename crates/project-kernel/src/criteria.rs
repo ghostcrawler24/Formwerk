@@ -25,10 +25,11 @@ use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, strin
 ///   #346; none for any other object), `typeRef` (the Window or Door Type of either, the
 ///   same value) and `host` (the wall a window or door stands in, `references.hostRef`;
 ///   none for any other object). The `storey` of a window or door is the Base Storey of
-///   its wall.
+///   its wall. `id` is the ID of the object, in either form (#461): its Main ID and, if
+///   it has one, the Branch ID it had before in `branchId`.
 /// - `operator`: `is` and `isNot` for every field; `lessThan` and `greaterThan` for
-///   `height` and `thickness`; `contains` for `name`.
-/// - `value`: a text for `type`, `storey`, `name` and `function`; one of `existing`,
+///   `height` and `thickness`; `contains` for `name` and `id`.
+/// - `value`: a text for `type`, `storey`, `name`, `id` and `function`; one of `existing`,
 ///   `demolish` and `new` for `renovationStatus`; an ID for `layer`, `assembly`,
 ///   `buildingMaterial`, `windowType`, `doorType`, `typeRef` and `host`, or `null` for none (e.g. `assembly is
 ///   null`: direct thickness);
@@ -43,7 +44,7 @@ pub struct Criterion {
 }
 
 /// The fields of a criterion, in the order the reasons name them.
-pub(crate) const FIELDS: [&str; 14] = [
+pub(crate) const FIELDS: [&str; 15] = [
     "type",
     "layer",
     "assembly",
@@ -58,6 +59,7 @@ pub(crate) const FIELDS: [&str; 14] = [
     "doorType",
     "typeRef",
     "host",
+    "id",
 ];
 
 /// The operators of a criterion, in the order the reasons name them.
@@ -136,6 +138,9 @@ pub(crate) fn check_criterion(
 
 /// What a criterion compares of a 3D Object.
 struct Properties<'a> {
+    id: &'a str,
+    /// The Branch ID the object had before it got its Main ID.
+    branch_id: Option<&'a str>,
     object_type: &'a str,
     layer: Option<&'a str>,
     assembly: Option<&'a str>,
@@ -164,6 +169,8 @@ impl<'a> Properties<'a> {
         let parameters = json.and_then(|json| json.get("parameters"));
         let layers = json.and_then(|json| wall_layers(snapshot, json));
         Self {
+            id: object.id(),
+            branch_id: json.and_then(|json| string_field(json, "branchId")),
             object_type: object.object_type(),
             layer: json.and_then(|json| string_field(json, "layerRef")),
             assembly: parameters.and_then(|parameters| string_field(parameters, "assemblyRef")),
@@ -242,6 +249,7 @@ enum Condition {
 
 #[derive(Clone, Copy)]
 enum TextField {
+    Id,
     Type,
     Storey,
     Name,
@@ -301,7 +309,7 @@ impl Condition {
             ));
         }
         let operators: &[&str] = match field {
-            "name" => &["is", "isNot", "contains"],
+            "name" | "id" => &["is", "isNot", "contains"],
             "height" | "thickness" => &["is", "isNot", "lessThan", "greaterThan"],
             _ => &["is", "isNot"],
         };
@@ -367,6 +375,7 @@ impl Condition {
             "type" => text(TextField::Type),
             "storey" => text(TextField::Storey),
             "name" => text(TextField::Name),
+            "id" => text(TextField::Id),
             RENOVATION_STATUS => match value.as_str() {
                 Some(status) if STATUSES.iter().any(|(known, _)| *known == status) => {
                     text(TextField::RenovationStatus)
@@ -402,19 +411,22 @@ impl Condition {
                 operator,
                 value,
             } => {
+                // The ID is known in two forms; the other fields in one.
                 let actual = match field {
-                    TextField::Type => Some(properties.object_type),
-                    TextField::Storey => properties.storey,
-                    TextField::Name => properties.name,
-                    TextField::RenovationStatus => properties.renovation_status,
-                    TextField::Function => properties.function,
+                    TextField::Id => [Some(properties.id), properties.branch_id],
+                    TextField::Type => [Some(properties.object_type), None],
+                    TextField::Storey => [properties.storey, None],
+                    TextField::Name => [properties.name, None],
+                    TextField::RenovationStatus => [properties.renovation_status, None],
+                    TextField::Function => [properties.function, None],
                 };
                 match operator {
-                    TextOperator::Is => actual == Some(value.as_str()),
-                    TextOperator::IsNot => actual != Some(value.as_str()),
-                    TextOperator::Contains => actual.is_some_and(|actual| {
-                        actual.to_lowercase().contains(&value.to_lowercase())
-                    }),
+                    TextOperator::Is => actual.contains(&Some(value.as_str())),
+                    TextOperator::IsNot => !actual.contains(&Some(value.as_str())),
+                    TextOperator::Contains => actual
+                        .iter()
+                        .flatten()
+                        .any(|actual| actual.to_lowercase().contains(&value.to_lowercase())),
                 }
             }
             Condition::Reference {

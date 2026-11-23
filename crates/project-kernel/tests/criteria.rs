@@ -277,7 +277,7 @@ fn invalid_criteria_are_an_error_with_the_reason() {
     assert_eq!(
         reason(&[criterion("colour", "is", json!("red"))]),
         "criterion 1: unknown field \"colour\"; the fields are type, layer, assembly, \
-         buildingMaterial, storey, height, thickness, name, renovationStatus, function, windowType, doorType, typeRef, host"
+         buildingMaterial, storey, height, thickness, name, renovationStatus, function, windowType, doorType, typeRef, host, id"
     );
     assert_eq!(
         reason(&[

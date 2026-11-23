@@ -70,6 +70,7 @@ import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
 import { LAYERS_PANEL, LAYERS_TITLE, LayersPanel } from "./LayersPanel";
 import { MARQUEES, touchedBy, withMarquee } from "./Marquee";
 import { ProjectActions } from "./ProjectActions";
+import { EarlierIdInfoboxHost } from "./EarlierIdInfobox";
 import { useSelectionTargets, type SelectionTargets } from "./SelectionTarget";
 import { SessionSettingsProvider, useSessionSettings } from "./SessionSettings";
 import { Statusbar } from "./Statusbar";
@@ -1034,6 +1035,8 @@ function workspaceRegistrations({
             <>
               <CurrentBranchButton project={project} panel={GIT_PANEL} />
               <IssueDialogHost project={project} onCreated={onIssueCreated} />
+              {/* The row „Früher“ of the infobox for the selected entity that changed its ID (#461). */}
+              <EarlierIdInfoboxHost targets={selectionTargets} aliases={project.idAliases} />
             </>
           }
         />

@@ -26,6 +26,7 @@ const CRITERION_OPERATORS: Record<string, readonly string[] | undefined> = {
   doorType: ["is", "isNot"],
   typeRef: ["is", "isNot"],
   host: ["is", "isNot"],
+  id: ["is", "isNot", "contains"],
 };
 
 /** Why `criterion` is invalid, in the core's words; `null` if it is valid. */
@@ -93,12 +94,27 @@ export function criterionHolds(
         return actual > value && !equal;
     }
   }
+  // The ID is known in two forms (#461): its Main ID and the Branch ID it had before.
+  const actuals = field === "id" ? [actual, properties.branchId ?? null] : [actual];
   if (operator === "contains") {
-    return (
-      typeof actual === "string" &&
-      typeof value === "string" &&
-      actual.toLowerCase().includes(value.toLowerCase())
+    return actuals.some(
+      (text) =>
+        typeof text === "string" &&
+        typeof value === "string" &&
+        text.toLowerCase().includes(value.toLowerCase()),
     );
   }
-  return (actual === value) === (operator === "is");
+  return actuals.includes(value as string | null) === (operator === "is");
+}
+
+/**
+ * The properties `id` and `branchId` of the entity `entityId` for a criterion on its ID (#461):
+ * `branchId` is the Branch ID it had before it got its Main ID, when `aliases` give one.
+ */
+export function idProperties(
+  entityId: string,
+  aliases: readonly { readonly earlier: string; readonly current: string }[],
+): CriterionProperties {
+  const alias = aliases.find(({ earlier, current }) => earlier === entityId || current === entityId);
+  return { id: entityId, branchId: alias?.earlier ?? null };
 }

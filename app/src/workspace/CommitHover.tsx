@@ -8,9 +8,10 @@ import {
   type ReactNode,
 } from "react";
 
-import type { HistoryCommit } from "../backend/BackendClient";
+import type { HistoryCommit, ProjectIdAlias } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { SymbolButton } from "../layout/SymbolButton";
+import { CommitText } from "./CommitText";
 import "./CommitHover.css";
 
 /** How long the pointer rests on a commit before its hover opens, in ms. */
@@ -100,6 +101,7 @@ export function CommitHover({
   hovered,
   tags,
   github,
+  aliases,
   onEnter,
   onLeave,
   onClose,
@@ -108,6 +110,8 @@ export function CommitHover({
   hovered: Hovered;
   tags: ReactNode;
   github: string | null;
+  /** The IDs shown under another one (#461): `#` references in the text show the current ID. */
+  aliases?: readonly ProjectIdAlias[];
   onEnter: () => void;
   onLeave: () => void;
   onClose: () => void;
@@ -185,9 +189,13 @@ export function CommitHover({
         {", "}
         <span>{`${relativeTime(commit.time)} (${dateAndTime(commit.time)})`}</span>
       </p>
-      <p className="commit-hover-title">{commit.title}</p>
+      <p className="commit-hover-title">
+        <CommitText text={commit.title} aliases={aliases} />
+      </p>
       {commit.description === "" ? null : (
-        <p className="commit-hover-description">{commit.description}</p>
+        <p className="commit-hover-description">
+          <CommitText text={commit.description} aliases={aliases} />
+        </p>
       )}
       {commit.warnings.length === 0 ? null : (
         <ul className="commit-hover-warnings" aria-label="Warnungen">

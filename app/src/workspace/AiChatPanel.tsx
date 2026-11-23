@@ -24,10 +24,12 @@ import { formatCost, formatTokens } from "./AiUsage";
 import {
   isKnownReference,
   parseReferences,
+  shownReference,
   useReferenceIndex,
   type ReferenceIndex,
 } from "./AiReferences";
 import { DeleteConfirm } from "./DeleteConfirm";
+import { shownId } from "./IdAliases";
 import {
   ReferenceSuggestions,
   ReferenceText,
@@ -138,7 +140,7 @@ export function AiChatPanel({
     const ids = [...(target?.ids ?? [])].sort();
     if (ids.length > 0) {
       const spaced = at > 0 && !/\s/.test(text[at - 1]);
-      insert(at, `${spaced ? " " : ""}${ids.map((id) => `#${id}`).join(" ")} `);
+      insert(at, `${spaced ? " " : ""}${ids.map((id) => `#${shownId(index.aliases, id).shown}`).join(" ")} `);
     }
   }
 
@@ -260,15 +262,20 @@ export function AiChatPanel({
       ) : null}
       {references.length > 0 ? (
         <ul className="ai-chat-chips" aria-label="Referenzen im Auftrag">
-          {references.map((reference) => (
-            <li
-              key={reference.text}
-              className={referenceClass(reference, index)}
-              title={isKnownReference(reference, index) ? undefined : UNKNOWN_REFERENCE}
-            >
-              {reference.text}
-            </li>
-          ))}
+          {references.map((reference) => {
+            // The current ID, with „früher …“ in the tooltip (#461).
+            const known = isKnownReference(reference, index);
+            const shown = shownReference(reference, index);
+            return (
+              <li
+                key={reference.text}
+                className={referenceClass(reference, index)}
+                title={known ? (shown.tooltip ?? undefined) : UNKNOWN_REFERENCE}
+              >
+                {known ? shown.text : reference.text}
+              </li>
+            );
+          })}
         </ul>
       ) : null}
       <div className="ai-chat-actions">

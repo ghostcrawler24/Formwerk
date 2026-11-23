@@ -29,6 +29,7 @@ mod derived_outputs;
 mod door_creation;
 mod general_material;
 mod hatch_orientation;
+mod id_aliases;
 mod id_counters;
 mod id_migration;
 mod id_rewrite;
@@ -148,6 +149,7 @@ pub use derived_outputs::{
 };
 pub use door_creation::NewDoor;
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
+pub use id_aliases::{IdAlias, id_aliases};
 pub use id_migration::migrate_to_branch_ids;
 pub use id_rewrite::{OldId, rename_ids, with_renamed_ids};
 pub use id_scheme::{

@@ -61,6 +61,28 @@ pub struct ProjectState {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub id_migration_pending: Option<String>,
+    /// The entities that have a Main ID and had a Branch ID before (#461, ADR 0019), by Branch
+    /// ID: how to show the current ID for an old one in texts, search and the Infobox. Left
+    /// out while there are none.
+    // `default` last: it makes the field optional for specta, which takes the test of
+    // `skip_serializing_if` as optional only for `Option::is_none`.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub id_aliases: Vec<ProjectIdAlias>,
+}
+
+/// An entity that has a Main ID and had a Branch ID before (#461): texts with the Branch ID
+/// show the Main ID, with the tooltip „früher …“.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectIdAlias {
+    /// The Branch ID, e.g. `wall~DV-7f3k9q`.
+    pub earlier: String,
+    /// The Main ID `main` gave it, e.g. `wall-015`; the one shown.
+    pub current: String,
+    /// Whether the open branch is not updated since: its records still have the Branch ID, and
+    /// the Main ID is the display only (tooltip „im Branch noch …“). Selecting the entity
+    /// takes `earlier` then.
+    pub pending: bool,
 }
 
 /// A Pen Set of the open project, to choose for a floor plan.
@@ -183,6 +205,15 @@ impl ProjectState {
                 .collect(),
             renovation_filter,
             id_migration_pending: project.id_migration_pending.clone(),
+            id_aliases: project
+                .id_aliases
+                .iter()
+                .map(|alias| ProjectIdAlias {
+                    earlier: alias.earlier().to_string(),
+                    current: alias.current().to_string(),
+                    pending: alias.pending(),
+                })
+                .collect(),
         }
     }
 }

@@ -72,6 +72,7 @@ mod error;
 mod github;
 mod history;
 mod id_migration;
+mod id_resolution;
 mod id_scheme;
 mod issues;
 mod merge;
@@ -136,6 +137,7 @@ pub use github::{
     connect_new_github_repository, github_account, github_repositories, github_sign_in_status,
     start_github_sign_in,
 };
+pub use id_resolution::IdResolution;
 pub use issues::{
     ComponentIssue, GithubIssue, GithubIssueComment, IssueTextPart, create_github_issue,
     create_issue_from_comment, github_issue_comments, github_issues,
@@ -186,8 +188,8 @@ pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
-pub use state::ProjectPenSet;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
+pub use state::{ProjectIdAlias, ProjectPenSet};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use wall_adjust::WallAdjust;
@@ -240,6 +242,9 @@ pub struct Orchestrator {
     into_main: Option<merge_into_main::IntoMain>,
     /// Called between the merge commit of „In main mergen“ and its Push, in tests.
     before_merge_push: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// The merge logs of the commits of `main` read for the aliases of a branch, by commit
+    /// (#461, `id_resolution.rs`).
+    main_logs: id_resolution::MainLogs,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -254,6 +259,8 @@ struct OpenProject {
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
     /// because of its Working Changes (#465); the state names it so the UI asks.
     id_migration_pending: Option<String>,
+    /// The IDs the open state also knows under another one (#461, `id_resolution.rs`).
+    id_aliases: Vec<project_kernel::IdAlias>,
 }
 
 impl Orchestrator {
@@ -283,6 +290,7 @@ impl Orchestrator {
             id_random: IdRandom::system(),
             into_main: None,
             before_merge_push: None,
+            main_logs: Default::default(),
         }
     }
 
@@ -320,6 +328,7 @@ impl Orchestrator {
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
+            id_aliases: self.aliases_of(&snapshot),
             report: validate_project(&snapshot),
             scenes: self.mesh_cache.scenes(
                 self.geometry_engine.as_ref(),

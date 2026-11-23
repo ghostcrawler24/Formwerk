@@ -26,6 +26,7 @@ import type {
   MergeState,
   ModelBranch,
   ProjectDiagnostic,
+  ProjectIdAlias,
   ProjectRemote,
   PullOutcome,
   ProjectState,
@@ -289,9 +290,9 @@ export interface MockCommit {
    */
   readonly codes?: Readonly<Record<string, string>>;
   /**
-   * The Main ID each object got when this merge commit brought it into `main` (#458), by its
-   * Branch ID, like `mainIds` of its Provenance file: a later merge recognises the object by it
-   * (#459).
+   * The Zuordnungstabelle it holds (#461): the Branch ID and Main ID of every object that
+   * arrived in `main` in it or before it, as `mainIds` of the Provenance files of its merges
+   * and take-overs; a later merge recognises the objects by it (#459).
    */
   readonly mainIds?: readonly (readonly [string, string])[];
 }
@@ -544,8 +545,9 @@ export class MockProject {
         parents: parent === null ? [] : [parent.id],
         // The record `branch-codes.json` stays as the last commit has it (#455).
         codes: parent?.codes,
-        // The Main IDs a take-over gave out since the last commit (#460).
-        ...(this.#taken().length === 0 ? {} : { mainIds: this.#taken() }),
+        // The Zuordnungstabelle of the last commit and the Main IDs a take-over gave out
+        // since (#460).
+        mainIds: [...(parent?.mainIds ?? []), ...this.#taken()],
       },
       title,
       description,
@@ -1024,6 +1026,7 @@ export class MockProject {
         parents: [parent.id],
         numbers: parent.numbers,
         codes: { ...parent.codes, [name]: code },
+        mainIds: parent.mainIds,
       },
       title,
       "",
@@ -1478,7 +1481,7 @@ export class MockProject {
     // commits of the source that created them; the merge commit names each, then each own Main
     // ID that moved up.
     let description = "";
-    let mainIds: [string, string][] = [];
+    let switchedMainIds: [string, string][] = [];
     if (merge.target === MAIN_BRANCH) {
       const created = this.#creationOrder(merge.targetCommit, merge.sourceCommit);
       const switched = switchToMainIds(result, counters, created);
@@ -1486,7 +1489,7 @@ export class MockProject {
       for (const [prefix, number] of switched.numbers) {
         counters.set(prefix, number);
       }
-      mainIds = switched.mainIds;
+      switchedMainIds = switched.mainIds;
       description = [...switched.mainIds, ...merge.moved]
         .map(([before, after]) => `- ${before} heißt jetzt ${after}`)
         .join("\n");
@@ -1513,7 +1516,23 @@ export class MockProject {
           ...this.#commits.get(merge.sourceCommit)?.codes,
           ...this.#commits.get(merge.targetCommit)?.codes,
         },
-        ...(mainIds.length === 0 ? {} : { mainIds }),
+        // The Zuordnungstabelle of both sides, with the own Main IDs that moved up (#463),
+        // and, into `main`, the Main IDs given now.
+        mainIds: [
+          ...(this.#commits.get(merge.targetCommit)?.mainIds ?? []).map(
+            ([branchId, mainId]): [string, string] => [
+              branchId,
+              merge.moved.find(([from]) => from === mainId)?.[1] ?? mainId,
+            ],
+          ),
+          ...(this.#commits.get(merge.sourceCommit)?.mainIds ?? []).filter(
+            ([branchId]) =>
+              !(this.#commits.get(merge.targetCommit)?.mainIds ?? []).some(
+                ([known]) => known === branchId,
+              ),
+          ),
+          ...switchedMainIds,
+        ],
       },
       // The merge of the Upstream is a Pull (#406), of `main` into another branch an update
       // (#459).
@@ -1758,7 +1777,48 @@ export class MockProject {
     if (this.#idMigrationPending !== null) {
       state.idMigrationPending = this.#idMigrationPending;
     }
+    const idAliases = this.idAliases();
+    if (idAliases.length > 0) {
+      state.idAliases = idAliases;
+    }
     return state;
+  }
+
+  /**
+   * The IDs the open state also knows under another one (#461), like the kernel's
+   * `id_aliases`: an object of the state whose Branch ID the Zuordnungstabelle of the current
+   * branch gives its Main ID is shown under the Main ID; one that still has the Branch ID in
+   * a branch not updated since, but whose Main ID `main` (or `origin/main`) knows, is pending.
+   */
+  idAliases(): ProjectIdAlias[] {
+    const state = this.#state;
+    const ids = new Set([
+      ...entityIdsOf(state.project),
+      ...state.project.storeys.map(({ id }) => id),
+      ...commentThreads(state).map(({ id }) => id),
+      ...notes(state).map(({ id }) => id),
+    ]);
+    const own = this.#branches.get(this.#currentBranch)?.mainIds ?? [];
+    const aliases = new Map<string, ProjectIdAlias>();
+    for (const [earlier, current] of own) {
+      if (ids.has(current)) {
+        aliases.set(earlier, { earlier, current, pending: false });
+      }
+    }
+    if (this.#currentBranch !== MAIN_BRANCH) {
+      const main = [
+        ...(this.#branches.get(MAIN_BRANCH)?.mainIds ?? []),
+        ...(this.#commits.get(this.#tracking.get(MAIN_BRANCH) ?? "")?.mainIds ?? []),
+      ];
+      for (const [earlier, current] of main) {
+        if (ids.has(earlier) && !aliases.has(earlier)) {
+          aliases.set(earlier, { earlier, current, pending: true });
+        }
+      }
+    }
+    return [...aliases.values()].sort((left, right) =>
+      left.earlier < right.earlier ? -1 : left.earlier > right.earlier ? 1 : 0,
+    );
   }
 
   /**
