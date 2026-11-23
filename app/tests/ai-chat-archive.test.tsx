@@ -103,3 +103,29 @@ test("a message carries the mode it was sent in", async () => {
     });
   });
 });
+
+test("a message sent before the conversation of the project has loaded stays in the chat (#466)", async () => {
+  const backend = musterhausBackend([{ lines: [{ kind: "ai", text: "Ok." }] }]);
+  // The conversation of the project comes from the backend only after the first message.
+  const loaded = backend.aiChat.bind(backend);
+  let release: () => void = () => undefined;
+  const late = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(backend, "aiChat").mockImplementationOnce(async () => {
+    // The conversation as it was when the chat asked for it: empty.
+    const record = await loaded();
+    await late;
+    return record;
+  });
+  await openProject(backend);
+
+  send("Eine Wand an der Nordseite");
+  await within(chat()).findByText("Ok.");
+  release();
+  await late;
+
+  // Loaded late, the empty conversation takes neither the order nor the answer away.
+  await waitFor(() => expect(within(chat()).getByText("Eine Wand an der Nordseite")).toBeInTheDocument());
+  expect(within(chat()).getByText("Ok.")).toBeInTheDocument();
+});
