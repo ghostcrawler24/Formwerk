@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::branch_codes::{BRANCH_CODES_RECORD, is_valid_branch_code};
+use crate::cad_attributes::CadAttributeKind;
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
 use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
@@ -21,6 +22,7 @@ use crate::note::validate_notes;
 use crate::numerical_interpretation::round_coordinate;
 use crate::project_settings::validate_project_settings;
 use crate::provenance::provenance_warnings;
+use crate::record_folder::RECORD_FOLDERS;
 use crate::representation::{
     STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
 };
@@ -51,6 +53,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_cad_records(snapshot, &mut diagnostics);
     validate_asset_records(snapshot, &mut diagnostics);
     validate_object_records(snapshot, &mut diagnostics);
+    validate_entity_id_forms(snapshot, &mut diagnostics);
     validate_view_records(snapshot, &mut diagnostics);
     validate_annotation_object_records(snapshot, &mut diagnostics);
     validate_view_override_records(snapshot, &mut diagnostics);
@@ -508,7 +511,7 @@ fn validate_object_records(
         validate_object_cad_references(record, json, snapshot, diagnostics);
         validate_object_type(record, json, diagnostics);
         validate_id_prefix(record, json, diagnostics);
-        validate_id_form(record, json, snapshot, diagnostics);
+        validate_id_form(record, json, "3D Object", snapshot, diagnostics);
         validate_object_role(record, json, diagnostics);
         validate_role_compatibility(record, json, diagnostics);
         validate_storey_references(record, json, &storey_ids, diagnostics);
@@ -557,14 +560,16 @@ fn validate_object_id(
     }
 }
 
-/// The form of the ID of an object and of its `branchId` (#457, ADR 0019). An ID without `~`
-/// needs only a prefix, a hyphen and a rest, so IDs of older projects such as `wall-anbau-001`
+/// The form of the ID of an entity `json` of `record` and of its `branchId` (#457, ADR 0019),
+/// `label` what the messages call it, e.g. „3D Object“. An ID without `~` needs only a prefix,
+/// a hyphen and a rest, so IDs of older projects such as `wall-anbau-001` or `storey-ground`
 /// stay valid; one with `~` must be a Branch ID. `branchId` must be a Branch ID and sits only
 /// at a record with a Main ID. A Branch ID on `main` is an error only if the state is
 /// explicitly *Main* (see `ProjectSnapshot::is_explicitly_main`).
 fn validate_id_form(
     record: &ProjectRecord,
     json: &Value,
+    label: &str,
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
@@ -583,7 +588,7 @@ fn validate_id_form(
                 ValidationDiagnostic::error(
                     path(),
                     format!(
-                        "3D Object id {id} is neither a Main ID like wall-001 nor a Branch ID like wall~DV-7f3k9q"
+                        "{label} id {id} is neither a Main ID like wall-001 nor a Branch ID like wall~DV-7f3k9q"
                     ),
                 )
                 .with_code("idForm"),
@@ -592,7 +597,7 @@ fn validate_id_form(
             diagnostics.push(
                 ValidationDiagnostic::error(
                     path(),
-                    format!("3D Object id {id} is a Branch ID, but this is main"),
+                    format!("{label} id {id} is a Branch ID, but this is main"),
                 )
                 .with_code("branchIdOnMain"),
             );
@@ -606,11 +611,11 @@ fn validate_id_form(
             .is_some_and(|text| matches!(IdForm::of(text), Some(IdForm::Branch { .. })));
         let message = if !branch_form {
             Some(format!(
-                "branchId {shown} of 3D Object {id} is not a Branch ID like wall~DV-7f3k9q"
+                "branchId {shown} of {label} {id} is not a Branch ID like wall~DV-7f3k9q"
             ))
         } else if id.contains('~') {
             Some(format!(
-                "3D Object {id} has a Branch ID as its id and must not have a branchId"
+                "{label} {id} has a Branch ID as its id and must not have a branchId"
             ))
         } else {
             None
@@ -618,6 +623,39 @@ fn validate_id_form(
         if let Some(message) = message {
             diagnostics
                 .push(ValidationDiagnostic::error(path(), message).with_code("branchIdField"));
+        }
+    }
+}
+
+/// The form of the IDs of the Project Entities that are no 3D Object (#453, ADR 0019 rule 8),
+/// by the rules of [`validate_id_form`]: the Storeys of `storeys.json`, the entries of the CAD
+/// Attribute files, the Comment Threads and the Notes.
+fn validate_entity_id_forms(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    for record in snapshot.records() {
+        let path = record.relative_path();
+        let Some(json) = record.json() else {
+            continue;
+        };
+        let entries = |field: &str| json.get(field).and_then(Value::as_array).cloned();
+        if path == Path::new(STOREYS_RECORD) {
+            for storey in entries("storeys").into_iter().flatten() {
+                validate_id_form(record, &storey, "Storey", snapshot, diagnostics);
+            }
+        } else if let Some(kind) = CadAttributeKind::ALL
+            .into_iter()
+            .find(|kind| path == Path::new(kind.record_path()))
+        {
+            for entry in entries("entries").into_iter().flatten() {
+                validate_id_form(record, &entry, kind.label(), snapshot, diagnostics);
+            }
+        } else if let Some(folder) = RECORD_FOLDERS
+            .iter()
+            .find(|folder| path.parent() == Some(Path::new(folder.folder)))
+        {
+            validate_id_form(record, json, folder.label, snapshot, diagnostics);
         }
     }
 }

@@ -190,3 +190,66 @@ fn a_folder_name_that_differs_from_the_branch_id_is_an_error() {
             .contains("wall~DV-bbbbbb must match its stable object folder")
     }));
 }
+
+/// #453 (ADR 0019 rule 8): the forms are checked at every Project Entity, not only at the 3D
+/// Objects: the entries of `storeys.json` and of the CAD Attribute files, the Comment Threads
+/// and the Notes. Older special IDs such as `storey-ground` stay valid.
+#[test]
+fn storeys_cad_entries_comments_and_notes_have_their_id_forms_checked() {
+    let fixture = ProjectFixture::new();
+    fixture.write(
+        "storeys.json",
+        r#"{"recordSchemaVersion":1,"type":"storeyCollection","storeys":[
+            {"id":"storey-ground","name":"Erdgeschoss","elevation":0.0},
+            {"id":"storey~dv-7f3k9q","name":"Dach","elevation":3.0}]}"#,
+    );
+    fixture.write(
+        "cad/layers.json",
+        r#"{"recordSchemaVersion":1,"entries":[
+            {"id":"layer-001","name":"Wand","visible":true},
+            {"id":"layer-002","branchId":"layer-009","name":"Dach","visible":true}]}"#,
+    );
+    fixture.write(
+        "comments/comment~DV-7f3k9q.json",
+        r#"{"id":"comment~DV-7f3k9q","recordSchemaVersion":1,"type":"commentThread",
+            "references":{"objectRefs":["wall-001"]},"resolved":false,"entries":{}}"#,
+    );
+    fixture.write(
+        "notes/note~DV-02smkj.json",
+        r#"{"id":"note~DV-02smkj","branchId":"note~DV-gw3c9t","recordSchemaVersion":1,
+            "type":"note","title":"Ortstermin","text":"","author":"Clara",
+            "created":"2026-11-19T10:20:00Z"}"#,
+    );
+
+    let mut errors = found(
+        &fixture,
+        Some(IdScheme::Main),
+        &["idForm", "branchIdField", "branchIdOnMain"],
+    );
+    errors.sort();
+
+    let codes: Vec<(&str, bool)> = errors
+        .iter()
+        .map(|(code, message)| (code.as_str(), message.contains("storey-ground")))
+        .collect();
+    assert_eq!(
+        codes,
+        [
+            ("branchIdField", false),
+            ("branchIdField", false),
+            ("branchIdOnMain", false),
+            ("branchIdOnMain", false),
+            ("idForm", false),
+        ],
+        "{errors:?}"
+    );
+    let named = |id: &str| errors.iter().any(|(_, message)| message.contains(id));
+    for id in [
+        "storey~dv-7f3k9q",
+        "layer-009",
+        "comment~DV-7f3k9q",
+        "note~DV-02smkj",
+    ] {
+        assert!(named(id), "{id}: {errors:?}");
+    }
+}
