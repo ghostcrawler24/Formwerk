@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::context::overview;
 use super::docs::describe;
-use super::ids::with_current_ids;
+use super::ids::{path_with_record_ids, with_record_ids};
 use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file};
 use super::{AiChatLine, AiMode};
 use crate::{Criterion, Orchestrator, ValueOrigin};
@@ -159,9 +159,11 @@ fn select_by_criteria_tool() -> AiTool {
                       (existing, demolish oder new), function (Funktion einer Decke, z. B. \
                       floor), windowType und doorType (ID des Fenster- bzw. Türtyps), typeRef \
                       (ID eines Fenster- oder Türtyps, null für ohne Typ), host (ID der Wand, \
-                      in der ein Fenster oder eine Tür steht). Vergleiche: is und isNot; für height und thickness auch \
-                      lessThan und greaterThan; für name auch contains (ohne Groß-/Kleinschreibung). \
-                      Der Wert ist Text für type, storey, name, renovationStatus und function, \
+                      in der ein Fenster oder eine Tür steht), id (ID des Bauteils, die Main ID \
+                      oder die Branch ID, die es vorher hatte). Vergleiche: is und isNot; für \
+                      height und thickness auch lessThan und greaterThan; für name und id auch \
+                      contains (ohne Groß-/Kleinschreibung). \
+                      Der Wert ist Text für type, storey, name, renovationStatus, function und id, \
                       eine ID für layer, assembly, buildingMaterial, windowType, doorType, \
                       typeRef und host, eine Zahl für height und thickness."
             .to_string(),
@@ -179,7 +181,7 @@ fn select_by_criteria_tool() -> AiTool {
                                 "enum": [
                                     "type", "layer", "assembly", "buildingMaterial", "storey",
                                     "height", "thickness", "name", "renovationStatus", "function",
-                                    "windowType", "doorType", "typeRef", "host"
+                                    "windowType", "doorType", "typeRef", "host", "id"
                                 ],
                             },
                             "operator": {
@@ -217,9 +219,10 @@ pub(crate) struct ToolRun {
 /// `is_error` for the AI to read, never an error of the order.
 pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
     let mut select = None;
-    // A component may be named by an earlier Branch ID; the tools see today's ID (#462).
+    // A component may be named by either form of its ID; the tools see the ID its records
+    // have (#462, #453).
     let current = || match orchestrator.current_project() {
-        Ok(project) => with_current_ids(&project.snapshot, &call.arguments),
+        Ok(project) => with_record_ids(&project.id_aliases, &call.arguments),
         Err(_) => call.arguments.clone(),
     };
     let outcome = match call.name.as_str() {
@@ -322,7 +325,9 @@ fn read_project_file(
     let project = orchestrator
         .current_project()
         .map_err(|error| format!("Datei {path} nicht gelesen: {error}"))?;
-    let (shown, text) = read_file(&project.snapshot, path)?;
+    // A path may name the component by either form of its ID (#453).
+    let path = path_with_record_ids(&project.id_aliases, path);
+    let (shown, text) = read_file(&project.snapshot, &path)?;
     Ok((text, format!("Datei {shown} gelesen")))
 }
 

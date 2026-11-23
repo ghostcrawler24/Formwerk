@@ -248,6 +248,108 @@ fn on_main_reading_and_selecting_take_the_earlier_branch_id_and_the_main_id_and_
     assert!(!referenced.contains("Unbekannte"), "{referenced}");
 }
 
+/// #453, Story 48: in the branch not updated yet since its wall arrived in `main` as
+/// `wall-002`, the AI may name it by that Main ID: reading the component and its file and
+/// selecting by its host reach the wall the records of the branch still have under its Branch
+/// ID. The tool „Nach Kriterien auswählen“ names the criterion `id`.
+#[test]
+fn in_a_branch_not_updated_yet_the_tools_take_the_main_id_main_gave() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let script = json!([
+        { "toolCalls": [
+            { "name": "read_component", "arguments": { "id": "wall-002" } },
+            { "name": "read_project_file", "arguments": { "path": "objects/wall-002/object.json" } },
+            { "name": "select_by_criteria", "arguments": { "criteria": [
+                { "field": "host", "operator": "is", "value": "wall-002" }
+            ] } }
+        ] },
+        { "text": "Gelesen." }
+    ]);
+    let provider = scripted(&script.to_string());
+    let orchestrator = merged_into_main(&user_data, &folder, provider.clone());
+    orchestrator
+        .lock()
+        .unwrap()
+        .switch_branch("dachvariante", None)
+        .unwrap();
+
+    let end = run(
+        &orchestrator,
+        &order("Wie hoch ist #wall-002?", AiMode::Ask),
+    );
+
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    let requests = provider.requests();
+    let results = tool_results_each(&requests[1]);
+    let read: Value = serde_json::from_str(&results[0]).unwrap();
+    assert_eq!(read["id"], json!("wall~DV-m23ynw"), "{}", results[0]);
+    assert!(
+        results[1].contains("\"id\": \"wall~DV-m23ynw\""),
+        "{}",
+        results[1]
+    );
+    let selected: Value = serde_json::from_str(&results[2]).unwrap();
+    assert_eq!(selected["ids"], json!(["window~DV-02smkj"]), "{selected}");
+    let (_, referenced) = requests[0]
+        .system
+        .split_once("Referenziert")
+        .expect("a referenced part");
+    assert!(!referenced.contains("Unbekannte"), "{referenced}");
+    let select = requests[0]
+        .tools
+        .iter()
+        .find(|tool| tool.name == "select_by_criteria")
+        .unwrap();
+    assert!(
+        select.description.contains("id (ID des Bauteils"),
+        "{}",
+        select.description
+    );
+    assert!(
+        select.input_schema.to_string().contains("\"id\""),
+        "{}",
+        select.input_schema
+    );
+}
+
+/// #453: on `main` the file of a component and a patch of it take its earlier Branch ID in
+/// the path too.
+#[test]
+fn on_main_reading_a_file_and_a_patch_take_the_earlier_branch_id_in_the_path() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let path = "objects/wall~DV-m23ynw/object.json";
+    let script = json!([
+        { "toolCalls": [
+            { "name": "read_project_file", "arguments": { "path": path } },
+            { "name": "propose_patch", "arguments": { "path": path, "patch": [
+                { "op": "replace", "path": "/parameters/height", "value": 3.1 }
+            ] } }
+        ] },
+        { "text": "Geprüft." }
+    ]);
+    let provider = scripted(&script.to_string());
+    let orchestrator = merged_into_main(&user_data, &folder, provider.clone());
+    orchestrator.lock().unwrap().set_ai_patch_prototype(true);
+
+    let end = run(&orchestrator, &order("Wand höher", AiMode::Approval));
+
+    let requests = provider.requests();
+    let results = tool_results_each(&requests[1]);
+    assert!(
+        results[0].contains("\"id\": \"wall-002\""),
+        "{}",
+        results[0]
+    );
+    assert!(
+        results[1].starts_with("Patch an objects/wall-002/object.json gültig"),
+        "{}",
+        results[1]
+    );
+    assert_ne!(end.status, AiOrderStatus::Failed, "{:?}", end.lines);
+}
+
 /// The new wall of the scripts with its window, by the IDs the AI got when they were
 /// checked; nothing else is new.
 fn assert_wall_with_window(folder: &Path) {

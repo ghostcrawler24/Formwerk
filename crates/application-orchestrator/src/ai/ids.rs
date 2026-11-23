@@ -1,51 +1,53 @@
 //! Die KI versteht beide ID-Formen (#462, ADR 0019): the AI and the user may name a
 //! component by its Main ID (`wall-015`) or by the Branch ID it had before it came to `main`
-//! (`wall~DV-7f3k9q`). Formwerk reads an earlier Branch ID as today's ID, by the mapping of
-//! the Provenance files of the merges (`mainIds`), before it looks anything up, so the
-//! commands of `propose_change`, `read_component`, `select_by_criteria` and the `#`
-//! references of an order reach the component and answer with today's ID. A Branch ID that
-//! is still current (in its branch) stays as it is.
+//! (`wall~DV-7f3k9q`). Before it looks anything up, Formwerk reads either form as the ID the
+//! records of the open state have, by the aliases of the open project
+//! (`ProjectState::id_aliases`, as [`crate::Orchestrator::resolve_id`] does): on `main` and in
+//! an updated branch an earlier Branch ID is the Main ID; in a branch not updated since the
+//! component arrived in `main`, its Main ID is the Branch ID the records still have (#453). So
+//! the commands of `propose_change`, `read_component`, `select_by_criteria`, the files of
+//! `read_project_file` and `propose_patch` and the `#` references of an order reach the
+//! component. An ID without an alias stays as it is.
 
-use project_kernel::{IdForm, MergeLog, ProjectSnapshot, current_id, read_merge_logs};
+use project_kernel::IdAlias;
 use serde_json::Value;
 
-/// Today's ID of `id` in `snapshot`: for an earlier Branch ID the Main ID a merge into
-/// `main` gave it, otherwise `id` itself.
-pub(crate) fn current(snapshot: &ProjectSnapshot, id: &str) -> String {
-    current_in(&read_merge_logs(snapshot), id)
+/// The ID the records of the open state have for `id`, by `aliases`; `id` itself without one.
+pub(crate) fn record_id(aliases: &[IdAlias], id: &str) -> String {
+    IdAlias::find(aliases, id).map_or_else(|| id.to_string(), |alias| alias.record_id().to_string())
 }
 
-/// The arguments `arguments` of a tool call with every text in them that is an earlier
-/// Branch ID replaced by today's ID ([`current`]), at any depth: IDs of components, hosts,
-/// Storeys and the values of criteria alike.
-pub(crate) fn with_current_ids(snapshot: &ProjectSnapshot, arguments: &Value) -> Value {
-    let logs = read_merge_logs(snapshot);
-    if logs.is_empty() {
-        return arguments.clone();
-    }
-    replaced(&logs, arguments)
-}
-
-fn replaced(logs: &[MergeLog], value: &Value) -> Value {
-    match value {
-        Value::String(text) => Value::String(current_in(logs, text)),
-        Value::Array(items) => {
-            Value::Array(items.iter().map(|item| replaced(logs, item)).collect())
-        }
+/// The arguments `arguments` of a tool call with every text in them that is an ID of `aliases`
+/// replaced by its [`record_id`], at any depth: IDs of components, hosts, Storeys and the
+/// values of criteria alike.
+pub(crate) fn with_record_ids(aliases: &[IdAlias], arguments: &Value) -> Value {
+    match arguments {
+        Value::String(text) => Value::String(record_id(aliases, text)),
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|item| with_record_ids(aliases, item))
+                .collect(),
+        ),
         Value::Object(fields) => Value::Object(
             fields
                 .iter()
-                .map(|(key, field)| (key.clone(), replaced(logs, field)))
+                .map(|(key, field)| (key.clone(), with_record_ids(aliases, field)))
                 .collect(),
         ),
         other => other.clone(),
     }
 }
 
-/// Today's ID of `id` by the mapping of `logs`; only a Branch ID can have another one.
-fn current_in(logs: &[MergeLog], id: &str) -> String {
-    match IdForm::of(id) {
-        Some(IdForm::Branch { .. }) => current_id(logs, id),
-        _ => id.to_string(),
-    }
+/// The path `path` of a file of the project with each ID in it, a folder or the name of a file
+/// before `.json`, replaced by its [`record_id`]: `objects/wall~DV-7f3k9q/object.json` is
+/// `objects/wall-015/object.json` once the wall arrived in `main`.
+pub(crate) fn path_with_record_ids(aliases: &[IdAlias], path: &str) -> String {
+    path.split('/')
+        .map(|part| match part.strip_suffix(".json") {
+            Some(stem) => format!("{}.json", record_id(aliases, stem)),
+            None => record_id(aliases, part),
+        })
+        .collect::<Vec<_>>()
+        .join("/")
 }

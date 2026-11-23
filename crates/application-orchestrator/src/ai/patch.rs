@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 
 use super::AiChatLine;
 use super::change_set::{change_text, entry_change};
+use super::ids::{path_with_record_ids, with_record_ids};
 use super::project_files::{PATCH_PLACES, allowed_path, shown};
 use crate::Orchestrator;
 
@@ -125,18 +126,20 @@ impl Patches {
                     .to_string(),
             );
         };
-        let relative = allowed_path(path, &PATCH_PLACES)?;
+        let project = orchestrator
+            .current_project()
+            .map_err(|error| format!("Patch an {path} ist ungültig: {error}"))?;
+        // Path and values may name a component by either form of its ID (#453).
+        let path = path_with_record_ids(&project.id_aliases, path);
+        let patch = with_record_ids(&project.id_aliases, patch);
+        let relative = allowed_path(&path, &PATCH_PLACES)?;
         let shown = shown(&relative);
         let refused = |reason: String| format!("Patch an {shown} ist ungültig: {reason}");
-        let patch: json_patch::Patch = serde_json::from_value(patch.clone())
+        let patch: json_patch::Patch = serde_json::from_value(patch)
             .map_err(|error| refused(format!("kein JSON Patch nach RFC 6902 ({error})")))?;
         let snapshot = match &self.state {
             Some(state) => state.clone(),
-            None => orchestrator
-                .current_project()
-                .map_err(|error| refused(error.to_string()))?
-                .snapshot
-                .clone(),
+            None => project.snapshot.clone(),
         };
         let Some(record) = snapshot.record(&relative) else {
             return Err(format!(

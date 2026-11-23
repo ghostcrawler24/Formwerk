@@ -199,9 +199,9 @@ impl ChangeSet {
             content,
             is_error,
         };
-        // An earlier Branch ID names the component by its Main ID now (#462).
+        // Either form of an ID names the component the records have (#462, #453).
         let arguments = match orchestrator.current_project() {
-            Ok(project) => super::ids::with_current_ids(&project.snapshot, &call.arguments),
+            Ok(project) => super::ids::with_record_ids(&project.id_aliases, &call.arguments),
             Err(_) => call.arguments.clone(),
         };
         let input = match proposal::read(&arguments) {
