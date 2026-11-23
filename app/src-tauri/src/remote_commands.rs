@@ -3,7 +3,9 @@
 //! (#407) and „In main mergen“ (#464) talk to the Remote outside the orchestrator's lock
 //! ([`connect_remote`], [`fetch_remote`], [`push_remote`], [`pull_remote`], [`update_branch`],
 //! [`clone_project`], [`merge_into_main_start`], [`merge_into_main_finish`], ADR 0008), on a
-//! thread of their own, so the other commands go on meanwhile. Like [`crate::commands`], they
+//! thread of their own, so the other commands go on meanwhile; they take the lock only for
+//! what changes the project, such as the merge commit of „In main mergen“ and putting `main`
+//! back after a refused Push. Like [`crate::commands`], they
 //! hold no logic worth testing: that lies at the orchestrator's seam (ADR 0001, Seam B).
 
 use std::path::PathBuf;
