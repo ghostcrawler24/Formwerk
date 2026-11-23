@@ -315,6 +315,13 @@ fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_diff
                 Some("shared"),
                 "3D Object id shared is neither a Main ID like wall-001 nor a Branch ID like wall~DV-7f3k9q"
             ),
+            // Storeys have their ID form checked as well (#453).
+            (
+                Error,
+                Some(Path::new("storeys.json")),
+                Some("storey-ground"),
+                "Storey id shared is neither a Main ID like wall-001 nor a Branch ID like wall~DV-7f3k9q"
+            ),
             (
                 Error,
                 Some(Path::new("storeys.json")),
@@ -467,7 +474,12 @@ fn duplicate_storey_diagnostics_use_unique_index_attribution_then_raw_id_fallbac
                 "Project Entity ID shared is already used by storeys.json",
             ));
         }
-        assert_eq!(diagnostic_tuples(&report), expected, "{case}");
+        // `shared` is no ID form either (#453); that is not what this test is about.
+        let duplicates = diagnostic_tuples(&report)
+            .into_iter()
+            .filter(|(_, _, _, message)| !message.contains("is neither a Main ID"))
+            .collect::<Vec<_>>();
+        assert_eq!(duplicates, expected, "{case}");
     }
 }
 
