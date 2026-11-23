@@ -308,6 +308,13 @@ fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_diff
                 Some("shared"),
                 "3D Object id shared must begin with column- like every column"
             ),
+            // It has no hyphen either, which is no Main ID form (#457).
+            (
+                Error,
+                Some(Path::new("objects/shared/object.json")),
+                Some("shared"),
+                "3D Object id shared is neither a Main ID like wall-001 nor a Branch ID like wall~DV-7f3k9q"
+            ),
             (
                 Error,
                 Some(Path::new("storeys.json")),
