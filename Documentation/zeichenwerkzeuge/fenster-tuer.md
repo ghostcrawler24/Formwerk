@@ -35,7 +35,7 @@
 
 ## Prüfung und Wandänderungen
 
-- **Nodes:** Die Parameter bilden den Haupt-Node. Dazu gehören die Pflicht-Teile als werkzeugspezifische Nodes: Rahmen, Verglasung und Flügel beim Fenster, Türblatt, Zarge und Aufschlag-Symbol bei der Tür. Optionale Teile wie Laibung oder Oberlicht hängen als Ergänzungs-Nodes außen (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#fenster)).
+- **Nodes:** Die Parameter bilden den Haupt-Node. Dazu gehören die Pflicht-Teile als werkzeugspezifische Nodes: Rahmen, Verglasung und Flügel beim Fenster, Türblatt, Zarge und Aufschlag-Symbol bei der Tür. Optionale Teile wie Laibungsbekleidung oder Oberlicht hängen als Ergänzungs-Nodes außen (M11.2) (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#fenster)).
 - **Der Kernel prüft:**
   - Der Host ist eine Wand.
   - Breite und Höhe sind größer als 0.
@@ -108,7 +108,7 @@ Fenster und Türen verweisen wahlweise auf einen **Fenstertyp** bzw. **Türtyp**
 #### Darstellung
 
 - **Grundriss** in M5 voll wie 1:50: Rahmen, Glaslinien, Fensterbank, Laibungslinien und Anschlag im Schnitt, bei der Tür Zarge, Blatt und Aufschlag-Symbol. Einfachere Stufen (1:100, 1:200) kommen mit den Modellansichtsoptionen in M14.
-- **3D:** Flügel und Türblätter geschlossen. Öffnungslinien (Dreieck für Dreh, Kipp) in Ansicht und Schnitt kommen mit M14.
+- **3D:** Flügel und Türblätter geschlossen. Öffnungslinien (Dreieck für Dreh, Kipp) in Ansicht und Schnitt kommen mit M25.
 
 #### Mengen
 
@@ -131,7 +131,7 @@ Die älteren Schlüssel `width`, `height`, `openingArea` und `hostCount` bleiben
 
 - **Teilung mit Pfosten und Kämpfern:** senkrechte Pfosten und waagrechte Kämpfer mit eigener Breite. Die Felder dazwischen sind frei bemessen (z. B. 1/3 – 2/3), und jedes Feld hat seine Öffnungsart (fest, Dreh, Drehkipp, Kipp) und seinen Anschlag. Das ersetzt die „Anzahl Flügel“ und deckt auch ein Oberlicht im Fenster ab.
 - **Fensterband:** viele Felder in einer langen Öffnung mit Pfosten, in M5.
-- **Leeres Fenster:** ein Fenster ohne Rahmen und Glas (Durchgang, Nische mit Tiefe), in M5, wie die „Leere Öffnung“ in Archicad. Es ist ein Fenster, keine [Öffnung](oeffnung.md): Die allgemeine Öffnung beliebiger Form, auch über mehrere Bauteile, bleibt in M20.
+- **Leeres Fenster:** ein Fenster ohne Rahmen und Glas (Durchgang, Nische mit Tiefe), in M5, wie die „Leere Öffnung“ in Archicad. Es ist ein Fenster, kein [Durchbruch](oeffnung.md): Der allgemeine Durchbruch beliebiger Form, auch über mehrere Bauteile, bleibt in M20.
 - **Mit M5.1:** **Eckfenster** über eine verknüpfte Wandecke (mit Eckpfosten oder Ganzglasecke) und **Rund- und Bogenfenster** (oberer Abschluss als Bogen oder ganz rund).
 
 ### Tür
@@ -141,11 +141,11 @@ Die älteren Schlüssel `width`, `height`, `openingArea` und `hostCount` bleiben
 - **Bodenluft** (Unterschnitt, z. B. 7 mm) und ein **einfacher Griff** in 3D (Seite aus der Bandseite, später durch einen Node *Objekt* ersetzbar).
 - **Aufschlag-Symbol wählbar:** Bogen voll, gestrichelt oder aus, dazu das geöffnete Blatt als Linie im Öffnungswinkel; Stift wählbar.
 - **Drehrichtung nach DIN:** Infobox und Türliste zeigen „DIN links“ oder „DIN rechts“ (gesehen von der Aufschlagseite), berechnet aus Bandseite und Aufschlag. Gespeichert bleiben Bandseite und Wandseite.
-- **Oberlicht und Seitenteil** bleiben Ergänzungs-Nodes mit M11.
+- **Oberlicht und Seitenteil** bleiben Ergänzungs-Nodes mit M11.2.
 
 ### Nodes
 
-M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen Teile (Rahmen, Teilung, Verglasung, Fensterbank, Laibung, Türblatt, Zarge, Aufschlag-Symbol), so dass M11 sie ohne Umbau als Nodes zeigt. Die Ergänzungs-Nodes (Laibungsbekleidung, Storen, Sturz, Oberlicht, Seitenteil) kommen mit M11 (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#fenster)).
+M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen Teile (Rahmen, Teilung, Verglasung, Fensterbank, Laibung, Türblatt, Zarge, Aufschlag-Symbol), so dass M11 sie ohne Umbau als Nodes zeigt. Die Ergänzungs-Nodes (Laibungsbekleidung, Storen, Sturz, Oberlicht, Seitenteil) kommen mit M11.2 (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#fenster)).
 
 ## Gebaut in M5
 

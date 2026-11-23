@@ -111,7 +111,7 @@ Kriterien-Sets (`criteriaSet`, [#161](https://github.com/ghostcrawler24/Formwerk
 - **Layer:** Jedes Element hat genau einen Layer.
 - **Stift:** eine Nummer mit Farbe und Dicke in mm auf dem Papier. Ein Element speichert **nur die Stiftnummer**, nicht die Dicke.
 - **Stiftset:** eine benannte Zuordnung von Stiftnummern zu Farbe und Dicke, z. B. „Entwurf“ oder „Ausführung“. Das Stiftset wählt die [Saved View](../plaene/plaene-README.md#saved-views) (seit 13.10.2026; vorher die View). Ein anderes Stiftset ändert die ganze Darstellung, ohne dass ein Bauteil angefasst wird.
-- **Layer-Kombination** (beschlossen am 13.10.2026): eine benannte Einstellung, welche Layer sichtbar sind, z. B. „Baueingabe“ oder „Möblierung“. Wie Stiftsets und Override-Kombinationen wird sie von Saved Views verwendet; ändert man sie, ändern sich alle Saved Views, die sie nutzen. Seit 21.10.2026 hält sie alle Werte des Layers, nicht nur die Sichtbarkeit (siehe [Layer](#layer)).
+- **Layer-Kombination** (beschlossen am 13.10.2026): eine benannte Einstellung, welche Layer sichtbar sind, z. B. „Baueingabe“ oder „Möblierung“. Wie Stiftsets und Override-Regeln wird sie von Saved Views verwendet; ändert man sie, ändern sich alle Saved Views, die sie nutzen. Seit 21.10.2026 hält sie alle Werte des Layers, nicht nur die Sichtbarkeit (siehe [Layer](#layer)).
 
 ## Layer
 
@@ -249,8 +249,7 @@ Die Oberfläche bestimmt das Aussehen in 3D:
 Ein **Aufbau** (`assemblyRef`) beschreibt ein mehrschichtiges Bauteil:
 
 - Name
-- Schichten von außen nach innen, pro Schicht **Baustoff** und **Dicke**
-- Kernschicht (welche Schichten)
+- Schichten in ihrer Reihenfolge, pro Schicht **Baustoff**, **Dicke** und **Schichtart** (siehe unten): in der Wand von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen (welche Seite außen ist, folgt aus der Bezugsseite); in der Decke von oben nach unten (abgeglichen am 23.11.2026 mit dem Code und dem [Glossar](../../GLOSSARY.md))
 - Gesamtdicke: wird berechnet
 
 Eine Wand oder Decke mit direkter Dicke (`thickness` + `materialRef`) verhält sich wie ein Aufbau mit einer Schicht.
@@ -356,9 +355,9 @@ Anders als der Profil-Manager von Archicad entsteht ein Profil aus dem einfachen
 
 ## Node-Vorlagen
 
-**Stand:** Beschlossen am 15.10.2026, nicht gebaut
+**Stand:** Beschlossen am 15.10.2026, nicht gebaut; kommen mit M11.1
 
-Gespeicherte Ausschnitte eines Node-Graphen (Ergänzungs- oder Freiform-Vorlage). Standardvorlagen liefert die App, eigene liegen im Projekt unter `cad/node-templates/`, dazu gibt es eine persönliche Bibliothek über alle Projekte. Details: [Node-Vorlagen](../node-flow/node-flow-README.md#node-vorlagen).
+Gespeicherte Ausschnitte eines Node-Graphen: Ergänzungs-Nodes, die man an ein bestehendes Element hängt. Eine ganze Freiform als Vorlage ist seit 23.11.2026 ein Eintrag der [Bibliothek](objekt.md#bibliothek), keine Node-Vorlage ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)). Standardvorlagen liefert die App, eigene liegen im Projekt unter `cad/node-templates/`, dazu gibt es eine persönliche Bibliothek über alle Projekte. Details: [Node-Vorlagen](../node-flow/node-flow-README.md#node-vorlagen).
 
 ## Wie ein 3D-Bauteil in 2D und 3D erscheint
 

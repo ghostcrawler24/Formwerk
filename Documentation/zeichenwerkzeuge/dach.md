@@ -8,12 +8,12 @@ Das Dach gehört ins MVP. Bisher war es zurückgestellt und sollte durch eine De
 
 Wie in ArchiCAD ist die **Einzeldachfläche** der Grundbaustein: eine geneigte Platte.
 
-- **Umriss:** Polygon in der Draufsicht.
+- **Umriss:** wie bei der [Decke](decke.md) (beschlossen am 23.11.2026): Polygon mit Bögen (Bulge) in der Draufsicht, gespeichert im selben Format wie der Umriss der Decke ([ADR 0013](../../docs/adr/0013-decke-als-umriss-mit-bulges.md)), mit denselben Befehlen der Pet Palette.
 - **Bezugslinie (Traufe):** Start- und Endpunkt. Um diese Linie ist die Fläche geneigt.
 - **Höhe der Bezugslinie:** Bezugsgeschoss + Versatz.
 - **Neigung** in **Grad**.
 - **Dicke oder Aufbau** wie bei der [Decke](decke.md), mit [Baustoff](cad-attribute.md#baustoff) bei direkter Dicke. Bezugsseite wie bei der Decke: oben, unten, Mitte, Schicht, frei.
-- **Kanten:** Der **Ortgang** ist senkrecht. Der Winkel der **Traufe** ist in Grad einstellbar.
+- **Kanten:** ein Kantenwinkel je Kante des Umrisses (`edgeAngle`) wie bei der Decke. Standard: Der **Ortgang** ist senkrecht, der Winkel der **Traufe** ist in Grad einstellbar.
 - **Sattel- und Walmdach** bestehen aus mehreren Einzelflächen. Wo sie aufeinandertreffen, werden First, Grat und Kehle berechnet.
 
 ## Verknüpfte Dachflächen
@@ -37,8 +37,8 @@ Dachflächen lassen sich verschneiden und **verknüpfen** (siehe [Verknüpfung](
 
 - **Flachdach:** eine [Decke](decke.md) mit der Funktion Flachdach, kein eigenes Dach.
 - **Ausschnitte** in Dachflächen funktionieren wie die [Aussparungen der Decke](decke.md#aussparungen-deckenausschnitt).
-- **Wände an das Dach anpassen:** mit dem Verschneidungswerkzeug wie in ArchiCAD (siehe [Wand](wand.md)); seit 21.10.2026 der Schnellbefehl der allgemeinen [Verschneidung](verschneidung.md).
-- **Öffnungen** beliebiger Form schneidet das Werkzeug [Öffnung](oeffnung.md) (seit 21.10.2026). Dachfenster bleiben später.
+- **Wände an das Dach anpassen:** mit dem Verschneidungswerkzeug wie in ArchiCAD (siehe [Wand](wand.md)); seit 21.10.2026 der Schnellbefehl der allgemeinen [Verschneidung](verschneidung.md). Er kommt **nur mit M20**; M12 baut nur das Dach.
+- **Durchbrüche** beliebiger Form schneidet das Werkzeug [Durchbruch](oeffnung.md) (seit 21.10.2026, bis 23.11.2026 „Öffnung“; M20). Dachfenster bleiben später.
 - **Nicht im MVP:** Entwässerung (Rinne, Fallrohr), Dachfenster (siehe [Zurückgestellte Werkzeuge](zurueckgestellt.md)), Details am Dachüberstand.
 - **Nodes:** alle Parameter unter [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#dach).
 

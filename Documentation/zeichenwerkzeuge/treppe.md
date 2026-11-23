@@ -13,9 +13,9 @@ Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein 
 - **Stufen:** Trittstufendicke, Unterschneidung, Setzstufe offen oder geschlossen (mit Dicke), Baustoff.
 - **Podeste:** automatisch an jedem Knick der Lauflinie. Standardlänge = Laufbreite, einstellbar.
 - **Handlauf:** einfacher Handlauf als optionaler Node (Seite, Höhe, Profil, Abstand zur Wand, Baustoff). Das **Geländer** kommt später (siehe [Zurückgestellte Werkzeuge](zurueckgestellt.md)).
-- **Deckenausschnitt:** Ein optionaler Knopf **„Deckenausschnitt erzeugen“** schneidet die Decke darüber aus und verknüpft die [Aussparung](decke.md#aussparungen-deckenausschnitt) mit der Treppe.
+- **Deckenausschnitt** (beschlossen am 23.11.2026, ersetzt den Knopf „Deckenausschnitt erzeugen“): Die Treppe schreibt nie in die Datei der Decke, und kein Node der Treppe ändert sie. In M6 zeichnet man den Ausschnitt **von Hand** als [Aussparung](decke.md#aussparungen-deckenausschnitt) der Decke, ohne Verknüpfung mit der Treppe. Mit M20 kommt er als [Durchbruch](oeffnung.md) **bei der Decke** mit einem *Element-Verweis* auf die Treppe und passt sich ihr dann an.
 - **Darstellung im Grundriss:** Bruchlinie auf Schnitthöhe der View, Lauflinie mit Pfeil und Punkt am Antritt, Teil oberhalb der Schnitthöhe gestrichelt, Stufennummern wählbar.
-- **Verknüpfung** mit Decken und anderen Elementen wie bei allen Werkzeugen (siehe [Verknüpfung](zeichenwerkzeuge-README.md#verknüpfung)).
+- **Verknüpfung** mit anderen Elementen wie bei allen Werkzeugen (siehe [Verknüpfung](zeichenwerkzeuge-README.md#verknüpfung)); mit der Decke darüber nicht in M6 (siehe *Deckenausschnitt*).
 - **Nodes:** alle Parameter unter [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#treppe).
 
 ## Normprüfung

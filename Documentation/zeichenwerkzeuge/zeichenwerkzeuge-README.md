@@ -13,20 +13,20 @@ Die Stand-Angaben sind in der [Übersicht](../Documentation-README.md#stand-begr
 | Werkzeug | `type` | Rolle | Priorität | Stand | Details |
 | --- | --- | --- | --- | --- | --- |
 | Wand | `wall` | Block | 1 | Gebaut (gerade Wand, M1) | [wand.md](wand.md) |
-| Decke / Boden, mit Aussparungen | `slab` | Block | 1 | Prototyp (vereinfacht) | [decke.md](decke.md) |
-| Fenster | `window` | Subblock (in Wand) | 1 | Prototyp | [fenster-tuer.md](fenster-tuer.md) |
-| Tür | `door` | Subblock (in Wand) | 1 | Prototyp | [fenster-tuer.md](fenster-tuer.md) |
-| Treppe | – | Block | 1 | Beschlossen | [treppe.md](treppe.md) |
-| Freiform | `freeform` | Block | 2 | Beschlossen | [freiform.md](freiform.md) |
-| Dach | – | Block | 2 | Beschlossen | [dach.md](dach.md) |
-| Objekt (Bibliothek, Import) | `genericObject` | Block | 2 | Prototyp | [objekt.md](objekt.md) |
-| Zone / Raum | `zone` | Block | 3 | Beschlossen am 21.10.2026 | [zone.md](zone.md) |
-| Öffnung | `opening` | Subblock (in Wand, Decke, Dach) | 3 | Beschlossen am 21.10.2026 | [oeffnung.md](oeffnung.md) |
-| Verschneidung (kein Bauteil, Beziehung) | – | – | 3 | Beschlossen am 21.10.2026 | [verschneidung.md](verschneidung.md) |
+| Decke / Boden, mit Aussparungen | `slab` | Block | 1 | Gebaut (M5, KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [decke.md](decke.md) |
+| Fenster | `window` | Subblock (in Wand) | 1 | Gebaut (M5, Formen und KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [fenster-tuer.md](fenster-tuer.md) |
+| Tür | `door` | Subblock (in Wand) | 1 | Gebaut (M5, Formen und KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [fenster-tuer.md](fenster-tuer.md) |
+| Treppe | – | Block | 1 | Beschlossen, kommt mit M6 | [treppe.md](treppe.md) |
+| Freiform | `freeform` | Block | 2 | Beschlossen, kommt mit M11 (im Code heute `genericObject`, [ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)) | [freiform.md](freiform.md) |
+| Dach | – | Block | 2 | Beschlossen, kommt mit M12 | [dach.md](dach.md) |
+| Objekt (importiertes Mesh, Bibliothek) | `genericObject` | Block | 2 | Prototyp; Node *Objekt* mit M11, Werkzeug und Bibliothek mit M12 | [objekt.md](objekt.md) |
+| Zone / Raum | `zone` | Block | 3 | Beschlossen am 21.10.2026, kommt mit M19 | [zone.md](zone.md) |
+| Durchbruch (bis 23.11.2026 „Öffnung“) | `penetration` | Subblock (in Wand, Decke, Dach) | 3 | Beschlossen am 21.10.2026, kommt mit M20 | [oeffnung.md](oeffnung.md) |
+| Verschneidung (kein Bauteil, Beziehung) | – | – | 3 | Beschlossen am 21.10.2026; Element-Verweis und Schnittmenge mit M11, Werkzeug mit M20 | [verschneidung.md](verschneidung.md) |
 | Stütze, Balken | `column`, `beam` | Block | – | Prototyp, aber **Später** (seit 13.10.2026, bestätigt am 21.10.2026) | [stuetze-balken.md](stuetze-balken.md) |
 | Geländer, Dachfenster, Vorhangfassade, Gelände, Haustechnik | – | – | – | Später | [zurueckgestellt.md](zurueckgestellt.md) |
 
-**Priorität 3** (seit 21.10.2026, [Archicad-Kernfunktionen](../archicad-funktionen.md)): im MVP, gebaut nach Priorität 1 und 2. `type` von Zone und Öffnung ist ein Vorschlag, fest wird er im Spec.
+**Priorität 3** (seit 21.10.2026, [Archicad-Kernfunktionen](../archicad-funktionen.md)): im MVP, gebaut nach Priorität 1 und 2. `type` der Zone ist ein Vorschlag, fest wird er im Spec; der Durchbruch heißt `penetration` (beschlossen am 23.11.2026). „Öffnung“ ist der Oberbegriff für Fenster und Tür.
 
 ## Gemeinsam für alle 3D-Bauteile
 
@@ -41,7 +41,7 @@ Die Stand-Angaben sind in der [Übersicht](../Documentation-README.md#stand-begr
 
 **Stand:** Beschlossen am 21.10.2026 (B11, B12), nicht gebaut
 
-- **Geometriemethoden wie in Archicad:** Decke, Dach, Zone und Öffnung: Polygon (mit Bögen), Rechteck, gedrehtes Rechteck, die Decke und ihre Aussparungen dazu den Kreis (bestätigt am 02.11.2026, siehe [Decke](decke.md)); Wand dazu einzelne Wand, **Polywand** und drei Bogenarten (Mitte und Radius, drei Punkte, tangential). Gewählt wird über Kästchen am Zeiger beim Zeichnen und in der Infobox (siehe [UI](../ui/ui-README.md#bearbeiten-nach-archicad)); seit 22.10.2026 (M3.5) die Methode nur in der Infobox und am Zeiger ab dem ersten Punkt die Segmentart, gerade oder Bogen (siehe [UI](../ui/ui-README.md#m35-zeichnen-und-shell)). Die Methode ist nur eine Eingabehilfe: Gespeichert wird immer dasselbe Format (Achse bzw. Umriss mit Bögen als Bulge), die Methode selbst nicht.
+- **Geometriemethoden wie in Archicad:** Decke, Dach, Zone und Durchbruch: Polygon (mit Bögen), Rechteck, gedrehtes Rechteck, die Decke und ihre Aussparungen dazu den Kreis (bestätigt am 02.11.2026, siehe [Decke](decke.md)); Wand dazu einzelne Wand, **Polywand** und drei Bogenarten (Mitte und Radius, drei Punkte, tangential). Gewählt wird über Kästchen am Zeiger beim Zeichnen und in der Infobox (siehe [UI](../ui/ui-README.md#bearbeiten-nach-archicad)); seit 22.10.2026 (M3.5) die Methode nur in der Infobox und am Zeiger ab dem ersten Punkt die Segmentart, gerade oder Bogen (siehe [UI](../ui/ui-README.md#m35-zeichnen-und-shell)). Die Methode ist nur eine Eingabehilfe: Gespeichert wird immer dasselbe Format (Achse bzw. Umriss mit Bögen als Bulge), die Methode selbst nicht.
 - **Gravitation:** Ein Schalter in der Leiste (aus / auf Decke / auf Dach, auf Gelände erst mit dem Gelände) setzt beim Platzieren von Objekten, Freiformen und Zonen die Höhe auf die Oberseite der Decke bzw. des Dachs unter dem Zeiger. Gespeichert wird der berechnete Versatz zum Geschoss; eine spätere Änderung der Decke verschiebt das Element nicht.
 
 **Block** = steht für sich allein (Wand). **Subblock** = existiert nur in einem Block (Fenster in Wand). Für jedes Werkzeug gibt es im alten Repo unter [`dokumentation/cadagent/tools/`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/dokumentation/cadagent/tools/) eine Datei, **alle sind leer**: Dort steht nur die Werkzeugliste. Die eigentliche Beschreibung steckt in den ADRs.

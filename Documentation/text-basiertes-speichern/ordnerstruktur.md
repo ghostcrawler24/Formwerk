@@ -7,15 +7,16 @@ projekt/                                = Git-Repository
 ├── storeys.json                        Geschosse mit Höhenlage und Geschosshöhe     Gebaut
 ├── id-counters.json                    höchste je vergebene Nummer pro ID-Präfix    Gebaut
 ├── objects/
-│   ├── wall-001/                       Ordnername = stabile ID
+│   ├── wall-001/                       Ordnername = stabile ID (Main-ID)
 │   │   ├── object.json                 Wand (Block)                                 Gebaut
 │   │   ├── window-001.json             Fenster (Subblock, liegt beim Host)          Prototyp
 │   │   ├── door-001.json               Tür (Subblock)                               Prototyp
 │   │   └── sash-001.json               tieferer Subblock, flach (hostRef: window)   Beschlossen
+│   ├── wall~DV-7f3k/                   nur in einem Branch: Branch-ID (ADR 0019)    Beschlossen
 │   ├── freeform-001/
 │   │   └── object.json                 Freiform: Haupt-Node + Nodes des Graphen     Beschlossen
 │   ├── zone-001/object.json            Zone: Innenpunkt oder Umriss (21.10.2026)    Beschlossen
-│   └── slab-001/opening-001.json       Öffnung, Subblock beim Host (21.10.2026)     Beschlossen
+│   └── slab-001/penetration-001.json   Durchbruch, Subblock beim Host (M20)         Beschlossen
 ├── groups/<group-id>.json              Gruppe: Liste der Mitglieder (21.10.2026)    Beschlossen
 ├── modules/<module-id>/                Modul: Original mit eigenen Bauteilen        Beschlossen
 │   ├── module.json                     Name, Bezugspunkt (21.10.2026)
@@ -24,14 +25,14 @@ projekt/                                = Git-Repository
 │   └── asset-chair-001/
 │       ├── asset.json                  Metadaten: Originalname, Format, Hash        Prototyp
 │       └── source.glb                  Original-Importdatei                         Beschlossen
-├── views/
-│   └── view-ground-plan/
-│       ├── view.json                   Ansicht: Typ, Geschosse, Darstellung         Prototyp
-│       ├── annotations/*.json          Bemaßungen, Texte, 2D-Freiformen …           Prototyp
-│       └── overrides/*.json            Darstellungs-Überschreibungen                Prototyp
-├── saved-views/<id>.json               Ausschnitt, Maßstab, Darstellungs-Kombinationen  Beschlossen
+├── views/                              Views als Project Records (M24)
+│   └── view-001/
+│       ├── view.json                   View: Typ, Geschoss bzw. Schnittlinie        Beschlossen
+│       ├── annotations/*.json          Bemaßungen, Texte, 2D-Freiformen …           Beschlossen
+│       └── overrides/*.json            View Overrides, nur Darstellung              Beschlossen
+├── saved-views/<id>.json               Ausschnitt, Maßstab, Darstellung (M24)       Beschlossen
 ├── layouts/
-│   └── layout-01/
+│   └── layout-001/
 │       ├── layout.json                 Format, Plankopf, platzierte Saved Views     Beschlossen
 │       └── annotations/*.json          2D-Elemente direkt auf dem Blatt             Beschlossen
 ├── plansets/<id>.json                  Reihenfolge und Nummerierung der Layouts     Beschlossen
@@ -48,7 +49,7 @@ projekt/                                = Git-Repository
 │   ├── zone-categories.json            Zonenkategorien mit Flächenart SIA 416       Beschlossen
 │   ├── criteria.json                   Kriterien-Sets für Suchen, Regeln, Listen    Gebaut
 │   ├── model-view-options.json         Modellansichtsoptionen (21.10.2026)          Beschlossen
-│   ├── override-rules.json             Override-Regeln und ihre Kombinationen       Beschlossen
+│   ├── override-rules.json             Override-Regeln                              Beschlossen
 │   ├── properties.json                 Definitionen eigener Eigenschaften           Beschlossen
 │   ├── classifications.json            Klassifizierungssysteme (eBKP-H, eigene)     Beschlossen
 │   ├── node-templates/                 eigene Node-Vorlagen (Standardvorlagen liefert die App)  Beschlossen
@@ -56,7 +57,8 @@ projekt/                                = Git-Repository
 ├── routines/<id>/routine.json          Routinen (Liste von Schritten)               Später
 ├── comments/comment-001.json           Comment Thread: Bauteile, Einträge (M8)      Gebaut
 ├── notes/note-001.json                 Notiz: Titel, Text, Autor (M8)               Gebaut
-├── provenance.jsonl                    Herkunftsprotokoll, eine Zeile pro Aktion    Prototyp
+├── provenance/                         Herkunftsprotokoll: ai/, merge/              Gebaut
+│                                       Zuordnung Branch-ID → Main-ID (M9.3)         Beschlossen
 └── .cache/                             Berechnetes – nicht in Git                   Beschlossen
 ```
 
@@ -108,12 +110,16 @@ Wo die einzelnen Teile beschrieben sind:
 | `routines/` | [Routinen](../routinen/routinen-README.md) |
 | `groups/`, `modules/` | [Gruppen und Module](text-basiertes-speichern-README.md#gruppen-und-module) |
 | neue Dateien in `cad/` (21.10.2026) | [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md), [BIM-Daten](../bim-daten/bim-daten-README.md), [Pläne](../plaene/plaene-README.md#darstellung-nach-archicad) |
-
-**Nicht im Projekt** (beschlossen am 21.10.2026, siehe [Leitplanken](../archicad-funktionen.md#text-basiertes-speichern)): Auswahl, Benutzerursprung, temporäre Hilfslinien, Trace & Reference, Tracker-Felder, Fangradius, Winkel-Liste, Konstruktionsraster, aktive Ebene und Kataloge der App. Sie liegen in der Arbeitsumgebung des Nutzers oder in der App und erzeugen keine Working Changes.
 | `comments/` | [Vergleich und Kommentare](../git-struktur/git-struktur-README.md#vergleich-und-kommentare), Abschnitt [comments/](#comments) |
 | `notes/` | [Vergleich und Kommentare](../git-struktur/git-struktur-README.md#vergleich-und-kommentare), Abschnitt [notes/](#notes) |
-| `provenance.jsonl` | [Git-Struktur](../git-struktur/git-struktur-README.md) |
+| `provenance/` | [Git-Struktur](../git-struktur/git-struktur-README.md), [Merge und Konflikte](../git-struktur/git-struktur-README.md#merge-und-konflikte) |
 | `AGENTS.md`, `schema/` (nicht mehr im Projekt) | Abschnitt [AGENTS.md und schema/](#agentsmd-und-schema) |
+
+**Nicht im Projekt** (beschlossen am 21.10.2026, siehe [Leitplanken](../archicad-funktionen.md#text-basiertes-speichern)): Auswahl, Benutzerursprung, temporäre Hilfslinien, Trace & Reference, Tracker-Felder, Fangradius, Winkel-Liste, Konstruktionsraster, aktive Ebene und Kataloge der App. Seit 23.11.2026 auch der Branch, auf dem eine offene View steht: Er ist nutzerlokal; im Projekt hält nur eine Saved View auf einem Layout ihren Branch (siehe [Saved Views](../plaene/plaene-README.md#saved-views)). Sie liegen in der Arbeitsumgebung des Nutzers oder in der App und erzeugen keine Working Changes.
+
+**IDs** (beschlossen am 23.11.2026, [ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)): Jede Project Entity, ob Bauteil, CAD-Attribut, Geschoss, Kommentar, Notiz, View oder Annotation, hat eine Main-ID (`wall-001`, `view-001`, `layout-001`) oder, solange es sie nur in einem Branch außer `main` gibt, eine Branch-ID (`wall~DV-7f3k`). Beim ersten Ankommen in `main` wechselt die Branch-ID einmal auf die Main-ID, mit dem Ordner und allen Verweisen (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)).
+
+**Views und Darstellung** (beschlossen am 23.11.2026): Views werden mit M24 Project Records mit Main- oder Branch-ID (`view-001`), Layouts mit M14 (`layout-001`). Die Darstellung (Ausschnitt, Maßstab, Layer-Kombination, Stiftset, Override-Regeln) steht nicht in `view.json`, sondern in der Saved View; die View behält Typ, Geschoss bzw. Schnittlinie und ihre Annotationen. View Overrides und Override-Regeln ändern nur die Darstellung, nie das Bauteil. Saved Views kommen mit M24; M14 setzt sie auf Layouts.
 
 > **Unterschied zur Ursprungsidee:** Ursprünglich war das Modell geschossweise geordnet (`model/eg/blocks/<uuid>/block.json`, dazu 2D unter `model/eg/draft/`) und arbeitete mit UUIDs. Heute liegen alle Bauteile flach unter `objects/<id>/`, 2D gehört zu den Views, und IDs sind lesbar (`wall-001`).
 
@@ -154,9 +160,9 @@ Ein **Comment Thread** (M8, [#383](https://github.com/ghostcrawler24/Formwerk/is
 }
 ```
 
-- `references.objectRefs`: die Bauteile, an denen der Thread hängt. Endet auf `Refs`, damit das Umnummerieren beim Merge sie umschreiben kann. Ein Verweis auf ein gelöschtes Bauteil ist **keine Warnung**; der Thread bleibt.
+- `references.objectRefs`: die Bauteile, an denen der Thread hängt. Endet auf `Refs`, damit der Wechsel einer Branch-ID auf die Main-ID ([ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md); bis M9.3 das Umnummerieren beim Merge) sie umschreiben kann. Ein Verweis auf ein gelöschtes Bauteil ist **keine Warnung**; der Thread bleibt.
 - `resolved`: erledigt oder offen.
-- `issue` (optional, M9, [#414](https://github.com/ghostcrawler24/Formwerk/issues/414)): das verknüpfte GitHub-Issue, **ein Text** mit seiner Adresse, z. B. `"issue": "https://github.com/anna/haus/issues/12"` (steht hinter `resolved`, fehlt ohne Verknüpfung). Die Nummer ist das Ende der Adresse, den Titel holt Formwerk von GitHub. Ein einzelner Text, damit zwei Branches, die verschiedene Issues verknüpfen, in diesem einen Feld widersprechen und niemand die Hälften zweier Verknüpfungen mischt. Der Name endet nicht auf `Ref`/`Refs`, sonst würde das Umnummerieren ihn für ein Bauteil halten. *Mit Issue verknüpfen* und *Verknüpfung lösen* sind Änderungen mit Undo Step, erscheinen als Working Change des Threads und mergen pro Feld. Die Inhalte werden nicht abgeglichen.
+- `issue` (optional, M9, [#414](https://github.com/ghostcrawler24/Formwerk/issues/414)): das verknüpfte GitHub-Issue, **ein Text** mit seiner Adresse, z. B. `"issue": "https://github.com/anna/haus/issues/12"` (steht hinter `resolved`, fehlt ohne Verknüpfung). Die Nummer ist das Ende der Adresse, den Titel holt Formwerk von GitHub. Ein einzelner Text, damit zwei Branches, die verschiedene Issues verknüpfen, in diesem einen Feld widersprechen und niemand die Hälften zweier Verknüpfungen mischt. Der Name endet nicht auf `Ref`/`Refs`, sonst hielte der Kernel ihn für einen Verweis auf ein Bauteil und schriebe ihn beim Wechsel einer ID um. *Mit Issue verknüpfen* und *Verknüpfung lösen* sind Änderungen mit Undo Step, erscheinen als Working Change des Threads und mergen pro Feld. Die Inhalte werden nicht abgeglichen.
 - `entries`: ein **Objekt**, kein Array. Der Schlüssel ist die Zeit (ohne `-` und `:`) plus eine Kurz-ID, damit Antworten aus zwei Branches pro Schlüssel ohne Widerspruch mergen ([ADR 0016](../../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md): Objekte pro Schlüssel, Listen als ein Wert). Angezeigt wird nach `time` (RFC 3339 in UTC). `author` ist `user.name` aus der Git-Konfiguration, die der Application Orchestrator mitgibt.
 
 Die Prüfung verlangt `recordSchemaVersion` 1, `type` `commentThread`, eine `id` mit dem Präfix `comment-`, die gleich dem Dateinamen ist und nicht schon vergeben, `references.objectRefs` als Liste von IDs, `resolved` als `true` oder `false`, `issue` (falls da) als Text und je Eintrag `author`, `time` und `text`.

@@ -23,17 +23,29 @@ Verzeichnis, das der Project Kernel beim Laden aus den Project Records baut: zu 
 Hat eine eigene stabile ID – oder ist nur ein berechnetes Detail eines Besitzers.
 _Avoid_: File-Backed, Selectable, Uneditable, Invisible
 
+**Main ID (Main-ID)**:
+Endgültige ID einer Project Entity, `<präfix>-NNN`, z. B. `wall-015`: fortlaufend je Präfix über `id-counters.json`, nie wiederverwendet. Vergeben beim Anlegen auf `main` oder beim ersten Ankommen in `main` (Merge, *Auswahl in main übernehmen*); danach ändert sie sich nie ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md), gebaut in M9.3).
+_Avoid_: Nummer (das ist die Element Number), UID
+
+**Branch ID (Branch-ID)**:
+ID einer Project Entity, die es nur in einem Branch außer `main` gibt, `<präfix>~<Branch-Kürzel>-<Zufall>`, z. B. `wall~DV-7f3k`; eindeutig ohne Abstimmung, nie wiederverwendet. Beim ersten Ankommen in `main` wechseln Ordner, `id` und alle Verweise einmal auf die Main ID; die Branch ID bleibt als Feld `branchId` und in der Zuordnungstabelle unter `provenance/` stehen ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md)).
+_Avoid_: temporäre ID, Entwurfs-ID
+
+**Branch Code (Branch-Kürzel)**:
+Kurzes Zeichen eines Model Branch in seinen Branch IDs, z. B. `DV`: beim Anlegen des Branch aus seinem Namen gebildet, änderbar, im Projekt eindeutig ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md)).
+_Avoid_: Branch-Präfix
+
 **Promotion**:
 Ein Non-Addressable Detail (z. B. eine Wandschicht) zu einer eigenen Project Entity machen.
 _Avoid_: Extraction, Conversion
 
 **Group (Gruppe)**:
-Bauteile, die gemeinsam ausgewählt und bearbeitet werden, ohne fachlich voneinander abzuhängen.
-_Avoid_: Module, Block
+Bauteile, die gemeinsam ausgewählt und bearbeitet werden, ohne fachlich voneinander abzuhängen. Nicht die Node Group (zusammengefasste Nodes).
+_Avoid_: Module, Block, Node Group
 
 **Module (Modul)**:
-Original aus Bauteilen, das mehrfach platziert wird; jede Platzierung zeigt das Original, eine Änderung am Original gilt für alle.
-_Avoid_: Hotlink, Group, Array
+Original aus Bauteilen, das mehrfach platziert wird, wie das Modul in Archicad; jede Platzierung zeigt das Original, eine Änderung am Original gilt für alle. Nicht das Component Module im Code.
+_Avoid_: Hotlink, Group, Array, Component Module
 
 **Module Instance (Modul-Instanz)**:
 Eine Platzierung eines Module mit eigener Lage und Drehung, ohne eigene Bauteile.
@@ -46,11 +58,15 @@ Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
 **Component Kind (Bauteilart)**:
-Art eines 3D Object (Wand, Decke, Stütze, Unterzug, Fenster, Tür, Freeform), aus dem Feld `type` seines Project Record beim Laden gelesen. Sie kennt ihren Anzeigenamen („Wand“) und den Layer, auf den neue Bauteile ohne eigenen kommen. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht im **Modul ihrer Art**; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `column` (Stütze), `beam` (Balken), `window` (Fenster), `door` (Tür) und `genericObject`, das im Code noch die Freeform ist; nach [ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md) heißt die Freeform `freeform`, und `genericObject` bleibt dem Object. Sie kennt ihren Anzeigenamen („Wand“) und den Layer, auf den neue Bauteile ohne eigenen kommen. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
+**Component Module (Bauteilmodul)**:
+Code-Modul einer Component Kind im Project Kernel hinter der Schnittstelle `ComponentModule` (`crates/project-kernel/src/component/`): Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader, Mengen und ID-Präfix. Die Registry liefert es zu jeder Art ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)). Nicht das Module (Modul) aus Bauteilen wie in Archicad.
+_Avoid_: Modul (allein), Werkzeug-Modul
+
 **Description (Beschreibung)**:
-Freier Text eines 3D Object im Feld `description` seines Project Record, direkt nach `name`, höchstens 500 Zeichen, z. B. „Aussenwand Nord, tragend“. Jede Component Kind hat ihn als Parameter ihres Main Node; Nutzer und KI setzen ihn mit *Einstellungen ändern*, und die Übersicht der KI zeigt ihn. Werkzeug-Voreinstellungen, Pipette und Spritze lassen ihn aus: Er gehört zu einem Bauteil, nicht zu einem Werkzeug.
+Freier Text eines 3D Object im Feld `description` seines Project Record, direkt nach `name`, höchstens 500 Zeichen, z. B. „Aussenwand Nord, tragend“. Er ist ein Feld des Elements, kein Parameter seines Main Node ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)); die Parameterliste jeder Component Kind zeigt ihn zusätzlich, Nutzer und KI setzen ihn mit *Einstellungen ändern*, und die Übersicht der KI zeigt ihn. Werkzeug-Voreinstellungen, Pipette und Spritze lassen ihn aus: Er gehört zu einem Bauteil, nicht zu einem Werkzeug.
 _Avoid_: Kommentar, Notiz
 
 **Block**:
@@ -62,8 +78,16 @@ _Avoid_: Host Object
 _Avoid_: Child Object
 
 **Freeform (Freiform)**:
-Element ohne Werkzeug: importiert, gezeichnet oder per Node Workflow aufgebaut. In 2D ist sie ein Annotation Object der View.
-_Avoid_: Base, Grundkörper, genericObject
+Element ohne Werkzeug, gezeichnet oder per Node Workflow aufgebaut: ein Main Node (3D: Position, Geschoss, Drehung und Standard-Baustoff; 2D: die View) und einfache Nodes. Feld `type` `freeform`, IDs `freeform-001` ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md); im Code heute noch `genericObject`, ältere Projekte werden beim Laden migriert). Parametrische und mitgelieferte Elemente der Library sind Freeforms; ein importiertes Mesh ist ein Object. In 2D ist sie ein Annotation Object der View.
+_Avoid_: Base, Grundkörper, genericObject (das ist das Object)
+
+**Object (Objekt)**:
+3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form. Liegt wie die Freiform-Vorlagen in der Library. Kann keine Subblocks aufnehmen.
+_Avoid_: Bibliotheksobjekt (für mitgelieferte parametrische Elemente, das sind Freeforms), Asset (das ist die Datei)
+
+**Library (Bibliothek)**:
+Katalog der Freiform-Vorlagen und Objects mit Kategorien, Schlagworten, Vorschaubild und Suche, in drei Ablagen: mitgeliefert mit der App, im Projekt (versioniert) und persönlich über alle Projekte. Was man daraus platziert, kommt als Kopie ins Projekt. Ergänzungs-Vorlagen sind keine Einträge der Library, sondern Node Templates ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)).
+_Avoid_: Objektbibliothek, GDL
 
 **Object Component**:
 Inneres Detail eines Bauteils ohne eigene ID: Wandschicht, Rahmen, Glas, Loch.
@@ -120,11 +144,15 @@ Oberer Abschluss eines Fensters als Kreisbogen über seinem Bogenansatz: der Sti
 _Avoid_: Segmentbogen, Bogenhöhe (für die Stichhöhe)
 
 **Opening (Öffnung)**:
-Subblock, der einen Durchbruch beliebiger Form in Wand, Decke oder Dach schneidet. Nicht zu verwechseln mit der Aussparung (innerer Umriss einer Decke) und dem Loch (Object Component).
-_Avoid_: Hole, Aussparung
+Oberbegriff für Fenster und Tür: ein Subblock, der in seiner Wand ein Loch schneidet; im Code `component/opening/` für das, was beide teilen. Nicht das Werkzeug Durchbruch (Penetration).
+_Avoid_: Durchbruch, Hole
+
+**Penetration (Durchbruch)**:
+Subblock des Werkzeugs *Durchbruch* (`penetration`, M20), der eine Aussparung beliebiger Form in Wand, Decke oder Dach schneidet, auch durch weitere Bauteile. Nicht zu verwechseln mit der Opening (Fenster, Tür), der Aussparung (innerer Umriss einer Decke) und dem Loch (Object Component).
+_Avoid_: Öffnung (das ist der Oberbegriff für Fenster und Tür), Hole
 
 **Empty Window (leeres Fenster)**:
-Fenster ohne Rahmen und Glas, z. B. ein Durchgang oder eine Nische, mit allem, was ein Fenster in seiner Wand kann. Keine Opening: Es sitzt nur in einer Wand und hat die Rechteckform eines Fensters.
+Fenster ohne Rahmen und Glas, z. B. ein Durchgang oder eine Nische, mit allem, was ein Fenster in seiner Wand kann. Kein Durchbruch (Penetration): Es sitzt nur in einer Wand und hat die Form eines Fensters.
 _Avoid_: Leere Öffnung
 
 **Panelled Leaf (Kassettentürblatt)**:
@@ -136,11 +164,11 @@ Teil einer Decke oder einer ihrer Schichten mit eigenem Gefälle, begrenzt vom U
 _Avoid_: Gefällezone
 
 **Solid Operation (Verschneidung)**:
-Gespeicherte Beziehung, in der ein Operator-Element den Körper eines Ziel-Elements verändert (abziehen, Schnittmenge, vereinigen) und bei jeder Änderung neu wirkt.
+Beziehung, in der ein Operator-Element den Körper eines Ziel-Elements verändert (abziehen, Schnittmenge, vereinigen) und bei jeder Änderung neu wirkt. Gespeichert nur als Nodes im Graphen des Ziels: Boolean mit einem Element-Verweis auf den Operator ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)).
 _Avoid_: Trim, Boolean (für die Beziehung; Boolean ist der Node)
 
 **Renovation Status (Umbau-Status)**:
-Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. Das Feld `renovationStatus` steht am Rahmen der Bauteil-Datei jeder Bauteilart; fehlt es, gilt Neu, und Neu wird nie geschrieben. Es ist ein Parameter im gemeinsamen Teil der Parameterliste, ein Feld der Werkzeug-Voreinstellungen und ein Kriterium der Abfrage, unabhängig vom Layer. Die Darstellung folgt mit dem Umbau-Filter (M14).
+Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. Das Feld `renovationStatus` steht am Rahmen der Bauteil-Datei jeder Bauteilart; fehlt es, gilt Neu, und Neu wird nie geschrieben. Es ist ein Parameter im gemeinsamen Teil der Parameterliste, ein Feld der Werkzeug-Voreinstellungen und ein Kriterium der Abfrage, unabhängig vom Layer. Ein Feld des Elements, kein Parameter seines Main Node. Der Umbau-Filter der Sitzung („Alle“, „Neu und Bestand“, „Abbruch und Bestand“) blendet nach ihm aus (gebaut mit #326), das Stiftset „Umbau“ färbt nach ihm (#327); die Saved View speichert den Filter, sobald es sie gibt.
 _Avoid_: Phase
 
 ## CAD Attributes
@@ -160,7 +188,7 @@ Aussehen in 3D: Farbe, Textur, Rauheit, Metall, Transparenz, Emission (Leuchten)
 Gespeichertes Muster für Schnittflächen und 2D-Schraffuren, selbst aus Nodes aufgebaut.
 
 **Assembly (Aufbau)**:
-CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand statt einer Dicke verweisen kann. In der Wand liegen die Schichten in ihrer Reihenfolge von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen.
+CAD Attribute mit geordneten Schichten, je Building Material, Dicke und Layer Kind (Schichtart), auf das eine Wand, eine Decke und später ein Dach statt einer Dicke verweisen können (`assemblyRef`; für welche, sagt `useWith`). In der Wand liegen die Schichten in ihrer Reihenfolge von der linken zur rechten Längsseite, in Richtung der Achse vom Anfang zum Ende gesehen; in der Decke von oben nach unten.
 _Avoid_: Composite, Mehrschichtaufbau
 
 **Corner Window (Eckfenster)**:
@@ -209,8 +237,8 @@ Benannte Einstellung, wie detailliert Bauteile in einer Saved View erscheinen.
 _Avoid_: Detail Level, LOD
 
 **Override Rule (Override-Regel)**:
-View Override, der für alle Bauteile eines Criteria Set gilt.
-_Avoid_: Graphic Override Rule
+View Override, der für alle Bauteile eines Criteria Set gilt; ändert nur die Darstellung. Eine Saved View wählt ihre Override-Regeln wie ihre Layer-Kombination.
+_Avoid_: Graphic Override Rule, Override-Kombination
 
 ## Ansichten und 2D
 
@@ -218,8 +246,20 @@ _Avoid_: Graphic Override Rule
 Das Original, in dem gezeichnet wird. 2D: Grundriss, Schnitt, Ansicht · 3D: Perspektive, Isometrie, Kamera.
 _Avoid_: Generated Drawing, Viewport
 
+**Section (Schnitt)**:
+View, die das Modell an einer im Grundriss gezeichneten Linie lotrecht schneidet und in Blickrichtung zeigt: Schnittflächen mit Schraffur und Stiften der Baustoffe, dahinter die Ansichtslinien, alles als Generated View Geometry. Kommt mit M25.
+_Avoid_: Querschnitt (das ist der Querschnitt eines Bauteils oder Profils)
+
+**Elevation (Ansicht)**:
+View, die das Modell ohne Schnitt von außen in einer Blickrichtung zeigt, gesetzt über eine Linie im Grundriss. Kommt mit M25.
+_Avoid_: Fassadenplan
+
+**Section Marker (Schnitt- und Ansichtsmarker)**:
+Die Linie im Grundriss, aus der eine Section oder Elevation entsteht, mit Verweis auf ihre View; ein Doppelklick öffnet sie, Nummer und Blatt kommen aus dem Layout, auf dem sie platziert ist.
+_Avoid_: Schnittlinie (allein), Section Line
+
 **Saved View (Ausschnitt)**:
-View mit festgehaltenem Ausschnitt, Maßstab und Darstellung (Layer-Kombination, Stiftset, View Overrides).
+View mit festgehaltenem Ausschnitt, Maßstab und Darstellung (Layer-Kombination, Stiftset, Override-Regeln, View Overrides). Kommt mit M24; M14 setzt sie auf Layouts. Nur eine Saved View auf einem Layout hält einen Model Branch im Projekt; die Branch-Wahl einer offenen View ist nutzerlokal.
 
 **Layout (Plan)**:
 Blatt mit Title Block, auf dem Saved Views platziert sind. „Plan“ meint in der UI immer das Layout.
@@ -276,7 +316,7 @@ Kleine Werkzeugauswahl am Zeiger wie in ArchiCAD, die die Aktionen anbietet, die
 _Avoid_: Kontextmenü, Quickswitch
 
 **Tool Registry**:
-Feste Liste aller Werkzeuge eines Grundrisses (*Auswahl*, *Wand*, *Messen*, *Markierungsbereich*) in der Reihenfolge der Werkzeugleiste. Jedes Werkzeug ist eine Beschreibung (Kennung, Aktion mit Name, Symbol und Titel, Kürzel) mit einer Instanz für Vorschau, Hinweis, Feld am Zeiger, Live-Anzeige, Palette, Infobox, Klick, Doppelklick, Ziehen und Escape; der Werkzeug-Hook verteilt nur auf das aktive Werkzeug. Ein neues Werkzeug ist eine Datei und ein Eintrag in der Liste.
+Feste Liste aller Werkzeuge eines Grundrisses (*Auswahl*, *Wand*, *Decke*, *Fenster*, *Tür*, *Messen*, *Markierungsbereich*; `TOOLS` in `app/src/workspace/ToolRegistry.ts`) in der Reihenfolge der Werkzeugleiste. Jedes Werkzeug ist eine Beschreibung (Kennung, Aktion mit Name, Symbol und Titel, Kürzel) mit einer Instanz für Vorschau, Hinweis, Feld am Zeiger, Live-Anzeige, Palette, Infobox, Klick, Doppelklick, Ziehen und Escape; der Werkzeug-Hook verteilt nur auf das aktive Werkzeug. Ein neues Werkzeug ist eine Datei und ein Eintrag in der Liste.
 _Avoid_: Werkzeugliste, Tool-Switch
 
 **Edit Action**:
@@ -471,7 +511,7 @@ _Avoid_: Account-Datei, Token
 Geometrischer oder parametrischer Baustein eines Graphen. Nur für Geometrie und Parametrik.
 
 **Main Node (Haupt-Node)**:
-Ausgangs-Node jedes Elements mit seinen Grundeigenschaften; bei Werkzeug-Bauteilen die Werkzeug-Einstellungen.
+Ausgangs-Node jedes Elements, nur mit Geometrie und Parametrik: Lage (`placement`), `parameters`, geometrische Verweise (Host, Anschlüsse) und der aufgelöste Typ bzw. Aufbau. Layer, Umbau-Status und Beschreibung sind Felder des Elements, die die Parameterliste zusätzlich zeigt, keine Parameter des Main Node. Gilt für alle Werkzeuge ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)).
 _Avoid_: Root Node, Grund-Node
 
 **Parameter Schema (Parameter-Schema)**:
@@ -491,10 +531,11 @@ Rolle, keine Node-Art: jeder Node, der nicht zum Main Node gehört.
 Node-Ansicht eines einzelnen Bauteils, die den Graphen hinter dem Werkzeug zeigt.
 
 **Node Group (Node-Gruppe)**:
-Zusammengefasste Nodes, die sich zu einem großen Node zuklappen lassen.
+Zusammengefasste Nodes in der Node View, die sich zu einem großen Node zuklappen lassen; der Main Node ist standardmäßig eine. Kommt mit M11.1. Nicht die Group (Gruppe) von Bauteilen.
+_Avoid_: Gruppe (allein)
 
 **Node Template (Node-Vorlage)**:
-Gespeicherter Ausschnitt eines Node-Graphen, der beim Anwenden kopiert, nicht verknüpft wird.
+Gespeicherter Ausschnitt eines Node-Graphen, der beim Anwenden kopiert, nicht verknüpft wird: Ergänzungs-Nodes für ein bestehendes Element. Eine ganze Freeform als Vorlage ist ein Eintrag der Library ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)).
 _Avoid_: Instanz
 
 **Node Workflow**:
@@ -525,7 +566,7 @@ Verweis auf den Ursprung einer Änderung.
 _Avoid_: Dependency, Parent Link
 
 **Provenance Log**:
-Protokoll aller ändernden Aktionen.
+Protokoll der ändernden Aktionen der KI und der Merges im Projekt, eine Datei je Eintrag unter `provenance/<quelle>/`: `provenance/ai/` je Auftrag in Approval oder Full Access, `provenance/merge/` je Merge und je Übernahme aus einem Branch. Änderungen des Nutzers werden nicht protokolliert; ein älteres `provenance.jsonl` zählt der Kernel nur.
 _Avoid_: Audit Log, History File
 
 ## Tests

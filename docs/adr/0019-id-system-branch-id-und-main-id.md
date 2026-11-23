@@ -1,0 +1,33 @@
+# ID-System: Branch-ID und Main-ID
+
+Jede Project Entity hat entweder eine **Main-ID** (`wall-015`) oder, solange es sie nur in einem Branch gibt, eine **Branch-ID** (`wall~DV-7f3k`). Die Main-ID bekommt ein Objekt erst, wenn es in `main` ankommt; der Wechsel von der Branch-ID zur Main-ID geschieht genau einmal, danach ändert sich keine ID mehr. Damit können zwei Branches nie dieselbe neue ID anlegen, und das Umnummerieren beim Merge entfällt. Beschlossen vom Nutzer am 23.11.2026 bei der Prüfung von Doku und Plan; gebaut im Meilenstein M9.3, der vor M5.2 als Erstes kommt. Ersetzt das Umnummerieren aus [ADR 0016](0016-merge-pro-bauteil-in-zwei-schritten.md) und [#367](https://github.com/ghostcrawler24/Formwerk/issues/367) vollständig.
+
+## Regeln
+
+1. **Main-ID** `<präfix>-NNN`, wie bisher: fortlaufend je Präfix über `id-counters.json`, nie wiederverwendet, auch nicht nach dem Löschen. Vergeben wird sie beim Anlegen direkt auf `main` oder beim **ersten Ankommen** in `main`: durch einen Merge in `main` oder durch *Auswahl in main übernehmen* ([#389](https://github.com/ghostcrawler24/Formwerk/issues/389)). Kommen mehrere Objekte zugleich an, zählen sie in der Reihenfolge ihrer Erstellungszeit, Hosts vor ihren Subblöcken. Ein Objekt, das nie in `main` ankommt (im Branch gelöscht, beim Merge nicht übernommen), verbraucht keine Main-Nummer.
+2. **Branch-ID** `<präfix>~<Branch-Kürzel>-<Zufall>`, z. B. `wall~DV-7f3k`: Ein auf `main` angelegtes Objekt hat nur eine Main-ID; ein in einem anderen Branch angelegtes bekommt eine Branch-ID. Das **Branch-Kürzel** entsteht beim Anlegen des Branch aus seinem Namen, ist änderbar und im Projekt eindeutig. Der **Zufall** macht die ID ohne Abstimmung eindeutig, auch wenn zwei Rechner oder zwei Personen auf demselben Branch arbeiten. Eine Branch-ID ändert sich nie und kommt nie wieder.
+3. **Einmaliger Wechsel beim ersten Ankommen in `main`:** Ordner (`objects/wall~DV-7f3k/` → `objects/wall-015/`), `id` und alle Verweise darauf (Host, Anschlüsse, Element-Verweise, Kommentare, Notizen …) wechseln auf die Main-ID. Die Branch-ID wird **nicht gelöscht**: Sie bleibt als Feld `branchId` im Record und in einer Zuordnungstabelle unter `provenance/`, zur Transparenz und Dokumentation, wird aber nicht mehr verwendet. Danach ändert sich die ID nie wieder. Andere Branches erkennen das Objekt über `branchId` wieder und übernehmen den Wechsel beim nächsten Aktualisieren; bis dahin zeigen sie schon die Main-ID (Zuordnung aus `main`).
+4. **Eine sichtbare Main-ID ist endgültig.** Mit GitHub ist *In main mergen* ein Schritt aus Holen, Mergen und Pushen; scheitert der Push, wird der Merge verworfen und mit dem neuen Stand wiederholt. Ohne Remote ist die Main-ID sofort endgültig. Direkt auf `main` gezeichnete, noch nicht gepushte Objekte haben ihre Main-ID sofort; nur im seltenen Fall, dass mehrere zugleich auf `main` arbeiten, rücken die eigenen, nicht gepushten nach. Das ist die einzige Ausnahme, und die App weist darauf hin.
+5. **Branch in Branch:** Ein Objekt behält die Branch-ID seines Ursprungs, auch wenn es in einen anderen Branch als `main` gemergt wird.
+6. **Kein Rebase in Formwerk.** *Branch aktualisieren* heißt: `main` in den Branch mergen (Merge pro Bauteil, ADR 0016). Ein Rebase auf der Konsole bricht nichts, weil die IDs in den Dateien stehen.
+7. **Anzeige und Verweise:** Anzeige, KI, Suche, Kriterien, Befehle und `#`-Verweise nennen die Main-ID, sonst die Branch-ID; beide werden verstanden. Texte mit alten Branch-IDs (Kommentare, Notizen, KI-Chat, Commit-Texte, GitHub-Issues) werden über die Zuordnungstabelle aufgelöst und mit der aktuellen ID angezeigt.
+8. **Gilt für alle Project Entities:** Bauteile (Host und Subblock), CAD-Attribute, Geschosse, Kommentare, Notizen, Views und Annotationen.
+9. **Migration beim Öffnen**, automatisch: Was in `main` ist, behält seine ID als Main-ID; Objekte, die es nur in einem Branch gibt, bekommen eine Branch-ID. Je Branch entsteht ein Commit „ID-System umgestellt“.
+10. **Kein Umnummerieren mehr:** Das Umnummerieren beim Merge (ADR 0016, #367) entfällt vollständig; nachgerückt wird nur im Ausnahmefall von Regel 4.
+11. **Neue Objekte und Rücknahmen:** Kopieren, Duplizieren, Multiplizieren und Import erzeugen ein neues Objekt mit einer neuen ID nach den Regeln des aktuellen Branch. Rückgängig, Revert und Checkout verwenden nie eine ID wieder; die Zähler halten das Maximum.
+
+## Considered Options
+
+- **Dritte, versteckte UID** (z. B. eine UUID in jedem Record neben der lesbaren ID): Jedes Objekt trüge dauerhaft zwei Kennungen, und jeder Verweis müsste sich für eine entscheiden. Die Branch-ID leistet dasselbe nur für die Zeit bis `main`, bleibt lesbar und danach als `branchId` erhalten.
+- **Nur sichtbare IDs, Umnummerieren wie bisher** (ADR 0016, #367): Eine ID ändert sich, wenn zwei Branches dieselbe Nummer anlegen; alte Verweise in Issues, Kommentaren und Commit-Texten brauchen dann den Branch oder Zeitpunkt, auf dem sie geschrieben wurden. Mit der Branch-ID kann dieselbe neue ID gar nicht erst entstehen.
+- **Nachrücken beim Pull** (die Main-ID wird schon im Branch vergeben und weicht bei einem Zusammenstoß aus): Eine sichtbare Main-ID wäre nie endgültig. Erlaubt bleibt es nur im seltenen Fall von Regel 4.
+- **Zählen je Branch-Kürzel** (`wall~DV-001`, `wall~DV-002` …): Zwei Rechner auf demselben Branch vergäben dieselbe Nummer, ohne voneinander zu wissen. Der Zufall braucht keine Abstimmung.
+- **Rebase anbieten:** Ein Rebase schreibt die Commits des Branch neu, der Merge pro Bauteil arbeitet mit dem gemeinsamen Stand. *Branch aktualisieren* als Merge von `main` reicht und lässt die Historie, wie sie ist.
+
+## Consequences
+
+- M9.3 baut das ID-System im Project Kernel (Vergabe, Wechsel beim ersten Ankommen, `branchId`, Zuordnungstabelle, Migration) und in der App (*In main mergen* mit Holen, Mergen und Pushen, *Branch aktualisieren*, Branch-Kürzel, Hinweis beim Nachrücken).
+- Das Umnummerieren gleicher neuer IDs aus ADR 0016 und #367 (`MergeSession::renumbered`, `renamedFrom`, `renumbered` in `provenance/merge/`) und beim Übernehmen aus einem anderen Branch (#389) entfällt; der Fall „Gleiche ID neu angelegt“ kommt im Merge nicht mehr vor.
+- Die Prüfung des Präfixes (`idPrefixMismatch`, [#356](https://github.com/ghostcrawler24/Formwerk/issues/356)), die Erkennung von `#`-Verweisen und die Agent-Doku kennen beide Formen der ID. `id-counters.json` zählt nur Main-IDs.
+- Verweisfelder müssen weiter erkennbar sein (unter `references`, auch verschachtelt, und Felder, die auf `Ref`/`Refs` enden), weil der Wechsel in Regel 3 sie umschreibt.
+- Ändert [ADR 0016](0016-merge-pro-bauteil-in-zwei-schritten.md) in den Regeln „Gleiche neue ID“ und „Provenance“.

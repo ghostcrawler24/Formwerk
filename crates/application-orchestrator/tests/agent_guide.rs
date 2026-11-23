@@ -311,7 +311,8 @@ fn the_version_of_the_golden_file_is_the_version_in_the_code() {
     );
 }
 
-/// The new shapes of windows and doors (#445) raised the version to 6; the guide the AI reads
+/// The new shapes of windows and doors (#445) raised the version to 6 (the glossary of the
+/// review of 23.11.2026 to 7); the guide the AI reads
 /// names it and the new terms, and stays the same when the project is opened a second time
 /// without a new version.
 #[test]
@@ -351,7 +352,7 @@ fn the_guide_of_version_6_names_the_new_shapes_and_a_second_opening_does_not_cha
     assert_eq!(second.status, AiOrderStatus::Answered, "{:?}", second.lines);
     let guide = read_guide(1);
     assert!(
-        guide.contains("<!-- Version der Agent-Doku: 6 -->"),
+        guide.contains("<!-- Version der Agent-Doku: 7 -->"),
         "{:?}",
         guide.lines().take(3).collect::<Vec<_>>()
     );

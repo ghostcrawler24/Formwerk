@@ -12,7 +12,7 @@ Wie das Zonen-Werkzeug in Archicad beschreibt eine Zone einen **Raum**: Name, Nu
 | **Manuell:** Polygon, Rechteck, gedrehtes Rechteck | das Polygon | wie gezeichnet |
 
 - Weil bei der automatischen Zone nur der Innenpunkt gespeichert ist, ändert ein Verschieben der Wände **keine Zonen-Datei**: kein Diff, kein Merge-Konflikt. Liegt der Punkt nach einer Änderung in keinem geschlossenen Raum mehr, ist das eine **Warnung**.
-- Der Zauberstab (siehe [UI](../ui/ui-README.md#eingabehilfen-nach-archicad)) erzeugt eine manuelle Zone aus einer vorhandenen Kontur.
+- Der Zauberstab (siehe [UI](../ui/ui-README.md#eingabehilfen-nach-archicad)) erzeugt eine manuelle Zone aus einer vorhandenen Kontur. Der Zauberstab für 2D-Konturen kommt mit M13.1, die Zone mit M19.
 
 ## Parameter
 
@@ -23,7 +23,7 @@ Wie das Zonen-Werkzeug in Archicad beschreibt eine Zone einen **Raum**: Name, Nu
 
 ## Berechnet, nie gespeichert
 
-Umriss (bei automatisch), **Flächen nach SIA 416** (Nettogeschossfläche, Anteile nach Flächenart), Abzüge für Stützen, Schächte und Öffnungen, Umfang, Volumen. Sie stehen im Raumstempel, in den Eigenschaften und in [Listen](../bim-daten/bim-daten-README.md#listen).
+Umriss (bei automatisch), **Flächen nach SIA 416** (Nettogeschossfläche, Anteile nach Flächenart), Abzüge für Stützen, Schächte und Durchbrüche, Umfang, Volumen. Sie stehen im Raumstempel, in den Eigenschaften und in [Listen](../bim-daten/bim-daten-README.md#listen).
 
 ## Im Node-Flow
 

@@ -64,7 +64,7 @@ Diese Seite hat zwei Teile:
 | **B Konstruktion 3D** | | | [Zeichenwerkzeuge](zeichenwerkzeuge/zeichenwerkzeuge-README.md) |
 | B3 | Zone/Raum mit Raumstempel, Flächen nach SIA 416, Erkennung aus Wänden | – | [Zone](zeichenwerkzeuge/zone.md) |
 | B5 | Verschneidung: Subtraktion (auch mit Extrusion nach oben/unten), Schnittmenge, Vereinigung, assoziativ; Wand an Dach anpassen | über den Node *Boolean* | [Verschneidung](zeichenwerkzeuge/verschneidung.md) |
-| B6 | Öffnung durch Wand, Decke, Dach, auch über mehrere Bauteile | – | [Öffnung](zeichenwerkzeuge/oeffnung.md) |
+| B6 | Öffnung durch Wand, Decke, Dach, auch über mehrere Bauteile | – | [Durchbruch](zeichenwerkzeuge/oeffnung.md) (Werkzeug heißt seit 23.11.2026 „Durchbruch“) |
 | B8 | Push/Pull im 3D | Freiform statt Morph und Schale | [Freiform](zeichenwerkzeuge/freiform.md) |
 | B10–B12 | Rund 30 Objekte + Import; alle Geometriemethoden; Gravitation | Objekte als Freiformen | [Objekt](zeichenwerkzeuge/objekt.md), [Zeichenwerkzeuge](zeichenwerkzeuge/zeichenwerkzeuge-README.md#geometriemethoden-und-gravitation) |
 | **C Bearbeiten** | Pet Palette, Drehen, Spiegeln, Multiplizieren, Kopie mit Strg, Versetzen und Krümmen, Stutzen/Anpassen/Schnittpunkt/Teilen, Erhöhen, Größe ändern, Gruppieren, Pipette/Spritze, auf Geschoss verschieben/kopieren | Klick startet die Aktion sofort, die Palette wechselt nur; Wanddicke nicht über Kanten | [UI: Bearbeiten nach Archicad](ui/ui-README.md#bearbeiten-nach-archicad) |

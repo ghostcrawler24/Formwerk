@@ -2,7 +2,7 @@
 
 ## Annotationen
 
-- 2D gehört **nicht zum 3D-Modell**, sondern immer zu **genau einer Ansicht (View)**. Die Dateien liegen in `views/<view-id>/annotations/`.
+- 2D gehört **nicht zum 3D-Modell**, sondern immer zu **genau einer Ansicht (View)**. Die Dateien liegen in `views/<view-id>/annotations/`; Views sind ab M24 Project Records (`views/view-001/`), Annotationen haben wie jede Project Entity eine Main- oder Branch-ID ([ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)).
   - Die View ist das **Original**, z. B. der Grundriss EG. Eine Annotation erscheint in **allen Saved Views** dieser View und wird dort **über Layer** ein- und ausgeblendet (beschlossen am 13.10.2026, wie in ArchiCAD, siehe [Views, Layouts und Plansets](../plaene/plaene-README.md)).
   - Ausnahme: 2D-Elemente, die man **direkt auf ein Layout** zeichnet, gehören zum Layout und liegen in `layouts/<layout-id>/annotations/`.
 - Beschlossen ist ein **schmales Set**, kein vollständiges 2D-CAD.
@@ -14,33 +14,33 @@
 
 ### Werkzeuge
 
-**Stand:** Beschlossen, alle im MVP (bestätigt am 13.10.2026); Verhalten der einzelnen Werkzeuge beschlossen am 12.10.2026
+**Stand:** Beschlossen, alle im MVP (bestätigt am 13.10.2026); Verhalten der einzelnen Werkzeuge beschlossen am 12.10.2026. Meilensteine nach dem Stand vom 23.11.2026 in der Spalte *Kommt mit*; alle brauchen die Views als Project Records aus M24.
 
-| Werkzeug | Verhalten |
-| --- | --- |
-| **Linie** | Hat einen Anfangs- und einen Endpunkt. Ein zusätzlicher Punkt teilt die Linie in mehrere Linien. Wird eine Linie gekrümmt, wird sie zu einem Kreis(bogen). |
-| **Polylinie** | Zusammenhängende Linien mit Zwischenpunkten, die **nicht** in einzelne Linien zerfallen. Ein gekrümmter Abschnitt bleibt Teil der Polylinie und wird nicht zum Kreis. |
-| **Kreis** | Vollkreise und Teilkreise (Bögen). Neu im MVP, ADR 0107 nannte ihn nicht. |
-| **Schraffur** | 2D-Fläche mit Umriss (auch Bögen und Löcher), die ein gespeichertes [Schraffur-Muster](cad-attribute.md#schraffur-muster) darstellt, wie in ArchiCAD: Vollfläche, Muster oder Mischschraffur in %, mit Vorder- und Hintergrundstift, Ausrichtung und optionaler Konturlinie (beschlossen am 13.10.2026) |
-| **Bemaßung** | Zwei Formen: **normale Maße** und **Koten** (Höhenangaben). Beide gibt es einzeln oder als Kette. |
-| **Text** | Einfacher Text, der in der View sichtbar ist |
-| **Freiform (2D)** | Freie 2D-Form ohne Werkzeug, aus einfachen Nodes aufgebaut. Ihr Haupt-Node enthält nur die View (siehe [Freiform](freiform.md)). Beschlossen am 12.10.2026. |
-| **Beschriftung (Label)** | Seit 21.10.2026 (G1): Text mit Pfeil, der auf ein Bauteil **verweist** und dessen Werte zeigt (Parameter, Eigenschaften, Nummer); ein **Aufbau-Label** zeigt alle Schichten mit Baustoff und Dicke. Ändert sich das Bauteil, ändert sich der Text; die Beschriftung wird stale wie eine Bemaßung, wenn sich der Bezug ändert, und orphaned, wenn das Bauteil fehlt. Gespeichert wird der Verweis und die Vorlage, nie der angezeigte Text. |
-| **Weitere Bemaßungen** | Seit 21.10.2026 (G2): **Radius/Durchmesser** (Bögen, Kreise), **Winkel** (zwischen zwei Linien oder Wänden), **Höhenkote im Grundriss** (liest die Höhe von Decke oder Boden, z. B. ±0.00, OK FB). Bogenlänge später. |
-| **Automatische Bemaßung** | Seit 21.10.2026 (G3): Ein Befehl bemaßt die Außenwände (Ketten mit Öffnungen, Ecken und Gesamtmaß); Fenster und Türen bekommen ihre **Öffnungsmaße** (Brüstungs- bzw. Durchgangshöhe). Das Ergebnis sind normale Bemaßungen mit Bezug auf die Bauteile, keine besondere Art. |
-| **Autotext** | Seit 21.10.2026 (G4): Platzhalter im Text, z. B. Projektname, Datum, Geschoss, Plannummer, Maßstab. Gespeichert wird der Platzhalter, berechnet der Wert; vor allem für [Plankopf und Masterlayout](../plaene/plaene-README.md#seit-21102026). |
-| **Hilfslinie** | Seit 21.10.2026 (D2): dauerhafte Hilfslinie einer View, wird **nicht gedruckt** und nicht exportiert; Ein-/Ausblenden über den Layer. Temporäre Hilfslinien beim Zeichnen sind keine Annotation (siehe [UI](../ui/ui-README.md#eingabehilfen-nach-archicad)). |
-| **Änderungswolke** | Seit 21.10.2026 (H4): markiert eine Änderung, mit Verweis auf den Index (siehe [Layouts](../plaene/plaene-README.md#seit-21102026)) |
-| Raumstempel | Seit 21.10.2026 Teil der [Zone](zone.md), keine eigene Annotation |
-| Spline, Figur (Bild/PDF) | Später (G4) |
+| Werkzeug | Verhalten | Kommt mit |
+| --- | --- | --- |
+| **Linie** | Hat einen Anfangs- und einen Endpunkt. Ein zusätzlicher Punkt teilt die Linie in mehrere Linien. Wird eine Linie gekrümmt, wird sie zu einem Kreis(bogen). | M13 |
+| **Polylinie** | Zusammenhängende Linien mit Zwischenpunkten, die **nicht** in einzelne Linien zerfallen. Ein gekrümmter Abschnitt bleibt Teil der Polylinie und wird nicht zum Kreis. | M13 |
+| **Kreis** | Vollkreise und Teilkreise (Bögen). Neu im MVP, ADR 0107 nannte ihn nicht. | M13 |
+| **Schraffur** | 2D-Fläche mit Umriss (auch Bögen und Löcher), die ein gespeichertes [Schraffur-Muster](cad-attribute.md#schraffur-muster) darstellt, wie in ArchiCAD: Vollfläche, Muster oder Mischschraffur in %, mit Vorder- und Hintergrundstift, Ausrichtung und optionaler Konturlinie (beschlossen am 13.10.2026) | M13 |
+| **Bemaßung** | Zwei Formen: **normale Maße** und **Koten** (Höhenangaben). Beide gibt es einzeln oder als Kette. | M13 |
+| **Text** | Einfacher Text, der in der View sichtbar ist | M13 |
+| **Freiform (2D)** | Freie 2D-Form ohne Werkzeug, aus einfachen Nodes aufgebaut. Ihr Haupt-Node enthält nur die View (siehe [Freiform](freiform.md)). Beschlossen am 12.10.2026; seit 23.11.2026 mit der Freiform in M11 statt M13. | M11 |
+| **Beschriftung (Label)** | Seit 21.10.2026 (G1): Text mit Pfeil, der auf ein Bauteil **verweist** und dessen Werte zeigt (Parameter, Eigenschaften, Nummer); ein **Aufbau-Label** zeigt alle Schichten mit Baustoff und Dicke. Ändert sich das Bauteil, ändert sich der Text; die Beschriftung wird stale wie eine Bemaßung, wenn sich der Bezug ändert, und orphaned, wenn das Bauteil fehlt. Gespeichert wird der Verweis und die Vorlage, nie der angezeigte Text. | M13.1 (Nummer im Label mit M21) |
+| **Weitere Bemaßungen** | Seit 21.10.2026 (G2): **Radius/Durchmesser** (Bögen, Kreise), **Winkel** (zwischen zwei Linien oder Wänden), **Höhenkote im Grundriss** (liest die Höhe von Decke oder Boden, z. B. ±0.00, OK FB). Bogenlänge später. | M13.1 |
+| **Automatische Bemaßung** | Seit 21.10.2026 (G3): Ein Befehl bemaßt die Außenwände (Ketten mit Öffnungen, Ecken und Gesamtmaß); Fenster und Türen bekommen ihre **Öffnungsmaße** (Brüstungs- bzw. Durchgangshöhe). Das Ergebnis sind normale Bemaßungen mit Bezug auf die Bauteile, keine besondere Art. | M13.1 |
+| **Autotext** | Seit 21.10.2026 (G4): Platzhalter im Text, z. B. Projektname, Datum, Geschoss, Plannummer, Maßstab. Gespeichert wird der Platzhalter, berechnet der Wert; vor allem für [Plankopf und Masterlayout](../plaene/plaene-README.md#seit-21102026). | M14 |
+| **Hilfslinie** | Seit 21.10.2026 (D2): dauerhafte Hilfslinie einer View, wird **nicht gedruckt** und nicht exportiert; Ein-/Ausblenden über den Layer. Temporäre Hilfslinien beim Zeichnen sind keine Annotation (siehe [UI](../ui/ui-README.md#eingabehilfen-nach-archicad)). | M13.1 |
+| **Änderungswolke** | Seit 21.10.2026 (H4): markiert eine Änderung, mit Verweis auf den Index (siehe [Layouts](../plaene/plaene-README.md#seit-21102026)) | M14 |
+| Raumstempel | Seit 21.10.2026 Teil der [Zone](zone.md), keine eigene Annotation | M19 |
+| Spline, Figur (Bild/PDF) | Später (G4) | später |
 
 **Bögen werden wie in DXF gespeichert** (beschlossen am 12.10.2026): Kreise und Kreisbögen als Mittelpunkt, Radius, Start- und Endwinkel; gekrümmte Polylinien-Abschnitte als *Bulge*, ein Wert pro Abschnitt. So gehen [Import](../text-basiertes-speichern/text-basiertes-speichern-README.md#import) und Export von DXF/DWG ohne Umrechnung.
 
 ## Ansichten (Views)
 
-Views sind selbst Dateien: `views/<view-id>/view.json` mit Typ, Geschossen, sichtbaren Objekten und Darstellungsstil. Die **Planlinien werden immer aus dem 3D-Modell berechnet** und nicht gespeichert.
+Views sind selbst Dateien: `views/<view-id>/view.json` mit Typ und Geschoss bzw. Schnittlinie, als Project Records ab M24. Die **Planlinien werden immer aus dem 3D-Modell berechnet** und nicht gespeichert.
 
-**Seit 13.10.2026:** Im MVP gibt es **Grundriss, Schnitt, Ansicht und 3D**. Schnitte und Ansichten entstehen über eine Linie, die man im Grundriss zeichnet. Die Darstellung (Ausschnitt, Maßstab, Layer, Stiftset) wandert aus der View in die **Saved Views** (siehe [Views, Layouts und Plansets](../plaene/plaene-README.md#saved-views)).
+**Seit 13.10.2026:** Im MVP gibt es **Grundriss, Schnitt, Ansicht und 3D**. Schnitte und Ansichten entstehen über eine Linie, die man im Grundriss zeichnet; sie kommen mit M25. Die Darstellung (Ausschnitt, Maßstab, Layer, Stiftset) steht nicht in `view.json`, sondern in den **Saved Views**, die mit M24 kommen (siehe [Views, Layouts und Plansets](../plaene/plaene-README.md#saved-views)).
 
 | Art | Views | Was ein 3D-Bauteil zeigt |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ Jede Saved View legt ihr **Stiftset** fest (siehe [CAD-Attribute](cad-attribute.
 
 ## View Overrides
 
-**View Overrides** ändern die Darstellung in einer View: Stift, Farbe, Füllung, Linientyp, Sichtbarkeit. Seit 21.10.2026 auch als **Override-Regeln** nach Kriterien (siehe [Darstellung nach Archicad](../plaene/plaene-README.md#darstellung-nach-archicad)).
+**View Overrides** ändern nur die Darstellung in einer View: Stift, Farbe, Füllung, Linientyp, Sichtbarkeit. Seit 21.10.2026 auch als **Override-Regeln** nach Kriterien (siehe [Darstellung nach Archicad](../plaene/plaene-README.md#darstellung-nach-archicad)).
 
 **Im MVP nur Darstellung** (beschlossen am 12.10.2026): Geometrische Overrides, die in einer View die Geometrie ändern, kommen später. So zeigt ein Plan immer das echte Modell. Das entspricht ADR [0006](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0006-generated-view-geometry-is-not-directly-editable.md); ADR [0114](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0114-mvp-view-overrides-support-graphical-and-limited-geometric-overrides.md), der eingeschränkte geometrische Overrides erlaubte, wird angepasst.
 

@@ -86,7 +86,7 @@ Berechnet, nie gespeichert: **Fläche brutto** (Außenumriss) und **netto** (ohn
 
 ### Später
 
-- **Randabschluss** und **Unterzug** kommen als Ergänzungs-Nodes mit M11 (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#decke--boden)).
+- **Randabschluss** und **Unterzug** kommen als Ergänzungs-Nodes mit M11.2 (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#decke--boden)).
 - Ein Gefälle mit selbst berechneten Graten und Kehlen aus Tiefpunkten (wie ein Dachgenerator) ist nicht vorgesehen.
 
 ## Gebaut in M5.1

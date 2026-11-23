@@ -8,6 +8,8 @@ Der Typ steht im **Cache-Key** jedes Fensters, das ihn nennt, und damit in dem s
 
 **Typ zuweisen** (das Feld *Typ* im Dialog, in der Infobox und in den Werkzeug-Voreinstellungen) setzt `typeRef` und nimmt dem Fenster alle Werte, die ein Typ hält: Es übernimmt dann Rahmen, Teilung, Verglasung, Fensterbank und Laibung des Typs. **Kein Typ** schreibt die aufgelösten Werte in die Datei des Fensters, es sieht danach aus wie vorher. Gebaut im Ticket [#344](https://github.com/ghostcrawler24/Formwerk/issues/344) aus der Spec [#302](https://github.com/ghostcrawler24/Formwerk/issues/302); *In Typ übernehmen*, *Auf Typ zurücksetzen* und *Als Typ speichern* gebaut mit [#345](https://github.com/ghostcrawler24/Formwerk/issues/345). Mit [#346](https://github.com/ghostcrawler24/Formwerk/issues/346): Wird ein benutzter Typ gelöscht, schreibt dieselbe Änderung seine Werte in jedes Fenster, das ihn nennt (so wie *Kein Typ*), und entfernt dessen `typeRef`; der Standardsatz F01–F03 und T01–T03 liegt als Daten im Kernel und kommt nur in neue Projekte.
 
+**Mechanik wird allgemein ([ADR 0020](0020-grundsaetze-des-node-graphen.md), 23.11.2026):** Die Auflösung „Wert am Bauteil vor Wert im Typ vor Standardwert“ gilt künftig für jede Bauteilart (`component/types.rs` statt `component/opening/types.rs`, M5.3); ob eine Art Typen hat und welche Felder dazugehören, entscheidet ihr Spec.
+
 ## Considered Options
 
 - **Kopie statt Verweis** (wie eine Node-Vorlage): Eine Änderung am Typ erreichte die Fenster nie, der Diff zeigte jedes Fenster. Typen sind gerade dafür da, dass eine Änderung überall wirkt.

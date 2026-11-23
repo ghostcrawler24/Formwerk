@@ -19,6 +19,10 @@ Wie ein Meilenstein aus [`plan.md`](plan.md) zu Code auf `main` wird und welcher
 | **3. Bauen** | `/clear`, dann `/implement-spec #<Spec-Nummer>` | Claude legt den Meilenstein-Branch `m<x>-<slug>` an und baut die freien Tickets **parallel** in Subagents, jedes mit `/tdd` (Test zuerst, dann Code). Jedes Ticket landet als **ein Commit** auf dem Branch. Ist eines fertig, starten die Tickets, die darauf gewartet haben. Am Ende prüft `/code-review` den ganzen Branch gegen Spec und Standards. | Nichts, bis Claude fertig meldet; Rückfragen beantworten |
 | **4. Abschluss** | „PR erstellen“ | PR vom Meilenstein-Branch nach `main`; nach grüner CI mergen. | Demo aus „Fertig, wenn“ in `plan.md` selbst durchklicken |
 
+**Bringt der Meilenstein ein Werkzeug oder eine Bauteilart**, gelten zusätzlich die Regeln *Werkzeug-Muster*, *KI-Werkzeuge je Werkzeug* und *Testaufträge je Werkzeug-Meilenstein* aus [`plan.md`](plan.md#regeln): Die Tickets folgen der Checkliste in `agents/neues-werkzeug.md` (entsteht in M5.3), und am Ende von Schritt 3 führt Claude nur die neuen KI-Testaufträge gegen die echte API aus (nur Haiku 5.5, höchstens 5 USD, siehe [KI-Testaufträge](agents/workflow.md#ki-testaufträge)).
+
+**Was als Nächstes dran ist,** steht in der Reihenfolge oben in [`plan.md`](plan.md#termine) (neu geplant am 23.11.2026, M9.3 zuerst).
+
 ## Die Skills im Einzelnen
 
 | Skill | Wann | Wofür |

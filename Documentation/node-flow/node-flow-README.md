@@ -19,12 +19,12 @@ Welche Nodes zu welchem Werkzeug gehören und was die einfachen Nodes tun: [Node
 
 ## Aufbau eines Node-Trees
 
-**Stand:** Beschlossen am 12.10.2026 für das MVP, nicht gebaut
+**Stand:** Beschlossen am 12.10.2026 für das MVP, Grundsätze des Graphen am 23.11.2026 ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)), nicht gebaut. Node-Ansicht, Freiform, Element-Verweis und Boolean-Schnittmenge kommen mit M11; die übrigen einfachen Nodes, die Vorschau, Node-Gruppen und Node-Vorlagen mit M11.1; die Ergänzungs-Nodes von Fenster, Tür und Decke, Profile und Symbollinie mit M11.2.
 
 ### Zwei Wege, wie ein Node-Tree entsteht
 
-1. **Freier Node-Workflow (von Anfang an):** Man startet ohne Werkzeug mit einer **[Freiform](../zeichenwerkzeuge/freiform.md)**. Ihr Haupt-Node enthält nur Position und Geschoss (3D) bzw. die View (2D). Die ganze Form entsteht aus einfachen Nodes, die man daran anhängt.
-2. **Edit-Node-Workflow (an einem gezeichneten Element):** Man zeichnet ein Element mit einem Werkzeug (Wand, Decke …) oder nimmt ein vorhandenes. Sein Haupt-Node enthält die Werkzeug-Einstellungen, die Form ist damit schon definiert. In der [Node-Ansicht](#node-ansicht-eines-bauteils) hängt man Ergänzungs-Nodes an, z. B. eine organische Holzlattung für die Fassadenschicht einer mehrschichtigen Wand.
+1. **Freier Node-Workflow (von Anfang an):** Man startet ohne Werkzeug mit einer **[Freiform](../zeichenwerkzeuge/freiform.md)**. Ihr Haupt-Node enthält nur Position, Geschoss, Drehung und einen Standard-Baustoff (3D) bzw. die View (2D). Die ganze Form entsteht aus einfachen Nodes, die man daran anhängt.
+2. **Edit-Node-Workflow (an einem gezeichneten Element):** Man zeichnet ein Element mit einem Werkzeug (Wand, Decke …) oder nimmt ein vorhandenes. Sein Haupt-Node enthält die Werkzeug-Einstellungen, die Geometrie und Parametrik beschreiben ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)); die Form ist damit schon definiert. In der [Node-Ansicht](#node-ansicht-eines-bauteils) hängt man Ergänzungs-Nodes an, z. B. eine organische Holzlattung für die Fassadenschicht einer mehrschichtigen Wand.
 
 In beiden Fällen beginnt der Tree mit genau einem **Haupt-Node**; die beiden Wege unterscheiden sich nur darin, was er enthält und woher er kommt.
 
@@ -32,9 +32,9 @@ In beiden Fällen beginnt der Tree mit genau einem **Haupt-Node**; die beiden We
 
 | Node-Art | Aufgabe |
 | --- | --- |
-| **Haupt-Node** | Ausgangspunkt jedes Elements; jeder Flow hat genau einen, der durch weitere Nodes immer weiter definiert wird. Bei einem Werkzeug-Bauteil enthält er die Grundeigenschaften des Werkzeugs, also genau das, was die Werkzeug-Einstellungen zeigen. Bei einer Freiform enthält er nur Position und Geschoss (3D) oder die View (2D). In der Node-Ansicht ist er standardmäßig eine **Gruppe** (siehe [Regeln](#regeln)). |
+| **Haupt-Node** | Ausgangspunkt jedes Elements; jeder Flow hat genau einen, der durch weitere Nodes immer weiter definiert wird. Er enthält **nur Geometrie und Parametrik** (beschlossen am 23.11.2026, [ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md), für alle Werkzeuge): die Lage (`placement`), die `parameters`, die geometrischen Verweise (Host, Anschlüsse) und den aufgelösten Typ bzw. Aufbau. Layer, Umbau-Status und Beschreibung sind Felder des Elements; die Parameterliste zeigt sie zusätzlich, im Graphen stehen sie nicht. Bei einer Freiform enthält er nur Position, Geschoss, Drehung und Standard-Baustoff (3D) oder die View (2D). In der Node-Ansicht ist er standardmäßig eine **Node-Gruppe** (siehe [Regeln](#regeln)). |
 | **Einfache Node** | Werkzeugunabhängig. Definiert Formen, Zeichnungen und Strukturen parametrisch und wird von Werkzeugen und freien Formen gleich genutzt (Extrude, Raster, Boolean …). |
-| **Werkzeugspezifische Node** | Gibt es nur für ein Werkzeug, z. B. *Schichten* bei der Wand oder *Verglasung* beim Fenster. Schnittschraffur und Oberfläche sind keine Nodes, sondern kommen über den Parameter *Baustoff* (siehe [Baustoff](../zeichenwerkzeuge/cad-attribute.md#baustoff)). Kommt deshalb nur in der Node-Ansicht eines Bauteils (Edit-Node-Workflow) vor, nie im freien Node-Workflow. Was das Element grundlegend definiert (*Schichten*, *Rahmen*, *Verglasung* …), gehört zum Haupt-Node; worauf es verzichten kann (*Sockel*, *Laibung* …), hängt als Ergänzungs-Node außen (beschlossen am 12.10.2026). |
+| **Werkzeugspezifische Node** | Gibt es nur für ein Werkzeug, z. B. *Schichten* bei der Wand oder *Verglasung* beim Fenster. Schnittschraffur und Oberfläche sind keine Nodes, sondern kommen über den Parameter *Baustoff* (siehe [Baustoff](../zeichenwerkzeuge/cad-attribute.md#baustoff)). Kommt deshalb nur in der Node-Ansicht eines Bauteils (Edit-Node-Workflow) vor, nie im freien Node-Workflow. Was das Element grundlegend definiert (*Schichten*, *Rahmen*, *Verglasung* …), gehört zum Haupt-Node; worauf es verzichten kann (*Sockel*, *Laibungsbekleidung* …), hängt als Ergänzungs-Node außen (beschlossen am 12.10.2026). |
 
 **Ergänzungs-Node** ist keine eigene Art, sondern eine Rolle: jeder Node, der **nicht zum Haupt-Node gehört** und damit nicht unverzichtbar für das Element ist. Meist sind das einfache Nodes, seltener optionale werkzeugspezifische Nodes.
 
@@ -42,11 +42,11 @@ In beiden Fällen beginnt der Tree mit genau einem **Haupt-Node**; die beiden We
 
 - **Haupt-Node zuerst:** Alle weiteren Nodes spezifizieren den Haupt-Node oder ergänzen ihn mit eigenen Lösungen.
 - **Je detaillierter, desto weiter weg:** Je feiner ein Node ein Element ausarbeitet, desto weiter liegt er vom Haupt-Node entfernt. Was das Element grundlegend definiert (bei der Wand z. B. die einzelnen Schichten), steht im Haupt-Node; Parametrisierungen einzelner Teile hängen außen daran.
-- **Gruppieren** (beschlossen am 12.10.2026): Nodes lassen sich in der Node-Ansicht zu einer Gruppe zusammenfassen und zu **einem großen Node zuklappen**. Der Haupt-Node ist standardmäßig eine solche Gruppe. So sieht man sofort, was zur Definition des Elements grundlegend und nicht entbehrlich ist.
+- **Node-Gruppen** (beschlossen am 12.10.2026, kommen mit M11.1): Nodes lassen sich in der Node-Ansicht zu einer Node-Gruppe zusammenfassen und zu **einem großen Node zuklappen**. Der Haupt-Node ist standardmäßig eine solche Node-Gruppe. Sie ist nicht die Gruppe von Bauteilen (siehe [Gruppen und Module](../text-basiertes-speichern/text-basiertes-speichern-README.md#gruppen-und-module)). So sieht man sofort, was zur Definition des Elements grundlegend und nicht entbehrlich ist.
 - **Verbindungen zwischen Bauteilen** laufen über die Haupt-Nodes. Bilden zwei Wände eine saubere Ecke, werden ihre Haupt-Nodes verbunden. Wann eine Verbindung entsteht und sich löst, ist für alle Werkzeuge gleich (siehe [Verknüpfung](../zeichenwerkzeuge/zeichenwerkzeuge-README.md#verknüpfung)).
 - **Einfache Nodes bei allen Werkzeugen** (beschlossen am 13.10.2026): Jeder einfache Node lässt sich an jedes Werkzeug hängen.
 - **Gespeichert wird die Zusammensetzung**, nicht das Ergebnis: Die Teile, die ein Raster-Node erzeugt, werden berechnet und nicht gespeichert (siehe [Nodes der Werkzeuge](werkzeug-nodes.md#gespeichert-wird-die-zusammensetzung)).
-- **Archicad-Funktionen bleiben im Graphen** (beschlossen am 21.10.2026): Verschneidung, Öffnung, Push/Pull, Oberfläche pro Seite, Profile, Symbollinien und die mitgelieferten Objekte sind Nodes oder Parameter von Nodes; keine dieser Funktionen erzeugt Geometrie außerhalb des Graphen (siehe [Leitplanken](../archicad-funktionen.md#node-flow)).
+- **Archicad-Funktionen bleiben im Graphen** (beschlossen am 21.10.2026): Verschneidung, Durchbruch, Push/Pull, Oberfläche pro Seite, Profile, Symbollinien und die mitgelieferten Freiform-Vorlagen der Bibliothek sind Nodes oder Parameter von Nodes; keine dieser Funktionen erzeugt Geometrie außerhalb des Graphen (siehe [Leitplanken](../archicad-funktionen.md#node-flow)). Eine Verschneidung ist **nur** als Nodes gespeichert: *Boolean* mit einem *Element-Verweis* auf den Operator im Graphen des Ziels (beschlossen am 23.11.2026, [ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)).
 - **2D und 3D sind getrennte Flows**, weil sie ganz andere Dinge darstellen. 3D-Flows haben immer Standard-Nodes wie Geschoss und Position. 2D-Flows hängen an genau einer View (siehe [2D-Annotationen](../zeichenwerkzeuge/2d-annotationen.md)).
 
 ### Überblick: die zwei Wege
@@ -57,7 +57,7 @@ Im Überblick besteht jedes Element nur aus **einem Haupt-Node** (blau) und **Er
 
 ```mermaid
 flowchart LR
-    haupt["Haupt-Node Freiform<br/>nur Position, Geschoss"]
+    haupt["Haupt-Node Freiform<br/>nur Position, Geschoss,<br/>Drehung, Baustoff"]
     subgraph erg["Ergänzungs-Nodes (einfache Nodes)"]
         k["Linie/Kurve"] --> l["Loft"] --> e["Extrude"]
     end
@@ -100,8 +100,8 @@ flowchart LR
 
 | Graph | Neuberechnung | Warum |
 | --- | --- | --- |
-| **Edit-Node-Workflow** (Node-Ansicht eines Bauteils) | **Live:** sofort bei jeder Parameteränderung, wie die Wand selbst | Gespeichert ist nur die Zusammensetzung, das Ergebnis liegt im `.cache/` (siehe [Gespeichert wird die Zusammensetzung](werkzeug-nodes.md#gespeichert-wird-die-zusammensetzung)). Ändert man die Wand, passen sich z. B. die Fassaden-Paneele sofort an. |
-| **Freier Node-Workflow** | **Live:** genauso, sofort bei jeder Änderung am Graphen oder an einem Parameter | Beide Wege verhalten sich gleich: Gespeichert ist nur die Zusammensetzung der Freiform, das Ergebnis liegt im `.cache/` (siehe [Speichern](#speichern)). |
+| **Edit-Node-Workflow** (Node-Ansicht eines Bauteils) | **Live:** sofort bei jeder Parameteränderung, wie die Wand selbst | Gespeichert ist nur die Zusammensetzung, das Ergebnis wird berechnet, nie gespeichert (siehe [Gespeichert wird die Zusammensetzung](werkzeug-nodes.md#gespeichert-wird-die-zusammensetzung)). Ändert man die Wand, passen sich z. B. die Fassaden-Paneele sofort an. |
+| **Freier Node-Workflow** | **Live:** genauso, sofort bei jeder Änderung am Graphen oder an einem Parameter | Beide Wege verhalten sich gleich: Gespeichert ist nur die Zusammensetzung der Freiform, das Ergebnis wird berechnet, nie gespeichert (siehe [Speichern](#speichern)). |
 
 Damit gilt ADR 0035 („nicht automatisch“) nicht mehr, auch nicht für freie Node-Workflows.
 
@@ -120,7 +120,7 @@ Damit gilt ADR 0035 („nicht automatisch“) nicht mehr, auch nicht für freie 
 
 ### Vorschau
 
-**Stand:** Beschlossen am 16.10.2026, nicht gebaut
+**Stand:** Beschlossen am 16.10.2026, nicht gebaut; kommt mit M11.1
 
 In der Node-Ansicht gibt es ein **Vorschau-Fenster**, das nicht das ganze Modell zeigt, sondern **nur das Element**, an dem man arbeitet.
 
@@ -192,22 +192,23 @@ Blau: aus dem Wand-Werkzeug (Haupt-Node) · Orange: in der Node-Ansicht ergänzt
 
 **Stand:** Beschlossen am 12.10.2026, nicht gebaut
 
-- **Haupt-Node = `parameters`:** Der Haupt-Node ist nur eine Ansicht auf die vorhandenen `parameters` der [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md), einschließlich der werkzeugspezifischen Nodes, die zu ihm gehören (z. B. Rahmen und Verglasung beim Fenster). Nichts wird doppelt gespeichert, und der Prototyp bleibt gültig.
+- **Haupt-Node = Geometrie und Parametrik der Datei** (präzisiert am 23.11.2026, [ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)): Der Haupt-Node ist nur eine Ansicht auf `placement`, `parameters` und die geometrischen Verweise (Host, Anschlüsse) der [Bauteil-Datei](../text-basiertes-speichern/bauteil-datei.md), mit dem aufgelösten Typ bzw. Aufbau, einschließlich der werkzeugspezifischen Nodes, die zu ihm gehören (z. B. Rahmen und Verglasung beim Fenster). Layer, Umbau-Status und Beschreibung stehen am Rahmen der Datei und gehören nicht dazu. Nichts wird doppelt gespeichert, und der Prototyp bleibt gültig.
+- **Graph-Format** (beschlossen am 23.11.2026, [ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md), gebaut in M11): `nodes` ist ein **Objekt je Node-ID**, keine Liste, damit der Merge pro Bauteil zwei Branches, die je einen Node ergänzen, pro Node zusammenführt ([ADR 0016](../../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md) vergleicht Listen als einen Wert). Eine Kante steht **am Eingang des Ziel-Nodes**; die **Positionen** der Nodes auf der Leinwand stehen unter einem eigenen Schlüssel. Node-IDs gelten nur in ihrer Datei. Die Feldnamen legt der Spec von M11 fest.
+- **Element-Verweis** (M11): Ein Node kann den berechneten Körper eines anderen Elements als Eingang nehmen; das Feld mit dessen ID endet auf `Ref`, damit es beim Wechsel einer ID mit umgeschrieben wird. Damit und mit der Boolean-Schnittmenge sind Verschneidungen in M11 als Nodes möglich.
 - **Ergänzte Nodes** liegen **in der Datei des Elements, an dem sie hängen**: an der Wand im `object.json`, an einer Schicht in der Datei dieser Schicht. Eine Schicht bekommt dafür über die *Promotion bei Bedarf* eine eigene ID (siehe [Verschachtelung](../text-basiertes-speichern/text-basiertes-speichern-README.md#verschachtelung)). So bleibt es bei „ein Element = eine Datei“.
 - **Werkzeug-Änderung danach:** Fällt durch eine Änderung im Werkzeug die Stelle weg, an der Nodes hängen, z. B. weil der Aufbau getauscht wird und die Fassadenschicht verschwindet, **bleiben die Nodes erhalten und werden als „verwaist“ markiert**, wie Bemaßungen. Es gibt eine Warnung; der Nutzer hängt sie an eine andere Schicht oder löscht sie.
-- **Vorlagen:** Eine Ergänzung, z. B. eine Holzlattung für die Fassade, lässt sich **als Node-Vorlage speichern** und auf andere Bauteile anwenden (siehe [Node-Vorlagen](#node-vorlagen)).
+- **Vorlagen:** Eine Ergänzung, z. B. eine Holzlattung für die Fassade, lässt sich **als Node-Vorlage speichern** und auf andere Bauteile anwenden (siehe [Node-Vorlagen](#node-vorlagen), M11.1).
 
 ### Node-Vorlagen
 
-**Stand:** Beschlossen am 15.10.2026, nicht gebaut
+**Stand:** Beschlossen am 15.10.2026, nicht gebaut; kommt mit M11.1. Seit 23.11.2026 ist die Freiform-Vorlage ein Eintrag der Bibliothek ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)).
 
 Eine **Node-Vorlage** (*Node Template*) ist ein gespeicherter Ausschnitt eines Node-Graphen zum Wiederverwenden, z. B. eine Holzlattung (Material → Raster/Array → Offset). Sie ist ein [CAD-Attribut](../zeichenwerkzeuge/cad-attribute.md#node-vorlagen) wie ein Aufbau; ein Aufbau ist aber eine Liste von Schichten, eine Vorlage besteht aus Nodes.
 
-- **Zwei Arten:**
-  - **Ergänzungs-Vorlage:** Ergänzungs-Nodes, die man an ein bestehendes Element hängt, z. B. die Lattung an eine Wandschicht.
-  - **Freiform-Vorlage:** eine ganze [Freiform](../zeichenwerkzeuge/freiform.md) ohne Position, z. B. ein parametrischer Pflanzentrog, den man neu platziert.
+- **Ergänzungs-Vorlage:** Ergänzungs-Nodes, die man an ein bestehendes Element hängt, z. B. die Lattung an eine Wandschicht. Das ist die Node-Vorlage.
+- **Freiform-Vorlage:** eine ganze [Freiform](../zeichenwerkzeuge/freiform.md) ohne Position, z. B. ein parametrischer Pflanzentrog, den man neu platziert. Sie ist seit 23.11.2026 **keine Node-Vorlage mehr, sondern ein Eintrag der Bibliothek** (siehe [Objekt](../zeichenwerkzeuge/objekt.md)), mit denselben drei Ablagen wie unten; platziert wird sie mit dem Node *Objekt* oder dem Objekt-Werkzeug.
 - **Inhalt:** Name, Beschreibung, optional ein Vorschaubild, dazu die Nodes, ihre Verbindungen und Parameterwerte.
-- **Eingänge:** Eine Ergänzungs-Vorlage legt fest, **woran** sie sich hängen lässt: Schicht, Fläche, Kurve, Körper oder Teil (z. B. Rahmen). Beim Anwenden wird geprüft, ob das Ziel passt.
+- **Eingänge:** Eine Node-Vorlage legt fest, **woran** sie sich hängen lässt: Schicht, Fläche, Kurve, Körper oder Teil (z. B. Rahmen). Beim Anwenden wird geprüft, ob das Ziel passt.
 - **Freigegebene Parameter:** Beim Speichern wählt man, welche Parameter außen an der Vorlage einstellbar sind, z. B. Lattenabstand, Lattenbreite, Baustoff. Der Rest bleibt innen, ist aber bearbeitbar.
 - **Anwenden:** In der Node-Ansicht zieht man die Vorlage auf eine Schicht oder ein Teil. Sie erscheint dort als **zugeklappte Node-Gruppe**, die sich aufklappen lässt (siehe [Regeln](#regeln)). Die KI kann Vorlagen genauso anwenden.
 - **Kopie statt Verknüpfung:** Jedes Bauteil bekommt eine **eigene Kopie** in seiner Datei; gespeichert wird nur zur Info, aus welcher Vorlage sie stammt. Ändert man die Vorlage, ändern sich angewendete Kopien **nicht**. Verknüpfte Vorlagen, die alle Verwender mitändern, wären Instanzen und kommen später (siehe [Zurückgestellte Werkzeuge](../zeichenwerkzeuge/zurueckgestellt.md)).
@@ -219,7 +220,7 @@ Eine **Node-Vorlage** (*Node Template*) ist ein gespeicherter Ausschnitt eines N
 
 ## Freier Node-Workflow
 
-**Stand:** Beschlossen am 12.10.2026 für das MVP, nicht gebaut
+**Stand:** Beschlossen am 12.10.2026 für das MVP, nicht gebaut; kommt mit M11 (die 2D-Freiform nach den Views aus M24)
 
 Statt von Hand zu zeichnen, baut man eine [Freiform](../zeichenwerkzeuge/freiform.md) als **Kette aus einfachen Nodes**. Der Ausgang eines Nodes ist der Eingang des nächsten. Der Graph ist **immer sichtbar und editierbar** und auch ohne KI baubar.
 
@@ -238,13 +239,14 @@ Statt von Hand zu zeichnen, baut man eine [Freiform](../zeichenwerkzeuge/freifor
 **Stand:** Beschlossen am 12.10.2026
 
 - **Eine Freiform, eine Datei:** Der Graph gehört zur Freiform und liegt in ihrer Datei: `objects/<freeform-id>/object.json` in 3D, eine Annotation in `views/<view-id>/annotations/` in 2D (siehe [Freiform](../zeichenwerkzeuge/freiform.md)). Das ist genauso wie bei den ergänzten Nodes eines Werkzeug-Bauteils (siehe [Speichern der Nodes eines Bauteils](#speichern-der-nodes-eines-bauteils)). Einen eigenen Ordner für Graphen gibt es nicht.
-- **Gespeichert wird die Zusammensetzung**, nicht das Ergebnis. Was die Nodes erzeugen, z. B. 12 Lamellen, wird live berechnet und liegt nur im `.cache/`. Es sind keine eigenen Bauteile und haben keine eigene ID (siehe [Gespeichert wird die Zusammensetzung](werkzeug-nodes.md#gespeichert-wird-die-zusammensetzung)).
+- **Gespeichert wird die Zusammensetzung**, nicht das Ergebnis. Was die Nodes erzeugen, z. B. 12 Lamellen, wird live berechnet, nie gespeichert. Es sind keine eigenen Bauteile und haben keine eigene ID (siehe [Gespeichert wird die Zusammensetzung](werkzeug-nodes.md#gespeichert-wird-die-zusammensetzung)).
 - **Ändern heißt Nodes ändern:** Die Form ändert man über die Nodes und ihre Parameter. Verschieben oder Drehen der ganzen Freiform ändert nur ihren Haupt-Node.
-- **Herkunft:** Wer eine Freiform erzeugt oder ändert (Nutzer, KI, Import), steht wie bei jedem Bauteil im Provenance Log.
+- **Herkunft:** Was die KI an einer Freiform erzeugt oder ändert, steht wie bei jedem Bauteil im Provenance Log; Änderungen des Nutzers werden nicht protokolliert.
 
 ## Stand und Widersprüche
 
 - **Nichts davon ist implementiert.**
+- **Grundsätze des Graphen** (beschlossen am 23.11.2026, [ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)): Haupt-Node nur Geometrie und Parametrik, `nodes` als Objekt je Node-ID mit Kanten am Eingang, Verschneidung nur als Nodes, Ergebnis berechnet, nie gespeichert, Freiform als `freeform` getrennt vom Objekt (`genericObject`), Freiform-Vorlagen in der Bibliothek.
 - **Freier Graph = Freiform** (beschlossen am 12.10.2026): Laut Ursprungsidee und ADR [0012](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0012-mvp-workflow-results-are-normal-entities-with-provenance.md) lag ein freier Graph in `workflows/` und erzeugte „gebackene“ Bauteile mit *Workflow Output Link*; von Hand geänderte Ergebnisse wurden *Diverged Workflow Output*. Jetzt ist ein freier Graph eine Freiform, deren Ergebnis nur berechnet wird. Der Ordner `workflows/` und beide Begriffe entfallen, die ADRs werden angepasst.
 - **Keine KI-Nodes** (beschlossen am 12.10.2026): Die Ursprungsidee kannte mechanische Nodes und KI-Nodes mit eingefrorenem Prompt und Seed. Jetzt gibt es nur mechanische Nodes; die KI baut Graphen, ist aber kein Teil davon.
 - **Haupt-Node, einfache Nodes und Node-Ansicht** sind neu (Oktober 2026) und stehen in keiner Quelle. Der frühere *Grund-Node* der Freiform ist seit 12.10.2026 im Haupt-Node aufgegangen: Beide hatten dieselbe Aufgabe, nur die Werkzeuge dahinter unterscheiden sich. Wie sie gespeichert werden, steht unter [Speichern der Nodes eines Bauteils](#speichern-der-nodes-eines-bauteils).

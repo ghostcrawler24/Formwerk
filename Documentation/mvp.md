@@ -15,41 +15,42 @@ Die erste Version ist eine **Desktop-App** (Web und iPad kommen später, siehe [
 | **UI** | Konzept des Templates, aber präziser. Feste Grundanordnung (links Navigator und Git, Mitte Tabs mit bis zu 4 Split-Views, rechts KI-Chat mit zuschaltbarer Bauteil-Liste), per Snapping frei umstellbar. Parameter im Einstellungsdialog per Doppelklick oder Tastenkürzel. Startseite (neues Projekt, öffnen, zuletzt verwendet), Storey-Verwaltung als Popup aus der Topbar, Auswählen, Verschieben, Löschen und Undo/Redo wie in ArchiCAD (beschlossen am 16.10.2026). Einstellungen getrennt nach Projekt, Attributen, Geschossen, Werkzeug-Voreinstellungen (pro Nutzer) und Arbeitsumgebung, alle als modale Popups, erreichbar über das Menü in der Topbar; Werkzeug-Popups mit Vorschau in 2D und 3D; Infobox wie in ArchiCAD (beschlossen am 16.10.2026). | [UI](ui/ui-README.md#umfang-im-mvp) |
 | **Pläne** | Views (Grundriss, Schnitt, Ansicht, 3D), Saved Views mit Darstellungs-Kombinationen nach ArchiCAD-Art, Layouts A4–A0 mit Plankopf-Vorlagen, Plansets, Planindex pro Layout als Commit mit Git-Tag. Export: Layout als PDF, DWG, DXF; Planset als einzelne oder zusammengefasste PDFs. | [Views, Layouts und Plansets](plaene/plaene-README.md) |
 | **2D-Werkzeuge** | Alle: Linie, Polylinie, Kreis, Schraffur (Vollfläche, Muster, Mischschraffur), Bemaßung (Maß und Kote), Text, Freiform (2D) | [2D-Annotationen](zeichenwerkzeuge/2d-annotationen.md#werkzeuge) |
-| **3D-Werkzeuge** | In dieser Reihenfolge: **Priorität 1** Wand (auch gebogen und schräg), Decke/Boden mit Aussparungen und Gefälle, Fenster, Tür, Treppe · **Priorität 2** Freiform, Dach (Einzeldachfläche; Mehrflächendach experimentell), Objekt · **Priorität 3** (seit 21.10.2026) Zone, Öffnung, Verschneidung. **Nicht im MVP** (seit 13.10.2026, bestätigt am 21.10.2026): Stütze, Balken, Geländer; dazu Vorhangfassade, Gelände, Dachfenster. Verknüpfung bei allen Werkzeugen gleich. | [Zeichenwerkzeuge](zeichenwerkzeuge/zeichenwerkzeuge-README.md#3d-werkzeuge), [Nodes der Werkzeuge](node-flow/werkzeug-nodes.md) |
+| **3D-Werkzeuge** | In dieser Reihenfolge: **Priorität 1** Wand (auch gebogen und schräg), Decke/Boden mit Aussparungen und Gefälle, Fenster, Tür, Treppe · **Priorität 2** Freiform, Dach (Einzeldachfläche; Mehrflächendach experimentell), Objekt · **Priorität 3** (seit 21.10.2026) Zone, Durchbruch (bis 23.11.2026 „Öffnung“), Verschneidung. **Nicht im MVP** (seit 13.10.2026, bestätigt am 21.10.2026): Stütze, Balken, Geländer; dazu Vorhangfassade, Gelände, Dachfenster. Verknüpfung bei allen Werkzeugen gleich. | [Zeichenwerkzeuge](zeichenwerkzeuge/zeichenwerkzeuge-README.md#3d-werkzeuge), [Nodes der Werkzeuge](node-flow/werkzeug-nodes.md) |
 | **Konto** | Eigenes Formwerk-Konto (E-Mail oder Google) für Einstellungen abgleichen, Lizenz und als Vorbereitung für Web und iPad. Wird als Letztes gebaut (beschlossen am 16.10.2026). | [Formwerk-Konto](software-architektur/konto.md) |
 | **Baustoffe** | Baustoff verbindet Schnittschraffur und Oberfläche und ist ein Parameter im Node. Schraffur-Muster aus Nodes, Standardsatz nach SIA 400. Seit 21.10.2026 Oberfläche pro Seite (vorher eine für alle Seiten). | [CAD-Attribute](zeichenwerkzeuge/cad-attribute.md#baustoff) |
-| **Archicad-Kernfunktionen** | Beschlossen am 21.10.2026: Kernfunktionen von Archicad als Kopie, Abweichungen festgelegt. Attribute (Layer-Status, Linientypen, 255 Stifte, Oberflächen-Maler …), Zone, Öffnung, Verschneidung, Bearbeiten (Pet Palette, Drehen, Spiegeln, Multiplizieren …), Eingabehilfen (Winkel mit Shift, Hilfslinien, Raster, Tracker, Zauberstab), Arbeiten im 3D, Suchen & Auswählen, Umbau-Darstellung, Modellansichtsoptionen, Beschriftung, automatische Bemaßung, Masterlayout, BIM-Daten mit Listen, Module. Alles unter Leitplanken, die Textformat, Git, Node-Flow und Modularität schützen. | [Archicad-Kernfunktionen](archicad-funktionen.md), [BIM-Daten](bim-daten/bim-daten-README.md) |
+| **Archicad-Kernfunktionen** | Beschlossen am 21.10.2026: Kernfunktionen von Archicad als Kopie, Abweichungen festgelegt. Attribute (Layer-Status, Linientypen, 255 Stifte, Oberflächen-Maler …), Zone, Durchbruch, Verschneidung, Bearbeiten (Pet Palette, Drehen, Spiegeln, Multiplizieren …), Eingabehilfen (Winkel mit Shift, Hilfslinien, Raster, Tracker, Zauberstab), Arbeiten im 3D, Suchen & Auswählen, Umbau-Darstellung, Modellansichtsoptionen, Beschriftung, automatische Bemaßung, Masterlayout, BIM-Daten mit Listen, Module. Alles unter Leitplanken, die Textformat, Git, Node-Flow und Modularität schützen. | [Archicad-Kernfunktionen](archicad-funktionen.md), [BIM-Daten](bim-daten/bim-daten-README.md) |
 
 ## Geänderte ADRs
 
-Diese ADRs werden an die Beschlüsse ab dem 12.10.2026 **angepasst**. Sie liegen im alten Repo und werden nicht kopiert (siehe [Übernahme aus dem alten Repo](Documentation-README.md#übernahme-aus-dem-alten-repo)); bis sie neu geschrieben sind, gilt diese Dokumentation.
+Diese ADRs werden an die Beschlüsse ab dem 12.10.2026 **angepasst**. Sie liegen im alten Repo und werden nicht kopiert (siehe [Übernahme aus dem alten Repo](Documentation-README.md#übernahme-aus-dem-alten-repo)); bis sie neu geschrieben sind, gilt diese Dokumentation. Die Spalte *Ersetzt durch* nennt das ADR von Formwerk, das den neuen Beschluss festhält, wo es eines gibt.
 
-| Thema | Bisher (ADR) | Jetzt |
-| --- | --- | --- |
-| Remote-Git | Rein lokal, kein Push/Pull (0030) | Push/Pull mit GitHub |
-| Merge | Nur Branches vergleichen (0031) | Echtes Mergen mit Konfliktlösung |
-| Treppe, Dach | Später (0101, 0102) | Im MVP |
-| Stütze, Balken | Im MVP (0075–0084) | Später (beschlossen am 13.10.2026). Das Geländer (0103) bleibt später. |
-| Wandachse | Nur gerade Strecken (0064) | Auch gebogen; dazu schräge Wände (beschlossen am 13.10.2026) |
-| Wandanschlüsse | Nur aus der Geometrie abgeleitet (0065) | Verknüpfung wird gespeichert (Fangen, Polywand); die Form der Ecke wird berechnet (beschlossen am 14.10.2026) |
-| Material | Ein Material pro Bauteil für das Aussehen (0067, 0081) | Baustoff mit Schnittschraffur, Oberfläche und Priorität (beschlossen am 13.10.2026) |
-| Löcher in Decken | Keine (0074) | Aussparungen durch Darüberzeichnen |
-| Ungültig machende Wandänderung | Blockiert (0022) | Erlaubt, mit Hinweis |
-| Verglasung, Rahmen, Aufschlag, Flügel | Später | Im MVP Pflicht; Türen im MVP nur einflügelig |
-| Import in Formwerk-Bauteile | Späterer Schritt | Im MVP, wo möglich |
-| Verschachtelte Subblöcke | Subblock nur in einem Block; Promotion nach dem MVP | Beliebig tief, flach im Ordner des Blocks abgelegt; Promotion im MVP bei Bedarf |
-| Grundkörper | `genericObject` mit `kind: primitive` (0061) | Neues Element *Freeform* (Freiform) |
-| Bezugsseite Wand / Decke | Nur Kanten und Mitte (0068, 0080) | Dazu **Schicht** und **frei**; Mitte bei beiden `center` (ADR 0068: `centered`) |
-| Routinen | Ein Graph-Schema mit Node Workflows in `workflows/` (0032) | Eigenes Format in `routines/` |
-| Freie Node Workflows | Eigener Graph in `workflows/`, Ergebnisse als gebackene Bauteile mit Workflow Output Link (0012) | Freiform mit Nodes in ihrer Datei, Ergebnis nur berechnet |
-| Neuberechnung von Nodes | Nicht automatisch (0035) | Live, in beiden Node-Workflows |
-| KI-Nodes | Mechanische und KI-Nodes (Ursprungsidee) | Nur mechanische Nodes; die KI baut Graphen |
-| View Overrides | Eingeschränkt geometrisch erlaubt (0114) | Nur Darstellung |
-| Export | IFC-Austausch später (0129) | DWG, DXF, IFC und OBJ im MVP |
-| Pläne/Layouts, PDF-Export | Später | Im MVP, mit Plansets und Planindex (beschlossen am 13.10.2026) |
-| Räume / Zonen | Keine eigenen 3D Objects (0100) | Zone im MVP, mit Flächen nach SIA 416 (beschlossen am 21.10.2026) |
-| Wiederholte Objekte | Nur einzelne Kopien (0099) | Module als verknüpfte Instanzen im Projekt; Overrides an Instanzen später (beschlossen am 21.10.2026) |
-| Bauteillisten | Später (0126) | Listen als View im MVP (beschlossen am 21.10.2026) |
+| Thema | Bisher (ADR) | Jetzt | Ersetzt durch |
+| --- | --- | --- | --- |
+| Remote-Git | Rein lokal, kein Push/Pull (0030) | Push/Pull mit GitHub | – |
+| Merge | Nur Branches vergleichen (0031) | Echtes Mergen mit Konfliktlösung | [ADR 0016](../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md) |
+| Treppe, Dach | Später (0101, 0102) | Im MVP | – |
+| Stütze, Balken | Im MVP (0075–0084) | Später (beschlossen am 13.10.2026). Das Geländer (0103) bleibt später. | – |
+| Wandachse | Nur gerade Strecken (0064) | Auch gebogen; dazu schräge Wände (beschlossen am 13.10.2026) | – |
+| Wandanschlüsse | Nur aus der Geometrie abgeleitet (0065) | Verknüpfung wird gespeichert (Fangen, Polywand); die Form der Ecke wird berechnet (beschlossen am 14.10.2026) | – |
+| Material | Ein Material pro Bauteil für das Aussehen (0067, 0081) | Baustoff mit Schnittschraffur, Oberfläche und Priorität (beschlossen am 13.10.2026) | – |
+| Löcher in Decken | Keine (0074) | Aussparungen durch Darüberzeichnen | – |
+| Ungültig machende Wandänderung | Blockiert (0022) | Erlaubt, mit Hinweis | – |
+| Verglasung, Rahmen, Aufschlag, Flügel | Später | Im MVP Pflicht; Türen im MVP nur einflügelig | – |
+| Import in Formwerk-Bauteile | Späterer Schritt | Im MVP, wo möglich | – |
+| Verschachtelte Subblöcke | Subblock nur in einem Block; Promotion nach dem MVP | Beliebig tief, flach im Ordner des Blocks abgelegt; Promotion im MVP bei Bedarf | – |
+| Grundkörper | `genericObject` mit `kind: primitive` (0061) | Neues Element *Freeform* (Freiform) | [ADR 0020](../docs/adr/0020-grundsaetze-des-node-graphen.md) (Freiform `freeform`, Objekt `genericObject`) |
+| Bezugsseite Wand / Decke | Nur Kanten und Mitte (0068, 0080) | Dazu **Schicht** und **frei**; Mitte bei beiden `center` (ADR 0068: `centered`) | – |
+| Routinen | Ein Graph-Schema mit Node Workflows in `workflows/` (0032) | Eigenes Format in `routines/` | – |
+| Freie Node Workflows | Eigener Graph in `workflows/`, Ergebnisse als gebackene Bauteile mit Workflow Output Link (0012) | Freiform mit Nodes in ihrer Datei, Ergebnis nur berechnet | [ADR 0020](../docs/adr/0020-grundsaetze-des-node-graphen.md) (Graph in der Datei, Ergebnis berechnet, nie gespeichert) |
+| Neuberechnung von Nodes | Nicht automatisch (0035) | Live, in beiden Node-Workflows | [ADR 0020](../docs/adr/0020-grundsaetze-des-node-graphen.md) für den Graphen; live: [Neuberechnung](node-flow/node-flow-README.md#neuberechnung) |
+| KI-Nodes | Mechanische und KI-Nodes (Ursprungsidee) | Nur mechanische Nodes; die KI baut Graphen | – |
+| View Overrides | Eingeschränkt geometrisch erlaubt (0114) | Nur Darstellung | – |
+| Export | IFC-Austausch später (0129) | DWG, DXF, IFC und OBJ im MVP | – |
+| Pläne/Layouts, PDF-Export | Später | Im MVP, mit Plansets und Planindex (beschlossen am 13.10.2026) | – |
+| Räume / Zonen | Keine eigenen 3D Objects (0100) | Zone im MVP, mit Flächen nach SIA 416 (beschlossen am 21.10.2026) | – |
+| Wiederholte Objekte | Nur einzelne Kopien (0099) | Module als verknüpfte Instanzen im Projekt; Overrides an Instanzen später (beschlossen am 21.10.2026) | – |
+| Bauteillisten | Später (0126) | Listen als View im MVP (beschlossen am 21.10.2026) | – |
+| IDs beim Merge | Gleiche neue ID beim Merge umnummeriert ([ADR 0016](../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md), [#367](https://github.com/ghostcrawler24/Formwerk/issues/367), Formwerk M8) | Branch-ID im Branch, Main-ID beim ersten Ankommen in `main`, kein Umnummerieren (beschlossen am 23.11.2026, gebaut in M9.3) | [ADR 0019](../docs/adr/0019-id-system-branch-id-und-main-id.md) |
 
 ## Noch offen
 

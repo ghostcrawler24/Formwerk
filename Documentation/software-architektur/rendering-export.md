@@ -219,7 +219,7 @@ Fotorealistische Bilder sind nicht Teil des Viewports; dafür ist später [Unrea
 
 **Seit 21.10.2026** (F7, E1, OF2/OF4, [Archicad-Kernfunktionen](../archicad-funktionen.md#modularität)), beschlossen, nicht gebaut:
 
-- **Weitere Darstellungsarten:** **Weißmodell** (alle Flächen weiß, mit Schatten) und **verdeckte Linien** (nur sichtbare Kanten, wie ein Plan; dieselbe Berechnung nutzen Ansichten und Schnitte in M14).
+- **Weitere Darstellungsarten:** **Weißmodell** (alle Flächen weiß, mit Schatten) und **verdeckte Linien** (nur sichtbare Kanten, wie ein Plan; dieselbe Berechnung nutzen Ansichten und Schnitte in M25).
 - **3D-Schnittebenen**, frei setzbar, und **nur Auswahl/Markierungsbereich** zeigen: im Viewport (Clipping in three.js); die Einstellungen gehören zur View, nicht zum Bauteil.
 - **Schatten mit Sonnenstand:** Sonne aus Ort (Projektinfo), Datum und Uhrzeit, gezeichnet von three.js.
 - **Drahtmodell pro Layer** (EB1): Bauteile auf einem Layer mit 3D-Status *Drahtmodell* zeigt der Viewport nur als Kanten. Gebaut seit [#172](https://github.com/ghostcrawler24/Formwerk/issues/172) für Wände: `SceneMesh.wireframe` aus dem Layer (siehe [Layer](../zeichenwerkzeuge/cad-attribute.md#layer)); die 3D-View blendet die Flächen aus und zeigt die Kanten in beiden Darstellungsarten, einfach schattiert und voll gerendert.
