@@ -19,6 +19,7 @@ use crate::change_summary::{ChangeEntry, change_summary};
 use crate::component::slab::outline::OutlinePoint;
 use crate::connection::WallConnections;
 use crate::corner_move::CornerMove;
+use crate::id_scheme::IdScheme;
 use crate::layer_lock::locked_object_error;
 use crate::object_parameters::ParameterSetting;
 use crate::opening_flip::OpeningFlip;
@@ -602,7 +603,18 @@ pub fn apply_change_from(
     change: &ProjectChange,
     source: &ChangeSource,
 ) -> Result<ChangeOutcome, ProjectKernelError> {
-    let snapshot = load_project(project)?;
+    apply_change_with_scheme(project, change, source, &IdScheme::Main)
+}
+
+/// [`apply_change_from`] in a state with the ID-Schema `scheme` (ADR 0019): with
+/// [`IdScheme::Main`] it is the same, in a branch the change gives out Branch IDs.
+pub fn apply_change_with_scheme(
+    project: impl AsRef<Path>,
+    change: &ProjectChange,
+    source: &ChangeSource,
+    scheme: &IdScheme,
+) -> Result<ChangeOutcome, ProjectKernelError> {
+    let snapshot = load_project(project)?.with_id_scheme(scheme.clone());
     let (outcome, _) = check_change(&snapshot, change, source)?.into_parts();
     if outcome.status == ChangeStatus::Accepted {
         write_changed_records(snapshot.root(), &outcome.changed_records)?;

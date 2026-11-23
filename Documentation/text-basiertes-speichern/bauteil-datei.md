@@ -58,6 +58,8 @@ Der erste Override bringt das Objekt mit (und ein Komma an der Zeile davor), das
 
 Eine neue Main-ID ist ein Präfix, ein `-` und eine mindestens dreistellige Nummer (`wall-001`). Die Nummer ist eins mehr als das Maximum aus dem Zähler des Präfixes in `id-counters.json` und der höchsten Nummer einer vorhandenen ID der Form `<präfix>-<ziffern>`. Lücken füllt der Kernel nicht, und eine ID kommt nie wieder, auch nicht, wenn das Bauteil mit der höchsten Nummer gelöscht wurde; alte Commits und Issues zeigen so nie auf ein anderes Bauteil.
 
+**ID-Schema und Zufall** ([#454](https://github.com/ghostcrawler24/Formwerk/issues/454)): Die eine ID-Vergabe des Kernels richtet sich nach dem ID-Schema des aktuellen Stands, *Main* oder *Branch mit Code*; ohne Repository und auf `main` gilt *Main*. Im Branch ist eine neue ID `<präfix>~<Code>-<Zufall>`: der Code 1 bis 4 Zeichen `A–Z` und `0–9`, ein Buchstabe zuerst; der Zufall 6 Zeichen aus `0123456789abcdefghjkmnpqrstvwxyz` (z. B. `wall~DV-m23ynw`). Ist die ID schon die ID oder der `branchId` einer Project Entity im Stand oder in derselben Änderung vergeben, würfelt der Kernel neu; `id-counters.json` bleibt dabei unberührt. Den Zufall bekommt der Kernel von außen: in der App echte Zufallszahlen, in Tests (Seam A, B und Mock) die feste Folge von mulberry32 mit einem Startwert, je Branch ID eine 32-Bit-Zahl, deren obere 30 Bit die 6 Zeichen ergeben (Startwert 1: `m23ynw`, `02smkj`, `gw3c9t`, …). Eine ID mit `~` ist nie eine Main-ID, auch wenn ihr Zufall nur aus Ziffern besteht.
+
 `id-counters.json` liegt im Projektordner und hält pro ID-Präfix die höchste Nummer, die je vergeben wurde; die Schlüssel stehen alphabetisch:
 
 ```json

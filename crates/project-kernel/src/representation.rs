@@ -24,6 +24,7 @@ use serde_json::Value;
 use crate::cad_attributes::CadAttributeKind;
 use crate::comment_thread::{CommentThread, parse_comment_threads};
 use crate::component_kind::ComponentKind;
+use crate::id_scheme::IdScheme;
 use crate::note::{Note, parse_notes};
 use crate::numerical_interpretation::round_coordinate;
 use crate::provenance::{self, InvalidProvenanceLine, ProvenanceEntry};
@@ -55,6 +56,8 @@ pub struct ProjectSnapshot {
     comment_threads: Vec<CommentThread>,
     notes: Vec<Note>,
     index: ProjectIndex,
+    /// How changes on this state give out new IDs (ADR 0019); *Main* after loading.
+    id_scheme: IdScheme,
 }
 
 impl ProjectSnapshot {
@@ -107,6 +110,7 @@ impl ProjectSnapshot {
             comment_threads,
             notes,
             index,
+            id_scheme: IdScheme::Main,
         }
     }
 
@@ -124,7 +128,7 @@ impl ProjectSnapshot {
                 ));
             }
         }
-        Self::from_records(self.root.clone(), records)
+        Self::from_records(self.root.clone(), records).with_id_scheme(self.id_scheme.clone())
     }
 
     /// The project state of only those records whose path `keeps`, built like a loaded
@@ -136,7 +140,20 @@ impl ProjectSnapshot {
             .filter(|record| keeps(&record.relative_path))
             .cloned()
             .collect();
-        Self::from_records(self.root.clone(), records)
+        Self::from_records(self.root.clone(), records).with_id_scheme(self.id_scheme.clone())
+    }
+
+    /// This state with the ID-Schema `scheme` (ADR 0019): the changes checked on it, and on
+    /// the states after them, give out new IDs by it.
+    pub fn with_id_scheme(mut self, scheme: IdScheme) -> Self {
+        self.id_scheme = scheme;
+        self
+    }
+
+    /// How changes on this state give out new IDs; *Main* unless
+    /// [`with_id_scheme`](Self::with_id_scheme) set another.
+    pub fn id_scheme(&self) -> &IdScheme {
+        &self.id_scheme
     }
 
     pub fn root(&self) -> &Path {

@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::id_counters::IdAssignment;
+use crate::id_scheme::has_id_prefix;
 use crate::representation::string_field;
 use crate::validation::{RECORD_SCHEMA_VERSION, ValidationDiagnostic, require_schema_version};
 use crate::writing::format_project_record;
@@ -149,7 +150,7 @@ impl RecordFolder {
                     self.label
                 )));
             }
-            if !id.starts_with(&format!("{}-", self.prefix)) {
+            if !has_id_prefix(id, self.prefix) {
                 diagnostics.push(
                     error(format!(
                         "{} id {id} must begin with {}-",

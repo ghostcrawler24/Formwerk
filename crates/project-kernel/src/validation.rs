@@ -14,6 +14,7 @@ use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
 use crate::component_kind::ComponentKind;
 use crate::id_counters::ID_COUNTERS_RECORD;
+use crate::id_scheme::has_id_prefix;
 use crate::merge::{is_merge_log_path, merge_log_warnings};
 use crate::note::validate_notes;
 use crate::numerical_interpretation::round_coordinate;
@@ -552,8 +553,9 @@ fn validate_object_id(
     }
 }
 
-/// The ID of an object begins with the prefix of its kind and a hyphen (#356); a kind
-/// without a module is reported by [`validate_object_type`] already.
+/// The ID of an object begins with the prefix of its kind and a hyphen (#356), or is a Branch
+/// ID with that prefix (ADR 0019); a kind without a module is reported by
+/// [`validate_object_type`] already.
 fn validate_id_prefix(
     record: &ProjectRecord,
     json: &Value,
@@ -566,7 +568,7 @@ fn validate_id_prefix(
         return;
     };
     let prefix = module.id_prefix();
-    if !id.starts_with(&format!("{prefix}-")) {
+    if !has_id_prefix(id, prefix) {
         diagnostics.push(
             ValidationDiagnostic::error(
                 Some(record.relative_path().to_path_buf()),

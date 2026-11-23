@@ -29,6 +29,7 @@ mod door_creation;
 mod general_material;
 mod hatch_orientation;
 mod id_counters;
+mod id_scheme;
 mod intersection_group;
 mod layer_lock;
 mod line_types;
@@ -89,7 +90,7 @@ pub use cad_attribute_change::{
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
     ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewSlab, NewWall,
-    ProjectChange, apply_change, apply_change_from, check_change,
+    ProjectChange, apply_change, apply_change_from, apply_change_with_scheme, check_change,
 };
 pub use change_description::{ChangeDescription, new_errors};
 pub use change_summary::{
@@ -140,6 +141,9 @@ pub use derived_outputs::{
 };
 pub use door_creation::NewDoor;
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
+pub use id_scheme::{
+    BRANCH_ID_ALPHABET, BRANCH_ID_RANDOM_LENGTH, IdForm, IdRandom, IdScheme, is_branch_code,
+};
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use merge::{
     MergeAnswer, MergeError, MergeFix, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus,
