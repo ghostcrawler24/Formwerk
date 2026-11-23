@@ -4229,15 +4229,15 @@ Hat eine eigene stabile ID – oder ist nur ein berechnetes Detail eines Besitze
 _Avoid_: File-Backed, Selectable, Uneditable, Invisible
 
 **Main ID (Main-ID)**:
-Endgültige ID einer Project Entity, `<präfix>-NNN`, z. B. `wall-015`: fortlaufend je Präfix über `id-counters.json`, nie wiederverwendet. Vergeben beim Anlegen auf `main` oder beim ersten Ankommen in `main` (Merge, *Auswahl in main übernehmen*); danach ändert sie sich nie ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md), gebaut in M9.3).
+Endgültige ID einer Project Entity, `<präfix>-NNN`, z. B. `wall-015`: fortlaufend je Präfix über `id-counters.json`, nie wiederverwendet. Vergeben beim Anlegen auf `main` oder beim ersten Ankommen in `main` (Merge, *Auswahl in main übernehmen*); danach ändert sie sich nie, außer beim Nachrücken eigener, nie gepushter Objekte auf `main` (Hinweis in der App, `moved` in der Provenance). Die Nummern vergibt der Kernel in der Reihenfolge der Erstellungszeit, Hosts vor Subblöcken ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md), gebaut mit [#458](https://github.com/ghostcrawler24/Formwerk/issues/458), [#460](https://github.com/ghostcrawler24/Formwerk/issues/460) und [#463](https://github.com/ghostcrawler24/Formwerk/issues/463)).
 _Avoid_: Nummer (das ist die Element Number), UID
 
 **Branch ID (Branch-ID)**:
-ID einer Project Entity, die es nur in einem Branch außer `main` gibt, `<präfix>~<Branch-Kürzel>-<Zufall>`, z. B. `wall~DV-7f3k`; eindeutig ohne Abstimmung, nie wiederverwendet. Beim ersten Ankommen in `main` wechseln Ordner, `id` und alle Verweise einmal auf die Main ID; die Branch ID bleibt als Feld `branchId` und in der Zuordnungstabelle unter `provenance/` stehen ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md)).
+ID einer Project Entity, die es nur in einem Branch außer `main` gibt, `<präfix>~<Branch-Kürzel>-<Zufall>`, z. B. `wall~DV-7f3k9q` (Zufall: 6 Zeichen); eindeutig ohne Abstimmung, nie wiederverwendet. Beim ersten Ankommen in `main` wechseln Ordner, `id` und alle Verweise einmal auf die Main ID; die Branch ID bleibt als Feld `branchId` und in der Zuordnungstabelle (`mainIds` in `provenance/merge/`) stehen. Texte mit einer alten Branch ID werden nie umgeschrieben, nur in der Anzeige aufgelöst ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md), gebaut mit [#454](https://github.com/ghostcrawler24/Formwerk/issues/454), [#456](https://github.com/ghostcrawler24/Formwerk/issues/456), [#458](https://github.com/ghostcrawler24/Formwerk/issues/458) und [#461](https://github.com/ghostcrawler24/Formwerk/issues/461)).
 _Avoid_: temporäre ID, Entwurfs-ID
 
 **Branch Code (Branch-Kürzel)**:
-Kurzes Zeichen eines Model Branch in seinen Branch IDs, z. B. `DV`: beim Anlegen des Branch aus seinem Namen gebildet, änderbar, im Projekt eindeutig ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md)).
+Kurzes Zeichen eines Model Branch in seinen Branch IDs, z. B. `DV`: beim Anlegen des Branch aus seinem Namen gebildet, änderbar, im Projekt eindeutig, 1 bis 4 Zeichen `A–Z0–9`, ein Buchstabe zuerst. Er steht in `branch-codes.json`, die ein eigener Commit beim Anlegen des Branch ergänzt ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md), gebaut mit [#455](https://github.com/ghostcrawler24/Formwerk/issues/455)).
 _Avoid_: Branch-Präfix
 
 **Promotion**:

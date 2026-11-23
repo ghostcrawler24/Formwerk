@@ -13,7 +13,7 @@ projekt/                                = Git-Repository
 │   │   ├── window-001.json             Fenster (Subblock, liegt beim Host)          Prototyp
 │   │   ├── door-001.json               Tür (Subblock)                               Prototyp
 │   │   └── sash-001.json               tieferer Subblock, flach (hostRef: window)   Beschlossen
-│   ├── wall~DV-7f3k/                   nur in einem Branch: Branch-ID (ADR 0019)    Beschlossen
+│   ├── wall~DV-7f3k9q/                 nur in einem Branch: Branch-ID (ADR 0019)    Gebaut
 │   ├── freeform-001/
 │   │   └── object.json                 Freiform: Haupt-Node + Nodes des Graphen     Beschlossen
 │   ├── zone-001/object.json            Zone: Innenpunkt oder Umriss (21.10.2026)    Beschlossen
@@ -119,7 +119,7 @@ Wo die einzelnen Teile beschrieben sind:
 
 **Nicht im Projekt** (beschlossen am 21.10.2026, siehe [Leitplanken](../archicad-funktionen.md#text-basiertes-speichern)): Auswahl, Benutzerursprung, temporäre Hilfslinien, Trace & Reference, Tracker-Felder, Fangradius, Winkel-Liste, Konstruktionsraster, aktive Ebene und Kataloge der App. Seit 23.11.2026 auch der Branch, auf dem eine offene View steht: Er ist nutzerlokal; im Projekt hält nur eine Saved View auf einem Layout ihren Branch (siehe [Saved Views](../plaene/plaene-README.md#saved-views)). Sie liegen in der Arbeitsumgebung des Nutzers oder in der App und erzeugen keine Working Changes.
 
-**IDs** (beschlossen am 23.11.2026, [ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)): Jede Project Entity, ob Bauteil, CAD-Attribut, Geschoss, Kommentar, Notiz, View oder Annotation, hat eine Main-ID (`wall-001`, `view-001`, `layout-001`) oder, solange es sie nur in einem Branch außer `main` gibt, eine Branch-ID (`wall~DV-7f3k`). Beim ersten Ankommen in `main` wechselt die Branch-ID einmal auf die Main-ID, mit dem Ordner und allen Verweisen (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)).
+**IDs** (beschlossen am 23.11.2026, [ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)): Jede Project Entity, ob Bauteil, CAD-Attribut, Geschoss, Kommentar, Notiz, View oder Annotation, hat eine Main-ID (`wall-001`, `view-001`, `layout-001`) oder, solange es sie nur in einem Branch außer `main` gibt, eine Branch-ID (`wall~DV-7f3k9q`). Beim ersten Ankommen in `main` wechselt die Branch-ID einmal auf die Main-ID, mit dem Ordner und allen Verweisen (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)).
 
 **Views und Darstellung** (beschlossen am 23.11.2026): Views werden mit M24 Project Records mit Main- oder Branch-ID (`view-001`), Layouts mit M14 (`layout-001`). Die Darstellung (Ausschnitt, Maßstab, Layer-Kombination, Stiftset, Override-Regeln) steht nicht in `view.json`, sondern in der Saved View; die View behält Typ, Geschoss bzw. Schnittlinie und ihre Annotationen. View Overrides und Override-Regeln ändern nur die Darstellung, nie das Bauteil. Saved Views kommen mit M24; M14 setzt sie auf Layouts.
 
