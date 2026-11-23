@@ -1,5 +1,5 @@
 {
-  "about": "Aus Branch übernehmen (#389): zwei Wände, Model Commit; in variante wall-001 3 m hoch und eine neue wall-003, committet; zurück auf main eine andere neue wall-003, committet. Aus einem unbekannten Branch und aus dem aktuellen ist ein Fehler. wall-001 und wall-003 aus variante übernehmen ersetzt wall-001 und nummeriert die neue Wand auf wall-004 um, als Undo Step „Aus Branch übernehmen“; Rückgängig nimmt es zurück. Kopieren in der View auf variante und Einfügen gibt eine Kopie mit neuer ID (wall-005). Seit #456 hat die neue Wand aus variante die Branch ID wall~VA-m23ynw: Übernehmen nummeriert nichts um, und auf main ist sie ein Fehler branchIdOnMain, bis #460 beim Übernehmen die Main ID vergibt.",
+  "about": "Aus Branch übernehmen (#389): zwei Wände, Model Commit; in variante wall-001 3 m hoch und eine neue wall-003, committet; zurück auf main eine andere neue wall-003, committet. Aus einem unbekannten Branch und aus dem aktuellen ist ein Fehler. wall-001 und die neue Wand wall~VA-m23ynw aus variante übernehmen ersetzt wall-001 und gibt der neuen Wand auf main im selben Undo Step „Aus Branch übernehmen“ ihre Main ID (wall-004, `branchId` wall~VA-m23ynw), da sie dort zum ersten Mal ankommt; Rückgängig nimmt es zurück, gibt die Nummer aber nicht frei. Kopieren in der View auf variante und Einfügen gibt eine Kopie mit der nächsten Main ID (wall-005).",
   "folder": "uebernehmen",
   "start": {
     "status": "ok",
@@ -1135,18 +1135,259 @@
       "answer": {
         "status": "ok",
         "data": {
-          "status": "blocked",
-          "report": [
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
             {
-              "severity": "error",
-              "entityId": "wall~VA-m23ynw",
-              "recordPath": "objects/wall~VA-m23ynw/object.json",
-              "message": "3D Object id wall~VA-m23ynw is a Branch ID, but this is main",
-              "code": "branchIdOnMain"
+              "entityId": "wall-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/object.json"
+            },
+            {
+              "entityId": "wall-004",
+              "operation": "created",
+              "recordPath": "objects/wall-004/object.json"
             }
           ],
-          "message": "Die Bauteile wurden nicht übernommen: 3D Object id wall~VA-m23ynw is a Branch ID, but this is main.",
-          "entries": [],
+          "state": {
+            "name": "uebernehmen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Aus Branch übernehmen",
+            "undoSteps": [
+              "Aus Branch übernehmen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 3.0,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        3.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-003",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-004",
+                    "axis": [
+                      [
+                        0.0,
+                        6.0
+                      ],
+                      [
+                        4.0,
+                        6.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        3.12
+                      ],
+                      [
+                        0.0,
+                        3.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-003",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-004",
+                    "points": [
+                      [
+                        0.0,
+                        5.88
+                      ],
+                      [
+                        4.0,
+                        5.88
+                      ],
+                      [
+                        4.0,
+                        6.12
+                      ],
+                      [
+                        0.0,
+                        6.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/object.json"
+            },
+            {
+              "entityId": "wall-004",
+              "operation": "deleted",
+              "recordPath": "objects/wall-004/object.json"
+            }
+          ],
           "state": {
             "name": "uebernehmen",
             "units": {
@@ -1171,6 +1412,210 @@
             "geometryHints": [],
             "undo": "Wand anlegen",
             "undoSteps": [
+              "Wand anlegen"
+            ],
+            "redo": "Aus Branch übernehmen",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        3.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-003",
+                    "axis": [
+                      [
+                        0.0,
+                        9.0
+                      ],
+                      [
+                        4.0,
+                        9.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        3.12
+                      ],
+                      [
+                        0.0,
+                        3.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-003",
+                    "points": [
+                      [
+                        0.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        8.88
+                      ],
+                      [
+                        4.0,
+                        9.12
+                      ],
+                      [
+                        0.0,
+                        9.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "branchCopyToClipboard",
+      "args": [
+        "variante",
+        [
+          "wall-001"
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "pasteFromClipboard",
+      "args": [
+        "storey-ground"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-005",
+              "operation": "created",
+              "recordPath": "objects/wall-005/object.json"
+            }
+          ],
+          "state": {
+            "name": "uebernehmen",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einfügen",
+            "undoSteps": [
+              "Einfügen",
               "Wand anlegen"
             ],
             "redo": null,
@@ -1240,6 +1685,27 @@
                       "start": [],
                       "end": []
                     }
+                  },
+                  {
+                    "entityId": "wall-005",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 3.0,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
                   }
                 ],
                 "outlines": [
@@ -1311,331 +1777,9 @@
                     ],
                     "pen": 1,
                     "kind": "cut"
-                  }
-                ]
-              }
-            ]
-          }
-        }
-      }
-    },
-    {
-      "call": "undo",
-      "args": [],
-      "answer": {
-        "status": "ok",
-        "data": {
-          "status": "accepted",
-          "report": [],
-          "message": null,
-          "entries": [
-            {
-              "entityId": "wall-003",
-              "operation": "deleted",
-              "recordPath": "objects/wall-003/object.json"
-            }
-          ],
-          "state": {
-            "name": "uebernehmen",
-            "units": {
-              "length": "m",
-              "lengthDecimals": 2,
-              "area": "m2",
-              "areaDecimals": 2,
-              "volume": "m3",
-              "volumeDecimals": 2,
-              "angle": "deg",
-              "angleDecimals": 1
-            },
-            "storeys": [
-              {
-                "id": "storey-ground",
-                "name": "Erdgeschoss",
-                "elevation": 0.0,
-                "height": 3.0
-              }
-            ],
-            "diagnostics": [],
-            "geometryHints": [],
-            "undo": null,
-            "undoSteps": [],
-            "redo": "Wand anlegen",
-            "scenes": [
-              {
-                "storeyId": "storey-ground",
-                "walls": [
-                  {
-                    "entityId": "wall-001",
-                    "axis": [
-                      [
-                        0.0,
-                        0.0
-                      ],
-                      [
-                        4.0,
-                        0.0
-                      ]
-                    ],
-                    "arcAngle": 0.0,
-                    "thickness": 0.24,
-                    "height": 2.8,
-                    "referenceOffset": 0.12,
-                    "connections": {
-                      "start": [],
-                      "end": []
-                    }
                   },
                   {
-                    "entityId": "wall-002",
-                    "axis": [
-                      [
-                        0.0,
-                        3.0
-                      ],
-                      [
-                        4.0,
-                        3.0
-                      ]
-                    ],
-                    "arcAngle": 0.0,
-                    "thickness": 0.24,
-                    "height": 2.8,
-                    "referenceOffset": 0.12,
-                    "connections": {
-                      "start": [],
-                      "end": []
-                    }
-                  }
-                ],
-                "outlines": [
-                  {
-                    "entityId": "wall-001",
-                    "points": [
-                      [
-                        0.0,
-                        -0.12
-                      ],
-                      [
-                        4.0,
-                        -0.12
-                      ],
-                      [
-                        4.0,
-                        0.12
-                      ],
-                      [
-                        0.0,
-                        0.12
-                      ]
-                    ],
-                    "pen": 1,
-                    "kind": "cut"
-                  },
-                  {
-                    "entityId": "wall-002",
-                    "points": [
-                      [
-                        0.0,
-                        2.88
-                      ],
-                      [
-                        4.0,
-                        2.88
-                      ],
-                      [
-                        4.0,
-                        3.12
-                      ],
-                      [
-                        0.0,
-                        3.12
-                      ]
-                    ],
-                    "pen": 1,
-                    "kind": "cut"
-                  }
-                ]
-              }
-            ]
-          }
-        }
-      }
-    },
-    {
-      "call": "branchCopyToClipboard",
-      "args": [
-        "variante",
-        [
-          "wall-001"
-        ]
-      ],
-      "answer": {
-        "status": "ok",
-        "data": null
-      }
-    },
-    {
-      "call": "pasteFromClipboard",
-      "args": [
-        "storey-ground"
-      ],
-      "answer": {
-        "status": "ok",
-        "data": {
-          "status": "accepted",
-          "report": [],
-          "message": null,
-          "entries": [
-            {
-              "entityId": "wall-004",
-              "operation": "created",
-              "recordPath": "objects/wall-004/object.json"
-            }
-          ],
-          "state": {
-            "name": "uebernehmen",
-            "units": {
-              "length": "m",
-              "lengthDecimals": 2,
-              "area": "m2",
-              "areaDecimals": 2,
-              "volume": "m3",
-              "volumeDecimals": 2,
-              "angle": "deg",
-              "angleDecimals": 1
-            },
-            "storeys": [
-              {
-                "id": "storey-ground",
-                "name": "Erdgeschoss",
-                "elevation": 0.0,
-                "height": 3.0
-              }
-            ],
-            "diagnostics": [],
-            "geometryHints": [],
-            "undo": "Einfügen",
-            "undoSteps": [
-              "Einfügen"
-            ],
-            "redo": null,
-            "scenes": [
-              {
-                "storeyId": "storey-ground",
-                "walls": [
-                  {
-                    "entityId": "wall-001",
-                    "axis": [
-                      [
-                        0.0,
-                        0.0
-                      ],
-                      [
-                        4.0,
-                        0.0
-                      ]
-                    ],
-                    "arcAngle": 0.0,
-                    "thickness": 0.24,
-                    "height": 2.8,
-                    "referenceOffset": 0.12,
-                    "connections": {
-                      "start": [],
-                      "end": []
-                    }
-                  },
-                  {
-                    "entityId": "wall-002",
-                    "axis": [
-                      [
-                        0.0,
-                        3.0
-                      ],
-                      [
-                        4.0,
-                        3.0
-                      ]
-                    ],
-                    "arcAngle": 0.0,
-                    "thickness": 0.24,
-                    "height": 2.8,
-                    "referenceOffset": 0.12,
-                    "connections": {
-                      "start": [],
-                      "end": []
-                    }
-                  },
-                  {
-                    "entityId": "wall-004",
-                    "axis": [
-                      [
-                        0.0,
-                        0.0
-                      ],
-                      [
-                        4.0,
-                        0.0
-                      ]
-                    ],
-                    "arcAngle": 0.0,
-                    "thickness": 0.24,
-                    "height": 3.0,
-                    "referenceOffset": 0.12,
-                    "connections": {
-                      "start": [],
-                      "end": []
-                    }
-                  }
-                ],
-                "outlines": [
-                  {
-                    "entityId": "wall-001",
-                    "points": [
-                      [
-                        0.0,
-                        -0.12
-                      ],
-                      [
-                        4.0,
-                        -0.12
-                      ],
-                      [
-                        4.0,
-                        0.12
-                      ],
-                      [
-                        0.0,
-                        0.12
-                      ]
-                    ],
-                    "pen": 1,
-                    "kind": "cut"
-                  },
-                  {
-                    "entityId": "wall-002",
-                    "points": [
-                      [
-                        0.0,
-                        2.88
-                      ],
-                      [
-                        4.0,
-                        2.88
-                      ],
-                      [
-                        4.0,
-                        3.12
-                      ],
-                      [
-                        0.0,
-                        3.12
-                      ]
-                    ],
-                    "pen": 1,
-                    "kind": "cut"
-                  },
-                  {
-                    "entityId": "wall-004",
+                    "entityId": "wall-005",
                     "points": [
                       [
                         0.0,

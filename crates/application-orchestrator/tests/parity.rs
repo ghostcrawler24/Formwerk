@@ -4170,10 +4170,12 @@ fn take_over_from_branch() {
         "uebernehmen",
         "Aus Branch übernehmen (#389): zwei Wände, Model Commit; in variante wall-001 3 m hoch \
          und eine neue wall-003, committet; zurück auf main eine andere neue wall-003, committet. \
-         Aus einem unbekannten Branch und aus dem aktuellen ist ein Fehler. wall-001 und wall-003 \
-         aus variante übernehmen ersetzt wall-001 und nummeriert die neue Wand auf wall-004 um, \
-         als Undo Step „Aus Branch übernehmen“; Rückgängig nimmt es zurück. Kopieren in der View \
-         auf variante und Einfügen gibt eine Kopie mit neuer ID (wall-005). Seit #456 hat die neue Wand aus variante die Branch ID wall~VA-m23ynw: Übernehmen nummeriert nichts um, und auf main ist sie ein Fehler branchIdOnMain, bis #460 beim Übernehmen die Main ID vergibt.",
+         Aus einem unbekannten Branch und aus dem aktuellen ist ein Fehler. wall-001 und die \
+         neue Wand wall~VA-m23ynw aus variante übernehmen ersetzt wall-001 und gibt der neuen Wand \
+         auf main im selben Undo Step „Aus Branch übernehmen“ ihre Main ID (wall-004, \
+         `branchId` wall~VA-m23ynw), da sie dort zum ersten Mal ankommt; Rückgängig nimmt es \
+         zurück, gibt die Nummer aber nicht frei. Kopieren in der View auf variante und Einfügen \
+         gibt eine Kopie mit der nächsten Main ID (wall-005).",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
             call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),

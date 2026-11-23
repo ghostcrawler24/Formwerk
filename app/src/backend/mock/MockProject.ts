@@ -364,6 +364,12 @@ export class MockProject {
   readonly #upstreams = new Set<string>();
   /** The merge that runs (#363), at most one; it lives while the project is open. */
   #merge: MockMerge | null = null;
+  /**
+   * The Main IDs „Auswahl in main übernehmen“ gave out (Branch ID, Main ID) since the last
+   * commit (#460): the next commit holds them as `mainIds`, which a later merge recognises the
+   * objects by. One whose object is gone (Rückgängig) does not count, but the number stays used.
+   */
+  #takenOver: [string, string][] = [];
   /** The Undo Steps, the latest last; like the core, they last as long as the project is open. */
   #undoSteps: MockUndoStep[] = [];
   #redoSteps: MockUndoStep[] = [];
@@ -515,10 +521,19 @@ export class MockProject {
         parents: parent === null ? [] : [parent.id],
         // The record `branch-codes.json` stays as the last commit has it (#455).
         codes: parent?.codes,
+        // The Main IDs a take-over gave out since the last commit (#460).
+        ...(this.#taken().length === 0 ? {} : { mainIds: this.#taken() }),
       },
       title,
       description,
     );
+    this.#takenOver = [];
+  }
+
+  /** The Main IDs of {@link #takenOver} whose object the state has. */
+  #taken(): [string, string][] {
+    const records = mockRecords(this.#state);
+    return this.#takenOver.filter(([, mainId]) => records.has(mainId));
   }
 
   /**
@@ -1276,19 +1291,42 @@ export class MockProject {
         counters.set(prefix, Math.max(counters.get(prefix) ?? 0, numbers?.[prefix] ?? 0));
       }
     }
+    // What arrived in `main` before has its Main ID there, on the other branch still the
+    // Branch ID (#460, like the start of a merge, #459).
+    const known = new Map<string, string>([
+      ...[...this.#ancestors(current.id), ...this.#ancestors(other.id)].flatMap(
+        (id) => this.#commits.get(id)?.mainIds ?? [],
+      ),
+      ...this.#takenOver.filter(([, mainId]) => mockRecords(this.#state).has(mainId)),
+    ]);
     return this.apply(
       (state) => {
-        const taken = takeOver(
+        const sides = recognisedByBranchId(
           { base: base.state, target: state, incoming: other.state },
-          entityIds,
+          known,
+        );
+        const taken = takeOver(
+          sides,
+          entityIds.map((id) => known.get(id) ?? id),
           name,
           target,
         );
         if (typeof taken === "string") {
           return invalid(taken);
         }
+        let result = taken.state;
+        // Into `main` what comes with a Branch ID arrives for the first time and gets its Main
+        // ID in the same Undo Step, in the order of its creation on the other branch (#460).
+        if (target === MAIN_BRANCH) {
+          const switched = switchToMainIds(result, counters, this.#creationOrder(current.id, other.id));
+          result = switched.state;
+          this.#takenOver.push(...switched.mainIds);
+          for (const [prefix, number] of switched.numbers) {
+            counters.set(prefix, number);
+          }
+        }
         const highest = (prefix: (typeof FOLDER_NUMBERS)[number]) => counters.get(prefix) ?? 0;
-        return changedTo(taken.state, {
+        return changedTo(result, {
           numbers: {
             wall: highest("wall"),
             slab: highest("slab"),

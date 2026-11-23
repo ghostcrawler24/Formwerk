@@ -166,6 +166,180 @@ fn the_same_new_id_of_another_component_is_refused() {
     assert_eq!(project.files(), before);
 }
 
+/// #460, Stories 26 and 27: a wall with a window, which the other branch created with Branch
+/// IDs, arrives in `main` for the first time: wall and window get their Main IDs in the same
+/// change, hosts first, with `id`, `branchId`, `hostRef` and the join of the wall next to it;
+/// the Provenance file `takeOver` lists them under `mainIds`, and the counters count them.
+#[test]
+fn a_wall_with_window_taken_over_into_main_gets_main_ids() {
+    let project = side_copy("uebernehmen-nach-main", "target");
+    let before = project.files();
+
+    let outcome = apply_change(
+        project.path(),
+        &take_over_into_main(
+            "uebernehmen-nach-main",
+            "incoming",
+            &["wall~DV-7f3k9q"],
+            &[("wall~DV-7f3k9q", 200), ("window~DV-2m8x4p", 100)],
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+    assert_eq!(outcome.new_entity_ids(), ["wall-003", "window-001"]);
+    assert_eq!(
+        written(&outcome),
+        [
+            "id-counters.json",
+            "objects/wall-001/object.json",
+            "objects/wall-003/object.json",
+            "objects/wall-003/window-001.json",
+            "provenance/merge/2026-11-19T10-12-00Z-k3f9.json",
+        ],
+        "the Branch IDs are never on `main`"
+    );
+    let wall = read(&project, "objects/wall-003/object.json");
+    assert_eq!(
+        wall.as_object().unwrap().keys().take(2).collect::<Vec<_>>(),
+        ["id", "branchId"]
+    );
+    assert_eq!(
+        (&wall["id"], &wall["branchId"]),
+        (&json!("wall-003"), &json!("wall~DV-7f3k9q"))
+    );
+    let window = read(&project, "objects/wall-003/window-001.json");
+    assert_eq!(
+        (
+            &window["id"],
+            &window["branchId"],
+            &window["references"]["hostRef"]
+        ),
+        (
+            &json!("window-001"),
+            &json!("window~DV-2m8x4p"),
+            &json!("wall-003")
+        )
+    );
+    assert_eq!(
+        read(&project, "objects/wall-001/object.json")["references"]["connections"],
+        json!({ "end": [{ "wallRef": "wall-003", "end": "start" }] })
+    );
+    assert_eq!(
+        read(&project, "id-counters.json")["counters"],
+        json!({ "wall": 3, "window": 1 })
+    );
+    let provenance = read(&project, "provenance/merge/2026-11-19T10-12-00Z-k3f9.json");
+    assert_eq!(provenance["kind"], "takeOver");
+    assert_eq!(
+        provenance["mainIds"],
+        json!([
+            { "branchId": "wall~DV-7f3k9q", "mainId": "wall-003" },
+            { "branchId": "window~DV-2m8x4p", "mainId": "window-001" },
+        ])
+    );
+    assert!(provenance.get("renumbered").is_none());
+    assert_valid(&project);
+
+    apply_change(project.path(), outcome.undo().unwrap()).unwrap();
+    let without_counters = |files: Vec<(String, String)>| -> Vec<(String, String)> {
+        files
+            .into_iter()
+            .filter(|(path, _)| path != "id-counters.json")
+            .collect()
+    };
+    assert_eq!(
+        without_counters(project.files()),
+        without_counters(before),
+        "Rückgängig gives the folder back"
+    );
+    assert_eq!(
+        read(&project, "id-counters.json")["counters"],
+        json!({ "wall": 3, "window": 1 }),
+        "but not the numbers"
+    );
+}
+
+/// #460: into another branch than `main` the Branch IDs stay.
+#[test]
+fn taking_over_into_another_branch_keeps_the_branch_ids() {
+    let project = side_copy("uebernehmen-nach-main", "target");
+
+    let outcome = apply_change(
+        project.path(),
+        &take_over("uebernehmen-nach-main", "incoming", &["wall~DV-7f3k9q"]),
+    )
+    .unwrap();
+
+    assert_eq!(
+        outcome.new_entity_ids(),
+        ["wall~DV-7f3k9q", "window~DV-2m8x4p"]
+    );
+    assert!(
+        written(&outcome)
+            .iter()
+            .all(|path| !path.starts_with("provenance/")),
+        "{:?}",
+        written(&outcome)
+    );
+}
+
+/// #460, Story 26: what arrived in `main` before is recognised by `branchId`, when the whole
+/// branch comes later or the same wall is taken over again: it is not there twice.
+#[test]
+fn a_wall_taken_over_before_is_recognised_by_its_branch_id() {
+    let project = side_copy("uebernehmen-nach-main", "target");
+    let first = apply_change(
+        project.path(),
+        &take_over_into_main(
+            "uebernehmen-nach-main",
+            "incoming",
+            &["wall~DV-7f3k9q"],
+            &[("wall~DV-7f3k9q", 200), ("window~DV-2m8x4p", 100)],
+        ),
+    )
+    .unwrap();
+    assert_eq!(first.status(), ChangeStatus::Accepted);
+    let after_first = project.files();
+
+    let again = apply_change(
+        project.path(),
+        &take_over_into_main(
+            "uebernehmen-nach-main",
+            "incoming",
+            &["wall~DV-7f3k9q"],
+            &[("wall~DV-7f3k9q", 200), ("window~DV-2m8x4p", 100)],
+        ),
+    )
+    .unwrap();
+
+    assert_eq!(
+        again.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        again.report()
+    );
+    assert!(
+        again.new_entity_ids().is_empty(),
+        "{:?}",
+        again.new_entity_ids()
+    );
+    let walls = |files: Vec<(String, String)>| -> Vec<String> {
+        files
+            .into_iter()
+            .map(|(path, _)| path)
+            .filter(|path| path.starts_with("objects/wall"))
+            .collect()
+    };
+    assert_eq!(walls(project.files()), walls(after_first), "no third wall");
+    assert_valid(&project);
+}
+
 /// Story 32: the join of the wall taken over to a wall the current branch deleted falls away.
 #[test]
 fn joins_to_walls_the_current_branch_lacks_fall_away() {
@@ -230,7 +404,27 @@ fn take_over(case: &str, other: &str, entity_ids: &[&str]) -> ProjectChange {
         },
         time: "2026-11-19T10:12:00Z".to_string(),
         short_id: "k3f9".to_string(),
+        creation_times: None,
     }))
+}
+
+/// Like [`take_over`], into `main`, with the creation times of the Branch IDs (#460).
+fn take_over_into_main(
+    case: &str,
+    other: &str,
+    entity_ids: &[&str],
+    creation_times: &[(&str, i64)],
+) -> ProjectChange {
+    let ProjectChange::TakeOverFromBranch(mut change) = take_over(case, other, entity_ids) else {
+        unreachable!()
+    };
+    change.creation_times = Some(
+        creation_times
+            .iter()
+            .map(|(id, time)| (id.to_string(), *time))
+            .collect(),
+    );
+    ProjectChange::TakeOverFromBranch(change)
 }
 
 fn window(id: &str, host: &str, center: f64) -> Value {

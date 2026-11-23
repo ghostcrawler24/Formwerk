@@ -358,23 +358,11 @@ pub(super) fn finish(
         let changes;
         (main_ids, changes) = switch_to_main_ids(&merged, creation_times);
         if !changes.is_empty() {
-            let switched = merged.with_changes(&changes);
-            let paths: BTreeSet<PathBuf> = records
-                .iter()
-                .chain(&changes)
-                .map(|record| record.path().to_path_buf())
-                .collect();
-            records = paths
-                .into_iter()
-                .filter_map(|path| {
-                    let after = switched
-                        .record(&path)
-                        .map(|record| record.text().to_string());
-                    let before = target_snapshot.record(&path).map(|record| record.text());
-                    (before != after.as_deref())
-                        .then(|| ChangedRecord::new(target_snapshot, path, after))
-                })
-                .collect();
+            records = records_between(
+                target_snapshot,
+                &merged.with_changes(&changes),
+                &[&records, &changes],
+            );
         }
     }
     // A contradiction gives one answer per parameter, with its path.
@@ -442,6 +430,27 @@ pub(super) fn finish(
         commit_message: commit_message(info, &main_ids, moved, state),
         files: result.files.clone(),
     }
+}
+
+/// The records that turn `before` into `after`, among the paths of `changes`.
+pub(super) fn records_between(
+    before: &ProjectSnapshot,
+    after: &ProjectSnapshot,
+    changes: &[&[ChangedRecord]],
+) -> Vec<ChangedRecord> {
+    let paths: BTreeSet<PathBuf> = changes
+        .iter()
+        .flat_map(|changes| changes.iter())
+        .map(|record| record.path().to_path_buf())
+        .collect();
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            let text = after.record(&path).map(|record| record.text().to_string());
+            let was = before.record(&path).map(|record| record.text());
+            (was != text.as_deref()).then(|| ChangedRecord::new(before, path, text))
+        })
+        .collect()
 }
 
 /// „Merge <source> in <target>“; after an empty line one line per answer that was not
@@ -599,7 +608,7 @@ fn branch_id_entities(snapshot: &ProjectSnapshot) -> Vec<(String, PathBuf, usize
 /// numbers as a change on `main` gives them out (counters and every Main ID of `merged`).
 /// With the records that rename them, keep the Branch ID as `branchId` and count them in
 /// `id-counters.json`.
-fn switch_to_main_ids(
+pub(super) fn switch_to_main_ids(
     merged: &ProjectSnapshot,
     creation_times: &BTreeMap<String, i64>,
 ) -> (Vec<MainId>, Vec<ChangedRecord>) {

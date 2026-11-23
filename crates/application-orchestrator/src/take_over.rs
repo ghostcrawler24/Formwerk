@@ -8,9 +8,10 @@ use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use project_kernel::{MergeInfo, ProjectChange, TakeOver};
+use project_kernel::{MergeInfo, ProjectChange, TakeOver, format_project_record_path};
 
 use crate::calendar::rfc3339_utc;
+use crate::merge::MAIN;
 use crate::model_commit::version_control_error;
 use crate::{ChangeResult, Orchestrator, OrchestratorError};
 
@@ -58,7 +59,7 @@ impl Orchestrator {
         let other = self.commit_snapshot(&source_commit)?.as_ref().clone();
         let common = self.commit_snapshot(&base_commit)?.as_ref().clone();
         let time = rfc3339_utc(SystemTime::now());
-        let change = ProjectChange::TakeOverFromBranch(Box::new(TakeOver {
+        let mut take_over = TakeOver {
             other,
             common,
             entity_ids: entity_ids.to_vec(),
@@ -70,9 +71,35 @@ impl Orchestrator {
                 source_commit,
             },
             short_id: short_id(&time),
+            creation_times: None,
             time,
-        }));
-        self.apply(&change)
+        };
+        // Into `main` every component with a Branch ID arrives for the first time and gets
+        // its Main ID, in the order of its creation on `branch` (ADR 0019, like a merge).
+        if take_over.info.target == MAIN {
+            let records: Vec<(String, String)> = take_over
+                .branch_id_records()
+                .into_iter()
+                .map(|(id, path)| (format_project_record_path(&path), id))
+                .collect();
+            let times = self
+                .version_control
+                .creation_times(
+                    &folder,
+                    &take_over.info.base_commit,
+                    &take_over.info.source_commit,
+                    &records,
+                )
+                .map_err(version_control_error)?;
+            take_over.creation_times = Some(
+                records
+                    .into_iter()
+                    .zip(times)
+                    .filter_map(|((_, id), time)| Some((id, time?)))
+                    .collect(),
+            );
+        }
+        self.apply(&ProjectChange::TakeOverFromBranch(Box::new(take_over)))
     }
 }
 

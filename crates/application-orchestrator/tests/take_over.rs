@@ -10,7 +10,7 @@ use std::path::Path;
 use application_orchestrator::{
     ChangeStatus, NewWindow, OpeningAnchor, Orchestrator, ParameterSetting, WallSide,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 mod support;
 use support::{
@@ -108,6 +108,141 @@ fn copying_in_the_view_on_a_branch_and_pasting_gives_a_copy_with_a_new_id() {
         3.0,
         "the copy of wall-001 as variante has it"
     );
+}
+
+/// #460: a wall with its window, drawn in `variante` with Branch IDs, arrives in `main` for the
+/// first time: both get their Main IDs in the Undo Step, a Provenance file `takeOver` lists them
+/// as `mainIds`. Undo takes the take-over back but does not free the numbers: the next wall on
+/// `main` gets the number after the ones taken over.
+#[test]
+fn taking_over_into_main_gives_main_ids_and_undo_does_not_free_them() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = variante_with_a_new_wall_and_window(&user_data, &folder);
+    let before = project_files(folder.path());
+
+    let result = orchestrator
+        .take_over_from_branch("variante", &["wall~VA-m23ynw".to_string()])
+        .unwrap();
+
+    assert_accepted(&result);
+    assert_eq!(result.state.undo.as_deref(), Some("Aus Branch übernehmen"));
+    assert_eq!(
+        walls_on(&result.state, "storey-ground"),
+        ["wall-001", "wall-002", "wall-003", "wall-004"]
+    );
+    let wall = record(folder.path(), "objects/wall-004/object.json");
+    assert_eq!(
+        (&wall["id"], &wall["branchId"]),
+        (&json!("wall-004"), &json!("wall~VA-m23ynw"))
+    );
+    let window = record(folder.path(), "objects/wall-004/window-001.json");
+    assert_eq!(
+        (&window["branchId"], &window["references"]["hostRef"]),
+        (&json!("window~VA-02smkj"), &json!("wall-004"))
+    );
+    assert!(!folder.path().join("objects/wall~VA-m23ynw").exists());
+    let provenance = take_over_provenance(folder.path());
+    assert_eq!(provenance["kind"], "takeOver");
+    assert_eq!(
+        provenance["mainIds"],
+        json!([
+            { "branchId": "wall~VA-m23ynw", "mainId": "wall-004" },
+            { "branchId": "window~VA-02smkj", "mainId": "window-001" },
+        ])
+    );
+    assert_eq!(current_branch(&orchestrator), "main");
+
+    assert_accepted(&orchestrator.undo().unwrap());
+    let restored: Vec<String> = project_files(folder.path())
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect();
+    assert_eq!(
+        restored,
+        before
+            .iter()
+            .map(|(path, _)| path.clone())
+            .collect::<Vec<_>>(),
+        "the take-over is gone"
+    );
+    let result = orchestrator
+        .create_wall(&wall_from([0.0, 12.0], [4.0, 12.0]))
+        .unwrap();
+    assert_accepted(&result);
+    assert_eq!(
+        walls_on(&result.state, "storey-ground"),
+        ["wall-001", "wall-002", "wall-003", "wall-005"],
+        "the number after the one taken over"
+    );
+}
+
+/// #460, scenario „Kopieren, Duplizieren, Auswahl in main übernehmen“: a copy in `variante`
+/// gets a new Branch ID; one wall is taken over into `main`; the whole branch merges into
+/// `main` later: the wall taken over is there once, the copy gets the following number.
+#[test]
+fn a_wall_taken_over_is_not_doubled_when_the_whole_branch_merges_later() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = variante_with_a_new_wall_and_window(&user_data, &folder);
+    orchestrator.switch_branch("variante", None).unwrap();
+    orchestrator
+        .copy_to_clipboard(&["wall~VA-m23ynw".to_string()])
+        .unwrap();
+    let pasted = orchestrator.paste_from_clipboard("storey-ground").unwrap();
+    assert_accepted(&pasted);
+    assert!(
+        walls_on(&pasted.state, "storey-ground").contains(&"wall~VA-gw3c9t".to_string()),
+        "the copy has a Branch ID of its own: {:?}",
+        walls_on(&pasted.state, "storey-ground")
+    );
+    orchestrator.model_commit("Kopie", "").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+    assert_accepted(
+        &orchestrator
+            .take_over_from_branch("variante", &["wall~VA-m23ynw".to_string()])
+            .unwrap(),
+    );
+    orchestrator.model_commit("Wand übernommen", "").unwrap();
+
+    orchestrator.merge_start("variante").unwrap();
+    orchestrator.merge_keep_all().unwrap();
+    orchestrator.merge_take_all_without_conflict().unwrap();
+    orchestrator.merge_finish().unwrap();
+
+    let walls: Vec<(String, Value)> = project_files(folder.path())
+        .into_iter()
+        .filter_map(|(path, bytes)| {
+            let folder_name = path.strip_suffix("/object.json")?.to_string();
+            Some((folder_name, serde_json::from_slice(&bytes).ok()?))
+        })
+        .filter(|(path, _)| path.starts_with("objects/"))
+        .collect();
+    let overview: Vec<(&str, Option<&str>)> = walls
+        .iter()
+        .map(|(path, json)| (path.as_str(), json["branchId"].as_str()))
+        .collect();
+    assert_eq!(
+        overview,
+        [
+            ("objects/wall-001", None),
+            ("objects/wall-002", None),
+            ("objects/wall-003", None),
+            ("objects/wall-004", Some("wall~VA-m23ynw")),
+            ("objects/wall-005", Some("wall~VA-gw3c9t")),
+        ],
+        "the wall taken over once, the copy after it"
+    );
+}
+
+/// The newest Provenance file below `provenance/merge/` of the project in `folder`.
+fn take_over_provenance(folder: &Path) -> Value {
+    let files: Vec<_> = project_files(folder)
+        .into_iter()
+        .filter(|(path, _)| path.starts_with("provenance/merge/"))
+        .collect();
+    let (_, bytes) = files.last().expect("a Provenance file of the take-over");
+    serde_json::from_slice(bytes).unwrap()
 }
 
 /// A new project with the walls wall-001 from (0, 0) to (4, 0) and wall-002 from (0, 3) to
