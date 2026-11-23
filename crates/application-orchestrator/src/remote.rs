@@ -469,10 +469,10 @@ impl Orchestrator {
 }
 
 /// What a call to the Remote takes from the orchestrator under the lock.
-struct RemoteStart {
+pub(crate) struct RemoteStart {
     /// The folder of the open project.
-    folder: PathBuf,
-    version_control: Arc<dyn VersionControl + Send + Sync>,
+    pub(crate) folder: PathBuf,
+    pub(crate) version_control: Arc<dyn VersionControl + Send + Sync>,
     /// The host of the account and the keychain with its token (#409).
     host: Option<Arc<dyn RemoteHost>>,
     store: Arc<dyn SecretStore>,
@@ -486,7 +486,7 @@ impl RemoteStart {
     }
 
     /// The access to the Remote `origin` of the project; none without one.
-    fn origin_access(&self) -> Result<Option<RemoteAccess>, OrchestratorError> {
+    pub(crate) fn origin_access(&self) -> Result<Option<RemoteAccess>, OrchestratorError> {
         match self
             .version_control
             .remote_address(&self.folder)
@@ -505,7 +505,7 @@ fn remote_start(orchestrator: &Mutex<Orchestrator>) -> Result<RemoteStart, Orche
 }
 
 /// What a call to the Remote takes from `orchestrator`, which the caller has locked.
-fn start_of(orchestrator: &Orchestrator) -> Result<RemoteStart, OrchestratorError> {
+pub(crate) fn start_of(orchestrator: &Orchestrator) -> Result<RemoteStart, OrchestratorError> {
     let folder = orchestrator
         .current_project()?
         .snapshot
@@ -533,7 +533,7 @@ fn push_current_branch(
 }
 
 /// The current branch of the project folder `folder`.
-fn current_branch(
+pub(crate) fn current_branch(
     version_control: &dyn VersionControl,
     folder: &Path,
 ) -> Result<String, OrchestratorError> {

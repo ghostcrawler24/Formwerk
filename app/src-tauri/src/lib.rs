@@ -100,6 +100,10 @@ pub fn run() {
             // and Fetch go without a token. The end-to-end test has a fake instead (#416).
             if let Some(repository) = &overrides.github_repository {
                 fake_github::sign_in(&mut orchestrator, repository)?;
+                // The demo of #464 lets someone else push `main` before the first merge Push.
+                if let Some(hook) = overrides.merge_push_hook() {
+                    orchestrator.set_before_merge_push(hook);
+                }
             } else {
                 match remote_github::BUILD_CLIENT_ID
                     .zip(remote_github::BUILD_CLIENT_SECRET)

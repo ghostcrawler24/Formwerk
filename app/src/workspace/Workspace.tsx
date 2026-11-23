@@ -1136,6 +1136,14 @@ function workspaceRegistrations({
                   onChanged(state);
                 }}
                 onAborted={() => setMerge(null)}
+                onStopped={(message, state) => {
+                  // „In main mergen“ gave up (#464): `main` is as before the merge.
+                  setMerge(null);
+                  showToast(message);
+                  if (state !== null) {
+                    onChanged(state);
+                  }
+                }}
               />
             ),
           } satisfies Registration,

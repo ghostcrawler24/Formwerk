@@ -280,6 +280,17 @@ pub trait VersionControl {
         message: &str,
         files: &[(String, Option<String>)],
     ) -> Result<String, VersionControlError>;
+
+    /// Puts the current branch back on the commit `commit_id`, which comes before its last
+    /// one, and writes the state of that commit into the project folder (for Git `git reset
+    /// --hard`): the commits after it leave the branch, e.g. a merge commit whose Push was
+    /// refused (#464). Files that `.gitignore` excludes stay; the Working Changes are lost.
+    /// A commit that does not come before the last one is refused, and nothing is changed.
+    fn reset_branch(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+    ) -> Result<(), VersionControlError>;
 }
 
 /// What a Remote is accessed with (#405), handed to each call and kept by none: for GitHub

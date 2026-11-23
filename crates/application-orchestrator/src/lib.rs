@@ -75,6 +75,7 @@ mod id_migration;
 mod id_scheme;
 mod issues;
 mod merge;
+mod merge_into_main;
 mod merge_scene;
 mod model_commit;
 mod notes;
@@ -143,6 +144,7 @@ pub use merge::{
     MergeAnswer, MergeAppliedFix, MergeEntry, MergeEntryKind, MergeEntryStatus, MergeFix,
     MergeResult, MergeResultEntry, MergeResultOperation, MergeState, ParameterConflict,
 };
+pub use merge_into_main::{MergeIntoMain, merge_into_main_finish, merge_into_main_start};
 pub use merge_scene::{
     MergeMark, MergeMarkChange, MergeModelScene, MergeScene, MergeSceneSide, MergeScenes,
 };
@@ -234,6 +236,10 @@ pub struct Orchestrator {
     github: github::GithubState,
     /// Where the random parts of Branch IDs come from (#456, `id_scheme.rs`).
     id_random: IdRandom,
+    /// What „In main mergen“ keeps between its tries (#464, `merge_into_main.rs`).
+    into_main: Option<merge_into_main::IntoMain>,
+    /// Called between the merge commit of „In main mergen“ and its Push, in tests.
+    before_merge_push: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -275,6 +281,8 @@ impl Orchestrator {
             kept_states: Default::default(),
             github: Default::default(),
             id_random: IdRandom::system(),
+            into_main: None,
+            before_merge_push: None,
         }
     }
 

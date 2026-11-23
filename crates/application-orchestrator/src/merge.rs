@@ -44,6 +44,10 @@ pub struct MergeState {
     pub result: Option<MergeResult>,
     /// What the last answer or repair dropped, e.g. a repair whose error is gone (#369).
     pub notes: Vec<String>,
+    /// Whether „Merge abschließen“ pushes `main` at once: a merge of „In main mergen“ with a
+    /// Remote (#464, `merge_into_main.rs`); left out otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub pushes: bool,
 }
 
 /// An entry of step 1 or step 2: one component a branch created, changed or deleted.
@@ -308,7 +312,10 @@ impl Orchestrator {
     /// The merge that runs, `None` without one.
     pub fn merge_state(&self) -> Result<Option<MergeState>, OrchestratorError> {
         self.current_project()?;
-        Ok(self.merge.as_ref().map(merge_state))
+        Ok(self
+            .merge
+            .as_ref()
+            .map(|session| self.pushing(merge_state(session))))
     }
 
     /// Answers the entry `key` of the merge, a contradiction per parameter under
@@ -437,9 +444,11 @@ impl Orchestrator {
         self.reload_after_checkout()
     }
 
-    /// „Abbrechen“: forgets the merge; nothing was written.
+    /// „Abbrechen“: forgets the merge, and what „In main mergen“ kept for its tries (#464);
+    /// nothing was written.
     pub fn merge_abort(&mut self) {
         self.merge = None;
+        self.forget_into_main();
     }
 
     /// Aborts the merge that runs after a change of the current branch (spec: „Ändert der
@@ -459,11 +468,19 @@ impl Orchestrator {
             .ok_or_else(|| merge_error("Es läuft kein Merge."))
     }
 
-    fn merge_view(&self) -> Result<MergeState, OrchestratorError> {
+    pub(crate) fn merge_view(&self) -> Result<MergeState, OrchestratorError> {
         self.merge
             .as_ref()
-            .map(merge_state)
+            .map(|session| self.pushing(merge_state(session)))
             .ok_or_else(|| merge_error("Es läuft kein Merge."))
+    }
+
+    /// `state` of the merge that runs, with whether its finish pushes (#464).
+    fn pushing(&self, state: MergeState) -> MergeState {
+        MergeState {
+            pushes: self.merge_pushes(),
+            ..state
+        }
     }
 
     /// Refuses switching the branch while a merge runs.
@@ -553,6 +570,7 @@ fn merge_state(session: &MergeSession) -> MergeState {
             fixable: result.fixable().to_vec(),
         }),
         notes: state.notes().to_vec(),
+        pushes: false,
     }
 }
 

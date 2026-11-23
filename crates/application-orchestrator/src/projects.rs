@@ -70,6 +70,7 @@ impl Orchestrator {
         self.leave_ai_project();
         self.open_project = None;
         self.merge = None;
+        self.forget_into_main();
         self.mesh_cache.clear();
         self.kept_states.clear();
         self.history.clear();
@@ -106,6 +107,7 @@ impl Orchestrator {
     ) -> ProjectState {
         self.leave_ai_project();
         self.merge = None;
+        self.forget_into_main();
         self.kept_states.clear();
         self.history.clear();
         self.plan_pen_sets.clear();

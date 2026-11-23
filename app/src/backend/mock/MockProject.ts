@@ -309,7 +309,7 @@ export const SWITCH_WHILE_MERGING = "Während eines Merge lässt sich der Branch
 export const NO_MERGE = "Es läuft kein Merge.";
 
 /** The core's message for a merge or a Pull (#406) while a merge runs. */
-const MERGE_RUNS = "Es läuft schon ein Merge.";
+export const MERGE_RUNS = "Es läuft schon ein Merge.";
 /** The core's messages of „Branch aktualisieren“ (#459). */
 const UPDATE_ON_MAIN =
   "Branch aktualisieren holt main in einen anderen Branch; main selbst ist schon aktuell.";
@@ -876,6 +876,20 @@ export class MockProject {
     this.#tracking.clear();
     repository.branches.forEach((id, name) => this.#tracking.set(name, id));
     return this.branches();
+  }
+
+  /**
+   * Whether the current branch moved on in the Remote since the last Fetch or Push (#464):
+   * then a Push of a commit made on what was fetched is refused, as `PushNotFastForward` of
+   * the core. `false` without a Remote.
+   */
+  remoteMovedOn(): boolean {
+    if (this.#remote === null) {
+      return false;
+    }
+    const name = this.#currentBranch;
+    const theirs = this.#remote.repository.branches.get(name);
+    return theirs !== undefined && theirs !== this.#tracking.get(name);
   }
 
   /**

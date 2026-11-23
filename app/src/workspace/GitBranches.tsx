@@ -37,6 +37,13 @@ export const CHANGE_BRANCH_CODE_DIALOG = "change-branch-code";
 /** The branch that is never deleted, as in the core. */
 const MAIN_BRANCH = "main";
 
+/** The progress of „In main mergen“ with GitHub while it fetches `main` (#464). */
+const FETCHING = "Holen läuft…";
+
+/** The notice when `main` has commits of its own that are not pushed and GitHub is ahead (#464). */
+const PULL_FIRST =
+  "main hat eigene Commits, die nicht gepusht sind, und auf GitHub ist main weiter: Erst diesen Pull abschließen, dann noch einmal „In main mergen“.";
+
 const listOpeners = new Set<() => void>();
 
 /**
@@ -164,6 +171,8 @@ export function GitBranches({
   const [menu, setMenu] = useState<{ x: number; y: number; branch: ModelBranch } | null>(null);
   // Why the core did not switch, until the next try.
   const [refusal, setRefusal] = useState<string | null>(null);
+  // What „In main mergen“ does or asks for first (#464), until the next try.
+  const [notice, setNotice] = useState<string | null>(null);
   useDialog({
     id: NEW_BRANCH_DIALOG,
     title: "Neuer Branch",
@@ -298,6 +307,12 @@ export function GitBranches({
 
   async function mergeIntoCurrent(source: string) {
     setRefusal(null);
+    setNotice(null);
+    // On `main` with its Upstream „In main mergen“ fetches, merges and pushes (#464).
+    if (current?.name === MAIN_BRANCH && current.upstream !== undefined && current.upstream !== null) {
+      await mergeIntoMain(source);
+      return;
+    }
     const result = await backend.mergeStart(source);
     if (result.status === "ok") {
       onMergeStarted(result.data);
@@ -314,6 +329,34 @@ export function GitBranches({
       onMergeStarted(result.data);
     } else {
       setRefusal(result.error.message);
+    }
+  }
+
+  /**
+   * „In main mergen“ with GitHub (#464): fetches `main` („Holen läuft…“) and brings it up to
+   * `origin/main` before the merge starts; with commits of its own that are not pushed the Pull
+   * starts first, and a notice says so. The project loads anew, as `main` may have moved.
+   */
+  async function mergeIntoMain(source: string) {
+    setNotice(FETCHING);
+    const result = await backend.mergeIntoMainStart(source);
+    setNotice(null);
+    if (result.status !== "ok") {
+      setRefusal(result.error.message);
+      return;
+    }
+    const started = result.data;
+    if (started.kind === "finished") {
+      onChanged(started.project);
+      return;
+    }
+    onMergeStarted(started.merge);
+    if (started.kind === "pulling") {
+      setNotice(PULL_FIRST);
+    }
+    const state = await backend.projectState();
+    if (state.status === "ok") {
+      onChanged(state.data);
     }
   }
 
@@ -385,6 +428,11 @@ export function GitBranches({
           }}
         />
       ) : null}
+      {notice === null ? null : (
+        <p className="git-message git-progress" role="status">
+          {notice}
+        </p>
+      )}
       {refusal === null ? null : (
         <p className="git-message git-refusal" role="alert">
           {refusal}

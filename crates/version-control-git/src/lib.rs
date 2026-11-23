@@ -871,6 +871,51 @@ impl VersionControl for GitVersionControl {
         }
         Ok(id.to_string())
     }
+
+    fn reset_branch(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+    ) -> Result<(), VersionControlError> {
+        let failed = branch_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let target = Oid::from_str(commit_id)
+            .and_then(|id| repository.find_commit(id))
+            .map_err(failed)?;
+        let Some(current) = head_commit(&repository).map_err(failed)? else {
+            return Err(VersionControlError::Branch {
+                folder: project_folder.to_path_buf(),
+                message: "Der Branch hat noch keinen Commit.".to_string(),
+            });
+        };
+        if current.id() == target.id() {
+            return Ok(());
+        }
+        if !repository
+            .graph_descendant_of(current.id(), target.id())
+            .map_err(failed)?
+        {
+            return Err(VersionControlError::Branch {
+                folder: project_folder.to_path_buf(),
+                message: format!(
+                    "Der Commit {commit_id} kommt nicht vor dem letzten Commit des Branch."
+                ),
+            });
+        }
+        // Like `git reset --hard`: tracked files are written as the commit has them, those it
+        // lacks are removed; ignored files, `.cache/` among them, stay.
+        repository
+            .checkout_tree(
+                target.as_object(),
+                Some(CheckoutBuilder::new().force().disable_filters(true)),
+            )
+            .map_err(failed)?;
+        repository
+            .head()
+            .and_then(|mut head| head.set_target(target.id(), "reset"))
+            .map(drop)
+            .map_err(failed)
+    }
 }
 
 /// An entry of an index for a file at `path` (joined with `/`) with the content `blob`.

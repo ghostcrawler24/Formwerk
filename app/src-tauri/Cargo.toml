@@ -45,6 +45,9 @@ remote-host = { path = "../../crates/remote-host" }
 application-orchestrator = { path = "../../crates/application-orchestrator" }
 geometry-occt = { path = "../../crates/geometry-occt" }
 version-control-git = { path = "../../crates/version-control-git" }
+# Nur für FORMWERK_E2E_REJECT_MERGE_PUSH (#464): ein fremder Commit auf main im Bare-Repository
+# der GitHub-Attrappe. Mit denselben Features wie in version-control-git, also kein zweiter Build.
+git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https"] }
 tauri = { version = "=2.12.4", features = [] }
 tauri-specta = { version = "=2.0.0-rc.21", features = ["typescript"] }
 specta = { workspace = true }

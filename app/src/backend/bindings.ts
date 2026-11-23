@@ -693,6 +693,35 @@ async updateBranch() : Promise<Result<MergeState, ErrorMessage>> {
 }
 },
 /**
+ * „In main mergen“ (#464): starts the merge of the branch `source` into the current one. On
+ * `main` with a Remote it fetches first and brings `main` up to `origin/main` (a fast-forward,
+ * or `pulling` with the Pull first when `main` has commits of its own); then `merging`, whose
+ * finish pushes (`merge.pushes`). Without a Remote it is `merge_start`.
+ */
+async mergeIntoMainStart(source: string) : Promise<Result<MergeIntoMain, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_into_main_start", { source }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Merge abschließen“ of „In main mergen“ (#464): the merge commit with the Main IDs and at once
+ * the Push of `main`; `finished` with the project loaded anew after it. A Push refused because
+ * someone pushed `main` meanwhile runs the merge again on the new state with the old answers:
+ * `merging` with `rejected` while new entries are open. After three refused Pushes, or when the
+ * Remote cannot be reached, an error, and `main` as before the merge.
+ */
+async mergeIntoMainFinish() : Promise<Result<MergeIntoMain, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_into_main_finish") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
  * one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
  * already, a branch without a commit the current one lacks („nichts zu mergen“) and two
@@ -3705,6 +3734,28 @@ export type MergeFix =
  */
 { kind: "omit" }
 /**
+ * Where „In main mergen“ stands (#464).
+ */
+export type MergeIntoMain = 
+/**
+ * The merge of the branch into `main` runs and waits for answers in the tab *Merge*;
+ * with a Remote its finish pushes (`merge.pushes`). `rejected` counts the Pushes refused
+ * so far because someone pushed `main` meanwhile: after one, the merge runs again on the
+ * new state with the old answers, and these are its open entries.
+ */
+{ kind: "merging"; merge: MergeState; rejected: number } | 
+/**
+ * `main` had commits of its own that are not pushed, and `origin/main` was ahead: its
+ * Pull runs first (#463), with the own new objects that moved up in `moved`; after it,
+ * „In main mergen“ starts again and keeps the answers given so far.
+ */
+{ kind: "pulling"; merge: MergeState; moved: MovedId[] } | 
+/**
+ * The merge commit is in `main` (and pushed, with a Remote); the project was loaded again
+ * and shows the Main IDs.
+ */
+{ kind: "finished"; project: ProjectState }
+/**
  * How a component of a [`MergeScene`] or [`MergeModelScene`] differs from the common state.
  */
 export type MergeMark = { entityId: string; change: MergeMarkChange; 
@@ -3856,7 +3907,12 @@ result: MergeResult | null;
 /**
  * What the last answer or repair dropped, e.g. a repair whose error is gone (#369).
  */
-notes: string[] }
+notes: string[]; 
+/**
+ * Whether „Merge abschließen“ pushes `main` at once: a merge of „In main mergen“ with a
+ * Remote (#464, `merge_into_main.rs`); left out otherwise.
+ */
+pushes?: boolean }
 /**
  * One Model Branch of the open project.
  */

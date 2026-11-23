@@ -52,6 +52,17 @@ const RESULT_WORDS: Record<MergeResultOperation, string> = {
   unchanged: "gleich geblieben",
 };
 
+/** The progress of „Merge abschließen“ of „In main mergen“ with GitHub (#464). */
+const MERGING_AND_PUSHING = "Mergen und Pushen läuft…";
+
+/** The notice after a Push GitHub refused, when the merge on the new state waits for answers. */
+const PUSH_REFUSED =
+  "GitHub hat den Push abgelehnt, weil inzwischen jemand anderes main gepusht hat. Der Merge läuft mit dem neuen Stand noch einmal; deine Antworten bleiben, offene Einträge warten auf dich.";
+
+/** The notice when a refused Push brought commits of `main`'s own that need the Pull first. */
+const PULL_FIRST =
+  "GitHub hat den Push abgelehnt. main hat eigene Commits, die nicht gepusht sind: Erst diesen Pull abschließen, dann noch einmal „In main mergen“.";
+
 /** How the result names a repair (#369). */
 const FIX_WORDS: Record<MergeFix["kind"], string> = {
   fit: "eingepasst",
@@ -73,8 +84,12 @@ const FIX_WORDS: Record<MergeFix["kind"], string> = {
  * „Einpassen“, „Verschieben…“ (asks for the distance along the wall) and „Weglassen“ (#369), the
  * repairs applied and the notes of the core (a repair dropped after an answer); „Merge
  * abschließen“ (greyed out while it has an error) writes it and hands the project state to
- * `onFinished`. „Abbrechen“ forgets the merge
- * (`onAborted`); nothing was written. Every answer of the core goes to `onMergeChanged`; a
+ * `onFinished`. A merge of „In main mergen“ with GitHub (`merge.pushes`, #464) pushes `main`
+ * at once („Mergen und Pushen läuft…“); a Push GitHub refused because someone pushed `main`
+ * meanwhile runs the merge again on the new state, which finishes by itself or shows its open
+ * entries with a notice. Gave it up (three refused Pushes, no network), `main` is as before
+ * the merge, and its message goes to `onStopped` with the state of the project. „Abbrechen“
+ * forgets the merge (`onAborted`); nothing was written. Every answer of the core goes to `onMergeChanged`; a
  * refusal stands in the list until the next try. The step shown and its current entry come
  * from `selection`, which the views share (#368): the current entry is marked in its list and
  * in the views, a click on a row shows its components there, a click on a component in a view
@@ -86,16 +101,20 @@ export function MergePanel({
   onMergeChanged,
   onFinished,
   onAborted,
+  onStopped,
 }: {
   merge: MergeState;
   selection: MergeSelection;
   onMergeChanged: (merge: MergeState) => void;
   onFinished: (state: ProjectState) => void;
   onAborted: () => void;
+  onStopped: (message: string, state: ProjectState | null) => void;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
   const [refusal, setRefusal] = useState<string | null>(null);
+  // What „In main mergen“ runs or did with GitHub (#464), until the next try.
+  const [progress, setProgress] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { shown, current, select } = selection;
 
@@ -124,7 +143,12 @@ export function MergePanel({
   async function finish() {
     setBusy(true);
     setRefusal(null);
+    setProgress(null);
     try {
+      if (merge.pushes === true) {
+        await finishAndPush();
+        return;
+      }
       const result = await backend.mergeFinish();
       if (result.status === "ok") {
         onFinished(result.data);
@@ -134,6 +158,32 @@ export function MergePanel({
     } finally {
       setBusy(false);
     }
+  }
+
+  /** „Merge abschließen“ of „In main mergen“ with GitHub (#464): merge commit and Push. */
+  async function finishAndPush() {
+    setProgress(MERGING_AND_PUSHING);
+    const result = await backend.mergeIntoMainFinish();
+    setProgress(null);
+    if (result.status !== "ok") {
+      // Given up, the merge is gone and `main` as before it; otherwise it still waits.
+      const running = await backend.mergeState();
+      if (running.status === "ok" && running.data === null) {
+        const state = await backend.projectState();
+        onStopped(result.error.message, state.status === "ok" ? state.data : null);
+      } else {
+        setRefusal(result.error.message);
+      }
+      return;
+    }
+    const finished = result.data;
+    if (finished.kind === "finished") {
+      onFinished(finished.project);
+      return;
+    }
+    onMergeChanged(finished.merge);
+    selection.answered(finished.merge);
+    setProgress(finished.kind === "pulling" ? PULL_FIRST : PUSH_REFUSED);
   }
 
   async function abort() {
@@ -279,6 +329,11 @@ export function MergePanel({
             </div>
           </>
         ) : null}
+        {progress === null ? null : (
+          <p className="merge-progress" role="status">
+            {progress}
+          </p>
+        )}
         {refusal === null ? null : (
           <p className="merge-refusal" role="alert">
             {refusal}
