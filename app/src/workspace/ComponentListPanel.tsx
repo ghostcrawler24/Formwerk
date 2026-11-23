@@ -6,6 +6,7 @@ import type { Registration } from "../layout/contract";
 import { AI_CHAT_PANEL } from "./AiChatPanel";
 import { componentLabel, groupComponents, type ComponentRow } from "./ComponentOrder";
 import type { ChangeHandler } from "./Changes";
+import { shownId } from "./IdAliases";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import "./ComponentListPanel.css";
 
@@ -91,7 +92,7 @@ export function ComponentListPanel({
     void backend
       .changeAiAccess([entry.id], entry.aiAccess === "locked" ? "free" : "locked")
       .then(handleChange);
-  const actions = { selected: selected ?? NOTHING, select, lock };
+  const actions = { selected: selected ?? NOTHING, select, lock, aliases: project.idAliases };
 
   return (
     <div className="component-list">
@@ -119,11 +120,15 @@ export function ComponentListPanel({
 
 const NOTHING: ReadonlySet<string> = new Set();
 
-/** What every row needs: the selected IDs, selecting a component and switching its Schloss. */
+/**
+ * What every row needs: the selected IDs, selecting a component, switching its Schloss and the
+ * `idAliases` of the project state, by which a row shows the Main ID (#461).
+ */
 interface RowActions {
   readonly selected: ReadonlySet<string>;
   readonly select: (entityId: string) => void;
   readonly lock: (entry: ComponentEntry) => void;
+  readonly aliases: ProjectState["idAliases"];
 }
 
 /** A component with the list of its Subblocks, indented under it. */
@@ -146,12 +151,16 @@ function ComponentItem({ row, actions }: { row: ComponentRow; actions: RowAction
 
 /**
  * The row of one component: its name, else its ID, with its ID and type as the tooltip; then
- * its Schloss, pressed while the component is locked for the AI.
+ * its Schloss, pressed while the component is locked for the AI. The ID is the Main ID once the
+ * component has one, also in a branch not updated yet, whose records still have the Branch ID:
+ * the tooltip says „im Branch noch …“ (#461), and a click selects the component of the branch.
  */
 function ComponentButton({ entry, actions }: { entry: ComponentEntry; actions: RowActions }) {
+  const id = shownId(actions.aliases, entry.id);
+  const name = componentLabel({ ...entry, id: id.shown });
   // Names repeat (a new wall is „Wand“): with its ID the Schloss is unique.
-  const name = componentLabel(entry);
-  const label = `Für KI gesperrt: ${name === entry.id ? name : `${name} (${entry.id})`}`;
+  const label = `Für KI gesperrt: ${name === id.shown ? name : `${name} (${id.shown})`}`;
+  const title = `${id.shown} (${entry.objectType})`;
   return (
     <>
       <div className="component-list-line">
@@ -159,10 +168,10 @@ function ComponentButton({ entry, actions }: { entry: ComponentEntry; actions: R
           type="button"
           className="component-list-row"
           aria-pressed={actions.selected.has(entry.id)}
-          title={`${entry.id} (${entry.objectType})`}
+          title={id.tooltip === null ? title : `${title} · ${id.tooltip}`}
           onClick={() => actions.select(entry.id)}
         >
-          {componentLabel(entry)}
+          {name}
         </button>
         <button
           type="button"

@@ -14,7 +14,7 @@ import {
   switchToBranch,
 } from "./branchSupport";
 import { clientPoint, type Metres } from "./planSupport";
-import { findToolButton, showOtherPanels } from "./shellButtons";
+import { findToolButton, showAiTab, showOtherPanels } from "./shellButtons";
 
 /*
  * Alte IDs in der Anzeige auflösen (#461, ADR 0019, Seam C gegen den Mock): Texte behalten die
@@ -154,7 +154,27 @@ test("in the branch not updated yet the reference shows the Main ID `main` gave,
   );
 });
 
-test("the infobox of a wall that got its Main ID has the row „Früher“, in the branch not updated yet „Im Branch noch“", async () => {
+test("in the branch not updated yet the Bauteil-Liste shows the Main ID, says „im Branch noch …“ and selects the wall of the branch", async () => {
+  const backend = musterhausBackend();
+  await openMusterhaus(backend);
+  await mergedIntoMain(backend, false);
+  await switchToBranch("dachvariante");
+  await expectCurrentBranch("dachvariante");
+
+  await showAiTab();
+  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
+  const list = within(right).getByRole("region", { name: "Bauteile" });
+  const row = await within(list).findByRole("button", { name: "wall-002" });
+
+  expect(row).toHaveAttribute("title", "wall-002 (wall) · im Branch noch wall~DA-m23ynw");
+  expect(within(list).queryByRole("button", { name: "wall~DA-m23ynw" })).toBeNull();
+  fireEvent.click(row);
+  await waitFor(async () =>
+    expect(viewportContent(await plan())?.highlightedIds).toEqual(["wall~DA-m23ynw"]),
+  );
+});
+
+test("the infobox of a wall that got its Main ID has the row „Früher“, in the branch not updated yet the Main ID „im Branch noch …“", async () => {
   const backend = musterhausBackend();
   await openMusterhaus(backend);
   await mergedIntoMain(backend, false);
@@ -170,8 +190,12 @@ test("the infobox of a wall that got its Main ID has the row „Früher“, in t
   await switchToBranch("dachvariante");
   await expectCurrentBranch("dachvariante");
   await selectAt(ON_NEW_WALL);
-  const pending = await within(infobox()).findByRole("group", { name: "Im Branch noch" });
-  expect(pending).toHaveTextContent("wall~DA-m23ynw");
+  const pending = await within(infobox()).findByRole("group", { name: "ID" });
+  expect(pending).toHaveTextContent("wall-002");
+  expect(within(pending).getByText("wall-002")).toHaveAttribute(
+    "title",
+    "im Branch noch wall~DA-m23ynw",
+  );
 });
 
 test("the criterion ID finds the wall by its Main ID and by its earlier Branch ID", async () => {

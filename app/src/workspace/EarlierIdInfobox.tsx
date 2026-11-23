@@ -1,13 +1,14 @@
 import type { ProjectIdAlias } from "../backend/BackendClient";
 import { useInfobox, type InfoboxField } from "../layout/contract";
-import { findAlias } from "./IdAliases";
+import { earlierTooltip, findAlias } from "./IdAliases";
 import { useCurrentSelectionTarget, type SelectionTarget, type SelectionTargets } from "./SelectionTarget";
 
 /**
  * The row „Früher“ of the infobox (#461) while the calling component is mounted: with exactly
  * one entity selected in `target` that has a Main ID and had a Branch ID (`aliases`, the
  * `idAliases` of the project state), the Branch ID; in a branch not updated since the entity
- * arrived in `main`, the row „Im Branch noch“ with the Branch ID the records still have.
+ * arrived in `main`, the row „ID“ with the Main ID it has in the display already, and the
+ * Branch ID the records still have as „im Branch noch …“.
  */
 export function useEarlierIdInfobox(
   target: SelectionTarget | null,
@@ -19,15 +20,21 @@ export function useEarlierIdInfobox(
     alias === undefined
       ? []
       : [
-          {
-            kind: "text",
-            id: "earlier-id",
-            label: alias.pending ? "Im Branch noch" : "Früher",
-            value: alias.earlier,
-            note: alias.pending
-              ? `Der Branch ist noch nicht aktualisiert: ${alias.current} heißt in main schon so`
-              : `Branch ID von ${alias.current}`,
-          },
+          alias.pending
+            ? {
+                kind: "text",
+                id: "earlier-id",
+                label: "ID",
+                value: alias.current,
+                note: earlierTooltip(alias),
+              }
+            : {
+                kind: "text",
+                id: "earlier-id",
+                label: "Früher",
+                value: alias.earlier,
+                note: `Branch ID von ${alias.current}`,
+              },
         ];
   useInfobox(fields);
 }
