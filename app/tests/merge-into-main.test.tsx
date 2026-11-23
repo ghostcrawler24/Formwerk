@@ -118,6 +118,29 @@ test("„In main mergen“ holt, mergt und pusht: der Fortschritt steht im Panel
   ).toEqual({ name: "origin/main", ahead: 0, behind: 0 });
 });
 
+test("hat main eigene, nicht gepushte Commits, läuft erst der Pull, und das Hinweisband nennt die nachgerückten Nummern", async () => {
+  const backend = musterhausBackend();
+  await variantWithAWall(backend);
+  const own = await backend.createWall({
+    baseStorey: "storey-ground",
+    start: [0, 6],
+    end: [4, 6],
+    parameters: [],
+  });
+  expect(own.status).toBe("ok");
+  expect((await backend.modelCommit("Meine Wand", "")).status).toBe("ok");
+  backend.commitOnRemote(ADDRESS, "main", "Wand von Max", "Max Muster", [
+    { baseStorey: "storey-ground", start: [10, 0], end: [14, 0], parameters: [] },
+  ]);
+
+  await branchMenu("variante", "In main mergen");
+
+  const band = await within(gitPanel()).findByRole("note", { name: "Neue Nummern" });
+  expect(band).toHaveTextContent("wall-002 → wall-003");
+  const merge = await backend.mergeState();
+  expect(merge.status === "ok" && merge.data?.source).toBe("origin/main");
+});
+
 test("ein abgelehnter Push wird mit dem neuen Stand wiederholt, die Main ID folgt auf die des anderen", async () => {
   const backend = musterhausBackend();
   await variantWithAWall(backend);

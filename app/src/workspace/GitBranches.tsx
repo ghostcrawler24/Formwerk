@@ -12,6 +12,7 @@ import {
 import type {
   MergeState,
   ModelBranch,
+  MovedId,
   ProjectState,
   SwitchChoice,
 } from "../backend/BackendClient";
@@ -152,7 +153,7 @@ export function GitBranches({
 }: {
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
-  onMergeStarted: (merge: MergeState) => void;
+  onMergeStarted: (merge: MergeState, moved?: readonly MovedId[]) => void;
   onOpenView: (branch: string) => string | null;
 }) {
   const backend = useBackend();
@@ -335,7 +336,8 @@ export function GitBranches({
   /**
    * „In main mergen“ with GitHub (#464): fetches `main` („Holen läuft…“) and brings it up to
    * `origin/main` before the merge starts; with commits of its own that are not pushed the Pull
-   * starts first, and a notice says so. The project loads anew, as `main` may have moved.
+   * starts first, and a notice says so; its own objects that moved up go with the merge to
+   * `onMergeStarted` (#463). The project loads anew, as `main` may have moved.
    */
   async function mergeIntoMain(source: string) {
     setNotice(FETCHING);
@@ -350,9 +352,11 @@ export function GitBranches({
       onChanged(started.project);
       return;
     }
-    onMergeStarted(started.merge);
     if (started.kind === "pulling") {
+      onMergeStarted(started.merge, started.moved);
       setNotice(PULL_FIRST);
+    } else {
+      onMergeStarted(started.merge);
     }
     const state = await backend.projectState();
     if (state.status === "ok") {

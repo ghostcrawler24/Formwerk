@@ -99,8 +99,10 @@ type Exchange = keyof typeof EXCHANGES;
  * `onMergeStarted`. Working Changes block it as they block a merge: the dialog
  * {@link PULL_CHANGES_DIALOG} asks „Erst committen…“ or „Verwerfen und pullen“. Without a
  * Remote or an Upstream of the current branch it is greyed out with the reason. A Pull on `main`
- * in which the own, not pushed objects moved up to the next free numbers (#463) shows the band
- * {@link MovedBand} at the top of the panel until it is closed.
+ * in which the own, not pushed objects moved up to the next free numbers (#463), also the Pull
+ * that „In main mergen“ runs first (#464), shows the band {@link MovedBand} at the top of the
+ * panel until it is closed, and so do the ones the finish of „In main mergen“ gives
+ * (`movedInMerge`).
  *
  * `project` is the state of the open project; a new one after every change, Rückgängig and
  * Wiederholen makes the parts load anew. `targets` is where a click on a component selects it,
@@ -116,11 +118,13 @@ export function GitPanel({
   onMergeStarted,
   onOpenView,
   onCompare,
+  movedInMerge,
 }: {
   project: ProjectState;
   targets: SelectionTargets;
   onChanged: (state: ProjectState) => void;
   onMergeStarted: (merge: MergeState) => void;
+  movedInMerge: readonly MovedId[];
   onOpenView: (branch: string) => string | null;
   onCompare: (commitId: string) => string | null;
 }) {
@@ -141,7 +145,12 @@ export function GitPanel({
   const [running, setRunning] = useState<Exchange | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   // The own objects the last Pull moved up (#463), until the band is closed.
-  const [moved, setMoved] = useState<MovedId[]>([]);
+  const [moved, setMoved] = useState<readonly MovedId[]>([]);
+  useEffect(() => {
+    if (movedInMerge.length > 0) {
+      setMoved(movedInMerge);
+    }
+  }, [movedInMerge]);
 
   // A new state of the project makes every part load anew, as after a new branch.
   async function refresh() {
@@ -301,7 +310,12 @@ export function GitPanel({
           <GitBranches
             project={project}
             onChanged={onChanged}
-            onMergeStarted={onMergeStarted}
+            onMergeStarted={(merge, movedUp) => {
+              if (movedUp !== undefined) {
+                setMoved(movedUp);
+              }
+              onMergeStarted(merge);
+            }}
             onOpenView={onOpenView}
           />
           <SymbolButton

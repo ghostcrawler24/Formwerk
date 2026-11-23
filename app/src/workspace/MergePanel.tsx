@@ -9,6 +9,7 @@ import type {
   MergeResult,
   MergeResultOperation,
   MergeState,
+  MovedId,
   ParameterChange,
   ParameterConflict,
   ParameterState,
@@ -87,7 +88,8 @@ const FIX_WORDS: Record<MergeFix["kind"], string> = {
  * `onFinished`. A merge of „In main mergen“ with GitHub (`merge.pushes`, #464) pushes `main`
  * at once („Mergen und Pushen läuft…“); a Push GitHub refused because someone pushed `main`
  * meanwhile runs the merge again on the new state, which finishes by itself or shows its open
- * entries with a notice. Gave it up (three refused Pushes, no network), `main` is as before
+ * entries with a notice; when `main` has to pull first, its own objects that moved up go to
+ * `onMoved` for the band in the panel *Git*. Gave it up (three refused Pushes, no network), `main` is as before
  * the merge, and its message goes to `onStopped` with the state of the project. „Abbrechen“
  * forgets the merge (`onAborted`); nothing was written. Every answer of the core goes to `onMergeChanged`; a
  * refusal stands in the list until the next try. The step shown and its current entry come
@@ -102,6 +104,7 @@ export function MergePanel({
   onFinished,
   onAborted,
   onStopped,
+  onMoved,
 }: {
   merge: MergeState;
   selection: MergeSelection;
@@ -109,6 +112,7 @@ export function MergePanel({
   onFinished: (state: ProjectState) => void;
   onAborted: () => void;
   onStopped: (message: string, state: ProjectState | null) => void;
+  onMoved: (moved: readonly MovedId[]) => void;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
@@ -183,7 +187,12 @@ export function MergePanel({
     }
     onMergeChanged(finished.merge);
     selection.answered(finished.merge);
-    setProgress(finished.kind === "pulling" ? PULL_FIRST : PUSH_REFUSED);
+    if (finished.kind === "pulling") {
+      onMoved(finished.moved);
+      setProgress(PULL_FIRST);
+    } else {
+      setProgress(PUSH_REFUSED);
+    }
   }
 
   async function abort() {

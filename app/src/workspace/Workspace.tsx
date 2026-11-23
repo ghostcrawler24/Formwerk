@@ -6,6 +6,7 @@ import type {
   CompareBase,
   MergeState,
   ModelBranch,
+  MovedId,
   ProjectDiagnostic,
   ProjectState,
   RenovationFilter,
@@ -165,6 +166,9 @@ export function Workspace({
   // The merge of a Model Branch that runs (#363), shown in its tabs while it runs: the list
   // in the left panel, the views in the middle, which share what is shown (#377).
   const [merge, setMerge] = useState<MergeState | null>(null);
+  // The own objects of `main` that moved up in the Pull the finish of „In main mergen“ runs
+  // first (#464), for the band in the panel *Git*.
+  const [movedInMerge, setMovedInMerge] = useState<readonly MovedId[]>([]);
   const mergeSelection = useMergeSelection(merge);
   const abortMerge = useCallback(() => {
     void backend.mergeAbort();
@@ -531,6 +535,8 @@ export function Workspace({
         mergeSelection,
         setMerge,
         abortMerge,
+        movedInMerge,
+        setMovedInMerge,
         branchViews,
         branchThreeDs,
         branches,
@@ -698,6 +704,8 @@ function workspaceRegistrations({
   mergeSelection,
   setMerge,
   abortMerge,
+  movedInMerge,
+  setMovedInMerge,
   branchViews,
   branchThreeDs,
   branches,
@@ -757,6 +765,9 @@ function workspaceRegistrations({
   mergeSelection: MergeSelection;
   setMerge: (merge: MergeState | null) => void;
   abortMerge: () => void;
+  /** The own objects of `main` that moved up when „In main mergen“ pulled first (#464). */
+  movedInMerge: readonly MovedId[];
+  setMovedInMerge: (moved: readonly MovedId[]) => void;
   branchViews: readonly BranchView[];
   branchThreeDs: readonly string[];
   /** The Model Branches of the project, empty until the core answered. */
@@ -1096,6 +1107,7 @@ function workspaceRegistrations({
           onMergeStarted={setMerge}
           onOpenView={openBranchView}
           onCompare={compareWithCommit}
+          movedInMerge={movedInMerge}
         />
       ),
     },
@@ -1139,6 +1151,7 @@ function workspaceRegistrations({
                   onChanged(state);
                 }}
                 onAborted={() => setMerge(null)}
+                onMoved={setMovedInMerge}
                 onStopped={(message, state) => {
                   // „In main mergen“ gave up (#464): `main` is as before the merge.
                   setMerge(null);
