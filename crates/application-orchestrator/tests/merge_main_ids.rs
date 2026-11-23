@@ -35,7 +35,10 @@ fn a_branch_merged_into_main_gives_its_objects_main_ids_hosts_before_subblocks()
     let window = created(&create_window(&mut orchestrator, &wall));
     let comment = created(
         &orchestrator
-            .create_comment(&[wall.clone()], "Ist #wall~DV-m23ynw hoch genug?")
+            .create_comment(
+                std::slice::from_ref(&wall),
+                "Ist #wall~DV-m23ynw hoch genug?",
+            )
             .unwrap(),
     );
     orchestrator.model_commit("Wand mit Fenster", "").unwrap();
