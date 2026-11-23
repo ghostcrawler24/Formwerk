@@ -215,3 +215,35 @@ struct IdCountersJson<'a> {
     record_type: &'static str,
     counters: &'a BTreeMap<String, u64>,
 }
+
+/// `id-counters.json` of `snapshot` with the counter of each of `prefixes` as `common` has it,
+/// left out where `common` has none (#465): a branch whose own numbers become Branch IDs gives
+/// them back, because they were never in `main`. This is the one time a counter goes down
+/// (ADR 0005 keeps them up for Rückgängig). `None` if the record stays as it is, also when it
+/// is missing or its `counters` is no object.
+pub(crate) fn counters_reset_to(
+    snapshot: &ProjectSnapshot,
+    common: Option<&ProjectSnapshot>,
+    prefixes: &BTreeSet<String>,
+) -> Option<ChangedRecord> {
+    let record = snapshot.record(ID_COUNTERS_RECORD)?;
+    let mut json = record.json()?.clone();
+    let counters = json.get_mut("counters")?.as_object_mut()?;
+    let common = common
+        .and_then(|common| common.record(ID_COUNTERS_RECORD))
+        .and_then(|record| record.json())
+        .and_then(|json| json.get("counters"));
+    for prefix in prefixes {
+        match common.and_then(|counters| counters.get(prefix)) {
+            Some(counter) => counters.insert(prefix.clone(), counter.clone()),
+            None => counters.remove(prefix),
+        };
+    }
+    (json != *record.json()?).then(|| {
+        ChangedRecord::new(
+            snapshot,
+            ID_COUNTERS_RECORD,
+            Some(format_project_record(&json)),
+        )
+    })
+}

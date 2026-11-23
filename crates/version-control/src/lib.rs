@@ -265,6 +265,21 @@ pub trait VersionControl {
         tip_commit: &str,
         records: &[(String, String)],
     ) -> Result<Vec<Option<i64>>, VersionControlError>;
+
+    /// Makes a commit with `message` word for word on the local branch `branch`, after its last
+    /// one, that changes only `files` (#465): each a path (relative to the project folder,
+    /// joined with `/`) with its new text, or `None` to delete it. No checkout: for another
+    /// branch than the current one, the project folder, its index and the current branch stay
+    /// as they are. For the current branch the files are written into the project folder as
+    /// well (a folder left empty goes), and every other change stays a Working Change. The
+    /// author as with [`VersionControl::commit`]. Returns the ID of the new commit.
+    fn commit_files_to_branch(
+        &self,
+        project_folder: &Path,
+        branch: &str,
+        message: &str,
+        files: &[(String, Option<String>)],
+    ) -> Result<String, VersionControlError>;
 }
 
 /// What a Remote is accessed with (#405), handed to each call and kept by none: for GitHub

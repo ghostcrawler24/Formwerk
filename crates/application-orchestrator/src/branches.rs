@@ -211,7 +211,9 @@ impl Orchestrator {
     /// Working Changes block it, unless `choice` says what to do with them (#361): `Commit`
     /// makes a Model Commit first, with the checks of every Model Commit; if it fails, its
     /// error is the answer and nothing is switched. `Discard` puts the folder back to the
-    /// last commit first. Without Working Changes, `choice` does nothing.
+    /// last commit first. Without Working Changes, `choice` does nothing. A branch that
+    /// exists only in the Remote and is from before the ID system of ADR 0019 is migrated
+    /// once it is checked out (#465).
     ///
     /// The AI Change Set lapses only once the switch is made (Story 23: as on closing the
     /// project): a refused switch keeps it open (Story 20, „Abbrechen“), and its Provenance
@@ -232,16 +234,16 @@ impl Orchestrator {
             .version_control
             .branches(&folder)
             .map_err(version_control_error)?;
-        match branches.iter().find(|branch| branch.name == name) {
-            None if self.is_remote_only(&folder, name)? => {}
+        let remote_only = match branches.iter().find(|branch| branch.name == name) {
+            None if self.is_remote_only(&folder, name)? => true,
             None => {
                 return Err(version_control_error(VersionControlError::BranchMissing {
                     name: name.to_string(),
                 }));
             }
             Some(branch) if branch.is_current => return self.project_state(),
-            Some(_) => {}
-        }
+            Some(_) => false,
+        };
         let changed = self.changed_files_beyond_formwerks_own(&folder)?;
         if !changed.is_empty() {
             match choice {
@@ -262,6 +264,11 @@ impl Orchestrator {
         self.version_control
             .switch_branch(&folder, name)
             .map_err(version_control_error)?;
+        if remote_only {
+            // A branch of the Remote from before is migrated at its first checkout (#465); if
+            // that fails, it stays in the old format until the next opening.
+            let _ = self.migrate_branch_from_before(&folder, name);
+        }
         self.leave_ai_state(Lapse::BranchSwitched);
         self.reload_after_checkout()
     }

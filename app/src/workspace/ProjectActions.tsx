@@ -5,6 +5,7 @@ import { useAttributeActions } from "./AttributeEditor";
 import { useCloneAction } from "./CloneDialog";
 import type { ChangeHandler } from "./Changes";
 import { useHistoryActions } from "./History";
+import { useIdMigrationQuestion } from "./IdMigrationQuestion";
 import type { InputAids } from "./InputAids";
 import { useModelCommitAction } from "./ModelCommitDialog";
 import { useProjectSettingsAction } from "./ProjectSettingsDialog";
@@ -30,7 +31,9 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  * Sonderfang hand the new input aids to `onAidsChange`. The dialogs hand a new project state
  * to `onChanged`. „Projekt schließen“ at the end of the menu „Projekt“ hands on to
  * `onCloseProject` (#206). „Von GitHub öffnen…“ (#407), which clones a project and opens it
- * instead of this one, hands it to `onOpened`. It shows nothing itself.
+ * instead of this one, hands it to `onOpened`. If the core names a branch from before the ID
+ * system in `idMigrationPending` (#465), it asks about its Working Changes (see
+ * {@link useIdMigrationQuestion}). It shows nothing itself.
  */
 export function ProjectActions({
   undo,
@@ -45,6 +48,7 @@ export function ProjectActions({
   onAidsChange,
   onCloseProject,
   onOpened,
+  idMigrationPending,
 }: {
   undo: string | null;
   undoSteps: readonly string[];
@@ -58,6 +62,7 @@ export function ProjectActions({
   onAidsChange: (update: (aids: InputAids) => InputAids) => void;
   onCloseProject: () => void;
   onOpened: (project: ProjectState) => void;
+  idMigrationPending?: string | null;
 }): null {
   const { snapping, specialSnap } = aids;
   const grid = aids.environment.grid;
@@ -71,6 +76,7 @@ export function ProjectActions({
     }));
   useHistoryActions({ undo, undoSteps, redo, onStep: onHistoryStep, handleChange });
   useModelCommitAction(notify);
+  useIdMigrationQuestion(idMigrationPending, onChanged);
   useProjectSettingsAction(onChanged);
   useStoreysAction(storeys, onChanged);
   useCloneAction(onOpened);

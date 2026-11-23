@@ -107,6 +107,12 @@ export type MockFolder =
        * Working Changes has one commit, from its opening. Every branch holds the opened state.
        */
       history?: HistoryCommit[];
+      /**
+       * A branch from before the ID system of ADR 0019 (#465) on which the project opens, with
+       * Working Changes, so opening asks before it migrates it (`idMigrationPending`); `main`
+       * is at the same commit. Left out, the project opens on `main`.
+       */
+      idMigrationPending?: string;
     }
   | { files: string[] };
 
@@ -349,6 +355,11 @@ export class MockProject {
    */
   readonly #branches = new Map<string, MockCommit | null>();
   #currentBranch = "main";
+  /**
+   * The current branch from before the ID system (#465) whose migration waits for the answer
+   * to the question about its Working Changes; `null` without one.
+   */
+  #idMigrationPending: string | null = null;
   /** The commits of the history (#362), the newest first, without the names of branches. */
   #history: HistoryCommit[] = [];
   /** Every Model Commit by ID, for the common state of two branches (#363). */
@@ -403,6 +414,12 @@ export class MockProject {
       lockedForAi: mockLockedForAi(contents.components),
     };
     this.#committed = contents.workingChanges === true ? null : this.#state;
+    if (contents.idMigrationPending !== undefined) {
+      this.#idMigrationPending = contents.idMigrationPending;
+      this.#currentBranch = contents.idMigrationPending;
+      // The state opened is the last commit; the Working Changes come on top (below).
+      this.#committed = this.#state;
+    }
     if (contents.history !== undefined) {
       this.#history = contents.history.map((commit) => ({ ...commit, branches: [] }));
       for (const commit of contents.history) {
@@ -442,6 +459,12 @@ export class MockProject {
           },
         ];
       }
+    }
+    if (this.#idMigrationPending !== null) {
+      this.#branches.set("main", this.#branches.get(this.#currentBranch) ?? null);
+      // Its Working Changes: the state open differs from the last commit.
+      this.#state = { ...this.#state };
+      folders.set(folder, { ...contents, workingChanges: true });
     }
   }
 
@@ -993,6 +1016,27 @@ export class MockProject {
     );
   }
 
+  /**
+   * The migration of the current branch from before the ID system (#465), once its Working
+   * Changes are committed or discarded: a commit „ID-System umgestellt“ `commitId` that gives
+   * it its Branch Code (the suggestion for its name). The mock renames no IDs: what its
+   * branches from before drew is not told apart from `main`. The core's message while Working
+   * Changes block it.
+   */
+  migrateCurrentBranch(commitId: string): ProjectState | string {
+    const name = this.#idMigrationPending;
+    if (name === null) {
+      return this.answer();
+    }
+    if (this.hasWorkingChanges()) {
+      return switchBlocked(name);
+    }
+    const code = this.suggestBranchCode(name).code;
+    this.#commitBranchCode(commitId, name, code, "ID-System umgestellt");
+    this.#idMigrationPending = null;
+    return this.answer();
+  }
+
   /** The Branch Code of the current branch (#455); `null` for `main` and without an entry. */
   currentBranchCode(): string | null {
     return this.#branches.get(this.#currentBranch)?.codes?.[this.#currentBranch] ?? null;
@@ -1077,6 +1121,8 @@ export class MockProject {
    * project, without Undo Steps, as after opening it.
    */
   #checkOut(commit: MockCommit): void {
+    // As in the core, a checkout drops the question of the migration (#465).
+    this.#idMigrationPending = null;
     this.#branches.set(this.#currentBranch, commit);
     this.#committed = commit.state;
     if (commit.numbers !== undefined) {
@@ -1694,6 +1740,9 @@ export class MockProject {
     });
     if (this.#currentBranch === "main") {
       state.diagnostics = [...state.diagnostics, ...branchIdsOnMain(state)];
+    }
+    if (this.#idMigrationPending !== null) {
+      state.idMigrationPending = this.#idMigrationPending;
     }
     return state;
   }

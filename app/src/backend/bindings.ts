@@ -571,6 +571,22 @@ async unmergedCommits(name: string) : Promise<Result<number, ErrorMessage>> {
 }
 },
 /**
+ * The answer to the question about the Working Changes of the current branch from before
+ * the ID system (#465, `idMigrationPending` of the state): `commit` makes a Model Commit
+ * first, `discard` puts the folder back to the last commit, as before a switch; then the
+ * branch gets its Branch Code and Branch IDs in a commit „ID-System umgestellt“. Without
+ * `choice`, Working Changes block it (the message says so). Answers with the state of the
+ * project after it.
+ */
+async migrateCurrentBranch(choice: SwitchChoice | null) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("migrate_current_branch", { choice }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The Remote of the open project (#405) with its `address`; `null` while it is connected
  * with none.
  */
@@ -4537,7 +4553,15 @@ penSets?: ProjectPenSet[];
  * The Umbau-Filter of the session (#326), which the scenes follow; the UI shows it from
  * here. Optional in TypeScript, so that a state without it shows „Alle“.
  */
-renovationFilter?: RenovationFilter }
+renovationFilter?: RenovationFilter; 
+/**
+ * The current branch, from before the ID system of ADR 0019, that opening did not migrate
+ * because it has Working Changes (#465): the UI asks as before a switch (*Erst
+ * committen…*, *Verwerfen*, *Abbrechen*) and answers with
+ * [`crate::Orchestrator::migrate_current_branch`]. Left out otherwise; after *Abbrechen*
+ * it stays until the project is opened again or another branch is checked out.
+ */
+idMigrationPending?: string | null }
 /**
  * A Storey of the open project.
  */

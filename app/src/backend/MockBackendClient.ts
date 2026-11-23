@@ -916,6 +916,30 @@ export class MockBackendClient implements BackendClient {
     return state;
   }
 
+  /**
+   * The answer to the question about the Working Changes of the current branch from before the
+   * ID system (#465), see {@link MockProject.migrateCurrentBranch}: like the core, `choice`
+   * commits or discards them first, as on a switch of branch.
+   */
+  migrateCurrentBranch(
+    choice: SwitchChoice | null = null,
+  ): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      if (choice !== null && project.hasWorkingChanges()) {
+        if (choice.kind === "discard") {
+          project.discardWorkingChanges();
+        } else {
+          const made = this.#commit(project, choice.title, choice.description);
+          if (typeof made === "string") {
+            return failure(made);
+          }
+        }
+      }
+      const state = project.migrateCurrentBranch(this.#nextCommitId());
+      return typeof state === "string" ? failure(state) : state;
+    });
+  }
+
   /** „Löschen“ of a branch (#361), see {@link MockProject.deleteBranch}. */
   deleteBranch(name: string): Promise<Result<ModelBranch[], ErrorMessage>> {
     return this.#query((project) => {

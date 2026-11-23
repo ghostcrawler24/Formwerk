@@ -53,6 +53,14 @@ pub struct ProjectState {
     /// here. Optional in TypeScript, so that a state without it shows „Alle“.
     #[specta(optional)]
     pub renovation_filter: RenovationFilter,
+    /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
+    /// because it has Working Changes (#465): the UI asks as before a switch (*Erst
+    /// committen…*, *Verwerfen*, *Abbrechen*) and answers with
+    /// [`crate::Orchestrator::migrate_current_branch`]. Left out otherwise; after *Abbrechen*
+    /// it stays until the project is opened again or another branch is checked out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub id_migration_pending: Option<String>,
 }
 
 /// A Pen Set of the open project, to choose for a floor plan.
@@ -174,6 +182,7 @@ impl ProjectState {
                 })
                 .collect(),
             renovation_filter,
+            id_migration_pending: project.id_migration_pending.clone(),
         }
     }
 }

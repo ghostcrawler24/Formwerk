@@ -413,6 +413,15 @@ backend_commands! {
     /// are lost if it is deleted, for the question before.
     fn unmerged_commits(name: String) -> Result<u32, ErrorMessage> => unmerged_commits(&name);
 
+    /// The answer to the question about the Working Changes of the current branch from before
+    /// the ID system (#465, `idMigrationPending` of the state): `commit` makes a Model Commit
+    /// first, `discard` puts the folder back to the last commit, as before a switch; then the
+    /// branch gets its Branch Code and Branch IDs in a commit „ID-System umgestellt“. Without
+    /// `choice`, Working Changes block it (the message says so). Answers with the state of the
+    /// project after it.
+    fn migrate_current_branch(choice: Option<SwitchChoice>) -> Result<ProjectState, ErrorMessage>
+        => migrate_current_branch(choice);
+
     /// The Remote of the open project (#405) with its `address`; `null` while it is connected
     /// with none.
     fn remote() -> Result<Option<ProjectRemote>, ErrorMessage> => remote();

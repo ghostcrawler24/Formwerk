@@ -874,6 +874,7 @@ function workspaceRegistrations({
             onAidsChange={setInputAids}
             onCloseProject={closeProject}
             onOpened={onOpened}
+            idMigrationPending={project.idMigrationPending}
           />
           <StoreySwitching targets={selectionTargets} scenes={project.scenes} />
         </>

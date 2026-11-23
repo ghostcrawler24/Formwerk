@@ -71,6 +71,7 @@ mod door_creation;
 mod error;
 mod github;
 mod history;
+mod id_migration;
 mod id_scheme;
 mod issues;
 mod merge;
@@ -244,6 +245,9 @@ struct OpenProject {
     /// removed when the project was opened or loaded after a checkout (#403); the state
     /// shows it as a Warning.
     agent_guide_failure: Option<String>,
+    /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
+    /// because of its Working Changes (#465); the state names it so the UI asks.
+    id_migration_pending: Option<String>,
 }
 
 impl Orchestrator {
@@ -299,13 +303,15 @@ impl Orchestrator {
     fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {
         let snapshot = self.with_id_scheme(snapshot);
         // A reload after a change keeps the failure of the project that is open.
-        let agent_guide_failure = self
+        let same = self
             .open_project
             .as_ref()
-            .filter(|open| open.snapshot.root() == snapshot.root())
-            .and_then(|open| open.agent_guide_failure.clone());
+            .filter(|open| open.snapshot.root() == snapshot.root());
+        let agent_guide_failure = same.and_then(|open| open.agent_guide_failure.clone());
+        let id_migration_pending = same.and_then(|open| open.id_migration_pending.clone());
         OpenProject {
             agent_guide_failure,
+            id_migration_pending,
             report: validate_project(&snapshot),
             scenes: self.mesh_cache.scenes(
                 self.geometry_engine.as_ref(),

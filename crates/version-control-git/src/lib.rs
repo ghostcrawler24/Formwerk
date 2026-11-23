@@ -11,10 +11,10 @@ use std::path::Path;
 
 use git2::build::{CheckoutBuilder, RepoBuilder};
 use git2::{
-    Branch, BranchType, Commit, Cred, Direction, ErrorClass, ErrorCode, FetchOptions,
-    IndexAddOption, ObjectType, Oid, PushOptions, Remote, RemoteCallbacks, RemoteConnection,
-    Repository, RepositoryInitOptions, RepositoryOpenFlags, Signature, Sort, Status, StatusOptions,
-    TreeWalkMode, TreeWalkResult,
+    Branch, BranchType, Commit, Cred, Direction, ErrorClass, ErrorCode, FetchOptions, Index,
+    IndexAddOption, IndexEntry, IndexTime, ObjectType, Oid, PushOptions, Remote, RemoteCallbacks,
+    RemoteConnection, Repository, RepositoryInitOptions, RepositoryOpenFlags, Signature, Sort,
+    Status, StatusOptions, TreeWalkMode, TreeWalkResult,
 };
 use version_control::{
     BranchInfo, ChangedFile, CommitInfo, RemoteAccess, RepositorySetup, Upstream, VersionControl,
@@ -822,6 +822,116 @@ impl VersionControl for GitVersionControl {
         }
         Ok(times)
     }
+
+    fn commit_files_to_branch(
+        &self,
+        project_folder: &Path,
+        branch: &str,
+        message: &str,
+        files: &[(String, Option<String>)],
+    ) -> Result<String, VersionControlError> {
+        let failed = commit_failed(project_folder);
+        let repository = open_repository(project_folder)?;
+        let author = author(&repository, project_folder)?;
+        let Some(found) = find_branch(&repository, branch).map_err(failed)? else {
+            return Err(VersionControlError::BranchMissing {
+                name: branch.to_string(),
+            });
+        };
+        let parent = found.get().peel_to_commit().map_err(failed)?;
+        // An index of its own in memory, so the index of the project folder stays as it is.
+        let mut index = Index::new().map_err(failed)?;
+        index
+            .read_tree(&parent.tree().map_err(failed)?)
+            .map_err(failed)?;
+        for (path, text) in files {
+            match text {
+                Some(text) => {
+                    let blob = repository.blob(text.as_bytes()).map_err(failed)?;
+                    index.add(&file_entry(path, blob)).map_err(failed)?;
+                }
+                None => index.remove_path(Path::new(path)).map_err(failed)?,
+            }
+        }
+        let tree = repository
+            .find_tree(index.write_tree_to(&repository).map_err(failed)?)
+            .map_err(failed)?;
+        let id = repository
+            .commit(
+                Some(&format!("{BRANCH_REFERENCE}{branch}")),
+                &author,
+                &author,
+                message,
+                &tree,
+                &[&parent],
+            )
+            .map_err(failed)?;
+        if current_branch(&repository).map_err(failed)?.as_deref() == Some(branch) {
+            write_files_into_folder(&repository, project_folder, files)?;
+        }
+        Ok(id.to_string())
+    }
+}
+
+/// An entry of an index for a file at `path` (joined with `/`) with the content `blob`.
+fn file_entry(path: &str, blob: Oid) -> IndexEntry {
+    let time = IndexTime::new(0, 0);
+    IndexEntry {
+        ctime: time,
+        mtime: time,
+        dev: 0,
+        ino: 0,
+        mode: 0o100_644,
+        uid: 0,
+        gid: 0,
+        file_size: 0,
+        id: blob,
+        flags: 0,
+        flags_extended: 0,
+        path: path.as_bytes().to_vec(),
+    }
+}
+
+/// Writes `files` (see [`VersionControl::commit_files_to_branch`]) into the project folder and
+/// its index, the deleted ones first, each with the folders it leaves empty.
+fn write_files_into_folder(
+    repository: &Repository,
+    project_folder: &Path,
+    files: &[(String, Option<String>)],
+) -> Result<(), VersionControlError> {
+    let failed = commit_failed(project_folder);
+    let io_failed = |error: io::Error| VersionControlError::Commit {
+        folder: project_folder.to_path_buf(),
+        message: error.to_string(),
+    };
+    let mut index = repository.index().map_err(failed)?;
+    for (path, _) in files.iter().filter(|(_, text)| text.is_none()) {
+        let target = project_folder.join(path);
+        if target.is_file() {
+            fs::remove_file(&target).map_err(io_failed)?;
+        }
+        let mut folder = target.parent();
+        while let Some(current) = folder.filter(|current| *current != project_folder) {
+            if fs::read_dir(current).map_or(true, |mut entries| entries.next().is_some()) {
+                break;
+            }
+            fs::remove_dir(current).map_err(io_failed)?;
+            folder = current.parent();
+        }
+        index.remove_path(Path::new(path)).map_err(failed)?;
+    }
+    for (path, text) in files {
+        let Some(text) = text else {
+            continue;
+        };
+        let target = project_folder.join(path);
+        if let Some(folder) = target.parent() {
+            fs::create_dir_all(folder).map_err(io_failed)?;
+        }
+        fs::write(&target, text).map_err(io_failed)?;
+        index.add_path(Path::new(path)).map_err(failed)?;
+    }
+    index.write().map_err(failed)
 }
 
 /// Makes the local branch `name` from the remote-tracking branch `origin/<name>` with that as

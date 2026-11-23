@@ -30,6 +30,7 @@ mod door_creation;
 mod general_material;
 mod hatch_orientation;
 mod id_counters;
+mod id_migration;
 mod id_rewrite;
 mod id_scheme;
 mod intersection_group;
@@ -147,6 +148,7 @@ pub use derived_outputs::{
 };
 pub use door_creation::NewDoor;
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
+pub use id_migration::migrate_to_branch_ids;
 pub use id_rewrite::{OldId, rename_ids, with_renamed_ids};
 pub use id_scheme::{
     BRANCH_ID_ALPHABET, BRANCH_ID_RANDOM_LENGTH, IdForm, IdRandom, IdScheme, is_branch_code,

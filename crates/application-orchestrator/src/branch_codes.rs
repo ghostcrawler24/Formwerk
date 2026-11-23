@@ -228,7 +228,7 @@ fn check(code: &str, taken: &BTreeMap<String, String>) -> Option<String> {
 }
 
 /// The Branch Codes in `branch-codes.json` of the commit `commit_id`, by branch name.
-fn codes_at(
+pub(crate) fn codes_at(
     version_control: &dyn VersionControl,
     folder: &Path,
     commit_id: &str,
