@@ -56,6 +56,7 @@ import {
   NOT_DONE,
   RECORDS_WITHOUT_HOST_KINDS,
   moveOwnNewIds,
+  recognisedByBranchId,
   sameNewId,
   sameNewIdMessage,
   switchToMainIds,
@@ -281,6 +282,12 @@ export interface MockCommit {
    * record has no entry.
    */
   readonly codes?: Readonly<Record<string, string>>;
+  /**
+   * The Main ID each object got when this merge commit brought it into `main` (#458), by its
+   * Branch ID, like `mainIds` of its Provenance file: a later merge recognises the object by it
+   * (#459).
+   */
+  readonly mainIds?: readonly (readonly [string, string])[];
 }
 
 /** The kinds of {@link MockIdNumbers} counted per folder, by their ID prefix (#367). */
@@ -297,6 +304,11 @@ export const NO_MERGE = "Es läuft kein Merge.";
 
 /** The core's message for a merge or a Pull (#406) while a merge runs. */
 const MERGE_RUNS = "Es läuft schon ein Merge.";
+/** The core's messages of „Branch aktualisieren“ (#459). */
+const UPDATE_ON_MAIN =
+  "Branch aktualisieren holt main in einen anderen Branch; main selbst ist schon aktuell.";
+const UPDATE_BLOCKED =
+  "Branch aktualisieren braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
 
 /** ID of the commit a folder opened without Working Changes stands on. */
 const OPENED_COMMIT_ID = "0".repeat(40);
@@ -1083,8 +1095,48 @@ export class MockProject {
   }
 
   /**
+   * Why „Branch aktualisieren“ (#459) cannot start, as the core checks before its Fetch: on
+   * `main`, while a merge runs and with Working Changes; `null` if it can.
+   */
+  updateRefusal(): string | null {
+    if (this.#currentBranch === MAIN_BRANCH) {
+      return UPDATE_ON_MAIN;
+    }
+    if (this.#merge !== null) {
+      return MERGE_RUNS;
+    }
+    return this.#state !== this.#committed ? UPDATE_BLOCKED : null;
+  }
+
+  /**
+   * „Branch aktualisieren“ (#459), like `update_branch` of the core after
+   * {@link updateRefusal}: with a Remote a Fetch, then the merge of `origin/main` (the Upstream
+   * of `main`), else of `main`, into the current branch. The core's message if it is refused.
+   */
+  updateBranch(): MergeState | string {
+    const refusal = this.updateRefusal();
+    if (refusal !== null) {
+      return refusal;
+    }
+    if (this.#remote !== null) {
+      const fetched = this.fetch();
+      if (typeof fetched === "string") {
+        return fetched;
+      }
+    }
+    const upstream = this.#upstreams.has(MAIN_BRANCH)
+      ? this.#commits.get(this.#tracking.get(MAIN_BRANCH) ?? "")
+      : undefined;
+    return upstream === undefined
+      ? this.#startMerge(MAIN_BRANCH, this.#branches.get(MAIN_BRANCH) ?? null)
+      : this.#startMerge(`${REMOTE_NAME}/${MAIN_BRANCH}`, upstream);
+  }
+
+  /**
    * The merge of `source` at the commit `incoming` into the current branch, after the checks
-   * of {@link mergeStart}; also for a Pull (#406), whose `source` is the Upstream.
+   * of {@link mergeStart}; also for a Pull (#406), whose `source` is the Upstream. Like the
+   * kernel, an object that came into `main` since is recognised first (#459): the sides that
+   * still have its Branch ID get its Main ID, from the merge commits both branches come from.
    */
   #startMerge(source: string, incoming: MockCommit | null): MergeState | string {
     const target = this.#currentBranch;
@@ -1100,8 +1152,16 @@ export class MockProject {
     if (base.id === incoming.id) {
       return nothingToMerge;
     }
-    let sides = { base: base.state, target: this.#state, incoming: incoming.state };
-    // Into `main` the own new Main IDs the source gave out meanwhile move up (#463).
+    const mainIds = new Map(
+      [...this.#ancestors(current.id), ...this.#ancestors(incoming.id)].flatMap(
+        (id) => this.#commits.get(id)?.mainIds ?? [],
+      ),
+    );
+    let sides = recognisedByBranchId(
+      { base: base.state, target: this.#state, incoming: incoming.state },
+      mainIds,
+    );
+    // Then into `main` the own new Main IDs the source gave out meanwhile move up (#463).
     let moved: [string, string][] = [];
     if (target === MAIN_BRANCH) {
       const numbers = new Map<string, number>(
@@ -1320,6 +1380,7 @@ export class MockProject {
     // commits of the source that created them; the merge commit names each, then each own Main
     // ID that moved up.
     let description = "";
+    let mainIds: [string, string][] = [];
     if (merge.target === MAIN_BRANCH) {
       const created = this.#creationOrder(merge.targetCommit, merge.sourceCommit);
       const switched = switchToMainIds(result, counters, created);
@@ -1327,6 +1388,7 @@ export class MockProject {
       for (const [prefix, number] of switched.numbers) {
         counters.set(prefix, number);
       }
+      mainIds = switched.mainIds;
       description = [...switched.mainIds, ...merge.moved]
         .map(([before, after]) => `- ${before} heißt jetzt ${after}`)
         .join("\n");
@@ -1353,11 +1415,17 @@ export class MockProject {
           ...this.#commits.get(merge.sourceCommit)?.codes,
           ...this.#commits.get(merge.targetCommit)?.codes,
         },
+        ...(mainIds.length === 0 ? {} : { mainIds }),
       },
-      // The merge of the Upstream is a Pull (#406).
+      // The merge of the Upstream is a Pull (#406), of `main` into another branch an update
+      // (#459).
       merge.source === `${REMOTE_NAME}/${merge.target}` && this.#upstreams.has(merge.target)
         ? `Pull von ${merge.source}`
-        : `Merge ${merge.source} in ${merge.target}`,
+        : merge.target !== MAIN_BRANCH &&
+            (merge.source === MAIN_BRANCH ||
+              (merge.source === `${REMOTE_NAME}/${MAIN_BRANCH}` && this.#upstreams.has(MAIN_BRANCH)))
+          ? `main in ${merge.target} aktualisiert`
+          : `Merge ${merge.source} in ${merge.target}`,
       description,
     );
     this.#undoSteps = [];

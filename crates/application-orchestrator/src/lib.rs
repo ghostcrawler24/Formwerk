@@ -163,7 +163,7 @@ pub use project_settings::{
 pub use recent_projects::RecentProject;
 pub use remote::{
     MovedId, ProjectRemote, PullOutcome, RemotePage, clone_project, connect_remote, fetch_remote,
-    pull_remote, push_remote,
+    pull_remote, push_remote, update_branch,
 };
 pub use renovation_filter::RenovationFilter;
 pub use scene::SceneFaceGroup;

@@ -56,12 +56,7 @@ pub fn rename_ids(
         let mut after = rewrite_references(json, renamed);
         rename_own_id(&mut after, renamed, old_id);
         let cad_kind = cad_kind(path);
-        let entries = if path == Path::new(STOREYS_RECORD) {
-            Some(STOREYS)
-        } else {
-            cad_kind.map(|_| ENTRIES)
-        };
-        if let Some(entries) = entries.and_then(|field| after.get_mut(field))
+        if let Some(entries) = entries_field(path).and_then(|field| after.get_mut(field))
             && let Some(entries) = entries.as_array_mut()
         {
             for entry in entries {
@@ -91,6 +86,34 @@ pub fn with_renamed_ids(
     old_id: OldId,
 ) -> ProjectSnapshot {
     snapshot.with_changes(&rename_ids(snapshot, renamed, old_id))
+}
+
+/// The Main ID of every entity of `snapshot` that has one beside its Branch ID, by its
+/// `branchId` (#459): an entity that arrived in `main`, wherever it stands (see the module).
+/// A merge recognises it by that on the sides that still have the Branch ID.
+pub(crate) fn main_ids_by_branch_id(snapshot: &ProjectSnapshot) -> BTreeMap<String, String> {
+    let mut main_ids = BTreeMap::new();
+    for record in snapshot.records() {
+        let path = record.relative_path();
+        if path.starts_with(PROVENANCE_FOLDER) {
+            continue;
+        }
+        let Some(json) = record.json() else {
+            continue;
+        };
+        let entries = entries_field(path)
+            .and_then(|field| json.get(field))
+            .and_then(Value::as_array);
+        for entity in std::iter::once(json).chain(entries.into_iter().flatten()) {
+            if let (Some(id), Some(branch_id)) = (
+                entity.get(ID).and_then(Value::as_str),
+                entity.get(BRANCH_ID).and_then(Value::as_str),
+            ) {
+                main_ids.insert(branch_id.to_string(), id.to_string());
+            }
+        }
+    }
+    main_ids
 }
 
 /// `value` with every reference to a renamed ID renamed: a string under `references` or in a
@@ -178,6 +201,16 @@ pub(crate) fn renamed_path(path: &Path, renamed: &BTreeMap<String, String>) -> P
             other => other.as_os_str().to_string_lossy().to_string(),
         })
         .collect()
+}
+
+/// The field of the record at `path` that lists entities as entries: the Storeys of
+/// `storeys.json`, the entries of a CAD Attribute file.
+fn entries_field(path: &Path) -> Option<&'static str> {
+    if path == Path::new(STOREYS_RECORD) {
+        Some(STOREYS)
+    } else {
+        cad_kind(path).map(|_| ENTRIES)
+    }
 }
 
 /// The kind of the CAD Attribute file at `path`.

@@ -423,6 +423,7 @@ backend_commands! {
     use remote_commands::clone_project;
     use remote_commands::pull_remote;
     use remote_commands::debug_build;
+    use remote_commands::update_branch;
 
     /// „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
     /// one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs

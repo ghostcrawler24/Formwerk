@@ -1,0 +1,17 @@
+{
+  "id": "comment-001",
+  "branchId": "comment~DV-q4r8st",
+  "recordSchemaVersion": 1,
+  "type": "commentThread",
+  "references": {
+    "objectRefs": ["wall-003"]
+  },
+  "resolved": false,
+  "entries": {
+    "20261119T102000Z-i001": {
+      "author": "Clara",
+      "time": "2026-11-19T10:20:00Z",
+      "text": "Ist #wall~DV-7f3k9q hoch genug?"
+    }
+  }
+}

@@ -1063,6 +1063,21 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
+   * „Branch aktualisieren“ (#459), see {@link MockProject.updateBranch}: like the core, the
+   * Fetch of a project with a Remote out of reach is refused after the checks before it.
+   */
+  updateBranch(): Promise<Result<MergeState, ErrorMessage>> {
+    return this.#query((project) => {
+      const refusal = project.updateRefusal();
+      if (refusal !== null) {
+        return failure(refusal);
+      }
+      const unreachable = project.remote() === null ? null : this.#remoteRefusal(project);
+      return unreachable !== null ? failure(unreachable) : orFailure(project.updateBranch());
+    });
+  }
+
+  /**
    * For tests (#405): with `offline`, every Remote is out of reach, as without network, and
    * Push, Fetch and „Verbinden“ answer „Keine Verbindung zu GitHub“.
    */

@@ -663,6 +663,20 @@ async debugBuild() : Promise<boolean> {
     return await TAURI_INVOKE("debug_build");
 },
 /**
+ * „Branch aktualisieren“ (#459): starts the merge of `main` into the current branch, with a
+ * Remote of `origin/main` after a Fetch, and answers with its two steps; an object that
+ * arrived in `main` since is recognised by its `branchId`. Refused on `main`, while a merge
+ * runs and with Working Changes, as a merge is.
+ */
+async updateBranch() : Promise<Result<MergeState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("update_branch") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
  * one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
  * already, a branch without a commit the current one lacks („nichts zu mergen“) and two

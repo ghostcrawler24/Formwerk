@@ -204,6 +204,7 @@ test("the context menu of a branch in the list offers „View auf Branch öffnen
   expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
     "View auf Branch öffnen",
     "In variante mergen",
+    "Branch aktualisieren",
     "Löschen",
     "Kürzel ändern…",
   ]);

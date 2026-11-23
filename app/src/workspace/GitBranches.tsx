@@ -121,7 +121,9 @@ function useBranches(project: ProjectState) {
  * the current branch), which starts the merge of the branch into the current one: its state
  * goes to `onMergeStarted`, which registers its list in the tab „Merge“ of the left panel and
  * its views in the tab „Merge“ in the middle (#377), and these show themselves; a merge the
- * core refuses (Working Changes, nothing to merge, …) shows its message here instead. And
+ * core refuses (Working Changes, nothing to merge, …) shows its message here instead.
+ * „Branch aktualisieren“ (#459, only for the current branch other than `main`) starts the merge
+ * of `main` into it the same way, with a Remote of `origin/main` after a Fetch. And
  * „Löschen“ (greyed out for the current branch and for `main`) deletes a branch; if it has
  * commits that stand in no other branch, the dialog {@link DELETE_BRANCH_DIALOG} asks first.
  * Before both, „View auf Branch öffnen“ (#385, greyed out for a branch without a commit) hands
@@ -304,6 +306,17 @@ export function GitBranches({
     }
   }
 
+  /** „Branch aktualisieren“ (#459): the merge of `main` (with a Remote `origin/main`) into the current branch. */
+  async function updateCurrent() {
+    setRefusal(null);
+    const result = await backend.updateBranch();
+    if (result.status === "ok") {
+      onMergeStarted(result.data);
+    } else {
+      setRefusal(result.error.message);
+    }
+  }
+
   const current =
     loaded.kind === "loaded" ? loaded.branches.find((branch) => branch.current) : undefined;
   // How far the current branch is ahead of and behind its Upstream (#405), e.g. „↑2 ↓1“.
@@ -399,6 +412,16 @@ export function GitBranches({
               run: () => {
                 setOpen(false);
                 void mergeIntoCurrent(menu.branch.name);
+              },
+            },
+            {
+              id: "update",
+              label: "Branch aktualisieren",
+              // The current branch takes `main` in (#459); `main` itself has nothing to take.
+              disabled: !menu.branch.current || menu.branch.name === MAIN_BRANCH,
+              run: () => {
+                setOpen(false);
+                void updateCurrent();
               },
             },
             {

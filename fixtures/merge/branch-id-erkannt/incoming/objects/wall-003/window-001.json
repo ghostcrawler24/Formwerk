@@ -1,0 +1,23 @@
+{
+  "id": "window-001",
+  "branchId": "window~DV-2m8x4p",
+  "recordSchemaVersion": 1,
+  "type": "window",
+  "role": "subblock",
+  "name": "Fenster Ost",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "wall-003"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "opening": {
+      "centerDistanceAlongHost": 2.0,
+      "width": 1.0,
+      "height": 1.2
+    },
+    "sillHeight": 0.9
+  }
+}

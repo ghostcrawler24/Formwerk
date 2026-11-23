@@ -1,0 +1,16 @@
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "layer-001",
+      "name": "Wand",
+      "visible": true
+    },
+    {
+      "id": "layer-002",
+      "branchId": "layer~DV-9n5w2z",
+      "name": "Wand Variante",
+      "visible": true
+    }
+  ]
+}

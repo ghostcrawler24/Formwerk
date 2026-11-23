@@ -351,7 +351,8 @@ impl Orchestrator {
     }
 
     /// „Merge abschließen“: writes the result into the project folder, makes the merge commit
-    /// „Merge <Quelle> in <Ziel>“ (for the Upstream of a Pull „Pull von <Upstream>“, #406)
+    /// „Merge <Quelle> in <Ziel>“ (for the Upstream of a Pull „Pull von <Upstream>“, #406; for
+    /// `main` or its Upstream into another branch „main in <Ziel> aktualisiert“, #459)
     /// with both branches as parents and loads the project again. Into `main` (also on a Pull)
     /// every object of the result with a Branch ID gets its Main ID in the order of its
     /// creation on the source, which version control tells (#458, ADR 0019); see
@@ -410,8 +411,17 @@ impl Orchestrator {
             .upstream(&folder, &info.target)
             .map_err(version_control_error)?
             .is_some_and(|upstream| upstream.name == info.source);
+        // The merge of `main` (or of its Upstream) into another branch updates it (#459):
+        // „main in dachvariante aktualisiert“.
+        let updated = info.target != MAIN
+            && (info.source == MAIN
+                || vc
+                    .upstream(&folder, MAIN)
+                    .map_err(version_control_error)?
+                    .is_some_and(|upstream| upstream.name == info.source));
         let message = match outcome.commit_message().split_once('\n') {
             Some((_, rest)) if pulled => format!("Pull von {}\n{rest}", info.source),
+            Some((_, rest)) if updated => format!("main in {} aktualisiert\n{rest}", info.target),
             _ => outcome.commit_message().to_string(),
         };
         self.leave_ai_state(Lapse::MergeFinished);
@@ -684,7 +694,7 @@ fn part_name(part: &MergePart) -> String {
 pub(crate) const MERGE_RUNS: &str = "Es läuft schon ein Merge.";
 
 /// The branch into which an object arrives with its Main ID (ADR 0019).
-const MAIN: &str = "main";
+pub(crate) const MAIN: &str = "main";
 
 pub(crate) fn merge_error(message: &str) -> OrchestratorError {
     OrchestratorError::Merge {

@@ -1263,6 +1263,22 @@ export function switchToMainIds(
   return { state: renamedState(state, new Map(mainIds)), mainIds, numbers: highest };
 }
 
+/**
+ * The three sides of a merge with every object one of them has under its Main ID recognised by
+ * its Branch ID (#459), like `MergeSession::start` of the kernel: the sides that still have a
+ * Branch ID of `mainIds` (Branch ID → Main ID) get the Main ID, with every reference.
+ */
+export function recognisedByBranchId(
+  sides: MockMergeSides,
+  mainIds: ReadonlyMap<string, string>,
+): MockMergeSides {
+  return {
+    base: renamedState(sides.base, mainIds),
+    target: renamedState(sides.target, mainIds),
+    incoming: renamedState(sides.incoming, mainIds),
+  };
+}
+
 /** The number of `id` if it is `<prefix>-<digits>`, `null` otherwise. */
 export function numberOf(id: string, prefix: string): number | null {
   const digits = id.startsWith(`${prefix}-`) ? id.slice(prefix.length + 1) : "";

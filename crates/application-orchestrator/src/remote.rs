@@ -20,7 +20,7 @@ use version_control::{RemoteAccess, VersionControl, VersionControlError};
 use crate::ai::Lapse;
 use crate::branches::model_branches;
 use crate::github::{forgetting_an_expired_account, lock, remote_access};
-use crate::merge::{MERGE_RUNS, merge_error};
+use crate::merge::{MAIN, MERGE_RUNS, merge_error};
 use crate::model_commit::version_control_error;
 use crate::{MergeState, ModelBranch, Orchestrator, OrchestratorError, ProjectState, SwitchChoice};
 
@@ -31,6 +31,12 @@ const PULL_INTERRUPTED: &str =
     "Der Pull wurde nicht abgeschlossen: Projekt oder Branch haben sich währenddessen geändert.";
 const PULL_BLOCKED: &str =
     "Ein Pull braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
+const UPDATE_ON_MAIN: &str =
+    "Branch aktualisieren holt main in einen anderen Branch; main selbst ist schon aktuell.";
+const UPDATE_INTERRUPTED: &str =
+    "Der Branch wurde nicht aktualisiert: Projekt oder Branch haben sich währenddessen geändert.";
+const UPDATE_BLOCKED: &str =
+    "Branch aktualisieren braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
 
 /// The Remote of the open project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -371,6 +377,94 @@ impl Orchestrator {
             })
             .unwrap_or_default();
         Ok(PullOutcome::Merging { merge, moved })
+    }
+}
+
+/// „Branch aktualisieren“ (#459, ADR 0019): starts the merge per component of `main` into
+/// the current branch, as one started from the branches; with a Remote of the Upstream of
+/// `main` (`origin/main`) after a Fetch, else of `main`. An object that arrived in `main`
+/// since is recognised by its `branchId` and gets its Main ID in the branch too
+/// ([`project_kernel::MergeSession::start`]). Its merge commit is „main in <Branch>
+/// aktualisiert“; Formwerk offers no Rebase. Refused on `main`, while a merge runs and with
+/// Working Changes, as a merge is. The Fetch runs outside the lock, to GitHub with the token of
+/// the account (#410); if the project or its branch changed meanwhile, nothing is merged.
+pub fn update_branch(orchestrator: &Mutex<Orchestrator>) -> Result<MergeState, OrchestratorError> {
+    let (start, branch, has_remote) = {
+        let orchestrator = lock(orchestrator);
+        let start = start_of(&orchestrator)?;
+        let branch = current_branch(start.version_control.as_ref(), &start.folder)?;
+        orchestrator.updatable(&start.folder, &branch)?;
+        let has_remote = start
+            .version_control
+            .remote_address(&start.folder)
+            .map_err(version_control_error)?
+            .is_some();
+        (start, branch, has_remote)
+    };
+    if has_remote {
+        let access = start.origin_access()?;
+        forgetting_an_expired_account(orchestrator, || {
+            start
+                .version_control
+                .fetch(&start.folder, access.as_ref())
+                .map_err(version_control_error)
+        })?;
+    }
+    lock(orchestrator).finish_update(&start.folder, &branch)
+}
+
+impl Orchestrator {
+    /// Refuses updating `branch` on `main`, while a merge runs and with Working Changes; the
+    /// files Formwerk writes itself block nothing (#402).
+    fn updatable(&self, folder: &Path, branch: &str) -> Result<(), OrchestratorError> {
+        if branch == MAIN {
+            return Err(merge_error(UPDATE_ON_MAIN));
+        }
+        if self.merge.is_some() {
+            return Err(merge_error(MERGE_RUNS));
+        }
+        if self.has_blocking_working_changes(folder)? {
+            return Err(merge_error(UPDATE_BLOCKED));
+        }
+        Ok(())
+    }
+
+    /// After the Fetch of „Branch aktualisieren“ of `branch` in `folder`, under the lock
+    /// again: starts the merge of the Upstream of `main`, or of `main` without one.
+    fn finish_update(
+        &mut self,
+        folder: &Path,
+        branch: &str,
+    ) -> Result<MergeState, OrchestratorError> {
+        let vc = Arc::clone(&self.version_control);
+        if self.current_project()?.snapshot.root() != folder
+            || vc
+                .current_branch(folder)
+                .map_err(version_control_error)?
+                .as_deref()
+                != Some(branch)
+        {
+            return Err(merge_error(UPDATE_INTERRUPTED));
+        }
+        self.updatable(folder, branch)?;
+        let (source, source_commit) =
+            match vc.upstream(folder, MAIN).map_err(version_control_error)? {
+                Some(upstream) => (
+                    upstream.name,
+                    vc.upstream_commit(folder, MAIN)
+                        .map_err(version_control_error)?,
+                ),
+                None => (
+                    MAIN.to_string(),
+                    vc.branches(folder)
+                        .map_err(version_control_error)?
+                        .into_iter()
+                        .find(|candidate| candidate.name == MAIN)
+                        .and_then(|main| main.commit_id),
+                ),
+            };
+        let head = vc.head_commit(folder).map_err(version_control_error)?;
+        self.start_merge(folder, &source, source_commit, branch.to_string(), head)
     }
 }
 
