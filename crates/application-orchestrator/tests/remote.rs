@@ -12,8 +12,9 @@ use std::sync::{Arc, Mutex};
 use ai_provider::ScriptedProvider;
 use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
 use application_orchestrator::{
-    BranchUpstream, MergeAnswer, ModelBranch, Orchestrator, ParameterSetting, ProjectRemote,
-    PullOutcome, SwitchChoice, connect_remote, fetch_remote, pull_remote, push_remote,
+    BranchUpstream, MergeAnswer, ModelBranch, MovedId, Orchestrator, ParameterSetting,
+    ProjectRemote, PullOutcome, SwitchChoice, connect_remote, fetch_remote, pull_remote,
+    push_remote,
 };
 use git2::{Repository, RepositoryInitOptions};
 use project_kernel::{ProvenanceDecision, load_project};
@@ -304,7 +305,7 @@ fn pull_with_commits_on_both_sides_merges_the_upstream_into_the_branch_up_to_the
 
     let pulled = pull_remote(&orchestrator, None).unwrap();
 
-    let PullOutcome::Merging { merge } = pulled else {
+    let PullOutcome::Merging { merge, .. } = pulled else {
         panic!("no merge: {pulled:?}");
     };
     assert_eq!(
@@ -344,6 +345,93 @@ fn pull_with_commits_on_both_sides_merges_the_upstream_into_the_branch_up_to_the
         orchestrator.branches().unwrap()[0].upstream,
         Some(upstream("origin/main", 2, 0)),
         "the own commit and the merge commit wait for Push"
+    );
+}
+
+/// Scenario *Zwei Rechner direkt auf main* (#463, ADR 0019 rule 4): both draw a wall on `main`
+/// and get `wall-002`; Max pushes first. On the Pull the own, not pushed wall moves up to
+/// `wall-003` with its folder, Max's wall keeps `wall-002`, and the Pull says so.
+#[test]
+fn on_a_pull_on_main_the_own_new_wall_moves_up_and_the_wall_of_the_other_computer_keeps_its_id() {
+    hide_machine_git_configuration();
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let remote = bare_repository();
+    let orchestrator = Mutex::new(committed_project_with_a_wall(&user_data, &folder));
+    connect_remote(&orchestrator, &address(&remote)).unwrap();
+    commit_on_a_second_computer(&user_data, &remote);
+    add_wall(&orchestrator, [0.0, 3.0], [4.0, 3.0]);
+    orchestrator
+        .lock()
+        .unwrap()
+        .model_commit("Meine Wand", "")
+        .unwrap();
+    assert!(folder.path().join("objects/wall-002").exists());
+
+    let pulled = pull_remote(&orchestrator, None).unwrap();
+
+    let PullOutcome::Merging { merge, moved } = pulled else {
+        panic!("no merge: {pulled:?}");
+    };
+    assert_eq!(
+        moved,
+        [MovedId {
+            from: "wall-002".to_string(),
+            to: "wall-003".to_string()
+        }]
+    );
+    let new_entries = |entries: &[application_orchestrator::MergeEntry]| -> Vec<String> {
+        entries
+            .iter()
+            .map(|entry| entry.entity_id.clone())
+            .collect()
+    };
+    assert_eq!(new_entries(&merge.step1), ["wall-003"]);
+    assert_eq!(new_entries(&merge.step2), ["wall-002"]);
+    let mut orchestrator = orchestrator.lock().unwrap();
+    orchestrator.merge_keep_all().unwrap();
+    orchestrator.merge_take_all_without_conflict().unwrap();
+    let state = orchestrator.merge_finish().unwrap();
+
+    assert_eq!(
+        walls_on(&state, "storey-ground"),
+        ["wall-001", "wall-002", "wall-003"]
+    );
+    let start = |id: &str| -> serde_json::Value {
+        let text = std::fs::read_to_string(folder.path().join(format!("objects/{id}/object.json")))
+            .unwrap();
+        serde_json::from_str::<serde_json::Value>(&text).unwrap()["placement"]["axis"][0].clone()
+    };
+    assert_eq!(
+        start("wall-002"),
+        serde_json::json!([10.0, 0.0, 0.0]),
+        "Max's wall"
+    );
+    assert_eq!(
+        start("wall-003"),
+        serde_json::json!([0.0, 3.0, 0.0]),
+        "my wall"
+    );
+    let merge_commit = Repository::open(folder.path())
+        .unwrap()
+        .head()
+        .unwrap()
+        .peel_to_commit()
+        .unwrap()
+        .message()
+        .map(str::to_string);
+    assert_eq!(
+        merge_commit.as_deref(),
+        Some("Pull von origin/main\n\n- wall-002 heißt jetzt wall-003\n")
+    );
+    let provenance: Vec<_> = folder_contents(folder.path())
+        .into_iter()
+        .filter(|(path, _)| path.starts_with("provenance/merge/"))
+        .collect();
+    let provenance: serde_json::Value = serde_json::from_slice(&provenance[0].1).unwrap();
+    assert_eq!(
+        provenance["moved"],
+        serde_json::json!([{ "from": "wall-002", "to": "wall-003" }])
     );
 }
 
@@ -491,7 +579,7 @@ fn a_branch_without_upstream_or_a_project_without_remote_has_nothing_to_pull_fro
     orchestrator
         .lock()
         .unwrap()
-        .create_branch("variante")
+        .create_branch("variante", None)
         .unwrap();
 
     assert_eq!(
@@ -654,6 +742,7 @@ fn branch_with_upstream(
         current: true,
         upstream: Some(upstream(upstream_name, ahead, behind)),
         remote_only: false,
+        branch_code: None,
     }
 }
 

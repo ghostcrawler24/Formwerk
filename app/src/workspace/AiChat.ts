@@ -166,22 +166,25 @@ export function useAiChat(
   const provider = providers.find((other) => other.id === choice.provider) ?? providers[0];
   const model = choice.model ?? provider?.defaultModel ?? "";
 
-  /** Takes the current conversation of the backend over as the chat. */
-  async function load(isCurrent: () => boolean = () => true) {
+  /**
+   * Takes the current conversation of the backend over as the chat. On the first load the lines
+   * of a message sent before it came stay after it (#466); otherwise it replaces the chat.
+   */
+  async function load(isCurrent: () => boolean = () => true, keepSent = false) {
     const result = await backend.aiChat();
     if (!isCurrent() || result.status !== "ok") {
       return;
     }
     const { provider, model, lines } = result.data;
     saved.current = JSON.stringify({ provider: provider ?? null, model: model ?? null, lines });
-    setLines(lines);
+    setLines((sent) => (keepSent ? [...lines, ...sent] : lines));
     setChoice({ provider: provider ?? null, model: model ?? null });
     setLoaded(true);
   }
 
   useEffect(() => {
     let current = true;
-    void load(() => current);
+    void load(() => current, true);
     return () => {
       current = false;
     };

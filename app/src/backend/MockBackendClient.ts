@@ -7,6 +7,7 @@ import type {
   AiKeyCheck,
   AiLockAnswer,
   AllStoreysScene,
+  BranchCodeSuggestion,
   AiOpenSet,
   AiOrder,
   AiOrderAttachments,
@@ -79,6 +80,7 @@ import type {
   MergeModelScene,
   MergeSceneSide,
   MergeScenes,
+  MergeIntoMain,
   MergeState,
 } from "./BackendClient";
 import { MockAi, type MockAiState } from "./MockAi";
@@ -100,21 +102,39 @@ import {
   mockTypeEntryValues,
   withTypeOptions,
 } from "./mock/OpeningTypes";
-import { criterionHolds, criterionProblem, type CriterionProperties } from "./mock/Criteria";
+import {
+  criterionHolds,
+  criterionProblem,
+  idProperties,
+  type CriterionProperties,
+} from "./mock/Criteria";
 import {
   MOCK_AUTHOR,
   MockProject,
   noChange,
   refusedWith,
+  MERGE_BLOCKED,
+  MERGE_RUNS,
   type MockChange,
   type MockCommit,
   type MockFolder,
   type MockIdCounters,
+  type MockIdNumbers,
   type MockProjectState,
 } from "./mock/MockProject";
 import { branchMissing } from "./mock/Branches";
+import { MockIdRandom } from "./mock/Ids";
 import { emptyRemote, REMOTE_UNREACHABLE, type MockRemote } from "./mock/Remote";
-import { MockGithub, type MockGithubIssue, type MockGithubState } from "./mock/Github";
+import {
+  answersOf,
+  giveAnswers,
+  MAX_REFUSED_PUSHES,
+  NO_ANSWERS,
+  NOT_FINISHED,
+  REFUSED_THRICE,
+  type MockAnswers,
+} from "./mock/IntoMain";
+import { AliasedIds, MockGithub, type MockGithubIssue, type MockGithubState } from "./mock/Github";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
@@ -350,6 +370,13 @@ export class MockBackendClient implements BackendClient {
   readonly #remotes = new Map<string, MockRemote<MockCommit>>();
   /** Whether every Remote is out of reach, as without network (#405); see {@link setOffline}. */
   #offline = false;
+  /**
+   * What „In main mergen“ with a Remote keeps between its tries (#464): the branch merged, the
+   * answers of the last merge and how many Pushes were refused in a row; `null` without one.
+   */
+  #intoMain: { source: string; answers: MockAnswers; rejected: number } | null = null;
+  /** Runs between the merge commit of „In main mergen“ and its Push; see {@link beforeMergePush}. */
+  #beforeMergePush: (() => void) | null = null;
   /** The IDs given out, like `id-counters.json`; they outlast closing the project. */
   readonly #counters: MockIdCounters = {
     walls: new Map(),
@@ -361,6 +388,11 @@ export class MockBackendClient implements BackendClient {
     notes: new Map(),
     attributes: new Map(),
   };
+  /**
+   * Where the random parts of Branch IDs come from (#456): the fixed sequence with seed 1,
+   * like the orchestrator in the tests, so the parity seam sees the same Branch IDs.
+   */
+  readonly #idRandom = MockIdRandom.seeded(1);
   /** The CAD Attributes an opened project starts with (see `MockBackendState.attributes`). */
   readonly #startAttributes: MockAttributes;
   /** The AI of the mock (#217). */
@@ -760,8 +792,7 @@ export class MockBackendClient implements BackendClient {
       workingChanges: false,
       components: project.components === undefined ? undefined : [...project.components],
     });
-    this.#commitCount += 1;
-    const commitId = this.#commitCount.toString(16).padStart(40, "0");
+    const commitId = this.#nextCommitId();
     project.committed(commitId, title, description);
     return { commitId };
   }
@@ -793,12 +824,51 @@ export class MockBackendClient implements BackendClient {
     return this.#query((project) => project.branches());
   }
 
-  /** „Neuer Branch“ (#360), see {@link MockProject.createBranch}. */
-  createBranch(name: string): Promise<Result<ModelBranch[], ErrorMessage>> {
+  /**
+   * „Neuer Branch“ (#360), see {@link MockProject.createBranch}: like the core, the branch gets
+   * a first commit of its own for its Branch Code (#455).
+   */
+  createBranch(
+    name: string,
+    code: string | null,
+  ): Promise<Result<ModelBranch[], ErrorMessage>> {
+    // A caller without a code (the Golden Files of the other scenarios) takes the suggestion.
+    const given = code ?? null;
     return this.#query((project) => {
-      const branches = project.createBranch(name);
+      const branches = project.createBranch(name, given);
+      if (typeof branches === "string") {
+        return failure(branches);
+      }
+      project.recordBranchCode(this.#nextCommitId(), name, given);
+      return project.branches();
+    });
+  }
+
+  /** The code the dialog „Neuer Branch“ suggests (#455), see {@link MockProject.suggestBranchCode}. */
+  suggestBranchCode(name: string): Promise<Result<BranchCodeSuggestion, ErrorMessage>> {
+    return this.#query((project) => project.suggestBranchCode(name));
+  }
+
+  /** Why a code cannot be used (#455), see {@link MockProject.checkBranchCode}. */
+  checkBranchCode(
+    code: string,
+    ownBranch: string | null,
+  ): Promise<Result<string | null, ErrorMessage>> {
+    return this.#query((project) => project.checkBranchCode(code, ownBranch));
+  }
+
+  /** „Kürzel ändern…“ (#455), see {@link MockProject.changeBranchCode}. */
+  setBranchCode(name: string, code: string): Promise<Result<ModelBranch[], ErrorMessage>> {
+    return this.#query((project) => {
+      const branches = project.changeBranchCode(this.#nextCommitId(), name, code);
       return typeof branches === "string" ? failure(branches) : branches;
     });
+  }
+
+  /** The ID of the next commit the mock makes. */
+  #nextCommitId(): string {
+    this.#commitCount += 1;
+    return this.#commitCount.toString(16).padStart(40, "0");
   }
 
   /**
@@ -808,18 +878,22 @@ export class MockBackendClient implements BackendClient {
    */
   createBranchAt(
     name: string,
+    code: string | null,
     commitId: string,
     choice: SwitchChoice | null = null,
   ): Promise<Result<ProjectState, ErrorMessage>> {
+    const given = code ?? null;
     return this.#query((project) => {
-      const branches = project.createBranchAt(name, commitId);
+      const branches = project.createBranchAt(name, given, commitId);
       if (typeof branches === "string") {
         return failure(branches);
       }
       const state = this.#switch(project, name, choice);
       if (state instanceof Failure) {
         project.deleteBranch(name);
+        return state;
       }
+      project.recordBranchCode(this.#nextCommitId(), name, given);
       return state;
     });
   }
@@ -864,6 +938,30 @@ export class MockBackendClient implements BackendClient {
       this.#ai.discardSet();
     }
     return state;
+  }
+
+  /**
+   * The answer to the question about the Working Changes of the current branch from before the
+   * ID system (#465), see {@link MockProject.migrateCurrentBranch}: like the core, `choice`
+   * commits or discards them first, as on a switch of branch.
+   */
+  migrateCurrentBranch(
+    choice: SwitchChoice | null = null,
+  ): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      if (choice !== null && project.hasWorkingChanges()) {
+        if (choice.kind === "discard") {
+          project.discardWorkingChanges();
+        } else {
+          const made = this.#commit(project, choice.title, choice.description);
+          if (typeof made === "string") {
+            return failure(made);
+          }
+        }
+      }
+      const state = project.migrateCurrentBranch(this.#nextCommitId());
+      return typeof state === "string" ? failure(state) : state;
+    });
   }
 
   /** „Löschen“ of a branch (#361), see {@link MockProject.deleteBranch}. */
@@ -1013,6 +1111,21 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
+   * „Branch aktualisieren“ (#459), see {@link MockProject.updateBranch}: like the core, the
+   * Fetch of a project with a Remote out of reach is refused after the checks before it.
+   */
+  updateBranch(): Promise<Result<MergeState, ErrorMessage>> {
+    return this.#query((project) => {
+      const refusal = project.updateRefusal();
+      if (refusal !== null) {
+        return failure(refusal);
+      }
+      const unreachable = project.remote() === null ? null : this.#remoteRefusal(project);
+      return unreachable !== null ? failure(unreachable) : orFailure(project.updateBranch());
+    });
+  }
+
+  /**
    * For tests (#405): with `offline`, every Remote is out of reach, as without network, and
    * Push, Fetch and „Verbinden“ answer „Keine Verbindung zu GitHub“.
    */
@@ -1022,20 +1135,42 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * For tests (#405): a second computer pushes a Model Commit `title` by `author` to the branch
-   * `branch` of the repository at `address`, with the state of the commit before it; a Fetch
-   * of a project connected with it brings it. Returns the ID of the commit.
+   * `branch` of the repository at `address`, with the state of the commit before it and the
+   * `walls` it drew on top, each as „Wand anlegen“ does with the numbers of that commit (#463);
+   * a Fetch of a project connected with it brings it. Returns the ID of the commit.
    */
-  commitOnRemote(address: string, branch: string, title: string, author: string): string {
+  commitOnRemote(
+    address: string,
+    branch: string,
+    title: string,
+    author: string,
+    walls: NewWall[] = [],
+  ): string {
     const repository = this.#remotes.get(address);
     const tip = repository?.branches.get(branch);
     const before = tip === undefined ? undefined : repository?.commits.get(tip);
     if (repository === undefined || before === undefined) {
       throw new Error(`„${address}“ has no branch „${branch}“ in the mock.`);
     }
+    let { state } = before.commit;
+    let numbers: MockIdNumbers = before.commit.numbers ?? {
+      wall: 0,
+      slab: 0,
+      storey: 0,
+      attributes: new Map(),
+    };
+    for (const wall of walls) {
+      const outcome = createWall(wall)(state, numbers);
+      if (outcome.status !== "changed") {
+        throw new Error(`The wall of „${title}“ is not drawn in the mock.`);
+      }
+      state = outcome.state;
+      numbers = { ...numbers, ...outcome.numbers, attributes: numbers.attributes };
+    }
     this.#commitCount += 1;
     const id = this.#commitCount.toString(16).padStart(40, "0");
     repository.commits.set(id, {
-      commit: { ...before.commit, id, parents: [before.commit.id] },
+      commit: { ...before.commit, id, parents: [before.commit.id], state, numbers },
       entry: {
         ...before.entry,
         id,
@@ -1058,27 +1193,183 @@ export class MockBackendClient implements BackendClient {
 
   /** The merge that runs (#363), see {@link MockProject.mergeState}. */
   mergeState(): Promise<Result<MergeState | null, ErrorMessage>> {
-    return this.#query((project) => project.mergeState());
+    return this.#query((project) => {
+      const merge = project.mergeState();
+      return merge === null ? null : this.#pushing(merge);
+    });
   }
 
   /** Answers an entry of the merge (#363), see {@link MockProject.mergeAnswer}. */
   mergeAnswer(key: string, answer: MergeAnswer): Promise<Result<MergeState, ErrorMessage>> {
-    return this.#query((project) => orFailure(project.mergeAnswer(key, answer)));
+    return this.#query((project) => this.#pushingOr(project.mergeAnswer(key, answer)));
   }
 
   /** „Alle behalten“ (#363). */
   mergeKeepAll(): Promise<Result<MergeState, ErrorMessage>> {
-    return this.#query((project) => orFailure(project.mergeKeepAll()));
+    return this.#query((project) => this.#pushingOr(project.mergeKeepAll()));
   }
 
   /** „Alle ohne Widerspruch übernehmen“ (#363). */
   mergeTakeAllWithoutConflict(): Promise<Result<MergeState, ErrorMessage>> {
-    return this.#query((project) => orFailure(project.mergeTakeAllWithoutConflict()));
+    return this.#query((project) => this.#pushingOr(project.mergeTakeAllWithoutConflict()));
   }
 
   /** Repairs a component in the result of the merge (#369), see {@link MockProject.mergeFix}. */
   mergeFix(entityId: string, fix: MergeFix): Promise<Result<MergeState, ErrorMessage>> {
-    return this.#query((project) => orFailure(project.mergeFix(entityId, fix)));
+    return this.#query((project) => this.#pushingOr(project.mergeFix(entityId, fix)));
+  }
+
+  /** `merge` with whether its finish pushes (#464): one of „In main mergen“ with a Remote. */
+  #pushing(merge: MergeState): MergeState {
+    return this.#intoMain !== null &&
+      merge.target === "main" &&
+      merge.source === this.#intoMain.source
+      ? { ...merge, pushes: true }
+      : merge;
+  }
+
+  /** {@link #pushing} for an answer of the merge, or the core's message as a failure. */
+  #pushingOr(merge: MergeState | string): MergeState | Failure {
+    return typeof merge === "string" ? failure(merge) : this.#pushing(merge);
+  }
+
+  /**
+   * „In main mergen“ (#464), like `merge_into_main_start` of the core: on `main` with a
+   * Remote, a Fetch first, then `main` comes up to `origin/main` (a fast-forward, or the Pull
+   * with moving up first when `main` has commits of its own), then the merge of `source` with
+   * the answers kept from an earlier try; without a Remote or on another branch the merge of
+   * {@link mergeStart}.
+   */
+  mergeIntoMainStart(source: string): Promise<Result<MergeIntoMain, ErrorMessage>> {
+    return this.#query((project) => {
+      const current = project.branches().find((branch) => branch.current)?.name;
+      if (current !== "main" || project.remote() === null) {
+        this.#intoMain = null;
+        const merge = project.mergeStart(source);
+        return typeof merge === "string" ? failure(merge) : { kind: "merging", merge, rejected: 0 };
+      }
+      if (project.mergeState() !== null) {
+        return failure(MERGE_RUNS);
+      }
+      if (project.hasWorkingChanges()) {
+        return failure(MERGE_BLOCKED);
+      }
+      const unreachable = this.#remoteRefusal(project);
+      if (unreachable !== null) {
+        return failure(unreachable);
+      }
+      project.fetch();
+      return orFailure(this.#startIntoMain(project, source));
+    });
+  }
+
+  /** After the Fetch: `main` up to `origin/main`, then the merge of `source` into it. */
+  #startIntoMain(project: MockProject, source: string): MergeIntoMain | string {
+    const upstream = project.branches().find((branch) => branch.current)?.upstream;
+    if (upstream !== undefined && upstream !== null && upstream.behind > 0) {
+      const pulled = project.pull();
+      if (typeof pulled === "string") {
+        return pulled;
+      }
+      if (pulled.kind === "merging") {
+        return { kind: "pulling", merge: pulled.merge, moved: pulled.moved };
+      }
+      this.#ai.discardSet();
+    }
+    const started = project.mergeStart(source);
+    if (typeof started === "string") {
+      return started;
+    }
+    if (this.#intoMain?.source !== source) {
+      this.#intoMain = { source, answers: NO_ANSWERS, rejected: 0 };
+    }
+    const { answers, rejected } = this.#intoMain;
+    giveAnswers(
+      {
+        answer: (key, answer) => project.mergeAnswer(key, answer),
+        keepAll: () => project.mergeKeepAll(),
+        fix: (entityId, fix) => project.mergeFix(entityId, fix),
+      },
+      answers,
+    );
+    const merge = project.mergeState() ?? started;
+    return { kind: "merging", merge: this.#pushing(merge), rejected };
+  }
+
+  /**
+   * „Merge abschließen“ of „In main mergen“ (#464), like `merge_into_main_finish` of the core:
+   * the merge commit and at once the Push of `main`. Has someone pushed `main` meanwhile (the
+   * Remote moved on since the Fetch), the Push is refused: nothing stays of the merge commit,
+   * `main` comes up to the new state and the merge runs again with the old answers, finishing
+   * by itself without new open entries; after three refused Pushes, or with the Remote out of
+   * reach, `main` stays as before the merge. A merge whose finish does not push finishes as
+   * {@link mergeFinish} does.
+   */
+  mergeIntoMainFinish(): Promise<Result<MergeIntoMain, ErrorMessage>> {
+    return this.#query((project) => {
+      const merge = project.mergeState();
+      const intoMain = this.#intoMain;
+      if (merge === null || intoMain === null || this.#pushing(merge).pushes !== true) {
+        const finished = this.#finishMerge(project);
+        if (typeof finished === "string") {
+          return failure(finished);
+        }
+        this.#intoMain = null;
+        return { kind: "finished", project: finished };
+      }
+      for (;;) {
+        const running = project.mergeState();
+        // A step open or an error in the result: refused as the merge commit refuses it.
+        if (running?.result?.canFinish !== true) {
+          const refused = this.#finishMerge(project);
+          return typeof refused === "string"
+            ? failure(refused)
+            : { kind: "finished", project: refused };
+        }
+        this.#beforeMergePush?.();
+        const unreachable = this.#remoteRefusal(project);
+        if (unreachable !== null) {
+          project.mergeAbort();
+          this.#intoMain = null;
+          return failure(`${NOT_FINISHED} ${unreachable}`);
+        }
+        if (!project.remoteMovedOn()) {
+          const finished = this.#finishMerge(project);
+          if (typeof finished === "string") {
+            return failure(finished);
+          }
+          project.push();
+          this.#intoMain = null;
+          return { kind: "finished", project: finished };
+        }
+        // Refused: nothing stays of the merge commit, `main` as before the merge.
+        project.mergeAbort();
+        intoMain.rejected += 1;
+        intoMain.answers = answersOf(running);
+        if (intoMain.rejected >= MAX_REFUSED_PUSHES) {
+          this.#intoMain = null;
+          return failure(REFUSED_THRICE);
+        }
+        project.fetch();
+        const again = this.#startIntoMain(project, intoMain.source);
+        if (typeof again === "string") {
+          this.#intoMain = null;
+          return failure(`${NOT_FINISHED} ${again}`);
+        }
+        if (again.kind !== "merging" || again.merge.result?.canFinish !== true) {
+          return again;
+        }
+      }
+    });
+  }
+
+  /**
+   * For tests (#464): `hook` runs between the merge commit of „In main mergen“ and each of its
+   * Pushes, e.g. {@link commitOnRemote} as if someone pushed `main` while this one merged;
+   * `null` takes it back.
+   */
+  beforeMergePush(hook: (() => void) | null): void {
+    this.#beforeMergePush = hook;
   }
 
   /**
@@ -1086,19 +1377,22 @@ export class MockBackendClient implements BackendClient {
    * Change Set lapses.
    */
   mergeFinish(): Promise<Result<ProjectState, ErrorMessage>> {
-    return this.#query((project) => {
-      const merge = project.mergeState();
-      if (merge?.result?.canFinish === true) {
-        this.#ai.discardSet();
-      }
-      const commitId = (this.#commitCount + 1).toString(16).padStart(40, "0");
-      const state = project.mergeFinish(commitId);
-      if (typeof state === "string") {
-        return failure(state);
-      }
-      this.#commitCount += 1;
+    return this.#query((project) => orFailure(this.#finishMerge(project)));
+  }
+
+  /** The merge commit of {@link mergeFinish}; the core's message if it is refused. */
+  #finishMerge(project: MockProject): ProjectState | string {
+    const merge = project.mergeState();
+    if (merge?.result?.canFinish === true) {
+      this.#ai.discardSet();
+    }
+    const commitId = (this.#commitCount + 1).toString(16).padStart(40, "0");
+    const state = project.mergeFinish(commitId);
+    if (typeof state === "string") {
       return state;
-    });
+    }
+    this.#commitCount += 1;
+    return state;
   }
 
   /** The 3D view of a Model Branch (#393), see {@link MockProject.branchModelScene}. */
@@ -1132,9 +1426,10 @@ export class MockBackendClient implements BackendClient {
     return this.#query((project) => orFailure(project.mergeModelScene(side)));
   }
 
-  /** „Abbrechen“ (#363): forgets the merge. */
+  /** „Abbrechen“ (#363): forgets the merge, and what „In main mergen“ kept (#464). */
   mergeAbort(): Promise<void> {
     this.#project?.mergeAbort();
+    this.#intoMain = null;
     return Promise.resolve();
   }
 
@@ -1383,6 +1678,22 @@ export class MockBackendClient implements BackendClient {
           return failure(`invalid criteria: criterion ${index + 1}: ${problem}`);
         }
       }
+      // `id` and `host` name an entity by its ID: either form finds it (#461), also in a branch
+      // that still has the Branch ID in its records.
+      const aliases = project.idAliases();
+      criteria = criteria.map((criterion) => {
+        const alias =
+          (criterion.field === "id" || criterion.field === "host") &&
+          criterion.operator !== "contains" &&
+          typeof criterion.value === "string"
+            ? aliases.find(
+                ({ earlier, current }) => earlier === criterion.value || current === criterion.value,
+              )
+            : undefined;
+        return alias === undefined
+          ? criterion
+          : { ...criterion, value: alias.pending ? alias.earlier : alias.current };
+      });
       // Like the core, nothing on a hidden or locked Layer (#171).
       // And none the Umbau-Filter hides (#326).
       const unselectable = new Set([
@@ -1405,6 +1716,7 @@ export class MockBackendClient implements BackendClient {
               const values = wallParameters(state, wall.entityId) ?? {};
               const assembly = typeof values.assemblyRef === "string" ? values.assemblyRef : null;
               const properties: CriterionProperties = {
+                ...idProperties(wall.entityId, aliases),
                 type: "wall",
                 layer: typeof values.layerRef === "string" ? values.layerRef : null,
                 assembly,
@@ -1433,6 +1745,7 @@ export class MockBackendClient implements BackendClient {
                       ? values.assemblyRef
                       : null;
                   const properties: CriterionProperties = {
+                    ...idProperties(slab.entityId, aliases),
                     type: "slab",
                     layer: typeof values.layerRef === "string" ? values.layerRef : null,
                     assembly,
@@ -1461,6 +1774,7 @@ export class MockBackendClient implements BackendClient {
                   const values = openingParameters(state, opening.entityId) ?? {};
                   const type = typeof values.typeRef === "string" ? values.typeRef : null;
                   const properties: CriterionProperties = {
+                    ...idProperties(opening.entityId, aliases),
                     type: opening.kind,
                     layer: typeof values.layerRef === "string" ? values.layerRef : null,
                     assembly: null,
@@ -2039,6 +2353,7 @@ export class MockBackendClient implements BackendClient {
     this.#project = new MockProject(project.folder, this.#folders, {
       attributes,
       counters: this.#counters,
+      idRandom: this.#idRandom,
     });
     const entry: RecentProject = {
       folder: project.folder,
@@ -2118,9 +2433,11 @@ function objectParameters(
 
 /** `answer`, or a failure with the core's message `answer`. */
 /** The IDs of the components of `project`, which references in issues name (#411). */
-function componentIds({ state, components }: MockProject): Set<string> {
-  return new Set(
+function componentIds(project: MockProject): AliasedIds {
+  const { state, components } = project;
+  return new AliasedIds(
     mockComponentList(state.project, components, state.lockedForAi).map(({ id }) => id),
+    project.idAliases(),
   );
 }
 

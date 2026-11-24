@@ -19,6 +19,7 @@ use crate::change_summary::{ChangeEntry, change_summary};
 use crate::component::slab::outline::OutlinePoint;
 use crate::connection::WallConnections;
 use crate::corner_move::CornerMove;
+use crate::id_scheme::IdScheme;
 use crate::layer_lock::locked_object_error;
 use crate::object_parameters::ParameterSetting;
 use crate::opening_flip::OpeningFlip;
@@ -382,8 +383,7 @@ pub enum ProjectChange {
     /// Branch come into the current one, with the state of that branch and the common state of
     /// both (see [`crate::TakeOver`] and `merge/take_over.rs`): a host with its subblocks, the
     /// same component replaced, a new one with its ID, one whose ID the current branch gave
-    /// another component renumbered as in a merge (ADR 0016) with a Provenance file of kind
-    /// `takeOver`, joins to walls the current branch lacks dropped and the counters at the
+    /// another component refused (ADR 0019, no renumbering), joins to walls the current branch lacks dropped and the counters at the
     /// highest of both. The IDs new in the current branch are in
     /// [`ChangeOutcome::new_entity_ids`]. No ID and an ID the other branch lacks are an invalid
     /// change; a subblock whose host the current branch lacks is refused with a message for
@@ -602,7 +602,32 @@ pub fn apply_change_from(
     change: &ProjectChange,
     source: &ChangeSource,
 ) -> Result<ChangeOutcome, ProjectKernelError> {
-    let snapshot = load_project(project)?;
+    apply_change_to(load_project(project)?, change, source)
+}
+
+/// [`apply_change_from`] in a state with the ID-Schema `scheme` (ADR 0019): with
+/// [`IdScheme::Main`] it gives out Main IDs as without a scheme and checks for Branch IDs on
+/// `main` (`branchIdOnMain`), in a branch the change gives out Branch IDs.
+pub fn apply_change_with_scheme(
+    project: impl AsRef<Path>,
+    change: &ProjectChange,
+    source: &ChangeSource,
+    scheme: &IdScheme,
+) -> Result<ChangeOutcome, ProjectKernelError> {
+    apply_change_to(
+        load_project(project)?.with_id_scheme(scheme.clone()),
+        change,
+        source,
+    )
+}
+
+/// Checks `change` on `snapshot`, the state on disk, and writes the state after it when it is
+/// accepted.
+fn apply_change_to(
+    snapshot: ProjectSnapshot,
+    change: &ProjectChange,
+    source: &ChangeSource,
+) -> Result<ChangeOutcome, ProjectKernelError> {
     let (outcome, _) = check_change(&snapshot, change, source)?.into_parts();
     if outcome.status == ChangeStatus::Accepted {
         write_changed_records(snapshot.root(), &outcome.changed_records)?;

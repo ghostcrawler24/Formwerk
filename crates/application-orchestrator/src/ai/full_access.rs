@@ -1,11 +1,12 @@
 //! Full Access (#222): the valid entries of an AI Change Set are applied in order through
 //! „Änderung anwenden“ with the Herkunft KI, together one Undo Step „KI: <Auftrag gekürzt>“.
 //! The kernel gives each change its own Rückgängig and Wiederholen; they are joined into one
-//! per direction, so one Rückgängig takes the whole set back.
+//! per direction, so one Rückgängig takes the whole set back. In a branch each entry creates
+//! the Branch IDs its check gave it (#462).
 
 use std::path::PathBuf;
 
-use project_kernel::{ChangeStatus, ProjectChange, RecordRestoration, apply_change_from};
+use project_kernel::{ChangeStatus, ProjectChange, RecordRestoration};
 
 use super::change_set::{ChangeSet, EntryCheck, blocked};
 use crate::{Orchestrator, OrchestratorError};
@@ -50,7 +51,12 @@ impl Orchestrator {
             if !entry.is_valid() {
                 continue;
             }
-            match apply_change_from(&folder, &entry.change, &source) {
+            match self.apply_kernel_change_replaying(
+                &folder,
+                &entry.change,
+                &source,
+                &entry.random_parts,
+            ) {
                 Ok(outcome) if outcome.status() == ChangeStatus::Accepted => {
                     if let (
                         Some(ProjectChange::RestoreRecords(undone)),

@@ -471,7 +471,8 @@ function readOnly(field: InfoboxField, note: string): InfoboxField {
         options: field.options.map(({ value, label }) => ({ value, label })),
       };
     case "links":
-      // Links change nothing.
+    case "text":
+      // Links and texts change nothing.
       return field;
   }
 }

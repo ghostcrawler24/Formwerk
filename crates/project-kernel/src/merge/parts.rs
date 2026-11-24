@@ -18,17 +18,15 @@
 //! - The files under **`provenance/`** are united without an entry: a file only the incoming
 //!   branch added comes along. Two branches never write the same one; if they did with
 //!   different texts, it is a file like any other.
+//! - `branch-codes.json` is united without an entry (#455): per branch name, the side that
+//!   changed an entry wins, the target if both did. A branch brings its entry along into
+//!   `main`, so `main` collects every code ever used.
 //! - `id-counters.json` follows the 3D Objects; `AGENTS.md` and `schema/` stay as the target
 //!   has them.
 //!
-//! A new CAD Attribute, Storey or Project Record without host both branches gave the same
-//! numbered ID with different contents gets a new ID in the incoming branch when the merge
-//! starts, like a component (ADR 0016): the highest number of its prefix in the counters and
-//! IDs of the three states plus 1, every reference to it in the incoming branch follows, a
-//! record without host gets the file of its new ID. Before that, the references of the
-//! incoming parts follow the components the merge renumbered (`objectRefs` of a thread at a
-//! renumbered wall). Any other part both branches created (a pen, a file) is merged per field
-//! like a changed one.
+//! A new CAD Attribute, Storey or Project Record without host both branches gave the same ID
+//! with different contents stops the merge at the start, like a component (ADR 0019); any
+//! other part both branches created (a pen, a file) is merged per field like a changed one.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -38,14 +36,12 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use super::items::{self, RawItem};
-use super::renumber::{next_id, rewrite};
 use super::three_way::{merge, same};
 use super::{
-    MergeItemKind, MergeResultEntry, MergeResultOperation, MergeState, Record, Records,
-    Renumbering, Side, kind_of,
+    MergeItemKind, MergeResultEntry, MergeResultOperation, MergeState, Record, Records, kind_of,
 };
+use crate::branch_codes::{BRANCH_CODES_RECORD, merged_branch_codes};
 use crate::cad_attributes::{CadAttributeKind, cad_record_text};
-use crate::id_counters::numbered_id;
 use crate::record_diff::parameter_changes;
 use crate::record_folder::{RECORD_FOLDERS, RecordFolder};
 use crate::representation::{EntityKind, STOREYS_RECORD, string_field};
@@ -98,10 +94,9 @@ pub(super) struct Parts {
     files: [OtherFiles; 3],
     /// The Provenance files only the incoming branch added, with their text.
     provenance: Vec<(PathBuf, String)>,
-    /// The new IDs of the incoming branch both branches gave out, renumbered: old, new.
-    renumbered: Vec<(String, String)>,
-    /// The kind of each Project Record without host of the three states by its ID, a
-    /// renumbered one also by its new ID.
+    /// `branch-codes.json` as the merge writes it, if that differs from the target's.
+    branch_codes: Option<String>,
+    /// The kind of each Project Record without host of the three states by its ID.
     records_without_host: BTreeMap<String, EntityKind>,
 }
 
@@ -123,31 +118,12 @@ pub(super) struct ChangedFile {
 }
 
 impl Parts {
-    /// The parts of `base`, `target` and `incoming` (the snapshots), their references to the
-    /// components the merge renumbered (`objects_renumbered`) following, the new ones of the
-    /// incoming branch both gave the same ID renumbered, with every reference in its parts
-    /// and 3D Objects (`incoming_objects`, whose counters count the new numbers).
-    pub(super) fn of(
-        [base, target, incoming]: [&ProjectSnapshot; 3],
-        [base_objects, target_objects]: [&Side; 2],
-        incoming_objects: &mut Side,
-        objects_renumbered: &[Renumbering],
-    ) -> Self {
+    /// The parts of `base`, `target` and `incoming` (the snapshots).
+    pub(super) fn of([base, target, incoming]: [&ProjectSnapshot; 3]) -> Self {
         let mut records_without_host = BTreeMap::new();
         let base_parts = parts_of(base, &mut records_without_host);
         let mut target_parts = parts_of(target, &mut records_without_host);
         let mut incoming_parts = parts_of(incoming, &mut records_without_host);
-        let moved: BTreeMap<String, String> = objects_renumbered
-            .iter()
-            .map(|renumbering| (renumbering.from().to_string(), renumbering.to().to_string()))
-            .collect();
-        rewrite_references(incoming_parts.values_mut(), &moved);
-        let renumbered = renumber(
-            [&base_parts, &target_parts],
-            [&base_objects.counters, &target_objects.counters],
-            &mut incoming_parts,
-            incoming_objects,
-        );
 
         let mut provenance = Vec::new();
         for record in incoming.records() {
@@ -169,19 +145,13 @@ impl Parts {
             }
         }
 
-        for (old, new) in &renumbered {
-            if let Some(kind) = records_without_host.get(old).copied() {
-                records_without_host.insert(new.clone(), kind);
-            }
-        }
-
         Self {
             base: with_pens(base_parts),
             target: with_pens(target_parts),
             incoming: with_pens(incoming_parts),
             files: Default::default(),
             provenance,
-            renumbered,
+            branch_codes: merged_branch_codes([base, target, incoming]),
             records_without_host,
         }
     }
@@ -212,10 +182,6 @@ impl Parts {
         [&self.base, &self.target, &self.incoming]
             .into_iter()
             .any(|parts| parts.contains_key(id))
-    }
-
-    pub(super) fn renumbered(&self) -> &[(String, String)] {
-        &self.renumbered
     }
 
     /// What the part `id` is, from the target, else the incoming branch, else the common
@@ -364,6 +330,13 @@ impl Parts {
             records.push(ChangedRecord::new(
                 target_snapshot,
                 path.clone(),
+                Some(text.clone()),
+            ));
+        }
+        if let Some(text) = &self.branch_codes {
+            records.push(ChangedRecord::new(
+                target_snapshot,
+                BRANCH_CODES_RECORD,
                 Some(text.clone()),
             ));
         }
@@ -535,6 +508,7 @@ fn parts_of(
             || path == Path::new(PROJECT_SETTINGS)
             || path == Path::new(STOREYS_RECORD)
             || path == Path::new(crate::id_counters::ID_COUNTERS_RECORD)
+            || path == Path::new(BRANCH_CODES_RECORD)
             || path.starts_with("objects")
             || path.starts_with(PROVENANCE_FOLDER)
             || cad_kind(path).is_some();
@@ -721,91 +695,11 @@ fn rebuilt(before: Option<&Value>, path: &Path, field: &str, result: &Records) -
     file
 }
 
-/// Renumbers each new CAD Attribute, Storey and Project Record without host of `incoming`
-/// whose numbered ID the target gave another one: the highest number of its prefix in the
-/// counters (`counters` of the common state and the target, those of `objects`) and the IDs
-/// of the three states, or given out already, plus 1. Every reference to it in `incoming` and
-/// in the 3D Objects of the incoming branch follows: a string under `references`, or in a
-/// field whose name ends in `Ref` or `Refs`; a record without host moves to the file of its
-/// new ID. Gives the renumberings.
-fn renumber(
-    [base, target]: [&Records; 2],
-    counters: [&BTreeMap<String, u64>; 2],
-    incoming: &mut Records,
-    objects: &mut Side,
-) -> Vec<(String, String)> {
-    let mut renamed: BTreeMap<String, String> = BTreeMap::new();
-    let mut given: BTreeMap<String, u64> = BTreeMap::new();
-    for (id, record) in incoming.iter() {
-        let collides = !base.contains_key(id)
-            && (entries_field(&record.path).is_some() || record_folder(&record.path).is_some())
-            && target
-                .get(id)
-                .is_some_and(|other| !same(Some(&other.json), Some(&record.json)));
-        let Some((prefix, _)) = numbered_id(id).filter(|_| collides) else {
-            continue;
-        };
-        let new_id = next_id(
-            prefix,
-            counters.into_iter().chain([&objects.counters]),
-            [base, target, &*incoming]
-                .into_iter()
-                .flat_map(|parts| parts.keys()),
-            &mut given,
-        );
-        renamed.insert(id.clone(), new_id);
-    }
-    if renamed.is_empty() {
-        return Vec::new();
-    }
-
-    *incoming = std::mem::take(incoming)
-        .into_iter()
-        .map(|(id, mut record)| {
-            let json = rewrite(&record.json, &renamed, false, "");
-            if !same(Some(&json), Some(&record.json)) {
-                record.json = json;
-                record.text = None;
-            }
-            match renamed.get(&id) {
-                Some(new) => {
-                    if let Some(fields) = record.json.as_object_mut() {
-                        fields.insert("id".to_string(), Value::from(new.as_str()));
-                    }
-                    if let Some(folder) = record_folder(&record.path) {
-                        record.path = folder.record_path(new);
-                        record.text = None;
-                    }
-                    (new.clone(), record)
-                }
-                None => (id, record),
-            }
-        })
-        .collect();
-    rewrite_references(objects.records.values_mut(), &renamed);
-    for (prefix, number) in given {
-        let counter = objects.counters.entry(prefix).or_insert(0);
-        *counter = (*counter).max(number);
-    }
-    renamed.into_iter().collect()
-}
-
-/// `records` with every reference to an ID of `renamed` renamed, see [`rewrite`]; a record
-/// that changes is no longer written word for word.
-fn rewrite_references<'r>(
-    records: impl IntoIterator<Item = &'r mut Record>,
-    renamed: &BTreeMap<String, String>,
-) {
-    if renamed.is_empty() {
-        return;
-    }
-    for record in records {
-        let json = rewrite(&record.json, renamed, false, "");
-        if !same(Some(&json), Some(&record.json)) {
-            record.json = json;
-            record.text = None;
-        }
-    }
+/// Whether the part `record` is an entity by its ID: an entry of `storeys.json` or of a CAD
+/// Attribute file (no pen), or a Project Record without host.
+pub(super) fn has_entity_id(record: &Record) -> bool {
+    record.host().is_none()
+        && (entries_field(&record.path).is_some() || record_folder(&record.path).is_some())
 }
 
 /// Writes `files` below the project folder `root`, each with its bytes after (`reverse`:

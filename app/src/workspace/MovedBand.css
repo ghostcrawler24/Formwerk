@@ -1,0 +1,18 @@
+/* The band after a Pull on main in which own objects moved up (#463), with its close button. */
+.moved-band {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-m);
+}
+
+.moved-band-text {
+  flex: 1;
+  color: var(--warning);
+}
+
+.moved-band-close {
+  flex: none;
+}

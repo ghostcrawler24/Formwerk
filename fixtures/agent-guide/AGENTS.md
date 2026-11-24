@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 7 -->
+<!-- Version der Agent-Doku: 8 -->
 
 # Formwerk-Projekt für Agents
 
@@ -13,6 +13,7 @@ besteht aus Textdateien (JSON) und ist ein Git-Repository. Du darfst die Dateien
 - `storeys.json`: die Geschosse (Storeys) mit Höhenlage und Geschosshöhe.
 - `id-counters.json`: die höchste je vergebene Nummer je ID-Präfix. Eine neue ID zählt von dort
   weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
+- `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
 - `objects/<ID>/object.json`: ein Bauteil (Block); Subblöcke (Fenster, Türen, Öffnungen) liegen
   als weitere Dateien in dessen Ordner.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
@@ -28,6 +29,28 @@ müssen den Schemas entsprechen, jede Referenz (`layerRef`, `baseStorey`, `wallR
 etwas zeigen, das es gibt, und IDs bleiben stabil und eindeutig. Ein Projekt mit einem Validation
 Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AGENTS.md` und
 `schema/`: Formwerk schreibt beides neu, wenn sich die Version der Agent-Doku ändert.
+
+## IDs
+
+Jede Project Entity hat eine stabile ID in einer von zwei Formen:
+
+- **Main ID** `<Präfix>-NNN`, z. B. `wall-015`: auf `main`, fortlaufend je Präfix über
+  `id-counters.json`, nie wiederverwendet.
+- **Branch ID** `<Präfix>~<Branch Code>-<Zufall>`, z. B. `wall~DV-7f3k9q`: was in einem Branch
+  außer `main` neu entsteht. Der **Branch Code** (z. B. `DV`) steht je Branch in
+  `branch-codes.json`; der Zufall sind sechs Zeichen aus `0–9` und `a–z` ohne `i`, `l`, `o`, `u`.
+  `id-counters.json` bleibt dabei unberührt.
+
+Kommt ein Objekt mit Branch ID zum ersten Mal nach `main` (Merge, *Auswahl in main übernehmen*),
+bekommt es die nächste Main ID: Ordner, `id` und alle Verweise wechseln einmal, die Branch ID
+bleibt im Feld `branchId` direkt nach `id` stehen, und die Zuordnung Branch ID → Main ID steht in
+den Dateien unter `provenance/merge/` (`mainIds`). Danach ändert sich die ID nie mehr. Texte
+(Kommentare, Notizen, Commit-Texte) behalten die alte ID, wie sie geschrieben wurde.
+
+Die KI in Formwerk nimmt in Befehlen, `read_component` und `select_by_criteria` die Main ID oder
+eine frühere Branch ID und antwortet mit der aktuellen ID. Neue IDs vergibt Formwerk nach den
+Regeln des aktuellen Branch: Die KI gibt keine ID vor. Erfinde keine ID und schreibe keine um,
+weder `id` noch `branchId` noch einen Verweis.
 
 ## Bauteilarten
 
@@ -479,7 +502,7 @@ Die Einträge stehen in `cad/criteria.json`, unter `entries`, mit IDs wie `crite
 
 - `name` (Name): Text
 - `criteria` (Kriterien): Tabelle, eine Zeile je Zeile mit diesen Spalten
-  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status), `function` (Funktion), `windowType` (Fenstertyp), `doorType` (Türtyp), `typeRef` (Fenster-/Türtyp), `host` (Wand)
+  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status), `function` (Funktion), `windowType` (Fenstertyp), `doorType` (Türtyp), `typeRef` (Fenster-/Türtyp), `host` (Wand), `id` (ID)
   - `operator` (Vergleich): eins von `is` (ist), `isNot` (ist nicht), `lessThan` (kleiner als), `greaterThan` (größer als), `contains` (enthält)
   - `value` (Wert): Wert eines Kriteriums, Zahl oder Text je nach Feld; darf leer sein
 
@@ -4206,15 +4229,15 @@ Hat eine eigene stabile ID – oder ist nur ein berechnetes Detail eines Besitze
 _Avoid_: File-Backed, Selectable, Uneditable, Invisible
 
 **Main ID (Main-ID)**:
-Endgültige ID einer Project Entity, `<präfix>-NNN`, z. B. `wall-015`: fortlaufend je Präfix über `id-counters.json`, nie wiederverwendet. Vergeben beim Anlegen auf `main` oder beim ersten Ankommen in `main` (Merge, *Auswahl in main übernehmen*); danach ändert sie sich nie ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md), gebaut in M9.3).
+Endgültige ID einer Project Entity, `<präfix>-NNN`, z. B. `wall-015`: fortlaufend je Präfix über `id-counters.json`, nie wiederverwendet. Vergeben beim Anlegen auf `main` oder beim ersten Ankommen in `main` (Merge, *Auswahl in main übernehmen*); danach ändert sie sich nie, außer beim Nachrücken eigener, nie gepushter Objekte auf `main` (Hinweis in der App, `moved` in der Provenance). Die Nummern vergibt der Kernel in der Reihenfolge der Erstellungszeit, Hosts vor Subblöcken ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md), gebaut mit [#458](https://github.com/ghostcrawler24/Formwerk/issues/458), [#460](https://github.com/ghostcrawler24/Formwerk/issues/460) und [#463](https://github.com/ghostcrawler24/Formwerk/issues/463)).
 _Avoid_: Nummer (das ist die Element Number), UID
 
 **Branch ID (Branch-ID)**:
-ID einer Project Entity, die es nur in einem Branch außer `main` gibt, `<präfix>~<Branch-Kürzel>-<Zufall>`, z. B. `wall~DV-7f3k`; eindeutig ohne Abstimmung, nie wiederverwendet. Beim ersten Ankommen in `main` wechseln Ordner, `id` und alle Verweise einmal auf die Main ID; die Branch ID bleibt als Feld `branchId` und in der Zuordnungstabelle unter `provenance/` stehen ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md)).
+ID einer Project Entity, die es nur in einem Branch außer `main` gibt, `<präfix>~<Branch-Kürzel>-<Zufall>`, z. B. `wall~DV-7f3k9q` (Zufall: 6 Zeichen); eindeutig ohne Abstimmung, nie wiederverwendet. Beim ersten Ankommen in `main` wechseln Ordner, `id` und alle Verweise einmal auf die Main ID; die Branch ID bleibt als Feld `branchId` und in der Zuordnungstabelle (`mainIds` in `provenance/merge/`) stehen. Texte mit einer alten Branch ID werden nie umgeschrieben, nur in der Anzeige aufgelöst ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md), gebaut mit [#454](https://github.com/ghostcrawler24/Formwerk/issues/454), [#456](https://github.com/ghostcrawler24/Formwerk/issues/456), [#458](https://github.com/ghostcrawler24/Formwerk/issues/458) und [#461](https://github.com/ghostcrawler24/Formwerk/issues/461)).
 _Avoid_: temporäre ID, Entwurfs-ID
 
 **Branch Code (Branch-Kürzel)**:
-Kurzes Zeichen eines Model Branch in seinen Branch IDs, z. B. `DV`: beim Anlegen des Branch aus seinem Namen gebildet, änderbar, im Projekt eindeutig ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md)).
+Kurzes Zeichen eines Model Branch in seinen Branch IDs, z. B. `DV`: beim Anlegen des Branch aus seinem Namen gebildet, änderbar, im Projekt eindeutig, 1 bis 4 Zeichen `A–Z0–9`, ein Buchstabe zuerst. Er steht in `branch-codes.json`, die ein eigener Commit beim Anlegen des Branch ergänzt ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md), gebaut mit [#455](https://github.com/ghostcrawler24/Formwerk/issues/455)).
 _Avoid_: Branch-Präfix
 
 **Promotion**:

@@ -4,6 +4,7 @@ import type { KeyboardEvent } from "react";
 import {
   isKnownReference,
   selectableId,
+  shownReference,
   splitReferences,
   suggestReferences,
   type Reference,
@@ -50,19 +51,30 @@ export function ReferenceText({
       return piece.text;
     }
     const reference = piece.reference;
-    const id = isKnownReference(reference, index) ? selectableId(reference, index) : null;
+    const known = isKnownReference(reference, index);
+    const id = known ? selectableId(reference, index) : null;
+    // The ID written is shown as the current one, with the tooltip „früher …“ (#461).
+    const shown = shownReference(reference, index);
     if (id === null) {
       return (
         <span
           key={position}
           className={referenceClass(reference, index)}
-          title={isKnownReference(reference, index) ? undefined : UNKNOWN_REFERENCE}
+          title={known ? (shown.tooltip ?? undefined) : UNKNOWN_REFERENCE}
         >
-          {reference.text}
+          {known ? shown.text : reference.text}
         </span>
       );
     }
-    return <ReferenceLink key={position} id={id} text={reference.text} target={target} />;
+    return (
+      <ReferenceLink
+        key={position}
+        id={id}
+        text={shown.text}
+        tooltip={shown.tooltip}
+        target={target}
+      />
+    );
   });
 }
 
@@ -75,17 +87,20 @@ export function ReferenceText({
 export function ReferenceLink({
   id,
   text,
+  tooltip = null,
   target,
 }: {
   id: string;
   text: string;
+  /** „früher …“ where the ID shown is not the one written (#461); it goes before „Im Modell auswählen“. */
+  tooltip?: string | null;
   target: SelectionTarget | null;
 }) {
   return (
     <button
       type="button"
       className="ai-ref ai-ref-link"
-      title="Im Modell auswählen"
+      title={tooltip === null ? "Im Modell auswählen" : `${tooltip} · Im Modell auswählen`}
       onClick={() => target?.show(id)}
     >
       {text}

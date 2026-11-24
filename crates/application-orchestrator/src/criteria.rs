@@ -15,9 +15,10 @@ use crate::{Orchestrator, OrchestratorError};
 /// - `field`: `type` (the object type, e.g. `wall`), `layer` (Layer ID), `assembly`
 ///   (Assembly ID), `buildingMaterial` (Building Material ID, directly or in a layer of the
 ///   Assembly), `storey` (the Base Storey's ID), `height` and `thickness` (the total
-///   thickness), both in metres, and `name`.
+///   thickness), both in metres, `name`, and `id` (the ID of the component: its Main ID or the
+///   Branch ID it had before, #461).
 /// - `operator`: `is` and `isNot`; for `height` and `thickness` also `lessThan` and
-///   `greaterThan`; for `name` also `contains` (regardless of case).
+///   `greaterThan`; for `name` and `id` also `contains` (regardless of case).
 /// - `value`: a text for `type`, `storey` and `name`; an ID for `layer`, `assembly` and
 ///   `buildingMaterial`, or `null` for none (`assembly is null`: direct thickness); a
 ///   number for `height` and `thickness`. Any JSON value comes through to the Project
@@ -58,8 +59,24 @@ impl Orchestrator {
         criteria: &[Criterion],
         storey: Option<&str>,
     ) -> Result<Vec<String>, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
-        let criteria: Vec<project_kernel::Criterion> = criteria.iter().map(Into::into).collect();
+        let project = self.current_project()?;
+        let snapshot = &project.snapshot;
+        let criteria: Vec<project_kernel::Criterion> = criteria
+            .iter()
+            .map(|criterion| {
+                let mut criterion = project_kernel::Criterion::from(criterion);
+                // `id` and `host` name an object by its ID: either form finds it (#461), also
+                // in a branch whose records still have the Branch ID.
+                if matches!(criterion.field.as_str(), "id" | "host")
+                    && criterion.operator != "contains"
+                    && let Some(id) = criterion.value.as_str()
+                    && let Some(alias) = project_kernel::IdAlias::find(&project.id_aliases, id)
+                {
+                    criterion.value = alias.record_id().into();
+                }
+                criterion
+            })
+            .collect();
         let hits = project_kernel::select_by_criteria(snapshot, &criteria, storey)
             .map_err(|error| kernel_error(snapshot.root(), error))?;
         Ok(selectable(snapshot, self.renovation_filter, hits))

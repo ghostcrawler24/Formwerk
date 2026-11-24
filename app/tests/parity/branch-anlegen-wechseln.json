@@ -237,7 +237,8 @@
           {
             "name": "variante",
             "hasCommit": true,
-            "current": true
+            "current": true,
+            "branchCode": "VA"
           }
         ]
       }
@@ -275,9 +276,9 @@
           "message": null,
           "entries": [
             {
-              "entityId": "wall-002",
+              "entityId": "wall~VA-m23ynw",
               "operation": "created",
-              "recordPath": "objects/wall-002/object.json"
+              "recordPath": "objects/wall~VA-m23ynw/object.json"
             }
           ],
           "state": {
@@ -334,7 +335,7 @@
                     }
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "axis": [
                       [
                         0.0,
@@ -380,7 +381,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "points": [
                       [
                         0.0,
@@ -501,7 +502,7 @@
                     }
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "axis": [
                       [
                         0.0,
@@ -547,7 +548,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "points": [
                       [
                         0.0,
@@ -658,7 +659,7 @@
                     }
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "axis": [
                       [
                         0.0,
@@ -704,7 +705,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "wall-002",
+                    "entityId": "wall~VA-m23ynw",
                     "points": [
                       [
                         0.0,
@@ -835,7 +836,8 @@
           {
             "name": "variante",
             "hasCommit": true,
-            "current": false
+            "current": false,
+            "branchCode": "VA"
           }
         ]
       }
@@ -908,7 +910,7 @@
                   }
                 },
                 {
-                  "entityId": "wall-002",
+                  "entityId": "wall~VA-m23ynw",
                   "axis": [
                     [
                       0.0,
@@ -954,7 +956,7 @@
                   "kind": "cut"
                 },
                 {
-                  "entityId": "wall-002",
+                  "entityId": "wall~VA-m23ynw",
                   "points": [
                     [
                       0.0,

@@ -443,12 +443,56 @@ async branches() : Promise<Result<ModelBranch[], ErrorMessage>> {
 /**
  * „Neuer Branch“ (#360): creates the branch `name` at the last commit of the current
  * branch and makes it the current one; the Working Changes and Undo Steps come along.
- * Answers with the Model Branches after it. Nothing is created if the name breaks a rule
- * of Git or exists already (the message says which), or before the first Model Commit.
+ * The branch has the Branch Code `code` (#455), the suggestion for `name` without one, in
+ * a first commit „Branch <Name> angelegt (Kürzel <Code>)“ that adds its entry to
+ * `branch-codes.json`. Answers with the Model Branches after it. Nothing is created if the
+ * name breaks a rule of Git or exists already, or the code is of the wrong form or taken
+ * (the message says which), or before the first Model Commit.
  */
-async createBranch(name: string) : Promise<Result<ModelBranch[], ErrorMessage>> {
+async createBranch(name: string, code: string | null) : Promise<Result<ModelBranch[], ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("create_branch", { name }) };
+    return { status: "ok", data: await TAURI_INVOKE("create_branch", { name, code }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The Branch Code the dialog „Neuer Branch“ suggests for the branch `name` (#455): the
+ * initials of its words, a digit from 2 to 9 added if the code is taken by the current
+ * state, `main`, a local branch or a branch of the Remote as of the last Fetch (the dialog
+ * fetches when it opens). `message` says why the code cannot be used, if it cannot.
+ */
+async suggestBranchCode(name: string) : Promise<Result<BranchCodeSuggestion, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("suggest_branch_code", { name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Why `code` cannot be a Branch Code (#455): of the wrong form, or taken by another
+ * branch, as a sentence for the dialog; `null` if it can. `ownBranch` is the branch whose
+ * code is changed, which may keep its own.
+ */
+async checkBranchCode(code: string, ownBranch: string | null) : Promise<Result<string | null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("check_branch_code", { code, ownBranch }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Kürzel ändern…“ (#455): gives the current branch `name` the Branch Code `code` in a
+ * commit „Kürzel von <Name> geändert (<alt> → <neu>)“; its Branch IDs stay. Only the
+ * current branch can change it, and `main` has none. Answers with the Model Branches
+ * after it.
+ */
+async setBranchCode(name: string, code: string) : Promise<Result<ModelBranch[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_branch_code", { name, code }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -459,11 +503,12 @@ async createBranch(name: string) : Promise<Result<ModelBranch[], ErrorMessage>> 
  * history and makes it the current one, loading the project from that commit as
  * `switch_branch` does, with its rules for Working Changes and `choice` (#361). Nothing is
  * created if the name breaks a rule of Git or exists already (the message says which), and
- * nothing stays created if the switch does not take place.
+ * nothing stays created if the switch does not take place. The branch has the Branch Code
+ * `code` (#455) in a first commit of its own, as with `create_branch`.
  */
-async createBranchAt(name: string, commitId: string, choice: SwitchChoice | null) : Promise<Result<ProjectState, ErrorMessage>> {
+async createBranchAt(name: string, code: string | null, commitId: string, choice: SwitchChoice | null) : Promise<Result<ProjectState, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("create_branch_at", { name, commitId, choice }) };
+    return { status: "ok", data: await TAURI_INVOKE("create_branch_at", { name, code, commitId, choice }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -520,6 +565,22 @@ async deleteBranch(name: string) : Promise<Result<ModelBranch[], ErrorMessage>> 
 async unmergedCommits(name: string) : Promise<Result<number, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("unmerged_commits", { name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The answer to the question about the Working Changes of the current branch from before
+ * the ID system (#465, `idMigrationPending` of the state): `commit` makes a Model Commit
+ * first, `discard` puts the folder back to the last commit, as before a switch; then the
+ * branch gets its Branch Code and Branch IDs in a commit „ID-System umgestellt“. Without
+ * `choice`, Working Changes block it (the message says so). Answers with the state of the
+ * project after it.
+ */
+async migrateCurrentBranch(choice: SwitchChoice | null) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("migrate_current_branch", { choice }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -616,6 +677,49 @@ async pullRemote(choice: SwitchChoice | null) : Promise<Result<PullOutcome, Erro
  */
 async debugBuild() : Promise<boolean> {
     return await TAURI_INVOKE("debug_build");
+},
+/**
+ * „Branch aktualisieren“ (#459): starts the merge of `main` into the current branch, with a
+ * Remote of `origin/main` after a Fetch, and answers with its two steps; an object that
+ * arrived in `main` since is recognised by its `branchId`. Refused on `main`, while a merge
+ * runs and with Working Changes, as a merge is.
+ */
+async updateBranch() : Promise<Result<MergeState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("update_branch") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „In main mergen“ (#464): starts the merge of the branch `source` into the current one. On
+ * `main` with a Remote it fetches first and brings `main` up to `origin/main` (a fast-forward,
+ * or `pulling` with the Pull first when `main` has commits of its own); then `merging`, whose
+ * finish pushes (`merge.pushes`). Without a Remote it is `merge_start`.
+ */
+async mergeIntoMainStart(source: string) : Promise<Result<MergeIntoMain, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_into_main_start", { source }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Merge abschließen“ of „In main mergen“ (#464): the merge commit with the Main IDs and at once
+ * the Push of `main`; `finished` with the project loaded anew after it. A Push refused because
+ * someone pushed `main` meanwhile runs the merge again on the new state with the old answers:
+ * `merging` with `rejected` while new entries are open. After three refused Pushes, or when the
+ * Remote cannot be reached, an error, and `main` as before the merge.
+ */
+async mergeIntoMainFinish() : Promise<Result<MergeIntoMain, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("merge_into_main_finish") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 },
 /**
  * „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
@@ -931,7 +1035,7 @@ async deleteNote(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
  * „Auswahl in <aktueller Branch> übernehmen“ (#389): the components `entity_ids` of the
  * last commit of the Model Branch `branch` come into the current branch, by the rules of
  * the Project Kernel (the same component replaced, a new one with its ID, one whose ID the
- * current branch gave another component renumbered, a host with its windows and doors).
+ * current branch gave another component refused, a host with its windows and doors).
  * Accepted, it is the Undo Step „Aus Branch übernehmen“; blocked, `message` reads „Die
  * Bauteile wurden nicht übernommen: …“. An error for the current branch, a branch that
  * does not exist or has no commit, no common state, and a window whose wall the current
@@ -1802,8 +1906,9 @@ async knownGithubIssues() : Promise<Result<GithubIssue[], ErrorMessage>> {
 },
 /**
  * The issues read last (`knownGithubIssues`) whose title, text or comments read so far
- * mention the component `id` of the open model, also under an ID it had before a merge
- * renumbered it (#413): number, title and whether it is open, open ones first.
+ * mention the component `id` of the open model, also under its Branch ID (#458) or an ID
+ * it had before a merge renumbered it (#413): number, title and whether it is open, open
+ * ones first.
  */
 async componentIssues(id: string) : Promise<Result<ComponentIssue[], ErrorMessage>> {
     try {
@@ -2823,6 +2928,20 @@ export type AngleUnit = "deg"
  */
 export type AreaUnit = "m2"
 /**
+ * The code suggested for a new branch (#455).
+ */
+export type BranchCodeSuggestion = { 
+/**
+ * The suggested code: the initials of the words of the name, or the first two letters of
+ * a single word, with a digit from 2 to 9 if the code is taken.
+ */
+code: string; 
+/**
+ * Why the code cannot be used, as [`Orchestrator::check_branch_code`] says; left out if
+ * it can.
+ */
+message?: string | null }
+/**
  * The Upstream of a Model Branch (#405), as of the last Fetch or Push.
  */
 export type BranchUpstream = { 
@@ -3230,9 +3349,10 @@ staying?: string[] }
  * - `field`: `type` (the object type, e.g. `wall`), `layer` (Layer ID), `assembly`
  * (Assembly ID), `buildingMaterial` (Building Material ID, directly or in a layer of the
  * Assembly), `storey` (the Base Storey's ID), `height` and `thickness` (the total
- * thickness), both in metres, and `name`.
+ * thickness), both in metres, `name`, and `id` (the ID of the component: its Main ID or the
+ * Branch ID it had before, #461).
  * - `operator`: `is` and `isNot`; for `height` and `thickness` also `lessThan` and
- * `greaterThan`; for `name` also `contains` (regardless of case).
+ * `greaterThan`; for `name` and `id` also `contains` (regardless of case).
  * - `value`: a text for `type`, `storey` and `name`; an ID for `layer`, `assembly` and
  * `buildingMaterial`, or `null` for none (`assembly is null`: direct thickness); a
  * number for `height` and `thickness`. Any JSON value comes through to the Project
@@ -3571,12 +3691,7 @@ conflicts: ParameterConflict[];
  * added; answered `take` („löschen“, „wiederherstellen“) or `skip` („behalten“,
  * „gelöscht lassen“).
  */
-against: string[]; 
-/**
- * The ID the component had on the incoming branch if the merge renumbered it, for
- * „hieß in variante wall-003“ (step 2); left out for most.
- */
-renamedFrom?: string | null; status: MergeEntryStatus }
+against: string[]; status: MergeEntryStatus }
 /**
  * What a branch did to the component of a [`MergeEntry`].
  */
@@ -3619,6 +3734,28 @@ export type MergeFix =
  * „Weglassen“: the component drops out of the result with its subblocks.
  */
 { kind: "omit" }
+/**
+ * Where „In main mergen“ stands (#464).
+ */
+export type MergeIntoMain = 
+/**
+ * The merge of the branch into `main` runs and waits for answers in the tab *Merge*;
+ * with a Remote its finish pushes (`merge.pushes`). `rejected` counts the Pushes refused
+ * so far because someone pushed `main` meanwhile: after one, the merge runs again on the
+ * new state with the old answers, and these are its open entries.
+ */
+{ kind: "merging"; merge: MergeState; rejected: number } | 
+/**
+ * `main` had commits of its own that are not pushed, and `origin/main` was ahead: its
+ * Pull runs first (#463), with the own new objects that moved up in `moved`; after it,
+ * „In main mergen“ starts again and keeps the answers given so far.
+ */
+{ kind: "pulling"; merge: MergeState; moved: MovedId[] } | 
+/**
+ * The merge commit is in `main` (and pushed, with a Remote); the project was loaded again
+ * and shows the Main IDs.
+ */
+{ kind: "finished"; project: ProjectState }
 /**
  * How a component of a [`MergeScene`] or [`MergeModelScene`] differs from the common state.
  */
@@ -3771,7 +3908,12 @@ result: MergeResult | null;
 /**
  * What the last answer or repair dropped, e.g. a repair whose error is gone (#369).
  */
-notes: string[] }
+notes: string[]; 
+/**
+ * Whether „Merge abschließen“ pushes `main` at once: a merge of „In main mergen“ with a
+ * Remote (#464, `merge_into_main.rs`); left out otherwise.
+ */
+pushes?: boolean }
 /**
  * One Model Branch of the open project.
  */
@@ -3798,7 +3940,13 @@ upstream?: BranchUpstream | null;
  * list of the branch button marks it; „Wechseln“ makes it a local branch with its
  * Upstream. Left out for a local branch.
  */
-remoteOnly?: boolean }
+remoteOnly?: boolean; 
+/**
+ * Its Branch Code (#455), e.g. `DV`, from `branch-codes.json` at its last commit; the list
+ * of the branch button shows it grey behind the name. Left out for `main` and for a
+ * branch without an entry.
+ */
+branchCode?: string | null }
 /**
  * A Model Commit that was made.
  */
@@ -3807,6 +3955,11 @@ export type ModelCommit = {
  * ID of the commit; for Git the SHA-1 in hexadecimal, as `git log` shows it.
  */
 commitId: string }
+/**
+ * An own new object of the local `main` that moved up from its Main ID to the next free
+ * number on a Pull, e.g. from `wall-016` to `wall-017` (#463).
+ */
+export type MovedId = { from: string; to: string }
 /**
  * A row of copies of a window or door, as the UI sends it; the distance in metres.
  */
@@ -4367,6 +4520,25 @@ message: string;
  */
 code?: string | null }
 /**
+ * An entity that has a Main ID and had a Branch ID before (#461): texts with the Branch ID
+ * show the Main ID, with the tooltip „früher …“.
+ */
+export type ProjectIdAlias = { 
+/**
+ * The Branch ID, e.g. `wall~DV-7f3k9q`.
+ */
+earlier: string; 
+/**
+ * The Main ID `main` gave it, e.g. `wall-015`; the one shown.
+ */
+current: string; 
+/**
+ * Whether the open branch is not updated since: its records still have the Branch ID, and
+ * the Main ID is the display only (tooltip „im Branch noch …“). Selecting the entity
+ * takes `earlier` then.
+ */
+pending: boolean }
+/**
  * A Pen Set of the open project, to choose for a floor plan.
  */
 export type ProjectPenSet = { 
@@ -4457,7 +4629,21 @@ penSets?: ProjectPenSet[];
  * The Umbau-Filter of the session (#326), which the scenes follow; the UI shows it from
  * here. Optional in TypeScript, so that a state without it shows „Alle“.
  */
-renovationFilter?: RenovationFilter }
+renovationFilter?: RenovationFilter; 
+/**
+ * The current branch, from before the ID system of ADR 0019, that opening did not migrate
+ * because it has Working Changes (#465): the UI asks as before a switch (*Erst
+ * committen…*, *Verwerfen*, *Abbrechen*) and answers with
+ * [`crate::Orchestrator::migrate_current_branch`]. Left out otherwise; after *Abbrechen*
+ * it stays until the project is opened again or another branch is checked out.
+ */
+idMigrationPending?: string | null; 
+/**
+ * The entities that have a Main ID and had a Branch ID before (#461, ADR 0019), by Branch
+ * ID: how to show the current ID for an old one in texts, search and the Infobox. Left
+ * out while there are none.
+ */
+idAliases?: ProjectIdAlias[] }
 /**
  * A Storey of the open project.
  */
@@ -4506,9 +4692,12 @@ export type PullOutcome =
 { kind: "fastForwarded"; project: ProjectState } | 
 /**
  * Both the branch and its Upstream have commits of their own: the merge of the Upstream
- * into the branch runs, as one started from the branches.
+ * into the branch runs, as one started from the branches. On `main`, `moved` lists the
+ * own new objects that moved up to the next free number because the Upstream gave their
+ * Main ID out meanwhile (#463, ADR 0019), for the notice of the App; empty when none
+ * did.
  */
-{ kind: "merging"; merge: MergeState }
+{ kind: "merging"; merge: MergeState; moved: MovedId[] }
 /**
  * A recently used project.
  */

@@ -77,12 +77,6 @@
   overflow-wrap: anywhere;
 }
 
-/* „hieß in variante wall-003“ beside a renumbered component (#367). */
-.merge-entry-renamed {
-  margin-left: 6px;
-  color: var(--dim);
-}
-
 .merge-parameters {
   margin: 0;
   padding: 0;
@@ -104,6 +98,11 @@
 
 .merge-refusal {
   padding: 6px 12px;
+}
+
+.merge-progress {
+  padding: 6px 12px;
+  color: var(--muted);
 }
 
 .merge-actions {

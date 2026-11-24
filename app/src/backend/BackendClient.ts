@@ -3,6 +3,7 @@ import type { commands } from "./bindings";
 
 export type {
   AllStoreysScene,
+  BranchCodeSuggestion,
   CadAttributeEdit,
   CadAttributeEntry,
   CadAttributeKind,
@@ -79,6 +80,7 @@ export type {
   WallSide,
   WallSplit,
   WallTrim,
+  ProjectIdAlias,
   ProjectPenSet,
   TableGrid,
   ValueOrigin,
@@ -87,7 +89,8 @@ export type {
 export type { AiAccess, ComponentEntry } from "./bindings";
 export type { RenovationFilter } from "./bindings";
 export type { BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
-export type { ProjectRemote, PullOutcome, RemotePage } from "./bindings";
+export type { MovedId, ProjectRemote, PullOutcome, RemotePage } from "./bindings";
+export type { MergeIntoMain } from "./bindings";
 export type { GithubAccount, GithubSignIn, GithubSignInStatus } from "./bindings";
 export type { GithubRepository } from "./bindings";
 export type { GithubIssue, GithubIssueComment, IssueTextPart } from "./bindings";

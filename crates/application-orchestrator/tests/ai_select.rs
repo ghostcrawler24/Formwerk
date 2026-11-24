@@ -271,8 +271,10 @@ fn the_tool_selects_the_windows_of_a_wall_and_names_all_fields_of_a_criterion() 
             "windowType",
             "doorType",
             "typeRef",
-            "host"
+            "host",
+            "id"
         ]
     );
     assert!(tool.description.contains("typeRef") && tool.description.contains("host"));
+    assert!(tool.description.contains("id (ID des Bauteils"));
 }

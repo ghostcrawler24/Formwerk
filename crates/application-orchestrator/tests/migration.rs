@@ -1,0 +1,364 @@
+//! The migration of a project in the old format to the ID system of ADR 0019 when it is opened
+//! (#465), at Seam B (ADR 0001): with a temporary project folder, the real Project Kernel and
+//! real libgit2. A project from before has local branches besides `main` without a Branch Code;
+//! opening gives each one its code, a commit „ID-System umgestellt“ on `main` with the codes in
+//! `branch-codes.json` and one on the branch in which what exists only there gets a Branch ID.
+//! A project with `main` alone, or whose branches have their codes, is in the new format and
+//! stays as it is. The random parts come from the fixed sequence with seed 1 (`m23ynw`,
+//! `02smkj`, …). Like `merge.rs`, this test program hides the machine's Git configuration and
+//! sets the author in each repository.
+
+use std::path::Path;
+
+use application_orchestrator::{
+    ChangeOperation, ChangeResult, NewWindow, OpeningAnchor, Orchestrator, ParameterSetting,
+    SwitchChoice, WallSide,
+};
+use git2::{BranchType, Repository, RepositoryInitOptions};
+use serde_json::{Value, json};
+
+mod support;
+use support::{
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, folder_contents,
+    hide_machine_git_configuration, set_test_author, wall_from,
+};
+
+/// Scenario *Migration*: `main` and a branch from before, with a wall (and a window in it) that
+/// only the branch has and another wall with the same ID in `main`.
+#[test]
+fn opening_a_project_in_the_old_format_gives_what_only_a_branch_has_a_branch_id() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
+    let main_wall = std::fs::read(folder.path().join("objects/wall-002/object.json")).unwrap();
+    orchestrator.switch_branch("variante", None).unwrap();
+    orchestrator.close_project();
+
+    let state = orchestrator.open_project(folder.path()).unwrap();
+
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+    assert_eq!(
+        current_branch(&orchestrator),
+        "variante",
+        "the branch open before"
+    );
+    assert!(orchestrator.working_changes().unwrap().entries.is_empty());
+    let wall = record(folder.path(), "objects/wall~VA-m23ynw/object.json");
+    assert_eq!(wall["id"], "wall~VA-m23ynw");
+    assert!(wall.get("branchId").is_none(), "{wall}");
+    let window = record(
+        folder.path(),
+        "objects/wall~VA-m23ynw/window~VA-02smkj.json",
+    );
+    assert_eq!(
+        (&window["id"], &window["references"]["hostRef"]),
+        (&json!("window~VA-02smkj"), &json!("wall~VA-m23ynw"))
+    );
+    assert!(!folder.path().join("objects/wall-002").exists());
+    let counters = &record(folder.path(), "id-counters.json")["counters"];
+    assert_eq!(
+        (&counters["wall"], counters.get("window")),
+        (&json!(1), None),
+        "back to the common state: these numbers were never in main"
+    );
+    assert_eq!(
+        record(folder.path(), "branch-codes.json")["codes"],
+        json!({ "variante": "VA" })
+    );
+    assert_eq!(
+        message_on(folder.path(), "variante"),
+        "ID-System umgestellt\n\n\
+         - wall-002 heißt jetzt wall~VA-m23ynw\n\
+         - window-001 heißt jetzt window~VA-02smkj\n"
+    );
+    assert_eq!(message_on(folder.path(), "main"), "ID-System umgestellt\n");
+    let codes_on_main: Value =
+        serde_json::from_str(&file_on(folder.path(), "main", "branch-codes.json").unwrap())
+            .unwrap();
+    assert_eq!(codes_on_main["codes"], json!({ "variante": "VA" }));
+
+    orchestrator.switch_branch("main", None).unwrap();
+    assert_eq!(
+        std::fs::read(folder.path().join("objects/wall-002/object.json")).unwrap(),
+        main_wall,
+        "the IDs in main stay"
+    );
+    orchestrator.merge_start("variante").unwrap();
+    orchestrator.merge_keep_all().unwrap();
+    orchestrator.merge_take_all_without_conflict().unwrap();
+    let state = orchestrator.merge_finish().unwrap();
+
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+    assert_eq!(
+        walls(folder.path()),
+        ["objects/wall-001", "objects/wall-002", "objects/wall-003"],
+        "no duplicate"
+    );
+    assert_eq!(
+        record(folder.path(), "objects/wall-003/object.json")["branchId"],
+        "wall~VA-m23ynw"
+    );
+}
+
+/// A migrated project opens without a further commit, and so does one with `main` alone, which
+/// is in the new format already.
+#[test]
+fn a_project_in_the_new_format_is_not_migrated() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
+    orchestrator.close_project();
+    orchestrator.open_project(folder.path()).unwrap();
+    let migrated = [tip(folder.path(), "main"), tip(folder.path(), "variante")];
+    orchestrator.close_project();
+
+    orchestrator.open_project(folder.path()).unwrap();
+
+    assert_eq!(
+        [tip(folder.path(), "main"), tip(folder.path(), "variante")],
+        migrated
+    );
+    assert!(orchestrator.working_changes().unwrap().entries.is_empty());
+
+    let alone = ProjectFixture::empty_folder("Nur main");
+    orchestrator.create_project(alone.path()).unwrap();
+    set_test_author(alone.path());
+    std::fs::remove_file(alone.path().join("branch-codes.json")).unwrap();
+    orchestrator.model_commit("Projekt angelegt", "").unwrap();
+    let committed = tip(alone.path(), "main");
+    orchestrator.close_project();
+
+    orchestrator.open_project(alone.path()).unwrap();
+
+    assert_eq!(tip(alone.path(), "main"), committed);
+    assert!(orchestrator.working_changes().unwrap().entries.is_empty());
+    assert!(!alone.path().join("branch-codes.json").exists());
+}
+
+/// Working Changes in a branch from before: opening asks (the state names the branch) and
+/// migrates the others; „Abbrechen“ (no call) leaves the branch in the old format until the
+/// next opening, which asks again; „Verwerfen“ migrates it.
+#[test]
+fn working_changes_in_a_branch_from_before_are_asked_for() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
+    orchestrator.switch_branch("variante", None).unwrap();
+    created(&create_wall(&mut orchestrator, [0.0, 9.0], [4.0, 9.0]));
+    orchestrator.close_project();
+
+    let state = orchestrator.open_project(folder.path()).unwrap();
+
+    assert_eq!(state.id_migration_pending.as_deref(), Some("variante"));
+    assert_eq!(message_on(folder.path(), "variante"), "Wand mit Fenster\n");
+    assert_eq!(message_on(folder.path(), "main"), "ID-System umgestellt\n");
+    let main_after_first_opening = tip(folder.path(), "main");
+    assert!(!orchestrator.working_changes().unwrap().entries.is_empty());
+    assert!(folder.path().join("objects/wall-002/object.json").exists());
+    orchestrator.close_project();
+
+    let state = orchestrator.open_project(folder.path()).unwrap();
+
+    assert_eq!(state.id_migration_pending.as_deref(), Some("variante"));
+    assert_eq!(tip(folder.path(), "main"), main_after_first_opening);
+
+    let state = orchestrator
+        .migrate_current_branch(Some(SwitchChoice::Discard))
+        .unwrap();
+
+    assert_eq!(state.id_migration_pending, None);
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+    assert!(orchestrator.working_changes().unwrap().entries.is_empty());
+    assert!(
+        message_on(folder.path(), "variante").starts_with("ID-System umgestellt\n"),
+        "{}",
+        message_on(folder.path(), "variante")
+    );
+    assert_eq!(tip(folder.path(), "main"), main_after_first_opening);
+    assert_eq!(
+        walls(folder.path()),
+        ["objects/wall-001", "objects/wall~VA-m23ynw"]
+    );
+}
+
+/// A branch of the Remote from before is migrated when it is first checked out.
+#[test]
+fn a_remote_branch_from_before_is_migrated_when_first_checked_out() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let orchestrator = old_project_with_a_branch(&user_data, &folder);
+    drop(orchestrator);
+    let remote = ProjectFixture::empty_folder("remote.git");
+    Repository::init_opts(
+        remote.path(),
+        RepositoryInitOptions::new().bare(true).initial_head("main"),
+    )
+    .unwrap();
+    Repository::open(folder.path())
+        .unwrap()
+        .remote_anonymous(&remote.path().to_string_lossy())
+        .unwrap()
+        .push(
+            &[
+                "refs/heads/main:refs/heads/main",
+                "refs/heads/variante:refs/heads/variante",
+            ],
+            None,
+        )
+        .unwrap();
+    let second = ProjectFixture::empty_folder("Zweiter Rechner");
+    Repository::clone(&remote.path().to_string_lossy(), second.path()).unwrap();
+    set_test_author(second.path());
+    let mut orchestrator = support::orchestrator(&user_data);
+    orchestrator.open_project(second.path()).unwrap();
+    assert_eq!(message_on(second.path(), "main"), "Andere Wand\n");
+
+    let state = orchestrator.switch_branch("variante", None).unwrap();
+
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+    assert_eq!(
+        message_on(second.path(), "variante"),
+        "ID-System umgestellt\n\n\
+         - wall-002 heißt jetzt wall~VA-m23ynw\n\
+         - window-001 heißt jetzt window~VA-02smkj\n"
+    );
+    assert_eq!(
+        record(second.path(), "objects/wall~VA-m23ynw/object.json")["id"],
+        "wall~VA-m23ynw"
+    );
+    assert_eq!(
+        orchestrator.current_branch_code().unwrap().as_deref(),
+        Some("VA")
+    );
+    assert!(orchestrator.working_changes().unwrap().entries.is_empty());
+}
+
+/// An old project: a wall on `main`, committed; the branch `variante` made from there by Git
+/// alone, as before #455 (no Branch Code, no `branch-codes.json`), with a wall `wall-002` and a
+/// window `window-001` in it, committed; back on `main` another wall `wall-002`, committed.
+/// The project stays open on `main`.
+fn old_project_with_a_branch(user_data: &UserDataFolder, folder: &ProjectFixture) -> Orchestrator {
+    hide_machine_git_configuration();
+    let mut orchestrator = support::orchestrator_with(FakeEngine::new(), user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    set_test_author(folder.path());
+    std::fs::remove_file(folder.path().join("branch-codes.json")).unwrap();
+    created(&create_wall(&mut orchestrator, [0.0, 0.0], [4.0, 0.0]));
+    orchestrator.model_commit("Erste Wand", "").unwrap();
+    create_branch_by_git(folder.path(), "variante");
+    orchestrator.switch_branch("variante", None).unwrap();
+    let wall = created(&create_wall(&mut orchestrator, [0.0, 3.0], [4.0, 3.0]));
+    let window = created(&create_window(&mut orchestrator, &wall));
+    assert_eq!([wall.as_str(), window.as_str()], ["wall-002", "window-001"]);
+    orchestrator.model_commit("Wand mit Fenster", "").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+    let wall = created(&create_wall(&mut orchestrator, [0.0, 6.0], [4.0, 6.0]));
+    assert_eq!(wall, "wall-002");
+    orchestrator.model_commit("Andere Wand", "").unwrap();
+    orchestrator
+}
+
+/// Creates the branch `name` at the last commit of the current branch, by Git alone.
+fn create_branch_by_git(folder: &Path, name: &str) {
+    let repository = Repository::open(folder).unwrap();
+    let head = repository.head().unwrap().peel_to_commit().unwrap();
+    repository.branch(name, &head, false).unwrap();
+}
+
+fn create_wall(orchestrator: &mut Orchestrator, start: [f64; 2], end: [f64; 2]) -> ChangeResult {
+    orchestrator.create_wall(&wall_from(start, end)).unwrap()
+}
+
+fn create_window(orchestrator: &mut Orchestrator, wall: &str) -> ChangeResult {
+    orchestrator
+        .create_window(&NewWindow {
+            host_ref: wall.to_string(),
+            distance: 2.0,
+            anchor: OpeningAnchor::Center,
+            exterior_side: WallSide::Left,
+            parameters: vec![ParameterSetting::number("width", 1.0)],
+        })
+        .unwrap()
+}
+
+/// The ID of the one Project Entity the accepted change `result` created.
+fn created(result: &ChangeResult) -> String {
+    assert_accepted(result);
+    let created: Vec<String> = result
+        .entries
+        .iter()
+        .filter(|entry| entry.operation == ChangeOperation::Created)
+        .map(|entry| entry.entity_id.clone())
+        .collect();
+    assert_eq!(created.len(), 1, "{created:?}");
+    created.into_iter().next().unwrap()
+}
+
+fn current_branch(orchestrator: &Orchestrator) -> String {
+    orchestrator
+        .branches()
+        .unwrap()
+        .into_iter()
+        .find(|branch| branch.current)
+        .unwrap()
+        .name
+}
+
+/// The JSON of the record at `path` in the project folder `folder`.
+fn record(folder: &Path, path: &str) -> Value {
+    serde_json::from_slice(&std::fs::read(folder.join(path)).unwrap()).unwrap()
+}
+
+/// The folders of the walls in the project folder, sorted.
+fn walls(folder: &Path) -> Vec<String> {
+    folder_contents(folder)
+        .into_iter()
+        .filter_map(|(path, _)| {
+            path.strip_suffix("/object.json")
+                .filter(|folder| folder.starts_with("objects/wall"))
+                .map(str::to_string)
+        })
+        .collect()
+}
+
+/// The message of the last commit of the local branch `branch`.
+fn message_on(folder: &Path, branch: &str) -> String {
+    let repository = Repository::open(folder).unwrap();
+    let commit = repository
+        .find_branch(branch, BranchType::Local)
+        .unwrap()
+        .get()
+        .peel_to_commit()
+        .unwrap();
+    commit.message().unwrap().to_string()
+}
+
+/// The last commit of the local branch `branch`.
+fn tip(folder: &Path, branch: &str) -> String {
+    let repository = Repository::open(folder).unwrap();
+    let commit = repository
+        .find_branch(branch, BranchType::Local)
+        .unwrap()
+        .get()
+        .peel_to_commit()
+        .unwrap();
+    commit.id().to_string()
+}
+
+/// The text of the file `path` in the last commit of the local branch `branch`.
+fn file_on(folder: &Path, branch: &str, path: &str) -> Option<String> {
+    let repository = Repository::open(folder).unwrap();
+    let tree = repository
+        .find_branch(branch, BranchType::Local)
+        .unwrap()
+        .get()
+        .peel_to_tree()
+        .unwrap();
+    let entry = tree.get_path(Path::new(path)).ok()?;
+    let blob = entry
+        .to_object(&repository)
+        .unwrap()
+        .peel_to_blob()
+        .unwrap();
+    Some(String::from_utf8(blob.content().to_vec()).unwrap())
+}

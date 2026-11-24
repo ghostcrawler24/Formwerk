@@ -26,6 +26,7 @@ import type {
   MergeState,
   ModelBranch,
   ProjectDiagnostic,
+  ProjectIdAlias,
   ProjectRemote,
   PullOutcome,
   ProjectState,
@@ -48,9 +49,21 @@ import {
   storeyMissingOnBranch,
 } from "./Branches";
 import { commentRecordPath, commentThreads } from "./Comments";
+import { branchCodeProblem, suggestBranchCode } from "./BranchCodes";
 import { compareModelScene, compareScene } from "./Compare";
 import { noteRecordPath, notes } from "./Notes";
-import { MockMerge, NOT_DONE, numberOf, RECORDS_WITHOUT_HOST_KINDS, takeOver } from "./Merge";
+import {
+  MockMerge,
+  NOT_DONE,
+  RECORDS_WITHOUT_HOST_KINDS,
+  moveOwnNewIds,
+  recognisedByBranchId,
+  sameNewId,
+  sameNewIdMessage,
+  switchToMainIds,
+  withTakenOver,
+  takeOver,
+} from "./Merge";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { detachedErrors } from "./Openings";
 import { pocketErrors } from "./Pockets";
@@ -65,8 +78,15 @@ import {
   type MockRemote,
 } from "./Remote";
 import { derivedState } from "./Scene";
+import {
+  branchIdScheme,
+  idForm,
+  MockIdRandom,
+  nextBranchId,
+  type MockBranchIdScheme,
+} from "./Ids";
 import type { MockWallParameters } from "./WallParameters";
-import { workingChanges } from "./WorkingChanges";
+import { mockRecords, workingChanges } from "./WorkingChanges";
 
 /**
  * A folder on disk: a Formwerk project with the state the core would load from it, or a
@@ -89,6 +109,12 @@ export type MockFolder =
        * Working Changes has one commit, from its opening. Every branch holds the opened state.
        */
       history?: HistoryCommit[];
+      /**
+       * A branch from before the ID system of ADR 0019 (#465) on which the project opens, with
+       * Working Changes, so opening asks before it migrates it (`idMigrationPending`); `main`
+       * is at the same commit. Left out, the project opens on `main`.
+       */
+      idMigrationPending?: string;
     }
   | { files: string[] };
 
@@ -259,10 +285,36 @@ export interface MockCommit {
    * (#367): a branch counts on from its own commit.
    */
   readonly numbers?: MockIdNumbers;
+  /**
+   * The Branch Codes of the `branch-codes.json` it holds by branch name (#455); none while the
+   * record has no entry.
+   */
+  readonly codes?: Readonly<Record<string, string>>;
+  /**
+   * The Zuordnungstabelle it holds (#461): the Branch ID and Main ID of every object that
+   * arrived in `main` in it or before it, as `mainIds` of the Provenance files of its merges
+   * and take-overs; a later merge recognises the objects by it (#459).
+   */
+  readonly mainIds?: readonly (readonly [string, string])[];
+  /**
+   * The take-overs into `main` it holds or holds before it (#453), like the Provenance files
+   * `takeOver`: the commit taken from and the Branch IDs that got their Main ID. A later merge
+   * takes the objects as that commit has them as its common state.
+   */
+  readonly takeOvers?: readonly MockTakeOverLog[];
+}
+
+/** A take-over into `main` as {@link MockCommit.takeOvers} holds it. */
+interface MockTakeOverLog {
+  readonly source: string;
+  readonly branchIds: readonly string[];
 }
 
 /** The kinds of {@link MockIdNumbers} counted per folder, by their ID prefix (#367). */
 const FOLDER_NUMBERS = ["wall", "slab", "window", "door", "storey", "comment", "note"] as const;
+
+/** The branch into which an object arrives with its Main ID (#458, ADR 0019). */
+const MAIN_BRANCH = "main";
 
 /** The core's message while a merge runs, for switching or creating a branch (#363). */
 export const SWITCH_WHILE_MERGING = "Während eines Merge lässt sich der Branch nicht wechseln.";
@@ -271,7 +323,16 @@ export const SWITCH_WHILE_MERGING = "Während eines Merge lässt sich der Branch
 export const NO_MERGE = "Es läuft kein Merge.";
 
 /** The core's message for a merge or a Pull (#406) while a merge runs. */
-const MERGE_RUNS = "Es läuft schon ein Merge.";
+export const MERGE_RUNS = "Es läuft schon ein Merge.";
+
+/** The core's message when Working Changes block the start of a merge, also of „In main mergen“. */
+export const MERGE_BLOCKED =
+  "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
+/** The core's messages of „Branch aktualisieren“ (#459). */
+const UPDATE_ON_MAIN =
+  "Branch aktualisieren holt main in einen anderen Branch; main selbst ist schon aktuell.";
+const UPDATE_BLOCKED =
+  "Branch aktualisieren braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
 
 /** ID of the commit a folder opened without Working Changes stands on. */
 const OPENED_COMMIT_ID = "0".repeat(40);
@@ -298,6 +359,8 @@ export class MockProject {
   readonly components: readonly ComponentEntry[] | undefined;
   readonly #folders: Map<string, MockFolder>;
   readonly #counters: MockIdCounters;
+  /** Where the random parts of Branch IDs come from (#456); the client shares it. */
+  readonly #idRandom: MockIdRandom;
   #state: MockProjectState;
   /**
    * The state of the last Model Commit, against which the Working Changes compare (#357);
@@ -310,6 +373,11 @@ export class MockProject {
    */
   readonly #branches = new Map<string, MockCommit | null>();
   #currentBranch = "main";
+  /**
+   * The current branch from before the ID system (#465) whose migration waits for the answer
+   * to the question about its Working Changes; `null` without one.
+   */
+  #idMigrationPending: string | null = null;
   /** The commits of the history (#362), the newest first, without the names of branches. */
   #history: HistoryCommit[] = [];
   /** Every Model Commit by ID, for the common state of two branches (#363). */
@@ -325,6 +393,14 @@ export class MockProject {
   readonly #upstreams = new Set<string>();
   /** The merge that runs (#363), at most one; it lives while the project is open. */
   #merge: MockMerge | null = null;
+  /**
+   * The Main IDs „Auswahl in main übernehmen“ gave out (Branch ID, Main ID) since the last
+   * commit (#460): the next commit holds them as `mainIds`, which a later merge recognises the
+   * objects by. One whose object is gone (Rückgängig) does not count, but the number stays used.
+   */
+  #takenOver: [string, string][] = [];
+  /** The take-overs of {@link #takenOver} with the commit taken from (#453). */
+  #takeOvers: MockTakeOverLog[] = [];
   /** The Undo Steps, the latest last; like the core, they last as long as the project is open. */
   #undoSteps: MockUndoStep[] = [];
   #redoSteps: MockUndoStep[] = [];
@@ -338,7 +414,8 @@ export class MockProject {
     {
       attributes = MOCK_ATTRIBUTES,
       counters = { walls: new Map(), storeys: new Map(), attributes: new Map() },
-    }: { attributes?: MockAttributes; counters?: MockIdCounters } = {},
+      idRandom = MockIdRandom.seeded(1),
+    }: { attributes?: MockAttributes; counters?: MockIdCounters; idRandom?: MockIdRandom } = {},
   ) {
     const contents = folders.get(folder);
     if (contents === undefined || !("project" in contents)) {
@@ -348,6 +425,7 @@ export class MockProject {
     this.components = contents.components;
     this.#folders = folders;
     this.#counters = counters;
+    this.#idRandom = idRandom;
     this.#state = {
       project: contents.project,
       parameters: new Map(),
@@ -356,6 +434,12 @@ export class MockProject {
       lockedForAi: mockLockedForAi(contents.components),
     };
     this.#committed = contents.workingChanges === true ? null : this.#state;
+    if (contents.idMigrationPending !== undefined) {
+      this.#idMigrationPending = contents.idMigrationPending;
+      this.#currentBranch = contents.idMigrationPending;
+      // The state opened is the last commit; the Working Changes come on top (below).
+      this.#committed = this.#state;
+    }
     if (contents.history !== undefined) {
       this.#history = contents.history.map((commit) => ({ ...commit, branches: [] }));
       for (const commit of contents.history) {
@@ -395,6 +479,12 @@ export class MockProject {
           },
         ];
       }
+    }
+    if (this.#idMigrationPending !== null) {
+      this.#branches.set("main", this.#branches.get(this.#currentBranch) ?? null);
+      // Its Working Changes: the state open differs from the last commit.
+      this.#state = { ...this.#state };
+      folders.set(folder, { ...contents, workingChanges: true });
     }
   }
 
@@ -468,10 +558,36 @@ export class MockProject {
   committed(commitId: string, title: string, description: string): void {
     const parent = this.#branches.get(this.#currentBranch) ?? null;
     this.#record(
-      { id: commitId, state: this.#state, parents: parent === null ? [] : [parent.id] },
+      {
+        id: commitId,
+        state: this.#state,
+        parents: parent === null ? [] : [parent.id],
+        // The record `branch-codes.json` stays as the last commit has it (#455).
+        codes: parent?.codes,
+        // The Zuordnungstabelle of the last commit and the Main IDs a take-over gave out
+        // since (#460).
+        mainIds: [...(parent?.mainIds ?? []), ...this.#taken()],
+        takeOvers: [...(parent?.takeOvers ?? []), ...this.#takenSince()],
+      },
       title,
       description,
     );
+    this.#takenOver = [];
+    this.#takeOvers = [];
+  }
+
+  /** The take-overs of {@link #takeOvers} with the Branch IDs whose object the state has. */
+  #takenSince(): MockTakeOverLog[] {
+    const taken = new Set(this.#taken().map(([branchId]) => branchId));
+    return this.#takeOvers
+      .map(({ source, branchIds }) => ({ source, branchIds: branchIds.filter((id) => taken.has(id)) }))
+      .filter(({ branchIds }) => branchIds.length > 0);
+  }
+
+  /** The Main IDs of {@link #takenOver} whose object the state has. */
+  #taken(): [string, string][] {
+    const records = mockRecords(this.#state);
+    return this.#takenOver.filter(([, mainId]) => records.has(mainId));
   }
 
   /**
@@ -532,9 +648,13 @@ export class MockProject {
    * „Branch hier anlegen“ (#362): the branch `name` at the commit `commitId`; the current
    * branch and the state stay. The core's message for an invalid or existing name.
    */
-  createBranchAt(name: string, commitId: string): ModelBranch[] | string {
+  createBranchAt(name: string, code: string | null, commitId: string): ModelBranch[] | string {
     if (this.#merge !== null) {
       return SWITCH_WHILE_MERGING;
+    }
+    const codeError = this.#newBranchCodeError(code);
+    if (codeError !== null) {
+      return codeError;
     }
     const nameError = branchNameError(name);
     if (nameError !== null) {
@@ -638,18 +758,29 @@ export class MockProject {
                 ahead: this.#onlyIn(commit.id, tracked),
                 behind: this.#onlyIn(tracked, commit.id),
               };
+        const branchCode = commit?.codes?.[name];
         return {
           name,
           commitId: commit?.id ?? null,
           current: name === this.#currentBranch,
           // As in the core, left out without one.
           ...(upstream === null ? {} : { upstream }),
+          ...(branchCode === undefined ? {} : { branchCode }),
         };
     });
     // The branches only in the Remote (#407), as of the last Fetch, without an Upstream.
     const remoteOnly = [...this.#tracking]
       .filter(([name]) => !this.#branches.has(name))
-      .map(([name, commitId]): ModelBranch => ({ name, commitId, current: false, remoteOnly: true }));
+      .map(([name, commitId]): ModelBranch => {
+        const branchCode = this.#commits.get(commitId)?.codes?.[name];
+        return {
+          name,
+          commitId,
+          current: false,
+          remoteOnly: true,
+          ...(branchCode === undefined ? {} : { branchCode }),
+        };
+      });
     return [...local, ...remoteOnly].sort((left, right) =>
       left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
     );
@@ -779,6 +910,20 @@ export class MockProject {
   }
 
   /**
+   * Whether the current branch moved on in the Remote since the last Fetch or Push (#464):
+   * then a Push of a commit made on what was fetched is refused, as `PushNotFastForward` of
+   * the core. `false` without a Remote.
+   */
+  remoteMovedOn(): boolean {
+    if (this.#remote === null) {
+      return false;
+    }
+    const name = this.#currentBranch;
+    const theirs = this.#remote.repository.branches.get(name);
+    return theirs !== undefined && theirs !== this.#tracking.get(name);
+  }
+
+  /**
    * Why a Pull (#406) cannot start, as the core checks before its Fetch: while a merge runs,
    * without a Remote and for a branch without an Upstream; `null` if it can.
    */
@@ -824,7 +969,12 @@ export class MockProject {
       return { kind: "fastForwarded", project: this.answer() };
     }
     const merge = this.#startMerge(upstream.name, theirs);
-    return typeof merge === "string" ? merge : { kind: "merging", merge };
+    if (typeof merge === "string") {
+      return merge;
+    }
+    // On `main` the own new objects whose Main IDs the Upstream gave out moved up (#463).
+    const moved = (this.#merge?.moved ?? []).map(([from, to]) => ({ from, to }));
+    return { kind: "merging", merge, moved };
   }
 
   /**
@@ -832,9 +982,13 @@ export class MockProject {
    * current one; the state, its Working Changes and the Undo Steps stay. The core's message
    * for an invalid or existing name or before the first commit.
    */
-  createBranch(name: string): ModelBranch[] | string {
+  createBranch(name: string, code: string | null): ModelBranch[] | string {
     if (this.#merge !== null) {
       return SWITCH_WHILE_MERGING;
+    }
+    const codeError = this.#newBranchCodeError(code);
+    if (codeError !== null) {
+      return codeError;
     }
     const nameError = branchNameError(name);
     if (nameError !== null) {
@@ -850,6 +1004,126 @@ export class MockProject {
     this.#branches.set(name, commit);
     this.#currentBranch = name;
     return this.branches();
+  }
+
+  /**
+   * The first commit of a new branch (#455): "Branch <Name> angelegt (Kürzel <Code>)" adds its
+   * entry to `branch-codes.json` on top of the last commit of the current branch `name` and
+   * nothing else, so the Working Changes stay. `code` is the one given or, without one, the
+   * suggestion.
+   */
+  recordBranchCode(commitId: string, name: string, code: string | null): void {
+    const resolved = code ?? this.suggestBranchCode(name).code;
+    this.#commitBranchCode(commitId, name, resolved, `Branch ${name} angelegt (Kürzel ${resolved})`);
+  }
+
+  /** "Kürzel ändern" (#455): the commit of the current branch with its new code. */
+  changeBranchCode(commitId: string, name: string, code: string): ModelBranch[] | string {
+    if (name === "main") {
+      return `Der Branch „${name}“ hat kein Kürzel.`;
+    }
+    if (name !== this.#currentBranch) {
+      return "Das Kürzel lässt sich nur für den aktuellen Branch ändern.";
+    }
+    const problem = this.checkBranchCode(code, name);
+    if (problem !== null) {
+      return problem;
+    }
+    const before = this.#branches.get(name)?.codes?.[name];
+    if (before === code) {
+      return this.branches();
+    }
+    this.#commitBranchCode(
+      commitId,
+      name,
+      code,
+      `Kürzel von ${name} geändert (${before ?? "–"} → ${code})`,
+    );
+    return this.branches();
+  }
+
+  #commitBranchCode(commitId: string, name: string, code: string, title: string): void {
+    const parent = this.#branches.get(this.#currentBranch);
+    if (parent === null || parent === undefined) {
+      return;
+    }
+    // The state of its parent: only the record changes, the Working Changes stay.
+    this.#record(
+      {
+        id: commitId,
+        state: parent.state,
+        parents: [parent.id],
+        numbers: parent.numbers,
+        codes: { ...parent.codes, [name]: code },
+        mainIds: parent.mainIds,
+      },
+      title,
+      "",
+    );
+  }
+
+  /**
+   * The migration of the current branch from before the ID system (#465), once its Working
+   * Changes are committed or discarded: a commit „ID-System umgestellt“ `commitId` that gives
+   * it its Branch Code (the suggestion for its name). The mock renames no IDs: what its
+   * branches from before drew is not told apart from `main`. The core's message while Working
+   * Changes block it.
+   */
+  migrateCurrentBranch(commitId: string): ProjectState | string {
+    const name = this.#idMigrationPending;
+    if (name === null) {
+      return this.answer();
+    }
+    if (this.hasWorkingChanges()) {
+      return switchBlocked(name);
+    }
+    const code = this.suggestBranchCode(name).code;
+    this.#commitBranchCode(commitId, name, code, "ID-System umgestellt");
+    this.#idMigrationPending = null;
+    return this.answer();
+  }
+
+  /** The Branch Code of the current branch (#455); `null` for `main` and without an entry. */
+  currentBranchCode(): string | null {
+    return this.#branches.get(this.#currentBranch)?.codes?.[this.#currentBranch] ?? null;
+  }
+
+  /**
+   * Every known Branch Code with its branch, without the entry of `ownBranch`: those of the
+   * last commit of every local branch and of every branch of the Remote as of the last Fetch.
+   */
+  #knownCodes(ownBranch: string | null): Map<string, string> {
+    const taken = new Map<string, string>();
+    const tips = [
+      ...this.#branches.values(),
+      ...[...this.#tracking.values()].map((id) => this.#commits.get(id) ?? null),
+    ];
+    for (const tip of tips) {
+      for (const [branch, code] of Object.entries(tip?.codes ?? {})) {
+        if (branch !== ownBranch && !taken.has(code)) {
+          taken.set(code, branch);
+        }
+      }
+    }
+    return taken;
+  }
+
+  /** The code suggested for the new branch `name`, see `Orchestrator::suggest_branch_code`. */
+  suggestBranchCode(name: string): { code: string; message?: string } {
+    const taken = this.#knownCodes(null);
+    const code = suggestBranchCode(name, (candidate) => taken.has(candidate));
+    const message = branchCodeProblem(code, taken);
+    return message === null ? { code } : { code, message };
+  }
+
+  /** Why `code` cannot be a Branch Code, see `Orchestrator::check_branch_code`. */
+  checkBranchCode(code: string, ownBranch: string | null): string | null {
+    return branchCodeProblem(code, this.#knownCodes(ownBranch));
+  }
+
+  /** The core's message if `code` (the suggestion without one) cannot be the code of a new branch. */
+  #newBranchCodeError(code: string | null): string | null {
+    return code === null ? null : this.checkBranchCode(code, null);
   }
 
   /**
@@ -893,6 +1167,8 @@ export class MockProject {
    * project, without Undo Steps, as after opening it.
    */
   #checkOut(commit: MockCommit): void {
+    // As in the core, a checkout drops the question of the migration (#465).
+    this.#idMigrationPending = null;
     this.#branches.set(this.#currentBranch, commit);
     this.#committed = commit.state;
     if (commit.numbers !== undefined) {
@@ -917,7 +1193,7 @@ export class MockProject {
       return MERGE_RUNS;
     }
     if (this.#state !== this.#committed) {
-      return "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
+      return MERGE_BLOCKED;
     }
     if (!this.#branches.has(source)) {
       return branchMissing(source);
@@ -926,8 +1202,48 @@ export class MockProject {
   }
 
   /**
+   * Why „Branch aktualisieren“ (#459) cannot start, as the core checks before its Fetch: on
+   * `main`, while a merge runs and with Working Changes; `null` if it can.
+   */
+  updateRefusal(): string | null {
+    if (this.#currentBranch === MAIN_BRANCH) {
+      return UPDATE_ON_MAIN;
+    }
+    if (this.#merge !== null) {
+      return MERGE_RUNS;
+    }
+    return this.#state !== this.#committed ? UPDATE_BLOCKED : null;
+  }
+
+  /**
+   * „Branch aktualisieren“ (#459), like `update_branch` of the core after
+   * {@link updateRefusal}: with a Remote a Fetch, then the merge of `origin/main` (the Upstream
+   * of `main`), else of `main`, into the current branch. The core's message if it is refused.
+   */
+  updateBranch(): MergeState | string {
+    const refusal = this.updateRefusal();
+    if (refusal !== null) {
+      return refusal;
+    }
+    if (this.#remote !== null) {
+      const fetched = this.fetch();
+      if (typeof fetched === "string") {
+        return fetched;
+      }
+    }
+    const upstream = this.#upstreams.has(MAIN_BRANCH)
+      ? this.#commits.get(this.#tracking.get(MAIN_BRANCH) ?? "")
+      : undefined;
+    return upstream === undefined
+      ? this.#startMerge(MAIN_BRANCH, this.#branches.get(MAIN_BRANCH) ?? null)
+      : this.#startMerge(`${REMOTE_NAME}/${MAIN_BRANCH}`, upstream);
+  }
+
+  /**
    * The merge of `source` at the commit `incoming` into the current branch, after the checks
-   * of {@link mergeStart}; also for a Pull (#406), whose `source` is the Upstream.
+   * of {@link mergeStart}; also for a Pull (#406), whose `source` is the Upstream. Like the
+   * kernel, an object that came into `main` since is recognised first (#459): the sides that
+   * still have its Branch ID get its Main ID, from the merge commits both branches come from.
    */
   #startMerge(source: string, incoming: MockCommit | null): MergeState | string {
     const target = this.#currentBranch;
@@ -943,20 +1259,53 @@ export class MockProject {
     if (base.id === incoming.id) {
       return nothingToMerge;
     }
-    const counters = new Map<string, number>();
-    for (const numbers of [this.numbers, incoming.numbers]) {
-      for (const prefix of FOLDER_NUMBERS) {
-        counters.set(prefix, Math.max(counters.get(prefix) ?? 0, numbers?.[prefix] ?? 0));
+    const mainIds = new Map(
+      [...this.#ancestors(current.id), ...this.#ancestors(incoming.id)].flatMap(
+        (id) => this.#commits.get(id)?.mainIds ?? [],
+      ),
+    );
+    // A take-over into `main` since the common state gives it the objects as taken over (#453).
+    const before = new Set((base.takeOvers ?? []).map(takeOverKey));
+    let common = base.state;
+    const since = [...(current.takeOvers ?? []), ...(incoming.takeOvers ?? [])];
+    for (const log of since.filter((log, index) => {
+      const key = takeOverKey(log);
+      return !before.has(key) && since.findIndex((other) => takeOverKey(other) === key) === index;
+    })) {
+      const source = this.#commits.get(log.source)?.state;
+      if (source !== undefined) {
+        common = withTakenOver(common, source, log.branchIds);
       }
     }
-    this.#merge = new MockMerge(
-      source,
-      target,
-      incoming.id,
-      current.id,
-      { base: base.state, target: this.#state, incoming: incoming.state },
-      counters,
+    // An object both sides have under the Main ID of the same Branch ID is one object (#453).
+    const fromBranch = (state: MockProjectState, tip: string) =>
+      branchIdsOf(state, [...this.#ancestors(tip)].flatMap((id) => this.#commits.get(id)?.mainIds ?? []), mainIds);
+    const ours = fromBranch(this.#state, current.id);
+    const theirs = fromBranch(incoming.state, incoming.id);
+    const sameEntity = (id: string) => ours.get(id) !== undefined && ours.get(id) === theirs.get(id);
+    let sides = recognisedByBranchId(
+      { base: common, target: this.#state, incoming: incoming.state },
+      mainIds,
     );
+    // Then into `main` the own new Main IDs the source gave out meanwhile move up (#463).
+    let moved: [string, string][] = [];
+    if (target === MAIN_BRANCH) {
+      const numbers = new Map<string, number>(
+        FOLDER_NUMBERS.map((prefix) => [
+          prefix,
+          Math.max(
+            ...[this.numbers, base.numbers, incoming.numbers].map((side) => side?.[prefix] ?? 0),
+          ),
+        ]),
+      );
+      ({ sides, moved } = moveOwnNewIds(sides, numbers, sameEntity));
+    }
+    // The same new ID on both sides stops the merge otherwise (ADR 0019, no renumbering).
+    const same = sameNewId(sides, sameEntity);
+    if (same !== null) {
+      return sameNewIdMessage(same);
+    }
+    this.#merge = new MockMerge(source, target, incoming.id, current.id, sides, moved);
     return this.#merge.state();
   }
 
@@ -1019,9 +1368,9 @@ export class MockProject {
    * „Aus Branch übernehmen“ (#389), like `Orchestrator::take_over_from_branch`: the components
    * `entityIds` of the last commit of the branch `name` come into the current state, against
    * the common state of both branches (see `takeOver` in `Merge.ts`), as the Undo Step „Aus
-   * Branch übernehmen“; the counters take the highest number of both branches and the
-   * renumbered IDs. The core's message for the current branch, a branch that does not exist
-   * or has no commit, a current branch without a commit and no common state.
+   * Branch übernehmen“; the counters take the highest number of both branches. The core's
+   * message for the current branch, a branch that does not exist or has no commit, a current
+   * branch without a commit and no common state.
    */
   takeOverFromBranch(name: string, entityIds: readonly string[]): Result<ChangeResult, ErrorMessage> {
     const refused = (message: string): Result<ChangeResult, ErrorMessage> => ({
@@ -1053,24 +1402,51 @@ export class MockProject {
         counters.set(prefix, Math.max(counters.get(prefix) ?? 0, numbers?.[prefix] ?? 0));
       }
     }
+    // What arrived in `main` before has its Main ID there, on the other branch still the
+    // Branch ID (#460, like the start of a merge, #459).
+    const known = new Map<string, string>([
+      ...[...this.#ancestors(current.id), ...this.#ancestors(other.id)].flatMap(
+        (id) => this.#commits.get(id)?.mainIds ?? [],
+      ),
+      ...this.#takenOver.filter(([, mainId]) => mockRecords(this.#state).has(mainId)),
+    ]);
     return this.apply(
       (state) => {
-        const taken = takeOver(
+        const sides = recognisedByBranchId(
           { base: base.state, target: state, incoming: other.state },
-          entityIds,
+          known,
+        );
+        // What was taken over before is the same object: its record is replaced (#453).
+        const before = new Set(known.values());
+        const taken = takeOver(
+          sides,
+          entityIds.map((id) => known.get(id) ?? id),
           name,
           target,
-          counters,
+          (id) => before.has(id),
         );
         if (typeof taken === "string") {
           return invalid(taken);
         }
-        const highest = (prefix: (typeof FOLDER_NUMBERS)[number]) =>
-          Math.max(
-            counters.get(prefix) ?? 0,
-            ...taken.renumbered.map(({ to }) => numberOf(to, prefix) ?? 0),
-          );
-        return changedTo(taken.state, {
+        let result = taken.state;
+        // Into `main` what comes with a Branch ID arrives for the first time and gets its Main
+        // ID in the same Undo Step, in the order of its creation on the other branch (#460).
+        if (target === MAIN_BRANCH) {
+          const switched = switchToMainIds(result, counters, this.#creationOrder(current.id, other.id));
+          result = switched.state;
+          this.#takenOver.push(...switched.mainIds);
+          if (switched.mainIds.length > 0) {
+            this.#takeOvers.push({
+              source: other.id,
+              branchIds: switched.mainIds.map(([branchId]) => branchId),
+            });
+          }
+          for (const [prefix, number] of switched.numbers) {
+            counters.set(prefix, number);
+          }
+        }
+        const highest = (prefix: (typeof FOLDER_NUMBERS)[number]) => counters.get(prefix) ?? 0;
+        return changedTo(result, {
           numbers: {
             wall: highest("wall"),
             slab: highest("slab"),
@@ -1141,16 +1517,41 @@ export class MockProject {
     if (this.#state !== this.#committed) {
       return "Der Merge wurde nicht abgeschlossen: Es gibt Working Changes, die nicht committet sind.";
     }
-    const result = merge.result()!;
+    let result = merge.result()!;
     this.#merge = null;
-    // `id-counters.json` takes the highest number of both branches, then the renumbered IDs.
+    // `id-counters.json` takes the highest number of both branches.
     const incoming = this.#commits.get(merge.sourceCommit)?.numbers;
-    const highest = (prefix: (typeof FOLDER_NUMBERS)[number]) =>
-      Math.max(
-        this.numbers[prefix] ?? 0,
-        incoming?.[prefix] ?? 0,
-        ...merge.renumbered.map(({ to }) => numberOf(to, prefix) ?? 0),
-      );
+    const counters = new Map<string, number>(
+      FOLDER_NUMBERS.map((prefix) => [
+        prefix,
+        Math.max(this.numbers[prefix] ?? 0, incoming?.[prefix] ?? 0),
+      ]),
+    );
+    // The own Main IDs that moved up on the start count (#463).
+    for (const [, to] of merge.moved) {
+      const form = idForm(to);
+      if (form?.kind === "main") {
+        counters.set(form.prefix, Math.max(counters.get(form.prefix) ?? 0, form.number));
+      }
+    }
+    // Into `main` every object with a Branch ID gets its Main ID (#458), in the order of the
+    // commits of the source that created them; the merge commit names each, then each own Main
+    // ID that moved up.
+    let description = "";
+    let switchedMainIds: [string, string][] = [];
+    if (merge.target === MAIN_BRANCH) {
+      const created = this.#creationOrder(merge.targetCommit, merge.sourceCommit);
+      const switched = switchToMainIds(result, counters, created);
+      result = switched.state;
+      for (const [prefix, number] of switched.numbers) {
+        counters.set(prefix, number);
+      }
+      switchedMainIds = switched.mainIds;
+      description = [...switched.mainIds, ...merge.moved]
+        .map(([before, after]) => `- ${before} heißt jetzt ${after}`)
+        .join("\n");
+    }
+    const highest = (prefix: (typeof FOLDER_NUMBERS)[number]) => counters.get(prefix) ?? 0;
     this.#restoreNumbers({
       ...this.numbers,
       wall: highest("wall"),
@@ -1163,12 +1564,43 @@ export class MockProject {
       ),
     });
     this.#record(
-      { id: commitId, state: result, parents: [merge.targetCommit, merge.sourceCommit] },
-      // The merge of the Upstream is a Pull (#406).
+      {
+        id: commitId,
+        state: result,
+        parents: [merge.targetCommit, merge.sourceCommit],
+        // The record is united: the target's code stays where both have one (#455).
+        codes: {
+          ...this.#commits.get(merge.sourceCommit)?.codes,
+          ...this.#commits.get(merge.targetCommit)?.codes,
+        },
+        // The Zuordnungstabelle of both sides, with the own Main IDs that moved up (#463),
+        // and, into `main`, the Main IDs given now.
+        mainIds: [
+          ...(this.#commits.get(merge.targetCommit)?.mainIds ?? []).map(
+            ([branchId, mainId]): [string, string] => [
+              branchId,
+              merge.moved.find(([from]) => from === mainId)?.[1] ?? mainId,
+            ],
+          ),
+          ...(this.#commits.get(merge.sourceCommit)?.mainIds ?? []).filter(
+            ([branchId]) =>
+              !(this.#commits.get(merge.targetCommit)?.mainIds ?? []).some(
+                ([known]) => known === branchId,
+              ),
+          ),
+          ...switchedMainIds,
+        ],
+      },
+      // The merge of the Upstream is a Pull (#406), of `main` into another branch an update
+      // (#459).
       merge.source === `${REMOTE_NAME}/${merge.target}` && this.#upstreams.has(merge.target)
         ? `Pull von ${merge.source}`
-        : `Merge ${merge.source} in ${merge.target}`,
-      "",
+        : merge.target !== MAIN_BRANCH &&
+            (merge.source === MAIN_BRANCH ||
+              (merge.source === `${REMOTE_NAME}/${MAIN_BRANCH}` && this.#upstreams.has(MAIN_BRANCH)))
+          ? `main in ${merge.target} aktualisiert`
+          : `Merge ${merge.source} in ${merge.target}`,
+      description,
     );
     this.#undoSteps = [];
     this.#redoSteps = [];
@@ -1184,6 +1616,22 @@ export class MockProject {
   /** „Abbrechen“ (#363): forgets the merge; nothing was written. */
   mergeAbort(): void {
     this.#merge = null;
+  }
+
+  /**
+   * When an ID was created on the way from the common state of `target` and `source` to
+   * `source`, like `VersionControl::creation_times`: the place of the oldest commit there whose
+   * state has it, among all commits in their order (the mock's time); one no commit has last.
+   */
+  #creationOrder(target: string, source: string): (id: string) => number {
+    const base = this.#mergeBase(target, source);
+    const before = base === null ? new Set<string>() : this.#ancestors(base.id);
+    const after = new Set([...this.#ancestors(source)].filter((id) => !before.has(id)));
+    const commits = [...this.#commits.values()].filter(({ id }) => after.has(id));
+    return (id) => {
+      const index = commits.findIndex(({ state }) => mockRecords(state).has(id));
+      return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+    };
   }
 
   /** The newest commit both `left` and `right` come from; `null` without one. */
@@ -1232,7 +1680,8 @@ export class MockProject {
    */
   apply(change: MockChange, stepName: string, notDone: string): Result<ChangeResult, ErrorMessage> {
     const before = this.#state;
-    const outcome = change(before, this.numbers);
+    const scheme = this.#branchIdScheme();
+    const outcome = withBranchIds(scheme, before, () => change(before, this.numbers));
     switch (outcome.status) {
       case "invalid":
         return { status: "error", error: { message: outcome.message } };
@@ -1266,10 +1715,15 @@ export class MockProject {
       case "changed": {
         // An opening that does not touch its wall is a Validation Error (ADR 0018), which
         // blocks the change like any other. The changes that mend it only refuse a new one.
-        const known = new Set(detachedErrors(before).map(errorKey));
+        // On `main` a Branch ID is a Validation Error (#457), as the orchestrator sets *Main*
+        // there (#456): it blocks a change like the others until the merge gives Main IDs (#458).
+        const onMain = (state: MockProjectState) =>
+          this.#currentBranch === "main" ? branchIdsOnMain(state.project) : [];
+        const known = new Set([...detachedErrors(before), ...onMain(before)].map(errorKey));
         // The errors of the pockets of pocket doors (#443) and of the corners of corner
         // windows (#440) block every change after which they are.
         const detached = [
+          ...onMain(outcome.state),
           ...detachedErrors(outcome.state),
           ...pocketErrors(outcome.state),
           ...cornerWindowErrors(outcome.state),
@@ -1279,7 +1733,9 @@ export class MockProject {
         if (detached.length > 0) {
           return this.apply(() => blockedBy(detached, outcome.state), stepName, notDone);
         }
-        const { wall, slab, window, door, storey, comment, note, attributes } = outcome.numbers;
+        // In a branch the change gave out Branch IDs: `id-counters.json` stays (#456).
+        const { wall, slab, window, door, storey, comment, note, attributes } =
+          scheme === null ? outcome.numbers : {};
         if (wall !== undefined) {
           this.#counters.walls.set(this.folder, wall);
         }
@@ -1321,6 +1777,15 @@ export class MockProject {
     }
   }
 
+  /**
+   * The ID-Schema *Branch mit Code* of the current branch, as the orchestrator sets it (#456):
+   * `null` on `main` and in a branch without a Branch Code, where changes give out Main IDs.
+   */
+  #branchIdScheme(): MockBranchIdScheme | null {
+    const code = this.#currentBranch === "main" ? null : this.currentBranchCode();
+    return code === null ? null : branchIdScheme(code, this.#idRandom);
+  }
+
   /** Rückgängig: the state before the latest Undo Step; nothing to undo is an error. */
   undo(): Result<ChangeResult, ErrorMessage> {
     return this.#step("undo");
@@ -1358,11 +1823,59 @@ export class MockProject {
    * the scenes derived from it (see `derivedState`).
    */
   answer(): ProjectState {
-    return derivedState(this.#state, this.#planPenSets, this.#renovationFilter, {
+    const state = derivedState(this.#state, this.#planPenSets, this.#renovationFilter, {
       undo: this.#undoSteps.at(-1)?.name ?? null,
       undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
       redo: this.#redoSteps.at(-1)?.name ?? null,
     });
+    if (this.#currentBranch === "main") {
+      state.diagnostics = [...state.diagnostics, ...branchIdsOnMain(state)];
+    }
+    if (this.#idMigrationPending !== null) {
+      state.idMigrationPending = this.#idMigrationPending;
+    }
+    const idAliases = this.idAliases();
+    if (idAliases.length > 0) {
+      state.idAliases = idAliases;
+    }
+    return state;
+  }
+
+  /**
+   * The IDs the open state also knows under another one (#461), like the kernel's
+   * `id_aliases`: an object of the state whose Branch ID the Zuordnungstabelle of the current
+   * branch gives its Main ID is shown under the Main ID; one that still has the Branch ID in
+   * a branch not updated since, but whose Main ID `main` (or `origin/main`) knows, is pending.
+   */
+  idAliases(): ProjectIdAlias[] {
+    const state = this.#state;
+    const ids = new Set([
+      ...entityIdsOf(state.project),
+      ...state.project.storeys.map(({ id }) => id),
+      ...commentThreads(state).map(({ id }) => id),
+      ...notes(state).map(({ id }) => id),
+    ]);
+    const own = this.#branches.get(this.#currentBranch)?.mainIds ?? [];
+    const aliases = new Map<string, ProjectIdAlias>();
+    for (const [earlier, current] of own) {
+      if (ids.has(current)) {
+        aliases.set(earlier, { earlier, current, pending: false });
+      }
+    }
+    if (this.#currentBranch !== MAIN_BRANCH) {
+      const main = [
+        ...(this.#branches.get(MAIN_BRANCH)?.mainIds ?? []),
+        ...(this.#commits.get(this.#tracking.get(MAIN_BRANCH) ?? "")?.mainIds ?? []),
+      ];
+      for (const [earlier, current] of main) {
+        if (ids.has(earlier) && !aliases.has(earlier)) {
+          aliases.set(earlier, { earlier, current, pending: true });
+        }
+      }
+    }
+    return [...aliases.values()].sort((left, right) =>
+      left.earlier < right.earlier ? -1 : left.earlier > right.earlier ? 1 : 0,
+    );
   }
 
   /**
@@ -1423,9 +1936,86 @@ export function highestNumber(ids: readonly string[], prefix: string, counter: n
   return Math.max(counter, ...ids.map((id) => Number(numbered.exec(id)?.[1] ?? 0)));
 }
 
-/** The ID `<prefix>-<number>` with three digits at least, e.g. `wall-007`. */
+/**
+ * The Validation Errors `branchIdOnMain` of the 3D Objects of `project` on `main` (#457), as the
+ * orchestrator sets *Main* there (#456): walls, slabs and their openings with a Branch ID, until
+ * the merge gives them Main IDs (#458).
+ */
+function branchIdsOnMain(project: ProjectState): ProjectDiagnostic[] {
+  const hosts = new Map(
+    project.scenes.flatMap((scene) =>
+      (scene.openings ?? []).map(({ entityId, hostId }) => [entityId, hostId] as const),
+    ),
+  );
+  return [...new Set(entityIdsOf(project))]
+    .filter((id) => idForm(id)?.kind === "branch")
+    .map((id) => {
+      const host = hosts.get(id);
+      return {
+        severity: "error",
+        entityId: id,
+        recordPath: host === undefined ? `objects/${id}/object.json` : `objects/${host}/${id}.json`,
+        message: `3D Object id ${id} is a Branch ID, but this is main`,
+        code: "branchIdOnMain",
+      };
+    });
+}
+
+/**
+ * The Branch IDs of the change that runs in a branch with a Branch Code (#456), by the Main
+ * ID the change numbered each new ID as, with the IDs taken; `null` on `main`.
+ */
+let branchIds: {
+  readonly scheme: MockBranchIdScheme;
+  readonly byMainId: Map<string, string>;
+  readonly taken: Set<string>;
+} | null = null;
+
+/**
+ * Runs the change `run` on `state` with the ID-Schema `scheme` (`null`: *Main*): in a branch,
+ * {@link numberedId} gives the Branch IDs for the Main IDs the change counts out.
+ */
+function withBranchIds<T>(
+  scheme: MockBranchIdScheme | null,
+  state: MockProjectState,
+  run: () => T,
+): T {
+  if (scheme === null) {
+    return run();
+  }
+  branchIds = {
+    scheme,
+    byMainId: new Map(),
+    taken: new Set([
+      ...entityIdsOf(state.project),
+      ...state.project.storeys.map(({ id }) => id),
+      ...commentThreads(state).map(({ id }) => id),
+      ...notes(state).map(({ id }) => id),
+    ]),
+  };
+  try {
+    return run();
+  } finally {
+    branchIds = null;
+  }
+}
+
+/**
+ * The new ID `<prefix>-<number>` with three digits at least, e.g. `wall-007`. In a change in a
+ * branch with a Branch Code (#456) it is a Branch ID instead, e.g. `wall~DV-m23ynw`, the same
+ * one each time the change asks for the same number.
+ */
 export function numberedId(prefix: string, number: number): string {
-  return `${prefix}-${String(number).padStart(3, "0")}`;
+  const id = `${prefix}-${String(number).padStart(3, "0")}`;
+  if (branchIds === null) {
+    return id;
+  }
+  let branchId = branchIds.byMainId.get(id);
+  if (branchId === undefined) {
+    branchId = nextBranchId(prefix, branchIds.scheme, branchIds.taken);
+    branchIds.byMainId.set(id, branchId);
+  }
+  return branchId;
 }
 
 /**
@@ -1598,4 +2188,35 @@ function accepted(
     state,
     entries,
   });
+}
+
+/** What identifies a take-over of {@link MockCommit.takeOvers}. */
+function takeOverKey({ source, branchIds }: MockTakeOverLog): string {
+  return `${source}:${branchIds.join(",")}`;
+}
+
+/**
+ * The Main IDs of `state` that came from a Branch ID, each with it, like the field `branchId` of
+ * the kernel's records (#453): those its history `given` gave out and those it still has under a
+ * Branch ID of `mainIds` (Branch ID → Main ID), which the merge renames.
+ */
+function branchIdsOf(
+  state: MockProjectState,
+  given: readonly (readonly [string, string])[],
+  mainIds: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const ids = mockRecords(state);
+  const out = new Map<string, string>();
+  for (const [branchId, mainId] of given) {
+    if (ids.has(mainId)) {
+      out.set(mainId, branchId);
+    }
+  }
+  for (const id of ids.keys()) {
+    const mainId = mainIds.get(id);
+    if (mainId !== undefined) {
+      out.set(mainId, id);
+    }
+  }
+  return out;
 }

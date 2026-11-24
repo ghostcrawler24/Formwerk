@@ -17,6 +17,7 @@ use application_orchestrator::{
 };
 use geometry::{DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Solid};
 use git2::{ConfigLevel, ErrorCode, Repository};
+use project_kernel::IdRandom;
 use version_control_git::GitVersionControl;
 
 #[path = "../../../../tests/support/project_fixture.rs"]
@@ -32,16 +33,19 @@ pub fn orchestrator(user_data: &UserDataFolder) -> Orchestrator {
 }
 
 /// An orchestrator over real Git and `engine` that keeps its user-local data in
-/// `user_data`.
+/// `user_data`. The random parts of its Branch IDs are the fixed sequence with seed 1
+/// (`m23ynw`, `02smkj`, `gw3c9t`, `zck2fz`, …), like the mock's.
 pub fn orchestrator_with(
     engine: impl GeometryEngine + Send + 'static,
     user_data: &UserDataFolder,
 ) -> Orchestrator {
-    Orchestrator::new(
+    let mut orchestrator = Orchestrator::new(
         Box::new(engine),
         Box::new(GitVersionControl),
         user_data.path(),
-    )
+    );
+    orchestrator.set_id_random(IdRandom::seeded(1));
+    orchestrator
 }
 
 /// Geometry engine without OpenCascade. It turns every solid into a display mesh of one

@@ -164,6 +164,57 @@ fn a_branch_can_start_at_a_commit_of_the_history() {
     assert_eq!(history[1].branches, ["frueher"]);
 }
 
+/// Git keeps the time of a commit in whole seconds: commits on branches of their own made in
+/// the same second still come in one order, the same at every call (#453).
+#[test]
+fn commits_of_the_same_second_on_several_branches_keep_one_order() {
+    let (folder, first) = committed_repository();
+    for name in ["dach", "keller", "garage", "anbau", "erker", "wintergarten"] {
+        commit_on_branch_at(&folder, &first, name, 2_000_000_000);
+    }
+    let git = GitVersionControl;
+    let ids = || {
+        git.history(folder.path(), 0, 10)
+            .unwrap()
+            .into_iter()
+            .map(|commit| commit.id)
+            .collect::<Vec<_>>()
+    };
+
+    let order = ids();
+
+    assert_eq!(order.len(), 7);
+    assert_eq!(order[6], first);
+    for _ in 0..20 {
+        assert_eq!(ids(), order);
+    }
+}
+
+/// Makes a commit with the tree of `parent` on top of it as the new branch `name`, made by
+/// hand with libgit2, its author and committer signing at `seconds` since 1970.
+fn commit_on_branch_at(folder: &TemporaryFolder, parent: &str, name: &str, seconds: i64) {
+    let repository = Repository::open(folder.path()).unwrap();
+    let parent = repository
+        .find_commit(git2::Oid::from_str(parent).unwrap())
+        .unwrap();
+    let signature = git2::Signature::new(
+        "Erika Mustermann",
+        "erika@example.invalid",
+        &git2::Time::new(seconds, 0),
+    )
+    .unwrap();
+    repository
+        .commit(
+            Some(&format!("refs/heads/{name}")),
+            &signature,
+            &signature,
+            &format!("Auf {name}\n"),
+            &parent.tree().unwrap(),
+            &[&parent],
+        )
+        .unwrap();
+}
+
 /// Makes a commit on the current branch with a changed `project.json`.
 fn commit_file(folder: &TemporaryFolder, message: &str) -> String {
     static NEXT: AtomicUsize = AtomicUsize::new(0);

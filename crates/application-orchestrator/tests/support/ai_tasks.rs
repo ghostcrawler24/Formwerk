@@ -30,6 +30,7 @@ use serde_json::Value;
 
 use crate::support::{
     FakeEngine, UserDataFolder, fixture_project, folder_contents, orchestrator_with,
+    set_test_author,
 };
 
 /// Why a task has no comment of the AI: the budget of the run was reached before the
@@ -84,6 +85,22 @@ pub struct Task {
     pub expect: Vec<Check>,
     /// The script of an AI that does the order right, for the scripted fake provider.
     pub solution: Value,
+    /// The branch the order runs in, if not on `main` (M9.3, #462): the project as it starts
+    /// is committed on `main`, then the branch is made with its Branch Code.
+    #[serde(default)]
+    pub branch: Option<TaskBranch>,
+    /// Records the project of this order has beside those it starts from, by their path,
+    /// written after its branch is made, e.g. a wall with a Branch ID; none without.
+    #[serde(default)]
+    pub records: BTreeMap<String, Value>,
+}
+
+/// The branch of an order, by its name and its Branch Code.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskBranch {
+    pub name: String,
+    pub code: String,
 }
 
 /// What a task tests of the AI.
@@ -806,6 +823,21 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
     let project = fixture_project("ai-tasks/project");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.open_project(project.path()).unwrap();
+    if let Some(branch) = &task.branch {
+        set_test_author(project.path());
+        orchestrator.model_commit("Ausgangsstand", "").unwrap();
+        orchestrator
+            .create_branch(&branch.name, Some(&branch.code))
+            .unwrap();
+    }
+    if !task.records.is_empty() {
+        for (path, record) in &task.records {
+            let path = project.path().join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, serde_json::to_string_pretty(record).unwrap() + "\n").unwrap();
+        }
+        orchestrator.open_project(project.path()).unwrap();
+    }
     orchestrator.set_ai_patch_prototype(run.variant.patch);
     // The orchestrator offers only the tools of the variant and names only those in the
     // system text.

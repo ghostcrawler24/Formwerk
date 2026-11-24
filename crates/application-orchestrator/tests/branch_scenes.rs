@@ -157,9 +157,10 @@ fn the_3d_view_of_a_branch_shows_its_last_commit_and_a_new_commit_gives_the_new_
     orchestrator.model_commit("Eine Wand mehr", "").unwrap();
     orchestrator.switch_branch("main", None).unwrap();
 
+    // The new wall of variante has a Branch ID (#456).
     assert_eq!(
         shown(&orchestrator.branch_model_scene("variante").unwrap()),
-        ["wall-001", "wall-003"]
+        ["wall-001", "wall~VA-m23ynw"]
     );
     assert_eq!(
         error(orchestrator.branch_model_scene("skizze")),
@@ -214,7 +215,7 @@ fn variante_higher_without_wall_002(
         assert_accepted(&orchestrator.create_wall(&wall_from(start, end)).unwrap());
     }
     orchestrator.model_commit("Zwei Wände", "").unwrap();
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     assert_accepted(
         &orchestrator
             .change_object_parameters(

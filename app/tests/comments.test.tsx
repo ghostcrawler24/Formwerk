@@ -10,6 +10,7 @@ import {
   type MockBackendState,
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { createBranch, expectCurrentBranch } from "./branchSupport";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton, showOtherPanels } from "./shellButtons";
 
@@ -299,6 +300,30 @@ test("a # reference in an entry is a button that selects its component, like in 
 
   await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]));
   expect(within(item).getByText("#wall-077")).toHaveClass("ai-ref-unknown");
+});
+
+test("in a branch a # reference to a Branch ID is a button that selects its component (#456)", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  // In the branch `dachvariante` (Branch Code DA) a new wall and the comment get Branch IDs
+  // from the fixed sequence of the mock.
+  await createBranch("dachvariante");
+  await expectCurrentBranch("dachvariante");
+  const created = await backend.createWall({
+    baseStorey: "storey-ground",
+    start: [0, 6],
+    end: [4, 6],
+    parameters: [],
+  });
+  expect(created.status === "ok" && created.data.entries.map(({ entityId }) => entityId)).toEqual([
+    "wall~DA-m23ynw",
+  ]);
+  await commentOn(plan, ON_WALL_001, "Gleiche Höhe wie #wall~DA-m23ynw.");
+  const item = await thread(await commentsPanel(), "comment~DA-02smkj");
+
+  fireEvent.click(await within(item).findByRole("button", { name: "#wall~DA-m23ynw" }));
+
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall~DA-m23ynw"]));
 });
 
 test("a thread whose wall is deleted stays and says „Bauteil gelöscht“", async () => {

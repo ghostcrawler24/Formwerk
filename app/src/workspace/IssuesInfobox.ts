@@ -10,11 +10,11 @@ const CLOSED = "geschlossen";
 
 /**
  * The row „Issues“ of the infobox (#413) while the calling component is mounted: with exactly
- * one component selected in `target`, the issues read last that mention it, also under an ID
- * a merge renumbered (`componentIssues` of the core), open ones first, closed ones faded with
- * the note „geschlossen“; without any, no row. They are asked for anew when the selection or
- * `issues` (the list read last, e.g. after „Neu laden“ or a change of the model) changes. A
- * click hands the number of the issue to `onShow`.
+ * one component selected in `target`, the issues read last that mention it, also under its
+ * Branch ID or an ID a merge renumbered (`componentIssues` of the core), open ones first, closed
+ * ones faded with the note „geschlossen“; without any, no row. They are asked for anew when the
+ * selection or `issues` (the list read last, e.g. after „Neu laden“ or a change of the model)
+ * changes. A click hands the number of the issue to `onShow`.
  */
 export function useIssuesInfobox(
   target: SelectionTarget | null,

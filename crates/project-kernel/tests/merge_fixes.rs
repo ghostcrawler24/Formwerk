@@ -234,6 +234,7 @@ fn start_with(incoming: ProjectSnapshot) -> MergeSession {
             source_commit: "s".repeat(40),
         },
     )
+    .unwrap()
 }
 
 /// The Validation Errors of the result: component and code.

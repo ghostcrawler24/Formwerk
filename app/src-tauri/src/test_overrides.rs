@@ -2,7 +2,8 @@
 //! variables replace the answer of the folder dialog and the user-local data folder, so the
 //! test needs no hand on the native dialog and leaves the user's „Zuletzt verwendet“
 //! alone; a third gives the app a fake AI provider that plays a script, a fourth turns on
-//! the patch prototype of the AI, and a fifth replaces GitHub by a fake.
+//! the patch prototype of the AI, a fifth replaces GitHub by a fake, and a sixth makes the
+//! fake refuse the first Push of „In main mergen“.
 //!
 //! - `FORMWERK_E2E_PICKED_FOLDER`: every folder dialog answers with this folder, without
 //!   showing itself (applied in [`crate::folder_dialog`]).
@@ -16,6 +17,12 @@
 //! - `FORMWERK_E2E_GITHUB`: the path of a local bare repository; the app has a fake GitHub,
 //!   signed in, with this repository and its issue „#wall-001 zu dünn“ instead of the real
 //!   one (#416), see [`crate::fake_github`]. Without it, the app has the real GitHub.
+//! - `FORMWERK_E2E_REJECT_MERGE_PUSH`: set (e.g. to `1`) together with `FORMWERK_E2E_GITHUB`,
+//!   someone else pushes `main` of the fake's bare repository right before the first Push of
+//!   „In main mergen“ in this run (#464, [`TestOverrides::merge_push_hook`]): a commit with the
+//!   model as it is, „Fremder Commit auf main“. That Push is refused, the merge runs again on
+//!   the new `main` and pushes; libgit2 runs no hooks of a local bare repository, so the
+//!   refusal cannot come from the repository itself.
 //!
 //! Only a debug build reads them. The app a user gets is a release build; it always asks
 //! with the native dialog, keeps its data in the app data folder, has no fake provider, no
@@ -23,7 +30,9 @@
 
 use std::env;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The variable with the folder the folder dialog answers with.
 const PICKED_FOLDER_VARIABLE: &str = "FORMWERK_E2E_PICKED_FOLDER";
@@ -35,6 +44,8 @@ const AI_SCRIPT_VARIABLE: &str = "FORMWERK_E2E_AI_SCRIPT";
 const AI_PATCH_VARIABLE: &str = "FORMWERK_E2E_AI_PATCH";
 /// The variable with the bare repository of the fake GitHub.
 const GITHUB_VARIABLE: &str = "FORMWERK_E2E_GITHUB";
+/// The variable that makes the fake GitHub refuse the first Push of „In main mergen“.
+const REJECT_MERGE_PUSH_VARIABLE: &str = "FORMWERK_E2E_REJECT_MERGE_PUSH";
 
 /// The kind of build of a program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +82,9 @@ pub struct TestOverrides {
     /// The local bare repository of the fake GitHub the app then has (#416); `None`: the
     /// real GitHub.
     pub github_repository: Option<PathBuf>,
+    /// Whether someone else pushes `main` of [`Self::github_repository`] right before the
+    /// first Push of „In main mergen“ (#464), see [`Self::merge_push_hook`].
+    pub reject_merge_push: bool,
 }
 
 impl TestOverrides {
@@ -98,7 +112,29 @@ impl TestOverrides {
             ai_script: folder(AI_SCRIPT_VARIABLE),
             ai_patch: variable(AI_PATCH_VARIABLE).is_some_and(|value| !value.is_empty()),
             github_repository: folder(GITHUB_VARIABLE),
+            reject_merge_push: variable(REJECT_MERGE_PUSH_VARIABLE)
+                .is_some_and(|value| !value.is_empty()),
         }
+    }
+
+    /// What the app calls between the merge commit of „In main mergen“ and its Push
+    /// (`Orchestrator::set_before_merge_push`): with [`Self::reject_merge_push`] and the bare
+    /// repository of the fake GitHub, the first call puts a commit of someone else on its
+    /// `main`, with the model as it is, so that the first Push is refused (#464); later calls
+    /// do nothing. `None` without both.
+    pub fn merge_push_hook(&self) -> Option<Arc<dyn Fn() + Send + Sync>> {
+        let repository = self
+            .github_repository
+            .clone()
+            .filter(|_| self.reject_merge_push)?;
+        let pushed = AtomicBool::new(false);
+        Some(Arc::new(move || {
+            if !pushed.swap(true, Ordering::SeqCst)
+                && let Err(error) = push_of_someone_else(&repository)
+            {
+                eprintln!("{REJECT_MERGE_PUSH_VARIABLE}: no commit on main: {error}");
+            }
+        }))
     }
 
     /// Tells on the console (debug builds have one) which replacements are on, so a run
@@ -131,5 +167,27 @@ impl TestOverrides {
                 repository.display()
             );
         }
+        if self.reject_merge_push {
+            eprintln!(
+                "{REJECT_MERGE_PUSH_VARIABLE}: the first Push of „In main mergen“ is refused"
+            );
+        }
     }
+}
+
+/// A commit of someone else on `main` of the bare repository at `repository`, with the tree of
+/// its last commit: `main` moved on, and the model stays.
+fn push_of_someone_else(repository: &Path) -> Result<(), git2::Error> {
+    let bare = git2::Repository::open_bare(repository)?;
+    let main = bare.find_reference("refs/heads/main")?.peel_to_commit()?;
+    let signature = git2::Signature::now("Jemand anderes", "jemand@example.invalid")?;
+    bare.commit(
+        Some("refs/heads/main"),
+        &signature,
+        &signature,
+        "Fremder Commit auf main",
+        &main.tree()?,
+        &[&main],
+    )?;
+    Ok(())
 }

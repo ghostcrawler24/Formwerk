@@ -1,0 +1,254 @@
+//! The migration of a project from before the ID system of ADR 0019 when it is opened (#465).
+//!
+//! A local branch besides `main` without an entry of its own in `branch-codes.json` of its
+//! last commit is from before. Opening migrates each such branch: it gets a Branch Code (the
+//! one `main` lists for it, else the suggestion for its name), `main` gets a commit „ID-System
+//! umgestellt“ that adds the codes to `branch-codes.json`, and the branch gets one in which
+//! what exists only there has a Branch ID ([`project_kernel::migrate_to_branch_ids`]) and its
+//! own code is in `branch-codes.json`. Nothing is checked out: the commits go onto the
+//! branches directly, so Working Changes on `main` stay as they are and the branch that was
+//! open stays open. A project with `main` alone, or whose branches all have their codes, is in
+//! the new format and stays as it is, without a commit. The check by branch is stricter than
+//! „`main` has no `branch-codes.json`“: projects of M9.2 and earlier with `main` alone have
+//! none either, and branches made since #455 have their code only on the branch.
+//!
+//! The current branch with Working Changes (beyond the new Provenance Logs) waits: opening
+//! migrates the others, and the state names it so the UI asks as before a switch; the answer
+//! goes to [`Orchestrator::migrate_current_branch`]. A branch that exists only in the Remote is
+//! migrated when it is first checked out.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use project_kernel::{
+    BRANCH_CODES_RECORD, IdScheme, format_project_record_path, is_branch_code,
+    migrate_to_branch_ids, parse_branch_codes, renamed_id_line, suggest_branch_code,
+};
+
+use crate::ai::Lapse;
+use crate::branch_codes::{
+    branch_code_at, branch_code_error, codes_of_branches, codes_text_with, invalid_code,
+};
+use crate::branches::{MAIN, branch_tip};
+use crate::model_commit::version_control_error;
+use crate::{Orchestrator, OrchestratorError, ProjectState, SwitchChoice};
+
+/// Title of the commits of the migration.
+const MIGRATED: &str = "ID-System umgestellt";
+
+impl Orchestrator {
+    /// The answer to the question about the Working Changes of the current branch from before
+    /// (see [`crate::ProjectState::id_migration_pending`]): `Commit` makes a Model Commit first,
+    /// `Discard` puts the folder back to the last commit (new Provenance Logs stay), as before a
+    /// switch; then the branch is migrated and the project loads again. Without `choice`,
+    /// Working Changes block it (the error of a blocked switch). A branch that is no longer
+    /// from before changes nothing.
+    pub fn migrate_current_branch(
+        &mut self,
+        choice: Option<SwitchChoice>,
+    ) -> Result<ProjectState, OrchestratorError> {
+        let folder = self.current_project()?.snapshot.root().to_path_buf();
+        self.refuse_switch_while_merging()?;
+        let Some(name) = self
+            .version_control
+            .current_branch(&folder)
+            .map_err(version_control_error)?
+        else {
+            return self.project_state();
+        };
+        if self.settle_working_changes(&folder, choice)? {
+            return Err(version_control_error(
+                version_control::VersionControlError::WorkingChangesBlockSwitch { branch: name },
+            ));
+        }
+        self.migrate_branch_from_before(&folder, &name)?;
+        self.leave_ai_state(Lapse::BranchSwitched);
+        self.reload_after_checkout()
+    }
+
+    /// Migrates every local branch from before in the repository of `folder` (see the module),
+    /// but the current one if it has Working Changes; returns its name then.
+    pub(crate) fn migrate_id_system(
+        &self,
+        folder: &Path,
+    ) -> Result<Option<String>, OrchestratorError> {
+        let mut old = self.branches_from_before(folder)?;
+        let current = self
+            .version_control
+            .current_branch(folder)
+            .map_err(version_control_error)?;
+        let mut pending = None;
+        if let Some(current) = current.filter(|current| old.contains(current))
+            && self.has_blocking_working_changes(folder)?
+        {
+            old.retain(|name| *name != current);
+            pending = Some(current);
+        }
+        self.migrate_branches(folder, &old, pending.as_deref())?;
+        Ok(pending)
+    }
+
+    /// Migrates the branch `name` if it is from before.
+    pub(crate) fn migrate_branch_from_before(
+        &self,
+        folder: &Path,
+        name: &str,
+    ) -> Result<(), OrchestratorError> {
+        let old = self.branches_from_before(folder)?;
+        if old.iter().any(|old| old == name) {
+            self.migrate_branches(folder, &[name.to_string()], None)?;
+        }
+        Ok(())
+    }
+
+    /// The local branches besides `main` without an entry of their own in `branch-codes.json`
+    /// of their last commit; none without a commit on `main`.
+    fn branches_from_before(&self, folder: &Path) -> Result<Vec<String>, OrchestratorError> {
+        let version_control = self.version_control.as_ref();
+        let branches = version_control
+            .branches(folder)
+            .map_err(version_control_error)?;
+        if !branches
+            .iter()
+            .any(|branch| branch.name == MAIN && branch.commit_id.is_some())
+        {
+            return Ok(Vec::new());
+        }
+        let mut old = Vec::new();
+        for branch in branches {
+            if branch.name == MAIN {
+                continue;
+            }
+            let Some(tip) = branch.commit_id.as_deref() else {
+                continue;
+            };
+            if branch_code_at(version_control, folder, Some(tip), &branch.name)?.is_none() {
+                old.push(branch.name);
+            }
+        }
+        Ok(old)
+    }
+
+    /// Migrates the branches `names` from before: their codes, and the code of `waiting` (a
+    /// branch whose migration waits for the question), into `branch-codes.json` of `main` in
+    /// one commit if it lacks one of them, then each branch of `names` in a commit of its own.
+    fn migrate_branches(
+        &self,
+        folder: &Path,
+        names: &[String],
+        waiting: Option<&str>,
+    ) -> Result<(), OrchestratorError> {
+        if names.is_empty() && waiting.is_none() {
+            return Ok(());
+        }
+        let version_control = self.version_control.as_ref();
+        let Some(main_tip) = branch_tip(version_control, folder, MAIN)? else {
+            return Ok(());
+        };
+        let main_text = version_control
+            .file_at_commit(folder, &main_tip, BRANCH_CODES_RECORD)
+            .map_err(version_control_error)?;
+        let all: Vec<String> = names
+            .iter()
+            .cloned()
+            .chain(waiting.map(str::to_string))
+            .collect();
+        let codes = self.codes_for(folder, &all, main_text.as_deref())?;
+
+        let mut text = main_text.clone();
+        for (name, code) in &codes {
+            text = Some(codes_text_with(text.as_deref(), name, code)?);
+        }
+        if text != main_text {
+            version_control
+                .commit_files_to_branch(
+                    folder,
+                    MAIN,
+                    &format!("{MIGRATED}\n"),
+                    &[(BRANCH_CODES_RECORD.to_string(), text)],
+                )
+                .map_err(version_control_error)?;
+        }
+        for (name, code) in codes.iter().filter(|(name, _)| names.contains(name)) {
+            self.migrate_branch_to_code(folder, name, code, &main_tip)?;
+        }
+        Ok(())
+    }
+
+    /// The code of each branch of `names`: the one `branch-codes.json` of `main` (`main_text`)
+    /// lists for it, else the suggestion for its name, which no other branch has.
+    fn codes_for(
+        &self,
+        folder: &Path,
+        names: &[String],
+        main_text: Option<&str>,
+    ) -> Result<BTreeMap<String, String>, OrchestratorError> {
+        let listed = main_text.map(parse_branch_codes).unwrap_or_default();
+        let mut taken: BTreeSet<String> = listed.values().cloned().collect();
+        for codes in codes_of_branches(self.version_control.as_ref(), folder)? {
+            taken.extend(codes.into_values());
+        }
+        let mut codes = BTreeMap::new();
+        for name in names {
+            let code = match listed.get(name) {
+                Some(code) if is_branch_code(code) => code.clone(),
+                _ => suggest_branch_code(name, |code| taken.contains(code)),
+            };
+            taken.insert(code.clone());
+            codes.insert(name.clone(), code);
+        }
+        Ok(codes)
+    }
+
+    /// Migrates the branch `name` to the code `code` in a commit „ID-System umgestellt“ that
+    /// names every ID it changes; `main_tip` is the last commit of `main` before the migration.
+    fn migrate_branch_to_code(
+        &self,
+        folder: &Path,
+        name: &str,
+        code: &str,
+        main_tip: &str,
+    ) -> Result<(), OrchestratorError> {
+        let Some(tip) = branch_tip(self.version_control.as_ref(), folder, name)? else {
+            return Ok(());
+        };
+        let common = self
+            .version_control
+            .merge_base(folder, main_tip, &tip)
+            .map_err(version_control_error)?
+            .map(|common| self.commit_state(folder, &common))
+            .transpose()?;
+        let branch = self.commit_state(folder, &tip)?;
+        let main = self.commit_state(folder, main_tip)?;
+        let scheme = IdScheme::branch(code, self.id_random.clone())
+            .ok_or_else(|| branch_code_error(invalid_code(code)))?;
+        let (renamed, records) = migrate_to_branch_ids(&branch, common.as_ref(), &main, scheme);
+        let mut files: Vec<(String, Option<String>)> = records
+            .iter()
+            .map(|record| {
+                (
+                    format_project_record_path(record.path()),
+                    record.after().map(str::to_string),
+                )
+            })
+            .collect();
+        let codes = branch
+            .record(BRANCH_CODES_RECORD)
+            .map(|record| record.text());
+        files.push((
+            BRANCH_CODES_RECORD.to_string(),
+            Some(codes_text_with(codes, name, code)?),
+        ));
+        let mut message = format!("{MIGRATED}\n");
+        if !renamed.is_empty() {
+            message.push('\n');
+            for (old, new) in &renamed {
+                message.push_str(&renamed_id_line(old, new));
+            }
+        }
+        self.version_control
+            .commit_files_to_branch(folder, name, &message, &files)
+            .map_err(version_control_error)?;
+        Ok(())
+    }
+}

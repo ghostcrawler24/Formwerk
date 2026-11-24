@@ -9,6 +9,7 @@
 
 use serde_json::{Map, Value, json};
 
+use super::ids::record_id;
 use crate::Orchestrator;
 
 /// A reference in the text of an order: the ID of a Storey or a component, and perhaps one
@@ -32,13 +33,14 @@ impl Reference {
 }
 
 /// The references in `text`, each once, in the order of their first mention. A `#` starts
-/// one when no letter or digit stands before it; the ID is letters, digits, `-` and `_`
-/// (not ending in `-`), a `.` followed by a letter adds the key of a parameter (with parts
+/// one when no letter or digit stands before it; the ID is letters, digits, `-`, `_` and the
+/// `~` of a Branch ID like `wall~DV-7f3k9q` (#456; not ending in `-` or `~`), a `.` followed
+/// by a letter adds the key of a parameter (with parts
 /// like `sideSurfaces.left`). A full stop
 /// that ends a sentence is no part of it.
 pub(crate) fn parse(text: &str) -> Vec<Reference> {
     let characters: Vec<char> = text.chars().collect();
-    let is_id = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    let is_id = |c: char| c.is_alphanumeric() || c == '-' || c == '_' || c == '~';
     let mut references = Vec::new();
     let mut at = 0;
     while at < characters.len() {
@@ -52,7 +54,7 @@ pub(crate) fn parse(text: &str) -> Vec<Reference> {
         while end < characters.len() && is_id(characters[end]) {
             end += 1;
         }
-        while end > start && characters[end - 1] == '-' {
+        while end > start && matches!(characters[end - 1], '-' | '~') {
             end -= 1;
         }
         if end == start || !characters[start].is_alphanumeric() {
@@ -99,11 +101,9 @@ pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
     let mut components = Vec::<Value>::new();
     let mut unknown = Vec::<String>::new();
     for reference in &references {
-        if let Some(storey) = snapshot
-            .storeys()
-            .iter()
-            .find(|storey| storey.id() == reference.id)
-        {
+        // Either form of an ID names the Storey or component the records have (#462, #453).
+        let id = record_id(&project.id_aliases, &reference.id);
+        if let Some(storey) = snapshot.storeys().iter().find(|storey| storey.id() == id) {
             if reference.key.is_some() {
                 unknown.push(reference.text());
             } else {
@@ -126,11 +126,7 @@ pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
                     "components": on_storey,
                 }));
             }
-        } else if let Some(object) = snapshot
-            .objects()
-            .iter()
-            .find(|object| object.id() == reference.id)
-        {
+        } else if let Some(object) = snapshot.objects().iter().find(|object| object.id() == id) {
             let has_key = |key: &str| {
                 orchestrator
                     .parameter_list(object.object_type())

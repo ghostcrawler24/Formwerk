@@ -9,16 +9,20 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::branch_codes::BRANCH_CODES_RECORD;
+use crate::cad_attributes::CadAttributeKind;
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
 use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
 use crate::component_kind::ComponentKind;
 use crate::id_counters::ID_COUNTERS_RECORD;
+use crate::id_scheme::{has_id_prefix, is_branch_code, is_branch_id, marks_branch_id};
 use crate::merge::{is_merge_log_path, merge_log_warnings};
 use crate::note::validate_notes;
 use crate::numerical_interpretation::round_coordinate;
 use crate::project_settings::validate_project_settings;
 use crate::provenance::provenance_warnings;
+use crate::record_folder::RECORD_FOLDERS;
 use crate::representation::{
     STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
 };
@@ -45,9 +49,11 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_project_record(snapshot, &mut diagnostics);
     validate_storey_record(snapshot, &mut diagnostics);
     validate_id_counters_record(snapshot, &mut diagnostics);
+    validate_branch_codes_record(snapshot, &mut diagnostics);
     validate_cad_records(snapshot, &mut diagnostics);
     validate_asset_records(snapshot, &mut diagnostics);
     validate_object_records(snapshot, &mut diagnostics);
+    validate_entity_id_forms(snapshot, &mut diagnostics);
     validate_view_records(snapshot, &mut diagnostics);
     validate_annotation_object_records(snapshot, &mut diagnostics);
     validate_view_override_records(snapshot, &mut diagnostics);
@@ -55,6 +61,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_notes(snapshot, &mut diagnostics);
     validate_documentation_warnings(snapshot, &mut diagnostics);
     validate_duplicate_entity_ids(snapshot, &mut diagnostics);
+    validate_duplicate_branch_ids(snapshot, &mut diagnostics);
     provenance_warnings(snapshot, &mut diagnostics);
     merge_log_warnings(snapshot, &mut diagnostics);
 
@@ -504,6 +511,7 @@ fn validate_object_records(
         validate_object_cad_references(record, json, snapshot, diagnostics);
         validate_object_type(record, json, diagnostics);
         validate_id_prefix(record, json, diagnostics);
+        validate_id_form(record, json, "3D Object", snapshot, diagnostics);
         validate_object_role(record, json, diagnostics);
         validate_role_compatibility(record, json, diagnostics);
         validate_storey_references(record, json, &storey_ids, diagnostics);
@@ -552,8 +560,107 @@ fn validate_object_id(
     }
 }
 
-/// The ID of an object begins with the prefix of its kind and a hyphen (#356); a kind
-/// without a module is reported by [`validate_object_type`] already.
+/// The form of the ID of an entity `json` of `record` and of its `branchId` (#457, ADR 0019),
+/// `label` what the messages call it, e.g. „3D Object“. An ID without `~` needs only a prefix,
+/// a hyphen and a rest, so IDs of older projects such as `wall-anbau-001` or `storey-ground`
+/// stay valid; one with `~` must be a Branch ID. `branchId` must be a Branch ID and sits only
+/// at a record with a Main ID. A Branch ID on `main` is an error only if the state is
+/// explicitly *Main* (see `ProjectSnapshot::is_explicitly_main`).
+fn validate_id_form(
+    record: &ProjectRecord,
+    json: &Value,
+    label: &str,
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let path = || Some(record.relative_path().to_path_buf());
+    let id = string_field(json, "id");
+    if let Some(id) = id {
+        let is_branch_form = is_branch_id(id);
+        let well_formed = if marks_branch_id(id) {
+            is_branch_form
+        } else {
+            id.split_once('-')
+                .is_some_and(|(prefix, rest)| !prefix.is_empty() && !rest.is_empty())
+        };
+        if !well_formed {
+            diagnostics.push(
+                ValidationDiagnostic::error(
+                    path(),
+                    format!(
+                        "{label} id {id} is neither a Main ID like wall-001 nor a Branch ID like wall~DV-7f3k9q"
+                    ),
+                )
+                .with_code("idForm"),
+            );
+        } else if is_branch_form && snapshot.is_explicitly_main() {
+            diagnostics.push(
+                ValidationDiagnostic::error(
+                    path(),
+                    format!("{label} id {id} is a Branch ID, but this is main"),
+                )
+                .with_code("branchIdOnMain"),
+            );
+        }
+    }
+    if let Some(branch_id) = json.get("branchId") {
+        let id = id.unwrap_or_default();
+        let shown = branch_id.as_str().unwrap_or("(not a string)");
+        let branch_form = branch_id.as_str().is_some_and(is_branch_id);
+        let message = if !branch_form {
+            Some(format!(
+                "branchId {shown} of {label} {id} is not a Branch ID like wall~DV-7f3k9q"
+            ))
+        } else if marks_branch_id(id) {
+            Some(format!(
+                "{label} {id} has a Branch ID as its id and must not have a branchId"
+            ))
+        } else {
+            None
+        };
+        if let Some(message) = message {
+            diagnostics
+                .push(ValidationDiagnostic::error(path(), message).with_code("branchIdField"));
+        }
+    }
+}
+
+/// The form of the IDs of the Project Entities that are no 3D Object (#453, ADR 0019 rule 8),
+/// by the rules of [`validate_id_form`]: the Storeys of `storeys.json`, the entries of the CAD
+/// Attribute files, the Comment Threads and the Notes.
+fn validate_entity_id_forms(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    for record in snapshot.records() {
+        let path = record.relative_path();
+        let Some(json) = record.json() else {
+            continue;
+        };
+        let entries = |field: &str| json.get(field).and_then(Value::as_array).cloned();
+        if path == Path::new(STOREYS_RECORD) {
+            for storey in entries("storeys").into_iter().flatten() {
+                validate_id_form(record, &storey, "Storey", snapshot, diagnostics);
+            }
+        } else if let Some(kind) = CadAttributeKind::ALL
+            .into_iter()
+            .find(|kind| path == Path::new(kind.record_path()))
+        {
+            for entry in entries("entries").into_iter().flatten() {
+                validate_id_form(record, &entry, kind.label(), snapshot, diagnostics);
+            }
+        } else if let Some(folder) = RECORD_FOLDERS
+            .iter()
+            .find(|folder| path.parent() == Some(Path::new(folder.folder)))
+        {
+            validate_id_form(record, json, folder.label, snapshot, diagnostics);
+        }
+    }
+}
+
+/// The ID of an object begins with the prefix of its kind and a hyphen (#356), or is a Branch
+/// ID with that prefix (ADR 0019); a kind without a module is reported by
+/// [`validate_object_type`] already.
 fn validate_id_prefix(
     record: &ProjectRecord,
     json: &Value,
@@ -566,7 +673,7 @@ fn validate_id_prefix(
         return;
     };
     let prefix = module.id_prefix();
-    if !id.starts_with(&format!("{prefix}-")) {
+    if !has_id_prefix(id, prefix) {
         diagnostics.push(
             ValidationDiagnostic::error(
                 Some(record.relative_path().to_path_buf()),
@@ -1047,6 +1154,41 @@ fn validate_duplicate_entity_ids(
     }
 }
 
+/// The `branchId` of a 3D Object (#457) is an ID like any other: no other record has it as
+/// its `id` or `branchId`.
+fn validate_duplicate_branch_ids(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let mut first_path_by_id = BTreeMap::<&str, &Path>::new();
+    for object in snapshot.objects() {
+        first_path_by_id.insert(object.id(), object.record_path());
+    }
+    for record in snapshot.object_records() {
+        let Some(branch_id) = record
+            .json()
+            .and_then(|json| string_field(json, "branchId"))
+        else {
+            continue;
+        };
+        match first_path_by_id.insert(branch_id, record.relative_path()) {
+            Some(first_path) if first_path != record.relative_path() => {
+                diagnostics.push(
+                    ValidationDiagnostic::error(
+                        Some(record.relative_path().to_path_buf()),
+                        format!(
+                            "Project Entity ID {branch_id} is already used by {}",
+                            first_path.display()
+                        ),
+                    )
+                    .with_code("duplicateId"),
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
 /// `id-counters.json` is optional. If it is there, it has `recordSchemaVersion` 1, `type`
 /// `idCounters` and a `counters` object whose counters are integers of at least 0. A counter
 /// below an existing number is no error; the next ID follows the higher one.
@@ -1083,6 +1225,70 @@ fn validate_id_counters_record(
             diagnostics.push(ValidationDiagnostic::error(
                 Some(record.relative_path().to_path_buf()),
                 format!("id-counters.json counter {prefix} must be an integer of at least 0"),
+            ));
+        }
+    }
+}
+
+/// `branch-codes.json` is optional. If it is there, it has `recordSchemaVersion` 1, `type`
+/// `branchCodes` and a `codes` object whose values are Branch Codes of the right form (an
+/// error). The same code for two branches is only a Warning: their Branch IDs differ in the
+/// random part anyway (ADR 0019).
+fn validate_branch_codes_record(
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let Some(record) = snapshot.record(BRANCH_CODES_RECORD) else {
+        return;
+    };
+    let Some(json) = record.json() else {
+        return;
+    };
+
+    require_schema_version(record, json, diagnostics);
+    require_string_value(
+        record,
+        json,
+        "type",
+        "branchCodes",
+        "branch-codes.json must identify the record as branchCodes",
+        diagnostics,
+    );
+
+    let Some(codes) = json.get("codes").and_then(Value::as_object) else {
+        diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            "branch-codes.json must contain a codes object",
+        ));
+        return;
+    };
+    let mut branches_by_code = std::collections::BTreeMap::<&str, Vec<&str>>::new();
+    for (branch, code) in codes {
+        match code.as_str() {
+            None => diagnostics.push(ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!("branch-codes.json code of branch {branch} must be a string"),
+            )),
+            Some(code) if !is_branch_code(code) => {
+                diagnostics.push(ValidationDiagnostic::error(
+                    Some(record.relative_path().to_path_buf()),
+                    format!(
+                        "branch-codes.json code {code:?} of branch {branch} must be 1 to 4 characters of A-Z and 0-9, starting with a letter"
+                    ),
+                ));
+            }
+            Some(code) => branches_by_code.entry(code).or_default().push(branch),
+        }
+    }
+    for (code, mut branches) in branches_by_code {
+        if branches.len() > 1 {
+            branches.sort_unstable();
+            diagnostics.push(ValidationDiagnostic::warning(
+                Some(record.relative_path().to_path_buf()),
+                format!(
+                    "branch-codes.json: Branch Code {code} is used by the branches {}",
+                    branches.join(", ")
+                ),
             ));
         }
     }

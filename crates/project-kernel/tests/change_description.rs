@@ -685,6 +685,7 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
                 },
                 time: "2026-11-19T10:12:00Z".to_string(),
                 short_id: "k3f9".to_string(),
+                creation_times: None,
             })),
             "Aus Branch übernehmen",
             "Die Bauteile wurden nicht übernommen",

@@ -56,7 +56,7 @@ async function addWindow(backend: MockBackendClient, distance: number): Promise<
 
 /**
  * Musterhaus opened with the window window-001 in wall-001, committed; on the branch `variante`
- * the window moved and a second one, window-002, set into the wall, on `main` the wall deleted,
+ * the window moved and a second one, window~VA-m23ynw, set into the wall, on `main` the wall deleted,
  * each committed; `main` is current.
  */
 async function deletedAgainstChanged(backend: MockBackendClient): Promise<void> {
@@ -70,6 +70,9 @@ async function deletedAgainstChanged(backend: MockBackendClient): Promise<void> 
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "variante" },
   });
+  await waitFor(() =>
+    expect(within(dialog).getByRole("button", { name: "Anlegen" })).toBeEnabled(),
+  );
   fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
   expect(
@@ -115,7 +118,7 @@ test("a wall main deleted and variante changed inside is one row in step 2 with 
       .map((item) => item.textContent),
   ).toEqual([
     "window-001 (in variante geändert oder neu)",
-    "window-002 (in variante geändert oder neu)",
+    "window~VA-m23ynw (in variante geändert oder neu)",
   ]);
   const choices = within(row).getByRole("group", { name: "Gelöscht gegen geändert: wall-001" });
   const keepDeleted = within(choices).getByRole("button", { name: "Gelöscht lassen" });
@@ -144,7 +147,7 @@ test("a wall main deleted and variante changed inside is one row in step 2 with 
   ).toEqual([
     "Wand wall-001 gleich geblieben",
     "Fenster window-001 geändert",
-    "Fenster window-002 erstellt",
+    "Fenster window~VA-m23ynw erstellt",
   ]);
   fireEvent.click(within(tab).getByRole("button", { name: "Schritt 2 · 1/1" }));
   expect(within(tab).getByText("Wand wall-001 gelöscht (wiederhergestellt)")).toBeInTheDocument();

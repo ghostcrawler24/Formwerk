@@ -589,7 +589,7 @@ fn with_variante(
     folder: &ProjectFixture,
 ) -> (Orchestrator, String, String) {
     let (mut orchestrator, main) = committed_walls(user_data, folder);
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     assert_accepted(
         &orchestrator
             .change_object_parameters(

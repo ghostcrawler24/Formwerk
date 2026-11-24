@@ -1,0 +1,25 @@
+{
+  "id": "wall~DV-7f3k9q",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Aussenwand Ost",
+  "layerRef": "layer~DV-9n5w2z",
+  "references": {
+    "baseStorey": "storey-ground",
+    "connections": {
+      "start": [{ "wallRef": "wall-001", "end": "end" }]
+    }
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "axis": [
+      [6.0, 0.0, 0.0],
+      [6.0, 4.0, 0.0]
+    ]
+  },
+  "parameters": {
+    "height": 3.1,
+    "thickness": 0.3
+  }
+}

@@ -21,6 +21,7 @@ import type {
   IssueTextPart,
   Result,
 } from "../BackendClient";
+import { idForm } from "./Ids";
 
 /** The core's message without a host, as in a build without the Client-ID. */
 export const GITHUB_NOT_SET_UP =
@@ -351,8 +352,9 @@ export class MockGithub {
 
   /**
    * The issues read last of the repository at `address` whose title, text or comments read so
-   * far mention the component `id` of `ids`, open ones first (#413). The mock knows no
-   * renumbering by a merge: only references under the ID of today count.
+   * far mention the component `id` of `ids`, open ones first (#413). The mock knows neither a
+   * renumbering of M8 nor the Main IDs of a merge (#458): only references under the ID of today
+   * count.
    */
   componentIssues(address: string | null, ids: ReadonlySet<string>, id: string): ComponentIssue[] {
     const known = this.#known;
@@ -428,11 +430,11 @@ function commentsOf(issue: MockGithubIssue, ids: ReadonlySet<string>): GithubIss
 const COMPONENT_PREFIXES = ["wall", "slab", "column", "beam", "window", "door", "generic"];
 
 /**
- * A `#` that no letter or digit precedes and an ID (letters, digits, `-` and `_`, beginning
- * with a letter or digit), as the core reads it (`issues.rs`); a `-` at its end is no part of
- * it.
+ * A `#` that no letter or digit precedes and an ID (letters, digits, `-`, `_` and the `~` of a
+ * Branch ID, #456, beginning with a letter or digit), as the core reads it (`issues.rs`); a `-`
+ * or `~` at its end is no part of it.
  */
-const REFERENCE = /(?<![\p{L}\p{N}])#([\p{L}\p{N}][\p{L}\p{N}_-]*)/gu;
+const REFERENCE = /(?<![\p{L}\p{N}])#([\p{L}\p{N}][\p{L}\p{N}_~-]*)/gu;
 
 /**
  * `text` cut into plain text and references like the core (`issues.rs`): `#12` is an issue,
@@ -443,7 +445,7 @@ export function issueTextParts(text: string, ids: ReadonlySet<string>): IssueTex
   const parts: IssueTextPart[] = [];
   let at = 0;
   for (const match of text.matchAll(REFERENCE)) {
-    const id = match[1].replace(/-+$/, "");
+    const id = match[1].replace(/[-~]+$/, "");
     const reference = issueReference(id, ids);
     if (reference === null) {
       continue;
@@ -466,11 +468,36 @@ function issueReference(id: string, ids: ReadonlySet<string>): IssueTextPart | n
     const number = Number(id);
     return number <= 0xffffffff ? { kind: "issue", number } : null;
   }
-  const inModel = ids.has(id);
-  const separator = id.lastIndexOf("-");
-  const componentLike =
-    separator > 0 &&
-    /^[0-9]+$/.test(id.slice(separator + 1)) &&
-    COMPONENT_PREFIXES.includes(id.slice(0, separator));
-  return inModel || componentLike ? { kind: "component", id, current: inModel ? id : null } : null;
+  const current = ids instanceof AliasedIds ? ids.resolve(id) : ids.has(id) ? id : null;
+  // A Main ID like `wall-001` or a Branch ID like `wall~DV-7f3k9q` (#456).
+  const form = idForm(id);
+  const componentLike = form !== null && COMPONENT_PREFIXES.includes(form.prefix);
+  return current !== null || componentLike ? { kind: "component", id, current } : null;
+}
+
+/**
+ * The IDs of the components of the model, which also know the ID an entity has under another
+ * one (#461): a Branch ID in a text names the entity under the ID its records have, which is its
+ * Main ID, and in a branch not updated yet the Main ID the Branch ID.
+ */
+export class AliasedIds extends Set<string> {
+  readonly #aliases: readonly { earlier: string; current: string; pending: boolean }[];
+
+  constructor(
+    ids: Iterable<string>,
+    aliases: readonly { earlier: string; current: string; pending: boolean }[],
+  ) {
+    super(ids);
+    this.#aliases = aliases;
+  }
+
+  /** The ID the records of the model have for `id`, written in either form; `null` if none. */
+  resolve(id: string): string | null {
+    if (this.has(id)) {
+      return id;
+    }
+    const alias = this.#aliases.find(({ earlier, current }) => earlier === id || current === id);
+    const record = alias === undefined ? null : alias.pending ? alias.earlier : alias.current;
+    return record !== null && this.has(record) ? record : null;
+  }
 }

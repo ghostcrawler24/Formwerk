@@ -1,17 +1,20 @@
 //! Commands of the Remote (#405) with logic of their own, written by hand: „Mit Remote
-//! verbinden“, Fetch, Push, Pull (#406) and „Von GitHub öffnen“ (#407) talk to the Remote outside the
-//! orchestrator's lock ([`connect_remote`], [`fetch_remote`], [`push_remote`],
-//! [`pull_remote`], [`clone_project`], ADR 0008), on a thread of their own, so the other commands go on
-//! meanwhile. Like [`crate::commands`], they hold no logic worth testing: that lies at the
-//! orchestrator's seam (ADR 0001, Seam B).
+//! verbinden“, Fetch, Push, Pull (#406), „Branch aktualisieren“ (#459), „Von GitHub öffnen“
+//! (#407) and „In main mergen“ (#464) talk to the Remote outside the orchestrator's lock
+//! ([`connect_remote`], [`fetch_remote`], [`push_remote`], [`pull_remote`], [`update_branch`],
+//! [`clone_project`], [`merge_into_main_start`], [`merge_into_main_finish`], ADR 0008), on a
+//! thread of their own, so the other commands go on meanwhile; they take the lock only for
+//! what changes the project, such as the merge commit of „In main mergen“ and putting `main`
+//! back after a refused Push. Like [`crate::commands`], they
+//! hold no logic worth testing: that lies at the orchestrator's seam (ADR 0001, Seam B).
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread;
 
 use application_orchestrator::{
-    ErrorMessage, ModelBranch, Orchestrator, OrchestratorError, ProjectState, PullOutcome,
-    SwitchChoice,
+    ErrorMessage, MergeIntoMain, MergeState, ModelBranch, Orchestrator, OrchestratorError,
+    ProjectState, PullOutcome, SwitchChoice,
 };
 use tauri::{AppHandle, Manager};
 
@@ -95,6 +98,43 @@ pub async fn pull_remote(
         application_orchestrator::pull_remote(orchestrator, choice)
     })
     .await
+}
+
+/// „Branch aktualisieren“ (#459): starts the merge of `main` into the current branch, with a
+/// Remote of `origin/main` after a Fetch, and answers with its two steps; an object that
+/// arrived in `main` since is recognised by its `branchId`. Refused on `main`, while a merge
+/// runs and with Working Changes, as a merge is.
+#[tauri::command]
+#[specta::specta]
+pub async fn update_branch(app: AppHandle) -> Result<MergeState, ErrorMessage> {
+    off_the_lock(app, application_orchestrator::update_branch).await
+}
+
+/// „In main mergen“ (#464): starts the merge of the branch `source` into the current one. On
+/// `main` with a Remote it fetches first and brings `main` up to `origin/main` (a fast-forward,
+/// or `pulling` with the Pull first when `main` has commits of its own); then `merging`, whose
+/// finish pushes (`merge.pushes`). Without a Remote it is `merge_start`.
+#[tauri::command]
+#[specta::specta]
+pub async fn merge_into_main_start(
+    app: AppHandle,
+    source: String,
+) -> Result<MergeIntoMain, ErrorMessage> {
+    off_the_lock(app, move |orchestrator| {
+        application_orchestrator::merge_into_main_start(orchestrator, &source)
+    })
+    .await
+}
+
+/// „Merge abschließen“ of „In main mergen“ (#464): the merge commit with the Main IDs and at once
+/// the Push of `main`; `finished` with the project loaded anew after it. A Push refused because
+/// someone pushed `main` meanwhile runs the merge again on the new state with the old answers:
+/// `merging` with `rejected` while new entries are open. After three refused Pushes, or when the
+/// Remote cannot be reached, an error, and `main` as before the merge.
+#[tauri::command]
+#[specta::specta]
+pub async fn merge_into_main_finish(app: AppHandle) -> Result<MergeIntoMain, ErrorMessage> {
+    off_the_lock(app, application_orchestrator::merge_into_main_finish).await
 }
 
 /// Runs `operation` on a thread of its own, outside the async runtime (the blocking HTTP

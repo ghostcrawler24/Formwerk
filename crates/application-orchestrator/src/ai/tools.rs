@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::context::overview;
 use super::docs::describe;
+use super::ids::{path_with_record_ids, with_record_ids};
 use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file};
 use super::{AiChatLine, AiMode};
 use crate::{Criterion, Orchestrator, ValueOrigin};
@@ -95,9 +96,10 @@ fn reading_tools() -> Vec<AiTool> {
             description: "Beschreibt einen Typ als Markdown mit Feldern (Schlüssel, Art, Einheit, \
                           Grenzen, Standard) und Regeln: eine Bauteilart (z. B. wall, window), \
                           eine Attributart (z. B. layer, assembly), project, storeys oder einen \
-                          Befehl von propose_change (z. B. createWall); oder schlägt einen \
-                          Begriff nach (z. B. Subblock, Bezugsseite). Ein unbekannter Name \
-                          liefert die Liste der bekannten."
+                          Befehl von propose_change (z. B. createWall), ids (Main ID, \
+                          Branch ID, branchId); oder schlägt einen Begriff nach (z. B. \
+                          Subblock, Bezugsseite). Ein unbekannter Name liefert die Liste der \
+                          bekannten."
                 .to_string(),
             input_schema: json!({
                 "type": "object",
@@ -157,9 +159,11 @@ fn select_by_criteria_tool() -> AiTool {
                       (existing, demolish oder new), function (Funktion einer Decke, z. B. \
                       floor), windowType und doorType (ID des Fenster- bzw. Türtyps), typeRef \
                       (ID eines Fenster- oder Türtyps, null für ohne Typ), host (ID der Wand, \
-                      in der ein Fenster oder eine Tür steht). Vergleiche: is und isNot; für height und thickness auch \
-                      lessThan und greaterThan; für name auch contains (ohne Groß-/Kleinschreibung). \
-                      Der Wert ist Text für type, storey, name, renovationStatus und function, \
+                      in der ein Fenster oder eine Tür steht), id (ID des Bauteils, die Main ID \
+                      oder die Branch ID, die es vorher hatte). Vergleiche: is und isNot; für \
+                      height und thickness auch lessThan und greaterThan; für name und id auch \
+                      contains (ohne Groß-/Kleinschreibung). \
+                      Der Wert ist Text für type, storey, name, renovationStatus, function und id, \
                       eine ID für layer, assembly, buildingMaterial, windowType, doorType, \
                       typeRef und host, eine Zahl für height und thickness."
             .to_string(),
@@ -177,7 +181,7 @@ fn select_by_criteria_tool() -> AiTool {
                                 "enum": [
                                     "type", "layer", "assembly", "buildingMaterial", "storey",
                                     "height", "thickness", "name", "renovationStatus", "function",
-                                    "windowType", "doorType", "typeRef", "host"
+                                    "windowType", "doorType", "typeRef", "host", "id"
                                 ],
                             },
                             "operator": {
@@ -215,6 +219,12 @@ pub(crate) struct ToolRun {
 /// `is_error` for the AI to read, never an error of the order.
 pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
     let mut select = None;
+    // A component may be named by either form of its ID; the tools see the ID its records
+    // have (#462, #453).
+    let current = || match orchestrator.current_project() {
+        Ok(project) => with_record_ids(&project.id_aliases, &call.arguments),
+        Err(_) => call.arguments.clone(),
+    };
     let outcome = match call.name.as_str() {
         OVERVIEW => orchestrator
             .current_project()
@@ -225,9 +235,9 @@ pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
                 )
             })
             .map_err(|error| error.to_string()),
-        READ_COMPONENT => read_component(orchestrator, &call.arguments),
+        READ_COMPONENT => read_component(orchestrator, &current()),
         SELECT_BY_CRITERIA => {
-            select_by_criteria(orchestrator, &call.arguments).map(|(content, done, ids)| {
+            select_by_criteria(orchestrator, &current()).map(|(content, done, ids)| {
                 select = Some(ids);
                 (content, done)
             })
@@ -315,7 +325,9 @@ fn read_project_file(
     let project = orchestrator
         .current_project()
         .map_err(|error| format!("Datei {path} nicht gelesen: {error}"))?;
-    let (shown, text) = read_file(&project.snapshot, path)?;
+    // A path may name the component by either form of its ID (#453).
+    let path = path_with_record_ids(&project.id_aliases, path);
+    let (shown, text) = read_file(&project.snapshot, &path)?;
     Ok((text, format!("Datei {shown} gelesen")))
 }
 

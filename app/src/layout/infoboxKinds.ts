@@ -88,6 +88,16 @@ const KINDS: { readonly [K in InfoboxFieldKind]: InfoboxKind<InfoboxFieldOf<K>> 
       }),
     }),
   },
+  text: {
+    shown: (field) => ({
+      kind: field.kind,
+      id: field.id,
+      label: field.label,
+      value: field.value,
+      note: field.note ?? null,
+    }),
+    live: (field) => field,
+  },
   links: {
     shown: (field) => ({ kind: field.kind, id: field.id, label: field.label, links: field.links }),
     live: (field, latest) => ({

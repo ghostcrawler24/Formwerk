@@ -39,6 +39,26 @@ pub trait VersionControl {
     /// error names the missing settings. Returns the ID of the new commit.
     fn commit(&self, project_folder: &Path, message: &str) -> Result<String, VersionControlError>;
 
+    /// Like [`VersionControl::commit`], but the new commit takes only the file `path`
+    /// (relative to the project folder, joined with `/`) on top of the last commit of the
+    /// current branch; every other change stays a Working Change. Returns the ID of the new
+    /// commit. A file that does not exist in the folder is left out of the commit (deleted).
+    fn commit_file(
+        &self,
+        project_folder: &Path,
+        message: &str,
+        path: &str,
+    ) -> Result<String, VersionControlError>;
+
+    /// The text of the file `path` in the commit `commit_id`, without a checkout; `None` if
+    /// the commit has no such file.
+    fn file_at_commit(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+        path: &str,
+    ) -> Result<Option<String>, VersionControlError>;
+
     /// The name of the author from the configuration of version control (for Git
     /// `user.name`), as [`VersionControl::commit`] would record it, e.g. for an entry of a
     /// Comment Thread (#383); `None` if it is missing or empty.
@@ -227,6 +247,46 @@ pub trait VersionControl {
     /// blocks it; nothing is changed then. A commit that does not come after the last one is
     /// refused.
     fn fast_forward(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+    ) -> Result<(), VersionControlError>;
+
+    /// When each record of `records` was created on the way from `base_commit` to
+    /// `tip_commit` (#458): for each pair of a path (relative to the project folder, joined
+    /// with `/`) and an ID, the time of the oldest commit `tip_commit` reaches and
+    /// `base_commit` does not whose file at that path contains the ID in quotes (a file of its
+    /// own, or an entry of a file of many such as `storeys.json`), in seconds since 1 January
+    /// 1970 (UTC); `None` where no such commit has it. In the order of `records`.
+    fn creation_times(
+        &self,
+        project_folder: &Path,
+        base_commit: &str,
+        tip_commit: &str,
+        records: &[(String, String)],
+    ) -> Result<Vec<Option<i64>>, VersionControlError>;
+
+    /// Makes a commit with `message` word for word on the local branch `branch`, after its last
+    /// one, that changes only `files` (#465): each a path (relative to the project folder,
+    /// joined with `/`) with its new text, or `None` to delete it. No checkout: for another
+    /// branch than the current one, the project folder, its index and the current branch stay
+    /// as they are. For the current branch the files are written into the project folder as
+    /// well (a folder left empty goes), and every other change stays a Working Change. The
+    /// author as with [`VersionControl::commit`]. Returns the ID of the new commit.
+    fn commit_files_to_branch(
+        &self,
+        project_folder: &Path,
+        branch: &str,
+        message: &str,
+        files: &[(String, Option<String>)],
+    ) -> Result<String, VersionControlError>;
+
+    /// Puts the current branch back on the commit `commit_id`, which comes before its last
+    /// one, and writes the state of that commit into the project folder (for Git `git reset
+    /// --hard`): the commits after it leave the branch, e.g. a merge commit whose Push was
+    /// refused (#464). Files that `.gitignore` excludes stay; the Working Changes are lost.
+    /// A commit that does not come before the last one is refused, and nothing is changed.
+    fn reset_branch(
         &self,
         project_folder: &Path,
         commit_id: &str,

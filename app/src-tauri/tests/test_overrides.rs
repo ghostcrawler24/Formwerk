@@ -2,7 +2,8 @@
 //! answer of the folder dialog and the user-local data folder, so the test needs no hand on
 //! the native dialog and leaves the user's „Zuletzt verwendet“ alone; a third one gives the
 //! app the scripted fake AI provider (#217), a fourth turns on the patch prototype of the AI
-//! (#289), and a fifth replaces GitHub by a fake with a local bare repository (#416). Only a
+//! (#289), a fifth replaces GitHub by a fake with a local bare repository (#416), and a sixth
+//! makes the fake refuse the first Push of „In main mergen“ (#464). Only a
 //! debug build reads them; the app a user gets (a release build) always asks with the native
 //! dialog, keeps its data in Tauri's app data folder, has no fake provider, no patch prototype
 //! and the real GitHub, whatever the environment says.
@@ -11,7 +12,7 @@
 //! test in `app/e2e/` sets them by these names.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use formwerk_desktop::{Build, TestOverrides};
 
@@ -37,6 +38,7 @@ fn end_to_end_environment() -> impl Fn(&str) -> Option<OsString> {
         ("FORMWERK_E2E_AI_SCRIPT", r"C:\e2e\ki-skript.json"),
         ("FORMWERK_E2E_AI_PATCH", "1"),
         ("FORMWERK_E2E_GITHUB", r"C:\e2e\remote\Haus.git"),
+        ("FORMWERK_E2E_REJECT_MERGE_PUSH", "1"),
     ])
 }
 
@@ -53,6 +55,7 @@ fn in_a_debug_build_the_variables_replace_folder_dialog_and_user_data_folder_and
             ai_script: Some(PathBuf::from(r"C:\e2e\ki-skript.json")),
             ai_patch: true,
             github_repository: Some(PathBuf::from(r"C:\e2e\remote\Haus.git")),
+            reject_merge_push: true,
         }
     );
 }
@@ -69,6 +72,7 @@ fn a_release_build_ignores_the_variables() {
             ai_script: None,
             ai_patch: false,
             github_repository: None,
+            reject_merge_push: false,
         }
     );
 }
@@ -85,6 +89,7 @@ fn without_the_variables_the_dialog_asks_the_data_stays_in_the_app_data_folder_a
             ("FORMWERK_E2E_AI_SCRIPT", ""),
             ("FORMWERK_E2E_AI_PATCH", ""),
             ("FORMWERK_E2E_GITHUB", ""),
+            ("FORMWERK_E2E_REJECT_MERGE_PUSH", ""),
         ]),
     );
 
@@ -103,4 +108,62 @@ fn only_a_build_with_debug_assertions_reads_the_variables() {
     };
 
     assert_eq!(Build::CURRENT, expected);
+}
+
+/// With `FORMWERK_E2E_REJECT_MERGE_PUSH`, the hook before the Push of „In main mergen“ puts a
+/// commit of someone else on `main` of the fake GitHub's bare repository, once: the first
+/// Push is refused, the second goes through (#464, for the demo `demo-m9-3`).
+#[test]
+fn the_switch_puts_a_commit_of_someone_else_on_main_before_the_first_merge_push_only() {
+    let folder = std::env::temp_dir().join(format!("formwerk-reject-push-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let repository = folder.join("Haus.git");
+    let bare = git2::Repository::init_bare(&repository).unwrap();
+    let signature = git2::Signature::now("Erika", "erika@example.invalid").unwrap();
+    let tree = bare.treebuilder(None).unwrap().write().unwrap();
+    let first = bare
+        .commit(
+            Some("refs/heads/main"),
+            &signature,
+            &signature,
+            "Erste Wand",
+            &bare.find_tree(tree).unwrap(),
+            &[],
+        )
+        .unwrap();
+    let overrides = TestOverrides::from_variables(
+        Build::Debug,
+        environment(&[
+            ("FORMWERK_E2E_GITHUB", &repository.to_string_lossy()),
+            ("FORMWERK_E2E_REJECT_MERGE_PUSH", "1"),
+        ]),
+    );
+
+    let hook = overrides.merge_push_hook().expect("a hook");
+    hook();
+    let foreign = main_of(&repository);
+    hook();
+
+    assert_eq!(main_of(&repository), foreign, "only before the first Push");
+    let commit = bare.find_commit(foreign).unwrap();
+    assert_eq!(commit.parent_ids().collect::<Vec<_>>(), [first]);
+    assert_eq!(commit.tree_id(), tree, "the model stays");
+    drop(commit);
+    assert!(
+        TestOverrides::from_variables(Build::Debug, environment(&[]))
+            .merge_push_hook()
+            .is_none()
+    );
+    drop(bare);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// The last commit of `main` in the bare repository at `repository`.
+fn main_of(repository: &Path) -> git2::Oid {
+    git2::Repository::open_bare(repository)
+        .unwrap()
+        .find_reference("refs/heads/main")
+        .unwrap()
+        .target()
+        .unwrap()
 }

@@ -391,7 +391,9 @@ export type ActionIcon =
   // The Auswahlmethode in the topbar (#430): a dashed rectangle across a component (berührt), a
   // solid one around it (vollständig enthalten).
   | "selection-touched"
-  | "selection-contained";
+  | "selection-contained"
+  // Closing a notice, e.g. the band after a Pull in which own objects moved up (#463).
+  | "close";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its
@@ -420,7 +422,8 @@ export type InfoboxField =
   | InfoboxLengthField
   | InfoboxCycleField
   | InfoboxChoiceField
-  | InfoboxLinksField;
+  | InfoboxLinksField
+  | InfoboxTextField;
 
 /**
  * How a length is shown and typed, in the units of the project: the component that offers
@@ -528,6 +531,20 @@ export interface InfoboxLinksField {
   readonly label: string;
   readonly links: readonly InfoboxLink[];
   readonly onOpen: (key: string) => void;
+}
+
+/**
+ * A text the infobox only shows, e.g. the ID a component had before (#461): the label and the
+ * `value`, which cannot be changed; `note` is the tooltip.
+ */
+export interface InfoboxTextField {
+  readonly kind: "text";
+  /** Unique among the fields offered at the same time. */
+  readonly id: string;
+  /** Name of the field, e.g. „Früher“. */
+  readonly label: string;
+  readonly value: string;
+  readonly note?: string;
 }
 
 /** A link of an {@link InfoboxLinksField}. */

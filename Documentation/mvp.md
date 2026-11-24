@@ -50,7 +50,7 @@ Diese ADRs werden an die Beschlüsse ab dem 12.10.2026 **angepasst**. Sie liegen
 | Räume / Zonen | Keine eigenen 3D Objects (0100) | Zone im MVP, mit Flächen nach SIA 416 (beschlossen am 21.10.2026) | – |
 | Wiederholte Objekte | Nur einzelne Kopien (0099) | Module als verknüpfte Instanzen im Projekt; Overrides an Instanzen später (beschlossen am 21.10.2026) | – |
 | Bauteillisten | Später (0126) | Listen als View im MVP (beschlossen am 21.10.2026) | – |
-| IDs beim Merge | Gleiche neue ID beim Merge umnummeriert ([ADR 0016](../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md), [#367](https://github.com/ghostcrawler24/Formwerk/issues/367), Formwerk M8) | Branch-ID im Branch, Main-ID beim ersten Ankommen in `main`, kein Umnummerieren (beschlossen am 23.11.2026, gebaut in M9.3) | [ADR 0019](../docs/adr/0019-id-system-branch-id-und-main-id.md) |
+| IDs beim Merge | Gleiche neue ID beim Merge umnummeriert ([ADR 0016](../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md), [#367](https://github.com/ghostcrawler24/Formwerk/issues/367), Formwerk M8) | Branch-ID im Branch, Main-ID beim ersten Ankommen in `main`, kein Umnummerieren (beschlossen am 23.11.2026, gebaut in M9.3 mit [#454](https://github.com/ghostcrawler24/Formwerk/issues/454) bis [#467](https://github.com/ghostcrawler24/Formwerk/issues/467)) | [ADR 0019](../docs/adr/0019-id-system-branch-id-und-main-id.md) |
 
 ## Noch offen
 

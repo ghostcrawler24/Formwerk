@@ -276,6 +276,7 @@ fn start(name: &str) -> MergeSession {
             source_commit: "s".repeat(40),
         },
     )
+    .unwrap()
 }
 
 fn case(name: &str) -> PathBuf {
@@ -390,7 +391,7 @@ fn provenance_text(step1: serde_json::Value, step2: serde_json::Value) -> String
         "baseCommit": "b".repeat(40),
         "targetCommit": "t".repeat(40),
         "sourceCommit": "s".repeat(40),
-        "renumbered": [],
+        "mainIds": [],
         "answers": { "step1": step1, "step2": step2, "fixes": [] },
     }))
     .unwrap();

@@ -101,6 +101,7 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
           : call === "branches" ||
               call === "createBranch" ||
               call === "deleteBranch" ||
+              call === "setBranchCode" ||
               REMOTE_CALLS.includes(call)
             ? branchesView(data as ModelBranch[])
             : call === "pullRemote"
@@ -123,6 +124,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
                           ? withoutEntryKeys(data)
                           : call === "workingChanges" ||
                               call === "unmergedCommits" ||
+                              call === "suggestBranchCode" ||
+                              call === "checkBranchCode" ||
                               call === "remote" ||
                               data === null
                             ? data
@@ -422,7 +425,12 @@ function pullView(pulled: PullOutcome): unknown {
     case "fastForwarded":
       return { kind: pulled.kind, project: stateView(pulled.project) };
     case "merging":
-      return { kind: pulled.kind, merge: withoutEntryKeys(pulled.merge) };
+      // The own objects that moved up on a Pull on `main` only where there are some (#463).
+      return {
+        kind: pulled.kind,
+        merge: withoutEntryKeys(pulled.merge),
+        ...(pulled.moved.length === 0 ? {} : { moved: pulled.moved }),
+      };
   }
 }
 
@@ -431,10 +439,11 @@ function pullView(pulled: PullOutcome): unknown {
  * and its Upstream where there is one (#405).
  */
 function branchesView(branches: ModelBranch[]): unknown {
-  return branches.map(({ name, commitId, current, upstream }) => ({
+  return branches.map(({ name, commitId, current, upstream, branchCode }) => ({
     name,
     hasCommit: commitId !== null,
     current,
+    ...(branchCode === undefined || branchCode === null ? {} : { branchCode }),
     ...(upstream === undefined || upstream === null ? {} : { upstream }),
   }));
 }

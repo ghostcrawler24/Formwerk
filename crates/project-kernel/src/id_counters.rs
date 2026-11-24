@@ -2,11 +2,12 @@
 //! highest number ever given out per ID prefix, so an ID never comes back, not even after
 //! the Project Entity with the highest number was deleted.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::id_scheme::{IdForm, IdScheme};
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectSnapshot};
@@ -21,6 +22,9 @@ pub(crate) struct IdAssignment<'a> {
     /// Highest number given out by this change, or of an ID it deleted above the counter,
     /// per prefix: the counters it writes.
     assigned: BTreeMap<String, u64>,
+    /// In a branch: every ID and `branchId` in the state and every Branch ID this change gave
+    /// out, which a new Branch ID must not be; filled at its first Branch ID.
+    taken: Option<BTreeSet<String>>,
 }
 
 impl<'a> IdAssignment<'a> {
@@ -28,6 +32,7 @@ impl<'a> IdAssignment<'a> {
         Self {
             snapshot,
             assigned: BTreeMap::new(),
+            taken: None,
         }
     }
 
@@ -36,7 +41,20 @@ impl<'a> IdAssignment<'a> {
     /// than any number this change gave out already, whichever is highest. Gaps are never
     /// filled. A project without `id-counters.json`, such as one from M1, counts from its
     /// highest ID.
+    ///
+    /// In a branch ([`IdScheme::Branch`]) it is a Branch ID `<prefix>~<code>-<random>`
+    /// instead, drawn again while it is an ID or `branchId` in the state or was given out by
+    /// this change already; the counters stay as they are.
     pub(crate) fn next_id(&mut self, prefix: &str) -> String {
+        if let IdScheme::Branch { code, random } = self.snapshot.id_scheme() {
+            let taken = self.taken.get_or_insert_with(|| taken_ids(self.snapshot));
+            loop {
+                let id = format!("{prefix}~{code}-{}", random.next_random_part());
+                if taken.insert(id.clone()) {
+                    return id;
+                }
+            }
+        }
         let highest_existing = self
             .snapshot
             .index()
@@ -144,20 +162,49 @@ impl<'a> IdAssignment<'a> {
     }
 }
 
-/// Prefix and number of an ID of the form `<prefix>-<digits>`, e.g. `("wall", 7)` for
-/// `wall-007`; `None` for any other ID, such as `storey-ground`.
-/// The prefix of an ID of the form `<prefix>-<digits>`, e.g. `wall` of `wall-007`; `None`
-/// for an ID of another form.
-pub(crate) fn id_prefix(id: &str) -> Option<&str> {
-    numbered_id(id).map(|(prefix, _)| prefix)
+/// The IDs of all Project Entities of `snapshot` and every `branchId` in its records, at
+/// any depth.
+fn taken_ids(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
+    fn branch_ids(json: &Value, taken: &mut BTreeSet<String>) {
+        match json {
+            Value::Object(fields) => {
+                for (key, value) in fields {
+                    match value {
+                        Value::String(id) if key == "branchId" => {
+                            taken.insert(id.clone());
+                        }
+                        _ => branch_ids(value, taken),
+                    }
+                }
+            }
+            Value::Array(values) => values.iter().for_each(|value| branch_ids(value, taken)),
+            _ => {}
+        }
+    }
+    let mut taken: BTreeSet<String> = snapshot
+        .index()
+        .entities()
+        .map(|entry| entry.id().to_string())
+        .collect();
+    for json in snapshot.records().iter().filter_map(|record| record.json()) {
+        branch_ids(json, &mut taken);
+    }
+    taken
 }
 
+/// The prefix of a Main ID or a Branch ID, e.g. `wall` of `wall-007` or `wall~DV-7f3k9q`;
+/// `None` for an ID of another form.
+pub(crate) fn id_prefix(id: &str) -> Option<&str> {
+    IdForm::of(id).map(|form| form.prefix())
+}
+
+/// Prefix and number of a Main ID `<prefix>-<digits>`, e.g. `("wall", 7)` for `wall-007`;
+/// `None` for any other ID, such as `storey-ground` or a Branch ID.
 pub(crate) fn numbered_id(id: &str) -> Option<(&str, u64)> {
-    let (prefix, digits) = id.rsplit_once('-')?;
-    if prefix.is_empty() || digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
+    match IdForm::of(id)? {
+        IdForm::Main { prefix, number } => Some((prefix, number)),
+        IdForm::Branch { .. } => None,
     }
-    Some((prefix, digits.parse().ok()?))
 }
 
 #[derive(Serialize)]
@@ -167,4 +214,36 @@ struct IdCountersJson<'a> {
     #[serde(rename = "type")]
     record_type: &'static str,
     counters: &'a BTreeMap<String, u64>,
+}
+
+/// `id-counters.json` of `snapshot` with the counter of each of `prefixes` as `common` has it,
+/// left out where `common` has none (#465): a branch whose own numbers become Branch IDs gives
+/// them back, because they were never in `main`. This is the one time a counter goes down
+/// (ADR 0005 keeps them up for Rückgängig). `None` if the record stays as it is, also when it
+/// is missing or its `counters` is no object.
+pub(crate) fn counters_reset_to(
+    snapshot: &ProjectSnapshot,
+    common: Option<&ProjectSnapshot>,
+    prefixes: &BTreeSet<String>,
+) -> Option<ChangedRecord> {
+    let record = snapshot.record(ID_COUNTERS_RECORD)?;
+    let mut json = record.json()?.clone();
+    let counters = json.get_mut("counters")?.as_object_mut()?;
+    let common = common
+        .and_then(|common| common.record(ID_COUNTERS_RECORD))
+        .and_then(|record| record.json())
+        .and_then(|json| json.get("counters"));
+    for prefix in prefixes {
+        match common.and_then(|counters| counters.get(prefix)) {
+            Some(counter) => counters.insert(prefix.clone(), counter.clone()),
+            None => counters.remove(prefix),
+        };
+    }
+    (json != *record.json()?).then(|| {
+        ChangedRecord::new(
+            snapshot,
+            ID_COUNTERS_RECORD,
+            Some(format_project_record(&json)),
+        )
+    })
 }

@@ -56,6 +56,8 @@ const AUTHOR = { name: "Formwerk E2E", email: "e2e@formwerk.invalid" };
 /** The branches of the demo: the one every project starts on, and the one it creates. */
 const MAIN = "main";
 const VARIANT = "variante";
+/** The Branch Code the core suggests for `variante` (#455), shown grey beside its name. */
+const VARIANT_CODE = "VA";
 
 /** The titles of the three Model Commits and the one of the merge commit. */
 const FIRST_COMMIT = "Wand mit Fenster";
@@ -63,6 +65,8 @@ const FIRST_DESCRIPTION = "Der Stand vor den Varianten.";
 const VARIANT_COMMIT = "Wand 3,20 m, Fenster verschoben";
 const MAIN_COMMIT = "Wand 3,00 m";
 const MERGE_COMMIT = `Merge ${VARIANT} in ${MAIN}`;
+/** The commit of the Branch Code that creating `variante` makes (#455). */
+const BRANCH_COMMIT = `Branch ${VARIANT} angelegt (Kürzel ${VARIANT_CODE})`;
 
 /** The refusal of the core for a Model Commit without a title (review of 19.11.2026). */
 const NO_TITLE = "Ein Model Commit braucht einen Titel.";
@@ -205,8 +209,11 @@ test("the demo of M8 Teil A: two branches change the height of the same wall, on
     await newBranchButton().click();
     const dialog = browser().$("dialog[open]");
     await dialog.waitForDisplayed();
-    await dialog.$("input").setValue(VARIANT);
-    await dialog.$("button=Anlegen").click();
+    // The field „Name“; „Kürzel“ under it takes the Branch Code the core suggests (#455).
+    await dialog.$$("input")[0].setValue(VARIANT);
+    const create = dialog.$("button=Anlegen");
+    await expect.poll(() => create.isEnabled(), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
+    await create.click();
     await dialog.waitForExist({ reverse: true });
     await expectCurrentBranch(VARIANT);
     await browser().$(`button[aria-label="Branch ${VARIANT}"]`).waitForDisplayed();
@@ -214,8 +221,8 @@ test("the demo of M8 Teil A: two branches change the height of the same wall, on
 
     // The list shows both branches, the new one marked as the current one; Escape folds it in.
     await openBranchList();
-    expect(await branchOptions()).toEqual([MAIN, VARIANT]);
-    expect(await branchList().$('li[aria-current="true"]').getText()).toBe(VARIANT);
+    expect(await branchOptions()).toEqual([MAIN, `${VARIANT} ${VARIANT_CODE}`]);
+    expect(await branchList().$('li[aria-current="true"]').getText()).toBe(`${VARIANT} ${VARIANT_CODE}`);
     await browser().keys(Key.Escape);
     await branchList().waitForExist({ reverse: true });
   });
@@ -378,11 +385,12 @@ test("the demo of M8 Teil A: two branches change the height of the same wall, on
       .poll(() => history.$$("button.git-commit-head").map((head) => head.getText()), {
         timeout: WAIT_TIMEOUT_MS,
       })
-      .toHaveLength(4);
+      .toHaveLength(5);
     const heads = await history.$$("button.git-commit-head").map((head) => head.getText());
     expect(heads[0]).toBe(MERGE_COMMIT);
-    expect(heads[3]).toBe(FIRST_COMMIT);
-    expect([...heads.slice(1, 3)].sort()).toEqual([MAIN_COMMIT, VARIANT_COMMIT].sort());
+    expect(heads[4]).toBe(FIRST_COMMIT);
+    // Creating `variante` committed its Branch Code (#455).
+    expect([...heads.slice(1, 4)].sort()).toEqual([MAIN_COMMIT, VARIANT_COMMIT, BRANCH_COMMIT].sort());
 
     const mergeRow = (await history.$$("li.git-commit-item"))[0];
     // No Working Changes after the merge: no mark above it.
@@ -463,9 +471,9 @@ function newBranchButton(): ChainablePromiseElement {
   return gitPanel().$('button[aria-label="Neuer Branch…"]');
 }
 
-/** The entry `name` of the {@link branchList}: a branch. */
+/** The entry `name` of the {@link branchList}: a branch, beside its Branch Code. */
 function branchOption(name: string): ChainablePromiseElement {
-  return branchList().$(`li.git-branch-option=${name}`);
+  return branchList().$(`li.git-branch-option*=${name}`);
 }
 
 /** The entries of the {@link branchList} in their order. */

@@ -32,11 +32,11 @@ use application_orchestrator::{
     RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
     StoreyScene, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
-use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{
-    HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide, MergeScenes, MergeState,
-    ModelBranch, ProjectRemote, SwitchChoice,
+    BranchCodeSuggestion, HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide,
+    MergeScenes, MergeState, ModelBranch, ProjectRemote, SwitchChoice,
 };
+use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
 
@@ -349,18 +349,42 @@ backend_commands! {
 
     /// „Neuer Branch“ (#360): creates the branch `name` at the last commit of the current
     /// branch and makes it the current one; the Working Changes and Undo Steps come along.
-    /// Answers with the Model Branches after it. Nothing is created if the name breaks a rule
-    /// of Git or exists already (the message says which), or before the first Model Commit.
-    fn create_branch(name: String) -> Result<Vec<ModelBranch>, ErrorMessage>
-        => create_branch(&name);
+    /// The branch has the Branch Code `code` (#455), the suggestion for `name` without one, in
+    /// a first commit „Branch <Name> angelegt (Kürzel <Code>)“ that adds its entry to
+    /// `branch-codes.json`. Answers with the Model Branches after it. Nothing is created if the
+    /// name breaks a rule of Git or exists already, or the code is of the wrong form or taken
+    /// (the message says which), or before the first Model Commit.
+    fn create_branch(name: String, code: Option<String>) -> Result<Vec<ModelBranch>, ErrorMessage>
+        => create_branch(&name, code.as_deref());
+
+    /// The Branch Code the dialog „Neuer Branch“ suggests for the branch `name` (#455): the
+    /// initials of its words, a digit from 2 to 9 added if the code is taken by the current
+    /// state, `main`, a local branch or a branch of the Remote as of the last Fetch (the dialog
+    /// fetches when it opens). `message` says why the code cannot be used, if it cannot.
+    fn suggest_branch_code(name: String) -> Result<BranchCodeSuggestion, ErrorMessage>
+        => suggest_branch_code(&name);
+
+    /// Why `code` cannot be a Branch Code (#455): of the wrong form, or taken by another
+    /// branch, as a sentence for the dialog; `null` if it can. `ownBranch` is the branch whose
+    /// code is changed, which may keep its own.
+    fn check_branch_code(code: String, own_branch: Option<String>) -> Result<Option<String>, ErrorMessage>
+        => check_branch_code(&code, own_branch.as_deref());
+
+    /// „Kürzel ändern…“ (#455): gives the current branch `name` the Branch Code `code` in a
+    /// commit „Kürzel von <Name> geändert (<alt> → <neu>)“; its Branch IDs stay. Only the
+    /// current branch can change it, and `main` has none. Answers with the Model Branches
+    /// after it.
+    fn set_branch_code(name: String, code: String) -> Result<Vec<ModelBranch>, ErrorMessage>
+        => set_branch_code(&name, &code);
 
     /// „Branch hier anlegen“ (#362): creates the branch `name` at the commit `commitId` of the
     /// history and makes it the current one, loading the project from that commit as
     /// `switch_branch` does, with its rules for Working Changes and `choice` (#361). Nothing is
     /// created if the name breaks a rule of Git or exists already (the message says which), and
-    /// nothing stays created if the switch does not take place.
-    fn create_branch_at(name: String, commit_id: String, choice: Option<SwitchChoice>) -> Result<ProjectState, ErrorMessage>
-        => create_branch_at(&name, &commit_id, choice);
+    /// nothing stays created if the switch does not take place. The branch has the Branch Code
+    /// `code` (#455) in a first commit of its own, as with `create_branch`.
+    fn create_branch_at(name: String, code: Option<String>, commit_id: String, choice: Option<SwitchChoice>) -> Result<ProjectState, ErrorMessage>
+        => create_branch_at(&name, code.as_deref(), &commit_id, choice);
 
     /// The history of the open project (#362): the Model Commits of every branch in
     /// topological order, newer ones first, with parents, title, description, Validation
@@ -389,6 +413,15 @@ backend_commands! {
     /// are lost if it is deleted, for the question before.
     fn unmerged_commits(name: String) -> Result<u32, ErrorMessage> => unmerged_commits(&name);
 
+    /// The answer to the question about the Working Changes of the current branch from before
+    /// the ID system (#465, `idMigrationPending` of the state): `commit` makes a Model Commit
+    /// first, `discard` puts the folder back to the last commit, as before a switch; then the
+    /// branch gets its Branch Code and Branch IDs in a commit „ID-System umgestellt“. Without
+    /// `choice`, Working Changes block it (the message says so). Answers with the state of the
+    /// project after it.
+    fn migrate_current_branch(choice: Option<SwitchChoice>) -> Result<ProjectState, ErrorMessage>
+        => migrate_current_branch(choice);
+
     /// The Remote of the open project (#405) with its `address`; `null` while it is connected
     /// with none.
     fn remote() -> Result<Option<ProjectRemote>, ErrorMessage> => remote();
@@ -399,6 +432,9 @@ backend_commands! {
     use remote_commands::clone_project;
     use remote_commands::pull_remote;
     use remote_commands::debug_build;
+    use remote_commands::update_branch;
+    use remote_commands::merge_into_main_start;
+    use remote_commands::merge_into_main_finish;
 
     /// „In <aktuell> mergen“ (#363): starts the merge of the branch `source` into the current
     /// one (ADR 0016) and answers with its two steps. Working Changes, a merge that runs
@@ -543,7 +579,7 @@ backend_commands! {
     /// „Auswahl in <aktueller Branch> übernehmen“ (#389): the components `entity_ids` of the
     /// last commit of the Model Branch `branch` come into the current branch, by the rules of
     /// the Project Kernel (the same component replaced, a new one with its ID, one whose ID the
-    /// current branch gave another component renumbered, a host with its windows and doors).
+    /// current branch gave another component refused, a host with its windows and doors).
     /// Accepted, it is the Undo Step „Aus Branch übernehmen“; blocked, `message` reads „Die
     /// Bauteile wurden nicht übernommen: …“. An error for the current branch, a branch that
     /// does not exist or has no commit, no common state, and a window whose wall the current
@@ -1018,8 +1054,9 @@ backend_commands! {
     fn known_github_issues() -> Result<Vec<GithubIssue>, ErrorMessage> => known_github_issues();
 
     /// The issues read last (`knownGithubIssues`) whose title, text or comments read so far
-    /// mention the component `id` of the open model, also under an ID it had before a merge
-    /// renumbered it (#413): number, title and whether it is open, open ones first.
+    /// mention the component `id` of the open model, also under its Branch ID (#458) or an ID
+    /// it had before a merge renumbered it (#413): number, title and whether it is open, open
+    /// ones first.
     fn component_issues(id: String) -> Result<Vec<ComponentIssue>, ErrorMessage> => component_issues(&id);
 
     use github_commands::github_issues;

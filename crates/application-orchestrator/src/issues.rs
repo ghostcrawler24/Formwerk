@@ -18,8 +18,9 @@
 //! An ID the open model has names that component. One it lacks, which a merge renumbered
 //! after the issue or comment was written (#413), names the component under its new ID: the
 //! Provenance files of the merges (`provenance/merge/`) tell which, and the time each was
-//! written decides whether the merge came after it. A component shows the
-//! issues that name it so ([`Orchestrator::component_issues`]).
+//! written decides whether the merge came after it (M8). A Branch ID names the component
+//! under the Main ID it got in `main` (`mainIds`, ADR 0019), whenever it was written. A
+//! component shows the issues that name it so ([`Orchestrator::component_issues`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
@@ -27,7 +28,8 @@ use std::slice;
 use std::sync::{Arc, Mutex};
 
 use project_kernel::{
-    ComponentKind, MergeLog, ProjectSnapshot, component_module, read_merge_logs, resolve_old_id,
+    ComponentKind, IdAlias, IdForm, MergeLog, component_module, current_id, read_merge_logs,
+    resolve_old_id,
 };
 use remote_host::{AccessToken, HostComment, HostIssue, RemoteHost};
 use serde::Serialize;
@@ -36,7 +38,7 @@ use crate::calendar::rfc3339_instant;
 use crate::github::{
     NOT_SIGNED_IN, forgetting_an_expired_account, github_error, host_error, lock, read_token,
 };
-use crate::{ChangeResult, CommentThread, Orchestrator, OrchestratorError};
+use crate::{ChangeResult, CommentThread, OpenProject, Orchestrator, OrchestratorError};
 
 /// The messages of the issues, word for word as the UI shows them.
 const NO_GITHUB_REPOSITORY: &str = "Das Projekt ist mit keinem Repository auf GitHub verbunden.";
@@ -165,7 +167,7 @@ impl Orchestrator {
     /// The issues read last of the project's repository ([`github_issues`]) with the comments
     /// read since, cut anew against the open model, without asking GitHub; none before.
     pub fn known_github_issues(&self) -> Result<Vec<GithubIssue>, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
+        let project = self.current_project()?;
         let Some(remote) = self.remote()? else {
             return Ok(Vec::new());
         };
@@ -175,7 +177,7 @@ impl Orchestrator {
             .as_ref()
             .filter(|known| known.address == remote.address)
             .map(|known| {
-                let model = Model::of(snapshot);
+                let model = Model::of(project);
                 known
                     .issues
                     .iter()
@@ -187,10 +189,10 @@ impl Orchestrator {
 
     /// The issues read last ([`Orchestrator::known_github_issues`]) whose title, text or
     /// comments read so far mention the component `id` of the open model, directly or under
-    /// an ID it had before a merge renumbered it; open ones first, else in the order of the
+    /// its Branch ID or an ID it had before a merge renumbered it; open ones first, else in the order of the
     /// list. None for an ID the model does not have.
     pub fn component_issues(&self, id: &str) -> Result<Vec<ComponentIssue>, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
+        let project = self.current_project()?;
         let address = self.remote()?.map(|remote| remote.address);
         let Some(known) = self
             .github
@@ -200,7 +202,7 @@ impl Orchestrator {
         else {
             return Ok(Vec::new());
         };
-        let model = Model::of(snapshot);
+        let model = Model::of(project);
         let named = Some(id.to_string());
         let (open, closed): (Vec<_>, Vec<_>) = known
             .issues
@@ -259,7 +261,7 @@ pub fn github_issue_comments(
             .map_err(host_error)
     })?;
     let mut orchestrator = lock(orchestrator);
-    let model = Model::of(&orchestrator.current_project()?.snapshot);
+    let model = Model::of(orchestrator.current_project()?);
     let parts = comments
         .iter()
         .map(|comment| github_comment(comment, &model))
@@ -316,7 +318,7 @@ pub fn create_github_issue(
             orchestrator.github.issues = Some(known);
         }
     }
-    let model = Model::of(&orchestrator.current_project()?.snapshot);
+    let model = Model::of(orchestrator.current_project()?);
     Ok(github_issue(&created, None, &model))
 }
 
@@ -416,13 +418,19 @@ impl IssuesStart {
 struct Model {
     /// The IDs of its components.
     components: BTreeSet<String>,
-    /// The merges recorded in it, by time, with the components each renumbered.
+    /// The merges recorded in it, by time, with the Main IDs each gave out (and, from M8, the
+    /// components each renumbered).
     merges: Vec<MergeLog>,
+    /// The IDs of the open model under another ID too (#461): a Main ID written in a text
+    /// names the entity a branch not updated yet still has under its Branch ID.
+    aliases: Vec<IdAlias>,
 }
 
 impl Model {
-    fn of(snapshot: &ProjectSnapshot) -> Self {
+    fn of(project: &OpenProject) -> Self {
+        let snapshot = &project.snapshot;
         Self {
+            aliases: project.id_aliases.clone(),
             components: snapshot
                 .objects()
                 .iter()
@@ -435,7 +443,8 @@ impl Model {
     /// The component of the open model the reference `#id`, written at `written_at`
     /// (RFC 3339), names: `id` itself while the open model has it; else `id` under the ID
     /// each merge since then gave it, one after the other, on the branch it merged from
-    /// ([`resolve_old_id`]); `None` if the model has none.
+    /// ([`resolve_old_id`], M8), and a Branch ID under the Main ID it got ([`current_id`],
+    /// ADR 0019); `None` if the model has none.
     fn current(&self, id: &str, written_at: &str) -> Option<String> {
         if self.components.contains(id) {
             return Some(id.to_string());
@@ -450,7 +459,14 @@ impl Model {
             .fold(id.to_string(), |id, merge| {
                 resolve_old_id(slice::from_ref(merge), &id, merge.source())
             });
-        self.components.contains(&id).then_some(id)
+        let id = current_id(&self.merges, &id);
+        if self.components.contains(&id) {
+            return Some(id);
+        }
+        // `main` knows the Main ID of an object this branch has under its Branch ID.
+        IdAlias::find(&self.aliases, &id)
+            .map(|alias| alias.record_id().to_string())
+            .filter(|record| self.components.contains(record))
     }
 }
 
@@ -487,7 +503,7 @@ fn github_comment(comment: &HostComment, model: &Model) -> GithubIssueComment {
 /// `text`, written at `written_at`, cut into plain text and references (see the module).
 fn parts(text: &str, written_at: &str, model: &Model) -> Vec<IssueTextPart> {
     let characters: Vec<char> = text.chars().collect();
-    let is_id = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    let is_id = |c: char| c.is_alphanumeric() || c == '-' || c == '_' || c == '~';
     let mut parts = Vec::new();
     let mut plain = String::new();
     let mut at = 0;
@@ -498,14 +514,14 @@ fn parts(text: &str, written_at: &str, model: &Model) -> Vec<IssueTextPart> {
             at += 1;
             continue;
         }
-        // The ID: letters, digits, `-` and `_`, beginning with a letter or digit, not ending
-        // in `-`.
+        // The ID: letters, digits, `-`, `_` and the `~` of a Branch ID (#456), beginning with a
+        // letter or digit, not ending in `-` or `~`.
         let start = at + 1;
         let mut end = start;
         while end < characters.len() && is_id(characters[end]) {
             end += 1;
         }
-        while end > start && characters[end - 1] == '-' {
+        while end > start && matches!(characters[end - 1], '-' | '~') {
             end -= 1;
         }
         let id: String = characters[start..end].iter().collect();
@@ -552,15 +568,13 @@ fn reference(id: &str, written_at: &str, model: &Model) -> Option<IssueTextPart>
     })
 }
 
-/// Whether `id` has the form of the ID of a component: the prefix of a Component Kind, a
-/// hyphen and digits, e.g. `wall-001`.
+/// Whether `id` has the form of the ID of a component: a Main ID or a Branch ID with the
+/// prefix of a Component Kind, e.g. `wall-001` or `wall~DV-7f3k9q` (#456).
 fn is_component_id(id: &str) -> bool {
-    id.rsplit_once('-').is_some_and(|(prefix, digits)| {
-        !digits.is_empty()
-            && digits.bytes().all(|byte| byte.is_ascii_digit())
-            && ComponentKind::KNOWN
-                .iter()
-                .filter_map(component_module)
-                .any(|module| module.id_prefix() == prefix)
+    IdForm::of(id).is_some_and(|form| {
+        ComponentKind::KNOWN
+            .iter()
+            .filter_map(component_module)
+            .any(|module| module.id_prefix() == form.prefix())
     })
 }

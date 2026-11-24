@@ -59,6 +59,11 @@
   overflow: hidden;
 }
 
+/* The menus of the commands (e.g. „Rückgängig-Verlauf“) fold out below the row. */
+.shell-commandbar.shell-surface {
+  overflow: visible;
+}
+
 /* A component in a bar; several share its width. */
 .shell-bar-item {
   display: flex;

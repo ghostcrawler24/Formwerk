@@ -3740,6 +3740,61 @@ fn branch_anlegen_wechseln() {
 }
 
 #[test]
+fn branch_kuerzel() {
+    check_parity(
+        "branch-kuerzel",
+        "Branch Code (#455): Vorschlag aus dem Namen, ein Branch mit Kürzel und seinem eigenen \
+         Commit, ein falsches und ein vergebenes Kürzel, der Vorschlag mit Ziffer auf main, ein \
+         Branch mit dem Vorschlag, Kürzel ändern (nicht auf main) und der Verlauf.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("suggestBranchCode", json!(["dach-variante"])),
+            call("suggestBranchCode", json!(["dachvariante"])),
+            call("createBranch", json!(["dach-variante", "dv"])),
+            call("createBranch", json!(["dach-variante", "DV"])),
+            call("checkBranchCode", json!(["DV", null])),
+            call("checkBranchCode", json!(["DV", "dach-variante"])),
+            call("checkBranchCode", json!(["1A", null])),
+            call("switchBranch", json!(["main"])),
+            call("suggestBranchCode", json!(["dach-variante"])),
+            call("createBranch", json!(["keller", "DV"])),
+            call("createBranch", json!(["keller", null])),
+            call("setBranchCode", json!(["keller", "KX"])),
+            call("setBranchCode", json!(["keller", "DV"])),
+            call("setBranchCode", json!(["main", "MA"])),
+            call("setBranchCode", json!(["dach-variante", "DX"])),
+            call("branches", json!([])),
+            call("history", json!([0, 10])),
+        ],
+    );
+}
+
+#[test]
+fn wand_im_branch() {
+    check_parity(
+        "wand-im-branch",
+        "Branch ID beim Zeichnen im Branch (#456): im Branch dachvariante mit Kürzel DV bekommen \
+         eine Wand und ihr Fenster Branch IDs aus der festen Zufallsfolge, das Fenster zeigt mit \
+         hostRef auf die Branch ID der Wand; zurück auf main bekommt die nächste Wand die nächste \
+         Main ID.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Erste Wand", ""])),
+            call("createBranch", json!(["dachvariante", "DV"])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call(
+                "createWindow",
+                json!([window("wall~DV-m23ynw", 2.0, "center", "left")]),
+            ),
+            call("workingChanges", json!([])),
+            call("switchBranch", json!(["main", { "kind": "discard" }])),
+            call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
+        ],
+    );
+}
+
+#[test]
 fn verlauf() {
     check_parity(
         "verlauf",
@@ -4115,10 +4170,12 @@ fn take_over_from_branch() {
         "uebernehmen",
         "Aus Branch übernehmen (#389): zwei Wände, Model Commit; in variante wall-001 3 m hoch \
          und eine neue wall-003, committet; zurück auf main eine andere neue wall-003, committet. \
-         Aus einem unbekannten Branch und aus dem aktuellen ist ein Fehler. wall-001 und wall-003 \
-         aus variante übernehmen ersetzt wall-001 und nummeriert die neue Wand auf wall-004 um, \
-         als Undo Step „Aus Branch übernehmen“; Rückgängig nimmt es zurück. Kopieren in der View \
-         auf variante und Einfügen gibt eine Kopie mit neuer ID (wall-005).",
+         Aus einem unbekannten Branch und aus dem aktuellen ist ein Fehler. wall-001 und die \
+         neue Wand wall~VA-m23ynw aus variante übernehmen ersetzt wall-001 und gibt der neuen Wand \
+         auf main im selben Undo Step „Aus Branch übernehmen“ ihre Main ID (wall-004, \
+         `branchId` wall~VA-m23ynw), da sie dort zum ersten Mal ankommt; Rückgängig nimmt es \
+         zurück, gibt die Nummer aber nicht frei. Kopieren in der View auf variante und Einfügen \
+         gibt eine Kopie mit der nächsten Main ID (wall-005).",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
             call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
@@ -4137,7 +4194,7 @@ fn take_over_from_branch() {
             call("takeOverFromBranch", json!(["main", ["wall-001"]])),
             call(
                 "takeOverFromBranch",
-                json!(["variante", ["wall-001", "wall-003"]]),
+                json!(["variante", ["wall-001", "wall~VA-m23ynw"]]),
             ),
             call("undo", json!([])),
             call("branchCopyToClipboard", json!(["variante", ["wall-001"]])),
@@ -4250,19 +4307,20 @@ fn merge_ergebnis_nachbessern() {
 }
 
 #[test]
-fn merge_umnummerieren() {
+fn merge_nach_main_mit_wechsel() {
     check_parity(
-        "merge-umnummerieren",
-        "Merge mit gleicher neuer ID (#367): eine Wand, Model Commit; in variante eine zweite Wand mit Fenster, in main eine andere zweite Wand, je committet, beide heißen wall-002. Der Merge von variante nummeriert die hereinkommende Wand ohne Frage auf wall-003 um (Schritt 2 nennt den alten Namen), ihr Fenster kommt nach ihr; nach dem Abschluss stehen beide Wände im Projekt, und eine neue Wand zählt danach weiter (wall-004).",
+        "merge-nach-main-mit-wechsel",
+        "Merge nach main mit Wechsel auf die Main ID (#458, ADR 0019): eine Wand, Model Commit;          in variante (Kürzel VA) eine zweite Wand mit Fenster und ein Kommentar an ihr,          committet; in main eine andere Wand (wall-002), committet. Der Tab Merge zeigt bis zum          Abschluss nur die Branch IDs; der Abschluss gibt der Wand aus variante wall-003, ihrem          Fenster window-001 und dem Kommentar comment-001, Hosts vor Subblöcken, mit hostRef          und objectRefs, und nennt das im Merge-Commit; eine neue Wand zählt danach weiter          (wall-004).",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
             call("modelCommit", json!(["Erste Wand", ""])),
-            call("createBranch", json!(["variante"])),
+            call("createBranch", json!(["variante", "VA"])),
             call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
             call(
                 "createWindow",
-                json!([window("wall-002", 2.0, "center", "left")]),
+                json!([window("wall~VA-m23ynw", 2.0, "center", "left")]),
             ),
+            call("createComment", json!([["wall~VA-m23ynw"], "Höhe prüfen"])),
             call("modelCommit", json!(["Nordwand mit Fenster", ""])),
             call("switchBranch", json!(["main"])),
             call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
@@ -4270,9 +4328,10 @@ fn merge_umnummerieren() {
             call("mergeStart", json!(["variante"])),
             call("mergeKeepAll", json!([])),
             call("mergeTakeAllWithoutConflict", json!([])),
-            call("mergeTakeAllWithoutConflict", json!([])),
             call("mergeFinish", json!([])),
+            call("commentThreads", json!([])),
             call("workingChanges", json!([])),
+            call("history", json!([0, 1])),
             call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
         ],
     );
@@ -4458,7 +4517,7 @@ fn notiz_anlegen() {
 fn merge_kommentare() {
     check_parity(
         "merge-kommentare",
-        "Kommentare im Merge (#395): eine Wand mit Kommentar, Model Commit; in variante eine Antwort, Erledigt und eine zweite Wand mit Kommentar, in main eine andere Antwort und eine andere zweite Wand mit Kommentar, je committet. Der Thread ist ein Eintrag ohne Host, die Antworten beider Branches kommen ohne Widerspruch zusammen, Erledigt kommt aus variante; die hereinkommende Wand wird wall-003, ihr Kommentar comment-003 und zeigt auf wall-003. Nach dem Abschluss gibt es drei Threads und keine Working Changes.",
+        "Kommentare im Merge (#395): eine Wand mit Kommentar, Model Commit; in variante eine Antwort, Erledigt und eine zweite Wand mit Kommentar, in main eine andere Antwort und eine andere zweite Wand mit Kommentar, je committet. Der Thread ist ein Eintrag ohne Host, die Antworten beider Branches kommen ohne Widerspruch zusammen, Erledigt kommt aus variante; die hereinkommende Wand wird wall-003, ihr Kommentar comment-003 und zeigt auf wall-003. Nach dem Abschluss gibt es drei Threads und keine Working Changes. Seit #456 haben Wand und Kommentar aus variante Branch IDs und werden nicht umnummeriert.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
             call("createComment", json!([["wall-001"], "Brüstung prüfen"])),
@@ -4470,7 +4529,7 @@ fn merge_kommentare() {
             ),
             call("resolveComment", json!(["comment-001", true])),
             call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
-            call("createComment", json!([["wall-002"], "Dämmung?"])),
+            call("createComment", json!([["wall~VA-m23ynw"], "Dämmung?"])),
             call("modelCommit", json!(["Geprüft", ""])),
             call("switchBranch", json!(["main"])),
             call(

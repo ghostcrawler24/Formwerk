@@ -18,7 +18,7 @@ use serde::Serialize;
 use version_control::{RemoteAccess, VersionControl, VersionControlError};
 
 use crate::ai::Lapse;
-use crate::branches::model_branches;
+use crate::branches::{MAIN, branch_tip, model_branches};
 use crate::github::{forgetting_an_expired_account, lock, remote_access};
 use crate::merge::{MERGE_RUNS, merge_error};
 use crate::model_commit::version_control_error;
@@ -31,6 +31,12 @@ const PULL_INTERRUPTED: &str =
     "Der Pull wurde nicht abgeschlossen: Projekt oder Branch haben sich währenddessen geändert.";
 const PULL_BLOCKED: &str =
     "Ein Pull braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
+const UPDATE_ON_MAIN: &str =
+    "Branch aktualisieren holt main in einen anderen Branch; main selbst ist schon aktuell.";
+const UPDATE_INTERRUPTED: &str =
+    "Der Branch wurde nicht aktualisiert: Projekt oder Branch haben sich währenddessen geändert.";
+const UPDATE_BLOCKED: &str =
+    "Branch aktualisieren braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
 
 /// The Remote of the open project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -229,8 +235,22 @@ pub enum PullOutcome {
     /// was loaded again from there as after a switch of branch.
     FastForwarded { project: ProjectState },
     /// Both the branch and its Upstream have commits of their own: the merge of the Upstream
-    /// into the branch runs, as one started from the branches.
-    Merging { merge: MergeState },
+    /// into the branch runs, as one started from the branches. On `main`, `moved` lists the
+    /// own new objects that moved up to the next free number because the Upstream gave their
+    /// Main ID out meanwhile (#463, ADR 0019), for the notice of the App; empty when none
+    /// did.
+    Merging {
+        merge: MergeState,
+        moved: Vec<MovedId>,
+    },
+}
+
+/// An own new object of the local `main` that moved up from its Main ID to the next free
+/// number on a Pull, e.g. from `wall-016` to `wall-017` (#463).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+pub struct MovedId {
+    pub from: String,
+    pub to: String,
 }
 
 /// Pull: fetches the commits of the Remote and brings those of the Upstream into the current
@@ -335,23 +355,117 @@ impl Orchestrator {
             });
         }
         let head = vc.head_commit(folder).map_err(version_control_error)?;
-        Ok(PullOutcome::Merging {
-            merge: self.start_merge(
-                folder,
-                &upstream.name,
-                Some(upstream_commit),
-                branch.to_string(),
-                head,
-            )?,
-        })
+        let merge = self.start_merge(
+            folder,
+            &upstream.name,
+            Some(upstream_commit),
+            branch.to_string(),
+            head,
+        )?;
+        let moved = self
+            .merge
+            .as_ref()
+            .map(|session| {
+                session
+                    .moved()
+                    .iter()
+                    .map(|moved| MovedId {
+                        from: moved.from().to_string(),
+                        to: moved.to().to_string(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(PullOutcome::Merging { merge, moved })
+    }
+}
+
+/// „Branch aktualisieren“ (#459, ADR 0019): starts the merge per component of `main` into
+/// the current branch, as one started from the branches; with a Remote of the Upstream of
+/// `main` (`origin/main`) after a Fetch, else of `main`. An object that arrived in `main`
+/// since is recognised by its `branchId` and gets its Main ID in the branch too
+/// ([`project_kernel::MergeSession::start`]). Its merge commit is „main in <Branch>
+/// aktualisiert“; Formwerk offers no Rebase. Refused on `main`, while a merge runs and with
+/// Working Changes, as a merge is. The Fetch runs outside the lock, to GitHub with the token of
+/// the account (#410); if the project or its branch changed meanwhile, nothing is merged.
+pub fn update_branch(orchestrator: &Mutex<Orchestrator>) -> Result<MergeState, OrchestratorError> {
+    let (start, branch, has_remote) = {
+        let orchestrator = lock(orchestrator);
+        let start = start_of(&orchestrator)?;
+        let branch = current_branch(start.version_control.as_ref(), &start.folder)?;
+        orchestrator.updatable(&start.folder, &branch)?;
+        let has_remote = start
+            .version_control
+            .remote_address(&start.folder)
+            .map_err(version_control_error)?
+            .is_some();
+        (start, branch, has_remote)
+    };
+    if has_remote {
+        let access = start.origin_access()?;
+        forgetting_an_expired_account(orchestrator, || {
+            start
+                .version_control
+                .fetch(&start.folder, access.as_ref())
+                .map_err(version_control_error)
+        })?;
+    }
+    lock(orchestrator).finish_update(&start.folder, &branch)
+}
+
+impl Orchestrator {
+    /// Refuses updating `branch` on `main`, while a merge runs and with Working Changes; the
+    /// files Formwerk writes itself block nothing (#402).
+    fn updatable(&self, folder: &Path, branch: &str) -> Result<(), OrchestratorError> {
+        if branch == MAIN {
+            return Err(merge_error(UPDATE_ON_MAIN));
+        }
+        if self.merge.is_some() {
+            return Err(merge_error(MERGE_RUNS));
+        }
+        if self.has_blocking_working_changes(folder)? {
+            return Err(merge_error(UPDATE_BLOCKED));
+        }
+        Ok(())
+    }
+
+    /// After the Fetch of „Branch aktualisieren“ of `branch` in `folder`, under the lock
+    /// again: starts the merge of the Upstream of `main`, or of `main` without one.
+    fn finish_update(
+        &mut self,
+        folder: &Path,
+        branch: &str,
+    ) -> Result<MergeState, OrchestratorError> {
+        let vc = Arc::clone(&self.version_control);
+        if self.current_project()?.snapshot.root() != folder
+            || vc
+                .current_branch(folder)
+                .map_err(version_control_error)?
+                .as_deref()
+                != Some(branch)
+        {
+            return Err(merge_error(UPDATE_INTERRUPTED));
+        }
+        self.updatable(folder, branch)?;
+        let (source, source_commit) =
+            match vc.upstream(folder, MAIN).map_err(version_control_error)? {
+                Some(upstream) => (
+                    upstream.name,
+                    vc.upstream_commit(folder, MAIN)
+                        .map_err(version_control_error)?,
+                ),
+                None => (MAIN.to_string(), branch_tip(vc.as_ref(), folder, MAIN)?),
+            };
+        let head = vc.head_commit(folder).map_err(version_control_error)?;
+        self.start_merge(folder, &source, source_commit, branch.to_string(), head)
     }
 }
 
 /// What a call to the Remote takes from the orchestrator under the lock.
-struct RemoteStart {
+pub(crate) struct RemoteStart {
     /// The folder of the open project.
-    folder: PathBuf,
-    version_control: Arc<dyn VersionControl + Send + Sync>,
+    pub(crate) folder: PathBuf,
+    pub(crate) version_control: Arc<dyn VersionControl + Send + Sync>,
     /// The host of the account and the keychain with its token (#409).
     host: Option<Arc<dyn RemoteHost>>,
     store: Arc<dyn SecretStore>,
@@ -365,7 +479,7 @@ impl RemoteStart {
     }
 
     /// The access to the Remote `origin` of the project; none without one.
-    fn origin_access(&self) -> Result<Option<RemoteAccess>, OrchestratorError> {
+    pub(crate) fn origin_access(&self) -> Result<Option<RemoteAccess>, OrchestratorError> {
         match self
             .version_control
             .remote_address(&self.folder)
@@ -384,7 +498,7 @@ fn remote_start(orchestrator: &Mutex<Orchestrator>) -> Result<RemoteStart, Orche
 }
 
 /// What a call to the Remote takes from `orchestrator`, which the caller has locked.
-fn start_of(orchestrator: &Orchestrator) -> Result<RemoteStart, OrchestratorError> {
+pub(crate) fn start_of(orchestrator: &Orchestrator) -> Result<RemoteStart, OrchestratorError> {
     let folder = orchestrator
         .current_project()?
         .snapshot
@@ -412,7 +526,7 @@ fn push_current_branch(
 }
 
 /// The current branch of the project folder `folder`.
-fn current_branch(
+pub(crate) fn current_branch(
     version_control: &dyn VersionControl,
     folder: &Path,
 ) -> Result<String, OrchestratorError> {

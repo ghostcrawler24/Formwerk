@@ -1,5 +1,5 @@
 {
-  "about": "Aus Branch übernehmen (#389): zwei Wände, Model Commit; in variante wall-001 3 m hoch und eine neue wall-003, committet; zurück auf main eine andere neue wall-003, committet. Aus einem unbekannten Branch und aus dem aktuellen ist ein Fehler. wall-001 und wall-003 aus variante übernehmen ersetzt wall-001 und nummeriert die neue Wand auf wall-004 um, als Undo Step „Aus Branch übernehmen“; Rückgängig nimmt es zurück. Kopieren in der View auf variante und Einfügen gibt eine Kopie mit neuer ID (wall-005).",
+  "about": "Aus Branch übernehmen (#389): zwei Wände, Model Commit; in variante wall-001 3 m hoch und eine neue wall-003, committet; zurück auf main eine andere neue wall-003, committet. Aus einem unbekannten Branch und aus dem aktuellen ist ein Fehler. wall-001 und die neue Wand wall~VA-m23ynw aus variante übernehmen ersetzt wall-001 und gibt der neuen Wand auf main im selben Undo Step „Aus Branch übernehmen“ ihre Main ID (wall-004, `branchId` wall~VA-m23ynw), da sie dort zum ersten Mal ankommt; Rückgängig nimmt es zurück, gibt die Nummer aber nicht frei. Kopieren in der View auf variante und Einfügen gibt eine Kopie mit der nächsten Main ID (wall-005).",
   "folder": "uebernehmen",
   "start": {
     "status": "ok",
@@ -354,7 +354,8 @@
           {
             "name": "variante",
             "hasCommit": true,
-            "current": true
+            "current": true,
+            "branchCode": "VA"
           }
         ]
       }
@@ -548,9 +549,9 @@
           "message": null,
           "entries": [
             {
-              "entityId": "wall-003",
+              "entityId": "wall~VA-m23ynw",
               "operation": "created",
-              "recordPath": "objects/wall-003/object.json"
+              "recordPath": "objects/wall~VA-m23ynw/object.json"
             }
           ],
           "state": {
@@ -630,7 +631,7 @@
                     }
                   },
                   {
-                    "entityId": "wall-003",
+                    "entityId": "wall~VA-m23ynw",
                     "axis": [
                       [
                         0.0,
@@ -699,7 +700,7 @@
                     "kind": "cut"
                   },
                   {
-                    "entityId": "wall-003",
+                    "entityId": "wall~VA-m23ynw",
                     "points": [
                       [
                         0.0,
@@ -1128,7 +1129,7 @@
         "variante",
         [
           "wall-001",
-          "wall-003"
+          "wall~VA-m23ynw"
         ]
       ],
       "answer": {

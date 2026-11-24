@@ -178,7 +178,8 @@ test("a view only to look at shows the comments of its branch in the panel Komme
   await screen.findByRole("img", { name: VIEW });
 
   const panel = await commentsPanel();
-  const thread = await within(panel).findByRole("listitem", { name: "comment-001" });
+  // Made in `variante`, the thread has a Branch ID (#456).
+  const thread = await within(panel).findByRole("listitem", { name: "comment~VA-m23ynw" });
   expect(within(thread).getByText("Höhe prüfen")).toBeInTheDocument();
   expect(threads).toHaveBeenCalledWith("variante");
   // Only to look at: no field „Antwort“, no „Erledigt“.

@@ -383,6 +383,14 @@ pub(crate) fn forgetting_an_expired_account<T>(
     result
 }
 
+impl Orchestrator {
+    /// Forgets the account read last after the Remote refused its token, for a call that holds
+    /// the lock itself (#464); see [`forgetting_an_expired_account`].
+    pub(crate) fn forget_expired_account(&mut self) {
+        self.github.account = None;
+    }
+}
+
 /// A refusal of the host: a refused token as [`OrchestratorError::GithubAccessExpired`], any
 /// other with the host's message.
 pub(crate) fn host_error(error: HostError) -> OrchestratorError {

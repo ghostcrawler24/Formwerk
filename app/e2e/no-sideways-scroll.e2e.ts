@@ -89,6 +89,8 @@ const NOT_MEASURED: Readonly<Record<string, string>> = {
   MULTIPLY_OPENING_DIALOG: "needs a window or a door in a wall",
   SAVE_AS_TYPE_DIALOG: "needs a window or a door to save as a type",
   STOREY_MOVE_DIALOG: "needs a selection and „Auf Geschoss“ with a second Storey",
+  CHANGE_BRANCH_CODE_DIALOG: "needs a current branch other than main, where „Kürzel ändern…“ is greyed out",
+  ID_MIGRATION_DIALOG: "needs a project from before M9.3 with a branch without a Branch Code",
 };
 
 /** The sources of the app, where the dialogs are registered. */

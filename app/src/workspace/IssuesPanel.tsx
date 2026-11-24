@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { GithubIssue, IssueTextPart, ProjectState } from "../backend/BackendClient";
+import type {
+  GithubIssue,
+  IssueTextPart,
+  ProjectIdAlias,
+  ProjectState,
+} from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
 import { SignInAgain, useOnGithubAccountChange, useStartGithubSignIn } from "./GithubAccount";
 import { useOpenIssueDialog } from "./IssueDialog";
+import { earlierTooltip, shownId } from "./IdAliases";
 import { useIssuesInfobox } from "./IssuesInfobox";
 import { ReferenceLink } from "./References";
 import {
@@ -177,6 +183,7 @@ export function IssuesPanel({
     <IssueText
       parts={parts}
       target={target}
+      aliases={project.idAliases}
       listed={issues ?? []}
       onShowIssue={showIssue}
       onNotice={onNotice}
@@ -316,12 +323,14 @@ export function useRemoteOnGithub(project: ProjectState): boolean {
 function IssueText({
   parts,
   target,
+  aliases,
   listed,
   onShowIssue,
   onNotice,
 }: {
   parts: readonly IssueTextPart[];
   target: SelectionTarget | null;
+  aliases: readonly ProjectIdAlias[] | undefined;
   listed: readonly GithubIssue[];
   onShowIssue: (number: number) => void;
   onNotice: (message: string) => void;
@@ -360,8 +369,43 @@ function IssueText({
             #{part.id}
           </button>
         ) : (
-          <ReferenceLink key={position} id={part.current} text={`#${part.id}`} target={target} />
+          <IssueComponentLink
+            key={position}
+            written={part.id}
+            current={part.current}
+            aliases={aliases}
+            target={target}
+          />
         );
     }
   });
+}
+
+/**
+ * A reference of an issue to a component of the model: shown with the current ID and, where
+ * the issue was written with another one, the tooltip „früher …“ (#461); `current` is the ID the
+ * records of the open model have, which a click selects.
+ */
+function IssueComponentLink({
+  written,
+  current,
+  aliases,
+  target,
+}: {
+  written: string;
+  current: string;
+  aliases: readonly ProjectIdAlias[] | undefined;
+  target: SelectionTarget | null;
+}) {
+  const { shown, tooltip } = shownId(aliases, current);
+  return (
+    <ReferenceLink
+      id={current}
+      text={`#${shown}`}
+      tooltip={
+        tooltip ?? (shown === written ? null : earlierTooltip({ earlier: written, pending: false }))
+      }
+      target={target}
+    />
+  );
 }

@@ -10,11 +10,12 @@ use std::time::SystemTime;
 
 use project_kernel::{
     ComponentKind, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus, MergePart, MergeSession,
-    load_other_files, revert_merge_outcome, write_merge_outcome,
+    format_project_record_path, load_other_files, revert_merge_outcome, write_merge_outcome,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::ai::Lapse;
+use crate::branches::MAIN;
 use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
 use crate::parameter_names::{ParameterOwner, parameter_name};
@@ -44,6 +45,10 @@ pub struct MergeState {
     pub result: Option<MergeResult>,
     /// What the last answer or repair dropped, e.g. a repair whose error is gone (#369).
     pub notes: Vec<String>,
+    /// Whether „Merge abschließen“ pushes `main` at once: a merge of „In main mergen“ with a
+    /// Remote (#464, `merge_into_main.rs`); left out otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub pushes: bool,
 }
 
 /// An entry of step 1 or step 2: one component a branch created, changed or deleted.
@@ -70,11 +75,6 @@ pub struct MergeEntry {
     /// added; answered `take` („löschen“, „wiederherstellen“) or `skip` („behalten“,
     /// „gelöscht lassen“).
     pub against: Vec<String>,
-    /// The ID the component had on the incoming branch if the merge renumbered it, for
-    /// „hieß in variante wall-003“ (step 2); left out for most.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[specta(optional)]
-    pub renamed_from: Option<String>,
     pub status: MergeEntryStatus,
 }
 
@@ -225,9 +225,7 @@ impl Orchestrator {
             .map_err(version_control_error)?
             .ok_or_else(|| merge_error("Ein Merge braucht einen aktuellen Branch."))?;
         if self.has_blocking_working_changes(&folder)? {
-            return Err(merge_error(
-                "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.",
-            ));
+            return Err(merge_error(MERGE_BLOCKED));
         }
         let branches = vc.branches(&folder).map_err(version_control_error)?;
         let commit_of = |name: &str| {
@@ -280,6 +278,12 @@ impl Orchestrator {
         let incoming = self.commit_state(folder, &source_commit)?;
         let target_state =
             project_kernel::load_project(folder).map_err(|error| kernel_error(folder, error))?;
+        // A take-over into `main` makes no merge commit: what it brought gets its state at the
+        // take-over as common state, from the source commit of its Provenance file (#453).
+        let base =
+            project_kernel::base_with_take_overs(base, [&target_state, &incoming], |commit| {
+                self.commit_state(folder, commit)
+            })?;
         // The files that are no Project Records go per file (#370).
         let other_files = |root: &std::path::Path| {
             load_other_files(root).map_err(|error| kernel_error(root, error))
@@ -289,20 +293,23 @@ impl Orchestrator {
             other_files(folder)?,
             other_files(incoming.root())?,
         ];
+        let info = MergeInfo {
+            target,
+            source: source.to_string(),
+            base_commit,
+            target_commit,
+            source_commit,
+        };
+        // Into `main` the own new Main IDs the source gave out meanwhile move up (#463).
+        let session = if info.target == MAIN {
+            MergeSession::start_into_main(base, target_state, incoming, info)
+        } else {
+            MergeSession::start(base, target_state, incoming, info)
+        };
         self.merge = Some(
-            MergeSession::start(
-                base,
-                target_state,
-                incoming,
-                MergeInfo {
-                    target,
-                    source: source.to_string(),
-                    base_commit,
-                    target_commit,
-                    source_commit,
-                },
-            )
-            .with_other_files(files),
+            session
+                .map_err(|error| merge_error(&error.to_string()))?
+                .with_other_files(files),
         );
         self.merge_view()
     }
@@ -310,7 +317,10 @@ impl Orchestrator {
     /// The merge that runs, `None` without one.
     pub fn merge_state(&self) -> Result<Option<MergeState>, OrchestratorError> {
         self.current_project()?;
-        Ok(self.merge.as_ref().map(merge_state))
+        Ok(self
+            .merge
+            .as_ref()
+            .map(|session| self.pushing(merge_state(session))))
     }
 
     /// Answers the entry `key` of the merge, a contradiction per parameter under
@@ -353,10 +363,14 @@ impl Orchestrator {
     }
 
     /// „Merge abschließen“: writes the result into the project folder, makes the merge commit
-    /// „Merge <Quelle> in <Ziel>“ (for the Upstream of a Pull „Pull von <Upstream>“, #406)
-    /// with both branches as parents and loads the project again:
-    /// the Undo Steps are empty, an open AI Change Set lapses with „Merge abgeschlossen“ (its
-    /// Provenance Log comes into the merge commit). Nothing is written while a step is open,
+    /// „Merge <Quelle> in <Ziel>“ (for the Upstream of a Pull „Pull von <Upstream>“, #406; for
+    /// `main` or its Upstream into another branch „main in <Ziel> aktualisiert“, #459)
+    /// with both branches as parents and loads the project again. Into `main` (also on a Pull)
+    /// every object of the result with a Branch ID gets its Main ID in the order of its
+    /// creation on the source, which version control tells (#458, ADR 0019); see
+    /// [`MergeSession::finish_into_main`]. Then the Undo Steps are empty, an open AI Change Set
+    /// lapses with „Merge abgeschlossen“ (its Provenance Log comes into the merge commit).
+    /// Nothing is written while a step is open,
     /// the result has a Validation Error, the project folder has Working Changes or the
     /// current branch moved since the start.
     pub fn merge_finish(&mut self) -> Result<ProjectState, OrchestratorError> {
@@ -366,13 +380,31 @@ impl Orchestrator {
             .as_ref()
             .ok_or_else(|| merge_error("Es läuft kein Merge."))?;
         let info = session.info().clone();
-        let outcome = session
-            .finish(
-                &rfc3339_utc(SystemTime::now()),
-                &info.source_commit[..info.source_commit.len().min(7)],
-            )
-            .map_err(|error| merge_error(&error.to_string()))?;
+        let time = rfc3339_utc(SystemTime::now());
+        let short_id = &info.source_commit[..info.source_commit.len().min(7)];
         let vc = &self.version_control;
+        // Into `main` every object with a Branch ID arrives for the first time and gets its
+        // Main ID, in the order of its creation on the source (ADR 0019); also on a Pull.
+        let outcome = if info.target == MAIN {
+            let records: Vec<(String, String)> = session
+                .records_with_branch_ids()
+                .map_err(|error| merge_error(&error.to_string()))?
+                .into_iter()
+                .map(|(id, path)| (format_project_record_path(&path), id))
+                .collect();
+            let times = vc
+                .creation_times(&folder, &info.base_commit, &info.source_commit, &records)
+                .map_err(version_control_error)?;
+            let creation_times = records
+                .into_iter()
+                .zip(times)
+                .filter_map(|((_, id), time)| Some((id, time?)))
+                .collect();
+            session.finish_into_main(&time, short_id, &creation_times)
+        } else {
+            session.finish(&time, short_id)
+        }
+        .map_err(|error| merge_error(&error.to_string()))?;
         if self.has_blocking_working_changes(&folder)? {
             return Err(merge_error(
                 "Der Merge wurde nicht abgeschlossen: Es gibt Working Changes, die nicht committet sind.",
@@ -391,8 +423,17 @@ impl Orchestrator {
             .upstream(&folder, &info.target)
             .map_err(version_control_error)?
             .is_some_and(|upstream| upstream.name == info.source);
+        // The merge of `main` (or of its Upstream) into another branch updates it (#459):
+        // „main in dachvariante aktualisiert“.
+        let updated = info.target != MAIN
+            && (info.source == MAIN
+                || vc
+                    .upstream(&folder, MAIN)
+                    .map_err(version_control_error)?
+                    .is_some_and(|upstream| upstream.name == info.source));
         let message = match outcome.commit_message().split_once('\n') {
             Some((_, rest)) if pulled => format!("Pull von {}\n{rest}", info.source),
+            Some((_, rest)) if updated => format!("main in {} aktualisiert\n{rest}", info.target),
             _ => outcome.commit_message().to_string(),
         };
         self.leave_ai_state(Lapse::MergeFinished);
@@ -408,9 +449,11 @@ impl Orchestrator {
         self.reload_after_checkout()
     }
 
-    /// „Abbrechen“: forgets the merge; nothing was written.
+    /// „Abbrechen“: forgets the merge, and what „In main mergen“ kept for its tries (#464);
+    /// nothing was written.
     pub fn merge_abort(&mut self) {
         self.merge = None;
+        self.forget_into_main();
     }
 
     /// Aborts the merge that runs after a change of the current branch (spec: „Ändert der
@@ -430,11 +473,19 @@ impl Orchestrator {
             .ok_or_else(|| merge_error("Es läuft kein Merge."))
     }
 
-    fn merge_view(&self) -> Result<MergeState, OrchestratorError> {
+    pub(crate) fn merge_view(&self) -> Result<MergeState, OrchestratorError> {
         self.merge
             .as_ref()
-            .map(merge_state)
+            .map(|session| self.pushing(merge_state(session)))
             .ok_or_else(|| merge_error("Es läuft kein Merge."))
+    }
+
+    /// `state` of the merge that runs, with whether its finish pushes (#464).
+    fn pushing(&self, state: MergeState) -> MergeState {
+        MergeState {
+            pushes: self.merge_pushes(),
+            ..state
+        }
     }
 
     /// Refuses switching the branch while a merge runs.
@@ -524,6 +575,7 @@ fn merge_state(session: &MergeSession) -> MergeState {
             fixable: result.fixable().to_vec(),
         }),
         notes: state.notes().to_vec(),
+        pushes: false,
     }
 }
 
@@ -579,7 +631,6 @@ impl MergeEntry {
                 })
                 .collect(),
             against: item.against().to_vec(),
-            renamed_from: item.renamed_from().map(str::to_string),
             status: match item.status() {
                 MergeItemStatus::Open => MergeEntryStatus::Open,
                 MergeItemStatus::Decided(answer) => MergeEntryStatus::Decided {
@@ -664,6 +715,10 @@ fn part_name(part: &MergePart) -> String {
 
 /// Why a merge or a Pull (#406) does not start while one runs.
 pub(crate) const MERGE_RUNS: &str = "Es läuft schon ein Merge.";
+
+/// Why a merge, also of „In main mergen“ (#464), does not start with Working Changes.
+pub(crate) const MERGE_BLOCKED: &str =
+    "Ein Merge braucht einen Stand ohne Working Changes: Erst committen oder verwerfen.";
 
 pub(crate) fn merge_error(message: &str) -> OrchestratorError {
     OrchestratorError::Merge {

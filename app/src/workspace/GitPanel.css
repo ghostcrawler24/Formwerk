@@ -660,3 +660,10 @@
     transform: rotate(360deg);
   }
 }
+
+/* The Branch Code behind the name of a branch in the list of the branch button (#455). */
+.git-branch-code {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--dim);
+}

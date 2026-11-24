@@ -45,7 +45,7 @@ use std::sync::Arc;
 
 use geometry::GeometryEngine;
 use project_kernel::{
-    Clipboard, MergeSession, ProjectSnapshot, ValidationReport, validate_project,
+    Clipboard, IdRandom, MergeSession, ProjectSnapshot, ValidationReport, validate_project,
 };
 use version_control::VersionControl;
 
@@ -56,6 +56,7 @@ use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 mod agent_guide;
 pub mod ai;
 mod ai_access;
+mod branch_codes;
 mod branch_view;
 mod branches;
 mod cad_attributes;
@@ -70,8 +71,12 @@ mod door_creation;
 mod error;
 mod github;
 mod history;
+mod id_migration;
+mod id_resolution;
+mod id_scheme;
 mod issues;
 mod merge;
+mod merge_into_main;
 mod merge_scene;
 mod model_commit;
 mod notes;
@@ -112,6 +117,7 @@ mod working_changes;
 
 pub use agent_guide::AGENT_GUIDE_VERSION;
 pub use ai_access::AiAccess;
+pub use branch_codes::BranchCodeSuggestion;
 pub use branches::{BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice};
 pub use cad_attributes::{
     CadAttributeEdit, CadAttributeEntry, CadAttributeList, SuppliedCadAttribute,
@@ -131,6 +137,7 @@ pub use github::{
     connect_new_github_repository, github_account, github_repositories, github_sign_in_status,
     start_github_sign_in,
 };
+pub use id_resolution::IdResolution;
 pub use issues::{
     ComponentIssue, GithubIssue, GithubIssueComment, IssueTextPart, create_github_issue,
     create_issue_from_comment, github_issue_comments, github_issues,
@@ -139,6 +146,7 @@ pub use merge::{
     MergeAnswer, MergeAppliedFix, MergeEntry, MergeEntryKind, MergeEntryStatus, MergeFix,
     MergeResult, MergeResultEntry, MergeResultOperation, MergeState, ParameterConflict,
 };
+pub use merge_into_main::{MergeIntoMain, merge_into_main_finish, merge_into_main_start};
 pub use merge_scene::{
     MergeMark, MergeMarkChange, MergeModelScene, MergeScene, MergeSceneSide, MergeScenes,
 };
@@ -159,8 +167,8 @@ pub use project_settings::{
 };
 pub use recent_projects::RecentProject;
 pub use remote::{
-    ProjectRemote, PullOutcome, RemotePage, clone_project, connect_remote, fetch_remote,
-    pull_remote, push_remote,
+    MovedId, ProjectRemote, PullOutcome, RemotePage, clone_project, connect_remote, fetch_remote,
+    pull_remote, push_remote, update_branch,
 };
 pub use renovation_filter::RenovationFilter;
 pub use scene::SceneFaceGroup;
@@ -180,8 +188,8 @@ pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
-pub use state::ProjectPenSet;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
+pub use state::{ProjectIdAlias, ProjectPenSet};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use wall_adjust::WallAdjust;
@@ -228,6 +236,15 @@ pub struct Orchestrator {
     kept_states: state_scene::KeptStates,
     /// The account at GitHub with the sign-in that runs (#409, `github.rs`).
     github: github::GithubState,
+    /// Where the random parts of Branch IDs come from (#456, `id_scheme.rs`).
+    id_random: IdRandom,
+    /// What „In main mergen“ keeps between its tries (#464, `merge_into_main.rs`).
+    into_main: Option<merge_into_main::IntoMain>,
+    /// Called between the merge commit of „In main mergen“ and its Push, in tests.
+    before_merge_push: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// The merge logs of the commits of `main` read for the aliases of a branch, by commit
+    /// (#461, `id_resolution.rs`).
+    main_logs: id_resolution::MainLogs,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -239,6 +256,11 @@ struct OpenProject {
     /// removed when the project was opened or loaded after a checkout (#403); the state
     /// shows it as a Warning.
     agent_guide_failure: Option<String>,
+    /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
+    /// because of its Working Changes (#465); the state names it so the UI asks.
+    id_migration_pending: Option<String>,
+    /// The IDs the open state also knows under another one (#461, `id_resolution.rs`).
+    id_aliases: Vec<project_kernel::IdAlias>,
 }
 
 impl Orchestrator {
@@ -265,6 +287,10 @@ impl Orchestrator {
             merge: None,
             kept_states: Default::default(),
             github: Default::default(),
+            id_random: IdRandom::system(),
+            into_main: None,
+            before_merge_push: None,
+            main_logs: Default::default(),
         }
     }
 
@@ -287,18 +313,22 @@ impl Orchestrator {
             .ok_or(OrchestratorError::NoOpenProject)
     }
 
-    /// The project the kernel loaded, validated by the kernel and with the scene of each
-    /// Storey, its floor plan with the Pen Set chosen for it; only components with a new
-    /// cache key go to the engine.
+    /// The project the kernel loaded, with the ID-Schema of its branch (`id_scheme.rs`),
+    /// validated by the kernel and with the scene of each Storey, its floor plan with the Pen
+    /// Set chosen for it; only components with a new cache key go to the engine.
     fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {
+        let snapshot = self.with_id_scheme(snapshot);
         // A reload after a change keeps the failure of the project that is open.
-        let agent_guide_failure = self
+        let same = self
             .open_project
             .as_ref()
-            .filter(|open| open.snapshot.root() == snapshot.root())
-            .and_then(|open| open.agent_guide_failure.clone());
+            .filter(|open| open.snapshot.root() == snapshot.root());
+        let agent_guide_failure = same.and_then(|open| open.agent_guide_failure.clone());
+        let id_migration_pending = same.and_then(|open| open.id_migration_pending.clone());
         OpenProject {
             agent_guide_failure,
+            id_migration_pending,
+            id_aliases: self.aliases_of(&snapshot),
             report: validate_project(&snapshot),
             scenes: self.mesh_cache.scenes(
                 self.geometry_engine.as_ref(),

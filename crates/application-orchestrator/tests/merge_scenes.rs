@@ -214,7 +214,7 @@ fn variante_deletes_main_adds(user_data: &UserDataFolder, folder: &ProjectFixtur
         assert_accepted(&orchestrator.create_wall(&wall_from(start, end)).unwrap());
     }
     orchestrator.model_commit("Zwei Wände", "").unwrap();
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     assert_accepted(
         &orchestrator
             .delete_objects(&["wall-002".to_string()])

@@ -1,0 +1,10 @@
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "comment": 1,
+    "layer": 2,
+    "wall": 3,
+    "window": 1
+  }
+}

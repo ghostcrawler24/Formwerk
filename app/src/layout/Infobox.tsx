@@ -9,6 +9,7 @@ import {
   type InfoboxField,
   type InfoboxLengthField,
   type InfoboxLinksField,
+  type InfoboxTextField,
   type InfoboxOverride,
 } from "./contract";
 import { CommitInput } from "./CommitInput";
@@ -355,6 +356,20 @@ function LinksField({ field }: { field: InfoboxLinksField }) {
   );
 }
 
+/** A text that is only shown after its label, e.g. the ID a component had before (#461). */
+function TextField({ field }: { field: InfoboxTextField }) {
+  return (
+    <div className="infobox-field infobox-text" role="group" aria-label={field.label}>
+      <span className="infobox-label" aria-hidden="true">
+        {field.label}
+      </span>
+      <span className="infobox-value" title={field.note}>
+        {field.value}
+      </span>
+    </div>
+  );
+}
+
 /**
  * The view of each kind of infobox field; a new kind needs one here and its handling in
  * `infoboxKinds.ts`.
@@ -366,4 +381,5 @@ const FIELD_VIEWS: {
   cycle: CycleField,
   choice: ChoiceField,
   links: LinksField,
+  text: TextField,
 };

@@ -31,20 +31,22 @@ fn two_commits_on_two_branches_show_title_description_warnings_and_branch_names(
     orchestrator
         .model_commit("Erste Wand", "Außenwand Süd.")
         .unwrap();
-    orchestrator.create_branch("variante").unwrap();
+    orchestrator.create_branch("variante", None).unwrap();
     draw_wall(&mut orchestrator, [0.0, 3.0], [4.0, 3.0]);
     orchestrator.model_commit("Zweite Wand", "").unwrap();
 
     let history = orchestrator.history(0, 10).unwrap();
 
-    assert_eq!(history.len(), 2);
+    // Beside the two Model Commits the commit of the Branch Code of `variante` (#455).
+    assert_eq!(history.len(), 3);
     let second = &history[0];
     assert_eq!(second.title, "Zweite Wand");
     assert_eq!(second.description, "");
     assert_eq!(second.branches, ["variante"]);
     assert_eq!(second.parents, [history[1].id.clone()]);
     assert_eq!(second.author, support::AUTHOR_NAME);
-    let first = &history[1];
+    assert_eq!(history[1].title, "Branch variante angelegt (Kürzel VA)");
+    let first = &history[2];
     assert_eq!(first.title, "Erste Wand");
     assert_eq!(first.description, "Außenwand Süd.");
     assert_eq!(first.branches, ["main"]);
@@ -131,7 +133,7 @@ fn a_branch_at_an_older_commit_is_created_and_becomes_the_current_one() {
     let (mut orchestrator, first) = two_commits(&user_data, &folder);
 
     let state = orchestrator
-        .create_branch_at("frueher", &first, None)
+        .create_branch_at("frueher", None, &first, None)
         .unwrap();
 
     assert_eq!(walls(&state), ["wall-001"]);
@@ -144,11 +146,14 @@ fn a_branch_at_an_older_commit_is_created_and_becomes_the_current_one() {
             .collect::<Vec<_>>(),
         [("frueher", true), ("main", false)]
     );
-    assert_eq!(branches[0].commit_id.as_deref(), Some(first.as_str()));
-    assert_eq!(
-        orchestrator.history(0, 10).unwrap()[1].branches,
-        ["frueher"]
-    );
+    assert_ne!(branches[0].commit_id.as_deref(), Some(first.as_str()));
+    // Its first commit is the one of its Branch Code (#455), on top of `first`.
+    let history = orchestrator.history(0, 10).unwrap();
+    let entry = history
+        .iter()
+        .find(|commit| commit.branches == ["frueher"])
+        .unwrap();
+    assert_eq!(entry.parents, [first]);
 }
 
 /// Working Changes follow the rules of „Wechseln“ (#361): without a choice nothing is
@@ -161,7 +166,7 @@ fn working_changes_block_a_branch_at_an_older_commit_until_they_are_discarded() 
     draw_wall(&mut orchestrator, [0.0, 6.0], [4.0, 6.0]);
 
     let error = orchestrator
-        .create_branch_at("frueher", &first, None)
+        .create_branch_at("frueher", None, &first, None)
         .unwrap_err();
 
     assert_eq!(
@@ -179,7 +184,7 @@ fn working_changes_block_a_branch_at_an_older_commit_until_they_are_discarded() 
     );
 
     let state = orchestrator
-        .create_branch_at("frueher", &first, Some(SwitchChoice::Discard))
+        .create_branch_at("frueher", None, &first, Some(SwitchChoice::Discard))
         .unwrap();
 
     assert_eq!(walls(&state), ["wall-001"]);

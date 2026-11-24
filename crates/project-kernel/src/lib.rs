@@ -4,6 +4,7 @@ use std::path::Path;
 
 mod ai_access;
 mod axis_arc;
+mod branch_codes;
 mod cad_attribute_change;
 mod cad_attribute_table;
 mod cad_attributes;
@@ -28,7 +29,11 @@ mod derived_outputs;
 mod door_creation;
 mod general_material;
 mod hatch_orientation;
+mod id_aliases;
 mod id_counters;
+mod id_migration;
+mod id_rewrite;
+mod id_scheme;
 mod intersection_group;
 mod layer_lock;
 mod line_types;
@@ -81,6 +86,10 @@ mod writing;
 
 pub use ai_access::{AiAccess, AiLock, LockedForAi, objects_locked_for_ai};
 pub use axis_arc::AxisArc;
+pub use branch_codes::{
+    BRANCH_CODES_RECORD, branch_code_of, branch_codes, branch_codes_text_with, parse_branch_codes,
+    suggest_branch_code,
+};
 pub use cad_attribute_change::{
     CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
     new_cad_attribute_values, objects_on_hidden_layers, objects_on_layers_hidden_in,
@@ -89,7 +98,7 @@ pub use cad_attribute_change::{
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
     ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewSlab, NewWall,
-    ProjectChange, apply_change, apply_change_from, check_change,
+    ProjectChange, apply_change, apply_change_from, apply_change_with_scheme, check_change,
 };
 pub use change_description::{ChangeDescription, new_errors};
 pub use change_summary::{
@@ -140,12 +149,21 @@ pub use derived_outputs::{
 };
 pub use door_creation::NewDoor;
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
+pub use id_aliases::{IdAlias, id_aliases};
+pub use id_migration::migrate_to_branch_ids;
+pub use id_rewrite::{OldId, rename_ids, renamed_id_line, with_renamed_ids};
+pub use id_scheme::{
+    BRANCH_ID_ALPHABET, BRANCH_ID_RANDOM_LENGTH, IdForm, IdRandom, IdScheme, is_branch_code,
+    is_branch_id,
+};
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
+pub use merge::{IdMove, MainId};
 pub use merge::{
     MergeAnswer, MergeError, MergeFix, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus,
     MergeLog, MergeLogKind, MergeMark, MergeOutcome, MergePreview, MergeResult, MergeResultEntry,
     MergeResultOperation, MergeSession, MergeSide, MergeState, ParameterConflict, Renumbering,
-    TakeOver, read_merge_logs, resolve_old_id, revert_merge_outcome, write_merge_outcome,
+    TakeOver, base_with_take_overs, current_id, read_merge_logs, resolve_old_id,
+    revert_merge_outcome, write_merge_outcome,
 };
 pub use merge::{MergePart, OtherFiles};
 pub use note::{NewNote, Note, NoteEdit};

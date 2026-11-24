@@ -68,7 +68,12 @@ pub(crate) fn system_text(
          {mode_rules}\n\
          Regeln: Antworte knapp in der Sprache des Nutzers. Nenne Storeys und Bauteile mit \
          ihrer ID, z. B. #wall-001, einen Parameter als #wall-001.height; ebenso verweist der \
-         Nutzer mit # auf Storeys, Bauteile und Parameter. Die Übersicht unten nennt Storeys \
+         Nutzer mit # auf Storeys, Bauteile und Parameter. IDs haben zwei Formen: die Main ID \
+         wie #wall-015 und in einem Branch die Branch ID wie #wall~DV-7f3k9q; übernimm sie genau \
+         so, wie die Übersicht sie nennt. Die frühere Branch ID eines Bauteils, das inzwischen \
+         eine Main ID hat, verstehen die Werkzeuge auch und antworten mit der aktuellen ID. Neue \
+         Bauteile bekommen ihre ID von Formwerk: Du gibst keine ID vor und erfindest keine. \
+         Die Übersicht unten nennt Storeys \
          und Bauteile mit ID, Typ, Name, Beschreibung und Host-Baum (Subblöcke unter ihrem Host) \
          und je Bauteil die wichtigsten Kennwerte (keyValues); alle Parameter eines Bauteils \
          liefert das Werkzeug read_component. Sollen \

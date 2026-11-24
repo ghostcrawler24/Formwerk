@@ -1,14 +1,13 @@
 //! Notes in the merge (#384, ADR 0016) at Seam A: three project states from
 //! `fixtures/merge/<case>/`. A note is a Project Record without host like a Comment Thread:
 //! the merge takes it per field, so a title changed in one branch and the text in the other
-//! both come through; a new note both branches gave the same ID is renumbered in the
-//! incoming branch, so neither note is lost.
+//! both come through; a new note both branches gave the same ID stops the merge (ADR 0019).
 
 use std::path::{Path, PathBuf};
 
 use project_kernel::{
-    EntityKind, MergeInfo, MergeItem, MergeOutcome, MergePart, MergeResultOperation, MergeSession,
-    ParameterState, load_project,
+    EntityKind, MergeError, MergeInfo, MergeItem, MergeOutcome, MergePart, MergeResultOperation,
+    MergeSession, ParameterState, load_project,
 };
 use serde_json::{Value, json};
 
@@ -82,50 +81,26 @@ fn title_in_one_branch_and_text_in_the_other_both_come_through() {
 }
 
 #[test]
-fn a_new_note_on_each_side_with_the_same_id_keeps_both_notes() {
-    let mut session = start("notiz-gleiche-neue-id");
-    session.keep_all();
-    session.take_all_without_conflict();
+fn a_new_note_on_each_side_with_the_same_id_stops_the_merge() {
+    let folder = case("notiz-gleiche-neue-id");
+    let load = |side: &str| load_project(folder.join(side)).expect("fixture should load");
 
-    let state = session.state();
-    assert_eq!(keys(state.step1()), ["new:note-001"]);
-    assert_eq!(keys(state.step2()), ["new:note-002"]);
-    assert_eq!(state.step2()[0].renamed_from(), Some("note-001"));
-    let result = state.result().expect("both steps are done");
-    assert!(result.report().is_success());
+    let error =
+        MergeSession::start(load("base"), load("target"), load("incoming"), info()).unwrap_err();
 
-    let outcome = session.finish("2026-11-19T10:30:00Z", "k3f9").unwrap();
     assert_eq!(
-        written_json(&outcome, "notes/note-002.json"),
-        json!({
-            "id": "note-002",
-            "recordSchemaVersion": 1,
-            "type": "note",
-            "title": "Ortstermin",
-            "text": "Zufahrt vermessen",
-            "author": "Clara",
-            "created": "2026-11-19T10:20:00Z",
-        }),
-        "the note of the incoming branch is renumbered"
-    );
-    assert!(
-        !written_paths(&outcome).contains(&"notes/note-001.json".to_string()),
-        "the target's note stays as it is"
-    );
-    assert_eq!(
-        written_json(&outcome, "id-counters.json")["counters"],
-        json!({ "note": 2, "wall": 1 })
-    );
-    assert_eq!(
-        written_json(&outcome, "provenance/merge/2026-11-19T10-30-00Z-k3f9.json")["renumbered"],
-        json!([{ "from": "note-001", "to": "note-002", "branch": "variante" }])
+        error,
+        MergeError::SameNewId {
+            entity_id: "note-001".to_string()
+        },
+        "no renumbering since the Main ID (ADR 0019)"
     );
 }
 
 fn start(name: &str) -> MergeSession {
     let folder = case(name);
     let load = |side: &str| load_project(folder.join(side)).expect("fixture should load");
-    MergeSession::start(load("base"), load("target"), load("incoming"), info())
+    MergeSession::start(load("base"), load("target"), load("incoming"), info()).unwrap()
 }
 
 fn info() -> MergeInfo {
@@ -146,10 +121,6 @@ fn case(name: &str) -> PathBuf {
 
 fn set(value: Value) -> ParameterState {
     ParameterState::Set(value)
-}
-
-fn keys(items: &[MergeItem]) -> Vec<&str> {
-    items.iter().map(MergeItem::key).collect()
 }
 
 type ParameterView = (String, ParameterState, ParameterState);
@@ -173,15 +144,6 @@ fn rows(items: &[MergeItem]) -> Vec<(String, Vec<ParameterView>)> {
                     .collect(),
             )
         })
-        .collect()
-}
-
-/// The paths of the records the finish writes, in order.
-fn written_paths(outcome: &MergeOutcome) -> Vec<String> {
-    outcome
-        .records()
-        .iter()
-        .map(|record| path_text(record.path()))
         .collect()
 }
 

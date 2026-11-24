@@ -23,6 +23,8 @@
 //! `provenance.rs` (the Provenance Log of an order, #227), `lock_question.rs` (the question
 //! to the user about a lock for the AI, #226), `attachments.rs` (files and links attached to
 //! an order, #230).
+//! Both forms of an ID (#462): `ids.rs` (an earlier Branch ID read as today's ID in the
+//! arguments of the tools and in references).
 //! Reading files (#285): `project_files.rs` (the paths the AI may name and the text of a
 //! file from the snapshot, for the tool `read_project_file`).
 //! Patch prototype (#289, only with a debug switch): `patch.rs` (the tool `propose_patch`,
@@ -44,6 +46,7 @@ mod context;
 pub(crate) mod docs;
 pub(crate) mod examples;
 mod full_access;
+mod ids;
 mod lock_question;
 mod models;
 mod order;

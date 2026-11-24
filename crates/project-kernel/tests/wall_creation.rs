@@ -233,6 +233,7 @@ fn a_new_wall_gets_the_number_after_the_highest_existing_wall_without_filling_ga
     assert_eq!(
         file_paths(&fixture),
         [
+            "branch-codes.json",
             "id-counters.json",
             "objects/wall-001/object.json",
             "objects/wall-002/object.json",

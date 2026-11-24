@@ -18,8 +18,10 @@
 
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use application_orchestrator::{
     ChangeResult, CommentThread, CompareModelScene, CompareScene, ErrorMessage, HistoryCommit,
@@ -72,18 +74,26 @@ pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
     if start["status"] == "ok" {
         set_test_author(project.path());
     }
+    // The history (#362) orders commits of branches of their own by time, which Git keeps in
+    // whole seconds; in a file with the history, every commit gets a second of its own, so its
+    // order does not hang on how fast the calls run (#453).
+    let shows_history = calls.iter().any(|(method, _)| method == "history");
     let steps: Vec<Value> = calls
         .iter()
         .map(|(method, args)| {
             let args = args
                 .as_array()
                 .expect("the arguments of a call are an array");
-            json!({
+            let step = json!({
                 "call": method,
                 "args": args,
                 "answer": answer(play_remote(&orchestrator, method, args, &remote_path)
                     .unwrap_or_else(|| play(&mut orchestrator.lock().unwrap(), method, args))),
-            })
+            });
+            if shows_history {
+                wait_past_the_newest_commit(project.path());
+            }
+            step
         })
         .collect();
     let golden = json!({ "about": about, "folder": folder, "start": start, "steps": steps });
@@ -108,6 +118,34 @@ pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
          Played:\n{text}",
         path.display()
     );
+}
+
+/// Waits until the clock has left the second of the newest commit of a branch in
+/// `project_folder`, so that the next commit gets a later time (#453).
+fn wait_past_the_newest_commit(project_folder: &Path) {
+    let Ok(repository) = Repository::open(project_folder) else {
+        return;
+    };
+    let newest = repository
+        .branches(None)
+        .expect("the branches can be read")
+        .filter_map(|entry| entry.ok()?.0.get().peel_to_commit().ok())
+        .map(|commit| commit.time().seconds())
+        .max();
+    let Some(newest) = newest else {
+        return;
+    };
+    loop {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("the clock is after 1970");
+        let Some(rest) =
+            Duration::from_secs(u64::try_from(newest + 1).unwrap_or(0)).checked_sub(now)
+        else {
+            return;
+        };
+        thread::sleep(rest);
+    }
 }
 
 /// Plays the call `method` of the Remote (#405) with `args` like the Tauri command of the
@@ -138,10 +176,14 @@ fn play_remote(
                         PullOutcome::FastForwarded { project } => {
                             json!({ "kind": "fastForwarded", "project": state_view(&project) })
                         }
-                        PullOutcome::Merging { merge } => {
+                        PullOutcome::Merging { merge, moved } => {
                             let mut merge = serde_json::to_value(merge).expect("a merge is JSON");
                             without_entry_keys(&mut merge);
-                            json!({ "kind": "merging", "merge": merge })
+                            let mut pulled = json!({ "kind": "merging", "merge": merge });
+                            if !moved.is_empty() {
+                                pulled["moved"] = json!(moved);
+                            }
+                            pulled
                         }
                     })
                     .map_err(ErrorMessage::from),
@@ -240,10 +282,20 @@ fn play(
     }
     // The Model Branches (#360) answer without the IDs of their commits, which differ from
     // run to run; switching answers with the state of the project on the other branch.
-    if method == "branches" || method == "createBranch" || method == "deleteBranch" {
+    if method == "branches"
+        || method == "createBranch"
+        || method == "deleteBranch"
+        || method == "setBranchCode"
+    {
         let branches = match method {
             "branches" => orchestrator.branches(),
-            "createBranch" => orchestrator.create_branch(&arg::<String>(args, 0)),
+            "setBranchCode" => {
+                orchestrator.set_branch_code(&arg::<String>(args, 0), &arg::<String>(args, 1))
+            }
+            "createBranch" => orchestrator.create_branch(
+                &arg::<String>(args, 0),
+                arg::<Option<String>>(args, 1).as_deref(),
+            ),
             _ => orchestrator.delete_branch(&arg::<String>(args, 0)),
         };
         return branches
@@ -292,6 +344,23 @@ fn play(
         return orchestrator
             .switch_branch(&arg::<String>(args, 0), arg(args, 1))
             .map(|state| state_view(&state))
+            .map_err(ErrorMessage::from);
+    }
+    // The Branch Code (#455): the suggestion with its message and the check as a message or
+    // `null`.
+    if method == "suggestBranchCode" {
+        return orchestrator
+            .suggest_branch_code(&arg::<String>(args, 0))
+            .map(|suggestion| serde_json::to_value(suggestion).expect("a suggestion is JSON"))
+            .map_err(ErrorMessage::from);
+    }
+    if method == "checkBranchCode" {
+        return orchestrator
+            .check_branch_code(
+                &arg::<String>(args, 0),
+                arg::<Option<String>>(args, 1).as_deref(),
+            )
+            .map(Value::from)
             .map_err(ErrorMessage::from);
     }
     // The commits of a branch that stand in no other one (#361) answer as a number.
@@ -539,6 +608,10 @@ fn branches_view(branches: &[ModelBranch]) -> Value {
                 "hasCommit": branch.commit_id.is_some(),
                 "current": branch.current,
             });
+            // The Branch Code (#455) only where there is one, as TypeScript leaves it out.
+            if let Some(code) = &branch.branch_code {
+                view["branchCode"] = Value::from(code.as_str());
+            }
             // The Upstream (#405) only where there is one, as TypeScript leaves it out.
             if let Some(upstream) = &branch.upstream {
                 view["upstream"] = serde_json::to_value(upstream).expect("an Upstream is JSON");

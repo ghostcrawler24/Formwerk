@@ -85,6 +85,10 @@ fn the_selection_names_the_tasks_of_a_milestone_or_exactly_the_given_ids() {
     let by_m5_1 = select(tasks(), Some("M5.1"), None).unwrap();
     assert_eq!(ids(&by_m5_1.tasks), ["decke-fenster-tuer"]);
 
+    // M9.3 too (spec #453, #462): a wall in a branch, changed by its Branch ID.
+    let by_m9_3 = select(tasks(), Some("M9.3"), None).unwrap();
+    assert_eq!(ids(&by_m9_3.tasks), ["wand-im-branch-hoeher"]);
+
     // The order of the catalog counts, not the order of the ids, and spaces do not.
     let by_ids = select(tasks(), None, Some(" wand-teilen, raum-4x5 ")).unwrap();
     assert_eq!(ids(&by_ids.tasks), ["raum-4x5", "wand-teilen"]);

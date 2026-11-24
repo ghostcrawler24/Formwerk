@@ -377,6 +377,7 @@ fn start(name: &str) -> MergeSession {
             source_commit: "s".repeat(40),
         },
     )
+    .unwrap()
 }
 
 fn case(name: &str) -> PathBuf {
@@ -471,7 +472,7 @@ fn provenance_text(step1: &[(&str, &str)], step2: &[(&str, &str)]) -> String {
         "baseCommit": "b".repeat(40),
         "targetCommit": "t".repeat(40),
         "sourceCommit": "s".repeat(40),
-        "renumbered": [],
+        "mainIds": [],
         "answers": { "step1": answers(step1), "step2": answers(step2), "fixes": [] },
     }))
     .unwrap();

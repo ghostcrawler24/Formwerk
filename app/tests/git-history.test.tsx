@@ -266,13 +266,17 @@ test("„Branch hier anlegen“ creates a branch at that commit, and it becomes 
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "frueher" },
   });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+  await clickCreate(dialog);
 
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
-  expect(createAt).toHaveBeenCalledExactlyOnceWith("frueher", "b", null);
+  expect(createAt).toHaveBeenCalledExactlyOnceWith("frueher", "FR", "b", null);
   await waitFor(() =>
-    expect(within(historyPart()).getByRole("button", { name: "Erste Wand" }).closest("li"))
-      .toHaveTextContent(/frueher/),
+    // The first commit of the new branch is the one of its Branch Code (#455).
+    expect(
+      within(historyPart())
+        .getByRole("button", { name: "Branch frueher angelegt (Kürzel FR)" })
+        .closest("li"),
+    ).toHaveTextContent(/frueher/),
   );
   await waitFor(async () =>
     expect(await listedBranches()).toEqual(["frueher (aktuell)", "main", "variante"]),
@@ -294,7 +298,7 @@ test("Working Changes before „Branch hier anlegen“ are asked about as before
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "frueher" },
   });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+  await clickCreate(dialog);
 
   const ask = await screen.findByRole("dialog", {
     name: "Du hast Änderungen, die nicht committet sind",
@@ -304,8 +308,8 @@ test("Working Changes before „Branch hier anlegen“ are asked about as before
 
   await waitFor(() => expect(ask).not.toBeInTheDocument());
   expect(createAt.mock.calls).toEqual([
-    ["frueher", "b", null],
-    ["frueher", "b", { kind: "discard" }],
+    ["frueher", "FR", "b", null],
+    ["frueher", "FR", "b", { kind: "discard" }],
   ]);
   await expectCurrentBranch("frueher");
 });
@@ -320,7 +324,7 @@ test("an invalid name keeps the dialog „Branch hier anlegen“ open with the c
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
     target: { value: "main" },
   });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen" }));
+  await clickCreate(dialog);
 
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(
     "Einen Branch „main“ gibt es schon.",
@@ -572,3 +576,10 @@ test("„Auf GitHub öffnen“ is there only with a Remote on GitHub, and opens 
     ]),
   );
 });
+
+/** „Anlegen“ of the dialog once the core has checked the Branch Code that follows the name (#455). */
+async function clickCreate(dialog: HTMLElement): Promise<void> {
+  const create = within(dialog).getByRole("button", { name: "Anlegen" });
+  await waitFor(() => expect(create).toBeEnabled());
+  fireEvent.click(create);
+}

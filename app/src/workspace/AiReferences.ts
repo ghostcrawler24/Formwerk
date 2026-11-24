@@ -3,11 +3,13 @@ import { useEffect, useState } from "react";
 import type {
   ComponentEntry,
   ParameterDefinition,
+  ProjectIdAlias,
   ProjectState,
   ProjectStorey,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { componentLabel } from "./ComponentOrder";
+import { shownId } from "./IdAliases";
 
 /**
  * A reference in a text for the AI (#228): `#storey-ground`, `#wall-001` or
@@ -26,12 +28,12 @@ export interface Reference {
 }
 
 /**
- * A `#` that no letter or digit precedes, the ID (letters, digits, `-` and `_`, not ending
- * in `-`) and the key of a parameter: a dot and a letter go on, so the full stop of a
- * sentence is no part of it.
+ * A `#` that no letter or digit precedes, the ID (letters, digits, `-`, `_` and the `~` of a
+ * Branch ID like `wall~DV-7f3k9q`, #456; not ending in `-` or `~`) and the key of a
+ * parameter: a dot and a letter go on, so the full stop of a sentence is no part of it.
  */
 const REFERENCE =
-  /(?<![\p{L}\p{N}])#([\p{L}\p{N}](?:[\p{L}\p{N}_-]*[\p{L}\p{N}_])?)((?:\.\p{L}[\p{L}\p{N}_]*)*)/gu;
+  /(?<![\p{L}\p{N}])#([\p{L}\p{N}](?:[\p{L}\p{N}_~-]*[\p{L}\p{N}_])?)((?:\.\p{L}[\p{L}\p{N}_]*)*)/gu;
 
 /** The references in `text` in the order they stand, a repeated one each time. */
 export function parseReferences(text: string): Reference[] {
@@ -70,6 +72,12 @@ export interface ReferenceIndex {
   readonly storeys: readonly ProjectStorey[];
   readonly components: readonly ComponentEntry[];
   /**
+   * The entities shown under another ID than the one written in a text (#461): a Branch ID
+   * names the entity under its Main ID, and in a branch not updated yet a Main ID the one
+   * that still has the Branch ID.
+   */
+  readonly aliases?: readonly ProjectIdAlias[];
+  /**
    * The parameter list by type of the components (only walls have one); `null` while it is
    * loading, when no key can be called unknown yet.
    */
@@ -81,7 +89,8 @@ export function isKnownReference(reference: Reference, index: ReferenceIndex): b
   if (index.storeys.some((storey) => storey.id === reference.id)) {
     return reference.key === null;
   }
-  const component = index.components.find((entry) => entry.id === reference.id);
+  const id = shownId(index.aliases, reference.id).select;
+  const component = index.components.find((entry) => entry.id === id);
   if (component === undefined) {
     return false;
   }
@@ -96,7 +105,24 @@ export function isKnownReference(reference: Reference, index: ReferenceIndex): b
 
 /** The entity a click on `reference` selects: a component or the one of its parameter. */
 export function selectableId(reference: Reference, index: ReferenceIndex): string | null {
-  return index.components.some((entry) => entry.id === reference.id) ? reference.id : null;
+  const id = shownId(index.aliases, reference.id).select;
+  return index.components.some((entry) => entry.id === id) ? id : null;
+}
+
+/**
+ * How `reference` is written in the interface (#461): with the current ID of its entity, which
+ * is the Main ID once it has one, and the tooltip „früher …“ or „im Branch noch …“ where the
+ * ID written differs from it; no tooltip without a change.
+ */
+export function shownReference(
+  reference: Reference,
+  index: ReferenceIndex,
+): { readonly text: string; readonly tooltip: string | null } {
+  const { shown, tooltip } = shownId(index.aliases, reference.id);
+  return {
+    text: `#${shown}${reference.key === null ? "" : `.${reference.key}`}`,
+    tooltip,
+  };
 }
 
 /** One entry of the list after `@`. */
@@ -126,10 +152,12 @@ export function suggestReferences(query: string, index: ReferenceIndex): Suggest
     }
   }
   for (const entry of index.components) {
-    if (matches(`#${entry.id}`, entry.name)) {
+    // The list offers the current ID, as the interface shows it everywhere (#461).
+    const shown = shownId(index.aliases, entry.id).shown;
+    if (matches(`#${shown}`, entry.name)) {
       const name = entry.name ?? null;
       suggestions.push({
-        token: `#${entry.id}`,
+        token: `#${shown}`,
         detail: name === null ? entry.objectType : `${entry.objectType} · ${name}`,
       });
     }
@@ -137,7 +165,7 @@ export function suggestReferences(query: string, index: ReferenceIndex): Suggest
   if (wanted !== "") {
     for (const entry of index.components) {
       for (const parameter of index.parameters?.get(entry.objectType) ?? []) {
-        const token = `#${entry.id}.${parameter.key}`;
+        const token = `#${shownId(index.aliases, entry.id).shown}.${parameter.key}`;
         if (matches(token, parameter.label)) {
           suggestions.push({
             token,
@@ -180,5 +208,5 @@ export function useReferenceIndex(project: ProjectState): ReferenceIndex {
       current = false;
     };
   }, [backend, project]);
-  return { storeys: project.storeys, ...loaded };
+  return { storeys: project.storeys, aliases: project.idAliases ?? [], ...loaded };
 }

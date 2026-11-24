@@ -6,13 +6,14 @@ projekt/                                = Git-Repository
 │                                       Projekt-Einstellungen (settings)
 ├── storeys.json                        Geschosse mit Höhenlage und Geschosshöhe     Gebaut
 ├── id-counters.json                    höchste je vergebene Nummer pro ID-Präfix    Gebaut
+├── branch-codes.json                   Branch Code je Model Branch (außer main)     Gebaut
 ├── objects/
 │   ├── wall-001/                       Ordnername = stabile ID (Main-ID)
 │   │   ├── object.json                 Wand (Block)                                 Gebaut
 │   │   ├── window-001.json             Fenster (Subblock, liegt beim Host)          Prototyp
 │   │   ├── door-001.json               Tür (Subblock)                               Prototyp
 │   │   └── sash-001.json               tieferer Subblock, flach (hostRef: window)   Beschlossen
-│   ├── wall~DV-7f3k/                   nur in einem Branch: Branch-ID (ADR 0019)    Beschlossen
+│   ├── wall~DV-7f3k9q/                 nur in einem Branch: Branch-ID (ADR 0019)    Gebaut
 │   ├── freeform-001/
 │   │   └── object.json                 Freiform: Haupt-Node + Nodes des Graphen     Beschlossen
 │   ├── zone-001/object.json            Zone: Innenpunkt oder Umriss (21.10.2026)    Beschlossen
@@ -58,7 +59,7 @@ projekt/                                = Git-Repository
 ├── comments/comment-001.json           Comment Thread: Bauteile, Einträge (M8)      Gebaut
 ├── notes/note-001.json                 Notiz: Titel, Text, Autor (M8)               Gebaut
 ├── provenance/                         Herkunftsprotokoll: ai/, merge/              Gebaut
-│                                       Zuordnung Branch-ID → Main-ID (M9.3)         Beschlossen
+│                                       merge/: Zuordnung Branch-ID → Main-ID (`mainIds`)  Gebaut
 └── .cache/                             Berechnetes – nicht in Git                   Beschlossen
 ```
 
@@ -95,13 +96,14 @@ Aus dem Ordner `Haus Müller` wird so:
 }
 ```
 
-Geschrieben wird JSON mit 2 Leerzeichen Einzug, LF und Zeilenumbruch am Ende, die Felder in der Reihenfolge oben; gleiche Eingabe ergibt byte-gleiche Dateien. Ein neues Projekt hat noch kein Bauteil und ist trotzdem gültig. Zu `id-counters.json` siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden). Ein Projekt aus M1 oder M2 ohne `cad/` ergänzt der Application Orchestrator beim Öffnen (siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md#standardsatz)). Das Git-Repository legt nicht der Kernel an, sondern danach der Application Orchestrator über die Git Integration, mit Standard-Branch `main` und einer `.gitignore`, die `.cache/` ausschließt; beim Anlegen entsteht kein Commit.
+Geschrieben wird JSON mit 2 Leerzeichen Einzug, LF und Zeilenumbruch am Ende, die Felder in der Reihenfolge oben; gleiche Eingabe ergibt byte-gleiche Dateien. Ein neues Projekt hat noch kein Bauteil und ist trotzdem gültig. Zu `id-counters.json` siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden). Seit [#455](https://github.com/ghostcrawler24/Formwerk/issues/455) schreibt der Kernel dazu `branch-codes.json` mit leerem `codes` (siehe [Branch Codes](#branch-codes)). Ein Projekt aus M1 oder M2 ohne `cad/` ergänzt der Application Orchestrator beim Öffnen (siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md#standardsatz)). Das Git-Repository legt nicht der Kernel an, sondern danach der Application Orchestrator über die Git Integration, mit Standard-Branch `main` und einer `.gitignore`, die `.cache/` ausschließt; beim Anlegen entsteht kein Commit.
 
 Wo die einzelnen Teile beschrieben sind:
 
 | Ordner / Datei | Details |
 | --- | --- |
 | `id-counters.json` | [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden) |
+| `branch-codes.json` | [Branch Codes](#branch-codes) |
 | `objects/` | [Zeichenwerkzeuge](../zeichenwerkzeuge/zeichenwerkzeuge-README.md), [Aufbau einer Bauteil-Datei](bauteil-datei.md), [Freier Node-Workflow](../node-flow/node-flow-README.md#freier-node-workflow) |
 | `assets/` | [Objekt (`genericObject`)](../zeichenwerkzeuge/objekt.md) |
 | `views/` | [2D-Annotationen und Views](../zeichenwerkzeuge/2d-annotationen.md) |
@@ -117,7 +119,7 @@ Wo die einzelnen Teile beschrieben sind:
 
 **Nicht im Projekt** (beschlossen am 21.10.2026, siehe [Leitplanken](../archicad-funktionen.md#text-basiertes-speichern)): Auswahl, Benutzerursprung, temporäre Hilfslinien, Trace & Reference, Tracker-Felder, Fangradius, Winkel-Liste, Konstruktionsraster, aktive Ebene und Kataloge der App. Seit 23.11.2026 auch der Branch, auf dem eine offene View steht: Er ist nutzerlokal; im Projekt hält nur eine Saved View auf einem Layout ihren Branch (siehe [Saved Views](../plaene/plaene-README.md#saved-views)). Sie liegen in der Arbeitsumgebung des Nutzers oder in der App und erzeugen keine Working Changes.
 
-**IDs** (beschlossen am 23.11.2026, [ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)): Jede Project Entity, ob Bauteil, CAD-Attribut, Geschoss, Kommentar, Notiz, View oder Annotation, hat eine Main-ID (`wall-001`, `view-001`, `layout-001`) oder, solange es sie nur in einem Branch außer `main` gibt, eine Branch-ID (`wall~DV-7f3k`). Beim ersten Ankommen in `main` wechselt die Branch-ID einmal auf die Main-ID, mit dem Ordner und allen Verweisen (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)).
+**IDs** (beschlossen am 23.11.2026, [ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)): Jede Project Entity, ob Bauteil, CAD-Attribut, Geschoss, Kommentar, Notiz, View oder Annotation, hat eine Main-ID (`wall-001`, `view-001`, `layout-001`) oder, solange es sie nur in einem Branch außer `main` gibt, eine Branch-ID (`wall~DV-7f3k9q`). Beim ersten Ankommen in `main` wechselt die Branch-ID einmal auf die Main-ID, mit dem Ordner und allen Verweisen (siehe [Wie IDs vergeben werden](bauteil-datei.md#wie-ids-vergeben-werden)).
 
 **Views und Darstellung** (beschlossen am 23.11.2026): Views werden mit M24 Project Records mit Main- oder Branch-ID (`view-001`), Layouts mit M14 (`layout-001`). Die Darstellung (Ausschnitt, Maßstab, Layer-Kombination, Stiftset, Override-Regeln) steht nicht in `view.json`, sondern in der Saved View; die View behält Typ, Geschoss bzw. Schnittlinie und ihre Annotationen. View Overrides und Override-Regeln ändern nur die Darstellung, nie das Bauteil. Saved Views kommen mit M24; M14 setzt sie auf Layouts.
 
@@ -222,3 +224,36 @@ Storeys ändern sich nur über die Änderung „Geschosse ändern“ des Project
 - Eine **ID, die keinen Storey nennt**, ist eine ungültige Änderung; geschrieben wird nichts. Alles andere, auch die Regeln oben, entscheidet die Prüfung, etwa eine Geschosshöhe, die nicht zum Abstand passt. Welche Storeys rücken, wenn sich eine Geschosshöhe ändert, rechnet das Popup aus; der Kernel bekommt die fertigen Höhenlagen. Eine Liste ohne Unterschied ändert keine Datei; in einem Projekt ohne `height` schreibt dieselbe Liste die Geschosshöhen und ändert damit `storeys.json`.
 
 Quellen: [`dokumentation/cadagent/git/ordnerstruktur.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/ordnerstruktur.md), [`verbindungen.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/verbindungen.md) · Alle Beispiele: [`fixtures/`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/) · Konventionen: [`README.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/README.md)
+
+## Branch Codes
+
+Gebaut mit [#455](https://github.com/ghostcrawler24/Formwerk/issues/455) ([ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)). `branch-codes.json` ist ein Project Record im Projektordner und hält den **Branch Code** jedes Model Branch außer `main`, das Kürzel, das seine Branch IDs tragen (`wall~DV-7f3k9q`). Die Datei ist optional (ältere Projekte haben sie nicht); ein neues Projekt bekommt sie mit leerem `codes`:
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "branchCodes",
+  "codes": {
+    "dachvariante": "DV",
+    "keller": "KE"
+  }
+}
+```
+
+- Schlüssel ist der Name des Branch, alphabetisch sortiert; der Wert ein Code aus 1 bis 4 Zeichen `A–Z` und `0–9`, der mit einem Buchstaben beginnt. Eine falsche Form ist ein Validation Error (`branch-codes.json code "dv" of branch dachvariante must be 1 to 4 characters of A-Z and 0-9, starting with a letter`), derselbe Code für zwei Branches nur eine Warnung (`branch-codes.json: Branch Code DV is used by the branches dach-variante, dachvariante`, [ADR 0014](../../docs/adr/0014-warnung-statt-sperre.md)).
+- *Neuer Branch* (auch *Branch hier anlegen*) macht auf dem neuen Branch sofort einen Commit „Branch <Name> angelegt (Kürzel <Code>)“, der nur diesen Eintrag ergänzt; Working Changes bleiben Working Changes. *Kürzel ändern…* macht einen Commit „Kürzel von <Name> geändert (<alt> → <neu>)“.
+- Im Merge wird die Datei ohne Eintrag vereinigt: pro Branch-Name gewinnt die Seite, die den Eintrag geändert hat, bei beiden das Ziel. So sammelt `main` alle je benutzten Kürzel; das Kürzel eines gelöschten Branch bleibt reserviert.
+- Eindeutig prüft der Dialog gegen die Datei im aktuellen Stand, die Spitzen aller lokalen Branches (auch `main`) und, mit Remote, aller Remote-Branches nach einem Fetch, den der Dialog beim Öffnen anstößt.
+
+## provenance/merge/
+
+Jeder Merge schreibt eine eigene Datei `provenance/merge/<Zeit>-<Kurz-ID>.json` (Zeit ohne `:`, Kurz-ID = die ersten sieben Zeichen des Commits der Quelle), zwei Branches schreiben nie dieselbe; Felder und Antworten siehe [Git-Struktur](../git-struktur/git-struktur-README.md#merge-und-konflikte). Seit [#458](https://github.com/ghostcrawler24/Formwerk/issues/458) ([ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)) hat sie das Feld **`mainIds`**: welche Branch ID beim ersten Ankommen in `main` welche Main ID bekam, in der Reihenfolge der Vergabe; leer bei einem Merge in einen anderen Branch.
+
+```json
+"mainIds": [
+  { "branchId": "wall~DV-7f3k9q", "mainId": "wall-015" },
+  { "branchId": "window~DV-2m8x4p", "mainId": "window-001" }
+]
+```
+
+Alle Dateien zusammen sind die **Zuordnungstabelle** Branch ID → Main ID; eine eigene Datei dafür gibt es nicht. Dateien aus M8 haben statt `mainIds` das Feld `renumbered` (`{"from": "wall-003", "to": "wall-004", "branch": "variante"}`) und bleiben lesbar. Seit [#463](https://github.com/ghostcrawler24/Formwerk/issues/463) nennt `moved` (`[{"from": "wall-016", "to": "wall-017"}]`) die eigenen Objekte des lokalen `main`, die beim Pull auf die nächste freie Nummer nachgerückt sind; ohne Nachrücken fehlt das Feld. Jedes dieser Felder darf fehlen.
