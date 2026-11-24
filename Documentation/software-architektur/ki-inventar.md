@@ -372,6 +372,10 @@ Was die Kommentare schon zeigen (gesammelt, ausgewertet erst im AI Harness):
 - **Kontext der Nachfrage:** Die Ergebnisse der Werkzeugaufrufe (z. B. die Antwort von `propose_change`) und der Stand vor dem Auftrag fehlen der Nachfrage. Ein echtes Fortsetzen des Gesprächs beim Anbieter gibt es im Orchestrator nicht; das gehört zum Harness.
 - **Schema der Befehle:** Das Format von `changeObjectParameters` leitete die KI aus dem Muster ab, statt es mit `describe_type` nachzuschlagen.
 
+## Lauf M9.3 (nicht gelaufen)
+
+Der neue Auftrag von M9.3, `wand-im-branch-hoeher` ([#462](https://github.com/ghostcrawler24/Formwerk/issues/462)), lief am 24.11.2026 nicht gegen Haiku 5.5: Der Anbieter lehnte den hinterlegten API-Key ab (`invalid x-api-key`), bevor eine Anfrage die KI erreichte (0 Tokens, 0 USD). Der Nutzer hat entschieden, den Lauf für M9.3 auszulassen. Die Tests ohne Netz (`ai_branch_ids.rs`, `ai_tasks.rs`) prüfen die Verdrahtung des Auftrags; sie zählen nicht als KI-Test. Der Auftrag bleibt in `tasks.json` und läuft auf ausdrücklichen Wunsch mit `FORMWERK_AI_TASKS_MILESTONE=M9.3` oder `FORMWERK_AI_TASKS_IDS=wand-im-branch-hoeher`.
+
 ## Lauf M5.1 (Haiku 5.5)
 
 Erster Lauf nach dem Beschluss vom 22.11.2026 (echte KI-Tests nur mit echten API-Aufrufen und nur mit Haiku 5.5). Der neue Auftrag von M5.1, `decke-fenster-tuer`, ausgewählt über `FORMWERK_AI_TASKS_MILESTONE=M5.1`, Variante `lesen`, Modell `claude-haiku-5-5`, Datum: 22.11.2026, Lauf `lauf-1795369458`, Stand des Codes: `m5.1-formen-ki` bei `fa280339` (alle Tickets #432–#446 und die Review-Befunde). Der Koordinator hat den Lauf gestartet; Ergebnis: **1 von 1 erreicht, 0,024 USD** (Grenze 5 USD), 10 Werkzeugaufrufe (4 × `describe_type`, 6 × `propose_change`), 194 708 Tokens ein, 3 978 aus, **ein Reparaturversuch**. Das Gespräch liegt im Archiv des Testprojekts (`ai/tests/project/` im Benutzerordner der App), der Kommentar in `ai/tests/kommentare/lauf-1795369458.md`.

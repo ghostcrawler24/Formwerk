@@ -104,7 +104,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M9 | GitHub: Push/Pull, Issues | M8 | Git | Pascal | fertig | [#404](https://github.com/ghostcrawler24/Formwerk/issues/404) (Tickets #405–#416, Demo `demo-m9`, PR [#417](https://github.com/ghostcrawler24/Formwerk/pull/417)) |
 | M9.1 | Mit GitHub anmelden im Browser | M9 | Git | Pascal | fertig | [#418](https://github.com/ghostcrawler24/Formwerk/issues/418) (Tickets #419–#421, PR [#422](https://github.com/ghostcrawler24/Formwerk/pull/422)) |
 | M9.2 | Nachbesserungen nach M9.1 | M9.1 | UI | Pascal | fertig | [#423](https://github.com/ghostcrawler24/Formwerk/issues/423) (Tickets #424–#427, #429, #430, #400, #401, PR [#428](https://github.com/ghostcrawler24/Formwerk/pull/428)) |
-| M9.3 | ID-System und Git-Szenarien | M9.2 | Git | Pascal | in Arbeit | [#453](https://github.com/ghostcrawler24/Formwerk/issues/453) (Tickets #454–#467) |
+| M9.3 | ID-System und Git-Szenarien | M9.2 | Git | Pascal | fertig | [#453](https://github.com/ghostcrawler24/Formwerk/issues/453) (Tickets #454–#467, PR [#468](https://github.com/ghostcrawler24/Formwerk/pull/468)) |
 | M10 | KI: Ask, Approval, Full Access | M3, M4L | KI | Pascal | fertig | [#216](https://github.com/ghostcrawler24/Formwerk/issues/216) |
 | M11 | Node-Ansicht und Freiform | M3, M4L, M7, M24 | Nodes | Pascal | offen | |
 | M11.1 | Nodes: Vorschau, Node-Gruppen und Node-Vorlagen | M11 | Nodes | Pascal | offen | |
