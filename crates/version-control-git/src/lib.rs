@@ -3,7 +3,7 @@
 //! user's machine needs no Git installation (ADR 0003). No type of `git2` leaves this
 //! crate; errors pass on as text in [`VersionControlError`].
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
@@ -382,8 +382,11 @@ impl VersionControl for GitVersionControl {
     ) -> Result<Vec<CommitInfo>, VersionControlError> {
         let failed = branch_failed(project_folder);
         let repository = open_repository(project_folder)?;
-        // The names of the branches at their commits.
-        let mut branch_names: HashMap<Oid, Vec<String>> = HashMap::new();
+        // The names of the branches at their commits. Ordered maps (#453): the walk starts at
+        // their commits in this order, and among commits of the same second (Git keeps whole
+        // seconds) on branches of their own, that order decides; a `HashMap` would give
+        // another one at every call.
+        let mut branch_names: BTreeMap<Oid, Vec<String>> = BTreeMap::new();
         for entry in repository
             .branches(Some(BranchType::Local))
             .map_err(failed)?
@@ -395,7 +398,7 @@ impl VersionControl for GitVersionControl {
                 .push(branch_name(&branch).map_err(failed)?);
         }
         // And those of the remote-tracking branches (#405), whose commits a Fetch brought.
-        let mut remote_names: HashMap<Oid, Vec<String>> = HashMap::new();
+        let mut remote_names: BTreeMap<Oid, Vec<String>> = BTreeMap::new();
         for entry in repository
             .branches(Some(BranchType::Remote))
             .map_err(failed)?

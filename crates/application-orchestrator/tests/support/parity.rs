@@ -18,8 +18,10 @@
 
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use application_orchestrator::{
     ChangeResult, CommentThread, CompareModelScene, CompareScene, ErrorMessage, HistoryCommit,
@@ -72,18 +74,26 @@ pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
     if start["status"] == "ok" {
         set_test_author(project.path());
     }
+    // The history (#362) orders commits of branches of their own by time, which Git keeps in
+    // whole seconds; in a file with the history, every commit gets a second of its own, so its
+    // order does not hang on how fast the calls run (#453).
+    let shows_history = calls.iter().any(|(method, _)| method == "history");
     let steps: Vec<Value> = calls
         .iter()
         .map(|(method, args)| {
             let args = args
                 .as_array()
                 .expect("the arguments of a call are an array");
-            json!({
+            let step = json!({
                 "call": method,
                 "args": args,
                 "answer": answer(play_remote(&orchestrator, method, args, &remote_path)
                     .unwrap_or_else(|| play(&mut orchestrator.lock().unwrap(), method, args))),
-            })
+            });
+            if shows_history {
+                wait_past_the_newest_commit(project.path());
+            }
+            step
         })
         .collect();
     let golden = json!({ "about": about, "folder": folder, "start": start, "steps": steps });
@@ -108,6 +118,34 @@ pub fn check_parity(folder: &str, about: &str, calls: &[(String, Value)]) {
          Played:\n{text}",
         path.display()
     );
+}
+
+/// Waits until the clock has left the second of the newest commit of a branch in
+/// `project_folder`, so that the next commit gets a later time (#453).
+fn wait_past_the_newest_commit(project_folder: &Path) {
+    let Ok(repository) = Repository::open(project_folder) else {
+        return;
+    };
+    let newest = repository
+        .branches(None)
+        .expect("the branches can be read")
+        .filter_map(|entry| entry.ok()?.0.get().peel_to_commit().ok())
+        .map(|commit| commit.time().seconds())
+        .max();
+    let Some(newest) = newest else {
+        return;
+    };
+    loop {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("the clock is after 1970");
+        let Some(rest) =
+            Duration::from_secs(u64::try_from(newest + 1).unwrap_or(0)).checked_sub(now)
+        else {
+            return;
+        };
+        thread::sleep(rest);
+    }
 }
 
 /// Plays the call `method` of the Remote (#405) with `args` like the Tauri command of the
