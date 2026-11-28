@@ -8,6 +8,10 @@ und bearbeiten, ohne Absturz und ohne Freeze.
 Alle Aufwands- und Wirkungsangaben sind Schätzungen. Vor dem Umsetzen kommt die Messung
 (Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut ist noch nichts davon.**
 
+**Entschieden am 26.11.2026:** Jeder Punkt von Stufe 0–4 und der 2D-Block ist mit dem Nutzer
+durchgegangen ([Abschnitt 11](#11-entscheidungen-26112026)). Wo Abschnitt 11 vom Text der
+Analyse abweicht, gilt Abschnitt 11.
+
 **Meilensteine** ([Plan](../../docs/plan.md)):
 
 | Meilenstein | Abschnitte | Bedingung |
@@ -33,6 +37,7 @@ Alle Aufwands- und Wirkungsangaben sind Schätzungen. Vor dem Umsetzen kommt die
 8. [Was schon gut ist](#8-was-schon-gut-ist)
 9. [Fahrplan](#9-fahrplan)
 10. [Abnahmekriterien](#10-abnahmekriterien)
+11. [Entscheidungen 26.11.2026](#11-entscheidungen-26112026)
 
 ---
 
@@ -1098,3 +1103,61 @@ Gemessen mit Release-Build auf dem Entwicklungsrechner, Fixtures aus Abschnitt 1
 | Stiftset, Umbau-Filter oder Vergleichsmodus wechseln | < 200 ms | < 200 ms | < 500 ms |
 
 Die Zahlen sind Zielwerte, keine Messwerte. Nach der Messung (Abschnitt 1) anpassen.
+
+---
+
+## 11. Entscheidungen 26.11.2026
+
+Punkt für Punkt mit dem Nutzer durchgegangen. Ergänzungen gegenüber der Analyse oben sind
+als *Korrektur* markiert.
+
+### Stufe 0 und 1
+
+| Punkt | Entscheidung |
+|---|---|
+| 1 Messen | Zeitmessung t1–t9 (`FORMWERK_PROFILE=1` im Backend, `performance.mark` im UI) **und** generierte Fixtures mit 1000 / 2500 / 5000 Elementen, vor Stufe 1. Vorher/Nachher für jeden Punkt. |
+| 3.1 Build | `opt-level = 2` im Dev-Profil für alle Fremd-Crates **und** `geometry` + `project-kernel`; Release mit `lto = "thin"`, `codegen-units = 1`. *Korrektur:* OpenCascade in `C:/Users/pswaa/occt-7.8.1` ist schon ein Release-Build; schneller wird nur der Rust-Anteil, nicht die Booleans/Tessellierung. |
+| 3.2 Thread | **Ein eigener Backend-Thread mit Warteschlange (FIFO)** statt `spawn_blocking` pro Command. *Korrektur:* Mit `spawn_blocking` entscheidet der `Mutex` die Reihenfolge; schnelle Folgen (Verschieben → Undo) könnten vertauscht ankommen. Im UI ein **Fortschrittsbalken** („120 / 501 Bauteile“) per Tauri-Event; Modelländerungen während einer laufenden Aktion gesperrt, Navigation bleibt möglich. |
+| 3.3 Index | `HashMap`-Index im `ProjectSnapshot` (Pfad, Objekt-ID, CAD-Attribut-ID → Position); die Liste bleibt für die Reihenfolge. Alle linearen Suchen im Kernel umstellen. |
+| 3.4 Ableiten | Explizites `DerivedModel` (Wände, Decken, Öffnungen nach Wand gruppiert, `JoinBody`), einmal pro Snapshot, per `Arc` an Wand-, Decken-, Öffnungsquellen und Validierung. Kein Lazy-Cache im Snapshot, kein inkrementelles Ableiten in Stufe 1. |
+| 3.5 Laden | Alle drei Teile: (a) Snapshot des Kernels nach einer Änderung übernehmen statt `reload()` von der Platte, abgesichert durch einen Test „Speicher == frisch geladen“; (b) `complete_cad_attributes` beim Öffnen nur, wenn etwas fehlt; (c) Commit-Stand geparst im Orchestrator halten. Die **Working Changes kommen mit jedem Zustand mit**, das UI ruft `workingChanges()` nicht mehr separat auf. |
+| 3.6 Fang | Exakter Achsen-Filter: nur Wände, deren verlängerte Achse durch den Fangkreis läuft, paarweise schneiden. Gleiches Ergebnis wie heute. *Korrektur:* Vorberechnen aller Schnittpunkte pro Szene bleibt O(n²) pro Änderung (5000 Wände → 12,5 Mio. Punkte) und entfällt. |
+| 7.2 Zoom | Übergang: beim Zoomen nur die Kamera pro Frame bewegen, `#drawPlan()` einmal 150 ms nach dem letzten Event. Die Shader-Lösung bleibt im 2D-Block. |
+
+### Stufe 2
+
+| Punkt | Entscheidung |
+|---|---|
+| 4.1 Diff | **Pull per Cache-Key** statt Push-Delta. `SceneMesh` verliert `positions`/`normals`/`indices` und bekommt einen `meshKey` (Hash aus Cache-Key + Schicht); `entityId`, `layerIndex`, `surfaceId`, `proposed` bleiben. Neuer Command `meshes(keys)`. Metadaten der Bauteile (Wände, Decken, Öffnungen für Werkzeuge, Fang, Infobox) und die Grundriss-Daten bleiben vorerst JSON im Zustand. Im Frontend ein Mesh-Store `meshKey → Geometrie`; der Zustand geht erst an die Viewports, wenn alle Meshes da sind (kein Flackern). Der Mock passt sich an **einer** Stelle in `MockBackendClient` an, nicht in den 42 Dateien unter `mock/changes/`. |
+| 4.2 Binär | `meshes()` antwortet per `tauri::ipc::Response`: kleiner Header (meshKey, Offsets, Längen) + ein Block aller Zahlen; `Float32Array` ohne Kopie. Dasselbe Format für den Disk-Cache (5.3). *Klarstellung:* Binär ist nur der Transport der abgeleiteten Anzeige-Meshes. Projektdateien bleiben Text und Source of Truth in Git; die KI arbeitet über `cad-agent-kernel` auf den Projektdaten und sieht keine Meshes (einzige Berührung: Markierung `proposed` im Approval Mode, die im Verweis bleibt). |
+| 4.3 Viewports | 3D: Tabelle `meshKey → { Mesh, Kanten }`, nur neue Keys bauen, Markierungen ohne neue Geometrie. **Kanten kommen aus OCCT** (echte Modellkanten, mit dem Mesh binär übertragen) statt `EdgesGeometry`. Grundriss: `structuredClone` streichen, gebaute Flächen, Schraffuren und Linien pro Entity + Cache-Key merken, nur Betroffenes neu. |
+| 4.4 React | Eigener Store mit `useSyncExternalStore` (keine neue Abhängigkeit), Selektoren pro Panel, `React.memo`/`useMemo` an den teuren Stellen; Viewports abonnieren den Store direkt. Lange Listen (Bauteil-Liste, Find/Select) mit `@tanstack/react-virtual`. |
+
+### Stufe 3
+
+| Punkt | Entscheidung |
+|---|---|
+| 5.1 Staffeln | Platzhalter + Priorität: sofort Grundriss (braucht kein OCCT) und graue, leicht transparente Prismen im 3D; exakte Meshes im Hintergrund nach Priorität (aktives Geschoss → im Kamerabild → Rest), per Event „Keys fertig“ gemeldet und mit `meshes()` geholt (passt zu 4.1). Abbruch über einen Generation-Zähler bei Änderung oder Schließen. |
+| 5.2 Parallel | Threads mit `rayon` über alle Cache-Misses, Ergebnisse seriell in den Cache. **Vorher Stresstest** (parallel vs. seriell, tausendfach, Ergebnis vergleichen); besteht OCCT ihn nicht, Prozess-Pool. `Rc` → `Arc` in den Quellen, `GeometryEngine: Send + Sync`. |
+| 5.3 Disk-Cache | Ort **`%LOCALAPPDATA%\Formwerk\mesh-cache`** (auf macOS das Cache-Verzeichnis des Systems), nicht im Projektordner: kein Sync über OneDrive/Dropbox, ein Cache für alle Projekte und Klone. ADR 0004 wird ergänzt. Dateiname = Hash (blake3) aus Cache-Key + Geometrie-Version; Format wie 4.2. Aufräumen: **max. 2 GB, LRU**, Grenze später in den Einstellungen. |
+| 5.4 Booleans | Alle vier Teile: (1) `Difference`-Ketten zu einem `BRepAlgoAPI_Cut` mit Werkzeugliste, mit Erweiterung von `third_party/opencascade-sys`; (2) Wandkörper samt Ecken/Stößen einmal bauen für eigenes Mesh, Deckenschnitt und `plan_pieces`; (3) Hüllquader-Test vor Booleans für Ecken und Öffnungen; (4) `plan_pieces` unter Cache-Key + Schnitthöhe cachen. |
+
+### Stufe 4
+
+| Punkt | Entscheidung |
+|---|---|
+| 6.1 Batching | `BatchedMesh` (three.js 0.186) pro Surface × Geschoss (× Kachel, siehe 6.2), Kanten in einem Linienpuffer mit Bereich pro Bauteil, Hover/Auswahl per `setColorAt` bzw. Overlay. Bauteile bleiben einzeln austauschbar und ausblendbar. Kein `mergeGeometries`. |
+| 6.2 Culling | Alle vier Bausteine: (a) Batches zusätzlich nach Kacheln (≈ 20 × 20 m) + `perObjectFrustumCulled`, damit das Culling nach 6.1 bleibt; (b) Kanten ab einem Kameraabstand ausblenden; (c) progressive Qualität: Kanten und Schatten während der Kamerabewegung aus, 150 ms nach Stillstand wieder an; (d) LOD mit den Platzhaltern aus 5.1 für ferne Bauteile, lohnt vor allem mit detailreichen Fenstern/Türen. |
+| 6.3 Index | Grundriss: eigenes gleichmäßiges Raster (≈ 5 × 5 m) in TypeScript, pro Delta nur geänderte Bauteile; für `#hitAt`, alle Fang-Arten in `DrawingAid.ts`, `HitTest.bodiesAt`, Rechteckauswahl. 3D-Picking: `three-mesh-bvh` (auch für `BatchedMesh`). |
+| 6.4 Klein | Alle vier: (1) `HashSet`/`HashMap` in `surfaces_of` und `PlanAttributes::plan`; (2) `shapeOf` vergleicht über `meshKey`; (3) `Set` statt `ids.includes` in der Auswahl; (4) `structuredClone` in `setComparison` durch Verweis ersetzen, wenn die Daten danach unverändert bleiben. `opening_sources` ist mit 3.4 erledigt. |
+
+### 2D-Block
+
+| Punkt | Entscheidung |
+|---|---|
+| 7.6 Flächen | Triangulierung der Schnitt- und Umrissflächen **im Backend** (Rust), unter dem Cache-Key gemerkt, im Disk-Cache und binär übertragen wie 4.2. Das Frontend rechnet kein earcut mehr; der spätere PDF/DXF-Export nutzt dieselben Daten. |
+| 7.4 Schraffur | Schraffur-Segmente pro Bauteil + Muster + Papiermassstab + Ausrichtung merken, neu nur bei deren Änderung. **Kein Schraffur-LOD**: #182 gilt weiter („Schraffuren werden immer echt gezeichnet, nie vereinfacht“). Dichte Muster werden später durch die Shader-Schraffur billig. |
+| 7.7 Trennen | Alle drei Teile, geprüft gegen ADR 0004, 0012 und 0016 (kein Konflikt): (a) Stiftset, Umbau-Filter, Vergleich, Strichstärke, Massstab schicken nur die Tabellen, das Backend rechnet keine Geometrie; der Wechsel bleibt ein Befehl über den Kernel, nur die Antwort wird schlanker. (b) Grundriss zuerst nur für aktives Geschoss + Unterlage, übrige im Hintergrund vorrechnen; Validierung und 3D weiter für alle Geschosse. Approval-Vorschau und Vergleichsansichten (`MergePlans`, `BranchFloorPlan`) nehmen denselben Weg. (c) Rückfall auf 3D-Meshes im Grundriss ([Viewport.ts:445](../../app/src/viewport/Viewport.ts#L445)) streichen; Tests/Mocks ohne Grundriss-Daten anpassen. |
+| 7.3 Batches | Ein Puffer pro Rolle (Füllung, Schraffur, Pick, Linie) × Geschoss, Farbe/Deckkraft/Stiftbreite pro Vertex, fester Bereich pro Bauteil (`updateRanges`), Overlay-Puffer für Hover und Auswahl. *Korrektur:* **Alles bleibt transparent.** „Nur transparent, was durchscheint“ entfällt, weil three.js erst undurchsichtige, dann transparente Objekte zeichnet und `renderOrder` nur innerhalb jeder Liste sortiert; mit ~5–20 Batches kostet die Sortierung nichts mehr. |
+| Shader | Alle drei Teile mit einem **eigenen `ShaderMaterial`** (nicht `LineMaterial`, weil Breite und Muster dort pro Material statt pro Vertex gelten): (1) Linienbreite aus Stift-mm, Massstab und 1-px-Minimum im Vertex-Shader, Zoom setzt nur ein Uniform; (2) Schraffur im Fragment-Shader aus Winkel, Abstand, Versatz und Ausrichtung (Ursprung + zwei Achsen), exakt im Sinne von #182; (3) Strichlinien über die Lauflänge pro Vertex. Damit wird der Segment-Cache aus 7.4 zum Übergang. PDF/DXF-Export (M15) rechnet echte Segmente im Backend. |
+| 7.8 Konzept | ADR **in M29**, wie im Plan. Verdeckung **zweistufig**: sofort Vorschau mit Verdeckung über den Tiefenpuffer der GPU, exaktes OCCT-HLR (`HLRBRep`) im Hintergrund als Delta, Ergebnis im View-Cache (Cache-Keys der Bauteile + View-Parameter) und Disk-Cache; Export immer exakt. Ein 2D-Renderer für Grundriss, Schnitt, Ansicht und Layout; Layouts zeigen dieselben GPU-Puffer mit Transformation und Ausschnitt; räumlicher Index im Backend für den Sichtbereich. |
