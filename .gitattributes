@@ -6,6 +6,9 @@ Cargo.lock  text eol=lf
 fixtures/** text eol=lf
 # Mitgelieferte Daten des Kernels (z. B. die Stiftsets, #184), per include_str! eingebunden.
 crates/project-kernel/data/** text eol=lf
+# Skripte und Vorlagen des Autopilots laufen in Git Bash; mit CRLF bricht bash ab ($'\r').
+*.sh          text eol=lf
+tools/**      text eol=lf
 
 # Frontend: dieselben Zeilenenden unter Windows und Linux, damit Dateien, die ein Werkzeug
 # erzeugt und ein Test mit der eingecheckten Fassung vergleicht (z. B. TypeScript-Bindings),

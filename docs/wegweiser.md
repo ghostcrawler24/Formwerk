@@ -23,6 +23,12 @@ Wie ein Meilenstein aus [`plan.md`](plan.md) zu Code auf `main` wird und welcher
 
 **Was als Nächstes dran ist,** steht in der Reihenfolge oben in [`plan.md`](plan.md#termine) (neu geplant am 23.11.2026, M9.3 zuerst).
 
+## Autopilot: mehrere Meilensteine ohne Eintippen
+
+Statt Schritt 1–4 für jeden Meilenstein von Hand: einmal `/loop /leitstand` und je Lane `/loop /lane <a…d>` starten. Der Leitstand schreibt die Specs (`fw-spec`), die Lanes schneiden und bauen die Tickets (`fw-tickets`, `fw-implement`), und an jedem **Checkpoint** hält der Lauf an, damit du den Stand testest und die Specs des nächsten Abschnitts freigibst. Für dich erklärt, mit Reihenfolge, Checkpoints und Varianten für einen oder mehrere Rechner: [`plan-woche.md`](plan-woche.md). Anleitung für die Agents: [`agents/autopilot.md`](agents/autopilot.md).
+
+Der Handbetrieb unten bleibt für einzelne Meilensteine, Nacharbeit und Fixes.
+
 ## Die Skills im Einzelnen
 
 | Skill | Wann | Wofür |
