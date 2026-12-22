@@ -33,6 +33,10 @@ When reporting it, sort into:
 - **Parallel:** tickets or milestones that share no open blocker and sit in different strands in `docs/plan.md`. These can run at the same time, by two people or two sessions in separate worktrees.
 - **Sequential:** work that waits on something open, named with what it waits on.
 
+## Autopilot
+
+When milestones run in lanes under `/leitstand` and `/lane` (see `docs/agents/autopilot.md`), the rules above still hold, with these changes: specs are written one section ahead by `fw-spec` and approved at a checkpoint (label `ready-for-human` until then); `fw-tickets` publishes without a quiz; a milestone branch may start from a blocker's integration branch once that blocker's anchor tickets are merged, and reaches `main` only after all its blockers (rules R1–R10 in `docs/plan-woche.md`); only the Leitstand merges to `main` and edits `docs/plan.md`; cargo and app runs go through `tools/autopilot/occtcargo.sh` and `tools/autopilot/fwlock.sh`.
+
 ## Status of a milestone
 
 Every spec issue starts with a **Status** section: the date, what is already done (from earlier milestones and from its own tickets), and a table of its tickets with their state. Whoever creates or closes a ticket, or adds an addendum, updates that section and the milestone's row in the overview of `docs/plan.md` (offen · Spec · Tickets · in Arbeit · fertig).

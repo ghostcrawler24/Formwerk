@@ -1,6 +1,6 @@
 # Plan: Formwerk MVP
 
-**Stand:** 23.11.2026 (Reihenfolge, Abhängigkeiten und neue Meilensteine nach der Prüfung von Doku und Plan neu geplant)
+**Stand:** 26.11.2026 (Performance als M26–M30 eingeplant; zuvor 23.11.2026: Reihenfolge, Abhängigkeiten und neue Meilensteine nach der Prüfung von Doku und Plan neu geplant)
 
 Dieser Plan teilt das [MVP](../Documentation/mvp.md) in **Meilensteine**. Jeder Meilenstein wird mit `/to-spec` zu genau einem **Spec-Issue** und mit `/to-tickets` zu Tickets mit Blocking-Kanten. Der Plan legt Reihenfolge, Umfang, Abhängigkeiten und Termine fest. **Was** gebaut wird, steht in [`Documentation/`](../Documentation/Documentation-README.md); bei Widersprüchen gilt die Dokumentation. Fachbegriffe: [`GLOSSARY.md`](../GLOSSARY.md).
 
@@ -30,15 +30,17 @@ Der frühere Termin 31.10.2026 für alle Meilensteine und der Tagesplan dazu sin
 
 **Reihenfolge (neu geplant am 23.11.2026):**
 
-1. **M9.3** ID-System und Git-Szenarien, als Allererstes vor allen anderen offenen Meilensteinen.
-2. **M5.2** Nachbesserungen nach M5 und M5.1.
-3. **M5.3** Struktur verbessern, vor M11 und vor den nächsten Werkzeugen.
+1. **M9.3** ID-System und Git-Szenarien, als Allererstes vor allen anderen offenen Meilensteinen (fertig).
+2. **M5.2** Nachbesserungen nach M5 und M5.1 und **M26** Performance: Messen und schnelle Gewinne, parallel (eingeplant am 26.11.2026, weil `Test-8` mit rund 500 Elementen die App beim Öffnen einfriert).
+3. **M5.3** Struktur verbessern, vor M11 und vor den nächsten Werkzeugen, nach M5.2 und M26; daneben **M27** Performance: nur Änderungen übertragen und zeichnen, möglichst vor M24.
 4. **M24** Views-Grundlage und **M7** Blöcke und Verschachtelung, parallel möglich.
 5. **M11** Node-Ansicht und Freiform (Kern), danach **M11.1** und **M11.2**.
-6. **2D-Strang** ab M24: **M13** → **M13.1** und **M25** → **M14**, parallel zu den Nodes oder danach.
+6. **2D-Strang** ab M24: **M13** → **M13.1** und **M29** (Performance 2D, nach M27) → **M25** → **M14**, parallel zu den Nodes oder danach.
 7. Die übrigen Werkzeug-Meilensteine (M6, M12, M18, M19, M20, M21, M22, M15, M16) in der Reihenfolge ihrer Abhängigkeiten.
 8. **M17** Installer, Signieren und Updates **früh**, sobald die GitHub-Abrechnung geklärt ist; unabhängig von den Punkten 2–7.
 9. **M17.1** Formwerk-Konto **zuletzt**.
+
+**M28** (erstes Öffnen schnell) und **M30** (Rendering skalieren) laufen nur, wenn die Messung nach M27 die [Abnahmekriterien](../Documentation/software-architektur/performance.md#10-abnahmekriterien) verfehlt; dann direkt nach M27, sonst nach Punkt 7.
 
 M4 baut der Partner unabhängig von allen Meilensteinen; M23 (AI Harness) ist ebenfalls unabhängig.
 
@@ -56,7 +58,7 @@ M4 baut der Partner unabhängig von allen Meilensteinen; M23 (AI Harness) ist eb
 - **Teststrategie:** [ADR 0001](adr/0001-teststrategie.md). Fachlogik über den Project Kernel mit Fixtures, UI gegen gemockten `BackendClient`, End-to-End nur für die „Fertig, wenn“-Demos.
 - **Feldnamen** („Beim Bauen festzulegen“): Der Spec schlägt sie vor, du bestätigst sie, das Issue trägt sie in die Doku-Seite nach, die sie offen lässt.
 - **ADRs:** `docs/adr/` bekommt nur neue Entscheidungen (Ergebnisse von P1 und P2, Entscheidungen aus Specs). Die Tabelle [Geänderte ADRs](../Documentation/mvp.md#geänderte-adrs) wird nicht nachgeschrieben; es gilt die Doku.
-- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M25`, `M3.1`…`M3.8`, `M5.1`…`M5.3`, `M9.1`…`M9.3`, `M11.1`, `M11.2`, `M13.1`, `M17.1`, `M4L`, `P1`, `P2`.
+- **GitHub:** Pro Meilenstein ein GitHub Milestone `M0`…`M30`, `M3.1`…`M3.8`, `M5.1`…`M5.3`, `M9.1`…`M9.3`, `M11.1`, `M11.2`, `M13.1`, `M17.1`, `M4L`, `P1`, `P2`.
 - **KI-Werkzeuge je Werkzeug** (Beschluss 22.11.2026): Jeder Meilenstein, der ein Werkzeug oder eine Bauteilart bringt, macht sie im selben Meilenstein auch für die KI voll nutzbar. Das gehört zum Werkzeug, nicht zu den Verbesserungen der KI:
   - **Nutzung:** Die KI legt das Bauteil über einen eigenen Befehl an (wie `CreateWall` für die Wand), mit allen Werten, die das Werkzeug in der UI setzt.
   - **Bearbeitung:** Die KI ändert Parameter und Geometrie über dieselben Befehle wie die UI (Verschieben, Umriss, Typ, Bezugsgeschoss …), im Approval Mode mit Vorschau wie bei der Wand.
@@ -95,8 +97,8 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M4 | UI-Grundanordnung | – | UI | Partner | offen | |
 | M5 | Decke, Fenster, Tür | M3.7 | Werkzeuge | Pascal | fertig | [#301](https://github.com/ghostcrawler24/Formwerk/issues/301) (A Decke, Tickets #303–#320), [#302](https://github.com/ghostcrawler24/Formwerk/issues/302) (B Fenster und Tür, Tickets #330–#350), PR [#321](https://github.com/ghostcrawler24/Formwerk/pull/321) |
 | M5.1 | Fenster- und Türformen, KI für Decke, Fenster und Tür | M5 | Werkzeuge | Pascal | fertig | [#431](https://github.com/ghostcrawler24/Formwerk/issues/431) (Tickets #432–#446, Nachtrag #448–#452, PR [#447](https://github.com/ghostcrawler24/Formwerk/pull/447)) |
-| M5.2 | Nachbesserungen nach M5 und M5.1 | M5.1, M9.3 | Werkzeuge | Pascal | offen | |
-| M5.3 | Struktur verbessern vor M11 | M5.2 | Basis | Pascal | offen | |
+| M5.2 | Nachbesserungen nach M5 und M5.1 | M5.1, M9.3 | Werkzeuge | Pascal | Tickets | [#470](https://github.com/ghostcrawler24/Formwerk/issues/470) |
+| M5.3 | Struktur verbessern vor M11 | M5.2, M26 | Basis | Pascal | offen | |
 | M6 | Treppe | M5, M5.3 | Werkzeuge | Pascal | offen | |
 | M7 | Blöcke und Verschachtelung | M5, M5.3 | Werkzeuge | Pascal | offen | |
 | P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | fertig | [#351](https://github.com/ghostcrawler24/Formwerk/issues/351) (Prototyp, [ADR 0016](adr/0016-merge-pro-bauteil-in-zwei-schritten.md)) |
@@ -131,7 +133,12 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M22 | Gruppen und Module | M7, M3.3 | Werkzeuge | Pascal | offen | |
 | M23 | AI Harness | – | KI | Pascal | offen | |
 | M24 | Views-Grundlage | M5.3, M8 | 2D/Pläne | Pascal | offen | |
-| M25 | Schnitt und Ansicht | M13, M24 | 2D/Pläne | Pascal | offen | |
+| M25 | Schnitt und Ansicht | M13, M24, M29 | 2D/Pläne | Pascal | offen | |
+| M26 | Performance: Messen und schnelle Gewinne | M9.3 | Performance | Pascal | offen | |
+| M27 | Performance: nur Änderungen übertragen und zeichnen | M26 | Performance | Pascal | offen | |
+| M28 | Performance: erstes Öffnen schnell | M27 | Performance | Pascal | offen | |
+| M29 | Performance: 2D-Ansichten | M27 | Performance | Pascal | offen | |
+| M30 | Performance: Rendering skalieren | M27 | Performance | Pascal | offen | |
 
 ```mermaid
 ---
@@ -152,6 +159,9 @@ flowchart TB
     P2 --> M8["M8 Git lokal"] --> M9["M9 GitHub"] --> M91["M9.1 Anmeldung im Browser"] --> M92["M9.2 Nachbesserungen"] --> M93["M9.3 ID-System und Git-Szenarien"]
     M91 --> M17["M17 Installer, Signieren und Updates"]
     M51 & M93 --> M52["M5.2 Nachbesserungen M5/M5.1"] --> M53["M5.3 Struktur verbessern"]
+    M93 --> M26["M26 Performance:<br/>Messen, schnelle Gewinne"] --> M53
+    M26 --> M27["M27 Performance:<br/>nur Änderungen"]
+    M27 --> M28["M28 Performance:<br/>erstes Öffnen"] & M29["M29 Performance:<br/>2D-Ansichten"] & M30["M30 Performance:<br/>Rendering"]
     M53 --> M6["M6 Treppe"] & M7["M7 Blöcke und Verschachtelung"] & M24["M24 Views-Grundlage"]
     M7 & M24 --> M11["M11 Node-Ansicht und Freiform"]
     M11 --> M111["M11.1 Vorschau, Node-Gruppen, Node-Vorlagen"] & M112["M11.2 Ergänzungs-Nodes, Profile, Symbollinie"] & M12["M12 Dach und Objekt"]
@@ -159,6 +169,7 @@ flowchart TB
     M7 --> M22["M22 Gruppen und Module"]
     M24 --> M13["M13 2D-Werkzeuge"]
     M13 --> M131["M13.1 2D-Werkzeuge: Ergänzungen"] & M25["M25 Schnitt und Ansicht"]
+    M29 --> M25
     M25 --> M14["M14 Pläne: Layouts, Plansets, Index"]
     M131 --> M19["M19 Zone und Raum"]
     M6 & M12 --> M20["M20 Verschneidung und Durchbruch"]
@@ -170,19 +181,21 @@ flowchart TB
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
-    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,M51,P2,M8,M9,M91,M92 done
-    class M4,M93,M52,M53,M6,M7,M24,M11,M111,M112,M12,M13,M131,M25,M14,M15,M16,M17,M171,M18,M19,M20,M21,M22,M23 open
+    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,M51,P2,M8,M9,M91,M92,M93 done
+    class M4,M52,M53,M6,M7,M24,M11,M111,M112,M12,M13,M131,M25,M14,M15,M16,M17,M171,M18,M19,M20,M21,M22,M23,M26,M27,M28,M29,M30 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut; M23 steht allein, weil der AI Harness die fertige KI aus M10 und M3.8 ersetzt und kein Meilenstein auf ihn wartet. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M5 → M12 über M5.3 und M11, M13 → M14 über M25, M12 → M16 über M15); die Tabelle nennt sie trotzdem, wo sie fachlich gemeint sind.
 
 *Als Datei: [SVG](diagramme/svg/plan-abhaengigkeiten.svg) · [PNG](diagramme/png/plan-abhaengigkeiten.png)*
 
-**Parallel möglich:** Als Nächstes läuft **M9.3** allein, danach **M5.2** und **M5.3** nacheinander, weil sie IDs und Struktur festlegen, auf die alles Weitere baut. Ab M5.3 laufen **M24** (Views), **M7** (Blöcke) und **M6** (Treppe) nebeneinander. Ab M24 gehen **2D** (M13 → M13.1 und M25 → M14) und, sobald auch M7 steht, **Nodes** (M11 → M11.1, M11.2, M12) getrennt weiter. **M17** (Installer) hängt nur an M9.1 und läuft daneben, sobald die GitHub-Abrechnung geklärt ist. **M4** baut der Partner unabhängig, **M23** ist unabhängig; beide blockieren nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
+**Parallel möglich:** Als Nächstes läuft **M9.3** allein, danach **M5.2** und **M5.3** nacheinander, weil sie IDs und Struktur festlegen, auf die alles Weitere baut. **M26** (Performance) läuft parallel zu M5.2 in einem eigenen Worktree, **M27** parallel zu M5.3. Ab M5.3 laufen **M24** (Views), **M7** (Blöcke) und **M6** (Treppe) nebeneinander. Ab M24 gehen **2D** (M13 → M13.1 und M25 → M14) und, sobald auch M7 steht, **Nodes** (M11 → M11.1, M11.2, M12) getrennt weiter. **M17** (Installer) hängt nur an M9.1 und läuft daneben, sobald die GitHub-Abrechnung geklärt ist. **M4** baut der Partner unabhängig, **M23** ist unabhängig; beide blockieren nichts. Innerhalb eines Meilensteins entscheidet die Frontier (siehe [Workflow](agents/workflow.md#frontier)).
 
 **Warum diese Kanten:** P2 braucht Fenster und Wand, um die Reihenfolge „Fenster nach Wand“ zu testen (M5). M8 zeigt Git im linken Panel (M4L). M10 braucht Chat und Bauteil-Liste im rechten Panel (M4L) und echte Parameter (M3). M4 hat keine Kante: Der Partner baut es unabhängig, und es ersetzt die Shell aus M4L, sobald es fertig ist. Archicad-Meilensteine: M3.2 baut auf den Zeichenhilfen aus M3.1 auf; M3.3 braucht die Eingabehilfen (M3.2) und die Shell (M4L) für die Pet Palette und das Panel *Suchen & Auswählen*; M3.4 braucht M4L für das Ebenen-Panel. M3.5 bessert M3.3 und die Shell aus M4L nach; M3.6 baut danach die stark gewachsenen Module um, bevor M5 neue Werkzeuge daraufsetzt; M3.7 stellt Paletten, Infobox und Popups auf Symbole und schmale Breiten um, damit M5 seine Werkzeuge gleich so einhängt; M3.8 setzt auf den Chat und die Werkzeuge der KI aus M10 und auf die Shell nach M3.7 und blockiert nichts; M5 wartet auf M3.5–M3.7, weil die Decke ihr Polygon mit Bögen über dieselbe Aufteilung in Methode (Infobox) und Segmentart (Palette) zeichnet. M5.1 baut die Sonderformen von Fenster und Tür auf Teilung, Laibung und Typen aus M5 und holt die KI-Werkzeuge für Decke, Fenster und Tür nach.
 
 Neu am 23.11.2026: **M9.3** setzt auf Git und GitHub aus M8 bis M9.2 auf; **M5.2** wartet auf M9.3, weil ab dann jede neue ID nach den neuen Regeln entsteht, und bessert M5 und M5.1 nach. **M5.3** baut danach die Struktur um (Rezept für neue Werkzeuge, Werkzeug-Muster, art-spezifischer Code hinter dem Component Module, `freeform` als eigene Art), bevor **M6**, **M7** und **M24** neue Arten und Records daraufsetzen. **M24** übernimmt dazu den Branch pro View aus M8. **M11** braucht Views als Records für die 2D-Freiform (M24) und Blöcke und Verschachtelung (M7, Beschluss 23.11.2026); den Platz für die Node View (M4L) und echte Parameter (M3) hat es über diese Wege. **M11.1** und **M11.2** erweitern den Kern aus M11; M11.2 hängt Ergänzungs-Nodes an Fenster, Tür und Decke (M5). **M12** braucht den Umriss der Decke als Vorbild für den Dach-Umriss (M5) und den Node *Objekt* für die Bibliothek (M11). **M13** legt Annotationen in den Ordner einer View (M24); **M13.1** ergänzt M13; **M25** zeichnet Schnitte und Ansichten als Views (M24) mit Annotationen (M13); **M14** setzt Saved Views und einen Schnitt aufs Layout (M25) und braucht Git-Tags für den Planindex (M8). **M15** exportiert Modell (M12) und Layouts (M14); **M16** liest DWG und DXF als Annotationen (M13), legt verschachtelte Blöcke an (M7), parametrisiert in alle Bauteilarten (M12) und prüft die Rundreise mit dem Export (M15). **M18** braucht Bearbeiten (M3.3), Attribute mit Oberfläche pro Seite (M3.4) und Freiform (M11) für Push/Pull. **M19** braucht Wände und Decken (M5) und den Zauberstab aus Konturen (M13.1). **M20** braucht das Dach (M12) mit den Nodes *Boolean* und *Element-Verweis* aus M11 und die Treppe (M6) für den Durchbruch in der Decke. **M21** braucht Layouts (M14) und Zonen (M19) für Listen und das Label (M13.1), das die Nummer zeigt. **M22** braucht Verschachtelung (M7) und Bearbeiten (M3.3). **M17** braucht die Anmeldung bei GitHub (M9.1) und die Startseite der Shell (M4L) in der installierten App; **M17.1** hängt das Konto in *Einstellungen › Konten* ein, wo schon die KI-Zugänge liegen (M10), und setzt die installierte App mit Updates voraus (M17).
+
+Neu am 26.11.2026 (aus `Verbesserungen/performance-verbesserungen.md`, jetzt [Performance](../Documentation/software-architektur/performance.md)): `Test-8` mit rund 500 Elementen friert die App beim Öffnen ein; Ziel sind 1000–5000 Elemente ohne Freeze. **M26** misst zuerst und holt die schnellen Gewinne; es hängt technisch an nichts, startet aber erst auf dem Stand nach M9.3. **M5.3** wartet auf M26, weil M26 das Ableiten in `derivation.rs` und den Bauteil-Quellen des Orchestrators auf ein gemeinsames `DerivedModel` umstellt und M5.3 denselben Code hinter das Component Module schiebt; so wird er nur einmal umgebaut. **M27** baut auf der Messung und den async Commands aus M26 auf. **M28**, **M29** und **M30** brauchen das Szenen-Delta und die inkrementellen Viewports aus M27. **M25** wartet auf M29, weil Schnitt und Ansicht denselben 2D-Renderer (Stifte, Schraffuren, Linientypen im Shader) und den View-Cache nutzen, deren Architektur M29 als ADR festlegt.
 
 ## Meilensteine
 
@@ -742,7 +755,67 @@ Neu am 23.11.2026: **M9.3** setzt auf Git und GitHub aus M8 bis M9.2 auf; **M5.2
 - **KI-Werkzeuge** (Regel *KI-Werkzeuge je Werkzeug*): Schnitt und Ansicht anlegen (Linie, Blickrichtung, Tiefe), Schnitthöhe setzen; die Übersicht nennt Schnitte und Ansichten mit ihrer Lage; `describe_type` erklärt sie mit dem räumlichen Bezug (Schnitt und Ansicht mit z als Höhe).
 - **Nicht drin:** Layouts (M14); Weißmodell, Sonnenschatten und die übrige Darstellung aus der Tabelle der Erweiterungen (M14).
 - **Fertig, wenn:** Ein Schnitt durch einen Raum mit Fenster und Tür zeigt die Wände geschnitten mit Schraffur und die Decke darüber; die Ansicht zeigt das Fenster mit Öffnungslinien; Verschieben des Markers verschiebt den Schnitt; mit Schnitthöhe 1,0 m zeigt der Grundriss ein Fenster mit 1,20 m Brüstung nicht geschnitten. Die KI legt im Test ohne Netz einen Schnitt durch den Raum an und nennt, welche Bauteile er schneidet.
+- **Baut auf M29:** derselbe 2D-Renderer wie der Grundriss und der View-Cache nach dem ADR aus M29 ([Performance 7.8](../Documentation/software-architektur/performance.md#78-künftige-2d-ansichten-schnitt-ansicht-layout-m25-m14)).
 - **Doku:** [Views](../Documentation/plaene/plaene-README.md#views), [Rendering und Export](../Documentation/software-architektur/rendering-export.md), [Fenster und Tür](../Documentation/zeichenwerkzeuge/fenster-tuer.md)
+
+### M26 – Performance: Messen und schnelle Gewinne
+
+- **Ziel:** Die App friert beim Öffnen und Bearbeiten großer Projekte nicht mehr ein, und es gibt wiederholbare Zahlen, die über M27–M30 entscheiden. Keine Schnittstelle zum Frontend ändert ihre Form. Beschlossen am 26.11.2026; läuft parallel zu M5.2.
+- **Umfang** ([Performance](../Documentation/software-architektur/performance.md), Abschnitte 1, 3 und 7.2):
+  - **Messen** (Abschnitt 1): Zeitstempel an den Stufen Laden/Prüfen, Ableiten, OCCT, `ProjectState`, JSON mit Größe in Bytes, nur mit `FORMWERK_PROFILE=1`; `performance.mark`/`measure` um Empfang und `setScene` im Frontend; generierte Fixtures mit 1000, 2500 und 5000 Elementen neben `Test-8`; je eine Messung im Debug- und Release-Build vor und nach dem Meilenstein, eingetragen in die Performance-Seite.
+  - **Optimierter Build** (3.1): Profile im Workspace-`Cargo.toml` (Fremd-Crates, `geometry`, `project-kernel` mit `opt-level = 2` im Dev-Profil; Release mit thin LTO).
+  - **Commands aus dem Haupt-Thread** (3.2): `backend_command!` erzeugt `async`-Commands, die ihre Arbeit an **einen eigenen Backend-Thread mit Warteschlange** geben (FIFO, damit schnelle Folgen wie Verschieben → Undo nie vertauscht ankommen; nicht `spawn_blocking` pro Command); **Fortschrittsbalken** („120 / 501 Bauteile“) per Tauri-Event beim Öffnen, Branch-Wechsel und Merge; eine laufende Aktion sperrt Modelländerungen, Navigation bleibt möglich.
+  - **Index statt linearer Suche** (3.3): `ProjectSnapshot` baut einmal Indizes für Records, Objekte und CAD-Attribute nach ID; die Suchen in `representation.rs`, `intersection_group.rs`, `derivation.rs` und `component/wall/validation.rs` nutzen sie.
+  - **Einmal ableiten** (3.4): ein `DerivedModel` pro Snapshot für Wand-, Decken- und Öffnungsquellen; Öffnungen einmal nach Wand gruppiert; `JoinBody::of` nur einmal.
+  - **Doppeltes Laden streichen** (3.5): Öffnen und Änderung laden und prüfen je einmal; `reload()` übernimmt den Snapshot aus `apply_change_from`; `complete_cad_attributes` schreibt nur, wenn etwas fehlt; der Orchestrator hält den geparsten Commit-Stand im Speicher, sodass `workingChanges()` nicht mehr lädt und prüft (dass die Working Changes mit dem Zustand kommen, ändert die Schnittstelle und gehört zu M27); ein Test hält „Snapshot im Speicher == frisch geladen“.
+  - **Fang ohne O(n²)** (3.6): exakter Achsen-Filter: nur Wände, deren verlängerte Achse durch den Fangkreis läuft, paarweise schneiden; gleiches Ergebnis wie heute. Kein Vorberechnen aller Schnittpunkte (bliebe O(n²) pro Änderung).
+  - **Zoom bündeln** (7.2, Übergang): `#updateCamera` einmal pro Frame, Neuaufbau des Grundrisses erst 150 ms nach dem letzten Zoom-Ereignis.
+  - **Kleinigkeiten im Backend** (6.4): `surfaces_of`, `PlanAttributes::plan` und `opening_sources` mit `HashSet`/`HashMap` statt linearer Suche.
+- **Vorher prüfen:** ob die geänderten Build-Profile OpenCascade neu bauen lassen (mit `FORMWERK_OCCT_ROOT` nur die Bindings) und wie lange ein kalter Build danach dauert; Ergebnis in `third_party/README.md`.
+- **Regeln:** Kein Werkzeug, also keine KI-Werkzeuge und keine Testaufträge. Tests an den Seams aus [ADR 0001](adr/0001-teststrategie.md) bleiben unverändert grün; neue Tests zählen Ladevorgänge und Ableitungen am Kernel (z. B. „Öffnen lädt und prüft einmal“, „Ableiten läuft einmal pro Snapshot“) und prüfen den Fang mit vielen Wänden.
+- **Nicht drin:** Szenen-Delta und Binär-IPC (M27); Platzhalter, Parallelität und Disk-Cache (M28); Shader und Batches (M29, M30).
+- **Fertig, wenn:** `Test-8` öffnet im Release-Build, und das Fenster bleibt währenddessen bedienbar (Fortschrittsbalken, Menü reagiert); zwei schnell nacheinander gesendete Commands laufen in ihrer Reihenfolge; ein zweiter Klick auf *Öffnen* während des Ladens bewirkt nichts; mit `FORMWERK_PROFILE=1` stehen die Zeiten der Stufen und die Größe der Antwort im Log; die Messung vorher und nachher für `Test-8` und die Fixtures 1000/2500/5000 steht in der Performance-Seite; Zoomen mit dem Mausrad im Grundriss von `Test-8` baut höchstens einmal pro Frame und nach dem letzten Ereignis einmal neu; Rust-Workspace, clippy, `npm test` und alle E2E-Demos sind grün.
+- **Doku:** [Performance](../Documentation/software-architektur/performance.md), [Project Kernel](../Documentation/software-architektur/project-kernel.md), [ADR 0004](adr/0004-typisierte-wandparameter-vom-kernel.md)
+
+### M27 – Performance: nur Änderungen übertragen und zeichnen
+
+- **Ziel:** Eine Änderung kostet so viel, wie sie ändert, nicht so viel, wie das Projekt groß ist: Backend, IPC und Viewports bewegen nur die geänderten Bauteile. Beschlossen am 26.11.2026.
+- **Umfang** ([Performance](../Documentation/software-architektur/performance.md), Abschnitt 4):
+  - **Meshes per Cache-Key holen** (4.1, Pull statt Push-Delta): `SceneMesh` verliert `positions`, `normals`, `indices` und trägt einen `meshKey` (Hash aus Cache-Key und Schicht); `entityId`, `layerIndex`, `surfaceId` und `proposed` (Approval Mode) bleiben. Neuer Command `meshes(keys)`; das Frontend hält einen Mesh-Store `meshKey → Geometrie`, holt nur fehlende Keys und gibt den Zustand erst an die Viewports, wenn alle da sind. Die Metadaten der Bauteile (Wände, Decken, Öffnungen für Werkzeuge, Fang, Infobox) und die Grundriss-Daten bleiben JSON im Zustand. Die **Working Changes** kommen mit jedem Zustand; das UI ruft `workingChanges()` nicht mehr separat (3.5).
+  - **Binär-IPC** (4.2): `meshes()` antwortet per `tauri::ipc::Response` mit kleinem Header (meshKey, Offsets, Längen) und einem Block aller Zahlen, im Webview `Float32Array` ohne Kopie; dasselbe Format nutzt der Disk-Cache in M28. Nur der Transport der abgeleiteten Anzeige-Meshes ist binär; Projektdateien bleiben Text, die KI sieht keine Meshes.
+  - **Inkrementelle Viewports** (4.3): `ModelViewport` mit Tabelle `meshKey → { Mesh, Kanten }`, nur neue Keys bauen, Markierungen ohne neue Geometrie; **Kanten aus OCCT** (echte Modellkanten, mit dem Mesh übertragen) statt `EdgesGeometry`. Grundriss ohne `structuredClone`, gebaute Flächen, Schraffuren und Linien pro Entity und Cache-Key gemerkt.
+  - **React-Zustand aufteilen** (4.4): eigener Store mit `useSyncExternalStore` (keine neue Abhängigkeit), Panels mit Selektoren, `React.memo` und `useMemo`; Viewports abonnieren den Store direkt; lange Listen (Bauteil-Liste, Find/Select) mit `@tanstack/react-virtual`.
+- **Entschieden am 26.11.2026** ([Performance, Abschnitt 11](../Documentation/software-architektur/performance.md#11-entscheidungen-26112026)): Format des Binärblocks; der gemockte `BackendClient` wandelt an **einer** Stelle (`MockBackendClient`) volle Meshes in Verweise und Store, die Dateien unter `mock/changes/` bleiben; Kanten aus OCCT.
+- **Regeln:** wie M26 kein Werkzeug. Die Parität zwischen echtem und gemocktem `BackendClient` bleibt geprüft.
+- **Nicht drin:** Platzhalter und gestaffeltes Laden (M28); Grundriss-Shader und Batches (M29, M30).
+- **Fertig, wenn:** In `Test-8` und der Fixture mit 5000 Elementen ist eine Wand verschoben und neu gezeichnet in den Zielzeiten der [Abnahmekriterien](../Documentation/software-architektur/performance.md#10-abnahmekriterien); nach der Änderung einer Wand holt das Frontend nur die Meshes dieser Wand, ihrer Partner und der betroffenen Decken; ein Branch-Wechsel hin und zurück holt beim Zurück keine Meshes; ein aus dem Store gelöschter `meshKey` wird beim nächsten Zustand nachgeladen und zeigt dasselbe Bild; die Messung aus M26 ist wiederholt und eingetragen, und sie entscheidet, ob M28 und M30 als Nächstes laufen.
+- **Doku:** [Performance](../Documentation/software-architektur/performance.md), [Schnittstelle zum Backend](../Documentation/ui/ui-README.md#schnittstelle-zum-backend), [Viewport](../Documentation/software-architektur/rendering-export.md#viewport-als-abgeschlossene-komponente)
+
+### M28 – Performance: erstes Öffnen schnell
+
+- **Ziel:** Ein großes Projekt ist nach dem Öffnen sofort sichtbar und nach wenigen Sekunden exakt; ein zweites Öffnen braucht fast keine OCCT-Zeit. Beschlossen am 26.11.2026; läuft nur, wenn die Messung nach M27 die Abnahmekriterien für das Öffnen verfehlt.
+- **Umfang** ([Performance](../Documentation/software-architektur/performance.md), Abschnitt 5): **gestaffeltes Laden** mit Platzhaltern (graue, leicht transparente Prismen aus Achse, Dicke, Höhe; Decken-Extrusion; der Grundriss braucht kein OCCT und kommt sofort) und Priorität (aktives Geschoss, Kamera-Frustum, Rest), fertige Keys per Event gemeldet und mit `meshes()` geholt, Abbruch über einen Generationszähler (5.1); **OCCT parallel** mit `rayon` über alle Cache-Misses, Ergebnisse seriell in den Cache, `Arc` statt `Rc` in den Bauteil-Quellen, `GeometryEngine: Send + Sync` (5.2); **Mesh-Cache auf der Platte** unter `%LOCALAPPDATA%\Formwerk\mesh-cache` (macOS: Cache-Verzeichnis des Systems), nicht im Projektordner, damit OneDrive/Dropbox ihn nicht synchronisieren; Dateiname = Hash (blake3) aus Cache-Key und Geometrie-Version, Format wie M27, höchstens 2 GB mit LRU, Grenze später in den Einstellungen; [ADR 0004](adr/0004-typisierte-wandparameter-vom-kernel.md) wird dazu ergänzt (5.3); **weniger Booleans**: Wandkörper samt Ecken und Stößen einmal für eigenes Mesh, Deckenschnitt und `plan_pieces`, `Difference`-Ketten als ein `BRepAlgoAPI_Cut` mit Werkzeugliste (Erweiterung von `third_party/opencascade-sys`), Hüllquader-Test vor Booleans für Ecken und Öffnungen, `plan_pieces` unter Cache-Key und Schnitthöhe gecacht (5.4).
+- **Vorher entscheiden:** ob OCCT in Threads sicher ist; ein Stresstest (viele Booleans und Tessellierungen parallel, Ergebnis tausendfach mit seriell verglichen) entscheidet; Threads sind gesetzt, ein Pool von Prozessen nur, wenn der Test scheitert; Ergebnis als ADR.
+- **Nicht drin:** Batching und LOD (M30).
+- **Fertig, wenn:** Die Zeilen „Modell sichtbar“, „alle exakten Meshes, erstes Öffnen“ und „zweites Öffnen“ der [Abnahmekriterien](../Documentation/software-architektur/performance.md#10-abnahmekriterien) sind für `Test-8` und die Fixtures erfüllt und eingetragen; Schließen des Projekts während des Ladens bricht die Arbeit ab; ein Wechsel des Branches nutzt den Disk-Cache für unveränderte Bauteile.
+- **Doku:** [Performance](../Documentation/software-architektur/performance.md), [Rendering und Export](../Documentation/software-architektur/rendering-export.md)
+
+### M29 – Performance: 2D-Ansichten
+
+- **Ziel:** Zoomen, Geschosswechsel und Wechsel von Stiftset, Umbau-Filter, Vergleich oder Strichstärke bauen im Grundriss keine Geometrie mehr neu, und Schnitt, Ansicht und Layout (M25, M14) bekommen dieselbe 2D-Darstellung. Beschlossen am 26.11.2026; vor M25.
+- **Umfang** ([Performance](../Documentation/software-architektur/performance.md), Abschnitt 7): Triangulierung der Schnitt- und Umrissflächen **im Backend** unter dem Cache-Key (7.6); Schraffur-Segmente pro Entity, Muster, Papiermaßstab und Ausrichtung gemerkt als Übergang bis zum Shader, **kein Schraffur-LOD**, weil #182 gilt („immer echt, nie vereinfacht“) (7.4); **Geometrie und Darstellung trennen**: Stiftset, Umbau-Filter, Vergleich, Strichstärke und Maßstab schicken nur die Tabellen, Geschosse nach Bedarf (aktives Geschoss und Unterlage zuerst, die übrigen im Hintergrund; Approval-Vorschau und Vergleichsansichten nehmen denselben Weg), kein Rückfall auf 3D-Meshes im Grundriss (7.7); **Batches nach Rolle** × Geschoss mit Farbe, Deckkraft und Stiftbreite pro Vertex, Bereichen pro Entity und Overlay für Hover und Auswahl, alles bleibt transparent wegen der Zeichenreihenfolge (7.3); **Linienbreite, Schraffur und Strichmuster** in einem eigenen `ShaderMaterial` (7.2, 7.4b, 7.5); **Konzept für Schnitt, Ansicht und Layout** als ADR: View-Cache, sofort Vorschau mit Verdeckung über den Tiefenpuffer und exaktes OCCT-HLR im Hintergrund, ein 2D-Renderer für alle, Layouts zeigen dieselben GPU-Puffer (7.8). Entschieden am 26.11.2026 ([Performance, Abschnitt 11](../Documentation/software-architektur/performance.md#11-entscheidungen-26112026)).
+- **Regeln:** Das Bild bleibt gleich: Stiftbreiten nach Papiermaßstab, Mindestbreite 1 px, *Dünne Linien*, Umbau- und Vergleichsfarben wie heute ([M3.4 Darstellung im Grundriss](../Documentation/ui/ui-README.md#m34-darstellung-im-grundriss)); Vergleichsbilder vorher/nachher an `Test-8` belegen es.
+- **Nicht drin:** Schnitt und Ansicht selbst (M25); Segmente für PDF/DXF (M15).
+- **Fertig, wenn:** Die Zeilen „Zoomen im Grundriss“, „Geschoss wechseln“ und „Stiftset, Umbau-Filter oder Vergleichsmodus wechseln“ der [Abnahmekriterien](../Documentation/software-architektur/performance.md#10-abnahmekriterien) sind erfüllt; der Grundriss von `Test-8` braucht höchstens rund zehn Draw Calls pro Geschoss; ein Zoom erzeugt keine neue Geometrie; der ADR für Schnitt, Ansicht und Layout liegt vor.
+- **Doku:** [Performance](../Documentation/software-architektur/performance.md), [Darstellung nach Archicad](../Documentation/plaene/plaene-README.md#darstellung-nach-archicad), [CAD-Attribute](../Documentation/zeichenwerkzeuge/cad-attribute.md)
+
+### M30 – Performance: Rendering skalieren
+
+- **Ziel:** Das 3D und die Bedienung bleiben bei 5000 Elementen flüssig. Beschlossen am 26.11.2026; läuft nur, wenn die Messung nach M27 die Abnahmekriterien für Bildrate und Fang verfehlt.
+- **Umfang** ([Performance](../Documentation/software-architektur/performance.md), Abschnitt 6): `BatchedMesh` pro Surface × Geschoss × Kachel, Kanten in einem Buffer, Hover und Auswahl per `setColorAt` bzw. Overlay (6.1); Kacheln (≈ 20 × 20 m) mit `perObjectFrustumCulled`, Kanten in der Ferne aus, Kanten und Schatten beim Bewegen aus und 150 ms nach Stillstand wieder an, LOD mit den Platzhaltern aus M28 für ferne Bauteile (6.2); eigenes Raster (≈ 5 × 5 m) für Fang, Hover und Auswahl im Grundriss, `three-mesh-bvh` im 3D, `Set` in der Rechteckauswahl (6.3); `shapeOf` im Hit-Test über den `meshKey`, `setComparison` ohne `structuredClone` (6.4). Entschieden am 26.11.2026 ([Performance, Abschnitt 11](../Documentation/software-architektur/performance.md#11-entscheidungen-26112026)).
+- **Nicht drin:** Grundriss-Batches (M29).
+- **Fertig, wenn:** Die Zeilen „Mausbewegung mit Fang“ und „3D-Orbit“ der [Abnahmekriterien](../Documentation/software-architektur/performance.md#10-abnahmekriterien) sind für die Fixture mit 5000 Elementen erfüllt; Auswahl, Hover und Ausblenden einzelner Bauteile funktionieren wie vorher; das 3D von `Test-8` braucht höchstens rund 50 Draw Calls.
+- **Doku:** [Performance](../Documentation/software-architektur/performance.md), [Darstellungsarten der 3D-View](../Documentation/software-architektur/rendering-export.md#darstellungsarten-der-3d-view)
 
 ### Erweiterungen bestehender Meilensteine (seit 21.10.2026)
 

@@ -9,6 +9,7 @@
 | Desktop zuerst, später Web und iPad | [plattformen.md](plattformen.md) |
 | Formwerk-Konto: Anmeldung, Einstellungen abgleichen, Lizenz | [konto.md](konto.md) |
 | Womit gerendert wird; Export in IFC, DWG, glTF … | [rendering-export.md](rendering-export.md) |
+| Performance großer Projekte (1000–5000 Elemente): Ursachen, Stufen, Abnahmekriterien | [performance.md](performance.md) |
 
 ## Zielarchitektur
 

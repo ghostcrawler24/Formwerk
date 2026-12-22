@@ -1,0 +1,1163 @@
+# Performance-Verbesserungen
+
+Stand: 24.11.2026, eingeplant am 26.11.2026 als M26–M30 (siehe unten). Grundlage ist eine
+Code-Analyse, keine Messung. Anlass: Das Projekt `Test-8` (420 Wände, 81 Decken,
+3 Geschosse, 501 Objekte) friert die App beim Öffnen ein. Ziel: 1000–5000 Elemente öffnen
+und bearbeiten, ohne Absturz und ohne Freeze.
+
+Alle Aufwands- und Wirkungsangaben sind Schätzungen. Vor dem Umsetzen kommt die Messung
+(Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut ist noch nichts davon.**
+
+**Entschieden am 26.11.2026:** Jeder Punkt von Stufe 0–4 und der 2D-Block ist mit dem Nutzer
+durchgegangen ([Abschnitt 11](#11-entscheidungen-26112026)). Wo Abschnitt 11 vom Text der
+Analyse abweicht, gilt Abschnitt 11.
+
+**Meilensteine** ([Plan](../../docs/plan.md)):
+
+| Meilenstein | Abschnitte | Bedingung |
+|---|---|---|
+| M26 Performance: Messen und schnelle Gewinne | 1, 3.1–3.6, 7.2 (Übergang), 6.4 (Backend) | als Nächstes, parallel zu M5.2 |
+| M27 Performance: nur Änderungen übertragen und zeichnen | 4.1–4.4 | nach M26 |
+| M28 Performance: erstes Öffnen schnell | 5.1–5.4 | nach M27, nur wenn die Messung es verlangt |
+| M29 Performance: 2D-Ansichten | 7.3–7.7, 7.8 (Konzept als ADR) | nach M27, vor M25 |
+| M30 Performance: Rendering skalieren | 6.1–6.3, 6.4 (Frontend) | nach M27, nur wenn die Messung es verlangt |
+
+---
+
+## Inhalt
+
+0. [Kurzfassung](#0-kurzfassung)
+1. [Messen zuerst](#1-messen-zuerst)
+2. [Der heutige Ablauf](#2-der-heutige-ablauf)
+3. [Stufe 1: Schnelle Gewinne](#3-stufe-1-schnelle-gewinne)
+4. [Stufe 2: Nur Änderungen übertragen und zeichnen](#4-stufe-2-nur-änderungen-übertragen-und-zeichnen)
+5. [Stufe 3: Gestaffeltes Laden, Parallelität, Disk-Cache](#5-stufe-3-gestaffeltes-laden-parallelität-disk-cache)
+6. [Stufe 4: Rendering und Bedienung skalieren](#6-stufe-4-rendering-und-bedienung-skalieren)
+7. [2D-Ansichten: Darstellung und Berechnung](#7-2d-ansichten-darstellung-und-berechnung)
+8. [Was schon gut ist](#8-was-schon-gut-ist)
+9. [Fahrplan](#9-fahrplan)
+10. [Abnahmekriterien](#10-abnahmekriterien)
+11. [Entscheidungen 26.11.2026](#11-entscheidungen-26112026)
+
+---
+
+## 0. Kurzfassung
+
+Das Problem ist nicht in erster Linie fehlendes LOD oder Culling im 3D. Die App macht bei
+jedem Schritt **alles komplett neu**: rechnen, kopieren, senden, zeichnen. Und das im
+Fenster-Thread.
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart LR
+    A[Projekt öffnen<br/>oder 1 Wand ändern] --> B[Alles neu ableiten<br/>mehrfach, teils O n²]
+    B --> C[Alle Meshes in<br/>OCCT bauen<br/>seriell]
+    C --> D[Alle Meshes kopieren<br/>pro Geschoss + 3D]
+    D --> E[Alles als JSON<br/>über IPC senden]
+    E --> F[3D + Grundriss<br/>komplett verwerfen<br/>und neu bauen]
+    F --> G[Fenster reagiert<br/>wieder]
+
+    style A fill:#1e3a5f,stroke:#5b8def,color:#e8f0fe
+    style G fill:#5c1f1f,stroke:#e06c6c,color:#fde8e8
+    style B fill:#5c4214,stroke:#e0a040,color:#fff4e0
+    style C fill:#5c4214,stroke:#e0a040,color:#fff4e0
+    style D fill:#5c4214,stroke:#e0a040,color:#fff4e0
+    style E fill:#5c4214,stroke:#e0a040,color:#fff4e0
+    style F fill:#5c4214,stroke:#e0a040,color:#fff4e0
+```
+
+Die fünf Hauptursachen:
+
+| # | Ursache | Ort |
+|---|---|---|
+| 1 | Tauri-Commands sind synchron und laufen im Haupt-Thread: das Fenster blockiert, solange OCCT rechnet | [commands.rs:85-118](../../app/src-tauri/src/commands.rs#L85-L118) |
+| 2 | Es läuft ein Debug-Build ohne Optimierung (`target/debug/formwerk-desktop.exe`, kein Profil im Workspace) | [Cargo.toml](../../Cargo.toml) |
+| 3 | Jede Aktion liefert den ganzen `ProjectState` mit allen Meshes zurück, als JSON-Zahlenlisten, jedes Mesh doppelt (Geschoss + 3D) | [state.rs:20-60](../../crates/application-orchestrator/src/state.rs#L20-L60), [changes.rs:114-135](../../crates/application-orchestrator/src/changes.rs#L114-L135) |
+| 4 | Das Frontend verwirft bei jedem neuen Zustand alle three.js-Objekte und baut sie neu, inkl. `EdgesGeometry` und Schraffuren | [ModelViewport.ts:489](../../app/src/viewport/ModelViewport.ts#L489), [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) |
+| 5 | Der Grundriss baut sogar bei **jeder Zoom-Stufe** alles neu (Schraffuren, Strichlinien, Triangulierung, Materialien), mit einem Mesh und Material pro Linie (Kapitel 7) | [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213), [Viewport.ts:1310](../../app/src/viewport/Viewport.ts#L1310) |
+
+---
+
+## 1. Messen zuerst
+
+Bevor etwas umgebaut wird, braucht es Zahlen für `Test-8`. Ohne Messung lässt sich nicht
+sagen, ob OCCT, das Ableiten im Kernel, JSON oder das Frontend den größten Anteil hat.
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart TD
+    M0[Test-8 öffnen] --> M1[t1: load_project + Validierung]
+    M1 --> M2[t2: derive_* Wände/Decken/Öffnungen]
+    M2 --> M3[t3: OCCT Booleans + Tessellierung]
+    M3 --> M4[t4: ProjectState bauen + klonen]
+    M4 --> M5[t5: JSON serialisieren + IPC]
+    M5 --> M6[t6: JSON parsen im Webview]
+    M6 --> M7[t7: setScene 3D]
+    M7 --> M8[t8: setScene Grundriss]
+    M8 --> M9[t9: React-Render]
+```
+
+Vorschlag:
+
+- **Backend:** Zeitstempel mit `std::time::Instant` an den Stufen t1–t5, ausgegeben ins Log
+  (nur mit einer Umgebungsvariable, z. B. `FORMWERK_PROFILE=1`). Dazu die Größe der
+  JSON-Antwort in Bytes.
+- **Frontend:** `performance.mark` / `performance.measure` um `setScene` (3D, Grundriss) und
+  um den Empfang des Zustands; der Chrome/WebView2-Profiler zeigt den Rest.
+- **Je einmal im Debug- und im Release-Build messen.** Der Unterschied zeigt, wie viel
+  allein Stufe 1.1 bringt.
+- **Testprojekte:** Test-8 (≈500), dazu generierte Projekte mit 1000, 2500 und 5000
+  Elementen als Fixtures, damit die Messung wiederholbar ist.
+
+---
+
+## 2. Der heutige Ablauf
+
+### 2.1 Projekt öffnen
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+sequenceDiagram
+    autonumber
+    participant UI as Webview (React)
+    participant T as Tauri Main-Thread
+    participant O as Orchestrator (Mutex)
+    participant K as Project Kernel
+    participant G as Geometry + OCCT
+
+    UI->>T: open_project(folder)
+    Note over T: synchroner Command:<br/>Fenster blockiert ab hier
+    T->>O: lock()
+    O->>K: complete_cad_attributes<br/>(load + with_changes + validate)
+    O->>K: load_project (2. Mal)
+    K->>K: validate_project (2. Mal)
+    O->>K: derive_wall_parameters ×3<br/>derive_slab_parameters ×2<br/>derive_opening_parameters ×4
+    loop für jede Wand und jede Decke (seriell)
+        O->>G: Körper + Booleans + Tessellierung (1 mm)
+    end
+    O->>O: Szenen pro Geschoss + Gesamtszene<br/>(jedes Mesh geklont)
+    O->>O: ProjectState::of klont alle Szenen
+    O-->>T: ProjectState (alle Meshes)
+    T-->>UI: JSON (Zahlenlisten)
+    Note over UI: JSON.parse großer Arrays
+    UI->>UI: 3D: alle Geometrien + EdgesGeometry neu
+    UI->>UI: Grundriss: structuredClone + Schraffuren + Linien-Meshes
+    UI->>T: workingChanges()
+    T->>O: lock()
+    O->>K: load_project (3. Mal) + validate (3. Mal)
+    O-->>UI: Änderungen
+```
+
+### 2.2 Eine einzige Wand ändern
+
+Der Mesh-Cache verhindert, dass OCCT alle Wände neu rechnet. Alles andere läuft trotzdem
+komplett:
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart TD
+    A[Wand verschieben] --> B[load_project<br/>+ with_changes klont alle Records]
+    B --> C[validate_project]
+    C --> D[change_summary<br/>lineare Suche pro Objekt]
+    D --> E[schreiben]
+    E --> F[reload: load_project + validate]
+    F --> G[derive_* mehrfach<br/>für alle Elemente]
+    G --> H{Cache-Key<br/>bekannt?}
+    H -- ja: fast alle --> I[Mesh aus Cache]
+    H -- nein: Wand + Partner + Decken --> J[OCCT]
+    I --> K["plan_pieces für ALLE Wände neu<br/>WallBody::joined erneut"]
+    J --> K
+    K --> L[alle Meshes klonen<br/>+ ProjectState klonen]
+    L --> M[voller JSON-Zustand an UI]
+    M --> N[3D + Grundriss<br/>komplett neu]
+    N --> O[workingChanges:<br/>load + validate nochmal]
+
+    style I fill:#1f4d2c,stroke:#5cb874,color:#e6f4ea
+    style G fill:#5c4214,stroke:#e0a040,color:#fff4e0
+    style K fill:#5c4214,stroke:#e0a040,color:#fff4e0
+    style L fill:#5c1f1f,stroke:#e06c6c,color:#fde8e8
+    style M fill:#5c1f1f,stroke:#e06c6c,color:#fde8e8
+    style N fill:#5c1f1f,stroke:#e06c6c,color:#fde8e8
+```
+
+### 2.3 Wo die Daten mehrfach liegen
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart LR
+    C[(MeshCache<br/>1×)] -->|as_shown klont| S1[StoreyScene<br/>2×]
+    C -->|as_shown klont| S2[AllStoreysScene<br/>3×]
+    S1 -->|ProjectState::of klont| P[ProjectState<br/>4× / 5×]
+    S2 --> P
+    P -->|serde JSON| J[JSON-String<br/>Zahlen als Text<br/>≈ 3–4× größer als binär]
+    J -->|IPC| W[Webview: JSON.parse<br/>number arrays]
+    W -->|structuredClone Grundriss| W2[Kopie]
+    W -->|Float32BufferAttribute| GPU[GPU-Buffer]
+```
+
+---
+
+## 3. Stufe 1: Schnelle Gewinne
+
+Kleine Änderungen, große Wirkung. Sie ändern keine Schnittstellen.
+
+### 3.1 Optimierter Build
+
+Den Debug-Build für Rust-Abhängigkeiten und den eigenen Geometrie-Code optimieren:
+
+```toml
+# Cargo.toml (Workspace)
+[profile.dev.package."*"]
+opt-level = 2          # Fremd-Crates optimiert, ändern sich selten
+
+[profile.dev.package.geometry]
+opt-level = 2
+
+[profile.dev.package.project-kernel]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+```
+
+- **Wirkung:** Im Rust-Teil oft Faktor 5–20. Zuerst messen: Test-8 einmal mit
+  `--release` öffnen.
+- **Kosten:** Etwas längere Erst-Kompilierung; inkrementelle Builds bleiben schnell.
+
+### 3.2 Schwere Commands aus dem Haupt-Thread nehmen
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+sequenceDiagram
+    participant UI as Webview
+    participant M as Tauri Main-Thread
+    participant W as Worker-Thread
+    participant O as Orchestrator
+
+    rect rgb(92, 31, 31)
+    Note over UI,O: Heute
+    UI->>M: open_project
+    M->>O: lock + rechnen (Sekunden)
+    Note over M: Fenster eingefroren
+    O-->>M: State
+    M-->>UI: State
+    end
+
+    rect rgb(31, 77, 44)
+    Note over UI,O: Ziel
+    UI->>M: open_project
+    M->>W: spawn_blocking
+    M-->>UI: (Main-Thread frei, Fenster bedienbar)
+    UI->>UI: Fortschrittsanzeige
+    W->>O: lock + rechnen
+    O-->>W: State
+    W-->>UI: State
+    end
+```
+
+- Das Makro `backend_command!` in [commands.rs:85-118](../../app/src-tauri/src/commands.rs#L85-L118)
+  erzeugt `async fn`, die die Operation in `tauri::async_runtime::spawn_blocking` ausführen.
+  Dieses Muster nutzt [remote_commands.rs:146-150](../../app/src-tauri/src/remote_commands.rs#L146-L150)
+  schon.
+- Der `Mutex<Orchestrator>` bleibt; Commands warten aufeinander, aber das Fenster friert nicht ein.
+- Das UI braucht einen Lade-Zustand („Projekt wird geöffnet…“) und muss doppelte Klicks
+  während einer laufenden Aktion abfangen.
+- Optional: Fortschritt per Tauri-Event (`emit("scene-progress", n / total)`).
+
+### 3.3 Index statt linearer Suche im Kernel
+
+`ProjectSnapshot::record` sucht linear über alle Records
+([representation.rs:187-192](../../crates/project-kernel/src/representation.rs#L187-L192)).
+Ähnliche Suchen gibt es in `last_object`, `first_storey`, `cad_attribute`,
+`intersection_group.rs` (`object_json`, `LayerJoin::of`), `derivation.rs`
+(`met_derivation_input`, `partner_derivation_input`) und
+`component/wall/validation.rs` (`wall_json`). Pro Wand sind es grob 10–20 solche Suchen,
+dadurch wächst der Aufwand quadratisch.
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart LR
+    subgraph Heute
+        A1[Wand i] --> B1[records.iter.find<br/>über alle N]
+        B1 --> C1[N × 15 × N<br/>= O N²]
+    end
+    subgraph Ziel
+        A2[Wand i] --> B2[HashMap.get<br/>O 1]
+        B2 --> C2[N × 15<br/>= O N]
+    end
+```
+
+- In `ProjectSnapshot::from_records` einmal aufbauen:
+  `HashMap<PathBuf, usize>` für Records und `HashMap<String, usize>` für Objekte nach ID,
+  ebenso für CAD-Attribute nach ID.
+- **Wirkung bei 5000 Elementen:** von grob 375 Mio. Vergleichen auf 75 000 Lookups.
+
+### 3.4 Einmal ableiten, mehrfach nutzen
+
+Heute leitet jede Bauteil-Quelle die Parameter selbst ab:
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart TD
+    S["ComponentSources::of"] --> W[wall_sources]
+    S --> SL[slab_sources]
+    S --> OP[opening_sources]
+    W --> DW1[derive_wall_parameters]
+    W --> DS1[derive_slab_parameters]
+    SL --> DW2[derive_wall_parameters]
+    SL --> DS2[derive_slab_parameters]
+    OP --> DW3[derive_wall_parameters]
+    OP --> DO[derive_opening_parameters]
+    DW1 & DW2 & DW3 --> J[je: join_bodies + derive_opening_parameters]
+
+    style DW2 fill:#5c1f1f,stroke:#e06c6c,color:#fde8e8
+    style DW3 fill:#5c1f1f,stroke:#e06c6c,color:#fde8e8
+    style DS2 fill:#5c1f1f,stroke:#e06c6c,color:#fde8e8
+```
+
+Ziel: eine gemeinsame, abgeleitete Sicht pro Snapshot.
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart TD
+    S[ProjectSnapshot] --> D["DerivedModel::of<br/>1× ableiten"]
+    D --> |Rc / Arc| W[wall_sources]
+    D --> |Rc / Arc| SL[slab_sources]
+    D --> |Rc / Arc| OP[opening_sources]
+    D --> |Rc / Arc| V[Validierung]
+```
+
+- `DerivedModel { walls, slabs, openings, join_bodies }` einmal bauen und an alle
+  Quellen geben ([scene/wall.rs:27-36](../../crates/application-orchestrator/src/scene/wall.rs#L27-L36),
+  [scene/slab.rs:34-35](../../crates/application-orchestrator/src/scene/slab.rs#L34-L35),
+  [scene/opening.rs:37-38](../../crates/application-orchestrator/src/scene/opening.rs#L37-L38)).
+- `JoinBody::of` (Footprint + Bounding Box) nicht in `intersected_slabs` neu rechnen
+  ([intersection_group.rs:172](../../crates/project-kernel/src/intersection_group.rs#L172)).
+- Öffnungen einmal nach Wand-ID gruppieren statt pro Wand zu filtern
+  ([derivation.rs:84-93](../../crates/project-kernel/src/derivation.rs#L84-L93)).
+- **Wirkung:** etwa Faktor 3 auf das Ableiten. Das zählt, weil es bei jeder Änderung läuft,
+  auch wenn alle Meshes im Cache liegen.
+
+### 3.5 Doppeltes Laden und Validieren streichen
+
+| Ablauf | heute | Ziel |
+|---|---|---|
+| Öffnen | 2× `load_project`, 2× `validate_project` | 1× / 1× |
+| Änderung | 2× laden, 2× validieren | geänderten Snapshot direkt übernehmen, 1× validieren |
+| `workingChanges()` nach jedem Zustand | 3. Laden + Validieren + Commit-Stand parsen | Ergebnis im Orchestrator cachen; Commit-Stand geparst im Speicher halten |
+
+- Nach `apply_change_from` hat der Kernel den neuen Snapshot schon. `reload()`
+  ([changes.rs:493-500](../../crates/application-orchestrator/src/changes.rs#L493-L500)) muss ihn
+  nicht noch einmal von der Platte lesen.
+- `complete_cad_attributes` beim Öffnen nur ausführen, wenn wirklich etwas fehlt
+  (zuerst prüfen, dann schreiben).
+- [GitWorkingChanges.tsx:71-83](../../app/src/workspace/GitWorkingChanges.tsx#L71-L83) ruft
+  `workingChanges()` bei jeder Zustandsänderung; besser verzögert (debounce) und nur, wenn das
+  Git-Panel sichtbar ist.
+
+### 3.6 Fang auf Schnittpunkte ohne O(n²) pro Mausbewegung
+
+[DrawingAid.ts:344-358](../../app/src/workspace/DrawingAid.ts#L344-L358) berechnet bei jeder
+Mausbewegung die Schnittpunkte **aller** Wandpaare. Das sind bei 400 Wänden etwa 80 000
+Schnittberechnungen pro Event.
+
+- Kurzfristig: Wände vorher auf einen Radius um den Cursor filtern (Bounding Box der
+  verlängerten Achse gegen Fang-Radius).
+- Besser: die Schnittpunkte einmal pro Szene vorberechnen und in einem räumlichen Index
+  (Grid) ablegen; pro Mausbewegung nur die Nachbarzellen fragen (siehe 6.3).
+
+---
+
+## 4. Stufe 2: Nur Änderungen übertragen und zeichnen
+
+Der größte Hebel für flüssiges Bearbeiten. Heute fließt bei jeder Änderung das ganze Modell
+durch die Kette; Ziel ist, dass nur das Geänderte fließt.
+
+### 4.1 Szenen-Diff im Backend
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart LR
+    subgraph Backend
+        A[Neue Szene] --> B{Vergleich mit<br/>zuletzt gesendeter<br/>Szene je entityId}
+        B --> C[added: neue Meshes]
+        B --> D[changed: neue Meshes]
+        B --> E[removed: nur IDs]
+        B --> F[flags: locked / wireframe /<br/>aiAccess geändert<br/>ohne Geometrie]
+    end
+    C & D & E & F --> P[SceneDelta]
+    P -->|IPC, klein| UI[Frontend]
+```
+
+- Der Orchestrator merkt sich pro Entity den Cache-Key, den das Frontend zuletzt bekommen hat.
+- `ChangeResult` und `ProjectState` tragen statt `scenes` / `allStoreysScene` ein
+  `SceneDelta { revision, added, changed, removed, flags }`. Beim Öffnen ist das Delta einfach
+  „alles added“.
+- Die Revision schützt vor verlorenen Deltas: Passt sie nicht, fordert das Frontend einen
+  vollen Stand an.
+- Meshes nur **einmal** senden; die Geschosse verweisen nur auf die Entity-IDs. Das halbiert
+  die Datenmenge sofort.
+- Grundriss-Daten (Linien, Schnittflächen, Schraffuren) genauso pro Entity bündeln, damit
+  sie ebenfalls als Delta reisen.
+
+### 4.2 Binär statt JSON
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart LR
+    subgraph Heute
+        A1[Vec f32] -->|serde_json| B1["[0.125, 3.0, …] als Text"]
+        B1 -->|JSON.parse| C1[number Array<br/>64 Bit pro Wert]
+        C1 -->|new Float32BufferAttribute| D1[Float32Array<br/>Kopie]
+    end
+    subgraph Ziel
+        A2[Vec f32] -->|Bytes| B2["tauri::ipc::Response<br/>ArrayBuffer"]
+        B2 -->|"new Float32Array(buffer, offset)"| D2[Float32Array<br/>ohne Kopie]
+    end
+```
+
+- Tauri 2 kann rohe Bytes zurückgeben (`tauri::ipc::Response`); im Webview kommen sie als
+  `ArrayBuffer` an.
+- Format: ein Header (JSON, klein) mit Entity-ID, Offsets und Längen, dazu ein Binärblock
+  mit allen `positions`/`normals`/`indices`.
+- Die Metadaten (Wände, Decken, Öffnungen für die Werkzeuge) bleiben JSON; nur die großen
+  Zahlenarrays gehen binär.
+- **Wirkung:** etwa 3–4× weniger Bytes, kein Parsen von Zahlen-Text, keine Kopie in JS.
+
+### 4.3 Inkrementelle Szene im Frontend
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart TD
+    D[SceneDelta] --> R{pro Entity}
+    R -- removed --> X[Objekt entfernen<br/>Geometrie disposen]
+    R -- added --> N[Geometrie bauen<br/>Kanten bauen]
+    R -- changed --> U[nur dieses Objekt ersetzen]
+    R -- flags --> F[Material / Sichtbarkeit<br/>umschalten, keine Geometrie]
+    X & N & U & F --> RR[requestRender 1×]
+```
+
+- `ModelViewport.setScene` ([ModelViewport.ts:489-535](../../app/src/viewport/ModelViewport.ts#L489-L535))
+  wird zu `applyDelta`: eine `Map<entityId, { group, geometry, edges, cacheKey }>` hält den
+  Bestand.
+- `EdgesGeometry` nur für neue/geänderte Entities rechnen. Noch besser: die Kanten im Backend
+  aus den OCCT-Kanten liefern; die kennt OCCT ohnehin.
+- `Viewport.setScene` ([Viewport.ts:429-451](../../app/src/viewport/Viewport.ts#L429-L451)):
+  `structuredClone` streichen (die Daten gehören nach dem Empfang ohnehin dem Viewport),
+  Schraffuren und Linien-Meshes pro Entity cachen.
+- Schraffuren nicht bei jeder Zoom-Stufe neu erzeugen; `#drawPlan` hängt heute am Zoom (siehe 7.2):
+  Schraffur im Shader zeichnen oder erst nach Zoom-Ende neu erzeugen (debounce).
+
+### 4.4 React-Zustand aufteilen
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart TD
+    subgraph Heute
+        A[App: useState ProjectState] --> B[Workspace<br/>1269 Zeilen, ~40 Hooks]
+        B --> C[alle Panels + alle Views<br/>rendern bei jeder Änderung]
+    end
+    subgraph Ziel
+        S[(Szenen-Store<br/>außerhalb von React)] --> V3[3D-View abonniert Deltas]
+        S --> V2[Grundriss abonniert<br/>aktives Geschoss]
+        P[(Projekt-Meta:<br/>Name, Geschosse, Undo,<br/>Diagnosen)] --> UI[Panels mit React.memo<br/>und Selektoren]
+    end
+```
+
+- Die Meshes gehören nicht in den React-State. Ein kleiner Store (z. B. `useSyncExternalStore`)
+  hält die Szene; die Viewports wenden Deltas direkt an, ohne React-Render.
+- Panels bekommen nur ihre Slices und `React.memo`; teure Ableitungen
+  (`FindSelectPanel.tsx:242`, `Workspace.tsx:279-289`, `CommentBubbles.tsx:51`) bekommen
+  `useMemo` mit stabilen Abhängigkeiten.
+- Listen mit vielen Zeilen ([ComponentListPanel.tsx:86-111](../../app/src/workspace/ComponentListPanel.tsx#L86-L111),
+  Find/Select) virtualisieren: nur sichtbare Zeilen im DOM.
+
+---
+
+## 5. Stufe 3: Gestaffeltes Laden, Parallelität, Disk-Cache
+
+Damit wird das **erste** Öffnen großer Projekte schnell, und man sieht sofort etwas.
+
+### 5.1 Gestaffeltes Laden: zuerst sehen, dann präzisieren
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+sequenceDiagram
+    autonumber
+    participant UI as Webview
+    participant O as Orchestrator (Worker)
+    participant C as Disk-Cache
+    participant G as OCCT-Pool
+
+    UI->>O: open_project
+    O->>O: laden + ableiten (schnell nach Stufe 1)
+    O-->>UI: Meta + Grundriss-Linien aus Parametern<br/>+ einfache Quader (ohne Booleans)
+    Note over UI: Nach unter 1 s Modell sichtbar,<br/>Navigation möglich
+    O->>C: Meshes mit bekanntem Cache-Key?
+    C-->>O: Treffer
+    O-->>UI: Delta: exakte Meshes aus Cache
+    O->>O: Rest nach Priorität sortieren:<br/>1. aktives Geschoss<br/>2. im Kamera-Frustum<br/>3. Rest
+    par parallel
+        O->>G: Batch 1
+        O->>G: Batch 2
+        O->>G: Batch n
+    end
+    G-->>O: Meshes
+    O->>C: speichern
+    O-->>UI: Delta pro Batch (z. B. alle 100 ms)
+    Note over UI: Quader werden laufend<br/>durch exakte Körper ersetzt
+```
+
+- **Stufe A, Platzhalter:** Für jede Wand ein Prisma aus Achse, Dicke und Höhe, für jede Decke
+  eine Extrusion des Umrisses. Ohne OCCT, ohne Booleans, in Rust in Millisekunden.
+  Im UI leicht transparent oder grau, damit man sieht, dass noch gerechnet wird.
+- **Stufe B, exakt:** Die OCCT-Meshes mit Ecken, T-Stößen, Decken-Schnitten und Öffnungen.
+- **Priorität:** aktives Geschoss im Grundriss zuerst; im 3D die Entities, deren Bounding Box
+  im Kamera-Frustum liegt, nach Abstand zur Kamera sortiert.
+- Der Grundriss braucht keine OCCT-Meshes: `plan_pieces` arbeitet auf `WallBody` in reinem
+  Rust. Er kann vor allen 3D-Meshes fertig sein.
+- Arbeit abbrechen, wenn das Projekt geschlossen oder geändert wird (Generation-Zähler).
+
+### 5.2 OCCT parallel
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart LR
+    subgraph Heute
+        Q1[Wand 1] --> Q2[Wand 2] --> Q3[...] --> Q4[Wand N]
+    end
+    subgraph Ziel["Ziel: rayon / Worker-Pool"]
+        S[Solid-Beschreibungen<br/>reine Daten, Send] --> P1[Thread 1]
+        S --> P2[Thread 2]
+        S --> P3[Thread 3]
+        S --> P4[Thread n]
+        P1 & P2 & P3 & P4 --> R[DisplayMeshes]
+    end
+```
+
+Voraussetzungen:
+
+- `Rc` in `WallSource` / `SlabSource` / `OpeningSource` durch `Arc` ersetzen
+  ([scene/wall.rs:25-37](../../crates/application-orchestrator/src/scene/wall.rs#L25-L37)).
+- `GeometryEngine: Send + Sync` ([geometry/src/lib.rs:216-220](../../crates/geometry/src/lib.rs#L216-L220)).
+  `OpenCascadeEngine` ist eine zustandslose Unit-Struct; jeder Körper baut seine eigene Shape.
+- **Zu prüfen:** Thread-Sicherheit von opencascade-rs / OCCT (`BRepMesh` und Booleans auf
+  getrennten Shapes gelten als parallel nutzbar, globale Handles aber nicht immer). Erst mit
+  einem Stresstest absichern; notfalls ein Pool von Prozessen statt Threads.
+- Erst die Liste der zu bauenden Körper sammeln (alle Cache-Misses), dann parallel bauen,
+  dann seriell in den Cache schreiben.
+- **Wirkung:** etwa Faktor Anzahl Kerne (4–16) auf den OCCT-Anteil beim ersten Öffnen.
+
+### 5.3 Mesh-Cache auf der Platte
+
+ADR 0004 sieht `.cache/` „wenn große Projekte es verlangen“ vor
+([0004-typisierte-wandparameter-vom-kernel.md](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md)).
+Das ist jetzt der Fall.
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart TD
+    K[Cache-Key der Komponente] --> H[Hash, z. B. blake3]
+    H --> L{".cache/meshes/ab/abcdef.bin<br/>vorhanden?"}
+    L -- ja --> R[lesen: Bytes direkt<br/>als DisplayMesh]
+    L -- nein --> O[OCCT bauen]
+    O --> W[schreiben]
+    R & W --> M[MeshCache im Speicher]
+```
+
+- Der Cache-Key enthält heute schon alles, was die Geometrie bestimmt (Wand, Partner, Decken,
+  Öffnungen). Er ist ein langer Text; als Dateiname dient sein Hash. Eine Versionsnummer der
+  Geometrie gehört mit in den Hash, damit ein Update alte Einträge ungültig macht.
+- Format: dasselbe Binärformat wie für IPC (4.2), dann kann der Cache-Inhalt fast direkt
+  weitergereicht werden.
+- `.cache/` ist schon in Git ignoriert (dort liegt `.cache/commits`); Aufräumen nach Alter bzw.
+  Größe.
+- **Wirkung:** Das zweite Öffnen desselben Projekts braucht für die Meshes fast keine
+  OCCT-Zeit mehr. Gilt auch beim Branch-Wechsel, weil gleiche Wände gleiche Keys haben.
+
+### 5.4 Zahl der Booleans senken
+
+- Decken werden von jeder Wand geschnitten, die sie treffen; dafür wird `WallBody::joined`
+  plus alle Schichtkörper pro getroffene Wand neu gebaut
+  ([slab_joint.rs:29-35](../../crates/geometry/src/slab_joint.rs#L29-L35)). Diese Körper sind
+  dieselben wie beim Bau der Wand selbst → einmal bauen, für beide nutzen.
+- Mehrere `Difference`-Operanden zu **einem** Boolean mit einer Werkzeugliste zusammenfassen
+  (OCCT `BRepAlgoAPI_Cut` mit mehreren Tools ist deutlich schneller als eine Kette einzelner
+  Cuts), sofern opencascade-rs das erlaubt.
+- Booleans auslassen, wenn sich die Bounding Boxes nicht berühren (für Decke/Wand gibt es
+  den Box-Test schon, für Ecken und Öffnungen prüfen).
+- `plan_pieces` und `bodies` nutzen denselben `WallBody::joined`; einmal pro Wand bauen und
+  merken ([scene/wall.rs:62-64](../../crates/application-orchestrator/src/scene/wall.rs#L62-L64),
+  [scene/wall.rs:104-128](../../crates/application-orchestrator/src/scene/wall.rs#L104-L128)).
+- `plan_pieces` wie die Meshes unter dem Cache-Key cachen, statt bei jeder Änderung für alle
+  Wände neu zu rechnen.
+
+---
+
+## 6. Stufe 4: Rendering und Bedienung skalieren
+
+Erst sinnvoll, wenn Stufe 1–2 stehen. Vorher ist der Engpass nicht das Rendern.
+
+### 6.1 Weniger Draw Calls
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart LR
+    subgraph Heute
+        A[500 Elemente × Schichten] --> B[1 Mesh + 1 LineSegments<br/>pro Schicht]
+        B --> C[≈ 1000–2000 Draw Calls 3D<br/>≈ 1500–2500 im Grundriss]
+    end
+    subgraph Ziel
+        D[Statische Elemente] --> E[pro Surface/Material<br/>zu einem Batch zusammengeführt]
+        F[ausgewählt / bearbeitet] --> G[eigene Meshes]
+        E & G --> H[≈ 10–50 Draw Calls]
+    end
+```
+
+- **3D:** `BatchedMesh` (three.js ≥ r159) pro Surface. Einzelne Entities bleiben
+  ein-/ausblendbar und austauschbar, ohne den ganzen Batch neu zu bauen. Auswahl und Hover
+  über eine Farb-Instanz-ID oder ein Overlay-Mesh.
+- **Kanten:** alle Kanten in **einen** `LineSegments`-Buffer (bzw. `LineSegments2` für dicke
+  Linien), Bereiche pro Entity.
+- **Grundriss:** Linien heute als ein Mesh plus ein Material **pro Linie**
+  ([Viewport.ts:1310-1493](../../app/src/viewport/Viewport.ts#L1310-L1493)). Ziel: ein Buffer pro
+  Stift (Farbe + Strichstärke), Linienbreite im Shader statt `strokeOf` in JS, dann bleibt die
+  Linienbreite beim Zoomen ohne Neuaufbau richtig.
+- Materialien nach Schlüssel (Farbe, Strichstärke, Surface) teilen statt pro Linie neu
+  anzulegen.
+
+### 6.2 Sichtweite, Culling, LOD
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart TD
+    E[Entity] --> F{Bounding Box<br/>im Frustum?}
+    F -- nein --> X[nicht zeichnen]
+    F -- ja --> D{Abstand zur Kamera}
+    D -- nah --> L0[volles Mesh + Kanten]
+    D -- mittel --> L1[Mesh ohne Kanten]
+    D -- weit --> L2[Platzhalter-Quader<br/>aus Stufe 5.1]
+```
+
+- three.js macht Frustum Culling pro Objekt schon. Nach dem Batching (6.1) gilt das pro
+  Batch; deshalb Batches räumlich bilden (z. B. pro Geschoss × Kachel), nicht nur pro Material.
+- **LOD** lohnt bei Architektur-Modellen weniger als bei Spielen, weil Wände wenige Dreiecke
+  haben. Der größte Gewinn ist: **Kanten** in der Ferne weglassen und bei Gesamtansicht
+  nicht sichtbare Geschosse ausblenden.
+- Bei Kamerabewegung Kanten und Schatten kurz abschalten und nach dem Stillstand wieder
+  zeigen („progressive Qualität“).
+
+### 6.3 Räumlicher Index für Fang, Hover und Auswahl
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart LR
+    M[Mausposition] --> G[Grid-Zelle<br/>+ Nachbarn]
+    G --> C[Kandidaten:<br/>wenige Elemente]
+    C --> S[exakter Test:<br/>Fang, Hit, Schnittpunkt]
+```
+
+- Ein Grid (Zellgröße ≈ typische Wandlänge) oder Quadtree über Wandachsen, Deckenkanten und
+  vorberechnete Schnittpunkte; einmal pro Szenen-Delta aktualisieren.
+- Verwenden in `DrawingAid.ts` (alle Fang-Arten), `HitTest.ts` (`bodiesAt`),
+  `Viewport.#hitAt` (statt `#shownWalls()`/`#shownSlabs()` pro Hover neu zu bauen,
+  [Viewport.ts:1135-1175](../../app/src/viewport/Viewport.ts#L1135-L1175)).
+- Rechteckauswahl: `ids.includes` in der Schleife durch ein `Set` ersetzen.
+- **3D-Picking:** `three-mesh-bvh` für die Meshes
+  ([ModelViewport.ts:944-957](../../app/src/viewport/ModelViewport.ts#L944-L957)); alternativ
+  GPU-Picking über ein ID-Render-Target, was mit `BatchedMesh` gut zusammenpasst.
+
+### 6.4 Kleinere Punkte
+
+- `surfaces_of` ([mesh_cache.rs:176-193](../../crates/application-orchestrator/src/scene/mesh_cache.rs#L176-L193)):
+  `Vec::contains` → `HashSet`.
+- `PlanAttributes::plan` ([plan.rs:79-120](../../crates/application-orchestrator/src/scene/plan.rs#L79-L120)):
+  `used_pens.contains` und `find` über Schraffuren → `HashSet`/`HashMap`.
+- `opening_sources`: `walls.iter().find` pro Öffnung → `HashMap` aus dem `DerivedModel`.
+- `HitTest.ts`: `shapeOf(body)` baut Strings mit `positions.join(",")`; durch Entity-ID +
+  Cache-Key ersetzen.
+- `setComparison` im 3D nutzt `structuredClone`; prüfen, ob eine Referenz reicht.
+
+---
+
+## 7. 2D-Ansichten: Darstellung und Berechnung
+
+Heute gibt es als 2D-Ansicht nur den Grundriss. Schnitt und Ansicht kommen mit **M25** (als
+Views aus M24), Layouts mit **M14**. Der Grundriss hat eigene Kosten, die mit dem 3D nichts zu
+tun haben, und er wird **viel öfter** neu gebaut als das 3D: nicht nur bei jeder Änderung,
+sondern auch bei jeder Zoom-Stufe.
+
+Die Darstellung ist fachlich anspruchsvoll: Stifte mit Papierbreite, Linientypen mit
+Strichmustern, Schraffuren mit Familien, Ausrichtung und Massstab, Umbau-Farben,
+Vergleichsmodus. Heute wird all das in JavaScript in einzelne Dreiecke „eingebacken“. Genau
+das macht jeden Wechsel teuer.
+
+### 7.1 Heutiger Ablauf des Grundrisses
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart TD
+    subgraph Backend["Backend, pro Geschoss, bei jedem Neuaufbau"]
+        A[für jede Komponente<br/>plan_pieces] --> B["WallBody::joined<br/>(2. Mal nach bodies)"]
+        B --> C[plan_cut: Schnittflächen<br/>bei Schnitthöhe]
+        B --> D["SceneLine::of_wall:<br/>Linien nach Art"]
+        C & D --> E[StoreyPlan: cutPolygons,<br/>outlines, lines, Stifte,<br/>Schraffuren, Linientypen]
+    end
+    E -->|JSON, alle Geschosse| F[Viewport.setScene<br/>structuredClone]
+    F --> G[drawPlan]
+    subgraph Frontend["Frontend drawPlan, alles neu"]
+        G --> H[pro Schnittfläche:<br/>ShapeGeometry earcut<br/>+ Material]
+        G --> I[pro Schraffur-Familie:<br/>hatchSegments<br/>+ strokeOf + Material]
+        G --> J[pro Umriss: Pick-Fläche earcut<br/>+ unsichtbare Hairline]
+        G --> K[pro Linie: dashSegments<br/>+ strokeOf + Mesh<br/>+ eigenes Material]
+    end
+    H & I & J & K --> L[Tausende Meshes,<br/>alle transparent,<br/>je eigener Draw Call]
+
+    style L fill:#5c1f1f,stroke:#e06c6c,color:#fde8e8
+    style B fill:#5c4214,stroke:#e0a040,color:#fff4e0
+    style F fill:#5c4214,stroke:#e0a040,color:#fff4e0
+```
+
+Was den Grundriss heute **komplett** neu baut:
+
+| Auslöser | Stelle | Neu gebaut |
+|---|---|---|
+| jede Änderung, Undo, Branch-Wechsel | `setScene` [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) | Backend + Frontend, alle Geschosse |
+| **jede Zoom-Stufe, jedes Mausrad-Event** | `#updateCamera` [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213) | alles im Frontend |
+| Vergleichsmodus | `setComparison` | alles im Frontend |
+| Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend |
+| Papiermassstab | `setPaperScale` | alles im Frontend |
+| Stiftset, Umbau-Filter | Backend-Command → neuer Zustand | Backend + Frontend |
+
+Pan (Verschieben) baut nichts neu, nur das Raster. Das ist gut.
+
+### 7.2 Hauptproblem: Zoomen baut alles neu
+
+Schraffurabstände, Strichlängen und Stiftbreiten hängen vom **Papiermassstab** ab, nicht vom
+Zoom (`hatchLength`, `dashLength`, `penWidth` in
+[PlanGeometry.ts](../../app/src/viewport/PlanGeometry.ts)). Vom Zoom hängt nur die
+Mindestbreite von 1 px ab, bzw. alle Linien im Modus „dünn“ (Kommentar in
+[Viewport.ts:1303-1309](../../app/src/viewport/Viewport.ts#L1303-L1309)).
+
+Trotzdem werden bei jeder Zoom-Stufe alle Schraffuren neu geschnitten, alle Strichlinien neu
+zerlegt, alle Flächen neu trianguliert und alle Materialien neu angelegt. `#zoomAt` ruft
+`#updateCamera` direkt pro Mausrad-Event auf, ohne Bündelung pro Frame. Ein Trackpad liefert
+60–120 Events pro Sekunde.
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+sequenceDiagram
+    participant U as Mausrad / Trackpad
+    participant V as Viewport
+    participant G as GPU
+
+    rect rgb(92, 31, 31)
+    Note over U,G: Heute
+    loop jedes Event (60–120 pro s)
+        U->>V: wheel
+        V->>V: updateCamera
+        V->>V: drawPlan: alles verwerfen,<br/>Schraffuren, Striche, earcut,<br/>Materialien neu
+        V->>G: neue Buffer hochladen
+    end
+    end
+
+    rect rgb(31, 77, 44)
+    Note over U,G: Ziel
+    loop jedes Event
+        U->>V: wheel
+        V->>V: Kamera + Uniform pixelsPerMetre
+    end
+    V->>G: 1 Render pro Frame,<br/>keine neue Geometrie
+    end
+```
+
+**Lösung:**
+
+- **Linienbreite im Shader:** Die Geometrie jeder Linie einmal in Metern bauen. Jeder Vertex
+  trägt Start, Ende, Seite (±1) und Stiftbreite in mm. Der Vertex-Shader rechnet die Breite:
+  `max(stiftbreite_mm × papiermassstab / 1000, 1 px / pixelsPerMetre)`. Zoomen setzt dann nur
+  noch ein Uniform. Vorbild: `LineSegments2` / `LineMaterial` aus three.js (mit
+  `worldUnits`), oder ein eigenes `ShaderMaterial`.
+- **Übergang bis dahin:** `#updateCamera` per `requestAnimationFrame` bündeln. Während des
+  Zoomens nur die Kamera bewegen und den Neuaufbau 150 ms nach dem letzten Event machen. Die
+  Linien sind dann kurz zu dick oder zu dünn, dafür flüssig.
+
+### 7.3 Draw Calls, Materialien, Transparenz
+
+Heute bekommt jede Linie ein eigenes Mesh und ein eigenes `MeshBasicMaterial`
+(`planMaterial`, [Viewport.ts:1729](../../app/src/viewport/Viewport.ts#L1729)), alle mit
+`transparent: true`. three.js sortiert transparente Objekte in **jedem** Frame; bei Tausenden
+Teilen kostet schon das Sortieren Zeit, dazu kommen Tausende Draw Calls.
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart LR
+    subgraph Heute
+        A1[Linie 1: Mesh + Material] --> DC1[Draw Call]
+        A2[Linie 2: Mesh + Material] --> DC2[Draw Call]
+        A3[...] --> DC3[...]
+        A4[Linie 20 000: Mesh + Material] --> DC4[Draw Call]
+    end
+    subgraph Ziel["Ziel: Batches nach Rolle"]
+        B1[Füllflächen<br/>Farbe pro Vertex] --> E1[1 Draw Call]
+        B2[Schraffuren<br/>Muster pro Vertex] --> E2[1 Draw Call]
+        B3[Linien<br/>Stift, Farbe, Linientyp<br/>pro Vertex] --> E3[1 Draw Call]
+        B4[Auswahl-Overlay] --> E4[1 Draw Call]
+    end
+```
+
+- **Ein Buffer pro Rolle** (Füllung, Schraffur, Pick, Linie), nach Bedarf zusätzlich pro
+  Geschoss oder Kachel für Culling. Farbe, Stiftbreite und Linientyp-Index als
+  Vertex-Attribute.
+- **Die Reihenfolge bleibt**: die heutigen `renderOrder`-Stufen (Füllung 0, Schraffur 0.25,
+  Pick 0.5, Linie 0.75) werden zur Reihenfolge der Batches.
+- **Transparent nur, was wirklich durchscheint** (Schraffur-Deckkraft < 100 %); alles andere
+  opak, ohne Sortierung.
+- **Pro Entity ein Bereich im Buffer:** Ändert sich eine Wand, wird nur ihr Bereich
+  überschrieben (`BufferAttribute.updateRanges`). Wächst sie, kommt sie ans Ende, der alte
+  Bereich wird frei (gelegentlich verdichten).
+- **Auswahl und Hover** als eigener Overlay-Batch mit den Bereichen der ausgewählten
+  Entities, statt Materialien pro Objekt zu tauschen (`#applyHighlight`,
+  [Viewport.ts:1265](../../app/src/viewport/Viewport.ts#L1265)).
+
+### 7.4 Schraffuren
+
+Heute: `hatchSegments` ([PlanGeometry.ts:133](../../app/src/viewport/PlanGeometry.ts#L133))
+schneidet pro Schnittfläche und Familie jede Schraffurlinie mit allen Kanten des Polygons
+(O(Linien × Kanten)); danach macht `strokeOf` aus jedem Stück ein Rechteck aus 4 Vertices.
+Bei dichten Mustern (Mauerwerk 45°) und 5000 Wänden sind das Hunderttausende Stücke, und das
+bei jeder Zoom-Stufe.
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart TD
+    P[Schnittfläche + Muster] --> Q{Ansatz}
+    Q -->|a: Cache| A[Segmente pro Entity<br/>+ Muster + Massstab<br/>einmal berechnen]
+    Q -->|b: Shader| B[nur die Fläche als Mesh<br/>Linien im Fragment-Shader<br/>aus Abstand zur Linienschar]
+    Q -->|c: LOD| C[Abstand unter 2 px:<br/>als Fläche mit<br/>gemischter Deckkraft]
+    A --> R[neu nur bei Änderung<br/>von Fläche, Muster, Massstab]
+    B --> S[beliebig zoombar,<br/>keine Geometrie pro Linie]
+    C --> T[keine Moiré-Muster,<br/>keine unnötigen Linien]
+
+    style B fill:#1f4d2c,stroke:#5cb874,color:#e6f4ea
+```
+
+- **(a) Cache:** Die Segmente hängen nicht vom Zoom ab. Pro Entity, Muster und Massstab
+  cachen; neu nur, wenn sich eines davon ändert.
+- **(b) Schraffur im Shader:** Die Schnittfläche wird nur als Fläche gezeichnet. Der
+  Fragment-Shader zeichnet die Linien aus `fract(dot(p, quer) / abstand)` mit Kantenglättung
+  über `fwidth`. Winkel, Abstand, Versatz und Ausrichtung (lokal am Element) kommen als
+  Attribute oder Uniforms; mehrere Familien als kleines Array bzw. Muster-Textur. Kein
+  Zerschneiden, keine Geometrie pro Linie, die Linienbreite stimmt bei jedem Zoom.
+- **(c) LOD:** Liegen die Linien enger als etwa 2 px, die Fläche mit gemischter Deckkraft
+  füllen, wie das Raster es mit `GRID_MIN_PIXELS` schon macht.
+- **Achtung Export:** PDF/DXF (M15) brauchen echte Segmente. Die rechnet dann das Backend,
+  unabhängig vom Bildschirm.
+- **Empfehlung:** kurzfristig (a) + (c), mittelfristig (b).
+
+### 7.5 Linientypen (Strichlinien)
+
+Heute zerlegt `dashSegments` jede gestrichelte Linie in JavaScript in einzelne Striche, jeder
+Strich ein eigenes Rechteck. Ziel wie bei den Schraffuren: pro Vertex die **Lauflänge entlang
+der Linie** speichern, der Fragment-Shader verwirft die Lücken nach dem Muster (Uniform-Array
+oder Textur pro Linientyp). Dasselbe Prinzip nutzt die Vorschau schon mit `LineDashedMaterial`
+(`#dashedPreviewMaterial`). Ein Wechsel des Linientyps ist dann nur ein Attribut-Update.
+
+### 7.6 Füllflächen und Pick-Flächen
+
+- Jede Schnittfläche und jeder Umriss wird bei jedem Neuaufbau (auch beim Zoomen) mit
+  `ShapeGeometry` (earcut) neu trianguliert. Die Dreiecke hängen nur vom Polygon ab: einmal
+  pro Entity rechnen, am besten gleich im Backend, und mit dem Cache-Key cachen.
+- Pro Umriss wird eine unsichtbare Hairline (`LineSegments`) nur für die Vorschau gebaut.
+  Sie erst bauen, wenn eine Vorschau sie braucht.
+
+### 7.7 Backend: Grundriss nur für das, was man sieht
+
+Heute berechnet `MeshCache::scenes` bei jedem Neuaufbau den Grundriss **aller** Geschosse
+([mesh_cache.rs:111-150](../../crates/application-orchestrator/src/scene/mesh_cache.rs#L111-L150)),
+obwohl man eins sieht (plus das Geschoss darunter als Unterlage). `plan_pieces` baut dabei
+`WallBody::joined` ein zweites Mal und wird nicht gecacht. Jede `StoreyScene` trägt außerdem
+die 3D-Meshes ihres Geschosses mit; der Grundriss-Viewport nutzt sie nur, wenn die Szene keine
+Grundriss-Daten hat ([Viewport.ts:429-443](../../app/src/viewport/Viewport.ts#L429-L443)).
+
+Ziel: **Geometrie und Darstellung trennen.**
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart LR
+    subgraph Geo["Geometrie-Schicht (Backend, gecacht)"]
+        G1["Schnittflächen pro Entity<br/>+ Baustoff/Schicht"]
+        G2["Linien pro Entity<br/>+ Art (Kontur, Ansicht, Schichtlinie)"]
+        G3["Dreiecke der Flächen"]
+        K[(Cache-Key<br/>+ Schnitthöhe)] --- G1 & G2 & G3
+    end
+    subgraph Dar["Darstellungs-Schicht (Tabellen, klein)"]
+        D1[Stiftset: Farbe, Breite]
+        D2[Linientypen]
+        D3[Schraffur-Muster]
+        D4[Umbau-/Vergleichsfarben]
+        D5[Massstab, Strichstärke]
+    end
+    Geo -->|nur bei Geometrie-Änderung| GPU[GPU-Buffer]
+    Dar -->|Uniforms / Attribut-Update| GPU
+
+    style Geo fill:#1e3a5f,stroke:#5b8def,color:#e8f0fe
+    style Dar fill:#3d2457,stroke:#a77be0,color:#f3e8fd
+```
+
+- **Plan-Stücke pro Entity cachen**, mit Cache-Key und Schnitthöhe als Schlüssel; sie sind
+  eine reine Funktion davon. Stift, Linientyp und Schraffur nicht in die Stücke einbacken,
+  sondern als Referenz (Baustoff, Linienart) mitgeben.
+- **Ein Wechsel von Stiftset, Umbau-Farben, Vergleichsmodus, Strichstärke oder Massstab
+  berechnet dann keine Geometrie neu**, weder im Backend noch im Frontend. Es fließen nur die
+  Tabellen.
+- **Geschosse nach Bedarf:** nur das aktive Geschoss und die Unterlage berechnen und senden;
+  die anderen im Hintergrund vorberechnen und beim Wechsel aus dem Cache liefern.
+- **Keine 3D-Meshes in der `StoreyScene`** für den Grundriss (siehe auch 4.1: Meshes nur einmal).
+- **Kleinigkeiten** in [plan.rs:79-120](../../crates/application-orchestrator/src/scene/plan.rs#L79-L120):
+  `used_pens` ist ein `Vec` mit `contains` pro Stift → `HashSet`; `hatch_pattern`,
+  `line_type` und `cut_fill` suchen linear → `HashMap`.
+
+### 7.8 Künftige 2D-Ansichten: Schnitt, Ansicht, Layout (M25, M14)
+
+Schnitte und Ansichten sind deutlich teurer als der Grundriss: Sie brauchen den Schnitt der
+3D-Körper mit einer beliebigen Ebene und für die Ansichtskanten eine **Verdeckungsrechnung**
+(Hidden Line Removal, HLR). OCCT-HLR (`HLRBRep`) braucht bei großen Modellen Sekunden. Das
+sollte man **vor** M25 als Architektur festlegen, damit es nicht nachträglich umgebaut werden
+muss.
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart TD
+    V[View: Schnitt / Ansicht<br/>Ebene, Richtung, Tiefe] --> I[Räumlicher Index im Kernel:<br/>nur Entities im Sichtbereich]
+    I --> S1[Stufe 1, sofort:<br/>Schnittflächen pro Entity<br/>+ Kanten ohne Verdeckung<br/>oder per GPU-Tiefenpuffer]
+    S1 --> UI[Anzeige]
+    I --> S2[Stufe 2, Hintergrund:<br/>exaktes HLR,<br/>nach Sichtbarkeit sortiert]
+    S2 --> C[(View-Cache<br/>pro View-ID + Cache-Keys)]
+    C -->|Delta| UI
+    UI --> R[derselbe 2D-Renderer<br/>wie der Grundriss:<br/>Stifte, Schraffuren,<br/>Linientypen im Shader]
+    R --> L[Layout M14:<br/>dieselben Buffer<br/>mit Transform + Clip<br/>wiederverwenden]
+
+    style S1 fill:#1f4d2c,stroke:#5cb874,color:#e6f4ea
+    style S2 fill:#5c4214,stroke:#e0a040,color:#fff4e0
+```
+
+- **Jede View hat einen eigenen Cache**, mit den Cache-Keys der Entities und den
+  View-Parametern als Schlüssel. Eine geänderte Wand rechnet nur ihren Teil der Ansicht neu,
+  soweit die Verdeckung das zulässt. Verdeckung ist nicht lokal: eine Wand kann Kanten
+  dahinter verdecken; dann nur die Entities neu, deren Bounding Box in Blickrichtung
+  überlappt.
+- **Nur Sichtbares:** Bounding Box gegen Schnittebene und Tiefe der View, über einen
+  räumlichen Index (BVH oder Grid in Rust).
+- **Zweistufig wie 5.1:** sofort eine Vorschau (Schnittflächen und Kanten ohne exakte
+  Verdeckung), exaktes HLR im Hintergrund, als Delta nachgereicht.
+- **Ein 2D-Renderer für alles:** Grundriss, Schnitt, Ansicht und Layout nutzen dieselbe
+  Darstellungs-Schicht (7.7) und dieselben Shader (7.2–7.5).
+- **Layouts zeigen Views nur an**, sie berechnen nichts neu: dieselben GPU-Buffer mit
+  Transformation und Ausschnitt (Clip), mehrere Ansichten auf einem Blatt ohne Kopien.
+- **Disk-Cache** wie 5.3, auch für HLR-Ergebnisse.
+
+### 7.9 Zusammenfassung 2D
+
+| Maßnahme | Aufwand | Wirkung |
+|---|---|---|
+| 7.2 Zoom bündeln + verzögert neu bauen (Übergang) | klein | Zoomen sofort flüssig |
+| 7.6 Triangulierung pro Entity cachen | klein | weniger Arbeit bei jedem Neuaufbau |
+| 7.4 a+c Schraffur-Segmente cachen, LOD bei dichten Mustern | klein–mittel | Neuaufbau deutlich billiger |
+| 7.7 Geschosse nach Bedarf, keine 3D-Meshes im Grundriss | mittel | Backend und Payload ÷ Anzahl Geschosse |
+| 7.7 Geometrie und Darstellung trennen, Plan-Stücke cachen | mittel–groß | Stiftset, Umbau, Vergleich ohne Neuberechnung |
+| 7.3 Batches nach Rolle, Bereiche pro Entity | mittel–groß | Draw Calls von Tausenden auf ≈ 10 |
+| 7.2/7.4b/7.5 Breite, Schraffur, Striche im Shader | groß | Zoom kostet nichts mehr |
+| 7.8 Architektur für Schnitt/Ansicht/Layout festlegen | Konzept | vermeidet Umbau in M25/M14 |
+
+---
+
+## 8. Was schon gut ist
+
+- **Rendern nur bei Bedarf:** `#requestRender` fasst Änderungen in ein
+  `requestAnimationFrame` zusammen, es gibt keine Dauerschleife.
+- **Mesh-Cache im Speicher mit korrektem Cache-Key:** unveränderte Bauteile gehen nicht noch
+  einmal an OCCT; abgelehnte Körper werden ebenfalls gemerkt.
+- **Saubere Freigabe** von Geometrien und Materialien: kein GPU-Leck.
+- **Schatten** sind schaltbar und nur im gerenderten Modus aktiv.
+- **Geometrie-Crate ohne OCCT-Abhängigkeit:** Parallelität und Disk-Cache lassen sich lokal
+  an der `GeometryEngine`-Schnittstelle einbauen.
+- **Laden der Dateien** ist ein einfacher linearer Durchlauf; Git-Arbeit beim Öffnen ist klein.
+
+---
+
+## 9. Fahrplan
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart TD
+    M[1. Messen<br/>Profiling + Fixtures 1k/2.5k/5k] --> S1
+
+    subgraph S1[Stufe 1: Schnelle Gewinne]
+        A1[3.1 optimierter Build]
+        A2[3.2 async Commands +<br/>Ladeanzeige]
+        A3[3.3 HashMap-Index]
+        A4[3.4 einmal ableiten]
+        A5[3.5 doppeltes Laden<br/>streichen]
+        A6[3.6 Fang mit Radiusfilter]
+        A7[7.2 Zoom bündeln<br/>+ verzögert neu bauen]
+    end
+
+    S1 --> S2
+
+    subgraph S2[Stufe 2: Nur Änderungen]
+        B1[4.1 Szenen-Delta<br/>Meshes nur 1×]
+        B2[4.2 Binär-IPC]
+        B3[4.3 inkrementelle Viewports]
+        B4[4.4 React-State aufteilen<br/>+ Virtualisierung]
+        B1 --> B2
+        B1 --> B3
+        B3 --> B4
+    end
+
+    S2 --> S3
+
+    subgraph S3[Stufe 3: Erstes Öffnen schnell]
+        C1[5.1 Platzhalter + Priorität]
+        C2[5.2 OCCT parallel]
+        C3[5.3 Disk-Cache]
+        C4[5.4 weniger Booleans]
+    end
+
+    S2 --> S2D
+
+    subgraph S2D[2D-Ansichten]
+        E1[7.4/7.6 Schraffur + earcut cachen]
+        E2[7.7 Geometrie/Darstellung trennen<br/>Geschosse nach Bedarf]
+        E3[7.3 Batches nach Rolle]
+        E4[7.2/7.4b/7.5 Shader für Breite,<br/>Schraffur, Striche]
+        E5[7.8 Konzept Schnitt/Ansicht<br/>vor M25]
+        E1 --> E2 --> E3 --> E4
+    end
+
+    S3 --> S4
+
+    subgraph S4[Stufe 4: Rendering]
+        D1[6.1 Batching]
+        D2[6.2 Culling / LOD]
+        D3[6.3 räumlicher Index + BVH]
+    end
+
+    style M fill:#1e3a5f,stroke:#5b8def,color:#e8f0fe
+    style S1 fill:#1f4d2c,stroke:#5cb874,color:#e6f4ea
+    style S2 fill:#5c4214,stroke:#e0a040,color:#fff4e0
+    style S3 fill:#5c1f1f,stroke:#e06c6c,color:#fde8e8
+    style S2D fill:#1e3a5f,stroke:#5b8def,color:#e8f0fe
+    style S4 fill:#3d2457,stroke:#a77be0,color:#f3e8fd
+```
+
+| Stufe | Maßnahme | Aufwand | Wirkung | Abhängigkeit |
+|---|---|---|---|---|
+| 0 | Messen, Fixtures 1k/2.5k/5k | klein | Grundlage | – |
+| 1 | 3.1 optimierter Build | sehr klein | Rust-Teil ×5–20 | – |
+| 1 | 3.2 async Commands + Ladeanzeige | klein | kein Freeze | – |
+| 1 | 3.3 HashMap-Index im Snapshot | klein | O(n²) → O(n) | – |
+| 1 | 3.4 einmal ableiten | klein–mittel | Ableiten ×3 | 3.3 hilfreich |
+| 1 | 3.5 doppeltes Laden/Validieren | mittel | Änderung ×2 | – |
+| 1 | 3.6 Fang mit Radiusfilter | klein | flüssige Maus | – |
+| 2 | 4.1 Szenen-Delta | mittel–groß | Bearbeiten unabhängig von Projektgröße | – |
+| 2 | 4.2 Binär-IPC | mittel | Payload ÷3–4 | 4.1 |
+| 2 | 4.3 inkrementelle Viewports | mittel | kein Voll-Neuaufbau | 4.1 |
+| 2 | 4.4 React-State + Virtualisierung | mittel | weniger Re-Renders | 4.3 |
+| 3 | 5.1 Platzhalter + Priorität | groß | sofort sichtbar | 3.2, 4.1 |
+| 3 | 5.2 OCCT parallel | mittel–groß | ×Kerne beim ersten Öffnen | Thread-Test OCCT |
+| 3 | 5.3 Disk-Cache | mittel | zweites Öffnen fast sofort | 4.2 (Format) |
+| 3 | 5.4 weniger Booleans | mittel | OCCT-Zeit ↓ | – |
+| 4 | 6.1 Batching | mittel–groß | Draw Calls ÷20+ | 4.3 |
+| 4 | 6.2 Culling / LOD | mittel | Bildrate bei 5k | 6.1 |
+| 4 | 6.3 räumlicher Index + BVH | klein–mittel | Hover/Fang O(1) | – |
+| 1 | 7.2 Zoom bündeln + verzögert neu bauen | klein | Zoomen flüssig | – |
+| 2D | 7.4/7.6 Schraffur-Segmente + Triangulierung cachen, Schraffur-LOD | klein–mittel | Neuaufbau billiger | – |
+| 2D | 7.7 Geometrie/Darstellung trennen, Geschosse nach Bedarf | mittel–groß | Stiftset/Umbau/Vergleich ohne Neuberechnung | 4.1 |
+| 2D | 7.3 Batches nach Rolle | mittel–groß | Draw Calls ≈ 10 | 4.3 |
+| 2D | 7.2/7.4b/7.5 Shader für Breite, Schraffur, Striche | groß | Zoom ohne Neuaufbau | 7.3 |
+| 2D | 7.8 Konzept Schnitt/Ansicht/Layout | Konzept | kein Umbau in M25/M14 | vor M25 |
+
+Im [Plan](../../docs/plan.md) (26.11.2026): Stufe 0+1 ist **M26**, Stufe 2 ist **M27**, Stufe 3
+**M28**, der 2D-Teil **M29** und Stufe 4 **M30**. M28 und M30 laufen nur, wenn die Messung nach
+M27 die Abnahmekriterien (Abschnitt 10) verfehlt; sonst rücken sie nach hinten.
+
+---
+
+## 10. Abnahmekriterien
+
+Gemessen mit Release-Build auf dem Entwicklungsrechner, Fixtures aus Abschnitt 1.
+
+| Szenario | 500 (Test-8) | 1000 | 5000 |
+|---|---|---|---|
+| Fenster reagiert während des Öffnens | immer | immer | immer |
+| Modell sichtbar (Platzhalter oder exakt) | < 1 s | < 1 s | < 2 s |
+| Alle exakten Meshes, erstes Öffnen | < 3 s | < 5 s | < 20 s |
+| Alle exakten Meshes, zweites Öffnen (Disk-Cache) | < 1 s | < 1 s | < 3 s |
+| Eine Wand verschieben bis neu gezeichnet | < 100 ms | < 100 ms | < 200 ms |
+| Mausbewegung mit Fang im Grundriss | 60 fps | 60 fps | ≥ 30 fps |
+| 3D-Orbit, gerendert ohne Schatten | 60 fps | 60 fps | ≥ 30 fps |
+| Zoomen im Grundriss (Mausrad, Trackpad) | 60 fps | 60 fps | ≥ 30 fps |
+| Geschoss wechseln im Grundriss | < 200 ms | < 200 ms | < 500 ms |
+| Stiftset, Umbau-Filter oder Vergleichsmodus wechseln | < 200 ms | < 200 ms | < 500 ms |
+
+Die Zahlen sind Zielwerte, keine Messwerte. Nach der Messung (Abschnitt 1) anpassen.
+
+---
+
+## 11. Entscheidungen 26.11.2026
+
+Punkt für Punkt mit dem Nutzer durchgegangen. Ergänzungen gegenüber der Analyse oben sind
+als *Korrektur* markiert.
+
+### Stufe 0 und 1
+
+| Punkt | Entscheidung |
+|---|---|
+| 1 Messen | Zeitmessung t1–t9 (`FORMWERK_PROFILE=1` im Backend, `performance.mark` im UI) **und** generierte Fixtures mit 1000 / 2500 / 5000 Elementen, vor Stufe 1. Vorher/Nachher für jeden Punkt. |
+| 3.1 Build | `opt-level = 2` im Dev-Profil für alle Fremd-Crates **und** `geometry` + `project-kernel`; Release mit `lto = "thin"`, `codegen-units = 1`. *Korrektur:* OpenCascade in `C:/Users/pswaa/occt-7.8.1` ist schon ein Release-Build; schneller wird nur der Rust-Anteil, nicht die Booleans/Tessellierung. |
+| 3.2 Thread | **Ein eigener Backend-Thread mit Warteschlange (FIFO)** statt `spawn_blocking` pro Command. *Korrektur:* Mit `spawn_blocking` entscheidet der `Mutex` die Reihenfolge; schnelle Folgen (Verschieben → Undo) könnten vertauscht ankommen. Im UI ein **Fortschrittsbalken** („120 / 501 Bauteile“) per Tauri-Event; Modelländerungen während einer laufenden Aktion gesperrt, Navigation bleibt möglich. |
+| 3.3 Index | `HashMap`-Index im `ProjectSnapshot` (Pfad, Objekt-ID, CAD-Attribut-ID → Position); die Liste bleibt für die Reihenfolge. Alle linearen Suchen im Kernel umstellen. |
+| 3.4 Ableiten | Explizites `DerivedModel` (Wände, Decken, Öffnungen nach Wand gruppiert, `JoinBody`), einmal pro Snapshot, per `Arc` an Wand-, Decken-, Öffnungsquellen und Validierung. Kein Lazy-Cache im Snapshot, kein inkrementelles Ableiten in Stufe 1. |
+| 3.5 Laden | Alle drei Teile: (a) Snapshot des Kernels nach einer Änderung übernehmen statt `reload()` von der Platte, abgesichert durch einen Test „Speicher == frisch geladen“; (b) `complete_cad_attributes` beim Öffnen nur, wenn etwas fehlt; (c) Commit-Stand geparst im Orchestrator halten. Die **Working Changes kommen mit jedem Zustand mit**, das UI ruft `workingChanges()` nicht mehr separat auf. |
+| 3.6 Fang | Exakter Achsen-Filter: nur Wände, deren verlängerte Achse durch den Fangkreis läuft, paarweise schneiden. Gleiches Ergebnis wie heute. *Korrektur:* Vorberechnen aller Schnittpunkte pro Szene bleibt O(n²) pro Änderung (5000 Wände → 12,5 Mio. Punkte) und entfällt. |
+| 7.2 Zoom | Übergang: beim Zoomen nur die Kamera pro Frame bewegen, `#drawPlan()` einmal 150 ms nach dem letzten Event. Die Shader-Lösung bleibt im 2D-Block. |
+
+### Stufe 2
+
+| Punkt | Entscheidung |
+|---|---|
+| 4.1 Diff | **Pull per Cache-Key** statt Push-Delta. `SceneMesh` verliert `positions`/`normals`/`indices` und bekommt einen `meshKey` (Hash aus Cache-Key + Schicht); `entityId`, `layerIndex`, `surfaceId`, `proposed` bleiben. Neuer Command `meshes(keys)`. Metadaten der Bauteile (Wände, Decken, Öffnungen für Werkzeuge, Fang, Infobox) und die Grundriss-Daten bleiben vorerst JSON im Zustand. Im Frontend ein Mesh-Store `meshKey → Geometrie`; der Zustand geht erst an die Viewports, wenn alle Meshes da sind (kein Flackern). Der Mock passt sich an **einer** Stelle in `MockBackendClient` an, nicht in den 42 Dateien unter `mock/changes/`. |
+| 4.2 Binär | `meshes()` antwortet per `tauri::ipc::Response`: kleiner Header (meshKey, Offsets, Längen) + ein Block aller Zahlen; `Float32Array` ohne Kopie. Dasselbe Format für den Disk-Cache (5.3). *Klarstellung:* Binär ist nur der Transport der abgeleiteten Anzeige-Meshes. Projektdateien bleiben Text und Source of Truth in Git; die KI arbeitet über `cad-agent-kernel` auf den Projektdaten und sieht keine Meshes (einzige Berührung: Markierung `proposed` im Approval Mode, die im Verweis bleibt). |
+| 4.3 Viewports | 3D: Tabelle `meshKey → { Mesh, Kanten }`, nur neue Keys bauen, Markierungen ohne neue Geometrie. **Kanten kommen aus OCCT** (echte Modellkanten, mit dem Mesh binär übertragen) statt `EdgesGeometry`. Grundriss: `structuredClone` streichen, gebaute Flächen, Schraffuren und Linien pro Entity + Cache-Key merken, nur Betroffenes neu. |
+| 4.4 React | Eigener Store mit `useSyncExternalStore` (keine neue Abhängigkeit), Selektoren pro Panel, `React.memo`/`useMemo` an den teuren Stellen; Viewports abonnieren den Store direkt. Lange Listen (Bauteil-Liste, Find/Select) mit `@tanstack/react-virtual`. |
+
+### Stufe 3
+
+| Punkt | Entscheidung |
+|---|---|
+| 5.1 Staffeln | Platzhalter + Priorität: sofort Grundriss (braucht kein OCCT) und graue, leicht transparente Prismen im 3D; exakte Meshes im Hintergrund nach Priorität (aktives Geschoss → im Kamerabild → Rest), per Event „Keys fertig“ gemeldet und mit `meshes()` geholt (passt zu 4.1). Abbruch über einen Generation-Zähler bei Änderung oder Schließen. |
+| 5.2 Parallel | Threads mit `rayon` über alle Cache-Misses, Ergebnisse seriell in den Cache. **Vorher Stresstest** (parallel vs. seriell, tausendfach, Ergebnis vergleichen); besteht OCCT ihn nicht, Prozess-Pool. `Rc` → `Arc` in den Quellen, `GeometryEngine: Send + Sync`. |
+| 5.3 Disk-Cache | Ort **`%LOCALAPPDATA%\Formwerk\mesh-cache`** (auf macOS das Cache-Verzeichnis des Systems), nicht im Projektordner: kein Sync über OneDrive/Dropbox, ein Cache für alle Projekte und Klone. ADR 0004 wird ergänzt. Dateiname = Hash (blake3) aus Cache-Key + Geometrie-Version; Format wie 4.2. Aufräumen: **max. 2 GB, LRU**, Grenze später in den Einstellungen. |
+| 5.4 Booleans | Alle vier Teile: (1) `Difference`-Ketten zu einem `BRepAlgoAPI_Cut` mit Werkzeugliste, mit Erweiterung von `third_party/opencascade-sys`; (2) Wandkörper samt Ecken/Stößen einmal bauen für eigenes Mesh, Deckenschnitt und `plan_pieces`; (3) Hüllquader-Test vor Booleans für Ecken und Öffnungen; (4) `plan_pieces` unter Cache-Key + Schnitthöhe cachen. |
+
+### Stufe 4
+
+| Punkt | Entscheidung |
+|---|---|
+| 6.1 Batching | `BatchedMesh` (three.js 0.186) pro Surface × Geschoss (× Kachel, siehe 6.2), Kanten in einem Linienpuffer mit Bereich pro Bauteil, Hover/Auswahl per `setColorAt` bzw. Overlay. Bauteile bleiben einzeln austauschbar und ausblendbar. Kein `mergeGeometries`. |
+| 6.2 Culling | Alle vier Bausteine: (a) Batches zusätzlich nach Kacheln (≈ 20 × 20 m) + `perObjectFrustumCulled`, damit das Culling nach 6.1 bleibt; (b) Kanten ab einem Kameraabstand ausblenden; (c) progressive Qualität: Kanten und Schatten während der Kamerabewegung aus, 150 ms nach Stillstand wieder an; (d) LOD mit den Platzhaltern aus 5.1 für ferne Bauteile, lohnt vor allem mit detailreichen Fenstern/Türen. |
+| 6.3 Index | Grundriss: eigenes gleichmäßiges Raster (≈ 5 × 5 m) in TypeScript, pro Delta nur geänderte Bauteile; für `#hitAt`, alle Fang-Arten in `DrawingAid.ts`, `HitTest.bodiesAt`, Rechteckauswahl. 3D-Picking: `three-mesh-bvh` (auch für `BatchedMesh`). |
+| 6.4 Klein | Alle vier: (1) `HashSet`/`HashMap` in `surfaces_of` und `PlanAttributes::plan`; (2) `shapeOf` vergleicht über `meshKey`; (3) `Set` statt `ids.includes` in der Auswahl; (4) `structuredClone` in `setComparison` durch Verweis ersetzen, wenn die Daten danach unverändert bleiben. `opening_sources` ist mit 3.4 erledigt. |
+
+### 2D-Block
+
+| Punkt | Entscheidung |
+|---|---|
+| 7.6 Flächen | Triangulierung der Schnitt- und Umrissflächen **im Backend** (Rust), unter dem Cache-Key gemerkt, im Disk-Cache und binär übertragen wie 4.2. Das Frontend rechnet kein earcut mehr; der spätere PDF/DXF-Export nutzt dieselben Daten. |
+| 7.4 Schraffur | Schraffur-Segmente pro Bauteil + Muster + Papiermassstab + Ausrichtung merken, neu nur bei deren Änderung. **Kein Schraffur-LOD**: #182 gilt weiter („Schraffuren werden immer echt gezeichnet, nie vereinfacht“). Dichte Muster werden später durch die Shader-Schraffur billig. |
+| 7.7 Trennen | Alle drei Teile, geprüft gegen ADR 0004, 0012 und 0016 (kein Konflikt): (a) Stiftset, Umbau-Filter, Vergleich, Strichstärke, Massstab schicken nur die Tabellen, das Backend rechnet keine Geometrie; der Wechsel bleibt ein Befehl über den Kernel, nur die Antwort wird schlanker. (b) Grundriss zuerst nur für aktives Geschoss + Unterlage, übrige im Hintergrund vorrechnen; Validierung und 3D weiter für alle Geschosse. Approval-Vorschau und Vergleichsansichten (`MergePlans`, `BranchFloorPlan`) nehmen denselben Weg. (c) Rückfall auf 3D-Meshes im Grundriss ([Viewport.ts:445](../../app/src/viewport/Viewport.ts#L445)) streichen; Tests/Mocks ohne Grundriss-Daten anpassen. |
+| 7.3 Batches | Ein Puffer pro Rolle (Füllung, Schraffur, Pick, Linie) × Geschoss, Farbe/Deckkraft/Stiftbreite pro Vertex, fester Bereich pro Bauteil (`updateRanges`), Overlay-Puffer für Hover und Auswahl. *Korrektur:* **Alles bleibt transparent.** „Nur transparent, was durchscheint“ entfällt, weil three.js erst undurchsichtige, dann transparente Objekte zeichnet und `renderOrder` nur innerhalb jeder Liste sortiert; mit ~5–20 Batches kostet die Sortierung nichts mehr. |
+| Shader | Alle drei Teile mit einem **eigenen `ShaderMaterial`** (nicht `LineMaterial`, weil Breite und Muster dort pro Material statt pro Vertex gelten): (1) Linienbreite aus Stift-mm, Massstab und 1-px-Minimum im Vertex-Shader, Zoom setzt nur ein Uniform; (2) Schraffur im Fragment-Shader aus Winkel, Abstand, Versatz und Ausrichtung (Ursprung + zwei Achsen), exakt im Sinne von #182; (3) Strichlinien über die Lauflänge pro Vertex. Damit wird der Segment-Cache aus 7.4 zum Übergang. PDF/DXF-Export (M15) rechnet echte Segmente im Backend. |
+| 7.8 Konzept | ADR **in M29**, wie im Plan. Verdeckung **zweistufig**: sofort Vorschau mit Verdeckung über den Tiefenpuffer der GPU, exaktes OCCT-HLR (`HLRBRep`) im Hintergrund als Delta, Ergebnis im View-Cache (Cache-Keys der Bauteile + View-Parameter) und Disk-Cache; Export immer exakt. Ein 2D-Renderer für Grundriss, Schnitt, Ansicht und Layout; Layouts zeigen dieselben GPU-Puffer mit Transformation und Ausschnitt; räumlicher Index im Backend für den Sichtbereich. |
