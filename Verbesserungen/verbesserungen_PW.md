@@ -22,7 +22,30 @@ TO-DO (nicht in den mailensteinen):
 9. Verwenden von der UI libraries wie Kitchen, 21st.dev etc
 
 
+Verbesserungen Git und ID:
+- es gibt für jedes objekt (hostblock/subblock) eine mein branch ID
+- wenn ein Objekk in einem Branch erstellt wird erhält es eine Branch ID. sobald mann den jeweiligen branch in mein mergt bekommt das Objekt eine permanente main ID.
+- main und branch id sind von der nummerierung mir seigend und werden nie doppelt oder ersetzt auch wen sie gelöscht werden.
+- wenn es ein rebais 
 
+
+
+Verbesserungen M4 22.11.2026:
+- zoom grösse von 50%-200% für schrift und icons so das man auch auf kleinen und grossen bildschirme genügend platz und alles angenehm lessen kann.
+- Nutzung, aufteilung und modularitüät der seiten panele und der toolbar unten und oben.
+- vergleich soll auch alls icon in der topbar angezeigt werden.
+
+
+
+Verbesserungen 21.11.2026:
+- Pull request (https://github.com/ghostcrawler24/Formwerk/pull/398) alls erstes bestätigen und in main einbinden.
+- seiten panele 
+    - in der breite verschieben können. einen dünnen doppelten rand zwischen seiten panele und zeichnungsflächen.
+- GitPanel
+    - commit name auf eine zeile und darunter zweite zeile 
+- issues 400 & 401
+    - integire die issues und bei frage erstelle ein chat frage box
+- Copy & Past fix: es soll wirklich ein copy and paste sein wo das vorherige ellement nicht gelöscht wird sondern beide bestehen bleiben. 
 
 Verbesserungen M8 19.11.2026 (alle eingeplant am 19.11.2026 als Nachtrag zu M8 A, [#354](https://github.com/ghostcrawler24/Formwerk/issues/354)):
 Das git anzeige soll sich stark an dem von VS-Code orientieren.
@@ -43,10 +66,6 @@ Das git anzeige soll sich stark an dem von VS-Code orientieren.
     - die beiden Branch grundrisse werden zusammen als splitscreen angezeigt und der ergebniss tabe erst den wen alle entscheidungen getroffen sind. und dan gibt es eine neue anordnung. → [#378](https://github.com/ghostcrawler24/Formwerk/issues/378)
     - der Ergebniss grundriss ist dan der grösste. alle können oben rechts zwischen normele splitscreen anischt zu fullscreen wechseln. → [#378](https://github.com/ghostcrawler24/Formwerk/issues/378)
     - es sollen nicht nur grundrisse sondern auch 3d ansichten möglich sein. oben links der views der branches switchen. → [#379](https://github.com/ghostcrawler24/Formwerk/issues/379)
-
-
-
-
 
 
 

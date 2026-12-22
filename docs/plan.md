@@ -97,7 +97,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M4 | UI-Grundanordnung | – | UI | Partner | offen | |
 | M5 | Decke, Fenster, Tür | M3.7 | Werkzeuge | Pascal | fertig | [#301](https://github.com/ghostcrawler24/Formwerk/issues/301) (A Decke, Tickets #303–#320), [#302](https://github.com/ghostcrawler24/Formwerk/issues/302) (B Fenster und Tür, Tickets #330–#350), PR [#321](https://github.com/ghostcrawler24/Formwerk/pull/321) |
 | M5.1 | Fenster- und Türformen, KI für Decke, Fenster und Tür | M5 | Werkzeuge | Pascal | fertig | [#431](https://github.com/ghostcrawler24/Formwerk/issues/431) (Tickets #432–#446, Nachtrag #448–#452, PR [#447](https://github.com/ghostcrawler24/Formwerk/pull/447)) |
-| M5.2 | Nachbesserungen nach M5 und M5.1 | M5.1, M9.3 | Werkzeuge | Pascal | offen | |
+| M5.2 | Nachbesserungen nach M5 und M5.1 | M5.1, M9.3 | Werkzeuge | Pascal | Tickets | [#470](https://github.com/ghostcrawler24/Formwerk/issues/470) |
 | M5.3 | Struktur verbessern vor M11 | M5.2, M26 | Basis | Pascal | offen | |
 | M6 | Treppe | M5, M5.3 | Werkzeuge | Pascal | offen | |
 | M7 | Blöcke und Verschachtelung | M5, M5.3 | Werkzeuge | Pascal | offen | |
