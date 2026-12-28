@@ -256,6 +256,16 @@ Die Zähler „n Fehler · m Warnungen“ (bei genau einer „1 Warnung“) in d
   Ein neuer Befehl braucht seinen Ordner und eine Zeile in `EXAMPLES` (`src/ai/examples.rs`); `describe_type` zeigt das Beispiel.
 - Die End-to-End-Tests liegen nicht unter `tests/`, sondern unter `e2e/`, mit eigener Konfiguration (`vitest.e2e.config.ts`); `npm test` führt sie nicht aus.
 
+## Große Projekte erzeugen
+
+Zum Messen (M26) und Vorführen schreibt ein Generator ein Projekt mit beliebig vielen Elementen in einen leeren oder neuen Ordner (im Wurzelordner des Repos):
+
+```sh
+cargo run --release -p project-kernel --example generate_project -- 1000 <Ordner>
+```
+
+Gezählt werden Wände, Decken und Öffnungen (Fenster und Türen zusammen), im Verhältnis 420 : 81 : 740 auf drei Geschossen, mindestens 100. Er arbeitet ohne Zufall (gleiche Anzahl, gleiche Dateien), lädt und prüft das Ergebnis und nennt die Dauer. Code in `crates/project-kernel/examples/generate_project/`.
+
 ## End-to-End-Test
 
 Je Meilenstein spielt ein End-to-End-Test (Seam D in [ADR 0001](../docs/adr/0001-teststrategie.md)) dessen „Fertig, wenn“-Demo in der laufenden Desktop-App durch:
