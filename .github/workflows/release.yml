@@ -160,8 +160,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # macos-15, weil GitHub für macos-26 (arm64) zweimal keinen freien Runner hatte (#525).
           - name: Apple Silicon
-            runner: macos-26
+            runner: macos-15
             target: aarch64-apple-darwin
           # Nativ auf einem Intel-Runner statt als Cross-Build, damit die Rauchprobe ohne
           # Rosetta läuft. GitHub stellt die Intel-Runner 2027 ein.
