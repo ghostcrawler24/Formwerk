@@ -327,7 +327,7 @@ Für jeden Rechner gleich; die Spalte nennt, was auf ARM64 anders ist. Der Haupt
 | 3 | Repo in einen **kurzen Pfad** klonen (Pfadgrenze 260 Zeichen) | – | – |
 | 4 | OpenCascade bereitstellen und `FORMWERK_OCCT_ROOT` in der Rechner-Datei setzen | Ordner `occt-7.8.1` vom Hauptrechner kopieren (853 MB) | einmal aus dem Quellcode bauen (ohne `FORMWERK_OCCT_ROOT`, geschätzt 30–60 min), dann ohne `build/` nach `occt-7.8.1-arm64` kopieren; ggf. `third_party/opencascade-sys/build.rs` für ARM64 anpassen (wäre ein Ticket mit Test) |
 | 5 | E2E: WebView2-Runtime, passender msedgedriver, `MSEDGEDRIVER` setzen ([app/README.md › End-to-End-Test](../app/README.md)) | x64-Treiber | ARM64-Treiber |
-| 6 | Ordner `~/fwt-tools/` mit der **Rechner-Datei** `rechner.env` (Vorlage [`tools/autopilot/rechner.env.example`](../tools/autopilot/rechner.env.example)); `github-oauth.env` nur, wo die App mit GitHub-Anmeldung gebaut wird; `ai-key.txt` nur auf dem Leitstand-Rechner. Skripte (`tools/autopilot/`) und Skills (`.claude/skills/`) kommen mit dem Repo | – | – |
+| 6 | Ordner `~/fwt-tools/` mit der **Rechner-Datei** `rechner.env` (Vorlage [`tools/autopilot/rechner.env.example`](../tools/autopilot/rechner.env.example)); `github-oauth.env` nur, wo die App mit GitHub-Anmeldung gebaut wird; `ai-key.txt` nur auf dem Leitstand-Rechner. Skripte (`tools/autopilot/`), Skills (`.claude/skills/`, auch die von `fw-implement` genutzten `tdd`, `code-review`, `pr`, `diagnosing-bugs`, `codebase-design`) und die erlaubten Befehle (`.claude/settings.json`) kommen mit dem Repo | – | – |
 | 7 | Dauerbetrieb: am Netz, Ruhezustand aus, Windows-Updates für die Woche pausieren | – | dazu freie Lüftung |
 | 8 | **Rechner-Probe** (unten) | rund 1 h | rund 2–3 h |
 
@@ -358,7 +358,7 @@ FWT_ROLLE=lanes                 # leitstand | lanes
 8. **M15:** DWG über die Lizenz der Open Design Alliance oder DWG zurückstellen (PDF, DXF, IFC, OBJ bleiben).
 9. **M17.1:** Konto-Dienst (Supabase, Firebase oder Clerk).
 10. **M23:** eigener Loop oder Agent-SDK; Ort des Gedächtnisses; MCP-Server oder Plugin ja oder nein. Ohne Entscheidung tauscht Lane D M23 gegen M6, und M23 rutscht ans Ende.
-11. **Skills im Repo** (entschieden am 20.12.2026): `/leitstand`, `/lane`, `fw-spec`, `fw-tickets` und `fw-implement` liegen unter `.claude/skills/` im Repo; die Originale von Matt Pocock bleiben unverändert.
+11. **Skills im Repo** (entschieden am 20.12.2026): `/leitstand`, `/lane`, `fw-spec`, `fw-tickets` und `fw-implement` liegen unter `.claude/skills/` im Repo; die Originale von Matt Pocock bleiben unverändert. Seit 28.12.2026 liegen auch unveränderte Kopien von `tdd`, `code-review`, `pr`, `diagnosing-bugs` und `codebase-design` dort, damit der Autopilot auf jedem Rechner läuft.
 12. **Budget:** KI-Testläufe ≤ 75 USD, CI-Minuten, Claude-Nutzung.
 
 ### Infrastruktur

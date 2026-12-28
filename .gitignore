@@ -10,3 +10,4 @@ app/src-tauri/gen/
 # Lokale Umgebungsdateien mit Schlüsseln (nie einchecken).
 *.env
 .env*
+.claude/settings.local.json
