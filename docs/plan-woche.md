@@ -97,7 +97,7 @@ Werden in `/to-tickets` des Blockers bestätigt oder berichtigt.
 | --- | --- |
 | M5.2 → M5.3 | neue Felder der Decke im Kernel (#471, #478); die Doku-Tickets #475–#477 und #481 blockieren nicht |
 | M26 → M5.3 | `DerivedModel` (3.4) und Indizes im `ProjectSnapshot` (3.3) |
-| M26 → M27 | Backend-Thread mit async Commands (3.2), Messung (1) |
+| M26 → M27 | Backend-Thread mit async Commands (3.2), Messung (1), Commit-Stand geparst im Speicher (3.5; ergänzt am CP0, Spec #487) |
 | M5.3 → M24, M7, M6 | art-spezifischer Code hinter `ComponentModule`, Rezept `neues-werkzeug.md`, allgemeine Typen-Mechanik, `freeform` als Art |
 | M7 → M11, M22 | Subblock als Host, Host-Kette und Löschen über alle Ebenen im Kernel |
 | M24 → M11, M13 | View als Record mit Ordner `annotations/` |
@@ -299,7 +299,7 @@ Die Lanes laufen als **eigene Claude-Code-Sessions** (je ein Fenster), nicht als
 | E2E | Warteschlange über `fwlock.sh app` je Rechner; mit I2 (Ports aus der Rechner-Datei) eine eigene Portgruppe je Lane |
 | CI | rund 28 PRs × 2–3 Läufe × 27 min, Windows-Minuten zählen im privaten Repo doppelt |
 | Claude-Nutzung | 4 Lanes mit je 2–3 Subagents verbrauchen ein Vielfaches des bisherigen; Limits des Abos in Stufe 0 prüfen; bei Engpass zuerst Lane D pausieren |
-| KI-Testläufe | rund 15 Werkzeug-Meilensteine × ≤ 5 USD ≤ 75 USD, nur vom Leitstand |
+| KI-Testläufe | höchstens 5 USD je Meilenstein und **25 USD für den Anfang** (CP0, 28.12.2026), Haiku 5.5 und höchstens 10 % der Kosten mit Sonnet; nur vom Leitstand |
 | Dauerlast | am Netz, Ruhezustand aus, Windows-Updates pausiert; ein Laptop braucht freie Lüftung, sonst drosselt er |
 
 ### Konfliktzonen zwischen Lanes
@@ -347,6 +347,17 @@ FWT_ROLLE=lanes                 # leitstand | lanes
 **Rechner-Probe:** Ein Rechner bekommt erst eine Lane, wenn auf `main` alles grün ist: `occtcargo.sh test --workspace`, `occtcargo.sh clippy --workspace --all-targets -- -D warnings`, in `app/` `npm ci`, `npm run typecheck`, `npm test` und eine E2E-Demo. Golden Files und Bindings werden dabei **nur geprüft**, nicht neu erzeugt; danach muss `git status` leer sein. Gemessen werden der kalte Build, der Speicher-Höchststand und die Dauer der Suiten; daraus folgen die Plätze. Ergebnis als Kommentar im Issue „Leitstand“. Tests, die nur auf ARM64 rot sind, listet die Probe einzeln; der Leitstand entscheidet, ob der Rechner trotzdem eine Lane bekommt (R8) oder die Variante wechselt.
 
 ### Entscheidungen von Pascal
+
+**Am CP0 (28.12.2026) entschieden** ([Checkpoint-Kommentar](https://github.com/ghostcrawler24/Formwerk/issues/484#issuecomment-8149670677)):
+
+- 1 → vorerst **nur der Hauptrechner** (verbunden), Lanes a und b; weitere Rechner später.
+- 2, 3, 4, 5, 6 → ja, wie vorgeschlagen.
+- 7 → **unsigniert** (keine Zertifikate); Repo `ghostcrawler24/Formwerk` seit 28.12.2026 **öffentlich** (Lizenz offen), darum kein Actions-Limit und Releases im Haupt-Repo statt `formwerk-releases`. Ein später integrierter externer Harness darf nie in dieses öffentliche Repo.
+- 8 → DWG zurückgestellt (PDF, DXF, IFC, OBJ bleiben).
+- 9 → Supabase als Konto-Dienst für M17.1.
+- 10 → eigener Loop in Rust, Gedächtnis im Benutzerordner, kein MCP in M23 (Spec #488).
+- 12 → **KI-Testläufe höchstens 25 USD für den Anfang**, Haiku 5.5 und höchstens 10 % der Kosten mit Sonnet; CI-Minuten und Claude-Nutzung wie vorgeschlagen.
+- Specs M26 #489, M27 #487, M5.3 #486, M23 #488 freigegeben; M17 #485 (Punkt 7 am selben Tag nachgereicht).
 
 1. **Variante** (V1–V5); bei V3, V4 oder V5 erst nach der Rechner-Probe des Spark-Laptops endgültig. Für die Formel noch offen: Kerne des PC 32 GB.
 2. **Autopilot zwischen den Checkpoints:** Seams und Ticket-Schnitt gelten ohne Rückfrage; Pascal prüft am Checkpoint und kann jederzeit Einwände schreiben.
