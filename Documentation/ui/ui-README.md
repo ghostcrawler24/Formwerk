@@ -82,6 +82,8 @@ Die Liste der zuletzt verwendeten Projekte wird **pro Nutzer lokal** gespeichert
 
 Unten steht die **Version** („Formwerk 0.1.0“, seit [#526](https://github.com/ghostcrawler24/Formwerk/issues/526)). Die Nummer nennt nur das App-Crate (`app/src-tauri/Cargo.toml`); die Tauri-Konfiguration hat keine eigene, so trägt der Installer dieselbe. Die Oberfläche fragt sie über `appVersion` des `BackendClient`, der Mock antwortet mit `0.0.0`.
 
+Gibt es eine **neue Version**, steht unter der Titelleiste der Startseite und des offenen Projekts die Leiste „Neue Version verfügbar: 0.1.1“ mit *Später* (seit [#529](https://github.com/ghostcrawler24/Formwerk/issues/529)); *Später* blendet sie bis zum nächsten Start aus. Die App fragt einmal je Start im Hintergrund (`checkForUpdate`); ohne neue Version oder ohne Netz passiert nichts.
+
 ## Grundanordnung
 
 **Stand:** Beschlossen am 13.10.2026. Gebaut in M1 nur als feste Anordnung ([#29](https://github.com/ghostcrawler24/Formwerk/issues/29), Shell des [Layout-Vertrags](#layout-vertrag)): Topbar, Mitte mit Tabs, rechtes Panel und Statusleiste; das linke Panel gibt es als Platz, in M1 steht dort noch nichts. Gebaut in M4L als Minimal-Shell ([#81](https://github.com/ghostcrawler24/Formwerk/issues/81)): Ein- und Ausblenden der Panels oben rechts, Tabs mit ×, Werkzeugleiste und Fang-Palette fest links der Mitte, Infobox in der Topbar; geprüft im End-to-End-Test `demo-m4l` ([#95](https://github.com/ghostcrawler24/Formwerk/issues/95)). Split-Views und Umstellen per Snapping kommen mit M4. Weicht vom Template ab (siehe [Layout im Template](#layout-im-template)).

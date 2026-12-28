@@ -8,7 +8,7 @@
 //! The few with logic of their own are written by hand: here [`pick_folder`] and
 //! [`change_cad_attributes`], the orders to the AI and *Prüfen* in [`crate::ai_commands`],
 //! „Mit Remote verbinden“, Fetch, Push and Pull in [`crate::remote_commands`], the GitHub account in
-//! [`crate::github_commands`]; [`app_version`] needs no orchestrator.
+//! [`crate::github_commands`]; [`app_version`] and [`check_for_update`] need no orchestrator.
 //! [`all`] lists every command, in the order of the bindings.
 
 use std::path::PathBuf;
@@ -38,9 +38,10 @@ use application_orchestrator::{
 };
 use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
-use tauri::{State, Window};
+use tauri::{AppHandle, State, Window};
 
-use crate::{ai_commands, folder_dialog, github_commands, remote_commands};
+use crate::updates::{self, AvailableUpdate, UpdateSource};
+use crate::{Build, TestOverrides, ai_commands, folder_dialog, github_commands, remote_commands};
 
 /// Defines the commands of `BackendClient` that only forward to the orchestrator, and
 /// [`all`], the list of every command for tauri-specta. One entry per command, its doc
@@ -1173,6 +1174,8 @@ backend_commands! {
     fn reset_ai_prices() -> Result<AiPriceList, ErrorMessage> => reset_ai_prices();
 
     use app_version;
+
+    use check_for_update;
 }
 
 /// Asks the user for a folder with the native dialog of the operating system, titled
@@ -1220,4 +1223,21 @@ fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {
 #[specta::specta]
 pub fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// The newer version of Formwerk the newest release on GitHub offers (#529); `null` without
+/// one. A debug build never asks and answers `null`, unless the test variable
+/// `FORMWERK_E2E_UPDATE_SOURCE` names a source. An error means there is no connection or the
+/// update information is invalid; the check at start says nothing about it.
+#[tauri::command]
+#[specta::specta]
+pub async fn check_for_update(
+    app: AppHandle,
+    overrides: State<'_, TestOverrides>,
+) -> Result<Option<AvailableUpdate>, ErrorMessage> {
+    // By hand: async, so the window and the other commands never wait for the server.
+    let source = UpdateSource::of(Build::CURRENT, &overrides);
+    updates::check_for_update(&app, &source)
+        .await
+        .map_err(ErrorMessage::from)
 }

@@ -153,6 +153,8 @@ function startTauriDriver(options: DesktopAppOptions): Driver {
       FORMWERK_E2E_GITHUB: options.githubRepository ?? "",
       // Only for the demo of M9.3, which shows the refused Push of „In main mergen“.
       FORMWERK_E2E_REJECT_MERGE_PUSH: options.rejectMergePush === true ? "1" : "",
+      // No demo asks for a new version (#529): without a source a debug build never does.
+      FORMWERK_E2E_UPDATE_SOURCE: "",
     },
     stdio: ["ignore", "inherit", "inherit"],
   });

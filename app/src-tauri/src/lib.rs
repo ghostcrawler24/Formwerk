@@ -15,7 +15,12 @@
 //! as an event; the app adds the AI providers to the orchestrator (Claude through
 //! `ai-claude`, OpenAI and local servers through `ai-openai`, the only places with network
 //! besides `ai-http`, ADR 0008) and keeps their API
-//! keys in the keychain of the operating system ([`keyring_store`]). GitHub (#409) comes
+//! keys in the keychain of the operating system ([`keyring_store`]).
+//!
+//! The check for a new version ([`updates`]) asks the newest release on GitHub through Tauri's
+//! updater plugin, the only network in this crate itself.
+//!
+//! GitHub (#409) comes
 //! through `remote-github` with the Client-ID of Formwerk's OAuth App from the build; its
 //! token lies in the same keychain, its commands are in [`github_commands`].
 //!
@@ -46,6 +51,7 @@ mod github_commands;
 mod keyring_store;
 mod remote_commands;
 mod test_overrides;
+pub mod updates;
 
 use keyring_store::KeyringStore;
 
@@ -58,6 +64,8 @@ pub fn run() {
     overrides.announce();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Only used from Rust (`updates`), so the UI gets no permission for it.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             let user_data_folder = match &overrides.user_data_folder {

@@ -20,6 +20,14 @@
       "csp": null
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/ghostcrawler24/Formwerk/releases/latest/download/latest.json"
+      ],
+      "pubkey": ""
+    }
+  },
   "bundle": {
     "active": false,
     "icon": ["icons/icon.png", "icons/icon.ico"]

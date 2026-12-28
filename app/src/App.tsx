@@ -3,6 +3,8 @@ import { useCallback, useState } from "react";
 import type { BackendClient, ProjectState } from "./backend/BackendClient";
 import { BackendProvider } from "./backend/BackendContext";
 import { TitleBar } from "./layout/TitleBar";
+import { UpdateBar } from "./layout/UpdateBar";
+import { UpdatesContext, useUpdateCheck } from "./layout/updates";
 import { StartScreen } from "./start/StartScreen";
 import { AppWindowProvider, type AppWindow } from "./window/AppWindow";
 import { Workspace } from "./workspace/Workspace";
@@ -15,10 +17,12 @@ import "./App.css";
  * the backend returns replaces it, and everything shown of the project follows.
  *
  * The window buttons of the title bar go to `appWindow` (#206); without one they do
- * nothing. The start screen has the title bar without menus.
+ * nothing. The start screen has the title bar without menus. Below the title bar, both show
+ * a new version (#529), asked for once, so it lives here too.
  */
 export function App({ backend, appWindow }: { backend: BackendClient; appWindow?: AppWindow }) {
   const [project, setProject] = useState<ProjectState | null>(null);
+  const updates = useUpdateCheck(backend);
   const closed = useCallback(() => setProject(null), []);
   // A state that arrives after its project was closed opens nothing again.
   const changed = useCallback(
@@ -29,21 +33,24 @@ export function App({ backend, appWindow }: { backend: BackendClient; appWindow?
 
   const content = (
     <BackendProvider backend={backend}>
-      {project === null ? (
-        <div className="start-frame">
-          <TitleBar />
-          <StartScreen onProjectOpened={setProject} />
-        </div>
-      ) : (
-        // Keyed by the folder: a project cloned from GitHub replaces this one with fresh tabs.
-        <Workspace
-          key={project.folder}
-          project={project}
-          onChanged={changed}
-          onClosed={closed}
-          onOpened={setProject}
-        />
-      )}
+      <UpdatesContext.Provider value={updates}>
+        {project === null ? (
+          <div className="start-frame">
+            <TitleBar />
+            <UpdateBar />
+            <StartScreen onProjectOpened={setProject} />
+          </div>
+        ) : (
+          // Keyed by the folder: a project cloned from GitHub replaces this one with fresh tabs.
+          <Workspace
+            key={project.folder}
+            project={project}
+            onChanged={changed}
+            onClosed={closed}
+            onOpened={setProject}
+          />
+        )}
+      </UpdatesContext.Provider>
     </BackendProvider>
   );
   return appWindow === undefined ? (
