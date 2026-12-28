@@ -32,6 +32,23 @@ open ../target/aarch64-apple-darwin/release/bundle/macos/Formwerk.app
 
 Der erste Build kompiliert OpenCascade aus dem Quellcode. Tauri baut auch das Frontend und legt die App im Cargo-Target-Ordner ab. `APPLE_SIGNING_IDENTITY=-` signiert die App ad hoc für lokale Tests.
 
+## Installer für Windows bauen
+
+Im Ordner `app/` nach `npm ci`:
+
+```powershell
+npx tauri build --bundles nsis -- --locked
+```
+
+Der Installer liegt danach unter `target\release\bundle\nsis\` (`Formwerk_<Version>_x64-setup.exe`); das Frontend baut Tauri mit. Die Einstellungen stehen in `src-tauri/tauri.windows.conf.json`:
+
+- **Pro Nutzer, ohne Administratorrechte** (NSIS, `currentUser`): installiert nach `%LOCALAPPDATA%\Formwerk`, mit Eintrag im Startmenü und unter *Einstellungen › Apps*. Das Deinstallieren lässt Projekte und nutzerlokale Daten (`%APPDATA%\de.formwerk.desktop`) liegen.
+- **Visual C++ Runtime:** Die App braucht sie wegen OpenCascade (`/MD`). Der Installer legt die DLLs neben die Exe (`bundleVCRuntime`), statt sie im System nachzuinstallieren; das bräuchte Administratorrechte.
+- **WebView2:** Fehlt es, lädt der mitgelieferte Bootstrapper es bei der Installation aus dem Netz nach.
+- **Unsigniert:** SmartScreen warnt beim ersten Start des Installers vor einem unbekannten Herausgeber.
+
+Der Workflow *Release* (`.github/workflows/release.yml`) baut denselben Installer, installiert ihn, startet die App, entfernt sie wieder und legt den Installer als Artefakt am Lauf ab.
+
 ## Desktop-App bauen und starten
 
 In **PowerShell** (im Terminal von VS Code über das Menü neben „+“ wählbar), im Ordner `app/`:
