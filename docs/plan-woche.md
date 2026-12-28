@@ -352,12 +352,12 @@ FWT_ROLLE=lanes                 # leitstand | lanes
 
 - 1 → vorerst **nur der Hauptrechner** (verbunden), Lanes a und b; weitere Rechner später.
 - 2, 3, 4, 5, 6 → ja, wie vorgeschlagen.
-- 7 → **offen**; Pascal will die drei Punkte (Abrechnung, Signieren, Release-Ort) mit Folgen erklärt haben. Spec #485 bleibt bis dahin gesperrt.
+- 7 → **unsigniert** (keine Zertifikate); Repo `ghostcrawler24/Formwerk` seit 28.12.2026 **öffentlich** (Lizenz offen), darum kein Actions-Limit und Releases im Haupt-Repo statt `formwerk-releases`. Ein später integrierter externer Harness darf nie in dieses öffentliche Repo.
 - 8 → DWG zurückgestellt (PDF, DXF, IFC, OBJ bleiben).
 - 9 → Supabase als Konto-Dienst für M17.1.
 - 10 → eigener Loop in Rust, Gedächtnis im Benutzerordner, kein MCP in M23 (Spec #488).
 - 12 → **KI-Testläufe höchstens 25 USD für den Anfang**, Haiku 5.5 und höchstens 10 % der Kosten mit Sonnet; CI-Minuten und Claude-Nutzung wie vorgeschlagen.
-- Specs M26 #489, M27 #487, M5.3 #486, M23 #488 freigegeben; M17 #485 bis auf Punkt 7.
+- Specs M26 #489, M27 #487, M5.3 #486, M23 #488 freigegeben; M17 #485 (Punkt 7 am selben Tag nachgereicht).
 
 1. **Variante** (V1–V5); bei V3, V4 oder V5 erst nach der Rechner-Probe des Spark-Laptops endgültig. Für die Formel noch offen: Kerne des PC 32 GB.
 2. **Autopilot zwischen den Checkpoints:** Seams und Ticket-Schnitt gelten ohne Rückfrage; Pascal prüft am Checkpoint und kann jederzeit Einwände schreiben.
