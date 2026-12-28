@@ -1,7 +1,7 @@
 name: Release
 
-# Baut die App zum Verteilen (M17). Bisher nur der macOS-Build mit Rauchprobe (#525);
-# veröffentlicht nichts.
+# Baut die App zum Verteilen (M17): das .app für macOS (#525) und den Installer für Windows
+# (#527), beide mit Rauchprobe. Veröffentlicht nichts.
 on:
   workflow_dispatch:
   # Befristet, bis M17 auf main ist: Von Hand starten lässt sich ein Workflow erst, wenn er auf
@@ -21,8 +21,139 @@ permissions:
   contents: read
 
 jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Rust-Toolchain aus rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          rustup show active-toolchain
+          cargo --version
+
+      - name: Cargo-Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      # Wie in ci.yml. Pfad und Schlüssel des OpenCascade-Caches sind absichtlich dieselben:
+      # OpenCascade wird auch im Debug-Build der CI mit dem CMake-Profil Release gebaut, also
+      # nimmt dieser Job den Stand, den die CI auf main gespeichert hat.
+      - name: C++-Werkzeuge
+        id: cxx-tools
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -property installationPath
+          $msvc = (Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -TotalCount 1).Trim()
+          $cmake = (cmake --version | Select-Object -First 1) -replace '^cmake version ', ''
+          $ninja = ninja --version
+          "versions=msvc$msvc-cmake$cmake-ninja$ninja" >> $env:GITHUB_OUTPUT
+
+      - name: OpenCascade-Cache laden
+        id: occt-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: target/OCCT
+          key: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml') }}-${{ steps.cxx-tools.outputs.versions }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml') }}-${{ steps.cxx-tools.outputs.versions }}-
+
+      - name: Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Frontend-Abhängigkeiten
+        working-directory: app
+        run: npm ci
+
+      # Tauri baut das Frontend selbst (beforeBuildCommand in tauri.windows.conf.json).
+      - name: Installer bauen
+        working-directory: app
+        run: npx tauri build --bundles nsis -- --locked
+
+      - name: OpenCascade-Cache speichern
+        if: ${{ !cancelled() && steps.occt-cache.outputs.cache-hit != 'true' && hashFiles('target/release/build/opencascade-sys-*/output') != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: target/OCCT
+          key: ${{ steps.occt-cache.outputs.cache-primary-key }}
+
+      - name: OpenCascade-Build belegen
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for out in target/release/build/opencascade-sys-*/output; do
+            echo "Kompilierte Quelldateien von OpenCascade: $(grep -cE 'Building C(XX)? object' "$out" || true)"
+          done
+
+      # Installiert still, startet die installierte App und entfernt sie wieder. Der Runner hat
+      # die Visual C++ Runtime selbst; darum prüft der Schritt, dass die App die DLLs aus ihrem
+      # eigenen Ordner lädt, wie auf einem frischen Rechner.
+      - name: Rauchprobe
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
+          if ($setup.Count -ne 1) { throw "Erwartet war genau ein Installer, gefunden: $($setup.Count)" }
+          $setup = $setup[0]
+          "Installer: $($setup.Name), $([math]::Round($setup.Length / 1MB, 1)) MB"
+          $manifest = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($setup.FullName))
+          if ($manifest -notmatch 'level="asInvoker"') { throw 'Der Installer verlangt Administratorrechte.' }
+
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $folder = Join-Path $env:LOCALAPPDATA 'Formwerk'
+          $exe = Join-Path $folder 'formwerk-desktop.exe'
+          Get-ChildItem $folder | Format-Table Name, Length
+          if (-not (Test-Path $exe)) { throw "Nach der Installation fehlt $exe." }
+          $uninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Formwerk'
+          $entry = Get-ItemProperty $uninstall
+          "Eintrag: $($entry.DisplayName) $($entry.DisplayVersion)"
+          $shortcuts = @(Get-ChildItem (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs') -Recurse -Filter 'Formwerk*.lnk')
+          if ($shortcuts.Count -eq 0) { throw 'Im Startmenü fehlt Formwerk.' }
+
+          $app = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 20
+          $app.Refresh()
+          if ($app.HasExited) { throw "Formwerk hat sich beim Start beendet (Status $($app.ExitCode))." }
+          $runtime = @($app.Modules | Where-Object { $_.ModuleName -match '^(vcruntime140(_1)?|msvcp140)\.dll$' })
+          $runtime | Format-Table ModuleName, FileName
+          if ($runtime.Count -eq 0) { throw 'Die App hat keine Visual C++ Runtime geladen.' }
+          foreach ($module in $runtime) {
+            if (-not $module.FileName.StartsWith($folder, [StringComparison]::OrdinalIgnoreCase)) {
+              throw "$($module.ModuleName) kommt nicht aus der Installation, sondern aus $($module.FileName)."
+            }
+          }
+          'Formwerk läuft nach 20 Sekunden mit der eigenen Runtime.'
+          Stop-Process -Id $app.Id -Force
+          $app.WaitForExit()
+
+          # Nutzerlokale Daten bleiben beim Deinstallieren liegen.
+          $data = Join-Path $env:APPDATA 'de.formwerk.desktop'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $kept = Join-Path $data 'rauchprobe.txt'
+          Set-Content $kept 'bleibt'
+          Start-Process (Join-Path $folder 'uninstall.exe') -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $exe) { throw 'Nach dem Deinstallieren ist die App noch da.' }
+          if (Test-Path $uninstall) { throw 'Nach dem Deinstallieren steht Formwerk noch in den Einstellungen.' }
+          if (-not (Test-Path $kept)) { throw 'Das Deinstallieren hat nutzerlokale Daten gelöscht.' }
+          'Deinstalliert, nutzerlokale Daten sind noch da.'
+
+      - name: Installer ablegen
+        uses: actions/upload-artifact@v7
+        with:
+          name: formwerk-windows-x64
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
   macos:
     name: macOS (${{ matrix.name }})
+    if: github.ref_name != 'm17-527' # BEFRISTET
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
     strategy:
