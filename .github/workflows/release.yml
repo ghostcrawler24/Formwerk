@@ -1,7 +1,7 @@
 name: Release
 
-# Baut die App zum Verteilen (M17): das .app für macOS (#525) und den Installer für Windows
-# (#527), beide mit Rauchprobe. Veröffentlicht nichts.
+# Baut die App zum Verteilen (M17): den Installer für Windows (#527) und je ein .dmg für
+# Apple Silicon und Intel (#525, #528), alle mit Rauchprobe. Veröffentlicht nichts.
 on:
   workflow_dispatch:
   # Befristet, bis M17 auf main ist: Von Hand starten lässt sich ein Workflow erst, wenn er auf
@@ -228,7 +228,7 @@ jobs:
         working-directory: app
         env:
           APPLE_SIGNING_IDENTITY: "-"
-        run: npx tauri build --target ${{ matrix.target }} --bundles app -- --locked
+        run: npx tauri build --target ${{ matrix.target }} --bundles app,dmg -- --locked
 
       # Auch wenn der Build danach scheiterte: Die Datei output gibt es nur, wenn OpenCascade
       # vollständig gebaut und installiert ist (siehe ci.yml).
@@ -250,12 +250,21 @@ jobs:
             grep -E 'Build files have been written to|Install the project' "$out" || true
           done
 
-      # Die App hat keinen Aufruf ohne Fenster. Sie gilt als gestartet, wenn ihr Prozess nach
-      # 20 Sekunden noch läuft: Fehlende Bibliotheken, eine falsche Architektur oder ein Fehler
+      # Nimmt die App aus dem .dmg, wie ein Nutzer. Sie hat keinen Aufruf ohne Fenster. Sie
+      # gilt als gestartet, wenn ihr Prozess nach 20 Sekunden noch läuft: Fehlende Bibliotheken, eine falsche Architektur oder ein Fehler
       # beim Einrichten beenden ihn sofort.
       - name: Rauchprobe
         run: |
-          app="target/${{ matrix.target }}/release/bundle/macos/Formwerk.app"
+          images=(target/${{ matrix.target }}/release/bundle/dmg/*.dmg)
+          [ ${#images[@]} -eq 1 ] && [ -f "${images[0]}" ] || { echo "::error::Erwartet war genau ein .dmg."; exit 1; }
+          ls -lh "${images[0]}"
+          volume="$RUNNER_TEMP/formwerk-dmg"
+          hdiutil attach "${images[0]}" -nobrowse -readonly -mountpoint "$volume"
+          ls -l "$volume"
+          [ "$(readlink "$volume/Applications")" = /Applications ] || { echo "::error::Im .dmg fehlt der Verweis auf Programme."; exit 1; }
+          app="$RUNNER_TEMP/Formwerk.app"
+          ditto "$volume/Formwerk.app" "$app"
+          hdiutil detach "$volume"
           codesign --verify --deep --strict --verbose=2 "$app"
           binary="$app/Contents/MacOS/formwerk-desktop"
           file "$binary"
@@ -273,3 +282,10 @@ jobs:
             exit 1
           fi
           cat smoke.log
+
+      - name: Installer ablegen
+        uses: actions/upload-artifact@v7
+        with:
+          name: formwerk-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          if-no-files-found: error

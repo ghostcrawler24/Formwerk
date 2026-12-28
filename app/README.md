@@ -49,6 +49,24 @@ Der Installer liegt danach unter `target\release\bundle\nsis\` (`Formwerk_<Versi
 
 Der Workflow *Release* (`.github/workflows/release.yml`) baut denselben Installer, installiert ihn, startet die App, entfernt sie wieder und legt den Installer als Artefakt am Lauf ab.
 
+## Installer für macOS bauen
+
+Auf einem Mac im Ordner `app/`, Voraussetzungen wie unter [Apple-Silicon-App bauen](#apple-silicon-app-bauen):
+
+```sh
+npm ci
+APPLE_SIGNING_IDENTITY=- npx tauri build --target aarch64-apple-darwin --bundles app,dmg -- --locked
+```
+
+Für Intel `x86_64-apple-darwin`. Das `.dmg` liegt unter `target/<target>/release/bundle/dmg/`; man öffnet es und zieht Formwerk in *Programme*. Es gibt je Architektur ein eigenes, weil jede ihr eigenes OpenCascade braucht. Installieren lässt es sich ab macOS 11 (`minimumSystemVersion` in `src-tauri/tauri.macos.conf.json`); gestartet wurde es bisher nur auf den macOS-Versionen der Runner. Der Workflow *Release* baut beide, startet die App aus dem `.dmg` und legt sie als Artefakte am Lauf ab.
+
+## Warnung beim ersten Start
+
+Formwerk ist vorerst nicht mit einem Zertifikat signiert (Entscheid vom 28.12.2026). Beide Systeme warnen deshalb einmal:
+
+- **Windows:** SmartScreen zeigt „Der Computer wurde durch Windows geschützt“. *Weitere Informationen* → *Trotzdem ausführen*.
+- **macOS:** Der erste Start wird abgelehnt, weil Apple die App nicht prüfen konnte. Die Meldung schließen, dann *Systemeinstellungen › Datenschutz & Sicherheit*, unten bei Formwerk *Dennoch öffnen* wählen und bestätigen. Die App trägt nur eine Ad-hoc-Signatur (`APPLE_SIGNING_IDENTITY=-`); ganz ohne Signatur ließe sie sich auf Apple Silicon gar nicht starten.
+
 ## Desktop-App bauen und starten
 
 In **PowerShell** (im Terminal von VS Code über das Menü neben „+“ wählbar), im Ordner `app/`:
