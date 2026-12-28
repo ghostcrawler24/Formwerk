@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 9 -->
+<!-- Version der Agent-Doku: 10 -->
 
 # Formwerk-Projekt für Agents
 
@@ -121,6 +121,11 @@ weder `id` noch `branchId` noch einen Verweis.
 - `coverHatchOrientation` (Ausrichtung der Deckschraffur), im Record `parameters.coverHatchOrientation`: eins von `global` (Global), `element` (Am Element), `distorted` (Verzerrt)
 - `cutContourPen` (Konturstift), im Record `parameters.cutContourPen`: Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
 - `cutContourLineTypeRef` (Linientyp der Kontur), im Record `parameters.cutContourLineTypeRef`: ID eines Eintrags Line Type; darf leer sein
+- `surface` (Alle Seiten), im Record `parameters.surface`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides ≠ true
+- `separateSides` (Seiten einzeln), kein Feld des Records (folgt aus anderen Feldern): true oder false
+- `sideSurfaces.top` (Oben), im Record `parameters.sideSurfaces.top`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
+- `sideSurfaces.bottom` (Unten), im Record `parameters.sideSurfaces.bottom`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
+- `sideSurfaces.edge` (Kanten), im Record `parameters.sideSurfaces.edge`: ID eines Eintrags Surface; darf leer sein; nur mit separateSides = true
 - `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
@@ -135,7 +140,8 @@ weder `id` noch `branchId` noch einen Verweis.
 - Die Decke hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Decken, nie beides.
 - Ein Gefälle (parameters.slopes, höchstens eines ohne Teilungslinien) ist ein Pfeil mit start [x, y], direction [dx, dy] (Länge > 0, die Richtung, in die die Decke fällt), slope als Verhältnis ab 0 (0.02 = 2 %) und optional layer, der Nummer der Schicht von oben, die im Gefälle liegt (ohne: die ganze Decke); am Startpunkt liegt die Decke wie ohne Gefälle. Bei einem Flachdach (function flatRoof) unter minimumSlope der Projekt-Einstellungen gibt es eine Warnung.
 - Teilungslinien (parameters.slopeDividers, je from [x, y] und to [x, y]) sind Strecken innerhalb des Umrisses, die auf dem Umriss oder einer anderen Teilungslinie enden; sie teilen den Umriss in Gefälleflächen. Der Startpunkt jedes Pfeils liegt in der Decke, jede Gefällefläche hat höchstens einen Pfeil (ohne Pfeil liegt sie eben, bis sie ihren bekommt), und benachbarte Gefälleflächen mit Pfeil treffen sich an ihrer Teilungslinie auf gleicher Höhe.
-- Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff, Aufbau und Linientyp nennen bestehende Einträge der CAD-Attribute.
+- Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff, Aufbau, Linientyp und Oberflächen nennen bestehende Einträge der CAD-Attribute.
+- Eine Oberfläche (parameters.surface) gilt für alle Seiten der Decke; parameters.sideSurfaces gibt der Oberseite (top), der Unterseite (bottom) und allen Kanten zusammen (edge, Umriss und Aussparungen) je eine eigene, die vorgeht. Eine Seite ohne beides und die Flächen im Innern zeigen den Baustoff ihrer Schicht.
 
 ## Bauteilart `column`
 

@@ -22,12 +22,12 @@ use crate::numerical_interpretation::{
 };
 use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
-    ParameterOption, ParameterSetting, ParameterValue, json_value,
+    ParameterOption, ParameterSetting, ParameterValue,
 };
 use crate::parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 use crate::side_surfaces::{
-    ALL_SIDES, SEPARATE_SIDES, separate_sides, side_of_key, side_surface_parameters,
-    write_separate_sides, write_side_surface,
+    ALL_SIDES, SEPARATE_SIDES, separate_sides, side_surface_parameters, write_separate_sides,
+    write_side_surface,
 };
 use crate::storey_move::{BASE_STOREY, TOP_STOREY};
 
@@ -58,6 +58,17 @@ const ARC_ANGLE: &str = "arcAngle";
 
 /// The magnitude of an arc angle stays below a full circle (degrees).
 const FULL_CIRCLE: f64 = 360.0;
+
+/// The sides of a wall that can have a Surface of their own (see `side_surfaces.rs`), with
+/// the label of their field, in the order of the parameter list and of the record.
+pub(super) const WALL_SIDES: [(&str, &str); 6] = [
+    ("left", "Links"),
+    ("right", "Rechts"),
+    ("start", "Anfang"),
+    ("end", "Ende"),
+    ("top", "Oben"),
+    ("bottom", "Unten"),
+];
 
 /// How a field of the wall is read from the record `json`.
 type Read = fn(&SchemaField, &ProjectSnapshot, &Value) -> Option<ParameterValue>;
@@ -532,7 +543,11 @@ fn fields() -> Vec<WallField> {
             "parameters.boundaryLineTypeRef",
         ),
     ];
-    fields.extend(side_surface_parameters().into_iter().map(surface_field));
+    fields.extend(
+        side_surface_parameters(&WALL_SIDES)
+            .into_iter()
+            .map(surface_field),
+    );
     fields
 }
 
@@ -556,10 +571,13 @@ fn surface_field(definition: ParameterDefinition) -> WallField {
     } else if key == SEPARATE_SIDES {
         WallField::new(field.initial(InitialValue::Value(ParameterValue::Switch(false))))
             .read_by(|_, _, json| Some(ParameterValue::Switch(separate_sides(json))))
-            .written_by(write_separate)
+            .written_by(|_, json, value, _| write_separate_sides(json, value))
             .not_in_record()
     } else {
-        WallField::new(field.at(&format!("parameters.{key}"))).written_by(write_side)
+        WallField::new(field.at(&format!("parameters.{key}"))).written_by(
+            // Into its object, in the order of the sides (see `side_surfaces.rs`).
+            |field, json, value, _| write_side_surface(json, &field.definition.key, value),
+        )
     }
 }
 
@@ -772,38 +790,6 @@ fn remove_thickness(json: &mut Value) {
         parameters.shift_remove("materialRef");
         // The layers of the Assembly have their own (#195).
         parameters.shift_remove(HATCH_ORIENTATION);
-    }
-}
-
-/// „Seiten einzeln“ on removes the Surface of all sides, off the sides (#196).
-fn write_separate(
-    _field: &SchemaField,
-    json: &mut Value,
-    value: Option<&ParameterValue>,
-    _height: Option<f64>,
-) {
-    if let (Some(parameters), Some(ParameterValue::Switch(separate))) = (
-        json.get_mut("parameters").and_then(Value::as_object_mut),
-        value,
-    ) {
-        write_separate_sides(parameters, *separate);
-    }
-}
-
-/// The Surface of a side (`sideSurfaces.<side>`) goes into the object
-/// `parameters.sideSurfaces`, in the order of the sides (see `side_surfaces.rs`).
-fn write_side(
-    field: &SchemaField,
-    json: &mut Value,
-    value: Option<&ParameterValue>,
-    _height: Option<f64>,
-) {
-    let Some(side) = side_of_key(&field.definition.key) else {
-        return;
-    };
-    let value = value.map(|value| json_value(value, &field.definition.kind));
-    if let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut) {
-        write_side_surface(parameters, side, value);
     }
 }
 

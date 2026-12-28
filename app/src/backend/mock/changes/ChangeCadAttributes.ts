@@ -26,7 +26,7 @@ import {
   numberedId,
   type MockChange,
 } from "../MockProject";
-import { isSlab, slabLineTypeErrors } from "../SlabParameters";
+import { isSlab, slabReferenceErrors } from "../SlabParameters";
 import { attributeUsages, wallAssemblyErrors } from "../WallParameters";
 
 /**
@@ -129,7 +129,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     errors.push(...mockAttributeErrors(after));
     errors.push(...typeErrors(after));
     errors.push(...wallAssemblyErrors(state, after));
-    errors.push(...slabLineTypeErrors(state, after));
+    errors.push(...slabReferenceErrors(state, after));
     if (errors.length > 0) {
       return blockedBy(errors);
     }

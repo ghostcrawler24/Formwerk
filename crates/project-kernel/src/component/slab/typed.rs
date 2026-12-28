@@ -2,6 +2,8 @@
 //! scene build a slab from, without reading Project Records, with the cache key under which
 //! its bodies are kept.
 
+use std::collections::BTreeMap;
+
 use serde_json::Value;
 
 use super::cover_hatch::{CoverHatch, read_cover_hatch};
@@ -13,7 +15,7 @@ use crate::component_kind::ComponentKind;
 use crate::derivation::{
     DEFAULT_CUT_CONTOUR_PEN, DerivedOutputKind, DerivedOutputMetadata, WallLayer,
     cad_derivation_input, cut_contour_pen, line_type_reference, met_derivation_input,
-    storey_derivation_input, total_thickness, wall_layers,
+    side_surfaces, storey_derivation_input, total_thickness, wall_layers,
 };
 use crate::intersection_group::{intersected_walls, join_bodies, layer_derivation_input};
 use crate::numerical_interpretation::{number_field, round_coordinate};
@@ -61,6 +63,7 @@ pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters>
                     .get("parameters")
                     .map_or(DEFAULT_CUT_CONTOUR_PEN, cut_contour_pen),
                 cut_contour_line_type: line_type_reference(json, "cutContourLineTypeRef"),
+                side_surfaces: side_surfaces(snapshot, json),
                 outline,
                 cutouts: slab_cutouts(json)?,
                 thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
@@ -152,6 +155,7 @@ pub struct SlabParameters {
     cover_hatch: Option<CoverHatch>,
     cut_contour_pen: u32,
     cut_contour_line_type: Option<String>,
+    side_surfaces: BTreeMap<String, String>,
     slopes: Vec<SlabSlope>,
     flat_areas: Vec<Vec<Vertex>>,
     slope_dividers: Vec<[Point; 2]>,
@@ -239,6 +243,19 @@ impl SlabParameters {
     /// [`crate::WallParameters::cut_contour_line_type`].
     pub fn cut_contour_line_type(&self) -> Option<&str> {
         self.cut_contour_line_type.as_deref()
+    }
+
+    /// ID of the Surface the faces named `face` in the geometry (ADR 0007, ADR 0013) show
+    /// (#478): the one `parameters.sideSurfaces` gives their side, else the one
+    /// `parameters.surface` gives all sides. The sides are `top`, `bottom` and `edge`, the
+    /// faces `edge-<n>` of the outline and `cutout-<k>-edge-<n>` of the cut-outs. `None` for a
+    /// side without either or whose Surface does not exist, and for every face inside the
+    /// slab: they show the Surface of their layer ([`WallLayer::surface`]).
+    pub fn side_surface(&self, face: &str) -> Option<&str> {
+        let along_edge =
+            face.starts_with("edge-") || (face.starts_with("cutout-") && face.contains("-edge-"));
+        let side = if along_edge { "edge" } else { face };
+        self.side_surfaces.get(side).map(String::as_str)
     }
 
     /// The slopes (#314) with a direction of length, a slope of 0 or more and a layer the

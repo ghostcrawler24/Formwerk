@@ -374,3 +374,149 @@ test("the Spritze gives a slab pen and Line Type of the contour: outline and cut
   expect(scene.lineTypes.map(({ id }) => id)).toEqual(["line-type-002"]);
   expect(scene.pens.map(({ number }) => number)).toEqual([1, 2]);
 });
+
+/** The fields with a list in the group *Oberflächen* of `dialog`, as label and value. */
+function surfaceFields(dialog: HTMLElement): [string | null, string][] {
+  return within(within(dialog).getByRole("group", { name: "Oberflächen" }))
+    .getAllByRole("combobox")
+    .map((field) => [field.getAttribute("aria-label"), (field as HTMLSelectElement).value]);
+}
+
+/** The Surface of each group of faces of the slab `id` in the scene of all Storeys. */
+async function shownSurfaces(backend: MockBackendClient, id: string) {
+  const state = await backend.projectState();
+  if (state.status !== "ok") {
+    throw new Error("Musterhaus should be open");
+  }
+  const { meshes, surfaces } = state.data.allStoreysScene;
+  const groups = meshes.find(({ entityId }) => entityId === id)?.groups ?? [];
+  return {
+    groups: groups.map(({ name, surfaceId }) => [name, surfaceId]),
+    surfaces: surfaces.map((surface) => surface.id),
+  };
+}
+
+test("the group Oberflächen of a slab has one Surface for all sides, and „Seiten einzeln“ one for Oben, Unten and Kanten, which its faces show (#478)", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  await openPlan(backend);
+  expect(await shownSurfaces(backend, "slab-001")).toEqual({
+    groups: [
+      ["top", null],
+      ["bottom", null],
+      ["edge-1", null],
+      ["edge-2", null],
+      ["edge-3", null],
+      ["edge-4", null],
+    ],
+    surfaces: [],
+  });
+  await selectInPanel("slab-001");
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  const dialog = await settingsDialog();
+  expect(surfaceFields(dialog)).toEqual([["Alle Seiten", ""]]);
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Alle Seiten" }), {
+    target: { value: "surface-001" },
+  });
+
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Seiten einzeln" }));
+
+  expect(surfaceFields(dialog)).toEqual([
+    ["Oben", "surface-001"],
+    ["Unten", "surface-001"],
+    ["Kanten", "surface-001"],
+  ]);
+  const side = (name: string) => within(dialog).getByRole("combobox", { name });
+  fireEvent.change(side("Oben"), { target: { value: "surface-002" } });
+  fireEvent.change(side("Unten"), { target: { value: "" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledWith(
+    ["slab-001"],
+    [
+      { key: "separateSides", value: true },
+      { key: "sideSurfaces.top", value: "surface-002" },
+      { key: "sideSurfaces.edge", value: "surface-001" },
+    ],
+  );
+  expect(await shownSurfaces(backend, "slab-001")).toEqual({
+    groups: [
+      ["top", "surface-002"],
+      ["bottom", null],
+      ["edge-1", "surface-001"],
+      ["edge-2", "surface-001"],
+      ["edge-3", "surface-001"],
+      ["edge-4", "surface-001"],
+    ],
+    surfaces: ["surface-002", "surface-001"],
+  });
+  const attributes = await backend.cadAttributes();
+  const surfaces =
+    attributes.status === "ok" ? attributes.data.find(({ kind }) => kind === "surface") : null;
+  expect(surfaces?.entries.map(({ id, usages }) => [id, usages])).toEqual([
+    ["surface-001", 1],
+    ["surface-002", 1],
+  ]);
+});
+
+test("the Werkzeug-Voreinstellungen of the slab keep its Surfaces: a new slab takes them, one the project lacks falls back with a notice (#478)", async () => {
+  const backend = musterhausBackend();
+  const save = vi.spyOn(backend, "saveToolPresets");
+  await openPlan(backend);
+  fireEvent.click(await findToolButton("Decke"));
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  const dialog = await screen.findByRole("dialog", { name: "Werkzeug-Voreinstellungen" });
+  await within(dialog).findByRole("group", { name: "Oberflächen" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Seiten einzeln" }));
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Oben" }), {
+    target: { value: "surface-002" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(save).toHaveBeenCalledWith("slab", [
+    { key: "separateSides", value: true },
+    { key: "sideSurfaces.top", value: "surface-002" },
+  ]);
+  await backend.saveToolPresets("slab", [{ key: "sideSurfaces.edge", value: "surface-099" }]);
+  const presets = await backend.toolPresets("slab");
+  // A half circle: its arc is one edge, however many chords it has.
+  const created = await backend.createSlab({
+    baseStorey: "storey-ground",
+    outline: [
+      { point: [20, 0], bulge: 0 },
+      { point: [24, 0], bulge: 1 },
+    ],
+    parameters: presets.status === "ok" ? presets.data : [],
+  });
+
+  expect(created.status === "ok" && created.data.notice).toBe(
+    "Die Oberfläche „surface-099“ der Voreinstellung gibt es im Projekt nicht; die Seite zeigt die Oberfläche des Baustoffs.",
+  );
+  expect((await shownSurfaces(backend, "slab-003")).groups).toEqual([
+    ["top", "surface-002"],
+    ["bottom", null],
+    ["edge-1", null],
+    ["edge-2", null],
+  ]);
+});
+
+test("the Spritze gives a slab the Surface of all sides, a side without one shows its Building Material (#478)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  await backend.changeObjectParameters(
+    ["slab-001"],
+    [{ key: "sideSurfaces.top", value: "surface-001" }],
+  );
+  await backend.changeObjectParameters(["slab-002"], [{ key: "materialRef", value: "material-002" }]);
+  await backend.saveToolPresets("slab", [{ key: "surface", value: "surface-002" }]);
+
+  const spray = await backend.sprayToolPresets("slab-001");
+
+  expect(spray.status).toBe("ok");
+  const all = (id: string) => ["top", "bottom", "edge-1", "edge-2", "edge-3", "edge-4"].map((name) => [name, id]);
+  expect((await shownSurfaces(backend, "slab-001")).groups).toEqual(all("surface-002"));
+  // The Surface of its Building Material.
+  expect((await shownSurfaces(backend, "slab-002")).groups).toEqual(all("surface-002"));
+});

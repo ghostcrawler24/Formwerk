@@ -65,7 +65,8 @@ impl ComponentSource for SlabSource {
     }
 
     /// One display mesh per layer, from the top down, each with the Surface of its Building
-    /// Material, cut by the walls that meet the slab.
+    /// Material and its groups of faces with that of their side, else the layer's (#478), cut
+    /// by the walls that meet the slab.
     fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
         let slab = &self.slab;
         SlabBody::from(slab)
@@ -88,7 +89,10 @@ impl ComponentSource for SlabSource {
                                     name: group.name.clone(),
                                     start: group.start,
                                     count: group.count,
-                                    surface_id: surface_id.clone(),
+                                    surface_id: slab
+                                        .side_surface(&group.name)
+                                        .or(surface_id.as_deref())
+                                        .map(str::to_string),
                                 })
                                 .collect(),
                             entity_id: mesh.entity_id,

@@ -2627,7 +2627,9 @@ fn einstellungen_aendern_decke() {
          (unten, der Körper bleibt, der Versatz ändert sich), die Funktion beider Decken, eine \
          Schicht ohne Aufbau und ein Abstand ausserhalb der Dicke (Fehler), Rückgängig und \
          Wiederholen, Konturstift und Linientyp der Kontur (#471), ein Linientyp, den es nicht \
-         gibt (Fehler), beide wieder leer.",
+         gibt (Fehler), beide wieder leer, eine Oberfläche für alle Seiten (#478), dann „Seiten \
+         einzeln“ mit oben und Kanten, eine Oberfläche, die es nicht gibt (Fehler), eine Seite, \
+         die die Decke nicht hat (Fehler), und zurück zu allen Seiten.",
         &[
             call("createSlab", json!([slab(&rectangle)])),
             call(
@@ -2695,6 +2697,48 @@ fn einstellungen_aendern_decke() {
                     [
                         { "key": "cutContourPen", "value": null },
                         { "key": "cutContourLineTypeRef", "value": null }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001", "slab-002"],
+                    [{ "key": "surface", "value": "surface-001" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [
+                        { "key": "separateSides", "value": true },
+                        { "key": "sideSurfaces.top", "value": "surface-002" },
+                        { "key": "sideSurfaces.edge", "value": "surface-001" }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [{ "key": "sideSurfaces.bottom", "value": "surface-099" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [{ "key": "sideSurfaces.left", "value": "surface-001" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [
+                        { "key": "surface", "value": "surface-002" },
+                        { "key": "separateSides", "value": false }
                     ]
                 ]),
             ),

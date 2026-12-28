@@ -81,15 +81,23 @@ function transformedDirection(
   return [roundCoordinate(x - originX), roundCoordinate(y - originY)];
 }
 
-/** The display mesh of `slab`, as the geometry engine builds it for its one layer. */
+/**
+ * The display mesh of `slab`, as the geometry engine builds it for its one layer: its arcs
+ * split into chords (#304), each on the edge of its arc.
+ */
 export function slabMesh(slab: SceneSlab): SceneMesh {
-  return mockSlabMesh(
-    slab.entityId,
-    // The arcs split into chords, as „Decke anlegen“ builds it (#304).
-    ringPolyline(slab.outline),
-    slab.top,
-    slab.thickness,
-  );
+  const corners = ringPolyline(slab.outline);
+  // Every point of the outline is a corner, in its order; the chords up to the next one are
+  // on the edge that begins at it.
+  let edge = 0;
+  const edges = corners.map(([x, y]) => {
+    const next = slab.outline[edge]?.point;
+    if (next !== undefined && next[0] === x && next[1] === y) {
+      edge += 1;
+    }
+    return edge;
+  });
+  return mockSlabMesh(slab.entityId, corners, slab.top, slab.thickness, edges);
 }
 
 /** The slabs of `scene`, none if it has none. */

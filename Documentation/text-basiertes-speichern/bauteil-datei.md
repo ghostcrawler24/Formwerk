@@ -34,7 +34,7 @@ Beispiele: [Wand](../zeichenwerkzeuge/wand.md) (Block, `coordinateFrame: project
 
 Fehlt ein neues Feld, gilt sein Standard; alte Dateien bleiben so gültig, ohne dass beim Öffnen alle Bauteile neu geschrieben werden.
 
-**Oberfläche für alle Seiten** ist gebaut seit [#196](https://github.com/ghostcrawler24/Formwerk/issues/196): `parameters.surface` mit einer Oberflächen-ID gilt für alle sechs Seiten, eine Zeile (`"surface": "surface-003"`); eine Seite in `sideSurfaces` geht vor, ohne beides gilt der Baustoff. Den Schalter *Seiten einzeln* speichert die Datei nicht: Er ist an, solange `sideSurfaces` eine Seite hat.
+**Oberfläche für alle Seiten** ist gebaut seit [#196](https://github.com/ghostcrawler24/Formwerk/issues/196): `parameters.surface` mit einer Oberflächen-ID gilt für alle sechs Seiten, eine Zeile (`"surface": "surface-003"`); eine Seite in `sideSurfaces` geht vor, ohne beides gilt der Baustoff. Den Schalter *Seiten einzeln* speichert die Datei nicht: Er ist an, solange `sideSurfaces` eine Seite hat. Bei der Decke ([#478](https://github.com/ghostcrawler24/Formwerk/issues/478)) gilt dasselbe mit den Seiten `top`, `bottom` und `edge`.
 
 **Oberflächen pro Seite der Wand** sind gebaut seit [#187](https://github.com/ghostcrawler24/Formwerk/issues/187): `parameters.sideSurfaces` mit den Schlüsseln `left`, `right`, `start`, `end`, `top`, `bottom` und je einer Oberflächen-ID (siehe [Oberfläche](../zeichenwerkzeuge/cad-attribute.md#oberfläche)). Fehlt ein Schlüssel, zeigt die Seite die Oberfläche ihres Baustoffs; ohne Override fehlt das Objekt. Der Kernel schreibt die Seiten in dieser Reihenfolge, eine Zeile je Seite, sodass ein geänderter Override im Git-Diff genau eine Zeile ändert („Wand wall-001, Oberfläche außen: Holz“):
 

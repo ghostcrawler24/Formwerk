@@ -4827,7 +4827,8 @@ strength: number }
 export type SceneFaceGroup = { 
 /**
  * Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,
- * `bottom`), or a face inside it (`boundary-<n>` between layer n and n + 1, `notch`).
+ * `bottom`) or of the slab (`top`, `bottom`, `edge-<n>`, `cutout-<k>-edge-<n>`), or a face
+ * inside it (`boundary-<n>` between layer n and n + 1, `notch`, `slope-divider`).
  */
 name: string; 
 /**
@@ -4840,8 +4841,8 @@ start: number;
 count: number; 
 /**
  * ID of the Surface the faces show (see the Storey's `surfaces`): the one
- * `parameters.sideSurfaces` gives their side (#187), else that of the layer's Building
- * Material; `null` for none.
+ * `parameters.sideSurfaces` gives their side (#187, #478), else the one of all sides, else
+ * that of the layer's Building Material; `null` for none.
  */
 surfaceId: string | null }
 /**

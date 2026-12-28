@@ -292,7 +292,8 @@ pub(crate) fn new_wall_parameters(
 /// wall ([`new_wall_parameters`]): a Layer the project lacks by the first Layer, an Assembly it
 /// lacks, or one that is not for slabs, by the standard thickness of the slab without Building
 /// Material, a Building Material it lacks by none, the Line Type of the contour by the first
-/// solid one (#471). Which settings apply with the others is up to the kernel
+/// solid one (#471), the Surface of a side by none, the Building Material's (#478). Which
+/// settings apply with the others is up to the kernel
 /// ([`project_kernel::applicable_settings`]).
 pub(crate) fn new_slab_parameters(
     snapshot: &ProjectSnapshot,
@@ -363,6 +364,13 @@ pub(crate) fn new_slab_parameters(
             (CadAttributeKind::BuildingMaterial, None) => {
                 notices.push(format!(
                     "Den Baustoff „{id}“ der Voreinstellung gibt es im Projekt nicht; die Decke hat keinen Baustoff."
+                ));
+                parameters[index].value = None;
+                index += 1;
+            }
+            (CadAttributeKind::Surface, None) => {
+                notices.push(format!(
+                    "Die Oberfläche „{id}“ der Voreinstellung gibt es im Projekt nicht; die Seite zeigt die Oberfläche des Baustoffs."
                 ));
                 parameters[index].value = None;
                 index += 1;

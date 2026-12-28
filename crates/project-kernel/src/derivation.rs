@@ -19,7 +19,7 @@ use crate::numerical_interpretation::{
 use crate::representation::{
     CadAttribute, ProjectSnapshot, deduplicate_preserving_order, string_field,
 };
-use crate::side_surfaces::{WALL_SIDES, all_sides_surface_id, side_surface_ids};
+use crate::side_surfaces::{all_sides_surface_id, side_surface_ids, sides_of};
 
 const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v4";
 
@@ -101,7 +101,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                 connections,
                 intersected_connections,
                 intersected_slabs,
-                side_surfaces: wall_side_surfaces(snapshot, json),
+                side_surfaces: side_surfaces(snapshot, json),
             })
         })
         .collect()
@@ -898,15 +898,15 @@ pub(crate) fn cad_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> 
         .collect()
 }
 
-/// The Surface of each side of the wall `json` that the project has, by side (see
-/// [`WallParameters::side_surface`]): the one `parameters.sideSurfaces` names for the side,
+/// The Surface of each side of the wall or slab `json` that the project has, by side (see
+/// [`WallParameters::side_surface`], [`crate::SlabParameters::side_surface`]): the one `parameters.sideSurfaces` names for the side,
 /// else that of all sides, `parameters.surface` (#196).
-fn wall_side_surfaces(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, String> {
+pub(crate) fn side_surfaces(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, String> {
     let exists =
         |surface: &&str| cad_attribute(snapshot, CadAttributeKind::Surface, surface).is_some();
     let sides = side_surface_ids(json);
     let all_sides = all_sides_surface_id(json).filter(exists);
-    WALL_SIDES
+    sides_of(json)
         .iter()
         .filter_map(|(side, _)| {
             let own = sides

@@ -60,6 +60,14 @@ pub trait ComponentModule: Sync {
         None
     }
 
+    /// The sides of a component of the kind that can have a Surface of their own
+    /// (`parameters.sideSurfaces.<side>`, see `side_surfaces.rs`), each with the label of its
+    /// field, in the order of the parameter list and of the record (#478); none for a kind
+    /// without.
+    fn surface_sides(&self) -> &'static [(&'static str, &'static str)] {
+        &[]
+    }
+
     /// Where the value of the parameter `key` of [`ComponentModule::parameter_list`] stands in
     /// the record of a component, with dots, e.g. `parameters.height`; `None` for a parameter
     /// that is no field of the record but follows from others (`structure` of the wall), for a
