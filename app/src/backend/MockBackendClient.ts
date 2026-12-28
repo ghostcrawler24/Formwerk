@@ -422,6 +422,11 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve(this.#recentProjects.map((project) => ({ ...project })));
   }
 
+  // No build behind the mock, so no number that would have to follow the crate's.
+  appVersion(): Promise<string> {
+    return Promise.resolve("0.0.0");
+  }
+
   pickFolder(title: string): Promise<string | null> {
     return Promise.resolve(this.#folderDialog(title));
   }

@@ -2195,6 +2195,13 @@ async resetAiPrices() : Promise<Result<AiPriceList, ErrorMessage>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The version of Formwerk, e.g. „0.1.0“: that of the app's crate, the only place that names
+ * it.
+ */
+async appVersion() : Promise<string> {
+    return await TAURI_INVOKE("app_version");
 }
 }
 
