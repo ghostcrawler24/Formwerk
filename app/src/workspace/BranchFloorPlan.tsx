@@ -14,7 +14,6 @@ import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ViewportView,
   type PreviewShape,
-  type ProjectPoint,
   type ViewportDrag,
   type ViewportPointer,
 } from "../viewport";
@@ -36,7 +35,7 @@ import { ReadOnlyBand } from "./ReadOnlyBand";
 import { usePointerState } from "./PointerState";
 import { SELECTION_METHOD, useSelection, type Selection } from "./Selection";
 import { SELECTION_TOOL } from "./SelectionTool";
-import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { useSessionSetting } from "./SessionSettings";
 import { floorPlanId } from "./StoreySwitcher";
 import { TOOLS } from "./ToolRegistry";
@@ -147,18 +146,13 @@ export function BranchFloorPlan({
     () => new Set(scene.meshes.map((mesh) => mesh.entityId)),
     [scene],
   );
-  const [centreOn, setCentreOn] = useState<{ point: ProjectPoint; signal: number } | null>(null);
+  const [revealed, reveal] = useReveal((entityId) => placeOf(scene, entityId));
   useSelectionTarget(
     selectionTargets,
     storey.id,
     tools.selection,
     (entityIds) => entityIds.filter((id) => shownIds.has(id)),
-    (entityId) => {
-      const point = placeOf(scene, entityId);
-      if (point !== null) {
-        setCentreOn((last) => ({ point, signal: (last?.signal ?? 0) + 1 }));
-      }
-    },
+    reveal,
   );
   useBranchInfobox({ branch, selection: tools.selection, scene });
   const pointer = usePointerState({ aids, preview: tools.preview, tool: null });
@@ -245,7 +239,7 @@ export function BranchFloorPlan({
           }}
           onDrag={tools.onDrag}
           showAllSignal={showAllSignal}
-          centreOn={centreOn}
+          reveal={revealed}
         />
         <div className="floor-plan-navigation">
           <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>

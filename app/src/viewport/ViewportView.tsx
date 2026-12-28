@@ -17,6 +17,7 @@ import type {
   ViewportPointerStyle,
   ViewportPointerTool,
   ViewportOverlay,
+  ViewportReveal,
   ViewportScene,
 } from "./ViewportTypes";
 import "./Viewport.css";
@@ -108,6 +109,8 @@ export interface ViewportViewProps {
   view?: ViewportCamera | null;
   /** See {@link ViewportOptions.onView}. */
   onView?: (view: ViewportCamera) => void;
+  /** Each new value brings its components into view (see {@link Viewport.reveal}). */
+  reveal?: ViewportReveal | null;
 }
 
 /** For {@link ViewportViewProps.highlighted} left out: the same empty set every render. */
@@ -155,6 +158,7 @@ export function ViewportView({
   comparison = null,
   view = null,
   onView,
+  reveal = null,
 }: ViewportViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<Viewport | null>(null);
@@ -282,6 +286,13 @@ export function ViewportView({
   useLayoutEffect(() => {
     viewport.current?.setProposed(proposed);
   }, [proposed]);
+
+  // After the scene and the proposal, whose components it finds.
+  useLayoutEffect(() => {
+    if (reveal !== null) {
+      viewport.current?.reveal(reveal.entityIds, reveal.places);
+    }
+  }, [reveal]);
 
   useLayoutEffect(() => {
     viewport.current?.setMarks(marks);

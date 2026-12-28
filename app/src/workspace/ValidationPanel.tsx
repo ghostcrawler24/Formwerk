@@ -83,7 +83,7 @@ export function ValidationPanel({
   const target = useCurrentSelectionTarget(targets);
   const show = (entityId: string) => {
     target?.select([entityId], "replace");
-    target?.reveal?.(entityId);
+    target?.reveal?.([entityId]);
   };
   const fit = (entityId: string) => void backend.fitOpenings([entityId]).then(handleChange);
   if (diagnostics.length === 0 && geometryHints.length === 0) {

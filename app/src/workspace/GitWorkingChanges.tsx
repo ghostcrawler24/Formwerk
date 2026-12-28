@@ -83,7 +83,7 @@ export function GitWorkingChanges({
   }, [backend, project, commits]);
   const show = (entityId: string) => {
     target?.select([entityId], "replace");
-    target?.reveal?.(entityId);
+    target?.reveal?.([entityId]);
   };
 
   return (

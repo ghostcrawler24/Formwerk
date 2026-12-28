@@ -22,7 +22,7 @@ import { CompareHead } from "./CompareHead";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
-import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { ViewHead } from "./ViewHead";
 import "./ThreeDView.css";
 
@@ -123,8 +123,13 @@ export function ThreeDView({
   const selection = useSelection(shown);
   // The preview of an open AI Change Set (#223), drawn with the model.
   const proposal = useAiPreview()?.allStoreysScene ?? null;
-  useSelectionTarget(selectionTargets, null, selection, (entityIds) =>
-    marked === null ? entityIds : entityIds.filter((id) => marked.has(id)),
+  const [revealed, reveal] = useReveal();
+  useSelectionTarget(
+    selectionTargets,
+    null,
+    selection,
+    (entityIds) => (marked === null ? entityIds : entityIds.filter((id) => marked.has(id))),
+    reveal,
   );
   /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
   const openSettings = useObjectSettingsDialog(onChanged);
@@ -174,6 +179,7 @@ export function ThreeDView({
           scene={shown}
           highlighted={selection.ids}
           proposed={proposal}
+          reveal={revealed}
           comparison={viewportComparison}
           displayMode={displayMode}
           pointerStyle={pointerStyle}

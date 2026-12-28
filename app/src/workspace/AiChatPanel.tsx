@@ -19,7 +19,7 @@ import {
 import { modelNote } from "./AiModels";
 import { lapsedLines, useAiOpenSet } from "./AiOpenSet";
 import { AiRoundsButton } from "./AiRoundsButton";
-import { AiProposals, CHANGE_DONE } from "./AiProposals";
+import { AiProposals, CHANGE_DONE, changedIds } from "./AiProposals";
 import { formatCost, formatTokens } from "./AiUsage";
 import {
   isKnownReference,
@@ -531,7 +531,9 @@ function ChatLines({
     <ol ref={list} className="ai-chat-lines" aria-label="Verlauf">
       {lines.map((line, position) => (
         <li key={position} className={`ai-chat-line ai-chat-from-${line.kind}`}>
-          {line.kind === "changeSet" ? <ChangeSetSummary entries={line.entries} /> : null}
+          {line.kind === "changeSet" ? (
+            <ChangeSetSummary entries={line.entries} target={target} />
+          ) : null}
           {line.kind === "system" ? `${line.ok ? "✓" : "✗"} ${line.text}` : null}
           {line.kind === "account" ? (
             <>
@@ -550,28 +552,44 @@ function ChatLines({
   );
 }
 
-/** The summary of an AI Change Set (#222): the list „Änderungen der KI“, an item per entry. */
-function ChangeSetSummary({ entries }: { entries: readonly AiSetEntry[] }) {
+/**
+ * The summary of an AI Change Set (#222): the list „Änderungen der KI“, an item per entry; a
+ * click on one selects its components and moves the view to them (#522).
+ */
+function ChangeSetSummary({
+  entries,
+  target,
+}: {
+  entries: readonly AiSetEntry[];
+  target: SelectionTarget | null;
+}) {
   return (
     <ul className="ai-change-set" aria-label="Änderungen der KI">
       {entries.map((entry, index) => (
         <li key={index} className={`ai-change-entry ai-change-${entry.status}`}>
-          <span className="ai-change-title">
-            {entry.status === "accepted" ? `✓ ${entry.title}` : `✗ ${entry.title}: blockiert`}
-          </span>
-          {entry.changes.map((change) => (
-            <span key={change.entityId} className="ai-change-detail">
-              {`${change.label} ${CHANGE_DONE[change.operation]}`}
+          <button
+            type="button"
+            className="ai-proposal-show"
+            title="Im Modell auswählen"
+            onClick={() => target?.show(changedIds(entry.changes))}
+          >
+            <span className="ai-change-title">
+              {entry.status === "accepted" ? `✓ ${entry.title}` : `✗ ${entry.title}: blockiert`}
             </span>
-          ))}
-          {entry.warnings.map((warning, at) => (
-            <span key={at} className="ai-change-detail ai-change-warning">
-              {`⚠ ${warning}`}
-            </span>
-          ))}
-          {entry.message != null ? (
-            <span className="ai-change-detail ai-change-message">{entry.message}</span>
-          ) : null}
+            {entry.changes.map((change) => (
+              <span key={change.entityId} className="ai-change-detail">
+                {`${change.label} ${CHANGE_DONE[change.operation]}`}
+              </span>
+            ))}
+            {entry.warnings.map((warning, at) => (
+              <span key={at} className="ai-change-detail ai-change-warning">
+                {`⚠ ${warning}`}
+              </span>
+            ))}
+            {entry.message != null ? (
+              <span className="ai-change-detail ai-change-message">{entry.message}</span>
+            ) : null}
+          </button>
         </li>
       ))}
     </ul>

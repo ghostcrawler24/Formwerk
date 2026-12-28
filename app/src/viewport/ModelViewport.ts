@@ -209,7 +209,7 @@ export interface ModelViewportOptions {
   readonly onOpen?: (entityId: string) => void;
   /**
    * The camera moved: turned, moved or zoomed by the pointer, or by {@link
-   * ModelViewport.showAll}; not by {@link ModelViewport.setCamera} (#379).
+   * ModelViewport.showAll} or {@link ModelViewport.reveal}; not by {@link ModelViewport.setCamera} (#379).
    */
   readonly onCamera?: (camera: ModelCamera) => void;
 }
@@ -705,15 +705,43 @@ export class ModelViewport {
       return;
     }
     const sphere = box.getBoundingSphere(new Sphere());
+    this.#target = sphere.center.clone();
+    this.#distance = clampDistance(this.#fitDistance(sphere));
+    this.#updateCamera();
+    this.#reportCamera();
+  }
+
+  /**
+   * Brings the components `entityIds` into view (#522), also those only the proposal has
+   * (see {@link setProposed}): the camera turns to their middle and, from the same direction,
+   * moves away as far as it takes to see all of them, never closer. Without one of them in
+   * the view, or before the element has a size, the camera stays.
+   */
+  reveal(entityIds: readonly string[]): void {
+    const wanted = new Set(entityIds);
+    const box = new Box3();
+    for (const object of [...this.#objects.children, ...this.#proposed.group.children]) {
+      if (wanted.has(object.name)) {
+        box.expandByObject(object);
+      }
+    }
+    if (box.isEmpty() || this.#width === 0 || this.#height === 0) {
+      return;
+    }
+    const sphere = box.getBoundingSphere(new Sphere());
+    this.#showAllPending = false;
+    this.#target = sphere.center.clone();
+    this.#distance = clampDistance(Math.max(this.#distance, this.#fitDistance(sphere)));
+    this.#updateCamera();
+    this.#reportCamera();
+  }
+
+  /** How far away the camera sees the whole of `sphere` around its target. */
+  #fitDistance(sphere: Sphere): number {
     const vertical = (FIELD_OF_VIEW * Math.PI) / 180 / 2;
     const horizontal = Math.atan(Math.tan(vertical) * (this.#width / this.#height));
     const radius = Math.max(sphere.radius, MIN_DISTANCE);
-    this.#target = sphere.center.clone();
-    this.#distance = clampDistance(
-      radius / Math.sin(Math.min(vertical, horizontal)) / SHOW_ALL_FILL,
-    );
-    this.#updateCamera();
-    this.#reportCamera();
+    return radius / Math.sin(Math.min(vertical, horizontal)) / SHOW_ALL_FILL;
   }
 
   content(): ModelViewportContent {
