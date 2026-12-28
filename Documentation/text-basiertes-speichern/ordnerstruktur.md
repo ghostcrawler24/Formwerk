@@ -10,14 +10,16 @@ projekt/                                = Git-Repository
 ├── objects/
 │   ├── wall-001/                       Ordnername = stabile ID (Main-ID)
 │   │   ├── object.json                 Wand (Block)                                 Gebaut
-│   │   ├── window-001.json             Fenster (Subblock, liegt beim Host)          Prototyp
-│   │   ├── door-001.json               Tür (Subblock)                               Prototyp
+│   │   ├── window-001.json             Fenster (Subblock, liegt beim Host)          Gebaut
+│   │   ├── door-001.json               Tür (Subblock)                               Gebaut
 │   │   └── sash-001.json               tieferer Subblock, flach (hostRef: window)   Beschlossen
 │   ├── wall~DV-7f3k9q/                 nur in einem Branch: Branch-ID (ADR 0019)    Gebaut
 │   ├── freeform-001/
 │   │   └── object.json                 Freiform: Haupt-Node + Nodes des Graphen     Beschlossen
 │   ├── zone-001/object.json            Zone: Innenpunkt oder Umriss (21.10.2026)    Beschlossen
-│   └── slab-001/penetration-001.json   Durchbruch, Subblock beim Host (M20)         Beschlossen
+│   └── slab-001/
+│       ├── object.json                 Decke (Block)                                Gebaut
+│       └── penetration-001.json        Durchbruch, Subblock beim Host (M20)         Beschlossen
 ├── groups/<group-id>.json              Gruppe: Liste der Mitglieder (21.10.2026)    Beschlossen
 ├── modules/<module-id>/                Modul: Original mit eigenen Bauteilen        Beschlossen
 │   ├── module.json                     Name, Bezugspunkt (21.10.2026)
@@ -44,8 +46,11 @@ projekt/                                = Git-Repository
 │   ├── surfaces.json                   Oberflächen                                  Gebaut
 │   ├── building-materials.json         Baustoffe                                    Gebaut
 │   ├── assemblies.json                 Aufbauten                                    Gebaut
-│   ├── *.json                          Layer-Kombinationen, Plankopf-Vorlagen …     Beschlossen
-│   ├── line-types.json                 Linientypen (21.10.2026)                     Beschlossen
+│   ├── layer-combinations.json         Layer-Kombinationen                          Gebaut
+│   ├── window-types.json               Fenstertypen                                 Gebaut
+│   ├── door-types.json                 Türtypen                                     Gebaut
+│   ├── *.json                          Plankopf-Vorlagen …                          Beschlossen
+│   ├── line-types.json                 Linientypen (21.10.2026)                     Gebaut
 │   ├── profiles.json                   Profile aus dem Node Profil (21.10.2026)     Beschlossen
 │   ├── zone-categories.json            Zonenkategorien mit Flächenart SIA 416       Beschlossen
 │   ├── criteria.json                   Kriterien-Sets für Suchen, Regeln, Listen    Gebaut

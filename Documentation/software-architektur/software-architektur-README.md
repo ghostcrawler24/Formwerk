@@ -13,9 +13,9 @@
 
 ## Zielarchitektur
 
-Beschlossen. **Gebaut** ist der Walking Skeleton aus M1, in jedem Baustein nur so weit, wie die gerade Wand ihn braucht: der Project Kernel, die UI Shell in der Tauri-App (Startseite, feste Anordnung, Grundriss mit Wandwerkzeug, Prüfung, Model Commit), der Application Orchestrator (Projekt anlegen, öffnen und schließen, zuletzt verwendet, Wand anlegen, Szene eines Storeys), die Git Integration (lokales Repository, Model Commit) und die Geometrie (gerade Wand über OpenCascade, seit P1; Schnittstelle `geometry` und Umsetzung `geometry-occt` seit M1 in getrennten Crates). Seither ist in späteren Meilensteinen mehr dazugekommen (Stand je Seite und in [`docs/plan.md`](../../docs/plan.md)); nicht gebaut sind unter anderem der Export und das Formwerk-Konto.
+Beschlossen. **Gebaut** sind, für Wand, Decke, Fenster und Tür: der Project Kernel, die UI Shell in der Tauri-App (Startseite, Grundriss und 3D mit three.js, Panels wie Git, Issues und KI-Chat), der Application Orchestrator, der AI Orchestrator (Ask, Approval und Full Access seit M10; Modul `ai` im Application Orchestrator, Anbieter in `ai-claude` und `ai-openai`), die Git Integration (lokal mit Branch, Verlauf und Merge seit M8, GitHub mit Push, Pull und Issues seit M9) und die Geometrie (OpenCascade; Schnittstelle `geometry`, Umsetzung `geometry-occt`). Den Anfang machte der Walking Skeleton aus M1. **Nicht gebaut** sind Import und Export, der Plugin Manager, das Formwerk-Konto sowie Web und iPad; den Stand im Einzelnen nennen die Seiten der Themen und [`docs/plan.md`](../../docs/plan.md).
 
-- **Grün:** gebaut (Prototyp oder M1).
+- **Grün:** gebaut.
 - **Blau:** im MVP (Desktop), beschlossen, nicht gebaut.
 - **Grau gestrichelt:** nicht im MVP (Plugins, Web, iPad).
 
@@ -63,7 +63,7 @@ flowchart TB
 
     classDef built fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef notMvp fill:#eceff1,stroke:#90a4ae,stroke-dasharray:5 4,color:#607d8b
-    class kernel,ws,ui,orch,gitint,geo built
+    class kernel,ws,ui,orch,ai,gitint,geo built
     class plug,dev,web,ipad notMvp
     style later fill:#fafafa,stroke:#b0bec5,stroke-dasharray:5 4,color:#607d8b
 ```
@@ -110,16 +110,22 @@ Die Architektur wird im MVP **vollständig so aufgebaut wie oben beschrieben**. 
 
 **Stand:** Beschlossen am 08.10.2026, präzisiert am 17.10.2026 (getrennte Crates, [ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md))
 
-Jeder Backend-Baustein ist ein **eigenes Rust-Crate mit einer Trait-Schnittstelle**. Der Application Orchestrator kennt nur die Traits, nicht die Umsetzungen. Ein Refactoring bleibt so auf ein Crate begrenzt, und eine Umsetzung lässt sich austauschen, ohne die anderen Bausteine anzufassen.
+Jeder Backend-Baustein ist ein **eigenes Rust-Crate mit einer Trait-Schnittstelle** (`ComponentModule` und `ComponentSource` sind Traits innerhalb ihres Bausteins). Der Application Orchestrator kennt nur die Traits, nicht die Umsetzungen. Ein Refactoring bleibt so auf ein Crate begrenzt, und eine Umsetzung lässt sich austauschen, ohne die anderen Bausteine anzufassen.
 
 | Trait | Baustein | Mögliche Umsetzungen |
 | --- | --- | --- |
-| `AiProvider` | AI Orchestrator | Claude und OpenAI im MVP, lokale Modelle über die OpenAI-Schnittstelle; später weitere |
+| `AiProvider` | AI Orchestrator | gebaut: Claude (`ai-claude`), OpenAI und lokale Modelle über die OpenAI-Schnittstelle (`ai-openai`), ein geskripteter Fake; später weitere |
 | `VersionControl` | Git Integration | lokales Git über libgit2 (Desktop, MVP; im eigenen Crate `version-control-git`), Anbieter wie GitHub (Web, iPad) |
-| `ProjectStore` | Projektablage | Ordner auf der Festplatte, Browser-Speicher, Gerätespeicher |
+| `ProjectStore` | Projektablage (nicht gebaut) | Ordner auf der Festplatte, Browser-Speicher, Gerätespeicher |
 | `GeometryEngine` | Geometry and Rendering | OpenCascade (Desktop, MVP; im eigenen Crate `geometry-occt`); später eine leichtere Engine für das Web |
-| `AccountService` | Formwerk-Konto | gehosteter Dienst für Anmeldung und Abgleich (z. B. Supabase, Firebase, Clerk) |
-| `Exporter` | Export | im MVP DWG, DXF, IFC, OBJ; später STEP, glTF, USD … |
+| `AccountService` | Formwerk-Konto (nicht gebaut) | gehosteter Dienst für Anmeldung und Abgleich (z. B. Supabase, Firebase, Clerk) |
+| `Exporter` | Export (nicht gebaut) | im MVP DWG, DXF, IFC, OBJ; später STEP, glTF, USD … |
+| `RemoteHost` | Dienst des Remote | GitHub (`remote-github`), Fake für Tests |
+| `Transport` | HTTP-Verbindung der KI- und GitHub-Adapter | `HttpTransport` (`http-transport`, [ADR 0008](../../docs/adr/0008-netzzugriff-nur-in-den-adapter-crates.md)), in Tests ein Fake |
+| `SecretStore` | API-Keys und Token | Schlüsselbund des Betriebssystems (`KeyringStore` in der App), im Speicher für Tests |
+| `PageFetcher` | Links der Anhänge an die KI | `HttpPageFetcher` (`ai-http`), in Tests ein Fake |
+| `ComponentModule` | Project Kernel: was er über eine Bauteilart weiß ([ADR 0010](../../docs/adr/0010-modul-pro-bauteilart.md)) | je Bauteilart ein Modul, Registry `component_module` |
+| `ComponentSource` | Application Orchestrator: Bauteile für die Szene | Wand, Decke, Öffnung (Fenster und Tür) |
 
 - **Trait und Umsetzung in getrennten Crates** (beschlossen am 17.10.2026, [ADR 0003](../../docs/adr/0003-trait-und-umsetzung-in-getrennten-crates.md)): Braucht eine Umsetzung eine native Bibliothek oder ist sie an eine Plattform gebunden, liegt der Trait mit seinen neutralen Typen in einem eigenen Crate und jede Umsetzung in einem weiteren. Der Orchestrator trägt nur die Trait-Crates ein und kann die Umsetzungen deshalb nicht erreichen; welche Umsetzung läuft, legt die App beim Start fest. So setzt Cargo durch, dass der Orchestrator nur die Traits kennt.
 
@@ -127,7 +133,10 @@ Jeder Backend-Baustein ist ein **eigenes Rust-Crate mit einer Trait-Schnittstell
   | --- | --- | --- | --- |
   | `GeometryEngine` | `geometry` | `geometry-occt` (OpenCascade, C++); siehe [Crates und Abhängigkeiten](rendering-export.md#crates-und-abhängigkeiten) | M1 |
   | `VersionControl` | `version-control` | `version-control-git` (lokales Git über libgit2, C); später eine Umsetzung über GitHub für Web und iPad | M1 |
-  | `AiProvider`, `Exporter`, `AccountService`, `ProjectStore` | voraussichtlich nach derselben Regel; Namen legt der Spec des jeweiligen Meilensteins fest | | M10, M15, M17, später |
+  | `AiProvider` | `ai-provider` (auch `SecretStore` und `PageFetcher`) | `ai-claude` und `ai-openai`, beide über `ai-http` | M10 |
+  | `RemoteHost` | `remote-host` (mit dem Fake) | `remote-github` | M9 |
+  | `Transport` | `http-transport` | `HttpTransport` im selben Crate | M10 |
+  | `Exporter`, `AccountService`, `ProjectStore` | nicht gebaut; voraussichtlich nach derselben Regel, Namen legt der Spec des jeweiligen Meilensteins fest | | M15, M17, später |
 - **Archicad-Funktionen** (beschlossen am 21.10.2026) bringen keinen neuen Baustein und keine Ausnahme von diesen Regeln: neue Panels über den Layout-Vertrag, Treffer im 3D über den Viewport, neue Geometrie nur über allgemeine Operationen der `GeometryEngine`, Listen und Stiftsets über `Exporter`, Kriterien für Suchen, Regeln, Listen und KI ausgewertet im Project Kernel (siehe [Leitplanken](../archicad-funktionen.md#modularität)).
 - **Der Project Kernel ist bewusst nicht austauschbar.** Er ist die eine Stelle, die festlegt, was gültig ist. Alle anderen Bausteine hängen von ihm ab, nicht voneinander.
 - **Der feste Vertrag ist das Dateiformat** (JSON/JSONL). Solange es stabil bleibt, kann alles dahinter umgebaut werden.

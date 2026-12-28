@@ -136,8 +136,8 @@ flowchart TB
 | --- | --- | --- |
 | `geometry` | `trait GeometryEngine`, `Solid` (Extrusion eines Profils aus Linien und Bögen, Vereinigung, Differenz, Schnitt mit einer Ebene), `WallBody` mit seinem `Solid`, `DisplayMesh` mit Umwandlung in three.js-JSON, `GeometryError`; Zuordnung der Wand des Project Kernel zu `WallBody`; Vertragstests, die jede Engine bestehen muss | `project-kernel`, `serde_json`; kein OpenCascade |
 | `geometry-occt` | `OpenCascadeEngine` mit Prüfung jeder Operation vor OpenCascade, Extrusion, Vereinigung, Differenz, Triangulierung; Messbefehl; Tests mit OpenCascade | `geometry`, `opencascade`, `glam` |
-| `application-orchestrator` | Application Orchestrator; nutzt die Engine nur über den Trait | `geometry`, dazu `project-kernel` und `version-control` |
-| Tauri-App (`formwerk-desktop`) | erzeugt `OpenCascadeEngine` und `GitVersionControl` und übergibt beide dem Orchestrator | Orchestrator, `geometry-occt`, `version-control-git`, Tauri |
+| `application-orchestrator` | Application Orchestrator; nutzt die Engine nur über den Trait | `geometry`, dazu `project-kernel`, `version-control`, `ai-provider`, `remote-host`, `serde`, `serde_json`, `base64`, `json-patch`, `specta` |
+| Tauri-App (`formwerk-desktop`) | erzeugt `OpenCascadeEngine` und `GitVersionControl` und übergibt beide dem Orchestrator; trägt dort auch die KI-Anbieter, den Schlüsselbund, den Seitenlader und GitHub ein | `application-orchestrator`, `geometry-occt`, `version-control-git`, `ai-provider`, `ai-claude`, `ai-openai`, `ai-http`, `remote-host`, `remote-github`, `keyring`, `git2`, `serde`, Tauri (`tauri`, `tauri-specta`, `specta`, `specta-typescript`, `tauri-plugin-dialog`) |
 
 - **Engine wechseln:** ein neues Crate, das `GeometryEngine` umsetzt, und eine Zeile in der App. Kernel, Orchestrator, UI und die Projekte (sie speichern nur Parameter) bleiben unverändert.
 - **Kein Cargo-Feature:** Cargo vereinigt Features über alle Crates eines Builds; mit einem Feature `occt` in `geometry` hätte bei `cargo test --workspace` auch der Orchestrator OpenCascade (siehe ADR 0003).
