@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(bash tools/autopilot/occtcargo.sh *)",
+      "Bash(bash tools/autopilot/fwlock.sh *)",
+
+      "Bash(gh issue *)",
+      "Bash(gh pr *)",
+      "Bash(gh label *)",
+      "Bash(gh api *)",
+      "Bash(gh auth status*)",
+      "Bash(gh run *)",
+
+      "Bash(git status*)",
+      "Bash(git log*)",
+      "Bash(git diff*)",
+      "Bash(git show*)",
+      "Bash(git rev-parse*)",
+      "Bash(git branch*)",
+      "Bash(git fetch*)",
+      "Bash(git pull*)",
+      "Bash(git switch*)",
+      "Bash(git checkout*)",
+      "Bash(git add*)",
+      "Bash(git commit*)",
+      "Bash(git merge*)",
+      "Bash(git cherry-pick*)",
+      "Bash(git stash*)",
+      "Bash(git worktree*)",
+      "Bash(git tag*)",
+      "Bash(git reset*)",
+      "Bash(git restore*)",
+      "Bash(git ls-files*)",
+      "Bash(git push origin *)",
+      "Bash(git push -u origin *)",
+
+      "Bash(npm ci*)",
+      "Bash(npm test*)",
+      "Bash(npm run *)",
+      "Bash(npx vitest *)",
+      "Bash(node --version)",
+      "Bash(rustup show*)",
+      "Bash(cmake --version)",
+      "Bash(ninja --version)",
+
+      "PowerShell(npm ci*)",
+      "PowerShell(npm test*)",
+      "PowerShell(npm run *)",
+      "PowerShell(npx vitest *)",
+      "PowerShell(Get-Counter *)",
+
+      "Read(~/fwt-tools/**)",
+      "Edit(~/fwt-tools/**)"
+    ],
+    "deny": [
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push origin --force*)",
+      "Bash(git push origin -f*)",
+      "Bash(git push origin +*)",
+      "Bash(git push --delete*)",
+      "Bash(git push origin --delete*)",
+      "Bash(git push origin :*)",
+      "Bash(gh repo delete*)",
+      "Bash(gh release delete*)"
+    ]
+  }
+}
