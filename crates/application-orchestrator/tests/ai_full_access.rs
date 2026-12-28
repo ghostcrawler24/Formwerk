@@ -369,7 +369,7 @@ fn a_wall_locked_for_the_ai_stays_unchanged_and_its_entry_is_blocked_without_a_r
     );
 
     assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
-    // The lock is no case for the AI Repair Attempt: the result offers none.
+    // Without the locked wall nothing is left of the entry: the result offers no replacement.
     let requests = provider.requests();
     assert_eq!(requests.len(), 2);
     let result = tool_results(&requests[1]);

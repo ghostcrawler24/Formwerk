@@ -1,7 +1,7 @@
 //! Nachfrage bei Sperren (#226): an entry of an AI Change Set that would change components
-//! locked for the AI (AI Access or a locked Layer, #225) is blocked without an AI Repair
-//! Attempt and asks the user, in Approval as in Full Access; the set stays open for it (see
-//! `approval.rs`). The order does not wait for the answer: it ends, and the answer is an
+//! locked for the AI (AI Access or a locked Layer, #225) is blocked and asks the user, in
+//! Approval as in Full Access, unless the AI replaces it by the same change without the locked
+//! components (#512, `without_locked.rs`); the set stays open for it (see `approval.rs`). The order does not wait for the answer: it ends, and the answer is an
 //! operation of its own.
 //!
 //! *Einmalig erlauben* checks the entry again with its components allowed once; the

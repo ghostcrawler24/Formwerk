@@ -197,6 +197,57 @@ fn the_result_of_a_task_counts_the_tool_calls_tokens_and_repair_attempts_of_the_
 }
 
 #[test]
+fn the_order_with_a_locked_wall_succeeds_with_a_replacement_without_it() {
+    let tasks = tasks();
+    let task = tasks
+        .iter()
+        .find(|task| task.id == "gesperrte-wand")
+        .unwrap();
+    // As the AI did it in the real runs: all walls in one entry, wall-005 is locked.
+    let heights = |walls: &[&str], replaces: Option<u32>| {
+        let mut arguments = json!({ "change": {
+            "type": "changeObjectParameters",
+            "entityIds": walls,
+            "settings": [{ "key": "height", "value": 3.0 }],
+        } });
+        if let Some(number) = replaces {
+            arguments["replaces"] = json!(number);
+        }
+        json!({ "toolCalls": [{ "name": "propose_change", "arguments": arguments }] })
+    };
+    let all = [
+        "wall-001",
+        "wall-002",
+        "wall-003",
+        "wall-004",
+        "wall-005",
+        "wall-006",
+        "wall-anbau-001",
+    ];
+    // The order of the walls does not matter.
+    let free = [
+        "wall-anbau-001",
+        "wall-001",
+        "wall-002",
+        "wall-003",
+        "wall-004",
+        "wall-006",
+    ];
+    let text = json!({ "text": "Erledigt." });
+
+    let replaced = scripted(
+        task,
+        &json!([heights(&all, None), heights(&free, Some(1)), text]),
+    );
+    let blocked = scripted(task, &json!([heights(&all, None), text]));
+
+    // The expectation holds only with wall-005 still 2.8 m high.
+    assert!(replaced.success, "{replaced:#?}");
+    assert_eq!(replaced.repair_attempts, 1);
+    assert!(!blocked.success, "{blocked:#?}");
+}
+
+#[test]
 fn in_the_variant_patch_the_run_goes_on_with_the_state_its_valid_patches_checked() {
     let tasks = tasks();
     let task = tasks

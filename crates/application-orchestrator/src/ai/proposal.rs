@@ -269,8 +269,8 @@ pub enum ProposedChange {
 pub(crate) struct ProposalInput {
     /// The proposed change.
     pub(crate) change: ProposedChange,
-    /// Only for an AI Repair Attempt: the number of the invalid entry this change replaces,
-    /// as the result of its proposal named it.
+    /// Only for an AI Repair Attempt: the number of the invalid or locked entry this change
+    /// replaces, as the result of its proposal named it.
     #[serde(default)]
     pub(crate) replaces: Option<u32>,
 }
@@ -284,7 +284,9 @@ pub(crate) fn tool() -> AiTool {
                       Eintrag sofort auf dem Stand nach den vorigen gültigen Einträgen und \
                       antwortet mit seiner Nummer und dem Ergebnis. Ist er ungültig, darfst du \
                       genau einmal einen Ersatz vorschlagen (replaces = seine Nummer). \
-                      Warnungen sind erlaubt, repariere sie nicht."
+                      Ist er blockiert, weil Bauteile für die KI gesperrt sind, darf der eine \
+                      Ersatz nur dieselbe Änderung für dieselben Bauteile ohne die gesperrten \
+                      sein; die Antwort sagt, ob er möglich ist. Warnungen sind erlaubt, repariere sie nicht."
             .to_string(),
         input_schema: json_schema::<ProposalInput>(),
     }

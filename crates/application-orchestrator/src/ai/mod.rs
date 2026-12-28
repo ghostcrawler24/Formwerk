@@ -21,8 +21,9 @@
 //! Change Set with check and AI Repair Attempt), `full_access.rs` (applying it as one Undo
 //! Step), `approval.rs` (the open AI Change Set of Approval with its preview, #223),
 //! `provenance.rs` (the Provenance Log of an order, #227), `lock_question.rs` (the question
-//! to the user about a lock for the AI, #226), `attachments.rs` (files and links attached to
-//! an order, #230).
+//! to the user about a lock for the AI, #226), `without_locked.rs` (the one replacement of an
+//! entry blocked by such a lock, #512), `attachments.rs` (files and links attached to an
+//! order, #230).
 //! Both forms of an ID (#462): `ids.rs` (an earlier Branch ID read as today's ID in the
 //! arguments of the tools and in references).
 //! Reading files (#285): `project_files.rs` (the paths the AI may name and the text of a
@@ -63,6 +64,7 @@ mod state;
 mod store;
 mod tools;
 mod usage;
+mod without_locked;
 
 pub use accounts::{AiAccount, AiKeyCheck, check_ai_key};
 pub(crate) use approval::Lapse;

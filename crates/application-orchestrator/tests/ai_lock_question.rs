@@ -1,6 +1,7 @@
 //! Nachfrage bei Sperren (#226) at Seam B (ADR 0001): an entry of an AI Change Set that
-//! would change a component locked for the AI (AI Access or a locked Layer) is blocked
-//! without an AI Repair Attempt and asks the user, in Approval as in Full Access. *Einmalig
+//! would change a component locked for the AI (AI Access or a locked Layer) is blocked and
+//! asks the user, in Approval as in Full Access; its only AI Repair Attempt is the same
+//! change without the locked components (#512), after which nothing is asked. *Einmalig
 //! erlauben* checks it again with the permission, which holds for this order only; *Sperre
 //! aufheben* frees the components as a change of the user (its own Undo Step) and checks it
 //! again. A locked Layer offers only *Einmalig erlauben*. In Full Access an entry the user
@@ -10,11 +11,12 @@ use std::sync::{Arc, Mutex};
 
 use ai_provider::{AiMessage, AiRequest, ScriptedProvider};
 use application_orchestrator::ai::{
-    AiCancel, AiDecision, AiEntryStatus, AiLockAnswer, AiLockQuestion, AiMode, AiOpenSet, AiOrder,
-    AiOrderEnd, AiOrderStatus, AiProposed, run_ai_order,
+    AiCancel, AiChatLine, AiDecision, AiEntryStatus, AiLockAnswer, AiLockQuestion, AiMode,
+    AiOpenSet, AiOrder, AiOrderEnd, AiOrderStatus, AiProposed, run_ai_order,
 };
 use application_orchestrator::{AiAccess, ChangeStatus, Orchestrator};
 use project_kernel::{ProvenanceDecision, load_project};
+use serde_json::{Value, json};
 
 mod support;
 use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with};
@@ -145,7 +147,7 @@ fn in_full_access_allowing_once_applies_the_entry_and_the_next_order_is_blocked_
 
     assert!(!end.changed);
     assert_eq!(wall(&project), locked);
-    // A lock is no case for the AI Repair Attempt: the AI is not asked for a replacement.
+    // Without the locked wall nothing is left: the AI is not asked for a replacement.
     let result = tool_results(&provider.requests()[1]);
     assert!(result.contains("für die KI gesperrt"), "{result}");
     assert!(!result.contains("replaces"), "{result}");
@@ -425,4 +427,308 @@ fn in_full_access_the_log_comes_after_applying_and_a_later_answer_gets_a_log_of_
     assert!(logs.contains(&blocked), "{logs:?}");
     let accepted = vec![(Some("wall-001".to_string()), ProvenanceDecision::Accepted)];
     assert!(logs.contains(&accepted), "{logs:?}");
+}
+
+/// The tool call „Änderung vorschlagen“ of `change`, as the AI Repair Attempt of the entry
+/// `replaces` if one is given.
+fn propose(change: &Value, replaces: Option<u32>) -> Value {
+    let mut arguments = json!({ "change": change });
+    if let Some(number) = replaces {
+        arguments["replaces"] = json!(number);
+    }
+    json!({ "name": "propose_change", "arguments": arguments })
+}
+
+/// The script of an AI that makes each of `calls` in a round of its own and then answers.
+fn rounds(calls: &[Value]) -> String {
+    let mut answers: Vec<Value> = calls
+        .iter()
+        .map(|call| json!({ "toolCalls": [call] }))
+        .collect();
+    answers.push(json!({ "text": "Fertig." }));
+    Value::Array(answers).to_string()
+}
+
+fn delete(ids: &[&str]) -> Value {
+    json!({ "type": "deleteObjects", "entityIds": ids })
+}
+
+fn move_openings(moves: &[(&str, f64)]) -> Value {
+    let moves: Vec<Value> = moves
+        .iter()
+        .map(|(id, centre)| json!({ "entityId": id, "centerDistance": centre }))
+        .collect();
+    json!({ "type": "moveOpenings", "moves": moves })
+}
+
+/// Locks window-001 for the AI.
+fn lock_window(orchestrator: &Mutex<Orchestrator>) {
+    orchestrator
+        .lock()
+        .unwrap()
+        .change_ai_access(&["window-001".to_string()], AiAccess::Locked)
+        .unwrap();
+}
+
+fn opening(project: &ProjectFixture, id: &str) -> Option<String> {
+    std::fs::read_to_string(project.path().join(format!("objects/wall-001/{id}.json"))).ok()
+}
+
+/// The AI Repair Attempts in the Provenance Logs of `project`.
+fn repair_attempts(project: &ProjectFixture) -> u32 {
+    load_project(project.path())
+        .unwrap()
+        .provenance_logs()
+        .iter()
+        .flat_map(|log| log.entries())
+        .map(|entry| entry.repair_attempts)
+        .sum()
+}
+
+/// Whether one of `warnings` says that window-001 was left out.
+fn leaves_out_the_window(warnings: &[String]) -> bool {
+    warnings
+        .iter()
+        .any(|warning| warning.contains("Ausgelassen") && warning.contains("window-001"))
+}
+
+#[test]
+fn a_locked_entry_is_replaced_by_the_same_change_without_the_locked_component() {
+    let user_data = UserDataFolder::new();
+    let script = rounds(&[
+        propose(&delete(&["window-001", "door-001"]), None),
+        propose(&delete(&["door-001"]), Some(1)),
+    ]);
+    let (orchestrator, project, provider) = open_with(&user_data, &script, false);
+    lock_window(&orchestrator);
+    let locked = opening(&project, "window-001");
+
+    let end = run(&orchestrator, AiMode::FullAccess);
+
+    let requests = provider.requests();
+    let offer = tool_results(&requests[1]);
+    assert!(
+        offer.contains("window-001 ist für die KI gesperrt"),
+        "{offer}"
+    );
+    assert!(offer.contains("replaces = 1"), "{offer}");
+    assert!(offer.contains("ohne window-001"), "{offer}");
+    let replaced = tool_results(&requests[2]);
+    assert!(replaced.contains("Eintrag 1 gültig"), "{replaced}");
+    assert!(end.changed);
+    assert_eq!(opening(&project, "door-001"), None);
+    assert_eq!(opening(&project, "window-001"), locked);
+    assert_eq!(open_set(&orchestrator), None, "nothing is left to ask");
+    let entries = end
+        .lines
+        .iter()
+        .find_map(|line| match line {
+            AiChatLine::ChangeSet { entries } => Some(entries),
+            _ => None,
+        })
+        .expect("a summary");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].status, AiEntryStatus::Accepted);
+    assert!(
+        leaves_out_the_window(&entries[0].warnings),
+        "{:?}",
+        entries[0].warnings
+    );
+    assert_eq!(repair_attempts(&project), 1);
+}
+
+#[test]
+fn in_approval_the_replacement_is_acceptable_and_names_the_component_left_out() {
+    let user_data = UserDataFolder::new();
+    let script = rounds(&[
+        propose(
+            &move_openings(&[("window-001", 2.2), ("door-001", 3.4)]),
+            None,
+        ),
+        propose(&move_openings(&[("door-001", 3.4)]), Some(1)),
+    ]);
+    let (orchestrator, _project, _) = open_with(&user_data, &script, false);
+    lock_window(&orchestrator);
+
+    run(&orchestrator, AiMode::Approval);
+
+    let set = open_set(&orchestrator).expect("the replacement is open");
+    let entry = &set.entries[0];
+    assert_eq!(
+        (entry.status, entry.acceptable, entry.question.clone()),
+        (AiEntryStatus::Open, true, None),
+        "{:?}",
+        entry.message
+    );
+    assert_eq!(entry.changes.len(), 1);
+    assert_eq!(entry.changes[0].entity_id, "door-001");
+    assert!(
+        leaves_out_the_window(&entry.warnings),
+        "{:?}",
+        entry.warnings
+    );
+}
+
+#[test]
+fn a_component_on_a_locked_layer_is_left_out_the_same_way() {
+    let user_data = UserDataFolder::new();
+    let script = rounds(&[
+        propose(&delete(&["door-001", "window-001"]), None),
+        propose(&delete(&["door-001"]), Some(1)),
+    ]);
+    let (orchestrator, project, _) = open_with(&user_data, &script, false);
+    project.write(
+        "cad/layers.json",
+        r#"{
+  "recordSchemaVersion": 1,
+  "entries": [
+    { "id": "layer-001", "name": "Wand", "visible": true, "locked": false },
+    { "id": "layer-002", "name": "Fenster", "visible": true, "locked": true }
+  ]
+}
+"#,
+    );
+    let window = opening(&project, "window-001")
+        .unwrap()
+        .replace("layer-001", "layer-002");
+    project.write("objects/wall-001/window-001.json", &window);
+    orchestrator
+        .lock()
+        .unwrap()
+        .open_project(project.path())
+        .unwrap();
+
+    let end = run(&orchestrator, AiMode::FullAccess);
+
+    assert!(end.changed);
+    assert_eq!(opening(&project, "door-001"), None);
+    assert_eq!(opening(&project, "window-001"), Some(window));
+    assert_eq!(open_set(&orchestrator), None);
+}
+
+#[test]
+fn a_replacement_that_is_not_the_same_change_without_the_locked_one_uses_up_the_attempt() {
+    let fitting = move_openings(&[("door-001", 3.4)]);
+    for other in [
+        // Still the locked window.
+        move_openings(&[("window-001", 2.2), ("door-001", 3.4)]),
+        // Another value, another component, another command.
+        move_openings(&[("door-001", 3.3)]),
+        delete(&["wall-001"]),
+        delete(&["door-001"]),
+    ] {
+        let user_data = UserDataFolder::new();
+        let script = rounds(&[
+            propose(
+                &move_openings(&[("window-001", 2.2), ("door-001", 3.4)]),
+                None,
+            ),
+            propose(&other, Some(1)),
+            propose(&fitting, Some(1)),
+        ]);
+        let (orchestrator, project, provider) = open_with(&user_data, &script, false);
+        lock_window(&orchestrator);
+        let door = opening(&project, "door-001");
+
+        let end = run(&orchestrator, AiMode::FullAccess);
+
+        let requests = provider.requests();
+        let refused = tool_results(&requests[2]);
+        assert!(refused.contains("bleibt blockiert"), "{other}: {refused}");
+        let second = tool_results(&requests[3]);
+        assert!(
+            second.contains("kann nicht ersetzt werden"),
+            "{other}: {second}"
+        );
+        assert!(!end.changed, "{other}");
+        assert_eq!(opening(&project, "door-001"), door, "{other}");
+        assert_eq!(question(&orchestrator).entity_ids, ["window-001"]);
+        assert_eq!(repair_attempts(&project), 1, "{other}");
+
+        // The entry the user is asked about is the original one.
+        let allowed = answer(&orchestrator, 1, AiLockAnswer::AllowOnce);
+        assert_eq!(allowed.status, ChangeStatus::Accepted, "{other}");
+        let changed: Vec<&str> = allowed
+            .entries
+            .iter()
+            .map(|entry| entry.entity_id.as_str())
+            .collect();
+        assert_eq!(changed.len(), 2, "{other}: {changed:?}");
+        assert!(changed.contains(&"window-001"), "{other}: {changed:?}");
+    }
+}
+
+#[test]
+fn a_replacement_invalid_itself_is_not_offered_and_leaves_the_question() {
+    let user_data = UserDataFolder::new();
+    // Without the window making room, the door would overlap it.
+    let script = rounds(&[
+        propose(
+            &move_openings(&[("window-001", 3.4), ("door-001", 2.0)]),
+            None,
+        ),
+        propose(&move_openings(&[("door-001", 2.0)]), Some(1)),
+    ]);
+    let (orchestrator, _project, provider) = open_with(&user_data, &script, false);
+    lock_window(&orchestrator);
+
+    let end = run(&orchestrator, AiMode::FullAccess);
+
+    let requests = provider.requests();
+    let blocked = tool_results(&requests[1]);
+    assert!(!blocked.contains("replaces"), "{blocked}");
+    let refused = tool_results(&requests[2]);
+    assert!(refused.contains("bleibt blockiert"), "{refused}");
+    assert!(!end.changed);
+    assert_eq!(question(&orchestrator).entity_ids, ["window-001"]);
+}
+
+#[test]
+fn a_locked_component_the_change_only_takes_along_allows_no_replacement() {
+    let user_data = UserDataFolder::new();
+    // The window goes with its wall; the change does not name it.
+    let script = rounds(&[
+        propose(&delete(&["wall-001"]), None),
+        propose(&delete(&["door-001"]), Some(1)),
+    ]);
+    let (orchestrator, project, provider) = open_with(&user_data, &script, false);
+    lock_window(&orchestrator);
+
+    let end = run(&orchestrator, AiMode::FullAccess);
+
+    let requests = provider.requests();
+    let blocked = tool_results(&requests[1]);
+    assert!(!blocked.contains("replaces"), "{blocked}");
+    let refused = tool_results(&requests[2]);
+    assert!(refused.contains("kann nicht ersetzt werden"), "{refused}");
+    assert!(!end.changed);
+    assert_eq!(question(&orchestrator).entity_ids, ["window-001"]);
+    assert_eq!(repair_attempts(&project), 0);
+}
+
+#[test]
+fn the_system_text_and_the_tool_name_the_rule_of_the_replacement_without_locked_components() {
+    for mode in [AiMode::Approval, AiMode::FullAccess] {
+        let user_data = UserDataFolder::new();
+        let (orchestrator, _project, provider) = open_with(&user_data, &rounds(&[]), false);
+
+        run(&orchestrator, mode);
+
+        let request = &provider.requests()[0];
+        assert!(
+            request.system.contains("ohne die gesperrten"),
+            "{mode:?}: {}",
+            request.system
+        );
+        let tool = request
+            .tools
+            .iter()
+            .find(|tool| tool.name == "propose_change")
+            .unwrap();
+        assert!(
+            tool.description.contains("ohne die gesperrten"),
+            "{mode:?}: {}",
+            tool.description
+        );
+    }
 }
