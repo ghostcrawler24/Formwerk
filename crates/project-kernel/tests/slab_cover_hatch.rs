@@ -175,6 +175,11 @@ fn the_parameter_list_has_the_cover_hatch_after_the_layer_and_before_the_contour
             "coverHatchOrientation",
             "cutContourPen",
             "cutContourLineTypeRef",
+            "surface",
+            "separateSides",
+            "sideSurfaces.top",
+            "sideSurfaces.bottom",
+            "sideSurfaces.edge",
             "renovationStatus",
             "description",
         ]
