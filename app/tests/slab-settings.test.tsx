@@ -520,3 +520,78 @@ test("the Spritze gives a slab the Surface of all sides, a side without one show
   // The Surface of its Building Material.
   expect((await shownSurfaces(backend, "slab-002")).groups).toEqual(all("surface-002"));
 });
+
+/** The field with preview `label` of the infobox, once it is there. */
+async function choiceField(label: string): Promise<HTMLSelectElement> {
+  return (await within(infobox()).findByRole("combobox", { name: label })) as HTMLSelectElement;
+}
+
+test("the infobox of a selected slab shows Konturstift and Oberfläche with previews, and a choice goes into the slab (#479)", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  await openPlan(backend);
+  await selectInPanel("slab-001");
+
+  const pen = await choiceField("Konturstift");
+  expect(pen).toHaveValue("1");
+  const surface = await choiceField("Oberfläche");
+  expect(surface).toHaveValue("");
+  expect(await shownPreview(infobox(), "Konturstift")).toEqual(PEN_1);
+
+  fireEvent.change(pen, { target: { value: "2" } });
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(["slab-001"], [{ key: "cutContourPen", value: 2 }]),
+  );
+  fireEvent.change(surface, { target: { value: "surface-002" } });
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(["slab-001"], [{ key: "surface", value: "surface-002" }]),
+  );
+  await waitFor(() => expect(surface).toHaveValue("surface-002"));
+  expect(await shownPreview(infobox(), "Oberfläche")).toMatchObject({
+    kind: "surface",
+    surfaceId: "surface-002",
+  });
+});
+
+test("with „Seiten einzeln“ the field Oberfläche of a slab says so and is read only (#479)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  await backend.changeObjectParameters(["slab-001"], [
+    { key: "separateSides", value: true },
+    { key: "sideSurfaces.top", value: "surface-002" },
+  ]);
+  await selectInPanel("slab-001");
+
+  const surface = await choiceField("Oberfläche");
+
+  expect(surface).toBeDisabled();
+  expect(within(surface).getByRole("option", { selected: true })).toHaveTextContent(
+    "Seiten einzeln",
+  );
+});
+
+test("the infobox of the tool „Decke“ shows Konturstift and Oberfläche of its presets and saves a choice there (#479)", async () => {
+  const backend = musterhausBackend();
+  await backend.saveToolPresets("slab", [
+    { key: "cutContourPen", value: 2 },
+    { key: "surface", value: "surface-002" },
+  ]);
+  const save = vi.spyOn(backend, "saveToolPresets");
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  await openPlan(backend);
+  fireEvent.click(await findToolButton("Decke"));
+
+  const pen = await choiceField("Konturstift");
+  expect(pen).toHaveValue("2");
+  const surface = await choiceField("Oberfläche");
+  expect(surface).toHaveValue("surface-002");
+  expect(await shownPreview(infobox(), "Oberfläche")).toMatchObject({ surfaceId: "surface-002" });
+
+  fireEvent.change(pen, { target: { value: "9" } });
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith("slab", [{ key: "cutContourPen", value: 9 }]),
+  );
+  fireEvent.change(surface, { target: { value: "" } });
+  await waitFor(() => expect(save).toHaveBeenCalledWith("slab", [{ key: "surface", value: null }]));
+  expect(change).not.toHaveBeenCalled();
+});

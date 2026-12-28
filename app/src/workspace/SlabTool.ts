@@ -17,6 +17,7 @@ import { roundToMillimetres } from "./Millimetres";
 import { TOOL_PRESETS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
 import { slabFields } from "./SlabInfobox";
+import { useCadAttributeLists } from "./AttributePreviews";
 import { useSlabDrawing } from "./SlabDrawing";
 import type {
   ComponentToolPresets,
@@ -86,6 +87,8 @@ function useSlabInstance({
   const [reloads, setReloads] = useState(0);
   const openPresetsDialog = useOpenDialog<SettingsTarget>(TOOL_PRESETS_DIALOG);
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
+  // For the previews of the fields of the infobox.
+  const attributes = useCadAttributeLists(active, scene);
   // The presets being loaded, which the next slab waits for.
   const loading = useRef<Promise<readonly ParameterSetting[]> | null>(null);
 
@@ -198,7 +201,7 @@ function useSlabInstance({
                   values: presets.map(({ key, value }) => ({ key, value, varied: false })),
                   thickness: presetThickness(presets),
                   top: null,
-                  attributes: null,
+                  attributes,
                 },
                 format,
                 {

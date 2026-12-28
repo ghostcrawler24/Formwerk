@@ -187,6 +187,9 @@ test("the infobox shows the values of the selected wall on the branch, only to l
   expect(height).toHaveValue("3.00");
   expect(height).toHaveAttribute("readonly");
   expect(values).toHaveBeenCalledWith("variante", ["wall-001"]);
+  for (const label of ["Konturstift", "Oberfläche"]) {
+    expect(within(infobox()).getByRole("combobox", { name: label })).toBeDisabled();
+  }
   expect(within(infobox()).getByRole("button", { name: "Bezugsseite weiterschalten" })).toBeDisabled();
 });
 
@@ -299,6 +302,9 @@ test("the infobox shows the values of a selected window or slab on the branch, o
   const slab = await within(infobox()).findByRole("textbox", { name: "Dicke" });
   await waitFor(() => expect(slab).toHaveValue("0.30"));
   expect(slab).toHaveAttribute("readonly");
+  for (const label of ["Konturstift", "Oberfläche"]) {
+    expect(within(infobox()).getByRole("combobox", { name: label })).toBeDisabled();
+  }
 });
 
 test("„Zu variante wechseln“ switches like the list of branches and shows the floor plan of the Storey, now editable, beside the view that stays", async () => {
