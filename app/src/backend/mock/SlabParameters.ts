@@ -15,7 +15,13 @@ import type {
 } from "../BackendClient";
 import { roundCoordinate } from "../../plan/WallPlan";
 import type { MockAttributes } from "./Attributes";
-import { isMockUsedWith, MOCK_ASSEMBLIES, MOCK_LAYERS, MOCK_MATERIALS } from "./Attributes";
+import {
+  isMockUsedWith,
+  MOCK_ASSEMBLIES,
+  MOCK_LAYERS,
+  MOCK_LINE_TYPES,
+  MOCK_MATERIALS,
+} from "./Attributes";
 import type { MockChange, MockProjectState } from "./MockProject";
 import { blockedBy, changedTo, invalid, noChange } from "./MockProject";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES, renovationStatusError } from "./RenovationStatus";
@@ -133,6 +139,17 @@ export const MOCK_SLAB_PARAMETERS: ParameterDefinition[] = (() => {
         { value: "distorted", label: "Verzerrt" },
       ],
     }),
+    // None is pen 1 and solid, as in the record, like the wall's (#471).
+    parameter("cutContourPen", "Konturstift", "display", "pen", {
+      optional: true,
+      min: { value: 1, inclusive: true },
+      max: { value: 255, inclusive: true },
+    }),
+    parameter("cutContourLineTypeRef", "Linientyp der Kontur", "display", "cadAttribute", {
+      attributeKind: "lineType",
+      options: MOCK_LINE_TYPES.map(({ value, label }) => ({ value, label })),
+      optional: true,
+    }),
     parameter(MOCK_RENOVATION_STATUS, "Umbau-Status", "general", "choice", {
       options: MOCK_RENOVATION_STATUSES,
     }),
@@ -183,6 +200,8 @@ export const MOCK_SLAB_PRESETS: MockSlabParameters = {
   coverForegroundPen: 1,
   coverBackgroundPen: null,
   coverHatchOrientation: "global",
+  cutContourPen: 1,
+  cutContourLineTypeRef: MOCK_LINE_TYPES[0].value,
   renovationStatus: "new",
 };
 
@@ -272,6 +291,8 @@ export function slabParameters(state: MockProjectState, slabId: string): MockSla
   const given = state.parameters.get(slabId);
   const values: MockSlabParameters = {
     ...MOCK_SLAB_PRESETS,
+    // Solid without the field; only a new slab gets the first solid Line Type (#471).
+    cutContourLineTypeRef: null,
     description: null,
     ...given,
     baseStorey: found.storeyId,
@@ -282,9 +303,61 @@ export function slabParameters(state: MockProjectState, slabId: string): MockSla
   return values;
 }
 
-/** The values of a new slab from `parameters` over the standard ones, with the notice. */
-export function newSlabValues(parameters: readonly ParameterSetting[]): MockSlabParameters {
-  const values: MockSlabParameters = {};
+/**
+ * What the contour of the slab `slabId` is drawn with (#471): its pen, 1 without one, and its
+ * Line Type, `null` for a solid line, also for one the project lacks.
+ */
+export function slabContour(
+  state: MockProjectState,
+  slabId: string,
+): { pen: number; lineType: string | null } {
+  const values = slabParameters(state, slabId);
+  const lineType = state.attributes.lineType.find(({ id }) => id === values?.cutContourLineTypeRef);
+  return { pen: Number(values?.cutContourPen ?? 1), lineType: lineType?.id ?? null };
+}
+
+/** The kernel's error of a slab `id` whose Line Type of the contour `attributes` lack. */
+function lineTypeErrors(
+  id: string,
+  values: MockSlabParameters | null,
+  attributes: MockAttributes,
+): ProjectDiagnostic[] {
+  const lineType = values?.cutContourLineTypeRef;
+  return typeof lineType !== "string" || attributes.lineType.some((entry) => entry.id === lineType)
+    ? []
+    : [
+        {
+          severity: "error",
+          entityId: id,
+          recordPath: `objects/${id}/object.json`,
+          message: `slab ${id} parameters.cutContourLineTypeRef references missing Line Type ${lineType}`,
+        },
+      ];
+}
+
+/** The errors of the slabs in `state` whose Line Type of the contour `attributes` lack. */
+export function slabLineTypeErrors(
+  state: MockProjectState,
+  attributes: MockAttributes,
+): ProjectDiagnostic[] {
+  return state.project.scenes
+    .flatMap((scene) => scene.slabs ?? [])
+    .flatMap(({ entityId }) => lineTypeErrors(entityId, slabParameters(state, entityId), attributes));
+}
+
+/**
+ * The values of a new slab from `parameters`; pen and Line Type of the contour they leave out
+ * are pen 1 and the first solid Line Type of `attributes`, like the core (#471).
+ */
+export function newSlabValues(
+  parameters: readonly ParameterSetting[],
+  attributes: MockAttributes,
+): MockSlabParameters {
+  const solid = attributes.lineType.find((entry) => entry.values.kind === "solid");
+  const values: MockSlabParameters = {
+    cutContourPen: 1,
+    cutContourLineTypeRef: solid?.id ?? null,
+  };
   for (const { key, value } of parameters) {
     values[key] = value;
   }
@@ -407,6 +480,7 @@ export function changeSlabs(entityIds: string[], settings: ParameterSetting[]): 
           message: `slab ${id} parameters.thickness must be greater than zero`,
         });
       }
+      errors.push(...lineTypeErrors(id, next, state.attributes));
       // A slope arrow may name a layer the new structure lacks (#314).
       const slab = findSlab(state, id)?.slab;
       if (slab !== undefined) {

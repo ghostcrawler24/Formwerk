@@ -33,7 +33,7 @@ export function createSlab(slab: NewSlab): MockChange {
     const { project } = state;
     const slabNumber = highestNumber(entityIdsOf(project), "slab", numbers.slab) + 1;
     const entityId = numberedId("slab", slabNumber);
-    const given = newSlabValues(slab.parameters);
+    const given = newSlabValues(slab.parameters, state.attributes);
     const status = given.renovationStatus;
     if (status != null && !["existing", "demolish", "new"].includes(String(status))) {
       return invalid("invalid change: renovationStatus takes one of existing, demolish, new");

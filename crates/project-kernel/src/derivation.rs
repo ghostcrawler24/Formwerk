@@ -194,19 +194,20 @@ pub struct WallParameters {
     openings: Vec<OpeningParameters>,
 }
 
-/// Pen of the outline of a wall's cut areas without `parameters.cutContourPen`.
+/// Pen of the contour of a wall or slab without `parameters.cutContourPen`.
 pub(crate) const DEFAULT_CUT_CONTOUR_PEN: u32 = 1;
 
-/// The Line Type the wall `json` references in `parameters.<key>`, e.g.
+/// The Line Type the wall or slab `json` references in `parameters.<key>`, e.g.
 /// `cutContourLineTypeRef`; `None` without one or for a value that is no text (#178).
-fn line_type_reference(json: &Value, key: &str) -> Option<String> {
+pub(crate) fn line_type_reference(json: &Value, key: &str) -> Option<String> {
     json.get("parameters")
         .and_then(|parameters| string_field(parameters, key))
         .map(str::to_string)
 }
 
-/// The pen of the wall's contour in its `parameters`: `cutContourPen`, pen 1 without one.
-fn cut_contour_pen(parameters: &Value) -> u32 {
+/// The pen of the contour of a wall or slab in its `parameters`: `cutContourPen`, pen 1
+/// without one.
+pub(crate) fn cut_contour_pen(parameters: &Value) -> u32 {
     pen_field(parameters, "cutContourPen").unwrap_or(DEFAULT_CUT_CONTOUR_PEN)
 }
 

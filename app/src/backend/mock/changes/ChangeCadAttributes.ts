@@ -26,6 +26,7 @@ import {
   numberedId,
   type MockChange,
 } from "../MockProject";
+import { isSlab, slabLineTypeErrors } from "../SlabParameters";
 import { attributeUsages, wallAssemblyErrors } from "../WallParameters";
 
 /**
@@ -118,7 +119,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
 
     const usages = attributeUsages(state);
     const errors: ProjectDiagnostic[] = deleted.flatMap((id) =>
-      (usages.get(id) ?? []).map((wallId) => ({
+      (usages.get(id) ?? []).filter((wallId) => !isSlab(state, wallId)).map((wallId) => ({
         severity: "error" as const,
         entityId: wallId,
         recordPath: `objects/${wallId}/object.json`,
@@ -128,6 +129,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     errors.push(...mockAttributeErrors(after));
     errors.push(...typeErrors(after));
     errors.push(...wallAssemblyErrors(state, after));
+    errors.push(...slabLineTypeErrors(state, after));
     if (errors.length > 0) {
       return blockedBy(errors);
     }

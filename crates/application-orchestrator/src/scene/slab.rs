@@ -1,9 +1,9 @@
 //! The slab as a component of the scene (Bauteil-Quelle, #303): one body per layer from the
 //! Project Kernel's typed slab parameters, cut by the walls that meet it (#316), its contour
 //! in the floor plan and the data of the slab the tools work with. A slope arrow (#314) shows
-//! in plan as two lines in the contour pen: its shaft, [`SLOPE_ARROW_LENGTH`] long from its
+//! in plan as two lines in pen 1: its shaft, [`SLOPE_ARROW_LENGTH`] long from its
 //! start along its direction, and its head at the far end; a slope divider (#315) as a line
-//! in the contour pen from one end to the other.
+//! in pen 1 from one end to the other.
 
 use std::rc::Rc;
 
@@ -21,8 +21,8 @@ use super::types::{
 };
 use crate::AiAccess;
 
-/// Pen of the contour of a slab: pen 1, until the slab has a contour pen of its own (#305).
-const SLAB_CONTOUR_PEN: u32 = 1;
+/// Pen of the slope arrows and slope dividers of a slab, whatever its contour pen (#471).
+const SLOPE_PEN: u32 = 1;
 
 /// Length of the shaft of a slope arrow in plan (metres).
 const SLOPE_ARROW_LENGTH: f64 = 1.0;
@@ -111,11 +111,12 @@ impl ComponentSource for SlabSource {
             })
     }
 
-    /// The contour of the slab, its outline with its arcs as chords (#304), in pen 1: seen from above (`view`) below the cut
-    /// plane, as the contour of its cut where the plane cuts it; nothing above it. Each
-    /// cut-out is one more closed line in the same pen (#307). With a cover hatch whose Hatch
-    /// Pattern exists, the outline is hatched (#320), without the cut-outs. No cut fill yet
-    /// (#305).
+    /// The contour of the slab, its outline with its arcs as chords (#304), in its contour pen
+    /// and Line Type (#471): seen from above (`view`) below the cut plane, as the contour of its
+    /// cut where the plane cuts it; nothing above it. Each cut-out is one more closed line in
+    /// the same pen and Line Type (#307); slope arrows and slope dividers are solid in pen 1.
+    /// With a cover hatch whose Hatch Pattern exists, the outline is hatched (#320), without
+    /// the cut-outs. No cut fill yet (#305).
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
         let slab = &self.slab;
         let top = slab.top();
@@ -135,13 +136,14 @@ impl ComponentSource for SlabSource {
             closed.extend(points.first());
             closed
         };
+        let line_type = attributes.line_type(slab.cut_contour_line_type());
         let line = |points: &[[f64; 2]]| SceneLine {
             entity_id: slab.entity_id().to_string(),
             points: closed(points),
-            pen: SLAB_CONTOUR_PEN,
+            pen: slab.cut_contour_pen(),
             kind: line_kind,
             layer: None,
-            line_type: None,
+            line_type: line_type.map(|line_type| line_type.id().to_string()),
         };
         let cutouts = body.plan_cutouts();
         let mut lines = vec![line(&points)];
@@ -158,7 +160,7 @@ impl ComponentSource for SlabSource {
                 .map(|points| SceneLine {
                     entity_id: slab.entity_id().to_string(),
                     points,
-                    pen: SLAB_CONTOUR_PEN,
+                    pen: SLOPE_PEN,
                     kind: line_kind,
                     layer: None,
                     line_type: None,
@@ -190,7 +192,7 @@ impl ComponentSource for SlabSource {
             outlines: vec![SceneOutline {
                 entity_id: slab.entity_id().to_string(),
                 points,
-                pen: SLAB_CONTOUR_PEN,
+                pen: slab.cut_contour_pen(),
                 kind: outline_kind,
             }],
             lines,

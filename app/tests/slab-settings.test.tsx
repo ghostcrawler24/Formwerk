@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { MOCK_ATTRIBUTES } from "../src/backend/mock/Attributes";
 import { mockSlabMesh } from "../src/backend/mock/Scene";
+import { previewContent } from "../src/preview";
 import { findToolButton, showAiTab } from "./shellButtons";
 
 // Einstellungen der Decke (#305): der Einstellungsdialog aus der Parameterliste der Decke, die
@@ -257,4 +258,119 @@ test("the infobox of the selected slab offers Umbau-Status, Layer and Versatz, a
   await waitFor(() =>
     expect(change).toHaveBeenCalledWith(["slab-001"], [{ key: "baseOffset", value: 0 }]),
   );
+});
+
+/** What the button with the preview of the field `label` in `dialog` shows, once loaded. */
+async function shownPreview(dialog: HTMLElement, label: string) {
+  const button = within(dialog).getByRole("button", { name: `${label} mit Vorschau wählen` });
+  await waitFor(() => expect(previewContent(button)).not.toBeUndefined());
+  return previewContent(button);
+}
+
+const PEN_1 = { kind: "pen", number: 1, color: "#000000", width: 0.13 };
+const SOLID = { kind: "lineType", lineTypeId: "line-type-001", dashes: [], scale: "paper" };
+
+test("Konturstift and Linientyp der Kontur of a slab stand under Darstellung with previews, and OK draws its contour with them (#471)", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  await openPlan(backend);
+  await selectInPanel("slab-001");
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+
+  const dialog = await settingsDialog();
+  const display = within(dialog).getByRole("group", { name: "Darstellung" });
+  const pen = within(display).getByRole("combobox", { name: "Konturstift" });
+  const lineType = within(display).getByRole("combobox", { name: "Linientyp der Kontur" });
+  // An older slab without the fields: pen 1 and solid.
+  expect(pen).toHaveValue("1");
+  expect(lineType).toHaveValue("");
+  expect(await shownPreview(dialog, "Konturstift")).toEqual(PEN_1);
+
+  fireEvent.change(pen, { target: { value: "2" } });
+  fireEvent.change(lineType, { target: { value: "line-type-002" } });
+  expect(await shownPreview(dialog, "Linientyp der Kontur")).toEqual({
+    kind: "lineType",
+    lineTypeId: "line-type-002",
+    dashes: [{ dash: 3, gap: 1.5 }],
+    scale: "paper",
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(change).toHaveBeenCalledWith(
+    ["slab-001"],
+    [
+      { key: "cutContourPen", value: 2 },
+      { key: "cutContourLineTypeRef", value: "line-type-002" },
+    ],
+  );
+  const attributes = await backend.cadAttributes();
+  const lineTypes =
+    attributes.status === "ok" ? attributes.data.find(({ kind }) => kind === "lineType") : null;
+  expect(lineTypes?.entries.find(({ id }) => id === "line-type-002")?.usages).toBe(1);
+});
+
+test("the Werkzeug-Voreinstellungen of the slab show pen 1 and the solid Line Type of the contour with previews, and OK saves others (#471)", async () => {
+  const backend = musterhausBackend();
+  const save = vi.spyOn(backend, "saveToolPresets");
+  await openPlan(backend);
+  fireEvent.click(await findToolButton("Decke"));
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+
+  const dialog = await screen.findByRole("dialog", { name: "Werkzeug-Voreinstellungen" });
+  const display = await within(dialog).findByRole("group", { name: "Darstellung" });
+  const pen = within(display).getByRole("combobox", { name: "Konturstift" });
+  const lineType = within(display).getByRole("combobox", { name: "Linientyp der Kontur" });
+  expect(await shownPreview(dialog, "Konturstift")).toEqual(PEN_1);
+  expect(await shownPreview(dialog, "Linientyp der Kontur")).toEqual(SOLID);
+  fireEvent.change(pen, { target: { value: "2" } });
+  fireEvent.change(lineType, { target: { value: "line-type-003" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(save).toHaveBeenCalledWith("slab", [
+    { key: "cutContourPen", value: 2 },
+    { key: "cutContourLineTypeRef", value: "line-type-003" },
+  ]);
+});
+
+test("the Spritze gives a slab pen and Line Type of the contour: outline and cut-outs are drawn with them, slope arrows and slope dividers stay solid in pen 1 (#471)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  await backend.createSlabCutout({
+    slabId: "slab-001",
+    ring: [
+      [1, 1],
+      [1.5, 1],
+      [1.5, 2],
+    ].map(([x, y]) => ({ point: [x, y] as [number, number], bulge: 0 })),
+  });
+  await backend.editSlabSlope({
+    slabId: "slab-001",
+    operation: { kind: "setDivider", index: null, from: [2, 0], to: [2, 3] },
+  });
+  await backend.saveToolPresets("slab", [
+    { key: "cutContourPen", value: 2 },
+    { key: "cutContourLineTypeRef", value: "line-type-002" },
+  ]);
+
+  const spray = await backend.sprayToolPresets("slab-001");
+
+  if (spray.status !== "ok") {
+    throw new Error(spray.error.message);
+  }
+  const [scene] = spray.data.state.scenes;
+  const drawn = (id: string) =>
+    scene.lines
+      .filter(({ entityId }) => entityId === id)
+      .map(({ pen, lineType }) => [pen, lineType]);
+  expect(drawn("slab-001")).toEqual([
+    [2, "line-type-002"],
+    [2, "line-type-002"],
+    [1, null],
+  ]);
+  expect(drawn("slab-002")).toEqual([[1, null]]);
+  expect(scene.outlines.map(({ pen }) => pen)).toEqual([2, 1]);
+  expect(scene.lineTypes.map(({ id }) => id)).toEqual(["line-type-002"]);
+  expect(scene.pens.map(({ number }) => number)).toEqual([1, 2]);
 });

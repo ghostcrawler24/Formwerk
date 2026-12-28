@@ -38,6 +38,7 @@ import { slopeWarnings } from "./SlabSlopes";
 import { hiddenByRenovationFilter } from "./RenovationFilter";
 import { revealSides } from "./Reveal";
 import { atPlane } from "./WindowShape";
+import { slabContour } from "./SlabParameters";
 import { slabsOnLayers } from "./Slabs";
 import { wallParameters, wallsOnLayers } from "./WallParameters";
 
@@ -265,12 +266,18 @@ const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
  * the openings of `scene`); after the slabs each opening of `scene` is the area of
  * its hole across its wall (see {@link openingOutline}), an outline without a line, which a
  * click hits. The cut plane lies 1.10 m above the Storey, so above the floor of a wall less
- * its offset `floorOf` (by default none), like the core (#302).
+ * its offset `floorOf` (by default none), like the core (#302). Outline and cut-outs of a slab
+ * are drawn with the pen and the Line Type of `contourOf` (#471, by default pen 1 and solid),
+ * its slope arrows and slope dividers always solid in pen 1.
  */
 export function withMockPlan(
   scene: StoreyScene,
   holes: readonly SceneOpening[] = openingsOf(scene),
   floorOf: (wallId: string) => number = () => 0,
+  contourOf: (slabId: string) => { pen: number; lineType: string | null } = () => ({
+    pen: MOCK_CONTOUR_PEN.number,
+    lineType: null,
+  }),
 ): StoreyScene {
   const slabs = scene.slabs ?? [];
   const openings = openingsOf(scene);
@@ -300,13 +307,14 @@ export function withMockPlan(
           points,
           pen: MOCK_CONTOUR_PEN.number,
           kind: "cut" as "cut" | "view",
+          lineType: null as string | null,
         })),
       ),
     ...slabs.map((slab) => ({
       entityId: slab.entityId,
       points: ringPolyline(slab.outline),
-      pen: MOCK_CONTOUR_PEN.number,
       kind: "view" as const,
+      ...contourOf(slab.entityId),
     })),
   ];
   const openingOutlines = withLegs(openings, scene.walls).flatMap((opening) => {
@@ -319,7 +327,10 @@ export function withMockPlan(
   return {
     ...structuredClone(scene),
     ...MOCK_EMPTY_PLAN,
-    outlines: [...outlines, ...openingOutlines],
+    outlines: [
+      ...outlines.map(({ entityId, points, pen, kind }) => ({ entityId, points, pen, kind })),
+      ...openingOutlines,
+    ],
     pens: outlines.length === 0 ? [] : [MOCK_CONTOUR_PEN],
     lines: [
       ...[
@@ -328,20 +339,20 @@ export function withMockPlan(
           (slab.cutouts ?? []).map((cutout) => ({
             entityId: slab.entityId,
             points: ringPolyline(cutout),
-            pen: MOCK_CONTOUR_PEN.number,
             kind: "view" as const,
+            ...contourOf(slab.entityId),
           })),
         ),
-      ].map(({ entityId, points, pen, kind }) => ({
+      ].map(({ entityId, points, pen, kind, lineType }) => ({
         entityId,
         points: [...points, ...points.slice(0, 1)],
         pen,
         kind: kind === "view" ? ("view" as const) : ("contour" as const),
         layer: null,
-        lineType: null,
+        lineType,
       })),
-      // The slope arrows (#314), shaft and head, then the slope dividers (#315), in the pen
-      // and kind of the slab's contour.
+      // The slope arrows (#314), shaft and head, then the slope dividers (#315), in pen 1 and
+      // the kind of the slab's contour.
       ...slabs.flatMap(({ entityId, slopes, slopeDividers }) =>
         (slopes ?? [])
           .flatMap(({ start, direction }) => slopeArrowLines(start, direction))
@@ -639,6 +650,7 @@ export function derivedState(
           scene,
           withOpenings(copy.scenes[index]).openings ?? [],
           (wallId) => Number(state.parameters.get(wallId)?.baseOffset ?? 0),
+          (slabId) => slabContour(state, slabId),
         ),
       )
       .map((scene) => withPlanPens(state, planPenSets, withLineTypes(state, scene))),
@@ -698,7 +710,7 @@ function windowMeshes(state: MockProjectState, scene: StoreyScene): SceneMesh[] 
 /**
  * `scene` drawn with the Pen Set of its floor plan, like the core (#185): the one
  * `planPenSets` chose for its Storey if `state` has it, else the first; its pens are those of
- * that Pen Set.
+ * that Pen Set which its outlines and lines use.
  */
 function withPlanPens(
   state: MockProjectState,
@@ -724,6 +736,7 @@ function withPlanPens(
   const entityIds = [...scene.walls, ...(scene.slabs ?? []), ...openingsOf(scene)].map(
     (component) => component.entityId,
   );
+  const used = new Set([...scene.outlines, ...scene.lines].map(({ pen }) => pen));
   return {
     ...scene,
     penSetId: penSet.id,
@@ -736,7 +749,7 @@ function withPlanPens(
           })),
         }
       : {}),
-    pens: scene.pens.flatMap(({ number }) =>
+    pens: [...used].sort((a, b) => a - b).flatMap((number) =>
       pens
         .filter((pen) => cell(pen, "number") === number)
         .map((pen) => ({
@@ -750,8 +763,8 @@ function withPlanPens(
 
 /**
  * `scene` of the open project in `state` with the Line Type of each wall's contour at its
- * contour and view lines and the Line Types they use, like the core (#178): a missing one, or
- * one the mock lacks, is solid.
+ * contour and view lines and the Line Types its lines use, like the core (#178): a missing
+ * one, or one the mock lacks, is solid. The lines of the slabs have theirs already (#471).
  */
 function withLineTypes(state: MockProjectState, scene: StoreyScene): StoreyScene {
   const known = new Map(state.attributes.lineType.map((entry) => [entry.id, entry.values]));

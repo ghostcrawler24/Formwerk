@@ -11,8 +11,9 @@ use super::reference::slab_reference_offset;
 use super::slopes::{SlabSlope, slab_dividers, typed_slopes};
 use crate::component_kind::ComponentKind;
 use crate::derivation::{
-    DerivedOutputKind, DerivedOutputMetadata, WallLayer, cad_derivation_input,
-    met_derivation_input, storey_derivation_input, total_thickness, wall_layers,
+    DEFAULT_CUT_CONTOUR_PEN, DerivedOutputKind, DerivedOutputMetadata, WallLayer,
+    cad_derivation_input, cut_contour_pen, line_type_reference, met_derivation_input,
+    storey_derivation_input, total_thickness, wall_layers,
 };
 use crate::intersection_group::{intersected_walls, join_bodies, layer_derivation_input};
 use crate::numerical_interpretation::{number_field, round_coordinate};
@@ -56,6 +57,10 @@ pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters>
                 height: slab_height(snapshot, json),
                 reference_offset: slab_reference_offset(snapshot, json).unwrap_or(0.0),
                 cover_hatch: read_cover_hatch(json, &outline),
+                cut_contour_pen: json
+                    .get("parameters")
+                    .map_or(DEFAULT_CUT_CONTOUR_PEN, cut_contour_pen),
+                cut_contour_line_type: line_type_reference(json, "cutContourLineTypeRef"),
                 outline,
                 cutouts: slab_cutouts(json)?,
                 thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
@@ -145,6 +150,8 @@ pub struct SlabParameters {
     thickness: f64,
     layers: Vec<WallLayer>,
     cover_hatch: Option<CoverHatch>,
+    cut_contour_pen: u32,
+    cut_contour_line_type: Option<String>,
     slopes: Vec<SlabSlope>,
     flat_areas: Vec<Vec<Vertex>>,
     slope_dividers: Vec<[Point; 2]>,
@@ -218,6 +225,20 @@ impl SlabParameters {
     /// The cover hatch of the slab in plan (#320); `None` without a `coverHatchRef`.
     pub fn cover_hatch(&self) -> Option<&CoverHatch> {
         self.cover_hatch.as_ref()
+    }
+
+    /// Number of the pen of the contour in plan, of the outline and the cut-outs
+    /// (`parameters.cutContourPen`, #471); pen 1 without one or for a value that is no whole
+    /// number, like [`crate::WallParameters::cut_contour_pen`].
+    pub fn cut_contour_pen(&self) -> u32 {
+        self.cut_contour_pen
+    }
+
+    /// ID of the Line Type of the contour (`parameters.cutContourLineTypeRef`, #471), as the
+    /// record names it; `None` for a solid line, like
+    /// [`crate::WallParameters::cut_contour_line_type`].
+    pub fn cut_contour_line_type(&self) -> Option<&str> {
+        self.cut_contour_line_type.as_deref()
     }
 
     /// The slopes (#314) with a direction of length, a slope of 0 or more and a layer the

@@ -157,7 +157,7 @@ fn errors(fixture: &ProjectFixture) -> Vec<String> {
 }
 
 #[test]
-fn the_parameter_list_has_the_cover_hatch_after_the_layer_and_before_the_common_fields() {
+fn the_parameter_list_has_the_cover_hatch_after_the_layer_and_before_the_contour() {
     let list = parameter_list("slab").unwrap();
 
     let keys: Vec<&str> = list
@@ -173,6 +173,8 @@ fn the_parameter_list_has_the_cover_hatch_after_the_layer_and_before_the_common_
             "coverForegroundPen",
             "coverBackgroundPen",
             "coverHatchOrientation",
+            "cutContourPen",
+            "cutContourLineTypeRef",
             "renovationStatus",
             "description",
         ]

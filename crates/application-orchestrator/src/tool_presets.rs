@@ -291,8 +291,9 @@ pub(crate) fn new_wall_parameters(
 /// to the kernel, and the notice for the UI if one of them fell back (#303), like those of a
 /// wall ([`new_wall_parameters`]): a Layer the project lacks by the first Layer, an Assembly it
 /// lacks, or one that is not for slabs, by the standard thickness of the slab without Building
-/// Material, a Building Material it lacks by none. Which settings apply with the others is up
-/// to the kernel ([`project_kernel::applicable_settings`]).
+/// Material, a Building Material it lacks by none, the Line Type of the contour by the first
+/// solid one (#471). Which settings apply with the others is up to the kernel
+/// ([`project_kernel::applicable_settings`]).
 pub(crate) fn new_slab_parameters(
     snapshot: &ProjectSnapshot,
     settings: &[ParameterSetting],
@@ -304,10 +305,10 @@ pub(crate) fn new_slab_parameters(
             .iter()
             .find(|entry| entry.kind() == kind && entry.id() == id)
     };
-    let standard_thickness = || {
+    let standard = |key: &str| -> Option<ParameterValue> {
         project_kernel::tool_standard_values(snapshot, "slab")?
             .into_iter()
-            .find(|setting| setting.key == "thickness")?
+            .find(|setting| setting.key == key)?
             .value
             .map(Into::into)
     };
@@ -332,7 +333,7 @@ pub(crate) fn new_slab_parameters(
             (CadAttributeKind::Assembly, found)
                 if found.is_none_or(|assembly| !assembly.is_used_with("slab")) =>
             {
-                let thickness = standard_thickness();
+                let thickness = standard("thickness");
                 let reason = if found.is_none() {
                     format!("Den Aufbau „{id}“ der Voreinstellung gibt es im Projekt nicht")
                 } else {
@@ -364,6 +365,22 @@ pub(crate) fn new_slab_parameters(
                     "Den Baustoff „{id}“ der Voreinstellung gibt es im Projekt nicht; die Decke hat keinen Baustoff."
                 ));
                 parameters[index].value = None;
+                index += 1;
+            }
+            // The only Line Type of the slab is the one of its contour.
+            (CadAttributeKind::LineType, None) => {
+                let first = standard(&parameters[index].key);
+                let line = match &first {
+                    Some(ParameterValue::Text(first)) => entry(kind, first),
+                    _ => None,
+                }
+                .map_or("ist durchgezogen".to_string(), |first| {
+                    format!("hat „{}“", first.name())
+                });
+                notices.push(format!(
+                    "Den Linientyp „{id}“ der Voreinstellung gibt es im Projekt nicht; die Kontur der Decke {line}."
+                ));
+                parameters[index].value = first;
                 index += 1;
             }
             _ => index += 1,

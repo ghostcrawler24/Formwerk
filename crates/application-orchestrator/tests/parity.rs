@@ -2626,7 +2626,8 @@ fn einstellungen_aendern_decke() {
         "„Einstellungen ändern“ an der Decke (#305): zwei Decken angelegt, eine neue Bezugsseite \
          (unten, der Körper bleibt, der Versatz ändert sich), die Funktion beider Decken, eine \
          Schicht ohne Aufbau und ein Abstand ausserhalb der Dicke (Fehler), Rückgängig und \
-         Wiederholen.",
+         Wiederholen, Konturstift und Linientyp der Kontur (#471), ein Linientyp, den es nicht \
+         gibt (Fehler), beide wieder leer.",
         &[
             call("createSlab", json!([slab(&rectangle)])),
             call(
@@ -2670,6 +2671,33 @@ fn einstellungen_aendern_decke() {
             ),
             call("undo", json!([])),
             call("redo", json!([])),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001", "slab-002"],
+                    [
+                        { "key": "cutContourPen", "value": 5 },
+                        { "key": "cutContourLineTypeRef", "value": "line-type-002" }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [{ "key": "cutContourLineTypeRef", "value": "line-type-099" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [
+                        { "key": "cutContourPen", "value": null },
+                        { "key": "cutContourLineTypeRef", "value": null }
+                    ]
+                ]),
+            ),
         ],
     );
 }

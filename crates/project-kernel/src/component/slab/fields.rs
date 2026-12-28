@@ -8,10 +8,12 @@
 //! „Dicke oder Aufbau“, Reference Side (`reference.rs`), offset to the Base Storey, function
 //! and the Layer (#305); the outline is no parameter but the placement (`outline.rs`). The
 //! cover hatch (#320, `cover_hatch.rs`) has four entries after the Layer; the three points of
-//! its distorted orientation are no parameter but a field of the record.
+//! its distorted orientation are no parameter but a field of the record. Then come pen and
+//! Line Type of the contour, the wall's (#471, `contour.rs`).
 
 use serde_json::Value;
 
+use super::super::contour::contour_fields;
 use super::super::thickness::thickness;
 use super::cover_hatch::{
     CoverHatchOrientation, ORIENTATION, STANDARD_FOREGROUND_PEN, after_orientation_written,
@@ -103,7 +105,8 @@ pub(super) fn record_path(key: &str) -> Option<String> {
 
 /// The standard value of each parameter of the slab in `snapshot`, in the order of its list,
 /// `None` for none: the thickness 0.25 m with the Building Material „Allgemein“ (else the
-/// first one for slabs), on the Layer „Wand“ of the project, else its first.
+/// first one for slabs), on the Layer „Wand“ of the project, else its first, its contour in
+/// pen 1 with the first solid Line Type.
 pub(super) fn standard_values(snapshot: &ProjectSnapshot) -> Vec<ParameterSetting> {
     slab_fields().initial_values(snapshot)
 }
@@ -142,6 +145,7 @@ fn fields() -> Vec<SlabField> {
     let zero = ParameterValue::Number(0.0);
     let top = text("top");
     let floor = text("floor");
+    let [contour_pen, contour_line_type] = contour_fields();
     vec![
         // Which line lies on the height; the body stays where it is when it changes, the
         // `baseOffset` follows (see `parameters.rs`).
@@ -342,6 +346,9 @@ fn fields() -> Vec<SlabField> {
             .standard(text(CoverHatchOrientation::Global.key())),
         )
         .written_by(write_orientation),
+        // Pen and Line Type of the contour in plan, of the outline and the cut-outs (#471).
+        SlabField::new(contour_pen),
+        SlabField::new(contour_line_type),
     ]
 }
 

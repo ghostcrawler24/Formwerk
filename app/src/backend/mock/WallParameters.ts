@@ -26,6 +26,7 @@ import {
 } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
+import { slabContour } from "./SlabParameters";
 
 /** The parameter values of a wall in the mock, by key of {@link MOCK_WALL_PARAMETERS}. */
 export type MockWallParameters = Record<string, ParameterValue | null>;
@@ -510,7 +511,8 @@ export function wallsOnLayers(
 
 /**
  * The walls of the scenes of the open project in `state` on each Layer and with each Line
- * Type of their contour or of their boundaries (#180), by its ID.
+ * Type of their contour or of their boundaries (#180), by its ID, then the slabs with each
+ * Line Type of their contour (#471).
  */
 export function attributeUsages(state: MockProjectState): Map<string, string[]> {
   const usages = new Map<string, string[]>();
@@ -524,6 +526,12 @@ export function attributeUsages(state: MockProjectState): Map<string, string[]> 
       if (typeof id === "string") {
         usages.set(id, [...(usages.get(id) ?? []), wall.entityId]);
       }
+    }
+  }
+  for (const { entityId } of state.project.scenes.flatMap((scene) => scene.slabs ?? [])) {
+    const { lineType } = slabContour(state, entityId);
+    if (lineType !== null) {
+      usages.set(lineType, [...(usages.get(lineType) ?? []), entityId]);
     }
   }
   return usages;

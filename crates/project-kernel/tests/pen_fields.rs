@@ -30,7 +30,7 @@ fn pen(key: &str, optional: bool) -> (String, Option<f64>, Option<f64>, bool) {
 }
 
 #[test]
-fn the_pens_of_hatch_patterns_building_materials_and_walls_are_fields_of_the_kind_pen() {
+fn the_pens_of_hatch_patterns_building_materials_walls_and_slabs_are_fields_of_the_kind_pen() {
     let pens: Vec<_> = CadAttributeKind::ALL
         .into_iter()
         .map(|kind| (kind, pen_fields(&cad_attribute_parameter_list(kind))))
@@ -73,5 +73,14 @@ fn the_pens_of_hatch_patterns_building_materials_and_walls_are_fields_of_the_kin
     assert_eq!(
         pen_fields(&parameter_list("wall").unwrap()),
         [pen("cutContourPen", true), pen("boundaryPen", true)]
+    );
+    // The cover hatch (#320), then the contour like the wall's (#471).
+    assert_eq!(
+        pen_fields(&parameter_list("slab").unwrap()),
+        [
+            pen("coverForegroundPen", false),
+            pen("coverBackgroundPen", true),
+            pen("cutContourPen", true)
+        ]
     );
 }

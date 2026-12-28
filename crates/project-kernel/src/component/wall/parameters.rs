@@ -4,10 +4,10 @@
 
 use serde_json::{Map, Value};
 
+use super::super::contour::{CUT_CONTOUR_LINE_TYPE_REF, CUT_CONTOUR_PEN};
 use super::Wall;
 use super::fields::{
-    BASE_OFFSET, CUT_CONTOUR_LINE_TYPE_REF, CUT_CONTOUR_PEN, STRUCTURE, TOP_OFFSET,
-    standard_values, value_of, wall_fields, write,
+    BASE_OFFSET, STRUCTURE, TOP_OFFSET, standard_values, value_of, wall_fields, write,
 };
 use crate::connection::RecordEdits;
 use crate::derivation::{ReferenceSide, WallLayer, wall_layers};

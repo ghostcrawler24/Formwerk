@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 8 -->
+<!-- Version der Agent-Doku: 9 -->
 
 # Formwerk-Projekt für Agents
 
@@ -119,6 +119,8 @@ weder `id` noch `branchId` noch einen Verweis.
 - `coverForegroundPen` (Vordergrundstift), im Record `parameters.coverForegroundPen`: Nummer eines Stifts, ganze Zahl; Grenzen: ≥ 1, ≤ 255
 - `coverBackgroundPen` (Hintergrundstift), im Record `parameters.coverBackgroundPen`: Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
 - `coverHatchOrientation` (Ausrichtung der Deckschraffur), im Record `parameters.coverHatchOrientation`: eins von `global` (Global), `element` (Am Element), `distorted` (Verzerrt)
+- `cutContourPen` (Konturstift), im Record `parameters.cutContourPen`: Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `cutContourLineTypeRef` (Linientyp der Kontur), im Record `parameters.cutContourLineTypeRef`: ID eines Eintrags Line Type; darf leer sein
 - `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
 - `description` (Beschreibung), im Record `description`: Text; darf leer sein
 
@@ -133,7 +135,7 @@ weder `id` noch `branchId` noch einen Verweis.
 - Die Decke hat entweder eine Dicke (thickness) oder einen Aufbau (assemblyRef) für Decken, nie beides.
 - Ein Gefälle (parameters.slopes, höchstens eines ohne Teilungslinien) ist ein Pfeil mit start [x, y], direction [dx, dy] (Länge > 0, die Richtung, in die die Decke fällt), slope als Verhältnis ab 0 (0.02 = 2 %) und optional layer, der Nummer der Schicht von oben, die im Gefälle liegt (ohne: die ganze Decke); am Startpunkt liegt die Decke wie ohne Gefälle. Bei einem Flachdach (function flatRoof) unter minimumSlope der Projekt-Einstellungen gibt es eine Warnung.
 - Teilungslinien (parameters.slopeDividers, je from [x, y] und to [x, y]) sind Strecken innerhalb des Umrisses, die auf dem Umriss oder einer anderen Teilungslinie enden; sie teilen den Umriss in Gefälleflächen. Der Startpunkt jedes Pfeils liegt in der Decke, jede Gefällefläche hat höchstens einen Pfeil (ohne Pfeil liegt sie eben, bis sie ihren bekommt), und benachbarte Gefälleflächen mit Pfeil treffen sich an ihrer Teilungslinie auf gleicher Höhe.
-- Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff und Aufbau nennen bestehende Einträge der CAD-Attribute.
+- Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff, Aufbau und Linientyp nennen bestehende Einträge der CAD-Attribute.
 
 ## Bauteilart `column`
 
@@ -2749,7 +2751,9 @@ Dateien nachher (neue und geänderte, vollständig):
   },
   "parameters": {
     "thickness": 0.2,
-    "baseOffset": 3.0
+    "baseOffset": 3.0,
+    "cutContourPen": 1,
+    "cutContourLineTypeRef": "line-type-001"
   }
 }
 ```
@@ -2849,7 +2853,9 @@ Dateien nachher (neue und geänderte, vollständig):
     ]
   },
   "parameters": {
-    "thickness": 0.2
+    "thickness": 0.2,
+    "cutContourPen": 1,
+    "cutContourLineTypeRef": "line-type-001"
   }
 }
 ```

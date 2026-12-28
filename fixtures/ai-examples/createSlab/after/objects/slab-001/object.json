@@ -43,6 +43,8 @@
   },
   "parameters": {
     "thickness": 0.2,
-    "baseOffset": 3.0
+    "baseOffset": 3.0,
+    "cutContourPen": 1,
+    "cutContourLineTypeRef": "line-type-001"
   }
 }
