@@ -96,3 +96,19 @@ fn commands_from_the_macro_run_the_operations_of_the_orchestrator_one_after_anot
     );
     assert!(after_closing.is_err());
 }
+
+#[test]
+fn the_app_reports_the_version_of_its_crate() {
+    assert_eq!(commands::app_version(), env!("CARGO_PKG_VERSION"));
+}
+
+/// Without a version of its own, Tauri gives the app and its installer the one of the crate.
+#[test]
+fn the_tauri_config_names_no_version_of_its_own() {
+    for config in [
+        include_str!("../tauri.conf.json"),
+        include_str!("../tauri.macos.conf.json"),
+    ] {
+        assert!(!config.contains("\"version\""), "{config}");
+    }
+}

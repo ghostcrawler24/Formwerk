@@ -132,6 +132,7 @@ export type {
   WorkingChanges,
 } from "./bindings";
 export type { CommentEntry, CommentIssue, CommentThread, Note } from "./bindings";
+export type { AvailableUpdate } from "./bindings";
 export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
 export type { AiFile, AiOrderAttachments } from "./bindings";
 export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";

@@ -68,17 +68,21 @@ Ecken sind fast so gerundet wie in VS Code, aber **20–50 % weniger**. **Seit 2
 
 ## Startseite
 
-**Stand:** Beschlossen am 16.10.2026, gebaut in M1 ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27), [#28](https://github.com/ghostcrawler24/Formwerk/issues/28)) bis auf das Anmelden (M17). Ein neues Projekt entsteht in M1 in einem leeren Ordner, den man im Ordner-Dialog wählt, und heißt wie der Ordner.
+**Stand:** Beschlossen am 16.10.2026, gebaut in M1 ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27), [#28](https://github.com/ghostcrawler24/Formwerk/issues/28)) bis auf das Anmelden (M17.1). Ein neues Projekt entsteht in M1 in einem leeren Ordner, den man im Ordner-Dialog wählt, und heißt wie der Ordner.
 
 Beim Start zeigt Formwerk eine **Startseite** statt eines leeren Projekts. Dort kann man:
 
-- **Anmelden** mit dem [Formwerk-Konto](../software-architektur/konto.md) (E-Mail oder Google) oder ein Konto erstellen. Kommt als letzter Schritt des MVP (M17).
+- **Anmelden** mit dem [Formwerk-Konto](../software-architektur/konto.md) (E-Mail oder Google) oder ein Konto erstellen. Kommt als letzter Schritt des MVP (M17.1).
 - **Neues Projekt anlegen:** Formwerk legt einen Projektordner mit der [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md) an.
 - **Projekt öffnen:** einen vorhandenen Projektordner auswählen.
 - **Von GitHub öffnen…** (seit M9, [#407](https://github.com/ghostcrawler24/Formwerk/issues/407)): derselbe Dialog wie im Menü *Projekt* (`CloneDialog.tsx`), klont ein Repository in einen neuen oder leeren Ordner und öffnet das Projekt; *Abbrechen* und Escape lassen die Startseite stehen.
 - **Zuletzt verwendet:** eines der kürzlich geöffneten Projekte direkt wieder öffnen.
 
 Die Liste der zuletzt verwendeten Projekte wird **pro Nutzer lokal** gespeichert, nicht im Projekt, wie die Anordnung der Panels.
+
+Unten steht die **Version** („Formwerk 0.1.0“, seit [#526](https://github.com/ghostcrawler24/Formwerk/issues/526)). Die Nummer nennt nur das App-Crate (`app/src-tauri/Cargo.toml`); die Tauri-Konfiguration hat keine eigene, so trägt der Installer dieselbe. Die Oberfläche fragt sie über `appVersion` des `BackendClient`, der Mock antwortet mit `0.0.0`.
+
+Gibt es eine **neue Version**, steht unter der Titelleiste der Startseite und des offenen Projekts die Leiste „Neue Version verfügbar: 0.1.1“ mit *Später* (seit [#529](https://github.com/ghostcrawler24/Formwerk/issues/529)); *Später* blendet sie bis zum nächsten Start aus. Die App fragt einmal je Start im Hintergrund (`checkForUpdate`); ohne neue Version oder ohne Netz passiert nichts.
 
 ## Grundanordnung
 

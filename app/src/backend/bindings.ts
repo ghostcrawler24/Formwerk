@@ -2195,6 +2195,27 @@ async resetAiPrices() : Promise<Result<AiPriceList, ErrorMessage>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The version of Formwerk, e.g. „0.1.0“: that of the app's crate, the only place that names
+ * it.
+ */
+async appVersion() : Promise<string> {
+    return await TAURI_INVOKE("app_version");
+},
+/**
+ * The newer version of Formwerk the newest release on GitHub offers (#529); `null` without
+ * one. A debug build never asks and answers `null`, unless the test variable
+ * `FORMWERK_E2E_UPDATE_SOURCE` names a source. An error means there is no connection or the
+ * update information is invalid; the check at start says nothing about it.
+ */
+async checkForUpdate() : Promise<Result<AvailableUpdate | null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("check_for_update") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -2927,6 +2948,18 @@ export type AngleUnit = "deg"
  * The unit of areas: square metres.
  */
 export type AreaUnit = "m2"
+/**
+ * A newer version of Formwerk than the one that runs.
+ */
+export type AvailableUpdate = { 
+/**
+ * Its number, e.g. „0.1.1“.
+ */
+version: string; 
+/**
+ * What the release says about it; `null` without.
+ */
+notes: string | null }
 /**
  * The code suggested for a new branch (#455).
  */
