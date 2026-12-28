@@ -9,7 +9,8 @@
 //! [`change_cad_attributes`], the orders to the AI and *Prüfen* in [`crate::ai_commands`],
 //! „Mit Remote verbinden“, Fetch, Push and Pull in [`crate::remote_commands`], the GitHub account in
 //! [`crate::github_commands`].
-//! [`all`] lists every command, in the order of the bindings.
+//! [`all`] lists every command, in the order of the bindings. The commands that lock the
+//! orchestrator here run as an action with a profile ([`crate::profile_log`], #491).
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -40,7 +41,7 @@ use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
 
-use crate::{ai_commands, folder_dialog, github_commands, remote_commands};
+use crate::{ai_commands, folder_dialog, github_commands, profile_log, remote_commands};
 
 /// Defines the commands of `BackendClient` that only forward to the orchestrator, and
 /// [`all`], the list of every command for tauri-specta. One entry per command, its doc
@@ -96,9 +97,12 @@ macro_rules! backend_command {
             orchestrator: State<'_, Mutex<Orchestrator>>,
             $($argument: $type),*
         ) -> Result<$answer, $error> {
-            lock(&orchestrator)
-                .$operation($($input),*)
-                .map_err(<$error>::from)
+            profile_log::answer(
+                lock(&orchestrator),
+                stringify!($name),
+                |orchestrator| orchestrator.$operation($($input),*).map_err(<$error>::from),
+                profile_log::json_of_result,
+            )
         }
     };
     (
@@ -113,7 +117,12 @@ macro_rules! backend_command {
             orchestrator: State<'_, Mutex<Orchestrator>>,
             $($argument: $type),*
         ) $(-> $answer)? {
-            lock(&orchestrator).$operation($($input),*)
+            profile_log::answer(
+                lock(&orchestrator),
+                stringify!($name),
+                |orchestrator| orchestrator.$operation($($input),*),
+                |answer| serde_json::to_vec(answer),
+            )
         }
     };
 }
@@ -1198,12 +1207,18 @@ pub fn change_cad_attributes(
     step_name: Option<String>,
 ) -> Result<ChangeResult, ErrorMessage> {
     // By hand: the step name picks one of two operations.
-    let mut orchestrator = lock(&orchestrator);
-    match step_name {
-        Some(step_name) => orchestrator.change_cad_attributes_named(&edits, &step_name),
-        None => orchestrator.change_cad_attributes(&edits),
-    }
-    .map_err(ErrorMessage::from)
+    profile_log::answer(
+        lock(&orchestrator),
+        "change_cad_attributes",
+        |orchestrator| {
+            match step_name {
+                Some(step_name) => orchestrator.change_cad_attributes_named(&edits, &step_name),
+                None => orchestrator.change_cad_attributes(&edits),
+            }
+            .map_err(ErrorMessage::from)
+        },
+        profile_log::json_of_result,
+    )
 }
 
 /// The orchestrator for one command. A command that panicked while holding it leaves its

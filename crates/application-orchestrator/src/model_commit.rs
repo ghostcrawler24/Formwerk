@@ -3,7 +3,7 @@
 //! folder. Creating or opening a project never commits; the user's first Model Commit is
 //! the first commit.
 
-use project_kernel::{ValidationReport, ValidationSeverity, validate_project_path};
+use project_kernel::{ValidationReport, ValidationSeverity};
 use serde::Serialize;
 use version_control::VersionControlError;
 
@@ -39,7 +39,10 @@ impl Orchestrator {
         // The commit records the folder as it is now, also after edits by hand since the
         // project was opened, so the kernel checks the folder again: no state with a
         // Validation Error may reach the history.
-        let report = validate_project_path(folder).map_err(|error| kernel_error(folder, error))?;
+        let snapshot = self
+            .load_snapshot(folder)
+            .map_err(|error| kernel_error(folder, error))?;
+        let report = self.validated(&snapshot);
         if let Some(blocked) = commit_blocked(&report) {
             return Err(blocked);
         }

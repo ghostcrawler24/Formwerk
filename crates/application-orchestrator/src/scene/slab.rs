@@ -20,6 +20,7 @@ use super::types::{
     SceneLine, SceneMesh, SceneOutline, SceneSlab, SceneSlope, SceneSlopeDivider,
 };
 use crate::AiAccess;
+use crate::profile::{Profiler, Stage};
 
 /// Pen of the contour of a slab: pen 1, until the slab has a contour pen of its own (#305).
 const SLAB_CONTOUR_PEN: u32 = 1;
@@ -31,9 +32,15 @@ const SLOPE_ARROW_LENGTH: f64 = 1.0;
 const SLOPE_ARROW_HEAD: (f64, f64) = (0.2, 25.0);
 
 /// The slabs of `snapshot` as components of the scene, in the kernel's order.
-pub(super) fn slab_sources(snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> {
-    let walls: Rc<[WallParameters]> = derive_wall_parameters(snapshot).into();
-    derive_slab_parameters(snapshot)
+pub(super) fn slab_sources(
+    snapshot: &ProjectSnapshot,
+    profiler: &Profiler,
+) -> Vec<Box<dyn ComponentSource>> {
+    let walls: Rc<[WallParameters]> = profiler
+        .time(Stage::Derive, || derive_wall_parameters(snapshot))
+        .into();
+    profiler
+        .time(Stage::Derive, || derive_slab_parameters(snapshot))
         .into_iter()
         .map(|slab| {
             Box::new(SlabSource {

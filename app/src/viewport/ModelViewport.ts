@@ -57,6 +57,7 @@ import {
   type WebGLRenderer,
 } from "three";
 
+import { measured, PROFILE_MEASURES } from "../profile";
 import {
   BUILTIN_TEXTURE_PIXELS,
   builtinTextureName,
@@ -488,6 +489,10 @@ export class ModelViewport {
    * camera and the highlighted IDs stay as they are.
    */
   setScene(scene: ModelScene): void {
+    measured(PROFILE_MEASURES.setSceneModel, () => this.#showScene(scene));
+  }
+
+  #showScene(scene: ModelScene): void {
     this.#clearObjects();
     const surfaces = new Map(
       scene.surfaces.map((surface) => [surface.id, resolveSurface(surface)] as const),

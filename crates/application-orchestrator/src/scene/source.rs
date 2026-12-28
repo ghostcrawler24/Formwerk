@@ -14,6 +14,7 @@ use super::types::{
     SceneWall,
 };
 use super::wall::wall_sources;
+use crate::profile::Profiler;
 
 /// A component as the scene builds it: a 3D Object of a Component Kind with its bodies and
 /// its pieces of the floor plan.
@@ -75,7 +76,7 @@ pub struct PlanPieces {
 }
 
 /// The sources of the components of one kind in a snapshot.
-type SourcesOf = Box<dyn Fn(&ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> + Send>;
+type SourcesOf = Box<dyn Fn(&ProjectSnapshot, &Profiler) -> Vec<Box<dyn ComponentSource>> + Send>;
 
 /// The Component Kinds of the scene: the wall, the slab and the window and door, which it
 /// always knows, then those the orchestrator was given (`Orchestrator::add_component_sources`).
@@ -102,11 +103,20 @@ impl ComponentSources {
         &mut self,
         sources: impl Fn(&ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> + Send + 'static,
     ) {
-        self.kinds.push(Box::new(sources));
+        self.kinds
+            .push(Box::new(move |snapshot, _| sources(snapshot)));
     }
 
-    /// The components of `snapshot` of every kind, in the order the kinds were added.
-    pub(super) fn of(&self, snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> {
-        self.kinds.iter().flat_map(|kind| kind(snapshot)).collect()
+    /// The components of `snapshot` of every kind, in the order the kinds were added;
+    /// `profiler` measures what they derive.
+    pub(super) fn of(
+        &self,
+        snapshot: &ProjectSnapshot,
+        profiler: &Profiler,
+    ) -> Vec<Box<dyn ComponentSource>> {
+        self.kinds
+            .iter()
+            .flat_map(|kind| kind(snapshot, profiler))
+            .collect()
     }
 }

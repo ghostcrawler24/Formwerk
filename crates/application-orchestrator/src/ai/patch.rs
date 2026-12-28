@@ -15,7 +15,6 @@
 use ai_provider::{AiTool, AiToolCall, AiToolResult};
 use project_kernel::{
     ChangeSource, ProjectChange, ProjectSnapshot, RecordReplacement, check_change, new_errors,
-    validate_project,
 };
 use serde_json::{Value, json};
 
@@ -160,11 +159,12 @@ impl Patches {
         };
         let checked = check_change(&snapshot, &change, &source)
             .map_err(|error| refused(error.to_string()))?;
+        orchestrator.profiler.validated(checked.validations());
         let (outcome, after) = checked.into_parts();
         let Some(after) = after else {
             let mut message = format!(
                 "Patch an {shown} ist blockiert: {}.",
-                new_errors(&validate_project(&snapshot), outcome.report())
+                new_errors(&orchestrator.validated(&snapshot), outcome.report())
                     .iter()
                     .map(|diagnostic| diagnostic.message())
                     .collect::<Vec<_>>()

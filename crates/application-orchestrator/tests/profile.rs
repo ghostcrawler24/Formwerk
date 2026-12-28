@@ -1,0 +1,197 @@
+//! The profile of an action (#491), at Seam B (ADR 0001): how often each stage ran, as the
+//! code loads, validates and derives today, the hits and misses of the mesh cache against the
+//! calls of the fake engine, and the line for the log.
+
+use std::time::Duration;
+
+use application_orchestrator::{ActionProfile, Orchestrator, PROFILE_PREFIX, Stage};
+use serde_json::Value;
+
+mod support;
+use support::{
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
+    orchestrator, orchestrator_with, set_test_author, wall_from,
+};
+
+/// A project folder with two walls that do not touch, without a commit.
+fn project_with_two_walls() -> ProjectFixture {
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let user_data = UserDataFolder::new();
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    for y in [0.0, 5.0] {
+        assert_accepted(
+            &orchestrator
+                .create_wall(&wall_from([0.0, y], [4.0, y]))
+                .unwrap(),
+        );
+    }
+    folder
+}
+
+/// An orchestrator with `folder` open, and its engine.
+fn opened(folder: &ProjectFixture, user_data: &UserDataFolder) -> (Orchestrator, FakeEngine) {
+    let engine = FakeEngine::new();
+    let mut orchestrator = orchestrator_with(engine.clone(), user_data);
+    orchestrator
+        .profiled("open_project", |orchestrator| {
+            orchestrator.open_project(folder.path())
+        })
+        .unwrap();
+    (orchestrator, engine)
+}
+
+/// How often each stage the orchestrator measures ran: load, validate, derive, OCCT, state.
+fn counts(profile: &ActionProfile) -> [u32; 5] {
+    [
+        Stage::Load,
+        Stage::Validate,
+        Stage::Derive,
+        Stage::Occt,
+        Stage::State,
+    ]
+    .map(|stage| profile.stage(stage).count)
+}
+
+#[test]
+fn opening_counts_each_stage_as_often_as_it_ran() {
+    hide_machine_git_configuration();
+    let folder = project_with_two_walls();
+    let user_data = UserDataFolder::new();
+
+    let (orchestrator, engine) = opened(&folder, &user_data);
+
+    let profile = orchestrator.last_profile().expect("an action ran");
+    assert_eq!(profile.action(), "open_project");
+    // Loaded for the ID-Schema, for the completion of the CAD Attributes and to open it;
+    // validated before and after the completion and to open it; walls, slabs and openings
+    // derive two kinds each.
+    assert_eq!(counts(profile), [3, 3, 6, 2, 1]);
+    assert_eq!(engine.built_walls().len(), 2);
+    assert_eq!((profile.cache_hits(), profile.cache_misses()), (0, 2));
+    for stage in [Stage::Load, Stage::Validate, Stage::Derive, Stage::State] {
+        assert!(
+            profile.stage(stage).duration > Duration::ZERO,
+            "{stage:?} should have taken time"
+        );
+    }
+    assert!(profile.duration() >= profile.stage(Stage::Load).duration);
+}
+
+#[test]
+fn a_change_sends_only_the_new_component_to_the_engine() {
+    hide_machine_git_configuration();
+    let folder = project_with_two_walls();
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, engine) = opened(&folder, &user_data);
+    let built_before = engine.built_walls().len();
+
+    let result = orchestrator
+        .profiled("create_wall", |orchestrator| {
+            orchestrator.create_wall(&wall_from([0.0, 10.0], [4.0, 10.0]))
+        })
+        .unwrap();
+
+    assert_accepted(&result);
+    let profile = orchestrator.last_profile().unwrap();
+    assert_eq!(profile.action(), "create_wall");
+    // Loaded and validated by the kernel for the change, and again to reload the project.
+    assert_eq!(counts(profile), [2, 2, 6, 1, 1]);
+    assert_eq!(engine.built_walls().len() - built_before, 1);
+    assert_eq!((profile.cache_hits(), profile.cache_misses()), (2, 1));
+}
+
+#[test]
+fn a_deletion_counts_the_checks_the_kernel_makes_of_the_state_before() {
+    hide_machine_git_configuration();
+    let folder = project_with_two_walls();
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _) = opened(&folder, &user_data);
+
+    let result = orchestrator
+        .profiled("delete_objects", |orchestrator| {
+            orchestrator.delete_objects(&["wall-001".to_string()])
+        })
+        .unwrap();
+
+    assert_accepted(&result);
+    // The state after it, twice the state before it (for new errors and for the Change Entry
+    // of the deleted wall), and the reloaded project.
+    let profile = orchestrator.last_profile().unwrap();
+    assert_eq!(counts(profile), [2, 4, 6, 0, 1]);
+}
+
+#[test]
+fn the_working_changes_count_the_loads_of_the_folder_and_of_the_commit() {
+    hide_machine_git_configuration();
+    let folder = project_with_two_walls();
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _) = opened(&folder, &user_data);
+    set_test_author(folder.path());
+    orchestrator.model_commit("Zwei Wände", "").unwrap();
+
+    let changes = orchestrator
+        .profiled("working_changes", |orchestrator| {
+            orchestrator.working_changes()
+        })
+        .unwrap();
+
+    assert_eq!(changes.entries, []);
+    // Validated for the Change Summary and for `commit_blocked`.
+    let profile = orchestrator.last_profile().unwrap();
+    assert_eq!(counts(profile), [2, 2, 0, 0, 0]);
+}
+
+#[test]
+fn each_action_starts_a_profile_of_its_own_and_other_operations_leave_the_last_one() {
+    hide_machine_git_configuration();
+    let folder = project_with_two_walls();
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _) = opened(&folder, &user_data);
+
+    orchestrator
+        .profiled("project_state", |orchestrator| orchestrator.project_state())
+        .unwrap();
+    orchestrator.working_changes().unwrap();
+
+    let profile = orchestrator.last_profile().unwrap();
+    assert_eq!(profile.action(), "project_state");
+    assert_eq!(counts(profile), [0, 0, 0, 0, 1]);
+}
+
+#[test]
+fn the_log_line_is_the_prefix_and_a_json_object_with_the_stages_in_order() {
+    hide_machine_git_configuration();
+    let folder = project_with_two_walls();
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _) = opened(&folder, &user_data);
+    let profile = orchestrator.last_profile().unwrap().clone();
+
+    let line = profile
+        .answered(Duration::from_micros(1500), 4711)
+        .log_line();
+
+    assert!(!line.contains('\n'));
+    let json = line
+        .strip_prefix(PROFILE_PREFIX)
+        .and_then(|rest| rest.strip_prefix(' '))
+        .expect("the line starts with the prefix");
+    let entry: Value = serde_json::from_str(json).expect("the rest is JSON");
+    assert_eq!(entry["action"], "open_project");
+    assert!(entry["ms"].as_f64().unwrap() > 0.0);
+    assert_eq!(entry["answerBytes"], 4711);
+    let stages = entry["stages"].as_array().unwrap();
+    assert_eq!(
+        stages
+            .iter()
+            .map(|stage| stage["stage"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["load", "validate", "derive", "occt", "state", "json"]
+    );
+    assert_eq!(
+        (&stages[3]["cacheHits"], &stages[3]["cacheMisses"]),
+        (&Value::from(0), &Value::from(2))
+    );
+    assert_eq!(stages[0].get("cacheHits"), None);
+    assert_eq!(stages[5]["ms"], 1.5);
+}

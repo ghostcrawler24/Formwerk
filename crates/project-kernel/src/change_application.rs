@@ -40,7 +40,7 @@ use crate::wall_trim::WallTrim;
 use crate::writing::write_changed_records;
 use crate::{
     ProjectKernelError, ProjectSnapshot, RecordReplacement, RecordRestoration, ValidationReport,
-    load_project, validate_project,
+    ValidationRuns, load_project,
 };
 
 /// A change to a project, one variant per kind of change.
@@ -602,7 +602,8 @@ pub fn apply_change_from(
     change: &ProjectChange,
     source: &ChangeSource,
 ) -> Result<ChangeOutcome, ProjectKernelError> {
-    apply_change_to(load_project(project)?, change, source)
+    let check = apply_change_to(&load_project(project)?, change, source)?;
+    Ok(check.outcome)
 }
 
 /// [`apply_change_from`] in a state with the ID-Schema `scheme` (ADR 0019): with
@@ -614,25 +615,24 @@ pub fn apply_change_with_scheme(
     source: &ChangeSource,
     scheme: &IdScheme,
 ) -> Result<ChangeOutcome, ProjectKernelError> {
-    apply_change_to(
-        load_project(project)?.with_id_scheme(scheme.clone()),
-        change,
-        source,
-    )
+    let snapshot = load_project(project)?.with_id_scheme(scheme.clone());
+    let check = apply_change_to(&snapshot, change, source)?;
+    Ok(check.outcome)
 }
 
-/// Checks `change` on `snapshot`, the state on disk, and writes the state after it when it is
-/// accepted.
-fn apply_change_to(
-    snapshot: ProjectSnapshot,
+/// [`apply_change_from`] for a caller that loaded the project itself: checks `change` on
+/// `snapshot`, which must be the state on disk, with its ID-Schema, and writes the state after
+/// it when it is accepted.
+pub fn apply_change_to(
+    snapshot: &ProjectSnapshot,
     change: &ProjectChange,
     source: &ChangeSource,
-) -> Result<ChangeOutcome, ProjectKernelError> {
-    let (outcome, _) = check_change(&snapshot, change, source)?.into_parts();
-    if outcome.status == ChangeStatus::Accepted {
-        write_changed_records(snapshot.root(), &outcome.changed_records)?;
+) -> Result<ChangeCheck, ProjectKernelError> {
+    let check = check_change(snapshot, change, source)?;
+    if check.outcome.status == ChangeStatus::Accepted {
+        write_changed_records(snapshot.root(), &check.outcome.changed_records)?;
     }
-    Ok(outcome)
+    Ok(check)
 }
 
 /// Where a change comes from: the Herkunft, which [`apply_change_from`] and [`check_change`]
@@ -653,14 +653,16 @@ pub enum ChangeSource {
 pub struct ChangeCheck {
     outcome: ChangeOutcome,
     after: Option<ProjectSnapshot>,
+    validations: ValidationRuns,
 }
 
 impl ChangeCheck {
     /// A blocked change with the validation `report`, without a state after it.
-    fn blocked(report: ValidationReport) -> Self {
+    fn blocked(report: ValidationReport, validations: ValidationRuns) -> Self {
         Self {
             outcome: ChangeOutcome::blocked(report),
             after: None,
+            validations,
         }
     }
 
@@ -675,6 +677,11 @@ impl ChangeCheck {
     /// blocked one leaves the state before.
     pub fn after(&self) -> Option<&ProjectSnapshot> {
         self.after.as_ref()
+    }
+
+    /// The validations the check took.
+    pub fn validations(&self) -> ValidationRuns {
+        self.validations
     }
 
     pub fn into_parts(self) -> (ChangeOutcome, Option<ProjectSnapshot>) {
@@ -698,16 +705,17 @@ pub fn check_change(
     } = description.check(snapshot)?;
 
     let after = snapshot.with_changes(&changed_records);
-    let report = validate_project(&after);
-    if description.blocks(snapshot, &report) {
-        return Ok(ChangeCheck::blocked(report));
+    let mut validations = ValidationRuns::default();
+    let report = validations.validate(&after);
+    if description.blocks(snapshot, &report, &mut validations) {
+        return Ok(ChangeCheck::blocked(report, validations));
     }
 
-    let entries = change_summary(snapshot, &after, &report).into_entries();
+    let entries = change_summary(snapshot, &after, &report, &mut validations).into_entries();
     match source {
         ChangeSource::User => {
             if let Some(error) = locked_object_error(&description, snapshot, &after, &entries) {
-                return Ok(ChangeCheck::blocked(report.with_error(error)));
+                return Ok(ChangeCheck::blocked(report.with_error(error), validations));
             }
         }
         ChangeSource::Ai { allowed_once } => {
@@ -717,7 +725,7 @@ pub fn check_change(
                 let report = errors
                     .into_iter()
                     .fold(report, ValidationReport::with_error);
-                let mut check = ChangeCheck::blocked(report);
+                let mut check = ChangeCheck::blocked(report, validations);
                 check.outcome.locked_for_ai = locked;
                 return Ok(check);
             }
@@ -736,5 +744,6 @@ pub fn check_change(
             locked_for_ai: Vec::new(),
         },
         after: Some(after),
+        validations,
     })
 }

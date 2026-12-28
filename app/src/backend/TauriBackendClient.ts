@@ -1,15 +1,49 @@
+import { measureSince, PROFILE_MEASURES } from "../profile";
 import type { BackendClient } from "./BackendClient";
 import { commands, events } from "./bindings";
 
 /**
  * {@link BackendClient} of the desktop app: the commands generated from Rust, which call the
- * Rust side through Tauri's IPC, plus the event at the end of an AI order.
+ * Rust side through Tauri's IPC, plus the event at the end of an AI order. A command that
+ * answers with the state of the project leaves an entry of the profile (#491).
  */
 export const tauriBackendClient: BackendClient = {
-  ...commands,
+  ...withProfile(commands),
 
   onAiOrderEnded(listener) {
     const listening = events.aiOrderEnded.listen((event) => listener(event.payload));
     return () => void listening.then((stop) => stop());
   },
 };
+
+/** The commands `all`, each measured when its answer holds the state of the project. */
+function withProfile<Commands extends object>(all: Commands): Commands {
+  type Command = (...input: unknown[]) => Promise<unknown>;
+  const measured = Object.entries(all as Record<string, Command>).map(
+    ([name, command]): [string, Command] => [
+      name,
+      async (...input) => {
+        const start = performance.now();
+        const answer = await command(...input);
+        if (holdsProjectState(answer)) {
+          measureSince(PROFILE_MEASURES.receiveState, start, name);
+        }
+        return answer;
+      },
+    ],
+  );
+  return Object.fromEntries(measured) as Commands;
+}
+
+/** Whether `answer` is an accepted one with a `ProjectState`, alone or in a `ChangeResult`. */
+function holdsProjectState(answer: unknown): boolean {
+  const data = field(answer, "data");
+  return Array.isArray(field(data, "scenes")) || Array.isArray(field(field(data, "state"), "scenes"));
+}
+
+/** The field `name` of `value`, `undefined` if it has none. */
+function field(value: unknown, name: string): unknown {
+  return typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)[name]
+    : undefined;
+}

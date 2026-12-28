@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use project_kernel::{
     ChangeOutcome, ChangeSource, ProjectChange, ProjectKernelError, ValidationSeverity,
-    format_project_record_path, load_project,
+    format_project_record_path,
 };
 use serde::{Deserialize, Serialize};
 
@@ -491,9 +491,11 @@ impl Orchestrator {
     /// Reloads the open project from `folder` through the kernel and gives its state; if
     /// that fails, the open project stays as it was.
     pub(crate) fn reload(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
-        let snapshot = load_project(folder).map_err(|error| kernel_error(folder, error))?;
+        let snapshot = self
+            .load_snapshot(folder)
+            .map_err(|error| kernel_error(folder, error))?;
         let project = self.load(snapshot);
-        let state = ProjectState::of(&project, &self.history, self.renovation_filter);
+        let state = self.state_of(&project);
         self.open_project = Some(project);
         self.recheck_ai_set();
         Ok(state)

@@ -1,11 +1,12 @@
 //! The mesh cache and the scenes built with it: the bodies of each component in memory under
 //! its cache key, and from them the scene of each Storey and of all Storeys together.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use geometry::{CUT_PLANE_HEIGHT, GeometryEngine};
 use project_kernel::{
-    ProjectSnapshot, colors_by_renovation_status, derive_surfaces, objects_locked_for_ai,
+    ProjectSnapshot, Storey, colors_by_renovation_status, derive_surfaces, objects_locked_for_ai,
     objects_on_hidden_layers, objects_on_layers_hidden_in, objects_on_locked_layers,
     objects_on_wireframe_layers,
 };
@@ -14,6 +15,7 @@ use super::plan::{PlanAttributes, renovation_colors};
 use super::source::{ComponentSource, ComponentSources};
 use super::types::{AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene};
 use crate::plan_pen_sets::PlanPenSets;
+use crate::profile::{Profiler, Stage};
 use crate::renovation_filter::RenovationFilter;
 
 /// The scenes of a loaded project and its geometry hints.
@@ -42,7 +44,10 @@ impl MeshCache {
     /// until the component changes. Components that no longer exist or have changed leave the
     /// memory. The floor plan of each Storey is drawn with the Pen Set `pen_sets` give it
     /// (#185). With `view`, the Layers of that state count for what is hidden instead of
-    /// those of `snapshot`, e.g. for the commit a view compares with (#386).
+    /// those of `snapshot`, e.g. for the commit a view compares with (#386). `profiler`
+    /// measures what is derived, built by the engine and put together.
+    // The profiler comes on top of everything the scenes are made of.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn scenes(
         &mut self,
         engine: &dyn GeometryEngine,
@@ -51,6 +56,7 @@ impl MeshCache {
         pen_sets: &PlanPenSets,
         renovation_filter: RenovationFilter,
         sources: &ComponentSources,
+        profiler: &Profiler,
     ) -> ProjectScenes {
         let storeys = snapshot.storeys();
         let on_a_storey =
@@ -61,7 +67,7 @@ impl MeshCache {
             None => objects_on_hidden_layers(snapshot),
         };
         hidden.extend(renovation_filter.hidden(snapshot));
-        let all = sources.of(snapshot);
+        let all = sources.of(snapshot, profiler);
         let components: Vec<&dyn ComponentSource> = all
             .iter()
             .map(Box::as_ref)
@@ -76,11 +82,28 @@ impl MeshCache {
         self.built
             .retain(|key, _| current_keys.contains(key.as_str()));
         for component in &components {
-            self.built
-                .entry(component.cache_key().to_string())
-                .or_insert_with(|| component.bodies(engine));
+            match self.built.entry(component.cache_key().to_string()) {
+                Entry::Occupied(_) => profiler.cache_hit(),
+                Entry::Vacant(entry) => {
+                    entry.insert(profiler.time(Stage::Occt, || component.bodies(engine)));
+                }
+            }
         }
 
+        profiler.time_only(Stage::State, || {
+            self.put_together(snapshot, storeys, &components, pen_sets)
+        })
+    }
+
+    /// The scenes and geometry hints of `snapshot` from the bodies in memory of its
+    /// `components`, which are those shown on its `storeys`.
+    fn put_together(
+        &self,
+        snapshot: &ProjectSnapshot,
+        storeys: &[Storey],
+        components: &[&dyn ComponentSource],
+        pen_sets: &PlanPenSets,
+    ) -> ProjectScenes {
         let built = |component: &dyn ComponentSource| &self.built[component.cache_key()];
         // From the Layers as they are now, not from the cache (#171, #172).
         let wireframe = objects_on_wireframe_layers(snapshot);
@@ -106,7 +129,7 @@ impl MeshCache {
                 .collect()
         };
         let surfaces = derive_surfaces(snapshot);
-        let all_meshes = meshes_of(&components);
+        let all_meshes = meshes_of(components);
         ProjectScenes {
             per_storey: storeys
                 .iter()

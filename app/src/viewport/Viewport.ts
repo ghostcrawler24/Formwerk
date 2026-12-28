@@ -46,6 +46,7 @@ import {
 } from "three";
 
 import { axisArc, referenceLinePoints } from "../plan/WallPlan";
+import { measured, PROFILE_MEASURES } from "../profile";
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import {
   dashLength,
@@ -427,6 +428,10 @@ export class Viewport {
    * shows and which IDs are highlighted stay as they are.
    */
   setScene(scene: ViewportScene): void {
+    measured(PROFILE_MEASURES.setScenePlan, () => this.#showScene(scene));
+  }
+
+  #showScene(scene: ViewportScene): void {
     this.#walls = structuredClone(scene.walls ?? []);
     this.#slabs = structuredClone(scene.slabs ?? []);
     if (scene.outlines !== undefined) {

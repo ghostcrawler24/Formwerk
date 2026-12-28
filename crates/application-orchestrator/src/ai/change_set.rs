@@ -20,6 +20,7 @@ use project_kernel::{
 use serde::{Deserialize, Serialize};
 
 use super::proposal::{self, ProposedChange};
+use crate::profile::{Profiler, Stage};
 use crate::{ChangeOperation, Orchestrator};
 
 /// An entry of an AI Change Set as the chat shows it.
@@ -128,9 +129,9 @@ struct CheckedState {
 }
 
 impl CheckedState {
-    fn of(snapshot: ProjectSnapshot) -> Self {
+    fn of(snapshot: ProjectSnapshot, profiler: &Profiler) -> Self {
         Self {
-            report: validate_project(&snapshot),
+            report: profiler.time(Stage::Validate, || validate_project(&snapshot)),
             snapshot,
         }
     }
@@ -154,14 +155,19 @@ impl ChangeSet {
     /// the valid ones before it (Approval, #223: the open entries on the project as it is
     /// now); the other entries keep their check. Their dependencies stay as the AI proposed
     /// them; an entry valid only now (e.g. allowed once, #226) gets its dependencies then.
-    pub(crate) fn recheck_on(&mut self, base: ProjectSnapshot, which: &[usize]) {
+    pub(crate) fn recheck_on(
+        &mut self,
+        base: ProjectSnapshot,
+        which: &[usize],
+        profiler: &Profiler,
+    ) {
         self.set_base(base);
         self.state = None;
         let allowed = self.allowed_once.clone();
         let was_valid: Vec<bool> = self.entries.iter().map(SetEntry::is_valid).collect();
         for &index in which {
             let proposal = self.entries[index].proposal.clone();
-            let checked = self.check_entry(&proposal, index, &allowed);
+            let checked = self.check_entry(&proposal, index, &allowed, profiler);
             let entry = &mut self.entries[index];
             entry.change = checked.change;
             entry.check = checked.check;
@@ -179,9 +185,9 @@ impl ChangeSet {
     }
 
     /// The project after the valid entries of the last check, the base without one.
-    pub(crate) fn checked_snapshot(&mut self) -> Option<&ProjectSnapshot> {
+    pub(crate) fn checked_snapshot(&mut self, profiler: &Profiler) -> Option<&ProjectSnapshot> {
         self.base.as_ref()?;
-        Some(&self.state().snapshot)
+        Some(&self.state(profiler).snapshot)
     }
 
     /// The call `call` of „Änderung vorschlagen“ on the open project of `orchestrator`: a
@@ -194,6 +200,7 @@ impl ChangeSet {
         orchestrator: &Orchestrator,
         call: &AiToolCall,
     ) -> AiToolResult {
+        let profiler = &orchestrator.profiler;
         let result = |content: String, is_error: bool| AiToolResult {
             call_id: call.id.clone(),
             content,
@@ -217,7 +224,8 @@ impl ChangeSet {
         let (index, notice) = match input.replaces {
             None => {
                 let allowed = self.allowed_once.clone();
-                let checked = self.check_entry(&input.change, self.entries.len(), &allowed);
+                let checked =
+                    self.check_entry(&input.change, self.entries.len(), &allowed, profiler);
                 let notice = checked.notice;
                 self.entries.push(SetEntry {
                     proposal: input.change,
@@ -251,7 +259,7 @@ impl ChangeSet {
                         );
                     }
                 }
-                let mut notices = self.recheck();
+                let mut notices = self.recheck(profiler);
                 (index, notices.swap_remove(index))
             }
         };
@@ -380,6 +388,7 @@ impl ChangeSet {
         proposal: &ProposedChange,
         index: usize,
         allowed: &[String],
+        profiler: &Profiler,
     ) -> Checked {
         let parts = self
             .entries
@@ -390,20 +399,20 @@ impl ChangeSet {
         if let Some(random) = &random {
             random.replay(&parts);
         }
-        let state = self.state();
-        let mut checked = check(&state.snapshot, &state.report, proposal, allowed);
+        let state = self.state(profiler);
+        let mut checked = check(&state.snapshot, &state.report, proposal, allowed, profiler);
         checked.random_parts = random.map(|random| random.given()).unwrap_or_default();
         checked
     }
 
     /// The state after the valid entries, the base before the first.
-    fn state(&mut self) -> &CheckedState {
+    fn state(&mut self, profiler: &Profiler) -> &CheckedState {
         if self.state.is_none() {
             let base = self
                 .base
                 .clone()
                 .expect("the base comes with the first entry");
-            self.state = Some(CheckedState::of(base));
+            self.state = Some(CheckedState::of(base, profiler));
         }
         self.state.as_ref().expect("the state was just set")
     }
@@ -411,13 +420,13 @@ impl ChangeSet {
     /// Checks every entry again in order, from the base: after a replacement, the entries
     /// after it are checked on the state the replacement leaves. The notice of each entry
     /// ([`ProposedChange::notice`]), in their order.
-    fn recheck(&mut self) -> Vec<Option<String>> {
+    fn recheck(&mut self, profiler: &Profiler) -> Vec<Option<String>> {
         self.state = None;
         let allowed = self.allowed_once.clone();
         let mut notices = Vec::new();
         for index in 0..self.entries.len() {
             let proposal = self.entries[index].proposal.clone();
-            let checked = self.check_entry(&proposal, index, &allowed);
+            let checked = self.check_entry(&proposal, index, &allowed, profiler);
             let entry = &mut self.entries[index];
             entry.change = checked.change;
             entry.check = checked.check;
@@ -564,6 +573,7 @@ fn check(
     report: &ValidationReport,
     proposal: &ProposedChange,
     allowed: &[String],
+    profiler: &Profiler,
 ) -> Checked {
     let change = proposal.kernel_change(snapshot);
     let notice = proposal.notice(snapshot);
@@ -584,6 +594,7 @@ fn check(
             };
         }
     };
+    profiler.validated(checked.validations());
     let (outcome, after) = checked.into_parts();
     let Some(after) = after else {
         return Checked {

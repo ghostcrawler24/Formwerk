@@ -276,8 +276,9 @@ impl Orchestrator {
         }
         let base = self.commit_state(folder, &base_commit)?;
         let incoming = self.commit_state(folder, &source_commit)?;
-        let target_state =
-            project_kernel::load_project(folder).map_err(|error| kernel_error(folder, error))?;
+        let target_state = self
+            .load_snapshot(folder)
+            .map_err(|error| kernel_error(folder, error))?;
         // A take-over into `main` makes no merge commit: what it brought gets its state at the
         // take-over as common state, from the source commit of its Provenance file (#453).
         let base =

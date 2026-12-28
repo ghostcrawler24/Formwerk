@@ -71,11 +71,8 @@ impl Orchestrator {
             &self.plan_pen_sets,
             self.renovation_filter,
             &self.component_sources,
+            &self.profiler,
         );
-        Ok(ProjectState::of(
-            project,
-            &self.history,
-            self.renovation_filter,
-        ))
+        self.project_state()
     }
 }

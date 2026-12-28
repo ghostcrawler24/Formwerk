@@ -30,12 +30,17 @@ use super::types::{
     SceneMesh, SceneOpening, SceneOutline, SceneReveal, WallEnd,
 };
 use crate::AiAccess;
+use crate::profile::{Profiler, Stage};
 
 /// The windows and doors of `snapshot` whose wall has typed wall parameters, as components
 /// of the scene, in the kernel's order.
-pub(super) fn opening_sources(snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> {
-    let walls = derive_wall_parameters(snapshot);
-    derive_opening_parameters(snapshot)
+pub(super) fn opening_sources(
+    snapshot: &ProjectSnapshot,
+    profiler: &Profiler,
+) -> Vec<Box<dyn ComponentSource>> {
+    let walls = profiler.time(Stage::Derive, || derive_wall_parameters(snapshot));
+    profiler
+        .time(Stage::Derive, || derive_opening_parameters(snapshot))
         .into_iter()
         .filter_map(|opening| {
             let wall = walls

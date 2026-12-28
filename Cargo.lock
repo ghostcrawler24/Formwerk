@@ -1073,6 +1073,7 @@ dependencies = [
  "remote-github",
  "remote-host",
  "serde",
+ "serde_json",
  "specta",
  "specta-typescript",
  "tauri",

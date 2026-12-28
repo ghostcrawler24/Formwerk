@@ -9,7 +9,7 @@ use std::path::Path;
 
 use project_kernel::{
     ChangeOutcome, ChangeSource, IdRandom, IdScheme, ProjectChange, ProjectKernelError,
-    ProjectSnapshot, apply_change_from, apply_change_with_scheme, branch_code_of, load_project,
+    ProjectSnapshot, apply_change_to, branch_code_of,
 };
 
 use crate::Orchestrator;
@@ -71,9 +71,10 @@ impl Orchestrator {
             Some(project) if project.snapshot.root() == folder => {
                 self.id_scheme_of(&project.snapshot)
             }
-            _ => self.id_scheme_of(&load_project(folder)?),
+            _ => self.id_scheme_of(&self.load_snapshot(folder)?),
         };
-        match scheme {
+        let snapshot = self.load_snapshot(folder)?;
+        let snapshot = match scheme {
             Some(scheme) => {
                 let scheme = match replaying(&scheme) {
                     Some((scheme, random)) => {
@@ -82,10 +83,13 @@ impl Orchestrator {
                     }
                     None => scheme,
                 };
-                apply_change_with_scheme(folder, change, source, &scheme)
+                snapshot.with_id_scheme(scheme)
             }
-            None => apply_change_from(folder, change, source),
-        }
+            None => snapshot,
+        };
+        let check = apply_change_to(&snapshot, change, source)?;
+        self.profiler.validated(check.validations());
+        Ok(check.into_parts().0)
     }
 }
 

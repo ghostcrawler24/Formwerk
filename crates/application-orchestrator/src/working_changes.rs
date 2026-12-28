@@ -7,10 +7,7 @@
 use std::fs;
 use std::path::Path;
 
-use project_kernel::{
-    CadAttributeKind, EntityKind, ProjectSnapshot, ValidationStatus, load_project,
-    summarize_project_change, validate_project,
-};
+use project_kernel::{CadAttributeKind, EntityKind, ProjectSnapshot, ValidationStatus};
 use serde::Serialize;
 
 use crate::model_commit::{commit_blocked, version_control_error};
@@ -124,12 +121,14 @@ impl Orchestrator {
     /// is no open project, or the folder or the last commit could not be read.
     pub fn working_changes(&self) -> Result<WorkingChanges, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root();
-        let current = load_project(folder).map_err(|error| kernel_error(folder, error))?;
+        let current = self
+            .load_snapshot(folder)
+            .map_err(|error| kernel_error(folder, error))?;
         let committed = self.last_commit_state(folder)?;
-        let summary = summarize_project_change(&committed, &current);
+        let summary = self.summary_of(&committed, &current);
         Ok(WorkingChanges {
             entries: summary.entries().iter().map(WorkingChange::from).collect(),
-            commit_blocked: commit_blocked(&validate_project(&current))
+            commit_blocked: commit_blocked(&self.validated(&current))
                 .map(|blocked| blocked.to_string()),
         })
     }
@@ -173,7 +172,8 @@ impl Orchestrator {
                 .map_err(version_control_error)?;
             fs::rename(&partial, &state).map_err(io_error)?;
         }
-        load_project(&state).map_err(|error| kernel_error(&state, error))
+        self.load_snapshot(&state)
+            .map_err(|error| kernel_error(&state, error))
     }
 }
 

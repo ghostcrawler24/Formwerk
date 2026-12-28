@@ -56,8 +56,9 @@ impl Orchestrator {
         let pending = self.migrate_id_system(&folder).unwrap_or_default();
         self.complete_cad_attributes(&folder);
         let failure = agent_guide::remove(&folder).err();
-        let snapshot =
-            project_kernel::load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
+        let snapshot = self
+            .load_snapshot(&folder)
+            .map_err(|error| kernel_error(&folder, error))?;
         Ok(self.open(snapshot, failure, pending))
     }
 
@@ -81,8 +82,7 @@ impl Orchestrator {
 
     /// The state of the open project.
     pub fn project_state(&self) -> Result<ProjectState, OrchestratorError> {
-        self.current_project()
-            .map(|project| ProjectState::of(project, &self.history, self.renovation_filter))
+        self.current_project().map(|project| self.state_of(project))
     }
 
     fn ensure_repository(&self, folder: &Path) -> Result<(), OrchestratorError> {
@@ -116,7 +116,7 @@ impl Orchestrator {
         let mut project = self.load(snapshot);
         project.agent_guide_failure = agent_guide_failure;
         project.id_migration_pending = id_migration_pending;
-        let state = ProjectState::of(&project, &self.history, self.renovation_filter);
+        let state = self.state_of(&project);
         self.remember_project(&state.folder, &state.name);
         self.open_project = Some(project);
         state
@@ -133,8 +133,9 @@ impl Orchestrator {
     pub(crate) fn reload_after_checkout(&mut self) -> Result<ProjectState, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root().to_path_buf();
         let failure = agent_guide::remove(&folder).err();
-        let snapshot =
-            project_kernel::load_project(&folder).map_err(|error| kernel_error(&folder, error))?;
+        let snapshot = self
+            .load_snapshot(&folder)
+            .map_err(|error| kernel_error(&folder, error))?;
         self.history.clear();
         let mut project = self.load(snapshot);
         project.agent_guide_failure = failure;

@@ -30,6 +30,7 @@ use super::change_set::{AiEntryChange, AiEntryStatus, ChangeSet, EntryCheck, Set
 use super::lock_question::AiLockQuestion;
 use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries};
 use crate::plan_pen_sets::PlanPenSets;
+use crate::profile::Profiler;
 use crate::renovation_filter::RenovationFilter;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 use crate::{
@@ -251,7 +252,7 @@ impl Orchestrator {
             }
             AiDecision::Accept => {
                 let snapshot = self.current_project()?.snapshot.clone();
-                open.set.recheck_on(snapshot, &indices);
+                open.set.recheck_on(snapshot, &indices, &self.profiler);
                 let applied = self.apply_ai_entries(&mut open.set, &indices, &open.order_text);
                 let applied = match applied {
                     Ok(applied) => applied.applied,
@@ -394,7 +395,8 @@ impl Orchestrator {
         let undecided: Vec<usize> = (0..open.decisions.len())
             .filter(|&index| open.decisions[index].is_none())
             .collect();
-        open.set.recheck_on(project.snapshot.clone(), &undecided);
+        open.set
+            .recheck_on(project.snapshot.clone(), &undecided, &self.profiler);
         for &index in &undecided {
             let entry = &open.set.entries()[index];
             open.was_open[index] |= entry.is_valid() || entry.is_locked();
@@ -414,6 +416,7 @@ impl Orchestrator {
             &self.component_sources,
             &project.scenes,
             &undecided,
+            &self.profiler,
         );
         self.ai.open_set = Some(open);
     }
@@ -512,6 +515,8 @@ impl OpenSet {
     /// Builds the preview of the valid ones of the entries `undecided`, checked on the
     /// project with the scenes `scenes`, its components those of the walls and of the kinds
     /// among `sources`.
+    // The profiler comes on top of everything the scenes are made of.
+    #[allow(clippy::too_many_arguments)]
     fn build_preview(
         &mut self,
         engine: &dyn GeometryEngine,
@@ -520,16 +525,23 @@ impl OpenSet {
         sources: &ComponentSources,
         scenes: &ProjectScenes,
         undecided: &[usize],
+        profiler: &Profiler,
     ) {
         let mut proposed = proposed(self.set.entries(), undecided);
         let after: ProjectSnapshot = self
             .set
-            .checked_snapshot()
+            .checked_snapshot(profiler)
             .expect("the set was just checked")
             .clone();
-        let after = self
-            .meshes
-            .scenes(engine, &after, None, pen_sets, renovation_filter, sources);
+        let after = self.meshes.scenes(
+            engine,
+            &after,
+            None,
+            pen_sets,
+            renovation_filter,
+            sources,
+            profiler,
+        );
         mark_hosts(&mut proposed, [&after, scenes]);
         let shown = |id: &str| match proposed.get(id) {
             Some(AiProposed::Deleted) | None => None,

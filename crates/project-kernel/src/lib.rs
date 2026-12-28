@@ -98,12 +98,13 @@ pub use cad_attribute_change::{
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
     ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewSlab, NewWall,
-    ProjectChange, apply_change, apply_change_from, apply_change_with_scheme, check_change,
+    ProjectChange, apply_change, apply_change_from, apply_change_to, apply_change_with_scheme,
+    check_change,
 };
 pub use change_description::{ChangeDescription, new_errors};
 pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
-    summarize_project_change,
+    summarize_project_change, summarize_project_change_with_runs,
 };
 pub use clipboard::Clipboard;
 pub use comment_thread::{
@@ -209,7 +210,8 @@ pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use validation::{
-    ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
+    ValidationDiagnostic, ValidationReport, ValidationRuns, ValidationSeverity, ValidationStatus,
+    validate_project,
 };
 pub use wall_adjust::{WallAdjust, parallel_to_target};
 pub use wall_creation::WallChain;

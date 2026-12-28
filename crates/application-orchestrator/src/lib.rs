@@ -44,13 +44,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use geometry::GeometryEngine;
-use project_kernel::{
-    Clipboard, IdRandom, MergeSession, ProjectSnapshot, ValidationReport, validate_project,
-};
+use project_kernel::{Clipboard, IdRandom, MergeSession, ProjectSnapshot, ValidationReport};
 use version_control::VersionControl;
 
 use crate::history::History;
 use crate::plan_pen_sets::PlanPenSets;
+use crate::profile::Profiler;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 
 mod agent_guide;
@@ -89,6 +88,7 @@ mod opening_type_values;
 mod parameter_names;
 mod parameters;
 mod plan_pen_sets;
+mod profile;
 mod project_settings;
 mod projects;
 mod recent_projects;
@@ -162,6 +162,7 @@ pub use parameters::{
     CadAttributeKind, ObjectParameter, ParameterBound, ParameterCondition, ParameterDefinition,
     ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue, TableGrid,
 };
+pub use profile::{ActionProfile, PROFILE_PREFIX, Stage, StageRuns};
 pub use project_settings::{
     AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit,
 };
@@ -245,6 +246,10 @@ pub struct Orchestrator {
     /// The merge logs of the commits of `main` read for the aliases of a branch, by commit
     /// (#461, `id_resolution.rs`).
     main_logs: id_resolution::MainLogs,
+    /// Measures the stages of the action that runs (#491, `profile.rs`).
+    profiler: Profiler,
+    /// The profile of the last action.
+    last_profile: Option<ActionProfile>,
 }
 
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
@@ -291,6 +296,8 @@ impl Orchestrator {
             into_main: None,
             before_merge_push: None,
             main_logs: Default::default(),
+            profiler: Profiler::default(),
+            last_profile: None,
         }
     }
 
@@ -329,7 +336,7 @@ impl Orchestrator {
             agent_guide_failure,
             id_migration_pending,
             id_aliases: self.aliases_of(&snapshot),
-            report: validate_project(&snapshot),
+            report: self.validated(&snapshot),
             scenes: self.mesh_cache.scenes(
                 self.geometry_engine.as_ref(),
                 &snapshot,
@@ -337,6 +344,7 @@ impl Orchestrator {
                 &self.plan_pen_sets,
                 self.renovation_filter,
                 &self.component_sources,
+                &self.profiler,
             ),
             snapshot,
         }

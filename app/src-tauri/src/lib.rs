@@ -22,7 +22,8 @@
 //! For the end-to-end test, a debug build lets environment variables replace the folder
 //! dialog and the user-local data folder, give the app a scripted fake AI provider, turn on
 //! the patch prototype of the AI and replace GitHub by a fake ([`TestOverrides`],
-//! [`fake_github`]).
+//! [`fake_github`]). `FORMWERK_PROFILE=1` turns on the profile log, in every build
+//! ([`profile_log`]).
 
 use std::sync::{Arc, Mutex};
 
@@ -44,6 +45,7 @@ mod fake_github;
 mod folder_dialog;
 mod github_commands;
 mod keyring_store;
+mod profile_log;
 mod remote_commands;
 mod test_overrides;
 
@@ -56,9 +58,11 @@ pub fn run() {
     let specta = specta_builder();
     let overrides = TestOverrides::of_this_build();
     overrides.announce();
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(specta.invoke_handler())
+    let mut app = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    if profile_log::enabled() {
+        app = app.plugin(profile_log::webview_plugin());
+    }
+    app.invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             let user_data_folder = match &overrides.user_data_folder {
                 Some(folder) => folder.clone(),

@@ -33,7 +33,7 @@ use crate::representation::{
     string_field,
 };
 use crate::validation::{
-    ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
+    ValidationDiagnostic, ValidationReport, ValidationRuns, ValidationSeverity, ValidationStatus,
 };
 
 /// The Change Summary from `before` to `after`, e.g. the Working Changes since the last
@@ -45,18 +45,31 @@ pub fn summarize_project_change(
     before: &ProjectSnapshot,
     after: &ProjectSnapshot,
 ) -> ChangeSummary {
-    let entries = change_summary(before, after, &validate_project(after)).into_entries();
-    ChangeSummary {
+    summarize_project_change_with_runs(before, after).0
+}
+
+/// [`summarize_project_change`] with the validations it took.
+pub fn summarize_project_change_with_runs(
+    before: &ProjectSnapshot,
+    after: &ProjectSnapshot,
+) -> (ChangeSummary, ValidationRuns) {
+    let mut runs = ValidationRuns::default();
+    let after_report = runs.validate(after);
+    let entries = change_summary(before, after, &after_report, &mut runs).into_entries();
+    let summary = ChangeSummary {
         entries: fold_deleted_subblocks(entries),
-    }
+    };
+    (summary, runs)
 }
 
 /// [`summarize_project_change`] with the validation `after_report` of `after` already at
-/// hand, as „Änderung anwenden“ has it; `before` is validated only for a deleted entry.
+/// hand, as „Änderung anwenden“ has it; `before` is validated only for a deleted entry, as
+/// one of `runs`.
 pub(crate) fn change_summary(
     before: &ProjectSnapshot,
     after: &ProjectSnapshot,
     after_report: &ValidationReport,
+    runs: &mut ValidationRuns,
 ) -> ChangeSummary {
     let before_report = OnceCell::new();
     let mut entity_ids = BTreeSet::new();
@@ -98,10 +111,9 @@ pub(crate) fn change_summary(
             ChangeOperation::Created | ChangeOperation::Updated => {
                 diagnostics_for_entry(after_report, entry)
             }
-            ChangeOperation::Deleted => diagnostics_for_entry(
-                before_report.get_or_init(|| validate_project(before)),
-                entry,
-            ),
+            ChangeOperation::Deleted => {
+                diagnostics_for_entry(before_report.get_or_init(|| runs.validate(before)), entry)
+            }
         };
 
         let component_kind = match operation {

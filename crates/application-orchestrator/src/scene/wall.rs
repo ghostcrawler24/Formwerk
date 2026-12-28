@@ -17,14 +17,19 @@ use super::types::{
     SceneLine, SceneMesh, SceneOutline, SceneWall,
 };
 use crate::AiAccess;
+use crate::profile::{Profiler, Stage};
 
 /// The walls of `snapshot` on a Storey of the project as components of the scene, in the
 /// kernel's order: the kind the scene always knows (`ComponentSources`).
-pub(super) fn wall_sources(snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> {
+pub(super) fn wall_sources(
+    snapshot: &ProjectSnapshot,
+    profiler: &Profiler,
+) -> Vec<Box<dyn ComponentSource>> {
     let storeys = snapshot.storeys();
     // Corners join with every wall on a Storey; whether a hidden partner is cut against
     // is the kernel's intersected connections (#173), not the scene's filter of the Layers.
-    let all_walls: Rc<[WallParameters]> = derive_wall_parameters(snapshot)
+    let all_walls: Rc<[WallParameters]> = profiler
+        .time(Stage::Derive, || derive_wall_parameters(snapshot))
         .into_iter()
         .filter(|wall| {
             storeys
@@ -33,7 +38,9 @@ pub(super) fn wall_sources(snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentS
         })
         .collect();
     // The slabs a wall meets cut its layers, whatever their Storey (#316).
-    let slabs: Rc<[SlabParameters]> = derive_slab_parameters(snapshot).into();
+    let slabs: Rc<[SlabParameters]> = profiler
+        .time(Stage::Derive, || derive_slab_parameters(snapshot))
+        .into();
     (0..all_walls.len())
         .map(|index| {
             Box::new(WallSource {

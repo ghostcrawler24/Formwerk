@@ -9,7 +9,7 @@ use std::path::Path;
 
 use project_kernel::{
     BRANCH_CODES_RECORD, branch_code_of, branch_codes, branch_codes_text_with, is_branch_code,
-    load_project, parse_branch_codes, suggest_branch_code,
+    parse_branch_codes, suggest_branch_code,
 };
 use serde::Serialize;
 use version_control::VersionControl;
@@ -152,7 +152,9 @@ impl Orchestrator {
             };
             return Err(error);
         }
-        let snapshot = load_project(folder).map_err(|error| kernel_error(folder, error))?;
+        let snapshot = self
+            .load_snapshot(folder)
+            .map_err(|error| kernel_error(folder, error))?;
         self.open_project = Some(self.load(snapshot));
         Ok(())
     }

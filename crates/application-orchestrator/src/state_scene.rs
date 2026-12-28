@@ -12,6 +12,7 @@ use geometry::GeometryEngine;
 use project_kernel::{MergeSide, ProjectSnapshot};
 
 use crate::plan_pen_sets::PlanPenSets;
+use crate::profile::Profiler;
 use crate::renovation_filter::RenovationFilter;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 use crate::{
@@ -89,6 +90,8 @@ pub(crate) struct StatePainter<'a> {
     pub(crate) pen_sets: &'a PlanPenSets,
     pub(crate) renovation_filter: RenovationFilter,
     pub(crate) view: Option<&'a ProjectSnapshot>,
+    /// Measures what it draws (`profile.rs`).
+    pub(crate) profiler: &'a Profiler,
 }
 
 impl StatePainter<'_> {
@@ -106,6 +109,7 @@ impl StatePainter<'_> {
             self.pen_sets,
             self.renovation_filter,
             self.sources,
+            self.profiler,
         )
     }
 
@@ -294,6 +298,7 @@ impl Orchestrator {
             pen_sets: &self.plan_pen_sets,
             renovation_filter: self.renovation_filter,
             view: None,
+            profiler: &self.profiler,
         };
         (painter, &mut self.kept_states)
     }
@@ -312,6 +317,7 @@ impl Orchestrator {
             pen_sets: &self.plan_pen_sets,
             renovation_filter: self.renovation_filter,
             view: view.or_else(|| self.open_project.as_ref().map(|open| &open.snapshot)),
+            profiler: &self.profiler,
         };
         (painter, &mut self.kept_states)
     }
