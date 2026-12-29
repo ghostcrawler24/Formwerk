@@ -49,12 +49,14 @@ import {
   git,
   movePointer,
   projectState,
+  readFrame,
   readRecord,
   release,
   selectAt,
   typeOver,
   wallFile,
   wallRecord,
+  type PlanFrame,
 } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
@@ -79,7 +81,7 @@ type Point = readonly [number, number];
  * something else, which {@link readFrame} finds out. With „Rasterfang“ every click of a tool
  * that draws lands on the grid of 0.1 m.
  */
-let frame = { x: 0, y: 0, pixelsPerMetre: 50 };
+let frame: PlanFrame = { x: 0, y: 0, pixelsPerMetre: 50 };
 
 /** Where `point` lies in the floor plan, in px from its middle, y downwards. */
 function px([x, y]: Point): { x: number; y: number } {
@@ -289,7 +291,7 @@ test("the demo of M5.2: the settings of a wall on another branch only to look at
   await step(`2. „Markierungsbereich“ around ${MOVED.id} and ${THICKER.id}; with ${MOVED.id} and ${OUTSIDE.id} selected „Verschieben“ moves only ${MOVED.id}, by 0.6 m`, async () => {
     await openMainPlan();
     const plan = await mainPlan();
-    await readFrame(plan);
+    frame = await readFrame(plan);
     const others = [...OUTER_WALLS, THICKER.id, OUTSIDE.id];
     const before = new Map(others.map((id) => [id, wallFile(id)]));
 
@@ -639,27 +641,6 @@ async function orbit(view: WebdriverIO.Element, dy: number): Promise<void> {
     .move({ origin: view, x: 0, y: Math.round(dy / 2), duration: 200 })
     .up()
     .perform();
-}
-
-/** Finds out what `plan` shows, from the coordinates in the status bar at two of its places. */
-async function readFrame(plan: WebdriverIO.Element): Promise<void> {
-  const coordinates = async (offset: { x: number; y: number }) => {
-    await movePointer(plan, offset);
-    const text = await browser().$(".statusbar-coordinates").getText();
-    const match = /^x (-?\d+\.\d+) m · y (-?\d+\.\d+) m$/.exec(text);
-    if (match === null) {
-      throw new Error(`the status bar shows no coordinates but „${text}“`);
-    }
-    return { x: Number(match[1]), y: Number(match[2]) };
-  };
-  const reach = 200;
-  const left = await coordinates({ x: -reach, y: 0 });
-  const right = await coordinates({ x: reach, y: 0 });
-  frame = {
-    x: (left.x + right.x) / 2,
-    y: (left.y + right.y) / 2,
-    pixelsPerMetre: (2 * reach) / (right.x - left.x),
-  };
 }
 
 /** A double click into `plan`, `offset` px from its middle. */
