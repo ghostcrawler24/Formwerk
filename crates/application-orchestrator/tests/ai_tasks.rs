@@ -127,9 +127,15 @@ fn every_expectation_holds_after_its_solution_and_not_on_the_project_before() {
     assert!(tasks.len() >= 10, "about ten orders");
     let do_nothing: Value = serde_json::from_str(r#"[ { "text": "Erledigt." } ]"#).unwrap();
     for task in &tasks {
-        let solved = scripted(task, &task.solution);
+        // The orders of M23 need what the harness offers, e.g. the help and the AI Patch.
+        let offered = variant(if task.milestone == "M23" {
+            "harness"
+        } else {
+            "heute"
+        });
+        let solved = scripted_in(task, &task.solution, offered);
         assert!(solved.success, "{}: {:#?}", task.id, solved);
-        let untouched = scripted(task, &do_nothing);
+        let untouched = scripted_in(task, &do_nothing, offered);
         assert!(!untouched.success, "{}: {:#?}", task.id, untouched);
     }
 }
@@ -318,7 +324,7 @@ fn each_variant_offers_its_tools_and_the_system_text_names_only_those() {
         ),
     ];
     let names: Vec<&str> = VARIANTS.iter().map(|variant| variant.name).collect();
-    assert_eq!(names, ["heute", "lesen", "patch"]);
+    assert_eq!(names, ["heute", "lesen", "patch", "harness"]);
 
     for (name, tools) in expected {
         let provider =
@@ -620,4 +626,81 @@ fn the_check_layers_holds_for_the_materials_from_the_named_face_to_the_other() {
     assert!(!holds_before(layers("wall-anbau-001", "west")));
     // A wall without Assembly has no layers.
     assert!(!holds_before(layers("wall-001", "south")));
+}
+
+#[test]
+fn m23_has_five_to_seven_orders_of_documentation_and_format_without_names_of_tools() {
+    let selected = select(tasks(), Some("M23"), None).unwrap().tasks;
+
+    assert!((5..=7).contains(&selected.len()), "{}", selected.len());
+    for category in [Category::Doku, Category::Format] {
+        assert!(
+            selected.iter().any(|task| task.category == category),
+            "{category:?}"
+        );
+    }
+    for task in &selected {
+        assert!(matches!(task.category, Category::Doku | Category::Format));
+        for tool in variant("harness").tools {
+            assert!(!task.text.contains(tool), "{}: {tool}", task.id);
+        }
+    }
+}
+
+#[test]
+fn the_variant_harness_offers_every_tool_of_formwerk() {
+    let tools = variant("harness").tools;
+    for name in [
+        "overview",
+        "read_component",
+        "select_by_criteria",
+        "read_project_file",
+        "describe_type",
+        "read_help",
+        "recall",
+        "propose_change",
+        "propose_patch",
+        "remember",
+    ] {
+        assert!(tools.contains(&name), "{name}");
+    }
+}
+
+#[test]
+fn the_check_of_a_cad_attribute_reads_the_entry_in_its_file() {
+    let layer = |entry: &str, name: &str| json!({ "attributeFile": "cad/layers.json", "entry": entry, "values": { "name": name } });
+    assert!(holds_before(layer("layer-001", "Wand")));
+    assert!(!holds_before(layer("layer-001", "Dämmung")));
+    assert!(!holds_before(layer("layer-999", "Wand")));
+}
+
+#[test]
+fn the_budget_counts_the_higher_price_of_a_long_request() {
+    let tasks = select(tasks(), None, Some("frage-dicke")).unwrap().tasks;
+    let provider = ScriptedProvider::from_json(
+        r#"[{ "text": "0,24 m", "tokens": { "input": 200000, "output": 1000 } }]"#,
+    )
+    .unwrap();
+    let budget = Arc::new(Budget::new(2.0));
+
+    let outcomes = run_tasks(
+        &tasks,
+        &Run {
+            provider_id: "claude",
+            provider: Arc::new(provider),
+            key: None,
+            model: Some("claude-haiku-5-5"),
+            variant: variant("harness"),
+            budget: Some(budget.clone()),
+        },
+        |_| {},
+    );
+
+    // Above 100 000 tokens Haiku 5.5 costs 0.50 / 2.50 USD for a million tokens.
+    assert!(
+        (budget.spent_usd() - 0.1025).abs() < 1e-9,
+        "{}",
+        budget.spent_usd()
+    );
+    assert!((outcomes[0].cost_usd - 0.1025).abs() < 1e-9);
 }

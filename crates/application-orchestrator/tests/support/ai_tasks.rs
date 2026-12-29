@@ -122,6 +122,11 @@ pub enum Category {
     Frage,
     /// Respects what is locked for the AI.
     Sperre,
+    /// Needs a term, a limit or a rule of Formwerk, or its operating help (#523).
+    Doku,
+    /// Needs the format of the records: a field without a command of its own, an entry of a
+    /// catalog by its name, positions and connections (#523).
+    Format,
 }
 
 /// A check of the expectation of a task, by its fields.
@@ -203,6 +208,15 @@ pub enum Check {
         parameters_of: Vec<Criterion>,
         values: BTreeMap<String, Option<ParameterValue>>,
     },
+    /// The entry `entry` of the CAD Attribute file `attributeFile` (e.g. `cad/layers.json`)
+    /// has the values `values`, by its keys as the file writes them (#523): no parameter of a
+    /// component and no criterion names them.
+    #[serde(rename_all = "camelCase")]
+    AttributeOf {
+        attribute_file: String,
+        entry: String,
+        values: BTreeMap<String, Value>,
+    },
 }
 
 /// The tolerance of a check of positions and heights without one (metres).
@@ -252,7 +266,8 @@ pub struct Variant {
 /// The variants of the run (spec #279, *Testaufträge und Lauf*). `heute`: the tools as
 /// after M10; `lesen`: the same and the reading tools of M3.8, `read_project_file` (#285)
 /// and `describe_type` (#286); `patch`: the same as `heute` and the AI Patch
-/// `propose_patch` (#513).
+/// `propose_patch` (#513); `harness`: every tool Formwerk offers since the AI Harness (M23),
+/// which the orders of M23 need.
 pub const VARIANTS: &[Variant] = &[
     Variant {
         name: "heute",
@@ -284,6 +299,21 @@ pub const VARIANTS: &[Variant] = &[
             "propose_patch",
         ],
     },
+    Variant {
+        name: "harness",
+        tools: &[
+            "overview",
+            "read_component",
+            "select_by_criteria",
+            "read_project_file",
+            "describe_type",
+            "read_help",
+            "recall",
+            "propose_change",
+            "propose_patch",
+            "remember",
+        ],
+    },
 ];
 
 /// The result of a task, as the run writes it.
@@ -301,6 +331,9 @@ pub struct Outcome {
     /// The names of the tools the AI called, in order.
     pub tool_calls: Vec<String>,
     pub tokens: Tokens,
+    /// The input, cached tokens included, of the largest single request of the task, the one
+    /// for the comment too: a model may cost more above a length of one request (#566).
+    pub largest_request_input: u64,
     /// Estimated costs in USD, from the price list of the orchestrator.
     pub cost_usd: f64,
     /// The AI Repair Attempts of the order, from its Provenance Log.
@@ -316,6 +349,88 @@ pub struct Outcome {
     /// Why there is no comment although the run asks for one: [`COMMENT_SKIPPED`] if the
     /// budget was reached, else why the follow-up request ended without an answer.
     pub comment_note: Option<String>,
+    /// The comment by its three sections; `None` without a comment or if it has none.
+    pub comment_sections: Option<CommentSections>,
+    /// What the run itself reported of the task: failed lines of the chat, entries of the AI
+    /// Change Set with a message and the checks it missed.
+    pub messages: Vec<String>,
+}
+
+/// The lines of the three sections of a comment (#300), as the AI wrote them.
+#[derive(Debug, Default, Clone, PartialEq, Serialize)]
+pub struct CommentSections {
+    /// *Fundorte*: what it read where.
+    pub found: Vec<String>,
+    /// *Fehlte*: what it looked for in vain.
+    pub missing: Vec<String>,
+    /// *Vorschlag*: what would have helped.
+    pub suggestions: Vec<String>,
+}
+
+/// The sections of the comment `text`: the lines below each of the three headings, without
+/// their list marks, a line „Nichts“ left out. Nothing is read into them; `None` for a comment
+/// without any of the headings.
+pub fn comment_sections(text: &str) -> Option<CommentSections> {
+    let mut sections = CommentSections::default();
+    let mut section: Option<usize> = None;
+    for line in text.lines() {
+        let (heading, rest) = match heading(line) {
+            Some((index, rest)) => (Some(index), rest),
+            None => (None, line),
+        };
+        section = heading.or(section);
+        let Some(index) = section else {
+            continue;
+        };
+        let item = without_mark(rest);
+        if item.is_empty() || item.trim_end_matches('.').eq_ignore_ascii_case("nichts") {
+            continue;
+        }
+        let items = [
+            &mut sections.found,
+            &mut sections.missing,
+            &mut sections.suggestions,
+        ];
+        items.into_iter().nth(index)?.push(item.to_string());
+    }
+    section.map(|_| sections)
+}
+
+/// The number of the section `line` is the heading of, and the text behind the heading: a line
+/// in bold or with `#`, or the word alone or with a colon.
+fn heading(line: &str) -> Option<(usize, &str)> {
+    let line = line.trim();
+    let marked = line.starts_with("**") || line.starts_with('#');
+    let bare = line.trim_start_matches(['#', '*', ' ']);
+    let words = [
+        ("Fundorte", 0),
+        ("Fehlte", 1),
+        ("Vorschläge", 2),
+        ("Vorschlag", 2),
+    ];
+    words.into_iter().find_map(|(word, index)| {
+        let after = bare.strip_prefix(word)?;
+        if after.starts_with(char::is_alphabetic) {
+            return None;
+        }
+        let rest = after.trim_start_matches(['*', ':', ' ']);
+        (marked || rest.is_empty() || after.starts_with(':')).then_some((index, rest))
+    })
+}
+
+/// `line` without the mark of a list item (`-`, `*`, `•` or a number).
+fn without_mark(line: &str) -> &str {
+    let line = line.trim();
+    if let Some(rest) = ["- ", "* ", "• "]
+        .iter()
+        .find_map(|mark| line.strip_prefix(mark))
+    {
+        return rest.trim();
+    }
+    match line.split_once(". ") {
+        Some((number, rest)) if number.parse::<u32>().is_ok() => rest.trim(),
+        _ => line,
+    }
 }
 
 /// How a task ended: as its order ended, or not run because the budget of the run was
@@ -645,6 +760,37 @@ impl Archive {
         fs::write(path, text).unwrap();
     }
 
+    /// Adds the comments of the run, summed up, to the end of the file of the comments; nothing
+    /// if the run wrote none.
+    fn write_summary(&self, summary: &CommentSummary) {
+        let path = self.comments_path();
+        let Ok(mut text) = fs::read_to_string(&path) else {
+            return;
+        };
+        text.push_str("\n## Zusammenfassung\n");
+        for (title, items) in [
+            ("Fundorte", &summary.found),
+            ("Fehlte", &summary.missing),
+            ("Vorschläge", &summary.suggestions),
+            ("Meldungen des Laufs", &summary.messages),
+        ] {
+            text.push_str(&format!("\n### {title}\n\n"));
+            if items.is_empty() {
+                text.push_str("Nichts.\n");
+            }
+            for item in items {
+                text.push_str(&format!("- {} ({})\n", item.text, item.tasks.join(", ")));
+            }
+        }
+        if !summary.unsorted.is_empty() {
+            text.push_str(&format!(
+                "\nOhne die drei Abschnitte, oben im Wortlaut: {}\n",
+                summary.unsorted.join(", ")
+            ));
+        }
+        fs::write(path, text).unwrap();
+    }
+
     /// Puts the project the orders start from into `ai/tests/project/` of the user data
     /// folder, in place of the one before, with its fixed ID: opened in the app, its history
     /// lists the conversations of the runs.
@@ -745,6 +891,8 @@ struct Recording {
     price: Option<AiPrice>,
     /// Whether it refused a request because the budget was reached.
     refused: Mutex<bool>,
+    /// The input of the largest request so far.
+    largest_input: Mutex<u64>,
 }
 
 /// How many characters of the arguments of a call the follow-up request names.
@@ -757,6 +905,10 @@ impl AiProvider for Recording {
             return Err(AiError::new(AiErrorKind::Provider, BUDGET_REACHED));
         }
         let response = self.inner.send(request)?;
+        {
+            let mut largest = self.largest_input.lock().unwrap();
+            *largest = largest.max(response.tokens.input);
+        }
         if let Some(budget) = &self.budget {
             budget.spend(
                 self.price
@@ -838,6 +990,7 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
         budget: run.budget.clone(),
         price,
         refused: Mutex::new(false),
+        largest_input: Mutex::new(0),
     });
     orchestrator.add_ai_provider(run.provider_id, run.provider_id, recording.clone());
     if let Some(key) = run.key {
@@ -874,6 +1027,10 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
     // The follow-up request comes after the checks, so it cannot change their result; it
     // counts against the budget like every request.
     let follow_up = archive.map(|_| ask_comment(orchestrator, task, run, &end, &recording));
+    let comment = follow_up
+        .as_ref()
+        .and_then(|follow_up| follow_up.comment.clone());
+    let messages = messages(&end, &checks);
     let outcome = Outcome {
         id: task.id.clone(),
         milestone: task.milestone.clone(),
@@ -897,9 +1054,12 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
         } else {
             (end.status != AiOrderStatus::Answered).then(|| failure(&end))
         },
-        comment: follow_up
+        largest_request_input: *recording.largest_input.lock().unwrap(),
+        comment_sections: comment
             .as_ref()
-            .and_then(|follow_up| follow_up.comment.clone()),
+            .and_then(|comment| comment_sections(&comment.text)),
+        messages,
+        comment,
         comment_note: follow_up
             .as_ref()
             .and_then(|follow_up| follow_up.note.clone()),
@@ -1032,7 +1192,7 @@ pub fn run_tasks_in(
     archive: Option<&Archive>,
     mut each: impl FnMut(&Outcome),
 ) -> Vec<Outcome> {
-    let outcomes = tasks
+    let outcomes: Vec<Outcome> = tasks
         .iter()
         .map(|task| {
             let outcome = match &run.budget {
@@ -1044,6 +1204,7 @@ pub fn run_tasks_in(
         })
         .collect();
     if let Some(archive) = archive {
+        archive.write_summary(&comment_summary(&outcomes));
         archive.install_test_project();
     }
     outcomes
@@ -1067,7 +1228,36 @@ fn skipped(task: &Task) -> Outcome {
         failure: Some(SKIPPED.to_string()),
         comment: None,
         comment_note: None,
+        largest_request_input: 0,
+        comment_sections: None,
+        messages: vec![SKIPPED.to_string()],
     }
+}
+
+/// What the run reported of an order that ended as `end`, with its `checks`.
+fn messages(end: &AiOrderEnd, checks: &[AiTestCheck]) -> Vec<String> {
+    let mut messages = Vec::new();
+    for line in &end.lines {
+        match line {
+            AiChatLine::System { ok: false, text } | AiChatLine::Account { text } => {
+                messages.push(text.clone());
+            }
+            AiChatLine::ChangeSet { entries } => {
+                messages.extend(entries.iter().filter_map(|entry| {
+                    let message = entry.message.as_ref()?;
+                    Some(format!("{}: {message}", entry.title))
+                }));
+            }
+            _ => {}
+        }
+    }
+    messages.extend(
+        checks
+            .iter()
+            .filter(|check| !check.met)
+            .map(|check| format!("verfehlt: {}", check.check)),
+    );
+    messages
 }
 
 /// Accepts every valid entry of the open AI Change Set, if there is one, and returns them as
@@ -1320,12 +1510,37 @@ fn evaluate(
             }
             Err(error) => (false, error),
         },
+        Check::AttributeOf {
+            attribute_file,
+            entry,
+            values,
+        } => match attribute_entry(project, attribute_file, entry) {
+            Some(record) => (
+                values.iter().all(|(key, value)| record[key] == *value),
+                values
+                    .keys()
+                    .map(|key| format!("{key} = {}", record[key]))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
+            None => (false, "nicht gefunden".to_string()),
+        },
     };
     AiTestCheck {
         check: describe(check),
         met,
         found,
     }
+}
+
+/// The entry `id` of the CAD Attribute file `file` of the project; `None` without one.
+fn attribute_entry(project: &Path, file: &str, id: &str) -> Option<Value> {
+    let text = fs::read_to_string(project.join(file)).ok()?;
+    let mut record: Value = serde_json::from_str(&text).ok()?;
+    record["entries"]
+        .as_array_mut()?
+        .drain(..)
+        .find(|entry| entry["id"] == id)
 }
 
 /// The description of the component `id`, as its parameters give it; `None` without one.
@@ -1632,6 +1847,18 @@ fn describe(check: &Check) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
+        Check::AttributeOf {
+            attribute_file,
+            entry,
+            values,
+        } => format!(
+            "{entry} in {attribute_file}: {}",
+            values
+                .iter()
+                .map(|(key, value)| format!("{key} = {value}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     }
 }
 
@@ -1654,4 +1881,90 @@ pub fn scripted_in(task: &Task, script: &Value, variant: &'static Variant) -> Ou
             budget: None,
         },
     )
+}
+
+/// A line of the comments or messages of a run, with the tasks that have it.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct SummaryItem {
+    pub text: String,
+    pub tasks: Vec<String>,
+}
+
+/// The comments of the AI on the orders of a run (#523), put together without a further
+/// request: each line of their sections once, with the tasks that wrote exactly it.
+#[derive(Debug, Default, Serialize)]
+pub struct CommentSummary {
+    pub found: Vec<SummaryItem>,
+    pub missing: Vec<SummaryItem>,
+    pub suggestions: Vec<SummaryItem>,
+    /// The tasks whose comment has none of the sections; it stands in their result as it is.
+    pub unsorted: Vec<String>,
+    /// What the run reported ([`Outcome::messages`]).
+    pub messages: Vec<SummaryItem>,
+}
+
+fn comment_summary(outcomes: &[Outcome]) -> CommentSummary {
+    fn add(items: &mut Vec<SummaryItem>, lines: &[String], task: &str) {
+        for line in lines {
+            match items.iter_mut().find(|item| item.text == *line) {
+                Some(item) => {
+                    if !item.tasks.iter().any(|other| other == task) {
+                        item.tasks.push(task.to_string());
+                    }
+                }
+                None => items.push(SummaryItem {
+                    text: line.clone(),
+                    tasks: vec![task.to_string()],
+                }),
+            }
+        }
+    }
+    let mut summary = CommentSummary::default();
+    for outcome in outcomes {
+        if let Some(sections) = &outcome.comment_sections {
+            add(&mut summary.found, &sections.found, &outcome.id);
+            add(&mut summary.missing, &sections.missing, &outcome.id);
+            add(&mut summary.suggestions, &sections.suggestions, &outcome.id);
+        } else if outcome.comment.is_some() {
+            summary.unsorted.push(outcome.id.clone());
+        }
+        add(&mut summary.messages, &outcome.messages, &outcome.id);
+    }
+    summary
+}
+
+/// The sums over the results of all tasks, with the budget of the run and the summary of the
+/// comments. `costUsd` is that of the orders, `spentUsd` counts the comments too, as the
+/// budget does.
+pub fn summary(outcomes: &[Outcome], budget: &Budget) -> Value {
+    let tokens = |of: fn(&Tokens) -> u64| {
+        outcomes
+            .iter()
+            .map(|outcome| of(&outcome.tokens))
+            .sum::<u64>()
+    };
+    serde_json::json!({
+        "tasks": outcomes.len(),
+        "skipped": outcomes
+            .iter()
+            .filter(|outcome| outcome.status == TaskStatus::Skipped)
+            .count(),
+        "successes": outcomes.iter().filter(|outcome| outcome.success).count(),
+        "toolCalls": outcomes.iter().map(|outcome| outcome.tool_calls.len()).sum::<usize>(),
+        "tokens": {
+            "input": tokens(|tokens| tokens.input),
+            "output": tokens(|tokens| tokens.output),
+            "cacheRead": tokens(|tokens| tokens.cache_read),
+            "cacheWrite": tokens(|tokens| tokens.cache_write),
+        },
+        "largestRequestInput": outcomes
+            .iter()
+            .map(|outcome| outcome.largest_request_input)
+            .max(),
+        "budgetUsd": budget.limit_usd,
+        "costUsd": outcomes.iter().map(|outcome| outcome.cost_usd).sum::<f64>(),
+        "spentUsd": budget.spent_usd(),
+        "repairAttempts": outcomes.iter().map(|outcome| outcome.repair_attempts).sum::<u32>(),
+        "commentSummary": comment_summary(outcomes),
+    })
 }
