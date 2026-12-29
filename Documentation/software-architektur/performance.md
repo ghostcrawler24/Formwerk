@@ -7,7 +7,8 @@ und bearbeiten, ohne Absturz und ohne Freeze.
 
 Alle Aufwands- und Wirkungsangaben in den Abschnitten 0–11 sind Schätzungen. Vor dem Umsetzen
 kommt die Messung (Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut sind davon
-das Messen** (Profil, Generator, Mess-Skript)**, der Backend-Thread mit Fortschritt und Sperre**
+das Messen** (Profil, Generator, Mess-Skript)**, der optimierte Build**
+([3.1](#31-optimierter-build))**, der Backend-Thread mit Fortschritt und Sperre**
 ([3.2](#32-schwere-commands-aus-dem-haupt-thread-nehmen))**, der Index im Kernel**
 ([3.3](#33-index-statt-linearer-suche-im-kernel))**, das `DerivedModel`**
 ([3.4](#34-einmal-ableiten-mehrfach-nutzen))**, das einmalige Laden und Prüfen beim Öffnen
@@ -218,7 +219,17 @@ Kleine Änderungen, große Wirkung. Sie ändern keine Schnittstellen.
 
 ### 3.1 Optimierter Build
 
-Den Debug-Build für Rust-Abhängigkeiten und den eigenen Geometrie-Code optimieren:
+**Gebaut (#494), im Dev-Build enger als vorgeschlagen.** Optimiert sind dort `geometry`,
+`project-kernel` und `geometry-occt` und von den Fremd-Crates nur die, durch die sie im Lauf
+arbeiten (OpenCascade-Bindings, `serde_json`, `git2` und deren Helfer). Mit `"*"` für alle
+Fremd-Crates, wie unten vorgeschlagen, rechnete die App gleich schnell, ein kalter Build
+dauerte aber rund 10 Minuten länger. Der Release-Build ist wie vorgeschlagen.
+`crates/geometry/tests/build_profiles.rs` hält die Profile fest. Debug-Assertions und
+Overflow-Prüfungen bleiben im Dev-Build an. OpenCascade baut deshalb nicht neu; Belege, die
+Messung beider Varianten und die Dauer des kalten Builds stehen in
+[`third_party/README.md`](../../third_party/README.md#build-profile-und-kalter-build).
+
+Vorschlag der Analyse: den Debug-Build für Rust-Abhängigkeiten und den eigenen Geometrie-Code optimieren:
 
 ```toml
 # Cargo.toml (Workspace)
