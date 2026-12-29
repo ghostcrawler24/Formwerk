@@ -6,7 +6,8 @@
 use std::path::PathBuf;
 
 use project_kernel::{
-    CadAttributeKind, ValidationDiagnostic, ValidationSeverity, format_project_record_path,
+    CadAttributeKind, ValidationDiagnostic, ValidationReport, ValidationSeverity,
+    format_project_record_path,
 };
 use serde::Serialize;
 
@@ -148,10 +149,11 @@ pub enum DiagnosticSeverity {
 }
 
 impl ProjectState {
-    /// The state of the open `project` with its `history`, its scenes shown through the
-    /// Umbau-Filter `renovation_filter`.
+    /// The state of the open `project` with the validation `report` that holds on the current
+    /// branch and its `history`, its scenes shown through the Umbau-Filter `renovation_filter`.
     pub(crate) fn of(
         project: &OpenProject,
+        report: &ValidationReport,
         history: &History,
         renovation_filter: RenovationFilter,
     ) -> Self {
@@ -176,35 +178,19 @@ impl ProjectState {
                     height: storey.height(),
                 })
                 .collect(),
-            diagnostics: project
-                .report
+            diagnostics: report
                 .diagnostics()
                 .iter()
                 .map(ProjectDiagnostic::from)
-                .chain(
-                    project
-                        .agent_guide_failure
-                        .iter()
-                        .map(|message| ProjectDiagnostic {
-                            severity: DiagnosticSeverity::Warning,
-                            entity_id: None,
-                            record_path: Some(crate::agent_guide::GUIDE_FILE.to_string()),
-                            message: message.clone(),
-                            code: None,
-                        }),
-                )
+                .chain(project.agent_guide_failure.iter().map(|message| {
+                    ProjectDiagnostic::warning(message, Some(crate::agent_guide::GUIDE_FILE))
+                }))
                 .chain(
                     project
                         .arrival
                         .failure
                         .iter()
-                        .map(|message| ProjectDiagnostic {
-                            severity: DiagnosticSeverity::Warning,
-                            entity_id: None,
-                            record_path: None,
-                            message: message.clone(),
-                            code: None,
-                        }),
+                        .map(|message| ProjectDiagnostic::warning(message, None)),
                 )
                 .collect(),
             geometry_hints: project.scenes.geometry_hints.clone(),
@@ -235,6 +221,19 @@ impl ProjectState {
                     pending: alias.pending(),
                 })
                 .collect(),
+        }
+    }
+}
+
+impl ProjectDiagnostic {
+    /// A warning of the orchestrator beside those of the kernel, at the file `record_path`.
+    fn warning(message: &str, record_path: Option<&str>) -> Self {
+        Self {
+            severity: DiagnosticSeverity::Warning,
+            entity_id: None,
+            record_path: record_path.map(str::to_string),
+            message: message.to_string(),
+            code: None,
         }
     }
 }

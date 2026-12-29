@@ -11,6 +11,8 @@ use std::collections::BTreeSet;
 use project_kernel::{ProjectSnapshot, objects_with_renovation_status};
 use serde::{Deserialize, Serialize};
 
+use crate::progress::Progress;
+use crate::state_scene::StatePainter;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
 /// Which components the scenes show.
@@ -62,14 +64,17 @@ impl Orchestrator {
             .ok_or(OrchestratorError::NoOpenProject)?;
         self.renovation_filter = filter;
         project.scenes = self.mesh_cache.scenes(
-            self.geometry_engine.as_ref(),
+            &StatePainter {
+                engine: self.geometry_engine.as_ref(),
+                sources: &self.component_sources,
+                pen_sets: &self.plan_pen_sets,
+                renovation_filter: self.renovation_filter,
+                view: None,
+                profiler: &self.profiler,
+            },
             &project.snapshot,
             &project.derived,
-            None,
-            &self.plan_pen_sets,
-            self.renovation_filter,
-            &self.component_sources,
-            &self.profiler,
+            Progress::none(),
         );
         self.project_state()
     }

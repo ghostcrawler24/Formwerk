@@ -5,7 +5,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use geometry::{CUT_PLANE_HEIGHT, GeometryEngine};
+use geometry::CUT_PLANE_HEIGHT;
 use project_kernel::{
     DerivedModel, ProjectSnapshot, Storey, colors_by_renovation_status, derive_surfaces,
     objects_locked_for_ai, objects_on_hidden_layers, objects_on_layers_hidden_in,
@@ -13,12 +13,12 @@ use project_kernel::{
 };
 
 use super::plan::{PlanAttributes, renovation_colors};
-use super::source::{ComponentSource, ComponentSources};
+use super::source::ComponentSource;
 use super::types::{AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene};
 use crate::plan_pen_sets::PlanPenSets;
-use crate::profile::{Profiler, Stage};
+use crate::profile::Stage;
 use crate::progress::Progress;
-use crate::renovation_filter::RenovationFilter;
+use crate::state_scene::StatePainter;
 
 /// The scenes of a loaded project and its geometry hints.
 pub(crate) struct ProjectScenes {
@@ -47,48 +47,24 @@ impl MeshCache {
     /// longer exist or have changed leave the memory. The floor plan of each Storey is drawn
     /// with the Pen Set `pen_sets` give it (#185). With `view`, the Layers of that state count
     /// for what is hidden instead of those of `snapshot`, e.g. for the commit a view compares
-    /// with (#386). `profiler` measures what is built by the engine and put together.
-    // The profiler comes on top of everything the scenes are made of.
-    #[allow(clippy::too_many_arguments)]
+    /// with (#386). `profiler` measures what is built by the engine and put together. All these
+    /// come with the painter. The components done are reported to `progress`: from 0 to all
+    /// that are shown.
     pub(crate) fn scenes(
         &mut self,
-        engine: &dyn GeometryEngine,
+        painter: &StatePainter<'_>,
         snapshot: &ProjectSnapshot,
         derived: &Arc<DerivedModel>,
-        view: Option<&ProjectSnapshot>,
-        pen_sets: &PlanPenSets,
-        renovation_filter: RenovationFilter,
-        sources: &ComponentSources,
-        profiler: &Profiler,
-    ) -> ProjectScenes {
-        self.scenes_with_progress(
-            engine,
-            snapshot,
-            derived,
-            view,
-            pen_sets,
-            renovation_filter,
-            sources,
-            profiler,
-            Progress::none(),
-        )
-    }
-
-    /// [`Self::scenes`], with the components done reported to `progress`: from 0 to all that are
-    /// shown.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn scenes_with_progress(
-        &mut self,
-        engine: &dyn GeometryEngine,
-        snapshot: &ProjectSnapshot,
-        derived: &Arc<DerivedModel>,
-        view: Option<&ProjectSnapshot>,
-        pen_sets: &PlanPenSets,
-        renovation_filter: RenovationFilter,
-        sources: &ComponentSources,
-        profiler: &Profiler,
         progress: Progress<'_>,
     ) -> ProjectScenes {
+        let &StatePainter {
+            engine,
+            sources,
+            pen_sets,
+            renovation_filter,
+            view,
+            profiler,
+        } = painter;
         let storeys = snapshot.storeys();
         let on_a_storey =
             |base_storey: &str| storeys.iter().any(|storey| storey.id() == base_storey);

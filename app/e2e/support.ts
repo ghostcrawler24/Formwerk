@@ -205,6 +205,34 @@ export async function movePointer(
   );
 }
 
+/** What a floor plan shows: the point in its middle, in metres, and its scale. */
+export interface PlanFrame {
+  readonly x: number;
+  readonly y: number;
+  readonly pixelsPerMetre: number;
+}
+
+/** Finds out what `plan` shows, from the coordinates in the status bar at two of its places. */
+export async function readFrame(plan: WebdriverIO.Element): Promise<PlanFrame> {
+  const coordinates = async (offset: { x: number; y: number }) => {
+    await movePointer(plan, offset);
+    const text = await browser().$(".statusbar-coordinates").getText();
+    const match = /^x (-?\d+\.\d+) m · y (-?\d+\.\d+) m$/.exec(text);
+    if (match === null) {
+      throw new Error(`the status bar shows no coordinates but „${text}“`);
+    }
+    return { x: Number(match[1]), y: Number(match[2]) };
+  };
+  const reach = 200;
+  const left = await coordinates({ x: -reach, y: 0 });
+  const right = await coordinates({ x: reach, y: 0 });
+  return {
+    x: (left.x + right.x) / 2,
+    y: (left.y + right.y) / 2,
+    pixelsPerMetre: (2 * reach) / (right.x - left.x),
+  };
+}
+
 /**
  * Clicks `offset` px from the middle of `plan` through the actions of the pointer, so a key
  * held since {@link movePointer} goes with the click (Shift on a click sets the point on the

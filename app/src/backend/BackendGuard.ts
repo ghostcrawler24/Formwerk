@@ -3,6 +3,7 @@ import type {
   BackendProgress,
   ChangeResult,
   ErrorMessage,
+  ModelBranch,
   ProgressAction,
   ProjectState,
   Result,
@@ -100,6 +101,12 @@ const LONG_ACTIONS: Partial<Record<Method, { action: ProgressAction; locks: Lock
   mergeIntoMainFinish: { action: "finishMerge", locks: "always" },
   takeOverFromBranch: { action: "takeOver", locks: "never" },
 };
+
+/**
+ * The methods whose state is that of another branch. Their answer waits for the Model Branches,
+ * so the name of the branch comes with the model (see {@link BackendActivity.branchesOf}).
+ */
+const SWITCHES: ReadonlySet<Method> = new Set<Method>(["switchBranch", "createBranchAt"]);
 
 /** A long action on its way. */
 interface Running {
@@ -271,6 +278,13 @@ export interface BackendActivity {
   /** Whether a change is on its way, so that the scene shown is not the newest one. */
   readonly changePending: () => boolean;
   /**
+   * The Model Branches that came with the state `project`, after a switch to another branch;
+   * `undefined` for every other state, whose branches the caller asks the core for.
+   */
+  readonly branchesOf: (project: ProjectState) => readonly ModelBranch[] | undefined;
+  /** Notes `branches` for {@link branchesOf}, from an answer without a state (a new branch). */
+  readonly noteBranches: (project: ProjectState, branches: readonly ModelBranch[]) => void;
+  /**
    * Runs `work`, which reads before it changes or changes several times, as one step in the
    * order of the user: what is sent after it (e.g. Rückgängig) waits until `work` is done.
    * `work` uses the client it gets, whose calls do not wait.
@@ -285,6 +299,8 @@ export const IDLE: BackendActivity = {
   lockShown: () => null,
   refusal: () => null,
   changePending: () => false,
+  branchesOf: () => undefined,
+  noteBranches: () => {},
   inOrder: () => Promise.reject(new Error("inOrder needs a BackendProvider")),
 };
 
@@ -313,6 +329,8 @@ export class BackendGuard implements BackendActivity {
   #before: Promise<unknown> | null = null;
   /** How many answers with a state came, from the queue of the backend and from beside it. */
   readonly #states = { queue: 0, beside: 0 };
+  /** The Model Branches that came with a state. */
+  readonly #branches = new WeakMap<ProjectState, readonly ModelBranch[]>();
 
   /** The backend for the components. */
   readonly client: BackendClient;
@@ -351,6 +369,12 @@ export class BackendGuard implements BackendActivity {
     reasonOf(this.#running.find((running) => running.lockShown));
 
   readonly changePending = (): boolean => this.#changing > 0 || this.#before !== null;
+
+  readonly branchesOf = (project: ProjectState): readonly ModelBranch[] | undefined =>
+    this.#branches.get(project);
+
+  readonly noteBranches = (project: ProjectState, branches: readonly ModelBranch[]): void =>
+    void this.#branches.set(project, branches);
 
   readonly inOrder = <T>(work: (backend: BackendClient) => Promise<T>): Promise<T> => {
     if (this.refusal() !== null) {
@@ -406,9 +430,24 @@ export class BackendGuard implements BackendActivity {
       return this.#behind(() => this.#send(name, input) as Promise<unknown>);
     }
     const running = this.#begin(long.action, long.locks);
-    return this.#behind(() => this.#send(name, input) as Promise<unknown>).finally(() =>
-      this.#end(running),
-    );
+    return this.#behind(async () => {
+      const answer = await (this.#send(name, input) as Promise<AnyAnswer>);
+      if (SWITCHES.has(name) && answer.status === "ok") {
+        await this.#readBranches(answer.data as ProjectState);
+      }
+      return answer;
+    }).finally(() => this.#end(running));
+  }
+
+  /**
+   * Notes the Model Branches for `state`. Asked before the UI has the state, the question stands
+   * before all it asks for the state. Without an answer the UI asks again itself.
+   */
+  async #readBranches(state: ProjectState): Promise<void> {
+    const branches = await this.#backend.branches().catch(() => null);
+    if (branches?.status === "ok") {
+      this.noteBranches(state, branches.data);
+    }
   }
 
   /** Runs `send` once the work of {@link inOrder} sent before it is done, at once without one. */

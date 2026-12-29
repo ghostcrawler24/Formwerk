@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
+
+import { useLockReason } from "../backend/BackendContext";
 import "./ContextMenu.css";
 
 /** An entry of a {@link ContextMenu}. */
@@ -9,6 +11,11 @@ export interface ContextMenuItem {
   readonly label: string;
   /** Whether it cannot be done right now: shown greyed out, skipped by the arrow keys. */
   readonly disabled?: boolean;
+  /**
+   * Whether the backend refuses it while a long action runs (as `Action.changesProject`): it is
+   * greyed out meanwhile, with the reason as its tooltip (#503).
+   */
+  readonly changesProject?: boolean;
   /** Does it. */
   readonly run: () => void;
 }
@@ -35,6 +42,9 @@ export function ContextMenu({
   /** Name of the menu for assistive technology, e.g. „Neu aus mitgeliefertem Set“. */
   label?: string;
 }) {
+  const locked = useLockReason();
+  const reasonOf = (item: ContextMenuItem) => (item.changesProject === true ? locked : null);
+  const isDisabled = (item: ContextMenuItem) => item.disabled === true || reasonOf(item) !== null;
   const menu = useRef<HTMLDivElement>(null);
   const entries = () => [
     ...(menu.current?.querySelectorAll<HTMLElement>(
@@ -47,7 +57,7 @@ export function ContextMenu({
   }, []);
 
   const choose = (item: ContextMenuItem) => {
-    if (item.disabled) {
+    if (isDisabled(item)) {
       return;
     }
     onClose();
@@ -100,7 +110,8 @@ export function ContextMenu({
             type="button"
             role="menuitem"
             data-id={item.id}
-            aria-disabled={item.disabled ? "true" : undefined}
+            aria-disabled={isDisabled(item) ? "true" : undefined}
+            title={reasonOf(item) ?? undefined}
             onClick={() => choose(item)}
           >
             {item.label}

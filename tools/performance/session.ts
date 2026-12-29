@@ -11,6 +11,7 @@ import path from "node:path";
 
 import { startDesktopApp, type DesktopApp } from "../../app/e2e/desktopApp.ts";
 import { toolButton } from "../../app/e2e/shellButtons.ts";
+import { PROFILE_MEASURES, type ProfileMeasure } from "../../app/src/profile.ts";
 import { FENCE_COMMAND, type MeasuredPhase } from "./table.ts";
 
 /** What the script needs to run the app once. */
@@ -70,11 +71,11 @@ async function main(input: SessionInput): Promise<void> {
     send({ kind: "started" });
     await go;
 
-    await measurePhase(browser, "open", { receives: true, scene: "set-scene-plan" }, () =>
-      open.click(),
-    );
+    const inPlan = { receives: true, scene: PROFILE_MEASURES.setScenePlan };
+    await measurePhase(browser, "open", inPlan, () => open.click());
     await closeDialog(browser);
-    await measurePhase(browser, "model", { receives: false, scene: "set-scene-3d" }, () =>
+    const inModel = { receives: false, scene: PROFILE_MEASURES.setSceneModel };
+    await measurePhase(browser, "model", inModel, () =>
       browser.$("button.shell-tab*=3D").click(),
     );
     if (input.openOnly) {
@@ -85,7 +86,7 @@ async function main(input: SessionInput): Promise<void> {
     await plan.waitForDisplayed();
     await toolButton(browser, "Wand").click();
     const before = wallCount(input.projectFolder);
-    await measurePhase(browser, "change", { receives: true, scene: "set-scene-plan" }, async () => {
+    await measurePhase(browser, "change", inPlan, async () => {
       await plan.click({ x: -30, y: -20 });
       await plan.click({ x: 30, y: 20 });
     });
@@ -109,12 +110,13 @@ async function main(input: SessionInput): Promise<void> {
 async function measurePhase(
   browser: WebdriverIO.Browser,
   phase: PhaseName,
-  expected: { receives: boolean; scene: string },
+  expected: { receives: boolean; scene: ProfileMeasure },
   act: () => Promise<void>,
 ): Promise<void> {
   send({ kind: "begins", phase });
   const shownBefore = await toastText(browser);
-  await browser.execute(watch, expected.receives, `formwerk-profile:${expected.scene}`, FENCE_COMMAND);
+  const receive = expected.receives ? PROFILE_MEASURES.receiveState : null;
+  await browser.execute(watch, receive, expected.scene, FENCE_COMMAND);
   await act();
   let shown = false;
   for (;;) {
@@ -168,12 +170,13 @@ function toastText(browser: WebdriverIO.Browser): Promise<string | null> {
 }
 
 /**
- * In the webview: notes when the first frame after `scene` (and, with `receives`, after the
- * state of the project) is drawn, and then when the core has answered `fence`. The core works
- * its commands off one after the other, so by then it has answered those of the UI too; a
- * second time after a pause, for those that follow on an answer.
+ * In the webview: notes when the first frame after the measure `scene` (and, unless it is
+ * `null`, after the measure `receive` of the state of the project) is drawn, and then when the
+ * core has answered `fence`. The core works its commands off one after the other, so by then it
+ * has answered those of the UI too; a second time after a pause, for those that follow on an
+ * answer.
  */
-function watch(receives: boolean, scene: string, fence: string): void {
+function watch(receive: string | null, scene: string, fence: string): void {
   const measuring = { from: performance.now(), shownAt: null, quietAt: null } as NonNullable<
     Watched["__formwerkMeasuring"]
   >;
@@ -194,8 +197,8 @@ function watch(receives: boolean, scene: string, fence: string): void {
     const entries = performance
       .getEntriesByType("measure")
       .filter(({ startTime }) => startTime >= measuring.from);
-    const received = entries.find(({ name }) => name === "formwerk-profile:receive-state");
-    const from = receives ? (received ? received.startTime + received.duration : Infinity) : 0;
+    const received = entries.find(({ name }) => name === receive);
+    const from = receive === null ? 0 : received ? received.startTime + received.duration : Infinity;
     if (entries.some(({ name, startTime }) => name === scene && startTime >= from)) {
       // A task after this frame: by then all its callbacks have run.
       setTimeout(() => void settle(), 0);

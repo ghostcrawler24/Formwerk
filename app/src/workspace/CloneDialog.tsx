@@ -10,6 +10,7 @@ import {
   useGithubAccount,
   type StartedSignIn,
 } from "./GithubAccount";
+import { LockableButton } from "./LockableButton";
 import "./CloneDialog.css";
 
 /** The id of the dialog „Von GitHub öffnen“ with the layout contract, and of its action. */
@@ -160,13 +161,13 @@ export function CloneDialog({
         </p>
       )}
       <div className="dialog-buttons">
-        <button
+        <LockableButton
           type="submit"
           className="btn primary"
           disabled={busy || folder === null || address.trim() === ""}
         >
           Öffnen
-        </button>
+        </LockableButton>
         <button type="button" className="btn" onClick={onClose}>
           Abbrechen
         </button>

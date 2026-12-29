@@ -209,9 +209,20 @@ export function BranchFloorPlan({
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const menuItems: ContextMenuItem[] = [
     { id: "properties", label: "Eigenschaften", disabled: !selected, run: openSelected },
-    { id: "take-over", label: takeOverLabel, disabled: !selected, run: takeOver },
+    {
+      id: "take-over",
+      label: takeOverLabel,
+      changesProject: true,
+      disabled: !selected,
+      run: takeOver,
+    },
     copy,
-    { id: "switch", label: `Zu ${branch} wechseln`, run: switchToBranch },
+    {
+      id: "switch",
+      label: `Zu ${branch} wechseln`,
+      changesProject: true,
+      run: switchToBranch,
+    },
   ];
 
   return (

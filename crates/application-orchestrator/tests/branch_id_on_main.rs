@@ -11,7 +11,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use application_orchestrator::{
     DiagnosticSeverity, MovedId, Orchestrator, OrchestratorError, ProjectDiagnostic, ProjectState,
-    SwitchChoice,
+    Stage, SwitchChoice, WorkingChanges,
 };
 use git2::{ConfigLevel, Repository};
 use project_kernel::{complete_loaded_project, current_id, load_project, read_merge_logs};
@@ -101,6 +101,161 @@ fn move_to_the_branch(folder: &Path, reference: &str) {
     let repository = Repository::open(folder).unwrap();
     let tip = repository.refname_to_id("refs/heads/dachvariante").unwrap();
     repository.reference(reference, tip, true, "").unwrap();
+}
+
+/// What `git switch main` and `git merge --ff-only dachvariante` do beside Formwerk: `main` and
+/// the project folder have the state of `dachvariante`, the Working Changes stay.
+fn merge_into_main_outside(folder: &Path) {
+    move_to_the_branch(folder, "refs/heads/main");
+    switch_outside(folder, "main");
+}
+
+/// The project of [`project_with_a_branch`], open on `main` with [`BRANCH_WALL`] in the last
+/// commit and a Working Change.
+fn open_on_main_with_the_error(
+    user_data: &UserDataFolder,
+    folder: &ProjectFixture,
+) -> Orchestrator {
+    let mut orchestrator = project_with_a_branch(user_data, folder);
+    merge_into_main_outside(folder.path());
+    let record = "objects/wall-001/object.json";
+    let wall = fs::read_to_string(folder.path().join(record)).unwrap();
+    folder.write(record, wall.replace("2.8", "3.0"));
+    orchestrator.open_project(folder.path()).unwrap();
+    orchestrator
+}
+
+/// What `git switch <branch>` does beside Formwerk where `branch` has the same last commit.
+fn switch_outside(folder: &Path, branch: &str) {
+    let repository = Repository::open(folder).unwrap();
+    repository
+        .set_head(&format!("refs/heads/{branch}"))
+        .unwrap();
+}
+
+/// How often `action` loaded and validated a state, and what it gave.
+fn counted<T>(
+    orchestrator: &mut Orchestrator,
+    action: impl FnOnce(&mut Orchestrator) -> Result<T, OrchestratorError>,
+) -> (Result<T, OrchestratorError>, [u32; 2]) {
+    let answer = orchestrator.profiled("action", action);
+    let profile = orchestrator.last_profile().unwrap();
+    let counts = [Stage::Load, Stage::Validate].map(|stage| profile.stage(stage).count);
+    (answer, counts)
+}
+
+fn working_changes(orchestrator: &mut Orchestrator) -> (WorkingChanges, [u32; 2]) {
+    let (changes, counts) = counted(orchestrator, |orchestrator| orchestrator.working_changes());
+    (changes.unwrap(), counts)
+}
+
+fn branch_ids_on_main(state: &ProjectState) -> usize {
+    let on_main =
+        |diagnostic: &&ProjectDiagnostic| diagnostic.code.as_deref() == Some("branchIdOnMain");
+    state.diagnostics.iter().filter(on_main).count()
+}
+
+/// The records in the folder stay those in memory, but `main` is the current branch now: the
+/// open state is validated once with its ID-Schema, not loaded.
+#[test]
+fn a_switch_to_main_outside_formwerk_blocks_the_model_commit_of_branch_ids() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = project_with_a_branch(&user_data, &folder);
+    draw_wall(&mut orchestrator, 9.0);
+    // The first look makes the state of the last commit. As long as the branch is the current
+    // one, nothing is loaded or validated from then on.
+    working_changes(&mut orchestrator);
+    let (changes, counts) = working_changes(&mut orchestrator);
+    assert_eq!((changes.commit_blocked, counts), (None, [0, 0]));
+
+    merge_into_main_outside(folder.path());
+
+    let blocked = Some("Kein Model Commit möglich: Das Projekt hat 2 Fehler.".to_string());
+    let (changes, counts) = working_changes(&mut orchestrator);
+    assert_eq!((changes.commit_blocked, counts), (blocked.clone(), [0, 1]));
+    let (changes, counts) = working_changes(&mut orchestrator);
+    assert_eq!((changes.commit_blocked, counts), (blocked, [0, 0]));
+    let before = messages(folder.path());
+    let (commit, counts) = counted(&mut orchestrator, |orchestrator| {
+        orchestrator.model_commit("Wand aus dem Branch", "")
+    });
+    let refused = Err(OrchestratorError::CommitBlocked { error_count: 2 });
+    assert_eq!((commit, counts), (refused, [0, 0]));
+    assert_eq!(messages(folder.path()), before);
+}
+
+/// The Model Commit does not rely on the Working Changes having been asked for.
+#[test]
+fn a_model_commit_right_after_a_switch_to_main_outside_formwerk_is_refused() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = project_with_a_branch(&user_data, &folder);
+    draw_wall(&mut orchestrator, 9.0);
+    merge_into_main_outside(folder.path());
+
+    let (commit, counts) = counted(&mut orchestrator, |orchestrator| {
+        orchestrator.model_commit("Wand aus dem Branch", "")
+    });
+
+    let refused = Err(OrchestratorError::CommitBlocked { error_count: 2 });
+    assert_eq!((commit, counts), (refused, [0, 1]));
+}
+
+/// The other way round: open on `main` with the error, the branch is the current one now.
+#[test]
+fn a_switch_from_main_to_the_branch_outside_formwerk_unblocks_the_model_commit() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = open_on_main_with_the_error(&user_data, &folder);
+    assert_blocked(&orchestrator);
+
+    switch_outside(folder.path(), "dachvariante");
+
+    let (changes, counts) = working_changes(&mut orchestrator);
+    assert_eq!((changes.commit_blocked, counts), (None, [0, 1]));
+    let (commit, counts) = counted(&mut orchestrator, |orchestrator| {
+        orchestrator.model_commit("Weiter", "")
+    });
+    commit.unwrap();
+    assert_eq!(counts, [0, 0]);
+}
+
+/// The same without the Working Changes before the commit.
+#[test]
+fn a_model_commit_right_after_a_switch_to_the_branch_outside_formwerk_is_made() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let orchestrator = open_on_main_with_the_error(&user_data, &folder);
+
+    switch_outside(folder.path(), "dachvariante");
+
+    orchestrator.model_commit("Weiter", "").unwrap();
+}
+
+/// The Prüfung shows the errors that block the commit, both ways, and shows them once Formwerk
+/// gives the state again, without a change.
+#[test]
+fn the_state_shows_the_errors_of_the_branch_that_is_current_now() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let orchestrator = project_with_a_branch(&user_data, &folder);
+    assert_eq!(
+        branch_ids_on_main(&orchestrator.project_state().unwrap()),
+        0
+    );
+
+    merge_into_main_outside(folder.path());
+    assert_eq!(
+        branch_ids_on_main(&orchestrator.project_state().unwrap()),
+        1
+    );
+
+    switch_outside(folder.path(), "dachvariante");
+    assert_eq!(
+        branch_ids_on_main(&orchestrator.project_state().unwrap()),
+        0
+    );
 }
 
 #[test]
@@ -420,9 +575,7 @@ fn assert_waits(
     );
     assert!(messages(folder.path()).is_empty());
     assert!(arrived(state).is_empty());
-    let on_main =
-        |diagnostic: &&ProjectDiagnostic| diagnostic.code.as_deref() == Some("branchIdOnMain");
-    assert_eq!(state.diagnostics.iter().filter(on_main).count(), 4);
+    assert_eq!(branch_ids_on_main(state), 4);
     let warnings: Vec<&str> = state
         .diagnostics
         .iter()

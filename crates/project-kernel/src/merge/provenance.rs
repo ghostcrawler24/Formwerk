@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::MergeInfo;
 use super::outcome::MERGE_PROVENANCE_FOLDER;
 use crate::ProjectSnapshot;
 use crate::validation::ValidationDiagnostic;
@@ -51,6 +52,36 @@ struct MergeLogEntry {
     /// The renumberings of a merge from before the Main ID (M8, #367).
     #[serde(default)]
     renumbered: Vec<Renumbering>,
+}
+
+/// The fields every written Provenance file begins with: of a merge, a take-over and an arrival.
+/// Their order is the one in the file.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ProvenanceHead<'a> {
+    /// The word of [`MergeLogKind`]; left out in the file of a merge.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<&'static str>,
+    time: &'a str,
+    target: &'a str,
+    source: &'a str,
+    base_commit: &'a str,
+    target_commit: &'a str,
+    source_commit: &'a str,
+}
+
+impl<'a> ProvenanceHead<'a> {
+    pub(super) fn new(kind: Option<&'static str>, time: &'a str, info: &'a MergeInfo) -> Self {
+        Self {
+            kind,
+            time,
+            target: &info.target,
+            source: &info.source,
+            base_commit: &info.base_commit,
+            target_commit: &info.target_commit,
+            source_commit: &info.source_commit,
+        }
+    }
 }
 
 /// A Branch ID and the Main ID it got when its entity arrived in `main`, as `mainIds` of a

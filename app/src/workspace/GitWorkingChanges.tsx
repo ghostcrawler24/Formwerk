@@ -11,6 +11,7 @@ import type {
   WorkingChanges,
 } from "../backend/BackendClient";
 import type { JsonValue } from "../backend/bindings";
+import { LockableButton } from "./LockableButton";
 import { useModelCommit } from "./ModelCommitDialog";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { angleText, lengthText, useUnits } from "./Units";
@@ -101,7 +102,8 @@ export function GitWorkingChanges({
  * The fields „Titel“ and „Beschreibung“ with „Commit“ below them over the whole width: the
  * Model Commit of the dialog (#359) made from the panel, through the same hook
  * ({@link useModelCommit}). While the core says in the Working Changes why no commit can be
- * made (`blocked`, e.g. Validation Errors), the button is disabled with that as its tooltip.
+ * made (`blocked`, e.g. Validation Errors), the button is disabled with that as its tooltip, and
+ * while a long action runs greyed out with its reason (#503); the fields can be written always.
  * After a commit the fields are empty and the confirmation stands under the button; when the
  * core makes none, e.g. without a title, its message stands there and the fields keep what was
  * typed.
@@ -139,14 +141,14 @@ function CommitBox({ blocked }: { blocked: string | null }) {
         value={description}
         onChange={(event) => setDescription(event.target.value)}
       />
-      <button
+      <LockableButton
         type="submit"
         className="btn primary git-commit-button"
         disabled={blocked !== null || busy}
         title={blocked ?? undefined}
       >
         Commit
-      </button>
+      </LockableButton>
       {refusal !== null ? (
         <p className="git-message git-refusal" role="alert">
           {refusal}

@@ -75,12 +75,18 @@ impl Orchestrator {
     /// Umbau-Filter); its open AI Change Set lapses, a running order ends without a change,
     /// and a running merge is aborted.
     pub fn close_project(&mut self) {
-        // While the project is still open: an open AI Change Set lapses into its log.
-        self.leave_ai_project();
+        self.leave_project();
         self.open_project = None;
+        self.mesh_cache.clear();
+    }
+
+    /// Forgets what belongs to the open project beside it and its display meshes, before it is
+    /// closed or another one becomes the open one. While it is still open, because its open AI
+    /// Change Set lapses into its log.
+    fn leave_project(&mut self) {
+        self.leave_ai_project();
         self.merge = None;
         self.forget_into_main();
-        self.mesh_cache.clear();
         self.kept_states.clear();
         self.forget_compared_states();
         self.history.clear();
@@ -115,15 +121,7 @@ impl Orchestrator {
         id_migration_pending: Option<String>,
         arrival: Arrival,
     ) -> ProjectState {
-        self.leave_ai_project();
-        self.merge = None;
-        self.forget_into_main();
-        self.kept_states.clear();
-        self.forget_compared_states();
-        self.history.clear();
-        self.plan_pen_sets.clear();
-        self.renovation_filter = RenovationFilter::default();
-        self.clipboard = None;
+        self.leave_project();
         let mut project = self.load_checked(checked, Some(ProgressAction::OpenProject));
         project.agent_guide_failure = agent_guide_failure;
         project.id_migration_pending = id_migration_pending;

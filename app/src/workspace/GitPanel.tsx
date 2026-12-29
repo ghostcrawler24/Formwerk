@@ -10,11 +10,12 @@ import type {
   Result,
   SwitchChoice,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useLockReason } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { Separator } from "../layout/Separator";
 import { useStoredSize } from "../layout/storedSize";
 import { SymbolButton } from "../layout/SymbolButton";
+import { useBranches } from "./Branches";
 import { GitBranches, NEW_BRANCH_DIALOG, SwitchChangesDialog } from "./GitBranches";
 import { GitHistory } from "./GitHistory";
 import { GitRemote } from "./GitRemote";
@@ -268,15 +269,17 @@ export function GitPanel({
     return null;
   }
 
+  // Why nothing changes the project now, while a long action runs (#503).
+  const locked = useLockReason();
   // Why Fetch and Push cannot run now: without a Remote, or while a call runs.
   const remoteImpossible =
     running !== null ? EXCHANGES[running] : remote === null ? NO_REMOTE : null;
-  // Pull also not without an Upstream of the current branch.
+  // Pull also not without an Upstream of the current branch, nor while a long action runs.
   const pullImpossible =
     remoteImpossible ??
     (current !== null && current !== undefined && current.upstream === undefined
       ? noUpstream(current.name)
-      : null);
+      : locked);
 
   return (
     <div ref={panel} className="git-panel">
@@ -364,6 +367,7 @@ export function GitPanel({
             name="Neuer Branch…"
             size={16}
             className="git-section-action"
+            impossible={locked}
             onClick={() => contract.openDialog(NEW_BRANCH_DIALOG)}
           />
         </div>
@@ -415,25 +419,17 @@ function useRemote(project: ProjectState): ProjectRemote | null | undefined {
 }
 
 /**
- * The current Model Branch (#406), loaded anew with every new `project`, for the Upstream Pull
- * needs; `undefined` while it loads, `null` if it cannot be read.
+ * The current Model Branch (#406) of `project`, for the Upstream Pull needs; `undefined` while
+ * it loads, `null` if it cannot be read.
  */
 function useCurrentBranch(project: ProjectState): ModelBranch | null | undefined {
-  const backend = useBackend();
-  const [current, setCurrent] = useState<ModelBranch | null | undefined>(undefined);
-  useEffect(() => {
-    // Only the answer for the newest state counts.
-    let latest = true;
-    void backend.branches().then((result) => {
-      if (latest) {
-        setCurrent(
-          result.status === "ok" ? (result.data.find((branch) => branch.current) ?? null) : null,
-        );
-      }
-    });
-    return () => {
-      latest = false;
-    };
-  }, [backend, project]);
-  return current;
+  const { loaded } = useBranches(project);
+  switch (loaded.kind) {
+    case "loading":
+      return undefined;
+    case "failed":
+      return null;
+    case "loaded":
+      return loaded.branches.find((branch) => branch.current) ?? null;
+  }
 }
