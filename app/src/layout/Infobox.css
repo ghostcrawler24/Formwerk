@@ -27,6 +27,16 @@
   overflow-y: hidden;
 }
 
+/* A low bar, so that it cuts off no field of the row, whose height stays the same with it. */
+.infobox::-webkit-scrollbar {
+  height: 6px;
+}
+
+.infobox::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--line);
+}
+
 .infobox-field {
   display: flex;
   flex: none;

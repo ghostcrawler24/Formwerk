@@ -333,6 +333,10 @@ Die Tests starten die gebaute Debug-App und bauen sie nicht selbst. Ohne Änderu
 | `tauri-driver could not start …` | tauri-driver fehlt: `cargo install tauri-driver --locked`. |
 | `tauri-driver exited with code …` oder `tauri-driver did not listen on port 4444 …` | msedgedriver nicht gefunden (`MSEDGEDRIVER` nicht gesetzt oder falscher Pfad), passt nicht zur WebView2-Runtime (Version prüfen, siehe [Voraussetzungen](#voraussetzungen)), oder Port 4444/4445 ist belegt, weil Formwerk oder ein alter Lauf noch offen ist. |
 
+### Wenn ein Schritt rot ist
+
+Die Meldung nennt den Schritt und den Ort eines Bildes und des HTML-Dokuments vom Fenster in diesem Moment: `target/e2e-failures/<Zeit>.png` und `.html` (`e2e/step.ts`). Das ist der erste Blick, z. B. ob ein Klick auf einer Palette gelandet ist.
+
 ### Was der Test ersetzt
 
 - **Ordner-Dialog und nutzerlokaler Ordner:** Ein Debug-Build liest zwei Umgebungsvariablen (`src-tauri/src/test_overrides.rs`). `FORMWERK_E2E_PICKED_FOLDER` ist die Antwort jedes Ordner-Dialogs, ohne dass einer erscheint (ersetzt in `src-tauri/src/folder_dialog.rs`); `FORMWERK_E2E_USER_DATA_FOLDER` ist der Ordner für nutzerlokale Daten statt `%APPDATA%\de.formwerk.desktop`. Ist eine gesetzt, schreibt die App das beim Start in ihre Konsole. Ein Release-Build (`cargo build --release`, die App für Nutzer) beachtet beide nicht; das belegt `src-tauri/tests/test_overrides.rs`.

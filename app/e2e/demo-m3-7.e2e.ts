@@ -152,6 +152,20 @@ test("the demo of M3.7: the palettes, the methods and the toolbars show symbols 
 
     await chooseTool("Auswahl");
     await selectAt(plan, ON_BODY, "wall-001");
+    // The fields of a wall are wider than the window: they scroll sideways, and the bar cuts
+    // off none of them.
+    const infoboxHeights = () =>
+      browser().execute(() => {
+        const infobox = document.querySelector<HTMLElement>('[role="group"][aria-label="Infobox"]')!;
+        const fields = Array.from(infobox.children, (field) => field.getBoundingClientRect().height);
+        return {
+          scrolls: infobox.scrollWidth > infobox.clientWidth,
+          cutOff: Math.max(0, Math.max(...fields) - infobox.clientHeight),
+        };
+      });
+    await expect
+      .poll(infoboxHeights, { timeout: WAIT_TIMEOUT_MS })
+      .toEqual({ scrolls: true, cutOff: 0 });
     await plan.click(ON_BODY);
     await expectHint("Zielpunkt klicken, Escape bricht ab.");
     await petPalette().waitForDisplayed();
