@@ -1044,12 +1044,13 @@ backend_commands! {
         -> Result<ProjectState, ErrorMessage>
         => choose_plan_pen_set(&storey_id, pen_set_id.as_deref());
 
-    /// The Umbau-Filter of the floor plan (#326): `all` shows everything, `newAndExisting` leaves
-    /// out the components under demolition, `demolitionAndExisting` the new ones (a component
-    /// without `renovationStatus` is new). The state of the project, whose scenes lack the hidden
-    /// components, in 2D and in 3D, and which no selection takes. The choice holds for the
-    /// session through every change, until the project is opened or closed; nothing is written,
-    /// so there is neither a Working Change nor an Undo Step. An error without an open project.
+    /// The Umbau-Filter of the floor plan (#326): chooses the Umbau-Filter `filter_id` of the
+    /// project (#586; an ID it does not have stands for its first entry), which hides components
+    /// by their `renovationStatus` (a component without it is new). The state of the project,
+    /// whose scenes lack the hidden components, in 2D and in 3D, and which no selection takes. The
+    /// choice holds for the session through every change, until the project is opened or closed;
+    /// nothing is written, so there is neither a Working Change nor an Undo Step. An error without
+    /// an open project.
     fn choose_renovation_filter(filter_id: String) -> Result<ProjectState, ErrorMessage>
         => choose_renovation_filter(&filter_id);
 
