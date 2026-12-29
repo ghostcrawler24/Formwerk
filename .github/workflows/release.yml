@@ -1,7 +1,9 @@
 name: Release
 
 # Baut die App zum Verteilen (M17): den Installer für Windows (#527) und je ein .dmg für
-# Apple Silicon und Intel (#525, #528), alle mit Rauchprobe. Veröffentlicht nichts.
+# Apple Silicon und Intel (#525, #528), alle mit Rauchprobe. Von Hand gestartet, baut er den
+# gewählten Tag oder Branch, z. B. checkpoint-1 (#532): Die Installer liegen dann nur als
+# Artefakte am Lauf. Veröffentlicht nichts.
 on:
   workflow_dispatch:
   # Befristet, bis M17 auf main ist: Von Hand starten lässt sich ein Workflow erst, wenn er auf
@@ -21,8 +23,30 @@ permissions:
   contents: read
 
 jobs:
+  einrichtung:
+    name: Einrichtung
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Sagt nur, ob ein Secret da ist; kein Wert kommt in den Job.
+      - name: Was dieser Lauf baut
+        env:
+          SIGN_IN: ${{ secrets.FORMWERK_GITHUB_CLIENT_ID != '' && secrets.FORMWERK_GITHUB_CLIENT_SECRET != '' }}
+        run: |
+          {
+            echo "Stand: \`$GITHUB_REF_NAME\` ($GITHUB_SHA)"
+            echo
+            echo "- **Unsigniert:** Die Installer tragen kein Zertifikat. Windows und macOS warnen beim ersten Start (app/README.md, Warnung beim ersten Start)."
+            if [ "$SIGN_IN" = true ]; then
+              echo "- *Mit GitHub anmelden* ist eingerichtet."
+            else
+              echo "- *Mit GitHub anmelden* ist **nicht eingerichtet**: Die Secrets FORMWERK_GITHUB_CLIENT_ID und FORMWERK_GITHUB_CLIENT_SECRET fehlen."
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
   windows:
     name: Windows
+    needs: einrichtung
     runs-on: windows-latest
     timeout-minutes: 180
     steps:
@@ -74,7 +98,15 @@ jobs:
       # Tauri baut das Frontend selbst (beforeBuildCommand in tauri.windows.conf.json).
       - name: Installer bauen
         working-directory: app
-        run: npx tauri build --bundles nsis -- --locked
+        shell: bash
+        env:
+          FORMWERK_GITHUB_CLIENT_ID: ${{ secrets.FORMWERK_GITHUB_CLIENT_ID }}
+          FORMWERK_GITHUB_CLIENT_SECRET: ${{ secrets.FORMWERK_GITHUB_CLIENT_SECRET }}
+        run: |
+          # Ein fehlendes Secret kommt als leerer Text an; die App soll es als „fehlt“ sehen.
+          [ -n "$FORMWERK_GITHUB_CLIENT_ID" ] && [ -n "$FORMWERK_GITHUB_CLIENT_SECRET" ] ||
+            unset FORMWERK_GITHUB_CLIENT_ID FORMWERK_GITHUB_CLIENT_SECRET
+          npx tauri build --bundles nsis -- --locked
 
       - name: OpenCascade-Cache speichern
         if: ${{ !cancelled() && steps.occt-cache.outputs.cache-hit != 'true' && hashFiles('target/release/build/opencascade-sys-*/output') != '' }}
@@ -153,6 +185,7 @@ jobs:
 
   macos:
     name: macOS (${{ matrix.name }})
+    needs: einrichtung
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
     strategy:
@@ -228,7 +261,13 @@ jobs:
         working-directory: app
         env:
           APPLE_SIGNING_IDENTITY: "-"
-        run: npx tauri build --target ${{ matrix.target }} --bundles app,dmg -- --locked
+          FORMWERK_GITHUB_CLIENT_ID: ${{ secrets.FORMWERK_GITHUB_CLIENT_ID }}
+          FORMWERK_GITHUB_CLIENT_SECRET: ${{ secrets.FORMWERK_GITHUB_CLIENT_SECRET }}
+        run: |
+          # Ein fehlendes Secret kommt als leerer Text an; die App soll es als „fehlt“ sehen.
+          [ -n "$FORMWERK_GITHUB_CLIENT_ID" ] && [ -n "$FORMWERK_GITHUB_CLIENT_SECRET" ] ||
+            unset FORMWERK_GITHUB_CLIENT_ID FORMWERK_GITHUB_CLIENT_SECRET
+          npx tauri build --target ${{ matrix.target }} --bundles app,dmg -- --locked
 
       # Auch wenn der Build danach scheiterte: Die Datei output gibt es nur, wenn OpenCascade
       # vollständig gebaut und installiert ist (siehe ci.yml).
@@ -251,8 +290,9 @@ jobs:
           done
 
       # Nimmt die App aus dem .dmg, wie ein Nutzer. Sie hat keinen Aufruf ohne Fenster. Sie
-      # gilt als gestartet, wenn ihr Prozess nach 20 Sekunden noch läuft: Fehlende Bibliotheken, eine falsche Architektur oder ein Fehler
-      # beim Einrichten beenden ihn sofort.
+      # gilt als gestartet, wenn ihr Prozess nach 20 Sekunden noch läuft: Fehlende
+      # Bibliotheken, eine falsche Architektur oder ein Fehler beim Einrichten beenden ihn
+      # sofort.
       - name: Rauchprobe
         run: |
           images=(target/${{ matrix.target }}/release/bundle/dmg/*.dmg)

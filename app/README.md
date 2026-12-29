@@ -60,6 +60,21 @@ APPLE_SIGNING_IDENTITY=- npx tauri build --target aarch64-apple-darwin --bundles
 
 Für Intel `x86_64-apple-darwin`. Das `.dmg` liegt unter `target/<target>/release/bundle/dmg/`; man öffnet es und zieht Formwerk in *Programme*. Es gibt je Architektur ein eigenes, weil jede ihr eigenes OpenCascade braucht. Installieren lässt es sich ab macOS 11 (`minimumSystemVersion` in `src-tauri/tauri.macos.conf.json`); gestartet wurde es bisher nur auf den macOS-Versionen der Runner. Der Workflow *Release* baut beide, startet die App aus dem `.dmg` und legt sie als Artefakte am Lauf ab.
 
+## Installer eines Checkpoints
+
+Der Workflow *Release* baut von Hand die Installer aller Plattformen von genau einem Stand, z. B. vom Tag `checkpoint-1`. Er verbraucht keine Version und legt kein Release an, installierte Apps bieten den Stand also nicht als Update an. Der Tag muss den Workflow schon enthalten (ab M17 auf `main`).
+
+- **Im Browser:** GitHub › *Actions* › *Release* › *Run workflow*, unter *Use workflow from* den Tag wählen. Ist der Lauf grün, stehen die Installer unten auf seiner Seite unter *Artifacts*.
+- **Im Terminal:** starten, dann mit der Nummer des Laufs herunterladen:
+
+```powershell
+gh workflow run release.yml --ref checkpoint-1
+gh run list --workflow release.yml
+gh run download <Nummer>
+```
+
+Die Zusammenfassung des Laufs sagt, dass die Installer unsigniert sind und ob *Mit GitHub anmelden* eingerichtet ist. Dafür nimmt der Workflow die Repository-Secrets `FORMWERK_GITHUB_CLIENT_ID` und `FORMWERK_GITHUB_CLIENT_SECRET`; ohne sie baut er trotzdem. GitHub behält Artefakte 90 Tage.
+
 ## Warnung beim ersten Start
 
 Formwerk ist vorerst nicht mit einem Zertifikat signiert (Entscheid vom 28.12.2026). Beide Systeme warnen deshalb einmal:
