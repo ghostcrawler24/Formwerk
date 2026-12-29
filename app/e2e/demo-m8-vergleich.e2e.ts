@@ -37,6 +37,7 @@ import {
   bindDemo,
   browser,
   chooseTool,
+  clickOnGrid,
   expectHint,
   expectHistory,
   git,
@@ -153,8 +154,7 @@ test("the demo of M8 Teil B: a view on variante next to main, the Compare Mode o
     const plan = await mainPlan();
     await chooseTool("Wand");
     await methodButton(browser(), "Einzeln").click();
-    await plan.click(WALL.start);
-    await plan.click(WALL.end);
+    await clickOnGrid(plan, WALL.start, WALL.end);
     await expectHistory({ undo: "Wand anlegen", redo: null });
     await chooseTool("Fenster");
     await plan.click(WINDOW.at);
@@ -189,8 +189,7 @@ test("the demo of M8 Teil B: a view on variante next to main, the Compare Mode o
     expectNear(centreOfWindow(), MOVED_CENTRE);
 
     await chooseTool("Wand");
-    await plan.click(NEW_WALL.start);
-    await plan.click(NEW_WALL.end);
+    await clickOnGrid(plan, NEW_WALL.start, NEW_WALL.end);
     await expectHistory({ undo: "Wand anlegen", redo: null });
     // Drawn in `variante`, the wall has a Branch ID with the Branch Code of `variante`.
     await expect.poll(newWallFolders, { timeout: WAIT_TIMEOUT_MS }).toHaveLength(1);

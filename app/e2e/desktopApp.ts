@@ -23,6 +23,7 @@ const REPOSITORY = fileURLToPath(new URL("../../", import.meta.url));
 
 /** The port of tauri-driver; it starts the native driver on the next one (4445). */
 const DRIVER_PORT = 4444;
+const NATIVE_DRIVER_PORT = DRIVER_PORT + 1;
 
 /** How long tauri-driver may take until it listens. */
 const DRIVER_START_TIMEOUT_MS = 15_000;
@@ -94,6 +95,7 @@ export async function startDesktopApp(options: DesktopAppOptions): Promise<Deskt
     );
   }
 
+  await waitUntilFree(NATIVE_DRIVER_PORT);
   const driver = startTauriDriver(options);
   try {
     await waitForPort(DRIVER_PORT, driver);
@@ -186,6 +188,20 @@ async function waitForPort(port: number, driver: Driver): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
   throw new Error(`tauri-driver did not listen on port ${port} within ${DRIVER_START_TIMEOUT_MS} ms.`);
+}
+
+/**
+ * Waits until nothing listens on `port` any more. The msedgedriver of the app before ends a
+ * moment after its tauri-driver; until then a new one cannot have the port.
+ */
+async function waitUntilFree(port: number): Promise<void> {
+  const deadline = Date.now() + DRIVER_START_TIMEOUT_MS;
+  while (await listens(port)) {
+    if (Date.now() > deadline) {
+      throw new Error(`Port ${port} is still in use after ${DRIVER_START_TIMEOUT_MS} ms.`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
 }
 
 function listens(port: number): Promise<boolean> {

@@ -16,7 +16,7 @@ import { expect } from "vitest";
 import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import type { DesktopApp } from "./desktopApp";
-import { commandButton, toolButton, type ToolName } from "./shellButtons";
+import { commandButton, snapButton, toolButton, type ToolName } from "./shellButtons";
 import { recordFailuresOf } from "./step";
 
 /** How long a helper waits until the app shows what the demo expects. */
@@ -442,4 +442,28 @@ export function proposeWall(id: string, axis: { start: readonly number[]; end: r
       },
     },
   };
+}
+
+/** Switches „Fang“ (the snap to points of components and the track) on or off. */
+export async function setSnapping(on: boolean): Promise<void> {
+  const snapping = snapButton(browser(), "Fang");
+  expect(await snapping.getAttribute("aria-pressed")).toBe(String(!on));
+  await snapping.click();
+  expect(await snapping.getAttribute("aria-pressed")).toBe(String(on));
+}
+
+/**
+ * Clicks the `points` with „Fang“ off, so that with „Rasterfang“ on each lands on its grid
+ * point. With „Fang“, a pointer resting 500 ms on a point, as on a busy machine between two
+ * clicks, has it kept for the track, whose line catches the next click beside the grid (#451).
+ */
+export async function clickOnGrid(
+  plan: { click: (offset: { x: number; y: number }) => Promise<unknown> },
+  ...points: readonly { x: number; y: number }[]
+): Promise<void> {
+  await setSnapping(false);
+  for (const point of points) {
+    await plan.click(point);
+  }
+  await setSnapping(true);
 }

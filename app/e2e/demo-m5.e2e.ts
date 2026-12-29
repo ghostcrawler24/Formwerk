@@ -39,6 +39,7 @@ import {
   git,
   readRecord,
   selectAt,
+  setSnapping,
   typeOver,
 } from "./support";
 
@@ -376,14 +377,6 @@ function expectNear(metres: number, expected: number): void {
 /** The infobox in the topbar. */
 function infobox(): ChainablePromiseElement {
   return browser().$('[role="group"][aria-label="Infobox"]');
-}
-
-/** Switches „Fang“ (the snap to points of components and the track) on or off. */
-async function setSnapping(on: boolean): Promise<void> {
-  const snapping = snapButton(browser(), "Fang");
-  expect(await snapping.getAttribute("aria-pressed")).toBe(String(!on));
-  await snapping.click();
-  expect(await snapping.getAttribute("aria-pressed")).toBe(String(on));
 }
 
 /** The Pet Palette of the selected component. */
