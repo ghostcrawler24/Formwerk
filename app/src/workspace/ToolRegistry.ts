@@ -17,6 +17,7 @@ import type { ActionIcon, InfoboxField } from "../layout/contract";
 import type { KeyCombination } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ViewportDrag, ViewportHotspot, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import type { DrawnKind } from "./ComponentKinds";
 import type { Eyedropper, EyedropperAction } from "./Eyedropper";
 import type { InputAids } from "./InputAids";
 import { MARQUEE_TOOL } from "./Marquee";
@@ -52,6 +53,43 @@ export type ToolId = (typeof TOOLS)[number]["id"];
 export const DEFAULT_TOOL: ToolId = TOOLS[0].id;
 
 /**
+ * The tool that draws components of the Component Kind `kind`, as the core names it (e.g. the
+ * `objectType` of the Bauteil-Liste); `undefined` for a kind no tool draws, e.g. the Freiform
+ * (`genericObject`), which therefore has no settings, no Pipette and no Spritze.
+ */
+export function toolOfKind(kind: string): DrawingTool | undefined {
+  return DRAWING_TOOLS.find((tool) => tool.draws.kind === kind);
+}
+
+/** A tool that draws components. */
+export type DrawingTool = ToolDescription & { readonly draws: DrawnComponent };
+
+/** Those of {@link TOOLS} that draw components, in their order. */
+export const DRAWING_TOOLS: readonly DrawingTool[] = (TOOLS as readonly ToolDescription[]).filter(
+  (tool): tool is DrawingTool => tool.draws !== undefined,
+);
+
+/** What a tool says of the components it draws, without being on or rendered. */
+export interface DrawnComponent {
+  /** Their Component Kind, which also names the presets and the parameter list of the tool. */
+  readonly kind: DrawnKind;
+  /** The page of the tool, a file in `Documentation/zeichenwerkzeuge/`, e.g. `wand.md`. */
+  readonly page: string;
+  /** Its article and name, as messages name one like the kernel, e.g. „Die Wand“. */
+  readonly named: string;
+  /**
+   * The kinds whose fields of the selected component the infobox leaves out while the tool is
+   * on, since it shows the same ones for the next component; missing for none.
+   */
+  readonly hidesInfoboxOf?: readonly DrawnKind[];
+  /**
+   * What the settings dialog shows of a single one besides its parameter list, read from its
+   * scene: the angles of its edges (#322), or where it reaches beyond its wall (ADR 0018).
+   */
+  readonly settingsExtra?: "edgeAngles" | "protrusions";
+}
+
+/**
  * A tool of the Tool Registry: its ID, its action in the toolbar (name, symbol and title),
  * its key, and `use`, a hook that gives its {@link ToolInstance} with `context` for every
  * render, on or not.
@@ -67,6 +105,8 @@ export interface ToolDescription {
   };
   /** The key that switches it on; `null` without one. */
   readonly shortcut: KeyCombination | null;
+  /** The components it draws; missing for a tool that draws none, e.g. „Messen“. */
+  readonly draws?: DrawnComponent;
   /**
    * The tools whose {@link shortcut} lays it over them instead of switching them off, e.g.
    * „Messen“ over „Wand“ with M (#164): the one beneath keeps its state, its palette and its

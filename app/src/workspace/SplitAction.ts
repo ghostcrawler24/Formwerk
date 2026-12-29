@@ -24,6 +24,7 @@ export const SPLIT_ACTION: EditActionDescription = {
   name: "Wand teilen",
   icon: "split-wall",
   shortcut: null,
+  kinds: ["wall"],
   hotspots: ["referenceLine"],
   use: useSplitAction,
 };

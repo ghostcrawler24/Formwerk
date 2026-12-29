@@ -12,6 +12,7 @@ export const SLOPE_DELETE_ACTION: EditActionDescription = {
   name: "Löschen",
   icon: "delete",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["slopeArrow"],
   use: useSlopeDeleteAction,
 };

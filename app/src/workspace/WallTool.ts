@@ -527,6 +527,7 @@ export const WALL_TOOL = {
   id: "wall",
   action: { id: "wall-tool", label: "Wand", title: "Wand (W)", icon: "wall" },
   shortcut: "W",
+  draws: { kind: "wall", page: "wand.md", named: "Die Wand", hidesInfoboxOf: ["wall"] },
   use: useWallInstance,
 } as const satisfies ToolDescription;
 

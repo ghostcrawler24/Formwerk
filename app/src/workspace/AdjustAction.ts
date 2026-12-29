@@ -19,6 +19,7 @@ export const ADJUST_ACTION: EditActionDescription = {
   name: "Anpassen",
   icon: "adjust",
   shortcut: null,
+  kinds: ["wall"],
   hotspots: ["endpoint"],
   refusal: adjustRefusal,
   topbarOrder: 2,

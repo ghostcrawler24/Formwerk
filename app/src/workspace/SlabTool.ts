@@ -54,6 +54,7 @@ export const SLAB_TOOL = {
   id: "slab",
   action: { id: "slab-tool", label: "Decke", title: "Decke (F)", icon: "slab" },
   shortcut: "F",
+  draws: { kind: "slab", page: "decke.md", named: "Die Decke", settingsExtra: "edgeAngles" },
   use: useSlabInstance,
 } as const satisfies ToolDescription;
 

@@ -24,6 +24,7 @@ export const CORNER_ACTION: EditActionDescription = {
   name: "Ecke verschieben",
   icon: "corner",
   shortcut: null,
+  kinds: ["wall"],
   hotspots: ["endpoint"],
   use: useCornerAction,
 };

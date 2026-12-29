@@ -33,6 +33,7 @@ export const SLOPE_DIVIDER_ACTION: EditActionDescription = {
   name: "Teilungslinie",
   icon: "slope-divider",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["body"],
   refusal: (selection, walls) =>
     selection.size !== 1
@@ -54,6 +55,7 @@ export const SLOPE_DIVIDER_MOVE_ACTION: EditActionDescription = {
   name: "Verschieben",
   icon: "move",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["slopeDivider"],
   use: useSlopeDividerMoveAction,
 };
@@ -67,6 +69,7 @@ export const SLOPE_DIVIDER_TURN_ACTION: EditActionDescription = {
   name: "Drehen",
   icon: "rotate",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["slopeDivider"],
   use: useSlopeDividerTurnAction,
 };
@@ -80,6 +83,7 @@ export const SLOPE_DIVIDER_DELETE_ACTION: EditActionDescription = {
   name: "Löschen",
   icon: "delete",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["slopeDivider"],
   use: useSlopeDividerDeleteAction,
 };

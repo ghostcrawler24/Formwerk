@@ -76,6 +76,13 @@ export const DOOR_TOOL = {
   id: "door",
   action: { id: "door-tool", label: "Tür", title: "Tür (D)", icon: "door" },
   shortcut: "D",
+  draws: {
+    kind: "door",
+    page: "fenster-tuer.md",
+    named: "Die Tür",
+    hidesInfoboxOf: ["window", "door"],
+    settingsExtra: "protrusions",
+  },
   use: useDoorInstance,
 } as const satisfies ToolDescription;
 

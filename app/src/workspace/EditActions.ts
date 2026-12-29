@@ -25,6 +25,7 @@ import { useShortcuts, type KeyCombination, type Shortcuts } from "../shortcuts/
 import type { ViewportHotspot, ViewportPointer } from "../viewport";
 import { ADJUST_ACTION } from "./AdjustAction";
 import type { ChangeHandler } from "./Changes";
+import { isOpeningKind, type DrawnKind } from "./ComponentKinds";
 import type { ContextMenuItem } from "./ContextMenu";
 import { CORNER_ACTION } from "./CornerAction";
 import { INTERSECTION_ACTION } from "./CornerJoin";
@@ -149,6 +150,13 @@ export interface EditActionDescription {
    * without one.
    */
   readonly shortcut: KeyCombination | null;
+  /**
+   * The Component Kinds it works on. One for windows and doors only (#337) the Pet Palette offers
+   * on a selection of openings alone, and only if it is for each of them (#342), e.g.
+   * „Aufschlag wechseln“ for doors; there it offers nothing else. Beside other components the
+   * others stay, refused with their {@link refusal} where they do not fit.
+   */
+  readonly kinds: readonly DrawnKind[];
   /** The kinds of hotspot of a selected component whose Pet Palette offers it. */
   readonly hotspots: readonly HotspotKind[];
   /**
@@ -163,16 +171,6 @@ export interface EditActionDescription {
   ) => string | null;
   /** The action of „Multiplizieren“ whose row it lays out (see {@link EditActionInstance.multiply}). */
   readonly multiply?: MultiplyAction;
-  /**
-   * Whether it is for windows and doors (#337): the Pet Palette offers it on a selection of
-   * openings only, and there nothing else; on a selection with walls it is left out.
-   */
-  readonly forOpenings?: boolean;
-  /**
-   * The kind of opening it is for (#342), e.g. „Aufschlag wechseln“ only for doors: the Pet
-   * Palette leaves it out where the selection holds an opening of another kind.
-   */
-  readonly openingKind?: SceneOpening["kind"];
   /** Whether the context menu of the selection offers it, greyed out where it is refused. */
   readonly contextMenu?: boolean;
   /**
@@ -282,6 +280,32 @@ function offered(
   }));
 }
 
+/** The kinds of the openings in `selection` at `place`, and whether it holds `only` them. */
+function selectedOpenings(
+  selection: ReadonlySet<string>,
+  place: RefusalPlace | undefined,
+): { readonly kinds: ReadonlySet<DrawnKind>; readonly only: boolean } {
+  const kindOf = new Map(
+    (place?.openings ?? [])
+      .filter(({ entityId }) => selection.has(entityId))
+      .map(({ entityId, kind }) => [entityId, kind]),
+  );
+  return {
+    kinds: new Set(kindOf.values()),
+    only: selection.size > 0 && kindOf.size === selection.size,
+  };
+}
+
+/** Whether `action` is for windows or doors only. */
+function isForOpenings(action: EditActionDescription): boolean {
+  return action.kinds.every(isOpeningKind);
+}
+
+/** Whether `action` is for components of each of `kinds`. */
+function isForAll(action: EditActionDescription, kinds: ReadonlySet<DrawnKind>): boolean {
+  return [...kinds].every((kind) => action.kinds.includes(kind));
+}
+
 /**
  * What the Pet Palette offers on a hotspot of the kind `kind` of `selection` among `walls`:
  * the Edit Actions of `actions` (default {@link EDIT_ACTIONS}) that start there, in their
@@ -295,24 +319,18 @@ export function petPaletteActions(
   actions: readonly EditActionDescription[] = EDIT_ACTIONS,
   place?: RefusalPlace,
 ): readonly OfferedEditAction[] {
-  const openingIds = new Set((place?.openings ?? []).map(({ entityId }) => entityId));
-  const onlyOpenings = selection.size > 0 && [...selection].every((id) => openingIds.has(id));
-  // A selection of walls and openings: the actions of the walls stay, but refused.
-  const mixed = !onlyOpenings && [...selection].some((id) => openingIds.has(id));
+  const openings = selectedOpenings(selection, place);
   return offered(
     actions.filter(
       (action) =>
         action.hotspots.includes(kind) &&
-        (action.forOpenings === true) === onlyOpenings &&
-        (action.openingKind === undefined ||
-          (place?.openings ?? []).every(
-            (opening) => !selection.has(opening.entityId) || opening.kind === action.openingKind,
-          )),
+        (openings.only ? isForAll(action, openings.kinds) : !isForOpenings(action)),
     ),
     selection,
     walls,
     place,
-    mixed,
+    // A selection of walls and openings: the actions of the walls stay, but refused.
+    !openings.only && openings.kinds.size > 0,
   );
 }
 
@@ -328,11 +346,12 @@ export function contextMenuActions(
   place?: RefusalPlace,
 ): readonly OfferedEditAction[] {
   // The actions for openings (#347) are offered on a selection of openings only.
-  const openingIds = new Set((place?.openings ?? []).map(({ entityId }) => entityId));
-  const onlyOpenings = selection.size > 0 && [...selection].every((id) => openingIds.has(id));
+  const openings = selectedOpenings(selection, place);
   return offered(
     actions.filter(
-      (action) => action.contextMenu === true && (action.forOpenings !== true || onlyOpenings),
+      (action) =>
+        action.contextMenu === true &&
+        (!isForOpenings(action) || (openings.only && isForAll(action, openings.kinds))),
     ),
     selection,
     walls,

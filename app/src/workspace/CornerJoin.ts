@@ -14,6 +14,7 @@ export const INTERSECTION_ACTION: EditActionDescription = {
   name: "Schnittpunkt",
   icon: "intersection",
   shortcut: null,
+  kinds: ["wall"],
   hotspots: ["endpoint"],
   contextMenu: true,
   refusal: intersectionRefusal,

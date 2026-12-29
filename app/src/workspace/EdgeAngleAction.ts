@@ -29,6 +29,7 @@ export const EDGE_ANGLE_ACTION: EditActionDescription = {
   name: "Kantenwinkel setzen",
   icon: "edge-angle",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["edge"],
   refusal: (_selection, _walls, place) => {
     const found = place === undefined ? null : ringAt(place.slabs, place.hotspot);

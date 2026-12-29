@@ -365,19 +365,20 @@ export function useTools({
   // values into the Werkzeug-Voreinstellungen of the tool that has them and switches it on.
   const latestInstances = useRef<readonly ToolInstance[]>([]);
   const latestSwitchTo = useRef<(next: ToolId) => void>(() => {});
-  const pipetteTarget = (tool: string) =>
-    latestInstances.current.findIndex((instance) => instance.presets?.tool === tool);
   const eyedropper = useEyedropper({
     walls: scene.walls,
     slabs: scene.slabs ?? [],
     openings: scene.openings ?? [],
-    savePresets: (tool, settings) => {
-      const presets = latestInstances.current[pipetteTarget(tool)]?.presets;
+    savePresets: (kind, settings) => {
+      const presets = latestInstances.current.find(({ presets }) => presets?.tool === kind)?.presets;
       return presets === undefined
-        ? Promise.resolve({ status: "ok", data: null })
+        ? Promise.resolve({
+            status: "error",
+            error: { message: `Das Werkzeug „${kind}“ hat keine Einstellungen.` },
+          })
         : presets.savePresets(settings);
     },
-    onPicked: (tool) => latestSwitchTo.current(REGISTRY[pipetteTarget(tool)].id as ToolId),
+    onPicked: (tool) => latestSwitchTo.current(tool.id as ToolId),
     handleChange,
   });
   // The component under the pointer, as the last move reported it (#199).
@@ -602,11 +603,13 @@ export function useTools({
     layers,
   });
 
+  // The kinds the tool on shows the next one of instead of the selected.
+  const hidden = REGISTRY[indexOf(tool)].draws?.hidesInfoboxOf ?? [];
   // The fields of the infobox for the selected wall; „Wand“ on shows the next wall instead.
   useWallInfobox({
     selection,
     walls: scene.walls,
-    hidden: current.presets?.tool === "wall",
+    hidden: hidden.includes("wall"),
     onChange: cancelEdit,
     switchReferenceSide: () => runEditAction(REFERENCE_SIDE_ACTION),
     handleChange,
@@ -625,7 +628,7 @@ export function useTools({
   useWindowInfobox({
     selection,
     openings: scene.openings,
-    hidden: current.presets?.tool === "window" || current.presets?.tool === "door",
+    hidden: hidden.includes("window"),
     onChange: cancelEdit,
     handleChange,
   });

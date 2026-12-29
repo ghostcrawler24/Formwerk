@@ -46,6 +46,7 @@ export const VERTEX_MOVE_ACTION: EditActionDescription = {
   name: "Punkt verschieben",
   icon: "corner",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["vertex"],
   use: useVertexMoveAction,
 };
@@ -63,6 +64,7 @@ export const VERTEX_INSERT_ACTION: EditActionDescription = {
   name: "Punkt einfügen",
   icon: "vertex-insert",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["edge"],
   use: useVertexInsertAction,
 };
@@ -84,6 +86,7 @@ export const VERTEX_DELETE_ACTION: EditActionDescription = {
   name: "Punkt löschen",
   icon: "vertex-delete",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["vertex"],
   refusal: (_selection, _walls, place) => {
     const found = place === undefined ? null : ringAt(place.slabs, place.hotspot);

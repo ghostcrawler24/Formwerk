@@ -10,7 +10,8 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useOpenDialog } from "../layout/contract";
-import { TOOL_PRESETS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
+import type { DrawnKind } from "./ComponentKinds";
+import { TOOL_PRESETS_DIALOG, type SettingsTarget } from "./SettingsDialogs";
 import type { ToolContext } from "./ToolRegistry";
 
 /**
@@ -20,7 +21,7 @@ import type { ToolContext } from "./ToolRegistry";
  */
 export interface ToolPresets {
   /** The tool whose presets they are, as `toolPresets` names it, e.g. `slab` or `window`. */
-  readonly tool: string;
+  readonly tool: DrawnKind;
   /** The presets as saved, `null` until loaded. */
   readonly parameters: readonly ParameterSetting[] | null;
   /**
@@ -67,7 +68,7 @@ export function useToolPresets({
   title,
   context: { active, edits, eyedropper, handleChange },
 }: {
-  tool: string;
+  tool: DrawnKind;
   label: string;
   title: string;
   context: Pick<ToolContext, "active" | "edits" | "eyedropper" | "handleChange">;
@@ -114,9 +115,8 @@ export function useToolPresets({
 
   const open = () =>
     openDialog({
-      tool,
-      entityIds: [],
-      onPresetsSaved: () => {
+      presetsOf: tool,
+      onSaved: () => {
         void reload();
         eyedropper.markPickedUp();
       },

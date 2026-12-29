@@ -20,6 +20,7 @@ export const SLOPE_ACTION: EditActionDescription = {
   name: "Gefälle",
   icon: "slope",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["body"],
   refusal: (selection, walls) =>
     selection.size !== 1

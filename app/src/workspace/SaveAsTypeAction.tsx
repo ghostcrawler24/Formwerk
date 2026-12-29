@@ -17,8 +17,8 @@ export const SAVE_AS_TYPE_ACTION: EditActionDescription = {
   name: "Als Typ speichern",
   icon: "save-as-type",
   shortcut: null,
+  kinds: ["window", "door"],
   hotspots: ["body"],
-  forOpenings: true,
   refusal: (selection) =>
     selection.size === 1 ? null : "Nur eine Öffnung auf einmal lässt sich als Typ speichern.",
   use: useSaveAsTypeAction,

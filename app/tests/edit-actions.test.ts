@@ -110,6 +110,7 @@ test("a new Edit Action is one entry of the list: the Pet Palette and the contex
     name: "Probe",
     icon: "move",
     shortcut: null,
+    kinds: ["wall"],
     hotspots: ["body"],
     contextMenu: true,
     refusal: (selection) => (selection.size === 1 ? null : "Nur eine Wand."),

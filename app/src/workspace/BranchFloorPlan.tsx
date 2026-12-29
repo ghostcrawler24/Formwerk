@@ -25,6 +25,7 @@ import { useBranchClipboardActions } from "./Clipboard";
 import { placeOf } from "./CommentBubbles";
 import { CompareHead } from "./CompareHead";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
+import { componentOf } from "./ComponentKinds";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { requestBranchSwitch } from "./GitBranches";
 import type { InputAids } from "./InputAids";
@@ -437,12 +438,9 @@ function useBranchInfobox({
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [selectedId] = selection.ids.size === 1 ? selection.ids : [];
-  const wall = scene.walls.find((candidate) => candidate.entityId === selectedId);
-  const slab = scene.slabs?.find((candidate) => candidate.entityId === selectedId);
-  const opening = scene.openings?.find((candidate) => candidate.entityId === selectedId);
-  const kind =
-    wall !== undefined ? "wall" : slab !== undefined ? "slab" : (opening?.kind ?? null);
-  const entityId = kind === null ? null : selectedId;
+  const selected = componentOf(scene, selectedId);
+  const kind = selected?.kind ?? null;
+  const entityId = selected?.component.entityId ?? null;
   const [loaded, setLoaded] = useState<{
     readonly entityId: string;
     readonly parameters: readonly ParameterDefinition[];
@@ -472,17 +470,27 @@ function useBranchInfobox({
   const note = `Nur lesbar: ${branch}`;
   const shown = loaded !== null && loaded.entityId === entityId ? loaded : null;
   const fields =
-    shown === null
+    shown === null || selected === null
       ? []
-      : wall !== undefined
+      : selected.kind === "wall"
         ? wallFields(
-            { thickness: wall.thickness, height: wall.height, ...shown, attributes: null },
+            {
+              thickness: selected.component.thickness,
+              height: selected.component.height,
+              ...shown,
+              attributes: null,
+            },
             format,
             { parameter: () => undefined, referenceSide: () => undefined },
           )
-        : slab !== undefined
+        : selected.kind === "slab"
           ? slabFields(
-              { ...shown, thickness: slab.thickness, top: slab.top, attributes: null },
+              {
+                ...shown,
+                thickness: selected.component.thickness,
+                top: selected.component.top,
+                attributes: null,
+              },
               format,
               { parameter: () => undefined },
             )

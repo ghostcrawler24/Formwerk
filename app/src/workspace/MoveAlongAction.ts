@@ -25,8 +25,8 @@ export const MOVE_ALONG_ACTION: EditActionDescription = {
   name: "Entlang der Wand verschieben",
   icon: "move-along",
   shortcut: null,
+  kinds: ["window", "door"],
   hotspots: ["body"],
-  forOpenings: true,
   use: useMoveAlongAction,
 };
 

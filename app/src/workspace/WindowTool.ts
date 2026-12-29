@@ -97,6 +97,13 @@ export const WINDOW_TOOL = {
   id: "window",
   action: { id: "window-tool", label: "Fenster", title: "Fenster (N)", icon: "window" },
   shortcut: "N",
+  draws: {
+    kind: "window",
+    page: "fenster-tuer.md",
+    named: "Das Fenster",
+    hidesInfoboxOf: ["window", "door"],
+    settingsExtra: "protrusions",
+  },
   use: useWindowInstance,
 } as const satisfies ToolDescription;
 

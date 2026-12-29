@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import type {
   BackendClient,
@@ -8,49 +8,29 @@ import type {
   ProjectState,
   Protrusion,
   Result,
-  StoreyScene,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
-import { useComponentListLoader, type ComponentListLoader } from "./ComponentListSource";
+import { useComponentListLoader } from "./ComponentListSource";
 import { changedSettings, editedForm, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
 import { ProtrusionNote } from "./ProtrusionNote";
 import { changedAngles, edgeRows, initialEdgeTexts, SlabEdgeAngles, type EdgeRow, type EdgeTexts } from "./SlabEdgeAngles";
+import {
+  OBJECT_SETTINGS_DIALOG,
+  TOOL_PRESETS_DIALOG,
+  type SettingsTarget,
+} from "./SettingsDialogs";
+import {
+  branchSource,
+  projectSource,
+  type SettingsBranch,
+  type SettingsSource,
+} from "./SettingsSource";
+import { toolOfKind } from "./ToolRegistry";
 import { useUnits } from "./Units";
 import "./ObjectSettingsDialog.css";
-
-/** The id of the settings dialog with the layout contract. */
-export const OBJECT_SETTINGS_DIALOG = "object-settings";
-
-/**
- * The id of the dialog „Werkzeug-Voreinstellungen“ with the layout contract: the settings
- * dialog for the presets of a tool instead of components.
- */
-export const TOOL_PRESETS_DIALOG = "tool-presets";
-
-/** What the settings dialog shows: the components and the tool whose parameter list they have. */
-export interface SettingsTarget {
-  /** The type of the components, which names their parameter list, e.g. `wall`. */
-  readonly tool: string;
-  /**
-   * The IDs of the components, at least one; none for the Werkzeug-Voreinstellungen of
-   * `tool`.
-   */
-  readonly entityIds: readonly string[];
-  /** For the Werkzeug-Voreinstellungen: called once they were saved. */
-  readonly onPresetsSaved?: () => void;
-  /** For components on another Model Branch, only to look at (#472). */
-  readonly branch?: SettingsBranch;
-}
-
-/** The Model Branch whose components the settings dialog shows only to look at (#472). */
-export interface SettingsBranch {
-  readonly name: string;
-  /** The floor plan of the branch that shows the components (`branchScene`). */
-  readonly scene: StoreyScene;
-}
 
 /**
  * Registers the settings dialog as {@link OBJECT_SETTINGS_DIALOG} while the calling component
@@ -66,8 +46,7 @@ export function useObjectSettingsDialog(
     title: "Einstellungen",
     component: (target) => <ObjectSettingsDialog target={target} onChanged={onChanged} />,
   });
-  // The tool is the type of the components, resolved by the dialog (walls and slabs).
-  return (entityIds, branch) => open({ tool: "", entityIds, branch });
+  return (entityIds, branch) => open({ entityIds, branch });
 }
 
 /**
@@ -84,17 +63,26 @@ export function useToolPresetsDialog(): void {
   });
 }
 
-/** The parameter list and values once they are loaded. */
+/** No components, the same list on every render: for the Werkzeug-Voreinstellungen. */
+const NO_COMPONENTS: readonly string[] = [];
+
+/** What the dialog shows, once it is loaded. */
 interface Loaded {
-  parameters: ParameterDefinition[];
-  values: ObjectParameter[];
+  readonly parameters: readonly ParameterDefinition[];
+  readonly values: readonly ObjectParameter[];
+  /** The edges of the one slab selected (#322), else none. */
+  readonly edges: readonly EdgeRow[];
+  /** Where the one window or door selected reaches beyond its wall (ADR 0018), else none. */
+  readonly protrusions: readonly Protrusion[];
 }
 
 /**
  * The settings dialog (Einstellungsdialog), registered as {@link OBJECT_SETTINGS_DIALOG},
- * like the settings of a component in ArchiCAD: it loads the parameter list of
- * `target.tool` and the values of the components `target.entityIds` from the backend and
- * shows them as a {@link ParameterList}; a value the components do not share starts empty.
+ * like the settings of a component in ArchiCAD: it loads the values of the components
+ * `target.entityIds` and the parameter list of the tool of the Tool Registry that draws them
+ * from its {@link SettingsSource} and shows them as a {@link ParameterList}; a value the
+ * components do not share starts empty. With a component no tool draws among them, e.g. a
+ * Freiform, it has no fields and says „‹ID›“ hat keine Einstellungen, with only „Schließen“ (#557).
  * Everything stays in the dialog until OK. While a field that applies holds no valid value,
  * OK is greyed out.
  *
@@ -105,12 +93,12 @@ interface Loaded {
  * change. Keys typed in it stay there: no shortcut of the floor plan acts while it is open.
  * It is mounted only while it is open, so it loads anew every time.
  *
- * Without `target.entityIds` it is the dialog „Werkzeug-Voreinstellungen“
+ * With `target.presetsOf` it is the dialog „Werkzeug-Voreinstellungen“
  * ({@link TOOL_PRESETS_DIALOG}): the fields of the same list that the presets of
- * `target.tool` have (not the description of a component, #283), with them as their values,
+ * that tool have (not the description of a component, #283), with them as their values,
  * a reference the project lacks shown empty. OK sends the changed fields as one
  * `saveToolPresets`, no change to the project and no Undo Step; saved, the dialog closes and
- * `target.onPresetsSaved` is called, an error keeps it open with the message.
+ * `target.onSaved` is called, an error keeps it open with the message.
  *
  * For one window or door with a type (#345) a value it overrides is marked, with „In Typ
  * übernehmen“ and „Auf Typ zurücksetzen“ at the field (see {@link ParameterList}), each done at
@@ -118,11 +106,11 @@ interface Loaded {
  * small note of {@link ProtrusionNote} above its fields, whose „In Wand einpassen“ is done at
  * once as its own Undo Step and loads the values anew.
  *
- * With `target.branch` (#472) it shows the components of another Model Branch only to look at:
- * their values there (`branchObjectParameters`), the names and previews of the CAD Attributes and
- * Storeys there (`branchParameterList`, `branchCadAttributes`), their kind, the edge angles and
- * the note of {@link ProtrusionNote} from the scene of the branch, so also a component only that
- * branch has. Every field is locked, „Nur lesbar: <branch>“ stands above them, and „Schließen“ is
+ * With `target.branch` (#472, see {@link branchSource}) it shows the components of another Model
+ * Branch only to look at: their values there (`branchObjectParameters`), the names and previews
+ * of the CAD Attributes and Storeys there (`branchParameterList`, `branchCadAttributes`), their
+ * kind, the edge angles and the note of {@link ProtrusionNote} from the scene of the branch, so
+ * also a component only that branch has. Every field is locked, „Nur lesbar: <branch>“ stands above them, and „Schließen“ is
  * the only button: nothing in it writes.
  */
 export function ObjectSettingsDialog({
@@ -146,66 +134,47 @@ export function ObjectSettingsDialog({
   // Why the core did not change the settings, until the next try.
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // The edges of the one slab selected (#322): their rows and what the fields hold.
-  const [edges, setEdges] = useState<readonly EdgeRow[]>([]);
+  // What the fields of the edge angles hold (#322).
   const [edgeTexts, setEdgeTexts] = useState<EdgeTexts>({});
-  // Where the one window or door selected reaches beyond its wall (ADR 0018).
-  const [protrusions, setProtrusions] = useState<readonly Protrusion[]>([]);
-  const presets = target.entityIds.length === 0;
-  const { branch } = target;
-  const close = () => contract.closeDialog(presets ? TOOL_PRESETS_DIALOG : OBJECT_SETTINGS_DIALOG);
+  // The tool whose Werkzeug-Voreinstellungen it shows; `null` for components.
+  const presetsOf = "presetsOf" in target ? target.presetsOf : null;
+  const entityIds = "presetsOf" in target ? NO_COMPONENTS : target.entityIds;
+  const branch = "presetsOf" in target ? undefined : target.branch;
+  const source = useMemo(
+    () =>
+      branch === undefined
+        ? projectSource(backend, () => currentLoadComponents.current())
+        : branchSource(backend, branch),
+    [backend, branch],
+  );
+  const { readOnly } = source;
+  const edges = loaded?.edges ?? [];
+  const protrusions = loaded?.protrusions ?? [];
+  // Nothing to confirm: only to look at, or nothing loaded, e.g. of a component without settings.
+  const onlyClose = readOnly !== null || (loaded === null && refusal !== null);
+  const close = () =>
+    contract.closeDialog(presetsOf === null ? OBJECT_SETTINGS_DIALOG : TOOL_PRESETS_DIALOG);
 
   useEffect(() => {
     let current = true;
-    void (async () => {
-      const tool =
-        target.tool !== ""
-          ? target.tool
-          : branch !== undefined
-            ? toolInScene(branch.scene, target.entityIds[0])
-            : await toolOf(currentLoadComponents.current, target.entityIds);
-      return Promise.all([
-        branch !== undefined
-          ? backend.branchParameterList(branch.name, tool)
-          : backend.parameterList(tool),
-        presets
-          ? presetValues(backend, tool)
-          : branch !== undefined
-            ? backend.branchObjectParameters(branch.name, [...target.entityIds])
-            : backend.objectParameters([...target.entityIds]),
-        // Edge angles belong to a single slab, not to the presets or several slabs.
-        !presets && tool === "slab" && target.entityIds.length === 1
-          ? slabRows(backend, target.entityIds[0], branch)
-          : [],
-        // So does reaching beyond the wall to a single window or door.
-        !presets && OPENING_TOOLS.includes(tool) && target.entityIds.length === 1
-          ? openingProtrusions(backend, target.entityIds[0], branch)
-          : [],
-      ]);
-    })().then(([parameters, values, rows, directions]) => {
+    const fields =
+      presetsOf === null ? componentFields(source, entityIds) : presetFields(backend, presetsOf);
+    void fields.then((result) => {
       if (!current) {
         return;
       }
-      if (parameters.status === "error") {
-        setRefusal(parameters.error.message);
-      } else if (values.status === "error") {
-        setRefusal(values.error.message);
-      } else {
-        const shown = presets ? withKnownReferences(parameters.data, values.data) : values.data;
-        const fields = presets
-          ? parameters.data.filter(({ key }) => shown.some((value) => value.key === key))
-          : parameters.data;
-        setLoaded({ parameters: fields, values: shown });
-        setForm(initialForm(fields, shown, units));
-        setEdges(rows);
-        setEdgeTexts(initialEdgeTexts(rows));
-        setProtrusions(directions);
+      if (result.status === "error") {
+        setRefusal(result.error.message);
+        return;
       }
+      setLoaded(result.data);
+      setForm(initialForm(result.data.parameters, result.data.values, units));
+      setEdgeTexts(initialEdgeTexts(result.data.edges));
     });
     return () => {
       current = false;
     };
-  }, [backend, target, branch, units, presets]);
+  }, [backend, source, entityIds, presetsOf, units]);
 
   const settings =
     loaded === null ? null : changedSettings(loaded.parameters, loaded.values, form, units);
@@ -213,7 +182,7 @@ export function ObjectSettingsDialog({
 
   async function confirm(event: FormEvent) {
     event.preventDefault();
-    if (branch !== undefined || busy || settings === null || angles === null) {
+    if (readOnly !== null || busy || settings === null || angles === null) {
       return;
     }
     if (settings.length === 0 && angles.length === 0) {
@@ -222,14 +191,14 @@ export function ObjectSettingsDialog({
     }
     setBusy(true);
     setRefusal(null);
-    if (presets) {
+    if ("presetsOf" in target) {
       try {
-        const saved = await backend.saveToolPresets(target.tool, settings);
+        const saved = await backend.saveToolPresets(target.presetsOf, settings);
         if (saved.status === "error") {
           setRefusal(saved.error.message);
         } else {
           close();
-          target.onPresetsSaved?.();
+          target.onSaved();
         }
       } finally {
         setBusy(false);
@@ -240,7 +209,7 @@ export function ObjectSettingsDialog({
       // The core's message stays in the dialog, not in a toast.
       const handleChange = changeHandler(onChanged, setRefusal);
       if (settings.length > 0) {
-        const result = await backend.changeObjectParameters([...target.entityIds], settings);
+        const result = await backend.changeObjectParameters([...entityIds], settings);
         if (handleChange(result) !== "accepted") {
           return;
         }
@@ -248,7 +217,7 @@ export function ObjectSettingsDialog({
       // The edge angles are one Undo Step „Kantenwinkel setzen“ of their own.
       if (angles.length > 0) {
         const result = await backend.editSlabOutline({
-          slabId: target.entityIds[0],
+          slabId: entityIds[0],
           ring: { kind: "outline" },
           operation: { kind: "setEdgeAngles", angles },
         });
@@ -272,17 +241,17 @@ export function ObjectSettingsDialog({
     setBusy(true);
     setRefusal(null);
     try {
-      const value = { entityId: target.entityIds[0], key };
+      const value = { entityId: entityIds[0], key };
       const result = take ? await backend.takeIntoType(value) : await backend.resetToType(value);
       if (changeHandler(onChanged, setRefusal)(result) !== "accepted") {
         return;
       }
-      const values = await backend.objectParameters([...target.entityIds]);
+      const values = await source.values(entityIds);
       if (values.status === "error") {
         setRefusal(values.error.message);
         return;
       }
-      setLoaded({ parameters: loaded.parameters, values: values.data });
+      setLoaded({ ...loaded, values: values.data });
       const shown = initialForm(loaded.parameters, values.data, units);
       setForm((current) => ({ ...current, [key]: shown[key] ?? "" }));
     } finally {
@@ -299,21 +268,21 @@ export function ObjectSettingsDialog({
     setBusy(true);
     setRefusal(null);
     try {
-      const [entityId] = target.entityIds;
+      const [entityId] = entityIds;
       const result = await backend.fitOpenings([entityId]);
       if (changeHandler(onChanged, setRefusal)(result) !== "accepted") {
         return;
       }
       const [values, directions] = await Promise.all([
-        backend.objectParameters([...target.entityIds]),
-        openingProtrusions(backend, entityId),
+        source.values(entityIds),
+        openingProtrusions(source, entityId),
       ]);
-      setProtrusions(directions);
       if (values.status === "error") {
+        setLoaded({ ...loaded, protrusions: directions });
         setRefusal(values.error.message);
         return;
       }
-      setLoaded({ parameters: loaded.parameters, values: values.data });
+      setLoaded({ ...loaded, values: values.data, protrusions: directions });
       setForm(initialForm(loaded.parameters, values.data, units));
     } finally {
       setBusy(false);
@@ -322,16 +291,16 @@ export function ObjectSettingsDialog({
 
   return (
     <form className="dialog-form settings-form" onSubmit={(event) => void confirm(event)}>
-      {branch === undefined ? null : (
+      {readOnly === null ? null : (
         <p className="settings-read-only" role="note">
-          Nur lesbar: {branch.name}
+          Nur lesbar: {readOnly}
         </p>
       )}
       {protrusions.length === 0 ? null : (
         <ProtrusionNote
           directions={protrusions}
           disabled={busy}
-          onFit={branch === undefined ? () => void fit() : undefined}
+          onFit={readOnly === null ? () => void fit() : undefined}
         />
       )}
       {loaded === null ? null : (
@@ -339,10 +308,10 @@ export function ObjectSettingsDialog({
           parameters={loaded.parameters}
           values={loaded.values}
           form={form}
-          branch={branch?.name}
+          branch={readOnly ?? undefined}
           onEdit={(key, text) => setForm((current) => editedForm(current, key, text, units))}
           typeValues={
-            presets || branch !== undefined || target.entityIds.length !== 1
+            readOnly !== null || entityIds.length !== 1
               ? undefined
               : {
                   onTake: (key) => void typeValue(key, true),
@@ -355,7 +324,7 @@ export function ObjectSettingsDialog({
         <SlabEdgeAngles
           rows={edges}
           texts={edgeTexts}
-          readOnly={branch !== undefined}
+          readOnly={readOnly !== null}
           onEdit={(key, text) => setEdgeTexts((current) => ({ ...current, [key]: text }))}
         />
       )}
@@ -365,84 +334,103 @@ export function ObjectSettingsDialog({
         </p>
       )}
       <div className="dialog-buttons">
-        {branch !== undefined ? null : (
+        {onlyClose ? null : (
           <button type="submit" className="btn primary" disabled={busy || settings === null || angles === null}>
             OK
           </button>
         )}
         <button type="button" className="btn" onClick={close}>
-          {branch !== undefined ? "Schließen" : "Abbrechen"}
+          {onlyClose ? "Schließen" : "Abbrechen"}
         </button>
       </div>
     </form>
   );
 }
 
-/** The kinds of the Bauteil-Liste with a parameter list of their own besides the wall. */
-const TOOLS_OF_KINDS: readonly string[] = ["slab", "window", "door"];
-
-/** The kinds that are openings of a wall, which may reach beyond it (ADR 0018). */
-const OPENING_TOOLS: readonly string[] = ["window", "door"];
+/**
+ * The fields of the components `entityIds` of `source`: the parameter list of the tool that draws
+ * the first one (see `toolOfKind`) and their values, and for a single one what that tool adds
+ * to them ({@link DrawnComponent.settingsExtra}). An error if no tool draws one of them, e.g. a
+ * Freiform, which has no settings, like the core answers for it.
+ */
+async function componentFields(
+  source: SettingsSource,
+  entityIds: readonly string[],
+): Promise<Result<Loaded, ErrorMessage>> {
+  const kinds = await source.kinds(entityIds);
+  if (kinds.status === "error") {
+    return kinds;
+  }
+  const drawn = kinds.data.map((kind) => (kind === null ? undefined : toolOfKind(kind)?.draws));
+  const without = entityIds.filter((_, index) => drawn[index] === undefined);
+  const [first] = drawn;
+  if (first === undefined || without.length > 0) {
+    const names = without.map((id) => `„${id}“`).join(", ");
+    const have = without.length === 1 ? "hat" : "haben";
+    return { status: "error", error: { message: `${names} ${have} keine Einstellungen.` } };
+  }
+  const extra = entityIds.length === 1 ? first.settingsExtra : undefined;
+  const [parameters, values, edges, protrusions] = await Promise.all([
+    source.parameterList(first.kind),
+    source.values(entityIds),
+    extra === "edgeAngles" ? slabRows(source, entityIds[0]) : [],
+    extra === "protrusions" ? openingProtrusions(source, entityIds[0]) : [],
+  ]);
+  if (parameters.status === "error") {
+    return parameters;
+  }
+  if (values.status === "error") {
+    return values;
+  }
+  return {
+    status: "ok",
+    data: { parameters: parameters.data, values: values.data, edges, protrusions },
+  };
+}
 
 /**
- * The tool whose parameter list the components `entityIds` have: `slab` if the first one is
- * a slab of the Bauteil-Liste (#305), `window` for a window (#332), `door` for a door (#335),
- * else `wall`.
+ * The fields of the Werkzeug-Voreinstellungen of `tool`: those of its parameter list the presets
+ * have, a reference the project lacks as none.
  */
-async function toolOf(
-  loadComponents: ComponentListLoader,
-  entityIds: readonly string[],
-): Promise<string> {
-  const components = await loadComponents();
-  const first =
-    components.status === "ok"
-      ? components.data.find((component) => component.id === entityIds[0])
-      : undefined;
-  return first !== undefined && TOOLS_OF_KINDS.includes(first.objectType) ? first.objectType : "wall";
-}
-
-/** The tool like {@link toolOf} of the component `entityId` that `scene` of a branch shows. */
-function toolInScene(scene: StoreyScene, entityId: string): string {
-  if (scene.slabs?.some((slab) => slab.entityId === entityId)) {
-    return "slab";
-  }
-  return scene.openings?.find((opening) => opening.entityId === entityId)?.kind ?? "wall";
-}
-
-/** The scenes the dialog reads: that of `branch`, else those of the project, none on an error. */
-async function scenesOf(
+async function presetFields(
   backend: BackendClient,
-  branch: SettingsBranch | undefined,
-): Promise<readonly StoreyScene[]> {
-  if (branch !== undefined) {
-    return [branch.scene];
+  tool: string,
+): Promise<Result<Loaded, ErrorMessage>> {
+  const [parameters, values] = await Promise.all([
+    backend.parameterList(tool),
+    presetValues(backend, tool),
+  ]);
+  if (parameters.status === "error") {
+    return parameters;
   }
-  const state = await backend.projectState();
-  return state.status === "ok" ? state.data.scenes : [];
+  if (values.status === "error") {
+    return values;
+  }
+  const shown = withKnownReferences(parameters.data, values.data);
+  const fields = parameters.data.filter(({ key }) => shown.some((value) => value.key === key));
+  return {
+    status: "ok",
+    data: { parameters: fields, values: shown, edges: [], protrusions: [] },
+  };
 }
 
-/** The rows of the edges of the slab `slabId` in the project or on `branch`, none if it has no scene. */
-async function slabRows(
-  backend: BackendClient,
-  slabId: string,
-  branch: SettingsBranch | undefined,
-): Promise<EdgeRow[]> {
-  const slab = (await scenesOf(backend, branch))
+/** The rows of the edges of the slab `slabId` of `source`, none if it has no scene. */
+async function slabRows(source: SettingsSource, slabId: string): Promise<readonly EdgeRow[]> {
+  const slab = (await source.scenes())
     .flatMap((scene) => scene.slabs ?? [])
     .find((candidate) => candidate.entityId === slabId);
   return slab === undefined ? [] : edgeRows(slab);
 }
 
 /**
- * The directions in which the window or door `entityId` reaches beyond its wall, as the scene
- * of the project or of `branch` has them (ADR 0018); none if it lies whole in it or has no scene.
+ * The directions in which the window or door `entityId` reaches beyond its wall, as the scenes
+ * of `source` have them (ADR 0018); none if it lies whole in it or has no scene.
  */
 async function openingProtrusions(
-  backend: BackendClient,
+  source: SettingsSource,
   entityId: string,
-  branch?: SettingsBranch,
 ): Promise<readonly Protrusion[]> {
-  const opening = (await scenesOf(backend, branch))
+  const opening = (await source.scenes())
     .flatMap((scene) => scene.openings ?? [])
     .find((candidate) => candidate.entityId === entityId);
   return opening?.protrudes ?? [];
