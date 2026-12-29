@@ -222,6 +222,34 @@ export async function clickPointer(
     .perform(true);
 }
 
+/** What a floor plan shows: the point in its middle, in metres, and its scale. */
+export interface PlanFrame {
+  readonly x: number;
+  readonly y: number;
+  readonly pixelsPerMetre: number;
+}
+
+/** Finds out what `plan` shows, from the coordinates in the status bar at two of its places. */
+export async function readFrame(plan: WebdriverIO.Element): Promise<PlanFrame> {
+  const coordinates = async (offset: { x: number; y: number }) => {
+    await movePointer(plan, offset);
+    const text = await browser().$(".statusbar-coordinates").getText();
+    const match = /^x (-?\d+\.\d+) m · y (-?\d+\.\d+) m$/.exec(text);
+    if (match === null) {
+      throw new Error(`the status bar shows no coordinates but „${text}“`);
+    }
+    return { x: Number(match[1]), y: Number(match[2]) };
+  };
+  const reach = 200;
+  const left = await coordinates({ x: -reach, y: 0 });
+  const right = await coordinates({ x: reach, y: 0 });
+  return {
+    x: (left.x + right.x) / 2,
+    y: (left.y + right.y) / 2,
+    pixelsPerMetre: (2 * reach) / (right.x - left.x),
+  };
+}
+
 /** Lets go of the key `key`, held since {@link movePointer} with `hold`. */
 export async function release(key: string): Promise<void> {
   await browser().action("key").up(key).perform();
@@ -407,7 +435,14 @@ export interface ProvenanceEntry {
   provider: string;
   mode: string;
   request: string;
-  result: { entries: { decision: string }[] };
+  result: {
+    entries: {
+      decision: string;
+      title: string;
+      entityId?: string;
+      patch?: { path: string; operations: unknown[] };
+    }[];
+  };
 }
 
 /** The files under `provenance/ai/` in the project folder, sorted. */
@@ -431,8 +466,15 @@ export function provenanceEntries(): ProvenanceEntry[] {
   );
 }
 
-/** A call of „Änderung vorschlagen“ for a new straight wall on the Erdgeschoss. */
-export function proposeWall(id: string, axis: { start: readonly number[]; end: readonly number[] }) {
+/**
+ * A call of „Änderung vorschlagen“ for a new straight wall on the Erdgeschoss, 2.8 m high and
+ * 0.24 m thick unless said otherwise.
+ */
+export function proposeWall(
+  id: string,
+  axis: { start: readonly number[]; end: readonly number[] },
+  { height = 2.8, thickness = 0.24 }: { height?: number; thickness?: number } = {},
+) {
   return {
     id,
     name: "propose_change",
@@ -443,8 +485,8 @@ export function proposeWall(id: string, axis: { start: readonly number[]; end: r
         start: axis.start,
         end: axis.end,
         parameters: [
-          { key: "height", value: 2.8 },
-          { key: "thickness", value: 0.24 },
+          { key: "height", value: height },
+          { key: "thickness", value: thickness },
         ],
       },
     },
@@ -452,19 +494,29 @@ export function proposeWall(id: string, axis: { start: readonly number[]; end: r
 }
 
 /**
- * Clicks the `points` of `plan`, px from its middle, one after the other in a single command.
- * With one command per click, a pointer rests on a point until the next one arrives; on a busy
- * machine that takes more than 500 ms, and the point is kept for the track, whose lines catch
- * the next click beside its place (#451).
+ * Clicks the `points` of `plan`, px from its middle, one after the other, each exactly at its
+ * place. On a busy machine the app needs more than 500 ms for a click; the pointer then rests
+ * on that point, the track keeps it, and its lines would catch the next click beside its place
+ * (#451). So before each click Escape clears the kept points, as a user does.
  */
 export async function clickPoints(
   plan: WebdriverIO.Element | ChainablePromiseElement,
   ...points: readonly { readonly x: number; readonly y: number }[]
 ): Promise<void> {
   const origin = await plan;
-  const pointer = browser().action("pointer");
   for (const { x, y } of points) {
-    pointer.move({ origin, x: Math.round(x), y: Math.round(y) }).down().up();
+    const place = { x: Math.round(x), y: Math.round(y) };
+    // Away from the last point first: the track would keep it again.
+    await movePointer(origin, place);
+    await clearKeptPoints();
+    await browser().action("pointer").move({ origin, ...place }).down().up().perform();
   }
-  await pointer.perform();
+}
+
+/** Clears the kept points of the track, if there are any: without one, Escape takes back a step. */
+async function clearKeptPoints(): Promise<void> {
+  if ((await browser().$$(".viewport-kept-point").length) > 0) {
+    await browser().keys(Key.Escape);
+    await expectKeptPoints(0);
+  }
 }

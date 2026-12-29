@@ -1,0 +1,58 @@
+/* Vorgaben im Chat-Panel (#518): zwei Gruppen, je Zeile der Wortlaut und die Knöpfe. */
+.ai-memory {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-memory-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-memory-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ai-memory-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+
+.ai-memory-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-memory-foot .ai-chat-history-meta {
+  flex: 1 1 auto;
+}
+
+.ai-memory-row,
+.ai-memory-refusal {
+  overflow-wrap: anywhere;
+}
+
+.ai-memory-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-memory-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.ai-memory-refusal {
+  margin: 0;
+  color: var(--danger);
+}

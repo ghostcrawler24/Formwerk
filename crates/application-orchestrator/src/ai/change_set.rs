@@ -1,32 +1,41 @@
 //! The AI Change Set of an order (#222): the ordered entries the AI proposed with
-//! „Änderung vorschlagen“, each with its change for the Project Kernel, its Change Entries,
-//! its check result and the earlier entries it depends on. Each entry is checked with the
+//! „Änderung vorschlagen“ (a command) and „Patch vorschlagen“ (an AI Patch, #513), each with
+//! its change for the Project Kernel, its Change Entries, its check result and the earlier
+//! entries it depends on. Each entry is checked with the
 //! Herkunft KI on the state after the earlier valid entries (Prüfen ohne Anwenden); an
 //! invalid one goes back to the AI with the kernel's message, which may replace it exactly
-//! once (AI Repair Attempt). Full Access applies the valid entries at the end of the order
-//! (`full_access.rs`); Approval (#223) keeps the set and lets the user decide per entry.
+//! once (AI Repair Attempt). An entry blocked by a lock for the AI may be replaced once too,
+//! but only by the same change without the locked components (`without_locked.rs`, #512);
+//! otherwise it stays with its question to the user (#226).
+//! Full Access applies the valid entries at the end of the order (`full_access.rs`); Approval
+//! (#223) keeps the set and lets the user decide per entry.
 //! In a branch an entry keeps the random parts of the Branch IDs it created when first
 //! checked: every later check and applying it give them again, so the IDs the AI and the
 //! user saw are the ones the project gets, and a later entry may name them (#462).
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ai_provider::{AiToolCall, AiToolResult};
 use project_kernel::{
     ChangeOutcome, ChangeSource, IdRandom, LockedForAi, ProjectChange, ProjectSnapshot,
-    ValidationReport, ValidationSeverity, check_change, validate_project,
+    ValidationReport, ValidationSeverity, check_change, load_project, validate_project,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
-use super::proposal::{self, ProposedChange};
+use super::patch::ProposedPatch;
+use super::patch_fields::{AiPatch, file_title};
+use super::proposal::ProposedChange;
+use super::without_locked::WithoutLocked;
 use crate::{ChangeOperation, Orchestrator};
 
 /// An entry of an AI Change Set as the chat shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AiSetEntry {
-    /// What the AI proposed, by the name of the command, e.g. „Wand anlegen“.
+    /// What the AI proposed, by the name of the command, e.g. „Wand anlegen“; for an AI Patch
+    /// (#513) the entry it changes, e.g. „Layer „Wand“ ändern“.
     pub title: String,
     pub status: AiEntryStatus,
     /// The Change Entries of an accepted entry, named after their components, in the
@@ -35,10 +44,15 @@ pub struct AiSetEntry {
     /// The Validation Warnings the entry adds to the project, in the kernel's wording; the
     /// AI does not repair them.
     pub warnings: Vec<String>,
-    /// Why a blocked entry is blocked: the kernel's message.
+    /// Why a blocked entry is blocked: the kernel's message; why a lapsed one lapsed.
     #[serde(default)]
     #[specta(optional)]
     pub message: Option<String>,
+    /// What an AI Patch changes (#514); left out for a command and for a patch that does not
+    /// apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub patch: Option<AiPatch>,
 }
 
 /// What became of an entry of an AI Change Set.
@@ -53,6 +67,9 @@ pub enum AiEntryStatus {
     Open,
     /// Approval (#223): rejected by the user, or with an entry it depends on.
     Rejected,
+    /// Ended undecided (E3), e.g. by a new order; only in what the orchestrator keeps of an
+    /// AI Change Set that ended (#565).
+    Lapsed,
 }
 
 /// A Change Entry of an entry, named after its component.
@@ -83,14 +100,54 @@ pub(crate) struct ChangeSet {
     random: Option<IdRandom>,
 }
 
+/// What the AI proposed as an entry.
+#[derive(Clone)]
+pub(crate) enum EntryProposal {
+    /// A command, with „Änderung vorschlagen“.
+    Command {
+        change: Box<ProposedChange>,
+        /// The input `change` was read from, by which its locked components are left out.
+        input: Value,
+    },
+    /// An AI Patch, with „Patch vorschlagen“ (#513).
+    Patch(ProposedPatch),
+}
+
+impl EntryProposal {
+    /// What the AI proposed, as it named it in the call of the tool.
+    pub(crate) fn input(&self) -> Value {
+        match self {
+            Self::Command { input, .. } => input.clone(),
+            Self::Patch(patch) => {
+                let patch = patch.provenance();
+                json!({ "path": patch.path, "operations": patch.operations })
+            }
+        }
+    }
+}
+
+/// The input of a tool that proposes an entry.
+pub(crate) struct Proposal {
+    pub(crate) proposal: EntryProposal,
+    /// For an AI Repair Attempt: the number of the entry it replaces.
+    pub(crate) replaces: Option<u32>,
+}
+
 /// An entry of an [`ChangeSet`].
+#[derive(Clone)]
 pub(crate) struct SetEntry {
-    pub(crate) proposal: ProposedChange,
+    pub(crate) proposal: EntryProposal,
     /// The change of the kernel for the proposal on the state it was checked on.
     pub(crate) change: ProjectChange,
+    /// What an AI Patch changes on that state; `None` for a command or a patch that does not
+    /// apply.
+    patch: Option<AiPatch>,
     pub(crate) check: EntryCheck,
     /// Whether the AI had its AI Repair Attempt for it.
     pub(crate) repaired: bool,
+    /// For a replacement without the components locked for the AI (#512): the hint for the
+    /// user that names them.
+    omitted: Option<String>,
     /// The earlier entries it depends on, by index: entries that create a component it
     /// changes or puts something into (host before Subblock).
     pub(crate) depends_on: Vec<usize>,
@@ -100,6 +157,7 @@ pub(crate) struct SetEntry {
 }
 
 /// The check result of an entry.
+#[derive(Clone)]
 pub(crate) enum EntryCheck {
     /// Valid on the state after the earlier valid entries.
     Valid {
@@ -113,8 +171,8 @@ pub(crate) enum EntryCheck {
     /// Invalid or blocked, with the kernel's message: the AI may repair it once.
     Invalid { message: String },
     /// Blocked because it would change components locked for the AI (AI Access or a locked
-    /// Layer, #225), with the kernel's message: no case for the AI Repair Attempt; the user
-    /// is asked (#226).
+    /// Layer, #225), with the kernel's message: the only AI Repair Attempt is the same change
+    /// without them (#512); as long as the entry stays, the user is asked (#226).
     Locked {
         locked: Vec<LockedForAi>,
         message: String,
@@ -136,6 +194,14 @@ impl CheckedState {
     }
 }
 
+/// The state after the valid entries of a set, for the reading tools of the order (#564).
+pub(crate) struct ProposedState<'a> {
+    pub(crate) snapshot: &'a ProjectSnapshot,
+    pub(crate) report: &'a ValidationReport,
+    /// How many valid entries it holds, at least one.
+    pub(crate) entries: usize,
+}
+
 impl ChangeSet {
     pub(crate) fn is_empty(&self) -> bool {
         self.entries.is_empty()
@@ -145,7 +211,8 @@ impl ChangeSet {
         &self.entries
     }
 
-    /// How many AI Repair Attempts the AI used: entries it replaced.
+    /// How many AI Repair Attempts the AI used: entries it replaced or, blocked by a lock,
+    /// tried to.
     pub(crate) fn repair_attempts(&self) -> u32 {
         self.entries.iter().filter(|entry| entry.repaired).count() as u32
     }
@@ -164,6 +231,8 @@ impl ChangeSet {
             let checked = self.check_entry(&proposal, index, &allowed);
             let entry = &mut self.entries[index];
             entry.change = checked.change;
+            // One that applies no longer still shows what it was to change.
+            entry.patch = checked.patch.or(entry.patch.take());
             entry.check = checked.check;
             entry.random_parts = checked.random_parts;
             if let Some(after) = checked.after {
@@ -184,15 +253,28 @@ impl ChangeSet {
         Some(&self.state().snapshot)
     }
 
-    /// The call `call` of „Änderung vorschlagen“ on the open project of `orchestrator`: a
-    /// new entry, or with `replaces` the AI Repair Attempt of an invalid entry, which is then
-    /// checked again together with the entries after it. The result tells the AI the number
-    /// of the entry and its check result; an invalid entry is an error result with the
-    /// kernel's message.
+    /// The state the next entry is checked on; `None` without a valid entry, when the open
+    /// project is what there is.
+    pub(crate) fn proposed(&self) -> Option<ProposedState<'_>> {
+        let entries = self.entries.iter().filter(|entry| entry.is_valid()).count();
+        let state = self.state.as_ref().filter(|_| entries > 0)?;
+        Some(ProposedState {
+            snapshot: &state.snapshot,
+            report: &state.report,
+            entries,
+        })
+    }
+
+    /// The call `call` of a tool that proposes an entry, whose arguments `read` reads, on the
+    /// open project of `orchestrator`: a new entry, or with `replaces` the AI Repair Attempt of
+    /// an invalid entry or one blocked by a lock, which is then checked again together with the
+    /// entries after it. The result tells the AI the number of the entry and its check result;
+    /// an invalid entry is an error result with the kernel's message.
     pub(crate) fn propose(
         &mut self,
         orchestrator: &Orchestrator,
         call: &AiToolCall,
+        read: fn(&Value) -> Result<Proposal, String>,
     ) -> AiToolResult {
         let result = |content: String, is_error: bool| AiToolResult {
             call_id: call.id.clone(),
@@ -204,8 +286,8 @@ impl ChangeSet {
             Ok(project) => super::ids::with_record_ids(&project.id_aliases, &call.arguments),
             Err(_) => call.arguments.clone(),
         };
-        let input = match proposal::read(&arguments) {
-            Ok(input) => input,
+        let Proposal { proposal, replaces } = match read(&arguments) {
+            Ok(proposal) => proposal,
             Err(message) => return result(message, true),
         };
         if self.base.is_none() {
@@ -214,16 +296,18 @@ impl ChangeSet {
                 Err(error) => return result(error.to_string(), true),
             }
         }
-        let (index, notice) = match input.replaces {
+        let (index, notice) = match replaces {
             None => {
                 let allowed = self.allowed_once.clone();
-                let checked = self.check_entry(&input.change, self.entries.len(), &allowed);
+                let checked = self.check_entry(&proposal, self.entries.len(), &allowed);
                 let notice = checked.notice;
                 self.entries.push(SetEntry {
-                    proposal: input.change,
+                    proposal,
                     change: checked.change,
+                    patch: checked.patch,
                     check: checked.check,
                     repaired: false,
+                    omitted: None,
                     depends_on: Vec::new(),
                     random_parts: checked.random_parts,
                 });
@@ -234,35 +318,43 @@ impl ChangeSet {
             }
             Some(number) => {
                 let index = (number as usize).wrapping_sub(1);
-                match self.entries.get_mut(index) {
+                let mut notices = match self.entries.get_mut(index) {
                     Some(entry)
                         if !entry.repaired && matches!(entry.check, EntryCheck::Invalid { .. }) =>
                     {
-                        entry.proposal = input.change;
+                        entry.proposal = proposal;
                         entry.repaired = true;
+                        self.recheck()
+                    }
+                    Some(entry) if !entry.repaired && entry.is_locked() => {
+                        match self.replace_locked(index, proposal) {
+                            Ok(notices) => notices,
+                            Err(message) => return result(message, true),
+                        }
                     }
                     _ => {
                         return result(
                             format!(
                                 "Eintrag {number} kann nicht ersetzt werden: Ersetzen lässt sich \
-                                 nur ein ungültiger Eintrag, und nur einmal."
+                                 nur ein ungültiger oder für die KI gesperrter Eintrag, und nur \
+                                 einmal."
                             ),
                             true,
                         );
                     }
-                }
-                let mut notices = self.recheck();
+                };
                 (index, notices.swap_remove(index))
             }
         };
         self.find_dependencies();
+        let offered = self.offered_replacement(index);
         let entry = &self.entries[index];
         let number = index + 1;
         match &entry.check {
             EntryCheck::Valid {
                 changes, warnings, ..
             } => {
-                let mut content = format!("Eintrag {number} gültig: {}", entry.title());
+                let mut content = format!("Eintrag {number} gültig: {}", entry.title_for_ai());
                 if !changes.is_empty() {
                     let done: Vec<String> = changes.iter().map(change_text).collect();
                     content.push_str(&format!(" ({})", done.join(", ")));
@@ -271,18 +363,32 @@ impl ChangeSet {
                 if let Some(notice) = notice {
                     content.push_str(&format!("\nHinweis: {notice}"));
                 }
+                if let Some(omitted) = &entry.omitted {
+                    content.push_str(&format!("\n{omitted}"));
+                }
                 for warning in warnings {
                     content.push_str(&format!("\nWarnung (nicht reparieren): {warning}"));
                 }
                 result(content, false)
             }
-            EntryCheck::Locked { message, .. } => result(
-                format!(
-                    "Eintrag {number} ist blockiert: {message}. Für die KI gesperrte Bauteile \
-                     änderst du nicht, auch nicht mit einem Ersatz; der Nutzer entscheidet."
-                ),
-                true,
-            ),
+            EntryCheck::Locked { message, .. } => {
+                let rule = match offered {
+                    Some(omitted) => format!(
+                        "Für die KI gesperrte Bauteile änderst du nicht. Du darfst genau einmal \
+                         einen Ersatz vorschlagen: propose_change mit replaces = {number} und \
+                         derselben Änderung für dieselben Bauteile ohne {}. Ohne diesen Ersatz \
+                         entscheidet der Nutzer.",
+                        omitted.join(", ")
+                    ),
+                    None => "Für die KI gesperrte Bauteile änderst du nicht, auch nicht mit einem \
+                             Ersatz; der Nutzer entscheidet."
+                        .to_string(),
+                };
+                result(
+                    format!("Eintrag {number} ist blockiert: {message}. {rule}"),
+                    true,
+                )
+            }
             EntryCheck::Invalid { message } if entry.repaired => result(
                 format!(
                     "Eintrag {number} ist auch mit dem Ersatz ungültig und bleibt blockiert: \
@@ -290,14 +396,120 @@ impl ChangeSet {
                 ),
                 true,
             ),
-            EntryCheck::Invalid { message } => result(
-                format!(
-                    "Eintrag {number} ist ungültig: {message}. Du darfst genau einmal einen \
-                     Ersatz vorschlagen: propose_change mit replaces = {number}."
-                ),
-                true,
-            ),
+            EntryCheck::Invalid { message } => {
+                let tools = match &entry.proposal {
+                    EntryProposal::Command { .. } => "propose_change",
+                    EntryProposal::Patch(_) => "propose_patch oder propose_change",
+                };
+                result(
+                    format!(
+                        "Eintrag {number} ist ungültig: {message}. Du darfst genau einmal einen \
+                         Ersatz vorschlagen: {tools} mit replaces = {number}."
+                    ),
+                    true,
+                )
+            }
         }
+    }
+
+    /// The AI Repair Attempt of the entry `index` blocked by a lock for the AI: `proposal`. It
+    /// must be the change of the entry without the locked
+    /// components and valid; then every entry is checked again, with the notices of
+    /// [`Self::recheck`]. Otherwise the entry stays as it is, with its question to the user,
+    /// and the error says so to the AI; the attempt is used up unless the entry allows no
+    /// replacement at all.
+    fn replace_locked(
+        &mut self,
+        index: usize,
+        proposal: EntryProposal,
+    ) -> Result<Vec<Option<String>>, String> {
+        let number = index + 1;
+        let Some(allowed) = self.entries[index].without_locked() else {
+            return Err(format!(
+                "Eintrag {number} kann nicht ersetzt werden: Ohne die für die KI gesperrten \
+                 Bauteile bleibt von der Änderung nichts übrig, oder sie nennt sie nicht selbst. \
+                 Der Nutzer entscheidet."
+            ));
+        };
+        self.entries[index].repaired = true;
+        let refused = |reason: String| {
+            format!(
+                "Der Ersatz gilt nicht, Eintrag {number} bleibt blockiert: {reason}. Kein \
+                 weiterer Versuch; der Nutzer entscheidet."
+            )
+        };
+        let same = match &proposal {
+            EntryProposal::Command { input, .. } => allowed.is(input),
+            EntryProposal::Patch(_) => false,
+        };
+        if !same {
+            return Err(refused(format!(
+                "Erlaubt ist nur dieselbe Änderung für dieselben Bauteile ohne {}",
+                allowed.omitted.join(", ")
+            )));
+        }
+        let names: Vec<String> = allowed
+            .omitted
+            .iter()
+            .map(|id| label(id, &[&self.state().snapshot]))
+            .collect();
+        let original = self.entries[index].clone();
+        let entry = &mut self.entries[index];
+        entry.proposal = proposal;
+        entry.omitted = Some(format!(
+            "Ausgelassen, weil für die KI gesperrt: {}",
+            names.join(", ")
+        ));
+        let notices = self.recheck();
+        let reason = match &self.entries[index].check {
+            EntryCheck::Valid { .. } => return Ok(notices),
+            EntryCheck::Invalid { message } | EntryCheck::Locked { message, .. } => message.clone(),
+        };
+        // Neither the original nor its replacement changes the state for the other entries.
+        self.entries[index] = original;
+        Err(refused(reason))
+    }
+
+    /// The locked components that a replacement of the entry `index`, the last one, may leave
+    /// out: only while it is blocked by a lock without an AI Repair Attempt, and the change
+    /// without them is valid.
+    fn offered_replacement(&mut self, index: usize) -> Option<Vec<String>> {
+        let entry = &self.entries[index];
+        if entry.repaired {
+            return None;
+        }
+        let allowed = entry.without_locked()?;
+        let proposal = EntryProposal::Command {
+            change: Box::new(allowed.proposal()?),
+            input: Value::Null,
+        };
+        let once = self.allowed_once.clone();
+        let checked = self.check_entry(&proposal, index, &once);
+        matches!(checked.check, EntryCheck::Valid { .. }).then_some(allowed.omitted)
+    }
+
+    /// The change to apply for the entry `index` to the project in `folder`. An AI Patch is
+    /// applied anew to its file as it is there: its text from the last check would take back
+    /// what others changed in the file since. The error is the check result if it does not
+    /// apply any more.
+    pub(crate) fn change_for(
+        &mut self,
+        index: usize,
+        folder: &Path,
+    ) -> Result<ProjectChange, EntryCheck> {
+        let entry = &mut self.entries[index];
+        if let EntryProposal::Patch(patch) = &entry.proposal {
+            let patched = load_project(folder)
+                .map_err(|error| error.to_string())
+                .and_then(|snapshot| patch.on(&snapshot, &self.allowed_once))
+                .map_err(|message| EntryCheck::Invalid { message })?;
+            if let Some(locked) = patched.locked {
+                return Err(locked);
+            }
+            entry.change = patched.change;
+            entry.patch = Some(patched.patch);
+        }
+        Ok(entry.change.clone())
     }
 
     /// The entry `index` was refused when applied: it is no longer valid but `check`, blocked
@@ -377,7 +589,7 @@ impl ChangeSet {
     /// after the valid entries, with the random parts the entry drew before.
     fn check_entry(
         &mut self,
-        proposal: &ProposedChange,
+        proposal: &EntryProposal,
         index: usize,
         allowed: &[String],
     ) -> Checked {
@@ -420,6 +632,7 @@ impl ChangeSet {
             let checked = self.check_entry(&proposal, index, &allowed);
             let entry = &mut self.entries[index];
             entry.change = checked.change;
+            entry.patch = checked.patch;
             entry.check = checked.check;
             entry.random_parts = checked.random_parts;
             notices.push(checked.notice);
@@ -487,9 +700,23 @@ impl ChangeSet {
 
 impl SetEntry {
     /// Its name for the user: the title for a proposal of the kernel's description of its
-    /// change, e.g. „Wand anlegen“, or „Transformieren“ for a transformation without copies.
-    fn title(&self) -> &'static str {
-        self.change.describe().proposal_title()
+    /// change, e.g. „Wand anlegen“, or „Transformieren“ for a transformation without copies;
+    /// for an AI Patch the entry it changes, or its file if it does not apply.
+    fn title(&self) -> String {
+        match (&self.proposal, &self.patch) {
+            (EntryProposal::Command { .. }, _) => {
+                self.change.describe().proposal_title().to_string()
+            }
+            (EntryProposal::Patch(_), Some(patch)) => patch.title(),
+            (EntryProposal::Patch(patch), None) => file_title(&patch.file()),
+        }
+    }
+
+    /// Its name for the AI: the title, for an AI Patch its file and fields.
+    fn title_for_ai(&self) -> String {
+        self.patch
+            .as_ref()
+            .map_or_else(|| self.title(), AiPatch::text)
     }
 
     pub(crate) fn is_valid(&self) -> bool {
@@ -501,25 +728,40 @@ impl SetEntry {
         matches!(self.check, EntryCheck::Locked { .. })
     }
 
+    /// Its change without the components locked for the AI, when it is blocked by their lock
+    /// and something is left without them; never for an AI Patch, which names one file.
+    fn without_locked(&self) -> Option<WithoutLocked> {
+        let EntryCheck::Locked { locked, .. } = &self.check else {
+            return None;
+        };
+        match &self.proposal {
+            EntryProposal::Command { input, .. } => WithoutLocked::of(input, locked),
+            EntryProposal::Patch(_) => None,
+        }
+    }
+
     /// The entry for the chat with `status`: its Change Entries and warnings when it is
-    /// valid, the kernel's message when not.
+    /// valid, before them the hint at the locked components it leaves out; the kernel's
+    /// message when not.
     pub(crate) fn shown(&self, status: AiEntryStatus) -> AiSetEntry {
         match &self.check {
             EntryCheck::Valid {
                 changes, warnings, ..
             } => AiSetEntry {
-                title: self.title().to_string(),
+                title: self.title(),
                 status,
                 changes: changes.clone(),
-                warnings: warnings.clone(),
+                warnings: self.omitted.iter().chain(warnings).cloned().collect(),
                 message: None,
+                patch: self.patch.clone(),
             },
             EntryCheck::Invalid { message } | EntryCheck::Locked { message, .. } => AiSetEntry {
-                title: self.title().to_string(),
+                title: self.title(),
                 status,
                 changes: Vec::new(),
                 warnings: Vec::new(),
                 message: Some(message.clone()),
+                patch: self.patch.clone(),
             },
         }
     }
@@ -548,6 +790,8 @@ fn host_references(snapshot: &ProjectSnapshot) -> Vec<(String, String)> {
 /// What checking a proposal gave.
 struct Checked {
     change: ProjectChange,
+    /// What an AI Patch changes, see [`SetEntry::patch`].
+    patch: Option<AiPatch>,
     check: EntryCheck,
     /// The notice of its parameters that fell back ([`ProposedChange::notice`]).
     notice: Option<String>,
@@ -562,37 +806,53 @@ struct Checked {
 fn check(
     snapshot: &ProjectSnapshot,
     report: &ValidationReport,
-    proposal: &ProposedChange,
+    proposal: &EntryProposal,
     allowed: &[String],
 ) -> Checked {
-    let change = proposal.kernel_change(snapshot);
-    let notice = proposal.notice(snapshot);
+    let not_applied = |change, patch, check, notice| Checked {
+        change,
+        patch,
+        check,
+        notice,
+        after: None,
+        random_parts: Vec::new(),
+    };
+    let (change, patch, notice) = match proposal {
+        EntryProposal::Command { change, .. } => (
+            change.kernel_change(snapshot),
+            None,
+            change.notice(snapshot),
+        ),
+        EntryProposal::Patch(patch) => match patch.on(snapshot, allowed) {
+            Ok(patched) => match patched.locked {
+                Some(locked) => {
+                    return not_applied(patched.change, Some(patched.patch), locked, None);
+                }
+                None => (patched.change, Some(patched.patch), None),
+            },
+            Err(message) => {
+                return not_applied(
+                    ProjectChange::ReplaceRecords(Vec::new()),
+                    None,
+                    EntryCheck::Invalid { message },
+                    None,
+                );
+            }
+        },
+    };
     let source = ChangeSource::Ai {
         allowed_once: allowed.to_vec(),
     };
     let checked = match check_change(snapshot, &change, &source) {
         Ok(checked) => checked,
         Err(error) => {
-            return Checked {
-                change,
-                check: EntryCheck::Invalid {
-                    message: error.to_string(),
-                },
-                notice,
-                after: None,
-                random_parts: Vec::new(),
-            };
+            let message = error.to_string();
+            return not_applied(change, patch, EntryCheck::Invalid { message }, notice);
         }
     };
     let (outcome, after) = checked.into_parts();
     let Some(after) = after else {
-        return Checked {
-            change,
-            check: blocked(&outcome),
-            notice,
-            after: None,
-            random_parts: Vec::new(),
-        };
+        return not_applied(change, patch, blocked(&outcome), notice);
     };
     let warnings = new_warnings(report, outcome.report());
     let changes = outcome
@@ -602,6 +862,7 @@ fn check(
         .collect();
     Checked {
         change,
+        patch,
         check: EntryCheck::Valid {
             entries: outcome.entries().to_vec(),
             changes,
@@ -674,7 +935,7 @@ pub(super) fn entry_change(
 /// The name of the Project Entity `id` for the chat: its type in German and its name, or
 /// its ID, e.g. „Wand wall-004“, „Wand „Nord“ (wall-004)“, „Geschoss „EG“ (storey-ground)“;
 /// a name that is just the type is left out.
-fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
+pub(super) fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
     let named = |kind: &str, name: Option<&str>| match name {
         // A new wall is named „Wand“, which says nothing beside the type.
         Some(name) if !name.is_empty() && name != kind => format!("{kind} „{name}“ ({id})"),

@@ -30,6 +30,10 @@ impl ComponentModule for Column {
         ]
     }
 
+    fn criteria(&self) -> &'static [&'static str] {
+        &["height"]
+    }
+
     fn bounding_box(&self, _snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         let parameters = json.get("parameters")?;
         let height = number_field(parameters, "height").unwrap_or(3.0);

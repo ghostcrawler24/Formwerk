@@ -3,13 +3,15 @@
 //! estimates by the price list, which the user may change and reset. Usage and prices lie in
 //! the user-local folder, never in the project.
 
+use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 
 use ai_provider::ScriptedProvider;
 use application_orchestrator::Orchestrator;
-use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderEnd, run_ai_order};
+use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderEnd, AiRates, run_ai_order};
+use serde_json::{Value, json};
 
 mod support;
 use support::{FakeEngine, ProjectFixture, UserDataFolder, folder_contents, orchestrator_with};
@@ -37,6 +39,16 @@ fn open(
     orchestrator
         .set_ai_clock(move || UNIX_EPOCH + Duration::from_secs(clock.load(Ordering::SeqCst)));
     (Mutex::new(orchestrator), project, seconds)
+}
+
+/// The rates in, out, read from the cache and written to it.
+fn rates(input: f64, output: f64, cache_read: f64, cache_write: f64) -> AiRates {
+    AiRates {
+        input,
+        output,
+        cache_read,
+        cache_write,
+    }
 }
 
 fn order(model: &str) -> AiOrder {
@@ -126,24 +138,27 @@ fn a_changed_price_changes_the_costs_and_resetting_brings_the_shipped_list_back(
     run(&orchestrator, OPUS);
 
     let list = orchestrator.lock().unwrap().ai_prices();
-    assert_eq!(list.as_of, "2026-10-24");
+    assert_eq!(list.as_of, "2026-12-29");
     let opus = list.prices.iter().find(|p| p.model == OPUS).unwrap();
-    assert_eq!((opus.input, opus.output, opus.changed), (4.0, 20.0, false));
+    assert_eq!(
+        (opus.rates.input, opus.rates.output, opus.changed),
+        (4.0, 20.0, false)
+    );
 
     let list = orchestrator
         .lock()
         .unwrap()
-        .set_ai_price(OPUS, 8.0, 20.0)
+        .set_ai_price(OPUS, rates(8.0, 20.0, 0.2, 5.0))
         .unwrap();
     let opus = list.prices.iter().find(|p| p.model == OPUS).unwrap();
-    assert_eq!((opus.input, opus.changed), (8.0, true));
+    assert_eq!((opus.rates.input, opus.changed), (8.0, true));
     // 1 000 000 in at 8 USD and 100 000 out at 20 USD.
     let cost = orchestrator.lock().unwrap().ai_usage().days[0].cost;
     assert!((cost - 10.0).abs() < 1e-9);
 
     let list = orchestrator.lock().unwrap().reset_ai_prices().unwrap();
     let opus = list.prices.iter().find(|p| p.model == OPUS).unwrap();
-    assert_eq!((opus.input, opus.changed), (4.0, false));
+    assert_eq!((opus.rates.input, opus.changed), (4.0, false));
     let cost = orchestrator.lock().unwrap().ai_usage().days[0].cost;
     assert!((cost - 6.0).abs() < 1e-9);
 }
@@ -155,9 +170,31 @@ fn a_price_must_be_a_number_of_at_least_zero() {
 
     let mut orchestrator = orchestrator.lock().unwrap();
 
-    assert!(orchestrator.set_ai_price(OPUS, -1.0, 2.0).is_err());
-    assert!(orchestrator.set_ai_price(OPUS, f64::NAN, 2.0).is_err());
-    assert!(orchestrator.set_ai_price("", 1.0, 2.0).is_err());
+    assert!(
+        orchestrator
+            .set_ai_price(OPUS, rates(-1.0, 2.0, 0.2, 5.0))
+            .is_err()
+    );
+    assert!(
+        orchestrator
+            .set_ai_price(OPUS, rates(f64::NAN, 2.0, 0.2, 5.0))
+            .is_err()
+    );
+    assert!(
+        orchestrator
+            .set_ai_price("", rates(1.0, 2.0, 0.2, 5.0))
+            .is_err()
+    );
+    assert!(
+        orchestrator
+            .set_ai_price(OPUS, rates(1.0, 2.0, -0.2, 5.0))
+            .is_err()
+    );
+    assert!(
+        orchestrator
+            .set_ai_price(OPUS, rates(1.0, 2.0, 0.2, f64::NAN))
+            .is_err()
+    );
 }
 
 #[test]
@@ -170,12 +207,19 @@ fn the_usage_lies_in_the_user_folder_and_never_in_the_project() {
     orchestrator
         .lock()
         .unwrap()
-        .set_ai_price(OPUS, 5.0, 25.0)
+        .set_ai_price(OPUS, rates(5.0, 25.0, 0.25, 6.25))
         .unwrap();
 
     assert_eq!(folder_contents(project.path()), before);
     assert!(user_data.path().join("ai").join("usage.json").is_file());
-    assert!(user_data.path().join("ai").join("prices.json").is_file());
+    // As every version since #516 reads it.
+    let prices = fs::read_to_string(user_data.path().join("ai/prices.json")).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&prices).unwrap(),
+        json!({ "models": { OPUS: {
+            "input": 5.0, "output": 25.0, "cacheRead": 0.25, "cacheWrite": 6.25
+        } } })
+    );
 }
 
 #[test]
@@ -187,4 +231,84 @@ fn an_order_without_tokens_books_nothing() {
 
     assert_eq!(end.usage, None);
     assert!(orchestrator.lock().unwrap().ai_usage().days.is_empty());
+}
+
+/// One order of two requests (a tool call, then the answer) with these tokens in each.
+fn two_requests(first: u64, second: u64) -> String {
+    format!(
+        r#"[
+            {{ "toolCalls": [{{ "name": "overview" }}], "tokens": {{ "input": {first}, "output": 0 }} }},
+            {{ "text": "Fertig", "tokens": {{ "input": {second}, "output": 0 }} }}
+        ]"#
+    )
+}
+
+fn cost_of(model: &str, script: &str) -> (f64, f64) {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project, _clock) = open(&user_data, script);
+    let order = run(&orchestrator, model).usage.expect("usage").cost;
+    let day = orchestrator.lock().unwrap().ai_usage().days[0].cost;
+    (order, day)
+}
+
+fn close(costs: (f64, f64), expected: f64) {
+    assert!(
+        (costs.0 - expected).abs() < 1e-9 && (costs.1 - expected).abs() < 1e-9,
+        "{costs:?} != {expected}"
+    );
+}
+
+#[test]
+fn a_long_request_costs_the_higher_price_and_the_sum_of_short_ones_does_not() {
+    // Haiku: 0,10 USD per million tokens up to 100 000 in one request, 0,50 above.
+    close(
+        cost_of("claude-haiku-5-5", &two_requests(60_000, 60_000)),
+        0.012,
+    );
+    close(
+        cost_of("claude-haiku-5-5", &two_requests(200_000, 60_000)),
+        0.106,
+    );
+    // gpt-6: 2 USD up to 272 000 (the cache counts), 4 USD above.
+    close(cost_of("gpt-6.2-sol", &two_requests(300_000, 100_000)), 1.4);
+}
+
+#[test]
+fn a_price_the_user_changed_counts_for_requests_of_every_length() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project, _clock) = open(&user_data, &two_requests(200_000, 60_000));
+    run(&orchestrator, "claude-haiku-5-5");
+
+    orchestrator
+        .lock()
+        .unwrap()
+        .set_ai_price("claude-haiku-5-5", rates(1.0, 0.50, 0.01, 0.125))
+        .unwrap();
+
+    let cost = orchestrator.lock().unwrap().ai_usage().days[0].cost;
+    assert!((cost - 0.26).abs() < 1e-9, "{cost}");
+}
+
+#[test]
+fn usage_booked_before_and_with_retired_models_stays_readable_with_its_costs() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project, _clock) = open(&user_data, "[]");
+    let folder = user_data.path().join("ai");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("usage.json"),
+        r#"{ "days": { "2026-10-01": { "claude": {
+            "gpt-5": { "input": 1000000, "output": 0 },
+            "claude-opus-5-5": { "input": 1000000, "output": 0 }
+        } } } }"#,
+    )
+    .unwrap();
+
+    let usage = orchestrator.lock().unwrap().ai_usage();
+
+    assert!(
+        (usage.days[0].cost - 5.25).abs() < 1e-9,
+        "{}",
+        usage.days[0].cost
+    );
 }

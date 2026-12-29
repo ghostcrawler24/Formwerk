@@ -923,6 +923,13 @@ pub fn holds(vertices: &[Vertex], point: Point) -> bool {
         || encloses(vertices, point)
 }
 
+/// Whether the ring `a` lies wholly in the ring `b`, both rings that do not cross themselves,
+/// as [`holds`] takes a point: along the boundary of `b` counts as in it, also where an arc
+/// only touches it (#520).
+pub(crate) fn lies_within(a: &[Vertex], b: &[Vertex]) -> bool {
+    cut(a, b).iter().all(|piece| holds(b, piece.middle()))
+}
+
 /// Whether the straight line from `from` to `to` lies inside the ring `vertices`, which does
 /// not cross itself: no part of it outside the ring or along its boundary; its ends and the
 /// points where it touches the boundary may lie on it (#315).

@@ -1,5 +1,7 @@
 # 2D-Werkzeuge (Annotationen) und Views
 
+<!-- read_help geplant: Bemaßung, Maßkette, Beschriftung, Textblock, Polylinie, Annotation, Schraffurfläche, Ansichten speichern, Saved View -->
+
 ## Annotationen
 
 - 2D gehört **nicht zum 3D-Modell**, sondern immer zu **genau einer Ansicht (View)**. Die Dateien liegen in `views/<view-id>/annotations/`; Views sind ab M24 Project Records (`views/view-001/`), Annotationen haben wie jede Project Entity eine Main- oder Branch-ID ([ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)).

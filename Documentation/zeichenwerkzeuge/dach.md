@@ -4,6 +4,8 @@
 
 Das Dach gehört ins MVP. Bisher war es zurückgestellt und sollte durch eine Decke oder ein importiertes Objekt ersetzt werden (ADR [0101](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0101-mvp-defers-dedicated-roof-object-type.md)). Der ADR wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
 
+<!-- read_help geplant: Dach, Dachfläche, Satteldach, Walmdach -->
+
 ## Einzeldachfläche (Grundbaustein)
 
 Wie in ArchiCAD ist die **Einzeldachfläche** der Grundbaustein: eine geneigte Platte.

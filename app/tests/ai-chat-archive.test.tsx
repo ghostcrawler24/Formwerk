@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -120,12 +120,15 @@ test("a message sent before the conversation of the project has loaded stays in 
   });
   await openProject(backend);
 
+  const order = vi.spyOn(backend, "sendAiOrder");
   send("Eine Wand an der Nordseite");
-  await within(chat()).findByText("Ok.");
+  expect(within(chat()).getByText("Eine Wand an der Nordseite")).toBeInTheDocument();
+  // The order waits: the core takes the earlier ones from the saved conversation (#565).
+  await act(async () => {});
+  expect(order).not.toHaveBeenCalled();
   release();
-  await late;
+  await within(chat()).findByText("Ok.");
 
   // Loaded late, the empty conversation takes neither the order nor the answer away.
-  await waitFor(() => expect(within(chat()).getByText("Eine Wand an der Nordseite")).toBeInTheDocument());
-  expect(within(chat()).getByText("Ok.")).toBeInTheDocument();
+  expect(within(chat()).getByText("Eine Wand an der Nordseite")).toBeInTheDocument();
 });

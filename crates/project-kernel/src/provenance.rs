@@ -17,7 +17,8 @@
 //! `result.entries` what the order did to which 3D Object: `decision` is `accepted`,
 //! `rejected` or `blocked`, `message` says why an entry is blocked, `title` names the command
 //! the AI proposed. A blocked entry that names no 3D Object has no `entityId` and no
-//! `operation`. The raw answer of the AI is not kept.
+//! `operation`. An AI Patch (#513) has `patch`, its file and its operations. The raw answer of
+//! the AI is not kept.
 //!
 //! The kernel reads the lines of these files as [`ProvenanceEntry`]s instead of only counting
 //! them ([`crate::ProvenanceLog::entries`]); a line that is no valid entry is a Validation
@@ -77,13 +78,28 @@ pub struct ProvenanceResultEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<ChangeOperation>,
     pub decision: ProvenanceDecision,
-    /// The command the AI proposed, e.g. „Wand anlegen“.
+    /// The command the AI proposed, e.g. „Wand anlegen“, or the AI Patch with its file and
+    /// fields.
     #[serde(default)]
     pub title: String,
     /// Why a blocked entry is blocked, or „verfallen: <Grund>“ for a rejected one that
     /// lapsed undecided.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The AI Patch the AI proposed (#513), at the first entry of what it changed; none for a
+    /// command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch: Option<ProvenancePatch>,
+}
+
+/// An AI Patch as the AI proposed it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProvenancePatch {
+    /// Path of its file, relative to the project folder, joined with `/`.
+    pub path: String,
+    /// Its operations, a JSON Patch (RFC 6902).
+    pub operations: serde_json::Value,
 }
 
 /// The AI Interaction Mode of an order in its Provenance Log.

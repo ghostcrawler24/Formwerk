@@ -25,9 +25,8 @@
 //! token lies in the same keychain, its commands are in [`github_commands`].
 //!
 //! For the end-to-end test, a debug build lets environment variables replace the folder
-//! dialog and the user-local data folder, give the app a scripted fake AI provider, turn on
-//! the patch prototype of the AI and replace GitHub by a fake ([`TestOverrides`],
-//! [`fake_github`]).
+//! dialog and the user-local data folder, give the app a scripted fake AI provider and
+//! replace GitHub by a fake ([`TestOverrides`], [`fake_github`]).
 
 use std::sync::{Arc, Mutex};
 
@@ -103,7 +102,6 @@ pub fn run() {
                     eprintln!("Formwerk: OpenAI is not available: {error}");
                 }
             }
-            orchestrator.set_ai_patch_prototype(overrides.ai_patch);
             orchestrator.set_secret_store(Arc::new(KeyringStore));
             // GitHub (#409), only with the Client-ID and the Client Secret of Formwerk's OAuth
             // App from the build (#419); without either the sign-in says it is not set up, Push

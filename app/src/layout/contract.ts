@@ -393,7 +393,11 @@ export type ActionIcon =
   | "selection-touched"
   | "selection-contained"
   // Closing a notice, e.g. the band after a Pull in which own objects moved up (#463).
-  | "close";
+  | "close"
+  | "ai-directives"
+  | "edit"
+  | "all-projects"
+  | "this-project";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

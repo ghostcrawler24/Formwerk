@@ -9,9 +9,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
 use application_orchestrator::ai::{
-    AiChatLine, AiChatRecord, AiEntryChange, AiEntryStatus, AiMode, AiSetEntry,
+    AiChatLine, AiChatRecord, AiEntryChange, AiEntryStatus, AiMode, AiPatch, AiPatchedEntry,
+    AiPatchedField, AiSetEntry,
 };
-use application_orchestrator::{ChangeOperation, Orchestrator};
+use application_orchestrator::{ChangeOperation, Orchestrator, ParameterKind, ParameterState};
 
 mod support;
 use support::{FakeEngine, ProjectFixture, UserDataFolder, folder_contents, orchestrator_with};
@@ -140,6 +141,34 @@ fn the_markdown_is_derived_from_the_json_with_the_sections_of_the_conversation()
             .collect(),
         warnings: Vec::new(),
         message: message.map(str::to_string),
+        patch: None,
+    };
+    // The chat names the fields of a patch, not only what the user sees as its title.
+    let patch = AiSetEntry {
+        patch: Some(AiPatch {
+            file: "cad/layers.json".to_string(),
+            entries: vec![AiPatchedEntry {
+                name: "Layer „Wand“".to_string(),
+                fields: vec![AiPatchedField {
+                    pointer: "/entries/0/name".to_string(),
+                    label: Some("Name".to_string()),
+                    kind: Some(ParameterKind::Text),
+                    before: ParameterState::Set {
+                        value: "Wand".into(),
+                    },
+                    after: ParameterState::Missing,
+                    before_name: None,
+                    after_name: None,
+                }],
+            }],
+            components: vec!["wall-001".to_string()],
+        }),
+        ..entry(
+            "Layer „Wand“ ändern",
+            AiEntryStatus::Accepted,
+            &["layer-001"],
+            None,
+        )
     };
     orchestrator
         .save_ai_chat(&chat(vec![
@@ -170,6 +199,7 @@ wall-099 gibt es nicht"
                         &[],
                         Some("gesperrt"),
                     ),
+                    patch.clone(),
                 ],
             },
             AiChatLine::ChangeSet {
@@ -209,6 +239,8 @@ Ich habe eine Wand angelegt.
 
 > ✗ Wand verschieben (blockiert: gesperrt)
 
+> ✓ Patch an cad/layers.json: /entries/0/name \"Wand\" → (leer) #layer-001 (angenommen)
+
 > ✗ Kein API-Key gesetzt
 
 **Nutzer**:
@@ -223,6 +255,10 @@ Alter Auftrag ohne Modus
     assert_eq!(record.id.as_deref(), json_name.strip_suffix(".json"));
     assert_eq!(record.started.as_deref(), Some("2026-11-01T09:30:00Z"));
     assert_eq!(record.lines.len(), 8);
+    assert!(record.lines.iter().any(|line| matches!(
+        line,
+        AiChatLine::ChangeSet { entries } if entries.contains(&patch)
+    )));
 
     // Saving again derives the Markdown anew.
     let mut current = orchestrator.ai_chat().unwrap();
@@ -230,6 +266,35 @@ Alter Auftrag ohne Modus
     orchestrator.save_ai_chat(&current).unwrap();
     let again = text_of(&archive(&user_data), ".md");
     assert!(again.ends_with("**KI**:\n\nNoch etwas.\n"), "{again}");
+}
+
+#[test]
+fn only_an_entry_that_lapsed_is_called_so_whatever_the_message_of_a_rejected_one() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let entry = |title: &str, status, message: &str| AiSetEntry {
+        title: title.to_string(),
+        status,
+        changes: Vec::new(),
+        warnings: Vec::new(),
+        message: Some(message.to_string()),
+        patch: None,
+    };
+
+    orchestrator
+        .save_ai_chat(&chat(vec![AiChatLine::ChangeSet {
+            entries: vec![
+                entry("Eins", AiEntryStatus::Rejected, "verfallen: steht im Namen"),
+                entry("Zwei", AiEntryStatus::Lapsed, "neuer Auftrag"),
+            ],
+        }]))
+        .unwrap();
+
+    let markdown = text_of(&archive(&user_data), ".md");
+    assert!(
+        markdown.ends_with("> ✗ Eins (abgelehnt)\n\n> ✗ Zwei (verfallen: neuer Auftrag)\n"),
+        "{markdown}"
+    );
 }
 
 #[test]
@@ -283,6 +348,72 @@ fn the_chat_from_before_becomes_the_first_conversation() {
     current.lines.push(ai("Weiter."));
     orchestrator.save_ai_chat(&current).unwrap();
     assert_eq!(names(&archive(&user_data), ".json").len(), 1);
+}
+
+/// A conversation as it was saved before #514: its AI Change Set has entries without `patch`,
+/// the title of an AI Patch still naming file and fields, and the file has no `outcomes`.
+const CHAT_BEFORE_514: &str = r##"{
+  "id": "20261101-093000-abcdef",
+  "started": "2026-11-01T09:30:00Z",
+  "provider": "claude",
+  "lines": [
+    { "kind": "user", "text": "Nenne den Layer Mauer", "mode": "fullAccess" },
+    { "kind": "changeSet", "entries": [
+      {
+        "title": "Patch an cad/layers.json: /entries/0/name \"Wand\" → \"Mauer\"",
+        "status": "accepted",
+        "changes": [
+          { "entityId": "layer-001", "label": "Layer „Mauer“", "operation": "updated" }
+        ],
+        "warnings": []
+      },
+      {
+        "title": "Wand verschieben",
+        "status": "blocked",
+        "changes": [],
+        "warnings": [],
+        "message": "gesperrt"
+      }
+    ] },
+    { "kind": "ai", "text": "Erledigt." }
+  ]
+}"##;
+
+#[test]
+fn a_conversation_saved_before_the_fields_of_a_patch_is_read_and_stays_in_its_markdown() {
+    let user_data = UserDataFolder::new();
+    let folder = user_data
+        .path()
+        .join("ai/chats/project-valid-hosted-opening");
+    fs::create_dir_all(&folder).unwrap();
+    let id = "20261101-093000-abcdef";
+    fs::write(folder.join(format!("{id}.json")), CHAT_BEFORE_514).unwrap();
+    let (orchestrator, _project) = open(&user_data);
+
+    let list = orchestrator.ai_chats().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].id, id);
+    assert_eq!(list[0].lines, 3);
+    assert_eq!(list[0].first_user.as_deref(), Some("Nenne den Layer Mauer"));
+    let read = orchestrator.ai_chat_by_id(id).unwrap();
+    assert!(matches!(
+        &read.lines[1],
+        AiChatLine::ChangeSet { entries }
+            if entries.len() == 2 && entries.iter().all(|entry| entry.patch.is_none())
+    ));
+
+    // It is the current conversation and goes on; its Markdown is derived with what it holds.
+    let mut current = orchestrator.ai_chat().unwrap();
+    assert_eq!(current, read);
+    current.lines.push(ai("Weiter."));
+    orchestrator.save_ai_chat(&current).unwrap();
+    let markdown = text_of(&archive(&user_data), ".md");
+    for quote in [
+        "> ✓ Patch an cad/layers.json: /entries/0/name \"Wand\" → \"Mauer\" #layer-001 (angenommen)",
+        "> ✗ Wand verschieben (blockiert: gesperrt)",
+    ] {
+        assert!(markdown.contains(quote), "{markdown}");
+    }
 }
 
 #[test]

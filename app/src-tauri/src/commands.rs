@@ -22,8 +22,8 @@ use application_orchestrator::GithubIssue;
 use application_orchestrator::Note;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
-    AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiLockAnswer, AiOpenSet, AiPriceList,
-    AiProviderInfo, AiUsage,
+    AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiDirectiveScope, AiLockAnswer, AiMemory,
+    AiOpenSet, AiPriceList, AiProviderInfo, AiRates, AiUsage,
 };
 use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
@@ -1179,14 +1179,48 @@ backend_commands! {
     /// (`changed`).
     fn ai_prices() -> AiPriceList => ai_prices();
 
-    /// Sets the price of the model `model` (USD for a million tokens in and out) and answers
-    /// with the list. An error for a price below 0 or that is no number.
-    fn set_ai_price(model: String, input: f64, output: f64) -> Result<AiPriceList, ErrorMessage>
-        => set_ai_price(&model, input, output);
+    /// Sets the price of the model `model` to `rates` and answers with the list. An error for a
+    /// price below 0 or that is no number.
+    fn set_ai_price(model: String, rates: AiRates) -> Result<AiPriceList, ErrorMessage>
+        => set_ai_price(&model, rates);
 
     /// Takes every change of the user back, so the shipped prices count again; answers with the
     /// list.
     fn reset_ai_prices() -> Result<AiPriceList, ErrorMessage> => reset_ai_prices();
+
+    /// *Merken* (#517): keeps the AI Directive that the open question `id` (a line `directive`)
+    /// of the current conversation shows, as it is saved, for the open project; the AI gets it
+    /// with every order from the next one on. It lies in the user-local folder, never in the
+    /// project, and is no Undo Step. *Verwerfen* needs no call: the UI saves the question as
+    /// `rejected`. An error, which keeps nothing, for a question that is not in the current
+    /// conversation or decided already, and for a memory that cannot be read or written.
+    fn remember_ai_directive(id: String) -> Result<(), ErrorMessage> => remember_ai_directive(&id);
+
+    /// The AI Directives that hold in the open project (#518), the oldest first: those of the
+    /// project (`project`) and those for every project (`global`). For a file that cannot be
+    /// read `failure` says why; it is left as it is, and none of its directives holds. An error
+    /// without an open project.
+    fn ai_memory() -> Result<AiMemory, ErrorMessage> => ai_memory();
+
+    /// Changes the text of the AI Directive `id` of the list `scope` (#518), from the next
+    /// order on; kept is one line without characters nobody sees. An error, which changes
+    /// nothing, for a text that is empty, longer than 500 characters or that of another
+    /// directive, for a directive that is gone, and for a file that cannot be read or written.
+    fn edit_ai_directive(scope: AiDirectiveScope, id: String, text: String)
+        -> Result<(), ErrorMessage> => edit_ai_directive(scope, &id, &text);
+
+    /// Makes the AI Directive `id` of the list `scope` hold where `to` says (#518), from the
+    /// next order on: in every project, or only in the open one. One that is there already with
+    /// the same text stays the only one. An error, which changes nothing, for a directive that
+    /// is gone and for a file that cannot be read or written.
+    fn move_ai_directive(scope: AiDirectiveScope, id: String, to: AiDirectiveScope)
+        -> Result<(), ErrorMessage> => move_ai_directive(scope, &id, to);
+
+    /// Deletes the AI Directive `id` of the list `scope` (#518), from the next order on. An
+    /// error, which changes nothing, for one that is gone and for a file that cannot be read or
+    /// written.
+    fn delete_ai_directive(scope: AiDirectiveScope, id: String) -> Result<(), ErrorMessage>
+        => delete_ai_directive(scope, &id);
 
     use app_version;
 

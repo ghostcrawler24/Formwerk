@@ -47,7 +47,10 @@ fn a_wall_with_an_assembly_and_a_connected_wall_gives_length_height_assembly_and
             "end": [4.0, 0.0],
             "assembly": { "id": "assembly-exterior-wall", "name": "Außenwand" },
             "referenceSide": "center",
-            "connectedAtEnd": ["wall-corner-001"],
+            "connections": {
+                "end": { "corner": ["wall-corner-001"] },
+                "body": { "tJoint": ["wall-inner-001"] },
+            },
         })
     );
 }
@@ -65,18 +68,24 @@ fn a_wall_with_a_thickness_gives_it_and_the_wall_it_starts_at() {
             "end": [4.0, 3.0],
             "thickness": 0.24,
             "referenceSide": "center",
-            "connectedAtStart": ["wall-exterior-001"],
+            "connections": {
+                "start": { "corner": ["wall-exterior-001"] },
+                "body": { "tJoint": ["wall-exterior-002"] },
+            },
         })
     );
 }
 
 #[test]
-fn a_wall_that_ends_on_the_body_of_another_counts_that_wall_as_connected() {
+fn a_wall_that_ends_on_the_body_of_another_names_the_t_joint_at_its_end() {
     let snapshot = load_project(MULTILAYER).expect("fixture should load");
 
     let values = key_values(&snapshot, "wall-inner-001");
 
-    assert_eq!(values["connectedAtEnd"], json!(["wall-exterior-001"]));
+    assert_eq!(
+        values["connections"],
+        json!({ "end": { "tJoint": ["wall-exterior-001"] } })
+    );
 }
 
 #[test]
@@ -218,6 +227,7 @@ fn a_slab_gives_its_outline_thickness_top_net_area_and_net_volume_for_the_overvi
             "cutouts": 0,
             "thickness": 0.3,
             "top": 0.0,
+            "bottom": -0.3,
             "cutContourPen": 1,
             "areaNet": 1.0,
             "volumeNet": 0.3,
@@ -237,10 +247,16 @@ fn a_slab_with_an_assembly_gives_the_assembly_instead_of_a_thickness() {
         json!({ "id": "assembly-floor-slab", "name": "Bodenplatte" })
     );
     assert!(values.get("thickness").is_none(), "{values}");
+    // The bottom lies the thickness of the whole Assembly, 0.25 m, below the top.
+    assert_eq!(
+        (&values["top"], &values["bottom"]),
+        (&json!(0.0), &json!(-0.25))
+    );
 }
 
 #[test]
-fn a_slab_gives_the_bulge_only_of_its_arcs_its_cut_outs_its_slopes_and_its_top_without_the_slope() {
+fn a_slab_gives_the_bulge_only_of_its_arcs_its_cut_outs_its_slopes_and_top_and_bottom_without_them()
+{
     let fixture = ProjectFixture::empty_project();
     fixture.write(
         "objects/slab-001/object.json",
@@ -284,10 +300,12 @@ fn a_slab_gives_the_bulge_only_of_its_arcs_its_cut_outs_its_slopes_and_its_top_w
     );
     assert_eq!(values["cutouts"], 1);
     assert_eq!(values["thickness"], 0.2);
+    // Where the arrow starts, the slab lies as without its slope.
     assert_eq!(values["top"], 2.8);
+    assert_eq!(values["bottom"], 2.6);
     assert_eq!(
         values["slopes"],
-        json!([{ "direction": [1.0, 0.0], "slope": 0.02 }])
+        json!([{ "start": [0.0, 0.0], "direction": [1.0, 0.0], "slope": 0.02 }])
     );
     assert!(values["areaNet"].is_number() && values["volumeNet"].is_number());
 }

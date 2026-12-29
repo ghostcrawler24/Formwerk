@@ -108,7 +108,7 @@ fn the_system_text_names_the_description_and_the_key_values_of_a_wall_with_its_c
             "end": [4.0, 0.0],
             "thickness": 0.24,
             "referenceSide": "center",
-            "connectedAtEnd": ["wall-002"],
+            "connections": { "end": { "corner": ["wall-002"] } },
         })
     );
     // A wall with a thickness says it, and a component without a description has none.
@@ -120,6 +120,63 @@ fn the_system_text_names_the_description_and_the_key_values_of_a_wall_with_its_c
         .unwrap();
     assert_eq!(corner["keyValues"]["thickness"], 0.2);
     assert!(corner.get("description").is_none(), "{corner}");
+}
+
+/// Ecke und T-Anschluss (#520): each wall names the walls connected to it with the kind of the
+/// connection and where on itself it is, a T joint on both walls; a wall without connections
+/// has no such field.
+#[test]
+fn the_overview_names_corners_and_t_joints_with_the_other_wall_on_both_walls() {
+    let user_data = UserDataFolder::new();
+    let provider = Arc::new(ScriptedProvider::from_json(r#"[{ "text": "Ok." }]"#).unwrap());
+    let project = support::fixture_project("valid-multilayer-joints");
+    project.write(
+        "objects/wall-002/object.json",
+        SECOND_WALL.replace(
+            r#""connections": { "start": [{ "wallRef": "wall-001", "end": "end" }] }"#,
+            r#""connections": {}"#,
+        ),
+    );
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    orchestrator.add_ai_provider("fake", "Fake", provider.clone());
+    let orchestrator = Mutex::new(orchestrator);
+
+    run_ai_order(&orchestrator, &ask("Was hängt zusammen?"), &AiCancel::new());
+
+    let context = &provider.requests()[0].system;
+    let (rules, overview) = context
+        .split_once("Übersicht des Modells (JSON):\n")
+        .expect("the overview");
+    let overview: serde_json::Value = serde_json::from_str(overview).unwrap();
+    let connections = |id: &str| {
+        let components = overview["components"].as_array().unwrap();
+        let wall = components.iter().find(|component| component["id"] == id);
+        wall.unwrap()["keyValues"].get("connections").cloned()
+    };
+    assert_eq!(
+        connections("wall-exterior-001"),
+        Some(serde_json::json!({
+            "end": { "corner": ["wall-corner-001"] },
+            "body": { "tJoint": ["wall-inner-001"] },
+        }))
+    );
+    assert_eq!(
+        connections("wall-corner-001"),
+        Some(serde_json::json!({
+            "start": { "corner": ["wall-exterior-001"] },
+            "body": { "tJoint": ["wall-exterior-002"] },
+        }))
+    );
+    assert_eq!(
+        connections("wall-inner-001"),
+        Some(serde_json::json!({ "end": { "tJoint": ["wall-exterior-001"] } }))
+    );
+    assert_eq!(connections("wall-002"), None);
+    // The rules say what the field means.
+    for word in ["connections", "corner", "tJoint", "body"] {
+        assert!(rules.contains(word), "{word}: {rules}");
+    }
 }
 
 #[test]

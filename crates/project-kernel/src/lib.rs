@@ -51,6 +51,7 @@ mod opening_rehost;
 mod opening_type_values;
 mod parameter_schema;
 mod pen_sets;
+mod plan_area;
 mod plan_attributes;
 pub mod plane;
 pub mod polygon;
@@ -91,9 +92,10 @@ pub use branch_codes::{
     suggest_branch_code,
 };
 pub use cad_attribute_change::{
-    CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
-    new_cad_attribute_values, objects_on_hidden_layers, objects_on_layers_hidden_in,
-    objects_on_locked_layers, objects_on_wireframe_layers, supplied_cad_attribute_values,
+    CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_record_path,
+    cad_attribute_usages, cad_attribute_values, new_cad_attribute_values, objects_on_hidden_layers,
+    objects_on_layers_hidden_in, objects_on_locked_layers, objects_on_wireframe_layers,
+    supplied_cad_attribute_values,
 };
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
@@ -138,7 +140,7 @@ pub use component_kind::ComponentKind;
 pub use connection::{WallConnections, WallEnd, WallEndRef};
 pub use corner_move::CornerMove;
 pub use creation::create_project;
-pub use criteria::{Criterion, select_by_criteria};
+pub use criteria::{Criterion, criterion_fields, select_by_criteria};
 pub use derivation::{
     DerivedOutputKind, DerivedOutputMetadata, Emission, ReferenceSide, Surface, WallLayer,
     WallParameters, derive_surfaces, derive_wall_parameters,
@@ -181,6 +183,7 @@ pub use opening_rehost::OpeningRehost;
 pub use opening_type_values::{OpeningTypeSave, OpeningTypeValue};
 pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 pub use pen_sets::colors_by_renovation_status;
+pub use plan_area::PlanPart;
 pub use plan_attributes::{
     CutFill, HatchKind, HatchLine, HatchPattern, HatchScale, Pen, derive_cut_fills,
     derive_hatch_patterns, derive_pens,
@@ -190,8 +193,8 @@ pub use project_settings::{
     project_settings_parameter_list,
 };
 pub use provenance::{
-    InvalidProvenanceLine, ProvenanceDecision, ProvenanceEntry, ProvenanceMode, ProvenanceResult,
-    ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
+    InvalidProvenanceLine, ProvenanceDecision, ProvenanceEntry, ProvenanceMode, ProvenancePatch,
+    ProvenanceResult, ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
 };
 pub use record_diff::{ParameterChange, ParameterState};
 pub use record_replacement::RecordReplacement;
