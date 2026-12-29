@@ -167,6 +167,9 @@ test("Strg in an input field switches no copy, like every shortcut (US 134)", as
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);
   fireEvent.click(plan, at(plan, ON_WALL_002));
+  // Off to the infobox: resting on the middle of the wall while it loads would keep that point,
+  // and its track line would catch the target (#451).
+  fireEvent.pointerLeave(plan, { pointerId: 1 });
   const thickness = await within(
     within(screen.getByRole("banner")).getByRole("group", { name: "Infobox" }),
   ).findByRole("textbox", { name: "Dicke" });
