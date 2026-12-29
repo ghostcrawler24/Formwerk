@@ -211,6 +211,24 @@ test("each entry is accepted or rejected, an entry with an open dependency is gr
   );
 });
 
+test("an entry the core still decides about is not sent again, another one is (#501)", async () => {
+  const backend = musterhausBackend();
+  const decide = vi.spyOn(backend, "decideAiEntries");
+  await orderProposals(backend);
+  await within(chat()).findByRole("list", { name: "Vorschläge der KI" });
+
+  const accept = within(entry("Wand anlegen")).getByRole("button", { name: "Annehmen" });
+  fireEvent.click(accept);
+  fireEvent.click(accept);
+  fireEvent.click(within(entry("Verschieben")).getByRole("button", { name: "Annehmen" }));
+
+  expect(decide.mock.calls).toEqual([
+    [[1], "accept"],
+    [[3], "accept"],
+  ]);
+  await waitFor(() => expect(within(proposals()).getAllByRole("listitem")).toHaveLength(2));
+});
+
 test("„Alle ablehnen“ rejects every entry and the preview goes", async () => {
   const backend = musterhausBackend();
   const decide = vi.spyOn(backend, "decideAiEntries");

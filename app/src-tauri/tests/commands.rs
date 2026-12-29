@@ -1,21 +1,25 @@
 //! The commands that only forward to the orchestrator come from the macro in
-//! `src/commands.rs`, one line each. Called as Tauri calls them, with the orchestrator as
-//! state of the app, they lock it, run its operation and hand back its result, an error as
-//! the `ErrorMessage` of the UI. Everything beyond that is tested at the orchestrator's
-//! seam (ADR 0001, Seam B).
+//! `src/commands.rs`, one line each. Called through the IPC as the UI calls them, with the
+//! backend thread as state of the app, they put a job into its queue, run the operation of the
+//! orchestrator there and answer its result, an error as the `ErrorMessage` of the UI; the
+//! caller waits for none of it (#501). The queue itself, and everything beyond, is tested at
+//! the orchestrator's seam (ADR 0001, Seam B).
 
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
 
-use application_orchestrator::{ErrorMessage, Orchestrator};
+use application_orchestrator::{BackendThread, Orchestrator};
 use formwerk_desktop::commands;
 use geometry_occt::OpenCascadeEngine;
-use serde_json::Value;
-use tauri::Manager;
-use tauri::test::{MockRuntime, mock_app};
+use serde_json::{Value, json};
+use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse, InvokeResponseBody};
+use tauri::test::{INVOKE_KEY, MockRuntime, mock_builder, mock_context, noop_assets};
+use tauri::webview::InvokeRequest;
+use tauri::{Manager, WebviewWindow, WebviewWindowBuilder};
 use version_control_git::GitVersionControl;
 
 /// A temporary folder with an empty project folder and a user-local data folder, removed on
@@ -51,52 +55,169 @@ impl Drop for Folders {
     }
 }
 
-/// An app with the orchestrator as its state, as `run` manages it.
-fn app_with_orchestrator(folders: &Folders) -> tauri::App<MockRuntime> {
-    let app = mock_app();
-    app.manage(Mutex::new(Orchestrator::new(
-        Box::new(OpenCascadeEngine),
-        Box::new(GitVersionControl),
-        folders.user_data(),
-    )));
-    app
+/// Longer than any command of these tests takes.
+const LIMIT: Duration = Duration::from_secs(20);
+
+/// An app with the backend thread as its state, as `run` manages it, and the window whose
+/// webview calls the commands.
+struct TestApp {
+    app: tauri::App<MockRuntime>,
+    window: WebviewWindow<MockRuntime>,
+}
+
+/// The answer of a command as the UI gets it: the value, or the error of the promise.
+type Answer = Result<Value, Value>;
+
+impl TestApp {
+    fn new(folders: &Folders) -> Self {
+        let app = mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                commands::recent_projects,
+                commands::create_project,
+                commands::project_state,
+                commands::close_project,
+                commands::change_cad_attributes,
+            ])
+            .build(mock_context(noop_assets()))
+            .expect("the app should be built");
+        app.manage(BackendThread::start(Orchestrator::new(
+            Box::new(OpenCascadeEngine),
+            Box::new(GitVersionControl),
+            folders.user_data(),
+        )));
+        let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .expect("the window should be built");
+        Self { app, window }
+    }
+
+    /// Calls `command` as the webview does, on this thread as the main thread of the app;
+    /// `answered` gets its name and answer.
+    fn send(&self, command: &str, arguments: Value, answered: &Sender<(String, Answer)>) {
+        let answered = answered.clone();
+        let url = if cfg!(any(windows, target_os = "android")) {
+            "http://tauri.localhost"
+        } else {
+            "tauri://localhost"
+        };
+        let request = InvokeRequest {
+            cmd: command.to_string(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: url.parse().unwrap(),
+            body: InvokeBody::Json(arguments),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.to_string(),
+        };
+        let webview: &tauri::Webview<MockRuntime> = self.window.as_ref();
+        webview.clone().on_message(
+            request,
+            Box::new(move |_, command, response, _, _| {
+                let answer = match response {
+                    InvokeResponse::Ok(InvokeResponseBody::Json(json)) => {
+                        Ok(serde_json::from_str(&json).expect("the answer is JSON"))
+                    }
+                    InvokeResponse::Ok(InvokeResponseBody::Raw(_)) => panic!("no JSON"),
+                    InvokeResponse::Err(error) => Err(error.0),
+                };
+                let _ = answered.send((command, answer));
+            }),
+        );
+    }
+
+    /// Calls `command` and waits for its answer.
+    fn call(&self, command: &str, arguments: Value) -> Answer {
+        let (answered, answers) = channel();
+        self.send(command, arguments, &answered);
+        next(&answers).1
+    }
+
+    /// Keeps the backend thread busy until what it gives is dropped.
+    fn hold_the_backend(&self) -> Sender<()> {
+        let (release, held) = channel::<()>();
+        self.app.state::<BackendThread>().run(
+            move |_| {
+                let _ = held.recv_timeout(LIMIT);
+            },
+            |_| {},
+        );
+        release
+    }
+}
+
+fn next(answers: &Receiver<(String, Answer)>) -> (String, Answer) {
+    answers.recv_timeout(LIMIT).expect("the command answers")
 }
 
 #[test]
 fn a_command_from_the_macro_hands_back_the_error_of_the_orchestrator_as_error_message() {
     let folders = Folders::new();
-    let app = app_with_orchestrator(&folders);
-
-    let state = commands::project_state(app.state());
+    let app = TestApp::new(&folders);
 
     assert_eq!(
-        state.map(|state| state.name),
-        Err(ErrorMessage {
-            message: "Es ist kein Projekt geöffnet.".to_string()
-        })
+        app.call("project_state", json!({})),
+        Err(json!({ "message": "Es ist kein Projekt geöffnet." }))
     );
 }
 
 #[test]
-fn commands_from_the_macro_run_the_operations_of_the_orchestrator_one_after_another() {
+fn commands_run_and_answer_in_the_order_they_are_called_and_the_caller_waits_for_none() {
     let folders = Folders::new();
-    let app = app_with_orchestrator(&folders);
+    let app = TestApp::new(&folders);
+    let (answered, answers) = channel();
 
-    let created = commands::create_project(app.state(), folders.project())
-        .expect("the empty folder should become a project");
-    let recent = commands::recent_projects(app.state());
-    commands::close_project(app.state());
-    let after_closing = commands::project_state(app.state());
-
-    assert_eq!(created.name, "Haus");
-    assert_eq!(
-        recent
-            .iter()
-            .map(|project| &project.name)
-            .collect::<Vec<_>>(),
-        ["Haus"]
+    // The first job takes long. Each call comes back all the same: this thread stands for the
+    // main thread, which the window needs.
+    let release = app.hold_the_backend();
+    app.send(
+        "create_project",
+        json!({ "folder": folders.project() }),
+        &answered,
     );
+    app.send(
+        "change_cad_attributes",
+        json!({ "edits": [], "stepName": null }),
+        &answered,
+    );
+    app.send("recent_projects", json!({}), &answered);
+    app.send("close_project", json!({}), &answered);
+    app.send("project_state", json!({}), &answered);
+    assert!(answers.try_recv().is_err(), "no command ran yet");
+    drop(release);
+
+    let (command, created) = next(&answers);
+    assert_eq!(command, "create_project");
+    assert_eq!(created.unwrap()["name"], "Haus");
+    let (command, changed) = next(&answers);
+    assert_eq!(command, "change_cad_attributes");
+    assert!(changed.is_ok(), "{changed:?}");
+    let (command, recent) = next(&answers);
+    assert_eq!(command, "recent_projects");
+    assert_eq!(recent.unwrap()[0]["name"], "Haus");
+    assert_eq!(
+        next(&answers),
+        ("close_project".to_string(), Ok(Value::Null))
+    );
+    let (command, after_closing) = next(&answers);
+    assert_eq!(command, "project_state");
     assert!(after_closing.is_err());
+}
+
+#[test]
+fn a_command_that_comes_after_the_app_began_to_close_is_refused() {
+    let folders = Folders::new();
+    let app = TestApp::new(&folders);
+
+    drop(app.app.state::<BackendThread>().finish());
+
+    let refused = app
+        .call("create_project", json!({ "folder": folders.project() }))
+        .unwrap_err();
+    assert_eq!(
+        refused["message"],
+        "Die Aktion wurde durch einen internen Fehler abgebrochen."
+    );
+    assert_eq!(fs::read_dir(folders.project()).unwrap().count(), 0);
 }
 
 /// Runs [`a_few_commands`] in a process of its own with `FORMWERK_PROFILE` as `profile` and
@@ -126,13 +247,15 @@ fn profile_of_a_few_commands(profile: Option<&str>) -> Vec<Value> {
 #[test]
 fn a_few_commands() {
     let folders = Folders::new();
-    let app = app_with_orchestrator(&folders);
+    let app = TestApp::new(&folders);
 
-    assert_eq!(commands::recent_projects(app.state()), []);
-    assert!(commands::project_state(app.state()).is_err());
-    assert!(commands::create_project(app.state(), folders.project()).is_ok());
-    assert!(commands::change_cad_attributes(app.state(), Vec::new(), None).is_ok());
-    commands::close_project(app.state());
+    assert_eq!(app.call("recent_projects", json!({})), Ok(json!([])));
+    assert!(app.call("project_state", json!({})).is_err());
+    let folder = json!({ "folder": folders.project() });
+    assert!(app.call("create_project", folder).is_ok());
+    let edits = json!({ "edits": [], "stepName": null });
+    assert!(app.call("change_cad_attributes", edits).is_ok());
+    assert_eq!(app.call("close_project", json!({})), Ok(Value::Null));
 }
 
 #[test]

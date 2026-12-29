@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { Note, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
@@ -77,21 +77,39 @@ export function NotesPanel({
     };
   }, [backend, project]);
 
-  async function create() {
-    const result = await backend.createNote("Neue Notiz", "");
-    handleChange(result);
-    const [id] = createdIds(result);
-    if (id !== undefined) {
-      setChosen(id);
+  // While the core creates or deletes a note, another click sends nothing.
+  const sending = useRef(false);
+
+  async function once(work: () => Promise<void>) {
+    if (sending.current) {
+      return;
+    }
+    sending.current = true;
+    try {
+      await work();
+    } finally {
+      sending.current = false;
     }
   }
 
-  async function remove(id: string) {
-    const result = await backend.deleteNote(id);
-    if (handleChange(result) === "accepted") {
-      setChosen(null);
-    }
-  }
+  const create = () =>
+    once(async () => {
+      const result = await backend.createNote("Neue Notiz", "");
+      handleChange(result);
+      const [id] = createdIds(result);
+      if (id !== undefined) {
+        setChosen(id);
+      }
+    });
+
+  const remove = (id: string) =>
+    once(async () => {
+      const result = await backend.deleteNote(id);
+      if (handleChange(result) === "accepted") {
+        // Another note may have been chosen meanwhile.
+        setChosen((now) => (now === id ? null : now));
+      }
+    });
 
   if (notes === null) {
     return null;

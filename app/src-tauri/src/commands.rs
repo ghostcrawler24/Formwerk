@@ -3,17 +3,19 @@
 //! own, so everything worth testing lies at the orchestrator's seam (ADR 0001, Seam B).
 //! The documentation of a command ends up in the TypeScript bindings.
 //!
-//! Most commands only lock the orchestrator, call one of its operations and turn its error
-//! into an [`ErrorMessage`]; they come from the macro `backend_commands!`, one line each.
+//! Most commands only call one operation of the orchestrator and turn its error into an
+//! [`ErrorMessage`]; they come from the macro `backend_commands!`, one line each. Their work is
+//! a job of the [`BackendThread`], so they run one after another in the order the UI sent them,
+//! and never on the main thread (#501, [`crate::answer`]). The orchestrator itself is no state
+//! of the app: a command reaches it only through the backend thread.
 //! The few with logic of their own are written by hand: here [`pick_folder`] and
 //! [`change_cad_attributes`], the orders to the AI and *Prüfen* in [`crate::ai_commands`],
 //! „Mit Remote verbinden“, Fetch, Push and Pull in [`crate::remote_commands`], the GitHub account in
 //! [`crate::github_commands`].
-//! [`all`] lists every command, in the order of the bindings. The commands that lock the
-//! orchestrator here run as an action with a profile ([`crate::profile_log`], #491).
+//! [`all`] lists every command, in the order of the bindings. The jobs of the commands here run
+//! as an action with a profile ([`crate::profile_log`], #491).
 
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use application_orchestrator::AllStoreysScene;
 use application_orchestrator::CommentThread;
@@ -26,10 +28,10 @@ use application_orchestrator::ai::{
     AiProviderInfo, AiUsage,
 };
 use application_orchestrator::{
-    AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
-    Criterion, ErrorMessage, ModelCommit, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout,
-    NewWall, NewWindow, ObjectParameter, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost,
-    Orchestrator, ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState,
+    AiAccess, BackendThread, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry,
+    CornerMove, Criterion, ErrorMessage, ModelCommit, MultiplyOpening, NewDoor, NewSlab,
+    NewSlabCutout, NewWall, NewWindow, ObjectParameter, ObjectTransform, OpeningFlip, OpeningMove,
+    OpeningRehost, ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState,
     RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
     StoreyScene, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
@@ -41,15 +43,16 @@ use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::{State, Window};
 
-use crate::{ai_commands, folder_dialog, github_commands, profile_log, remote_commands};
+use crate::answer::{Answer, reply_of_result, reply_of_value};
+use crate::{ai_commands, folder_dialog, github_commands, remote_commands};
 
 /// Defines the commands of `BackendClient` that only forward to the orchestrator, and
 /// [`all`], the list of every command for tauri-specta. One entry per command, its doc
 /// comment first (it goes into the bindings):
 ///
 /// - `fn name(argument: Type, …) -> Answer => operation(input, …);` is the command `name`
-///   with the arguments of the UI: it locks the orchestrator and answers with
-///   `operation(input, …)` of it, where an input may use the arguments (`&argument`,
+///   with the arguments of the UI: on the backend thread it answers with `operation(input, …)`
+///   of the orchestrator, where an input may use the arguments (`&argument`,
 ///   `argument.as_deref()`). With the answer `Result<T, ErrorMessage>` the error of the
 ///   operation becomes the [`ErrorMessage`]; without an answer the command answers nothing.
 /// - `use path;` puts a command written by hand into the list.
@@ -82,8 +85,8 @@ macro_rules! backend_commands {
     };
 }
 
-/// One command of `backend_commands!`: with the answer `Result` the error of the operation
-/// becomes the error of the answer.
+/// One command of `backend_commands!`, a job of the backend thread (see [`crate::answer`]):
+/// with the answer `Result` the error of the operation becomes the error of the answer.
 macro_rules! backend_command {
     (
         $(#[$($doc:tt)*])*
@@ -94,34 +97,71 @@ macro_rules! backend_command {
         #[tauri::command]
         #[specta::specta]
         pub fn $name(
-            orchestrator: State<'_, Mutex<Orchestrator>>,
+            backend: State<'_, BackendThread>,
             $($argument: $type),*
-        ) -> Result<$answer, $error> {
-            profile_log::answer(
-                lock(&orchestrator),
+        ) -> Answer<Result<$answer, $error>> {
+            Answer::queued(
+                &backend,
                 stringify!($name),
-                |orchestrator| orchestrator.$operation($($input),*).map_err(<$error>::from),
-                profile_log::json_of_result,
+                move |orchestrator| {
+                    orchestrator.$operation($($input),*).map_err(<$error>::from)
+                },
+                reply_of_result,
             )
         }
     };
     (
         $(#[$($doc:tt)*])*
-        fn $name:ident($($argument:ident: $type:ty),*) $(-> $answer:ty)?
+        fn $name:ident($($argument:ident: $type:ty),*) -> $answer:ty
             => $operation:ident($($input:expr),*)
     ) => {
         $(#[$($doc)*])*
         #[tauri::command]
         #[specta::specta]
         pub fn $name(
-            orchestrator: State<'_, Mutex<Orchestrator>>,
+            backend: State<'_, BackendThread>,
             $($argument: $type),*
-        ) $(-> $answer)? {
-            profile_log::answer(
-                lock(&orchestrator),
+        ) -> Answer<$answer> {
+            Answer::queued(
+                &backend,
                 stringify!($name),
-                |orchestrator| orchestrator.$operation($($input),*),
-                |answer| serde_json::to_vec(answer),
+                move |orchestrator| orchestrator.$operation($($input),*),
+                reply_of_value,
+            )
+        }
+    };
+    (
+        $(#[$($doc:tt)*])*
+        fn $name:ident($($argument:ident: $type:ty),*)
+            => $operation:ident($($input:expr),*)
+    ) => {
+        /// The command for the bindings alone: specta gives a command `Promise<void>` only if
+        /// its `fn` is written without an answer, and the real one answers once its job is
+        /// done. The glob below brings what specta generates here to the real one, whose own
+        /// name goes before that of this `fn`.
+        mod $name {
+            #[allow(unused_imports)]
+            use super::*;
+
+            $(#[$($doc)*])*
+            #[specta::specta]
+            #[allow(dead_code, unused_variables)]
+            pub fn $name(backend: State<'_, BackendThread>, $($argument: $type),*) {}
+        }
+        #[allow(unused_imports)]
+        pub use self::$name::*;
+
+        $(#[$($doc)*])*
+        #[tauri::command]
+        pub fn $name(
+            backend: State<'_, BackendThread>,
+            $($argument: $type),*
+        ) -> Answer<()> {
+            Answer::queued(
+                &backend,
+                stringify!($name),
+                move |orchestrator| orchestrator.$operation($($input),*),
+                reply_of_value,
             )
         }
     };
@@ -1202,27 +1242,21 @@ pub async fn pick_folder(window: Window, title: String) -> Option<PathBuf> {
 #[tauri::command]
 #[specta::specta]
 pub fn change_cad_attributes(
-    orchestrator: State<'_, Mutex<Orchestrator>>,
+    backend: State<'_, BackendThread>,
     edits: Vec<CadAttributeEdit>,
     step_name: Option<String>,
-) -> Result<ChangeResult, ErrorMessage> {
+) -> Answer<Result<ChangeResult, ErrorMessage>> {
     // By hand: the step name picks one of two operations.
-    profile_log::answer(
-        lock(&orchestrator),
+    Answer::queued(
+        &backend,
         "change_cad_attributes",
-        |orchestrator| {
+        move |orchestrator| {
             match step_name {
                 Some(step_name) => orchestrator.change_cad_attributes_named(&edits, &step_name),
                 None => orchestrator.change_cad_attributes(&edits),
             }
             .map_err(ErrorMessage::from)
         },
-        profile_log::json_of_result,
+        reply_of_result,
     )
-}
-
-/// The orchestrator for one command. A command that panicked while holding it leaves its
-/// state as it was at the panic; the next command still gets it.
-fn lock(orchestrator: &Mutex<Orchestrator>) -> MutexGuard<'_, Orchestrator> {
-    orchestrator.lock().unwrap_or_else(PoisonError::into_inner)
 }

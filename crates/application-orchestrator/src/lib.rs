@@ -34,6 +34,9 @@
 //! #406); `github.rs` the account at GitHub with its sign-in (#409), outside the lock as well, and
 //! `issues.rs` the issues of the project's repository there (#411).
 //!
+//! `backend_thread.rs` holds the thread and the queue the app runs these operations on, one
+//! after another in the order they were sent (#501).
+//!
 //! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
 //! the AI may use; its types stay under `ai::`.
 //!
@@ -58,6 +61,7 @@ use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 mod agent_guide;
 pub mod ai;
 mod ai_access;
+mod backend_thread;
 mod branch_codes;
 mod branch_view;
 mod branches;
@@ -121,6 +125,7 @@ mod working_changes;
 
 pub use agent_guide::AGENT_GUIDE_VERSION;
 pub use ai_access::AiAccess;
+pub use backend_thread::{BackendThread, JobAborted};
 pub use branch_codes::BranchCodeSuggestion;
 pub use branches::{BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice};
 pub use cad_attributes::{
