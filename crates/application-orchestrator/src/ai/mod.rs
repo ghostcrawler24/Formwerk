@@ -43,7 +43,7 @@
 //! Doku für die KI (#286): `docs.rs` (the description of a type with its fields and rules,
 //! or a term of the glossary, for the tool `describe_type`).
 //! Gedächtnis (#517): `memory.rs` (the AI Directives that hold beyond a conversation, which
-//! the AI proposes with `remember` and only the user keeps).
+//! the AI proposes with `remember` and only the user keeps, changes and deletes, #518).
 
 mod accounts;
 mod approval;
@@ -88,7 +88,7 @@ pub use chat::{
 };
 pub use commands::{AiCommand, AiRegistration, ai_registrations};
 pub use lock_question::{AiLockAnswer, AiLockQuestion};
-pub use memory::AiDirectiveState;
+pub use memory::{AiDirective, AiDirectiveList, AiDirectiveScope, AiDirectiveState, AiMemory};
 pub use models::{AiModel, AiProviderInfo};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 pub use prices::{AiPrice, AiPriceList};

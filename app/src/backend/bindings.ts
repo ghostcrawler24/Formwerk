@@ -2239,6 +2239,61 @@ async rememberAiDirective(id: string) : Promise<Result<null, ErrorMessage>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The AI Directives that hold in the open project (#518), the oldest first: those of the
+ * project (`project`) and those for every project (`global`). For a file that cannot be
+ * read `failure` says why; it is left as it is, and none of its directives holds. An error
+ * without an open project.
+ */
+async aiMemory() : Promise<Result<AiMemory, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ai_memory") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Changes the text of the AI Directive `id` of the list `scope` (#518), from the next
+ * order on; kept is one line without characters nobody sees. An error, which changes
+ * nothing, for a text that is empty, longer than 500 characters or that of another
+ * directive, for a directive that is gone, and for a file that cannot be read or written.
+ */
+async editAiDirective(scope: AiDirectiveScope, id: string, text: string) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("edit_ai_directive", { scope, id, text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Makes the AI Directive `id` of the list `scope` hold where `to` says (#518), from the
+ * next order on: in every project, or only in the open one. One that is there already with
+ * the same text stays the only one. An error, which changes nothing, for a directive that
+ * is gone and for a file that cannot be read or written.
+ */
+async moveAiDirective(scope: AiDirectiveScope, id: string, to: AiDirectiveScope) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("move_ai_directive", { scope, id, to }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Deletes the AI Directive `id` of the list `scope` (#518), from the next order on. An
+ * error, which changes nothing, for one that is gone and for a file that cannot be read or
+ * written.
+ */
+async deleteAiDirective(scope: AiDirectiveScope, id: string) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_ai_directive", { scope, id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -2410,6 +2465,50 @@ testRun?: AiTestRun | null }
  */
 export type AiDecision = "accept" | "reject"
 /**
+ * An AI Directive the user confirmed.
+ */
+export type AiDirective = { 
+/**
+ * The ID of the question it comes from, `<yyyymmdd>-<hhmmss>-<six hex digits>`.
+ */
+id: string; 
+/**
+ * One line of at most 500 characters.
+ */
+text: string; scope: AiDirectiveScope; 
+/**
+ * The ID of the conversation it comes from.
+ */
+source: string; 
+/**
+ * When the user confirmed it, RFC 3339 in UTC.
+ */
+created: string }
+/**
+ * The directives of one file of the memory.
+ */
+export type AiDirectiveList = { 
+/**
+ * The oldest first; none if the file cannot be read.
+ */
+directives: AiDirective[]; 
+/**
+ * Why the file cannot be read; it is left as it is, and none of its directives holds.
+ */
+failure?: string | null }
+/**
+ * Where an AI Directive holds.
+ */
+export type AiDirectiveScope = 
+/**
+ * In the project of its file.
+ */
+"project" | 
+/**
+ * In every project (`global.json`).
+ */
+"global"
+/**
  * What became of the question about an AI Directive.
  */
 export type AiDirectiveState = 
@@ -2505,6 +2604,18 @@ entityIds: string[];
  * component, not a locked Layer.
  */
 unlockable: boolean }
+/**
+ * The AI Memory as the open project sees it: the directives of each scope.
+ */
+export type AiMemory = { 
+/**
+ * Those of the open project.
+ */
+project: AiDirectiveList; 
+/**
+ * Those for every project.
+ */
+global: AiDirectiveList }
 /**
  * The AI Interaction Mode of an order: how far the AI may go.
  */

@@ -786,15 +786,22 @@ async function chooseFromBranchMenu(name: string, entry: string): Promise<void> 
 
 /** A Model Commit from the panel „Git“ (#374); nothing is left to commit afterwards. */
 async function modelCommit(title: string): Promise<void> {
-  await gitPanel().$('input[aria-label="Titel"]').setValue(title);
-  await gitPanel().$("button.git-commit-button").click();
+  const field = gitPanel().$('input[aria-label="Titel"]');
+  await field.setValue(title);
+  expect(await field.getValue()).toBe(title);
+  // A click on the button while it is disabled would do nothing, without an error.
+  const commit = gitPanel().$("button.git-commit-button");
+  await commit.waitForEnabled();
+  await commit.click();
   await gitPanel().$(`p[role="status"]=Model Commit „${title}“ erstellt.`).waitForDisplayed();
   expect(git("status", "--porcelain")).toBe("");
 }
 
-/** The folders under `objects/` of walls with a Branch ID. */
+/** The walls with a Branch ID in the project folder; the app writes the folder before the record. */
 function branchWalls(): string[] {
-  return readdirSync(path.join(projectFolder, "objects")).filter((name) => name.startsWith("wall~"));
+  return readdirSync(path.join(projectFolder, "objects")).filter(
+    (name) => name.startsWith("wall~") && existsSync(recordPath(name)),
+  );
 }
 
 /** The path of the record of the wall `entityId` in the project folder. */

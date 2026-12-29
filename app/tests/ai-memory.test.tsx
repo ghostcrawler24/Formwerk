@@ -83,6 +83,28 @@ test("Merken keeps the directive the question shows, and the line says so", asyn
   await waitFor(async () => expect(await savedStates(backend)).toEqual(["remembered"]));
 });
 
+test("Merken works the moment the question appears, before the chat was saved by itself", async () => {
+  const backend = musterhausBackend({ replies: [{ lines: [ANSWER, question("d-1", WALLS)] }] });
+  // As soon as the button is in the document, before React runs the effects of that render.
+  const observer = new MutationObserver(() => {
+    const button = within(chat()).queryByRole("button", { name: "Merken" });
+    if (button !== null) {
+      observer.disconnect();
+      button.click();
+    }
+  });
+  await openProject(backend);
+  observer.observe(chat(), { childList: true, subtree: true });
+  fireEvent.change(within(chat()).getByRole("textbox", { name: "Nachricht an die KI" }), {
+    target: { value: "Merke dir das." },
+  });
+  fireEvent.click(within(chat()).getByRole("button", { name: "Senden" }));
+
+  await within(chat()).findByRole("group", { name: "✓ Vorgabe gemerkt" });
+  expect(backend.aiDirectives()).toEqual([WALLS]);
+  await waitFor(async () => expect(await savedStates(backend)).toEqual(["remembered"]));
+});
+
 test("Verwerfen keeps nothing, and the line says so", async () => {
   const backend = musterhausBackend({ replies: [{ lines: [ANSWER, question("d-1", WALLS)] }] });
   const remember = vi.spyOn(backend, "rememberAiDirective");
