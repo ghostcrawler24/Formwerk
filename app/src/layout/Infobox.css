@@ -33,7 +33,7 @@
 }
 
 .infobox::-webkit-scrollbar-thumb {
-  border-radius: 3px;
+  border-radius: var(--radius-s);
   background: var(--line);
 }
 
