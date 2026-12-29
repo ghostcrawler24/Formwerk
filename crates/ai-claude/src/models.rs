@@ -1,7 +1,7 @@
 //! The models the adapter ships (#220), for the chat head and the standard model in
 //! *Konten*.
 
-use ai_provider::{AiError, AiErrorKind, ModelInfo, ModelList};
+use ai_provider::{AiError, ModelInfo, ModelList, RetiredModel};
 
 use crate::STANDARD_MODEL;
 
@@ -12,30 +12,30 @@ const AS_OF: &str = "2026-12-29";
 
 /// The retired models, each with the day and the replacement the page recommends; a name
 /// without the date of the snapshot went with it.
-const RETIRED: &[(&str, &str, &str)] = &[
-    (
+const RETIRED: &[RetiredModel] = &[
+    RetiredModel::new(
         "claude-sonnet-4-5-20250929",
         "30.11.2026",
         "claude-sonnet-5-6",
     ),
-    ("claude-opus-4-1-20250805", "05.08.2026", "claude-opus-4-8"),
-    ("claude-opus-4-20250514", "15.06.2026", "claude-opus-4-8"),
-    (
+    RetiredModel::new("claude-opus-4-1-20250805", "05.08.2026", "claude-opus-4-8"),
+    RetiredModel::new("claude-opus-4-20250514", "15.06.2026", "claude-opus-4-8"),
+    RetiredModel::new(
         "claude-sonnet-4-20250514",
         "15.06.2026",
         "claude-sonnet-5-5",
     ),
-    (
+    RetiredModel::new(
         "claude-3-7-sonnet-20250219",
         "19.02.2026",
         "claude-sonnet-5-5",
     ),
-    (
+    RetiredModel::new(
         "claude-3-5-haiku-20241022",
         "19.02.2026",
         "claude-haiku-4-5-20251001",
     ),
-    (
+    RetiredModel::new(
         "claude-3-haiku-20240307",
         "20.04.2026",
         "claude-haiku-4-5-20251001",
@@ -45,17 +45,11 @@ const RETIRED: &[(&str, &str, &str)] = &[
 /// Why a request for `model` cannot be answered, if the model is retired. The user's choice
 /// stays as it is.
 pub(crate) fn retired(model: &str) -> Option<AiError> {
-    let (_, day, replacement) = RETIRED.iter().find(|(id, ..)| {
-        let undated = id.rsplit_once('-').map(|(name, _)| name);
-        model == *id || undated == Some(model)
+    let retired = RETIRED.iter().find(|retired| {
+        let undated = retired.id.rsplit_once('-').map(|(name, _)| name);
+        model == retired.id || undated == Some(model)
     })?;
-    Some(AiError::new(
-        AiErrorKind::UnknownModel,
-        format!(
-            "{model} ist seit dem {day} abgeschaltet. Wähle im Chat oder unter \
-             Einstellungen › Konten ein anderes, empfohlen ist {replacement}."
-        ),
-    ))
+    Some(retired.failure(model))
 }
 
 /// The models, the standard model first. All of them read pictures and PDFs; any other model

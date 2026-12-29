@@ -12,9 +12,11 @@
 
 use std::fmt;
 
+mod retired;
 mod scripted;
 mod secrets;
 
+pub use retired::RetiredModel;
 pub use scripted::ScriptedProvider;
 pub use secrets::{ApiKey, MemorySecretStore, SecretStore, SecretStoreError};
 

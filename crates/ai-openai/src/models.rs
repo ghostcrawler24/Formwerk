@@ -1,7 +1,7 @@
 //! The models the adapter ships (#220), for the chat head and the standard model in
 //! *Konten*.
 
-use ai_provider::{AiError, AiErrorKind, ModelInfo, ModelList};
+use ai_provider::{AiError, ModelInfo, ModelList, RetiredModel};
 
 use crate::STANDARD_MODEL;
 
@@ -11,13 +11,13 @@ use crate::STANDARD_MODEL;
 const AS_OF: &str = "2026-12-29";
 
 /// The models OpenAI shut down, each with the day and the replacement its page recommends.
-const RETIRED: &[(&str, &str, &str)] = &[
-    ("gpt-5", "11.12.2026", "gpt-6.2-sol"),
-    ("gpt-5-mini", "11.12.2026", "gpt-6.1-terra"),
-    ("gpt-5-nano", "11.12.2026", "gpt-6-luna"),
-    ("gpt-5-pro", "11.12.2026", "gpt-6.2-sol"),
-    ("o3", "11.12.2026", "gpt-6.2-sol"),
-    ("o3-pro", "11.12.2026", "gpt-6.2-sol"),
+const RETIRED: &[RetiredModel] = &[
+    RetiredModel::new("gpt-5", "11.12.2026", "gpt-6.2-sol"),
+    RetiredModel::new("gpt-5-mini", "11.12.2026", "gpt-6.1-terra"),
+    RetiredModel::new("gpt-5-nano", "11.12.2026", "gpt-6-luna"),
+    RetiredModel::new("gpt-5-pro", "11.12.2026", "gpt-6.2-sol"),
+    RetiredModel::new("o3", "11.12.2026", "gpt-6.2-sol"),
+    RetiredModel::new("o3-pro", "11.12.2026", "gpt-6.2-sol"),
 ];
 
 /// Why a request for `model` cannot be answered, if OpenAI shut the model down; a snapshot
@@ -30,18 +30,12 @@ pub(crate) fn retired(model: &str) -> Option<AiError> {
                 _ => c.is_ascii_digit(),
             })
     };
-    let (_, day, replacement) = RETIRED.iter().find(|(id, ..)| {
+    let retired = RETIRED.iter().find(|retired| {
         model
-            .strip_prefix(id)
+            .strip_prefix(retired.id)
             .is_some_and(|rest| rest.is_empty() || snapshot(rest))
     })?;
-    Some(AiError::new(
-        AiErrorKind::UnknownModel,
-        format!(
-            "{model} ist seit dem {day} abgeschaltet. Wähle im Chat oder unter \
-             Einstellungen › Konten ein anderes, empfohlen ist {replacement}."
-        ),
-    ))
+    Some(retired.failure(model))
 }
 
 /// The models of OpenAI, the standard model first. All of them read pictures and PDFs; any
