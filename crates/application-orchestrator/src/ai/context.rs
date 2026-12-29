@@ -148,10 +148,14 @@ fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
          Die Übersicht unten nennt Storeys \
          und Bauteile mit ID, Typ, Name, Beschreibung und Host-Baum (Subblöcke unter ihrem Host) \
          und je Bauteil die wichtigsten Kennwerte (keyValues); alle Parameter eines Bauteils \
-         liefert das Werkzeug read_component. Layer, Aufbauten, Baustoffe und die \
+         liefert das Werkzeug read_component. connections nennt, womit eine Wand an ihrem Anfang \
+         (start), ihrem Ende (end) und dazwischen (body) verbunden ist: corner ist eine Ecke, \
+         tJoint ein T-Anschluss, bei dem das Ende der einen Wand auf den Körper der anderen \
+         trifft. Layer, Aufbauten, Baustoffe und die \
          anderen CAD-Attribute: Du nennst nur Einträge aus den Katalogen unten; fehlt ein \
          passender, sag es dem Nutzer und erfinde keinen. Sollen \
-         Bauteile nach Kriterien (Typ, Layer, Storey, Maße, Name …) für den Nutzer markiert werden, \
+         Bauteile nach Kriterien (Typ, Layer, Storey, Maße, Name, Verbindung, Bereich im \
+         Grundriss …) für den Nutzer markiert werden, \
          wählst du sie mit dem Werkzeug select_by_criteria in seiner View aus; das ändert nichts am \
          Projekt.{reading} Längen sind in Metern. Koordinatensystem: Im Grundriss zeigt +x nach \
          rechts (Osten) und +y nach oben (Norden); z ist die Höhe über dem Projektnullpunkt, \

@@ -47,7 +47,10 @@ fn a_wall_with_an_assembly_and_a_connected_wall_gives_length_height_assembly_and
             "end": [4.0, 0.0],
             "assembly": { "id": "assembly-exterior-wall", "name": "Außenwand" },
             "referenceSide": "center",
-            "connectedAtEnd": ["wall-corner-001"],
+            "connections": {
+                "end": { "corner": ["wall-corner-001"] },
+                "body": { "tJoint": ["wall-inner-001"] },
+            },
         })
     );
 }
@@ -65,18 +68,24 @@ fn a_wall_with_a_thickness_gives_it_and_the_wall_it_starts_at() {
             "end": [4.0, 3.0],
             "thickness": 0.24,
             "referenceSide": "center",
-            "connectedAtStart": ["wall-exterior-001"],
+            "connections": {
+                "start": { "corner": ["wall-exterior-001"] },
+                "body": { "tJoint": ["wall-exterior-002"] },
+            },
         })
     );
 }
 
 #[test]
-fn a_wall_that_ends_on_the_body_of_another_counts_that_wall_as_connected() {
+fn a_wall_that_ends_on_the_body_of_another_names_the_t_joint_at_its_end() {
     let snapshot = load_project(MULTILAYER).expect("fixture should load");
 
     let values = key_values(&snapshot, "wall-inner-001");
 
-    assert_eq!(values["connectedAtEnd"], json!(["wall-exterior-001"]));
+    assert_eq!(
+        values["connections"],
+        json!({ "end": { "tJoint": ["wall-exterior-001"] } })
+    );
 }
 
 #[test]

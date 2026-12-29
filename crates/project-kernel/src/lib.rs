@@ -51,6 +51,7 @@ mod opening_rehost;
 mod opening_type_values;
 mod parameter_schema;
 mod pen_sets;
+mod plan_area;
 mod plan_attributes;
 pub mod plane;
 pub mod polygon;
@@ -182,6 +183,7 @@ pub use opening_rehost::OpeningRehost;
 pub use opening_type_values::{OpeningTypeSave, OpeningTypeValue};
 pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 pub use pen_sets::colors_by_renovation_status;
+pub use plan_area::PlanPart;
 pub use plan_attributes::{
     CutFill, HatchKind, HatchLine, HatchPattern, HatchScale, Pen, derive_cut_fills,
     derive_hatch_patterns, derive_pens,

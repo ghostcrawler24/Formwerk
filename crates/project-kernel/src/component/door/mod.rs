@@ -26,6 +26,7 @@ use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{
     ParameterDefinition, ParameterSetting, ParameterValue, check_condition, component, values_of,
 };
+use crate::plan_area::PlanPart;
 use crate::project_settings::project_settings;
 use crate::representation::string_field;
 use crate::validation::{ValidationDiagnostic, ValidationSeverity};
@@ -233,6 +234,10 @@ impl ComponentModule for Door {
 
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         opening::bounding_box(snapshot, json)
+    }
+
+    fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
+        opening::plan_parts(snapshot, json)
     }
 
     fn quantities(&self, snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {

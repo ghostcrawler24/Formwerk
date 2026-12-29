@@ -10,8 +10,10 @@ use crate::cad_attributes::CadAttributeKind;
 use crate::component::component_module;
 use crate::component::renovation::{self, RENOVATION_STATUS, STATUSES};
 use crate::component_kind::ComponentKind;
+use crate::connection::wall_connections;
 use crate::derivation::wall_layers;
 use crate::numerical_interpretation::{resolved_wall_height, round_coordinate};
+use crate::plan_area::{NoArea, PlanArea, PlanPart};
 use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, string_field};
 
 /// One condition on the 3D Objects, as it stands in `cad/criteria.json`.
@@ -37,6 +39,17 @@ use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, strin
 ///   a number for `height` and `thickness`.
 ///
 /// A reference to an entry that does not exist is valid and hits nothing.
+///
+/// Three more fields, with `is` and `isNot`, tell where a component is (#520). They are for
+/// the AI: a Criteria Set of `cad/criteria.json` does not take them ([`PLACE_FIELDS`]).
+///
+/// - `connectedTo`: the ID of a wall, for the walls connected to it at a corner or a T joint,
+///   from either side; or `null` for components without a connection. Here an ID that is no
+///   wall of the project is invalid.
+/// - `insideArea` and `touchesArea`: an area of the plan, for the components that lie wholly
+///   in it or at least touch it, on every Storey; a list of points `[x, y]` in metres, two
+///   opposite corners of a rectangle or the corners of a polygon. What counts of a component
+///   is [`crate::ComponentModule::plan_parts`]; the edge of the area belongs to it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Criterion {
     pub field: String,
@@ -44,7 +57,7 @@ pub struct Criterion {
     pub value: Value,
 }
 
-/// The fields of a criterion, in the order the reasons name them.
+/// The fields of a criterion of a Criteria Set, in the order the reasons name them.
 pub(crate) const FIELDS: [&str; 15] = [
     "type",
     "layer",
@@ -63,8 +76,21 @@ pub(crate) const FIELDS: [&str; 15] = [
     "id",
 ];
 
+/// The fields for where a component is (#520), after [`FIELDS`]: only for selecting, not for a
+/// Criteria Set.
+const PLACE_FIELDS: [&str; 3] = ["connectedTo", "insideArea", "touchesArea"];
+
 /// The fields that every 3D Object has something to compare for, whatever its kind.
-const COMMON_FIELDS: [&str; 6] = ["type", "layer", "storey", "name", RENOVATION_STATUS, "id"];
+const COMMON_FIELDS: [&str; 8] = [
+    "type",
+    "layer",
+    "storey",
+    "name",
+    RENOVATION_STATUS,
+    "id",
+    "insideArea",
+    "touchesArea",
+];
 
 /// The fields of a criterion that make sense for components of `kinds`, each once: those of
 /// every component and those the module of a kind names
@@ -80,6 +106,7 @@ pub fn criterion_fields<'k>(
         .collect();
     FIELDS
         .into_iter()
+        .chain(PLACE_FIELDS)
         .filter(|field| COMMON_FIELDS.contains(field) || of_kinds.contains(field))
         .collect()
 }
@@ -96,8 +123,9 @@ const LENGTH_TOLERANCE: f64 = 1e-9;
 /// 3D Object. It reads the snapshot only: no change, no Undo Step, no Provenance Log entry.
 ///
 /// An invalid criterion (an unknown field or operator, an operator the field does not
-/// have, a value of the wrong kind) is [`ProjectKernelError::InvalidCriteria`], whose
-/// reason names it by its position from 1, never an empty result.
+/// have, a value of the wrong kind, a `connectedTo` that names no wall) is
+/// [`ProjectKernelError::InvalidCriteria`], whose reason names it by its position from 1,
+/// never an empty result.
 pub fn select_by_criteria(
     snapshot: &ProjectSnapshot,
     criteria: &[Criterion],
@@ -107,9 +135,11 @@ pub fn select_by_criteria(
         .iter()
         .enumerate()
         .map(|(index, criterion)| {
-            Condition::parse(criterion).map_err(|reason| ProjectKernelError::InvalidCriteria {
-                reason: format!("criterion {}: {reason}", index + 1),
-            })
+            Condition::parse(criterion)
+                .and_then(|condition| condition.checked_in(snapshot))
+                .map_err(|reason| ProjectKernelError::InvalidCriteria {
+                    reason: format!("criterion {}: {reason}", index + 1),
+                })
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(snapshot
@@ -141,6 +171,9 @@ pub(crate) enum CriterionReference<'c> {
 pub(crate) fn check_criterion(
     criterion: &Criterion,
 ) -> Result<Option<CriterionReference<'_>>, String> {
+    if !FIELDS.contains(&criterion.field.as_str()) {
+        return Err(unknown_field(&criterion.field, FIELDS));
+    }
     Condition::parse(criterion)?;
     let Some(id) = criterion.value.as_str() else {
         return Ok(None);
@@ -160,6 +193,10 @@ pub(crate) fn check_criterion(
 
 /// What a criterion compares of a 3D Object.
 struct Properties<'a> {
+    snapshot: &'a ProjectSnapshot,
+    kind: &'a ComponentKind,
+    /// Its record, for what only few criteria ask: its connections and its place in plan.
+    json: Option<&'a Value>,
     id: &'a str,
     /// The Branch ID the object had before it got its Main ID.
     branch_id: Option<&'a str>,
@@ -191,6 +228,9 @@ impl<'a> Properties<'a> {
         let parameters = json.and_then(|json| json.get("parameters"));
         let layers = json.and_then(|json| wall_layers(snapshot, json));
         Self {
+            snapshot,
+            kind: object.kind(),
+            json,
             id: object.id(),
             branch_id: json.and_then(|json| string_field(json, "branchId")),
             object_type: object.object_type(),
@@ -216,6 +256,26 @@ impl<'a> Properties<'a> {
                 .or_else(|| type_of(json, object, &ComponentKind::Door)),
             host: host_of(json),
         }
+    }
+
+    /// Whether the component is connected to the wall `wall`, or to none with `None`.
+    fn connected_to(&self, wall: Option<&str>) -> bool {
+        let connections = self
+            .json
+            .and_then(|json| wall_connections(json).ok())
+            .unwrap_or_default();
+        match wall {
+            Some(wall) => connections.partner_ids().any(|partner| partner == wall),
+            None => connections.is_empty(),
+        }
+    }
+
+    /// Where the component lies in plan; no part for one without a readable place.
+    fn plan_parts(&self) -> Vec<PlanPart> {
+        self.json
+            .zip(component_module(self.kind))
+            .map(|(json, module)| module.plan_parts(self.snapshot, json))
+            .unwrap_or_default()
     }
 }
 
@@ -267,6 +327,17 @@ enum Condition {
         operator: LengthOperator,
         value: f64,
     },
+    Connected {
+        negated: bool,
+        /// The wall it is connected to; `None` for none.
+        wall: Option<String>,
+    },
+    Area {
+        /// Wholly in the area, not only touching it.
+        whole: bool,
+        negated: bool,
+        area: PlanArea,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -316,12 +387,8 @@ impl Condition {
     fn parse(criterion: &Criterion) -> Result<Self, String> {
         let field = criterion.field.as_str();
         let operator = criterion.operator.as_str();
-        if !FIELDS.contains(&field) {
-            return Err(format!(
-                "unknown field {}; the fields are {}",
-                quoted(field),
-                FIELDS.join(", ")
-            ));
+        if !FIELDS.contains(&field) && !PLACE_FIELDS.contains(&field) {
+            return Err(unknown_field(field, FIELDS.into_iter().chain(PLACE_FIELDS)));
         }
         if !OPERATORS.contains(&operator) {
             return Err(format!(
@@ -350,17 +417,36 @@ impl Condition {
                 quoted(field)
             )
         };
+        let negated = operator == "isNot";
+        let id_or_none = || match value {
+            Value::Null => Ok(None),
+            Value::String(id) => Ok(Some(id.clone())),
+            _ => Err(wrong_value("an ID or null")),
+        };
         let reference = |field| {
-            let value = match value {
-                Value::Null => None,
-                Value::String(id) => Some(id.clone()),
-                _ => return Err(wrong_value("an ID or null")),
-            };
             Ok(Condition::Reference {
                 field,
-                negated: operator == "isNot",
-                value,
+                negated,
+                value: id_or_none()?,
             })
+        };
+        let area = |whole| match PlanArea::read(value) {
+            Ok(area) => Ok(Condition::Area {
+                whole,
+                negated,
+                area,
+            }),
+            Err(NoArea::NoPoints) => Err(wrong_value(
+                "a list of points [x, y] in metres, two opposite corners of a rectangle or the \
+                 corners of a polygon",
+            )),
+            Err(NoArea::Empty) => Err(format!(
+                "the area of {} must enclose an area",
+                quoted(field)
+            )),
+            Err(NoArea::CrossesItself) => {
+                Err(format!("the area of {} crosses itself", quoted(field)))
+            }
         };
         let text = |field| {
             let Value::String(text) = value else {
@@ -419,13 +505,38 @@ impl Condition {
             "doorType" => reference(ReferenceField::DoorType),
             "typeRef" => reference(ReferenceField::TypeRef),
             "host" => reference(ReferenceField::Host),
+            "connectedTo" => Ok(Condition::Connected {
+                negated,
+                wall: id_or_none()?,
+            }),
+            "insideArea" => area(true),
+            "touchesArea" => area(false),
             "height" => length(LengthField::Height),
             _ => length(LengthField::Thickness),
         }
     }
 
-    /// Whether the 3D Object with `properties` meets the condition. A text or length it
-    /// lacks meets only `isNot`.
+    /// The condition if what it names is in `snapshot`, or why not: `connectedTo` names a wall.
+    fn checked_in(self, snapshot: &ProjectSnapshot) -> Result<Self, String> {
+        if let Self::Connected { wall: Some(id), .. } = &self {
+            let Some(object) = snapshot.first_object(id) else {
+                return Err(format!(
+                    "there is no component {} to be connected to",
+                    quoted(id)
+                ));
+            };
+            if object.kind() != &ComponentKind::Wall {
+                return Err(format!(
+                    "{} is no wall; only walls are connected to each other",
+                    quoted(id)
+                ));
+            }
+        }
+        Ok(self)
+    }
+
+    /// Whether the 3D Object with `properties` meets the condition. A text, a length or a
+    /// place in plan it lacks meets only `isNot`.
     fn holds(&self, properties: &Properties) -> bool {
         match self {
             Condition::Text {
@@ -490,8 +601,34 @@ impl Condition {
                     LengthOperator::GreaterThan => actual > *value && !equal,
                 }
             }
+            Condition::Connected { negated, wall } => {
+                properties.connected_to(wall.as_deref()) != *negated
+            }
+            Condition::Area {
+                whole,
+                negated,
+                area,
+            } => {
+                let parts = properties.plan_parts();
+                let hit = if *whole {
+                    area.contains(&parts)
+                } else {
+                    area.touches(&parts)
+                };
+                hit != *negated
+            }
         }
     }
+}
+
+/// The reason for the field `field` that is none of `fields`.
+fn unknown_field(field: &str, fields: impl IntoIterator<Item = &'static str>) -> String {
+    let fields: Vec<&str> = fields.into_iter().collect();
+    format!(
+        "unknown field {}; the fields are {}",
+        quoted(field),
+        fields.join(", ")
+    )
 }
 
 /// `text` in double quotes, as JSON writes it.

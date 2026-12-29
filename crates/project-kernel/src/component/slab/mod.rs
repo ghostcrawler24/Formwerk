@@ -34,6 +34,7 @@ use crate::component_kind::ComponentKind;
 use crate::derivation::wall_layers;
 use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::plan_area::PlanPart;
 use crate::side_surfaces::{ALL_SIDES, SIDE_SURFACES, all_sides_surface_id, side_surface_ids};
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
@@ -235,6 +236,18 @@ impl ComponentModule for Slab {
             .chain(extent_at(low).into_iter().map(|[x, y]| [x, y, low]))
             .collect();
         Some(aabb_from_points(&points))
+    }
+
+    /// The outline without the cut-outs; how far its edges lean out (#313) does not count.
+    fn plan_parts(&self, _snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
+        let cutouts = slab_cutouts(json).unwrap_or_default();
+        slab_outline(json)
+            .map(|outline| {
+                let cutouts = cutouts.iter().map(|ring| vertices(ring)).collect();
+                PlanPart::new(vertices(&outline), cutouts)
+            })
+            .into_iter()
+            .collect()
     }
 
     /// The quantities of `quantities.rs` (#318): `areaGross`, `areaNet`, `perimeter`,

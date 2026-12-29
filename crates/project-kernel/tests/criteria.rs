@@ -278,7 +278,7 @@ fn invalid_criteria_are_an_error_with_the_reason() {
     assert_eq!(
         reason(&[criterion("colour", "is", json!("red"))]),
         "criterion 1: unknown field \"colour\"; the fields are type, layer, assembly, \
-         buildingMaterial, storey, height, thickness, name, renovationStatus, function, windowType, doorType, typeRef, host, id"
+         buildingMaterial, storey, height, thickness, name, renovationStatus, function, windowType, doorType, typeRef, host, id, connectedTo, insideArea, touchesArea"
     );
     assert_eq!(
         reason(&[
@@ -326,7 +326,16 @@ fn each_field_of_a_criterion_belongs_to_every_component_or_to_a_kind() {
         reason(&[criterion("colour", "is", json!("red"))])
             .ends_with(&format!("the fields are {}", all.join(", ")))
     );
-    let common = ["type", "layer", "storey", "name", "renovationStatus", "id"];
+    let common = [
+        "type",
+        "layer",
+        "storey",
+        "name",
+        "renovationStatus",
+        "id",
+        "insideArea",
+        "touchesArea",
+    ];
     assert_eq!(criterion_fields([]), common);
     assert_eq!(criterion_fields([&ComponentKind::Beam]), common);
     assert_eq!(
@@ -341,7 +350,10 @@ fn each_field_of_a_criterion_belongs_to_every_component_or_to_a_kind() {
             "thickness",
             "name",
             "renovationStatus",
-            "id"
+            "id",
+            "connectedTo",
+            "insideArea",
+            "touchesArea"
         ]
     );
     assert_eq!(
@@ -355,7 +367,9 @@ fn each_field_of_a_criterion_belongs_to_every_component_or_to_a_kind() {
             "windowType",
             "typeRef",
             "host",
-            "id"
+            "id",
+            "insideArea",
+            "touchesArea"
         ]
     );
 }

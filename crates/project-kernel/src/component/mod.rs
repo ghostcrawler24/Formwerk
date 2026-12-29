@@ -34,6 +34,7 @@ use serde_json::Value;
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::plan_area::PlanPart;
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -139,6 +140,16 @@ pub trait ComponentModule: Sync {
     /// are unreadable or the kind has none.
     fn bounding_box(&self, _snapshot: &ProjectSnapshot, _json: &Value) -> Option<BoundingBox> {
         None
+    }
+
+    /// Where the body of the component `json` lies in plan (#520), for the criteria
+    /// `insideArea` and `touchesArea`: one part or more, none where its values are unreadable.
+    /// The rectangle of its bounding box for a kind that does not know better.
+    fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
+        self.bounding_box(snapshot, json)
+            .iter()
+            .map(PlanPart::of_box)
+            .collect()
     }
 
     /// The quantities of the component `json` by name, e.g. `length` and `volume` of a wall,

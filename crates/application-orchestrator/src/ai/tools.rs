@@ -147,12 +147,21 @@ fn select_by_criteria_tool() -> AiTool {
                       floor), windowType und doorType (ID des Fenster- bzw. Türtyps), typeRef \
                       (ID eines Fenster- oder Türtyps, null für ohne Typ), host (ID der Wand, \
                       in der ein Fenster oder eine Tür steht), id (ID des Bauteils, die Main ID \
-                      oder die Branch ID, die es vorher hatte). Vergleiche: is und isNot; für \
+                      oder die Branch ID, die es vorher hatte), connectedTo (ID einer Wand: die \
+                      Wände, die mit ihr an einer Ecke oder einem T-Anschluss verbunden sind; \
+                      null: ohne Verbindung), insideArea (ganz in einem Bereich des Grundrisses) \
+                      und touchesArea (ganz oder teilweise darin, auch nur am Rand berührt). Ein \
+                      Bereich gilt für alle Storeys; es zählt der Körper im Grundriss, bei \
+                      Fenster und Tür ihr Stück der Wand, bei der Decke der Umriss ohne \
+                      Aussparungen. Vergleiche: is und isNot; für \
                       height und thickness auch lessThan und greaterThan; für name und id auch \
                       contains (ohne Groß-/Kleinschreibung). \
                       Der Wert ist Text für type, storey, name, renovationStatus, function und id, \
                       eine ID für layer, assembly, buildingMaterial, windowType, doorType, \
-                      typeRef und host, eine Zahl für height und thickness."
+                      typeRef, host und connectedTo, eine Zahl für height und thickness, für \
+                      insideArea und touchesArea eine Liste von Punkten [x, y] in Metern: zwei \
+                      gegenüberliegende Ecken eines Rechtecks, z. B. [[0, 0], [5, 4]], oder die \
+                      Ecken eines Polygons der Reihe nach."
             .to_string(),
         input_schema: json!({
             "type": "object",
@@ -172,7 +181,8 @@ fn select_by_criteria_tool() -> AiTool {
                                 "enum": ["is", "isNot", "lessThan", "greaterThan", "contains"],
                             },
                             "value": {
-                                "description": "Text, ID oder Zahl, je nach Feld; null für keine ID.",
+                                "description": "Text, ID, Zahl oder Liste von Punkten [x, y], \
+                                                je nach Feld; null für keine ID.",
                             },
                         },
                         "required": ["field", "operator", "value"],
