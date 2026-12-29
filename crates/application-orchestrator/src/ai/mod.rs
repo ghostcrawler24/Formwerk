@@ -15,9 +15,11 @@
 //! `#id` and `#id.parameter` references of the order and their details in the context),
 //! `registry.rs` (the AI Command Registry: every tool of the AI with its modes and execution,
 //! also those added from outside with [`Orchestrator::add_ai_tool`], #510), `tools.rs`
-//! (Formwerk's own tools with their schemas), `state.rs` (the providers the orchestrator
-//! knows and the store of their keys), `accounts.rs` (Konten: the API keys as the UI sees
-//! them, #218), `servers.rs` (address and model of a local server, #219).
+//! (Formwerk's own tools with their schemas), `commands/` (what each Component Kind registers
+//! there: its commands with AI Examples and the fields they cover, #511), `state.rs` (the
+//! providers the orchestrator knows and the store of their keys), `accounts.rs` (Konten: the
+//! API keys as the UI sees them, #218), `servers.rs` (address and model of a local server,
+//! #219).
 //! Changes (#222): `proposal.rs` (the tool „Änderung vorschlagen“ and the changes the AI
 //! may propose), `schema.rs` (JSON Schema from the specta types), `change_set.rs` (the AI
 //! Change Set with check and AI Repair Attempt), `full_access.rs` (applying it as one Undo
@@ -45,6 +47,7 @@ mod approval;
 mod attachments;
 mod change_set;
 mod chat;
+pub(crate) mod commands;
 mod context;
 pub(crate) mod docs;
 pub(crate) mod examples;
@@ -77,6 +80,7 @@ pub use change_set::{AiEntryChange, AiEntryStatus, AiSetEntry};
 pub use chat::{
     AiChatRecord, AiChatSummary, AiTestCheck, AiTestComment, AiTestRun, AiTestSelection, AiTestTask,
 };
+pub use commands::{AiCommand, AiRegistration, ai_registrations};
 pub use lock_question::{AiLockAnswer, AiLockQuestion};
 pub use models::{AiModel, AiProviderInfo};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};

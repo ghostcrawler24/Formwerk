@@ -298,7 +298,7 @@ fn command(name: &str, variant: &Value, commands: &Value) -> String {
             text.push_str(&properties(definition, 0));
         }
     }
-    for example in super::examples::of(name) {
+    for example in super::commands::examples_of(name) {
         text.push('\n');
         text.push_str(&super::examples::describe(example));
     }

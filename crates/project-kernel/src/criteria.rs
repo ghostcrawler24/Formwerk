@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
+use crate::component::component_module;
 use crate::component::renovation::{self, RENOVATION_STATUS, STATUSES};
 use crate::component_kind::ComponentKind;
 use crate::derivation::wall_layers;
@@ -61,6 +62,27 @@ pub(crate) const FIELDS: [&str; 15] = [
     "host",
     "id",
 ];
+
+/// The fields that every 3D Object has something to compare for, whatever its kind.
+const COMMON_FIELDS: [&str; 6] = ["type", "layer", "storey", "name", RENOVATION_STATUS, "id"];
+
+/// The fields of a criterion that make sense for components of `kinds`, each once: those of
+/// every component and those the module of a kind names
+/// ([`crate::ComponentModule::criteria`]).
+pub fn criterion_fields<'k>(
+    kinds: impl IntoIterator<Item = &'k ComponentKind>,
+) -> Vec<&'static str> {
+    let of_kinds: Vec<&str> = kinds
+        .into_iter()
+        .filter_map(component_module)
+        .flat_map(|module| module.criteria())
+        .copied()
+        .collect();
+    FIELDS
+        .into_iter()
+        .filter(|field| COMMON_FIELDS.contains(field) || of_kinds.contains(field))
+        .collect()
+}
 
 /// The operators of a criterion, in the order the reasons name them.
 pub(crate) const OPERATORS: [&str; 5] = ["is", "isNot", "lessThan", "greaterThan", "contains"];

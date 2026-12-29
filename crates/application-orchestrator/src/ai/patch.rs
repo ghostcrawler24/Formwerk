@@ -10,7 +10,8 @@
 //! block it. The AI gets „gültig“ with the Change Entries, or „blockiert“ with the kernel's
 //! messages. Nothing is applied: no preview in Approval, no Undo Step, no Provenance Log. A
 //! later patch of the same order is checked on the state after the valid ones before it.
-//! Creating or deleting a file is outside the prototype.
+//! Creating or deleting a file is outside the prototype. The answer to a valid patch names the
+//! fields that have a command of their own, as the AI Command Registry knows them (#511).
 
 use ai_provider::{AiTool, AiToolCall, AiToolResult};
 use project_kernel::{
@@ -21,6 +22,7 @@ use serde_json::{Value, json};
 
 use super::AiChatLine;
 use super::change_set::{change_text, entry_change};
+use super::commands::{RecordKind, command_for_field};
 use super::ids::{path_with_record_ids, with_record_ids};
 use super::project_files::{PATCH_PLACES, allowed_path, shown};
 use super::registry::RegisteredAiTool;
@@ -146,6 +148,7 @@ impl Patches {
         let relative = allowed_path(&path, &PATCH_PLACES)?;
         let shown = shown(&relative);
         let refused = |reason: String| format!("Patch an {shown} ist ungültig: {reason}");
+        let fields = changed_fields(&patch);
         let patch: json_patch::Patch = serde_json::from_value(patch)
             .map_err(|error| refused(format!("kein JSON Patch nach RFC 6902 ({error})")))?;
         let snapshot = match &self.state {
@@ -159,6 +162,7 @@ impl Patches {
         };
         let mut json: Value = serde_json::from_str(record.text())
             .map_err(|error| refused(format!("die Datei ist kein JSON ({error})")))?;
+        let commands = commands_for(&fields, &RecordKind::of(&relative, &json));
         json_patch::patch(&mut json, &patch).map_err(|error| refused(error.to_string()))?;
         let mut text = serde_json::to_string_pretty(&json).expect("a JSON value serializes");
         text.push('\n');
@@ -193,7 +197,7 @@ impl Patches {
             .iter()
             .map(|entry| change_text(&entry_change(entry, &[&after, &snapshot])))
             .collect();
-        let content = if changes.is_empty() {
+        let mut content = if changes.is_empty() {
             format!("Patch an {shown} gültig, ohne Änderung. Er wird nicht angewendet.")
         } else {
             format!(
@@ -202,7 +206,39 @@ impl Patches {
                 changes.join(", ")
             )
         };
+        content.push_str(&commands);
         self.state = Some(after);
         Ok((content, format!("Patch an {shown} geprüft: gültig")))
     }
+}
+
+/// The JSON Pointers of the fields that the operations of `patch` change, each once.
+fn changed_fields(patch: &Value) -> Vec<String> {
+    let mut fields: Vec<String> = Vec::new();
+    for operation in patch.as_array().into_iter().flatten() {
+        let keys: &[&str] = match operation["op"].as_str() {
+            Some("test") => &[],
+            Some("move") => &["from", "path"],
+            _ => &["path"],
+        };
+        for field in keys.iter().filter_map(|key| operation[*key].as_str()) {
+            if !fields.iter().any(|known| known == field) {
+                fields.push(field.to_string());
+            }
+        }
+    }
+    fields
+}
+
+/// The sentence that names those of `fields` of a record of the kind `record` that a command
+/// changes, each with its command; empty without one.
+fn commands_for(fields: &[String], record: &RecordKind) -> String {
+    let named: Vec<String> = fields
+        .iter()
+        .filter_map(|field| Some(format!("{field} ({})", command_for_field(record, field)?)))
+        .collect();
+    if named.is_empty() {
+        return String::new();
+    }
+    format!(" Felder mit eigenem Befehl: {}.", named.join(", "))
 }

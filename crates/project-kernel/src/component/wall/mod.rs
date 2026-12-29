@@ -49,6 +49,10 @@ impl ComponentModule for Wall {
         ]
     }
 
+    fn criteria(&self) -> &'static [&'static str] {
+        &["assembly", "buildingMaterial", "height", "thickness"]
+    }
+
     fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
         Some(fields::parameter_list())
     }

@@ -54,6 +54,10 @@ impl ComponentModule for Window {
         ]
     }
 
+    fn criteria(&self) -> &'static [&'static str] {
+        &["windowType", "typeRef", "host"]
+    }
+
     fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
         Some(fields::window_fields().parameter_list())
     }

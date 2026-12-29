@@ -5,7 +5,8 @@
 use std::path::{Path, PathBuf};
 
 use project_kernel::{
-    Criterion, ProjectKernelError, ProjectSnapshot, load_project, select_by_criteria,
+    ComponentKind, Criterion, ProjectKernelError, ProjectSnapshot, criterion_fields, load_project,
+    select_by_criteria,
 };
 use serde_json::{Value, json};
 
@@ -314,4 +315,47 @@ fn fixture_path(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures")
         .join(name)
+}
+
+/// The fields for all known kinds together are all there are, as the reason of an unknown
+/// field lists them; a kind has those of every component and its own (#511).
+#[test]
+fn each_field_of_a_criterion_belongs_to_every_component_or_to_a_kind() {
+    let all = criterion_fields(&ComponentKind::KNOWN);
+    assert!(
+        reason(&[criterion("colour", "is", json!("red"))])
+            .ends_with(&format!("the fields are {}", all.join(", ")))
+    );
+    let common = ["type", "layer", "storey", "name", "renovationStatus", "id"];
+    assert_eq!(criterion_fields([]), common);
+    assert_eq!(criterion_fields([&ComponentKind::Beam]), common);
+    assert_eq!(
+        criterion_fields([&ComponentKind::Wall]),
+        [
+            "type",
+            "layer",
+            "assembly",
+            "buildingMaterial",
+            "storey",
+            "height",
+            "thickness",
+            "name",
+            "renovationStatus",
+            "id"
+        ]
+    );
+    assert_eq!(
+        criterion_fields([&ComponentKind::Window]),
+        [
+            "type",
+            "layer",
+            "storey",
+            "name",
+            "renovationStatus",
+            "windowType",
+            "typeRef",
+            "host",
+            "id"
+        ]
+    );
 }

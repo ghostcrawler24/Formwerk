@@ -89,6 +89,10 @@ impl ComponentModule for Slab {
         ]
     }
 
+    fn criteria(&self) -> &'static [&'static str] {
+        &["assembly", "buildingMaterial", "thickness", "function"]
+    }
+
     /// What the overview of the AI names of the slab (#435): its outline, each point `[x, y]`,
     /// one where an arc starts `{ point, bulge }`; the number of its cut-outs; its thickness
     /// or Assembly; the height of its top above the project zero without slope (`top`); its

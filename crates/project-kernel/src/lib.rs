@@ -91,9 +91,10 @@ pub use branch_codes::{
     suggest_branch_code,
 };
 pub use cad_attribute_change::{
-    CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values,
-    new_cad_attribute_values, objects_on_hidden_layers, objects_on_layers_hidden_in,
-    objects_on_locked_layers, objects_on_wireframe_layers, supplied_cad_attribute_values,
+    CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_record_path,
+    cad_attribute_usages, cad_attribute_values, new_cad_attribute_values, objects_on_hidden_layers,
+    objects_on_layers_hidden_in, objects_on_locked_layers, objects_on_wireframe_layers,
+    supplied_cad_attribute_values,
 };
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
@@ -138,7 +139,7 @@ pub use component_kind::ComponentKind;
 pub use connection::{WallConnections, WallEnd, WallEndRef};
 pub use corner_move::CornerMove;
 pub use creation::create_project;
-pub use criteria::{Criterion, select_by_criteria};
+pub use criteria::{Criterion, criterion_fields, select_by_criteria};
 pub use derivation::{
     DerivedOutputKind, DerivedOutputMetadata, Emission, ReferenceSide, Surface, WallLayer,
     WallParameters, derive_surfaces, derive_wall_parameters,

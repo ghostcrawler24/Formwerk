@@ -27,6 +27,8 @@ Diese Seite hält fest, was die integrierte KI von Formwerk heute sieht und tun 
 
 Alle Werkzeuge kommen aus dem AI Command Registry (`crates/application-orchestrator/src/ai/registry.rs`, [#510](https://github.com/ghostcrawler24/Formwerk/issues/510)); dort lassen sich auch Werkzeuge von außen anmelden (siehe [KI-Änderungsablauf](ki-aenderungsablauf.md#ki-anbieter-und-zugang)). Formwerk selbst bringt nur die der Tabelle mit, dazu mit Debug-Schalter `propose_patch`.
 
+Welche Befehle es je Bauteilart gibt, mit ihren Beispielen und den Feldern, für die sie da sind, steht im selben Register unter `crates/application-orchestrator/src/ai/commands/`, eine Datei je Bauteilart ([#511](https://github.com/ghostcrawler24/Formwerk/issues/511), [Anmeldung je Bauteilart](ki-aenderungsablauf.md#ki-anbieter-und-zugang)).
+
 ### Befehle, die die KI vorschlagen kann
 
 Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-orchestrator/src/ai/proposal.rs`), mit denselben Eingabetypen wie die UI; das JSON-Schema entsteht aus diesen Typen:

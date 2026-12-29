@@ -164,11 +164,7 @@ fn select_by_criteria_tool() -> AiTool {
                         "properties": {
                             "field": {
                                 "type": "string",
-                                "enum": [
-                                    "type", "layer", "assembly", "buildingMaterial", "storey",
-                                    "height", "thickness", "name", "renovationStatus", "function",
-                                    "windowType", "doorType", "typeRef", "host", "id"
-                                ],
+                                "enum": super::commands::criteria(),
                             },
                             "operator": {
                                 "type": "string",

@@ -73,6 +73,10 @@ impl ComponentModule for Door {
         ]
     }
 
+    fn criteria(&self) -> &'static [&'static str] {
+        &["doorType", "typeRef", "host"]
+    }
+
     fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
         Some(fields::door_fields().parameter_list())
     }

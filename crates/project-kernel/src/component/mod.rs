@@ -83,6 +83,13 @@ pub trait ComponentModule: Sync {
         Vec::new()
     }
 
+    /// The fields of a criterion („Nach Kriterien auswählen“) that a component of the kind has
+    /// a value for, beside those every component has, e.g. `host` of a window; see
+    /// [`crate::criterion_fields`]. None for a kind without.
+    fn criteria(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// The standard value of each parameter of [`ComponentModule::parameter_list`] in
     /// `snapshot`, in its order, `None` for none: what a new component starts with without
     /// Werkzeug-Voreinstellungen. `None` for a kind without a parameter list.
