@@ -334,14 +334,16 @@ function circumstances(builds: readonly BuildName[], repeat: number, limitMs: nu
 const NOTES = `¹ Wie ausgeliefert optimiert; nur das Crate \`formwerk-desktop\` hat \`debug-assertions\`, damit es die Test-Variablen liest (\`overflow-checks\` aus).
 
 - „fehlt“: Der Lauf hat dafür keinen Wert hinterlassen. „n×“: so oft lief die Stufe.
-- t5 + t6: Zeit vom Aufruf bis zur gelesenen Antwort ohne *Backend gesamt* und ohne die JSON-Messung. Darin stecken das Serialisieren durch Tauri, die Übertragung und das Parsen. Die JSON-Messung serialisiert die Antwort nur für das Profil ein zweites Mal; sie ist in *Gesamt* enthalten.
+- t5 + t6: Zeit vom Aufruf bis zur gelesenen Antwort ohne *Backend gesamt*. Darin stecken das Serialisieren der Antwort (eigene Zeile *davon t5*), die Übertragung, das Parsen und eine Wartezeit in der Schlange des Backends; außer dem Serialisieren sind sie nicht trennbar.
 - t7 läuft beim Öffnen nicht, sondern erst, wenn der Tab *3D* gezeigt wird; er zählt nicht zu *Gesamt*.
 - t9: vom Ende des Parsens bis nach dem ersten Bild mit dem Grundriss, ohne \`setScene\`; das Zeichnen auf der GPU danach ist nicht enthalten.
-- *Folgeaufrufe*: was die Oberfläche danach vom Backend verlangt (z. B. Working Changes); beim Öffnen bis zum Anlegen der Wand.`;
+- *Folgeaufrufe*: was die Oberfläche danach vom Backend verlangt (z. B. Working Changes); beim Öffnen bis zum Anlegen der Wand.
+- **Vergleich mit „Vor M26“** (performance.md, Abschnitt 12): Damals serialisierte das Profil die Antwort zusätzlich zu Tauri, seit #501 serialisiert die App sie nur einmal. *t5 + t6* enthält damals wie heute ein Serialisieren und ist vergleichbar, ebenso die übrigen Zeilen, bis auf zwei: *Gesamt vom Aufruf bis zum Bild* enthielt damals auch die *JSON-Messung des Profils* (für den Vergleich dort abziehen), und diese Zeile gibt es nicht mehr; *davon t5* ist heute ein Teil von *t5 + t6*, damals kam sie dazu.`;
 
 async function main(): Promise<void> {
   if (options.combine !== undefined) {
-    // One table of several measurements, e.g. of builds measured one after the other.
+    // One table of several measurements, e.g. of builds measured one after the other. The
+    // rows t5 + t6 and Gesamt hold for runs since #501 only, see NOTES.
     const runs = options.combine
       .split(",")
       .flatMap((folder) => JSON.parse(readFileSync(path.join(folder, "laeufe.json"), "utf8")) as MeasuredRun[]);

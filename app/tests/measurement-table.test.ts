@@ -17,7 +17,7 @@ const OPEN_LINE =
 const FOLLOW_LINE =
   'formwerk-profile {"action":"working_changes","ms":40.0,"stages":[],"answerBytes":2}';
 
-/** Der Empfang dauert 150 ms, also 42 ms mehr als Kern (100) und JSON (8). */
+/** Der Empfang dauert 150 ms, also 50 ms mehr als der Kern (100), davon 8 ms JSON. */
 const OPENED = {
   shownAt: 1260,
   quietAt: 3000,
@@ -65,7 +65,8 @@ test("the lines of the core and the measures of the webview become the stages", 
   expect(cells(table, "t3")).toEqual(["30 ms · 403×"]);
   expect(cells(table, "t4")).toEqual(["20 ms · 1×"]);
   expect(cells(table, "Übriges im Backend")).toEqual(["5,0 ms"]);
-  expect(cells(table, "t5 + t6")).toEqual(["42 ms"]);
+  expect(cells(table, "t5 + t6")).toEqual(["50 ms"]);
+  expect(cells(table, "davon t5 JSON serialisieren")).toEqual(["8,0 ms · 1×"]);
   expect(cells(table, "t7")).toEqual(["70 ms · 1×"]);
   expect(cells(table, "t8")).toEqual(["60 ms · 1×"]);
   // Vom Ende des Empfangs (1150) bis zum Bild (1260), ohne setScene (60).

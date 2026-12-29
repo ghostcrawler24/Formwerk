@@ -35,7 +35,7 @@ use super::items::descendants;
 use super::outcome::{
     MERGE_PROVENANCE_FOLDER, counters_text, object_records, records_between, switch_to_main_ids,
 };
-use super::provenance::{MainId, MergeLog, MergeLogKind, read_merge_logs};
+use super::provenance::{MainId, MergeLog, MergeLogKind, ProvenanceHead, read_merge_logs};
 use super::three_way::same;
 use super::{MergeInfo, Record, Records, Side, kind_of, other_entities};
 use crate::change_description::ChangeWork;
@@ -243,13 +243,7 @@ pub(crate) fn take_over_from_branch(
                     time.replace(':', "-")
                 )),
                 Some(format_project_record(&TakeOverProvenance {
-                    kind: "takeOver",
-                    time,
-                    target: &info.target,
-                    source: &info.source,
-                    base_commit: &info.base_commit,
-                    target_commit: &info.target_commit,
-                    source_commit: &info.source_commit,
+                    head: ProvenanceHead::new(Some("takeOver"), time, info),
                     entity_ids: &entity_ids,
                     main_ids: &main_ids,
                 })),
@@ -449,13 +443,8 @@ enum Back {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TakeOverProvenance<'a> {
-    kind: &'static str,
-    time: &'a str,
-    target: &'a str,
-    source: &'a str,
-    base_commit: &'a str,
-    target_commit: &'a str,
-    source_commit: &'a str,
+    #[serde(flatten)]
+    head: ProvenanceHead<'a>,
     /// The components chosen, by their ID on the source.
     entity_ids: &'a [String],
     /// The Branch IDs that got their Main ID.

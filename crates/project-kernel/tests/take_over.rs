@@ -590,6 +590,44 @@ fn take_over_into_main(
     ProjectChange::TakeOverFromBranch(change)
 }
 
+/// The fields and their order are the file format.
+#[test]
+fn the_provenance_file_of_a_take_over_is_written_byte_for_byte_like_this() {
+    let project = taken_over_into_main();
+
+    let commit = |letter: &str| letter.repeat(40);
+    let expected = r#"{
+  "kind": "takeOver",
+  "time": "2026-11-19T10:12:00Z",
+  "target": "main",
+  "source": "variante",
+  "baseCommit": "<base>",
+  "targetCommit": "<target>",
+  "sourceCommit": "<source>",
+  "entityIds": [
+    "wall~DV-7f3k9q"
+  ],
+  "mainIds": [
+    {
+      "branchId": "wall~DV-7f3k9q",
+      "mainId": "wall-003"
+    },
+    {
+      "branchId": "window~DV-2m8x4p",
+      "mainId": "window-001"
+    }
+  ]
+}
+"#
+    .replace("<base>", &commit("b"))
+    .replace("<target>", &commit("t"))
+    .replace("<source>", &commit("s"));
+    assert_eq!(
+        text(&project, "provenance/merge/2026-11-19T10-12-00Z-k3f9.json"),
+        expected
+    );
+}
+
 /// The target of `uebernehmen-nach-main` with the wall `wall~DV-7f3k9q` and its window taken
 /// over into `main` from `incoming` (source commit `s…`): `wall-003` and `window-001`.
 fn taken_over_into_main() -> ProjectFixture {

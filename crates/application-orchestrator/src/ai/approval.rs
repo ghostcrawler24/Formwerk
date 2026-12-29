@@ -31,8 +31,10 @@ use super::lock_question::AiLockQuestion;
 use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries};
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
+use crate::progress::Progress;
 use crate::renovation_filter::RenovationFilter;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
+use crate::state_scene::StatePainter;
 use crate::{
     AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, Orchestrator, OrchestratorError,
     StoreyScene,
@@ -535,14 +537,17 @@ impl OpenSet {
             .expect("the set was just checked")
             .clone();
         let after = self.meshes.scenes(
-            engine,
+            &StatePainter {
+                engine,
+                sources,
+                pen_sets,
+                renovation_filter,
+                view: None,
+                profiler,
+            },
             &after,
             &profiler.derived(&after),
-            None,
-            pen_sets,
-            renovation_filter,
-            sources,
-            profiler,
+            Progress::none(),
         );
         mark_hosts(&mut proposed, [&after, scenes]);
         let shown = |id: &str| match proposed.get(id) {

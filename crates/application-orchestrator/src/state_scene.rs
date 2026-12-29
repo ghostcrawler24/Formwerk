@@ -13,6 +13,7 @@ use project_kernel::{DerivedModel, MergeSide, ProjectSnapshot};
 
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
+use crate::progress::Progress;
 use crate::renovation_filter::RenovationFilter;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 use crate::{
@@ -84,10 +85,10 @@ impl KeptStates {
     }
 }
 
-/// How the scenes of states are drawn: by `engine`, with the components of `sources`, each
-/// floor plan with the Pen Set `pen_sets` give it, without what `renovation_filter` hides and
-/// what is on a hidden Layer: of the state itself, or with `view` of the state a view shows,
-/// e.g. for the base of the Compare Mode (#386).
+/// How the scenes of a state, also of the open project, are drawn: by `engine`, with the
+/// components of `sources`, each floor plan with the Pen Set `pen_sets` give it, without what
+/// `renovation_filter` hides and what is on a hidden Layer: of the state itself, or with `view`
+/// of the state a view shows, e.g. for the base of the Compare Mode (#386).
 pub(crate) struct StatePainter<'a> {
     pub(crate) engine: &'a dyn GeometryEngine,
     pub(crate) sources: &'a ComponentSources,
@@ -115,16 +116,9 @@ impl StatePainter<'_> {
         if of_commit {
             state.derived = Some(Arc::clone(&derived));
         }
-        state.meshes.scenes(
-            self.engine,
-            snapshot,
-            &derived,
-            self.view,
-            self.pen_sets,
-            self.renovation_filter,
-            self.sources,
-            self.profiler,
-        )
+        state
+            .meshes
+            .scenes(self, snapshot, &derived, Progress::none())
     }
 
     /// The floor plan of the Storey `storey_id` in the state `snapshot`, its display meshes

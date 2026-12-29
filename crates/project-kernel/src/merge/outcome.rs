@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::items::descendants;
 use super::parts::PartsResult;
-use super::provenance::{IdMove, MainId};
+use super::provenance::{IdMove, MainId, ProvenanceHead};
 use super::three_way::same;
 use super::{
     MergeAnswer, MergeFix, MergeInfo, MergeItemStatus, MergeOutcome, MergeResult, MergeResultEntry,
@@ -392,12 +392,7 @@ pub(super) fn finish(
             .collect()
     };
     let provenance = MergeProvenance {
-        time,
-        target: &info.target,
-        source: &info.source,
-        base_commit: &info.base_commit,
-        target_commit: &info.target_commit,
-        source_commit: &info.source_commit,
+        head: ProvenanceHead::new(None, time, info),
         main_ids: &main_ids,
         moved,
         answers: ProvenanceAnswers {
@@ -530,12 +525,8 @@ fn commit_message(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MergeProvenance<'a> {
-    time: &'a str,
-    target: &'a str,
-    source: &'a str,
-    base_commit: &'a str,
-    target_commit: &'a str,
-    source_commit: &'a str,
+    #[serde(flatten)]
+    head: ProvenanceHead<'a>,
     /// The Branch IDs that got their Main ID, into `main`; empty into another branch.
     main_ids: &'a [MainId],
     /// The own Main IDs of the target that moved up to the next free number (Pull on `main`,

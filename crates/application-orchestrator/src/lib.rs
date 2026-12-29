@@ -60,6 +60,7 @@ use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::progress::{Progress, ProgressListener};
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
+use crate::state_scene::StatePainter;
 
 mod agent_guide;
 pub mod ai;
@@ -430,15 +431,17 @@ impl Orchestrator {
             id_aliases: self.aliases_of(&snapshot),
             report,
             rechecked: RefCell::default(),
-            scenes: self.mesh_cache.scenes_with_progress(
-                self.geometry_engine.as_ref(),
+            scenes: self.mesh_cache.scenes(
+                &StatePainter {
+                    engine: self.geometry_engine.as_ref(),
+                    sources: &self.component_sources,
+                    pen_sets: &self.plan_pen_sets,
+                    renovation_filter: self.renovation_filter,
+                    view: None,
+                    profiler: &self.profiler,
+                },
                 &snapshot,
                 &derived,
-                None,
-                &self.plan_pen_sets,
-                self.renovation_filter,
-                &self.component_sources,
-                &self.profiler,
                 Progress::of(self.progress_listener.as_ref(), action),
             ),
             derived,

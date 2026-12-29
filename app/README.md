@@ -409,8 +409,8 @@ node tools/performance/measure.ts --out <Ordner außerhalb des Repos>
 - `--projects Test-8,1000,2500,5000`, `--builds debug,release`, `--repeat 3` (Median und Spanne) und `--limit 600` (Sekunden je Lauf; nach einem Zeitlimit wird nicht wiederholt) sind die Vorgaben, `--open-only` lässt *Wand anlegen* weg. Zeitlimit, Absturz und eine Meldung der App stehen als Ergebnis mit Grund in der Tabelle, eine Stufe ohne Wert als „fehlt“.
 - Jeder Lauf hat eine frische Kopie des Projekts (ohne Repository mit einem ersten Commit, sonst ohne Remotes), eigene nutzerlokale Daten und einen eigenen WebView-Ordner; danach beendet das Skript, was der Lauf gestartet hat. Die Quelle liest es nur und vergleicht vorher und nachher den Hash aller Dateien.
 - Einen Dialog, den die App nach dem Öffnen von selbst zeigt, schließt das Skript ohne Änderung am Projekt, wenn es ihn kennt (`KNOWN_DIALOGS` in `session.ts`, z. B. die Frage der ID-Umstellung bei Working Changes mit *Abbrechen*), und nennt das in der Tabelle; ein unbekannter bricht den Lauf mit seinem Titel ab.
-- In `--out` liegen `tabelle.md`, `laeufe.json` und je Lauf das Log der App; nach jedem Lauf neu geschrieben. `--combine <Ordner>,<Ordner>` misst nicht, sondern gibt eine gemeinsame Tabelle mehrerer solcher Ordner aus.
-- Die Auswertung (`tools/performance/table.ts`) prüft `tests/measurement-table.test.ts`.
+- In `--out` liegen `tabelle.md`, `laeufe.json` und je Lauf das Log der App; nach jedem Lauf neu geschrieben. `--combine <Ordner>,<Ordner>` misst nicht, sondern gibt eine gemeinsame Tabelle mehrerer solcher Ordner aus; nur für Läufe seit [#501](https://github.com/ghostcrawler24/Formwerk/issues/501), weil das Profil die Antwort davor ein zweites Mal serialisierte. Welche Zeilen sich mit der Messung vor M26 vergleichen lassen, steht unter jeder Tabelle.
+- Die Auswertung (`tools/performance/table.ts`) prüft `tests/measurement-table.test.ts`. Das Präfix der Zeilen und die Namen der Messungen im Webview kommen aus `src/profile.ts`.
 
 ## End-to-End-Test
 

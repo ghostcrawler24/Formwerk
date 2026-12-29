@@ -8,6 +8,8 @@ use std::collections::HashMap;
 
 use project_kernel::{CadAttributeKind, ProjectSnapshot};
 
+use crate::progress::Progress;
+use crate::state_scene::StatePainter;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
 /// The Pen Set chosen for the floor plan of each Storey, by the ID of the Storey.
@@ -65,14 +67,17 @@ impl Orchestrator {
             }
         }
         project.scenes = self.mesh_cache.scenes(
-            self.geometry_engine.as_ref(),
+            &StatePainter {
+                engine: self.geometry_engine.as_ref(),
+                sources: &self.component_sources,
+                pen_sets: &self.plan_pen_sets,
+                renovation_filter: self.renovation_filter,
+                view: None,
+                profiler: &self.profiler,
+            },
             &project.snapshot,
             &project.derived,
-            None,
-            &self.plan_pen_sets,
-            self.renovation_filter,
-            &self.component_sources,
-            &self.profiler,
+            Progress::none(),
         );
         self.project_state()
     }

@@ -14,8 +14,9 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 
+use super::MergeInfo;
 use super::outcome::{MERGE_PROVENANCE_FOLDER, records_between, switch_to_main_ids};
-use super::provenance::MainId;
+use super::provenance::{MainId, ProvenanceHead};
 use crate::writing::{format_project_record, write_changed_records};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -40,6 +41,13 @@ pub fn arrive_in_main(
     if main_ids.is_empty() {
         return None;
     }
+    let info = MergeInfo {
+        target: "main".to_string(),
+        source: String::new(),
+        base_commit: String::new(),
+        target_commit: String::new(),
+        source_commit: String::new(),
+    };
     records.push(ChangedRecord::new(
         snapshot,
         PathBuf::from(format!(
@@ -47,13 +55,7 @@ pub fn arrive_in_main(
             time.replace(':', "-")
         )),
         Some(format_project_record(&ArrivalProvenance {
-            kind: "arrival",
-            time,
-            target: "main",
-            source: "",
-            base_commit: "",
-            target_commit: "",
-            source_commit: "",
+            head: ProvenanceHead::new(Some("arrival"), time, &info),
             main_ids: &main_ids,
         })),
     ));
@@ -97,13 +99,8 @@ impl ArrivalInMain {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ArrivalProvenance<'a> {
-    kind: &'static str,
-    time: &'a str,
-    target: &'a str,
-    source: &'a str,
-    base_commit: &'a str,
-    target_commit: &'a str,
-    source_commit: &'a str,
+    #[serde(flatten)]
+    head: ProvenanceHead<'a>,
     /// The Branch IDs that got their Main ID.
     main_ids: &'a [MainId],
 }

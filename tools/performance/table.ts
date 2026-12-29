@@ -8,6 +8,8 @@
  * apart stands in one row that says so.
  */
 
+import { PROFILE_MEASURES, PROFILE_PREFIX } from "../../app/src/profile.ts";
+
 /** A `performance.measure` entry of the webview; `start` in the time of `performance.now()`. */
 export interface WebviewMeasure {
   readonly name: string;
@@ -51,10 +53,7 @@ export interface MeasuredRun {
  */
 export const FENCE_COMMAND = "recent_projects";
 
-const PREFIX = "formwerk-profile ";
-const RECEIVE_STATE = "formwerk-profile:receive-state";
-const SET_SCENE_MODEL = "formwerk-profile:set-scene-3d";
-const SET_SCENE_PLAN = "formwerk-profile:set-scene-plan";
+const PREFIX = `${PROFILE_PREFIX} `;
 const MISSING = "fehlt";
 /** How long the reason of a failure may be in a cell. */
 const MAX_REASON = 160;
@@ -129,7 +128,7 @@ function phaseData(run: MeasuredRun, name: "open" | "change"): PhaseData {
   return {
     phase,
     receive: phase?.measures.find(
-      (measure) => measure.name === RECEIVE_STATE && measure.command === command,
+      (measure) => measure.name === PROFILE_MEASURES.receiveState && measure.command === command,
     ),
     core: at < 0 ? undefined : actions[at],
     after: at < 0 ? [] : actions.slice(at + 1, end),
@@ -150,14 +149,15 @@ function restOfCore(core: CoreAction | undefined): Sample | undefined {
 }
 
 /**
- * Serializing by Tauri, the transfer and the parsing: the time from the call to the parsed
- * answer without the work of the core and without the extra serialization of the profile.
+ * Serializing the answer, the transfer and the parsing: the time from the call to the parsed
+ * answer without the work of the core. The app serializes the answer once and the profile
+ * measures just that, as the stage `json` outside of the time of the core
+ * (`app/src-tauri/src/answer.rs`, #501).
  */
 function transfer({ receive, core }: PhaseData): Sample | undefined {
-  const json = stage(core, "json");
-  return receive === undefined || core === undefined || json === undefined
+  return receive === undefined || core === undefined
     ? undefined
-    : { value: receive.ms - core.ms - json.value };
+    : { value: receive.ms - core.ms };
 }
 
 /** The runs of `setScene` called `name` until the first frame of `phase`. */
@@ -173,7 +173,7 @@ function setScene(phase: MeasuredPhase | undefined, name: string): Sample | unde
 
 /** From the parsed answer to the first frame, without `setScene`. */
 function drawing({ phase, receive }: PhaseData): Sample | undefined {
-  const scene = setScene(phase, SET_SCENE_PLAN);
+  const scene = setScene(phase, PROFILE_MEASURES.setScenePlan);
   return phase === undefined || phase.shownAt === null || receive === undefined || scene === undefined
     ? undefined
     : { value: phase.shownAt - (receive.start + receive.ms) - scene.value };
@@ -210,10 +210,10 @@ function rowsOf(name: "open" | "change", model: readonly Row[]): Row[] {
     row("t4 `ProjectState` bauen", ({ core }) => stage(core, "state")),
     row("Übriges im Backend", ({ core }) => restOfCore(core)),
     row("Backend gesamt", ({ core }) => (core === undefined ? undefined : { value: core.ms })),
-    row("JSON-Messung des Profils (zusätzlich)", ({ core }) => stage(core, "json")),
-    row("t5 + t6 JSON, IPC und Parsen (nicht trennbar)", transfer),
+    row("t5 + t6 JSON, IPC und Parsen", transfer),
+    row("davon t5 JSON serialisieren", ({ core }) => stage(core, "json")),
     ...model,
-    row("t8 `setScene` Grundriss", ({ phase }) => setScene(phase, SET_SCENE_PLAN)),
+    row("t8 `setScene` Grundriss", ({ phase }) => setScene(phase, PROFILE_MEASURES.setScenePlan)),
     row("t9 React, Layout und Zeichnen (nicht trennbar)", drawing),
     row("Gesamt vom Aufruf bis zum Bild", untilShown),
     row("Folgeaufrufe im Backend danach", followUps),
@@ -224,7 +224,7 @@ function rowsOf(name: "open" | "change", model: readonly Row[]): Row[] {
 const OPEN_ROWS = rowsOf("open", [
   {
     label: "t7 `setScene` 3D (erst im Tab 3D)",
-    of: ({ phases }) => setScene(phases.model, SET_SCENE_MODEL),
+    of: ({ phases }) => setScene(phases.model, PROFILE_MEASURES.setSceneModel),
   },
 ]);
 const CHANGE_ROWS = rowsOf("change", []);
