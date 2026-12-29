@@ -266,6 +266,29 @@ cargo run --release -p project-kernel --example generate_project -- 1000 <Ordner
 
 Gezählt werden Wände, Decken und Öffnungen (Fenster und Türen zusammen), im Verhältnis 420 : 81 : 740 auf drei Geschossen, mindestens 100. Er arbeitet ohne Zufall (gleiche Anzahl, gleiche Dateien), lädt und prüft das Ergebnis und nennt die Dauer. Code in `crates/project-kernel/examples/generate_project/`.
 
+### Zeiten messen mit dem Mess-Skript
+
+`tools/performance/measure.ts` öffnet je Projekt und Build die App, zeigt den Tab *3D*, legt eine Wand an und schreibt die Stufen t1–t9 ([Performance](../Documentation/software-architektur/performance.md), Abschnitt 1) als Markdown-Tabelle, dazu Rechner, Programme und Commit. Es steuert die App wie die End-to-End-Tests, braucht also deren [Voraussetzungen](#voraussetzungen), und liest das Profil (`FORMWERK_PROFILE=1`). Im Wurzelordner des Repos, nach `npm ci` und `npm run build` in `app/`:
+
+```sh
+cargo build -p formwerk-desktop
+cargo build --release -p formwerk-desktop --target-dir target/messung \
+  --config profile.release.package.formwerk-desktop.debug-assertions=true \
+  --config profile.release.package.formwerk-desktop.overflow-checks=false
+
+export FORMWERK_MEASURE_TEST_8=<Ordner von Test-8>
+export FORMWERK_MEASURE_GENERATED=<Ordner mit den erzeugten Projekten 1000, 2500 und 5000>
+export MSEDGEDRIVER=<Pfad zu msedgedriver.exe>
+node tools/performance/measure.ts --out <Ordner außerhalb des Repos>
+```
+
+- Ein Release-Build liest die Test-Variablen nicht. Der Build zum Messen hat deshalb `debug-assertions`, aber nur im Crate `formwerk-desktop` und nur in diesem Aufruf; alles andere ist wie ausgeliefert optimiert.
+- `--projects Test-8,1000,2500,5000`, `--builds debug,release`, `--repeat 3` (Median und Spanne) und `--limit 600` (Sekunden je Lauf; nach einem Zeitlimit wird nicht wiederholt) sind die Vorgaben, `--open-only` lässt *Wand anlegen* weg. Zeitlimit, Absturz und eine Meldung der App stehen als Ergebnis mit Grund in der Tabelle, eine Stufe ohne Wert als „fehlt“.
+- Jeder Lauf hat eine frische Kopie des Projekts (ohne Repository mit einem ersten Commit, sonst ohne Remotes), eigene nutzerlokale Daten und einen eigenen WebView-Ordner; danach beendet das Skript, was der Lauf gestartet hat. Die Quelle liest es nur und vergleicht vorher und nachher den Hash aller Dateien.
+- Einen Dialog, den die App nach dem Öffnen von selbst zeigt, schließt das Skript ohne Änderung am Projekt, wenn es ihn kennt (`KNOWN_DIALOGS` in `session.ts`, z. B. die Frage der ID-Umstellung bei Working Changes mit *Abbrechen*), und nennt das in der Tabelle; ein unbekannter bricht den Lauf mit seinem Titel ab.
+- In `--out` liegen `tabelle.md`, `laeufe.json` und je Lauf das Log der App; nach jedem Lauf neu geschrieben. `--combine <Ordner>,<Ordner>` misst nicht, sondern gibt eine gemeinsame Tabelle mehrerer solcher Ordner aus.
+- Die Auswertung (`tools/performance/table.ts`) prüft `tests/measurement-table.test.ts`.
+
 ## End-to-End-Test
 
 Je Meilenstein spielt ein End-to-End-Test (Seam D in [ADR 0001](../docs/adr/0001-teststrategie.md)) dessen „Fertig, wenn“-Demo in der laufenden Desktop-App durch:

@@ -1,12 +1,13 @@
 # Performance-Verbesserungen
 
 Stand: 24.11.2026, eingeplant am 26.11.2026 als M26–M30 (siehe unten). Grundlage ist eine
-Code-Analyse, keine Messung. Anlass: Das Projekt `Test-8` (420 Wände, 81 Decken,
+Code-Analyse; die Messwerte vor M26 stehen in [Abschnitt 12](#12-messungen). Anlass: Das Projekt `Test-8` (420 Wände, 81 Decken,
 3 Geschosse, 501 Objekte) friert die App beim Öffnen ein. Ziel: 1000–5000 Elemente öffnen
 und bearbeiten, ohne Absturz und ohne Freeze.
 
-Alle Aufwands- und Wirkungsangaben sind Schätzungen. Vor dem Umsetzen kommt die Messung
-(Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut ist noch nichts davon.**
+Alle Aufwands- und Wirkungsangaben in den Abschnitten 0–11 sind Schätzungen. Vor dem Umsetzen
+kommt die Messung (Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut ist davon erst
+das Messen** (Profil, Generator, Mess-Skript).
 
 **Entschieden am 26.11.2026:** Jeder Punkt von Stufe 0–4 und der 2D-Block ist mit dem Nutzer
 durchgegangen ([Abschnitt 11](#11-entscheidungen-26112026)). Wo Abschnitt 11 vom Text der
@@ -38,6 +39,7 @@ Analyse abweicht, gilt Abschnitt 11.
 9. [Fahrplan](#9-fahrplan)
 10. [Abnahmekriterien](#10-abnahmekriterien)
 11. [Entscheidungen 26.11.2026](#11-entscheidungen-26112026)
+12. [Messungen](#12-messungen)
 
 ---
 
@@ -1161,3 +1163,150 @@ als *Korrektur* markiert.
 | 7.3 Batches | Ein Puffer pro Rolle (Füllung, Schraffur, Pick, Linie) × Geschoss, Farbe/Deckkraft/Stiftbreite pro Vertex, fester Bereich pro Bauteil (`updateRanges`), Overlay-Puffer für Hover und Auswahl. *Korrektur:* **Alles bleibt transparent.** „Nur transparent, was durchscheint“ entfällt, weil three.js erst undurchsichtige, dann transparente Objekte zeichnet und `renderOrder` nur innerhalb jeder Liste sortiert; mit ~5–20 Batches kostet die Sortierung nichts mehr. |
 | Shader | Alle drei Teile mit einem **eigenen `ShaderMaterial`** (nicht `LineMaterial`, weil Breite und Muster dort pro Material statt pro Vertex gelten): (1) Linienbreite aus Stift-mm, Massstab und 1-px-Minimum im Vertex-Shader, Zoom setzt nur ein Uniform; (2) Schraffur im Fragment-Shader aus Winkel, Abstand, Versatz und Ausrichtung (Ursprung + zwei Achsen), exakt im Sinne von #182; (3) Strichlinien über die Lauflänge pro Vertex. Damit wird der Segment-Cache aus 7.4 zum Übergang. PDF/DXF-Export (M15) rechnet echte Segmente im Backend. |
 | 7.8 Konzept | ADR **in M29**, wie im Plan. Verdeckung **zweistufig**: sofort Vorschau mit Verdeckung über den Tiefenpuffer der GPU, exaktes OCCT-HLR (`HLRBRep`) im Hintergrund als Delta, Ergebnis im View-Cache (Cache-Keys der Bauteile + View-Parameter) und Disk-Cache; Export immer exakt. Ein 2D-Renderer für Grundriss, Schnitt, Ansicht und Layout; Layouts zeigen dieselben GPU-Puffer mit Transformation und Ausschnitt; räumlicher Index im Backend für den Sichtbereich. |
+
+---
+
+## 12. Messungen
+
+Gemessen mit dem Mess-Skript (`tools/performance/measure.ts`, Aufruf in [`app/README.md`](../../app/README.md#zeiten-messen-mit-dem-mess-skript)). Je Lauf: Projekt öffnen, Tab *3D* zeigen, im Grundriss eine Wand anlegen.
+
+### Vor M26 (29.12.2026)
+
+- **Rechner:** AMD Ryzen 7 4800H, 16 Threads, 15 GB RAM, Windows 11 Pro (10.0.26300, x64).
+- **Stand der App:** Commit `b8cb332b` (mit Profil und Generator, vor jeder Optimierung).
+- **Läufe:** Median, in Klammern die Spanne; ohne Klammer ein Lauf. 1000: Release 3, Debug 1. `Test-8`: Öffnen Release 5, Debug 2; Tab *3D* und Wand Release 2, Debug 1.² 2500 und 5000: je 1 Lauf, nur Öffnen; Zeitlimit 600 s für 2500 Release, sonst 180 s.
+- **Mitläufer:** Bei der Kontrolle vor und nach jedem Block und einmal je Minute lief kein anderer Bau- oder Testlauf.
+
+¹ Wie ausgeliefert optimiert; nur das Crate `formwerk-desktop` hat `debug-assertions`, damit es die Test-Variablen liest (`overflow-checks` aus).
+
+² `Test-8` hat Working Changes auf einem Branch aus der Zeit vor dem ID-System. Die App fragt deshalb nach dem Öffnen, ob sie ihn umstellen soll. Das Skript schließt den Dialog mit *Abbrechen*; der Branch bleibt im alten Format. In den ersten vier Läufen kannte es ihn noch nicht und kam nur bis zum Ende des Öffnens (44 statt 52 Folgeaufrufe, weil die Schritte danach fehlen). Zusätzliche Folgeaufrufe bringt der Dialog nicht. Anders als bei den erzeugten Projekten sind die Working Changes hier nicht leer. Ob die Umstellung anderer Branches in *Übriges im Backend* steckt, trennt das Profil nicht.
+
+#### `Test-8`
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 2 von 5 ganz gemessen; 3× nur Öffnen (Dialog)² | 1 von 2 ganz gemessen; 1× nur Öffnen (Dialog)² |
+| **Öffnen** |  |  |
+| t1 Laden | 4,2 s (4,1 s – 9,9 s) · 3× | 6,2 s (4,6 s – 7,8 s) · 3× |
+| t1 Prüfen | 4,2 s (3,8 s – 4,4 s) · 3× | 11,0 s (10,9 s – 11,0 s) · 3× |
+| t2 Ableiten | 63,0 s (60,3 s – 68,2 s) · 6× | 141,1 s (140,5 s – 141,8 s) · 6× |
+| t3 OCCT | 30,8 s (28,0 s – 31,4 s) · 1241× | 41,0 s (40,6 s – 41,4 s) · 1241× |
+| t4 `ProjectState` bauen | 29 ms (28 ms – 29 ms) · 1× | 101 ms (99 ms – 103 ms) · 1× |
+| Übriges im Backend | 799 ms (775 ms – 977 ms) | 1,2 s (1,1 s – 1,4 s) |
+| Backend gesamt | 104,1 s (102,6 s – 108,8 s) | 200,7 s (197,8 s – 203,5 s) |
+| JSON-Messung des Profils (zusätzlich) | 42 ms (40 ms – 44 ms) · 1× | 787 ms (785 ms – 789 ms) · 1× |
+| t5 + t6 JSON, IPC und Parsen (nicht trennbar) | 189 ms (181 ms – 229 ms) | 927 ms (925 ms – 929 ms) |
+| t7 `setScene` 3D (erst im Tab 3D) | 217 ms (207 ms – 227 ms) · 1× · 2 von 5 Läufen | 207 ms · 1× · 1 von 2 Läufen |
+| t8 `setScene` Grundriss | 58 ms (50 ms – 68 ms) · 1× | 51 ms (51 ms – 51 ms) · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 573 ms (455 ms – 665 ms) | 436 ms (430 ms – 441 ms) |
+| Gesamt vom Aufruf bis zum Bild | 104,9 s (103,3 s – 109,8 s) | 202,9 s (200,0 s – 205,7 s) |
+| Folgeaufrufe im Backend danach | 14,9 s (14,0 s – 15,6 s) · 44/52× | 37,4 s (37,2 s – 37,7 s) · 44/52× |
+| Größe der Antwort | 12,6 MB (12,6 MB – 12,6 MB) | 12,6 MB (12,6 MB – 12,6 MB) |
+| **Wand anlegen** |  |  |
+| t1 Laden | 522 ms (454 ms – 589 ms) · 2× · 2 von 5 Läufen | 655 ms · 2× · 1 von 2 Läufen |
+| t1 Prüfen | 2,7 s (2,6 s – 2,8 s) · 2× · 2 von 5 Läufen | 7,3 s · 2× · 1 von 2 Läufen |
+| t2 Ableiten | 62,1 s (60,5 s – 63,7 s) · 6× · 2 von 5 Läufen | 140,5 s · 6× · 1 von 2 Läufen |
+| t3 OCCT | 474 ms (460 ms – 488 ms) · 9× · 2 von 5 Läufen | 673 ms · 9× · 1 von 2 Läufen |
+| t4 `ProjectState` bauen | 28 ms (27 ms – 28 ms) · 1× · 2 von 5 Läufen | 98 ms · 1× · 1 von 2 Läufen |
+| Übriges im Backend | 226 ms (223 ms – 229 ms) · 2 von 5 Läufen | 481 ms · 1 von 2 Läufen |
+| Backend gesamt | 66,0 s (64,2 s – 67,8 s) · 2 von 5 Läufen | 149,7 s · 1 von 2 Läufen |
+| JSON-Messung des Profils (zusätzlich) | 41 ms (40 ms – 42 ms) · 1× · 2 von 5 Läufen | 789 ms · 1× · 1 von 2 Läufen |
+| t5 + t6 JSON, IPC und Parsen (nicht trennbar) | 210 ms (204 ms – 217 ms) · 2 von 5 Läufen | 962 ms · 1 von 2 Läufen |
+| t8 `setScene` Grundriss | 87 ms (80 ms – 94 ms) · 1× · 2 von 5 Läufen | 79 ms · 1× · 1 von 2 Läufen |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 512 ms (469 ms – 555 ms) · 2 von 5 Läufen | 458 ms · 1 von 2 Läufen |
+| Gesamt vom Aufruf bis zum Bild | 66,9 s (65,0 s – 68,7 s) · 2 von 5 Läufen | 151,9 s · 1 von 2 Läufen |
+| Folgeaufrufe im Backend danach | 14,4 s (13,8 s – 15,0 s) · 35× · 2 von 5 Läufen | 37,4 s · 35× · 1 von 2 Läufen |
+| Größe der Antwort | 12,6 MB (12,6 MB – 12,6 MB) · 2 von 5 Läufen | 12,6 MB · 1 von 2 Läufen |
+
+#### 1000 Elemente (erzeugt)
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 3 von 3 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 6,1 s (5,1 s – 6,1 s) · 3× | 7,0 s · 3× |
+| t1 Prüfen | 2,7 s (2,6 s – 3,4 s) · 3× | 8,2 s · 3× |
+| t2 Ableiten | 34,8 s (34,5 s – 36,0 s) · 6× | 83,1 s · 6× |
+| t3 OCCT | 16,5 s (16,1 s – 16,5 s) · 1000× | 26,5 s · 1000× |
+| t4 `ProjectState` bauen | 25 ms (25 ms – 25 ms) · 1× | 123 ms · 1× |
+| Übriges im Backend | 249 ms (247 ms – 308 ms) | 640 ms |
+| Backend gesamt | 60,3 s (58,6 s – 62,2 s) | 125,6 s |
+| JSON-Messung des Profils (zusätzlich) | 34 ms (32 ms – 35 ms) · 1× | 770 ms · 1× |
+| t5 + t6 JSON, IPC und Parsen (nicht trennbar) | 146 ms (146 ms – 147 ms) | 918 ms |
+| t7 `setScene` 3D (erst im Tab 3D) | 182 ms (176 ms – 225 ms) · 1× | 246 ms · 1× |
+| t8 `setScene` Grundriss | 64 ms (54 ms – 64 ms) · 1× | 65 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 557 ms (540 ms – 559 ms) | 569 ms |
+| Gesamt vom Aufruf bis zum Bild | 61,1 s (59,4 s – 63,0 s) | 127,9 s |
+| Folgeaufrufe im Backend danach | 20,7 s (19,1 s – 21,9 s) · 52× | 40,1 s · 52× |
+| Größe der Antwort | 9,4 MB (9,4 MB – 9,4 MB) | 9,4 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 471 ms (440 ms – 499 ms) · 2× | 699 ms · 2× |
+| t1 Prüfen | 1,8 s (1,8 s – 2,0 s) · 2× | 5,2 s · 2× |
+| t2 Ableiten | 35,1 s (34,9 s – 35,9 s) · 6× | 86,0 s · 6× |
+| t3 OCCT | 7,7 ms (7,3 ms – 10 ms) · 2× | 14 ms · 2× |
+| t4 `ProjectState` bauen | 26 ms (25 ms – 29 ms) · 1× | 128 ms · 1× |
+| Übriges im Backend | 152 ms (150 ms – 181 ms) | 393 ms |
+| Backend gesamt | 37,6 s (37,4 s – 38,7 s) | 92,4 s |
+| JSON-Messung des Profils (zusätzlich) | 32 ms (31 ms – 33 ms) · 1× | 772 ms · 1× |
+| t5 + t6 JSON, IPC und Parsen (nicht trennbar) | 172 ms (160 ms – 173 ms) | 754 ms |
+| t8 `setScene` Grundriss | 76 ms (75 ms – 86 ms) · 1× | 79 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 494 ms (490 ms – 525 ms) | 537 ms |
+| Gesamt vom Aufruf bis zum Bild | 38,4 s (38,1 s – 39,5 s) | 94,5 s |
+| Folgeaufrufe im Backend danach | 10,3 s (10,3 s – 10,6 s) · 35× | 29,3 s · 35× |
+| Größe der Antwort | 9,4 MB (9,4 MB – 9,4 MB) | 9,4 MB |
+
+#### 2500 Elemente (erzeugt)
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 0 von 1 ganz gemessen; 1× Zeitlimit von 600 s in den Folgeaufrufen beim Öffnen | 0 von 1 ganz gemessen; 1× Zeitlimit von 180 s beim Öffnen |
+| **Öffnen** |  |  |
+| t1 Laden | 18,3 s · 3× | fehlt |
+| t1 Prüfen | 18,6 s · 3× | fehlt |
+| t2 Ableiten | 461,5 s · 6× | fehlt |
+| t3 OCCT | 38,6 s · 2500× | fehlt |
+| t4 `ProjectState` bauen | 61 ms · 1× | fehlt |
+| Übriges im Backend | 824 ms | fehlt |
+| Backend gesamt | 537,9 s | fehlt |
+| JSON-Messung des Profils (zusätzlich) | 81 ms · 1× | fehlt |
+| t5 + t6 JSON, IPC und Parsen (nicht trennbar) | 408 ms | fehlt |
+| t7 `setScene` 3D (erst im Tab 3D) | fehlt | fehlt |
+| t8 `setScene` Grundriss | 102 ms · 1× | fehlt |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 793 ms | fehlt |
+| Gesamt vom Aufruf bis zum Bild | 539,3 s | fehlt |
+| Folgeaufrufe im Backend danach | fehlt | fehlt |
+| Größe der Antwort | 23,6 MB | fehlt |
+| **Wand anlegen** (alle Stufen) | fehlt | fehlt |
+
+#### 5000 Elemente (erzeugt)
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 0 von 1 ganz gemessen; 1× Zeitlimit von 180 s beim Öffnen | 0 von 1 ganz gemessen; 1× Zeitlimit von 180 s beim Öffnen |
+| **Öffnen** (alle Stufen) | fehlt | fehlt |
+| **Wand anlegen** (alle Stufen) | fehlt | fehlt |
+
+- „fehlt“: Der Lauf hat dafür keinen Wert hinterlassen. „n×“: so oft lief die Stufe.
+- t5 + t6: Zeit vom Aufruf bis zur gelesenen Antwort ohne *Backend gesamt* und ohne die JSON-Messung. Darin stecken das Serialisieren durch Tauri, die Übertragung und das Parsen. Die JSON-Messung serialisiert die Antwort nur für das Profil ein zweites Mal; sie ist in *Gesamt* enthalten.
+- t7 läuft beim Öffnen nicht, sondern erst, wenn der Tab *3D* gezeigt wird; er zählt nicht zu *Gesamt*.
+- t9: vom Ende des Parsens bis nach dem ersten Bild mit dem Grundriss, ohne `setScene`; das Zeichnen auf der GPU danach ist nicht enthalten.
+- *Folgeaufrufe*: was die Oberfläche danach vom Backend verlangt (z. B. Working Changes); beim Öffnen bis zum Anlegen der Wand.
+
+**Größte Folgeaufrufe**, Summe je Schritt im Release-Build (Debug), Median:
+
+| Projekt | Schritt | `working_changes` (2×) | `component_list` (4×) |
+| --- | --- | --- | --- |
+| `Test-8` | Öffnen | 6,2 s (15,7 s) | 7,9 s (21,1 s) |
+| `Test-8` | Wand anlegen | 5,9 s (15,6 s) | 8,1 s (21,2 s) |
+| 1000 | Öffnen | 14,9 s (23,4 s) | 5,6 s (16,2 s) |
+| 1000 | Wand anlegen | 4,7 s (12,8 s) | 5,5 s (16,0 s) |
+
+**Was die Zahlen zeigen**
+
+- **Ableiten (t2) kostet am meisten:** im Release-Build beim Öffnen 58 % der Zeit im Backend bei 1000 Elementen, 60 % bei `Test-8` und 86 % bei 2500; beim Anlegen einer Wand 93 % (1000) und 94 % (`Test-8`).
+- **Es wächst weit stärker als das Projekt:** Von 1000 auf 2500 Elemente dauert t2 beim Öffnen 13-mal so lang, Prüfen 7-mal, Laden 3-mal, OCCT 2,3-mal.
+- **OCCT (t3) ist beim Öffnen der zweite Posten** (1000: 27 %, `Test-8`: 30 %), bei einer Änderung unter 0,5 s, weil die Meshes aus dem Cache kommen.
+- **Laden und Prüfen (t1)** laufen beim Öffnen je dreimal, bei einer Änderung je zweimal, zusammen 8 bis 15 % des Öffnens bei 1000 und `Test-8`.
+- **Übertragen, Parsen und Zeichnen (t5–t9)** bleiben im Release-Build zusammen unter 1,5 s, auch bei 2500 Elementen und 23,6 MB Antwort.
+- **Nach jedem Schritt** hält die Oberfläche das Backend mit Folgeaufrufen weiter beschäftigt, im Release-Build 10 bis 21 s. Fast alles davon sind `working_changes` und `component_list`. `component_list` leitet die Mengen aller Bauteile bei jedem Aufruf neu ab; diese Zeit steht in keiner Stufe des Profils.
+- **5000 Elemente** öffnen in keinem Build innerhalb von 180 s, 2500 im Debug-Build ebenfalls nicht. Wie lange sie brauchen, ist nicht gemessen.
