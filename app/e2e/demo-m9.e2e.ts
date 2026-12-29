@@ -36,7 +36,7 @@ import {
   bindDemo,
   browser,
   chooseTool,
-  clickOnGrid,
+  clickPoints,
   expectHint,
   expectHistory,
   floorPlan,
@@ -146,7 +146,7 @@ test("the demo of M9: computer A pushes a wall to GitHub, computer B clones it, 
     const plan = await floorPlan();
     await chooseTool("Wand");
     await methodButton(browser(), "Einzeln").click();
-    await clickOnGrid(plan, WALL.start, WALL.end);
+    await clickPoints(plan, WALL.start, WALL.end);
     await expectHistory({ undo: "Wand anlegen", redo: null });
     expect(axisOf(WALL_ID)).toEqual([
       [-2, -2],

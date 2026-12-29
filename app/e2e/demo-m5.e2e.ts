@@ -33,13 +33,13 @@ import {
   bindDemo,
   browser,
   chooseTool,
+  clickPoints,
   expectHint,
   expectHistory,
   floorPlan,
   git,
   readRecord,
   selectAt,
-  setSnapping,
   typeOver,
 } from "./support";
 
@@ -144,8 +144,7 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
     await chooseTool("Decke");
     await methodButton(browser(), "Rechteck").click();
     const plan = await floorPlan();
-    await plan.click(SLAB_CORNERS[0]);
-    await plan.click(SLAB_CORNERS[1]);
+    await clickPoints(plan, SLAB_CORNERS[0], SLAB_CORNERS[1]);
     await expectHistory({ undo: "Decke anlegen", redo: null });
     expect(corners(slabRecord().placement.outline)).toEqual([
       [-5, 1],
@@ -161,8 +160,7 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
     await selectAt(plan, IN_SLAB, SLAB_ID);
     await chooseTool("Decke");
     await methodButton(browser(), "Rechteck").click();
-    await plan.click(CUTOUT_CORNERS[0]);
-    await plan.click(CUTOUT_CORNERS[1]);
+    await clickPoints(plan, CUTOUT_CORNERS[0], CUTOUT_CORNERS[1]);
     await expectHistory({ undo: "Aussparung anlegen", redo: null });
     const slab = slabRecord();
     expect(slab.placement.cutouts?.map(corners)).toEqual([
@@ -223,8 +221,7 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
     await setSnapping(true);
     await chooseTool("Wand");
     await methodButton(browser(), "Einzeln").click();
-    await plan.click(WALL.start);
-    await plan.click(WALL.end);
+    await clickPoints(plan, WALL.start, WALL.end);
     await expectHistory({ undo: "Wand anlegen", redo: null });
     expect(axisOf(WALL_ID)).toEqual([
       [-2, -2],
@@ -377,6 +374,14 @@ function expectNear(metres: number, expected: number): void {
 /** The infobox in the topbar. */
 function infobox(): ChainablePromiseElement {
   return browser().$('[role="group"][aria-label="Infobox"]');
+}
+
+/** Switches „Fang“ (the snap to points of components and the track) on or off. */
+async function setSnapping(on: boolean): Promise<void> {
+  const snapping = snapButton(browser(), "Fang");
+  expect(await snapping.getAttribute("aria-pressed")).toBe(String(!on));
+  await snapping.click();
+  expect(await snapping.getAttribute("aria-pressed")).toBe(String(on));
 }
 
 /** The Pet Palette of the selected component. */

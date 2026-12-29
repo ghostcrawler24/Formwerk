@@ -52,6 +52,7 @@ import {
   bindDemo,
   browser,
   chooseTool,
+  clickPoints,
   expectHint,
   expectHistory,
   floorPlan,
@@ -60,7 +61,6 @@ import {
   movePointer,
   readRecord,
   selectAt,
-  setSnapping,
   typeOver,
 } from "./support";
 
@@ -542,12 +542,7 @@ async function drawWall(wall: Wall): Promise<string> {
   await methodButton(browser(), "Einzeln").click();
   await expectHint(/Anfangspunkt klicken\.$/);
   const view = await viewShowing(plan, [wall.start, wall.end]);
-  // Only the grid counts, see `clickOnGrid`.
-  await setSnapping(false);
-  await plan.click(offsetOf(view, wall.start));
-  await expectHint(/Endpunkt klicken, Escape bricht ab\.$/);
-  await plan.click(offsetOf(view, wall.end));
-  await setSnapping(true);
+  await clickPoints(plan, offsetOf(view, wall.start), offsetOf(view, wall.end));
   await expect
     .poll(() => objectFolders().length, { timeout: WAIT_TIMEOUT_MS })
     .toBe(before.length + 1);

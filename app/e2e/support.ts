@@ -16,7 +16,7 @@ import { expect } from "vitest";
 import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import type { DesktopApp } from "./desktopApp";
-import { commandButton, snapButton, toolButton, type ToolName } from "./shellButtons";
+import { commandButton, toolButton, type ToolName } from "./shellButtons";
 import { recordFailuresOf } from "./step";
 
 /** How long a helper waits until the app shows what the demo expects. */
@@ -444,26 +444,20 @@ export function proposeWall(id: string, axis: { start: readonly number[]; end: r
   };
 }
 
-/** Switches „Fang“ (the snap to points of components and the track) on or off. */
-export async function setSnapping(on: boolean): Promise<void> {
-  const snapping = snapButton(browser(), "Fang");
-  expect(await snapping.getAttribute("aria-pressed")).toBe(String(!on));
-  await snapping.click();
-  expect(await snapping.getAttribute("aria-pressed")).toBe(String(on));
-}
-
 /**
- * Clicks the `points` with „Fang“ off, so that with „Rasterfang“ on each lands on its grid
- * point. With „Fang“, a pointer resting 500 ms on a point, as on a busy machine between two
- * clicks, has it kept for the track, whose line catches the next click beside the grid (#451).
+ * Clicks the `points` of `plan`, px from its middle, one after the other in a single command.
+ * With one command per click, a pointer rests on a point until the next one arrives; on a busy
+ * machine that takes more than 500 ms, and the point is kept for the track, whose lines catch
+ * the next click beside its place (#451).
  */
-export async function clickOnGrid(
-  plan: { click: (offset: { x: number; y: number }) => Promise<unknown> },
-  ...points: readonly { x: number; y: number }[]
+export async function clickPoints(
+  plan: WebdriverIO.Element | ChainablePromiseElement,
+  ...points: readonly { readonly x: number; readonly y: number }[]
 ): Promise<void> {
-  await setSnapping(false);
-  for (const point of points) {
-    await plan.click(point);
+  const origin = await plan;
+  const pointer = browser().action("pointer");
+  for (const { x, y } of points) {
+    pointer.move({ origin, x: Math.round(x), y: Math.round(y) }).down().up();
   }
-  await setSnapping(true);
+  await pointer.perform();
 }

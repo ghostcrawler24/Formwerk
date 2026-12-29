@@ -42,8 +42,8 @@ import {
   bindDemo,
   browser,
   chooseTool,
-  clickOnGrid,
   clickPointer,
+  clickPoints,
   expectHint,
   expectHistory,
   git,
@@ -185,16 +185,16 @@ test("the demo of M5.2: the settings of a wall on another branch only to look at
 
     await chooseTool("Decke");
     await methodButton(browser(), "Rechteck").click();
-    await clickOnGrid(plan, px(SLAB_CORNERS[0]), px(SLAB_CORNERS[1]));
+    await clickPoints(plan, px(SLAB_CORNERS[0]), px(SLAB_CORNERS[1]));
     await expectHistory({ undo: "Decke anlegen", redo: null });
 
     await chooseTool("Wand");
     await methodButton(browser(), "Rechteck").click();
-    await clickOnGrid(plan, px(HOUSE_CORNERS[0]), px(HOUSE_CORNERS[1]));
+    await clickPoints(plan, px(HOUSE_CORNERS[0]), px(HOUSE_CORNERS[1]));
     await expectHistory({ undo: "Wände anlegen", redo: null });
     await methodButton(browser(), "Einzeln").click();
     for (const wall of PARTITIONS) {
-      await clickOnGrid(plan, px(wall.start), px(wall.end));
+      await clickPoints(plan, px(wall.start), px(wall.end));
       await expect.poll(() => existsSync(recordPath(wall.id)), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
     }
     expect(axisOf(MOVED.id)).toEqual([[-3, 0], [-3, 2]]);
@@ -217,7 +217,7 @@ test("the demo of M5.2: the settings of a wall on another branch only to look at
 
     const plan = await mainPlan();
     await chooseTool("Wand");
-    await clickOnGrid(plan, px(SCREEN.start), px(SCREEN.end));
+    await clickPoints(plan, px(SCREEN.start), px(SCREEN.end));
     await expect.poll(branchWalls, { timeout: WAIT_TIMEOUT_MS }).toHaveLength(1);
     [screenId] = branchWalls();
     expect(axisOf(screenId)).toEqual(SCREEN_AXIS);
