@@ -886,6 +886,8 @@ fn the_proposal_names_entries_fields_and_values_as_the_editors_do() {
             ],
         ),
     ];
+    // What differs in any case, so that one run shows all of it.
+    let mut wrong = Vec::new();
     for (file, operations, title, expected) in cases {
         let user_data = UserDataFolder::new();
         let (orchestrator, provider, _project) =
@@ -894,12 +896,13 @@ fn the_proposal_names_entries_fields_and_values_as_the_editors_do() {
         run(&orchestrator, AiMode::Approval);
 
         let answer = result(&provider, 0);
-        assert!(!answer.is_error, "{file}: {}", answer.content);
+        if answer.is_error {
+            wrong.push(format!("{title}: {}", answer.content));
+            continue;
+        }
         let orchestrator = orchestrator.into_inner().unwrap();
         let set = open_set(&orchestrator);
         let mut shown = set.entries[0].patch.clone().unwrap();
-        assert_eq!(shown.file, file);
-        assert_eq!(set.entries[0].title, title);
         // A list as the number of its rows.
         for field in shown.entries.iter_mut().flat_map(|entry| &mut entry.fields) {
             if field.kind == Some(ParameterKind::Table) {
@@ -913,8 +916,14 @@ fn the_proposal_names_entries_fields_and_values_as_the_editors_do() {
                 field.after_name = rows(&field.after);
             }
         }
-        assert_eq!(words(&shown), expected);
+        let shown = (shown.file.as_str(), &set.entries[0].title, words(&shown));
+        let expected: Vec<String> = expected.iter().map(ToString::to_string).collect();
+        let expected = (file, &title.to_string(), expected);
+        if shown != expected {
+            wrong.push(format!("{shown:#?}\nshould be {expected:#?}"));
+        }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
 }
 
 /// What the click on an entry selects and moves the view to: the component itself, or the
