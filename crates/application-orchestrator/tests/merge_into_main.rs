@@ -276,6 +276,41 @@ fn a_remote_out_of_reach_leaves_main_as_before_the_merge_and_says_why() {
     assert_main_as_before_the_merge(&a, folder.path());
 }
 
+/// „Abbrechen“ during a Push that is refused: the finish does not start the merge again, and
+/// `main` is as before it.
+#[test]
+fn an_abort_during_a_refused_push_ends_the_finish_with_main_as_before_the_merge() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let remote = bare_repository();
+    let a = Arc::new(Mutex::new(branch_with_a_wall(&user_data, &folder)));
+    connect_main_and_go_back(&a, &remote);
+    let (_b_folder, b) = second_computer(&user_data, &remote);
+    let pushes = Arc::new(AtomicUsize::new(0));
+    a.lock().unwrap().set_before_merge_push(Arc::new({
+        let a = Arc::downgrade(&a);
+        let pushes = Arc::clone(&pushes);
+        move || {
+            pushes.fetch_add(1, Ordering::SeqCst);
+            add_wall(&b, [10.0, 0.0], [14.0, 0.0]);
+            model_commit(&b, "Wand von Max");
+            push_remote(&b).unwrap();
+            a.upgrade().unwrap().lock().unwrap().merge_abort();
+        }
+    }));
+    merge_into_main_start(&a, "dachvariante").unwrap();
+    take_everything(&a);
+
+    let aborted = merge_into_main_finish(&a).unwrap_err();
+
+    assert_eq!(
+        aborted.to_string(),
+        "Der Merge wurde abgebrochen. main steht wie vor dem Merge."
+    );
+    assert_eq!(pushes.load(Ordering::SeqCst), 1);
+    assert_main_as_before_the_merge(&a, folder.path());
+}
+
 /// ADR 0008: the Push of the finish runs outside the lock of the orchestrator, so the user goes
 /// on meanwhile. A change made during a Push that is refused stops the finish: `main` is not
 /// put back (that would take the change with it), the merge commit stays in `main`, not pushed,

@@ -3,7 +3,6 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import type { GithubRepository, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useDialog, useLayoutContract } from "../layout/contract";
-import { ActionProgress } from "../progress/ActionProgress";
 import {
   GithubSignInWait,
   SIGN_IN_WITH_GITHUB,
@@ -47,9 +46,9 @@ export function useCloneAction(onOpened: (project: ProjectState) => void): void 
  * instead (#420) and waits for the browser in place; signed in, the list follows. The field „Adresse“ of
  * the repository (a GitHub address or the path of a bare repository), „Ordner wählen…“ for the
  * new or empty folder the project is cloned into, and „Öffnen“, which is greyed out until
- * both are given. The core clones outside its lock, so the dialog says „Klonen läuft…“, with
- * the bar of the opening below (#502), and goes on to show the project; once it is open, the dialog closes with `onClose` and the
- * project goes to `onOpened`. When the core opens none (no connection, no Formwerk project in
+ * both are given. The core clones outside its lock, so the dialog says „Klonen läuft…“ (the
+ * bar of the opening comes with every dialog, `ModalDialog`), and goes on to show the project; once it is
+ * open, the dialog closes with `onClose` and the project goes to `onOpened`. When the core opens none (no connection, no Formwerk project in
  * the repository, a folder that is not empty), the dialog stays open and shows its message.
  * „Abbrechen“ closes it with `onClose`, Escape too. It is mounted only while it is open, so it
  * starts empty every time. The start screen shows it as well (Story 14, 15), without the shell.
@@ -155,7 +154,6 @@ export function CloneDialog({
         </div>
       </div>
       {busy ? <p role="status">Klonen läuft…</p> : null}
-      <ActionProgress />
       {refusal === null ? null : (
         <p className="dialog-refusal" role="alert">
           {refusal}

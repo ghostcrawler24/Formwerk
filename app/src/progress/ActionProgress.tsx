@@ -1,12 +1,14 @@
 import { useRunningAction } from "../backend/BackendContext";
-import { ACTION_TEXTS } from "../backend/BackendGuard";
+import { ACTION_TEXTS, type RunningAction } from "../backend/BackendGuard";
 import "./ActionProgress.css";
 
 /**
  * The bar of the long action that runs, e.g. the opening of a project (#502): what it does and
- * how far it has come, „120 / 501 Bauteile“; before the first report without a number. Nothing
- * while none runs or for a short one (see `SHOWN_AFTER_MS`). With `floating` it lies over the
- * content instead of taking a place in it, so nothing moves when it comes and goes.
+ * how far it has come, „120 / 501 Bauteile“; before the first report without a number. Full, it
+ * begins to pulse if the action goes on for a while, e.g. with the Push of „In main mergen“.
+ * Nothing while none runs or for a short one (see `SHOWN_AFTER_MS`). With `floating` it lies over the
+ * content instead of taking a place in it, so nothing moves when it comes and goes: the shell
+ * shows it so, and while a dialog is open, the dialog (`ModalDialog`), which lies over all else.
  */
 export function ActionProgress({ floating = false }: { floating?: boolean }) {
   const running = useRunningAction();
@@ -32,7 +34,7 @@ export function ActionProgress({ floating = false }: { floating?: boolean }) {
         aria-valuetext={count ?? undefined}
       >
         <div
-          className={progress === null ? "action-progress-fill unknown" : "action-progress-fill"}
+          className={["action-progress-fill", fillKind(progress)].join(" ").trim()}
           style={
             progress === null
               ? undefined
@@ -42,4 +44,12 @@ export function ActionProgress({ floating = false }: { floating?: boolean }) {
       </div>
     </div>
   );
+}
+
+/** The class of the bar for `progress`: how it moves while nobody knows how much is left. */
+function fillKind(progress: RunningAction["progress"]): string {
+  if (progress === null) {
+    return "unknown";
+  }
+  return progress.done === progress.total ? "complete" : "";
 }

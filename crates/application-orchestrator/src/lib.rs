@@ -383,10 +383,10 @@ impl Orchestrator {
     }
 
     /// The project the kernel loaded, [`Self::checked`] and with its scenes
-    /// ([`Self::load_checked`]).
-    fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {
+    /// ([`Self::load_checked`], with `action`).
+    fn load(&mut self, snapshot: ProjectSnapshot, action: Option<ProgressAction>) -> OpenProject {
         let checked = self.checked(snapshot);
-        self.load_checked(checked, None)
+        self.load_checked(checked, action)
     }
 
     /// The project of the state `checked`, with the scene of each Storey, its floor plan with

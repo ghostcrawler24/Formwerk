@@ -324,6 +324,35 @@ sequenceDiagram
   | 2500 Bauteile, Dateien nicht im Cache | 140,8 s | 22,0 s | 116,0 s |
   | Test-8 (1241), Dateien nicht im Cache | 93,3 s | 18,7 s | 72,1 s |
 
+- **Branch-Wechsel und Merge (#503, gebaut):** Jeder Weg, der den Branch wechselt oder einen
+  Merge abschließt, ist eine lange Aktion mit eigenem Text. Der Balken zählt immer dasselbe, die
+  Bauteile des neuen Stands beim Laden, und steigt je Aktion genau einmal:
+
+  | Weg | Aktion | Zahl | Sperre |
+  | --- | --- | --- | --- |
+  | Branch wechseln, auch auf einen Branch von GitHub | `switchBranch` | ja | ab Beginn |
+  | Neuer Branch, „Branch hier anlegen“ | `createBranch` | ja | ab Beginn |
+  | Branch auf das ID-System umstellen | `migrateBranch` | ja | ab Beginn |
+  | Pull | `pull` | nur beim Vorspulen | ab dem Rechnen |
+  | Branch aktualisieren | `updateBranch` | nein | ab dem Rechnen |
+  | Merge starten | `startMerge` | nein | ab Beginn |
+  | „In main mergen“ starten (mit Fetch) | `startMerge` | nur beim Vorspulen | ab dem Rechnen |
+  | Merge abschließen, auch mit Push | `finishMerge` | ja | ab Beginn |
+  | Aus einem Branch übernehmen | `takeOver` | ja | keine |
+
+  Ein Merge-Start vergleicht nur Stände und lädt keine Bauteile; dort bleibt der Balken
+  unbestimmt. Lehnt GitHub den Push von „In main mergen“ ab, lädt der Orchestrator mehrmals,
+  meldet aber nur das erste Mal; danach pulst der volle Balken, bis der Push durch ist. „Branch
+  hier anlegen“ lädt nur noch einmal, nach dem ersten Commit des Branch. „Merge abbrechen“ und
+  das Ändern eines Kürzels sind keine langen Aktionen, der aktuelle Branch lässt sich nicht
+  löschen, und eine offene Merge-Prüfung sperrt nichts.
+- **Sperre beim Netz (#503, gebaut):** Während des Fetch bleibt das Projekt frei, denn danach
+  prüft der Orchestrator Branch und Working Changes neu und bricht ab, statt etwas zu
+  überschreiben. Hat er den Lock wieder und rechnet, meldet er einmal `0 / 0`; ab da sperrt der
+  Wächter. Der Abschluss mit Push sperrt dagegen ganz: Sein Merge-Commit steht schon in `main`,
+  bevor die Ansicht ihn zeigt, und eine Änderung dazwischen verhindert, dass `main` nach einem
+  abgelehnten Push zurückgesetzt wird. Das Übernehmen ist eine Änderung mit Undo Step; ihre
+  Reihenfolge wahrt die Warteschlange.
 - **Sperre im UI (#502, gebaut):** Ein Wächter
   ([BackendGuard.ts](../../app/src/backend/BackendGuard.ts)) steht im `BackendProvider`
   zwischen allen Komponenten und dem `BackendClient`. Er weiß, welche lange Aktion läuft (vom
@@ -334,7 +363,8 @@ sequenceDiagram
   ein kurzes Öffnen nicht flackert: der Balken (`ActionProgress`), ausgegraute Aktionen
   (`changesProject` im Layout-Vertrag) und Infobox. Lesen, Auswählen, Messen und Navigieren
   bleiben frei. Eine weitere lange Aktion ist ein Wert in `ProgressAction`, ein Text in
-  `ACTION_TEXTS` und ihre Methode in `LONG_ACTIONS`.
+  `ACTION_TEXTS` und ihre Methode in `LONG_ACTIONS`, mit dem Beginn der Sperre. Der Balken steht
+  in der Shell und, solange ein Dialog offen ist, in diesem, weil er über allem liegt.
 - **Eingaben bleiben (#502, gebaut):** Eine Ablehnung verwirft nichts, was getippt oder begonnen
   ist, auch nicht in den ersten 200 ms. Klick und Enter, die eine Zeichnung oder Edit Action
   beenden würden, hält `Tools.ts` vorher an (`BackendActivity.refusal`). Eine Notiz behält den

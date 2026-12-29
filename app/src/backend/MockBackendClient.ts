@@ -863,6 +863,7 @@ export class MockBackendClient implements BackendClient {
         return failure(branches);
       }
       project.recordBranchCode(this.#nextCommitId(), name, given);
+      this.#reportAll("createBranch", project.answer());
       return project.branches();
     });
   }
@@ -917,6 +918,7 @@ export class MockBackendClient implements BackendClient {
         return state;
       }
       project.recordBranchCode(this.#nextCommitId(), name, given);
+      this.#reportAll("createBranch", state);
       return state;
     });
   }
@@ -936,7 +938,14 @@ export class MockBackendClient implements BackendClient {
     name: string,
     choice: SwitchChoice | null = null,
   ): Promise<Result<ProjectState, ErrorMessage>> {
-    return this.#query((project) => this.#switch(project, name, choice));
+    return this.#query((project) => {
+      const current = project.branches().find((branch) => branch.current)?.name;
+      const state = this.#switch(project, name, choice);
+      if (!(state instanceof Failure) && current !== name) {
+        this.#reportAll("switchBranch", state);
+      }
+      return state;
+    });
   }
 
   /** {@link switchBranch} in `project`. */
@@ -983,7 +992,11 @@ export class MockBackendClient implements BackendClient {
         }
       }
       const state = project.migrateCurrentBranch(this.#nextCommitId());
-      return typeof state === "string" ? failure(state) : state;
+      if (typeof state === "string") {
+        return failure(state);
+      }
+      this.#reportAll("migrateBranch", state);
+      return state;
     });
   }
 
@@ -1126,8 +1139,12 @@ export class MockBackendClient implements BackendClient {
       if (typeof pulled === "string") {
         return failure(pulled);
       }
+      if (pulled.kind !== "upToDate") {
+        this.#reportComputing("pull");
+      }
       if (pulled.kind === "fastForwarded") {
         this.#ai.discardSet();
+        this.#reportAll("pull", pulled.project);
       }
       return pulled;
     });
@@ -1144,7 +1161,11 @@ export class MockBackendClient implements BackendClient {
         return failure(refusal);
       }
       const unreachable = project.remote() === null ? null : this.#remoteRefusal(project);
-      return unreachable !== null ? failure(unreachable) : orFailure(project.updateBranch());
+      if (unreachable !== null) {
+        return failure(unreachable);
+      }
+      this.#reportComputing("updateBranch");
+      return orFailure(project.updateBranch());
     });
   }
 
@@ -1282,12 +1303,20 @@ export class MockBackendClient implements BackendClient {
         return failure(unreachable);
       }
       project.fetch();
-      return orFailure(this.#startIntoMain(project, source));
+      this.#reportComputing("startMerge");
+      return orFailure(this.#startIntoMain(project, source, "startMerge"));
     });
   }
 
-  /** After the Fetch: `main` up to `origin/main`, then the merge of `source` into it. */
-  #startIntoMain(project: MockProject, source: string): MergeIntoMain | string {
+  /**
+   * After the Fetch: `main` up to `origin/main`, reported as `action` if there is one, then the
+   * merge of `source` into it.
+   */
+  #startIntoMain(
+    project: MockProject,
+    source: string,
+    action?: ProgressAction,
+  ): MergeIntoMain | string {
     const upstream = project.branches().find((branch) => branch.current)?.upstream;
     if (upstream !== undefined && upstream !== null && upstream.behind > 0) {
       const pulled = project.pull();
@@ -1298,6 +1327,9 @@ export class MockBackendClient implements BackendClient {
         return { kind: "pulling", merge: pulled.merge, moved: pulled.moved };
       }
       this.#ai.discardSet();
+      if (action !== undefined && pulled.kind === "fastForwarded") {
+        this.#reportAll(action, pulled.project);
+      }
     }
     const started = project.mergeStart(source);
     if (typeof started === "string") {
@@ -1338,9 +1370,10 @@ export class MockBackendClient implements BackendClient {
           return failure(finished);
         }
         this.#intoMain = null;
+        this.#reportAll("finishMerge", finished);
         return { kind: "finished", project: finished };
       }
-      for (;;) {
+      for (let tries = 1; ; tries++) {
         const running = project.mergeState();
         // A step open or an error in the result: refused as the merge commit refuses it.
         if (running?.result?.canFinish !== true) {
@@ -1348,6 +1381,11 @@ export class MockBackendClient implements BackendClient {
           return typeof refused === "string"
             ? failure(refused)
             : { kind: "finished", project: refused };
+        }
+        if (tries === 1) {
+          // The core loads the merged project before the first Push and reports it then, and no
+          // later try; the mock has it only after the Push, so it counts the state before.
+          this.#reportAll("finishMerge", project.answer());
         }
         this.#beforeMergePush?.();
         const unreachable = this.#remoteRefusal(project);
@@ -1400,7 +1438,14 @@ export class MockBackendClient implements BackendClient {
    * Change Set lapses.
    */
   mergeFinish(): Promise<Result<ProjectState, ErrorMessage>> {
-    return this.#query((project) => orFailure(this.#finishMerge(project)));
+    return this.#query((project) => {
+      const state = this.#finishMerge(project);
+      if (typeof state === "string") {
+        return failure(state);
+      }
+      this.#reportAll("finishMerge", state);
+      return state;
+    });
   }
 
   /** The merge commit of {@link mergeFinish}; the core's message if it is refused. */
@@ -1667,7 +1712,13 @@ export class MockBackendClient implements BackendClient {
     branch: string,
     entityIds: string[],
   ): Promise<Result<ChangeResult, ErrorMessage>> {
-    return this.#result((project) => project.takeOverFromBranch(branch, entityIds));
+    return this.#result((project) => {
+      const result = project.takeOverFromBranch(branch, entityIds);
+      if (result.status === "ok" && result.data.status === "accepted") {
+        this.#reportAll("takeOver", result.data.state);
+      }
+      return result;
+    });
   }
 
   /** „Einfügen“ (#325) on `storey`, see {@link pasteFromClipboard}. */
@@ -2401,13 +2452,23 @@ export class MockBackendClient implements BackendClient {
     ].slice(0, MAX_RECENT_PROJECTS);
     const state = this.#project.answer();
     if (action !== undefined) {
-      const { meshes } = state.allStoreysScene;
-      const total = new Set(meshes.map((mesh) => mesh.entityId)).size;
-      for (let done = 0; total > 0 && done <= total; done++) {
-        this.reportProgress({ action, done, total });
-      }
+      this.#reportAll(action, state);
     }
     return Promise.resolve({ status: "ok", data: state });
+  }
+
+  /** Reports the components of `state` as the progress of `action`, from 0 to all of them. */
+  #reportAll(action: ProgressAction, state: ProjectState): void {
+    const { meshes } = state.allStoreysScene;
+    const total = new Set(meshes.map((mesh) => mesh.entityId)).size;
+    for (let done = 0; total > 0 && done <= total; done++) {
+      this.reportProgress({ action, done, total });
+    }
+  }
+
+  /** Reports that `action` has what it needs of the network and computes now (#503). */
+  #reportComputing(action: ProgressAction): void {
+    this.reportProgress({ action, done: 0, total: 0 });
   }
 }
 

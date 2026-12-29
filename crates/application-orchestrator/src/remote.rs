@@ -22,7 +22,10 @@ use crate::branches::{MAIN, branch_tip, model_branches};
 use crate::github::{forgetting_an_expired_account, lock, remote_access};
 use crate::merge::{MERGE_RUNS, merge_error};
 use crate::model_commit::version_control_error;
-use crate::{MergeState, ModelBranch, Orchestrator, OrchestratorError, ProjectState, SwitchChoice};
+use crate::{
+    MergeState, ModelBranch, Orchestrator, OrchestratorError, ProgressAction, ProjectState,
+    SwitchChoice,
+};
 
 /// The messages of the Remote, word for word as the UI shows them; those of the version
 /// control are in `VersionControlError`.
@@ -347,12 +350,13 @@ impl Orchestrator {
             .upstream_commit(folder, branch)
             .map_err(version_control_error)?
             .ok_or_else(|| no_upstream(branch))?;
+        self.report_computing(ProgressAction::Pull);
         if upstream.ahead == 0 {
             vc.fast_forward(folder, &upstream_commit)
                 .map_err(version_control_error)?;
             self.leave_ai_state(Lapse::BranchSwitched);
             return Ok(PullOutcome::FastForwarded {
-                project: self.reload_after_checkout()?,
+                project: self.reload_after_checkout(Some(ProgressAction::Pull))?,
             });
         }
         let head = vc.head_commit(folder).map_err(version_control_error)?;
@@ -448,6 +452,7 @@ impl Orchestrator {
             return Err(merge_error(UPDATE_INTERRUPTED));
         }
         self.updatable(folder, branch)?;
+        self.report_computing(ProgressAction::UpdateBranch);
         let (source, source_commit) =
             match vc.upstream(folder, MAIN).map_err(version_control_error)? {
                 Some(upstream) => (

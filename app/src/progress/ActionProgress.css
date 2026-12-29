@@ -47,8 +47,19 @@
   }
 }
 
+/* All components are done, but the action may go on, e.g. with a Push. */
+.action-progress-fill.complete {
+  animation: action-progress-goes-on 1.4s ease-in-out 1s infinite alternate;
+}
+
+@keyframes action-progress-goes-on {
+  to {
+    opacity: 0.4;
+  }
+}
+
 /* Over the open project, at the top in the middle of the window, where it hides no tool and
-   no toast. */
+   no toast; at the same place in an open dialog, which lies over the project. */
 .action-progress.floating {
   position: fixed;
   top: 84px;

@@ -1,6 +1,6 @@
 //! „Aus Branch übernehmen“ (#389): components chosen in a read-only view of another Model
 //! Branch come into the current branch, as a change of the Project Kernel on the common path
-//! of every change ([`Orchestrator::apply`]): the Undo Step „Aus Branch übernehmen“. The
+//! of every change ([`Orchestrator::apply_with_progress`]): the Undo Step „Aus Branch übernehmen“. The
 //! orchestrator gives the kernel the state of the last commit of that branch and the common
 //! state of both branches, in memory like the view itself; it checks nothing out.
 
@@ -13,7 +13,7 @@ use project_kernel::{MergeInfo, ProjectChange, TakeOver, format_project_record_p
 use crate::branches::MAIN;
 use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
-use crate::{ChangeResult, Orchestrator, OrchestratorError};
+use crate::{ChangeResult, Orchestrator, OrchestratorError, ProgressAction};
 
 impl Orchestrator {
     /// „Auswahl in <aktueller Branch> übernehmen“: the components `entity_ids` of the last
@@ -99,7 +99,10 @@ impl Orchestrator {
                     .collect(),
             );
         }
-        self.apply(&ProjectChange::TakeOverFromBranch(Box::new(take_over)))
+        self.apply_with_progress(
+            &ProjectChange::TakeOverFromBranch(Box::new(take_over)),
+            ProgressAction::TakeOver,
+        )
     }
 }
 

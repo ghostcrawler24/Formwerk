@@ -28,6 +28,38 @@ export const ACTION_TEXTS: Record<ProgressAction, { label: string; reason: strin
     label: "Projekt wird geöffnet",
     reason: "Gerade wird ein Projekt geöffnet. Änderungen sind danach wieder möglich.",
   },
+  switchBranch: {
+    label: "Branch wird gewechselt",
+    reason: "Gerade wird der Branch gewechselt. Änderungen sind danach wieder möglich.",
+  },
+  createBranch: {
+    label: "Branch wird angelegt",
+    reason: "Gerade wird ein Branch angelegt. Änderungen sind danach wieder möglich.",
+  },
+  migrateBranch: {
+    label: "Branch wird umgestellt",
+    reason: "Gerade wird der Branch umgestellt. Änderungen sind danach wieder möglich.",
+  },
+  pull: {
+    label: "Pull läuft",
+    reason: "Gerade läuft ein Pull. Änderungen sind danach wieder möglich.",
+  },
+  updateBranch: {
+    label: "Branch wird aktualisiert",
+    reason: "Gerade wird der Branch aktualisiert. Änderungen sind danach wieder möglich.",
+  },
+  startMerge: {
+    label: "Merge wird vorbereitet",
+    reason: "Gerade wird der Merge vorbereitet. Änderungen sind danach wieder möglich.",
+  },
+  finishMerge: {
+    label: "Merge wird abgeschlossen",
+    reason: "Gerade wird der Merge abgeschlossen. Änderungen sind danach wieder möglich.",
+  },
+  takeOver: {
+    label: "Auswahl wird übernommen",
+    reason: "Gerade wird eine Auswahl übernommen. Änderungen sind danach wieder möglich.",
+  },
 };
 
 /** Why a change of a part the view names by its place is refused while another one is on its way. */
@@ -35,14 +67,52 @@ export const CHANGE_PENDING =
   "Die letzte Änderung wird noch berechnet. Bitte danach noch einmal versuchen.";
 
 /**
- * The methods that are a long action: from their call to their answer, also an error or a
- * crash, the project is locked, and the bar shows the reports of their action. „Von GitHub
- * öffnen“ counts from the start of the clone: the project it opens replaces the open one.
+ * From when a long action locks the project, always until its answer:
+ *
+ * - `always`: from its call.
+ * - `computing`: from its first report. Before it, it only waits for the network, and a change
+ *   made meanwhile is safe: the core looks again after the Fetch and refuses to go on over
+ *   Working Changes, another branch or another commit.
+ * - `never`: it is a change like others, which the queue of the backend keeps in the order of
+ *   the user, also with a Rückgängig right after it.
  */
-const LONG_ACTIONS: Partial<Record<Method, ProgressAction>> = {
-  openProject: "openProject",
-  cloneProject: "openProject",
+type Locks = "always" | "computing" | "never";
+
+/**
+ * The methods that are a long action: from their call to their answer, also an error or a
+ * crash, the bar shows the reports of their action, and the project is locked as {@link Locks}
+ * says. „Von GitHub öffnen“ locks from the start of the clone: the project it opens replaces
+ * the open one. So does the finish of „In main mergen“: its first step makes the merge commit,
+ * and until the Push is through, the view shows a state that is no longer the one on disk.
+ */
+const LONG_ACTIONS: Partial<Record<Method, { action: ProgressAction; locks: Locks }>> = {
+  openProject: { action: "openProject", locks: "always" },
+  cloneProject: { action: "openProject", locks: "always" },
+  switchBranch: { action: "switchBranch", locks: "always" },
+  createBranch: { action: "createBranch", locks: "always" },
+  createBranchAt: { action: "createBranch", locks: "always" },
+  migrateCurrentBranch: { action: "migrateBranch", locks: "always" },
+  pullRemote: { action: "pull", locks: "computing" },
+  updateBranch: { action: "updateBranch", locks: "computing" },
+  mergeStart: { action: "startMerge", locks: "always" },
+  mergeIntoMainStart: { action: "startMerge", locks: "computing" },
+  mergeFinish: { action: "finishMerge", locks: "always" },
+  mergeIntoMainFinish: { action: "finishMerge", locks: "always" },
+  takeOverFromBranch: { action: "takeOver", locks: "never" },
 };
+
+/** A long action on its way. */
+interface Running {
+  readonly locks: Locks;
+  /** What the UI shows of it; another object with every report. */
+  state: RunningAction;
+  /** Whether it ran for {@link SHOWN_AFTER_MS}. */
+  shown: boolean;
+  /** Whether it locks the project now, and whether it did for {@link SHOWN_AFTER_MS}. */
+  locking: boolean;
+  lockShown: boolean;
+  readonly timers: ReturnType<typeof setTimeout>[];
+}
 
 type Method = keyof BackendClient;
 
@@ -189,8 +259,13 @@ const LOCKED: ReadonlySet<Method> = new Set<Method>([
 /** What runs in the backend, for the parts of the UI that show it or wait for it. */
 export interface BackendActivity {
   readonly subscribe: (listener: () => void) => () => void;
-  /** The long action that runs, once it is worth showing (see {@link SHOWN_AFTER_MS}). */
+  /**
+   * The long action that runs, once it is worth showing (see {@link SHOWN_AFTER_MS}); of
+   * several the one that locks the project, else the last one.
+   */
   readonly shown: () => RunningAction | null;
+  /** {@link refusal} once it holds long enough to be worth showing (greyed out tools). */
+  readonly lockShown: () => string | null;
   /** Why the project cannot be changed right now, from the first moment; `null` if it can. */
   readonly refusal: () => string | null;
   /** Whether a change is on its way, so that the scene shown is not the newest one. */
@@ -207,6 +282,7 @@ export interface BackendActivity {
 export const IDLE: BackendActivity = {
   subscribe: () => () => {},
   shown: () => null,
+  lockShown: () => null,
   refusal: () => null,
   changePending: () => false,
   inOrder: () => Promise.reject(new Error("inOrder needs a BackendProvider")),
@@ -219,9 +295,9 @@ type AnyAnswer = Result<unknown, ErrorMessage>;
  * The one place between the UI and the backend that knows what runs (#502). Every component
  * calls `backend` through {@link client}, so no way to a change gets around it:
  *
- * - While a long action runs, what changes the project is refused with the reason, as an error
- *   the caller shows like every other; what only reads goes through. A second opening is
- *   refused too.
+ * - While a long action locks the project (see {@link Locks}), what changes it is refused with
+ *   the reason, as an error the caller shows like every other; what only reads goes through. A
+ *   second opening is refused too.
  * - What is sent goes in the order of the user, also behind {@link BackendActivity.inOrder}.
  * - A change that names a part by its place waits for no other change; it is refused.
  * - An answer never brings back an older state (see {@link #newest}).
@@ -229,10 +305,8 @@ type AnyAnswer = Result<unknown, ErrorMessage>;
 export class BackendGuard implements BackendActivity {
   readonly #backend: BackendClient;
   readonly #listeners = new Set<() => void>();
-  /** The long action that runs. */
-  #running: RunningAction | null = null;
-  #isShown = false;
-  #timer: ReturnType<typeof setTimeout> | undefined;
+  /** The long actions that run, in the order they began: one, or more beside the network. */
+  #running: readonly Running[] = [];
   /** How many changes are on their way. */
   #changing = 0;
   /** Settles once the last work of {@link inOrder} is done; `null` without one. */
@@ -256,7 +330,7 @@ export class BackendGuard implements BackendActivity {
     const stop = this.#backend.onBackendProgress((progress) => this.#report(progress));
     return () => {
       stop();
-      clearTimeout(this.#timer);
+      this.#running.forEach(({ timers }) => timers.forEach(clearTimeout));
     };
   }
 
@@ -265,15 +339,21 @@ export class BackendGuard implements BackendActivity {
     return () => void this.#listeners.delete(listener);
   };
 
-  readonly shown = (): RunningAction | null => (this.#isShown ? this.#running : null);
+  readonly shown = (): RunningAction | null => {
+    const shown = this.#running.filter((running) => running.shown);
+    return (shown.find((running) => running.locking) ?? shown.at(-1))?.state ?? null;
+  };
 
   readonly refusal = (): string | null =>
-    this.#running === null ? null : ACTION_TEXTS[this.#running.action].reason;
+    reasonOf(this.#running.find((running) => running.locking));
+
+  readonly lockShown = (): string | null =>
+    reasonOf(this.#running.find((running) => running.lockShown));
 
   readonly changePending = (): boolean => this.#changing > 0 || this.#before !== null;
 
   readonly inOrder = <T>(work: (backend: BackendClient) => Promise<T>): Promise<T> => {
-    if (this.#running !== null) {
+    if (this.refusal() !== null) {
       // Its calls get the refusal.
       return work(this.client);
     }
@@ -321,13 +401,13 @@ export class BackendGuard implements BackendActivity {
       const refused: AnyAnswer = { status: "error", error: { message: refusal } };
       return Promise.resolve(refused);
     }
-    const action = LONG_ACTIONS[name];
-    if (action === undefined) {
+    const long = LONG_ACTIONS[name];
+    if (long === undefined) {
       return this.#behind(() => this.#send(name, input) as Promise<unknown>);
     }
-    this.#begin(action);
+    const running = this.#begin(long.action, long.locks);
     return this.#behind(() => this.#send(name, input) as Promise<unknown>).finally(() =>
-      this.#end(),
+      this.#end(running),
     );
   }
 
@@ -389,30 +469,65 @@ export class BackendGuard implements BackendActivity {
     }
   }
 
-  #begin(action: ProgressAction): void {
-    this.#running = { action, progress: null };
-    this.#timer = setTimeout(() => {
-      this.#isShown = true;
-      this.#changed();
-    }, SHOWN_AFTER_MS);
+  #begin(action: ProgressAction, locks: Locks): Running {
+    const running: Running = {
+      locks,
+      state: { action, progress: null },
+      shown: false,
+      locking: false,
+      lockShown: false,
+      timers: [],
+    };
+    this.#running = [...this.#running, running];
+    this.#later(running, () => {
+      running.shown = true;
+    });
+    if (locks === "always") {
+      this.#lock(running);
+    }
+    return running;
   }
 
-  #end(): void {
-    clearTimeout(this.#timer);
-    this.#running = null;
-    if (this.#isShown) {
-      this.#isShown = false;
+  /** Locks the project until the end of `running`. */
+  #lock(running: Running): void {
+    running.locking = true;
+    this.#later(running, () => {
+      running.lockShown = true;
+    });
+  }
+
+  /** Does `show` once `running` went on for {@link SHOWN_AFTER_MS}, and tells the UI. */
+  #later(running: Running, show: () => void): void {
+    running.timers.push(
+      setTimeout(() => {
+        show();
+        this.#changed();
+      }, SHOWN_AFTER_MS),
+    );
+  }
+
+  #end(running: Running): void {
+    running.timers.forEach(clearTimeout);
+    this.#running = this.#running.filter((other) => other !== running);
+    if (running.shown) {
       this.#changed();
     }
   }
 
-  /** Takes a report; one that comes after the end of its action counts for nothing. */
+  /**
+   * Takes a report; one that comes after the end of its action counts for nothing. One without
+   * a total only says that the action computes now (see {@link Locks}).
+   */
   #report({ action, done, total }: BackendProgress): void {
-    if (this.#running?.action !== action) {
-      return;
+    for (const running of this.#running.filter(({ state }) => state.action === action)) {
+      if (running.locks === "computing" && !running.locking) {
+        this.#lock(running);
+      }
+      if (total > 0) {
+        running.state = { action, progress: { done, total } };
+      }
     }
-    this.#running = { action, progress: { done, total } };
-    if (this.#isShown) {
+    if (this.shown()?.action === action) {
       this.#changed();
     }
   }
@@ -420,6 +535,11 @@ export class BackendGuard implements BackendActivity {
   #changed(): void {
     this.#listeners.forEach((listener) => listener());
   }
+}
+
+/** Why nothing changes while `running` locks the project; `null` without one. */
+function reasonOf(running: Running | undefined): string | null {
+  return running === undefined ? null : ACTION_TEXTS[running.state.action].reason;
 }
 
 /**
