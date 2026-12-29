@@ -76,6 +76,17 @@ function musterhausBackend(
   });
 }
 
+/** Holds back the CAD Attributes of `backend`, with the types, until the function it gives. */
+function holdAttributes(backend: MockBackendClient): () => void {
+  const load = backend.cadAttributes.bind(backend);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(backend, "cadAttributes").mockImplementation(() => held.then(load));
+  return () => release();
+}
+
 /** Opens Musterhaus and its floor plan of the Erdgeschoss, with `tool` on. */
 async function openTool(backend: MockBackendClient, tool: "Fenster" | "Tür"): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -254,12 +265,7 @@ test("the preview of a door takes the values of the type: a sliding one runs as 
 
 test("a door clicked before the types are loaded takes the values of its type too: a sliding one runs to the side of the click", async () => {
   const backend = musterhausBackend({ door: { typeRef: "door-type-001" } });
-  const load = backend.cadAttributes.bind(backend);
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  vi.spyOn(backend, "cadAttributes").mockImplementation(() => held.then(load));
+  const release = holdAttributes(backend);
   const create = vi.spyOn(backend, "createDoor");
   const plan = await openTool(backend, "Tür");
   // The presets are there with the first hint that names a size.
@@ -277,6 +283,47 @@ test("a door clicked before the types are loaded takes the values of its type to
     overlap: 0.15,
     slideTo: "right",
   });
+});
+
+test("a window clicked before the types are loaded takes the values of its type too", async () => {
+  const backend = musterhausBackend({
+    window: { typeRef: "window-type-001", "frame.depth": 0.05 },
+  });
+  const release = holdAttributes(backend);
+  const create = vi.spyOn(backend, "createWindow");
+  const plan = await openTool(backend, "Fenster");
+  move(plan, 1.2, 0);
+  await screen.findByText(/^Fenster 1\.00 × 1\.25 m/);
+
+  click(plan, 1.2, 0);
+  click(plan, 1.2, 0.6);
+  release();
+
+  await created(backend);
+  const { parameters } = create.mock.calls[0][0];
+  expect(parameters).toContainEqual({ key: "frame.depth", value: 0.09 });
+  expect(parameters).toContainEqual({ key: "frame.width", value: 0.1 });
+});
+
+test("a corner window clicked before the types are loaded has its mullion as wide as the frame of the type", async () => {
+  const backend = musterhausBackend({ window: { typeRef: "window-type-001", width: 0.8 } });
+  const release = holdAttributes(backend);
+  const plan = await openTool(backend, "Fenster");
+  fireEvent.click(infobox().getByRole("button", { name: "Eckfenster" }));
+  fireEvent.change(await infobox().findByRole("combobox", { name: "Teilung zweiter Schenkel" }), {
+    target: { value: "mullion" },
+  });
+  move(plan, 3.7, 0);
+  await screen.findByText(/^Eckfenster 0\.80 \+ 1\.00/);
+
+  click(plan, 3.7, 0);
+  click(plan, 3.5, -0.6);
+  release();
+
+  await created(backend);
+  expect((await valuesOf(backend, "window-001"))["corner.division.mullions"]).toEqual([
+    expect.arrayContaining([{ key: "width", value: 0.1 }]),
+  ]);
 });
 
 test("„Oberkante fest“ keeps the next window where it is; a new head height moves it, and the tool blocks only what it overlaps then", async () => {
