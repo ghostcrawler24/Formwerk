@@ -1,6 +1,6 @@
 [package]
 name = "formwerk-desktop"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 # Tauri 2.12 verlangt Rust 1.90.
 rust-version = "1.90"
