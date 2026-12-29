@@ -25,9 +25,8 @@
 //! token lies in the same keychain, its commands are in [`github_commands`].
 //!
 //! For the end-to-end test, a debug build lets environment variables replace the folder
-//! dialog and the user-local data folder, give the app a scripted fake AI provider, turn on
-//! the patch prototype of the AI and replace GitHub by a fake ([`TestOverrides`],
-//! [`fake_github`]).
+//! dialog and the user-local data folder, give the app a scripted fake AI provider and
+//! replace GitHub by a fake ([`TestOverrides`], [`fake_github`]).
 
 use std::sync::{Arc, Mutex};
 

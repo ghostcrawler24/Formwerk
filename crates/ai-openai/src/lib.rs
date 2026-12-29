@@ -1,13 +1,13 @@
 //! The adapter for OpenAI and for local OpenAI-compatible servers (#219): [`OpenAiProvider`]
-//! speaks the Chat Completions API for the AI Orchestrator, which Ollama and LM Studio
-//! speak as well.
+//! speaks the Responses API of OpenAI's own service (#566) and, for local servers, the Chat
+//! Completions API, which Ollama and LM Studio speak.
 //!
 //! Like the adapter for Claude it is a pure translation around a [`Transport`] (ADR 0008):
-//! `request.rs` turns an [`AiRequest`] into the JSON of the API, `response.rs` turns the
-//! answer back into an [`AiResponse`], an error status or a missing connection into an
-//! [`AiErrorKind`]. The transport only posts the JSON; the contract tests
-//! (`tests/contract.rs`) give it a fake one with JSON fixtures, the app the
-//! [`HttpTransport`]. No streaming (#216: not in the MVP).
+//! `responses.rs` for the Responses API, `request.rs` and `response.rs` for Chat Completions
+//! turn an [`AiRequest`] into the JSON of the API and the answer back into an [`AiResponse`],
+//! an error status or a missing connection into an [`AiErrorKind`]. The transport only posts
+//! the JSON; the contract tests (`tests/responses.rs`, `tests/contract.rs`) give it a fake one
+//! with JSON fixtures, the app the [`HttpTransport`]. No streaming (#216: not in the MVP).
 //!
 //! One adapter, two providers: [`OpenAiProvider::openai`] is the service of OpenAI at a
 //! fixed address and needs a key; [`OpenAiProvider::compatible`] is a server of the user's
