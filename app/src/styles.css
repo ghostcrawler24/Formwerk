@@ -28,7 +28,7 @@
   /* A field with an invalid value. */
   --invalid: #d9534f;
   /* The colours of the Model Branches in views on them (#385), in the order they first appear;
-     apart from the Umbau colours and those of the merge. */
+     apart from the Umbau colours and those of the diff palette. */
   --branch-1: #00897b;
   --branch-2: #c2185b;
   --branch-3: #6d4c41;

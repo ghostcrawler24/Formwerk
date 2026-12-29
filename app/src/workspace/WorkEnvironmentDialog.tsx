@@ -147,7 +147,7 @@ export function WorkEnvironmentDialog({
   const [pointer, setPointer] = useState<PointerEnvironment>(environment.pointer);
   // The group „Hinweise“ (#314): a switch, apart from the fields typed.
   const [hints, setHints] = useState<HintEnvironment>(environment.hints);
-  // The group „Vergleich“ (#391): colours and a switch, apart from the fields typed.
+  // The group „Diff-Farben“ (#391, #474): colours and a switch, apart from the fields typed.
   const [compareColors, setCompareColors] = useState<CompareColors>(environment.compareColors);
   const [compareChangedAsOverlay, setCompareChangedAsOverlay] = useState(
     environment.compareChangedAsOverlay,
@@ -286,7 +286,7 @@ export function WorkEnvironmentDialog({
           </label>
         </fieldset>
         <fieldset className="parameter-group">
-          <legend>Vergleich</legend>
+          <legend>Diff-Farben (Vergleich und Merge)</legend>
           {colour("unchanged", "Unverändert")}
           {colour("deleted", "Gelöscht")}
           {colour("added", "Hinzugefügt")}

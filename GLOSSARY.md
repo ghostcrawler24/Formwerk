@@ -456,7 +456,7 @@ Darstellung, die den Vergleich zweier Projektstände farbig zeigt: Bestand, gel�
 _Avoid_: Review Mode (das ist der Approval Mode der KI), Diff View, Umbau-Darstellung
 
 **Diff-Farbpalette**:
-Die eine Farbpalette aus der Arbeitsumgebung, mit der Compare Mode und Merge färben sollen (beschlossen, noch nicht gebaut; heute hat nur der Compare Mode `compareColors`).
+Die eine Farbpalette aus der Arbeitsumgebung (`compareColors`: unverändert, gelöscht, hinzugefügt, geändert), mit der Compare Mode und Merge färben.
 
 **Comment Thread (Kommentar)**:
 An ein Bauteil gehefteter Gesprächsfaden im Projekt, mit Antworten und erledigt-Status.

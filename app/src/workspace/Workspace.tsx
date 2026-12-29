@@ -964,6 +964,7 @@ function workspaceRegistrations({
                 storeys={project.storeys}
                 storeyId={lastStoreyId}
                 selection={mergeSelection}
+                compareColors={inputAids.environment.compareColors}
               />
             ),
           } satisfies Registration,
