@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -69,6 +69,20 @@ function watchBackend(backend: MockBackendClient): () => string[] {
       .map(({ name }) => name);
 }
 
+/**
+ * What `called` gives once no call follows any more: the parts that load anew after a change
+ * ask the backend from their effects, which may still be waiting when the change shows. Turns
+ * of the event loop are counted, no time.
+ */
+async function settled(called: () => string[]): Promise<string[]> {
+  let count: number;
+  do {
+    count = called().length;
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+  } while (called().length !== count);
+  return called();
+}
+
 test("with „Fang“ off, a wall drawn from beside a wall end starts at the pointer to the millimetre, connected to nothing and without a snap marker; on again, it snaps as before", async () => {
   const backend = emptyBackend();
   const createWall = vi.spyOn(backend, "createWall");
@@ -86,11 +100,11 @@ test("with „Fang“ off, a wall drawn from beside a wall end starts at the poi
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
 
   const called = watchBackend(backend);
-  const before = called();
+  const before = await settled(called);
   fireEvent.click(snapSwitch());
   expect(snapSwitch()).toHaveAttribute("aria-pressed", "false");
   // Neither a Working Change nor a step of Rückgängig: the backend hears nothing.
-  expect(called()).toEqual(before);
+  expect(await settled(called)).toEqual(before);
 
   // 6 px right of and 5 px above the end (4, 0): no marker, the point stays at the pointer.
   fireEvent.pointerMove(plan, { ...clientPoint(plan, { x: 4.12, y: 0.1 }), pointerId: 1 });
