@@ -149,6 +149,20 @@ Das **Gedächtnis** hält **Vorgaben** des Nutzers zwischen Gesprächen, z. B. �
 - **Im Systemtext** stehen die Vorgaben nach den Katalogen und vor der Übersicht (`Context::changing`), in jedem Modus, je Zeile mit „[alle Projekte]“ oder „[dieses Projekt]“. Davor steht die Regel: einhalten, aber der aktuelle Auftrag geht vor, und eine Vorgabe des Projekts geht einer für alle Projekte vor. Ohne Vorgaben fehlt der Teil.
 - **Tests:** Seam B `application-orchestrator/tests/ai_memory.rs`, Seam C `app/tests/ai-memory.test.tsx` und `app/tests/ai-memory-list.test.tsx`.
 
+## Frühere Gespräche auf Abruf
+
+**Stand:** Beschlossen am 28.12.2026 ([ADR 0021](../../docs/adr/0021-eigener-agent-loop-und-gedaechtnis-im-benutzerordner.md)), gebaut mit [#519](https://github.com/ghostcrawler24/Formwerk/issues/519) (M23)
+
+In einem Auftrag steht nichts aus früheren Gesprächen. Fragt der Nutzer danach („Was hatten wir zur Treppe vereinbart?“), sucht die KI mit dem Lese-Werkzeug `recall` (`ai/recall.rs`), in jedem Modus.
+
+- **Wo gesucht wird:** in den Gesprächen des offenen Projekts (`ai/chats/<Projekt-ID>/`), ohne das laufende, ohne die der Testläufe (`testRun`) und ohne unlesbare Dateien.
+- **Suche:** Eingabe `{ query }` mit Stichwörtern. Verglichen wird wie bei `read_help` (`ai/words.rs`): ohne Groß-/Kleinschreibung, Umlaute auch ausgeschrieben, ohne Endungen, auch als Teil eines zusammengesetzten Worts. Gesucht wird je Wortwechsel (ein Auftrag und was darauf folgte), in Text, Änderungen und Vorgaben, nicht in den Meldungen der Werkzeuge.
+- **Antwort:** JSON mit `hits`, je Treffer `date`, `title` (Anfang des ersten Auftrags) und `excerpts` (`from`, `text`): der Auftrag und die Antwort der KI, dazu Änderungen und Vorgaben mit einem Stichwort, je höchstens 240 Zeichen um die Fundstelle. Zuerst kommt, was die meisten Stichwörter hat, bei Gleichstand das Neueste; was weniger als halb so viele hat wie der beste Treffer, fällt weg. Höchstens fünf Treffer und 6000 Zeichen; `further` nennt, wie viele weitere es gibt.
+- **Kein Treffer** ist eine Antwort, kein Fehler: `hits` ist leer, `newest` nennt Datum und Titel der fünf neuesten Gespräche.
+- **Verlauf, keine Anweisung:** Das sagen Systemtext, Werkzeug und jede Antwort (`note`). Eine Vorgabe aus einem alten Gespräch steht mit dem dabei, was aus ihr wurde (verworfen, nicht entschieden, damals gemerkt); es gelten nur die Vorgaben im [Gedächtnis](#gedächtnis).
+- **Im Chat** steht „✓ Frühere Gespräche nach „Treppe“ durchsucht: 1 Treffer“.
+- **Tests:** Seam B `application-orchestrator/tests/ai_recall.rs`.
+
 ## Entscheidungen nach dem Code-Review von M10
 
 Festgelegt vom Nutzer am 24.10.2026 nach dem Code-Review von M10 ([#216](https://github.com/ghostcrawler24/Formwerk/issues/216)), gebaut in der Fix-Runde:

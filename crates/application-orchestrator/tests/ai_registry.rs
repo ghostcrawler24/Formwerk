@@ -79,13 +79,14 @@ fn height_of(id: &str) -> Value {
 }
 
 /// The names of Formwerk's own reading tools, in their order.
-const READING: [&str; 6] = [
+const READING: [&str; 7] = [
     "overview",
     "read_component",
     "select_by_criteria",
     "read_project_file",
     "describe_type",
     "read_help",
+    "recall",
 ];
 
 /// Name, description and schema of a tool from outside that takes the `id` of a wall.

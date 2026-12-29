@@ -43,7 +43,9 @@
 //! Doku für die KI (#286): `docs.rs` (the description of a type with its fields and rules,
 //! or a term of the glossary, for the tool `describe_type`).
 //! Gedächtnis (#517): `memory.rs` (the AI Directives that hold beyond a conversation, which
-//! the AI proposes with `remember` and only the user keeps, changes and deletes, #518).
+//! the AI proposes with `remember` and only the user keeps, changes and deletes, #518),
+//! `recall.rs` (the tool `recall`, a search in the earlier conversations, #519), `words.rs`
+//! (how it and `read_help` compare words).
 
 mod accounts;
 mod approval;
@@ -67,6 +69,7 @@ mod prices;
 mod project_files;
 mod proposal;
 mod provenance;
+mod recall;
 mod references;
 mod registry;
 mod run;
@@ -77,6 +80,7 @@ mod store;
 mod tools;
 mod usage;
 mod without_locked;
+mod words;
 
 pub use accounts::{AiAccount, AiKeyCheck, check_ai_key};
 pub(crate) use approval::Lapse;

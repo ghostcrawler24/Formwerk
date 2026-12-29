@@ -231,20 +231,12 @@ impl Orchestrator {
         // Taking over the chat from before is part of finding the current one.
         self.current_chat()?;
         let store = self.ai_store();
-        let mut ids: Vec<String> = store
-            .list(&chat_folder(&project))
-            .iter()
-            .filter_map(|name| name.strip_suffix(".json").map(str::to_string))
-            .collect();
-        ids.sort_unstable_by(|a, b| b.cmp(a));
+        let ids = chat_ids(&store, &project);
         Ok(ids
             .into_iter()
             .filter_map(|id| {
                 let chat = read_chat(&store, &project, &id)?;
-                let first_user = chat.lines.iter().find_map(|line| match line {
-                    AiChatLine::User { text, .. } => Some(text.chars().take(80).collect()),
-                    _ => None,
-                });
+                let first_user = first_user(&chat);
                 Some(AiChatSummary {
                     started: chat.started.unwrap_or_else(|| started_of(&id)),
                     provider: chat.provider,
@@ -285,7 +277,7 @@ impl Orchestrator {
     /// The ID of the open project and of its current conversation, found out on the first
     /// call for the project: the newest of the archive that is no test order (#296), whose
     /// conversations are there only to read; none if there is no such one.
-    fn current_chat(&self) -> Result<(String, Option<String>), OrchestratorError> {
+    pub(super) fn current_chat(&self) -> Result<(String, Option<String>), OrchestratorError> {
         let project = self.chat_project()?;
         let mut slot = self
             .ai
@@ -297,12 +289,7 @@ impl Orchestrator {
         }
         let store = self.ai_store();
         self.take_over_chat_from_before(&store, &project);
-        let mut ids: Vec<String> = store
-            .list(&chat_folder(&project))
-            .iter()
-            .filter_map(|name| name.strip_suffix(".json").map(str::to_string))
-            .collect();
-        ids.sort_unstable_by(|a, b| b.cmp(a));
+        let ids = chat_ids(&store, &project);
         let id = ids
             .into_iter()
             .find(|id| read_chat(&store, &project, id).is_none_or(|chat| chat.test_run.is_none()));
@@ -366,12 +353,31 @@ impl Orchestrator {
     }
 }
 
+/// The IDs of the conversations of the project, the newest first.
+pub(super) fn chat_ids(store: &UserStore, project: &str) -> Vec<String> {
+    let mut ids: Vec<String> = store
+        .list(&chat_folder(project))
+        .iter()
+        .filter_map(|name| name.strip_suffix(".json").map(str::to_string))
+        .collect();
+    ids.sort_unstable_by(|a, b| b.cmp(a));
+    ids
+}
+
 /// The conversation `id` from its file, with its ID; `None` if it is missing or no chat.
-fn read_chat(store: &UserStore, project: &str, id: &str) -> Option<AiChatRecord> {
+pub(super) fn read_chat(store: &UserStore, project: &str, id: &str) -> Option<AiChatRecord> {
     let text = store.read_text(&chat_file(project, id, "json"))?;
     let mut chat = serde_json::from_str::<AiChatRecord>(&text).ok()?;
     chat.id.get_or_insert_with(|| id.to_string());
     Some(chat)
+}
+
+/// The first 80 characters of the first line of the user; `None` if there is none.
+pub(super) fn first_user(chat: &AiChatRecord) -> Option<String> {
+    chat.lines.iter().find_map(|line| match line {
+        AiChatLine::User { text, .. } => Some(text.chars().take(80).collect()),
+        _ => None,
+    })
 }
 
 fn missing_chat(id: &str) -> OrchestratorError {
@@ -404,7 +410,7 @@ fn unique_id(store: &UserStore, project: &str, time: &str) -> String {
 }
 
 /// The beginning of a conversation from its ID, for a file that does not say.
-fn started_of(id: &str) -> String {
+pub(super) fn started_of(id: &str) -> String {
     let (day, rest) = id.split_once('-').unwrap_or((id, ""));
     let time = rest.split('-').next().unwrap_or("");
     let digits = |text: &str, count: usize| {
@@ -427,7 +433,7 @@ fn started_of(id: &str) -> String {
 
 /// The day (`YYYY-MM-DD`) and the time (`hh:mm:ss`) of `started`, RFC 3339 in UTC as
 /// [`crate::calendar::rfc3339_utc`] writes it; `None` for another text.
-fn day_and_time(started: &str) -> Option<(&str, &str)> {
+pub(super) fn day_and_time(started: &str) -> Option<(&str, &str)> {
     let (day, rest) = started.split_once('T')?;
     let time = rest.get(..8)?;
     (day.len() == 10 && time.len() == 8).then_some((day, time))
@@ -520,10 +526,18 @@ fn quote(sign: &str, text: &str) -> String {
     quoted
 }
 
-/// An entry of an AI Change Set as a quote: the title of the command, the IDs of the
-/// components it changed with `#`, as the chat names them (`#wall-004`), and what became of
-/// it.
+/// An entry of an AI Change Set as a quote.
 fn entry_quote(entry: &AiSetEntry) -> String {
+    let sign = match entry.status {
+        AiEntryStatus::Accepted | AiEntryStatus::Open => "✓",
+        AiEntryStatus::Rejected | AiEntryStatus::Blocked => "✗",
+    };
+    quote(sign, &entry_text(entry))
+}
+
+/// An entry of an AI Change Set in words: the title of the command, the IDs of the components
+/// it changed with `#`, as the chat names them (`#wall-004`), and what became of it.
+pub(super) fn entry_text(entry: &AiSetEntry) -> String {
     let mut ids: Vec<String> = Vec::new();
     for change in &entry.changes {
         let id = format!("#{}", change.entity_id);
@@ -536,17 +550,12 @@ fn entry_quote(entry: &AiSetEntry) -> String {
     } else {
         format!(" {}", ids.join(", "))
     };
-    let (sign, outcome) = match entry.status {
-        AiEntryStatus::Accepted => ("✓", "angenommen".to_string()),
-        AiEntryStatus::Open => ("✓", "offen".to_string()),
-        AiEntryStatus::Rejected => ("✗", "abgelehnt".to_string()),
-        AiEntryStatus::Blocked => (
-            "✗",
-            match &entry.message {
-                Some(message) => format!("blockiert: {message}"),
-                None => "blockiert".to_string(),
-            },
-        ),
+    let outcome = match (entry.status, &entry.message) {
+        (AiEntryStatus::Accepted, _) => "angenommen".to_string(),
+        (AiEntryStatus::Open, _) => "offen".to_string(),
+        (AiEntryStatus::Rejected, _) => "abgelehnt".to_string(),
+        (AiEntryStatus::Blocked, Some(message)) => format!("blockiert: {message}"),
+        (AiEntryStatus::Blocked, None) => "blockiert".to_string(),
     };
-    quote(sign, &format!("{}{components} ({outcome})", entry.title))
+    format!("{}{components} ({outcome})", entry.title)
 }

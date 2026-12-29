@@ -17,6 +17,7 @@ use ai_provider::AiTool;
 use serde_json::{Value, json};
 
 use super::registry::{AiToolAnswer, RegisteredAiTool};
+use super::words::{matches, words};
 use crate::Orchestrator;
 
 /// „Hilfe lesen“: a section of the operating help.
@@ -52,11 +53,6 @@ const FILES: [&str; 16] = [
 
 /// How many further headings an answer names beside the section it gives.
 const FURTHER: usize = 5;
-
-/// The words of a question that say nothing about its subject, as [`words`] gives them.
-const STOPWORDS: &str = "wie ich ein eine einen einem einer der die das den dem des und oder zu \
-     zum zur in im an am auf mit von vom aus als fuer bei ist es was wo man kann mache macht mir \
-     du gibt welche bitte formwerk unterstuetzt";
 
 /// A section `### …` of the help.
 struct Section {
@@ -107,40 +103,6 @@ fn comment(line: &'static str, name: &str) -> Option<&'static str> {
         .strip_prefix(name)?
         .strip_suffix("-->")
         .map(str::trim)
-}
-
-/// The words of `text` without [`STOPWORDS`], each reduced so that a question finds it: in
-/// lower case, umlauts and ß written out, without the ending of plural or inflection.
-fn words(text: &str) -> BTreeSet<String> {
-    let text = text
-        .to_lowercase()
-        .replace('ä', "ae")
-        .replace('ö', "oe")
-        .replace('ü', "ue")
-        .replace('ß', "ss");
-    text.split(|character: char| !character.is_alphanumeric())
-        .filter(|word| word.len() > 1 && !STOPWORDS.split(' ').any(|stopword| stopword == *word))
-        .map(stem)
-        .collect()
-}
-
-/// `word` without its ending, and the plurals with an umlaut as their singular.
-fn stem(word: &str) -> String {
-    let stem = ["ern", "ere", "ert", "en", "er", "es", "em", "e", "n", "s"]
-        .iter()
-        .find_map(|ending| word.strip_suffix(ending).filter(|stem| stem.len() >= 3))
-        .unwrap_or(word);
-    stem.replace("waend", "wand")
-        .replace("daech", "dach")
-        .replace("raeum", "raum")
-        .replace("boeg", "bog")
-}
-
-/// Whether `word` of a question names `other` of the help, also as a part of a compound.
-fn matches(word: &str, other: &str) -> bool {
-    word == other
-        || (word.len() >= 4 && other.contains(word))
-        || (other.len() >= 5 && word.contains(other))
 }
 
 /// The first of the `planned` terms that `query` asks for and no section of the help is

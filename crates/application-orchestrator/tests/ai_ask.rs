@@ -210,7 +210,8 @@ fn in_ask_mode_only_reading_tools_are_offered_and_no_file_is_written() {
             "select_by_criteria",
             "read_project_file",
             "describe_type",
-            "read_help"
+            "read_help",
+            "recall"
         ]
     );
     let results = tool_results(&provider.requests()[1]);

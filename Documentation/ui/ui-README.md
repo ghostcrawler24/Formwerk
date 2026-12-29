@@ -45,8 +45,8 @@ Links im Tab **Git**: *Changes* mit Titel, Beschreibung und *Commit* (auch Knopf
 Rechtsklick am Bauteil, *Kommentar…*: Text anlegen; offene Kommentare erscheinen als Sprechblase, man antwortet und markiert sie als erledigt. Der *Notizblock* (rechts, Tab *Panels*) hält Notizen des Projekts; `#wall-001` verweist auf ein Bauteil.
 
 ### KI-Chat
-<!-- Stichwörter: Ask, Approval, Full Access, fragen, Anbieter, API-Key, Anhang -->
-Rechts im Tab **KI**. Modus *Ask* beantwortet nur Fragen, *Approval* schlägt Änderungen vor, die man annimmt oder ablehnt, *Full Access* ändert direkt (Rückgängig mit Strg+Z). Bauteile mit `#` oder `@` nennen, Bilder und PDFs mit der Büroklammer anhängen. Zugang (API-Key) unter *Einstellungen*, Konten.
+<!-- Stichwörter: Ask, Approval, Full Access, fragen, Anbieter, API-Key, Anhang, Verlauf, frühere Gespräche -->
+Rechts im Tab **KI**. Modus *Ask* beantwortet nur Fragen, *Approval* schlägt Änderungen vor, die man annimmt oder ablehnt, *Full Access* ändert direkt (Rückgängig mit Strg+Z). Bauteile mit `#` oder `@` nennen, Bilder und PDFs mit der Büroklammer anhängen. Was in früheren Gesprächen dieses Projekts stand, weiß die KI nicht von selbst, sie schlägt auf eine Frage darin nach, z. B. „Was hatten wir zur Treppe vereinbart?“; im Chat steht dann, wonach sie gesucht hat. *Verlauf* zeigt die früheren Gespräche zum Lesen und Löschen; ein gelöschtes findet auch die KI nicht mehr. Zugang (API-Key) unter *Einstellungen*, Konten.
 
 ### Vorgaben: was sich die KI merkt
 <!-- Stichwörter: Gedächtnis, merken, erinnern, vergessen, verwerfen, Vorgabe, Standard, alle Projekte -->

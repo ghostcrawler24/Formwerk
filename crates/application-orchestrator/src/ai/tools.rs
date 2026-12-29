@@ -34,6 +34,7 @@ pub(super) fn own() -> Vec<RegisteredAiTool> {
         RegisteredAiTool::own_reading(read_project_file_tool(), read_project_file),
         RegisteredAiTool::own_reading(describe_type_tool(), describe_type),
         super::help::registered(),
+        super::recall::registered(),
         super::proposal::registered(),
         super::patch::registered(),
         super::memory::registered(),
