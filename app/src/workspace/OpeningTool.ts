@@ -101,7 +101,7 @@ export interface OpeningToolState {
   /**
    * Creates the next opening with `send`, whose answer goes to `handleChange` (see
    * `ToolPresetsState.create`). It gets the parameters „Anlegen“ sends: the presets, with the
-   * values of the type in their place. The kernel takes these from the type anyway, but it
+   * values of the type in their place, which it loads first. The kernel takes these from the type anyway, but it
    * decides by those sent which side of the click applies (a sliding door has no hinge,
    * `create_door`).
    */
@@ -326,7 +326,19 @@ export function useOpeningTool(
     toolPresets,
     create: (send) =>
       toolPresets.create(async (backend, presets) => {
-        const { values } = nextOpening(tool, presets, attributes, bottomKey, standard);
+        // Asked for in its turn: those of the render may not be loaded yet, or be of the state
+        // before the last change.
+        const types =
+          typeof valueOf(presets.parameters, "typeRef")?.value === "string"
+            ? await backend.cadAttributes()
+            : null;
+        const { values } = nextOpening(
+          tool,
+          presets,
+          types?.status === "ok" ? types.data : null,
+          bottomKey,
+          standard,
+        );
         handleChange(await send(backend, [...values]));
       }),
     anchor,

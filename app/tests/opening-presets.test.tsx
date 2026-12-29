@@ -252,6 +252,33 @@ test("the preview of a door takes the values of the type: a sliding one runs as 
   });
 });
 
+test("a door clicked before the types are loaded takes the values of its type too: a sliding one runs to the side of the click", async () => {
+  const backend = musterhausBackend({ door: { typeRef: "door-type-001" } });
+  const load = backend.cadAttributes.bind(backend);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(backend, "cadAttributes").mockImplementation(() => held.then(load));
+  const create = vi.spyOn(backend, "createDoor");
+  const plan = await openTool(backend, "Tür");
+  // The presets are there with the first hint that names a size.
+  move(plan, 2, 0);
+  await screen.findByText(/^Tür 1\.00 × 2\.10 m/);
+
+  click(plan, 2, 0);
+  click(plan, 2.2, 0.6);
+  release();
+
+  await created(backend);
+  expect(create.mock.calls[0][0].parameters).toContainEqual({ key: "doorKind", value: "sliding" });
+  expect(await valuesOf(backend, "door-001")).toMatchObject({
+    doorKind: "sliding",
+    overlap: 0.15,
+    slideTo: "right",
+  });
+});
+
 test("„Oberkante fest“ keeps the next window where it is; a new head height moves it, and the tool blocks only what it overlaps then", async () => {
   const backend = musterhausBackend();
   const create = vi.spyOn(backend, "createWindow");
