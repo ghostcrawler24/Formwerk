@@ -4668,7 +4668,7 @@ Werte, mit denen ein neues Bauteil eines Werkzeugs startet; nutzerlokal in `tool
 _Avoid_: Favorit (gespeicherte Werkzeug-Einstellung, später)
 
 **Work Environment (Arbeitsumgebung)**:
-Einstellungen des Nutzers statt des Projekts, z. B. Fang, Konstruktionsraster und die Farben des Compare Mode (`WorkEnvironment`).
+Einstellungen des Nutzers statt des Projekts, z. B. Fang, Konstruktionsraster und die Diff-Farbpalette (`WorkEnvironment`).
 _Avoid_: Projekteinstellungen
 
 **Marquee (Markierungsbereich)**:

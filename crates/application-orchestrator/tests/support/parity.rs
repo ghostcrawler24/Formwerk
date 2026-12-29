@@ -226,6 +226,27 @@ fn play(
             .map(|()| Value::Null)
             .map_err(ErrorMessage::from);
     }
+    // Saving Werkzeug-Voreinstellungen likewise.
+    if method == "saveToolPresets" {
+        return orchestrator
+            .save_tool_presets(&arg::<String>(args, 0), &arg::<Vec<_>>(args, 1))
+            .map(|()| Value::Null)
+            .map_err(ErrorMessage::from);
+    }
+    // The values of components answer with those of the group „Oberflächen“, as the standard
+    // values of other fields differ between the core and the mock.
+    if method == "objectParameters" {
+        return orchestrator
+            .object_parameters(&arg::<Vec<String>>(args, 0))
+            .map(|mut values| {
+                values.retain(|value| {
+                    ["surface", "separateSides"].contains(&value.key.as_str())
+                        || value.key.starts_with("sideSurfaces.")
+                });
+                serde_json::to_value(values).expect("values are JSON")
+            })
+            .map_err(ErrorMessage::from);
+    }
     // „Kopieren“ in a view on a Model Branch (#389) likewise.
     if method == "branchCopyToClipboard" {
         return orchestrator
@@ -435,6 +456,7 @@ fn play(
             .take_over_from_branch(&arg::<String>(args, 0), &arg::<Vec<String>>(args, 1)),
         "changeObjectParameters" => orchestrator
             .change_object_parameters(&arg::<Vec<String>>(args, 0), &arg::<Vec<_>>(args, 1)),
+        "sprayToolPresets" => orchestrator.spray_tool_presets(&arg::<String>(args, 0)),
         "changeStoreys" => orchestrator.change_storeys(&arg::<Vec<_>>(args, 0)),
         "changeCadAttributes" => match arg::<Option<String>>(args, 1) {
             Some(step_name) => {

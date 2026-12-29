@@ -29,7 +29,7 @@ import { useEditActions } from "./EditActions";
 import { type EyedropperAction, useEyedropper } from "./Eyedropper";
 import type { InputAids } from "./InputAids";
 import { useLayerEntries } from "./LayerEntries";
-import { touchedBy, useMarquee, useMarqueeSubjects } from "./Marquee";
+import { markedOf, touchedBy, useMarquee, useMarqueeSubjects } from "./Marquee";
 import type { PetPaletteEntry } from "./PetPalette";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
@@ -280,8 +280,7 @@ export function useTools({
     () => (marquee === null ? null : touchedBy(marquee.points, scene)),
     [marquee, scene],
   );
-  const within = (entityIds: readonly string[]): readonly string[] =>
-    marked === null ? entityIds : entityIds.filter((id) => marked.has(id));
+  const within = (entityIds: readonly string[]) => markedOf(marked, entityIds);
   // What „Verschieben“, „Kopieren“ and „Ausschneiden“ take of the selection.
   const limited = useMarqueeSubjects(selection, within, marquee);
   const userOrigin = useUserOriginAction({

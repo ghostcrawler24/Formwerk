@@ -10,6 +10,7 @@ import type {
   ParameterSetting,
   ParameterValue,
   ProjectDiagnostic,
+  ProjectState,
   SceneWall,
 } from "../BackendClient";
 import { PLANE_TOLERANCE, type Point } from "../../plan/Plane";
@@ -20,6 +21,7 @@ import {
   MOCK_LAYERS,
   MOCK_LINE_TYPES,
   MOCK_MATERIALS,
+  assemblyLayers,
   isMockUsedWith,
   type MockAttributeEntry,
   type MockAttributes,
@@ -216,17 +218,17 @@ export const MOCK_WALL_PRESETS: MockWallParameters = {
 };
 
 /**
- * The values of a new wall from `parameters`, like the core: what `attributes` lack falls back,
- * and `notice` says so (see {@link newParameters}).
+ * The values of a new wall from `parameters`, like the core: what the project in `state` lacks
+ * falls back, and `notice` says so (see {@link newParameters}).
  */
 export function newWallValues(
   parameters: readonly ParameterSetting[],
-  attributes: MockAttributes,
+  state: MockProjectState,
 ): {
   values: MockWallParameters;
   notice: string | null;
 } {
-  const { settings, notice } = newParameters("wall", MOCK_WALL_PARAMETERS, parameters, attributes);
+  const { settings, notice } = newParameters("wall", MOCK_WALL_PARAMETERS, parameters, state);
   const values: MockWallParameters = Object.fromEntries(
     settings.map(({ key, value }) => [key, value]),
   );
@@ -270,14 +272,37 @@ function sideOf(wall: SceneWall): string {
 
 /**
  * The thicknesses of the layers of a wall with `values`, from its left face: those of its
- * mock Assembly, or one layer of its thickness (`thickness` without one in `values`).
+ * Assembly in `attributes`, or one layer of its thickness (`thickness` without one in `values`).
  */
-export function mockLayers(values: MockWallParameters, thickness: number): number[] {
-  const assembly = MOCK_ASSEMBLIES.find(({ value }) => value === values.assemblyRef);
-  if (values.structure === "assembly" && assembly !== undefined) {
-    return assembly.layers;
+export function mockLayers(
+  values: MockWallParameters,
+  thickness: number,
+  attributes: MockAttributes,
+): number[] {
+  const layers =
+    values.structure === "assembly" ? assemblyLayers(attributes, values.assemblyRef) : null;
+  return layers ?? [typeof values.thickness === "number" ? values.thickness : thickness];
+}
+
+/**
+ * The height of a wall with `values` on the Storey `storeyId` of `project`: with a Top Storey
+ * from its Base Storey plus `baseOffset` to the Top Storey plus `topOffset` (#323), else that
+ * of its own; `null` without one.
+ */
+export function mockWallHeight(
+  project: ProjectState,
+  storeyId: string,
+  values: MockWallParameters,
+): number | null {
+  const elevation = (id: unknown) => project.storeys.find((storey) => storey.id === id)?.elevation;
+  const top = elevation(values.topStorey);
+  const base = elevation(storeyId);
+  if (top !== undefined && base !== undefined) {
+    return roundCoordinate(
+      top + Number(values.topOffset ?? 0) - base - Number(values.baseOffset ?? 0),
+    );
   }
-  return [typeof values.thickness === "number" ? values.thickness : thickness];
+  return typeof values.height === "number" ? values.height : null;
 }
 
 /**
@@ -311,13 +336,17 @@ export function mockReferenceOffset(values: MockWallParameters, layers: number[]
 
 /**
  * The kernel's Validation Error of a wall `id` with `values` whose reference line lies
- * outside it, in its wording; `null` if it lies inside.
+ * outside it, with the Assemblies of `attributes`, in its wording; `null` if it lies inside.
  */
-export function referenceLineError(id: string, values: MockWallParameters): string | null {
+export function referenceLineError(
+  id: string,
+  values: MockWallParameters,
+  attributes: MockAttributes,
+): string | null {
   if (values.referenceSide === "layer" && values.structure !== "assembly") {
     return `wall ${id} parameters.referenceSide layer needs an Assembly (parameters.assemblyRef)`;
   }
-  const layers = mockLayers(values, 0);
+  const layers = mockLayers(values, 0, attributes);
   if (mockReferenceOffset(values, layers) !== null) {
     return null;
   }
@@ -519,14 +548,6 @@ export function wallAssemblyErrors(
         },
       ];
     });
-}
-
-/** The Layers of `attributes`, as options; a missing Layer falls back to the first (#177). */
-export function layerOptions(attributes: MockAttributes): { value: string; label: string }[] {
-  return attributes.layer.map(({ id, values }) => ({
-    value: id,
-    label: String(values.name),
-  }));
 }
 
 /**

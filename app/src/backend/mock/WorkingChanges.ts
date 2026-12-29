@@ -163,10 +163,17 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
         text: entity.contents,
       });
     if (wall !== undefined) {
+      const given = state.parameters.get(entityId);
       object("Wand", null, {
         references: wallConnections(wall.connections),
         placement: { axis: wall.axis.map(([x, y]) => [x, y, 0]) },
-        parameters: { height: wall.height, thickness: wall.thickness },
+        // With an Assembly the thickness is that of its layers, not one of the wall.
+        parameters: {
+          height: wall.height,
+          ...(given?.structure === "assembly" && typeof given.assemblyRef === "string"
+            ? { assemblyRef: given.assemblyRef }
+            : { thickness: wall.thickness }),
+        },
       });
     } else if (opening !== undefined) {
       object(opening.kind === "door" ? "Tür" : "Fenster", opening.hostId, {

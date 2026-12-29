@@ -23,7 +23,7 @@ export { MOCK_SLAB_THICKNESS };
 
 /**
  * „Decke anlegen“ (#303, arcs #304) like the core: the next slab ID, the outline as sent, its top on the
- * elevation of its Storey, its thickness from `slab.parameters` (or the thickness of the mock
+ * elevation of its Storey, its thickness from `slab.parameters` (or the thickness of its
  * Assembly), one mesh, which the scenes show per layer. The kernel's Validation Errors of the outline block
  * it, in its order and wording; what the presets name and the project lacks falls back, with
  * the core's notice (see `newParameters`).
@@ -33,7 +33,7 @@ export function createSlab(slab: NewSlab): MockChange {
     const { project } = state;
     const slabNumber = highestNumber(entityIdsOf(project), "slab", numbers.slab) + 1;
     const entityId = numberedId("slab", slabNumber);
-    const { values: given, notice } = newSlabValues(slab.parameters, state.attributes);
+    const { values: given, notice } = newSlabValues(slab.parameters, state);
     const status = given.renovationStatus;
     if (status != null && !["existing", "demolish", "new"].includes(String(status))) {
       return invalid("invalid change: renovationStatus takes one of existing, demolish, new");
@@ -44,8 +44,8 @@ export function createSlab(slab: NewSlab): MockChange {
         ? {}
         : { thickness: given.thickness ?? MOCK_SLAB_THICKNESS }),
     };
-    const thickness = Math.round(slabLayers(values).reduce((a, b) => a + b, 0) * 1e9) / 1e9;
-    const referenceError = slabReferenceError(entityId, values);
+    const thickness = Math.round(slabLayers(values, state.attributes).reduce((a, b) => a + b, 0) * 1e9) / 1e9;
+    const referenceError = slabReferenceError(entityId, values, state.attributes);
     const storey = project.storeys.find((candidate) => candidate.id === slab.baseStorey);
     const errors = [
       ...(storey === undefined ? [`baseStorey references missing Storey ${slab.baseStorey}`] : []),
@@ -66,7 +66,7 @@ export function createSlab(slab: NewSlab): MockChange {
     }
     const top =
       Math.round(
-        (storey.elevation + Number(values.baseOffset ?? 0) + (slabReferenceOffset(values) ?? 0)) *
+        (storey.elevation + Number(values.baseOffset ?? 0) + (slabReferenceOffset(values, state.attributes) ?? 0)) *
           1e9,
       ) / 1e9;
     const added: SceneSlab = {

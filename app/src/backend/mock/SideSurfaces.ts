@@ -4,10 +4,10 @@
  * and the switch „Seiten einzeln“, which is on while a side has a Surface of its own.
  */
 
-import type { ParameterDefinition, ParameterValue } from "../BackendClient";
+import type { ParameterDefinition, ParameterSetting, ParameterValue } from "../BackendClient";
 
 /** The sides of a kind that can have a Surface of their own, each with its label. */
-type Sides = readonly (readonly [side: string, label: string])[];
+export type Sides = readonly (readonly [side: string, label: string])[];
 
 /** The sides of a wall, as in the core. */
 export const MOCK_WALL_SIDES: Sides = [
@@ -74,6 +74,62 @@ export function switchSides(
       values[`sideSurfaces.${side}`] = null;
     }
   }
+}
+
+/**
+ * `settings` with the Surface of all sides given to each of `sides` without one of its own, if
+ * they have both, like the kernel's `surfaces_by_side`.
+ */
+export function surfacesBySide(
+  settings: readonly ParameterSetting[],
+  sides: Sides,
+): ParameterSetting[] {
+  const valueOf = (key: string) => settings.find((setting) => setting.key === key)?.value ?? null;
+  const surface = valueOf("surface");
+  if (valueOf("separateSides") !== true || surface === null) {
+    return [...settings];
+  }
+  const keys = sides.map(([side]) => `sideSurfaces.${side}`);
+  return [
+    ...settings.map(({ key, value }) => ({
+      key,
+      value: key === "surface" ? null : keys.includes(key) ? (value ?? surface) : value,
+    })),
+    ...keys
+      .filter((key) => !settings.some((setting) => setting.key === key))
+      .map((key) => ({ key, value: surface })),
+  ];
+}
+
+/**
+ * What the „Spritze“ sends for a component with `sides` and the values `recorded`: of
+ * `applicable`, the presets that apply to it, those that change it. A Surface of all sides
+ * beside that of a side counts as one per side and goes with a change, unless the presets
+ * have one, like the core.
+ */
+export function sprayedSettings(
+  applicable: readonly ParameterSetting[],
+  recorded: Readonly<Record<string, ParameterValue | null>>,
+  sides: Sides,
+): ParameterSetting[] {
+  const current = new Map(
+    surfacesBySide(
+      Object.entries(recorded).map(([key, value]) => ({ key, value })),
+      sides,
+    ).map(({ key, value }) => [key, value]),
+  );
+  if (applicable.every(({ key, value }) => value === (current.get(key) ?? null))) {
+    return [];
+  }
+  const drops =
+    recorded.surface != null &&
+    current.get("surface") === null &&
+    !applicable.some(({ key }) => key === "surface");
+  return [
+    ...(drops ? [{ key: "surface", value: null }] : []),
+    // Only what changes: an unchanged Reference Side moves no axis.
+    ...applicable.filter(({ key, value }) => value !== (recorded[key] ?? null)),
+  ];
 }
 
 /** Whether one of `sides` has a Surface of its own in `values`: „Seiten einzeln“ is on. */

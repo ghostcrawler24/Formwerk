@@ -37,7 +37,7 @@ export function switchReferenceSides(wallIds: string[]): MockChange {
         { key: "referenceSide", value: NEXT_SIDE[String(values.referenceSide)] ?? "left" },
       ]);
       parameters.set(wall.entityId, next);
-      const offset = mockReferenceOffset(next, mockLayers(next, wall.thickness)) ?? 0;
+      const offset = mockReferenceOffset(next, mockLayers(next, wall.thickness, state.attributes)) ?? 0;
       switched.set(wall.entityId, {
         ...withReferenceOffset(wall, offset),
         referenceOffset: offset,

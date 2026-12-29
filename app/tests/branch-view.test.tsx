@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
+import type { CadAttributeKind, ParameterSetting } from "../src/backend/BackendClient";
 import { viewportContent } from "../src/viewport";
 import {
   branchMenu,
@@ -12,6 +13,7 @@ import {
   twoWallsBackend,
   varianteHigherWithoutWall002,
   windowAndSlabBackend,
+  withVariante,
 } from "./branchSupport";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton, showOtherPanels, toolButton } from "./shellButtons";
@@ -310,4 +312,81 @@ test("„Zu variante wechseln“ asks about Working Changes first, like the list
   fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
   await expectCurrentBranch("main");
   expect(tab(VIEW)).toBeInTheDocument();
+});
+
+test("the infobox names an Assembly, a Surface and a Layer that are only on the branch", async () => {
+  const backend = windowAndSlabBackend();
+  await withVariante(backend, "Lehm", async () => {
+    const create = (kind: CadAttributeKind, settings: ParameterSetting[]) => ({
+      action: "create" as const,
+      kind,
+      settings,
+    });
+    const created = await backend.changeCadAttributes([
+      create("layer", [{ key: "name", value: "Lehmbau" }]),
+      create("surface", [
+        { key: "name", value: "Lehmputz" },
+        { key: "color", value: "#b08a5a" },
+      ]),
+      create("assembly", [
+        { key: "name", value: "Lehmwand" },
+        {
+          key: "layers",
+          value: [
+            [
+              { key: "materialRef", value: "material-001" },
+              { key: "thickness", value: 0.3 },
+            ],
+          ],
+        },
+      ]),
+    ]);
+    expect(created.status === "ok" && created.data.status).toBe("accepted");
+    const attributes = await backend.cadAttributes();
+    const idOf = (kind: CadAttributeKind, name: string) =>
+      (attributes.status === "ok" ? attributes.data : [])
+        .find((list) => list.kind === kind)
+        ?.entries.find((entry) => entry.name === name)?.id ?? "";
+    for (const [id, settings] of [
+      [
+        "wall-001",
+        [
+          { key: "assemblyRef", value: idOf("assembly", "Lehmwand") },
+          { key: "surface", value: idOf("surface", "Lehmputz") },
+        ],
+      ],
+      [
+        "slab-001",
+        [
+          { key: "layerRef", value: idOf("layer", "Lehmbau") },
+          { key: "surface", value: idOf("surface", "Lehmputz") },
+        ],
+      ],
+    ] as const) {
+      const set = await backend.changeObjectParameters([id], [...settings]);
+      expect(set.status === "ok" && set.data.status).toBe("accepted");
+    }
+  });
+  await branchMenu("variante", "View auf Branch öffnen");
+  await findView();
+  const expectShown = async (names: readonly (readonly [string, string])[]) => {
+    for (const [label, name] of names) {
+      await waitFor(() =>
+        expect(within(infobox()).getByRole("combobox", { name: label })).toHaveDisplayValue(name),
+      );
+      expect(within(infobox()).getByRole("combobox", { name: label })).toBeDisabled();
+    }
+  };
+
+  await selectInPanel("wall-001");
+  await expectShown([
+    ["Aufbau", "Lehmwand"],
+    ["Oberfläche", "Lehmputz"],
+  ]);
+
+  await selectInPanel("slab-001");
+  await expectShown([
+    ["Layer", "Lehmbau"],
+    ["Oberfläche", "Lehmputz"],
+  ]);
 });

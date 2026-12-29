@@ -5,8 +5,6 @@
  * Set of the floor plan).
  */
 
-import { ShapeUtils, Vector2 } from "three";
-
 import type {
   AllStoreysScene,
   ParameterSetting,
@@ -23,6 +21,7 @@ import type { Point } from "../../plan/Plane";
 import { ringPolyline, signedArea } from "../../plan/Polygon";
 import { slopeArrowLines } from "../../plan/SlopeArrow";
 import { footprint, roundCoordinate } from "../../plan/WallPlan";
+import { trianglesOf } from "../../viewport/Triangulation";
 import { withAiAccess } from "../MockComponents";
 import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
@@ -467,10 +466,8 @@ export function mockSlabMesh(
     face("bottom", at(bottom).reverse(), [0, 0, -1]);
   } else {
     // Counter-clockwise seen from above; the corners count on from the outline to the holes.
-    const [contour, ...inner] = [around, ...holes].map((ring) =>
-      ring.map(({ from: [x, y] }) => new Vector2(x, y)),
-    );
-    const triangles = ShapeUtils.triangulateShape(contour, inner);
+    const [contour, ...inner] = [around, ...holes].map((ring) => ring.map(({ from }) => from));
+    const triangles = trianglesOf(contour, inner);
     face("top", at(top), [0, 0, 1], triangles);
     face(
       "bottom",
@@ -751,7 +748,10 @@ function slabMeshes(
   if (slab === undefined || values === null) {
     return [mesh];
   }
-  const layers = values.structure === "assembly" ? slabLayerMeshes(slab, slabLayers(values)) : [mesh];
+  const layers =
+    values.structure === "assembly"
+      ? slabLayerMeshes(slab, slabLayers(values, state.attributes))
+      : [mesh];
   return layers.map((layer) => ({
     ...mesh,
     ...layer,

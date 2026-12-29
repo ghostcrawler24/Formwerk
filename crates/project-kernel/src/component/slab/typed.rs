@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use super::super::contour::CUT_CONTOUR_LINE_TYPE_REF;
 use super::cover_hatch::{CoverHatch, read_cover_hatch};
 use super::cutouts::slab_cutouts;
 use super::outline::{OutlinePoint, outline_area, slab_outline, vertices};
@@ -62,7 +63,7 @@ pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters>
                 cut_contour_pen: json
                     .get("parameters")
                     .map_or(DEFAULT_CUT_CONTOUR_PEN, cut_contour_pen),
-                cut_contour_line_type: line_type_reference(json, "cutContourLineTypeRef"),
+                cut_contour_line_type: line_type_reference(json, CUT_CONTOUR_LINE_TYPE_REF),
                 side_surfaces: side_surfaces(snapshot, json),
                 outline,
                 cutouts: slab_cutouts(json)?,

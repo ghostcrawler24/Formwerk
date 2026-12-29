@@ -405,6 +405,17 @@ export function useMarqueeSubjects(
   };
 }
 
+/**
+ * Those of `entityIds` in the Markierungsbereich that touches the components `marked` (see
+ * {@link touchedBy}); all of them without one, `null`.
+ */
+export function markedOf(
+  marked: ReadonlySet<string> | null,
+  entityIds: readonly string[],
+): readonly string[] {
+  return marked === null ? entityIds : entityIds.filter((id) => marked.has(id));
+}
+
 /** What {@link touchedBy} needs of a scene. */
 export interface TouchableScene {
   readonly meshes: readonly SceneMesh[];

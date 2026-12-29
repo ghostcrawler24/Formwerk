@@ -5,9 +5,10 @@
  */
 
 import type { ParameterDefinition, ParameterSetting, ParameterValue } from "../BackendClient";
-import { isMockUsedWith, type MockAttributes } from "./Attributes";
+import { isMockUsedWith } from "./Attributes";
 import { applicableSettings } from "./Conditions";
 import { lineTypeFallback } from "./Contour";
+import type { MockProjectState } from "./MockProject";
 
 /** How the notices name each kind, and its thickness without Werkzeug-Voreinstellungen (metres). */
 const KINDS = {
@@ -17,23 +18,37 @@ const KINDS = {
 
 /**
  * The settings of a new component of `tool` with the parameter list `list` from `parameters`,
- * and the notice in the core's words if one of them fell back, because `attributes` lack what
- * it names: a Layer to the first one, an Assembly to the standard thickness without Building
- * Material (one that is not for walls to the thickness of `parameters`), a Building Material
- * and the Surface of a side to none, a Line Type as {@link lineTypeFallback} says.
+ * and the notice in the core's words if one of them fell back, because the project in `state`
+ * lacks what it names: a Top Storey to none, a Layer to the first one, an Assembly to the
+ * standard thickness without Building Material (one that is not for walls to the thickness of
+ * `parameters`), a Building Material and the Surface of a side to none, a Line Type as
+ * {@link lineTypeFallback} says.
  */
 export function newParameters(
   tool: keyof typeof KINDS,
   list: readonly ParameterDefinition[],
   parameters: readonly ParameterSetting[],
-  attributes: MockAttributes,
+  { attributes, project }: MockProjectState,
 ): { settings: ParameterSetting[]; notice: string | null } {
   const { name, plural, thickness: standard } = KINDS[tool];
   let settings = parameters.map((setting) => ({ ...setting }));
   const notices: string[] = [];
   for (let index = 0; index < settings.length; index += 1) {
     const { key, value: id } = settings[index];
-    const kind = list.find((parameter) => parameter.key === key)?.attributeKind ?? null;
+    const definition = list.find((parameter) => parameter.key === key);
+    if (
+      definition?.kind === "storey" &&
+      definition.optional &&
+      typeof id === "string" &&
+      !project.storeys.some((storey) => storey.id === id)
+    ) {
+      notices.push(
+        `Das Geschoss „${id}“ der Voreinstellung gibt es im Projekt nicht; die ${name} hat kein oberes Geschoss.`,
+      );
+      settings[index] = { key, value: null };
+      continue;
+    }
+    const kind = definition?.attributeKind ?? null;
     if (kind === null || typeof id !== "string") {
       continue;
     }
