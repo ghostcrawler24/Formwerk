@@ -455,24 +455,39 @@ Tastenkürzel greifen nicht, solange der Fokus in einem Eingabefeld oder einem D
 | **Z** (halten) + Klick | Zauberstab der *Decke*: mit eingeschalteter *Decke* vor dem ersten Punkt jeder Methode legt der Klick in einen von Wänden umschlossenen Bereich eine Decke an, über einer ausgewählten Decke eine Aussparung ([#317](https://github.com/ghostcrawler24/Formwerk/issues/317), siehe [Decke](../zeichenwerkzeuge/decke.md#gebaut-in-m5)) | `slab` |
 | **N** | [Fenster](../zeichenwerkzeuge/fenster-tuer.md) | `window` |
 | **D** | [Tür](../zeichenwerkzeuge/fenster-tuer.md) | `door` |
-| **M** | Messen; bei *Wand* über dem Wandwerkzeug, das seinen Zustand behält: Enter übernimmt den Wert in dessen Länge, Escape kehrt ohne zurück ([#164](https://github.com/ghostcrawler24/Formwerk/issues/164)) | – |
+| **M** | Messen (in einer nur lesbaren View auf einem Branch ebenso, **Q** schaltet zurück); bei *Wand* über dem Wandwerkzeug, das seinen Zustand behält: Enter übernimmt den Wert in dessen Länge, Escape kehrt ohne zurück ([#164](https://github.com/ghostcrawler24/Formwerk/issues/164)) | – |
+| **G** / **T** / **D** / **R** | Nur bei offener Segment-Palette (beim Zeichnen ab dem ersten Punkt): Segmentart *Gerade*, *Bogen: tangential*, *Bogen: drei Punkte*, *Bogen: Mitte und Radius*. Sie gehen den anderen Kürzeln vor, **D** also vor *Tür* | – |
+| **Enter** | Beim Zeichnen: Polywand bzw. Umriss abschließen, ebenso den Polygon-Markierungsbereich; beim Messen über *Wand*: zurück zur *Wand* mit dem Wert | – |
+| Ziffer, **(** oder **-** | Beim Zeichnen oder während einer Aktion: öffnet das Eingabefeld am Zeiger mit diesem Zeichen | – |
 | **Tab** | Im Grundriss mit *Auswahl*: hebt das nächste Bauteil unter dem Zeiger hervor, reihum; der Klick wählt es ([#159](https://github.com/ghostcrawler24/Formwerk/issues/159), siehe [Auswahl nach Archicad](#auswahl-nach-archicad)). Im Eingabefeld am Zeiger wechselt Tab das Feld | – |
 | **F2** | Zum zuletzt angezeigten Grundriss, auch wenn sein Tab geschlossen war; im Grundriss nichts ([#159](https://github.com/ghostcrawler24/Formwerk/issues/159)) | – |
 | **F3** | Zum Tab *3D* (öffnet ihn auch, wenn er geschlossen war); in *3D* nichts ([#159](https://github.com/ghostcrawler24/Formwerk/issues/159)) | – |
 | **Strg+E** | Mit einer Auswahl im Grundriss: *Drehen* (Drehzentrum, Startrichtung, Zielrichtung); bei offener Pet Palette wechselt es zu *Drehen* ab dem ersten Klick ([#144](https://github.com/ghostcrawler24/Formwerk/issues/144)) | – |
 | **Strg+M** | Mit einer Auswahl im Grundriss: *Spiegeln* (zwei Punkte der Spiegelachse); bei offener Pet Palette wechselt es zu *Spiegeln* ab dem ersten Klick ([#145](https://github.com/ghostcrawler24/Formwerk/issues/145)) | – |
+| **Strg+U** | Mit einer Auswahl im Grundriss: *Multiplizieren* ([#148](https://github.com/ghostcrawler24/Formwerk/issues/148)) | – |
+| **Strg+T** | Einstellungsdialog der Auswahl (Grundriss und *3D*); im Grundriss ohne Auswahl die Voreinstellungen des aktiven Werkzeugs, wenn es welche hat | – |
 | **Strg+A** | Alles auswählen: im Grundriss schaltet es zu *Auswahl* und wählt alle Bauteile des Geschosses, in der *3D*-View alle gezeigten; mit Markierungsbereich nur die, die ihn berühren ([#162](https://github.com/ghostcrawler24/Formwerk/issues/162), siehe [Auswahl nach Archicad](#auswahl-nach-archicad)) | – |
 | **Strg+C** | Kopieren: die Auswahl in die Zwischenablage der App ([#325](https://github.com/ghostcrawler24/Formwerk/issues/325), siehe [Kopieren und Einfügen](#kopieren-und-einfügen)) | – |
 | **Strg+X** | Ausschneiden: die Auswahl kopieren und löschen ([#325](https://github.com/ghostcrawler24/Formwerk/issues/325)) | – |
 | **Strg+V** | Einfügen: die Bauteile der Zwischenablage an derselben Stelle auf dem Geschoss des Grundrisses (in 3D des zuletzt gezeigten), danach ausgewählt ([#325](https://github.com/ghostcrawler24/Formwerk/issues/325)) | – |
 | **Strg+Z** | Rückgängig | – |
 | **Strg+Shift+Z** | Wiederholen | – |
-| **Entf** / **Backspace** | Auswahl löschen | – |
+| **Entf** / **Backspace** | Auswahl löschen; beim Zeichnen eines Umrisses, einer Polywand oder beim Messen nimmt **Backspace** stattdessen den letzten Punkt zurück | – |
 | **Pos1** | *Alles zeigen*: die ganze Szene mittig, wie der Knopf am Grundriss | – |
 | **Leertaste** (halten) + Ziehen mit der linken Maustaste | Ansicht verschieben; der Zeiger ist die Hand, nichts wird ausgewählt und keine Aktion startet. Über dem Grundriss drückt die Leertaste keinen Knopf mit Fokus | – |
 | **Strg+Mausrad** / Pinch am Trackpad | Zoomen um den Zeiger, wie das Mausrad | – |
 
 Tastenkürzel für Treppe, Dach, Objekt, Freiform und die 2D-Werkzeuge werden beim Bauen festgelegt. Die Stütze (bisher **C**) ist nicht im MVP.
+
+**Reservierte Kürzel** (beschlossen, noch ohne Belegung):
+
+| Taste | Aktion | Kommt mit |
+| --- | --- | --- |
+| **Strg+K** | *Größe ändern*; kollidiert mit der möglichen Befehlsleiste aus M4, entschieden wird dort | M13.1 |
+| **Strg+G** | Gruppieren | M22 |
+| **Strg+Shift+G** | Gruppierung auflösen | M22 |
+
+Für Zone (M19) und Durchbruch (M20) sind noch keine Tasten festgelegt.
 
 **Seit 21.10.2026 beschlossen** (siehe [Bedienung nach Archicad](#bedienung-nach-archicad)) und gebaut: **Strg+E** Drehen ([#144](https://github.com/ghostcrawler24/Formwerk/issues/144)), **Strg+M** Spiegeln ([#145](https://github.com/ghostcrawler24/Formwerk/issues/145)), **Strg+U** Multiplizieren ([#148](https://github.com/ghostcrawler24/Formwerk/issues/148)), **Strg** während einer Aktion = Kopie (gebaut mit [#147](https://github.com/ghostcrawler24/Formwerk/issues/147)), **Shift** gedrückt = Winkel einrasten, **Alt** gedrückt = ohne Punktfang, **Alt+Klick** Pipette, **Strg+Alt+Klick** Spritze. Noch nicht gebaut sind **Strg+K** Größe ändern und **Strg+G** / **Strg+Shift+G** Gruppieren / auflösen. **Tab** schaltet überlagerte Elemente durch, **F2**/**F3** wechseln zu Grundriss/*3D* (entschieden im Spec von M3.3, [#136](https://github.com/ghostcrawler24/Formwerk/issues/136); gebaut mit [#159](https://github.com/ghostcrawler24/Formwerk/issues/159), siehe Tabelle). Offen sind die Tasten für Zone und Öffnung; der Zauberstab ist **Z** (halten) + Klick (gebaut für die Decke mit [#317](https://github.com/ghostcrawler24/Formwerk/issues/317)). **Strg+K** kollidiert mit der möglichen Befehlsleiste aus M4; *Größe ändern* kommt erst mit M13.1, entschieden wird mit M4.
 

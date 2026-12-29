@@ -45,7 +45,7 @@ Verbesserungen 21.11.2026:
     - commit name auf eine zeile und darunter zweite zeile 
 - issues 400 & 401
     - integire die issues und bei frage erstelle ein chat frage box
-- Copy & Past fix: es soll wirklich ein copy and paste sein wo das vorherige ellement nicht gelöscht wird sondern beide bestehen bleiben. 
+- Copy & Past fix: es soll wirklich ein copy and paste sein wo das vorherige ellement nicht gelöscht wird sondern beide bestehen bleiben. → erledigt am 22.11.2026 mit [#426](https://github.com/ghostcrawler24/Formwerk/issues/426)
 
 Verbesserungen M8 19.11.2026 (alle eingeplant am 19.11.2026 als Nachtrag zu M8 A, [#354](https://github.com/ghostcrawler24/Formwerk/issues/354)):
 Das git anzeige soll sich stark an dem von VS-Code orientieren.
