@@ -1,0 +1,11 @@
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "comment": 1,
+    "generic": 2,
+    "line-type": 4,
+    "note": 1,
+    "wall": 1
+  }
+}

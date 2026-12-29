@@ -30,6 +30,7 @@ test("every tool that draws names its Component Kind and an existing page", () =
 
 test("a Component Kind gives its tool, one without a tool none", () => {
   expect(toolOfKind("door")?.id).toBe("door");
+  expect(toolOfKind("freeform")).toBeUndefined();
   expect(toolOfKind("genericObject")).toBeUndefined();
 });
 

@@ -32,7 +32,7 @@ use crate::component::window::fields::{
     FRAME_SIDE_KEYS, SILLS, WINDOW_KIND, division_bars, division_grid, frame_size, is_divided,
     value_of,
 };
-use crate::component_kind::ComponentKind;
+use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::derivation::{DerivedOutputKind, DerivedOutputMetadata, WallLayer, wall_layers};
 use crate::numerical_interpretation::{
     round_coordinate, wall_axis, wall_axis_arc, wall_axis_length,
@@ -170,7 +170,7 @@ fn parameters_in_wall(
     corner: Option<LegAtCorner>,
 ) -> Option<OpeningParameters> {
     let record = snapshot.record(object.record_path())?;
-    if string_field(json, "role") != Some("subblock") {
+    if string_field(json, "role") != Some(ComponentRole::Subblock.record_text()) {
         return None;
     }
     let host_id = object_host_reference(json)?;

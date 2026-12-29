@@ -140,7 +140,7 @@ import { AliasedIds, MockGithub, type MockGithubIssue, type MockGithubState } fr
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
-import { hiddenByRenovationFilter } from "./mock/RenovationFilter";
+import { HIDES_NEW, hiddenByRenovationFilter } from "./mock/RenovationFilter";
 import {
   MOCK_DESCRIPTION,
   MOCK_WALL_PARAMETERS,
@@ -151,6 +151,7 @@ import {
   wallsOnLayers,
   type MockWallParameters,
 } from "./mock/WallParameters";
+import { undrawnHits } from "./mock/Undrawn";
 import { commitBlocked } from "./mock/WorkingChanges";
 import {
   AUTHOR_NAME_MISSING,
@@ -1784,6 +1785,11 @@ export class MockBackendClient implements BackendClient {
         ),
         ...hiddenByRenovationFilter(state, project.renovationFilter),
       ]);
+      const unselectableLayers = new Set(
+        state.attributes.layer
+          .filter(({ values }) => values.visible === false || values.locked === true)
+          .map(({ id }) => id),
+      );
       const lockedOpenings = openingsOnLayers(
         state,
         (layer) => layer.values.visible === false || layer.values.locked === true,
@@ -1876,6 +1882,11 @@ export class MockBackendClient implements BackendClient {
                 })
                 .map((opening) => opening.entityId),
             ),
+        )
+        .concat(
+          HIDES_NEW.includes(project.renovationFilter)
+            ? []
+            : undrawnHits(criteria, project.components, storey, aliases, unselectableLayers),
         );
     });
   }

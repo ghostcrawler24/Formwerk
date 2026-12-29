@@ -75,27 +75,20 @@ fn derives_lightweight_cache_only_outputs_from_project_records() {
 }
 
 #[test]
-fn derives_representative_bounds_for_generic_primitive_fixture_objects() {
+fn derives_representative_bounds_for_generic_object_fixture_objects() {
     let snapshot = load_project(fixture_path("valid-generic-object-asset-reference"))
         .expect("fixture should load");
 
     let outputs = derive_project_outputs(&snapshot);
-    let primitive = outputs
-        .bounding_geometry()
-        .iter()
-        .find(|geometry| geometry.entity_id() == "generic-box-001")
-        .expect("primitive box bounds should be derived from fixture parameters");
+    let chair = find_bounds(&outputs, "generic-chair-001")
+        .expect("asset bounds should be derived from the scale of the fixture");
 
-    assert_eq!(primitive.object_type(), "genericObject");
-    assert_eq!(primitive.bounding_box().min(), &[0.0, 0.0, 0.0]);
-    assert_eq!(primitive.bounding_box().max(), &[1.0, 1.0, 1.0]);
-
-    let quantities = outputs
-        .quantity_summaries()
-        .iter()
-        .find(|summary| summary.entity_id() == "generic-box-001")
-        .expect("primitive box quantity summary should be derived");
-    assert_eq!(quantities.quantity("volume"), Some(1.0));
+    assert_eq!(chair.object_type(), "genericObject");
+    assert_bounds(chair, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]);
+    assert_quantities(
+        find_quantities(&outputs, "generic-chair-001"),
+        &[("count", 1.0), ("volume", 1.0)],
+    );
 }
 
 #[test]
@@ -445,8 +438,8 @@ fn degenerate_and_malformed_numerical_inputs_preserve_partial_results_and_defaul
         r#"{"id":"asset-malformed-scale","recordSchemaVersion":1,"type":"genericObject","role":"block","layerRef":"layer-001","parameters":{"kind":"assetReference","assetRef":"missing-asset","scale":[2,"wide",4]}}"#,
     );
     fixture.write(
-        "objects/primitive-incomplete-size/object.json",
-        r#"{"id":"primitive-incomplete-size","recordSchemaVersion":1,"type":"genericObject","role":"block","layerRef":"layer-001","parameters":{"kind":"primitive","primitiveType":"box","size":[2,3]}}"#,
+        "objects/freeform-incomplete-size/object.json",
+        r#"{"id":"freeform-incomplete-size","recordSchemaVersion":1,"type":"freeform","role":"block","layerRef":"layer-001","parameters":{"size":[2,3]}}"#,
     );
 
     let snapshot = load_project(fixture.path()).unwrap();
@@ -500,9 +493,9 @@ fn degenerate_and_malformed_numerical_inputs_preserve_partial_results_and_defaul
         &[("count", 1.0), ("volume", 1.0)],
     );
 
-    assert!(find_bounds(&outputs, "primitive-incomplete-size").is_none());
+    assert!(find_bounds(&outputs, "freeform-incomplete-size").is_none());
     assert_quantities(
-        find_quantities(&outputs, "primitive-incomplete-size"),
+        find_quantities(&outputs, "freeform-incomplete-size"),
         &[("count", 1.0)],
     );
 }

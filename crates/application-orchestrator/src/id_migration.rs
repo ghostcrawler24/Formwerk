@@ -14,15 +14,23 @@
 //!
 //! The current branch with Working Changes (beyond the new Provenance Logs) waits: opening
 //! migrates the others, and the state names it so the UI asks as before a switch; the answer
-//! goes to [`Orchestrator::migrate_current_branch`]. A branch that exists only in the Remote is
-//! migrated when it is first checked out.
+//! goes to [`Orchestrator::migrate_current_branch`]. A state from before that comes into the
+//! project folder later is migrated in the same way, or asked about, once it is loaded
+//! ([`Orchestrator::reload_after_checkout`]): a branch of the Remote at its first checkout, one
+//! whose question was aborted when it is switched to again, and what a Pull brings. A new branch
+//! at a commit from before gets its code first and then its Branch IDs
+//! ([`Orchestrator::create_branch_at`]).
+//!
+//! After it the old Freeforms are migrated (`freeform_migration.rs`, #553), in commits of their
+//! own.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use project_kernel::{
-    BRANCH_CODES_RECORD, IdScheme, format_project_record_path, is_branch_code,
-    migrate_to_branch_ids, parse_branch_codes, renamed_id_line, suggest_branch_code,
+    BRANCH_CODES_RECORD, IdScheme, ProjectSnapshot, branch_code_of, format_project_record_path,
+    has_old_freeforms, is_branch_code, migrate_to_branch_ids, parse_branch_codes, renamed_id_line,
+    suggest_branch_code,
 };
 
 use crate::ai::Lapse;
@@ -37,10 +45,11 @@ use crate::{Orchestrator, OrchestratorError, ProgressAction, ProjectState, Switc
 const MIGRATED: &str = "ID-System umgestellt";
 
 impl Orchestrator {
-    /// The answer to the question about the Working Changes of the current branch from before
-    /// (see [`crate::ProjectState::id_migration_pending`]): `Commit` makes a Model Commit first,
-    /// `Discard` puts the folder back to the last commit (new Provenance Logs stay), as before a
-    /// switch; then the branch is migrated and the project loads again. Without `choice`,
+    /// The answer to the question about the Working Changes of the current branch from before, or
+    /// with an old Freeform (#553; see [`crate::ProjectState::id_migration_pending`]): `Commit`
+    /// makes a Model Commit first, `Discard` puts the folder back to the last commit (new
+    /// Provenance Logs stay), as before a switch; then the branch is migrated, first to the ID
+    /// system and then its Freeforms, and the project loads again. Without `choice`,
     /// Working Changes block it (the error of a blocked switch). A branch that is no longer
     /// from before changes nothing.
     pub fn migrate_current_branch(
@@ -62,8 +71,32 @@ impl Orchestrator {
             ));
         }
         self.migrate_branch_from_before(&folder, &name)?;
+        self.migrate_freeforms(&folder)?;
         self.leave_ai_state(Lapse::BranchSwitched);
         self.reload_after_checkout(Some(ProgressAction::MigrateBranch))
+    }
+
+    /// Migrates what is from before in the repository of `folder`: first the branches to the ID
+    /// system, so that what exists only in one has its Branch ID as a Freeform too, then the
+    /// Freeforms (#553). Returns the current branch if its Working Changes wait for the question.
+    /// A migration that fails leaves the project as it is; the next opening or checkout tries
+    /// again.
+    pub(crate) fn migrate_from_before(&self, folder: &Path) -> Option<String> {
+        let pending = self.migrate_id_system(folder).unwrap_or_default();
+        let freeforms_pending = self.migrate_freeforms(folder).unwrap_or_default();
+        pending.or(freeforms_pending)
+    }
+
+    /// Whether `snapshot`, the project folder after a checkout, may be from before: it has an old
+    /// Freeform, or its branch besides `main` has no Branch Code.
+    pub(crate) fn is_from_before(&self, snapshot: &ProjectSnapshot) -> bool {
+        has_old_freeforms(snapshot)
+            || self
+                .version_control
+                .current_branch(snapshot.root())
+                .ok()
+                .flatten()
+                .is_some_and(|name| name != MAIN && branch_code_of(snapshot, &name).is_none())
     }
 
     /// Migrates every local branch from before in the repository of `folder` (see the module),
@@ -101,9 +134,35 @@ impl Orchestrator {
         Ok(())
     }
 
+    /// Gives what only the new branch `name` with the Branch Code `code` has a Branch ID, if the
+    /// commit `commit_id` it was made at is from before: its `branch-codes.json` lists no branch,
+    /// while in the new ID system every branch besides `main` lists at least its own code.
+    pub(crate) fn migrate_new_branch(
+        &self,
+        folder: &Path,
+        name: &str,
+        code: &str,
+        commit_id: &str,
+    ) -> Result<(), OrchestratorError> {
+        let version_control = self.version_control.as_ref();
+        let codes = version_control
+            .file_at_commit(folder, commit_id, BRANCH_CODES_RECORD)
+            .map_err(version_control_error)?;
+        if codes.is_some_and(|text| !parse_branch_codes(&text).is_empty()) {
+            return Ok(());
+        }
+        match branch_tip(version_control, folder, MAIN)? {
+            Some(main_tip) => self.migrate_branch_to_code(folder, name, code, &main_tip),
+            None => Ok(()),
+        }
+    }
+
     /// The local branches besides `main` without an entry of their own in `branch-codes.json`
     /// of their last commit; none without a commit on `main`.
-    fn branches_from_before(&self, folder: &Path) -> Result<Vec<String>, OrchestratorError> {
+    pub(crate) fn branches_from_before(
+        &self,
+        folder: &Path,
+    ) -> Result<Vec<String>, OrchestratorError> {
         let version_control = self.version_control.as_ref();
         let branches = version_control
             .branches(folder)
@@ -202,6 +261,7 @@ impl Orchestrator {
 
     /// Migrates the branch `name` to the code `code` in a commit „ID-System umgestellt“ that
     /// names every ID it changes; `main_tip` is the last commit of `main` before the migration.
+    /// No commit if the branch has the code already and nothing only it has a Main ID.
     fn migrate_branch_to_code(
         &self,
         folder: &Path,
@@ -223,6 +283,9 @@ impl Orchestrator {
         let scheme = IdScheme::branch(code, self.id_random.clone())
             .ok_or_else(|| branch_code_error(invalid_code(code)))?;
         let (renamed, records) = migrate_to_branch_ids(&branch, common.as_ref(), &main, scheme);
+        if renamed.is_empty() && branch_code_of(&branch, name).as_deref() == Some(code) {
+            return Ok(());
+        }
         let mut files: Vec<(String, Option<String>)> = records
             .iter()
             .map(|record| {

@@ -1,0 +1,18 @@
+{
+  "id": "comment-001",
+  "recordSchemaVersion": 1,
+  "type": "commentThread",
+  "references": {
+    "objectRefs": [
+      "generic-001"
+    ]
+  },
+  "resolved": false,
+  "entries": {
+    "20261119T101200Z-k3f9": {
+      "author": "Max Muster",
+      "time": "2026-11-19T10:12:00Z",
+      "text": "Den Trog #generic-001 an die Mauer rücken?"
+    }
+  }
+}

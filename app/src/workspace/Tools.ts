@@ -23,6 +23,7 @@ import { refused, type ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { useClipboardActions } from "./Clipboard";
 import { useCommentDialog } from "./CommentDialog";
+import { useUndrawnIds } from "./ComponentListSource";
 import { useOpenIssueDialog } from "./IssueDialog";
 import { useContextPick } from "./ContextPick";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
@@ -275,7 +276,9 @@ export function useTools({
   const shownLocked = locked !== null && draws;
   const editable = REGISTRY[indexOf(tool)].editsSelection === true;
   const [selectionMethod] = useSessionSetting(SELECTION_METHOD);
-  const selection = useSelection(scene, selectionMethod);
+  // What the project has on the Storey without a drawing, e.g. a Freiform (#554).
+  const undrawn = useUndrawnIds(storeyId);
+  const selection = useSelection(scene, selectionMethod, undrawn);
   const [marquee] = useMarquee(storeyId);
   // The track of this tab; the tools get it with the input aids.
   const [track, setTrack] = useState<TrackState>(EMPTY_TRACK);
@@ -604,6 +607,7 @@ export function useTools({
     storeyId,
     scenes: [{ ...scene, storeyId }],
     selection,
+    undrawn,
     subjects: limited.subjects,
     before: () => switchTo(DEFAULT_TOOL),
     handleChange,

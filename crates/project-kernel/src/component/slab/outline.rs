@@ -9,8 +9,8 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use super::super::shape::profile_size;
 use crate::ProjectRecord;
+use crate::derivation::number_array2_field;
 use crate::plane::Point;
 use crate::polygon::{Vertex, crosses_itself, encloses_area, outer_points, signed_area};
 use crate::representation::string_field;
@@ -39,7 +39,10 @@ pub(crate) fn slab_outline(json: &Value) -> Option<Vec<OutlinePoint>> {
     match json.pointer("/placement/outline") {
         Some(outline) => read_outline(outline),
         None => {
-            let [width, depth] = profile_size(json).unwrap_or([1.0, 1.0]);
+            let [width, depth] = json
+                .get("parameters")
+                .and_then(|parameters| number_array2_field(parameters, "size"))
+                .unwrap_or([1.0, 1.0]);
             Some(
                 [[0.0, 0.0], [width, 0.0], [width, depth], [0.0, depth]]
                     .map(|point| OutlinePoint {

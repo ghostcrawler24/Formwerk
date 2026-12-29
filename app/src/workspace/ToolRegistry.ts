@@ -55,7 +55,7 @@ export const DEFAULT_TOOL: ToolId = TOOLS[0].id;
 /**
  * The tool that draws components of the Component Kind `kind`, as the core names it (e.g. the
  * `objectType` of the Bauteil-Liste); `undefined` for a kind no tool draws, e.g. the Freiform
- * (`genericObject`), which therefore has no settings, no Pipette and no Spritze.
+ * (`freeform`), which therefore has no settings, no Pipette and no Spritze.
  */
 export function toolOfKind(kind: string): DrawingTool | undefined {
   return DRAWING_TOOLS.find((tool) => tool.draws.kind === kind);

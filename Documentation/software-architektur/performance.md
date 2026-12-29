@@ -563,6 +563,17 @@ flowchart TD
     Änderungen) und kopierte jeden Record; beides entfällt, wenn nichts fehlt.
   - Klonen öffnet über denselben Weg. Eine Migration lädt zusätzlich die Stände der Branches,
     die sie umstellt.
+  - **Alte Freiformen suchen (#553)** darf ein Projekt ohne sie fast nichts kosten. Die
+    Versionsverwaltung liest dafür mit `files_in_folders` über alle Branches nur die Ordner
+    `objects/generic…` der letzten Commits und jeden gleichen Ordner einmal; Stände lädt das
+    Öffnen erst, wenn dort eine liegt. Gemessen an 400 Bauteilen (davon 10 Objekte) und 20
+    Branches neben `main` (Debug-Profil, andere Läufe daneben, Median aus sechs Runden, in
+    Klammern die Spanne): Die Suche kostet 51 ms (41–67) statt 3,7 s (3,3–6,2) im ersten
+    Entwurf, der jeden Commit mit dem Ordner verglich, und liest 10 statt 210 Dateien. Dazu
+    kommt ein weiteres Auflisten der Branches mit 34 ms (27–54); das ganze Öffnen dauert so
+    0,61 s (0,54–0,87).
+  - Nach einem Wechsel des Branch und einem Pull prüft `reload_after_checkout` nur den Stand, den
+    es ohnehin lädt; die anderen Branches liest es erst, wenn dieser von vorher ist.
   - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; die Messung nach
     M26 folgt in Abschnitt 12): Öffnen im Orchestrator bei 1000 Elementen 1,1–1,8 → 0,5–0,6 s,
     bei 2500 3,1–4,9 → 1,5–2,2 s. Ohne den ersten Lauf nach dem Build: Er lud 8,6 s (1000) und

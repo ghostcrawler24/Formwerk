@@ -39,7 +39,7 @@ _Avoid_: Branch-Präfix
 Art, wie der Project Kernel im aktuellen Stand neue IDs vergibt: *Main* (Main ID) oder *Branch mit Code* (Branch ID). Der Application Orchestrator setzt es aus dem Git-Branch und seinem Branch Code (`IdScheme`).
 
 **Zuordnungstabelle**:
-Zuordnung Branch ID → Main ID aller Bauteile, die in `main` angekommen sind. Sie ist keine eigene Datei, sondern steht zusammen in den Dateien unter `provenance/merge/`; alte Branch IDs in Texten werden darüber aufgelöst.
+Zuordnung Branch ID → Main ID aller Bauteile, die in `main` angekommen sind. Sie ist keine eigene Datei, sondern steht zusammen in den Dateien unter `provenance/merge/`; alte Branch IDs in Texten werden darüber aufgelöst. Sie nennt auch die neue ID jeder Freiform, die beim Öffnen vom Object zur eigenen Art umgestellt wurde (`generic-001` → `freeform-001`).
 
 **Promotion**:
 Ein Non-Addressable Detail (z. B. eine Wandschicht) zu einer eigenen Project Entity machen.
@@ -64,11 +64,11 @@ Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
 **Component Kind (Bauteilart)**:
-Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür) und `genericObject`, das im Code noch die Freeform ist; nach [ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md) heißt die Freeform `freeform`, und `genericObject` bleibt dem Object. Sie kennt ihren Anzeigenamen („Wand“). Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform) und `genericObject` (Object). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (z. B. Parameterliste, Prüfung, Mengen, Typen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
 **Component Module (Bauteilmodul)**:
-Code-Modul einer Component Kind im Project Kernel hinter der Schnittstelle `ComponentModule` (`crates/project-kernel/src/component/`): Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader, Mengen, ID-Präfix, Rolle, Werte für Kriterien, Verbindungen, Spiegeln und Asset-Verweise. Die Registry liefert es zu jeder Art ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)). Nicht das Module (Modul) aus Bauteilen wie in Archicad.
+Code-Modul einer Component Kind im Project Kernel hinter der Schnittstelle `ComponentModule` (`crates/project-kernel/src/component/`): Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader, Mengen, ID-Präfix, Rolle, Regeln und Kennwerte für die KI, Werte für Kriterien, Verbindungen, Spiegeln, Asset-Verweise, Verschneidung, Eingaben des Cache Key und Typen. Pflicht sind Art, ID-Präfix und Regeln. Die Registry liefert es zu jeder Art ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)). Nicht das Module (Modul) aus Bauteilen wie in Archicad.
 _Avoid_: Modul (allein), Werkzeug-Modul
 
 **Component Source**:
@@ -87,11 +87,11 @@ _Avoid_: Host Object
 _Avoid_: Child Object
 
 **Freeform (Freiform)**:
-Element ohne Werkzeug, gezeichnet oder per Node Workflow aufgebaut: ein Main Node (3D: Position, Geschoss, Drehung und Standard-Baustoff; 2D: die View) und einfache Nodes. Feld `type` `freeform`, IDs `freeform-001` ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md); im Code heute noch `genericObject`, ältere Projekte werden beim Laden migriert). Parametrische und mitgelieferte Elemente der Library sind Freeforms; ein importiertes Mesh ist ein Object. In 2D ist sie ein Annotation Object der View.
+Element ohne Werkzeug, gezeichnet oder per Node Workflow aufgebaut: ein Main Node (3D: Position, Geschoss, Drehung und Standard-Baustoff; 2D: die View) und einfache Nodes. Feld `type` `freeform`, IDs `freeform-001` ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)). Bis ihr Main Node und ihre Nodes gebaut sind (M11), ist sie ein Quader mit `parameters.size`. Parametrische und mitgelieferte Elemente der Library sind Freeforms; ein importiertes Mesh ist ein Object. In 2D ist sie ein Annotation Object der View.
 _Avoid_: Base, Grundkörper, genericObject (das ist das Object)
 
 **Object (Objekt)**:
-3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form. Liegt wie die Freiform-Vorlagen in der Library. Kann keine Subblocks aufnehmen.
+3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form (`parameters.kind` `assetReference`; ein Grundkörper `primitive` ist ein Validation Error, das ist eine Freeform). Liegt wie die Freiform-Vorlagen in der Library. Kann keine Subblocks aufnehmen.
 _Avoid_: Bibliotheksobjekt (für mitgelieferte parametrische Elemente, das sind Freeforms), Asset (das ist die Datei)
 
 **Library (Bibliothek)**:
@@ -615,7 +615,7 @@ Verweis auf den Ursprung einer Änderung.
 _Avoid_: Dependency, Parent Link
 
 **Provenance Log**:
-Protokoll der ändernden Aktionen der KI und der Merges im Projekt, eine Datei je Eintrag unter `provenance/<quelle>/`: `provenance/ai/` je Auftrag in Approval oder Full Access, `provenance/merge/` je Merge und je Übernahme aus einem Branch. Änderungen des Nutzers werden nicht protokolliert; ein älteres `provenance.jsonl` zählt der Kernel nur.
+Protokoll der ändernden Aktionen der KI und der Merges im Projekt, eine Datei je Eintrag unter `provenance/<quelle>/`: `provenance/ai/` je Auftrag in Approval oder Full Access, `provenance/merge/` je Merge und je Übernahme aus einem Branch. Änderungen des Nutzers werden nicht protokolliert; von einem älteren Protokoll in einer einzigen Datei zählt der Kernel nur die Zeilen.
 _Avoid_: Audit Log, History File
 
 ## Tests

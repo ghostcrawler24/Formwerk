@@ -13,6 +13,10 @@
 //! - A component the other branch has with a Branch ID, which `main` has since under its Main
 //!   ID (its `branchId`), is that component: the other branch is read with the Main IDs
 //!   first, like a merge does (`id_rewrite`).
+//! - A Freeform from before it was a kind of its own (#553), which the other branch or the
+//!   common state still has as an Object with a primitive, is read migrated
+//!   (`freeform_migration.rs`); a new ID the current branch does not list yet goes into
+//!   `mainIds` of the Provenance file, also into a branch besides `main`.
 //! - Into `main` (`creation_times`) a component that comes with a Branch ID arrives for the
 //!   first time: it gets its Main ID in the same change, by the rules of a merge into `main`
 //!   (hosts first, then by creation time), with `id`, `branchId`, references and folder; the
@@ -32,15 +36,18 @@ use std::path::PathBuf;
 use serde::Serialize;
 
 use super::items::descendants;
-use super::outcome::{
-    MERGE_PROVENANCE_FOLDER, counters_text, object_records, records_between, switch_to_main_ids,
+use super::outcome::{counters_text, object_records, records_between, switch_to_main_ids};
+use super::provenance::{
+    MainId, MergeLog, MergeLogKind, ProvenanceHead, ProvenanceStamp, read_merge_logs,
 };
-use super::provenance::{MainId, MergeLog, MergeLogKind, ProvenanceHead, read_merge_logs};
 use super::three_way::same;
 use super::{MergeInfo, Records, Side, kind_of, other_entities};
 use crate::change_description::ChangeWork;
 use crate::connection::{
     WallEnd, WallEndRef, has_connections, set_wall_connections, wall_connections,
+};
+use crate::freeform_migration::{
+    freeform_ids, known_freeform_ids, listed_freeform_ids, old_freeforms, with_new_ids,
 };
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::id_rewrite::{OldId, main_ids_by_branch_id, with_renamed_ids};
@@ -145,6 +152,23 @@ pub(crate) fn take_over_from_branch(
             "taking over needs at least one 3D Object",
         ));
     }
+    // An old Freeform the current branch has itself keeps its old ID on all three states.
+    let mut freeforms = freeform_ids(&[snapshot, other]);
+    for (old, new) in known_freeform_ids(&[common]) {
+        freeforms.entry(old).or_insert(new);
+    }
+    let own_old_freeforms = old_freeforms(snapshot);
+    freeforms.retain(|old, _| !own_old_freeforms.contains_key(old.as_str()));
+    let was_old = old_freeforms(other);
+    let entity_ids: Vec<String> = entity_ids
+        .iter()
+        .map(|id| match freeforms.get(id) {
+            Some(new) if was_old.contains_key(id.as_str()) => new.clone(),
+            _ => id.clone(),
+        })
+        .collect();
+    let common = &common.with_changes(&with_new_ids(common, &freeforms));
+    let other = &other.with_changes(&with_new_ids(other, &freeforms));
     // What arrived in `main` before has its Main ID there, on the other branch still the
     // Branch ID.
     let known = main_ids_by_branch_id(snapshot);
@@ -229,38 +253,48 @@ pub(crate) fn take_over_from_branch(
             Some(counters_text(snapshot, &counters)),
         ));
     }
+    // The new IDs of old Freeforms the current branch does not list yet.
+    let listed = listed_freeform_ids(&[snapshot]);
+    let mut main_ids: Vec<MainId> = freeforms
+        .iter()
+        .filter(|(old, new)| {
+            let new = known_id(new);
+            taken.contains(&new) && !listed.contains_key(*old)
+        })
+        .map(|(old, new)| MainId::new(old.clone(), new.clone()))
+        .collect();
     let mut new_entity_ids: Vec<String> = taken
         .into_iter()
         .filter(|id| !current.records.contains_key(id))
         .collect();
-    if let Some(creation_times) = creation_times {
-        let taken_over = snapshot.with_changes(&changed_records);
-        let (main_ids, switch) = switch_to_main_ids(&taken_over, creation_times);
-        if !main_ids.is_empty() {
-            let provenance = vec![ChangedRecord::new(
-                snapshot,
-                PathBuf::from(format!(
-                    "{MERGE_PROVENANCE_FOLDER}/{}-{short_id}.json",
-                    time.replace(':', "-")
-                )),
-                Some(format_project_record(&TakeOverProvenance {
-                    head: ProvenanceHead::new(Some("takeOver"), time, info),
-                    entity_ids: &entity_ids,
-                    main_ids: &main_ids,
-                })),
-            )];
-            let switched = taken_over.with_changes(&switch);
-            changed_records = records_between(
-                snapshot,
-                &switched.with_changes(&provenance),
-                &[&changed_records, &switch, &provenance],
-            );
-            for id in &mut new_entity_ids {
-                if let Some(main_id) = main_ids.iter().find(|main_id| main_id.branch_id() == id) {
-                    *id = main_id.main_id().to_string();
-                }
-            }
+    let taken_over = snapshot.with_changes(&changed_records);
+    let (arrived, switch) = match creation_times {
+        Some(creation_times) => switch_to_main_ids(&taken_over, creation_times),
+        None => (Vec::new(), Vec::new()),
+    };
+    for id in &mut new_entity_ids {
+        if let Some(main_id) = arrived.iter().find(|main_id| main_id.earlier_id() == id) {
+            *id = main_id.main_id().to_string();
         }
+    }
+    main_ids.extend(arrived);
+    if !main_ids.is_empty() {
+        let stamp = ProvenanceStamp { time, short_id };
+        let provenance = vec![ChangedRecord::new(
+            snapshot,
+            stamp.record_path(),
+            Some(format_project_record(&TakeOverProvenance {
+                head: ProvenanceHead::new(Some("takeOver"), stamp, info),
+                entity_ids: &entity_ids,
+                main_ids: &main_ids,
+            })),
+        )];
+        let switched = taken_over.with_changes(&switch);
+        changed_records = records_between(
+            snapshot,
+            &switched.with_changes(&provenance),
+            &[&changed_records, &switch, &provenance],
+        );
     }
     changed_records.sort_by(|left, right| left.path().cmp(right.path()));
     Ok(ChangeWork {
@@ -300,14 +334,14 @@ pub fn base_with_take_overs<E>(
         let source = state_of(log.source_commit())?;
         for main_id in log.main_ids() {
             let index = base.index();
-            if index.entity(main_id.branch_id()).is_some()
+            if index.entity(main_id.earlier_id()).is_some()
                 || index.entity(main_id.main_id()).is_some()
             {
                 continue;
             }
             let Some(record) = source
                 .index()
-                .entity(main_id.branch_id())
+                .entity(main_id.earlier_id())
                 .and_then(|entry| source.record(entry.record_path()))
             else {
                 continue;

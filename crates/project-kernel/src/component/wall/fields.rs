@@ -54,6 +54,10 @@ pub(super) const TOP_OFFSET: &str = "topOffset";
 /// (#180): those of its Assembly without one.
 const BOUNDARY_PEN: &str = "boundaryPen";
 
+/// Key of the Line Type of the boundaries between the layers, `parameters.boundaryLineTypeRef`:
+/// that of each layer of the Assembly without one.
+pub(super) const BOUNDARY_LINE_TYPE_REF: &str = "boundaryLineTypeRef";
+
 /// Key of the wall's arc angle, which lives in `placement`, not in `parameters`: 0 for a
 /// straight wall, also without the field, which a value of 0 removes.
 const ARC_ANGLE: &str = "arcAngle";
@@ -562,7 +566,7 @@ fn field_table() -> Vec<WallField> {
         ),
         entry(
             display(parameter(
-                "boundaryLineTypeRef",
+                BOUNDARY_LINE_TYPE_REF,
                 "Linientyp der Schichtlinien",
                 ParameterGroup::Display,
                 ParameterKind::CadAttribute(CadAttributeKind::LineType),

@@ -1,5 +1,6 @@
 import type { ProjectState, SceneMesh, SceneSlab, WallEndRef } from "../../BackendClient";
 import { withoutConnections } from "../Connections";
+import { idForm } from "../Ids";
 import { slabsOf } from "../Slabs";
 import {
   changedTo,
@@ -10,6 +11,7 @@ import {
   numberedId,
   type MockChange,
 } from "../MockProject";
+import { undrawnAmong } from "../Undrawn";
 
 /**
  * „Auf Geschoss verschieben“ (`copy` false) of the walls `entityIds` to the one Storey in
@@ -18,7 +20,8 @@ import {
  * of the new Storey. Moving dissolves the connections to walls that stay behind, in both
  * walls, and a wall on that Storey already stays, so moving everything to its own Storey
  * is no Undo Step. Copies get new IDs like the kernel's, Storey by Storey, and are
- * connected among themselves as their originals are. The mock has no Top Storeys.
+ * connected among themselves as their originals are. A component no scene draws goes to the
+ * Storey in the Bauteil-Liste. The mock has no Top Storeys.
  */
 export function moveToStoreys(entityIds: string[], storeys: string[], copy: boolean): MockChange {
   return (state, numbers) => {
@@ -30,7 +33,9 @@ export function moveToStoreys(entityIds: string[], storeys: string[], copy: bool
           scene.walls.some((wall) => wall.entityId === wallId) ||
           slabsOf(scene).some((slab) => slab.entityId === wallId),
       );
-    const unknownWall = entityIds.find((id) => sceneOf(id) === undefined);
+    const undrawn = new Map(undrawnAmong(state.components).map((entry) => [entry.id, entry]));
+    const storeyOf = (id: string) => sceneOf(id)?.storeyId ?? undrawn.get(id)?.storeyId;
+    const unknownWall = entityIds.find((id) => sceneOf(id) === undefined && !undrawn.has(id));
     const targets = storeys.map((id) => project.storeys.find((storey) => storey.id === id));
     const unknownStorey = storeys.find((_, index) => targets[index] === undefined);
     if (entityIds.length === 0) {
@@ -59,7 +64,7 @@ export function moveToStoreys(entityIds: string[], storeys: string[], copy: bool
     });
     if (!copy) {
       const target = storeys[0];
-      const moving = entityIds.filter((id) => sceneOf(id)?.storeyId !== target);
+      const moving = entityIds.filter((id) => storeyOf(id) !== target);
       if (moving.length === 0) {
         // Like the kernel: a change that changes no file is no Undo Step.
         return noChange();
@@ -112,10 +117,34 @@ export function moveToStoreys(entityIds: string[], storeys: string[], copy: bool
           ],
         })),
       };
-      return changedTo({ ...state, project: changed });
+      const components = state.components?.map((entry) =>
+        isMoving(entry.id) ? { ...entry, storeyId: target } : entry,
+      );
+      return changedTo({
+        ...state,
+        project: changed,
+        ...(components === undefined ? {} : { components }),
+      });
     }
 
-    return copiesOnStoreys(project, entityIds, storeys)(state, numbers);
+    const drawn = entityIds.filter((id) => !undrawn.has(id));
+    const outcome = copiesOnStoreys(project, drawn, storeys)(state, numbers);
+    if (drawn.length === entityIds.length || outcome.status !== "changed") {
+      return outcome;
+    }
+    // The copies of those no scene draws, each with the next number of its prefix.
+    const components = [...(state.components ?? [])];
+    for (const storeyId of storeys) {
+      for (const id of entityIds) {
+        const entry = undrawn.get(id);
+        if (entry !== undefined) {
+          const prefix = idForm(id)?.prefix ?? entry.objectType;
+          const number = highestNumber(components.map((other) => other.id), prefix, 0) + 1;
+          components.push({ ...entry, id: numberedId(prefix, number), storeyId });
+        }
+      }
+    }
+    return { ...outcome, state: { ...outcome.state, components } };
   };
 }
 

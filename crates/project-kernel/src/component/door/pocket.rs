@@ -20,7 +20,7 @@ use crate::component::opening::Coverage;
 use crate::component::opening::typed::SlidingKind;
 use crate::component::types;
 use crate::component::wall::wall_faces;
-use crate::component_kind::ComponentKind;
+use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::numerical_interpretation::{number_field, round_coordinate};
 use crate::project_settings::project_settings;
 use crate::representation::{object_host_reference, string_field};
@@ -220,8 +220,8 @@ pub(super) fn errors(
         };
         let other_kind = ComponentKind::of_record(other);
         let other_id = string_field(other, "id").unwrap_or("<unknown>");
-        if !other_kind.is_hosted_opening()
-            || string_field(other, "role") != Some("subblock")
+        if !other_kind.is_subblock()
+            || string_field(other, "role") != Some(ComponentRole::Subblock.record_text())
             || other_record.relative_path() == record.relative_path()
         {
             continue;

@@ -188,32 +188,39 @@ fn the_description_of_a_wall_is_no_preset_and_the_syringe_keeps_that_of_the_wall
 /// without a tool must not take it from them (#551).
 #[test]
 fn the_syringe_on_a_component_without_a_tool_is_an_error_and_changes_nothing() {
-    let user_data = UserDataFolder::new();
-    let folder = fixture_project("valid-generic-object-asset-reference");
-    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
-    orchestrator.open_project(folder.path()).unwrap();
-    orchestrator
-        .save_tool_presets("wall", &[set("renovationStatus", text("demolish"))])
-        .unwrap();
-    let before = record(folder.path(), "generic-chair-001");
-    let undo_before = orchestrator.project_state().unwrap().undo;
+    for (fixture, id, kind) in [
+        ("valid-freeform", "freeform-001", "freeform"),
+        (
+            "valid-generic-object-asset-reference",
+            "generic-chair-001",
+            "genericObject",
+        ),
+    ] {
+        let user_data = UserDataFolder::new();
+        let folder = fixture_project(fixture);
+        let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+        orchestrator.open_project(folder.path()).unwrap();
+        orchestrator
+            .save_tool_presets("wall", &[set("renovationStatus", text("demolish"))])
+            .unwrap();
+        let before = record(folder.path(), id);
+        let undo_before = orchestrator.project_state().unwrap().undo;
 
-    let error = orchestrator
-        .spray_tool_presets("generic-chair-001")
-        .unwrap_err();
+        let error = orchestrator.spray_tool_presets(id).unwrap_err();
 
-    assert_eq!(
-        error,
-        OrchestratorError::NoParameterList {
-            tool: "genericObject".to_string()
-        }
-    );
-    assert_eq!(
-        error.to_string(),
-        "Das Werkzeug „genericObject“ hat keine Einstellungen."
-    );
-    assert_eq!(record(folder.path(), "generic-chair-001"), before);
-    assert_eq!(orchestrator.project_state().unwrap().undo, undo_before);
+        assert_eq!(
+            error,
+            OrchestratorError::NoParameterList {
+                tool: kind.to_string()
+            }
+        );
+        assert_eq!(
+            error.to_string(),
+            format!("Das Werkzeug „{kind}“ hat keine Einstellungen.")
+        );
+        assert_eq!(record(folder.path(), id), before);
+        assert_eq!(orchestrator.project_state().unwrap().undo, undo_before);
+    }
 }
 
 #[test]

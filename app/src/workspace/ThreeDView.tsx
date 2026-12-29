@@ -20,6 +20,7 @@ import type { ChangeHandler } from "./Changes";
 import { useClipboardActions } from "./Clipboard";
 import { markedOf, useMarqueeSubjects } from "./Marquee";
 import { CompareHead } from "./CompareHead";
+import { useUndrawnIds } from "./ComponentListSource";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
@@ -32,6 +33,9 @@ export const THREE_D_VIEW = "3d";
 
 /** Title of the tab 3D. */
 export const THREE_D_TITLE = "3D";
+
+/** With a Markierungsbereich: the same empty list every render. */
+const NO_UNDRAWN: readonly string[] = [];
 
 /** The display modes (Darstellungsarten) of the tab 3D with their names, in this order. */
 const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
@@ -121,7 +125,11 @@ export function ThreeDView({
         : { ...scene, meshes: scene.meshes.filter((mesh) => marked.has(mesh.entityId)) },
     [scene, marked],
   );
-  const selection = useSelection(shown);
+  // What the project has without a drawing, e.g. a Freiform (#554); none of it touches a
+  // Markierungsbereich.
+  const everyUndrawn = useUndrawnIds(null);
+  const undrawn = marked === null ? everyUndrawn : NO_UNDRAWN;
+  const selection = useSelection(shown, "touched", undrawn);
   // The preview of an open AI Change Set (#223), drawn with the model.
   const proposal = useAiPreview()?.allStoreysScene ?? null;
   const within = (entityIds: readonly string[]) => markedOf(marked, entityIds);
@@ -135,6 +143,7 @@ export function ThreeDView({
     storeyId: pasteStoreyId,
     scenes: storeyScenes,
     selection,
+    undrawn,
     subjects: limited.subjects,
     before: () => {},
     handleChange,

@@ -10,13 +10,12 @@
 //! it and commits it.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use serde::Serialize;
 
 use super::MergeInfo;
-use super::outcome::{MERGE_PROVENANCE_FOLDER, records_between, switch_to_main_ids};
-use super::provenance::{MainId, ProvenanceHead};
+use super::outcome::{records_between, switch_to_main_ids};
+use super::provenance::{MainId, ProvenanceHead, ProvenanceStamp};
 use crate::writing::{format_project_record, write_changed_records};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -41,23 +40,12 @@ pub fn arrive_in_main(
     if main_ids.is_empty() {
         return None;
     }
-    let info = MergeInfo {
-        target: "main".to_string(),
-        source: String::new(),
-        base_commit: String::new(),
-        target_commit: String::new(),
-        source_commit: String::new(),
-    };
-    records.push(ChangedRecord::new(
+    records.push(provenance_record(
         snapshot,
-        PathBuf::from(format!(
-            "{MERGE_PROVENANCE_FOLDER}/{}-{short_id}.json",
-            time.replace(':', "-")
-        )),
-        Some(format_project_record(&ArrivalProvenance {
-            head: ProvenanceHead::new(Some("arrival"), time, &info),
-            main_ids: &main_ids,
-        })),
+        "arrival",
+        "main",
+        &main_ids,
+        ProvenanceStamp { time, short_id },
     ));
     let after = snapshot.with_changes(&records);
     let records = records_between(snapshot, &after, &[&records]);
@@ -93,14 +81,55 @@ impl ArrivalInMain {
     }
 }
 
-/// The Provenance file `provenance/merge/<time>-<short id>.json` of an arrival: the fields of a
-/// merge's, read by [`super::read_merge_logs`], with `kind`. No branch and no commit is its
-/// source, so these fields are empty.
+/// The Provenance file of the kind `kind` that lists `ids` (old ID → new ID) as `mainIds`
+/// without a merge, for the migration of the old Freeforms (`freeform_migration.rs`, #553).
+pub(crate) fn main_ids_record(
+    snapshot: &ProjectSnapshot,
+    kind: &'static str,
+    target: &str,
+    ids: &BTreeMap<String, String>,
+    stamp: ProvenanceStamp<'_>,
+) -> ChangedRecord {
+    let main_ids: Vec<MainId> = ids
+        .iter()
+        .map(|(old, new)| MainId::new(old.clone(), new.clone()))
+        .collect();
+    provenance_record(snapshot, kind, target, &main_ids, stamp)
+}
+
+fn provenance_record(
+    snapshot: &ProjectSnapshot,
+    kind: &'static str,
+    target: &str,
+    main_ids: &[MainId],
+    stamp: ProvenanceStamp<'_>,
+) -> ChangedRecord {
+    let info = MergeInfo {
+        target: target.to_string(),
+        source: String::new(),
+        base_commit: String::new(),
+        target_commit: String::new(),
+        source_commit: String::new(),
+    };
+    ChangedRecord::new(
+        snapshot,
+        stamp.record_path(),
+        Some(format_project_record(&ArrivalProvenance {
+            head: ProvenanceHead::new(Some(kind), stamp, &info),
+            main_ids,
+        })),
+    )
+}
+
+/// The Provenance file `provenance/merge/<time>-<short id>.json` of an arrival and of the
+/// migration of the old Freeforms: the fields of a merge's, read by
+/// [`super::read_merge_logs`], with `kind`. No branch and no commit is its source, so these
+/// fields are empty.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ArrivalProvenance<'a> {
     #[serde(flatten)]
     head: ProvenanceHead<'a>,
-    /// The Branch IDs that got their Main ID.
+    /// The IDs that got a new one.
     main_ids: &'a [MainId],
 }

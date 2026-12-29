@@ -13,6 +13,7 @@ use crate::component::cache_inputs::{
 use crate::component::component_module;
 use crate::component::door::pocket;
 use crate::component::types::type_input;
+use crate::component_kind::ComponentRole;
 use crate::representation::object_host_reference;
 
 /// What the hole of the opening `json` depends on beside its record and its wall: its type
@@ -96,8 +97,8 @@ pub(in crate::component) fn hosted_inputs(
 ) -> Vec<CacheInput> {
     let mut inputs = Vec::new();
     for object in snapshot.objects_hosted_by([wall_id]) {
-        let Some(module) =
-            component_module(object.kind()).filter(|module| module.role() == "subblock")
+        let Some(module) = component_module(object.kind())
+            .filter(|module| module.role() == ComponentRole::Subblock)
         else {
             continue;
         };

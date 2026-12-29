@@ -1,9 +1,9 @@
 {
-  "id": "generic-box-001",
+  "id": "freeform-001",
   "recordSchemaVersion": 1,
-  "type": "genericObject",
+  "type": "freeform",
   "role": "block",
-  "name": "Primitive Box",
+  "name": "Pflanzentrog",
   "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
@@ -12,8 +12,6 @@
     "coordinateFrame": "project"
   },
   "parameters": {
-    "kind": "primitive",
-    "primitiveType": "box",
-    "size": [1.0, 1.0, 1.0]
+    "size": [2.0, 0.5, 0.75]
   }
 }

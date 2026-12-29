@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::cad_attributes::wall_layer;
 use crate::component::renovation::{self, RENOVATION_STATUS};
 use crate::component::types::{ComponentTypes, TYPE_REF, assign};
-use crate::component_kind::ComponentKind;
+use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::round_coordinate;
 use crate::object_parameters::{ParameterSetting, ParameterValue, check_setting};
@@ -94,7 +94,7 @@ pub(crate) fn create_opening(
         "id": id,
         "recordSchemaVersion": RECORD_SCHEMA_VERSION,
         "type": kind,
-        "role": "subblock",
+        "role": ComponentRole::Subblock.record_text(),
         "name": opening.types.component.display_name(),
     });
     if let Some(layer) = wall_layer(snapshot) {

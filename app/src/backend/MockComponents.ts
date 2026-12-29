@@ -4,6 +4,7 @@ import type {
   ProjectState,
   SceneSlab,
 } from "./BackendClient";
+import type { MockListedComponent } from "./mock/Undrawn";
 import { perimeter as ringPerimeter, pieceLength, ringPieces, signedArea } from "../plan/Polygon";
 
 /**
@@ -40,7 +41,8 @@ export function mockComponentList(
             storeyId: scene.storeyId,
           })),
         ]);
-  return entries.map((entry) => ({
+  // The core's list does not name the Layer.
+  return entries.map(({ layerRef: _, ...entry }: MockListedComponent) => ({
     ...entry,
     aiAccess: aiAccessOf(entry.id, lockedForAi),
   }));

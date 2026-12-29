@@ -173,6 +173,14 @@ impl Orchestrator {
         self.commit_branch_code(&folder, name, &code, &created_title(name, &code))
             .and_then(|()| self.load_branch_code(&folder, Some(ProgressAction::CreateBranch)))
             .inspect_err(|_| self.withdraw_new_branch(&folder, previous.as_deref(), name))?;
+        if self.current_project()?.id_migration_pending.is_some() {
+            // The Working Changes came along: the question is about the new branch now.
+            let pending =
+                self.freeforms_waiting_in_working_changes(&self.current_project()?.snapshot);
+            if let Some(project) = &mut self.open_project {
+                project.id_migration_pending = pending;
+            }
+        }
         self.branches()
     }
 
@@ -180,10 +188,11 @@ impl Orchestrator {
     /// the history and makes it the current one, like „Neuer Branch“ (#354): the project loads
     /// from that commit as with [`Orchestrator::switch_branch`], whose rules for Working
     /// Changes and `choice` apply (#361). The branch has the Branch Code `code` (the suggestion
-    /// without one) in a first commit of its own, as with [`Orchestrator::create_branch`].
-    /// Nothing is created if the name breaks a rule of Git or exists already or the code does
+    /// without one) in a first commit of its own, as with [`Orchestrator::create_branch`]; the
+    /// state of a commit from before the ID system or with an old Freeform is migrated after it
+    /// (#465, #553). Nothing is created if the name breaks a rule of Git or exists already or the code does
     /// not fit (the error says which), and nothing stays created if the switch does not take
-    /// place. The project loads once, after that first commit.
+    /// place. The project loads once, after those commits.
     pub fn create_branch_at(
         &mut self,
         name: &str,
@@ -204,12 +213,15 @@ impl Orchestrator {
         self.check_out(&folder, name, choice).inspect_err(|_| {
             let _ = self.version_control.delete_branch(&folder, name);
         })?;
-        let committed = self.commit_branch_code(&folder, name, &code, &created_title(name, &code));
-        if committed.is_err() {
+        // The code before the project loads: without one the branch counts as from before.
+        let coded = self
+            .commit_branch_code(&folder, name, &code, &created_title(name, &code))
+            .and_then(|()| self.migrate_new_branch(&folder, name, &code, commit_id));
+        if coded.is_err() {
             self.withdraw_new_branch(&folder, previous.as_deref(), name);
         }
         let state = self.reload_after_checkout(Some(ProgressAction::CreateBranch));
-        committed.and(state)
+        coded.and(state)
     }
 
     /// The history of the open project: the Model Commits of every branch in topological
@@ -239,9 +251,9 @@ impl Orchestrator {
     /// Working Changes block it, unless `choice` says what to do with them (#361): `Commit`
     /// makes a Model Commit first, with the checks of every Model Commit; if it fails, its
     /// error is the answer and nothing is switched. `Discard` puts the folder back to the
-    /// last commit first. Without Working Changes, `choice` does nothing. A branch that
-    /// exists only in the Remote and is from before the ID system of ADR 0019 is migrated
-    /// once it is checked out (#465).
+    /// last commit first. Without Working Changes, `choice` does nothing. A branch from before
+    /// the ID system of ADR 0019 or with an old Freeform, e.g. one that existed only in the
+    /// Remote, is migrated once it is checked out (#465, #553).
     ///
     /// The AI Change Set lapses only once the switch is made (Story 23: as on closing the
     /// project): a refused switch keeps it open (Story 20, „Abbrechen“), and its Provenance
@@ -277,16 +289,16 @@ impl Orchestrator {
             .version_control
             .branches(folder)
             .map_err(version_control_error)?;
-        let remote_only = match branches.iter().find(|branch| branch.name == name) {
-            None if self.is_remote_only(folder, name)? => true,
+        match branches.iter().find(|branch| branch.name == name) {
+            None if self.is_remote_only(folder, name)? => {}
             None => {
                 return Err(version_control_error(VersionControlError::BranchMissing {
                     name: name.to_string(),
                 }));
             }
             Some(branch) if branch.is_current => return Ok(false),
-            Some(_) => false,
-        };
+            Some(_) => {}
+        }
         let changed = self.changed_files_beyond_formwerks_own(folder)?;
         if !changed.is_empty() {
             match choice {
@@ -307,11 +319,6 @@ impl Orchestrator {
         self.version_control
             .switch_branch(folder, name)
             .map_err(version_control_error)?;
-        if remote_only {
-            // A branch of the Remote from before is migrated at its first checkout (#465); if
-            // that fails, it stays in the old format until the next opening.
-            let _ = self.migrate_branch_from_before(folder, name);
-        }
         self.leave_ai_state(Lapse::BranchSwitched);
         Ok(true)
     }

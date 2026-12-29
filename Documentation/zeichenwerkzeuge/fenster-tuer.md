@@ -544,7 +544,7 @@ Anmerkungen:
 
 ## Flächennamen
 
-Fenster und Tür haben je einen eigenen Körper; alle Flächen eines Teils tragen seinen Namen. Die Oberfläche kommt vom Baustoff des Teils, ein Teil ohne Baustoff hat keine. `sideSurfaces` und `surface` gibt es bei beiden nicht. [ADR 0007](../../docs/adr/0007-flaechen-tragen-namen.md) führt diese Namen noch nicht.
+Fenster und Tür haben je einen eigenen Körper; alle Flächen eines Teils tragen seinen Namen. Die Oberfläche kommt vom Baustoff des Teils, ein Teil ohne Baustoff hat keine. `sideSurfaces` und `surface` gibt es bei beiden nicht. Die Namen aller Bauteilarten stehen in [ADR 0007](../../docs/adr/0007-flaechen-tragen-namen.md#nachtrag-m53-29122026-flächennamen-je-art).
 
 **Fenster:**
 

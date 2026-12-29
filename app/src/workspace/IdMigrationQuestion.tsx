@@ -6,13 +6,14 @@ import { useDialogFor } from "../layout/contract";
 import { SwitchChangesDialog } from "./GitBranches";
 import { useOpenModelCommit } from "./ModelCommitDialog";
 
-/** The dialog that asks before the current branch from before the ID system is migrated. */
+/** The dialog that asks before the current branch in an old format is migrated. */
 export const ID_MIGRATION_DIALOG = "id-migration-with-changes";
 
 /**
  * The question of the migration on opening (#465): the core migrates every branch from before
- * the ID system of ADR 0019 but the current one if it has Working Changes, and names it in the
- * state (`pending`). Then {@link ID_MIGRATION_DIALOG} asks as before a switch of branch:
+ * the ID system of ADR 0019, or with a Freeform from before it was a kind of its own (#553), but
+ * the current one if it has Working Changes, and names it in the state (`pending`). It does not
+ * say which of the two is old, so the text names just „das neue Format“. Then {@link ID_MIGRATION_DIALOG} asks as before a switch of branch:
  * „Erst committen…“ (the Model Commit, then the migration), „Verwerfen und umstellen“ and
  * „Abbrechen“, which leaves the branch in the old format until the project is opened again.
  * The state after the migration goes to `onChanged`. It asks once for each opening.
@@ -45,7 +46,7 @@ export function useIdMigrationQuestion(
           dialog={ID_MIGRATION_DIALOG}
           branch={branch}
           texts={{
-            question: `Der Branch „${branch}“ ist noch im alten ID-System und wird jetzt umgestellt. Die Änderungen im Projekt lassen sich vorher committen oder verwerfen.`,
+            question: `Der Branch „${branch}“ wird auf das neue Format umgestellt. Die Änderungen im Projekt lassen sich vorher committen oder verwerfen.`,
             warning: `Alle Änderungen seit dem letzten Commit gehen verloren, auch neue Dateien. Wirklich verwerfen und „${branch}“ umstellen?`,
             discard: "Verwerfen und umstellen",
           }}
