@@ -1095,6 +1095,7 @@ fn accept_valid_entries(orchestrator: &mut Orchestrator) -> Vec<AiSetEntry> {
             changes: entry.changes,
             warnings: entry.warnings,
             message: None,
+            patch: entry.patch,
         })
         .collect()
 }

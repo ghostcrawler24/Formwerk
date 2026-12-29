@@ -208,6 +208,85 @@ fn a_proposal_that_lapses_with_the_next_order_goes_along_with_its_values() {
 }
 
 #[test]
+fn a_patch_goes_along_with_its_file_fields_and_values_not_with_its_title() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let rename = |name: &str| {
+        json!({ "name": "propose_patch", "arguments": {
+            "path": "cad/layers.json",
+            "patch": [{ "op": "replace", "path": "/entries/0/name", "value": name }],
+        } })
+    };
+    let renamed = "Patch an cad/layers.json: /entries/0/name \"Wand\" → \"Mauer\" #layer-001";
+    let script = json!([{ "toolCalls": [rename("Mauer")] }, { "text": "Vorgeschlagen." }]);
+    order(
+        &orchestrator,
+        AiMode::Approval,
+        "Benenne den Layer um.",
+        &script,
+    );
+    decide(&orchestrator, &[1], AiDecision::Reject);
+
+    // The same again, now left open: it lapses with the next order.
+    let (_, requests) = order(&orchestrator, AiMode::Approval, "Doch.", &script);
+    let rejected = history(&requests[0]);
+    assert_eq!(
+        rejected["orders"][0]["changes"],
+        json!([format!("{renamed} (abgelehnt)")])
+    );
+
+    let (_, requests) = order(&orchestrator, AiMode::FullAccess, "Mach es.", &script);
+    let last = &history(&requests[0])["orders"][1];
+    assert_eq!(
+        last["changes"],
+        json!([format!("{renamed} (verfallen: neuer Auftrag)")])
+    );
+    assert_eq!(last["lapsed"][0]["path"], "cad/layers.json");
+    assert_eq!(last["lapsed"][0]["operations"][0]["value"], "Mauer");
+
+    let request = request(&orchestrator, "Und jetzt?");
+    let accepted = history(&request);
+    assert_eq!(
+        accepted["orders"][2]["changes"],
+        json!([format!("{renamed} (angenommen)")])
+    );
+    assert!(!request.system.contains("Layer „Wand“ ändern"));
+}
+
+#[test]
+fn a_patch_of_several_fields_goes_along_with_all_their_values() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let set = |field: &str, value: Value| json!({ "op": "replace", "path": format!("/entries/0/{field}"), "value": value });
+    let script = json!([{ "toolCalls": [{ "name": "propose_patch", "arguments": {
+        "path": "cad/surfaces.json",
+        "patch": [
+            set("name", json!("Kalkputz innen, fein gerieben")),
+            set("color", json!("#ffffff")),
+            set("textureSize", json!([1.25, 2.75])),
+        ],
+    } }] }, { "text": "Fertig." }]);
+    order(
+        &orchestrator,
+        AiMode::FullAccess,
+        "Mach den Putz weiss.",
+        &script,
+    );
+
+    let history = history(&request(&orchestrator, "Und jetzt?"));
+
+    let change = history["orders"][0]["changes"][0].as_str().unwrap();
+    for field in [
+        "/entries/0/name \"Putz\" → \"Kalkputz innen, fein gerieben\"",
+        "/entries/0/color \"#f5f5f0\" → \"#ffffff\"",
+        "/entries/0/textureSize/0 1.0 → 1.25",
+        "#surface-plaster (angenommen)",
+    ] {
+        assert!(change.contains(field), "{field}: {change}");
+    }
+}
+
+#[test]
 fn full_access_says_what_was_applied_and_what_was_invalid() {
     let user_data = UserDataFolder::new();
     let (orchestrator, _project) = open(&user_data);

@@ -49,6 +49,9 @@ const MAX_DIRECTIVES: usize = 3;
 /// Most characters of an entry, of a question and of the messages of an order.
 const SHORT_TEXT: usize = 200;
 
+/// Most characters of an entry with an AI Patch, whose text has its fields and values.
+const PATCH_TEXT: usize = 500;
+
 /// The orders `exchanges` before the one that begins now, under their heading; empty without.
 pub(super) fn context(orchestrator: &Orchestrator, exchanges: &[Exchange]) -> String {
     let Ok(open) = orchestrator.current_project() else {
@@ -263,7 +266,12 @@ fn change(entry: &AiSetEntry, project: &Now<'_>) -> String {
     if further > 0 {
         notes.push_str(&format!("; und {further} weitere Bauteile"));
     }
-    shortened(&(entry_text(&entry) + &notes), SHORT_TEXT)
+    let limit = if entry.patch.is_some() {
+        PATCH_TEXT
+    } else {
+        SHORT_TEXT
+    };
+    shortened(&(entry_text(&entry) + &notes), limit)
 }
 
 /// `text` with at most about `limit` characters: its beginning and, as a question to the user

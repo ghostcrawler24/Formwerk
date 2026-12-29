@@ -6,7 +6,8 @@
 
 use project_kernel::{
     CadAttributeKind, ComponentKind, ParameterDefinition, cad_attribute_parameter_list,
-    parameter_list, parameter_record_path, project_settings_parameter_list,
+    cad_attribute_record_path, parameter_list, parameter_record_path,
+    project_settings_parameter_list,
 };
 
 use crate::ParameterKind;
@@ -30,38 +31,49 @@ pub(crate) fn parameter_name(
     owner: ParameterOwner<'_>,
     path: &str,
 ) -> Option<(String, ParameterKind)> {
-    let definition = match owner {
+    match (field_definition(owner, path), owner) {
+        (Some(definition), _) => {
+            let kind = kind_of(&definition.kind);
+            Some((definition.label, kind))
+        }
+        (None, ParameterOwner::Component(_)) => record_field(path),
+        (None, _) => None,
+    }
+}
+
+/// The field at `path` of `owner` in its parameter list; `None` for a path that is in none.
+pub(crate) fn field_definition(
+    owner: ParameterOwner<'_>,
+    path: &str,
+) -> Option<ParameterDefinition> {
+    match owner {
         ParameterOwner::Component(kind) => {
             let tool = kind.record_text();
-            let field = parameter_list(tool).and_then(|list| {
-                list.into_iter().find(|definition| {
-                    parameter_record_path(tool, &definition.key).as_deref() == Some(path)
-                })
-            });
-            match field {
-                Some(definition) => definition,
-                None => return record_field(path),
-            }
+            parameter_list(tool)?.into_iter().find(|definition| {
+                parameter_record_path(tool, &definition.key).as_deref() == Some(path)
+            })
         }
-        ParameterOwner::CadAttribute { kind, pen: false } => {
-            by_key(cad_attribute_parameter_list(kind), path)?
-        }
+        ParameterOwner::CadAttribute { kind, pen: false } => cad_attribute_parameter_list(kind)
+            .into_iter()
+            .find(|definition| {
+                cad_attribute_record_path(kind, &definition.key).as_deref() == Some(path)
+            }),
         ParameterOwner::CadAttribute { kind, pen: true } => cad_attribute_parameter_list(kind)
             .into_iter()
             .find_map(|definition| match definition.kind {
                 project_kernel::ParameterKind::Table(columns) => by_key(columns, path),
                 _ => None,
-            })?,
-        ParameterOwner::ProjectSettings => by_key(project_settings_parameter_list(), path)?,
-        ParameterOwner::None => return None,
-    };
-    Some((definition.label, kind_of(&definition.kind)))
+            }),
+        ParameterOwner::ProjectSettings => by_key(project_settings_parameter_list(), path),
+        ParameterOwner::None => None,
+    }
 }
 
 /// The label and kind of the field at `path` of a 3D Object's record that is in no parameter
-/// list (#375): where it lies (`placement`) and what it is connected to (`references`).
+/// list (#375): its name, where it lies (`placement`) and what it is connected to (`references`).
 fn record_field(path: &str) -> Option<(String, ParameterKind)> {
     let (label, kind) = match path {
+        "name" => ("Name", ParameterKind::Text),
         "placement.axis" => ("Achse", ParameterKind::Axis),
         "placement.outline" => ("Umriss", ParameterKind::Outline),
         "references.hostRef" => ("Host", ParameterKind::Text),
@@ -94,5 +106,34 @@ pub(crate) fn kind_of(kind: &project_kernel::ParameterKind) -> ParameterKind {
         project_kernel::ParameterKind::Table(_) => ParameterKind::Table,
         project_kernel::ParameterKind::CriterionValue => ParameterKind::CriterionValue,
         project_kernel::ParameterKind::Pen => ParameterKind::Pen,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Beside the fields of the lists: the name of a component, which is in none, and a value of
+    /// a Window Type, which stands below `values` in its entry.
+    #[test]
+    fn a_component_name_and_a_window_type_value_have_the_label_of_their_field() {
+        let component = ParameterOwner::Component(&ComponentKind::Wall);
+        assert_eq!(
+            parameter_name(component, "name"),
+            Some(("Name".to_string(), ParameterKind::Text))
+        );
+        let kind = CadAttributeKind::WindowType;
+        let window_type = ParameterOwner::CadAttribute { kind, pen: false };
+        let list = cad_attribute_parameter_list(kind);
+        let value = list
+            .iter()
+            .find(|definition| !matches!(definition.key.as_str(), "code" | "name"))
+            .unwrap();
+        let path = cad_attribute_record_path(kind, &value.key).unwrap();
+        assert!(path.starts_with("values."), "{path}");
+        assert_eq!(
+            parameter_name(window_type, &path),
+            Some((value.label.clone(), kind_of(&value.kind)))
+        );
     }
 }

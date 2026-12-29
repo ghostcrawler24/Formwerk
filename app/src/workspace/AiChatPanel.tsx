@@ -27,8 +27,9 @@ import { isLapsed } from "./AiMemory";
 import { AiMemoryList } from "./AiMemoryList";
 import { modelNote } from "./AiModels";
 import { lapsedLines, useAiOpenSet } from "./AiOpenSet";
+import { AiPatchDetails } from "./AiPatchFields";
 import { AiRoundsButton } from "./AiRoundsButton";
-import { AiProposals, CHANGE_DONE, changedIds } from "./AiProposals";
+import { AiProposals, EntryChanges, shownIds } from "./AiProposals";
 import { formatCost, formatTokens } from "./AiUsage";
 import {
   isKnownReference,
@@ -614,16 +615,12 @@ function ChangeSetSummary({
             type="button"
             className="ai-proposal-show"
             title="Im Modell auswählen"
-            onClick={() => target?.show(changedIds(entry.changes))}
+            onClick={() => target?.show(shownIds(entry))}
           >
             <span className="ai-change-title">
               {entry.status === "accepted" ? `✓ ${entry.title}` : `✗ ${entry.title}: blockiert`}
             </span>
-            {entry.changes.map((change) => (
-              <span key={change.entityId} className="ai-change-detail">
-                {`${change.label} ${CHANGE_DONE[change.operation]}`}
-              </span>
-            ))}
+            <EntryChanges entry={entry} />
             {entry.warnings.map((warning, at) => (
               <span key={at} className="ai-change-detail ai-change-warning">
                 {`⚠ ${warning}`}
@@ -633,6 +630,9 @@ function ChangeSetSummary({
               <span className="ai-change-detail ai-change-message">{entry.message}</span>
             ) : null}
           </button>
+          {entry.patch != null ? (
+            <AiPatchDetails patch={entry.patch} label={`Felder von „${entry.title}“`} />
+          ) : null}
         </li>
       ))}
     </ul>
