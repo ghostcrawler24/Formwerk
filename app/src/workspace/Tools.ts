@@ -96,6 +96,11 @@ export interface Tools {
    */
   readonly preview: readonly PreviewShape[];
   /**
+   * The kept points of the track, shown with every tool and Edit Action until Escape or the
+   * end of the tool clears them (#573).
+   */
+  readonly keptPoints: readonly ProjectPoint[];
+  /**
    * The Eingabefeld am Zeiger of the wall being drawn, of a move or of a corner move, if open
    * (see `useWallTool`, `MoveAction.ts`, `CornerAction.ts`), or the tracker of
    * „Messen“ while it measures (see `useMeasureTool`).
@@ -279,6 +284,7 @@ export function useTools({
     (): InputAids => ({ ...aids, track: { points: keptPoints, wall: trackWall } }),
     [aids, keptPoints, trackWall],
   );
+  const shownKeptPoints = useMemo(() => keptPoints.map(({ point }) => point), [keptPoints]);
   /** The end of a tool: its change to the project, which clears the track; an error does not. */
   const finished: ChangeHandler = (result) => {
     if (result.status === "ok") {
@@ -685,6 +691,7 @@ export function useTools({
     within,
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
     preview: userOrigin.active ? userOrigin.preview : shown.preview,
+    keptPoints: shownKeptPoints,
     pointerField:
       field === null || !changing
         ? field

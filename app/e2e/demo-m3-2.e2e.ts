@@ -5,7 +5,8 @@
  * first wall); with Shift it snaps onto 30° with a guide line → with Alt held, the third wall
  * snaps nowhere, not even at the end of the first → „Sonderfang“ „Teilung 3“ sets the start of
  * the fourth wall on a third of the first → „Benutzerursprung setzen“ at a wall corner: the
- * tracker shows X = 0, Y = 0 there.
+ * tracker shows X = 0, Y = 0 there → with „Anpassen“ on, a point the pointer rests on shows
+ * its ring; the first Escape clears it, the second cancels „Anpassen“ (#573).
  *
  * Outside the app it reads the `object.json` of the walls (the free and the snapped
  * directions, the end not snapped with Alt, the start on a third) and checks that the input
@@ -27,7 +28,7 @@ import { Key } from "webdriverio";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
 import { snapButton } from "./shellButtons";
-import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, clickPointer, clickPoints, expectHint, expectHistory, expectSnapLabel, expectWallCount, folderContents, git, movePointer, readRecord, release, tabTitles, wallRecord, floorPlan } from "./support";
+import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, clickPointer, clickPoints, expectHint, expectHistory, expectKeptPoints, expectSnapLabel, expectWallCount, folderContents, git, movePointer, readRecord, release, selectAt, tabTitles, wallRecord, floorPlan } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-2";
@@ -72,6 +73,9 @@ const BESIDE_FIRST_START = { x: -148, y: 48 };
  */
 const BESIDE_FIRST_THIRD = { x: -98, y: 52 };
 const FOURTH_END = { x: -100, y: 150 };
+
+/** On the first wall, away from its ends, its middle, its thirds and the fourth wall. */
+const ON_FIRST_WALL = { x: -25, y: 50 };
 
 /** „Benutzerursprung setzen“ at the start of the second wall, clicked 2 px beside it. */
 const BESIDE_SECOND_START = { x: 52, y: -48 };
@@ -260,6 +264,25 @@ test("the demo of M3.2: a wall free without Shift, snapping only to points, with
     expect(
       readRecord<{ counters: Record<string, number> }>("id-counters.json").counters.wall,
     ).toBe(4);
+  });
+
+  await step("„Anpassen“: the point the pointer rests on shows its ring; the first Escape clears it, the second cancels", async () => {
+    await chooseTool("Auswahl");
+    const plan = await floorPlan();
+    await selectAt(plan, ON_FIRST_WALL, FIRST_WALL);
+    await browser().$('[role="banner"] button[aria-label="Anpassen"], header button[aria-label="Anpassen"]').click();
+    await expectHint("Ziel-Wand klicken, Escape bricht ab.");
+    await expectKeptPoints(0);
+
+    await movePointer(plan, BESIDE_FIRST_END);
+    await expectKeptPoints(1);
+    await browser().keys(Key.Escape);
+    await expectKeptPoints(0);
+    await expectHint("Ziel-Wand klicken, Escape bricht ab.");
+
+    await browser().keys(Key.Escape);
+    await expectHint(FIRST_WALL);
+    await expectHistory({ undo: "Wand anlegen", redo: null });
   });
 
   passed = true;
