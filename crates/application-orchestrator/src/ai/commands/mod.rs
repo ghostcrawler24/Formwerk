@@ -176,7 +176,7 @@ impl RecordKind {
     /// The parts of the JSON Pointer `pointer` below the component or, in a file of entries,
     /// below the entry, whichever it is; none for the whole of it. `None` for a field of such
     /// a file outside its entries.
-    fn field(&self, pointer: &str) -> Option<Vec<String>> {
+    pub(super) fn field(&self, pointer: &str) -> Option<Vec<String>> {
         let parts: Vec<String> = pointer
             .split('/')
             .skip(1)

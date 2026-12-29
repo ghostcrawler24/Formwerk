@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use super::AiMode;
 use super::change_set::{AiEntryChange, AiEntryStatus, ChangeSet, EntryCheck, SetEntry};
 use super::lock_question::AiLockQuestion;
+use super::patch_fields::AiPatch;
 use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries};
 use crate::plan_pen_sets::PlanPenSets;
 use crate::renovation_filter::RenovationFilter;
@@ -56,7 +57,8 @@ pub struct AiOpenSet {
 pub struct AiOpenEntry {
     /// Its number in the set, from 1, which [`Orchestrator::decide_ai_entries`] takes.
     pub number: u32,
-    /// What the AI proposed, by the name of the command, e.g. „Wand anlegen“.
+    /// What the AI proposed, by the name of the command, e.g. „Wand anlegen“; for an AI Patch
+    /// the entry it changes, e.g. „Layer „Wand“ ändern“.
     pub title: String,
     /// `open`, or `blocked` when it is not valid on the project as it is now.
     pub status: AiEntryStatus,
@@ -76,6 +78,11 @@ pub struct AiOpenEntry {
     /// The question to the user when it is blocked by a lock for the AI (#226).
     #[specta(optional)]
     pub question: Option<AiLockQuestion>,
+    /// What an AI Patch changes (#514): file, fields, old and new values, also when it is
+    /// blocked; left out for a command and for a patch that never applied.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub patch: Option<AiPatch>,
 }
 
 /// What the entries of an open AI Change Set do to a component, as the preview marks it.
@@ -199,6 +206,7 @@ impl Orchestrator {
                     warnings: shown.warnings,
                     message: shown.message,
                     question: entry.question(),
+                    patch: shown.patch,
                 }
             })
             .collect();

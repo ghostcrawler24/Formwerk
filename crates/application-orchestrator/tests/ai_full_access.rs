@@ -159,6 +159,7 @@ fn two_proposed_walls_are_created_and_one_undo_takes_both_back() {
                 changes: vec![created_wall("wall-002")],
                 warnings: Vec::new(),
                 message: None,
+                patch: None,
             },
             AiSetEntry {
                 title: "Wand anlegen".to_string(),
@@ -166,6 +167,7 @@ fn two_proposed_walls_are_created_and_one_undo_takes_both_back() {
                 changes: vec![created_wall("wall-003")],
                 warnings: Vec::new(),
                 message: None,
+                patch: None,
             },
         ]
     );

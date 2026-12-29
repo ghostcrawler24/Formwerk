@@ -19,6 +19,7 @@ use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
+use super::patch_fields::AiPatch;
 use super::provenance::{NAME_ATTEMPTS, file_stem};
 use super::store::{UserStore, file_name};
 use super::usage::AiOrderUsage;
@@ -535,7 +536,8 @@ fn entry_quote(entry: &AiSetEntry) -> String {
     quote(sign, &entry_text(entry))
 }
 
-/// An entry of an AI Change Set in words: the title of the command, the IDs of the components
+/// An entry of an AI Change Set in words: the title of the command (of an AI Patch its file and
+/// fields), the IDs of the components
 /// it changed with `#`, as the chat names them (`#wall-004`), and what became of it.
 pub(super) fn entry_text(entry: &AiSetEntry) -> String {
     let mut ids: Vec<String> = Vec::new();
@@ -557,5 +559,9 @@ pub(super) fn entry_text(entry: &AiSetEntry) -> String {
         (AiEntryStatus::Blocked, Some(message)) => format!("blockiert: {message}"),
         (AiEntryStatus::Blocked, None) => "blockiert".to_string(),
     };
-    format!("{}{components} ({outcome})", entry.title)
+    let title = entry
+        .patch
+        .as_ref()
+        .map_or_else(|| entry.title.clone(), AiPatch::text);
+    format!("{title}{components} ({outcome})")
 }
