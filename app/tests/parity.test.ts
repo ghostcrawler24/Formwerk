@@ -8,6 +8,7 @@ import type {
   CompareModelScene,
   CompareScene,
   Note,
+  ObjectParameter,
   ErrorMessage,
   HistoryCommit,
   MergeModelScene,
@@ -100,6 +101,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
           ? commentThreadsView(data as CommentThread[])
           : call === "branchModelScene"
             ? branchModelSceneView(data as AllStoreysScene)
+          : call === "objectParameters"
+            ? surfacesView(data as ObjectParameter[])
           : call === "branchParameterList"
             ? branchParameterListView(data as ParameterDefinition[])
           : call === "branchCadAttributes"
@@ -391,6 +394,13 @@ function mergeModelSceneView(scene: MergeModelScene | null): unknown {
         components: ids(scene.scene.meshes),
         deleted: ids(scene.deletedMeshes),
       };
+}
+
+/** The values of components: those of the group „Oberflächen“, see `support/parity.rs`. */
+function surfacesView(values: ObjectParameter[]): unknown {
+  return values.filter(
+    ({ key }) => ["surface", "separateSides"].includes(key) || key.startsWith("sideSurfaces."),
+  );
 }
 
 /** The parameter list of a branch (#472) as the Golden Files hold it: the Storeys it offers. */

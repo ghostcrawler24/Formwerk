@@ -16,6 +16,7 @@ import {
 } from "../MockProject";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStatus";
 import { rebuiltMesh } from "../Scene";
+import { MOCK_WALL_SIDES, sprayedSettings } from "../SideSurfaces";
 import {
   MOCK_DESCRIPTION,
   MOCK_WALL_PARAMETERS,
@@ -191,16 +192,15 @@ export function sprayToolPresets(
     for (const { key } of transferred) {
       after[key] = key in saved ? (saved[key] ?? null) : (MOCK_WALL_PRESETS[key] ?? null);
     }
-    const settings = transferred
+    const applicable = transferred
       .filter(
         ({ key, optional, condition }) =>
           (after[key] != null || optional) &&
           (condition === null ||
-            condition.values.includes(after[condition.key] ?? null) !== condition.negated) &&
-          // Only what changes: an unchanged Reference Side moves no axis.
-          after[key] !== (values[key] ?? null),
+            condition.values.includes(after[condition.key] ?? null) !== condition.negated),
       )
       .map(({ key }) => ({ key, value: after[key] ?? null }));
+    const settings = sprayedSettings(applicable, values, MOCK_WALL_SIDES);
     // A wall that already has the presets: no Undo Step, like the core.
     if (settings.length === 0) {
       return noChange();

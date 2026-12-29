@@ -5232,3 +5232,90 @@ fn eckfenster_partnerwand() {
         ],
     );
 }
+
+#[test]
+fn oberflaeche_aller_seiten_neben_einer_seite() {
+    let slab_at = |x: f64| slab(&[[x, 0.0], [x + 4.0, 0.0], [x + 4.0, 3.0], [x, 3.0]]);
+    // What the Pipette saves of a component with both.
+    let both = json!([
+        { "key": "surface", "value": "surface-001" },
+        { "key": "separateSides", "value": true },
+        { "key": "sideSurfaces.top", "value": "surface-002" }
+    ]);
+    check_parity(
+        "oberflaeche-aller-seiten-neben-einer-seite",
+        "„Spritze“ mit Voreinstellungen, die eine Oberfläche für alle Seiten und eine für oben \
+         haben (Review M5.2): jede Seite ohne eigene bekommt die gemeinsame, an Wand und Decke; \
+         noch einmal ändert nichts, ebenso an einem Bauteil, das selbst beide hat und schon so \
+         aussieht. Voreinstellungen mit nur einer Seite nehmen ihm die gemeinsame Oberfläche.",
+        &[
+            call("createWall", json!([wall([0.0, 5.0], [4.0, 5.0])])),
+            call("createWall", json!([wall([0.0, 7.0], [4.0, 7.0])])),
+            call("createSlab", json!([slab_at(0.0)])),
+            call("createSlab", json!([slab_at(6.0)])),
+            call("saveToolPresets", json!(["wall", both])),
+            call("saveToolPresets", json!(["slab", both])),
+            call("sprayToolPresets", json!(["wall-001"])),
+            call("sprayToolPresets", json!(["wall-001"])),
+            call("sprayToolPresets", json!(["wall-002"])),
+            call("sprayToolPresets", json!(["slab-001"])),
+            call("sprayToolPresets", json!(["slab-001"])),
+            call("sprayToolPresets", json!(["slab-002"])),
+            call("objectParameters", json!([["wall-002"]])),
+            call("objectParameters", json!([["slab-002"]])),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["wall-002"],
+                    [{ "key": "separateSides", "value": false }, { "key": "surface", "value": "surface-001" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-002"],
+                    [{ "key": "separateSides", "value": false }, { "key": "surface", "value": "surface-001" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["wall-002"], [{ "key": "sideSurfaces.top", "value": "surface-002" }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["slab-002"], [{ "key": "sideSurfaces.top", "value": "surface-002" }]]),
+            ),
+            call("sprayToolPresets", json!(["wall-002"])),
+            call("sprayToolPresets", json!(["slab-002"])),
+            call("objectParameters", json!([["wall-002"]])),
+            call("objectParameters", json!([["slab-002"]])),
+            call(
+                "saveToolPresets",
+                json!(["wall", [
+                    { "key": "surface", "value": null },
+                    { "key": "separateSides", "value": true },
+                    { "key": "sideSurfaces.left", "value": null },
+                    { "key": "sideSurfaces.right", "value": null },
+                    { "key": "sideSurfaces.start", "value": null },
+                    { "key": "sideSurfaces.end", "value": null },
+                    { "key": "sideSurfaces.top", "value": "surface-001" },
+                    { "key": "sideSurfaces.bottom", "value": null }
+                ]]),
+            ),
+            call(
+                "saveToolPresets",
+                json!(["slab", [
+                    { "key": "surface", "value": null },
+                    { "key": "separateSides", "value": true },
+                    { "key": "sideSurfaces.top", "value": "surface-001" },
+                    { "key": "sideSurfaces.bottom", "value": null },
+                    { "key": "sideSurfaces.edge", "value": null }
+                ]]),
+            ),
+            call("sprayToolPresets", json!(["wall-002"])),
+            call("sprayToolPresets", json!(["slab-002"])),
+            call("objectParameters", json!([["wall-002"]])),
+            call("objectParameters", json!([["slab-002"]])),
+        ],
+    );
+}

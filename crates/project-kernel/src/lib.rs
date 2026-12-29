@@ -171,7 +171,7 @@ pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, TableGrid, applicable_settings,
     check_tool_setting, object_parameters, parameter_list, parameter_record_path,
-    preset_parameter_list, tool_standard_values,
+    preset_parameter_list, surfaces_by_side, tool_standard_values,
 };
 pub use opening_creation::OpeningAnchor;
 pub use opening_flip::{OpeningFlip, OpeningFlipKind};

@@ -170,6 +170,12 @@ import { createSlab } from "./mock/changes/CreateSlab";
 import { createWindow } from "./mock/changes/CreateWindow";
 import { createDoor } from "./mock/changes/CreateDoor";
 import { MOCK_DOOR_PARAMETERS, MOCK_DOOR_PRESET_PARAMETERS, MOCK_DOOR_PRESETS } from "./mock/Doors";
+import {
+  MOCK_SLAB_SIDES,
+  MOCK_WALL_SIDES,
+  surfacesBySide,
+  type Sides,
+} from "./mock/SideSurfaces";
 import { toolParameterList } from "./mock/ToolParameters";
 import { fitOpenings } from "./mock/changes/FitOpenings";
 import { flipOpenings } from "./mock/changes/FlipOpenings";
@@ -309,8 +315,8 @@ const SLOPE_WORDING: Readonly<Record<SlopeOperation["kind"], readonly [string, s
 /**
  * The tools with Werkzeug-Voreinstellungen in the mock, by the name `toolPresets` takes: the
  * parameters of their presets, the whole parameter list of their kind (which `saveToolPresets`
- * checks a key against) and the core's standard values. A further kind with presets adds its
- * line here.
+ * checks a key against), the core's standard values and the sides that can have a Surface of
+ * their own. A further kind with presets adds its line here.
  */
 const MOCK_PRESET_TOOLS: Readonly<
   Record<
@@ -319,6 +325,7 @@ const MOCK_PRESET_TOOLS: Readonly<
       readonly presetParameters: readonly ParameterDefinition[];
       readonly parameters: readonly ParameterDefinition[];
       readonly standard: Readonly<Record<string, ParameterValue | null>>;
+      readonly sides: Sides;
     }
   >
 > = {
@@ -326,21 +333,25 @@ const MOCK_PRESET_TOOLS: Readonly<
     presetParameters: MOCK_WALL_PRESET_PARAMETERS,
     parameters: MOCK_WALL_PARAMETERS,
     standard: MOCK_WALL_PRESETS,
+    sides: MOCK_WALL_SIDES,
   },
   slab: {
     presetParameters: MOCK_SLAB_PRESET_PARAMETERS,
     parameters: MOCK_SLAB_PARAMETERS,
     standard: MOCK_SLAB_PRESETS,
+    sides: MOCK_SLAB_SIDES,
   },
   window: {
     presetParameters: MOCK_WINDOW_PRESET_PARAMETERS,
     parameters: MOCK_WINDOW_PARAMETERS,
     standard: MOCK_WINDOW_PRESETS,
+    sides: [],
   },
   door: {
     presetParameters: MOCK_DOOR_PRESET_PARAMETERS,
     parameters: MOCK_DOOR_PARAMETERS,
     standard: MOCK_DOOR_PRESETS,
+    sides: [],
   },
 };
 
@@ -673,7 +684,8 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * Saves `settings` into the presets of `tool`; like the core, the description and an
-   * unknown key are an error.
+   * unknown key are an error, and a Surface of all sides beside that of a side goes to the
+   * sides without one ({@link surfacesBySide}).
    */
   saveToolPresets(tool: string, settings: ParameterSetting[]): Promise<Result<null, ErrorMessage>> {
     const presets = MOCK_PRESET_TOOLS[tool];
@@ -699,7 +711,7 @@ export class MockBackendClient implements BackendClient {
       }
     }
     const saved = { ...this.#toolPresets.get(tool) };
-    for (const { key, value } of settings) {
+    for (const { key, value } of surfacesBySide(settings, presets.sides)) {
       saved[key] = value;
     }
     this.#toolPresets.set(tool, saved);

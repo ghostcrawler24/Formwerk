@@ -87,7 +87,9 @@ impl Orchestrator {
     }
 
     /// Saves `settings` as the Werkzeug-Voreinstellungen of the tool `tool`; the values of
-    /// other parameters and tools stay. No change to the project and no Undo Step. An error
+    /// other parameters and tools stay. A Surface of all sides beside that of a side, as the
+    /// Pipette may find them, goes to the sides without one of their own
+    /// ([`project_kernel::surfaces_by_side`]). No change to the project and no Undo Step. An error
     /// for a tool without a list, an unknown key or a value of the wrong kind (the kernel's
     /// text, nothing is saved), or if the file could not be written.
     pub fn save_tool_presets(
@@ -115,8 +117,14 @@ impl Orchestrator {
             *presets = Value::Object(Map::new());
         }
         let presets = presets.as_object_mut().expect("made an object above");
-        for setting in settings {
-            presets.insert(setting.key.clone(), json_value(setting.value.as_ref()));
+        let settings = settings
+            .iter()
+            .cloned()
+            .map(Into::into)
+            .collect::<Vec<project_kernel::ParameterSetting>>();
+        for setting in project_kernel::surfaces_by_side(tool, &settings) {
+            let value: Option<ParameterValue> = setting.value.map(Into::into);
+            presets.insert(setting.key, json_value(value.as_ref()));
         }
         let write = || -> io::Result<()> {
             let mut text =

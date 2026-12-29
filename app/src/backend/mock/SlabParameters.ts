@@ -33,6 +33,7 @@ import {
   hasSeparateSides,
   MOCK_SLAB_SIDES,
   sideSurfaceParameters,
+  sprayedSettings,
   switchSides,
 } from "./SideSurfaces";
 import { slopeErrors } from "./SlabSlopes";
@@ -632,15 +633,15 @@ export function spraySlab(
     for (const { key } of transferred) {
       after[key] = key in saved ? (saved[key] ?? null) : (MOCK_SLAB_PRESETS[key] ?? null);
     }
-    const settings = transferred
+    const applicable = transferred
       .filter(
         ({ key, optional, condition }) =>
           (after[key] != null || optional) &&
           (condition === null ||
-            condition.values.includes(after[condition.key] ?? null) !== condition.negated) &&
-          after[key] !== (values[key] ?? null),
+            condition.values.includes(after[condition.key] ?? null) !== condition.negated),
       )
       .map(({ key }) => ({ key, value: after[key] ?? null }));
+    const settings = sprayedSettings(applicable, values, MOCK_SLAB_SIDES);
     if (settings.length === 0) {
       return noChange();
     }
