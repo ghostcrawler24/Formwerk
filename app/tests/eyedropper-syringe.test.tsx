@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { mockSlabMesh } from "../src/backend/mock/Scene";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton, toolButton } from "./shellButtons";
 
@@ -94,6 +95,56 @@ test("Alt+Klick auf eine Wand (Pipette) übernimmt ihre Einstellungen in die Vor
       { key: "thickness", value: 0.24 },
       { key: "height", value: 2.8 },
     ]),
+  );
+});
+
+test("Alt+Klick auf eine Decke (Pipette) übernimmt Konturstift, Linientyp und Oberflächen in die Voreinstellung, und die nächste Decke bekommt sie (#471, #478)", async () => {
+  const project = musterhaus();
+  const [scene] = project.scenes;
+  const outline: [number, number][] = [
+    [0, 0],
+    [4, 0],
+    [4, 3],
+    [0, 3],
+  ];
+  scene.slabs = [
+    {
+      entityId: "slab-001",
+      outline: outline.map((point) => ({ point, bulge: 0 })),
+      thickness: 0.25,
+      top: 0,
+    },
+  ];
+  scene.meshes.push(mockSlabMesh("slab-001", outline, 0, 0.25));
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+  const plan = await openPlan(backend);
+  const picked = [
+    { key: "cutContourPen", value: 5 },
+    { key: "cutContourLineTypeRef", value: "line-type-002" },
+    { key: "separateSides", value: true },
+    { key: "sideSurfaces.top", value: "surface-001" },
+    { key: "sideSurfaces.bottom", value: "surface-002" },
+  ];
+  await backend.changeObjectParameters(["slab-001"], picked);
+
+  fireEvent.click(plan, { ...at(plan, CENTRE), altKey: true });
+
+  await waitFor(() => expect(toolButton("Decke")).toHaveAttribute("aria-pressed", "true"));
+  const presets = await backend.toolPresets("slab");
+  const settings = presets.status === "ok" ? presets.data : [];
+  expect(settings).toEqual(expect.arrayContaining(picked));
+  const created = await backend.createSlab({
+    baseStorey: "storey-ground",
+    outline: outline.map(([x, y]) => ({ point: [x + 10, y], bulge: 0 })),
+    parameters: settings,
+  });
+  expect(created.status === "ok" ? (created.data.notice ?? null) : "error").toBeNull();
+  const values = await backend.objectParameters(["slab-002"]);
+  expect(values.status === "ok" ? values.data : []).toEqual(
+    expect.arrayContaining(picked.map((setting) => expect.objectContaining(setting))),
   );
 });
 

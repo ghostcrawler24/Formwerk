@@ -1,4 +1,5 @@
 import type { MergeState, ProjectStorey } from "../backend/BackendClient";
+import type { ViewportCompareColours } from "../viewport";
 import type { MergeSelection } from "./MergeSelection";
 import { MergePlans } from "./MergePlans";
 import "./MergeTab.css";
@@ -24,12 +25,15 @@ export function MergeTab({
   storeys,
   storeyId,
   selection,
+  compareColors,
 }: {
   merge: MergeState;
   storeys: readonly ProjectStorey[];
   /** The Storey of the floor plan shown last in the workspace, which the views show first. */
   storeyId: string | null;
   selection: MergeSelection;
+  /** The diff palette of the working environment, in which the views colour (#474). */
+  compareColors: ViewportCompareColours;
 }) {
   return (
     <div className="merge-tab">
@@ -40,6 +44,7 @@ export function MergeTab({
         highlighted={selection.highlighted}
         focus={selection.focus}
         onPick={selection.pick}
+        compareColors={compareColors}
       />
     </div>
   );

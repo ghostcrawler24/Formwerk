@@ -91,7 +91,7 @@ export interface MoveAction extends EditActionInstance {
  * selection by the offset instead, in the change „Transformieren“ with one copy (the Undo
  * Step „Kopieren“), and the copies go to `onCopied`; after Strg+Alt each click copies it
  * once more, from the same reference point, until Escape. It moves or copies the
- * components selected when it started.
+ * components selected when it started, with a Markierungsbereich only those in it (#473).
  *
  * „Multiplizieren“ (see {@link MoveAction.multiply}): after the dialog the reference point is
  * the click on the Pet Palette or, after Strg+U, the next click („Bezugspunkt klicken,
@@ -100,7 +100,13 @@ export interface MoveAction extends EditActionInstance {
  * Step), the copies to `onCopied`. The preview shows the outlines of every copy of the row;
  * Strg makes no copy then.
  */
-function useMoveAction({ selection, walls, aids, handleChange }: EditActionContext): MoveAction {
+function useMoveAction({
+  selection,
+  walls,
+  aids,
+  handleChange,
+  subjects: limited,
+}: EditActionContext): MoveAction {
   // The copies are selected afterwards.
   const onCopied = selection.selectNew;
   const backend = useBackend();
@@ -111,7 +117,8 @@ function useMoveAction({ selection, walls, aids, handleChange }: EditActionConte
   // The shapes of the drawing aid at the pointer, and its live display.
   const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
   const [live, setLive] = useState<string | null>(null);
-  // The components selected when the move started, which it moves or copies.
+  // The components selected when the move started, in the Markierungsbereich if there is one,
+  // which it moves or copies.
   const [subjects, setSubjects] = useState<readonly string[]>([]);
   // The row of „Multiplizieren“ the target click lays out; `null` for a move.
   const [multiplication, setMultiplication] = useState<Multiplication | null>(null);
@@ -133,10 +140,14 @@ function useMoveAction({ selection, walls, aids, handleChange }: EditActionConte
     if (from === null) {
       return;
     }
+    const inside = limited();
+    if (inside === null) {
+      return false;
+    }
     const { point } = drawingAid({ pointer: from.pointer, walls, aids }).point;
     setReference(point);
     setPointer(point);
-    setSubjects([...selection.ids]);
+    setSubjects(inside);
   };
   const multiply: StartRow = (row, entityIds, from) => {
     const point = from === null ? null : drawingAid({ pointer: from, walls, aids }).point.point;

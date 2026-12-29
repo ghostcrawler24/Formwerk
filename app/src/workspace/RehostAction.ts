@@ -50,6 +50,7 @@ export interface RehostAction extends EditActionInstance {
  * that wall, to the millimetre, through `BackendClient` in one change. The opening keeps ID
  * and values; the backend moves its file and swaps the sides where the new wall runs the other
  * way. A click in the wall it stands in or beside every wall does nothing, Escape cancels.
+ * With a Markierungsbereich it starts only for an opening in it (#473).
  * Afterwards the Edit Action is off and the selection stays; an overlap with an opening of the
  * new wall is blocked, and the answer of the backend goes to `handleChange`.
  */
@@ -58,6 +59,7 @@ function useRehostAction({
   walls,
   openings = [],
   handleChange,
+  subjects: limited,
 }: EditActionContext): RehostAction {
   const backend = useBackend();
   // The reference point and the opening of the move; `null` without a move.
@@ -77,6 +79,9 @@ function useRehostAction({
     const selected = openings.filter(({ entityId }) => selection.ids.has(entityId));
     if (selected.length !== 1 || selection.ids.size !== 1) {
       return;
+    }
+    if (limited() === null) {
+      return false;
     }
     setMove({ from: from.pointer.point, entityId: selected[0].entityId });
     setPointer(from.pointer.point);

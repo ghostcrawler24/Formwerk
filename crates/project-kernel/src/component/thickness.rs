@@ -43,14 +43,23 @@ pub(super) fn thickness_or_assembly(
     if let Some(thickness) = number_field(parameters, "thickness") {
         return Some(("thickness", json!(round_length(thickness))));
     }
-    let assembly = snapshot.cad_attribute_of(
+    let assembly = named_cad_attribute(
+        snapshot,
         CadAttributeKind::Assembly,
         string_field(parameters, "assemblyRef")?,
     )?;
-    Some((
-        "assembly",
-        json!({ "id": assembly.id(), "name": assembly.name() }),
-    ))
+    Some(("assembly", assembly))
+}
+
+/// The CAD Attribute `id` of the kind `kind` for the Kennwerte, `{ id, name }`; `None` for
+/// one the project lacks.
+pub(super) fn named_cad_attribute(
+    snapshot: &ProjectSnapshot,
+    kind: CadAttributeKind,
+    id: &str,
+) -> Option<Value> {
+    let entry = snapshot.cad_attribute_of(kind, id)?;
+    Some(json!({ "id": entry.id(), "name": entry.name() }))
 }
 
 /// Total thickness of a wall or slab: `parameters.thickness`, or the sum of the layers'

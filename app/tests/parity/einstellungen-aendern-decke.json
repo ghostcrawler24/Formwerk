@@ -1,5 +1,5 @@
 {
-  "about": "„Einstellungen ändern“ an der Decke (#305): zwei Decken angelegt, eine neue Bezugsseite (unten, der Körper bleibt, der Versatz ändert sich), die Funktion beider Decken, eine Schicht ohne Aufbau und ein Abstand ausserhalb der Dicke (Fehler), Rückgängig und Wiederholen, Konturstift und Linientyp der Kontur (#471), ein Linientyp, den es nicht gibt (Fehler), beide wieder leer, eine Oberfläche für alle Seiten (#478), dann „Seiten einzeln“ mit oben und Kanten, eine Oberfläche, die es nicht gibt (Fehler), eine Seite, die die Decke nicht hat (Fehler), und zurück zu allen Seiten.",
+  "about": "„Einstellungen ändern“ an der Decke (#305): zwei Decken angelegt, eine neue Bezugsseite (unten, der Körper bleibt, der Versatz ändert sich), die Funktion beider Decken, eine Schicht ohne Aufbau und ein Abstand ausserhalb der Dicke (Fehler), Rückgängig und Wiederholen, Konturstift und Linientyp der Kontur (#471), ein Linientyp, den es nicht gibt (Fehler), beide wieder leer, eine Oberfläche für alle Seiten (#478), dann „Seiten einzeln“ mit oben und Kanten, eine Oberfläche, die es nicht gibt (Fehler), eine Seite, die die Decke nicht hat (Fehler), zurück zu allen Seiten, eine Seite vor „Seiten einzeln“ aus (Fehler), danach (gilt), und ein Baustoff neben einem Aufbau (Fehler).",
   "folder": "einstellungen-aendern-decke",
   "start": {
     "status": "ok",
@@ -3102,6 +3102,251 @@
               }
             ]
           }
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "slab-001"
+        ],
+        [
+          {
+            "key": "sideSurfaces.top",
+            "value": "surface-001"
+          },
+          {
+            "key": "separateSides",
+            "value": false
+          }
+        ]
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: sideSurfaces.top does not apply to slab-001 with separateSides false"
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "slab-001"
+        ],
+        [
+          {
+            "key": "separateSides",
+            "value": false
+          },
+          {
+            "key": "sideSurfaces.top",
+            "value": "surface-001"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "updated",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "einstellungen-aendern-decke",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Decke anlegen",
+              "Decke anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ],
+                      [
+                        0.0,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "points": [
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        0.0
+                      ],
+                      [
+                        9.0,
+                        2.0
+                      ],
+                      [
+                        6.0,
+                        2.0
+                      ]
+                    ],
+                    "pen": 5,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "outline": [
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          9.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.4,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "slab-001"
+        ],
+        [
+          {
+            "key": "assemblyRef",
+            "value": "assembly-002"
+          },
+          {
+            "key": "materialRef",
+            "value": "material-001"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: materialRef does not apply to slab-001 with structure assembly"
         }
       }
     }

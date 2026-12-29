@@ -8,7 +8,8 @@
 use std::path::Path;
 
 use application_orchestrator::{
-    AllStoreysScene, ObjectParameter, Orchestrator, ParameterSetting, ParameterValue, StoreyScene,
+    AllStoreysScene, CadAttributeEdit, CadAttributeKind, CadAttributeList, ObjectParameter,
+    Orchestrator, ParameterDefinition, ParameterSetting, ParameterValue, StoreyEntry, StoreyScene,
 };
 
 mod support;
@@ -197,6 +198,128 @@ fn the_comments_of_a_branch_are_those_of_its_last_commit() {
         error(orchestrator.branch_comment_threads("skizze")),
         "Einen Branch „skizze“ gibt es nicht."
     );
+}
+
+#[test]
+fn the_parameter_list_and_the_cad_attributes_of_a_branch_name_what_its_last_commit_has() {
+    // What the settings dialog of a view on a branch shows (#472): a Surface and a Storey only
+    // the branch has, and the name it gave a Layer, not that of the open project.
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = variante_higher_without_wall_002(&user_data, &folder);
+    orchestrator.model_commit("Dritte Wand", "").unwrap();
+    orchestrator.switch_branch("variante", None).unwrap();
+    // A new Surface as the editor sends it: the values it starts with, under another name.
+    let mut surface: Vec<ParameterSetting> = orchestrator
+        .cad_attributes()
+        .unwrap()
+        .into_iter()
+        .filter(|list| list.kind == CadAttributeKind::Surface)
+        .flat_map(|list| list.new_values)
+        .filter(|value| value.key != "name")
+        .map(|ObjectParameter { key, value, .. }| ParameterSetting { key, value })
+        .collect();
+    surface.push(named("Parkett Eiche"));
+    assert_accepted(
+        &orchestrator
+            .change_cad_attributes(&[
+                CadAttributeEdit::Create {
+                    kind: CadAttributeKind::Surface,
+                    settings: surface,
+                },
+                CadAttributeEdit::Change {
+                    id: "layer-001".to_string(),
+                    settings: vec![named("Wände Variante")],
+                },
+            ])
+            .unwrap(),
+    );
+    let storey = |id: Option<&str>, name: &str, elevation| StoreyEntry {
+        id: id.map(str::to_string),
+        name: name.to_string(),
+        elevation,
+        height: 3.0,
+    };
+    assert_accepted(
+        &orchestrator
+            .change_storeys(&[
+                storey(Some("storey-ground"), "Erdgeschoss", 0.0),
+                storey(None, "Dachgeschoss", 3.0),
+            ])
+            .unwrap(),
+    );
+    orchestrator.model_commit("Namen", "").unwrap();
+    // On the branch itself both queries answer like those of the open project.
+    let list = orchestrator.parameter_list("wall").unwrap();
+    let attributes = orchestrator.cad_attributes().unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+    let files = project_files(folder.path());
+
+    let list_on_variante = orchestrator
+        .branch_parameter_list("variante", "wall")
+        .unwrap();
+    let attributes_on_variante = orchestrator.branch_cad_attributes("variante").unwrap();
+
+    assert_eq!(list_on_variante, list);
+    assert_eq!(attributes_on_variante, attributes);
+    let list_on_main = orchestrator.parameter_list("wall").unwrap();
+    for (key, label) in [
+        ("surface", "Parkett Eiche"),
+        ("layerRef", "Wände Variante"),
+        ("topStorey", "Dachgeschoss"),
+    ] {
+        assert!(options(&list_on_variante, key).contains(&label), "{key}");
+        assert!(!options(&list_on_main, key).contains(&label), "{key}");
+    }
+    let surfaces = |lists: &[CadAttributeList]| -> Vec<String> {
+        lists
+            .iter()
+            .filter(|list| list.kind == CadAttributeKind::Surface)
+            .flat_map(|list| list.entries.iter().map(|entry| entry.name.clone()))
+            .collect()
+    };
+    assert!(surfaces(&attributes_on_variante).contains(&"Parkett Eiche".to_string()));
+    assert!(
+        !surfaces(&orchestrator.cad_attributes().unwrap()).contains(&"Parkett Eiche".to_string())
+    );
+    assert_eq!(project_files(folder.path()), files);
+}
+
+#[test]
+fn the_parameter_list_of_a_branch_needs_the_branch_and_a_tool_with_a_list() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = variante_higher_without_wall_002(&user_data, &folder);
+
+    for refused in [
+        error(orchestrator.branch_parameter_list("skizze", "wall")),
+        error(orchestrator.branch_cad_attributes("skizze")),
+    ] {
+        assert_eq!(refused, "Einen Branch „skizze“ gibt es nicht.");
+    }
+    assert_eq!(
+        error(orchestrator.branch_parameter_list("variante", "roof")),
+        error(orchestrator.parameter_list("roof"))
+    );
+}
+
+/// The setting of the name of a CAD Attribute.
+fn named(name: &str) -> ParameterSetting {
+    ParameterSetting {
+        key: "name".to_string(),
+        value: Some(ParameterValue::Text(name.to_string())),
+    }
+}
+
+/// The labels of the options of the parameter `key` in `list`.
+fn options<'a>(list: &'a [ParameterDefinition], key: &str) -> Vec<&'a str> {
+    list.iter()
+        .find(|parameter| parameter.key == key)
+        .unwrap_or_else(|| panic!("the list has no {key}"))
+        .options
+        .iter()
+        .map(|option| option.label.as_str())
+        .collect()
 }
 
 /// A new project with the walls wall-001 from (0, 0) to (4, 0) and wall-002 from (0, 3) to

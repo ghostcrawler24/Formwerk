@@ -30,7 +30,7 @@ use crate::ai::examples;
 
 /// The version of the Agent-Doku, a whole number, named in the head of `AGENTS.md`. Raise it
 /// with every change of what `AGENTS.md` or `schema/` say.
-pub const AGENT_GUIDE_VERSION: u32 = 10;
+pub const AGENT_GUIDE_VERSION: u32 = 12;
 
 /// The path of the guide below the project folder, as the AI reads it and earlier versions
 /// wrote it.
@@ -200,10 +200,10 @@ Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AG
 const EXAMPLES_INTRODUCTION: &str = "
 ## Beispiele
 
-Zu jedem Befehl, mit dem die KI in Formwerk ein Bauteil ändert, ein geprüftes Beispiel: die Eingabe,
-die Dateien, die er ändert oder löscht, wie sie vorher waren, und die Dateien, die danach neu oder
-geändert sind. Du änderst die Dateien direkt; die Beispiele zeigen, wie sie nachher aussehen
-müssen.
+Zu jedem Befehl, mit dem die KI in Formwerk ein Bauteil ändert, mindestens ein geprüftes Beispiel:
+die Eingabe, die Dateien, die er ändert oder löscht, wie sie vorher waren, und die Dateien, die
+danach neu oder geändert sind. Du änderst die Dateien direkt; die Beispiele zeigen, wie sie
+nachher aussehen müssen.
 ";
 
 /// The names of the group `group` of [`docs::known_names`].

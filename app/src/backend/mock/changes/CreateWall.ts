@@ -9,8 +9,8 @@ import type {
   WallEndRef,
 } from "../../BackendClient";
 import { PLANE_TOLERANCE, distance } from "../../../plan/Plane";
-import { WALL_ENDS } from "../../../plan/WallPlan";
-import { MOCK_ASSEMBLIES, MOCK_LAYERS } from "../Attributes";
+import { WALL_ENDS, roundCoordinate } from "../../../plan/WallPlan";
+import { MOCK_LAYERS } from "../Attributes";
 import { endPoint } from "../Connections";
 import {
   blockedBy,
@@ -22,20 +22,20 @@ import {
 } from "../MockProject";
 import { mockWallMesh } from "../Scene";
 import {
-  layerOptions,
   lockErrors,
   mockLayers,
   mockReferenceOffset,
+  mockWallHeight,
+  newWallAppearance,
   newWallValues,
   newWallsNotice,
 } from "../WallParameters";
 
 /**
  * „Wand anlegen“ with the parameters `wall.parameters`, like the core: thickness or the
- * thickness of the mock Assembly, height, Reference Side and arc angle shape the mesh, the rest is
- * kept as the wall's values. A Layer, Assembly or Building Material the mock lacks falls
- * back (first Layer; thickness 0.24 without Building Material; none), with the core's
- * notice.
+ * thickness of its Assembly, height or Top Storey, Reference Side and arc angle shape the mesh, the rest is
+ * kept as the wall's values. What the presets name and the project lacks falls back, with the
+ * core's notice (see `newParameters`).
  */
 export function createWall(wall: NewWall): MockChange {
   return (state, numbers) => {
@@ -126,19 +126,14 @@ function placedWall(
     } {
   const { project } = state;
   const { wallNumber, wallId: entityId } = nextWall(project, given);
-  const { values, notice } = newWallValues(wall.parameters, layerOptions(state.attributes));
-  const assembly = MOCK_ASSEMBLIES.find(({ value }) => value === values.assemblyRef);
-  const thickness =
-    values.structure === "assembly" && assembly !== undefined
-      ? assembly.thickness
-      : typeof values.thickness === "number"
-        ? values.thickness
-        : 0.24;
-  const height = typeof values.height === "number" ? values.height : 2.8;
+  const { values, notice } = newWallValues(wall.parameters, state);
+  const layers = mockLayers(values, 0.24, state.attributes);
+  const thickness = roundCoordinate(layers.reduce((sum, layer) => sum + layer, 0));
+  const height = mockWallHeight(project, wall.baseStorey, values) ?? 2.8;
   // Like the kernel, the arc angle goes into the placement: 0 or none is straight.
   const arcAngle = typeof values.arcAngle === "number" ? values.arcAngle : 0;
   const referenceOffset =
-    mockReferenceOffset(values, mockLayers(values, thickness)) ?? Math.round(thickness * 5e8) / 1e9;
+    mockReferenceOffset(values, layers) ?? Math.round(thickness * 5e8) / 1e9;
   // The kernel's rules a wall from the wall tool can break, in its order and wording.
   const storey = project.storeys.find((candidate) => candidate.id === wall.baseStorey);
   const errors: string[] = [];
@@ -210,6 +205,7 @@ function placedWall(
   };
   const layerRef = values.layerRef ?? MOCK_LAYERS[0].value;
   const parameters = new Map(state.parameters).set(entityId, {
+    ...newWallAppearance(values),
     structure: values.structure ?? "thickness",
     materialRef: values.materialRef ?? null,
     assemblyRef: values.assemblyRef ?? null,
@@ -219,6 +215,9 @@ function placedWall(
     referenceOffset: values.referenceSide === "free" ? (values.referenceOffset ?? null) : null,
     renovationStatus: values.renovationStatus ?? "new",
     ...(baseOffset === null ? {} : { baseOffset }),
+    ...(values.topStorey == null
+      ? {}
+      : { topStorey: values.topStorey, topOffset: values.topOffset ?? 0 }),
   });
   return {
     state: { ...state, project: changed, parameters },

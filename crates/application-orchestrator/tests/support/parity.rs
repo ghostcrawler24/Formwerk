@@ -24,9 +24,10 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use application_orchestrator::{
-    ChangeResult, CommentThread, CompareModelScene, CompareScene, ErrorMessage, HistoryCommit,
-    MergeModelScene, MergeScene, MergeScenes, MergeState, ModelBranch, Note, Orchestrator,
-    ProjectState, PullOutcome, connect_remote, fetch_remote, pull_remote, push_remote,
+    CadAttributeKind, ChangeResult, CommentThread, CompareModelScene, CompareScene, ErrorMessage,
+    HistoryCommit, MergeModelScene, MergeScene, MergeScenes, MergeState, ModelBranch, Note,
+    Orchestrator, ProjectState, PullOutcome, connect_remote, fetch_remote, pull_remote,
+    push_remote,
 };
 use git2::{Repository, RepositoryInitOptions};
 use serde::de::DeserializeOwned;
@@ -225,6 +226,27 @@ fn play(
             .map(|()| Value::Null)
             .map_err(ErrorMessage::from);
     }
+    // Saving Werkzeug-Voreinstellungen likewise.
+    if method == "saveToolPresets" {
+        return orchestrator
+            .save_tool_presets(&arg::<String>(args, 0), &arg::<Vec<_>>(args, 1))
+            .map(|()| Value::Null)
+            .map_err(ErrorMessage::from);
+    }
+    // The values of components answer with those of the group „Oberflächen“, as the standard
+    // values of other fields differ between the core and the mock.
+    if method == "objectParameters" {
+        return orchestrator
+            .object_parameters(&arg::<Vec<String>>(args, 0))
+            .map(|mut values| {
+                values.retain(|value| {
+                    ["surface", "separateSides"].contains(&value.key.as_str())
+                        || value.key.starts_with("sideSurfaces.")
+                });
+                serde_json::to_value(values).expect("values are JSON")
+            })
+            .map_err(ErrorMessage::from);
+    }
     // „Kopieren“ in a view on a Model Branch (#389) likewise.
     if method == "branchCopyToClipboard" {
         return orchestrator
@@ -340,6 +362,37 @@ fn play(
             .map(|threads| comment_threads_view(&threads))
             .map_err(ErrorMessage::from);
     }
+    // What the settings dialog of a view on a Model Branch names (#472): the Storeys a wall can
+    // stand on, and the names of the Layer Combinations, the kind a new project has none of, as
+    // the mock starts with other CAD Attributes than the core.
+    if method == "branchParameterList" {
+        return orchestrator
+            .branch_parameter_list(&arg::<String>(args, 0), &arg::<String>(args, 1))
+            .map(|list| {
+                let storeys: Vec<&str> = list
+                    .iter()
+                    .filter(|parameter| parameter.key == "baseStorey")
+                    .flat_map(|parameter| &parameter.options)
+                    .map(|option| option.label.as_str())
+                    .collect();
+                json!({ "baseStorey": storeys })
+            })
+            .map_err(ErrorMessage::from);
+    }
+    if method == "branchCadAttributes" {
+        return orchestrator
+            .branch_cad_attributes(&arg::<String>(args, 0))
+            .map(|lists| {
+                let names: Vec<&str> = lists
+                    .iter()
+                    .filter(|list| list.kind == CadAttributeKind::LayerCombination)
+                    .flat_map(|list| &list.entries)
+                    .map(|entry| entry.name.as_str())
+                    .collect();
+                json!({ "layerCombination": names })
+            })
+            .map_err(ErrorMessage::from);
+    }
     if method == "switchBranch" {
         return orchestrator
             .switch_branch(&arg::<String>(args, 0), arg(args, 1))
@@ -403,6 +456,7 @@ fn play(
             .take_over_from_branch(&arg::<String>(args, 0), &arg::<Vec<String>>(args, 1)),
         "changeObjectParameters" => orchestrator
             .change_object_parameters(&arg::<Vec<String>>(args, 0), &arg::<Vec<_>>(args, 1)),
+        "sprayToolPresets" => orchestrator.spray_tool_presets(&arg::<String>(args, 0)),
         "changeStoreys" => orchestrator.change_storeys(&arg::<Vec<_>>(args, 0)),
         "changeCadAttributes" => match arg::<Option<String>>(args, 1) {
             Some(step_name) => {

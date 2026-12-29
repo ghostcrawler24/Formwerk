@@ -35,17 +35,13 @@ export const MOCK_MATERIALS = [
 ];
 
 /**
- * The Assemblies of the mock's projects, as options, with their total thickness and the
- * thicknesses of their layers from the left face.
+ * The Assemblies the mock's projects start with, as options, with the thicknesses of their
+ * layers from the left face; those of the open project are in its CAD Attributes (see
+ * {@link assemblyLayers}).
  */
 export const MOCK_ASSEMBLIES = [
-  {
-    value: "assembly-001",
-    label: "Außenwand verputzt",
-    thickness: 0.365,
-    layers: [0.015, 0.3, 0.05],
-  },
-  { value: "assembly-002", label: "Innenwand", thickness: 0.145, layers: [0.015, 0.115, 0.015] },
+  { value: "assembly-001", label: "Außenwand verputzt", layers: [0.015, 0.3, 0.05] },
+  { value: "assembly-002", label: "Innenwand", layers: [0.015, 0.115, 0.015] },
 ];
 
 /**
@@ -408,6 +404,20 @@ export function mockAttributeParameters(
 /** A row of a table value: the settings of its cells, by column key. */
 function mockRow(cells: Record<string, ParameterValue | null>): ParameterSetting[] {
   return Object.entries(cells).map(([key, value]) => ({ key, value }));
+}
+
+/**
+ * The thicknesses of the layers of the Assembly `assemblyRef` in `attributes`, from the left
+ * face of a wall and from the top of a slab; `null` if the project has no such Assembly.
+ */
+export function assemblyLayers(
+  attributes: MockAttributes,
+  assemblyRef: ParameterValue | null | undefined,
+): number[] | null {
+  const layers = attributes.assembly.find(({ id }) => id === assemblyRef)?.values.layers;
+  return Array.isArray(layers)
+    ? layers.map((row) => Number(row.find(({ key }) => key === "thickness")?.value ?? 0))
+    : null;
 }
 
 /**

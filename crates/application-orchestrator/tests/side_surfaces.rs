@@ -4,7 +4,8 @@
 //! 0001), with the fake geometry engine, which gives every face name of a solid a triangle.
 
 use application_orchestrator::{
-    ChangeStatus, NewWall, ParameterSetting, ParameterValue, ProjectState, SceneSurface,
+    ChangeResult, ChangeStatus, NewSlab, NewWall, Orchestrator, ParameterSetting, ParameterValue,
+    ProjectState, SceneSurface,
 };
 use serde_json::{Value, json};
 
@@ -431,4 +432,156 @@ fn a_slab_shows_the_surface_of_its_top_its_bottom_and_all_its_edges() {
             .any(|surface| surface.id == "surface-wood"),
         "the table holds the Surface of the side"
     );
+}
+
+/// „Wand anlegen“ or „Decke anlegen“ (`tool`) with `parameters`, `offset` m to the north, in a
+/// new project.
+fn create(
+    orchestrator: &mut Orchestrator,
+    tool: &str,
+    offset: f64,
+    parameters: Vec<ParameterSetting>,
+) -> ChangeResult {
+    let result = if tool == "slab" {
+        let slab: NewSlab = serde_json::from_value(json!({
+            "baseStorey": "storey-ground",
+            "outline": [
+                { "point": [0.0, offset], "bulge": 0.0 },
+                { "point": [4.0, offset], "bulge": 0.0 },
+                { "point": [4.0, offset + 3.0], "bulge": 0.0 },
+                { "point": [0.0, offset + 3.0], "bulge": 0.0 }
+            ],
+            "parameters": parameters,
+        }))
+        .unwrap();
+        orchestrator.create_slab(&slab).unwrap()
+    } else {
+        orchestrator
+            .create_wall(&NewWall {
+                base_storey: "storey-ground".to_string(),
+                start: [0.0, offset],
+                end: [4.0, offset],
+                parameters,
+                connections: Default::default(),
+            })
+            .unwrap()
+    };
+    support::assert_accepted(&result);
+    result
+}
+
+/// `surface` and `sideSurfaces` in the record of the component `id` in `folder`.
+fn surfaces_of(folder: &ProjectFixture, id: &str) -> (Value, Value) {
+    let text =
+        std::fs::read_to_string(folder.path().join(format!("objects/{id}/object.json"))).unwrap();
+    let record: Value = serde_json::from_str(&text).unwrap();
+    (
+        record["parameters"]["surface"].clone(),
+        record["parameters"]["sideSurfaces"].clone(),
+    )
+}
+
+/// The Pipette on the component `id`, as the UI does it: its values become the presets of
+/// `tool`, without the empty ones of parameters that cannot be empty.
+fn pick_up(orchestrator: &Orchestrator, tool: &str, id: &str) {
+    let presets = orchestrator.tool_presets(tool).unwrap();
+    let list = orchestrator.parameter_list(tool).unwrap();
+    let settings: Vec<ParameterSetting> = orchestrator
+        .object_parameters(&[id.to_string()])
+        .unwrap()
+        .into_iter()
+        .filter(|parameter| presets.iter().any(|preset| preset.key == parameter.key))
+        .filter(|parameter| {
+            parameter.value.is_some()
+                || list
+                    .iter()
+                    .any(|definition| definition.key == parameter.key && definition.optional)
+        })
+        .map(|parameter| ParameterSetting {
+            key: parameter.key,
+            value: parameter.value,
+        })
+        .collect();
+    orchestrator.save_tool_presets(tool, &settings).unwrap();
+}
+
+#[test]
+fn pipette_and_spritze_keep_the_surface_of_all_sides_beside_that_of_one_side() {
+    for (tool, all) in [
+        (
+            "wall",
+            json!({
+                "left": "surface-001", "right": "surface-001", "start": "surface-001",
+                "end": "surface-001", "top": "surface-002", "bottom": "surface-001"
+            }),
+        ),
+        (
+            "slab",
+            json!({ "top": "surface-002", "bottom": "surface-001", "edge": "surface-001" }),
+        ),
+    ] {
+        let user_data = UserDataFolder::new();
+        let folder = ProjectFixture::empty_folder("Musterhaus");
+        let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+        orchestrator.create_project(folder.path()).unwrap();
+        let [first, second, third, fourth] = [1, 2, 3, 4].map(|n| format!("{tool}-00{n}"));
+        let change = |orchestrator: &mut Orchestrator, id: &str, settings: &[ParameterSetting]| {
+            let result = orchestrator
+                .change_object_parameters(&[id.to_string()], settings)
+                .unwrap();
+            support::assert_accepted(&result);
+        };
+        let standard = orchestrator.tool_presets(tool).unwrap();
+        create(&mut orchestrator, tool, 0.0, standard.clone());
+        create(&mut orchestrator, tool, 5.0, standard.clone());
+        change(&mut orchestrator, &first, &[set("surface", "surface-001")]);
+        change(
+            &mut orchestrator,
+            &first,
+            &[set("sideSurfaces.top", "surface-002")],
+        );
+        let both = (json!("surface-001"), json!({ "top": "surface-002" }));
+        assert_eq!(surfaces_of(&folder, &first), both, "{tool}");
+
+        pick_up(&orchestrator, tool, &first);
+        let presets = orchestrator.tool_presets(tool).unwrap();
+        create(&mut orchestrator, tool, 10.0, presets);
+        support::assert_accepted(&orchestrator.spray_tool_presets(&second).unwrap());
+
+        assert_eq!(
+            surfaces_of(&folder, &third),
+            (Value::Null, all.clone()),
+            "{tool}: a new one"
+        );
+        assert_eq!(
+            surfaces_of(&folder, &second),
+            (Value::Null, all),
+            "{tool}: the Spritze"
+        );
+        // The component picked up has them already: no Undo Step.
+        support::assert_accepted(&orchestrator.spray_tool_presets(&first).unwrap());
+        assert_eq!(surfaces_of(&folder, &first), both, "{tool}");
+
+        // Presets with one side only leave the others to the Building Material, also where the
+        // component had a Surface for all sides beside a side.
+        create(&mut orchestrator, tool, 15.0, standard);
+        change(
+            &mut orchestrator,
+            &fourth,
+            &[
+                ParameterSetting {
+                    key: "separateSides".to_string(),
+                    value: Some(ParameterValue::Switch(true)),
+                },
+                set("sideSurfaces.top", "surface-003"),
+            ],
+        );
+        pick_up(&orchestrator, tool, &fourth);
+        support::assert_accepted(&orchestrator.spray_tool_presets(&first).unwrap());
+        assert_eq!(
+            surfaces_of(&folder, &first),
+            (Value::Null, json!({ "top": "surface-003" })),
+            "{tool}"
+        );
+    }
 }

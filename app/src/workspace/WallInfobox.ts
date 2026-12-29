@@ -11,6 +11,7 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
 import { roundCoordinate } from "../plan/WallPlan";
+import { appearanceFields } from "./AppearanceInfobox";
 import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
 import { valueOf } from "./ParameterForm";
@@ -278,7 +279,7 @@ export interface WallSource extends WallParameters {
 /** What changing each field does; the source decides (the project or the presets). */
 export interface WallFieldChanges {
   /** Gives the parameter `key` the value `value`. */
-  readonly parameter: (key: string, value: ParameterValue) => void | Promise<void>;
+  readonly parameter: (key: string, value: ParameterValue | null) => void | Promise<void>;
   /** Switches the Reference Side on: links → Mitte → rechts → links. */
   readonly referenceSide: () => void | Promise<void>;
 }
@@ -290,9 +291,10 @@ export interface WallFieldChanges {
  * „Dicke“ (a length, read only while the parameter list says the thickness does not apply,
  * i.e. with an Assembly, then the total thickness of the Assembly), „Höhe“ (a length, read
  * only while the height does not apply, i.e. with a Top Storey, then the resolved height up
- * to it), „Bezugsseite“ (the label of its option, with the button to switch on) and „Bezugsgeschoss“
- * (a choice of the Storeys, not for the presets, #324). Each
- * field takes its label from the parameter list; one whose parameter the list lacks, or
+ * to it), „Bezugsseite“ (the label of its option, with the button to switch on), „Bezugsgeschoss“
+ * (a choice of the Storeys, not for the presets, #324), „Konturstift“ and „Oberfläche“ (see
+ * {@link appearanceFields}) and „Umbau-Status“. Each
+ * field but „Oberfläche“ takes its label from the parameter list; one whose parameter the list lacks, or
  * whose length `source` lacks, is left out. Further fields come in here.
  */
 export function wallFields(
@@ -371,6 +373,9 @@ export function wallFields(
       onChoose: (chosen) => change.parameter("baseStorey", chosen),
     });
   }
+  fields.push(
+    ...appearanceFields("", source.parameters, source.values, source.attributes, change.parameter),
+  );
   // The Renovation Status of every component (#319), after the fields of the wall.
   const status = parameterOf(source, "renovationStatus");
   if (status !== undefined) {

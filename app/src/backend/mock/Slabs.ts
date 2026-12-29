@@ -82,22 +82,55 @@ function transformedDirection(
 }
 
 /**
- * The display mesh of `slab`, as the geometry engine builds it for its one layer: its arcs
- * split into chords (#304), each on the edge of its arc.
+ * The display mesh of `slab`, as the geometry engine builds it for one layer: its arcs split
+ * into chords (#304), each on the edge of its arc, and with the faces along its cut-outs.
  */
 export function slabMesh(slab: SceneSlab): SceneMesh {
-  const corners = ringPolyline(slab.outline);
-  // Every point of the outline is a corner, in its order; the chords up to the next one are
-  // on the edge that begins at it.
+  return mockSlabMesh(slab.entityId, ringPolyline(slab.outline), slab.top, slab.thickness, {
+    edges: edgesOf(slab.outline),
+    cutouts: (slab.cutouts ?? []).map((ring) => ({
+      corners: ringPolyline(ring),
+      edges: edgesOf(ring),
+    })),
+  });
+}
+
+/**
+ * The display meshes of `slab` with the layers `layers` (their thicknesses from the top down),
+ * like the core one per layer: the faces between two layers are `boundary-<n>`, after the upper
+ * one counted from 1.
+ */
+export function slabLayerMeshes(slab: SceneSlab, layers: readonly number[]): SceneMesh[] {
+  let top = slab.top;
+  return layers.map((thickness, index) => {
+    const mesh = slabMesh({ ...slab, top, thickness });
+    top = roundCoordinate(top - thickness);
+    const names: Record<string, string> = {
+      ...(index === 0 ? {} : { top: `boundary-${index}` }),
+      ...(index === layers.length - 1 ? {} : { bottom: `boundary-${index + 1}` }),
+    };
+    return {
+      ...mesh,
+      layerIndex: index,
+      groups: mesh.groups.map((group) => ({ ...group, name: names[group.name] ?? group.name })),
+    };
+  });
+}
+
+/**
+ * The number of the edge of `ring` that each corner of its {@link ringPolyline} begins,
+ * counted from 1: every point of the ring is a corner, in its order; the chords up to the next
+ * one are on the edge that begins at it.
+ */
+function edgesOf(ring: SceneSlab["outline"]): number[] {
   let edge = 0;
-  const edges = corners.map(([x, y]) => {
-    const next = slab.outline[edge]?.point;
+  return ringPolyline(ring).map(([x, y]) => {
+    const next = ring[edge]?.point;
     if (next !== undefined && next[0] === x && next[1] === y) {
       edge += 1;
     }
     return edge;
   });
-  return mockSlabMesh(slab.entityId, corners, slab.top, slab.thickness, edges);
 }
 
 /** The slabs of `scene`, none if it has none. */

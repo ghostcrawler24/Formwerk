@@ -4,6 +4,7 @@ import type {
   ProjectState,
   ProjectStorey,
   SceneMesh,
+  SceneOutline,
   SceneOpening,
   SceneSlab,
   SceneWall,
@@ -28,12 +29,18 @@ import { useEditActions } from "./EditActions";
 import { type EyedropperAction, useEyedropper } from "./Eyedropper";
 import type { InputAids } from "./InputAids";
 import { useLayerEntries } from "./LayerEntries";
-import { touchedBy, useMarquee } from "./Marquee";
+import { markedOf, touchedBy, useMarquee, useMarqueeSubjects } from "./Marquee";
 import type { PetPaletteEntry } from "./PetPalette";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
 import { useSelectSame } from "./SelectSame";
-import { SELECTION_METHOD, useSelection, type SelectableScene, type Selection } from "./Selection";
+import {
+  SELECTION_METHOD,
+  componentIds,
+  useSelection,
+  type SelectableScene,
+  type Selection,
+} from "./Selection";
 import { useSessionSetting } from "./SessionSettings";
 import {
   DEFAULT_TOOL,
@@ -207,7 +214,8 @@ export interface Tools {
  *
  * Strg+A switches to „Auswahl“ and selects every component of the Storey, only those that
  * touch the Markierungsbereich of the floor plan if there is one (see `useMarquee`); so do
- * *Suchen & Auswählen* and „Alle gleichen auswählen“ (see {@link Tools.within}).
+ * *Suchen & Auswählen* and „Alle gleichen auswählen“ (see {@link Tools.within}). The same rule
+ * limits „Verschieben“, „Kopieren“ and „Ausschneiden“ (see {@link useMarqueeSubjects}).
  */
 export function useTools({
   storeyId,
@@ -222,6 +230,7 @@ export function useTools({
   storeyId: string;
   scene: SelectableScene & {
     readonly meshes: readonly SceneMesh[];
+    readonly outlines: readonly SceneOutline[];
     readonly walls: readonly SceneWall[];
     /** The slabs of the view (#303); none where the scene has none. */
     readonly slabs?: readonly SceneSlab[] | null;
@@ -268,11 +277,12 @@ export function useTools({
   };
   // What touches the Markierungsbereich, which Strg+A and the searches keep to.
   const marked = useMemo(
-    () => (marquee === null ? null : touchedBy(marquee.points, scene.meshes)),
-    [marquee, scene.meshes],
+    () => (marquee === null ? null : touchedBy(marquee.points, scene)),
+    [marquee, scene],
   );
-  const within = (entityIds: readonly string[]): readonly string[] =>
-    marked === null ? entityIds : entityIds.filter((id) => marked.has(id));
+  const within = (entityIds: readonly string[]) => markedOf(marked, entityIds);
+  // What „Verschieben“, „Kopieren“ and „Ausschneiden“ take of the selection.
+  const limited = useMarqueeSubjects(selection, within, marquee);
   const userOrigin = useUserOriginAction({
     walls: scene.walls,
     aids: tracked,
@@ -294,6 +304,7 @@ export function useTools({
     handleChange: finished,
     handleCommand: handleChange,
     startable: editable && !userOrigin.active,
+    subjects: limited.subjects,
     storeys,
     onChanged,
   });
@@ -535,7 +546,7 @@ export function useTools({
     // on the selection.
     "Ctrl+A": () => {
       switchTo(DEFAULT_TOOL);
-      selection.select(within(scene.meshes.map((mesh) => mesh.entityId)));
+      selection.select(within(componentIds(scene)));
     },
     // Escape closes the Pet Palette whichever step it takes back.
     Escape: () => {
@@ -576,6 +587,7 @@ export function useTools({
     storeyId,
     scenes: [{ ...scene, storeyId }],
     selection,
+    subjects: limited.subjects,
     before: () => switchTo(DEFAULT_TOOL),
     handleChange,
   });
@@ -630,7 +642,9 @@ export function useTools({
     [selection.ids, shownHighlighted],
   );
 
-  const hint = userOrigin.hint ?? shown.hint;
+  // Why a limited command did not start stands over the hint of the tool, not of an Edit Action.
+  const refused = edits.editing === undefined ? limited.hint : null;
+  const hint = userOrigin.hint ?? refused ?? shown.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);

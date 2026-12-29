@@ -927,6 +927,33 @@ async branchObjectParameters(branch: string, entityIds: string[]) : Promise<Resu
 }
 },
 /**
+ * The parameter list of the tool `tool` like `parameterList`, with the CAD Attributes and
+ * Storeys of the Model Branch `branch` as options (#472), from the state of its last
+ * commit: the settings dialog of a view on that branch is built from it, only to look at.
+ * Errors as with `branchScene`, and for a tool without a list.
+ */
+async branchParameterList(branch: string, tool: string) : Promise<Result<ParameterDefinition[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_parameter_list", { branch, tool }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The CAD Attributes of the Model Branch `branch` like `cadAttributes` (#472), from the
+ * state of its last commit: the previews in the settings dialog of a view on that branch
+ * are drawn from them. Errors as with `branchScene`.
+ */
+async branchCadAttributes(branch: string) : Promise<Result<CadAttributeList[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_cad_attributes", { branch }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Antworten“ (#387): a new entry `text` of the Comment Thread `id`, by the author of the
  * Git configuration (`user.name`), now. Accepted, it is the Undo Step „Antworten“. Nothing
  * is written and the answer is an error without an open project, without `user.name`, for

@@ -208,9 +208,10 @@ export interface EditActionInstance extends EditAction {
   /**
    * Starts it: from a click on a hotspot of the selection (the Pet Palette), or `null` from
    * its key, its entry in the context menu or another place. An action done at once, e.g.
-   * „Löschen“, does it here.
+   * „Löschen“, does it here. `false` if it did not start, e.g. with nothing of the selection
+   * in the Markierungsbereich.
    */
-  readonly start: (from: HotspotClick | null) => void;
+  readonly start: (from: HotspotClick | null) => void | false;
   /** The row of „Multiplizieren“ of its action (see {@link EditActionDescription.multiply}). */
   readonly multiply?: StartRow;
 }
@@ -239,6 +240,11 @@ export interface EditActionContext {
    * selection, without „Benutzerursprung setzen“.
    */
   readonly startable: boolean;
+  /**
+   * What of the selection „Verschieben“ takes, also along the wall and into another wall: what
+   * lies in the Markierungsbereich, `null` for nothing of it (see `useMarqueeSubjects`).
+   */
+  readonly subjects: () => string[] | null;
   /** Cancels the Edit Action on and closes the Pet Palette, before this one starts. */
   readonly before: () => void;
   /** Starts the row of „Multiplizieren“ in the Edit Action of its action. */
@@ -409,6 +415,7 @@ export function useEditActions({
   handleChange,
   handleCommand,
   startable,
+  subjects,
   storeys,
   onChanged,
 }: Omit<EditActionContext, "before" | "startRow" | "multiplyActions">): EditActions {
@@ -425,6 +432,7 @@ export function useEditActions({
     handleChange,
     handleCommand,
     startable,
+    subjects,
     before: () => cancel(),
     startRow: (multiplication, entityIds, from) =>
       instances[
@@ -511,7 +519,9 @@ export function useEditActions({
               cancelAll();
               // An action done at once, like „Schnittpunkt“, closes the palette on starting.
               setPalette({ ...palette, active: index });
-              instanceOf(action).start(palette.click);
+              if (instanceOf(action).start(palette.click) === false) {
+                setPalette({ ...palette, active: null });
+              }
             },
           }),
         );
@@ -535,10 +545,10 @@ export function useEditActions({
         slabs,
         openings,
       });
-      const started = first !== undefined && first.reason === null;
-      if (started) {
-        instanceOf(first.action).start(click);
-      }
+      const started =
+        first !== undefined &&
+        first.reason === null &&
+        instanceOf(first.action).start(click) !== false;
       setPalette({ click, active: started ? 0 : null });
     },
   };

@@ -22,6 +22,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::cad_attribute_table::pen_number_definition;
+use crate::component::contour::CUT_CONTOUR_LINE_TYPE_REF;
 use crate::component::opening::types::value_errors;
 use crate::component_kind::ComponentKind;
 use crate::criteria::{CriterionReference, check_criterion};
@@ -160,8 +161,9 @@ pub(crate) fn validate_object_cad_references(
             )));
         }
     }
-    // The Line Types of the wall; a missing one is solid (#178).
-    for field in ["cutContourLineTypeRef", "boundaryLineTypeRef"] {
+    // The Line Types of the contour and, of a wall, of the boundaries; a missing one is solid
+    // (#178, for the slab #471).
+    for field in [CUT_CONTOUR_LINE_TYPE_REF, "boundaryLineTypeRef"] {
         let Some(target) = parameters.get(field) else {
             continue;
         };

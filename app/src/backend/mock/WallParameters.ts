@@ -10,6 +10,7 @@ import type {
   ParameterSetting,
   ParameterValue,
   ProjectDiagnostic,
+  ProjectState,
   SceneWall,
 } from "../BackendClient";
 import { PLANE_TOLERANCE, type Point } from "../../plan/Plane";
@@ -20,17 +21,18 @@ import {
   MOCK_LAYERS,
   MOCK_LINE_TYPES,
   MOCK_MATERIALS,
+  assemblyLayers,
   isMockUsedWith,
   type MockAttributeEntry,
   type MockAttributes,
 } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
+import { newParameters } from "./PresetFallbacks";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 import {
   hasSeparateSides,
   MOCK_WALL_SIDES,
   sideSurfaceParameters,
-  surfaceOptions,
   switchSides,
 } from "./SideSurfaces";
 import { slabContour, slabSurfaces } from "./SlabParameters";
@@ -216,48 +218,35 @@ export const MOCK_WALL_PRESETS: MockWallParameters = {
 };
 
 /**
- * The values of a new wall from `parameters`, like the core: a Layer missing among `layers`
- * (the Layers of the mock) falls back to the first of them, an Assembly or Building Material
- * the mock lacks falls back too, and `notice` says so in the core's words.
+ * The values of a new wall from `parameters`, like the core: what the project in `state` lacks
+ * falls back, and `notice` says so (see {@link newParameters}).
  */
 export function newWallValues(
   parameters: readonly ParameterSetting[],
-  layers: readonly { value: string; label: string }[] = MOCK_LAYERS,
+  state: MockProjectState,
 ): {
   values: MockWallParameters;
   notice: string | null;
 } {
-  const values: MockWallParameters = {};
-  for (const { key, value } of parameters) {
-    values[key] = value;
-  }
-  const notices: string[] = [];
-  const missing = (options: readonly { value: string }[], key: string) =>
-    typeof values[key] === "string" && !options.some(({ value }) => value === values[key]);
-  for (const { key } of parameters) {
-    if (key === "assemblyRef" && missing(MOCK_ASSEMBLIES, key)) {
-      notices.push(
-        `Den Aufbau „${String(values[key])}“ der Voreinstellung gibt es im Projekt nicht; die Wand hat die Dicke 0,24 m ohne Baustoff.`,
-      );
-      Object.assign(values, {
-        structure: "thickness",
-        thickness: 0.24,
-        materialRef: null,
-        assemblyRef: null,
-      });
-    } else if (key === "layerRef" && layers.length > 0 && missing(layers, key)) {
-      notices.push(
-        `Den Layer „${String(values[key])}“ der Voreinstellung gibt es im Projekt nicht; die Wand liegt auf „${layers[0].label}“.`,
-      );
-      values.layerRef = layers[0].value;
-    } else if (key === "materialRef" && missing(MOCK_MATERIALS, key)) {
-      notices.push(
-        `Den Baustoff „${String(values[key])}“ der Voreinstellung gibt es im Projekt nicht; die Wand hat keinen Baustoff.`,
-      );
-      values.materialRef = null;
-    }
-  }
-  return { values, notice: notices.length === 0 ? null : notices.join(" ") };
+  const { settings, notice } = newParameters("wall", MOCK_WALL_PARAMETERS, parameters, state);
+  const values: MockWallParameters = Object.fromEntries(
+    settings.map(({ key, value }) => [key, value]),
+  );
+  // „Seiten einzeln“ follows from the sides.
+  values.separateSides = hasSeparateSides(values, MOCK_WALL_SIDES);
+  return { values, notice };
+}
+
+/**
+ * The values of a new wall with `values` for how it is shown, those of the groups „Darstellung“
+ * and „Oberflächen“, which its scene data do not have.
+ */
+export function newWallAppearance(values: MockWallParameters): MockWallParameters {
+  return Object.fromEntries(
+    MOCK_WALL_PARAMETERS.filter(
+      ({ key, group }) => (group === "display" || group === "surfaces") && key in values,
+    ).map(({ key }) => [key, values[key]]),
+  );
 }
 
 /** The Reference Side after each, like the kernel's; `left` after `layer` and `free`. */
@@ -283,14 +272,37 @@ function sideOf(wall: SceneWall): string {
 
 /**
  * The thicknesses of the layers of a wall with `values`, from its left face: those of its
- * mock Assembly, or one layer of its thickness (`thickness` without one in `values`).
+ * Assembly in `attributes`, or one layer of its thickness (`thickness` without one in `values`).
  */
-export function mockLayers(values: MockWallParameters, thickness: number): number[] {
-  const assembly = MOCK_ASSEMBLIES.find(({ value }) => value === values.assemblyRef);
-  if (values.structure === "assembly" && assembly !== undefined) {
-    return assembly.layers;
+export function mockLayers(
+  values: MockWallParameters,
+  thickness: number,
+  attributes: MockAttributes,
+): number[] {
+  const layers =
+    values.structure === "assembly" ? assemblyLayers(attributes, values.assemblyRef) : null;
+  return layers ?? [typeof values.thickness === "number" ? values.thickness : thickness];
+}
+
+/**
+ * The height of a wall with `values` on the Storey `storeyId` of `project`: with a Top Storey
+ * from its Base Storey plus `baseOffset` to the Top Storey plus `topOffset` (#323), else that
+ * of its own; `null` without one.
+ */
+export function mockWallHeight(
+  project: ProjectState,
+  storeyId: string,
+  values: MockWallParameters,
+): number | null {
+  const elevation = (id: unknown) => project.storeys.find((storey) => storey.id === id)?.elevation;
+  const top = elevation(values.topStorey);
+  const base = elevation(storeyId);
+  if (top !== undefined && base !== undefined) {
+    return roundCoordinate(
+      top + Number(values.topOffset ?? 0) - base - Number(values.baseOffset ?? 0),
+    );
   }
-  return [typeof values.thickness === "number" ? values.thickness : thickness];
+  return typeof values.height === "number" ? values.height : null;
 }
 
 /**
@@ -324,13 +336,17 @@ export function mockReferenceOffset(values: MockWallParameters, layers: number[]
 
 /**
  * The kernel's Validation Error of a wall `id` with `values` whose reference line lies
- * outside it, in its wording; `null` if it lies inside.
+ * outside it, with the Assemblies of `attributes`, in its wording; `null` if it lies inside.
  */
-export function referenceLineError(id: string, values: MockWallParameters): string | null {
+export function referenceLineError(
+  id: string,
+  values: MockWallParameters,
+  attributes: MockAttributes,
+): string | null {
   if (values.referenceSide === "layer" && values.structure !== "assembly") {
     return `wall ${id} parameters.referenceSide layer needs an Assembly (parameters.assemblyRef)`;
   }
-  const layers = mockLayers(values, 0);
+  const layers = mockLayers(values, 0, attributes);
   if (mockReferenceOffset(values, layers) !== null) {
     return null;
   }
@@ -532,45 +548,6 @@ export function wallAssemblyErrors(
         },
       ];
     });
-}
-
-/** The Layers of `attributes`, as options; a missing Layer falls back to the first (#177). */
-export function layerOptions(attributes: MockAttributes): { value: string; label: string }[] {
-  return attributes.layer.map(({ id, values }) => ({
-    value: id,
-    label: String(values.name),
-  }));
-}
-
-/**
- * The parameter list of the wall like the kernel's, with the CAD Attributes `attributes` (its
- * Layers and Surfaces, only the Assemblies for walls, #181) and `storeys` as options.
- */
-export function wallParameterList(
-  attributes: MockAttributes,
-  storeys: readonly { value: string; label: string }[],
-): ParameterDefinition[] {
-  const notForWalls = (id: string) =>
-    attributes.assembly.some((entry) => entry.id === id && !isMockUsedWith(entry, "wall"));
-  const surfaces = surfaceOptions(attributes);
-  return structuredClone(MOCK_WALL_PARAMETERS).map((parameter) => {
-    if (parameter.kind === "storey") {
-      return { ...parameter, options: [...storeys] };
-    }
-    if (parameter.key === "assemblyRef") {
-      return {
-        ...parameter,
-        options: parameter.options.filter(({ value }) => !notForWalls(value)),
-      };
-    }
-    if (parameter.attributeKind === "surface") {
-      return { ...parameter, options: surfaces };
-    }
-    if (parameter.key === "layerRef") {
-      return { ...parameter, options: layerOptions(attributes) };
-    }
-    return parameter;
-  });
 }
 
 /**
