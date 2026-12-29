@@ -2,11 +2,11 @@ import { fireEvent } from "@testing-library/react";
 import {
   Group,
   Line,
+  Material,
   Mesh,
   OrthographicCamera,
   Points,
   type Camera,
-  type Material,
   type Object3D,
   type Scene,
 } from "three";
@@ -14,10 +14,12 @@ import {
   WebGLRenderList,
   type RenderItem,
 } from "three/src/renderers/webgl/WebGLRenderLists.js";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { mockSceneWall, mockStoreyScene, mockWallMesh } from "../src/backend/MockBackendClient";
-import { Viewport, viewportContent, type ViewportOptions } from "../src/viewport";
+import { ModelViewport, Viewport, viewportContent, type ViewportOptions } from "../src/viewport";
+import type { ViewportCompareColours } from "../src/viewport/Comparison";
+import type { ViewportMarks } from "../src/viewport/Marks";
 import { viewportScene } from "../src/viewport/Viewport";
 import { clientPoint } from "./planSupport";
 
@@ -1191,4 +1193,105 @@ test("every part of every kind of preview is drawn after the floor plan, its hig
   const preview = layers.flatMap((layer, index) => (layer === "preview" ? [index] : []));
   expect(preview.length).toBeGreaterThanOrEqual(10);
   expect(Math.min(...preview)).toBeGreaterThan(plan);
+});
+
+/*
+ * The materials of the marks of a merge and of the Compare Mode (#558): new colours and the end
+ * of the view leave none behind, in the 3D view and in the floor plan.
+ */
+
+const PALETTE: ViewportCompareColours = {
+  added: "#00aa00",
+  changed: "#0000aa",
+  deleted: "#aa0000",
+  unchanged: "#888888",
+};
+const OTHER: ViewportCompareColours = { ...PALETTE, added: "#11bb11", deleted: "#bb1111" };
+
+const GONE = mockWallMesh("wall-009", { x: 0, y: 2 }, { x: 4, y: 2 });
+
+function marks(colours: ViewportCompareColours): ViewportMarks {
+  return {
+    colours,
+    marks: [
+      { entityId: "wall-001", change: "updated", confirmed: false },
+      { entityId: "wall-009", change: "deleted", confirmed: false },
+    ],
+    meshes: [GONE],
+  };
+}
+
+/**
+ * How many materials of three.js are left since now: those made, whose IDs count up, less those
+ * freed, each once.
+ */
+function leftMaterials(): () => number {
+  const freed = new Set<Material>();
+  const dispose = Material.prototype.dispose;
+  const spy = vi.spyOn(Material.prototype, "dispose");
+  spy.mockImplementation(function (this: Material) {
+    freed.add(this);
+    dispose.call(this);
+  });
+  onTestFinished(() => spy.mockRestore());
+  // The IDs are missing from the types of three.js.
+  const newId = () => (new Material() as Material & { readonly id: number }).id;
+  const first = newId();
+  // Each count makes a material itself, only for its ID.
+  let counts = 0;
+  return () => {
+    counts += 1;
+    return newId() - first - counts - freed.size;
+  };
+}
+
+test("in the 3D view new colours of the marks and of a comparison free the materials before, and so does its end", () => {
+  const left = leftMaterials();
+  const viewport = new ModelViewport(document.createElement("div"), { renderer: "none" });
+  const without = left();
+
+  viewport.setMarks(marks(PALETTE));
+  const marked = left();
+  expect(marked).toBeGreaterThan(without);
+  viewport.setMarks(marks(OTHER));
+  expect(left()).toBe(marked);
+  viewport.setMarks(null);
+  expect(left()).toBe(without);
+
+  const compared = (colours: ViewportCompareColours) => ({
+    colours,
+    changedAsOverlay: true,
+    marks: [{ entityId: "wall-009", change: "deleted" as const }],
+    baseMeshes: [GONE],
+  });
+  viewport.setComparison(compared(PALETTE));
+  const comparing = left();
+  viewport.setComparison(compared(OTHER));
+  expect(left()).toBe(comparing);
+  viewport.setComparison(null);
+  expect(left()).toBe(without);
+
+  // Taken down while both are shown.
+  viewport.setMarks(marks(PALETTE));
+  viewport.setComparison(compared(PALETTE));
+  viewport.dispose();
+  expect(left()).toBe(0);
+});
+
+test("in the floor plan new colours of the marks free the materials before, and so does its end", () => {
+  const left = leftMaterials();
+  const viewport = new Viewport(document.createElement("div"), { renderer: "none" });
+  const without = left();
+
+  viewport.setMarks(marks(PALETTE));
+  const marked = left();
+  expect(marked).toBeGreaterThan(without);
+  viewport.setMarks(marks(OTHER));
+  expect(left()).toBe(marked);
+  viewport.setMarks(null);
+  expect(left()).toBe(without);
+
+  viewport.setMarks(marks(PALETTE));
+  viewport.dispose();
+  expect(left()).toBe(0);
 });

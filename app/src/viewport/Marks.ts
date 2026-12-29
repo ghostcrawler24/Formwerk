@@ -8,6 +8,7 @@ import {
   LineBasicMaterial,
   LineDashedMaterial,
   LineSegments,
+  type Material,
   Mesh,
   MeshBasicMaterial,
   Uint32BufferAttribute,
@@ -79,6 +80,44 @@ export function markColours(palette: ViewportCompareColours): MarkColours {
   };
 }
 
+/** Materials by what they are for, e.g. the lines of the marks by their change. */
+type MaterialGroups = Readonly<Record<string, Readonly<Record<string, Material>>>>;
+
+/**
+ * The materials a view draws marks in, those of a merge or of the Compare Mode: `build` makes
+ * them for colours, and new colours or none free the ones before.
+ */
+export class MarkMaterials<Colours, Groups extends MaterialGroups> {
+  readonly #build: (colours: Colours) => Groups;
+  #groups: Groups | null = null;
+
+  constructor(build: (colours: Colours) => Groups) {
+    this.#build = build;
+  }
+
+  /** The materials in the colours last set; `null` without. */
+  get groups(): Groups | null {
+    return this.#groups;
+  }
+
+  /** Makes the materials in `colours` instead of the ones before, which it frees. */
+  set(colours: Colours): Groups {
+    this.dispose();
+    this.#groups = this.#build(colours);
+    return this.#groups;
+  }
+
+  /** Frees the materials. */
+  dispose(): void {
+    for (const group of Object.values(this.#groups ?? {})) {
+      for (const material of Object.values(group)) {
+        material.dispose();
+      }
+    }
+    this.#groups = null;
+  }
+}
+
 /** The materials of the marks of a floor plan in `colours`. */
 function materialsOf(colours: MarkColours) {
   const line = (colour: string) =>
@@ -128,8 +167,8 @@ export class MarkShapes {
   /** Add it to the scene of the view. */
   readonly group = new Group();
   #marks: ViewportMark[] = [];
-  /** The materials in the colours of the marks shown; `null` without marks. */
-  #materials: ReturnType<typeof materialsOf> | null = null;
+  /** The materials in the colours of the marks shown; none without marks. */
+  readonly #materials = new MarkMaterials(materialsOf);
 
   constructor() {
     this.group.renderOrder = MARK_ORDER;
@@ -138,13 +177,12 @@ export class MarkShapes {
   /** Shows `marks` instead of the previous ones; `null`: none. */
   set(marks: ViewportMarks | null): void {
     this.clear();
-    this.#disposeMaterials();
+    this.#materials.dispose();
     this.#marks = marks === null ? [] : marks.marks.map((mark) => ({ ...mark }));
     if (marks === null) {
       return;
     }
-    const materials = materialsOf(markColours(marks.colours));
-    this.#materials = materials;
+    const materials = this.#materials.set(markColours(marks.colours));
     const byId = new Map(this.#marks.map((mark) => [mark.entityId, mark]));
     const objectOf = (entityId: string): Group => {
       let object = this.group.children.find((child) => child.name === entityId);
@@ -237,21 +275,6 @@ export class MarkShapes {
   /** Frees the resources of three.js. */
   dispose(): void {
     this.clear();
-    this.#disposeMaterials();
-  }
-
-  #disposeMaterials(): void {
-    const materials = this.#materials;
-    if (materials === null) {
-      return;
-    }
-    for (const material of [
-      ...Object.values(materials.lines),
-      ...Object.values(materials.dashed),
-      ...Object.values(materials.fills),
-    ]) {
-      material.dispose();
-    }
-    this.#materials = null;
+    this.#materials.dispose();
   }
 }
