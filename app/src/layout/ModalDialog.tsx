@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, type ReactElement } from "react";
 
+import { ActionProgress } from "../progress/ActionProgress";
+
 /**
  * The open dialog: a native `<dialog>`, shown with `showModal()`, so it lies over
- * everything and the rest cannot be used meanwhile. Escape closes it in the browser; then
- * `onClosed` tells the shell.
+ * everything and the rest cannot be used meanwhile. So the bar of a long action (#503) is in
+ * it. Escape closes it in the browser; then `onClosed` tells the shell.
  */
 export function ModalDialog({
   title,
@@ -50,6 +52,7 @@ export function ModalDialog({
         {title}
       </h3>
       {component}
+      <ActionProgress floating />
     </dialog>
   );
 }

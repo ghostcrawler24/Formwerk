@@ -27,7 +27,9 @@ use project_kernel::{
 
 use crate::id_scheme::{replaying, same_id_scheme};
 use crate::projects::kernel_error;
-use crate::{CheckedSnapshot, OpenProject, Orchestrator, OrchestratorError, ProjectState};
+use crate::{
+    CheckedSnapshot, OpenProject, Orchestrator, OrchestratorError, ProgressAction, ProjectState,
+};
 
 /// What [`Orchestrator::set_after_change`] is told: the open state and its validation.
 pub(crate) type AfterChange = Arc<dyn Fn(&ProjectSnapshot, &ValidationReport) + Send + Sync>;
@@ -131,6 +133,16 @@ impl Orchestrator {
     /// one already changes nothing; one no change made is validated, and after a write that
     /// failed the folder is loaded again.
     pub(crate) fn adopt(&mut self, disk: StateOnDisk) -> Result<ProjectState, OrchestratorError> {
+        self.adopt_reporting(disk, None)
+    }
+
+    /// [`Self::adopt`], with the components of a new state as the progress of `action`, if it is
+    /// one (#503).
+    pub(crate) fn adopt_reporting(
+        &mut self,
+        disk: StateOnDisk,
+        action: Option<ProgressAction>,
+    ) -> Result<ProjectState, OrchestratorError> {
         if disk.write_failed {
             return self.reload(disk.snapshot.root());
         }
@@ -142,7 +154,7 @@ impl Orchestrator {
             return Ok(self.keep_open(open));
         }
         let report = disk.report.unwrap_or_else(|| self.validated(&snapshot));
-        Ok(self.make_open(CheckedSnapshot { snapshot, report }))
+        Ok(self.make_open(CheckedSnapshot { snapshot, report }, action))
     }
 
     /// The error of a change to `disk` the kernel refused or could not write, for the UI. After
@@ -167,13 +179,18 @@ impl Orchestrator {
             .load_snapshot(folder)
             .map_err(|error| kernel_error(folder, error))?;
         let checked = self.checked(snapshot);
-        Ok(self.make_open(checked))
+        Ok(self.make_open(checked, None))
     }
 
     /// Makes the open project of `checked` after a change and gives its state; the open AI
-    /// Change Set is checked on it again.
-    fn make_open(&mut self, checked: CheckedSnapshot) -> ProjectState {
-        let project = self.load_checked(checked, None);
+    /// Change Set is checked on it again. Its components are the progress of `action`, if it is
+    /// one.
+    fn make_open(
+        &mut self,
+        checked: CheckedSnapshot,
+        action: Option<ProgressAction>,
+    ) -> ProjectState {
+        let project = self.load_checked(checked, action);
         let state = self.state_of(&project);
         self.changed(&project);
         self.open_project = Some(project);

@@ -17,7 +17,6 @@ import { DEFAULT_PAPER_SCALE, type ModelDisplayMode, type ViewportLineWeight } f
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
-import { ActionProgress } from "../progress/ActionProgress";
 import { useToast } from "../toast/useToast";
 import { AI_CHAT_PANEL, AI_CHAT_TITLE, AiChatPanel } from "./AiChatPanel";
 import { BranchFloorPlan } from "./BranchFloorPlan";
@@ -630,7 +629,6 @@ export function Workspace({
           <Shell registrations={registrations} title={project.name} />
         </ComponentListProvider>
       </SessionSettingsProvider>
-      <ActionProgress floating />
       {toast}
     </UnitsProvider>
   );

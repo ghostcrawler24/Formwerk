@@ -9,7 +9,6 @@ import {
 
 import type { BackendClient } from "./BackendClient";
 import {
-  ACTION_TEXTS,
   BackendGuard,
   IDLE,
   type BackendActivity,
@@ -48,7 +47,7 @@ export function useBackendActivity(): BackendActivity {
   return useContext(BackendContext) ?? IDLE;
 }
 
-/** The long action to show, e.g. the opening of a project; `null` without one (#502). */
+/** The long action to show, e.g. the opening of a project; `null` without one (#502, #503). */
 export function useRunningAction(): RunningAction | null {
   const activity = useBackendActivity();
   return useSyncExternalStore(activity.subscribe, activity.shown);
@@ -56,13 +55,10 @@ export function useRunningAction(): RunningAction | null {
 
 /**
  * Why the project cannot be changed right now, to grey out what would change it and say why;
- * `null` if it can. Like {@link useRunningAction} only for an action worth showing, but it does
+ * `null` if it can. Like {@link useRunningAction} only for a lock worth showing, but it does
  * not change with every report.
  */
 export function useLockReason(): string | null {
   const activity = useBackendActivity();
-  return useSyncExternalStore(activity.subscribe, () => {
-    const shown = activity.shown();
-    return shown === null ? null : ACTION_TEXTS[shown.action].reason;
-  });
+  return useSyncExternalStore(activity.subscribe, activity.lockShown);
 }

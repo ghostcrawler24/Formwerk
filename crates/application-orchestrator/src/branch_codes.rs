@@ -17,7 +17,7 @@ use version_control::VersionControl;
 use crate::branches::MAIN;
 use crate::model_commit::version_control_error;
 use crate::projects::kernel_error;
-use crate::{Orchestrator, OrchestratorError};
+use crate::{Orchestrator, OrchestratorError, ProgressAction};
 
 /// The code suggested for a new branch (#455).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -107,6 +107,7 @@ impl Orchestrator {
             before.as_deref().unwrap_or("–")
         );
         self.commit_branch_code(&folder, name, code, &title)?;
+        self.load_branch_code(&folder, None)?;
         self.branches()
     }
 
@@ -127,11 +128,11 @@ impl Orchestrator {
     }
 
     /// Writes `code` for `name` into `branch-codes.json` and makes a commit `title` of that
-    /// file alone on the current branch; the other Working Changes stay. The open project
-    /// loads again from the folder, with its Undo Steps. If the commit fails, the file is as
-    /// it was.
+    /// file alone on the current branch; the other Working Changes stay. The open project has to
+    /// load again then, e.g. with [`Self::load_branch_code`]. If the commit fails, the file is
+    /// as it was.
     pub(crate) fn commit_branch_code(
-        &mut self,
+        &self,
         folder: &Path,
         name: &str,
         code: &str,
@@ -152,10 +153,20 @@ impl Orchestrator {
             };
             return Err(error);
         }
+        Ok(())
+    }
+
+    /// Loads the open project again from `folder` after [`Self::commit_branch_code`], with its
+    /// Undo Steps; its components are the progress of `action`, if it is one.
+    pub(crate) fn load_branch_code(
+        &mut self,
+        folder: &Path,
+        action: Option<ProgressAction>,
+    ) -> Result<(), OrchestratorError> {
         let snapshot = self
             .load_snapshot(folder)
             .map_err(|error| kernel_error(folder, error))?;
-        self.open_project = Some(self.load(snapshot));
+        self.open_project = Some(self.load(snapshot, action));
         Ok(())
     }
 

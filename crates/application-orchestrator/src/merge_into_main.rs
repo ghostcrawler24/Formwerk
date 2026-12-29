@@ -33,7 +33,7 @@ use crate::model_commit::version_control_error;
 use crate::remote::{MovedId, current_branch, start_of};
 use crate::{
     MergeAnswer, MergeEntryStatus, MergeFix, MergeState, Orchestrator, OrchestratorError,
-    ProjectState,
+    ProgressAction, ProjectState,
 };
 
 /// How many Pushes of the finish may be refused in a row before it gives up.
@@ -46,6 +46,7 @@ const START_INTERRUPTED: &str =
     "Der Merge wurde nicht gestartet: Projekt oder Branch haben sich währenddessen geändert.";
 const PUSH_INTERRUPTED: &str = "Der Merge-Commit steht in main, ist aber nicht gepusht, weil sich das Projekt während des Push geändert hat:";
 const FINISH_INTERRUPTED: &str = "Der Merge wurde nicht abgeschlossen: Projekt oder Branch haben sich währenddessen geändert. main steht wie vor dem Merge.";
+const ABORTED: &str = "Der Merge wurde abgebrochen. main steht wie vor dem Merge.";
 
 /// Where „In main mergen“ stands (#464).
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -152,11 +153,13 @@ impl Orchestrator {
     }
 
     /// Under the lock after the Fetch: brings `main` in `folder` up to `origin/main` and starts
-    /// the merge of `source` into it with the answers kept from an earlier try.
+    /// the merge of `source` into it with the answers kept from an earlier try. A fast-forward
+    /// is the progress of `action`, if it is one.
     fn start_into_main(
         &mut self,
         folder: &Path,
         source: &str,
+        action: Option<ProgressAction>,
     ) -> Result<MergeIntoMain, OrchestratorError> {
         let vc = Arc::clone(&self.version_control);
         let head = vc.head_commit(folder).map_err(version_control_error)?;
@@ -183,7 +186,7 @@ impl Orchestrator {
             vc.fast_forward(folder, &upstream_commit)
                 .map_err(version_control_error)?;
             self.leave_ai_state(Lapse::BranchSwitched);
-            self.reload_after_checkout()?;
+            self.reload_after_checkout(action)?;
         }
         let source_commit = local_branch(vc.as_ref(), folder, source)?
             .ok_or_else(|| {
@@ -312,7 +315,8 @@ pub fn merge_into_main_start(
     if orchestrator.has_blocking_working_changes(&start.folder)? {
         return Err(merge_error(MERGE_BLOCKED));
     }
-    orchestrator.start_into_main(&start.folder, source)
+    orchestrator.report_computing(ProgressAction::StartMerge);
+    orchestrator.start_into_main(&start.folder, source, Some(ProgressAction::StartMerge))
 }
 
 /// „Merge abschließen“ of „In main mergen“ (#464): makes the merge commit with the switch to
@@ -325,8 +329,9 @@ pub fn merge_into_main_start(
 /// the Push or the Fetch fails for another reason, `main` stays as before the merge, the
 /// merge is gone and the message says why. Push and Fetch run outside the lock (ADR 0008); a
 /// change of the project during them stops the finish instead of putting `main` back (see the
-/// module). A merge whose finish does not push (no Remote, another branch than `main`)
-/// finishes as [`Orchestrator::merge_finish`] does.
+/// module), and after „Abbrechen“ during them the merge does not start again. A merge whose
+/// finish does not push (no Remote, another branch than `main`) finishes as
+/// [`Orchestrator::merge_finish`] does.
 pub fn merge_into_main_finish(
     orchestrator: &Mutex<Orchestrator>,
 ) -> Result<MergeIntoMain, OrchestratorError> {
@@ -343,6 +348,8 @@ pub fn merge_into_main_finish(
         (start, access)
     };
     let (folder, vc) = (start.folder.clone(), Arc::clone(&start.version_control));
+    // Only the first merge commit reports its components (`progress.rs`).
+    let mut progress = Some(ProgressAction::FinishMerge);
     loop {
         // Under the lock: the merge commit.
         let (merge, before, merged, hook) = {
@@ -353,7 +360,7 @@ pub fn merge_into_main_finish(
                 .head_commit(&folder)
                 .map_err(version_control_error)?
                 .ok_or_else(|| merge_error(START_INTERRUPTED))?;
-            orchestrator.merge_finish()?;
+            orchestrator.finish_merge(progress.take())?;
             let merged = vc.head_commit(&folder).map_err(version_control_error)?;
             (
                 merge,
@@ -390,7 +397,7 @@ pub fn merge_into_main_finish(
         let back = vc
             .reset_branch(&folder, &before)
             .map_err(version_control_error)
-            .and_then(|()| locked.reload_after_checkout());
+            .and_then(|()| locked.reload_after_checkout(None));
         if let Err(error) = back {
             locked.forget_into_main();
             return Err(error);
@@ -399,7 +406,9 @@ pub fn merge_into_main_finish(
             locked.forget_into_main();
             return Err(not_finished(locked, refused));
         }
-        let into_main = locked.into_main.get_or_insert_with(IntoMain::default);
+        let Some(into_main) = &mut locked.into_main else {
+            return Err(merge_error(ABORTED));
+        };
         into_main.rejected += 1;
         into_main.answers = Answers::of(&merge);
         if into_main.rejected >= MAX_REFUSED_PUSHES {
@@ -420,7 +429,10 @@ pub fn merge_into_main_finish(
             locked.forget_into_main();
             return Err(merge_error(FINISH_INTERRUPTED));
         }
-        match locked.start_into_main(&folder, &source)? {
+        if locked.into_main.is_none() {
+            return Err(merge_error(ABORTED));
+        }
+        match locked.start_into_main(&folder, &source, None)? {
             MergeIntoMain::Merging { merge, .. }
                 if merge
                     .result

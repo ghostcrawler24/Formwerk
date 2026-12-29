@@ -3008,7 +3008,8 @@ notes: string | null }
  * How far a long action has come (#502): `done` of `total` components, e.g. „120 / 501
  * Bauteile“. `total` stays the same during an action, `done` never falls and ends at `total`. An
  * action begins and ends with its command, not with its events: the first one comes once the
- * project is loaded, and without components there is none.
+ * project is loaded, and without components there is none. An action that waits for the network
+ * first tells with 0 of 0 that it computes now (#503); its number comes later, or not at all.
  */
 export type BackendProgress = { action: ProgressAction; done: number; total: number }
 /**
@@ -4591,7 +4592,39 @@ export type ProgressAction =
 /**
  * A project is opened, also one that was just cloned.
  */
-"openProject"
+"openProject" | 
+/**
+ * Another Model Branch becomes the current one.
+ */
+"switchBranch" | 
+/**
+ * A new Model Branch is made and becomes the current one, also at a commit of the history.
+ */
+"createBranch" | 
+/**
+ * The current branch from before the ID system is migrated (#465).
+ */
+"migrateBranch" | 
+/**
+ * The commits of the Upstream come into the current branch, or their merge starts.
+ */
+"pull" | 
+/**
+ * „Branch aktualisieren“: the merge of `main` into the current branch starts.
+ */
+"updateBranch" | 
+/**
+ * A merge starts, also „In main mergen“ with its Fetch.
+ */
+"startMerge" | 
+/**
+ * „Merge abschließen“, also with the Push of „In main mergen“.
+ */
+"finishMerge" | 
+/**
+ * Components of another branch come into the current one.
+ */
+"takeOver"
 /**
  * A Validation Error or Warning of the Project Kernel.
  */

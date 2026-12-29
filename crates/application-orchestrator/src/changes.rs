@@ -24,8 +24,8 @@ use crate::history::Direction;
 use crate::projects::kernel_error;
 use crate::state_on_disk::StateOnDisk;
 use crate::{
-    Orchestrator, OrchestratorError, ParameterSetting, ProjectDiagnostic, ProjectState,
-    WallConnections, WallEndRef,
+    Orchestrator, OrchestratorError, ParameterSetting, ProgressAction, ProjectDiagnostic,
+    ProjectState, WallConnections, WallEndRef,
 };
 
 /// Input of „Wand anlegen“, as the UI sends it; lengths in metres.
@@ -391,6 +391,22 @@ impl Orchestrator {
         self.apply_as(change, description.title(), description.failure())
     }
 
+    /// [`Self::apply`] for a change that may take long: the components of the state after it are
+    /// the progress of `action` (#503).
+    pub(crate) fn apply_with_progress(
+        &mut self,
+        change: &ProjectChange,
+        action: ProgressAction,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let description = change.describe();
+        self.apply_reporting(
+            change,
+            description.title(),
+            description.failure(),
+            Some(action),
+        )
+    }
+
     /// [`Self::apply`] for a command of the orchestrator that makes a change of the kernel
     /// under a name of its own, e.g. „Spritze“ (Einstellungen ändern) or „Multiplizieren“
     /// (Transformieren): the Undo Step is `step_name`, and the message of a blocked change
@@ -400,6 +416,17 @@ impl Orchestrator {
         change: &ProjectChange,
         step_name: &str,
         not_done: &str,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        self.apply_reporting(change, step_name, not_done, None)
+    }
+
+    /// [`Self::apply_as`], with the progress of `action` if it is one.
+    fn apply_reporting(
+        &mut self,
+        change: &ProjectChange,
+        step_name: &str,
+        not_done: &str,
+        action: Option<ProgressAction>,
     ) -> Result<ChangeResult, OrchestratorError> {
         let folder = self.open_folder()?;
         let mut disk = self
@@ -414,7 +441,7 @@ impl Orchestrator {
         {
             self.history.record(step_name, undo.clone(), redo.clone());
         }
-        self.result_of(disk, &outcome, not_done)
+        self.result_of(disk, &outcome, not_done, action)
     }
 
     /// Rückgängig or Wiederholen of the next Undo Step in `direction`.
@@ -455,7 +482,7 @@ impl Orchestrator {
         if outcome.status() == project_kernel::ChangeStatus::Accepted {
             self.history.stepped(direction);
         }
-        self.result_of(disk, &outcome, not_possible)
+        self.result_of(disk, &outcome, not_possible, None)
     }
 
     /// The folder of the open project.
@@ -465,14 +492,16 @@ impl Orchestrator {
 
     /// Makes the state `disk` after the change with `outcome` the open one and gives the result
     /// of the change; the message of a blocked change starts with `not_done`. A change that
-    /// changed a file aborts a merge that runs, and its notice says so.
+    /// changed a file aborts a merge that runs, and its notice says so. The new state is the
+    /// progress of `action`, if it is one.
     fn result_of(
         &mut self,
         disk: StateOnDisk,
         outcome: &ChangeOutcome,
         not_done: &str,
+        action: Option<ProgressAction>,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let state = self.adopt(disk)?;
+        let state = self.adopt_reporting(disk, action)?;
         let status = match outcome.status() {
             project_kernel::ChangeStatus::Accepted => ChangeStatus::Accepted,
             project_kernel::ChangeStatus::Blocked => ChangeStatus::Blocked,
