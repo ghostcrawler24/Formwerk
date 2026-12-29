@@ -216,9 +216,10 @@ test("the demo of M5.3: an old Freiform is freeform-001 on every branch after op
     expect(git("status", "--porcelain")).toBe("");
 
     await chooseLeftTab(browser(), "Git");
-    const commit = gitPanel().$('ol[aria-label="Verlauf"]').$(`button.git-commit-head=${MIGRATED}`);
-    await commit.waitForDisplayed();
-    await commit.click();
+    // The Verlauf shows every branch: one such commit on each.
+    const commits = gitPanel().$('ol[aria-label="Verlauf"]').$$(`button.git-commit-head=${MIGRATED}`);
+    await expect.poll(() => commits.length, { timeout: WAIT_TIMEOUT_MS }).toBe(2);
+    await commits[0].click();
     await expect
       .poll(() => gitPanel().$(".git-commit-details").getText(), { timeout: WAIT_TIMEOUT_MS })
       .toContain(RENAMED);
