@@ -20,6 +20,7 @@ export const DOOR_ONLY_IN_A_WALL = "Tür nur in eine Wand setzen";
 /** What the tool shares with the tool *Fenster*, see `useOpeningTool`. */
 const DOOR: OpeningToolDescription = {
   tool: "door",
+  typeKind: "doorType",
   label: "Tür",
   subject: "die Tür",
   title: "Startwerte neuer Türen",

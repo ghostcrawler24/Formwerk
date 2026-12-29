@@ -70,6 +70,8 @@ export interface OpeningPlace {
 export interface OpeningToolDescription {
   /** The tool, also the kind of its component, as `toolPresets` names it. */
   readonly tool: "window" | "door";
+  /** The kind of CAD Attribute of its types. */
+  readonly typeKind: "windowType" | "doorType";
   /** Its name, e.g. „Fenster“. */
   readonly label: string;
   /** Its component within a sentence, e.g. „das Fenster“. */
@@ -101,9 +103,9 @@ export interface OpeningToolState {
   /**
    * Creates the next opening with `send`, whose answer goes to `handleChange` (see
    * `ToolPresetsState.create`). It gets the parameters „Anlegen“ sends: the presets, with the
-   * values of the type in their place, which it loads first. The kernel takes these from the type anyway, but it
-   * decides by those sent which side of the click applies (a sliding door has no hinge,
-   * `create_door`).
+   * values of the type in their place, which it loads first. The kernel takes these from the
+   * type anyway, but it decides by those sent which side of the click applies (a sliding door
+   * has no hinge, `create_door`).
    */
   readonly create: (
     send: (
@@ -168,8 +170,8 @@ export function useOpeningTool(
   const attributes = useCadAttributeLists(on, scene);
   const { loaded } = toolPresets;
   const next = useMemo(
-    () => (loaded === null ? null : nextOpening(tool, loaded, attributes, bottomKey, standard)),
-    [tool, loaded, attributes, bottomKey, standard],
+    () => (loaded === null ? null : nextOpening(description, loaded, attributes)),
+    [description, loaded, attributes],
   );
   // The place under the pointer, and the place of the first click, which waits for the second.
   const [over, setOver] = useState<OpeningPlace | null>(null);
@@ -333,11 +335,9 @@ export function useOpeningTool(
             ? await backend.cadAttributes()
             : null;
         const { values } = nextOpening(
-          tool,
+          description,
           presets,
           types?.status === "ok" ? types.data : null,
-          bottomKey,
-          standard,
         );
         handleChange(await send(backend, [...values]));
       }),
@@ -407,26 +407,24 @@ interface NextOpening {
 }
 
 /**
- * The values „Anlegen“ gives the next opening of `tool`, like the kernel (`create_opening`,
- * ADR 0015): with a type in the presets those of the type, which `attributes` has with its
- * standard values, whatever the presets hold besides; the rest from the presets, as all of them
- * with a type the project lacks. A length that applies only with another field, which the presets
- * therefore may have no value for, has its value of `standard`; the head height without one
- * follows from the standard bottom edge and the height.
+ * The values „Anlegen“ gives the next opening of the tool described, like the kernel
+ * (`create_opening`, ADR 0015): with a type in the presets those of the type, which `attributes`
+ * has with its standard values, whatever the presets hold besides; the rest from the presets, as
+ * all of them with a type the project lacks. A length that applies only with another field,
+ * which the presets therefore may have no value for, has its value of `standard`; the head
+ * height without one follows from the standard bottom edge and the height.
  */
 function nextOpening(
-  tool: "window" | "door",
+  { typeKind, bottomKey, standard }: OpeningToolDescription,
   { parameters, list }: LoadedPresets,
   attributes: readonly CadAttributeList[] | null,
-  bottomKey: string,
-  standard: Readonly<Record<string, number>>,
 ): NextOpening {
   const typeRef = valueOf(parameters, "typeRef")?.value;
   const entry =
     typeof typeRef !== "string"
       ? undefined
       : attributes
-          ?.find(({ kind }) => kind === (tool === "door" ? "doorType" : "windowType"))
+          ?.find(({ kind }) => kind === typeKind)
           ?.entries.find(({ id }) => id === typeRef);
   const ofType = entry?.values ?? [];
   const height = valueOf(parameters, "height")?.value;

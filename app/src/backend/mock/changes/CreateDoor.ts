@@ -20,7 +20,7 @@ import {
 } from "../Doors";
 import { inRecordOrder, openingEnds, openingsOf, overlapErrors } from "../Openings";
 import { typeRefError, typeValues, withoutTypeValues } from "../OpeningTypes";
-import { newOpeningParameters } from "../PresetFallbacks";
+import { newParameters } from "../PresetFallbacks";
 import { sceneReveal } from "../Reveal";
 import { openingBottom, openingCentre, openingHost, openingParameterError } from "./CreateOpening";
 
@@ -33,7 +33,7 @@ import { openingBottom, openingCentre, openingHost, openingParameterError } from
  * rounded to 1e-9 m. A host that is no wall, an unknown key and a computed value are the
  * kernel's errors; an overlap with another opening of the wall and a value outside its bounds
  * block it in the kernel's wording; what the presets name and the project lacks falls back, with
- * the core's notice (see `newOpeningParameters`).
+ * the core's notice (see `newParameters`).
  */
 export function createDoor(door: NewDoor): MockChange {
   return (state, numbers) => {
@@ -43,7 +43,7 @@ export function createDoor(door: NewDoor): MockChange {
       return invalid(host);
     }
     const { scene, wall } = host;
-    const { settings, notice } = newOpeningParameters(
+    const { settings, notice } = newParameters(
       "door",
       MOCK_DOOR_PARAMETERS,
       door.parameters,

@@ -370,6 +370,47 @@ test("a type of the presets the project lacks leaves the values changeable, and 
   expect(await valuesOf(backend, "window-001")).toMatchObject({ typeRef: null, "frame.depth": 0.05 });
 });
 
+// Like `tool_preset_components.rs` of the core (#551).
+test.each([
+  ["window", "frame", "window-type-099", "das Fenster"],
+  ["door", "leaf", "door-type-099", "die Tür"],
+] as const)(
+  "a new %s replaces only the Layer and the type of the presets the project lacks; the Building Material of a part stays, without a notice",
+  async (tool, part, typeRef, subject) => {
+    const backend = musterhausBackend();
+    await openTool(backend, "Fenster");
+    const place = {
+      hostRef: "wall-001",
+      distance: 2,
+      anchor: "center" as const,
+      parameters: [
+        { key: "width", value: 1.1 },
+        { key: `${part}.materialRef`, value: "material-099" },
+        { key: "layerRef", value: "layer-099" },
+        { key: "typeRef", value: typeRef },
+        { key: "renovationStatus", value: "demolish" },
+      ],
+    };
+
+    const result =
+      tool === "window"
+        ? await backend.createWindow({ ...place, exteriorSide: "left" })
+        : await backend.createDoor({ ...place, hingeSide: "left", swingSide: "left" });
+
+    expect(result.status === "ok" && result.data.notice).toBe(
+      `Den Layer „layer-099“ der Voreinstellung gibt es im Projekt nicht; ${subject} liegt auf „Wand“. ` +
+        `Den Typ „${typeRef}“ der Voreinstellung gibt es im Projekt nicht; ${subject} trägt seine Werte selbst.`,
+    );
+    expect(await valuesOf(backend, `${tool}-001`)).toMatchObject({
+      width: 1.1,
+      [`${part}.materialRef`]: "material-099",
+      layerRef: "layer-001",
+      typeRef: null,
+      renovationStatus: "demolish",
+    });
+  },
+);
+
 test("the leaf of a door with the wraparound frame of its type opens from the face of the wall", async () => {
   const backend = musterhausBackend({ door: { typeRef: "door-type-002" } });
   const plan = await openTool(backend, "Tür");

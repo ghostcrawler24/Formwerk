@@ -11,9 +11,9 @@ import { undrawnAmong } from "../Undrawn";
 
 /**
  * Deletes the walls, slabs, windows and doors `entityIds`, the components the mock knows (from
- * the scenes and the geometry hints), and those no scene draws (from the Bauteil-Liste), with the kernel's texts for no ID and an unknown one.
- * The windows and doors of a deleted wall go with it (#332); a deleted window leaves its wall
- * as it is. Every deletion is accepted.
+ * the scenes and the geometry hints), and those no scene draws (from the Bauteil-Liste), with
+ * the kernel's texts for no ID and an unknown one. The windows and doors of a deleted wall go
+ * with it (#332); a deleted window leaves its wall as it is. Every deletion is accepted.
  */
 export function deleteObjects(entityIds: string[]): MockChange {
   return (state, numbers) => {
@@ -52,7 +52,11 @@ export function deleteObjects(entityIds: string[]): MockChange {
     const components = state.components?.filter(
       ({ id, hostId }) => !deleted.has(id) && (hostId == null || !deleted.has(hostId)),
     );
-    const next = { ...state, project: changed, ...(components === undefined ? {} : { components }) };
+    const next = {
+      ...state,
+      project: changed,
+      ...(components === undefined ? {} : { components }),
+    };
     return changedTo(next, { numbers: { wall, slab, window } });
   };
 }

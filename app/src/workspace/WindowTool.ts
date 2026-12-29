@@ -52,6 +52,7 @@ export const ONLY_AT_A_CORNER = "Eckfenster nur an eine verknüpfte Ecke setzen"
 /** What the tool shares with the tool *Tür*, see `useOpeningTool`. */
 const WINDOW: OpeningToolDescription = {
   tool: "window",
+  typeKind: "windowType",
   label: "Fenster",
   subject: "das Fenster",
   title: "Startwerte neuer Fenster",

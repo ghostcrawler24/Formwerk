@@ -25,7 +25,7 @@ import {
   type MockWindowParameters,
 } from "../Openings";
 import { typeRefError, typeValues, withoutTypeValues } from "../OpeningTypes";
-import { newOpeningParameters } from "../PresetFallbacks";
+import { newParameters } from "../PresetFallbacks";
 import { sceneReveal } from "../Reveal";
 import { sceneShape } from "../WindowShape";
 import { openingBottom, openingCentre, openingHost, openingParameterError } from "./CreateOpening";
@@ -39,7 +39,7 @@ import { openingBottom, openingCentre, openingHost, openingParameterError } from
  * with another opening of the wall and a value outside its bounds (#333) block it in the
  * kernel's wording. The hole in the wall is the geometry's; the mock draws it only in the plan
  * (`withMockPlan`, #332). What the presets name and the project lacks falls back, with the
- * core's notice (see `newOpeningParameters`).
+ * core's notice (see `newParameters`).
  */
 export function createWindow(window: NewWindow): MockChange {
   return (state, numbers) => {
@@ -49,7 +49,7 @@ export function createWindow(window: NewWindow): MockChange {
       return invalid(host);
     }
     const { scene, wall } = host;
-    const { settings, notice } = newOpeningParameters(
+    const { settings, notice } = newParameters(
       "window",
       MOCK_WINDOW_PARAMETERS,
       window.parameters,

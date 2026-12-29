@@ -1,12 +1,12 @@
 /*
- * The Window and Door Types of the mock (#344), like the kernel's `component/opening/types.rs`
- * (ADR 0015): an entry has a code, a name and the values of a window or door without its
- * position, size, side and height, the fields of its parameter list but those of the groups
- * Lage, Maße, Höhe, Darstellung and Eckfenster, its sides and what is computed. A window that names its type
- * in `typeRef` takes from it every value it has none of its own: its own value before the value
- * of the type before the standard value. Mock-Grenze: a change to a type does not renew the
- * reveal of its openings in the scene (the mock keeps the reveal there); the core builds them
- * anew.
+ * The Window and Door Types of the mock (#344), like the kernel's `component/types.rs` and
+ * `component/opening/standard_types.rs` (ADR 0015): an entry has a code, a name and the values
+ * of a window or door without its position, size, side and height, the fields of its parameter
+ * list but those of the groups Lage, Maße, Höhe, Darstellung and Eckfenster, its sides and what
+ * is computed. A window that names its type in `typeRef` takes from it every value it has none
+ * of its own: its own value before the value of the type before the standard value. Mock-Grenze:
+ * a change to a type does not renew the reveal of its openings in the scene (the mock keeps the
+ * reveal there); the core builds them anew.
  */
 
 import type {

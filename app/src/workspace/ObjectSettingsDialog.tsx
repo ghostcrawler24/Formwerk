@@ -16,7 +16,14 @@ import { useComponentListLoader } from "./ComponentListSource";
 import { changedSettings, editedForm, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
 import { ProtrusionNote } from "./ProtrusionNote";
-import { changedAngles, edgeRows, initialEdgeTexts, SlabEdgeAngles, type EdgeRow, type EdgeTexts } from "./SlabEdgeAngles";
+import {
+  changedAngles,
+  edgeRows,
+  initialEdgeTexts,
+  SlabEdgeAngles,
+  type EdgeRow,
+  type EdgeTexts,
+} from "./SlabEdgeAngles";
 import {
   OBJECT_SETTINGS_DIALOG,
   TOOL_PRESETS_DIALOG,
@@ -82,9 +89,9 @@ interface Loaded {
  * `target.entityIds` and the parameter list of the tool of the Tool Registry that draws them
  * from its {@link SettingsSource} and shows them as a {@link ParameterList}; a value the
  * components do not share starts empty. With a component no tool draws among them, e.g. a
- * Freiform, it has no fields and says „‹ID›“ hat keine Einstellungen, with only „Schließen“ (#557).
- * Everything stays in the dialog until OK. While a field that applies holds no valid value,
- * OK is greyed out.
+ * Freiform, it has no fields and says „‹ID›“ hat keine Einstellungen, with only „Schließen“
+ * (#557). Everything stays in the dialog until OK. While a field that applies holds no valid
+ * value, OK is greyed out.
  *
  * OK sends only the fields that were changed, as one `changeObjectParameters`, which is one
  * Undo Step „Einstellungen ändern“; without a change it only closes the dialog. Accepted,
@@ -110,8 +117,8 @@ interface Loaded {
  * Branch only to look at: their values there (`branchObjectParameters`), the names and previews
  * of the CAD Attributes and Storeys there (`branchParameterList`, `branchCadAttributes`), their
  * kind, the edge angles and the note of {@link ProtrusionNote} from the scene of the branch, so
- * also a component only that branch has. Every field is locked, „Nur lesbar: <branch>“ stands above them, and „Schließen“ is
- * the only button: nothing in it writes.
+ * also a component only that branch has. Every field is locked, „Nur lesbar: <branch>“ stands
+ * above them, and „Schließen“ is the only button: nothing in it writes.
  */
 export function ObjectSettingsDialog({
   target,
@@ -335,7 +342,11 @@ export function ObjectSettingsDialog({
       )}
       <div className="dialog-buttons">
         {onlyClose ? null : (
-          <button type="submit" className="btn primary" disabled={busy || settings === null || angles === null}>
+          <button
+            type="submit"
+            className="btn primary"
+            disabled={busy || settings === null || angles === null}
+          >
             OK
           </button>
         )}

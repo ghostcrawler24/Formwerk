@@ -46,8 +46,8 @@ export function StoreySwitcher({
 /**
  * Lets `targets` show a component of another Storey than the floor plan shown on the floor
  * plan of its Storey (Story 42, {@link SelectionTargets.show}): its Storey is the one whose
- * scene of `scenes` has it, or for one no view draws (#554) that of the Bauteil-Liste, and its floor plan opens like a click in the {@link StoreySwitcher}.
- * It shows nothing itself.
+ * scene of `scenes` has it, or for one no view draws (#554) that of the Bauteil-Liste, and its
+ * floor plan opens like a click in the {@link StoreySwitcher}. It shows nothing itself.
  */
 export function StoreySwitching({
   targets,
