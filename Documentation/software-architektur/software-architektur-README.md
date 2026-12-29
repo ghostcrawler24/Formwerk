@@ -13,7 +13,7 @@
 
 ## Zielarchitektur
 
-Beschlossen. **Gebaut** ist der Walking Skeleton aus M1, in jedem Baustein nur so weit, wie die gerade Wand ihn braucht: der Project Kernel, die UI Shell in der Tauri-App (Startseite, feste Anordnung, Grundriss mit Wandwerkzeug, Prüfung, Model Commit), der Application Orchestrator (Projekt anlegen, öffnen und schließen, zuletzt verwendet, Wand anlegen, Szene eines Storeys), die Git Integration (lokales Repository, Model Commit) und die Geometrie (gerade Wand über OpenCascade, seit P1; Schnittstelle `geometry` und Umsetzung `geometry-occt` seit M1 in getrennten Crates). Die übrigen Bausteine sind **nicht gebaut**.
+Beschlossen. **Gebaut** ist der Walking Skeleton aus M1, in jedem Baustein nur so weit, wie die gerade Wand ihn braucht: der Project Kernel, die UI Shell in der Tauri-App (Startseite, feste Anordnung, Grundriss mit Wandwerkzeug, Prüfung, Model Commit), der Application Orchestrator (Projekt anlegen, öffnen und schließen, zuletzt verwendet, Wand anlegen, Szene eines Storeys), die Git Integration (lokales Repository, Model Commit) und die Geometrie (gerade Wand über OpenCascade, seit P1; Schnittstelle `geometry` und Umsetzung `geometry-occt` seit M1 in getrennten Crates). Seither ist in späteren Meilensteinen mehr dazugekommen (Stand je Seite und in [`docs/plan.md`](../../docs/plan.md)); nicht gebaut sind unter anderem der Export und das Formwerk-Konto.
 
 - **Grün:** gebaut (Prototyp oder M1).
 - **Blau:** im MVP (Desktop), beschlossen, nicht gebaut.

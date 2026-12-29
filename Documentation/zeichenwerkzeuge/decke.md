@@ -1,6 +1,6 @@
 # Decke / Boden (`slab`)
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Prototyp (vereinfacht); für M5 ergänzt am 02.11.2026 (siehe [Beschlossen für M5](#beschlossen-für-m5)); Umriss als Polygon, Werkzeug und Darstellung gebaut mit [#303](https://github.com/ghostcrawler24/Formwerk/issues/303), Bögen und Kreis mit [#304](https://github.com/ghostcrawler24/Formwerk/issues/304) (siehe [Gebaut in M5](#gebaut-in-m5)); KI legt die Decke an mit [#435](https://github.com/ghostcrawler24/Formwerk/issues/435) und bearbeitet sie mit [#436](https://github.com/ghostcrawler24/Formwerk/issues/436) (siehe [Gebaut in M5.1](#gebaut-in-m51))
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Gebaut in M5, mit KI (M5.1) und Oberflächen (M5.2); nicht gebaut sind die Verknüpfung und die Punkte unter [Später](#später). Für M5 ergänzt am 02.11.2026 (siehe [Beschlossen für M5](#beschlossen-für-m5)); Umriss als Polygon, Werkzeug und Darstellung gebaut mit [#303](https://github.com/ghostcrawler24/Formwerk/issues/303), Bögen und Kreis mit [#304](https://github.com/ghostcrawler24/Formwerk/issues/304) (siehe [Gebaut in M5](#gebaut-in-m5)); KI legt die Decke an mit [#435](https://github.com/ghostcrawler24/Formwerk/issues/435) und bearbeitet sie mit [#436](https://github.com/ghostcrawler24/Formwerk/issues/436) (siehe [Gebaut in M5.1](#gebaut-in-m51))
 
 - **Umriss:** 2D-Polygon, **auch mit Bögen** (beschlossen am 13.10.2026), gespeichert wie bei der Polylinie als *Bulge* pro Abschnitt (siehe [2D-Annotationen](2d-annotationen.md#werkzeuge)).
 - **Eingabe** (beschlossen am 13.10.2026), wie in ArchiCAD: Polygon (Punkt für Punkt, mit Bögen), Rechteck, gedrehtes Rechteck, Kreis. Dieselben Methoden gelten für Aussparungen. Den **Kreis** hat Archicad bei der Decke nicht; er bleibt (bestätigt am 02.11.2026), z. B. für den Durchbruch einer Rundstütze, und wird als Polygon aus zwei Bögen gespeichert.
@@ -56,7 +56,7 @@
 
 ## Beschlossen für M5
 
-**Stand:** Beschlossen am 02.11.2026 (Fragerunde vor dem Spec von M5), nicht gebaut
+**Stand:** Beschlossen am 02.11.2026 (Fragerunde vor dem Spec von M5), gebaut in M5 (siehe [Gebaut in M5](#gebaut-in-m5)). Nicht gebaut sind die Punkte unter [Später](#später).
 
 ### Umriss bearbeiten
 

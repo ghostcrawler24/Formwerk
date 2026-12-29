@@ -20,7 +20,7 @@ Jede Bauteil-Datei unter `objects/` hat denselben äußeren Rahmen. Nur der Inha
 
 Beispiele: [Wand](../zeichenwerkzeuge/wand.md) (Block, `coordinateFrame: project`) und [Fenster](../zeichenwerkzeuge/fenster-tuer.md) (Subblock, `coordinateFrame: host`).
 
-**Neue Felder seit 21.10.2026** (beschlossen, nicht gebaut; Feldnamen legt der Spec fest, siehe [Archicad-Kernfunktionen](../archicad-funktionen.md)):
+**Neue Felder seit 21.10.2026** (beschlossen; gebaut sind davon die Oberflächen pro Seite für Wand und Decke, ohne Textur-Ausrichtung, und die Linientypen der Wand und der Deckenkontur; bei den übrigen legt der Spec die Feldnamen fest, siehe [Archicad-Kernfunktionen](../archicad-funktionen.md)):
 
 | Inhalt | Bedeutung |
 | --- | --- |

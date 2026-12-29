@@ -115,7 +115,7 @@ Kriterien-Sets (`criteriaSet`, [#161](https://github.com/ghostcrawler24/Formwerk
 
 ## Layer
 
-**Stand:** Beschlossen am 21.10.2026 (EB1–EB7, [Archicad-Kernfunktionen](../archicad-funktionen.md)), nicht gebaut. Gebaut sind nur Name und `visible`. Seit [#172](https://github.com/ghostcrawler24/Formwerk/issues/172) auch *3D als Drahtmodell* (`wireframe`), seit [#173](https://github.com/ghostcrawler24/Formwerk/issues/173) *Verschneidungsgruppe* (`intersectionGroup`), seit [#171](https://github.com/ghostcrawler24/Formwerk/issues/171) *Gesperrt* (`locked`).
+**Stand:** Beschlossen am 21.10.2026 (EB1–EB7, [Archicad-Kernfunktionen](../archicad-funktionen.md)), gebaut in M3.4: *Sichtbar*, *3D als Drahtmodell* ([#172](https://github.com/ghostcrawler24/Formwerk/issues/172)), *Verschneidungsgruppe* ([#173](https://github.com/ghostcrawler24/Formwerk/issues/173)), *Gesperrt* ([#171](https://github.com/ghostcrawler24/Formwerk/issues/171)), Ordner und Ebenen-Panel ([#174](https://github.com/ghostcrawler24/Formwerk/issues/174)), Rechtsklick-Einträge, Layer-Kombinationen und aktive Ebene ([#175](https://github.com/ghostcrawler24/Formwerk/issues/175)–[#177](https://github.com/ghostcrawler24/Formwerk/issues/177)). Nicht gebaut sind die eigenen Layer-Einstellungen der Layouts (M14).
 
 Wie in Archicad hat jeder Layer:
 
@@ -193,7 +193,7 @@ Ein Baustoff hat:
 
 ## Schraffur-Muster
 
-**Stand:** Beschlossen am 13.10.2026, nicht gebaut
+**Stand:** Beschlossen am 13.10.2026. Gebaut sind Datei, Prüfungen und Standardsatz (M3, [#63](https://github.com/ghostcrawler24/Formwerk/issues/63)) und der Editor ([#74](https://github.com/ghostcrawler24/Formwerk/issues/74)): Vollfläche und Muster aus Linienscharen mit Stiften, Maßstab und Deckkraft, dazu *verwenden mit* ([#181](https://github.com/ghostcrawler24/Formwerk/issues/181)). Nicht gebaut sind die Muster-Kachel aus 2D-Nodes und die Bildschraffur; die Zeichnungsschraffur kommt mit dem 2D-Werkzeug (M13).
 
 Schraffur-Muster liegen in der Bibliothek und **bestehen selbst aus Nodes**. Sie werden von Baustoffen (Schnittschraffur) und vom 2D-Werkzeug [Schraffur](2d-annotationen.md#werkzeuge) verwendet.
 
@@ -217,7 +217,7 @@ Schraffur-Muster liegen in der Bibliothek und **bestehen selbst aus Nodes**. Sie
 
 ## Oberfläche
 
-**Stand:** Beschlossen am 13.10.2026, nicht gebaut
+**Stand:** Beschlossen am 13.10.2026. Gebaut sind Datei und Prüfungen (M3, [#63](https://github.com/ghostcrawler24/Formwerk/issues/63)), mitgelieferte Texturen ([#78](https://github.com/ghostcrawler24/Formwerk/issues/78)), Oberfläche pro Seite für Wand und Decke, Emission, Textur mit Alpha und der Katalog (siehe unten). Nicht gebaut sind eigene Texturen unter `cad/textures/`, die Vektorschraffur (M14) sowie Oberflächen-Maler und Textur ausrichten (M18).
 
 Die Oberfläche bestimmt das Aussehen in 3D:
 

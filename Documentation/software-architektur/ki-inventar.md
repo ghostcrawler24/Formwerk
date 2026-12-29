@@ -10,7 +10,7 @@ Diese Seite hält fest, was die integrierte KI von Formwerk heute sieht und tun 
 
 | AI Interaction Mode | Werkzeuge | Was mit Vorschlägen geschieht |
 | --- | --- | --- |
-| **Ask** | nur die lesenden: `overview`, `read_component`, `select_by_criteria` | Keine Änderung, kein Provenance Log. Eine Änderungsbitte lehnt die KI ab und verweist auf den Approval Mode. |
+| **Ask** | nur die lesenden: `overview`, `read_component`, `select_by_criteria`, `read_project_file`, `describe_type` | Keine Änderung, kein Provenance Log. Eine Änderungsbitte lehnt die KI ab und verweist auf den Approval Mode. |
 | **Approval** | die lesenden und `propose_change` | Das AI Change Set bleibt offen, die gültigen Einträge stehen als Vorschau im Modell; der Nutzer nimmt jeden an oder lehnt ihn ab. |
 | **Full Access** | die lesenden und `propose_change` | Die gültigen Einträge werden am Ende des Auftrags angewendet, zusammen ein Undo-Schritt „KI: <Auftrag gekürzt>“, mit Zusammenfassung im Chat. |
 
@@ -20,7 +20,9 @@ Diese Seite hält fest, was die integrierte KI von Formwerk heute sieht und tun 
 | --- | --- |
 | `overview` (*Übersicht*) | Die kompakte Übersicht des Modells, wie sie jetzt ist: Storeys (ID, Name, Höhe, Höhenlage) und Bauteile mit ID, Typ, Name, Beschreibung, Storeys, Host-Baum (Fenster und Türen unter ihrer Wand) und Kennwerten (`keyValues`, siehe [KI-Änderungsablauf](ki-aenderungsablauf.md#kennwerte-und-beschreibung-in-der-übersicht)), dazu je Bauteil die Meldungen des Validation Report (`findings` mit `severity`, `code`, `message`, nur wenn vorhanden; [#437](https://github.com/ghostcrawler24/Formwerk/issues/437)). Alle Parameter liefert `read_component`. Dieselbe Übersicht steht schon im Systemtext. |
 | `read_component` (*Bauteil lesen*) | Die Parameter eines Bauteils (Längen in Metern, Winkel in Grad); bei Fenster und Tür mit Typ die mit dem Typ aufgelösten Werte und dazu `fromType` (Schlüssel der Werte aus dem Typ) und `overridden` (Schlüssel der überschriebenen Typwerte; [#434](https://github.com/ghostcrawler24/Formwerk/issues/434)). |
-| `select_by_criteria` (*Nach Kriterien auswählen*) | Wählt die Bauteile, die alle Kriterien treffen, in der aktiven View aus und gibt ihre IDs zurück. Felder `type`, `layer`, `assembly`, `buildingMaterial`, `storey` (bei Fenster und Tür das Base Storey der Wand), `height`, `thickness`, `name`, `renovationStatus`, `function`, `windowType`, `doorType` und seit [#438](https://github.com/ghostcrawler24/Formwerk/issues/438) `typeRef` (Fenster- oder Türtyp, `null` für ohne Typ) und `host` (Wand eines Fensters oder einer Tür); Vergleiche `is`, `isNot`, `lessThan`, `greaterThan`, `contains`. Ändert nichts. |
+| `select_by_criteria` (*Nach Kriterien auswählen*) | Wählt die Bauteile, die alle Kriterien treffen, in der aktiven View aus und gibt ihre IDs zurück. Felder `type`, `layer`, `assembly`, `buildingMaterial`, `storey` (bei Fenster und Tür das Base Storey der Wand), `height`, `thickness`, `name`, `renovationStatus`, `function`, `windowType`, `doorType` und seit [#438](https://github.com/ghostcrawler24/Formwerk/issues/438) `typeRef` (Fenster- oder Türtyp, `null` für ohne Typ), `host` (Wand eines Fensters oder einer Tür) und `id`; Vergleiche `is`, `isNot`, `lessThan`, `greaterThan`, `contains`. Ändert nichts. |
+| `read_project_file` | Der Text einer Datei des Projekts aus dem offenen Stand: `project.json`, `storeys.json`, `objects/…`, `cad/…`, dazu `AGENTS.md` und `schema/…`, wie Formwerk sie erzeugt ([#285](https://github.com/ghostcrawler24/Formwerk/issues/285), [KI-Änderungsablauf](ki-aenderungsablauf.md#ki-anbieter-und-zugang)). |
+| `describe_type` | Felder, Regeln und Standardwerte einer Bauteil- oder Attributart, die Befehle mit Beispielen und die Begriffe des Glossars ([#286](https://github.com/ghostcrawler24/Formwerk/issues/286), [#287](https://github.com/ghostcrawler24/Formwerk/issues/287)). |
 | `propose_change` (*Änderung vorschlagen*) | Ein Eintrag des AI Change Set: eine der Änderungen, die der Nutzer per Befehl macht (Liste unten). Formwerk prüft ihn sofort und antwortet mit Nummer und Ergebnis; ein ungültiger Eintrag darf genau einmal ersetzt werden (`replaces`, AI Repair Attempt). |
 
 ### Befehle, die die KI vorschlagen kann
@@ -72,7 +74,7 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 
 ### Grenzen
 
-- **Höchstens so viele Runden** (Anfrage → Werkzeuge → Ergebnisse) je Auftrag, wie eingestellt sind (1 bis 100, Standard 10; seit [#452](https://github.com/ghostcrawler24/Formwerk/issues/452), Feld `maxRounds` des Auftrags, Einstellung des Nutzers im Chat), dann endet er als fehlgeschlagen („Die KI hat nach 15 Runden noch keine Antwort gegeben.“).
+- **Höchstens so viele Runden** (Anfrage → Werkzeuge → Ergebnisse) je Auftrag, wie eingestellt sind (1 bis 100, Standard 10; seit [#452](https://github.com/ghostcrawler24/Formwerk/issues/452), Feld `maxRounds` des Auftrags, Einstellung des Nutzers im Chat), dann endet er als fehlgeschlagen („Die KI hat nach 10 Runden noch keine Antwort gegeben.“).
 - **Ein AI Repair Attempt** je ungültigem Eintrag; ein Verstoß gegen AI Access oder einen gesperrten Layer geht nicht an die Reparatur, sondern an die Nachfrage beim Nutzer.
 - **Gesperrte Bauteile** (AI Access `locked`, gesperrter Layer) ändert die KI nicht, auch nicht indirekt; lesen darf sie sie.
 - **Nicht vorschlagen** kann die KI *AI Access ändern*, Wiederherstellen, *CAD-Attribute ergänzen*, *Attribute ändern* (außer für Fenster- und Türtypen, `changeOpeningTypes`) und die Projekt-Einstellungen.
@@ -80,18 +82,14 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 
 ## Was fehlt
 
-- **Kein Gedächtnis zwischen Aufträgen:** Jeder Auftrag beginnt mit nur dem Text des Nutzers; frühere Aufträge und Antworten desselben Chats bekommt die KI nicht. Gespräche liegen auch nicht als Archiv vor.
-- **Übersicht ohne Kennwerte:** Länge, Höhe, Dicke, Verbindungen und Beschreibung eines Bauteils fehlen in der Übersicht. Für fast jede Änderung liest die KI darum erst Bauteile mit `read_component`, eins pro Aufruf.
-- **Keine Beschreibung am Bauteil:** Was ein Bauteil ist („tragend“, „Bestand“), kann nur sein Name sagen.
-- **Keine Erklärung der Begriffe und Befehle:** Was ein Subblock, eine Reference Side oder eine Assembly ist und wie ein Befehl wirkt, steht nur knapp in den Beschreibungen des Schemas; Beispiele je Befehl gibt es nicht.
-- **Keine Projektdateien lesen:** Die KI sieht die Records des Projekts nur über die Werkzeuge, nicht als Dateien.
-- **Keine Kataloge:** Kein Werkzeug listet Layer, Assemblies, Building Materials oder Surfaces; die KI kennt deren IDs nur, wenn ein Bauteil sie nennt.
-- **Kriterien ohne Lage:** `select_by_criteria` kennt weder Länge, Lage, Verbindungen noch ID; „die Wand links“ oder „alle Wände an der Ecke“ muss die KI aus den Parametern selbst ableiten.
-- **Felder ohne eigenen Befehl** (z. B. eine Beschreibung oder einzelne Felder der Bauteil-Datei) kann die KI nicht ändern; einen Schreibweg über Patches gibt es nicht.
+- **Kein Gedächtnis zwischen Aufträgen:** Jeder Auftrag beginnt nur mit dem Text des Nutzers; frühere Aufträge und Antworten desselben Chats bekommt die KI nicht. Das Gesprächsarchiv ([#281](https://github.com/ghostcrawler24/Formwerk/issues/281)) geht nicht an die KI.
+- **Kein eigenes Werkzeug für Kataloge:** Layer, Assemblies, Building Materials und Surfaces liest die KI nur als Dateien unter `cad/` mit `read_project_file`.
+- **Kriterien ohne Lage:** `select_by_criteria` kennt weder Länge noch Lage oder Verbindungen; „die Wand links“ oder „alle Wände an der Ecke“ muss die KI aus den Kennwerten und Parametern selbst ableiten.
+- **Felder ohne eigenen Befehl** (einzelne Felder der Bauteil-Datei) kann die KI nicht ändern; den Schreibweg über Patches gibt es nur als Prototyp (`propose_patch`, mit Debug-Schalter, wendet nichts an).
 - **Fenster und Türen** legt die KI seit M5.1 an und bearbeitet sie samt ihren Typen und Formen ([#433](https://github.com/ghostcrawler24/Formwerk/issues/433), [#434](https://github.com/ghostcrawler24/Formwerk/issues/434), [#445](https://github.com/ghostcrawler24/Formwerk/issues/445)); die Decke ebenso ([#435](https://github.com/ghostcrawler24/Formwerk/issues/435), [#436](https://github.com/ghostcrawler24/Formwerk/issues/436)). Das „Fertig, wenn“ von M5.1 prüft es als Szenario ohne Netz ([#446](https://github.com/ghostcrawler24/Formwerk/issues/446), siehe [KI-Änderungsablauf](ki-aenderungsablauf.md#prüfen-im-modell)).
 - **Testauftrag M9.3** (`wand-im-branch-hoeher`, Meilenstein `M9.3`, Kategorie `bearbeiten`, Full Access; [#462](https://github.com/ghostcrawler24/Formwerk/issues/462)): Im Branch `wintergarten` (Branch Code `WG`) steht zusätzlich die Wand `wall~WG-7f3k9q`; der Auftrag „Mach die Wand #wall~WG-7f3k9q 3,00 m hoch.“ prüft, dass die KI die Branch ID unverändert übernimmt (Höhe der Wand, genau eine Wand mit 3,00 m, keine neue Wand). Die KI versteht seit M9.3 beide ID-Formen: Befehle, `read_component` und `select_by_criteria` nehmen die Main ID oder eine frühere Branch ID und antworten mit der aktuellen ID; die Übersicht nennt neue Objekte im Branch mit ihrer Branch ID; `describe_type` (`ids`, `branchId`) und `AGENTS.md` (Abschnitt *IDs*, Version 8) erklären Main ID, Branch ID, Branch Code, `branchId` und die Zuordnung `mainIds`. Die Einträge eines AI Change Set behalten im Branch die Branch IDs ihrer Prüfung auch beim Anwenden (Vorschau und Projekt nennen dieselben IDs).
 - **Testauftrag M5.1** (`decke-fenster-tuer`, Meilenstein `M5.1`, Kategorie `zeichnen`, Approval Mode; Wunsch des Nutzers 22.11.2026, [#446](https://github.com/ghostcrawler24/Formwerk/issues/446)): eine Decke über dem Raum aus den vier Aussenwänden, ein Fenster in der Südwand, eine Tür in der Ostwand, dann das Fenster breiter und die Tür verschoben. Die Breite und die Lage prüft die Antwort der KI (`answerContains`), den Rest die Kriterien `type` und `host`. Echte KI-Tests laufen nur noch gegen die echte API und nur mit Haiku 5.5; die Szenarien ohne Netz prüfen die Verdrahtung und zählen nicht als KI-Test (Regel in `docs/agents/workflow.md`).
-- **Fragen zur Software** aus der Doku von Formwerk beantwortet die KI nicht ([#233](https://github.com/ghostcrawler24/Formwerk/issues/233)).
+- **Fragen zur Software** aus der Doku von Formwerk beantwortet die KI nicht ([#233](https://github.com/ghostcrawler24/Formwerk/issues/233) nicht umgesetzt, kommt mit dem AI Harness M23).
 
 ## Testaufträge und Lauf
 
