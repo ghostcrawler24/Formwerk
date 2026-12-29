@@ -49,6 +49,7 @@ import {
   placedNextToChat,
   type ComponentListPlacement,
 } from "./ComponentListPanel";
+import { ComponentListProvider } from "./ComponentListSource";
 import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSelectPanel";
 import { COMMENTS_PANEL, COMMENTS_TITLE, CommentsPanel } from "./CommentsPanel";
 import { NOTES_PANEL, NOTES_TITLE, NotesPanel } from "./NotesPanel";
@@ -618,7 +619,9 @@ export function Workspace({
   return (
     <UnitsProvider units={project.units}>
       <SessionSettingsProvider settings={sessionSettings}>
-        <Shell registrations={registrations} title={project.name} />
+        <ComponentListProvider project={project}>
+          <Shell registrations={registrations} title={project.name} />
+        </ComponentListProvider>
       </SessionSettingsProvider>
       {toast}
     </UnitsProvider>

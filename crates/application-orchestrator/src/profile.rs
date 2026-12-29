@@ -44,18 +44,22 @@ pub enum Stage {
     /// A [`crate::ProjectState`] is built. The time includes putting the scenes together from
     /// the bodies in memory, also where they become no project state (e.g. Compare Mode).
     State,
+    /// The quantities of the Bauteil-Liste are made from the [`DerivedModel`] of the open
+    /// project, once per state (#497). The time includes putting every list together.
+    Quantities,
     /// The answer is serialized; measured by the app ([`ActionProfile::answered`]).
     Json,
 }
 
 impl Stage {
     /// Every stage, in the order of the profile.
-    pub const ALL: [Stage; 6] = [
+    pub const ALL: [Stage; 7] = [
         Stage::Load,
         Stage::Validate,
         Stage::Derive,
         Stage::Occt,
         Stage::State,
+        Stage::Quantities,
         Stage::Json,
     ];
 }

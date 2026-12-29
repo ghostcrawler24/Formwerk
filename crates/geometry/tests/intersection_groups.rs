@@ -4,7 +4,7 @@
 //! bodies overlap as before M3.
 
 use geometry::{PlanCut, WallBody};
-use project_kernel::{WallParameters, derive_wall_parameters, load_project};
+use project_kernel::{DerivedModel, load_project};
 use serde_json::{Value, json};
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -14,7 +14,7 @@ use project_fixture::ProjectFixture;
 /// A project with `wall-a` (`layer-001`) along x to (4, 0) and `wall-b` (`layer-002`) from
 /// there along y up to (4, 3), both 0.2 thick around the axis and connected at that L corner,
 /// with the Layers in the intersection groups `groups`.
-fn corner_with_groups(groups: [u32; 2]) -> Vec<WallParameters> {
+fn corner_with_groups(groups: [u32; 2]) -> DerivedModel {
     let fixture = ProjectFixture::empty_project();
     let layers = json!({
         "recordSchemaVersion": 1,
@@ -49,15 +49,14 @@ fn corner_with_groups(groups: [u32; 2]) -> Vec<WallParameters> {
         [[4.0, 0.0, 0.0], [4.0, 3.0, 0.0]],
         json!({ "start": [{ "wallRef": "wall-a", "end": "end" }] }),
     );
-    derive_wall_parameters(&load_project(fixture.path()).unwrap())
+    DerivedModel::of(&load_project(fixture.path()).unwrap())
 }
 
-/// The polygon of the one cut area of `wall` joined with `walls`, at the height 1, rounded
+/// The polygon of the one cut area of `wall` joined with the walls of `walls`, at the height 1, rounded
 /// to 1e-9 m.
-fn cut_polygon(wall: &str, walls: &[WallParameters]) -> Vec<[f64; 2]> {
+fn cut_polygon(wall: &str, walls: &DerivedModel) -> Vec<[f64; 2]> {
     let wall = walls
-        .iter()
-        .find(|other| other.entity_id() == wall)
+        .wall(wall)
         .expect("the wall should have typed parameters");
     match WallBody::joined(wall, walls).plan_cut(1.0) {
         Ok(PlanCut::Cut(areas)) => {
@@ -99,7 +98,7 @@ fn a_wall_without_an_intersected_connection_stays_square() {
             [[4.1, 0.0], [4.1, 3.0], [3.9, 3.0], [3.9, 0.0]],
             "{groups:?}"
         );
-        for wall in &walls {
+        for wall in walls.walls() {
             let joined = WallBody::joined(wall, &walls);
             assert!(joined.corners.is_empty() && joined.tees.is_empty());
         }

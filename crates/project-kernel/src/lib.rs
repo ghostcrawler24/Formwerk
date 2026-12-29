@@ -149,7 +149,7 @@ pub use derivation::{
 pub use derived_model::DerivedModel;
 pub use derived_outputs::{
     BoundingBox, DerivedProjectOutputs, GeneratedViewGeometry, ObjectBoundingGeometry,
-    QuantitySummary, derive_project_outputs,
+    QuantitySummary, component_quantities, derive_project_outputs,
 };
 pub use door_creation::NewDoor;
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
@@ -160,6 +160,7 @@ pub use id_scheme::{
     BRANCH_ID_ALPHABET, BRANCH_ID_RANDOM_LENGTH, IdForm, IdRandom, IdScheme, is_branch_code,
     is_branch_id,
 };
+pub use intersection_group::JoinBody;
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use merge::{IdMove, MainId};
 pub use merge::{

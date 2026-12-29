@@ -12,7 +12,7 @@
 use std::cmp::Ordering;
 
 use project_kernel::plane::TOLERANCE;
-use project_kernel::{SlabParameters, WallParameters};
+use project_kernel::{DerivedModel, SlabParameters, WallParameters};
 
 use crate::corner::layer_precedence;
 use crate::{
@@ -23,14 +23,14 @@ use crate::{
 const NOTCH: &str = "notch";
 
 impl WallBody {
-    /// The walls among `walls` the slab `slab` meets (`SlabParameters::intersected_walls`),
-    /// each with its L corners and T joints among `walls` ([`WallBody::joined`]), since the
-    /// slab is cut by the wall's layers as they are.
-    pub fn meeting(slab: &SlabParameters, walls: &[WallParameters]) -> Vec<WallBody> {
+    /// The walls of `derived` the slab `slab` meets (`SlabParameters::intersected_walls`),
+    /// each with its L corners and T joints ([`WallBody::joined`]), since the slab is cut by
+    /// the wall's layers as they are.
+    pub fn meeting(slab: &SlabParameters, derived: &DerivedModel) -> Vec<WallBody> {
         slab.intersected_walls()
             .iter()
-            .filter_map(|id| walls.iter().find(|wall| wall.entity_id() == id))
-            .map(|wall| WallBody::joined(wall, walls))
+            .filter_map(|id| derived.wall(id))
+            .map(|wall| WallBody::joined(wall, derived))
             .collect()
     }
 
@@ -78,11 +78,11 @@ impl WallBody {
 }
 
 impl SlabBody {
-    /// The slabs among `slabs` the wall `wall` meets (`WallParameters::intersected_slabs`).
-    pub fn meeting(wall: &WallParameters, slabs: &[SlabParameters]) -> Vec<SlabBody> {
+    /// The slabs of `derived` the wall `wall` meets (`WallParameters::intersected_slabs`).
+    pub fn meeting(wall: &WallParameters, derived: &DerivedModel) -> Vec<SlabBody> {
         wall.intersected_slabs()
             .iter()
-            .filter_map(|id| slabs.iter().find(|slab| slab.entity_id() == id))
+            .filter_map(|id| derived.slab(id))
             .map(SlabBody::from)
             .collect()
     }

@@ -202,7 +202,10 @@ impl MeshCache {
 /// The Surfaces among `surfaces` that `meshes` and their groups name, each once, in the
 /// order of their first mesh.
 fn surfaces_of(meshes: &[SceneMesh], surfaces: &[project_kernel::Surface]) -> Vec<SceneSurface> {
-    let mut used: Vec<&str> = Vec::new();
+    let mut by_id: HashMap<&str, &project_kernel::Surface> = HashMap::new();
+    for surface in surfaces {
+        by_id.entry(surface.id()).or_insert(surface);
+    }
     let named = meshes.iter().flat_map(|mesh| {
         mesh.surface_id.iter().chain(
             mesh.groups
@@ -210,13 +213,9 @@ fn surfaces_of(meshes: &[SceneMesh], surfaces: &[project_kernel::Surface]) -> Ve
                 .filter_map(|group| group.surface_id.as_ref()),
         )
     });
-    for surface in named.map(String::as_str) {
-        if !used.contains(&surface) {
-            used.push(surface);
-        }
-    }
-    used.iter()
-        .filter_map(|id| surfaces.iter().find(|surface| surface.id() == *id))
+    // Taken out of the map with its first mesh, so each comes once.
+    named
+        .filter_map(|id| by_id.remove(id.as_str()))
         .map(SceneSurface::from)
         .collect()
 }

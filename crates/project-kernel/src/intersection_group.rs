@@ -18,9 +18,6 @@ use serde_json::Value;
 use crate::ProjectSnapshot;
 use crate::cad_attributes::CadAttributeKind;
 use crate::component::component_module;
-use crate::component::slab::cutouts::slab_cutouts;
-use crate::component::slab::outline::{slab_outline, vertices};
-use crate::component::wall::plan_footprint;
 use crate::component_kind::ComponentKind;
 use crate::connection::{WallConnections, WallEndRef};
 use crate::derived_outputs::BoundingBox;
@@ -32,7 +29,7 @@ use crate::representation::string_field;
 pub(crate) const DEFAULT_INTERSECTION_GROUP: u64 = 1;
 
 /// The values of a 3D Object's Layer that decide its intersections.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct LayerJoin {
     group: u64,
     visible: bool,
@@ -108,85 +105,135 @@ pub(crate) fn layer_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -
 /// The least area in plan a wall and a slab share where they meet (square metres).
 const AREA_TOLERANCE: f64 = 1e-6;
 
-/// A wall or a slab with what decides whether the other kind meets it (#316): its ID, its
-/// Layer, its bounding box and where it lies in plan: the footprint of a wall, the outline of
-/// a slab and then its cut-outs; empty where they cannot be read.
-pub(crate) struct JoinBody {
+/// A component with what decides whether it is cut against one of another kind (#316): its ID,
+/// its Layer, its bounding box and where it lies in plan
+/// ([`ComponentModule::join_plan`](crate::component::ComponentModule::join_plan)), and the
+/// partners it is cut against.
+#[derive(Debug, Clone, PartialEq)]
+pub struct JoinBody {
     id: String,
+    kind: ComponentKind,
     layer: LayerJoin,
     bounds: BoundingBox,
     plan: Vec<Vec<Vertex>>,
+    partners: Vec<(ComponentKind, String)>,
 }
 
 impl JoinBody {
-    /// The 3D Object `json` of the kind `kind`; `None` without a bounding box.
+    /// The body of the 3D Object `json` of the kind `kind`, still without partners; `None`
+    /// for a kind that is cut against no other and without a bounding box.
     fn of(snapshot: &ProjectSnapshot, kind: &ComponentKind, json: &Value) -> Option<Self> {
-        let plan = match kind {
-            ComponentKind::Wall => plan_footprint(snapshot, json).into_iter().collect(),
-            ComponentKind::Slab => match slab_outline(json) {
-                Some(outline) => std::iter::once(outline)
-                    .chain(slab_cutouts(json).unwrap_or_default())
-                    .map(|ring| vertices(&ring))
-                    .collect(),
-                None => Vec::new(),
-            },
-            _ => Vec::new(),
-        };
+        let module = component_module(kind)?;
         Some(Self {
+            plan: module.join_plan(snapshot, json)?,
             id: string_field(json, "id")?.to_string(),
+            kind: kind.clone(),
             layer: LayerJoin::of(snapshot, json),
-            bounds: component_module(kind)?.bounding_box(snapshot, json)?,
-            plan,
+            bounds: module.bounding_box(snapshot, json)?,
+            partners: Vec::new(),
         })
+    }
+
+    pub fn entity_id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn kind(&self) -> &ComponentKind {
+        &self.kind
+    }
+
+    /// IDs of the components of the kind `kind` it is cut against (see the module), in the
+    /// order of the snapshot's 3D Objects. Each of them names it too.
+    pub fn partners(&self, kind: &ComponentKind) -> impl Iterator<Item = &str> {
+        self.partners
+            .iter()
+            .filter(move |(partner, _)| partner == kind)
+            .map(|(_, id)| id.as_str())
     }
 }
 
-/// Every 3D Object of the kind `kind` (wall or slab) with a bounding box, in the snapshot's
-/// order.
-pub(crate) fn join_bodies(snapshot: &ProjectSnapshot, kind: &ComponentKind) -> Vec<JoinBody> {
-    snapshot
-        .objects()
-        .iter()
-        .filter(|object| object.kind() == kind)
-        .filter_map(|object| {
-            let json = snapshot.record(object.record_path())?.json()?;
-            JoinBody::of(snapshot, kind, json)
-        })
-        .collect()
+/// The [`JoinBody`] of every 3D Object of a snapshot that has one, each made once and with its
+/// partners.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct JoinBodies {
+    /// By the position of the 3D Object in the snapshot, so that two with the same ID stay
+    /// apart.
+    bodies: Vec<Option<JoinBody>>,
 }
 
-/// IDs of the slabs among `slabs` the wall `json` is cut against (see the module), in their
-/// order.
-pub(crate) fn intersected_slabs(
-    snapshot: &ProjectSnapshot,
-    json: &Value,
-    slabs: &[JoinBody],
-) -> Vec<String> {
-    let Some(wall) = JoinBody::of(snapshot, &ComponentKind::Wall, json) else {
-        return Vec::new();
-    };
-    slabs
-        .iter()
-        .filter(|slab| meets(&wall, slab))
-        .map(|slab| slab.id.clone())
-        .collect()
-}
+impl JoinBodies {
+    pub(crate) fn of(snapshot: &ProjectSnapshot) -> Self {
+        let mut bodies = Self {
+            bodies: snapshot
+                .objects()
+                .iter()
+                .map(|object| {
+                    let json = snapshot.record(object.record_path())?.json()?;
+                    JoinBody::of(snapshot, object.kind(), json)
+                })
+                .collect(),
+        };
+        // The pairs of kinds that are cut against each other.
+        bodies.join(&ComponentKind::Wall, &ComponentKind::Slab, meets);
+        bodies
+    }
 
-/// IDs of the walls among `walls` the slab `json` is cut against (see the module), in their
-/// order.
-pub(crate) fn intersected_walls(
-    snapshot: &ProjectSnapshot,
-    json: &Value,
-    walls: &[JoinBody],
-) -> Vec<String> {
-    let Some(slab) = JoinBody::of(snapshot, &ComponentKind::Slab, json) else {
-        return Vec::new();
-    };
-    walls
-        .iter()
-        .filter(|wall| meets(wall, &slab))
-        .map(|wall| wall.id.clone())
-        .collect()
+    /// Makes partners of every two bodies of the kinds `first` and `second` that `meets`
+    /// holds for.
+    fn join(
+        &mut self,
+        first: &ComponentKind,
+        second: &ComponentKind,
+        meets: impl Fn(&JoinBody, &JoinBody) -> bool,
+    ) {
+        let of_kind = |kind: &ComponentKind| -> Vec<(usize, &JoinBody)> {
+            self.bodies
+                .iter()
+                .enumerate()
+                .filter_map(|(position, body)| Some((position, body.as_ref()?)))
+                .filter(|(_, body)| body.kind == *kind)
+                .collect()
+        };
+        let seconds = of_kind(second);
+        let pairs: Vec<[usize; 2]> = of_kind(first)
+            .into_iter()
+            .flat_map(|(position, body)| {
+                seconds
+                    .iter()
+                    .filter(|(_, other)| meets(body, other))
+                    .map(|(other, _)| [position, *other])
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        for [one, other] in pairs {
+            self.add_partner(one, other);
+            self.add_partner(other, one);
+        }
+    }
+
+    /// Adds the body at `other` to the partners of the one at `position`.
+    fn add_partner(&mut self, position: usize, other: usize) {
+        let partner = self.bodies[other]
+            .as_ref()
+            .map(|body| (body.kind.clone(), body.id.clone()));
+        if let Some(body) = &mut self.bodies[position] {
+            body.partners.extend(partner);
+        }
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &JoinBody> {
+        self.bodies.iter().flatten()
+    }
+
+    /// The [`JoinBody::partners`] of the kind `kind` of the 3D Object at `position` in the
+    /// snapshot; none without a body.
+    pub(crate) fn partners(&self, position: usize, kind: &ComponentKind) -> Vec<String> {
+        self.bodies[position]
+            .iter()
+            .flat_map(|body| body.partners(kind))
+            .map(str::to_string)
+            .collect()
+    }
 }
 
 /// Whether `wall` and `slab` are cut against each other: their Layers intersect, their

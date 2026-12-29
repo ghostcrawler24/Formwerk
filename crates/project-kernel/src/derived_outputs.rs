@@ -1,7 +1,8 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::Value;
 
+use crate::DerivedModel;
 use crate::component::component_module;
 use crate::component_kind::ComponentKind;
 use crate::derivation::{
@@ -13,6 +14,7 @@ use crate::representation::{
 };
 
 pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutputs {
+    let derived = DerivedModel::of(snapshot);
     let mut bounding_geometry = Vec::new();
     let mut quantity_summaries = Vec::new();
     let mut generated_view_geometry = Vec::new();
@@ -39,7 +41,7 @@ pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutpu
             });
         }
 
-        let quantities = derive_object_quantities(snapshot, object, json);
+        let quantities = derive_object_quantities(snapshot, object, json, &derived);
         if !quantities.is_empty() {
             quantity_summaries.push(QuantitySummary {
                 entity_id: object.id().to_string(),
@@ -226,16 +228,44 @@ fn derive_object_bounding_box(
     component_module(object.kind())?.bounding_box(snapshot, json)
 }
 
+/// The quantities ([`QuantitySummary::quantities`]) of every 3D Object of `snapshot` of one of
+/// the `kinds`, by its ID, without the rest of the Derived Outputs. Where several 3D Objects
+/// have the ID, they are those of the first one with a readable record, whatever its kind.
+/// `derived` is the derived model of `snapshot`, so nothing typed is derived again (#497).
+pub fn component_quantities(
+    snapshot: &ProjectSnapshot,
+    derived: &DerivedModel,
+    kinds: &[ComponentKind],
+) -> HashMap<String, BTreeMap<String, f64>> {
+    let mut quantities = HashMap::new();
+    let of_kinds = snapshot
+        .objects()
+        .iter()
+        .filter(|object| kinds.contains(object.kind()));
+    for id in of_kinds.map(Object3d::id) {
+        if quantities.contains_key(id) {
+            continue;
+        }
+        let first = snapshot.objects_with_id(id).find_map(|object| {
+            let json = snapshot.record(object.record_path())?.json()?;
+            Some(derive_object_quantities(snapshot, object, json, derived))
+        });
+        quantities.extend(first.map(|first| (id.to_string(), first)));
+    }
+    quantities
+}
+
 /// The quantities of `object`: `count` 1 and those of the module of its kind.
 fn derive_object_quantities(
     snapshot: &ProjectSnapshot,
     object: &Object3d,
     json: &Value,
+    derived: &DerivedModel,
 ) -> BTreeMap<String, f64> {
     let mut quantities = BTreeMap::new();
     quantities.insert("count".to_string(), 1.0);
     if let Some(module) = component_module(object.kind()) {
-        quantities.extend(module.quantities(snapshot, json));
+        quantities.extend(module.quantities(snapshot, json, derived));
     }
     quantities
 }

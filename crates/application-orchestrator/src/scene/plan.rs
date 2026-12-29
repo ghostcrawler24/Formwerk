@@ -1,6 +1,8 @@
 //! The floor plan of a Storey: the pieces its components give at the cut plane, with the
 //! tables of the Hatch Patterns, pens and Line Types they are drawn with.
 
+use std::collections::HashSet;
+
 use project_kernel::{
     ProjectSnapshot, RENOVATION_PLAN_COLORS, derive_cut_fills, derive_hatch_patterns,
     derive_line_types, derive_pens, renovation_plan_status,
@@ -44,6 +46,12 @@ pub(super) fn renovation_colors(
         .collect()
 }
 
+/// The IDs `used`, each once, in the order of first use.
+fn first_uses<'a>(used: impl Iterator<Item = &'a str>) -> impl Iterator<Item = &'a str> {
+    let mut seen = HashSet::new();
+    used.filter(move |id| seen.insert(*id))
+}
+
 /// The CAD Attributes of a project the floor plan is drawn with, with the pens of one Pen
 /// Set.
 pub struct PlanAttributes {
@@ -78,19 +86,15 @@ impl PlanAttributes {
             lines.extend(pieces.lines);
         }
 
-        let mut hatch_patterns: Vec<SceneHatchPattern> = Vec::new();
-        for polygon in &cut_polygons {
-            if !hatch_patterns
+        let hatch_patterns = first_uses(
+            cut_polygons
                 .iter()
-                .any(|pattern| pattern.id == polygon.hatch_pattern_id)
-            {
-                hatch_patterns.extend(
-                    self.hatch_pattern(&polygon.hatch_pattern_id)
-                        .map(SceneHatchPattern::from),
-                );
-            }
-        }
-        let used_pens: Vec<u32> = cut_polygons
+                .map(|polygon| polygon.hatch_pattern_id.as_str()),
+        )
+        .filter_map(|id| self.hatch_pattern(id))
+        .map(SceneHatchPattern::from)
+        .collect();
+        let used_pens: HashSet<u32> = cut_polygons
             .iter()
             .flat_map(|polygon| [Some(polygon.foreground_pen), polygon.background_pen])
             .flatten()
@@ -131,13 +135,7 @@ impl PlanAttributes {
 
     /// The Line Types `lines` name, each once, in the order of first use.
     fn line_types_of(&self, lines: &[SceneLine]) -> Vec<SceneLineType> {
-        let mut used: Vec<&str> = Vec::new();
-        for id in lines.iter().filter_map(|line| line.line_type.as_deref()) {
-            if !used.contains(&id) {
-                used.push(id);
-            }
-        }
-        used.into_iter()
+        first_uses(lines.iter().filter_map(|line| line.line_type.as_deref()))
             .filter_map(|id| self.line_type(Some(id)))
             .map(SceneLineType::from)
             .collect()

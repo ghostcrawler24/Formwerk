@@ -4,6 +4,7 @@ import type { ComponentEntry, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { AI_CHAT_PANEL } from "./AiChatPanel";
+import { useComponentListLoader } from "./ComponentListSource";
 import { componentLabel, groupComponents, type ComponentRow } from "./ComponentOrder";
 import type { ChangeHandler } from "./Changes";
 import { shownId } from "./IdAliases";
@@ -51,7 +52,7 @@ export function placedNextToChat(
 
 /**
  * The panel „Bauteile“ (#224): the components of the open project by name, else by ID, as
- * the orchestrator lists them (`componentList`, loaded anew for every new `project`), no
+ * the orchestrator lists them (`componentList`, loaded anew for every new state of the project), no
  * parameters. Without a selection they stand by Storey, each Subblock (window, door)
  * indented under its host; with one, the components selected in the view shown (read from
  * `targets`) stand at the top with their Subblocks, under „Auswahl“. A click on a row selects
@@ -81,7 +82,7 @@ export function ComponentListPanel({
 }) {
   const backend = useBackend();
   const target = useCurrentSelectionTarget(targets);
-  const entries = useComponentList(project);
+  const entries = useComponentList();
   const selected = target?.ids;
   const groups = useMemo(
     () => groupComponents(entries, project.storeys, selected ?? NOTHING),
@@ -338,15 +339,15 @@ function formatQuantity(value: number): string {
 }
 
 /**
- * The components of the open project, loaded anew whenever `project` is a new state: after
- * every change, which can add, delete or rename components.
+ * The components of the open project, loaded anew whenever it has a new state: after every
+ * change, which can add, delete or rename components.
  */
-export function useComponentList(project: ProjectState): readonly ComponentEntry[] {
-  const backend = useBackend();
+export function useComponentList(): readonly ComponentEntry[] {
+  const loadComponents = useComponentListLoader();
   const [entries, setEntries] = useState<readonly ComponentEntry[]>([]);
   useEffect(() => {
     let current = true;
-    void backend.componentList().then((loaded) => {
+    void loadComponents().then((loaded) => {
       if (current) {
         setEntries(loaded.status === "ok" ? loaded.data : []);
       }
@@ -354,6 +355,6 @@ export function useComponentList(project: ProjectState): readonly ComponentEntry
     return () => {
       current = false;
     };
-  }, [backend, project]);
+  }, [loadComponents]);
   return entries;
 }

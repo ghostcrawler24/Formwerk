@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use geometry::{DisplayMesh, GeometryEngine, GeometryError, Solid, WallBody, wall_meshes};
 use geometry_occt::{OpenCascadeEngine, StepTimings};
-use project_kernel::load_project;
+use project_kernel::{DerivedModel, load_project};
 
 const DEFAULT_WALL_COUNT: u32 = 1000;
 const MEASURED_WALL: &str = "wall-001";
@@ -96,7 +96,7 @@ fn mesh_fixture_wall() -> Result<(DisplayMesh, StepTimings), String> {
         .map_err(|error| format!("could not load {}: {error}", project.display()))?;
     let engine = TimingEngine::default();
     let mut errors = Vec::new();
-    for result in wall_meshes(&engine, &snapshot) {
+    for result in wall_meshes(&engine, &DerivedModel::of(&snapshot)) {
         match (result, engine.measured_wall.get()) {
             (Ok(mesh), Some(timings)) if mesh.entity_id == MEASURED_WALL => {
                 return Ok((mesh, timings));

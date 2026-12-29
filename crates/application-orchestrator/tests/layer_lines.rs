@@ -180,3 +180,57 @@ fn boundary_and_end_lines_take_pen_and_line_type_of_their_layer_and_the_wall_ove
         ]
     );
 }
+
+#[test]
+fn the_tables_of_the_floor_plan_name_each_entry_once_in_the_order_of_first_use() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    // The file of the Hatch Patterns has „Vollfläche“ first and that of the Line Types 002
+    // before 003; the plan uses both the other way round, the plaster and its lines twice.
+    let hatch = |material: &str, hatch: &str| CadAttributeEdit::Change {
+        id: material.to_string(),
+        settings: vec![set("cutHatchRef", text(hatch))],
+    };
+    let line = |thickness: f64, function: &str, material: &str, line_type: &str| {
+        layer(
+            material,
+            thickness,
+            function,
+            vec![set("endLineTypeRef", text(line_type))],
+        )
+    };
+
+    let changed = orchestrator
+        .change_cad_attributes(&[
+            hatch("material-white-plaster", "hatch-diagonal"),
+            hatch("material-concrete", "hatch-solid"),
+            CadAttributeEdit::Change {
+                id: "assembly-exterior-wall".to_string(),
+                settings: vec![set(
+                    "layers",
+                    ParameterValue::Rows(vec![
+                        line(0.015, "finish", "material-white-plaster", "line-type-003"),
+                        line(0.2, "core", "material-concrete", "line-type-002"),
+                        line(0.015, "finish", "material-white-plaster", "line-type-003"),
+                    ]),
+                )],
+            },
+        ])
+        .unwrap();
+
+    assert_eq!(
+        changed.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        changed.message
+    );
+    let scene = &changed.state.scenes[0];
+    let hatches: Vec<_> = scene.hatch_patterns.iter().map(|h| h.id.as_str()).collect();
+    assert_eq!(hatches, ["hatch-diagonal", "hatch-solid"]);
+    let line_types: Vec<_> = scene.line_types.iter().map(|l| l.id.as_str()).collect();
+    assert_eq!(line_types, ["line-type-003", "line-type-002"]);
+    let pens: Vec<_> = scene.pens.iter().map(|pen| pen.number).collect();
+    assert!(pens.is_sorted() && pens.len() > 1, "{pens:?}");
+}

@@ -161,8 +161,8 @@ fn with_the_profile_each_command_writes_a_line_with_the_size_of_its_answer() {
     assert!(bytes(2) > 500, "a project state is longer: {}", bytes(2));
     assert_eq!(bytes(4), "null".len() as u64);
     let stages = entries[2]["stages"].as_array().unwrap();
-    assert_eq!(stages[5]["stage"], "json");
-    assert_eq!(stages[5]["count"], 1);
+    assert_eq!(stages[6]["stage"], "json");
+    assert_eq!(stages[6]["count"], 1);
     assert_eq!(stages[4]["count"], 1, "one project state: {stages:?}");
 }
 

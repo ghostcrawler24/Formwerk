@@ -5,7 +5,8 @@
 use std::time::Duration;
 
 use application_orchestrator::{
-    ActionProfile, Orchestrator, PROFILE_PREFIX, RenovationFilter, Stage,
+    ActionProfile, NewWindow, OpeningAnchor, Orchestrator, PROFILE_PREFIX, ParameterSetting,
+    RenovationFilter, Stage, WallSide,
 };
 use serde_json::Value;
 
@@ -148,6 +149,64 @@ fn a_view_drawn_differently_derives_the_open_project_no_second_time() {
 }
 
 #[test]
+fn the_component_list_makes_its_quantities_once_per_state_and_derives_nothing() {
+    hide_machine_git_configuration();
+    let folder = project_with_two_walls();
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _) = opened(&folder, &user_data);
+    let window = |distance: f64| NewWindow {
+        host_ref: "wall-001".to_string(),
+        distance,
+        anchor: OpeningAnchor::Center,
+        exterior_side: WallSide::Left,
+        parameters: vec![
+            ParameterSetting::number("width", 1.0),
+            ParameterSetting::number("height", 1.2),
+        ],
+    };
+    // Every change derives its state once, with its checks and its meshes.
+    let change = |orchestrator: &mut Orchestrator, distance: f64| {
+        let result = orchestrator
+            .profiled("create_window", |orchestrator| {
+                orchestrator.create_window(&window(distance))
+            })
+            .unwrap();
+        assert_accepted(&result);
+        assert_eq!(counts(orchestrator.last_profile().unwrap())[2], 1);
+    };
+    // The windows of the list with quantities, and the runs of the stages.
+    let list = |orchestrator: &mut Orchestrator| {
+        let list = orchestrator
+            .profiled("component_list", |orchestrator| {
+                orchestrator.component_list()
+            })
+            .unwrap();
+        let windows = list
+            .iter()
+            .filter(|entry| entry.object_type == "window")
+            .filter(|entry| {
+                let quantities = entry.quantities.as_ref().expect("a window has quantities");
+                quantities["roughArea"] > 0.0
+            })
+            .count();
+        let profile = orchestrator.last_profile().unwrap();
+        assert_eq!(counts(profile), [0; 5]);
+        let quantities = profile.stage(Stage::Quantities);
+        assert!(quantities.duration > Duration::ZERO);
+        (windows, quantities.count)
+    };
+
+    change(&mut orchestrator, 1.0);
+    assert_eq!(list(&mut orchestrator), (1, 1));
+    assert_eq!(list(&mut orchestrator), (1, 0), "the same state");
+    // A new state has quantities of its own, not the old ones.
+    change(&mut orchestrator, 3.0);
+    assert_eq!(list(&mut orchestrator), (2, 1));
+    orchestrator.undo().unwrap();
+    assert_eq!(list(&mut orchestrator), (1, 1));
+}
+
+#[test]
 fn the_working_changes_count_the_loads_of_the_folder_and_of_the_commit() {
     hide_machine_git_configuration();
     let folder = project_with_two_walls();
@@ -212,12 +271,20 @@ fn the_log_line_is_the_prefix_and_a_json_object_with_the_stages_in_order() {
             .iter()
             .map(|stage| stage["stage"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["load", "validate", "derive", "occt", "state", "json"]
+        [
+            "load",
+            "validate",
+            "derive",
+            "occt",
+            "state",
+            "quantities",
+            "json"
+        ]
     );
     assert_eq!(
         (&stages[3]["cacheHits"], &stages[3]["cacheMisses"]),
         (&Value::from(0), &Value::from(2))
     );
     assert_eq!(stages[0].get("cacheHits"), None);
-    assert_eq!(stages[5]["ms"], 1.5);
+    assert_eq!(stages[6]["ms"], 1.5);
 }

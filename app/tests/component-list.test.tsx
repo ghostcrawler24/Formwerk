@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -613,4 +614,74 @@ test("the quantities of a door add its clear size (#349)", async () => {
   expect(within(region).getByText("Lichtes Maß").nextElementSibling?.textContent).toBe(
     "0,78 × 2,04 m",
   );
+});
+
+/** Lets every request that is under way be answered, and what follows it be asked for. */
+async function settled(): Promise<void> {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+}
+
+test("the list is loaded once per project state for all who need it, and anew after a change (#497)", async () => {
+  const backend = musterhausBackend();
+  const asked = vi.spyOn(backend, "componentList");
+  const plan = await openPlan(backend);
+  const region = await panel();
+  await settled();
+
+  // The panels „Bauteile“, „KI-Chat“, „Kommentare“ and „Notizen“ share one answer.
+  expect(asked).toHaveBeenCalledTimes(1);
+
+  const pressed = (value: string) =>
+    waitFor(() =>
+      expect(
+        within(region).getByRole("button", {
+          name: "Für KI gesperrt: Ostwand (wall-003)",
+        }),
+      ).toHaveAttribute("aria-pressed", value),
+    );
+  const lock = "Für KI gesperrt: Ostwand (wall-003)";
+  fireEvent.click(within(region).getByRole("button", { name: lock }));
+  // The list of the state after the change, not the one kept for the state before it.
+  await pressed("true");
+  await settled();
+  expect(asked).toHaveBeenCalledTimes(2);
+
+  fireEvent.click(within(region).getByRole("button", { name: lock }));
+  await pressed("false");
+  await settled();
+  expect(asked).toHaveBeenCalledTimes(3);
+
+  // The settings dialog reads the kind of the selected component from the same list.
+  fireEvent.click(within(region).getByRole("button", { name: "Ostwand" }));
+  await waitFor(() =>
+    expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-003"]),
+  );
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  await within(
+    await screen.findByRole("dialog", { name: "Einstellungen" }),
+  ).findAllByRole("textbox");
+  await settled();
+  expect(asked).toHaveBeenCalledTimes(3);
+});
+
+test("a list the core could not give is asked for again, not kept for the project state (#497)", async () => {
+  const backend = musterhausBackend();
+  const asked = vi.spyOn(backend, "componentList").mockResolvedValueOnce({
+    status: "error",
+    error: { message: "Die Liste fehlt." },
+  });
+  const plan = await openPlan(backend);
+  await settled();
+  expect(asked).toHaveBeenCalledTimes(1);
+
+  // „Alles auswählen“, then the settings: the dialog needs the kind of the first component.
+  fireEvent.keyDown(document.body, { key: "a", ctrlKey: true });
+  await waitFor(() =>
+    expect(viewportContent(plan)?.highlightedIds).toContain("wall-001"),
+  );
+  fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+  await within(
+    await screen.findByRole("dialog", { name: "Einstellungen" }),
+  ).findAllByRole("textbox");
+  expect(asked).toHaveBeenCalledTimes(2);
 });

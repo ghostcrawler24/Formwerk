@@ -40,6 +40,7 @@
 //! Data types that the app hands to the UI derive `specta::Type`: the app generates the
 //! TypeScript types of `BackendClient` from them, documentation included.
 
+use std::cell::OnceCell;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -131,6 +132,7 @@ pub use changes::{
 pub use comment_threads::{CommentEntry, CommentIssue, CommentThread};
 pub use compare::{CompareBase, CompareMark, CompareMarkChange, CompareModelScene, CompareScene};
 pub use components::ComponentEntry;
+use components::ListedQuantities;
 pub use criteria::Criterion;
 pub use door_creation::NewDoor;
 pub use error::{ErrorMessage, OrchestratorError};
@@ -259,6 +261,9 @@ struct OpenProject {
     snapshot: ProjectSnapshot,
     /// The derived model of `snapshot`, for every scene drawn of it (#496).
     derived: Arc<DerivedModel>,
+    /// The quantities of the Bauteil-Liste, made of `derived` by the first list of this state
+    /// (#497, `components.rs`); a change loads another project with none yet.
+    quantities: OnceCell<ListedQuantities>,
     report: ValidationReport,
     scenes: ProjectScenes,
     /// Why the Agent-Doku (`AGENTS.md`, `schema/`) an earlier Formwerk wrote could not be
@@ -353,6 +358,7 @@ impl Orchestrator {
                 &self.profiler,
             ),
             derived,
+            quantities: OnceCell::new(),
             snapshot,
         }
     }

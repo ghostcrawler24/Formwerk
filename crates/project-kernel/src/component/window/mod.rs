@@ -22,7 +22,7 @@ use crate::object_parameters::{
 };
 use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
-use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 pub(super) struct Window;
 
@@ -160,7 +160,12 @@ impl ComponentModule for Window {
         opening::bounding_box(snapshot, json)
     }
 
-    fn quantities(&self, snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {
-        opening::quantities(snapshot, json)
+    fn quantities(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &Value,
+        derived: &DerivedModel,
+    ) -> BTreeMap<String, f64> {
+        opening::quantities(snapshot, json, derived)
     }
 }

@@ -11,7 +11,7 @@ use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
 use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
-use crate::{Asset, ProjectRecord, ProjectSnapshot};
+use crate::{Asset, DerivedModel, ProjectRecord, ProjectSnapshot};
 
 pub(super) struct GenericObject;
 
@@ -71,7 +71,12 @@ impl ComponentModule for GenericObject {
         }
     }
 
-    fn quantities(&self, snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {
+    fn quantities(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &Value,
+        _derived: &DerivedModel,
+    ) -> BTreeMap<String, f64> {
         self.bounding_box(snapshot, json)
             .map(|bounding_box| box_quantities(&bounding_box))
             .unwrap_or_default()

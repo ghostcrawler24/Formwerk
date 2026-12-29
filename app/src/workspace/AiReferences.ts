@@ -8,6 +8,7 @@ import type {
   ProjectStorey,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useComponentListLoader } from "./ComponentListSource";
 import { componentLabel } from "./ComponentOrder";
 import { shownId } from "./IdAliases";
 
@@ -179,12 +180,13 @@ export function suggestReferences(query: string, index: ReferenceIndex): Suggest
 }
 
 /**
- * What the references of the open project can name, loaded anew whenever `project` is a new
+ * What the references of the open project can name, loaded anew whenever it has a new
  * state (after every change): its Storeys, the components of the core's list and the
  * parameter lists of their types.
  */
 export function useReferenceIndex(project: ProjectState): ReferenceIndex {
   const backend = useBackend();
+  const loadComponents = useComponentListLoader();
   const [loaded, setLoaded] = useState<Pick<ReferenceIndex, "components" | "parameters">>({
     components: [],
     parameters: null,
@@ -192,7 +194,7 @@ export function useReferenceIndex(project: ProjectState): ReferenceIndex {
   useEffect(() => {
     let current = true;
     void (async () => {
-      const result = await backend.componentList();
+      const result = await loadComponents();
       const components = result.status === "ok" ? result.data : [];
       const parameters = new Map<string, readonly ParameterDefinition[]>();
       for (const type of new Set(components.map((entry) => entry.objectType))) {
@@ -207,6 +209,6 @@ export function useReferenceIndex(project: ProjectState): ReferenceIndex {
     return () => {
       current = false;
     };
-  }, [backend, project]);
+  }, [backend, loadComponents]);
   return { storeys: project.storeys, aliases: project.idAliases ?? [], ...loaded };
 }

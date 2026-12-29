@@ -8,7 +8,7 @@ und bearbeiten, ohne Absturz und ohne Freeze.
 Alle Aufwands- und Wirkungsangaben in den Abschnitten 0–11 sind Schätzungen. Vor dem Umsetzen
 kommt die Messung (Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut sind davon
 das Messen** (Profil, Generator, Mess-Skript)**, der Index im Kernel**
-([3.3](#33-index-statt-linearer-suche-im-kernel)) **und das `DerivedModel` für die Szene**
+([3.3](#33-index-statt-linearer-suche-im-kernel)) **und das `DerivedModel`**
 ([3.4](#34-einmal-ableiten-mehrfach-nutzen)).
 
 **Entschieden am 26.11.2026:** Jeder Punkt von Stufe 0–4 und der 2D-Block ist mit dem Nutzer
@@ -304,7 +304,7 @@ flowchart LR
 
 ### 3.4 Einmal ableiten, mehrfach nutzen
 
-**Gebaut für die Szene (#496).** Vorher leitete jede Bauteil-Quelle die Parameter selbst ab:
+**Gebaut (#496, #497).** Vorher leitete jede Bauteil-Quelle die Parameter selbst ab:
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
@@ -325,7 +325,7 @@ flowchart TD
     style DS2 fill:#5c1f1f,stroke:#e06c6c,color:#fde8e8
 ```
 
-Jetzt gibt es eine gemeinsame, abgeleitete Sicht pro Snapshot; die Prüfung folgt mit #497.
+Jetzt gibt es eine gemeinsame, abgeleitete Sicht pro Snapshot.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
@@ -334,13 +334,14 @@ flowchart TD
     D --> |Arc| W[wall_sources]
     D --> |Arc| SL[slab_sources]
     D --> |Arc| OP[opening_sources]
-    D -.-> |"#497"| V[Validierung, Meshes, Bauteil-Liste]
+    D --> M["geometry: Ecken, Stöße,<br/>Verschneidung, Meshes"]
+    D --> L["component_quantities<br/>1× je Stand"] --> B[Bauteil-Liste]
 ```
 
 - `DerivedModel::of(&ProjectSnapshot)`
   ([derived_model.rs](../../crates/project-kernel/src/derived_model.rs)) hält `walls()`,
   `slabs()` und `openings()` in der Reihenfolge der einzelnen `derive_*`-Funktionen und findet
-  eine Wand mit `wall(id)` über eine Map. Die Öffnungen leitet es einmal ab und gruppiert sie
+  ein Bauteil mit `wall(id)`, `slab(id)` und `opening(id)` über eine Map. Die Öffnungen leitet es einmal ab und gruppiert sie
   einmal nach Wand. `derive_wall_parameters`, `derive_slab_parameters` und
   `derive_opening_parameters` bleiben für Aufrufer mit nur einem Bedarf.
 - **Wer es hält:** das offene Projekt neben seinem Snapshot (Pen Set und Umbau-Filter wechseln
@@ -356,10 +357,32 @@ flowchart TD
 - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; die Messung nach
   M26 folgt in Abschnitt 12): Ableiten beim Öffnen bei 1000 Elementen 2,6–3,2 → 0,18 s, bei 2500
   7,5–7,7 → 0,35 s.
-- **Offen (#497):** `JoinBody::of` (Footprint + Bounding Box) in `intersected_slabs` und
-  `intersected_walls` ([intersection_group.rs](../../crates/project-kernel/src/intersection_group.rs))
-  einmal je Bauteil rechnen und das Modell der Prüfung, den Meshes in `geometry` und der
-  Bauteil-Liste geben.
+- **Verschneidung (#497):** Das Modell hält je Bauteil einen `JoinBody` (Layer, Hüllquader,
+  Umriss im Grundriss) mit seinen Partnern (`join_bodies()`,
+  [intersection_group.rs](../../crates/project-kernel/src/intersection_group.rs)). Vorher
+  rechneten Wände und Decken die Körper der jeweils anderen Seite und dazu den eigenen je
+  einmal. Die Partner beider Seiten kommen aus einem Durchgang über die Paare Wand × Decke; der
+  Vergleich verwirft erst nach Layer und Hüllquader und rechnet nur beim Rest mit den Umrissen.
+  Ein räumlicher Index lohnt dafür nicht: Bei 2500 Elementen (846 Wände × 163 Decken) braucht
+  `derive_slab_parameters` samt allen Körpern und Paaren 7 ms.
+- **Meshes (#497):** `wall_meshes`, `slab_meshes`, `WallBody::joined` und die beiden
+  `meeting` in `geometry` nehmen `&DerivedModel` und leiten nichts selbst ab; Partner finden
+  sie über die ID statt mit einer Suche durch alle Wände.
+- **Bauteil-Liste (#497):** `component_list` leitete vorher je Aufruf alle Öffnungen neu ab und
+  lief nach jedem Schritt viermal, weil „Bauteile“, „KI-Chat“, „Kommentare“ und „Notizen“ sie
+  je selbst luden. Jetzt entstehen die Mengen aus dem Modell, einmal je Stand
+  (`component_quantities`), in der eigenen Stufe `quantities` des Profils, und die Oberfläche
+  lädt die Liste je Projektstand einmal für alle
+  ([ComponentListSource.tsx](../../app/src/workspace/ComponentListSource.tsx)).
+- **Eine neue Bauteilart** bekommt ihr typisiertes Feld im `DerivedModel` und eine Quelle in
+  `ComponentSources`. Wird sie mit anderen verschnitten, gibt ihr Modul die Fläche dafür
+  (`ComponentModule::join_plan`), und `JoinBodies::of` nennt das Paar mit seiner Regel.
+- **Die Prüfung** nutzt das Modell nicht: `validate_project` leitet nichts ab, sondern liest die
+  Records selbst, weil es auch meldet, was nicht lesbar ist und im Modell fehlt.
+- **Richtwert zu #497** (Release, erzeugte Projekte, ohne OCCT): `component_list` bei 1000
+  Elementen 81 → 5 ms, bei 2500 333–402 → 14 ms, jede weitere Liste desselben Stands 2 bzw.
+  4 ms. Das Ableiten selbst bleibt etwa gleich (2500: 360 → 339 ms); rund zwei Drittel davon
+  sind die Öffnungen.
 
 ### 3.5 Doppeltes Laden und Validieren streichen
 
@@ -693,9 +716,10 @@ flowchart LR
 ### 6.4 Kleinere Punkte
 
 - `surfaces_of` ([mesh_cache.rs:176-193](../../crates/application-orchestrator/src/scene/mesh_cache.rs#L176-L193)):
-  `Vec::contains` → `HashSet`.
+  `Vec::contains` → `HashMap`. **Gebaut (#497).**
 - `PlanAttributes::plan` ([plan.rs:79-120](../../crates/application-orchestrator/src/scene/plan.rs#L79-L120)):
-  `used_pens.contains` und `find` über Schraffuren → `HashSet`/`HashMap`.
+  `used_pens.contains` und die schon genannten Schraffuren und Linientypen → `HashSet`,
+  Reihenfolge der ersten Verwendung wie vorher. **Gebaut (#497).**
 - `opening_sources`: `walls.iter().find` pro Öffnung → `HashMap` aus dem `DerivedModel`.
   **Gebaut (#496).**
 - `HitTest.ts`: `shapeOf(body)` baut Strings mit `positions.join(",")`; durch Entity-ID +

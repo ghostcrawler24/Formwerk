@@ -1,7 +1,7 @@
 //! The body of a wall (ADR 0006): a wall in neutral types, its footprint, solids and plan
 //! cut, built from the Project Kernel's typed wall parameters.
 
-use project_kernel::WallParameters;
+use project_kernel::{DerivedModel, WallParameters};
 
 use crate::corner::{self, Body, EndCut, Notch, StripSide};
 use crate::{
@@ -158,23 +158,22 @@ impl WallBody {
     }
 
     /// The wall of `wall` with the L corners and T joints of its connections to the walls
-    /// among `walls`: every connection of one of its ends to the end or the body of a wall
-    /// in `walls`, and of the end of a wall in `walls` to its body. Only the connections the
+    /// of `derived`: every connection of one of its ends to the end or the body of a wall
+    /// in it, and of the end of a wall in it to its body. Only the connections the
     /// kernel names as intersected count (`WallParameters::intersected_connections`, by
     /// the intersection groups of the Layers, #173); at any other one the end stays square.
     /// The through wall of a T joint comes with the walls butting into its body, so that two
     /// walls butting into it at the same place from both sides are cut against each other
     /// (an X of two T joints, #209).
-    pub fn joined(wall: &WallParameters, walls: &[WallParameters]) -> Self {
+    pub fn joined(wall: &WallParameters, derived: &DerivedModel) -> Self {
         let mut joined = Self::from(wall);
-        let find = |id: &str| walls.iter().find(|other| other.entity_id() == id);
         let received = |wall: &WallParameters| {
             wall.intersected_connections()
                 .body
                 .iter()
                 .filter_map(|partner| {
                     Some(WallTee::Receives {
-                        partner: Self::from(find(&partner.wall_id)?),
+                        partner: Self::from(derived.wall(&partner.wall_id)?),
                         partner_end: partner.end.into(),
                     })
                 })
@@ -184,7 +183,7 @@ impl WallBody {
         joined.tees = connections
             .on_bodies()
             .filter_map(|(end, through)| {
-                let through = find(through)?;
+                let through = derived.wall(through)?;
                 Some(WallTee::Butts {
                     end: end.into(),
                     through: Self {
@@ -198,12 +197,9 @@ impl WallBody {
         joined.corners = connections
             .iter()
             .filter_map(|(end, partner)| {
-                let partner_wall = walls
-                    .iter()
-                    .find(|other| other.entity_id() == partner.wall_id)?;
                 Some(WallCorner {
                     end: end.into(),
-                    partner: Self::from(partner_wall),
+                    partner: Self::from(derived.wall(&partner.wall_id)?),
                     partner_end: partner.end.into(),
                 })
             })

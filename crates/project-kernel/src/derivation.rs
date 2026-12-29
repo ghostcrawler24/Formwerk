@@ -9,9 +9,7 @@ use crate::component::opening::typed::{
 use crate::component_kind::ComponentKind;
 use crate::connection::{WallConnections, wall_connections};
 use crate::hatch_orientation::{HatchFrame, HatchOrientation, layer_hatch_orientation};
-use crate::intersection_group::{
-    intersected_connections, intersected_slabs, join_bodies, layer_derivation_input,
-};
+use crate::intersection_group::{JoinBodies, intersected_connections, layer_derivation_input};
 use crate::numerical_interpretation::{
     number_field, resolved_wall_height, round_coordinate, wall_arc_angle, wall_axis,
     wall_inclination, wall_reference_side, wall_top_storey,
@@ -35,21 +33,26 @@ const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v
 /// Error.
 pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters> {
     let openings = derive_opening_parameters(snapshot);
-    wall_parameters(snapshot, &OpeningsByWall::of(&openings))
+    wall_parameters(
+        snapshot,
+        &OpeningsByWall::of(&openings),
+        &JoinBodies::of(snapshot),
+    )
 }
 
-/// The walls of [`derive_wall_parameters`] with the `openings` of `snapshot`, derived before
-/// ([`crate::DerivedModel`]).
+/// The walls of [`derive_wall_parameters`] with the `openings` and `join_bodies` of
+/// `snapshot`, made before ([`crate::DerivedModel`]).
 pub(crate) fn wall_parameters(
     snapshot: &ProjectSnapshot,
     openings: &OpeningsByWall,
+    join_bodies: &JoinBodies,
 ) -> Vec<WallParameters> {
-    let slabs = join_bodies(snapshot, &ComponentKind::Slab);
     snapshot
         .objects()
         .iter()
-        .filter(|object| object.kind() == &ComponentKind::Wall)
-        .filter_map(|object| {
+        .enumerate()
+        .filter(|(_, object)| object.kind() == &ComponentKind::Wall)
+        .filter_map(|(position, object)| {
             let record = snapshot.record(object.record_path())?;
             let json = record.json()?;
             let base_storey = json
@@ -63,7 +66,7 @@ pub(crate) fn wall_parameters(
             )?;
             let connections = wall_connections(json).unwrap_or_default();
             let intersected_connections = intersected_connections(snapshot, json, &connections);
-            let intersected_slabs = intersected_slabs(snapshot, json, &slabs);
+            let intersected_slabs = join_bodies.partners(position, &ComponentKind::Slab);
 
             Some(WallParameters {
                 entity_id: object.id().to_string(),

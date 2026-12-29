@@ -29,7 +29,7 @@
 use std::error::Error;
 use std::fmt;
 
-use project_kernel::{ProjectSnapshot, derive_slab_parameters, derive_wall_parameters};
+use project_kernel::DerivedModel;
 
 mod buffer_geometry;
 pub mod contract;
@@ -219,22 +219,21 @@ pub trait GeometryEngine {
     fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError>;
 }
 
-/// Builds every wall the Project Kernel offers typed wall parameters for and returns the
+/// Builds every wall of `derived`, the derived model of a snapshot, and returns the
 /// display mesh of each of its layers, cut at its L corners and by the slabs it meets (#316),
 /// or one error for a wall that fails, in the order of the snapshot's 3D Objects. A wall
 /// without readable parameters is left out; the kernel
 /// reports it as a Validation Error.
 pub fn wall_meshes(
     engine: &dyn GeometryEngine,
-    snapshot: &ProjectSnapshot,
+    derived: &DerivedModel,
 ) -> Vec<Result<DisplayMesh, GeometryError>> {
-    let walls = derive_wall_parameters(snapshot);
-    let slabs = derive_slab_parameters(snapshot);
-    walls
+    derived
+        .walls()
         .iter()
         .flat_map(|wall| {
-            match WallBody::joined(wall, &walls)
-                .display_meshes_meeting(&SlabBody::meeting(wall, &slabs), engine)
+            match WallBody::joined(wall, derived)
+                .display_meshes_meeting(&SlabBody::meeting(wall, derived), engine)
             {
                 Ok(meshes) => meshes.into_iter().map(Ok).collect(),
                 Err(error) => vec![Err(error)],
@@ -243,20 +242,20 @@ pub fn wall_meshes(
         .collect()
 }
 
-/// Builds every slab the Project Kernel offers typed slab parameters for and returns the
+/// Builds every slab of `derived`, the derived model of a snapshot, and returns the
 /// display mesh of each of its layers, cut by the walls that meet it (#316), or one error for
 /// a slab that fails, in the order of the snapshot's 3D Objects (#303). A slab without
 /// readable parameters is left out; the kernel reports it as a Validation Error.
 pub fn slab_meshes(
     engine: &dyn GeometryEngine,
-    snapshot: &ProjectSnapshot,
+    derived: &DerivedModel,
 ) -> Vec<Result<DisplayMesh, GeometryError>> {
-    let walls = derive_wall_parameters(snapshot);
-    derive_slab_parameters(snapshot)
+    derived
+        .slabs()
         .iter()
         .flat_map(|slab| {
             match SlabBody::from(slab)
-                .display_meshes_meeting(&WallBody::meeting(slab, &walls), engine)
+                .display_meshes_meeting(&WallBody::meeting(slab, derived), engine)
             {
                 Ok(meshes) => meshes.into_iter().map(Ok).collect(),
                 Err(error) => vec![Err(error)],

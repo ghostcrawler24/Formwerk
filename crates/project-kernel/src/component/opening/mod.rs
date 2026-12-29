@@ -37,7 +37,7 @@ use crate::numerical_interpretation::{
 use crate::representation::{EntityKind, object_host_reference, string_field};
 use crate::slab_from_walls::enclosed_by_axes;
 use crate::validation::ValidationDiagnostic;
-use crate::{ProjectRecord, ProjectSnapshot};
+use crate::{DerivedModel, ProjectRecord, ProjectSnapshot};
 
 pub use protrusion::Protrusion;
 pub(crate) use protrusion::protrudes;
@@ -580,8 +580,12 @@ fn center(snapshot: &ProjectSnapshot, json: &Value, center_distance: f64) -> Opt
 
 /// Width, height and area of the opening `json`, and `hostCount`: 1 if its host is a 3D
 /// Object, 0 if it is another entity; without it if the host is missing. Then the quantities
-/// of `quantities.rs` (#349).
-pub(super) fn quantities(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {
+/// of `quantities.rs` (#349), from the typed parameters in `derived`.
+pub(super) fn quantities(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+    derived: &DerivedModel,
+) -> BTreeMap<String, f64> {
     let mut quantities = BTreeMap::new();
     if let Some([width, height]) = OpeningPlacement::size(json) {
         quantities.insert("width".to_string(), round_quantity(width));
@@ -601,6 +605,6 @@ pub(super) fn quantities(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<S
             );
         }
     }
-    quantities::add_typed(snapshot, json, &mut quantities);
+    quantities::add_typed(snapshot, json, derived, &mut quantities);
     quantities
 }

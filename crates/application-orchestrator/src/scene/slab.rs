@@ -72,7 +72,7 @@ impl ComponentSource for SlabSource {
     fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
         let slab = self.slab();
         SlabBody::from(slab)
-            .display_meshes_meeting(&WallBody::meeting(slab, self.derived.walls()), engine)
+            .display_meshes_meeting(&WallBody::meeting(slab, &self.derived), engine)
             .map(|meshes| {
                 meshes
                     .into_iter()
