@@ -21,6 +21,7 @@ import {
   MOCK_LAYERS,
   MOCK_LINE_TYPES,
   MOCK_MATERIALS,
+  assemblyLayers,
   isMockUsedWith,
   type MockAttributeEntry,
   type MockAttributes,
@@ -270,6 +271,20 @@ function sideOf(wall: SceneWall): string {
 }
 
 /**
+ * The thicknesses of the layers of a wall with `values`, from its left face: those of its
+ * Assembly in `attributes`, or one layer of its thickness (`thickness` without one in `values`).
+ */
+export function mockLayers(
+  values: MockWallParameters,
+  thickness: number,
+  attributes: MockAttributes,
+): number[] {
+  const layers =
+    values.structure === "assembly" ? assemblyLayers(attributes, values.assemblyRef) : null;
+  return layers ?? [typeof values.thickness === "number" ? values.thickness : thickness];
+}
+
+/**
  * The height of a wall with `values` on the Storey `storeyId` of `project`: with a Top Storey
  * from its Base Storey plus `baseOffset` to the Top Storey plus `topOffset` (#323), else that
  * of its own; `null` without one.
@@ -288,18 +303,6 @@ export function mockWallHeight(
     );
   }
   return typeof values.height === "number" ? values.height : null;
-}
-
-/**
- * The thicknesses of the layers of a wall with `values`, from its left face: those of its
- * mock Assembly, or one layer of its thickness (`thickness` without one in `values`).
- */
-export function mockLayers(values: MockWallParameters, thickness: number): number[] {
-  const assembly = MOCK_ASSEMBLIES.find(({ value }) => value === values.assemblyRef);
-  if (values.structure === "assembly" && assembly !== undefined) {
-    return assembly.layers;
-  }
-  return [typeof values.thickness === "number" ? values.thickness : thickness];
 }
 
 /**
@@ -333,13 +336,17 @@ export function mockReferenceOffset(values: MockWallParameters, layers: number[]
 
 /**
  * The kernel's Validation Error of a wall `id` with `values` whose reference line lies
- * outside it, in its wording; `null` if it lies inside.
+ * outside it, with the Assemblies of `attributes`, in its wording; `null` if it lies inside.
  */
-export function referenceLineError(id: string, values: MockWallParameters): string | null {
+export function referenceLineError(
+  id: string,
+  values: MockWallParameters,
+  attributes: MockAttributes,
+): string | null {
   if (values.referenceSide === "layer" && values.structure !== "assembly") {
     return `wall ${id} parameters.referenceSide layer needs an Assembly (parameters.assemblyRef)`;
   }
-  const layers = mockLayers(values, 0);
+  const layers = mockLayers(values, 0, attributes);
   if (mockReferenceOffset(values, layers) !== null) {
     return null;
   }

@@ -2060,17 +2060,26 @@ export function mockEntities(state: MockProjectState): MockEntities {
   );
   for (const entityId of entityIdsOf(project)) {
     const host = hosts.get(entityId);
+    // With an Assembly the body follows its layers: a change to them is none of the 3D Object,
+    // whose own change shows in the rest of its scene data and in its parameters.
+    const layered = parameters.get(entityId)?.structure === "assembly";
     entities.set(entityId, {
       recordPath:
         host === undefined ? `objects/${entityId}/object.json` : `objects/${host}/${entityId}.json`,
       contents: JSON.stringify([
         project.scenes.flatMap((scene) => {
           const shown = [
-            scene.walls.filter((wall) => wall.entityId === entityId),
-            scene.meshes.filter((mesh) => mesh.entityId === entityId),
+            scene.walls
+              .filter((wall) => wall.entityId === entityId)
+              .map(({ thickness, referenceOffset, ...wall }) =>
+                layered ? wall : { ...wall, thickness, referenceOffset },
+              ),
+            scene.meshes.filter((mesh) => !layered && mesh.entityId === entityId),
             // A slab by its scene data too, e.g. a cut-out the mock's mesh leaves out (#307)
             // or its slope arrows (#314).
-            (scene.slabs ?? []).filter((slab) => slab.entityId === entityId),
+            (scene.slabs ?? [])
+              .filter((slab) => slab.entityId === entityId)
+              .map(({ thickness, top, ...slab }) => (layered ? slab : { ...slab, thickness, top })),
             // Without its reveal, which follows from its values or those of its type: a change
             // to the type is no change of the window (#345).
             (scene.openings ?? [])

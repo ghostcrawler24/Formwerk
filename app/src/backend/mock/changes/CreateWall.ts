@@ -9,8 +9,8 @@ import type {
   WallEndRef,
 } from "../../BackendClient";
 import { PLANE_TOLERANCE, distance } from "../../../plan/Plane";
-import { WALL_ENDS } from "../../../plan/WallPlan";
-import { MOCK_ASSEMBLIES, MOCK_LAYERS } from "../Attributes";
+import { WALL_ENDS, roundCoordinate } from "../../../plan/WallPlan";
+import { MOCK_LAYERS } from "../Attributes";
 import { endPoint } from "../Connections";
 import {
   blockedBy,
@@ -33,7 +33,7 @@ import {
 
 /**
  * „Wand anlegen“ with the parameters `wall.parameters`, like the core: thickness or the
- * thickness of the mock Assembly, height or Top Storey, Reference Side and arc angle shape the mesh, the rest is
+ * thickness of its Assembly, height or Top Storey, Reference Side and arc angle shape the mesh, the rest is
  * kept as the wall's values. What the presets name and the project lacks falls back, with the
  * core's notice (see `newParameters`).
  */
@@ -127,18 +127,13 @@ function placedWall(
   const { project } = state;
   const { wallNumber, wallId: entityId } = nextWall(project, given);
   const { values, notice } = newWallValues(wall.parameters, state);
-  const assembly = MOCK_ASSEMBLIES.find(({ value }) => value === values.assemblyRef);
-  const thickness =
-    values.structure === "assembly" && assembly !== undefined
-      ? assembly.thickness
-      : typeof values.thickness === "number"
-        ? values.thickness
-        : 0.24;
+  const layers = mockLayers(values, 0.24, state.attributes);
+  const thickness = roundCoordinate(layers.reduce((sum, layer) => sum + layer, 0));
   const height = mockWallHeight(project, wall.baseStorey, values) ?? 2.8;
   // Like the kernel, the arc angle goes into the placement: 0 or none is straight.
   const arcAngle = typeof values.arcAngle === "number" ? values.arcAngle : 0;
   const referenceOffset =
-    mockReferenceOffset(values, mockLayers(values, thickness)) ?? Math.round(thickness * 5e8) / 1e9;
+    mockReferenceOffset(values, layers) ?? Math.round(thickness * 5e8) / 1e9;
   // The kernel's rules a wall from the wall tool can break, in its order and wording.
   const storey = project.storeys.find((candidate) => candidate.id === wall.baseStorey);
   const errors: string[] = [];

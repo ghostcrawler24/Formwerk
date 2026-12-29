@@ -6,7 +6,14 @@ import type {
   SceneWall,
 } from "../../BackendClient";
 import { roundCoordinate } from "../../../plan/WallPlan";
-import { blockedBy, changedTo, invalid, noChange, type MockChange } from "../MockProject";
+import {
+  blockedBy,
+  changedTo,
+  invalid,
+  noChange,
+  type MockChange,
+  type MockProjectState,
+} from "../MockProject";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStatus";
 import { rebuiltMesh } from "../Scene";
 import {
@@ -29,7 +36,7 @@ import {
 
 /**
  * „Einstellungen ändern“ of the walls `entityIds`: a new thickness or Assembly (with the
- * thickness of the mock Assembly) rebuilds the mesh around the same axis, a new height with
+ * thickness of its layers) rebuilds the mesh around the same axis, a new height with
  * the same elevation, a new Reference Side moves the axis so that the body stays. Like the
  * kernel, a thickness or height of zero or less and a description of more than 500
  * characters are blocked, and an unknown key or ID or a description that is no text is an
@@ -37,7 +44,6 @@ import {
  */
 export function changeParameters(entityIds: string[], settings: ParameterSetting[]): MockChange {
   return (state) => {
-    const { project } = state;
     if (entityIds.length === 0) {
       return invalid("invalid change: changing the settings needs at least one component");
     }
@@ -79,7 +85,11 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
     );
     for (const id of entityIds) {
       const values = after.get(id) ?? {};
-      for (const message of [referenceLineError(id, values), descriptionError(id, values)]) {
+      const messages = [
+        referenceLineError(id, values, state.attributes),
+        descriptionError(id, values),
+      ];
+      for (const message of messages) {
         if (message !== null) {
           errors.push({
             severity: "error",
@@ -105,44 +115,57 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
       return blockedBy(errors);
     }
 
-    const changedWall = (wall: SceneWall, storeyId: string): SceneWall => {
-      const values = after.get(wall.entityId);
-      if (values === undefined || !entityIds.includes(wall.entityId)) {
-        return wall;
-      }
-      const layers = mockLayers(values, wall.thickness);
-      const thickness = layers.reduce((sum, layer) => sum + layer, 0);
-      const offset = mockReferenceOffset(values, layers) ?? wall.referenceOffset;
-      // A new reference line keeps the left face where it is; otherwise the axis stays.
-      const moved = settings.some(({ key }) => REFERENCE_LINE.includes(key))
-        ? withReferenceOffset(wall, offset)
-        : wall;
-      const arcAngle = typeof values.arcAngle === "number" ? values.arcAngle : wall.arcAngle;
-      return {
-        ...moved,
-        thickness: roundCoordinate(thickness),
-        height: mockWallHeight(project, storeyId, values) ?? wall.height,
-        referenceOffset: offset,
-        arcAngle,
-      };
-    };
-    const changed: ProjectState = {
-      ...project,
-      scenes: project.scenes.map((scene) => ({
-        ...scene,
-        walls: scene.walls.map((wall) => changedWall(wall, scene.storeyId)),
-        meshes: scene.meshes.map((mesh) => {
-          const wall = scene.walls.find((candidate) => candidate.entityId === mesh.entityId);
-          if (wall === undefined || !entityIds.includes(mesh.entityId)) {
-            return mesh;
-          }
-          const values = after.get(mesh.entityId);
-          const height = values === undefined ? null : mockWallHeight(project, scene.storeyId, values);
-          return rebuiltMesh(mesh, changedWall(wall, scene.storeyId), height);
-        }),
-      })),
-    };
+    // A new reference line keeps the left face where it is; otherwise the axis stays.
+    const moves = settings.some(({ key }) => REFERENCE_LINE.includes(key));
+    const changed = withWallValues(state, entityIds, after, moves);
     return changedTo({ ...state, project: changed, parameters: after });
+  };
+}
+
+/**
+ * The open project in `state` with thickness, height, reference line, arc angle and mesh of
+ * the walls `entityIds` as their values in `after` and the Assemblies of the project give
+ * them; with `moves` the axis goes to the new reference line, else it stays.
+ */
+export function withWallValues(
+  { project, attributes }: MockProjectState,
+  entityIds: readonly string[],
+  after: ReadonlyMap<string, MockWallParameters>,
+  moves: boolean,
+): ProjectState {
+  const changedWall = (wall: SceneWall, storeyId: string): SceneWall => {
+    const values = after.get(wall.entityId);
+    if (values === undefined || !entityIds.includes(wall.entityId)) {
+      return wall;
+    }
+    const layers = mockLayers(values, wall.thickness, attributes);
+    const thickness = layers.reduce((sum, layer) => sum + layer, 0);
+    const offset = mockReferenceOffset(values, layers) ?? wall.referenceOffset;
+    const moved = moves ? withReferenceOffset(wall, offset) : wall;
+    const arcAngle = typeof values.arcAngle === "number" ? values.arcAngle : wall.arcAngle;
+    return {
+      ...moved,
+      thickness: roundCoordinate(thickness),
+      height: mockWallHeight(project, storeyId, values) ?? wall.height,
+      referenceOffset: offset,
+      arcAngle,
+    };
+  };
+  return {
+    ...project,
+    scenes: project.scenes.map((scene) => ({
+      ...scene,
+      walls: scene.walls.map((wall) => changedWall(wall, scene.storeyId)),
+      meshes: scene.meshes.map((mesh) => {
+        const wall = scene.walls.find((candidate) => candidate.entityId === mesh.entityId);
+        if (wall === undefined || !entityIds.includes(mesh.entityId)) {
+          return mesh;
+        }
+        const values = after.get(mesh.entityId);
+        const height = values === undefined ? null : mockWallHeight(project, scene.storeyId, values);
+        return rebuiltMesh(mesh, changedWall(wall, scene.storeyId), height);
+      }),
+    })),
   };
 }
 

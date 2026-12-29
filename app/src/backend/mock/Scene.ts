@@ -751,7 +751,10 @@ function slabMeshes(
   if (slab === undefined || values === null) {
     return [mesh];
   }
-  const layers = values.structure === "assembly" ? slabLayerMeshes(slab, slabLayers(values)) : [mesh];
+  const layers =
+    values.structure === "assembly"
+      ? slabLayerMeshes(slab, slabLayers(values, state.attributes))
+      : [mesh];
   return layers.map((layer) => ({
     ...mesh,
     ...layer,

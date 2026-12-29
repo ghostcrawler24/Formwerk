@@ -2808,6 +2808,78 @@ fn oberes_geschoss_der_voreinstellung() {
     );
 }
 
+/// The layers of an Assembly as the UI sends them, `thicknesses` in metres, the first the core.
+fn assembly_layers(thicknesses: &[f64]) -> serde_json::Value {
+    thicknesses
+        .iter()
+        .enumerate()
+        .map(|(index, thickness)| {
+            json!([
+                { "key": "materialRef", "value": "material-001" },
+                { "key": "thickness", "value": thickness },
+                { "key": "kind", "value": if index == 0 { "core" } else { "finish" } },
+            ])
+        })
+        .collect()
+}
+
+#[test]
+fn aufbau_des_projekts() {
+    let change_layers = |thicknesses: &[f64]| {
+        call(
+            "changeCadAttributes",
+            json!([[{
+                "action": "change",
+                "id": "assembly-003",
+                "settings": [{ "key": "layers", "value": assembly_layers(thicknesses) }],
+            }]]),
+        )
+    };
+    let assembly = json!([
+        { "key": "structure", "value": "assembly" },
+        { "key": "assemblyRef", "value": "assembly-003" },
+        { "key": "referenceSide", "value": "layer" },
+        { "key": "referenceLayerBoundary", "value": 1 },
+    ]);
+    let mut assembly_wall = wall([0.0, 0.0], [4.0, 0.0]);
+    assembly_wall["parameters"] = assembly.clone();
+    assembly_wall = with_settings(assembly_wall, &[json!({ "key": "height", "value": 2.8 })]);
+    let mut assembly_slab = slab(&[[0.0, 2.0], [4.0, 2.0], [4.0, 5.0], [0.0, 5.0]]);
+    assembly_slab["parameters"] = assembly;
+    check_parity(
+        "aufbau-des-projekts",
+        "Die Dicke eines Aufbaus kommt aus den Attributen des Projekts (#482): ein neuer Aufbau \
+         mit drei Schichten, eine Wand und eine Decke mit ihm und mit der Bezugslinie auf seiner \
+         ersten Schichtgrenze, eine Wand mit Dicke auf ihn umgestellt, der Aufbau dicker (alle \
+         drei folgen), dann mit einer einzigen Schicht (Meldung der Prüfung, die Schichtgrenze \
+         gibt es nicht mehr), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "assembly",
+                    "settings": [
+                        { "key": "name", "value": "Dämmbeton" },
+                        { "key": "layers", "value": assembly_layers(&[0.2, 0.16, 0.02]) },
+                    ],
+                }]]),
+            ),
+            call("createWall", json!([assembly_wall])),
+            call("createSlab", json!([assembly_slab])),
+            call("createWall", json!([wall([0.0, 7.0], [4.0, 7.0])])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-002"], [{ "key": "assemblyRef", "value": "assembly-003" }]]),
+            ),
+            change_layers(&[0.25, 0.2, 0.02]),
+            change_layers(&[0.25]),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
 #[test]
 fn einstellungen_aendern_decke() {
     let rectangle = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]];

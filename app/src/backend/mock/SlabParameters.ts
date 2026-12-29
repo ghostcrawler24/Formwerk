@@ -11,6 +11,7 @@ import type {
   ParameterSetting,
   ParameterValue,
   ProjectDiagnostic,
+  ProjectState,
   SceneSlab,
 } from "../BackendClient";
 import { roundCoordinate } from "../../plan/WallPlan";
@@ -20,6 +21,7 @@ import {
   MOCK_LAYERS,
   MOCK_LINE_TYPES,
   MOCK_MATERIALS,
+  assemblyLayers,
 } from "./Attributes";
 import { conditionError } from "./Conditions";
 import { firstSolidLineType } from "./Contour";
@@ -44,9 +46,6 @@ export const MOCK_SLAB_THICKNESS = 0.25;
 
 /** The keys that together give which line of the slab lies on its height. */
 const REFERENCE_LINE = ["referenceSide", "referenceLayerBoundary", "referenceOffset"];
-
-/** The Assemblies for slabs: the mock's, whose switch `useWith.slab` is not off. */
-const SLAB_ASSEMBLIES = MOCK_ASSEMBLIES;
 
 /** The parameter list of the slab, as the kernel describes it, with the mock's attributes. */
 export const MOCK_SLAB_PARAMETERS: ParameterDefinition[] = (() => {
@@ -118,7 +117,7 @@ export const MOCK_SLAB_PARAMETERS: ParameterDefinition[] = (() => {
     }),
     parameter("assemblyRef", "Aufbau", "structure", "cadAttribute", {
       attributeKind: "assembly",
-      options: SLAB_ASSEMBLIES.map(({ value, label }) => ({ value, label })),
+      options: MOCK_ASSEMBLIES.map(({ value, label }) => ({ value, label })),
       condition: onlyWith("structure", "assembly"),
     }),
     parameter("layerRef", "Layer", "display", "cadAttribute", {
@@ -196,13 +195,14 @@ export const MOCK_SLAB_PRESETS: MockSlabParameters = {
   renovationStatus: "new",
 };
 
-/** The thicknesses of the layers of a slab with `values`, from the top down. */
-export function slabLayers(values: MockSlabParameters): number[] {
-  const assembly = SLAB_ASSEMBLIES.find(({ value }) => value === values.assemblyRef);
-  if (values.structure === "assembly" && assembly !== undefined) {
-    return assembly.layers;
-  }
-  return [typeof values.thickness === "number" ? values.thickness : MOCK_SLAB_THICKNESS];
+/**
+ * The thicknesses of the layers of a slab with `values`, from the top down: those of its
+ * Assembly in `attributes`, or one layer of its thickness.
+ */
+export function slabLayers(values: MockSlabParameters, attributes: MockAttributes): number[] {
+  const layers =
+    values.structure === "assembly" ? assemblyLayers(attributes, values.assemblyRef) : null;
+  return layers ?? [typeof values.thickness === "number" ? values.thickness : MOCK_SLAB_THICKNESS];
 }
 
 const sum = (numbers: readonly number[]) => roundCoordinate(numbers.reduce((a, b) => a + b, 0));
@@ -211,8 +211,11 @@ const sum = (numbers: readonly number[]) => roundCoordinate(numbers.reduce((a, b
  * How far the reference line of a slab with `values` lies below its top, like the kernel;
  * `null` for a Reference Side the slab cannot have.
  */
-export function slabReferenceOffset(values: MockSlabParameters): number | null {
-  const layers = slabLayers(values);
+export function slabReferenceOffset(
+  values: MockSlabParameters,
+  attributes: MockAttributes,
+): number | null {
+  const layers = slabLayers(values, attributes);
   const total = sum(layers);
   switch (values.referenceSide ?? "top") {
     case "top":
@@ -240,17 +243,21 @@ export function slabReferenceOffset(values: MockSlabParameters): number | null {
 }
 
 /** The kernel's Validation Error of the Reference Side of the slab `id`, `null` if it fits. */
-export function slabReferenceError(id: string, values: MockSlabParameters): string | null {
+export function slabReferenceError(
+  id: string,
+  values: MockSlabParameters,
+  attributes: MockAttributes,
+): string | null {
   if (values.referenceSide === "layer" && values.structure !== "assembly") {
     return `slab ${id} parameters.referenceSide layer needs an Assembly (parameters.assemblyRef)`;
   }
-  if (slabReferenceOffset(values) !== null) {
+  if (slabReferenceOffset(values, attributes) !== null) {
     return null;
   }
   if (values.referenceSide === "layer") {
-    return `slab ${id} parameters.referenceLayerBoundary must be a whole number from 1 to ${slabLayers(values).length - 1}, a boundary between two layers of its Assembly`;
+    return `slab ${id} parameters.referenceLayerBoundary must be a whole number from 1 to ${slabLayers(values, attributes).length - 1}, a boundary between two layers of its Assembly`;
   }
-  return `slab ${id} parameters.referenceOffset must be a number from 0 to ${sum(slabLayers(values))}, its total thickness`;
+  return `slab ${id} parameters.referenceOffset must be a number from 0 to ${sum(slabLayers(values, attributes))}, its total thickness`;
 }
 
 /** The elevation of the Storey whose scene holds the slab `slabId`, and the slab. */
@@ -518,14 +525,14 @@ export function changeSlabs(entityIds: string[], settings: ParameterSetting[]): 
           referenceLayerBoundary: next.referenceSide === "layer" ? next.referenceLayerBoundary : null,
           referenceOffset: next.referenceSide === "free" ? next.referenceOffset : null,
         };
-        const before = slabReferenceOffset(values);
-        const now = slabReferenceOffset(next);
+        const before = slabReferenceOffset(values, state.attributes);
+        const now = slabReferenceOffset(next, state.attributes);
         if (!sets && before !== null && now !== null) {
           next.baseOffset = roundCoordinate(Number(values.baseOffset ?? 0) + before - now);
         }
       }
       after.set(id, next);
-      const message = slabReferenceError(id, next);
+      const message = slabReferenceError(id, next, state.attributes);
       if (message !== null) {
         errors.push({
           severity: "error",
@@ -546,51 +553,63 @@ export function changeSlabs(entityIds: string[], settings: ParameterSetting[]): 
       // A slope arrow may name a layer the new structure lacks (#314).
       const slab = findSlab(state, id)?.slab;
       if (slab !== undefined) {
-        errors.push(...slopeErrors(slab, slabLayers(next).length));
+        errors.push(...slopeErrors(slab, slabLayers(next, state.attributes).length));
       }
     }
     if (errors.length > 0) {
       return blockedBy(errors);
     }
-    const project = {
-      ...state.project,
-      scenes: state.project.scenes.map((scene) => {
-        const storey = state.project.storeys.find((candidate) => candidate.id === scene.storeyId);
-        const elevation = storey?.elevation ?? 0;
-        const changed = new Set<string>();
-        const slabs = scene.slabs?.map((slab) => {
-          const values = after.get(slab.entityId);
-          if (values === undefined || !entityIds.includes(slab.entityId)) {
-            return slab;
-          }
-          changed.add(slab.entityId);
-          const thickness = sum(slabLayers(values));
-          const top = roundCoordinate(
-            elevation + Number(values.baseOffset ?? 0) + (slabReferenceOffset(values) ?? 0),
-          );
-          return { ...slab, thickness, top };
-        });
-        if (slabs === undefined || changed.size === 0) {
-          return scene;
-        }
-        return {
-          ...scene,
-          slabs,
-          meshes: scene.meshes.map((mesh) => {
-            const slab = slabs.find((candidate) => candidate.entityId === mesh.entityId);
-            return slab !== undefined && changed.has(slab.entityId)
-              ? slabMesh(slab)
-              : mesh;
-          }),
-        };
-      }),
-    };
+    const project = withSlabValues(state, entityIds, after);
     const unchanged = entityIds.every((id) => {
       const before = slabParameters(state, id);
       const now = after.get(id);
       return before !== null && now !== undefined && JSON.stringify(before) === JSON.stringify(now);
     });
     return unchanged ? noChange() : changedTo({ ...state, project, parameters: after });
+  };
+}
+
+/**
+ * The open project in `state` with the thickness, the top and the mesh of the slabs
+ * `entityIds` as their values in `after` and the Assemblies of the project give them.
+ */
+export function withSlabValues(
+  { project, attributes }: MockProjectState,
+  entityIds: readonly string[],
+  after: ReadonlyMap<string, MockSlabParameters>,
+): ProjectState {
+  return {
+    ...project,
+    scenes: project.scenes.map((scene) => {
+      const storey = project.storeys.find((candidate) => candidate.id === scene.storeyId);
+      const elevation = storey?.elevation ?? 0;
+      const changed = new Set<string>();
+      const slabs = scene.slabs?.map((slab) => {
+        const values = after.get(slab.entityId);
+        if (values === undefined || !entityIds.includes(slab.entityId)) {
+          return slab;
+        }
+        changed.add(slab.entityId);
+        const thickness = sum(slabLayers(values, attributes));
+        const top = roundCoordinate(
+          elevation + Number(values.baseOffset ?? 0) + (slabReferenceOffset(values, attributes) ?? 0),
+        );
+        return { ...slab, thickness, top };
+      });
+      if (slabs === undefined || changed.size === 0) {
+        return scene;
+      }
+      return {
+        ...scene,
+        slabs,
+        meshes: scene.meshes.map((mesh) => {
+          const slab = slabs.find((candidate) => candidate.entityId === mesh.entityId);
+          return slab !== undefined && changed.has(slab.entityId)
+            ? slabMesh(slab)
+            : mesh;
+        }),
+      };
+    }),
   };
 }
 

@@ -95,7 +95,7 @@ export function slopeErrors(slab: SceneSlab, layers: number): ProjectDiagnostic[
 /** The kernel's Validation Errors of the slopes and slope dividers of `slab` in `state`. */
 export function slabSlopeErrors(state: MockProjectState, slab: SceneSlab): ProjectDiagnostic[] {
   const values = slabParameters(state, slab.entityId);
-  return values === null ? [] : slopeErrors(slab, slabLayers(values).length);
+  return values === null ? [] : slopeErrors(slab, slabLayers(values, state.attributes).length);
 }
 
 /**
