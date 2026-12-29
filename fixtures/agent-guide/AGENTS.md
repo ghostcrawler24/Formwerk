@@ -4363,11 +4363,11 @@ Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
 **Component Kind (Bauteilart)**:
-Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür) und `genericObject`, das im Code noch die Freeform ist; nach [ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md) heißt die Freeform `freeform`, und `genericObject` bleibt dem Object. Sie kennt ihren Anzeigenamen („Wand“) und den Layer, auf den neue Bauteile ohne eigenen kommen. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür) und `genericObject`, das im Code noch die Freeform ist; nach [ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md) heißt die Freeform `freeform`, und `genericObject` bleibt dem Object. Sie kennt ihren Anzeigenamen („Wand“). Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
 **Component Module (Bauteilmodul)**:
-Code-Modul einer Component Kind im Project Kernel hinter der Schnittstelle `ComponentModule` (`crates/project-kernel/src/component/`): Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader, Mengen und ID-Präfix. Die Registry liefert es zu jeder Art ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)). Nicht das Module (Modul) aus Bauteilen wie in Archicad.
+Code-Modul einer Component Kind im Project Kernel hinter der Schnittstelle `ComponentModule` (`crates/project-kernel/src/component/`): Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader, Mengen, ID-Präfix, Rolle, Werte für Kriterien, Verbindungen, Spiegeln und Asset-Verweise. Die Registry liefert es zu jeder Art ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)). Nicht das Module (Modul) aus Bauteilen wie in Archicad.
 _Avoid_: Modul (allein), Werkzeug-Modul
 
 **Component Source**:
@@ -4618,11 +4618,11 @@ Kleine Werkzeugauswahl am Zeiger wie in ArchiCAD, die die Aktionen anbietet, die
 _Avoid_: Kontextmenü, Quickswitch
 
 **Tool Registry**:
-Feste Liste aller Werkzeuge eines Grundrisses (*Auswahl*, *Wand*, *Decke*, *Fenster*, *Tür*, *Messen*, *Markierungsbereich*; `TOOLS` in `app/src/workspace/ToolRegistry.ts`) in der Reihenfolge der Werkzeugleiste. Jedes Werkzeug ist eine Beschreibung (Kennung, Aktion mit Name, Symbol und Titel, Kürzel) mit einer Instanz für Vorschau, Hinweis, Feld am Zeiger, Live-Anzeige, Palette, Infobox, Klick, Doppelklick, Ziehen und Escape; der Werkzeug-Hook verteilt nur auf das aktive Werkzeug. Ein neues Werkzeug ist eine Datei und ein Eintrag in der Liste.
+Feste Liste aller Werkzeuge eines Grundrisses (*Auswahl*, *Wand*, *Decke*, *Fenster*, *Tür*, *Messen*, *Markierungsbereich*; `TOOLS` in `app/src/workspace/ToolRegistry.ts`) in der Reihenfolge der Werkzeugleiste. Jedes Werkzeug ist eine Beschreibung (Kennung, Aktion mit Name, Symbol und Titel, Kürzel; bei einem zeichnenden Werkzeug Component Kind und Werkzeugseite) mit einer Instanz für Vorschau, Hinweis, Feld am Zeiger, Live-Anzeige, Palette, Infobox, Klick, Doppelklick, Ziehen und Escape; der Werkzeug-Hook verteilt nur auf das aktive Werkzeug. Ein neues Werkzeug ist eine Datei und ein Eintrag in der Liste.
 _Avoid_: Werkzeugliste, Tool-Switch
 
 **Edit Action**:
-Bearbeiten-Befehl auf der Auswahl im Grundriss (*Verschieben*, *Drehen*, *Spiegeln*, *Ecke verschieben*, *Wand teilen*, *Teilen*, *Versetzen*, *Kante krümmen*, *Erhöhen*, *Anpassen*, *Multiplizieren*, *Schnittpunkt*, *Löschen*, *Bezugsseite*, *Auf Geschoss*), ein Unterwerkzeug der *Auswahl*. Jede ist eine Beschreibung (Name, Kürzel, Hotspot-Arten, an denen sie startet, Ablehnung abhängig von Auswahl und Bauteilen, Multiplizieren, Kontextmenü) in einer festen Liste; Pet Palette, Kontextmenü, Kürzel, Escape und die Aktionen von *Multiplizieren* leiten sich aus der Liste ab. Höchstens eine läuft, ihre Klicks sind ihre Punkte. Ein neuer Bearbeiten-Befehl ist eine Datei und ein Eintrag in der Liste.
+Bearbeiten-Befehl auf der Auswahl im Grundriss (*Verschieben*, *Drehen*, *Spiegeln*, *Ecke verschieben*, *Wand teilen*, *Teilen*, *Versetzen*, *Kante krümmen*, *Erhöhen*, *Anpassen*, *Multiplizieren*, *Schnittpunkt*, *Löschen*, *Bezugsseite*, *Auf Geschoss*), ein Unterwerkzeug der *Auswahl*. Jede ist eine Beschreibung (Name, Kürzel, Component Kinds, für die sie gilt, Hotspot-Arten, an denen sie startet, Ablehnung abhängig von Auswahl und Bauteilen, Multiplizieren, Kontextmenü) in einer festen Liste; Pet Palette, Kontextmenü, Kürzel, Escape und die Aktionen von *Multiplizieren* leiten sich aus der Liste ab. Höchstens eine läuft, ihre Klicks sind ihre Punkte. Ein neuer Bearbeiten-Befehl ist eine Datei und ein Eintrag in der Liste.
 _Avoid_: Mode, Modus (das ist der AI Interaction Mode), Bearbeitungsmodus
 
 **Selection Target**:
