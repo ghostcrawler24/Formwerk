@@ -199,7 +199,7 @@ Die Prüfung verlangt `recordSchemaVersion` 1, `type` `note`, eine `id` mit dem 
 
 ## Nicht im Projektordner: Gespräche der KI
 
-Die Gespräche mit der KI ([Gesprächsarchiv](../software-architektur/ki-aenderungsablauf.md), #281) liegen im **Benutzerordner**, nie im Projekt und damit nie in Git: `ai/chats/<Projekt-ID aus project.json>/<Gesprächs-ID>.json` (Quelle) und daneben `<Gesprächs-ID>.md` (lesbare Fassung). Im Projektordner bleibt von der KI nur das Herkunftsprotokoll unter `provenance/ai/`.
+Die Gespräche mit der KI ([Gesprächsarchiv](../software-architektur/ki-aenderungsablauf.md), #281) liegen im **Benutzerordner**, nie im Projekt und damit nie in Git: `ai/chats/<Projekt-ID aus project.json>/<Gesprächs-ID>.json` (Quelle) und daneben `<Gesprächs-ID>.md` (lesbare Fassung). Daneben liegt dort unter `ai/memory/` das [Gedächtnis](../software-architektur/ki-aenderungsablauf.md#gedächtnis) der KI ([#517](https://github.com/ghostcrawler24/Formwerk/issues/517)). Im Projektordner bleibt von der KI nur das Herkunftsprotokoll unter `provenance/ai/`.
 
 ## Regeln für `storeys.json`
 

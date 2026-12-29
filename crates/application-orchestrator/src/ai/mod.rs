@@ -42,6 +42,8 @@
 //! `prices.rs` (the price list of the models, changeable by the user).
 //! Doku für die KI (#286): `docs.rs` (the description of a type with its fields and rules,
 //! or a term of the glossary, for the tool `describe_type`).
+//! Gedächtnis (#517): `memory.rs` (the AI Directives that hold beyond a conversation, which
+//! the AI proposes with `remember` and only the user keeps).
 
 mod accounts;
 mod approval;
@@ -57,6 +59,7 @@ mod full_access;
 mod help;
 mod ids;
 mod lock_question;
+mod memory;
 mod models;
 mod order;
 mod patch;
@@ -85,6 +88,7 @@ pub use chat::{
 };
 pub use commands::{AiCommand, AiRegistration, ai_registrations};
 pub use lock_question::{AiLockAnswer, AiLockQuestion};
+pub use memory::AiDirectiveState;
 pub use models::{AiModel, AiProviderInfo};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 pub use prices::{AiPrice, AiPriceList};

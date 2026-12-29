@@ -2246,6 +2246,15 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve(this.#ai.deleteChat(this.#project?.folder ?? null, id));
   }
 
+  rememberAiDirective(id: string): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#ai.rememberDirective(this.#project?.folder ?? null, id));
+  }
+
+  /** For tests (#517): the texts of the AI Directives kept for the open project. */
+  aiDirectives(): string[] {
+    return this.#ai.directives(this.#project?.folder ?? null);
+  }
+
   setAiServer(provider: string, address: string, model: string): Promise<Result<AiAccount, ErrorMessage>> {
     return Promise.resolve(this.#ai.setServer(provider, address, model));
   }

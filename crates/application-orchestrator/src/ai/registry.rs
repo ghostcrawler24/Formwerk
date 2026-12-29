@@ -41,13 +41,15 @@ type ReadTool = dyn Fn(&Orchestrator, &Value) -> Result<AiToolAnswer, String> + 
 type WriteTool = dyn Fn(&mut OrderWrites, &Orchestrator, &AiToolCall) -> WriteAnswer + Send + Sync;
 
 /// The result of a writing tool for the AI and its line for the chat, if there is one.
-type WriteAnswer = (AiToolResult, Option<AiChatLine>);
+pub(super) type WriteAnswer = (AiToolResult, Option<AiChatLine>);
 
 /// What the writing tools of an order collected.
 #[derive(Default)]
 pub(super) struct OrderWrites {
     /// The AI Change Set of the order.
     pub(super) set: ChangeSet,
+    /// The AI Directives proposed to the user (#517), by their text.
+    pub(super) directives: Vec<String>,
 }
 
 /// The answer of a reading tool.
@@ -332,7 +334,7 @@ fn unknown_tool(name: &str) -> String {
     format!("Unbekanntes Werkzeug „{name}“")
 }
 
-fn result(call: &AiToolCall, content: String, ok: bool) -> AiToolResult {
+pub(super) fn result(call: &AiToolCall, content: String, ok: bool) -> AiToolResult {
     AiToolResult {
         call_id: call.id.clone(),
         content,
@@ -341,7 +343,7 @@ fn result(call: &AiToolCall, content: String, ok: bool) -> AiToolResult {
 }
 
 /// A failed call tells the AI and the chat the same `message`.
-fn refused(call: &AiToolCall, message: String) -> WriteAnswer {
+pub(super) fn refused(call: &AiToolCall, message: String) -> WriteAnswer {
     let line = AiChatLine::System {
         ok: false,
         text: message.clone(),

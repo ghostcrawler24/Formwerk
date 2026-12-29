@@ -1,6 +1,6 @@
 //! Formwerk's own tools of the AI (Tool Use) for the AI Command Registry (`registry.rs`):
 //! the reading ones with their JSON Schema and what they do on the orchestrator, then the
-//! writing ones of `proposal.rs` and `patch.rs`.
+//! writing ones of `proposal.rs`, `patch.rs` and `memory.rs`.
 
 use ai_provider::AiTool;
 use serde_json::{Map, Value, json};
@@ -25,7 +25,7 @@ pub(crate) const READ_PROJECT_FILE: &str = "read_project_file";
 pub(crate) const DESCRIBE_TYPE: &str = "describe_type";
 
 /// Formwerk's own tools, in the order the AI gets them: the reading ones, then „Änderung
-/// vorschlagen“ and „Patch vorschlagen“. A new tool is an entry here.
+/// vorschlagen“, „Patch vorschlagen“ and „Merken“. A new tool is an entry here.
 pub(super) fn own() -> Vec<RegisteredAiTool> {
     vec![
         RegisteredAiTool::own_reading(overview_tool(), read_overview),
@@ -36,6 +36,7 @@ pub(super) fn own() -> Vec<RegisteredAiTool> {
         super::help::registered(),
         super::proposal::registered(),
         super::patch::registered(),
+        super::memory::registered(),
     ]
 }
 

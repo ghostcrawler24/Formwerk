@@ -395,7 +395,7 @@ fn the_limit_of_the_tools_also_holds_for_tools_from_outside() {
 
 #[test]
 fn each_mode_offers_formwerks_own_tools_in_their_order_and_those_from_outside_after_them() {
-    let changing = ["propose_change", "propose_patch"];
+    let changing = ["propose_change", "propose_patch", "remember"];
     for (mode, writing) in [
         (AiMode::Ask, &[][..]),
         (AiMode::Approval, &changing[..]),
