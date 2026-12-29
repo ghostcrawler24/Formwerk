@@ -79,6 +79,20 @@ pub trait VersionControl {
         target_folder: &Path,
     ) -> Result<(), VersionControlError>;
 
+    /// How the files of the commit `commit_id` differ from `files`, given as path (joined with
+    /// `/`) and bytes, without a checkout and without writing anything; sorted by path. Empty
+    /// means that the commit has exactly these files with exactly these bytes, whatever
+    /// `.gitignore`, a filter or the conversion of line ends made of them in the project folder.
+    /// Of the other files of the commit only those `wanted` accepts by their path count. Only
+    /// files that differ are read.
+    fn differences_of_commit(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+        files: &[(String, &[u8])],
+        wanted: &dyn Fn(&str) -> bool,
+    ) -> Result<Vec<CommitDifference>, VersionControlError>;
+
     /// Name of the current branch, also before its first commit; `None` if the project
     /// folder is on no branch (for Git a detached `HEAD`, made by hand).
     fn current_branch(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError>;
@@ -418,6 +432,16 @@ pub struct ChangedFile {
     /// Whether the last commit does not have it: added since then, not changed or deleted.
     /// Before the first commit, every file is new.
     pub new: bool,
+}
+
+/// One file in [`VersionControl::differences_of_commit`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitDifference {
+    /// Path relative to the project folder, with `/` between folders.
+    pub path: String,
+    /// The bytes the commit has, as [`VersionControl::write_commit_to`] writes them; `None` if
+    /// it has no such file.
+    pub content: Option<Vec<u8>>,
 }
 
 /// What [`VersionControl::ensure_repository`] found or did.

@@ -16,6 +16,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::error::Error;
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
 use std::io;
@@ -143,6 +144,13 @@ impl ProjectSnapshot {
             .iter()
             .map(|change| (change.path(), change.after()))
             .collect();
+        self.with_texts(texts)
+            .with_optional_id_scheme(self.id_scheme.clone())
+    }
+
+    /// The state with the records of this one, except for `texts`: by path the text of a record,
+    /// or `None` for one that is gone; without an ID-Schema.
+    fn with_texts(&self, texts: HashMap<&Path, Option<&str>>) -> Self {
         let mut records: Vec<ProjectRecord> = self
             .records
             .iter()
@@ -153,7 +161,6 @@ impl ProjectSnapshot {
             Some(ProjectRecord::new(path.to_path_buf(), text?.to_string()))
         }));
         Self::from_records(self.root.clone(), records)
-            .with_optional_id_scheme(self.id_scheme.clone())
     }
 
     /// [`Self::with_changes`], but the state itself if `changes` is empty, so that looking at
@@ -164,6 +171,30 @@ impl ProjectSnapshot {
         } else {
             Cow::Owned(self.with_changes(changes))
         }
+    }
+
+    /// The state [`load_project`] gives for a folder `root` with the records of this state,
+    /// except for `texts`: by path relative to the folder (joined with `/`) the text a record
+    /// has there, or `None` for one that is missing there. Nothing is read, the folder need not
+    /// exist; as after loading, the state has no ID-Schema.
+    pub fn as_loaded_from(
+        &self,
+        root: impl Into<PathBuf>,
+        texts: &[(PathBuf, Option<String>)],
+    ) -> Self {
+        let texts: HashMap<&Path, Option<&str>> = texts
+            .iter()
+            .map(|(path, text)| (path.as_path(), text.as_deref()))
+            .collect();
+        let same_records = texts.is_empty();
+        let mut state = if same_records {
+            self.clone()
+        } else {
+            self.with_texts(texts)
+        };
+        state.root = root.into();
+        state.id_scheme = None;
+        state
     }
 
     /// The project state of only those records whose path `keeps`, built like a loaded
@@ -1191,6 +1222,21 @@ const SKIPPED_DIRECTORIES: &[&str] = &[".cache", ".git"];
 /// there only while loading: the schemas are no Project Records.
 pub const AGENT_SCHEMA_FOLDER: &str = "schema";
 
+/// Whether [`load_project`] reads the file `relative_path` (joined with `/`) of a project folder,
+/// e.g. of a commit that is in no folder.
+pub fn is_project_record(relative_path: &str) -> bool {
+    let path = Path::new(relative_path);
+    let mut folders = path.parent().into_iter().flat_map(Path::iter).enumerate();
+    !folders.any(|(depth, name)| is_skipped_directory(name, depth == 0))
+        && is_project_record_path(path)
+}
+
+/// Whether loading skips a folder of the name `name`, `in_project_folder` directly or below.
+fn is_skipped_directory(name: &OsStr, in_project_folder: bool) -> bool {
+    (in_project_folder && name == AGENT_SCHEMA_FOLDER)
+        || SKIPPED_DIRECTORIES.iter().any(|skipped| name == *skipped)
+}
+
 /// Hands every file in the folder `current` of the project folder `root` that is a Project
 /// Record to `visit`, in no particular order, with its path and what its folder says of it:
 /// the files [`load_project`] reads.
@@ -1205,9 +1251,7 @@ pub(crate) fn visit_record_files(
         let file_type = entry.file_type().map_err(read_path_error(root, &path))?;
 
         if file_type.is_dir() {
-            let file_name = entry.file_name();
-            let schemas = current == root && file_name == AGENT_SCHEMA_FOLDER;
-            if !schemas && !SKIPPED_DIRECTORIES.iter().any(|name| file_name == *name) {
+            if !is_skipped_directory(&entry.file_name(), current == root) {
                 visit_record_files(root, &path, visit)?;
             }
             continue;
@@ -1250,8 +1294,7 @@ fn collect_other_files(
         let file_type = entry.file_type().map_err(read_path_error(root, &path))?;
         let file_name = entry.file_name();
         if file_type.is_dir() {
-            let schemas = current == root && file_name == AGENT_SCHEMA_FOLDER;
-            if !schemas && !SKIPPED_DIRECTORIES.iter().any(|name| file_name == *name) {
+            if !is_skipped_directory(&file_name, current == root) {
                 collect_other_files(root, &path, files)?;
             }
             continue;

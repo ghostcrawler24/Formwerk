@@ -93,7 +93,7 @@ impl Orchestrator {
             .collect())
     }
 
-    /// The ID of the last commit of the Model Branch `branch` and its state, loaded once (see
+    /// The ID of the last commit of the Model Branch `branch` and its state, made once (see
     /// [`Orchestrator::commit_snapshot`]). Errors as with [`Orchestrator::branch_commit`].
     pub(crate) fn branch_snapshot(
         &mut self,

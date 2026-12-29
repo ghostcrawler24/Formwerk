@@ -289,7 +289,7 @@ fn the_component_list_makes_its_quantities_once_per_state_and_derives_nothing() 
 }
 
 #[test]
-fn the_working_changes_load_the_last_commit_once_and_nothing_else() {
+fn the_working_changes_after_a_model_commit_load_nothing() {
     hide_machine_git_configuration();
     let folder = project_with_two_walls();
     let user_data = UserDataFolder::new();
@@ -297,8 +297,8 @@ fn the_working_changes_load_the_last_commit_once_and_nothing_else() {
     set_test_author(folder.path());
     orchestrator.model_commit("Zwei Wände", "").unwrap();
 
-    // The first ones after the commit load it; from then on both states are in memory (#500).
-    for loads in [1, 0] {
+    // The open state is the one of the commit, from the first ones on.
+    for _ in 0..2 {
         let changes = orchestrator
             .profiled("working_changes", |orchestrator| {
                 orchestrator.working_changes()
@@ -306,7 +306,7 @@ fn the_working_changes_load_the_last_commit_once_and_nothing_else() {
             .unwrap();
         assert_eq!(changes.entries, []);
         let profile = orchestrator.last_profile().unwrap();
-        assert_eq!(counts(profile), [loads, 0, 0, 0, 0]);
+        assert_eq!(counts(profile), [0, 0, 0, 0, 0]);
     }
 }
 

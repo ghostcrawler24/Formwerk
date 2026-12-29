@@ -458,9 +458,25 @@ flowchart TD
     (`summarize_checked_change`).
   - **Der Commit-Stand hängt an der Commit-ID**, nicht an Aufrufstellen: Jeder Aufruf fragt
     `head_commit`. Steht dort ein anderer Commit (Model Commit, Branch-Wechsel, Merge, Pull, auch
-    ein `git commit` neben Formwerk), wird dessen Stand einmal geladen, beim ersten Aufruf
-    danach. Mit den Szenen eines Commits (`KeptStates`, `commit_snapshot`) teilt er sich den
-    Snapshot. Seine Prüfung entsteht einmal, wenn das erste gelöschte Bauteil sie braucht.
+    ein `git commit` neben Formwerk), entsteht dessen Stand einmal, beim ersten Aufruf danach.
+    Mit den Szenen eines Commits (`KeptStates`, `commit_snapshot`) teilt er sich den Snapshot.
+    Seine Prüfung entsteht einmal, wenn das erste gelöschte Bauteil sie braucht.
+  - **Der Commit-Stand kommt aus dem Stand des Projektordners** (`commit_state_like`), ohne nach
+    `.cache/commits/` zu schreiben und ohne ihn von dort zu laden. `VersionControl`
+    (`differences_of_commit`) vergleicht die Records im Speicher mit dem Baum des Commits über
+    die Hashes, mit denen Git Dateien und Ordner benennt; ein Ordner mit gleichem Hash hat
+    dieselben Dateien und wird nicht weiter gelesen. Ohne Unterschied sind es genau die Records
+    des Commits, und der Kernel übernimmt sie (`ProjectSnapshot::as_loaded_from`, kein *Laden*).
+    Sonst liest Git nur die Dateien, die anders sind, und der Kernel baut den Stand damit neu
+    (ein *Laden* im Profil).
+  - Weil der Inhalt des Commits entscheidet und nicht, was Formwerk zuletzt getan hat, stimmt der
+    Stand auch bei Records, die `.gitignore` ausschließt, bei Filtern und Zeilenenden
+    (`core.autocrlf`, `.gitattributes`) und bei einer Handänderung vor, während oder nach dem
+    Commit. Der übernommene Stand hat wie ein geladener kein ID-Schema und als `root` den Ordner
+    unter `.cache/commits/`, der dafür nicht existieren muss.
+  - Nach `.cache/commits/` schreibt weiter, wer die Dateien eines Commits oder einen beliebigen
+    anderen Commit aus einem Ordner braucht (`commit_state`): Merge, ID-Migration und die
+    Auflösung alter IDs.
   - **Änderungen von Hand im Projektordner** erscheinen wie vorher. `RecordFiles`
     ([record_files.rs](../../crates/project-kernel/src/record_files.rs)) sagt ohne Laden, ob der
     Ordner noch die Records des offenen Stands enthält: Es geht den Ordner durch und merkt sich
@@ -488,9 +504,14 @@ flowchart TD
   - Richtwert je Aufruf (Release, generierte Projekte, Median, Rechner unter Last): 1000 Elemente
     0,9 s → 0,11 s, 2500 Elemente 2,9 s → 0,3 s. Was bleibt, ist fast nur der Gang durch den
     Ordner (0,08–0,16 s bzw. 0,23–0,37 s); alle Dateien zu lesen kostete dort 0,2–0,3 s bzw.
-    0,6–0,8 s. Der **erste** Aufruf nach einem neuen Commit dauert weiter Sekunden (2500
-    Elemente rund 12 s), davon nur 1,4 s Laden: Der Rest schreibt vor allem den Stand des
-    Commits nach `.cache/commits/`.
+    0,6–0,8 s.
+  - Richtwert des **ersten** Aufrufs nach einem neuen Commit (Release, 2500 Elemente, 2513
+    Dateien, Rechner unter Last): nach einem Model Commit 8,3–8,8 → 0,3–0,6 s, nach einem
+    Branch-Wechsel 8,5–9,3 → 0,3–0,4 s, nach dem Öffnen mit einer offenen Änderung 13,9 → 1,3 s;
+    jeder weitere 0,2–0,3 s. Die Zeit kosteten vorher die vielen kleinen Dateien: Ordner anlegen
+    1,7–2,6 s, Dateien schreiben 3,7–4,9 s, Blobs aus Git lesen 1,6–2,3 s, Laden 0,8–1,5 s;
+    Umbenennen nur 0,01 s. Dieselben Bytes in **eine** Datei zu schreiben dauert 0,01 s, es liegt
+    also am Preis je Datei (Dateisystem und Virenscanner, nicht getrennt gemessen).
 
 ### 3.6 Fang auf Schnittpunkte ohne O(n²) pro Mausbewegung
 

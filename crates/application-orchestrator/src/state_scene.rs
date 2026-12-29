@@ -1,6 +1,6 @@
 //! The scene of a state (#382, „Szene eines Stands“): the floor plan of a Storey and the 3D
 //! view of a state of the project other than the open one, without a checkout, e.g. a commit
-//! loaded from `.cache/commits/` or a side of the merge (`merge_scene.rs`). Each state keeps
+//! (`working_changes.rs`) or a side of the merge (`merge_scene.rs`). Each state keeps
 //! its own display meshes in memory under a [`StateKey`], a commit also its state, a few
 //! states at a time ([`KeptStates`]). A scene can be marked against the scene of a base
 //! state, one mark per component ([`SceneMark`]): what a mark draws from the base, e.g. what
@@ -34,7 +34,7 @@ pub(crate) enum StateKey {
 }
 
 /// The states drawn last: the display meshes of each, and the state of a commit, which never
-/// changes, so it is loaded and derived once.
+/// changes, so it is made and derived once.
 #[derive(Default)]
 pub(crate) struct KeptStates {
     /// The state drawn most recently last.
@@ -256,7 +256,7 @@ impl<M: SceneMark> StateModel<M> {
 
 impl Orchestrator {
     /// The floor plan of the Storey `storey_id` in the commit `commit_id` of the open project,
-    /// from its state in `.cache/commits/`, without a checkout: the project folder and the
+    /// from its state in memory, without a checkout: the project folder and the
     /// open project stay as they are. Drawn like the floor plans of the open project, with the
     /// Pen Set chosen for the Storey and the Umbau-Filter of the session; `None` if its state
     /// has no such Storey.
@@ -287,19 +287,19 @@ impl Orchestrator {
     }
 
     /// The state of the commit `commit_id` of the open project: kept in memory, also as the last
-    /// commit the Working Changes compare with (`working_changes.rs`), or loaded from
-    /// `.cache/commits/`; kept from now on.
+    /// commit the Working Changes compare with (`working_changes.rs`), or made from the open
+    /// one and the records of the commit that differ; kept from now on.
     pub(crate) fn commit_snapshot(
         &mut self,
         commit_id: &str,
     ) -> Result<Arc<ProjectSnapshot>, OrchestratorError> {
-        let folder = self.current_project()?.snapshot.root().to_path_buf();
+        let open = &self.current_project()?.snapshot;
         if let Some(snapshot) = self.kept_states.commit(commit_id) {
             return Ok(snapshot);
         }
         let snapshot = match self.kept_last_commit(commit_id) {
             Some(snapshot) => snapshot,
-            None => Arc::new(self.commit_state(&folder, commit_id)?),
+            None => Arc::new(self.commit_state_like(open.root(), commit_id, open)?),
         };
         self.kept_states
             .of(StateKey::Commit(commit_id.to_string()))

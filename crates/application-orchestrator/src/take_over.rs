@@ -2,7 +2,7 @@
 //! Branch come into the current branch, as a change of the Project Kernel on the common path
 //! of every change ([`Orchestrator::apply`]): the Undo Step „Aus Branch übernehmen“. The
 //! orchestrator gives the kernel the state of the last commit of that branch and the common
-//! state of both branches, from `.cache/commits/` like the view itself; it checks nothing out.
+//! state of both branches, in memory like the view itself; it checks nothing out.
 
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;

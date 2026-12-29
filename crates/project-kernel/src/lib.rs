@@ -206,7 +206,7 @@ pub use representation::load_other_files;
 pub use representation::{
     AGENT_SCHEMA_FOLDER, AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex,
     ProjectIndexEntry, ProjectKernelError, ProjectMetadata, ProjectRecord, ProjectSnapshot,
-    ProvenanceLog, Storey, View, ViewOverride, load_project,
+    ProvenanceLog, Storey, View, ViewOverride, is_project_record, load_project,
 };
 pub use restoration::RecordRestoration;
 pub use slab_cutout::NewSlabCutout;

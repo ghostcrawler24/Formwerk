@@ -1,34 +1,41 @@
 //! Working Changes of the open project: the Change Summary of the Project Kernel from the
 //! last commit of the current branch to the project folder as it is now, one entry per
 //! component with its changed parameters. Before the first commit, the folder is compared
-//! with an empty project. Version control writes the state of a commit once to
-//! `.cache/commits/<id>/`, from where the kernel loads it.
+//! with an empty project.
 //!
-//! Both states are in memory (#500): the last commit as [`LastCommit`], loaded the first time
-//! it is needed after `HEAD` moved, and the project folder as the open project with its
+//! Both states are in memory (#500): the last commit as [`LastCommit`], made the first time it
+//! is needed after `HEAD` moved, and the project folder as the open project with its
 //! validation, as long as the folder holds its records ([`RecordFiles`]). Only after an edit by
 //! hand is the folder loaded and validated; the open project takes the edit in with the next
 //! change (`state_on_disk.rs`).
+//!
+//! The state of the last commit is taken from the project folder's, which after a Model Commit,
+//! a switch, a merge or a Pull has the same records ([`Orchestrator::commit_state_like`]).
+//! Version control says which records of the commit are others, by what is in the commit and not
+//! by what Formwerk did last; only those are read. Where the files of a commit are needed in a
+//! folder, e.g. for a merge, they are written to `.cache/commits/<id>/`
+//! ([`Orchestrator::commit_state`]).
 //!
 //! [`RecordFiles`]: project_kernel::RecordFiles
 
 use std::cell::{OnceCell, Ref};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::string::FromUtf8Error;
 use std::sync::Arc;
 
 use project_kernel::{
     CadAttributeKind, EntityKind, ProjectSnapshot, ValidationReport, ValidationStatus,
-    summarize_checked_change,
+    format_project_record_path, is_project_record, summarize_checked_change,
 };
 use serde::Serialize;
 
 use crate::model_commit::{commit_blocked, version_control_error};
 use crate::parameter_names::{ParameterOwner, parameter_name};
 use crate::projects::kernel_error;
-use crate::{ChangeOperation, Orchestrator, OrchestratorError, ParameterKind};
+use crate::{ChangeOperation, Orchestrator, OrchestratorError, ParameterKind, Stage};
 
-/// Folder below the project folder with the state of each commit read so far, one folder
+/// Folder below the project folder with the state of each commit written so far, one folder
 /// per commit ID; `.cache/` is never committed.
 const COMMITS_FOLDER: &str = ".cache/commits";
 
@@ -170,7 +177,7 @@ impl Orchestrator {
             Some(edited) => (edited, self.validated(edited)),
             None => (&open.snapshot, open.report.clone().without_id_scheme()),
         };
-        let committed = self.last_commit(folder)?;
+        let committed = self.last_commit(folder, current)?;
         let (summary, validations) =
             summarize_checked_change(&committed.snapshot, &committed.report, current, &report);
         self.profiler.validated(validations);
@@ -200,8 +207,12 @@ impl Orchestrator {
 
     /// The state of the last commit of the current branch: the one in memory, or another one if
     /// `HEAD` moved since, shared with the state drawn of that commit (`state_scene.rs`) or
-    /// loaded ([`Self::commit_state`]).
-    fn last_commit(&self, folder: &Path) -> Result<Ref<'_, LastCommit>, OrchestratorError> {
+    /// made from `current`, the state of the project folder ([`Self::commit_state_like`]).
+    fn last_commit(
+        &self,
+        folder: &Path,
+        current: &ProjectSnapshot,
+    ) -> Result<Ref<'_, LastCommit>, OrchestratorError> {
         let commit_id = self
             .version_control
             .head_commit(folder)
@@ -213,7 +224,7 @@ impl Orchestrator {
             let snapshot = match &commit_id {
                 Some(commit_id) => match self.kept_states.commit(commit_id) {
                     Some(kept) => kept,
-                    None => Arc::new(self.commit_state(folder, commit_id)?),
+                    None => Arc::new(self.commit_state_like(folder, commit_id, current)?),
                 },
                 None => Arc::new(ProjectSnapshot::empty(folder)),
             };
@@ -244,8 +255,50 @@ impl Orchestrator {
         self.record_files.borrow_mut().forget();
     }
 
+    /// The project state of the commit `commit_id`, as [`Self::commit_state`] gives it, but made
+    /// in memory from the records of `like`, a state that has most or all of them; nothing is
+    /// written. A run of [`Stage::Load`] only if the commit has other records. Its root is the
+    /// folder [`Self::commit_state`] would write, which need not exist.
+    pub(crate) fn commit_state_like(
+        &self,
+        folder: &Path,
+        commit_id: &str,
+        like: &ProjectSnapshot,
+    ) -> Result<ProjectSnapshot, OrchestratorError> {
+        let files: Vec<(String, &[u8])> = like
+            .records()
+            .iter()
+            .map(|record| {
+                let path = format_project_record_path(record.relative_path());
+                (path, record.text().as_bytes())
+            })
+            .collect();
+        let differences = self
+            .version_control
+            .differences_of_commit(folder, commit_id, &files, &is_project_record)
+            .map_err(version_control_error)?;
+        let texts: Result<Vec<_>, _> = differences
+            .into_iter()
+            .map(|file| {
+                let text = file.content.map(String::from_utf8).transpose()?;
+                Ok::<_, FromUtf8Error>((PathBuf::from(file.path), text))
+            })
+            .collect();
+        let Ok(texts) = texts else {
+            // A record that is no text: loading the commit gives the error that names it.
+            return self.commit_state(folder, commit_id);
+        };
+        let state = || like.as_loaded_from(folder.join(COMMITS_FOLDER).join(commit_id), &texts);
+        Ok(if texts.is_empty() {
+            state()
+        } else {
+            self.profiler.time(Stage::Load, state)
+        })
+    }
+
     /// The project state of the commit `commit_id`, written once to [`COMMITS_FOLDER`] and
-    /// loaded from there, e.g. the common state of a merge (#363).
+    /// loaded from there, e.g. the common state of a merge (#363), which also needs the files
+    /// that are no Project Records.
     pub(crate) fn commit_state(
         &self,
         folder: &Path,

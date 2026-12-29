@@ -3,7 +3,9 @@
 //! and are still those of the folder and the commit loaded anew. That they are, the
 //! orchestrator of [`support`] checks in every test program each time they are asked for
 //! ([`support::assert_fresh_working_changes`]); here are the cases made for it: everything that
-//! moves `HEAD`, and edits by hand in the folder.
+//! moves `HEAD`, and edits by hand in the folder. The state of the last commit comes from the
+//! open project where the commit has its records, else the files that differ come from Git; it
+//! is never written to `.cache/commits/`.
 
 use std::fs::{self, File};
 use std::path::Path;
@@ -11,8 +13,9 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 use application_orchestrator::{
-    ChangeValidation, Orchestrator, OrchestratorError, ParameterSetting, PullOutcome, Stage,
-    SwitchChoice, WorkingChanges, connect_remote, pull_remote, push_remote,
+    ChangeValidation, CompareBase, CompareMarkChange, Orchestrator, OrchestratorError,
+    ParameterSetting, PullOutcome, Stage, SwitchChoice, WorkingChanges, connect_remote,
+    pull_remote, push_remote,
 };
 use git2::{Repository, RepositoryInitOptions};
 
@@ -23,6 +26,7 @@ use support::{
 };
 
 const WALL_001: &str = "objects/wall-001/object.json";
+const COMMITS: &str = ".cache/commits";
 const NONE: [&str; 0] = [];
 
 /// A new project in `folder` with a Model Commit of the wall wall-001, 2.8 m high.
@@ -79,14 +83,34 @@ fn assert_from_memory<const N: usize>(orchestrator: &mut Orchestrator, entities:
     assert_eq!(counts, [0, 0], "loads and validations");
 }
 
-/// The Working Changes name `entities` after `HEAD` moved: the new last commit is loaded once
-/// and from then on in memory.
+/// The Working Changes name `entities` after `HEAD` moved to a commit with other records than
+/// the project folder: its state is made once, from the open one and the files that differ, and
+/// from then on in memory.
 #[track_caller]
-fn assert_after_head_moved<const N: usize>(orchestrator: &mut Orchestrator, entities: [&str; N]) {
+fn assert_after_head_moved<const N: usize>(
+    orchestrator: &mut Orchestrator,
+    folder: &ProjectFixture,
+    entities: [&str; N],
+) {
     let (changes, counts) = counted(orchestrator);
     assert_eq!(ids(&changes), entities);
     assert_eq!(counts, [1, 0], "loads and validations");
+    assert_no_commit_written(folder);
     assert_from_memory(orchestrator, entities);
+}
+
+/// There are no Working Changes after `HEAD` moved to a commit with the records of the project
+/// folder: the open state is the one of the commit, nothing is loaded.
+#[track_caller]
+fn assert_head_is_the_open_state(orchestrator: &mut Orchestrator, folder: &ProjectFixture) {
+    assert_from_memory(orchestrator, NONE);
+    assert_no_commit_written(folder);
+}
+
+/// No state of a commit was written to the project folder.
+#[track_caller]
+fn assert_no_commit_written(folder: &ProjectFixture) {
+    assert!(!folder.path().join(COMMITS).exists(), "{COMMITS} exists");
 }
 
 fn ids(changes: &WorkingChanges) -> Vec<&str> {
@@ -104,12 +128,26 @@ fn edit_by_hand(folder: &ProjectFixture, path: &str, from: &str, to: &str) {
     folder.write(path, text.replace(from, to));
 }
 
+/// Commits the file `path` of the project folder with `git`, beside Formwerk.
+fn commit_outside(folder: &ProjectFixture, path: &str) {
+    let repository = Repository::open(folder.path()).unwrap();
+    let mut index = repository.index().unwrap();
+    index.add_path(Path::new(path)).unwrap();
+    index.write().unwrap();
+    let tree = repository.find_tree(index.write_tree().unwrap()).unwrap();
+    let head = repository.head().unwrap().peel_to_commit().unwrap();
+    let author = repository.signature().unwrap();
+    repository
+        .commit(Some("HEAD"), &author, &author, "Von Hand", &tree, &[&head])
+        .unwrap();
+}
+
 #[test]
 fn after_every_change_the_working_changes_load_and_validate_nothing() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project(&user_data, &folder);
-    assert_after_head_moved(&mut orchestrator, NONE);
+    assert_head_is_the_open_state(&mut orchestrator, &folder);
 
     set_height(&mut orchestrator, 3.0);
     assert_from_memory(&mut orchestrator, ["wall-001"]);
@@ -150,7 +188,7 @@ fn the_last_commit_is_validated_once_for_all_deletions() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project(&user_data, &folder);
-    assert_after_head_moved(&mut orchestrator, NONE);
+    assert_head_is_the_open_state(&mut orchestrator, &folder);
     assert_accepted(
         &orchestrator
             .delete_objects(&["wall-001".to_string()])
@@ -171,20 +209,20 @@ fn a_commit_a_switch_a_discard_and_a_merge_give_the_working_changes_since_the_ne
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project(&user_data, &folder);
-    assert_after_head_moved(&mut orchestrator, NONE);
+    assert_head_is_the_open_state(&mut orchestrator, &folder);
 
     set_height(&mut orchestrator, 3.0);
     orchestrator.model_commit("Wand höher", "").unwrap();
-    assert_after_head_moved(&mut orchestrator, NONE);
+    assert_head_is_the_open_state(&mut orchestrator, &folder);
 
     // The first commit of the branch, for its Branch Code; a Working Change comes along.
     set_height(&mut orchestrator, 3.1);
     orchestrator.create_branch("variante", None).unwrap();
-    assert_after_head_moved(&mut orchestrator, ["wall-001"]);
+    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
     orchestrator
         .switch_branch("main", Some(SwitchChoice::Discard))
         .unwrap();
-    assert_after_head_moved(&mut orchestrator, NONE);
+    assert_head_is_the_open_state(&mut orchestrator, &folder);
 
     draw_wall(&mut orchestrator, 3.0);
     let commit = SwitchChoice::Commit {
@@ -195,17 +233,18 @@ fn a_commit_a_switch_a_discard_and_a_merge_give_the_working_changes_since_the_ne
         .switch_branch("variante", Some(commit))
         .unwrap();
     set_height(&mut orchestrator, 3.2);
-    assert_after_head_moved(&mut orchestrator, ["wall-001"]);
+    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
     orchestrator.model_commit("Noch höher", "").unwrap();
 
     orchestrator.switch_branch("main", None).unwrap();
-    assert_after_head_moved(&mut orchestrator, NONE);
+    assert_head_is_the_open_state(&mut orchestrator, &folder);
+    // The merge reads the other files of its states from `.cache/commits/`.
     orchestrator.merge_start("variante").unwrap();
     orchestrator.merge_keep_all().unwrap();
     orchestrator.merge_take_all_without_conflict().unwrap();
     assert_from_memory(&mut orchestrator, NONE);
     orchestrator.merge_finish().unwrap();
-    assert_after_head_moved(&mut orchestrator, NONE);
+    assert_from_memory(&mut orchestrator, NONE);
     set_height(&mut orchestrator, 2.5);
     assert_from_memory(&mut orchestrator, ["wall-001"]);
 }
@@ -218,20 +257,11 @@ fn a_commit_made_outside_formwerk_counts_at_once() {
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project(&user_data, &folder);
     set_height(&mut orchestrator, 3.0);
-    assert_after_head_moved(&mut orchestrator, ["wall-001"]);
+    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
 
-    let repository = Repository::open(folder.path()).unwrap();
-    let mut index = repository.index().unwrap();
-    index.add_path(Path::new(WALL_001)).unwrap();
-    index.write().unwrap();
-    let tree = repository.find_tree(index.write_tree().unwrap()).unwrap();
-    let head = repository.head().unwrap().peel_to_commit().unwrap();
-    let author = repository.signature().unwrap();
-    repository
-        .commit(Some("HEAD"), &author, &author, "Von Hand", &tree, &[&head])
-        .unwrap();
+    commit_outside(&folder, WALL_001);
 
-    assert_after_head_moved(&mut orchestrator, NONE);
+    assert_head_is_the_open_state(&mut orchestrator, &folder);
 }
 
 #[test]
@@ -256,14 +286,14 @@ fn a_pull_gives_the_working_changes_since_the_commit_pulled() {
     set_height(&mut other, 3.0);
     other.model_commit("Wand höher", "").unwrap();
     push_remote(&Mutex::new(other)).unwrap();
-    assert_after_head_moved(&mut mine.lock().unwrap(), NONE);
+    assert_head_is_the_open_state(&mut mine.lock().unwrap(), &folder);
     set_height(&mut mine.lock().unwrap(), 2.5);
 
     let pulled = pull_remote(&mine, Some(SwitchChoice::Discard)).unwrap();
 
     assert!(matches!(pulled, PullOutcome::FastForwarded { .. }));
     let mut mine = mine.into_inner().unwrap();
-    assert_after_head_moved(&mut mine, NONE);
+    assert_head_is_the_open_state(&mut mine, &folder);
     set_height(&mut mine, 2.8);
     assert_from_memory(&mut mine, ["wall-001"]);
 }
@@ -275,7 +305,7 @@ fn another_project_opened_has_the_working_changes_of_its_own() {
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project(&user_data, &folder);
     set_height(&mut orchestrator, 3.0);
-    assert_after_head_moved(&mut orchestrator, ["wall-001"]);
+    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
     let other = ProjectFixture::empty_folder("Anbau");
 
     orchestrator.create_project(other.path()).unwrap();
@@ -284,7 +314,7 @@ fn another_project_opened_has_the_working_changes_of_its_own() {
     assert_eq!(counts, [0, 0]);
 
     orchestrator.open_project(folder.path()).unwrap();
-    assert_after_head_moved(&mut orchestrator, ["wall-001"]);
+    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
 }
 
 /// As before #500: what was edited in the folder shows at the next look, also straight after a
@@ -295,7 +325,7 @@ fn edits_by_hand_show_in_the_working_changes_and_load_the_folder_until_the_next_
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project(&user_data, &folder);
     set_height(&mut orchestrator, 3.0);
-    assert_after_head_moved(&mut orchestrator, ["wall-001"]);
+    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
     let ids_after_an_edit = |orchestrator: &mut Orchestrator| {
         let (changes, counts) = counted(orchestrator);
         assert_eq!(counts, [1, 1], "the folder is loaded and validated");
@@ -344,7 +374,7 @@ fn a_model_commit_notices_an_error_written_by_hand_that_left_size_and_time_of_th
         file.set_modified(time).unwrap();
     };
     set_time();
-    assert_after_head_moved(&mut orchestrator, ["wall-001"]);
+    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
     let head = orchestrator.history(0, 1).unwrap()[0].id.clone();
 
     edit_by_hand(&folder, WALL_001, "\"height\"", "\"heigth\"");
@@ -405,4 +435,132 @@ fn a_branch_id_on_main_still_blocks_no_model_commit() {
     orchestrator
         .model_commit("Wand aus dem Branch", "")
         .unwrap();
+
+    // Nor is it an error of the commit whose state is the open one: deleted, the wall was valid.
+    assert_head_is_the_open_state(&mut orchestrator, &folder);
+    fs::remove_dir_all(folder.path().join("objects/wall~VA-m23ynw")).unwrap();
+    let (changes, _) = counted(&mut orchestrator);
+    assert_eq!(ids(&changes), ["wall~VA-m23ynw"]);
+    assert_eq!(changes.entries[0].validation, ChangeValidation::Valid);
+}
+
+/// A record `.gitignore` excludes is in the open project but in no commit: it stays created.
+#[test]
+fn a_record_git_ignores_is_not_in_the_state_of_the_commit() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project(&user_data, &folder);
+    folder.write(".gitignore", ".cache/\nobjects/wall-002/\n");
+    draw_wall(&mut orchestrator, 3.0);
+    set_height(&mut orchestrator, 3.0);
+
+    orchestrator.model_commit("Wand höher", "").unwrap();
+
+    assert_after_head_moved(&mut orchestrator, &folder, ["wall-002"]);
+}
+
+/// With `core.autocrlf` or a filter of `.gitattributes`, Git records another text than the file
+/// has. The state of the commit has the text of the commit, also where the change means
+/// something: with `ident`, `$Id: …$` in a name becomes `$Id$`.
+#[test]
+fn a_text_git_converts_counts_as_the_commit_has_it() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project(&user_data, &folder);
+    let repository = Repository::open(folder.path()).unwrap();
+    repository
+        .config()
+        .unwrap()
+        .set_str("core.autocrlf", "true")
+        .unwrap();
+    set_height(&mut orchestrator, 3.0);
+    edit_by_hand(&folder, "storeys.json", "\n", "\r\n");
+    orchestrator.open_project(folder.path()).unwrap();
+    orchestrator.model_commit("Zeilenenden", "").unwrap();
+    assert_after_head_moved(&mut orchestrator, &folder, NONE);
+
+    folder.write(".gitattributes", "*.json ident\n");
+    edit_by_hand(&folder, "storeys.json", "Erdgeschoss", "$Id: EG $");
+    orchestrator.open_project(folder.path()).unwrap();
+    orchestrator.model_commit("Name mit Id", "").unwrap();
+    let (changes, counts) = counted(&mut orchestrator);
+    assert_eq!(counts, [1, 0]);
+    assert_eq!(changes.entries.len(), 1, "{changes:?}");
+    assert_eq!(changes.entries[0].parameters.len(), 1, "{changes:?}");
+    assert_no_commit_written(&folder);
+}
+
+/// The commit records an edit by hand the open project does not have; the folder has it back
+/// as the open project is, as if the edit had come between the check and the commit.
+#[test]
+fn a_commit_of_an_edit_by_hand_is_not_taken_for_the_open_state() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project(&user_data, &folder);
+    set_height(&mut orchestrator, 3.0);
+    edit_by_hand(&folder, WALL_001, "3.0", "2.6");
+    orchestrator.model_commit("Von Hand", "").unwrap();
+
+    edit_by_hand(&folder, WALL_001, "2.6", "3.0");
+
+    assert_after_head_moved(&mut orchestrator, &folder, ["wall-001"]);
+}
+
+/// A commit after an edit by hand has the records of the folder, which is loaded because the
+/// open project lacks the edit; the commit is not.
+#[test]
+fn a_commit_of_an_edit_by_hand_takes_the_folder_loaded_for_the_edit() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project(&user_data, &folder);
+    edit_by_hand(&folder, WALL_001, "2.8", "2.6");
+    orchestrator.model_commit("Von Hand", "").unwrap();
+
+    let (changes, counts) = counted(&mut orchestrator);
+
+    assert_eq!(ids(&changes), NONE);
+    assert_eq!(counts, [1, 1]);
+    assert_no_commit_written(&folder);
+}
+
+/// What the last commit in memory is taken from goes on: the open project changes, the state
+/// of the commit does not, also for the scenes that share it.
+#[test]
+fn the_state_taken_from_the_open_project_stays_the_one_of_the_commit() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project(&user_data, &folder);
+    assert_head_is_the_open_state(&mut orchestrator, &folder);
+    set_height(&mut orchestrator, 3.0);
+
+    let storey = orchestrator.project_state().unwrap().storeys[0].id.clone();
+    let compared = orchestrator
+        .compare_scene(&storey, &CompareBase::LastCommit, None)
+        .unwrap();
+
+    let changed: Vec<_> = compared
+        .marks
+        .iter()
+        .map(|mark| (mark.entity_id.as_str(), mark.change))
+        .collect();
+    assert_eq!(changed, [("wall-001", CompareMarkChange::Changed)]);
+    assert_eq!(compared.base_meshes.len(), 1);
+    assert_from_memory(&mut orchestrator, ["wall-001"]);
+    assert_no_commit_written(&folder);
+}
+
+/// A file that is no text is an error of the commit as before, by the kernel's message.
+#[test]
+fn a_commit_with_a_record_that_is_no_text_is_refused_as_when_it_is_loaded() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let orchestrator = committed_project(&user_data, &folder);
+    let wall = fs::read(folder.path().join(WALL_001)).unwrap();
+    folder.write(WALL_001, [0xff, 0xfe]);
+    commit_outside(&folder, WALL_001);
+    folder.write(WALL_001, wall);
+
+    let error = orchestrator.working_changes().unwrap_err().to_string();
+
+    assert!(error.contains(WALL_001), "{error}");
 }
