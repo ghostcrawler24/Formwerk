@@ -283,3 +283,24 @@ test("where every component is drawn, the core is not asked what a selection may
   await expectHint(FREEFORM);
   expect(askedInGarden).toHaveBeenCalledExactlyOnceWith([], null);
 });
+
+test("the infobox names the ID a Freiform had before as its earlier ID, not as a Branch ID (#553)", async () => {
+  const backend = gardenBackend();
+  const openProject = backend.openProject.bind(backend);
+  vi.spyOn(backend, "openProject").mockImplementation(async (folder) => {
+    const opened = await openProject(folder);
+    if (opened.status === "ok") {
+      opened.data.idAliases = [{ earlier: "generic-007", current: FREEFORM, pending: false }];
+    }
+    return opened;
+  });
+  await openPlan(backend);
+
+  await selectInPanel(FREEFORM);
+
+  const row = await screen.findByRole("group", { name: "Früher" });
+  expect(within(row).getByText("generic-007")).toHaveAttribute(
+    "title",
+    `Frühere ID von ${FREEFORM}`,
+  );
+});
