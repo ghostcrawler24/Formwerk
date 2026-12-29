@@ -3,17 +3,20 @@
 //! ([`Orchestrator::remember_ai_directive`]) keeps it, in Full Access as well. From the next
 //! order on it stands in the system text, after the catalogues and before the overview. It
 //! lies in the user-local folder, `ai/memory/<ID of the project>.json`, never in the project.
-//! The provider is scripted ([`ScriptedProvider`]).
+//! The user changes and deletes the kept ones in a list, and makes one hold for every project
+//! (#518). The provider is scripted ([`ScriptedProvider`]).
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process;
 use std::sync::{Arc, Mutex};
 
 use ai_provider::{AiMessage, AiRequest, AiToolResult, ScriptedProvider};
 use application_orchestrator::Orchestrator;
 use application_orchestrator::ai::{
-    AiCancel, AiChatLine, AiChatRecord, AiDirectiveState, AiMode, AiOrder, AiOrderEnd,
-    AiOrderStatus, AiOrderUsage, AiTestRun, AiTestSelection, AiTestTask, run_ai_order,
+    AiCancel, AiChatLine, AiChatRecord, AiDirectiveScope, AiDirectiveState, AiMemory, AiMode,
+    AiOrder, AiOrderEnd, AiOrderStatus, AiOrderUsage, AiTestRun, AiTestSelection, AiTestTask,
+    run_ai_order,
 };
 use serde_json::{Value, json};
 
@@ -21,6 +24,7 @@ mod support;
 use support::{FakeEngine, ProjectFixture, UserDataFolder, folder_contents, orchestrator_with};
 
 const WALLS: &str = "Innenwände immer 12,5 cm";
+const THICKER: &str = "Innenwände immer 15 cm";
 const DOORS: &str = "Türen immer 2,10 m hoch";
 
 /// The project of the Testaufträge, open in a new orchestrator.
@@ -116,6 +120,69 @@ fn tool_results(requests: &[AiRequest]) -> &[AiToolResult] {
         Some(AiMessage::ToolResults { results }) => results,
         other => panic!("the last message should hold tool results, is {other:?}"),
     }
+}
+
+/// An AI Directive with `text` that the user kept for the open project; its ID.
+fn keep(orchestrator: &Mutex<Orchestrator>, text: &str) -> String {
+    let id = propose(orchestrator, text);
+    remember(orchestrator, &id).unwrap();
+    id
+}
+
+fn memory(orchestrator: &Mutex<Orchestrator>) -> AiMemory {
+    orchestrator.lock().unwrap().ai_memory().unwrap()
+}
+
+/// The texts of the memory: of the project, and for every project.
+fn texts(orchestrator: &Mutex<Orchestrator>) -> [Vec<String>; 2] {
+    let memory = memory(orchestrator);
+    [memory.project, memory.global].map(|list| {
+        assert_eq!(list.failure, None);
+        list.directives.into_iter().map(|one| one.text).collect()
+    })
+}
+
+/// Changes the text of the directive `id`; the message if it is refused.
+fn edit(
+    orchestrator: &Mutex<Orchestrator>,
+    scope: AiDirectiveScope,
+    id: &str,
+    text: &str,
+) -> Result<(), String> {
+    let orchestrator = orchestrator.lock().unwrap();
+    let result = orchestrator.edit_ai_directive(scope, id, text);
+    result.map_err(|error| error.to_string())
+}
+
+/// Makes the directive `id` hold `to`; the message if it is refused.
+fn move_to(
+    orchestrator: &Mutex<Orchestrator>,
+    scope: AiDirectiveScope,
+    id: &str,
+    to: AiDirectiveScope,
+) -> Result<(), String> {
+    let orchestrator = orchestrator.lock().unwrap();
+    let result = orchestrator.move_ai_directive(scope, id, to);
+    result.map_err(|error| error.to_string())
+}
+
+/// Deletes the directive `id`; the message if it is refused.
+fn delete(
+    orchestrator: &Mutex<Orchestrator>,
+    scope: AiDirectiveScope,
+    id: &str,
+) -> Result<(), String> {
+    let orchestrator = orchestrator.lock().unwrap();
+    let result = orchestrator.delete_ai_directive(scope, id);
+    result.map_err(|error| error.to_string())
+}
+
+/// Lets the next writes of `file` fail: a folder stands where the text goes first.
+fn block_writes(file: &Path) -> PathBuf {
+    let name = file.file_name().unwrap().to_str().unwrap();
+    let blocked = file.with_file_name(format!("{name}.{}.tmp", process::id()));
+    fs::create_dir_all(&blocked).unwrap();
+    blocked
 }
 
 /// The file of the memory of the project of the Testaufträge.
@@ -563,4 +630,254 @@ fn the_markdown_of_the_conversation_says_what_became_of_the_question() {
     ] {
         assert!(markdown.contains(line), "{line}: {markdown}");
     }
+}
+
+#[test]
+fn a_deleted_directive_is_gone_from_the_next_order_and_an_edited_one_has_its_new_text() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let walls = keep(&orchestrator, WALLS);
+    let doors = keep(&orchestrator, DOORS);
+    let before = memory(&orchestrator).project.directives.remove(0);
+
+    edit(&orchestrator, AiDirectiveScope::Project, &walls, THICKER).unwrap();
+    delete(&orchestrator, AiDirectiveScope::Project, &doors).unwrap();
+
+    let system = system_text(&orchestrator, AiMode::Approval);
+    assert!(system.contains(&format!("- [dieses Projekt] {THICKER}\n")));
+    assert!(!system.contains(WALLS), "{system}");
+    assert!(!system.contains(DOORS), "{system}");
+    // Only the text is another: it is the same directive in the same place.
+    let mut after = memory(&orchestrator).project.directives;
+    assert_eq!(after.len(), 1);
+    let after = after.remove(0);
+    assert_eq!(after.text, THICKER);
+    assert_eq!(
+        (after.id, after.source, after.created),
+        (before.id, before.source, before.created)
+    );
+    // The questions in the conversation stay as they were answered.
+    let chat = orchestrator.lock().unwrap().ai_chat().unwrap();
+    assert_eq!(
+        questions(&chat.lines),
+        [
+            (walls, WALLS.to_string(), AiDirectiveState::Remembered),
+            (
+                doors.clone(),
+                DOORS.to_string(),
+                AiDirectiveState::Remembered
+            ),
+        ]
+    );
+    let refused = remember(&orchestrator, &doors).unwrap_err();
+    assert!(refused.contains("schon entschieden"), "{refused}");
+    // The last one deleted, the part of the context is gone; the AI can propose it again.
+    let id = &memory(&orchestrator).project.directives[0].id.clone();
+    delete(&orchestrator, AiDirectiveScope::Project, id).unwrap();
+    let system = system_text(&orchestrator, AiMode::Approval);
+    assert!(!system.contains("Vorgaben des Nutzers"), "{system}");
+    keep(&orchestrator, DOORS);
+    assert_eq!(texts(&orchestrator), [vec![DOORS.to_string()], vec![]]);
+}
+
+#[test]
+fn a_directive_made_global_holds_in_a_second_project_until_it_is_taken_back() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, project) = open(&user_data);
+    let walls = keep(&orchestrator, WALLS);
+    keep(&orchestrator, DOORS);
+    let created = memory(&orchestrator).project.directives[0].created.clone();
+
+    move_to(
+        &orchestrator,
+        AiDirectiveScope::Project,
+        &walls,
+        AiDirectiveScope::Global,
+    )
+    .unwrap();
+
+    assert_eq!(
+        texts(&orchestrator),
+        [vec![DOORS.to_string()], vec![WALLS.to_string()]]
+    );
+    let moved = memory(&orchestrator).global.directives.remove(0);
+    assert_eq!(
+        (moved.id, moved.scope, moved.created),
+        (walls.clone(), AiDirectiveScope::Global, created)
+    );
+    let other = support::fixture_project("valid-wall-hosted-opening");
+    let second = start(&user_data, &other);
+    let system = system_text(&second, AiMode::Approval);
+    assert!(system.contains(&format!("- [alle Projekte] {WALLS}\n")));
+    assert!(!system.contains(DOORS), "{system}");
+
+    // Taken into the second project it holds only there.
+    move_to(
+        &second,
+        AiDirectiveScope::Global,
+        &walls,
+        AiDirectiveScope::Project,
+    )
+    .unwrap();
+    assert!(
+        system_text(&second, AiMode::Approval).contains(&format!("- [dieses Projekt] {WALLS}\n"))
+    );
+    let first = start(&user_data, &project);
+    assert!(!system_text(&first, AiMode::Approval).contains(WALLS));
+}
+
+/// Neither file loses the directive when only the first of the two is written.
+#[test]
+fn a_change_of_scope_that_fails_half_way_changes_nothing() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, project) = open(&user_data);
+    let walls = keep(&orchestrator, WALLS);
+    let global = memory_folder(&user_data).join("global.json");
+    for blocked in [memory_file(&user_data, &project), global] {
+        let blocked = block_writes(&blocked);
+
+        let refused = move_to(
+            &orchestrator,
+            AiDirectiveScope::Project,
+            &walls,
+            AiDirectiveScope::Global,
+        )
+        .unwrap_err();
+
+        assert!(refused.contains("Geltung"), "{refused}");
+        assert!(refused.contains("nicht gespeichert"), "{refused}");
+        assert_eq!(texts(&orchestrator), [vec![WALLS.to_string()], vec![]]);
+        fs::remove_dir(blocked).unwrap();
+    }
+    move_to(
+        &orchestrator,
+        AiDirectiveScope::Project,
+        &walls,
+        AiDirectiveScope::Global,
+    )
+    .unwrap();
+    assert_eq!(texts(&orchestrator), [vec![], vec![WALLS.to_string()]]);
+}
+
+/// Two projects kept the same directive: made global in both, it is there once.
+#[test]
+fn a_directive_that_holds_for_every_project_already_is_not_there_twice() {
+    let user_data = UserDataFolder::new();
+    let (first, project) = open(&user_data);
+    let other = support::fixture_project("valid-wall-hosted-opening");
+    let in_first = keep(&first, WALLS);
+    let second = start(&user_data, &other);
+    let in_second = keep(&second, "innenwände immer 12,5 CM");
+
+    for (orchestrator, id) in [(&first, &in_first), (&second, &in_second)] {
+        move_to(
+            orchestrator,
+            AiDirectiveScope::Project,
+            id,
+            AiDirectiveScope::Global,
+        )
+        .unwrap();
+        assert_eq!(texts(orchestrator), [vec![], vec![WALLS.to_string()]]);
+    }
+    let first = start(&user_data, &project);
+    assert_eq!(texts(&first), [vec![], vec![WALLS.to_string()]]);
+}
+
+#[test]
+fn an_edited_text_follows_the_rules_of_a_proposed_one() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let walls = keep(&orchestrator, WALLS);
+    let doors = keep(&orchestrator, DOORS);
+    move_to(
+        &orchestrator,
+        AiDirectiveScope::Project,
+        &doors,
+        AiDirectiveScope::Global,
+    )
+    .unwrap();
+    let too_long = "ä".repeat(501);
+    let twice = DOORS.to_uppercase();
+
+    for (text, reason) in [
+        (" \n ", "leer"),
+        (too_long.as_str(), "500 Zeichen"),
+        (twice.as_str(), "gibt es schon"),
+    ] {
+        let refused = edit(&orchestrator, AiDirectiveScope::Project, &walls, text).unwrap_err();
+        assert!(refused.contains("nicht geändert"), "{refused}");
+        assert!(refused.contains(reason), "{refused}");
+    }
+    assert_eq!(texts(&orchestrator)[0], [WALLS]);
+
+    // Its own text in another case is no other directive; the text is one line.
+    edit(
+        &orchestrator,
+        AiDirectiveScope::Project,
+        &walls,
+        " INNENWÄNDE immer\n12,5\u{200b} cm ",
+    )
+    .unwrap();
+    assert_eq!(texts(&orchestrator)[0], ["INNENWÄNDE immer 12,5 cm"]);
+}
+
+#[test]
+fn a_directive_that_is_gone_is_a_message_and_changes_nothing() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let walls = keep(&orchestrator, WALLS);
+    let before = folder_contents(&memory_folder(&user_data));
+
+    // It is not in the other list, and `x` in none.
+    for (scope, id) in [
+        (AiDirectiveScope::Global, walls.as_str()),
+        (AiDirectiveScope::Project, "x"),
+    ] {
+        let to = AiDirectiveScope::Global;
+        for refused in [
+            edit(&orchestrator, scope, id, THICKER),
+            delete(&orchestrator, scope, id),
+            move_to(&orchestrator, AiDirectiveScope::Project, "x", to),
+        ] {
+            let refused = refused.unwrap_err();
+            assert!(refused.contains("gibt es nicht mehr"), "{refused}");
+        }
+    }
+    assert_eq!(folder_contents(&memory_folder(&user_data)), before);
+    // Without a project there is no list.
+    let closed = orchestrator_with(FakeEngine::new(), &user_data);
+    assert!(closed.ai_memory().is_err());
+}
+
+#[test]
+fn an_unreadable_file_says_why_and_the_other_list_can_still_be_changed() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let walls = keep(&orchestrator, WALLS);
+    let global = memory_folder(&user_data).join("global.json");
+    let content = r#"{ "version": 2, "directives": "anders" }"#;
+    fs::write(&global, content).unwrap();
+
+    let listed = memory(&orchestrator);
+    assert_eq!(listed.project.failure, None);
+    assert_eq!(listed.project.directives.len(), 1);
+    let failure = listed.global.failure.unwrap();
+    assert!(failure.contains("neueren Version"), "{failure}");
+    assert!(listed.global.directives.is_empty());
+
+    let refused = move_to(
+        &orchestrator,
+        AiDirectiveScope::Project,
+        &walls,
+        AiDirectiveScope::Global,
+    )
+    .unwrap_err();
+    assert!(refused.contains("neueren Version"), "{refused}");
+    let refused = delete(&orchestrator, AiDirectiveScope::Global, &walls).unwrap_err();
+    assert!(refused.contains("neueren Version"), "{refused}");
+    edit(&orchestrator, AiDirectiveScope::Project, &walls, THICKER).unwrap();
+
+    let listed = memory(&orchestrator);
+    assert_eq!(listed.project.directives[0].text, THICKER);
+    assert_eq!(fs::read_to_string(&global).unwrap(), content);
 }

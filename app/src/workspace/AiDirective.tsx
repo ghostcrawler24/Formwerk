@@ -13,18 +13,24 @@ const OUTCOME: Record<DirectiveLine["state"], string> = {
   rejected: "✗ Vorgabe verworfen",
 };
 
+/** What the line says of a directive that was remembered and holds no more (#518). */
+const LAPSED = "Vorgabe gemerkt, gilt so nicht mehr";
+
 /**
  * The question of the AI whether to remember an AI Directive (#517), a line of the chat: the
  * whole text that would be kept, with *Merken* and *Verwerfen*. `onAnswer` gives the decision
  * on and answers with why it could not be kept, which shows under the question, still open;
  * left out (an earlier conversation), there is nothing to decide. Once decided, the line says
- * what became of it and takes the focus the buttons had.
+ * what became of it and takes the focus the buttons had. `lapsed` says that the directive,
+ * once remembered, was deleted or changed since.
  */
 export function AiDirectiveQuestion({
   line,
+  lapsed = false,
   onAnswer,
 }: {
   line: DirectiveLine;
+  lapsed?: boolean;
   onAnswer?: (id: string, remember: boolean) => Promise<string | null>;
 }) {
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -52,14 +58,15 @@ export function AiDirectiveQuestion({
   }
 
   const asking = line.state === "open" && onAnswer !== undefined;
+  const decided = line.state === "remembered" && lapsed ? LAPSED : OUTCOME[line.state];
   return (
     <div
       className="ai-directive"
       role="group"
-      aria-label={asking ? "Vorgabe merken?" : OUTCOME[line.state]}
+      aria-label={asking ? "Vorgabe merken?" : decided}
     >
       <span ref={outcome} className="ai-directive-title" tabIndex={asking ? undefined : -1}>
-        {asking ? "Vorgabe für dieses Projekt merken?" : OUTCOME[line.state]}
+        {asking ? "Vorgabe für dieses Projekt merken?" : decided}
       </span>
       <span className="ai-directive-text">{`„${line.text}“`}</span>
       {asking ? (

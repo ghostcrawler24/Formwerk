@@ -138,11 +138,12 @@ fn run_order(
                 text: failure,
             });
         }
-        let memory = orchestrator.ai_memory();
-        lines.extend(memory.failures.iter().map(|failure| AiChatLine::System {
-            ok: false,
-            text: failure.clone(),
-        }));
+        let memory = orchestrator.ai_memory().unwrap_or_default();
+        lines.extend(
+            memory
+                .failures()
+                .map(|text| AiChatLine::System { ok: false, text }),
+        );
         let offered = orchestrator
             .ai
             .registry

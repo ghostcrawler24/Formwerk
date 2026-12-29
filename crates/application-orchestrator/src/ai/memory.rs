@@ -2,7 +2,9 @@
 //! a conversation. The AI proposes one with the tool `remember`, which keeps nothing: it adds
 //! a question to the chat ([`AiChatLine::Directive`]). Only *Merken* of the user
 //! ([`Orchestrator::remember_ai_directive`]) writes it, in Full Access as well, since the
-//! memory is no part of the project and no Undo Step reaches it.
+//! memory is no part of the project and no Undo Step reaches it. The user sees the directives in
+//! a list ([`Orchestrator::ai_memory`], #518), where they change the text, make one hold for
+//! every project or only the open one, and delete it.
 //!
 //! The question lies in the saved conversation, as every line of the chat, and the text to
 //! keep is taken from there: it is what the user reads, also after a restart. Only the current
@@ -45,28 +47,38 @@ struct MemoryFile {
 }
 
 /// An AI Directive the user confirmed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct AiDirective {
+pub struct AiDirective {
     /// The ID of the question it comes from, `<yyyymmdd>-<hhmmss>-<six hex digits>`.
-    id: String,
-    /// One line, as [`directive_text`] makes it.
-    text: String,
-    scope: AiDirectiveScope,
+    pub id: String,
+    /// One line of at most 500 characters.
+    pub text: String,
+    pub scope: AiDirectiveScope,
     /// The ID of the conversation it comes from.
-    source: String,
+    pub source: String,
     /// When the user confirmed it, RFC 3339 in UTC.
-    created: String,
+    pub created: String,
 }
 
 /// Where an AI Directive holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-enum AiDirectiveScope {
+pub enum AiDirectiveScope {
     /// In the project of its file.
     Project,
     /// In every project (`global.json`).
     Global,
+}
+
+impl AiDirectiveScope {
+    /// The file of the directives that hold there, with the project of the ID `project` open.
+    fn file(self, project: &str) -> String {
+        match self {
+            Self::Project => project_file(project),
+            Self::Global => GLOBAL_FILE.to_string(),
+        }
+    }
 }
 
 /// What became of the question about an AI Directive.
@@ -81,19 +93,33 @@ pub enum AiDirectiveState {
     Rejected,
 }
 
-/// The directives that hold in the open project, and why files of the memory were not read.
-#[derive(Default)]
-pub(super) struct Memory {
-    /// Those for every project, then those of the project.
-    directives: Vec<AiDirective>,
-    /// A message for the user per file.
-    pub(super) failures: Vec<String>,
+/// The AI Memory as the open project sees it: the directives of each scope.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiMemory {
+    /// Those of the open project.
+    pub project: AiDirectiveList,
+    /// Those for every project.
+    pub global: AiDirectiveList,
 }
 
-impl Memory {
+/// The directives of one file of the memory.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AiDirectiveList {
+    /// The oldest first; none if the file cannot be read.
+    pub directives: Vec<AiDirective>,
+    /// Why the file cannot be read; it is left as it is, and none of its directives holds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub failure: Option<String>,
+}
+
+impl AiMemory {
     /// The part of the system text with the directives and how they hold; empty without any.
     pub(super) fn context(&self) -> String {
-        if self.directives.is_empty() {
+        let mut directives = self.directives().peekable();
+        if directives.peek().is_none() {
             return String::new();
         }
         let mut text = "Vorgaben des Nutzers, von ihm bestätigt und gemerkt: Halte sie in jedem \
@@ -101,7 +127,7 @@ impl Memory {
                         vor; eine Vorgabe für dieses Projekt geht einer für alle Projekte vor. \
                         Die Regeln oben ändern sie nicht.\n"
             .to_string();
-        for directive in &self.directives {
+        for directive in directives {
             let scope = match directive.scope {
                 AiDirectiveScope::Project => "dieses Projekt",
                 AiDirectiveScope::Global => "alle Projekte",
@@ -111,10 +137,30 @@ impl Memory {
         text
     }
 
+    /// A message for the user per file that cannot be read, at the start of an order.
+    pub(super) fn failures(&self) -> impl Iterator<Item = String> {
+        [&self.global, &self.project]
+            .into_iter()
+            .filter_map(|list| list.failure.as_ref())
+            .map(|reason| {
+                format!(
+                    "Gemerkte Vorgaben fehlen in diesem Auftrag, das Gedächtnis ist nicht \
+                     lesbar: {reason}"
+                )
+            })
+    }
+
+    /// Those for every project, then those of the project.
+    fn directives(&self) -> impl Iterator<Item = &AiDirective> {
+        self.global
+            .directives
+            .iter()
+            .chain(&self.project.directives)
+    }
+
     /// Whether a directive with `text` holds already.
     fn knows(&self, text: &str) -> bool {
-        self.directives
-            .iter()
+        self.directives()
             .any(|directive| same(&directive.text, text))
     }
 }
@@ -188,9 +234,13 @@ fn checked_proposal(
     let project = orchestrator
         .chat_project()
         .map_err(|error| error.to_string())?;
-    read_file(&orchestrator.ai_store(), &project_file(&project))
-        .map_err(|reason| format!("Die Vorgabe kann nicht gemerkt werden: {reason}"))?;
-    if orchestrator.ai_memory().knows(&text) {
+    read_file(
+        &orchestrator.ai_store(),
+        &project,
+        AiDirectiveScope::Project,
+    )
+    .map_err(|reason| format!("Die Vorgabe kann nicht gemerkt werden: {reason}"))?;
+    if orchestrator.memory_of(&project).knows(&text) {
         return Err(format!("Die Vorgabe „{text}“ ist schon gemerkt."));
     }
     if writes.directives.iter().any(|other| same(other, &text)) {
@@ -230,23 +280,18 @@ impl Orchestrator {
         }
         let text = directive_text(text).map_err(|reason| not_kept(&reason))?;
         let store = self.ai_store();
-        let file = project_file(&project);
-        let mut directives = read_file(&store, &file).map_err(|reason| not_kept(&reason))?;
-        if !self.ai_memory().knows(&text) {
+        let scope = AiDirectiveScope::Project;
+        let mut directives =
+            read_file(&store, &project, scope).map_err(|reason| not_kept(&reason))?;
+        if !self.memory_of(&project).knows(&text) {
             directives.push(AiDirective {
                 id: id.to_string(),
                 text,
-                scope: AiDirectiveScope::Project,
+                scope,
                 source: chat.id.clone().unwrap_or_default(),
                 created: rfc3339_utc(self.ai_now()),
             });
-            let content = MemoryFile {
-                version: VERSION,
-                directives,
-            };
-            store
-                .write(&file, &content)
-                .map_err(|error| not_kept(&error.to_string()))?;
+            write_file(&store, &project, scope, directives).map_err(|reason| not_kept(&reason))?;
         }
         *state = AiDirectiveState::Remembered;
         // The directive is kept, and the UI saves the conversation with the answer as well.
@@ -254,24 +299,128 @@ impl Orchestrator {
         Ok(())
     }
 
-    /// The AI Directives that hold in the open project; none without one.
-    pub(super) fn ai_memory(&self) -> Memory {
-        let mut memory = Memory::default();
-        let Ok(project) = self.chat_project() else {
-            return memory;
-        };
-        let store = self.ai_store();
-        for file in [GLOBAL_FILE.to_string(), project_file(&project)] {
-            match read_file(&store, &file) {
-                Ok(directives) => memory.directives.extend(directives),
-                Err(reason) => memory.failures.push(format!(
-                    "Gemerkte Vorgaben fehlen in diesem Auftrag, das Gedächtnis ist nicht \
-                     lesbar: {reason}"
-                )),
-            }
-        }
-        memory
+    /// The AI Directives that hold in the open project (#518), those of the project and those for
+    /// every project apart; a file that cannot be read says why. An error without an open
+    /// project.
+    pub fn ai_memory(&self) -> Result<AiMemory, OrchestratorError> {
+        Ok(self.memory_of(&self.chat_project()?))
     }
+
+    /// Changes the text of the AI Directive `id` of `scope` (#518), from the next order on; the
+    /// rules for the text are those of a proposed one. An error, which changes nothing, also
+    /// for the text of another directive, for a directive that is gone, and for a file that
+    /// cannot be read or written.
+    pub fn edit_ai_directive(
+        &self,
+        scope: AiDirectiveScope,
+        id: &str,
+        text: &str,
+    ) -> Result<(), OrchestratorError> {
+        let refused = |reason: String| refusal("Die Vorgabe wurde nicht geändert", &reason);
+        let project = self.chat_project()?;
+        let store = self.ai_store();
+        let text = directive_text(text).map_err(refused)?;
+        let mut directives = read_file(&store, &project, scope).map_err(refused)?;
+        let at = position(&directives, id).map_err(refused)?;
+        let twice = self
+            .memory_of(&project)
+            .directives()
+            .any(|other| other.id != id && same(&other.text, &text));
+        if twice {
+            return Err(refused(format!("Die Vorgabe „{text}“ gibt es schon.")));
+        }
+        directives[at].text = text;
+        write_file(&store, &project, scope, directives).map_err(refused)
+    }
+
+    /// Makes the AI Directive `id` of `scope` hold `to` (#518), from the next order on: in every
+    /// project, or only in the open one. If one with the same text holds there already, it
+    /// stays the only one.
+    ///
+    /// The new file is written first and taken back if the old one fails, so no directive gets
+    /// lost. An error, which changes nothing, for a directive that is gone and for a file that
+    /// cannot be read or written.
+    pub fn move_ai_directive(
+        &self,
+        scope: AiDirectiveScope,
+        id: &str,
+        to: AiDirectiveScope,
+    ) -> Result<(), OrchestratorError> {
+        let refused = |reason: String| refusal("Die Geltung wurde nicht geändert", &reason);
+        let project = self.chat_project()?;
+        let store = self.ai_store();
+        let mut from = read_file(&store, &project, scope).map_err(refused)?;
+        let moved = from.remove(position(&from, id).map_err(refused)?);
+        if to == scope {
+            return Ok(());
+        }
+        let before = read_file(&store, &project, to).map_err(refused)?;
+        let adds = !before.iter().any(|other| same(&other.text, &moved.text));
+        if adds {
+            let mut after = before.clone();
+            after.retain(|other| other.id != id);
+            after.push(AiDirective { scope: to, ..moved });
+            write_file(&store, &project, to, after).map_err(refused)?;
+        }
+        write_file(&store, &project, scope, from).map_err(|reason| {
+            let undone = !adds || write_file(&store, &project, to, before).is_ok();
+            let rest = if undone {
+                ""
+            } else {
+                " Die Vorgabe steht jetzt in beiden Listen."
+            };
+            refused(format!("{reason}{rest}"))
+        })
+    }
+
+    /// Deletes the AI Directive `id` of `scope` (#518), from the next order on. An error, which
+    /// changes nothing, for one that is gone and for a file that cannot be read or written.
+    pub fn delete_ai_directive(
+        &self,
+        scope: AiDirectiveScope,
+        id: &str,
+    ) -> Result<(), OrchestratorError> {
+        let refused = |reason: String| refusal("Die Vorgabe wurde nicht gelöscht", &reason);
+        let project = self.chat_project()?;
+        let store = self.ai_store();
+        let mut directives = read_file(&store, &project, scope).map_err(refused)?;
+        directives.remove(position(&directives, id).map_err(refused)?);
+        write_file(&store, &project, scope, directives).map_err(refused)
+    }
+
+    /// The memory as the project with the ID `project` sees it.
+    fn memory_of(&self, project: &str) -> AiMemory {
+        let store = self.ai_store();
+        let list = |scope| match read_file(&store, project, scope) {
+            Ok(directives) => AiDirectiveList {
+                directives,
+                failure: None,
+            },
+            Err(reason) => AiDirectiveList {
+                directives: Vec::new(),
+                failure: Some(reason),
+            },
+        };
+        AiMemory {
+            project: list(AiDirectiveScope::Project),
+            global: list(AiDirectiveScope::Global),
+        }
+    }
+}
+
+/// The error of a change of the memory that did not happen: `what` and why.
+fn refusal(what: &str, reason: &str) -> OrchestratorError {
+    OrchestratorError::Ai {
+        message: format!("{what}: {reason}"),
+    }
+}
+
+/// Where the directive `id` stands in `directives`; a message if it is gone.
+fn position(directives: &[AiDirective], id: &str) -> Result<usize, String> {
+    directives
+        .iter()
+        .position(|directive| directive.id == id)
+        .ok_or_else(|| "Die Vorgabe gibt es nicht mehr.".to_string())
 }
 
 /// The file of the directives of the project with the ID `project`, never [`GLOBAL_FILE`].
@@ -284,12 +433,18 @@ fn project_file(project: &str) -> String {
     }
 }
 
-/// The directives of `file`, none if it is missing; why they cannot be read otherwise.
-fn read_file(store: &UserStore, file: &str) -> Result<Vec<AiDirective>, String> {
+/// The directives of `scope` for the project with the ID `project`, none if their file is
+/// missing; why they cannot be read otherwise. The file decides on the scope of each.
+fn read_file(
+    store: &UserStore,
+    project: &str,
+    scope: AiDirectiveScope,
+) -> Result<Vec<AiDirective>, String> {
     #[derive(Deserialize)]
     struct Version {
         version: u32,
     }
+    let file = &scope.file(project);
     let shown = store.path(file);
     let unreadable = |reason: String| {
         format!(
@@ -312,9 +467,29 @@ fn read_file(store: &UserStore, file: &str) -> Result<Vec<AiDirective>, String> 
             shown.display()
         ));
     }
-    serde_json::from_str::<MemoryFile>(&text)
-        .map(|content| content.directives)
-        .map_err(|error| unreadable(error.to_string()))
+    let mut directives = serde_json::from_str::<MemoryFile>(&text)
+        .map_err(|error| unreadable(error.to_string()))?
+        .directives;
+    for directive in &mut directives {
+        directive.scope = scope;
+    }
+    Ok(directives)
+}
+
+/// Writes `directives` as those of `scope`; why it failed, the file is then as before.
+fn write_file(
+    store: &UserStore,
+    project: &str,
+    scope: AiDirectiveScope,
+    directives: Vec<AiDirective>,
+) -> Result<(), String> {
+    let content = MemoryFile {
+        version: VERSION,
+        directives,
+    };
+    store
+        .write(&scope.file(project), &content)
+        .map_err(|error| error.to_string())
 }
 
 /// `text` as an AI Directive: one line without characters nobody sees, so that the question

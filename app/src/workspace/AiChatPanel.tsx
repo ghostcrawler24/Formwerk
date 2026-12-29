@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { AiChatSummary, AiMode, AiSetEntry, ProjectState } from "../backend/BackendClient";
+import type {
+  AiChatSummary,
+  AiMemory,
+  AiMode,
+  AiSetEntry,
+  ProjectState,
+} from "../backend/BackendClient";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
 import { ACCOUNTS_DIALOG, AccountKeyField } from "./AccountsDialog";
@@ -17,6 +23,8 @@ import {
   type Asking,
 } from "./AiTestRuns";
 import { AiDirectiveQuestion } from "./AiDirective";
+import { isLapsed } from "./AiMemory";
+import { AiMemoryList } from "./AiMemoryList";
 import { modelNote } from "./AiModels";
 import { lapsedLines, useAiOpenSet } from "./AiOpenSet";
 import { AiRoundsButton } from "./AiRoundsButton";
@@ -88,7 +96,8 @@ export const AI_CHAT_TITLE = "KI";
  * says it (see {@link lapsedLines}); a decision of the user and an order end it without a word.
  *
  * Whether to remember an AI Directive (#517) the AI asks in a line of the chat, in Full Access
- * as well (see {@link AiDirectiveQuestion}).
+ * as well (see {@link AiDirectiveQuestion}). *Vorgaben* in the head shows those kept, to change
+ * and delete them (#518, see {@link AiMemoryList}).
  */
 export function AiChatPanel({
   project,
@@ -160,22 +169,25 @@ export function AiChatPanel({
 
   const references = uniqueReferences(parseReferences(text));
 
-  // The earlier conversations (#282): the list, or one to read, without a field to write in.
+  // The AI Directives (#518), or the earlier conversations (#282): the list, or one to read,
+  // without a field to write in.
   if (chat.view.kind !== "chat") {
     return (
       <div className="ai-chat">
         <AiChatHead chat={chat} />
-        {chat.view.kind === "history" ? (
+        {chat.view.kind === "memory" ? (
+          <AiMemoryList store={chat.memory} onBack={chat.closeView} />
+        ) : chat.view.kind === "history" ? (
           <ChatHistory
             chats={chat.view.chats}
             onRead={chat.read}
             onDelete={chat.deleteChats}
-            onBack={chat.closeHistory}
+            onBack={chat.closeView}
           />
         ) : (
           <>
             <div className="ai-chat-reading">
-              <button type="button" className="btn" onClick={chat.closeHistory}>
+              <button type="button" className="btn" onClick={chat.closeView}>
                 Zurück zum Chat
               </button>
               <span className="ai-chat-reading-title">
@@ -188,6 +200,7 @@ export function AiChatPanel({
             <ChatLines
               key={chat.view.record.id}
               lines={chat.view.record.lines}
+              memory={chat.memory.memory}
               index={index}
               target={target}
               onOpenAccounts={() => contract.openDialog(ACCOUNTS_DIALOG)}
@@ -212,6 +225,7 @@ export function AiChatPanel({
       )}
       <ChatLines
         lines={chat.lines}
+        memory={chat.memory.memory}
         index={index}
         target={target}
         onOpenAccounts={() => contract.openDialog(ACCOUNTS_DIALOG)}
@@ -329,7 +343,7 @@ const MODES: readonly { value: AiMode; label: string }[] = [
  * no provider to choose. The mode „Full Access“ is red, as the AI then changes the project
  * without asking. *Neuer Chat* empties the chat and starts with the standard model in the
  * Approval Mode. *Verlauf* (#282) shows the list of the earlier conversations instead of the
- * chat; provider, model and mode are then left out.
+ * chat, *Vorgaben* (#518) what the AI remembers; provider, model and mode are then left out.
  */
 function AiChatHead({ chat }: { chat: AiChat }) {
   const provider = chat.providers.find((other) => other.id === chat.provider);
@@ -392,8 +406,16 @@ function AiChatHead({ chat }: { chat: AiChat }) {
         name="Verlauf"
         size={16}
         className="btn ai-chat-history"
-        pressed={!writing}
+        pressed={chat.view.kind === "history" || chat.view.kind === "reading"}
         onClick={chat.openHistory}
+      />
+      <SymbolButton
+        icon="ai-directives"
+        name="Vorgaben"
+        size={16}
+        className="btn ai-chat-history"
+        pressed={chat.view.kind === "memory"}
+        onClick={chat.openMemory}
       />
       <button type="button" className="btn ai-chat-new" onClick={chat.newChat}>
         Neuer Chat
@@ -515,15 +537,18 @@ function ChatHistory({
  * The lines of the chat as the list „Verlauf“, scrolled to the newest. A line about the API
  * key (`account`, #218) offers „Einstellungen › Konten“, which calls `onOpenAccounts`. The
  * questions about AI Directives (#517) go to `onAnswerDirective`; left out, they are only read.
+ * `memory` tells which of them still hold.
  */
 function ChatLines({
   lines,
+  memory,
   index,
   target,
   onOpenAccounts,
   onAnswerDirective,
 }: {
   lines: readonly ChatLine[];
+  memory: AiMemory | null;
   index: ReferenceIndex;
   target: SelectionTarget | null;
   onOpenAccounts: () => void;
@@ -545,7 +570,12 @@ function ChatLines({
             <ChangeSetSummary entries={line.entries} target={target} />
           ) : null}
           {line.kind === "directive" ? (
-            <AiDirectiveQuestion key={line.id} line={line} onAnswer={onAnswerDirective} />
+            <AiDirectiveQuestion
+              key={line.id}
+              line={line}
+              lapsed={isLapsed(memory, line.text)}
+              onAnswer={onAnswerDirective}
+            />
           ) : null}
           {line.kind === "system" ? `${line.ok ? "✓" : "✗"} ${line.text}` : null}
           {line.kind === "account" ? (

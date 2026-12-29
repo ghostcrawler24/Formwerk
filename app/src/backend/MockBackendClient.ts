@@ -4,8 +4,10 @@ import type {
   AiChatRecord,
   AiChatSummary,
   AiDecision,
+  AiDirectiveScope,
   AiKeyCheck,
   AiLockAnswer,
+  AiMemory,
   AllStoreysScene,
   BranchCodeSuggestion,
   AiOpenSet,
@@ -2248,6 +2250,32 @@ export class MockBackendClient implements BackendClient {
 
   rememberAiDirective(id: string): Promise<Result<null, ErrorMessage>> {
     return Promise.resolve(this.#ai.rememberDirective(this.#project?.folder ?? null, id));
+  }
+
+  aiMemory(): Promise<Result<AiMemory, ErrorMessage>> {
+    return Promise.resolve(this.#ai.memory(this.#project?.folder ?? null));
+  }
+
+  editAiDirective(
+    scope: AiDirectiveScope,
+    id: string,
+    text: string,
+  ): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(
+      this.#ai.editDirective(this.#project?.folder ?? null, scope, id, text),
+    );
+  }
+
+  moveAiDirective(
+    scope: AiDirectiveScope,
+    id: string,
+    to: AiDirectiveScope,
+  ): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#ai.moveDirective(this.#project?.folder ?? null, scope, id, to));
+  }
+
+  deleteAiDirective(scope: AiDirectiveScope, id: string): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#ai.deleteDirective(this.#project?.folder ?? null, scope, id));
   }
 
   /** For tests (#517): the texts of the AI Directives kept for the open project. */

@@ -13,6 +13,7 @@ import type {
   ProjectState,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useAiMemory, type AiMemoryStore } from "./AiMemory";
 import { useAiProviders } from "./AiModels";
 import type { TestChatSummary } from "./AiTestRuns";
 import type { SelectionTargets } from "./SelectionTarget";
@@ -27,8 +28,8 @@ export const DEFAULT_MAX_ROUNDS = 10;
 export const START_MODE: AiMode = "approval";
 
 /**
- * What the panel shows (#282): the chat, the list of the earlier conversations, or one of
- * them to read (`record`), without a field to write in.
+ * What the panel shows (#282): the chat, the list of the earlier conversations, one of them
+ * to read (`record`), or the list of the AI Directives (#518), without a field to write in.
  */
 export type ChatView =
   | { readonly kind: "chat" }
@@ -38,7 +39,8 @@ export type ChatView =
       readonly record: AiChatRecord;
       /** The other runs of the same test order (#297), the newest first; none for a chat. */
       readonly others: readonly TestChatSummary[];
-    };
+    }
+  | { readonly kind: "memory" };
 
 /** The chat of the panel „KI“: its lines, its choice of provider, model and mode. */
 export interface AiChat {
@@ -89,6 +91,10 @@ export interface AiChat {
    * open; `null` once decided.
    */
   answerDirective(id: string, remember: boolean): Promise<string | null>;
+  /** The AI Directives that hold in the open project (#518). */
+  readonly memory: AiMemoryStore;
+  /** *Vorgaben*: shows the list of the AI Directives, read anew. */
+  openMemory(): void;
   /** What the panel shows (#282). */
   readonly view: ChatView;
   /** *Verlauf*: shows the list of the earlier conversations, read anew. */
@@ -96,7 +102,7 @@ export interface AiChat {
   /** Reads the conversation `id` of the list, to look at it only. */
   read(id: string): void;
   /** *Zurück zum Chat*: shows the current conversation again. */
-  closeHistory(): void;
+  closeView(): void;
   /**
    * Deletes the conversations `ids` (one, or those of a test run, #297) and takes them out of
    * the list. The current one empties the chat. Answers whether all went.
@@ -159,6 +165,7 @@ export function useAiChat(
   const [usage, setUsage] = useState<AiOrderUsage | null>(null);
   const [maxRounds, setMaxRoundsState] = useState(DEFAULT_MAX_ROUNDS);
   const [view, setView] = useState<ChatView>({ kind: "chat" });
+  const memory = useAiMemory();
   // Whether the saved chat is loaded, and the last chat loaded or saved (as text).
   const [loaded, setLoaded] = useState(false);
   const saved = useRef("");
@@ -211,7 +218,8 @@ export function useAiChat(
     };
   }, [backend]);
 
-  useEffect(() => {
+  /** Saves the chat as shown, unless it is saved already or not loaded yet. */
+  function save() {
     if (!loaded) {
       return;
     }
@@ -225,7 +233,9 @@ export function useAiChat(
       ...(id === null ? {} : { provider: id, model }),
       lines: [...lines],
     });
-  }, [backend, loaded, lines, provider?.id, model]);
+  }
+
+  useEffect(save, [backend, loaded, lines, provider?.id, model]);
 
   function finish(end: AiOrderEnd) {
     running.current = null;
@@ -371,7 +381,12 @@ export function useAiChat(
         setView({ kind: "reading", record, others });
       })();
     },
-    closeHistory: () => setView({ kind: "chat" }),
+    closeView: () => setView({ kind: "chat" }),
+    memory,
+    openMemory() {
+      setView({ kind: "memory" });
+      void memory.reload();
+    },
     deleteChats,
     send(text, attachments) {
       if (running.current !== null || text.trim() === "") {
@@ -421,12 +436,16 @@ export function useAiChat(
     note: (line) => setLines((before) => [...before, line]),
     async answerDirective(id, remember) {
       if (remember) {
-        // The core keeps the text of the question as the conversation is saved.
+        // The core keeps the text of the question as the conversation is saved; a click right
+        // after the question appeared comes before the effect that saves it.
+        save();
         await saving.current;
         const result = await backend.rememberAiDirective(id);
         if (result.status === "error") {
           return result.error.message;
         }
+        // Before the line says „gemerkt“: it looks up whether the directive holds.
+        await memory.reload();
       }
       const state = remember ? "remembered" : "rejected";
       setLines((before) =>
