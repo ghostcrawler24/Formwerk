@@ -110,6 +110,18 @@ test("nor does it in the view on another Model Branch", async () => {
   expect(lists).not.toHaveBeenCalled();
 });
 
+test("the Spritze on it is an error of the core, not the presets of the wall", async () => {
+  const backend = freeformBackend();
+  await backend.openProject(FOLDER);
+  await backend.saveToolPresets("wall", [{ key: "renovationStatus", value: "demolish" }]);
+
+  expect(await backend.sprayToolPresets(FREEFORM)).toEqual({
+    status: "error",
+    error: { message: "Das Werkzeug „genericObject“ hat keine Einstellungen." },
+  });
+  expect(await backend.sprayToolPresets("wall-001")).toMatchObject({ status: "ok" });
+});
+
 const { walls } = mockStoreyScene("storey-ground", [
   { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
 ]);

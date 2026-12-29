@@ -615,8 +615,15 @@ export class MockBackendClient implements BackendClient {
     );
   }
 
-  /** „Spritze“ with the saved presets of the wall, see {@link sprayToolPresets}. */
+  /**
+   * „Spritze“ with the saved presets of the tool that draws the component, see
+   * {@link sprayToolPresets}; an error for one no tool draws, like the core.
+   */
   sprayToolPresets(entityId: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    const kind = this.#project === null ? undefined : kindOf(this.#project, entityId);
+    if (kind !== undefined && MOCK_PRESET_TOOLS[kind] === undefined) {
+      return error(`Das Werkzeug „${kind}“ hat keine Einstellungen.`);
+    }
     if (this.#project !== null && isOpening(this.#project.state, entityId)) {
       return this.#apply(
         sprayOpening(
@@ -2512,6 +2519,13 @@ function objectParameters(
       ...(origin === null ? {} : { origin }),
     };
   });
+}
+
+/** The Component Kind of `entityId` in the Bauteil-Liste of `project`, `undefined` if it is none. */
+function kindOf({ state, components }: MockProject, entityId: string): string | undefined {
+  return mockComponentList(state.project, components, state.lockedForAi).find(
+    ({ id }) => id === entityId,
+  )?.objectType;
 }
 
 /** `answer`, or a failure with the core's message `answer`. */

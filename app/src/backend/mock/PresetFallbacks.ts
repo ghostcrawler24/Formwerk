@@ -105,7 +105,7 @@ const OPENINGS = { window: "das Fenster", door: "die Tür" } as const;
 
 /**
  * The settings of a new window or door of `tool` with the parameter list `list` from
- * `parameters`, and the notice, like the core's `new_opening_parameters`: a type the project in
+ * `parameters`, and the notice, like the core's `new_parameters`: a type the project in
  * `state` lacks to none, so that the opening carries the values of the presets itself (#344), a
  * Layer it lacks to the first one; only the settings that apply with the others stay.
  */
