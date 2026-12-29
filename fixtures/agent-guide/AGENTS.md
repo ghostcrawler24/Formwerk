@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 13 -->
+<!-- Version der Agent-Doku: 14 -->
 
 # Formwerk-Projekt für Agents
 
@@ -4823,6 +4823,14 @@ _Avoid_: AI Changelist, AI Result
 **AI Conversation (Gespräch)**:
 Ein Chat der KI mit dem Nutzer in einem Projekt, vom ersten Auftrag bis *Neuer Chat*. Jedes Gespräch bleibt als JSON (Quelle) mit einer daraus erzeugten lesbaren Markdown-Datei im Benutzerordner (`ai/chats/<Projekt-ID>/`) erhalten, nie im Projekt; ein leeres Gespräch legt keine Datei an. Im Chat-Tab zeigt *Verlauf* die früheren Gespräche des Projekts zum Lesen und Löschen.
 _Avoid_: Chat-Verlauf, Session
+
+**AI Memory (Gedächtnis)**:
+Die AI Directives, die über ein Gespräch hinaus gelten: je Projekt `ai/memory/<Projekt-ID>.json`, für alle Projekte `ai/memory/global.json` im Benutzerordner, nie im Projekt und nie in Git. Es gehört nicht zum Modell, also erreicht es kein Undo Step.
+_Avoid_: Memory Bank, KI-Notizen, Verlauf
+
+**AI Directive (Vorgabe)**:
+Ein Satz des Nutzers, den die KI in jedem Auftrag einhält, z. B. „Innenwände immer 12,5 cm“. Die KI schlägt ihn vor; gemerkt wird er erst, wenn der Nutzer im Chat *Merken* wählt, auch im Full Access Mode. Der aktuelle Auftrag geht einer Vorgabe vor.
+_Avoid_: Regel, Einstellung, Notiz
 
 **Agent Guide (Agent-Doku)**:
 Die `AGENTS.md` mit den JSON-Schemas unter `schema/`: wie ein Projekt aufgebaut ist und was in seinen Dateien stehen darf. Sie entsteht aus derselben Quelle wie das Werkzeug `describe_type` (Doc-Kommentare, Parameter-Definitionen, dieses Glossar) und trägt eine Versionsnummer im Kopf. Die KI in Formwerk liest sie mit `read_project_file` aus dem Programm; in den Projektordner schreibt Formwerk sie nicht, und was eine frühere Version dort geschrieben hat, entfernt Formwerk beim Öffnen und nach einem Branch-Wechsel. Sie ist kein Project Record.

@@ -83,6 +83,12 @@ export interface AiChat {
   cancel(): void;
   /** Adds `line` to the chat, a line of the system about the open AI Change Set (#223). */
   note(line: ChatLine): void;
+  /**
+   * Answers the question about the AI Directive `id` (#517), *Merken* or *Verwerfen*; its line
+   * keeps the decision. Gives why the directive could not be kept, the question then stays
+   * open; `null` once decided.
+   */
+  answerDirective(id: string, remember: boolean): Promise<string | null>;
   /** What the panel shows (#282). */
   readonly view: ChatView;
   /** *Verlauf*: shows the list of the earlier conversations, read anew. */
@@ -156,6 +162,8 @@ export function useAiChat(
   // Whether the saved chat is loaded, and the last chat loaded or saved (as text).
   const [loaded, setLoaded] = useState(false);
   const saved = useRef("");
+  // The last save on its way.
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
   const running = useRef<RunningOrder | null>(null);
   // Ends whose order had no ID yet, by its ID.
   const early = useRef(new Map<number, AiOrderEnd>());
@@ -213,7 +221,7 @@ export function useAiChat(
       return;
     }
     saved.current = text;
-    void backend.saveAiChat({
+    saving.current = backend.saveAiChat({
       ...(id === null ? {} : { provider: id, model }),
       lines: [...lines],
     });
@@ -411,5 +419,22 @@ export function useAiChat(
     },
     cancel,
     note: (line) => setLines((before) => [...before, line]),
+    async answerDirective(id, remember) {
+      if (remember) {
+        // The core keeps the text of the question as the conversation is saved.
+        await saving.current;
+        const result = await backend.rememberAiDirective(id);
+        if (result.status === "error") {
+          return result.error.message;
+        }
+      }
+      const state = remember ? "remembered" : "rejected";
+      setLines((before) =>
+        before.map((line) =>
+          line.kind === "directive" && line.id === id ? { ...line, state } : line,
+        ),
+      );
+      return null;
+    },
   };
 }

@@ -11,8 +11,8 @@ Diese Seite hält fest, was die integrierte KI von Formwerk heute sieht und tun 
 | AI Interaction Mode | Werkzeuge | Was mit Vorschlägen geschieht |
 | --- | --- | --- |
 | **Ask** | nur die lesenden: `overview`, `read_component`, `select_by_criteria`, `read_project_file`, `describe_type`, `read_help` | Keine Änderung, kein Provenance Log. Eine Änderungsbitte lehnt die KI ab und verweist auf den Approval Mode. |
-| **Approval** | die lesenden, `propose_change` und `propose_patch` | Das AI Change Set bleibt offen, die gültigen Einträge stehen als Vorschau im Modell; der Nutzer nimmt jeden an oder lehnt ihn ab. |
-| **Full Access** | die lesenden, `propose_change` und `propose_patch` | Die gültigen Einträge werden am Ende des Auftrags angewendet, zusammen ein Undo-Schritt „KI: <Auftrag gekürzt>“, mit Zusammenfassung im Chat. |
+| **Approval** | die lesenden, `propose_change`, `propose_patch` und `remember` | Das AI Change Set bleibt offen, die gültigen Einträge stehen als Vorschau im Modell; der Nutzer nimmt jeden an oder lehnt ihn ab. |
+| **Full Access** | die lesenden, `propose_change`, `propose_patch` und `remember` | Die gültigen Einträge werden am Ende des Auftrags angewendet, zusammen ein Undo-Schritt „KI: <Auftrag gekürzt>“, mit Zusammenfassung im Chat. |
 
 ### Werkzeuge
 
@@ -26,6 +26,7 @@ Diese Seite hält fest, was die integrierte KI von Formwerk heute sieht und tun 
 | `read_help` (*Hilfe lesen*) | Fragen zur Software: der Abschnitt der Bedienungshilfe, der zu Überschrift oder Stichwort am besten passt, dazu die Überschriften weiterer Treffer; ohne Treffer die Liste aller Überschriften, bei Geplantem die Auskunft, dass es das noch nicht gibt ([#521](https://github.com/ghostcrawler24/Formwerk/issues/521), [KI-Änderungsablauf](ki-aenderungsablauf.md#ki-anbieter-und-zugang)). |
 | `propose_change` (*Änderung vorschlagen*) | Ein Eintrag des AI Change Set: eine der Änderungen, die der Nutzer per Befehl macht (Liste unten). Formwerk prüft ihn sofort und antwortet mit Nummer und Ergebnis; ein ungültiger Eintrag darf genau einmal ersetzt werden (`replaces`, AI Repair Attempt), ein für die KI gesperrter nur durch dieselbe Änderung ohne die gesperrten Bauteile. |
 | `propose_patch` (*Patch vorschlagen*, [#513](https://github.com/ghostcrawler24/Formwerk/issues/513)) | Ebenso ein Eintrag des AI Change Set, für ein Feld ohne eigenen Befehl, z. B. den Namen eines Layers: ein JSON Patch (RFC 6902) an genau einer bestehenden Datei des Projekts. Deckt ein Befehl das Feld ab, lehnt Formwerk den Patch ab und nennt den Befehl. Verknüpfungen, IDs, AI Access, Sperren von Layern, Anlegen und Löschen gehen nicht. |
+| `remember` (*Merken*) | Schlägt eine Vorgabe vor (`text`, eine Zeile, höchstens 500 Zeichen), die über das Gespräch hinaus gelten soll. Der Chat fragt mit *Merken* und *Verwerfen*; gespeichert wird erst mit *Merken*, auch im Full Access Mode ([#517](https://github.com/ghostcrawler24/Formwerk/issues/517), [Gedächtnis](ki-aenderungsablauf.md#gedächtnis)). |
 
 Alle Werkzeuge kommen aus dem AI Command Registry (`crates/application-orchestrator/src/ai/registry.rs`, [#510](https://github.com/ghostcrawler24/Formwerk/issues/510)); dort lassen sich auch Werkzeuge von außen anmelden (siehe [KI-Änderungsablauf](ki-aenderungsablauf.md#ki-anbieter-und-zugang)). Formwerk selbst bringt nur die der Tabelle mit.
 
@@ -89,7 +90,7 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 
 ## Was fehlt
 
-- **Kein Gedächtnis zwischen Aufträgen:** Jeder Auftrag beginnt nur mit dem Text des Nutzers; frühere Aufträge und Antworten desselben Chats bekommt die KI nicht. Das Gesprächsarchiv ([#281](https://github.com/ghostcrawler24/Formwerk/issues/281)) geht nicht an die KI.
+- **Kein Gedächtnis zwischen Aufträgen:** Jeder Auftrag beginnt nur mit dem Text des Nutzers; frühere Aufträge und Antworten desselben Chats bekommt die KI nicht. Über Gespräche hinaus gelten nur die Vorgaben, die der Nutzer merken lässt ([#517](https://github.com/ghostcrawler24/Formwerk/issues/517), [Gedächtnis](ki-aenderungsablauf.md#gedächtnis)). Das Gesprächsarchiv ([#281](https://github.com/ghostcrawler24/Formwerk/issues/281)) geht nicht an die KI.
 - **Kein eigenes Werkzeug für Kataloge:** ID und Name der CAD-Attribute stehen seit [#515](https://github.com/ghostcrawler24/Formwerk/issues/515) im Systemtext; alle Felder eines Eintrags und den Rest eines gekürzten Katalogs liest die KI als Datei unter `cad/` mit `read_project_file`.
 - **Kriterien ohne Lage:** `select_by_criteria` kennt weder Länge noch Lage oder Verbindungen; „die Wand links“ oder „alle Wände an der Ecke“ muss die KI aus den Kennwerten und Parametern selbst ableiten.
 - **Felder ohne eigenen Befehl** ändert die KI seit [#513](https://github.com/ghostcrawler24/Formwerk/issues/513) mit `propose_patch`, aber nur in einer Datei je Patch; Einträge anlegen oder löschen, z. B. einen neuen Layer, kann sie nicht.

@@ -44,6 +44,9 @@ pub const MAX_ROUNDS_LIMIT: u32 = 100;
 /// blocked by a lock for the AI stays in the open AI Change Set with a question to the user
 /// (#226). A cancelled or failed order applies nothing.
 ///
+/// With „Merken“ the AI proposes AI Directives (#517): the order keeps none, its questions
+/// ([`AiChatLine::Directive`]) stand after every other line of an answered order.
+///
 /// An order belongs to the project it started on: once that is closed, or another one
 /// opened or created, the order ends at its next step as [`AiOrderStatus::Cancelled`] with
 /// the line „Das Projekt wurde gewechselt – Auftrag verworfen“; it applies and keeps
@@ -76,6 +79,14 @@ pub fn run_ai_order_with(
 ) -> AiOrderEnd {
     let mut spent = Spent::default();
     let mut end = run_order(orchestrator, order, attached, cancel, &mut spent);
+    let is_question = |line: &AiChatLine| matches!(line, AiChatLine::Directive { .. });
+    match end.status {
+        // The questions about AI Directives (#517) stand last, where the user sees them.
+        AiOrderStatus::Answered => end.lines.sort_by_key(is_question),
+        // A dropped order asks nothing, least of all in the chat of another project.
+        AiOrderStatus::Cancelled => end.lines.retain(|line| !is_question(line)),
+        AiOrderStatus::Failed => {}
+    }
     // The tokens count however the order ended: the provider took them.
     if let Some(provider) = spent.provider {
         end.usage =
@@ -127,6 +138,11 @@ fn run_order(
                 text: failure,
             });
         }
+        let memory = orchestrator.ai_memory();
+        lines.extend(memory.failures.iter().map(|failure| AiChatLine::System {
+            ok: false,
+            text: failure.clone(),
+        }));
         let offered = orchestrator
             .ai
             .registry
@@ -152,6 +168,7 @@ fn run_order(
                 &open.report,
                 order.mode,
                 &offered,
+                memory.context(),
                 references::details(&orchestrator, &order.text),
             ),
             project: orchestrator.ai.project,

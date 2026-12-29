@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use super::{AiOrderUsage, AiSetEntry};
+use super::{AiDirectiveState, AiOrderUsage, AiSetEntry};
 
 /// An order to the AI, as the UI sends it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, specta::Type)]
@@ -109,6 +109,15 @@ pub enum AiChatLine {
     /// A line of the system that failed (✗) because of the API key, none set or refused
     /// (#218): the chat offers the way to *Einstellungen › Konten* with it.
     Account { text: String },
+    /// The question whether to remember the AI Directive `text` (#517), with *Merken*
+    /// ([`crate::Orchestrator::remember_ai_directive`] with `id`) and *Verwerfen* while it is
+    /// `open`. The UI keeps the decision in `state`.
+    Directive {
+        id: String,
+        /// The whole text that is kept, one line.
+        text: String,
+        state: AiDirectiveState,
+    },
 }
 
 /// Cancels an order from another thread: [`crate::ai::run_ai_order`] asks it between the

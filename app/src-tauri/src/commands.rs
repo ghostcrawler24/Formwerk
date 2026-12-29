@@ -1185,6 +1185,14 @@ backend_commands! {
     /// Takes every change of the user back, so the shipped prices count again; answers with the
     /// list.
     fn reset_ai_prices() -> Result<AiPriceList, ErrorMessage> => reset_ai_prices();
+
+    /// *Merken* (#517): keeps the AI Directive that the open question `id` (a line `directive`)
+    /// of the current conversation shows, as it is saved, for the open project; the AI gets it
+    /// with every order from the next one on. It lies in the user-local folder, never in the
+    /// project, and is no Undo Step. *Verwerfen* needs no call: the UI saves the question as
+    /// `rejected`. An error, which keeps nothing, for a question that is not in the current
+    /// conversation or decided already, and for a memory that cannot be read or written.
+    fn remember_ai_directive(id: String) -> Result<(), ErrorMessage> => remember_ai_directive(&id);
 }
 
 /// Asks the user for a folder with the native dialog of the operating system, titled

@@ -2222,6 +2222,22 @@ async resetAiPrices() : Promise<Result<AiPriceList, ErrorMessage>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * *Merken* (#517): keeps the AI Directive that the open question `id` (a line `directive`)
+ * of the current conversation shows, as it is saved, for the open project; the AI gets it
+ * with every order from the next one on. It lies in the user-local folder, never in the
+ * project, and is no Undo Step. *Verwerfen* needs no call: the UI saves the question as
+ * `rejected`. An error, which keeps nothing, for a question that is not in the current
+ * conversation or decided already, and for a memory that cannot be read or written.
+ */
+async rememberAiDirective(id: string) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remember_ai_directive", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -2313,7 +2329,13 @@ export type AiChatLine =
  * A line of the system that failed (✗) because of the API key, none set or refused
  * (#218): the chat offers the way to *Einstellungen › Konten* with it.
  */
-{ kind: "account"; text: string }
+{ kind: "account"; text: string } | 
+/**
+ * The question whether to remember the AI Directive `text` (#517), with *Merken*
+ * ([`crate::Orchestrator::remember_ai_directive`] with `id`) and *Verwerfen* while it is
+ * `open`. The UI keeps the decision in `state`.
+ */
+{ kind: "directive"; id: string; text: string; state: AiDirectiveState }
 /**
  * A conversation as it is saved: its lines and the choice of provider and model that was
  * current. The AI Interaction Mode of the chat is not kept: a chat from before starts in
@@ -2386,6 +2408,22 @@ testRun?: AiTestRun | null }
  * The decision of the user over entries of the open AI Change Set.
  */
 export type AiDecision = "accept" | "reject"
+/**
+ * What became of the question about an AI Directive.
+ */
+export type AiDirectiveState = 
+/**
+ * The user has not decided; nothing is kept.
+ */
+"open" | 
+/**
+ * *Merken*: it holds from the next order on.
+ */
+"remembered" | 
+/**
+ * *Verwerfen*: nothing is kept.
+ */
+"rejected"
 /**
  * A Change Entry of an entry, named after its component.
  */

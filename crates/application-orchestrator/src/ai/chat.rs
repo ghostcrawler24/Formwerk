@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use super::provenance::{NAME_ATTEMPTS, file_stem};
 use super::store::{UserStore, file_name};
 use super::usage::AiOrderUsage;
-use super::{AiChatLine, AiEntryStatus, AiMode, AiSetEntry};
+use super::{AiChatLine, AiDirectiveState, AiEntryStatus, AiMode, AiSetEntry};
 use crate::calendar::rfc3339_utc;
 use crate::{Orchestrator, OrchestratorError};
 
@@ -356,7 +356,7 @@ impl Orchestrator {
     }
 
     /// The ID of the open project for the store.
-    fn chat_project(&self) -> Result<String, OrchestratorError> {
+    pub(super) fn chat_project(&self) -> Result<String, OrchestratorError> {
         let project = self.current_project()?;
         Ok(project
             .snapshot
@@ -482,6 +482,14 @@ fn markdown(chat: &AiChatRecord) -> String {
             }
             AiChatLine::ChangeSet { entries } => blocks.extend(entries.iter().map(entry_quote)),
             AiChatLine::Account { text } => blocks.push(quote("✗", text)),
+            AiChatLine::Directive { text, state, .. } => {
+                let (sign, outcome) = match state {
+                    AiDirectiveState::Open => ("?", "nicht entschieden"),
+                    AiDirectiveState::Remembered => ("✓", "gemerkt"),
+                    AiDirectiveState::Rejected => ("✗", "verworfen"),
+                };
+                blocks.push(quote(sign, &format!("Vorgabe „{text}“ ({outcome})")));
+            }
         }
     }
     if let Some(comment) = comment {

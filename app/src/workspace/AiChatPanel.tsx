@@ -16,6 +16,7 @@ import {
   userChats,
   type Asking,
 } from "./AiTestRuns";
+import { AiDirectiveQuestion } from "./AiDirective";
 import { modelNote } from "./AiModels";
 import { lapsedLines, useAiOpenSet } from "./AiOpenSet";
 import { AiRoundsButton } from "./AiRoundsButton";
@@ -85,6 +86,9 @@ export const AI_CHAT_TITLE = "KI";
  * it is open, a note under the field says that a new order or closing the project discards
  * it. When a change of the user makes entries invalid, or ends the set so, a line of the chat
  * says it (see {@link lapsedLines}); a decision of the user and an order end it without a word.
+ *
+ * Whether to remember an AI Directive (#517) the AI asks in a line of the chat, in Full Access
+ * as well (see {@link AiDirectiveQuestion}).
  */
 export function AiChatPanel({
   project,
@@ -182,6 +186,7 @@ export function AiChatPanel({
               <ReadingTestRun test={chat.view.record.testRun} />
             )}
             <ChatLines
+              key={chat.view.record.id}
               lines={chat.view.record.lines}
               index={index}
               target={target}
@@ -210,6 +215,7 @@ export function AiChatPanel({
         index={index}
         target={target}
         onOpenAccounts={() => contract.openDialog(ACCOUNTS_DIALOG)}
+        onAnswerDirective={chat.answerDirective}
       />
       {openSet !== null ? (
         <AiProposals
@@ -507,18 +513,21 @@ function ChatHistory({
 
 /**
  * The lines of the chat as the list „Verlauf“, scrolled to the newest. A line about the API
- * key (`account`, #218) offers „Einstellungen › Konten“, which calls `onOpenAccounts`.
+ * key (`account`, #218) offers „Einstellungen › Konten“, which calls `onOpenAccounts`. The
+ * questions about AI Directives (#517) go to `onAnswerDirective`; left out, they are only read.
  */
 function ChatLines({
   lines,
   index,
   target,
   onOpenAccounts,
+  onAnswerDirective,
 }: {
   lines: readonly ChatLine[];
   index: ReferenceIndex;
   target: SelectionTarget | null;
   onOpenAccounts: () => void;
+  onAnswerDirective?: AiChat["answerDirective"];
 }) {
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
@@ -526,13 +535,17 @@ function ChatLines({
     if (element !== null) {
       element.scrollTop = element.scrollHeight;
     }
-  }, [lines]);
+    // Only a new line scrolls, not the answer to a question further up.
+  }, [lines.length]);
   return (
     <ol ref={list} className="ai-chat-lines" aria-label="Verlauf">
       {lines.map((line, position) => (
         <li key={position} className={`ai-chat-line ai-chat-from-${line.kind}`}>
           {line.kind === "changeSet" ? (
             <ChangeSetSummary entries={line.entries} target={target} />
+          ) : null}
+          {line.kind === "directive" ? (
+            <AiDirectiveQuestion key={line.id} line={line} onAnswer={onAnswerDirective} />
           ) : null}
           {line.kind === "system" ? `${line.ok ? "✓" : "✗"} ${line.text}` : null}
           {line.kind === "account" ? (

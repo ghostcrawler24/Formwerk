@@ -48,6 +48,10 @@ Rechtsklick am Bauteil, *Kommentar…*: Text anlegen; offene Kommentare erschein
 <!-- Stichwörter: Ask, Approval, Full Access, fragen, Anbieter, API-Key, Anhang -->
 Rechts im Tab **KI**. Modus *Ask* beantwortet nur Fragen, *Approval* schlägt Änderungen vor, die man annimmt oder ablehnt, *Full Access* ändert direkt (Rückgängig mit Strg+Z). Bauteile mit `#` oder `@` nennen, Bilder und PDFs mit der Büroklammer anhängen. Zugang (API-Key) unter *Einstellungen*, Konten.
 
+### Vorgaben: was sich die KI merkt
+<!-- Stichwörter: Gedächtnis, merken, erinnern, vergessen, verwerfen, Vorgabe, Standard -->
+Im Tab **KI** in *Approval* oder *Full Access* schreiben, was immer gelten soll, z. B. „Merke dir: Innenwände immer 12,5 cm“. Die KI zeigt den genauen Wortlaut und fragt: *Merken* speichert die Vorgabe, *Verwerfen* nicht. Ohne *Merken* wird nichts gespeichert. Die Vorgabe gilt in diesem Projekt ab dem nächsten Auftrag, auch nach *Neuer Chat* und einem Neustart; verlangt ein Auftrag etwas anderes, geht er vor. Vorgaben liegen nur auf diesem Rechner, nie im Projekt oder in Git, und Rückgängig ändert sie nicht.
+
 <!-- read_help geplant: Gruppieren, Ausrichten, Skalieren, Dauerhafte Hilfslinien, Zeichnen in 3D, Node-Ansicht, Flow Mode, Layout, Planset, Drucken, Export, DXF, IFC, Falttür, Pendeltür, Favoriten, Formwerk-Konto -->
 
 ## Umfang im MVP

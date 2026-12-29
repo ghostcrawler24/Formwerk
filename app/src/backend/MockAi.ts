@@ -42,6 +42,8 @@ export interface MockAiState {
    * with its ID and start (as the core gives them); none is current. Left out, none.
    */
   chats?: Record<string, AiChatRecord[]>;
+  /** Why the memory cannot take an AI Directive (#517); left out, it can. */
+  memoryFailure?: string;
 }
 
 /** A provider of the mock's AI (#220), as the core lists it. */
@@ -139,6 +141,9 @@ export class MockAi {
   readonly #defaultModels = new Map<string, string>();
   #maxRounds = DEFAULT_MAX_ROUNDS;
   readonly #chats = new Map<string, { archive: AiChatRecord[]; current: number | null }>();
+  /** The texts of the AI Directives kept (#517), by project folder. */
+  readonly #directives = new Map<string, string[]>();
+  readonly #memoryFailure: string | undefined;
 
   constructor(state: MockAiState = {}) {
     this.#replies = [...(state.replies ?? [])];
@@ -149,6 +154,7 @@ export class MockAi {
       state.prices ?? { asOf: "", currency: "USD", prices: [] },
     );
     this.#prices = structuredClone(this.#shippedPrices);
+    this.#memoryFailure = state.memoryFailure;
     for (const [folder, archive] of Object.entries(state.chats ?? {})) {
       this.#chats.set(folder, { archive: structuredClone(archive), current: null });
     }
@@ -315,6 +321,44 @@ export class MockAi {
       chats.current -= 1;
     }
     return { status: "ok", data: null };
+  }
+
+  /**
+   * *Merken* (#517): keeps the text of the open question `id` in the current conversation, like
+   * the core.
+   */
+  rememberDirective(folder: string | null, id: string): Result<null, ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    const refused = (reason: string): Result<null, ErrorMessage> => ({
+      status: "error",
+      error: { message: `Die Vorgabe wurde nicht gemerkt: ${reason}` },
+    });
+    const { archive, current } = this.#archive(folder);
+    const question = archive[current ?? -1]?.lines.find(
+      (line) => line.kind === "directive" && line.id === id,
+    );
+    if (question?.kind !== "directive") {
+      return refused("Die Frage steht nicht im aktuellen Gespräch.");
+    }
+    if (question.state !== "open") {
+      return refused("Über die Frage ist schon entschieden.");
+    }
+    if (this.#memoryFailure !== undefined) {
+      return refused(this.#memoryFailure);
+    }
+    const kept = this.directives(folder);
+    if (!kept.some((text) => text.toLowerCase() === question.text.toLowerCase())) {
+      this.#directives.set(folder, [...kept, question.text]);
+    }
+    question.state = "remembered";
+    return { status: "ok", data: null };
+  }
+
+  /** The texts of the AI Directives kept for the project in `folder`, the oldest first. */
+  directives(folder: string | null): string[] {
+    return [...(this.#directives.get(folder ?? "") ?? [])];
   }
 
   #archive(folder: string) {
