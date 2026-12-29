@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 
 import type { ErrorMessage, ProjectState, RecentProject, Result } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { ModalDialog } from "../layout/ModalDialog";
+import { CHECK_FOR_UPDATES_LABEL, UpdatesContext } from "../layout/updates";
 import { useToast } from "../toast/useToast";
 import { CloneDialog } from "../workspace/CloneDialog";
 import "./StartScreen.css";
@@ -12,7 +13,8 @@ import "./StartScreen.css";
  * creates a new project in an empty folder, opens a project folder, opens a project from
  * GitHub („Von GitHub öffnen…“, the dialog of the menu „Projekt“, #407, Story 14, 15), or
  * opens one of the recently used projects. They are listed with name and folder, the last opened first, so
- * two projects with the same name stay apart.
+ * two projects with the same name stay apart. At the bottom stands the version of Formwerk,
+ * beside it *Nach Updates suchen…* (#531).
  *
  * A created or opened project goes to `onProjectOpened`; the start screen keeps no project.
  * When the core refuses, a toast shows its message and the start screen stays. A cancelled
@@ -24,8 +26,11 @@ export function StartScreen({
   onProjectOpened: (project: ProjectState) => void;
 }) {
   const backend = useBackend();
+  const updates = useContext(UpdatesContext);
   // null until the backend has answered.
   const [recentProjects, setRecentProjects] = useState<RecentProject[] | null>(null);
+  // null until the backend has answered.
+  const [version, setVersion] = useState<string | null>(null);
   // While a folder dialog is open or the core creates or opens a project.
   const [busy, setBusy] = useState(false);
   const { toast, showToast } = useToast();
@@ -37,6 +42,18 @@ export function StartScreen({
     void backend.recentProjects().then((projects) => {
       if (current) {
         setRecentProjects(projects);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend]);
+
+  useEffect(() => {
+    let current = true;
+    void backend.appVersion().then((answer) => {
+      if (current) {
+        setVersion(answer);
       }
     });
     return () => {
@@ -117,6 +134,14 @@ export function StartScreen({
           </ul>
         )}
       </section>
+      <div className="start-version">
+        {version === null ? null : <p>Formwerk {version}</p>}
+        {updates === null ? null : (
+          <button type="button" className="btn" disabled={updates.busy} onClick={updates.checkNow}>
+            {CHECK_FOR_UPDATES_LABEL}
+          </button>
+        )}
+      </div>
       {cloning ? (
         <ModalDialog
           title="Von GitHub öffnen"

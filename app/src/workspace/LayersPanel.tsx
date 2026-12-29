@@ -4,6 +4,7 @@ import type { CadAttributeEdit, ChangeStatus, ProjectState } from "../backend/Ba
 import { useBackend } from "../backend/BackendContext";
 import { CommitInput } from "../layout/CommitInput";
 import { useAction, useLayoutContract } from "../layout/contract";
+import { useDraft } from "../layout/useDraft";
 import { activeLayerOf, type ActiveLayerMarking } from "./ActiveLayer";
 import { useAttributeEditorOpener } from "./AttributeEditor";
 import type { ChangeHandler } from "./Changes";
@@ -379,14 +380,12 @@ function GroupField({
   send: (edits: CadAttributeEdit[]) => Promise<ChangeStatus | null>;
 }) {
   // What was typed, `null` while the field shows the value of the project.
-  const [typed, setTyped] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState(false);
+  const [typed, setTyped] = useDraft<string | null>(layer.intersectionGroup, null);
+  const [invalid, setInvalid] = useDraft(layer.intersectionGroup, false);
   // The group sent and accepted, until the project has it: leaving the field after Enter
   // sends it no second time.
   const sent = useRef<number | null>(null);
   useEffect(() => {
-    setTyped(null);
-    setInvalid(false);
     sent.current = null;
   }, [layer.intersectionGroup]);
 

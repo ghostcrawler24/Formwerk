@@ -166,3 +166,10 @@ const musterhausEntry = {
   name: "Musterhaus",
   lastOpened: "2026-10-17T16:05:00Z",
 };
+
+test("the start screen shows the version the backend reports", async () => {
+  render(<App backend={new MockBackendClient()} />);
+
+  // The fixed version of the mock; the app reports that of its crate.
+  expect(await screen.findByText("Formwerk 0.0.0")).toBeInTheDocument();
+});

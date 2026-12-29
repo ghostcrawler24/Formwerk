@@ -34,6 +34,7 @@ import {
   bindDemo,
   browser,
   chooseTool,
+  clickPoints,
   expectHint,
   expectHistory,
   floorPlan,
@@ -382,8 +383,7 @@ async function drawWall(
     .catch(() => undefined);
   await chooseTool("Wand");
   await methodButton(browser(), "Einzeln").click();
-  await plan.click(wall.start);
-  await plan.click(wall.end);
+  await clickPoints(plan, wall.start, wall.end);
   await expectHistory({ undo: "Wand anlegen", redo: null });
   await expect
     .poll(() => readRecord<{ counters: Record<string, number> }>("id-counters.json").counters.wall, {

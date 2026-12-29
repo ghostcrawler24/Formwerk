@@ -21,6 +21,7 @@ import { TitleBar } from "./TitleBar";
 import { Separator } from "./Separator";
 import { useStoredSize } from "./storedSize";
 import { Toolbar } from "./Toolbar";
+import { UpdateBar } from "./UpdateBar";
 import "./Shell.css";
 
 /** The width of the side panels at first, their limits and what the middle keeps, in px (#424). */
@@ -201,6 +202,7 @@ export function Shell({
         >
           <header className="shell-topbar">
             <TitleBar title={title} menus={<Menus />} panels={<PanelSwitches />} />
+            <UpdateBar />
             <div className="shell-commandbar shell-surface">
               {at("topbar").map((registration) => (
                 <BarItem key={registration.id} registration={registration} />

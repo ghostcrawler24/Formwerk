@@ -2222,6 +2222,42 @@ async resetAiPrices() : Promise<Result<AiPriceList, ErrorMessage>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The version of Formwerk, e.g. „0.1.0“: that of the app's crate, the only place that names
+ * it.
+ */
+async appVersion() : Promise<string> {
+    return await TAURI_INVOKE("app_version");
+},
+/**
+ * The newer version of Formwerk the newest release on GitHub offers (#529); `null` without
+ * one. A debug build never asks, unless the test variable `FORMWERK_E2E_UPDATE_SOURCE` names
+ * a source. An error means there is no connection, the update information is invalid or the
+ * build never asks; the check at start says nothing about it.
+ */
+async checkForUpdate() : Promise<Result<AvailableUpdate | null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("check_for_update") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * *Installieren und neu starten* (#530): loads the new version, checks its signature, installs
+ * it and restarts Formwerk, so a success answers nothing the UI could still read. It waits
+ * for what writes: the write of the project, an exchange with GitHub and an order to the AI.
+ * An error means the installed version stays: the package is not signed by Formwerk, there is
+ * no connection, one of those does not end, or the installing failed.
+ */
+async installUpdate() : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("install_update") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -2954,6 +2990,18 @@ export type AngleUnit = "deg"
  * The unit of areas: square metres.
  */
 export type AreaUnit = "m2"
+/**
+ * A newer version of Formwerk than the one that runs.
+ */
+export type AvailableUpdate = { 
+/**
+ * Its number, e.g. „0.1.1“.
+ */
+version: string; 
+/**
+ * What the release says about it; `null` without.
+ */
+notes: string | null }
 /**
  * The code suggested for a new branch (#455).
  */

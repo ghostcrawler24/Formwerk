@@ -37,7 +37,7 @@ type AnyElement = ChainablePromiseElement | WebdriverIO.Element;
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
 import { panelSwitch, titleBar, toolButton } from "./shellButtons";
-import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, expectHint, expectHistory, projectState, readRecord, tabTitles, typeOver, wallRecord, floorPlan } from "./support";
+import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, clickPoints, expectHint, expectHistory, projectState, readRecord, tabTitles, typeOver, wallRecord, floorPlan } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3";
@@ -150,11 +150,9 @@ test("the demo of M3: a wall of the Assembly „Außenwand verputzt“ with the 
 
   await step("the wall tool draws two walls to an L corner, the second snapping to the end of the first and connected there", async () => {
     const plan = await floorPlan();
-    await plan.click(FIRST_START);
-    await plan.click(FIRST_END);
+    await clickPoints(plan, FIRST_START, FIRST_END);
     await expectHistory({ undo: "Wand anlegen", redo: null });
-    await plan.click(SECOND_START);
-    await plan.click(SECOND_END);
+    await clickPoints(plan, SECOND_START, SECOND_END);
     await expect
       .poll(() => readRecord<{ counters: Record<string, number> }>("id-counters.json").counters.wall, {
         timeout: WAIT_TIMEOUT_MS,
