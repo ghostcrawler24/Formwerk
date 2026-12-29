@@ -15,6 +15,7 @@ import type {
   AiPriceList,
   AiProviderInfo,
   AiUsage,
+  AvailableUpdate,
   BackendClient,
   BackendProgress,
   CadAttributeEdit,
@@ -285,6 +286,12 @@ export interface MockBackendState {
    * address field „Mit Remote verbinden“; left out, a debug build, as in every test so far.
    */
   debugBuild?: boolean;
+  /**
+   * What the check for a new version finds (`checkForUpdate`, #529): the version `available`,
+   * or the message of its `error`; left out, there is no new version. Installing the version
+   * (`installUpdate`, #530) works, or fails with the message `installError`.
+   */
+  update?: { available: AvailableUpdate; installError?: string } | { error: string };
 }
 
 /** Longest list of recently used projects, as in the core. */
@@ -412,6 +419,8 @@ export class MockBackendClient implements BackendClient {
   readonly #github: MockGithub;
   /** Whether the mock answers as a debug build (see `MockBackendState.debugBuild`). */
   readonly #debugBuild: boolean;
+  /** What the check for a new version finds (see `MockBackendState.update`). */
+  readonly #update: MockBackendState["update"];
   /** The Zwischenablage of the open project (#325); `null` while empty. */
   #clipboard: MockClipboard | null = null;
   /** Who hears the progress of a long action (#502). */
@@ -429,10 +438,36 @@ export class MockBackendClient implements BackendClient {
     this.#ai = new MockAi(state.ai);
     this.#github = new MockGithub(state.github);
     this.#debugBuild = state.debugBuild ?? true;
+    this.#update = state.update;
   }
 
   recentProjects(): Promise<RecentProject[]> {
     return Promise.resolve(this.#recentProjects.map((project) => ({ ...project })));
+  }
+
+  // No build behind the mock, so no number that would have to follow the crate's.
+  appVersion(): Promise<string> {
+    return Promise.resolve("0.0.0");
+  }
+
+  checkForUpdate(): Promise<Result<AvailableUpdate | null, ErrorMessage>> {
+    const update = this.#update;
+    return Promise.resolve(
+      update !== undefined && "error" in update
+        ? { status: "error", error: { message: update.error } }
+        : { status: "ok", data: update === undefined ? null : { ...update.available } },
+    );
+  }
+
+  // The desktop app restarts after it, so there the answer of a success hardly arrives.
+  installUpdate(): Promise<Result<null, ErrorMessage>> {
+    const update = this.#update;
+    const message = update !== undefined && "available" in update ? update.installError : undefined;
+    return Promise.resolve(
+      message === undefined
+        ? { status: "ok", data: null }
+        : { status: "error", error: { message } },
+    );
   }
 
   pickFolder(title: string): Promise<string | null> {

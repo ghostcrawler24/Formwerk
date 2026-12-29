@@ -294,3 +294,37 @@ fn without_the_profile_no_command_writes_a_line() {
     assert_eq!(profile_of_a_few_commands(None), Vec::<Value>::new());
     assert_eq!(profile_of_a_few_commands(Some("0")), Vec::<Value>::new());
 }
+
+#[test]
+fn the_app_reports_the_version_of_its_crate() {
+    assert_eq!(commands::app_version(), env!("CARGO_PKG_VERSION"));
+}
+
+/// Without a version of its own, Tauri gives the app and its installer the one of the crate.
+#[test]
+fn the_tauri_config_names_no_version_of_its_own() {
+    for config in [
+        include_str!("../tauri.conf.json"),
+        include_str!("../tauri.macos.conf.json"),
+        include_str!("../tauri.windows.conf.json"),
+    ] {
+        assert!(!config.contains("\"version\""), "{config}");
+    }
+}
+
+/// What the installers promise (#527, #528): Windows without administrator rights and with
+/// everything a fresh computer lacks, macOS from version 11 on.
+#[test]
+fn the_installers_are_configured_as_promised() {
+    let windows: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.windows.conf.json")).unwrap();
+    let macos: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.macos.conf.json")).unwrap();
+
+    let setup = &windows["bundle"]["windows"];
+    assert_eq!(windows["bundle"]["targets"], serde_json::json!(["nsis"]));
+    assert_eq!(setup["nsis"]["installMode"], "currentUser");
+    assert_eq!(setup["bundleVCRuntime"], true);
+    assert_eq!(setup["webviewInstallMode"]["type"], "embedBootstrapper");
+    assert_eq!(macos["bundle"]["macOS"]["minimumSystemVersion"], "11.0");
+}

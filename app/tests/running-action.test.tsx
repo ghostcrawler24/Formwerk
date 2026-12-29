@@ -359,6 +359,44 @@ test("Rückgängig gleich nach dem Zeichnen kommt nach der Wand, die noch ihre V
   await waitFor(() => expect(sent).toEqual(["createWall", "undo"]));
 });
 
+test("„Installieren und neu starten“ gleich nach dem Zeichnen kommt nach der Wand, die noch ihre Voreinstellungen liest", async () => {
+  const backend = musterhausBackend();
+  vi.spyOn(backend, "checkForUpdate").mockResolvedValue({
+    status: "ok",
+    data: { version: "0.1.1", notes: null },
+  });
+  const plan = await openPlan(backend);
+  const sent: string[] = [];
+  const createWall = backend.createWall.bind(backend);
+  vi.spyOn(backend, "createWall").mockImplementation((wall) => {
+    sent.push("createWall");
+    return createWall(wall);
+  });
+  vi.spyOn(backend, "installUpdate").mockImplementation(() => {
+    sent.push("installUpdate");
+    return new Promise(() => {});
+  });
+  let loaded: () => void = () => {};
+  const toolPresets = backend.toolPresets.bind(backend);
+  vi.spyOn(backend, "toolPresets").mockImplementation(async (tool) => {
+    if (tool === "wall") {
+      await new Promise<void>((resolve) => {
+        loaded = resolve;
+      });
+    }
+    return toolPresets(tool);
+  });
+
+  key("w");
+  fireEvent.click(plan, at(plan, { x: 1, y: 3.5 }));
+  fireEvent.click(plan, at(plan, { x: 4, y: 3.5 }));
+  fireEvent.click(screen.getByRole("button", { name: "Installieren und neu starten" }));
+  expect(sent).toEqual([]);
+  await act(async () => loaded());
+
+  await waitFor(() => expect(sent).toEqual(["createWall", "installUpdate"]));
+});
+
 test("Rückgängig gleich nach dem Ausschneiden kommt nach dem Löschen, das noch auf die Kopie wartet", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);

@@ -4,6 +4,7 @@ import { expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import { showOtherPanels } from "./shellButtons";
+import { typeWhenShown } from "./typeWhenShown";
 
 /*
  * Notizblock (#384, Seam C): das Panel *Notizblock* rechts (Tab Panels, eigener Schalter in
@@ -108,6 +109,21 @@ test("the title is saved when its field is left, and an empty title is refused a
   fireEvent.change(title, { target: { value: "" } });
   fireEvent.blur(title);
   await waitFor(() => expect(title).toHaveValue("Besprechung"));
+});
+
+test("what is typed into a field the moment the editor appears stays", async () => {
+  const backend = musterhausBackend();
+  const panel = await notesPanel(backend);
+  typeWhenShown(() => within(panel).queryByRole("textbox", { name: "Titel" }), "Besprechung");
+
+  fireEvent.click(within(panel).getByRole("button", { name: "Neue Notiz" }));
+
+  const title = await within(panel).findByRole("textbox", { name: "Titel" });
+  await waitFor(() => expect(title).toHaveValue("Besprechung"), { timeout: 1000 });
+  fireEvent.blur(title);
+  expect(
+    await within(panel).findByRole("button", { name: "note-001 · Besprechung" }),
+  ).toBeVisible();
 });
 
 test("„Löschen“ removes the chosen note and Rückgängig brings it back", async () => {

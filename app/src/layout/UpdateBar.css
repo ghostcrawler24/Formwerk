@@ -1,0 +1,13 @@
+/* One line over the whole width, a row of its own in the topbar and on the start screen. */
+.update-bar {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel2);
+  font-size: 12px;
+}

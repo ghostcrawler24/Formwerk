@@ -44,23 +44,36 @@ impl BackendThread {
     /// Starts the thread. It ends with [`Self::finish`] or once every clone is dropped and the
     /// queue is empty.
     pub fn start(orchestrator: Orchestrator) -> Self {
-        let orchestrator = Arc::new(Mutex::new(orchestrator));
-        let (jobs, queue) = channel::<Job>();
-        let of_thread = orchestrator.clone();
+        let backend = Self {
+            orchestrator: Arc::new(Mutex::new(orchestrator)),
+            jobs: Arc::default(),
+            thread: Arc::default(),
+        };
+        backend.resume();
+        backend
+    }
+
+    /// Takes jobs again after [`Self::finish`], on a new thread, for an app that goes on after
+    /// all, e.g. because its new version could not be installed. Nothing changes while the
+    /// queue still takes jobs.
+    pub fn resume(&self) {
+        let mut jobs = locked(&self.jobs);
+        if jobs.is_some() {
+            return;
+        }
+        let (sender, queue) = channel::<Job>();
+        let orchestrator = self.orchestrator.clone();
         let thread = thread::Builder::new()
             .name("backend".to_string())
             .spawn(move || {
                 for job in queue {
                     // Also the panic of an answer must not end the queue.
-                    let _ = caught(|| job(&of_thread));
+                    let _ = caught(|| job(&orchestrator));
                 }
             })
             .expect("the backend thread should start");
-        Self {
-            orchestrator,
-            jobs: Arc::new(Mutex::new(Some(jobs))),
-            thread: Arc::new(Mutex::new(Some(thread))),
-        }
+        *locked(&self.thread) = Some(thread);
+        *jobs = Some(sender);
     }
 
     /// Puts `work` at the end of the queue and returns at once. `answer` gets its result on the
@@ -94,8 +107,9 @@ impl BackendThread {
 
     /// Ends the queue: takes no more jobs, waits until each sent before is done and answered,
     /// and gives the orchestrator, for which it waits until a step beside the queue is over.
-    /// While the caller keeps it, no other step begins. Not for a job itself, which would wait
-    /// for its own end.
+    /// While the caller keeps it, no other step begins. A second call finds the queue ended and
+    /// only waits for the orchestrator, so whoever calls it again must have given that back.
+    /// Not for a job itself, which would wait for its own end.
     pub fn finish(&self) -> MutexGuard<'_, Orchestrator> {
         drop(locked(&self.jobs).take());
         if let Some(thread) = locked(&self.thread).take() {

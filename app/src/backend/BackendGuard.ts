@@ -170,6 +170,16 @@ const BESIDE: ReadonlySet<Method> = new Set<Method>([
   "createIssueFromComment",
 ]);
 
+/**
+ * What waits for the work of {@link BackendActivity.inOrder} sent before it without changing
+ * the project. The installing of a new version ends the app (#530): cut in between, the rest of
+ * that work would be lost. It is not locked while a long action runs and locks nothing itself:
+ * the backend installs only once everything sent to it is done, also an opening or a clone, and
+ * until then, e.g. while the version loads, the project stays usable and every change is saved.
+ * `appVersion` and `checkForUpdate` have nothing to wait for.
+ */
+const IN_ORDER_TOO: ReadonlySet<Method> = new Set<Method>(["installUpdate"]);
+
 const LOCKED: ReadonlySet<Method> = new Set<Method>([
   ...(Object.keys(CHANGES) as Method[]),
   ...(Object.keys(STATES) as (keyof typeof STATES)[]).filter((name) => STATES[name] === "locked"),
@@ -299,6 +309,9 @@ export class BackendGuard implements BackendActivity {
 
   /** A call of a component. */
   #call(name: Method, input: unknown[]): unknown {
+    if (IN_ORDER_TOO.has(name)) {
+      return this.#behind(() => this.#send(name, input) as Promise<unknown>);
+    }
     if (!LOCKED.has(name)) {
       return this.#send(name, input);
     }

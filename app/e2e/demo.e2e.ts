@@ -18,7 +18,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
 import { chooseFromMenu, commandButton, toolButton } from "./shellButtons";
-import { bindDemo, git } from "./support";
+import { bindDemo, clickPoints, git } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt";
@@ -87,8 +87,7 @@ test("the demo of M1: a wall drawn and committed is still there after reopening 
     expect(await wallTool.getAttribute("aria-pressed")).toBe("true");
     // The empty plan shows the project origin in its middle at 50 px per metre: a wall
     // from x = -2 m to x = 2 m along y = 0.
-    await plan.click({ x: -100, y: 0 });
-    await plan.click({ x: 100, y: 0 });
+    await clickPoints(plan, { x: -100, y: 0 }, { x: 100, y: 0 });
     // Without the tool, a click shows the ID of the wall hit.
     await wallTool.click();
     expect(await wallTool.getAttribute("aria-pressed")).toBe("false");

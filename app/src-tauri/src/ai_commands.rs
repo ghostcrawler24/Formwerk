@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tauri_specta::Event;
 
+use crate::OffTheLock;
 use crate::answer::{Answer, reply_of_value};
 
 /// The orders that are running, by their ID, each with what cancels it. Kept beside the
@@ -67,9 +68,12 @@ pub fn send_ai_order(
     let cancel = AiCancel::new();
     orders.running().insert(order_id, cancel.clone());
     let backend = app.state::<BackendThread>().inner().clone();
+    // Installing an update waits for the order, which also records its cost at its end.
+    let registered = app.state::<OffTheLock>().register();
     // In its turn after the commands sent before it, so it sees the project as they leave it.
     backend.run_beside(
         move |orchestrator| {
+            let _running = registered.begin();
             let attachments = attachments.unwrap_or_default();
             run_ai_order_with(orchestrator, &order, &attachments, &cancel)
         },

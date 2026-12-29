@@ -266,6 +266,25 @@ fn finishing_waits_for_a_step_beside_the_queue_and_lets_no_other_begin() {
     assert_eq!(events.recv_timeout(LIMIT), Ok("next step"));
 }
 
+#[test]
+fn after_finishing_it_can_take_jobs_again_and_finish_once_more() {
+    let user_data = UserDataFolder::new();
+    let backend = BackendThread::start(orchestrator(&user_data));
+
+    drop(backend.finish());
+    // The app closes after its new version was installed: nothing is left to wait for.
+    drop(backend.finish());
+    assert_eq!(send(&backend, |_| ()).try_recv(), Ok(Err(JobAborted)));
+
+    backend.resume();
+    // Without effect while it takes jobs.
+    backend.resume();
+    let (first, second) = (send(&backend, |_| 1), send(&backend, |_| 2));
+    drop(backend.finish());
+    assert_eq!(first.try_recv(), Ok(Ok(1)));
+    assert_eq!(second.try_recv(), Ok(Ok(2)));
+}
+
 /// The orchestrator for a step beside the queue, as the operations with network lock it.
 fn lock(orchestrator: &Mutex<Orchestrator>) -> std::sync::MutexGuard<'_, Orchestrator> {
     orchestrator.lock().unwrap_or_else(PoisonError::into_inner)

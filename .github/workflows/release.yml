@@ -1,0 +1,516 @@
+name: Release
+
+# Baut die App zum Verteilen (M17): den Installer für Windows (#527) und je ein .dmg für
+# Apple Silicon und Intel (#525, #528), alle mit Rauchprobe. Von Hand gestartet, baut er den
+# gewählten Tag oder Branch, z. B. checkpoint-1 (#532): Die Installer liegen dann nur als
+# Artefakte am Lauf.
+#
+# Ein gepushter Tag v<Version> (#534) baut dazu signierte Update-Pakete und veröffentlicht alles
+# mit latest.json als Release in diesem Repo; installierte Apps bieten es dann als Update an.
+# Nur der letzte Job darf schreiben, und nur bei einem solchen Tag läuft er.
+#
+# Auf main läuft er von selbst, damit OpenCascade für macOS im Cache liegt (#542): Einen Tag
+# oder neuen Branch bedient GitHub nur aus seinem eigenen Cache und dem von main. Ohne diese
+# Läufe übersetzte jeder Checkpoint OpenCascade neu, auf Intel rund 80 Minuten.
+on:
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: Release proben (signierte Update-Pakete und latest.json, ohne zu veröffentlichen)
+        type: boolean
+        default: false
+  # GitHub löscht einen Cache, den sieben Tage niemand liest; die Runner bekommen zudem ohne
+  # Zutun neue C++-Werkzeuge, die im Schlüssel stehen.
+  schedule:
+    - cron: "17 2 * * 1,4"
+  push:
+    branches: [main]
+    # Für Tags gilt der Filter „paths“ nicht.
+    tags: ["v*"]
+    paths:
+      - .github/workflows/release.yml
+      - .cargo/config.toml
+      - Cargo.lock
+      - app/src-tauri/*.json
+      - app/src-tauri/build.rs
+      - app/src-tauri/Cargo.toml
+      - third_party/opencascade-sys/**
+
+permissions:
+  contents: read
+
+jobs:
+  einrichtung:
+    name: Einrichtung
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      release: ${{ steps.art.outputs.release }}
+      updates: ${{ steps.art.outputs.updates }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # release: veröffentlichen. updates: signierte Update-Pakete bauen, für ein Release oder
+      # seine Probe.
+      - name: Art des Laufs
+        id: art
+        env:
+          RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+          PROBE: ${{ inputs.probe == true }}
+        run: |
+          updates=false
+          if [ "$RELEASE" = true ] || [ "$PROBE" = true ]; then updates=true; fi
+          { echo "release=$RELEASE"; echo "updates=$updates"; } | tee -a "$GITHUB_OUTPUT"
+
+      # Bricht ein Release ab, bevor etwas gebaut wird; eine Probe warnt nur.
+      - name: Tag, Version und Secrets prüfen
+        if: ${{ steps.art.outputs.updates == 'true' }}
+        working-directory: app
+        env:
+          TAG: ${{ steps.art.outputs.release == 'true' && github.ref_name || '' }}
+          HAS_FORMWERK_GITHUB_CLIENT_ID: ${{ secrets.FORMWERK_GITHUB_CLIENT_ID != '' }}
+          HAS_FORMWERK_GITHUB_CLIENT_SECRET: ${{ secrets.FORMWERK_GITHUB_CLIENT_SECRET != '' }}
+          HAS_TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          HAS_TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+        run: node release/cli.ts check ${TAG:+"$TAG"}
+
+      # Sagt nur, ob ein Secret da ist; kein Wert kommt in den Job.
+      - name: Was dieser Lauf baut
+        env:
+          RELEASE: ${{ steps.art.outputs.release }}
+          UPDATES: ${{ steps.art.outputs.updates }}
+          SIGN_IN: ${{ secrets.FORMWERK_GITHUB_CLIENT_ID != '' && secrets.FORMWERK_GITHUB_CLIENT_SECRET != '' }}
+        run: |
+          {
+            echo "Stand: \`$GITHUB_REF_NAME\` ($GITHUB_SHA)"
+            echo
+            if [ "$RELEASE" = true ]; then
+              echo "- **Release:** Sind alle Plattformen fertig, wird $GITHUB_REF_NAME veröffentlicht."
+            elif [ "$UPDATES" = true ]; then
+              echo "- **Probe eines Release:** mit signierten Update-Paketen und latest.json, veröffentlicht wird nichts."
+            fi
+            echo "- **Unsigniert:** Die Installer tragen kein Zertifikat. Windows und macOS warnen beim ersten Start (app/README.md, Warnung beim ersten Start)."
+            if [ "$SIGN_IN" = true ]; then
+              echo "- *Mit GitHub anmelden* ist eingerichtet."
+            else
+              echo "- *Mit GitHub anmelden* ist **nicht eingerichtet**: Die Secrets FORMWERK_GITHUB_CLIENT_ID und FORMWERK_GITHUB_CLIENT_SECRET fehlen."
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  windows:
+    name: Windows
+    needs: einrichtung
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Rust-Toolchain aus rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          rustup show active-toolchain
+          cargo --version
+
+      - name: Cargo-Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      # Wie in ci.yml. Pfad und Schlüssel des OpenCascade-Caches sind absichtlich dieselben:
+      # OpenCascade wird auch im Debug-Build der CI mit dem CMake-Profil Release gebaut, also
+      # nimmt dieser Job den Stand, den die CI auf main gespeichert hat.
+      - name: C++-Werkzeuge
+        id: cxx-tools
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -property installationPath
+          $msvc = (Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -TotalCount 1).Trim()
+          $cmake = (cmake --version | Select-Object -First 1) -replace '^cmake version ', ''
+          $ninja = ninja --version
+          "versions=msvc$msvc-cmake$cmake-ninja$ninja" >> $env:GITHUB_OUTPUT
+
+      - name: OpenCascade-Cache laden
+        id: occt-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: target/OCCT
+          key: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml') }}-${{ steps.cxx-tools.outputs.versions }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: occt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml') }}-${{ steps.cxx-tools.outputs.versions }}-
+
+      - name: Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Frontend-Abhängigkeiten
+        working-directory: app
+        run: npm ci
+
+      # Tauri baut das Frontend selbst (beforeBuildCommand in tauri.windows.conf.json).
+      - name: Installer bauen
+        working-directory: app
+        shell: bash
+        env:
+          FORMWERK_GITHUB_CLIENT_ID: ${{ secrets.FORMWERK_GITHUB_CLIENT_ID }}
+          FORMWERK_GITHUB_CLIENT_SECRET: ${{ secrets.FORMWERK_GITHUB_CLIENT_SECRET }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.einrichtung.outputs.updates == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.einrichtung.outputs.updates == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          # Erzeugt neben den Installern die signierten Update-Pakete.
+          UPDATES: ${{ needs.einrichtung.outputs.updates == 'true' && '--config src-tauri/tauri.release.conf.json' || '' }}
+        run: |
+          # Ein fehlendes Secret kommt als leerer Text an; die App soll es als „fehlt“ sehen.
+          [ -n "$FORMWERK_GITHUB_CLIENT_ID" ] && [ -n "$FORMWERK_GITHUB_CLIENT_SECRET" ] ||
+            unset FORMWERK_GITHUB_CLIENT_ID FORMWERK_GITHUB_CLIENT_SECRET
+          npx tauri build --bundles nsis $UPDATES -- --locked
+
+      - name: OpenCascade-Cache speichern
+        if: ${{ !cancelled() && steps.occt-cache.outputs.cache-hit != 'true' && hashFiles('target/release/build/opencascade-sys-*/output') != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: target/OCCT
+          key: ${{ steps.occt-cache.outputs.cache-primary-key }}
+
+      - name: OpenCascade-Build belegen
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for out in target/release/build/opencascade-sys-*/output; do
+            echo "Kompilierte Quelldateien von OpenCascade: $(grep -cE 'Building C(XX)? object' "$out" || true)"
+          done
+
+      # Installiert still, startet die installierte App und entfernt sie wieder. Der Runner hat
+      # die Visual C++ Runtime selbst; darum prüft der Schritt, dass die App die DLLs aus ihrem
+      # eigenen Ordner lädt, wie auf einem frischen Rechner.
+      - name: Rauchprobe
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
+          if ($setup.Count -ne 1) { throw "Erwartet war genau ein Installer, gefunden: $($setup.Count)" }
+          $setup = $setup[0]
+          "Installer: $($setup.Name), $([math]::Round($setup.Length / 1MB, 1)) MB"
+          $manifest = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($setup.FullName))
+          if ($manifest -notmatch 'level="asInvoker"') { throw 'Der Installer verlangt Administratorrechte.' }
+
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $folder = Join-Path $env:LOCALAPPDATA 'Formwerk'
+          $exe = Join-Path $folder 'formwerk-desktop.exe'
+          Get-ChildItem $folder | Format-Table Name, Length
+          if (-not (Test-Path $exe)) { throw "Nach der Installation fehlt $exe." }
+          $uninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Formwerk'
+          $entry = Get-ItemProperty $uninstall
+          "Eintrag: $($entry.DisplayName) $($entry.DisplayVersion)"
+          $shortcuts = @(Get-ChildItem (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs') -Recurse -Filter 'Formwerk*.lnk')
+          if ($shortcuts.Count -eq 0) { throw 'Im Startmenü fehlt Formwerk.' }
+
+          $app = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 20
+          $app.Refresh()
+          if ($app.HasExited) { throw "Formwerk hat sich beim Start beendet (Status $($app.ExitCode))." }
+          $runtime = @($app.Modules | Where-Object { $_.ModuleName -match '^(vcruntime140(_1)?|msvcp140)\.dll$' })
+          $runtime | Format-Table ModuleName, FileName
+          if ($runtime.Count -eq 0) { throw 'Die App hat keine Visual C++ Runtime geladen.' }
+          foreach ($module in $runtime) {
+            if (-not $module.FileName.StartsWith($folder, [StringComparison]::OrdinalIgnoreCase)) {
+              throw "$($module.ModuleName) kommt nicht aus der Installation, sondern aus $($module.FileName)."
+            }
+          }
+          'Formwerk läuft nach 20 Sekunden mit der eigenen Runtime.'
+          Stop-Process -Id $app.Id -Force
+          $app.WaitForExit()
+
+          # Nutzerlokale Daten bleiben beim Deinstallieren liegen.
+          $data = Join-Path $env:APPDATA 'de.formwerk.desktop'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $kept = Join-Path $data 'rauchprobe.txt'
+          Set-Content $kept 'bleibt'
+          Start-Process (Join-Path $folder 'uninstall.exe') -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $exe) { throw 'Nach dem Deinstallieren ist die App noch da.' }
+          if (Test-Path $uninstall) { throw 'Nach dem Deinstallieren steht Formwerk noch in den Einstellungen.' }
+          if (-not (Test-Path $kept)) { throw 'Das Deinstallieren hat nutzerlokale Daten gelöscht.' }
+          'Deinstalliert, nutzerlokale Daten sind noch da.'
+
+      - name: Installer ablegen
+        uses: actions/upload-artifact@v7
+        with:
+          name: formwerk-windows-x64
+          # Mit der Signatur (.sig), wenn der Lauf Update-Pakete baut.
+          path: target/release/bundle/nsis/*-setup.exe*
+          if-no-files-found: error
+
+  macos:
+    name: macOS (${{ matrix.name }})
+    needs: einrichtung
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    strategy:
+      # Scheitert Intel, soll Apple Silicon trotzdem zu Ende bauen, und umgekehrt.
+      fail-fast: false
+      matrix:
+        include:
+          # macos-15, weil GitHub für macos-26 (arm64) zweimal keinen freien Runner hatte (#525).
+          - name: Apple Silicon
+            runner: macos-15
+            target: aarch64-apple-darwin
+          # Nativ auf einem Intel-Runner statt als Cross-Build, damit die Rauchprobe ohne
+          # Rosetta läuft. GitHub stellt die Intel-Runner 2027 ein.
+          - name: Intel
+            runner: macos-26-intel
+            target: x86_64-apple-darwin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Rust-Toolchain aus rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
+          rustup show active-toolchain
+          cargo --version
+
+      # Wie in ci.yml: OpenCascade nimmt rust-cache nicht mit, es hat unten einen eigenen Cache.
+      - name: Cargo-Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      # Versionen der C++-Werkzeuge für den Schlüssel des OpenCascade-Caches, dazu das SDK:
+      # CMake merkt sich dessen Pfad in CMakeCache.txt.
+      - name: C++-Werkzeuge
+        id: cxx-tools
+        run: |
+          command -v ninja >/dev/null || brew install ninja
+          command -v cmake >/dev/null || brew install cmake
+          clang=$(clang --version | head -1 | sed -E 's/.*\((clang-[^)]*)\).*/\1/')
+          sdk=$(xcrun --show-sdk-version)
+          cmake=$(cmake --version | head -1 | awk '{print $3}')
+          ninja=$(ninja --version)
+          echo "versions=$clang-sdk$sdk-cmake$cmake-ninja$ninja" | tee -a "$GITHUB_OUTPUT"
+
+      # Das Build-Skript von opencascade-sys legt OpenCascade bei einem Build mit --target nach
+      # target/<target>/OCCT. Schlüssel und Fallback nach denselben Regeln wie in ci.yml, dazu
+      # die Tauri-Konfiguration für macOS: Sie nennt die älteste macOS-Version, für die auch
+      # OpenCascade übersetzt wird.
+      - name: OpenCascade-Cache laden
+        id: occt-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: target/${{ matrix.target }}/OCCT
+          key: occt-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml', 'app/src-tauri/tauri.macos.conf.json') }}-${{ steps.cxx-tools.outputs.versions }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: occt-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml', 'app/src-tauri/tauri.macos.conf.json') }}-${{ steps.cxx-tools.outputs.versions }}-
+
+      - name: Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Frontend-Abhängigkeiten
+        working-directory: app
+        run: npm ci
+
+      # Tauri baut das Frontend selbst (beforeBuildCommand). Ohne Zertifikat signiert „-“ die
+      # App ad hoc; ohne jede Signatur startet sie auf Apple Silicon nicht.
+      - name: App bauen
+        working-directory: app
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+          FORMWERK_GITHUB_CLIENT_ID: ${{ secrets.FORMWERK_GITHUB_CLIENT_ID }}
+          FORMWERK_GITHUB_CLIENT_SECRET: ${{ secrets.FORMWERK_GITHUB_CLIENT_SECRET }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.einrichtung.outputs.updates == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.einrichtung.outputs.updates == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          # Erzeugt neben den Installern die signierten Update-Pakete.
+          UPDATES: ${{ needs.einrichtung.outputs.updates == 'true' && '--config src-tauri/tauri.release.conf.json' || '' }}
+        run: |
+          # Ein fehlendes Secret kommt als leerer Text an; die App soll es als „fehlt“ sehen.
+          [ -n "$FORMWERK_GITHUB_CLIENT_ID" ] && [ -n "$FORMWERK_GITHUB_CLIENT_SECRET" ] ||
+            unset FORMWERK_GITHUB_CLIENT_ID FORMWERK_GITHUB_CLIENT_SECRET
+          npx tauri build --target ${{ matrix.target }} --bundles app,dmg $UPDATES -- --locked
+
+      # Auch wenn der Build danach scheiterte: Die Datei output gibt es nur, wenn OpenCascade
+      # vollständig gebaut und installiert ist (siehe ci.yml).
+      - name: OpenCascade-Cache speichern
+        if: ${{ !cancelled() && steps.occt-cache.outputs.cache-hit != 'true' && hashFiles(format('target/{0}/release/build/opencascade-sys-*/output', matrix.target)) != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: target/${{ matrix.target }}/OCCT
+          key: ${{ steps.occt-cache.outputs.cache-primary-key }}
+
+      - name: OpenCascade-Build belegen
+        if: ${{ !cancelled() }}
+        run: |
+          shopt -s nullglob
+          outputs=(target/${{ matrix.target }}/release/build/opencascade-sys-*/output)
+          [ ${#outputs[@]} -gt 0 ] || echo "Das Build-Skript von opencascade-sys lief in diesem Lauf nicht erfolgreich."
+          for out in "${outputs[@]}"; do
+            echo "Kompilierte Quelldateien von OpenCascade: $(grep -cE 'Building C(XX)? object' "$out" || true)"
+            grep -E 'Build files have been written to|Install the project' "$out" || true
+          done
+
+      # Nimmt die App aus dem .dmg, wie ein Nutzer. Sie hat keinen Aufruf ohne Fenster. Sie
+      # gilt als gestartet, wenn ihr Prozess nach 20 Sekunden noch läuft: Fehlende
+      # Bibliotheken, eine falsche Architektur oder ein Fehler beim Einrichten beenden ihn
+      # sofort.
+      - name: Rauchprobe
+        run: |
+          images=(target/${{ matrix.target }}/release/bundle/dmg/*.dmg)
+          [ ${#images[@]} -eq 1 ] && [ -f "${images[0]}" ] || { echo "::error::Erwartet war genau ein .dmg."; exit 1; }
+          ls -lh "${images[0]}"
+          volume="$RUNNER_TEMP/formwerk-dmg"
+          hdiutil attach "${images[0]}" -nobrowse -readonly -mountpoint "$volume"
+          ls -l "$volume"
+          [ "$(readlink "$volume/Applications")" = /Applications ] || { echo "::error::Im .dmg fehlt der Verweis auf Programme."; exit 1; }
+          app="$RUNNER_TEMP/Formwerk.app"
+          ditto "$volume/Formwerk.app" "$app"
+          hdiutil detach "$volume"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          binary="$app/Contents/MacOS/formwerk-desktop"
+          file "$binary"
+          otool -L "$binary"
+          "$binary" > smoke.log 2>&1 &
+          pid=$!
+          sleep 20
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "Formwerk läuft nach 20 Sekunden (PID $pid)."
+            kill "$pid"
+          else
+            status=0; wait "$pid" || status=$?
+            echo "::error::Formwerk hat sich beim Start beendet (Status $status)."
+            cat smoke.log
+            exit 1
+          fi
+          cat smoke.log
+
+      # Das Update-Paket heißt bei Tauri auf beiden Architekturen gleich; hier bekommt es den
+      # Namen des .dmg.
+      - name: Dateien zusammenstellen
+        env:
+          UPDATES: ${{ needs.einrichtung.outputs.updates }}
+        run: |
+          bundle=target/${{ matrix.target }}/release/bundle
+          mkdir dateien
+          cp "$bundle"/dmg/*.dmg dateien/
+          if [ "$UPDATES" = true ]; then
+            name=$(basename dateien/*.dmg .dmg)
+            cp "$bundle/macos/Formwerk.app.tar.gz" "dateien/$name.app.tar.gz"
+            cp "$bundle/macos/Formwerk.app.tar.gz.sig" "dateien/$name.app.tar.gz.sig"
+          fi
+          ls -l dateien
+
+      - name: Installer ablegen
+        uses: actions/upload-artifact@v7
+        with:
+          name: formwerk-${{ matrix.target }}
+          path: dateien/*
+          if-no-files-found: error
+
+  release-dateien:
+    name: Release zusammenstellen
+    needs: [einrichtung, windows, macos]
+    if: ${{ needs.einrichtung.outputs.updates == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Dateien aller Plattformen holen
+        uses: actions/download-artifact@v8
+        with:
+          pattern: formwerk-*
+          path: dateien
+          merge-multiple: true
+
+      # Scheitert, wenn einer Plattform etwas fehlt.
+      - name: latest.json schreiben
+        working-directory: app
+        run: node release/cli.ts latest ../dateien
+
+      # Mit dem Schlüssel, den die Apps eingebaut haben: Passt das Secret nicht dazu, nähme
+      # keine installierte App das Update an.
+      - name: Signaturen prüfen
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq minisign
+          jq -r .plugins.updater.pubkey app/src-tauri/tauri.conf.json | base64 -d > "$RUNNER_TEMP/update-key.pub"
+          for signature in dateien/*.sig; do
+            base64 -d "$signature" > "$RUNNER_TEMP/paket.minisig"
+            minisign -V -p "$RUNNER_TEMP/update-key.pub" -x "$RUNNER_TEMP/paket.minisig" -m "${signature%.sig}"
+          done
+          # Sie stehen jetzt in latest.json.
+          rm dateien/*.sig
+          ls -l dateien
+
+      - name: Dateien ablegen
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-dateien
+          path: dateien/*
+          if-no-files-found: error
+
+  veroeffentlichen:
+    name: Release veröffentlichen
+    needs: [einrichtung, release-dateien]
+    if: ${{ needs.einrichtung.outputs.release == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    # Nie zwei zugleich: Der Vergleich mit dem neuesten Release gälte sonst nicht mehr.
+    concurrency:
+      group: release-veroeffentlichen
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Dateien holen
+        uses: actions/download-artifact@v8
+        with:
+          name: release-dateien
+          path: dateien
+
+      # Ein Entwurf ist nur für Mitarbeitende sichtbar, und latest.json zeigt noch auf das
+      # vorige Release. Nach einem abgebrochenen Lauf füllt eine Wiederholung denselben Entwurf.
+      # Ist schon eine neuere Version veröffentlicht, bekämen die Apps sonst wieder die alte.
+      - name: Entwurf mit allen Dateien
+        run: |
+          newest=$(gh release list --limit 100 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          if [ -n "$newest" ] && [ "$newest" != "$TAG" ] && [ "$(printf '%s\n' "$newest" "$TAG" | sort -V | tail -1)" = "$newest" ]; then
+            echo "::error::Mit $newest ist schon eine neuere Version als $TAG veröffentlicht."
+            exit 1
+          fi
+          draft=$(gh release list --limit 100 --json tagName,isDraft --jq '.[] | select(.tagName == env.TAG) | .isDraft')
+          if [ "$draft" = false ]; then
+            echo "::error::Das Release $TAG ist schon veröffentlicht."
+            exit 1
+          fi
+          if [ -z "$draft" ]; then
+            gh release create "$TAG" --draft --verify-tag --title "Formwerk ${TAG#v}" \
+              --notes "Installer für Windows (\`x64-setup.exe\`), Macs mit Apple Silicon (\`aarch64.dmg\`) und Macs mit Intel (\`x64.dmg\`). Formwerk trägt kein Zertifikat, deshalb warnen beide Systeme beim ersten Start: [was dann zu tun ist](https://github.com/$GH_REPO/blob/$TAG/app/README.md#warnung-beim-ersten-start)."
+          fi
+          gh release upload "$TAG" dateien/* --clobber
+
+      - name: Vergleichen und veröffentlichen
+        run: |
+          (cd dateien && stat -c '%n %s' *) | sort > soll.txt
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size)"' | sort > ist.txt
+          diff soll.txt ist.txt || { echo "::error::Im Entwurf liegen andere Dateien als gebaut. Er bleibt unveröffentlicht."; exit 1; }
+          gh release edit "$TAG" --draft=false --latest
+          echo "Veröffentlicht: https://github.com/$GH_REPO/releases/tag/$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
