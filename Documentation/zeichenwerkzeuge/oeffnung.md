@@ -15,6 +15,8 @@ Wie das Öffnungs-Werkzeug in Archicad schneidet ein Durchbruch eine **Aussparun
 - **Deckenausschnitt einer Treppe** (beschlossen am 23.11.2026): Mit M20 schneidet ein Durchbruch bei der Decke mit einem *Element-Verweis* auf die [Treppe](treppe.md) den Ausschnitt über ihr; die Treppe selbst schreibt nie in die Decke. Bis dahin zeichnet man den Ausschnitt von Hand als Aussparung.
 - **Ragt heraus** (z. B. Host verkleinert): Wie bei Fenster und Tür nach [ADR 0018](../../docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md) weder Fehler noch Warnung; ein Fehler ist nur ein Durchbruch, der seinen Host nicht mehr berührt (`subblockDetached`).
 
+<!-- read_help geplant: Durchbruch, Nische -->
+
 ## Im Node-Flow
 
 Haupt-Node: Umriss, Richtung, Tiefe, Host. Sein Körper geht wie der eines Fensters als Node **Boolean** (abziehen) in den Graphen des Hosts und der weiteren geschnittenen Bauteile (siehe [Verschneidung](verschneidung.md#im-node-flow)).

@@ -7,6 +7,24 @@
 - **Einbauposition in der Wandtiefe** (beschlossen am 13.10.2026): Bezug außen, innen, Mitte oder Kernschicht, plus Abstand. Gilt für Fenster und Tür.
 - **Teile mit Baustoff:** Rahmen, Glas, Türblatt und Zarge haben jeweils einen [Baustoff](cad-attribute.md#baustoff), der Schnittschraffur und Oberfläche mitbringt.
 
+## Bedienung
+
+### Fenster setzen
+<!-- Stichwörter: Fenster einfügen, Brüstung, Fensterband -->
+Werkzeug **Fenster** (Taste N), mit der Maus über eine Wand fahren. In der Infobox wählt man den Ankerpunkt (linke Kante, Mitte, rechte Kante). Der erste Klick setzt die Lage (oder den Abstand tippen und Enter), der zweite klickt auf die Seite, die außen sein soll. Die Maße kommen aus den Voreinstellungen (Doppelklick auf den Knopf *Fenster*). Fang auf Wandmitte, gleiche Abstände und Nachbarfenster.
+
+### Eckfenster setzen
+<!-- Stichwörter: über Eck, Ecke, L-Ecke -->
+Werkzeug **Fenster**, in der Infobox die *Methode* auf *Eckfenster* stellen und an einer verbundenen Wandecke setzen. Die Breite des zweiten Schenkels und Eckpfosten oder Ganzglasecke stehen dort ebenfalls.
+
+### Tür setzen
+<!-- Stichwörter: Tür einfügen, Aufschlag, Bandseite, Schiebetür -->
+Werkzeug **Tür** (Taste D), über die Wand fahren, erster Klick setzt die Lage. Danach bestimmt der Quadrant unter dem Zeiger Bandseite und Aufschlagseite, der zweite Klick setzt die Tür. Art der Tür (Drehtür, zweiflügelig, Schiebetür) steht in den Voreinstellungen (Doppelklick auf den Knopf *Tür*).
+
+### Fenster und Türen ändern und verschieben
+<!-- Stichwörter: Breite, Höhe, Typ, Laibung, Teilung, spiegeln, in andere Wand -->
+Auswählen (Klick, sonst Tab zum Durchschalten). Breite, Höhe und Brüstung stehen in der Infobox, alles Weitere (Rahmen, Verglasung, Teilung, Laibung, Typ) im Dialog per Doppelklick oder Strg+T. In der Pet Palette: *Entlang der Wand verschieben*, *Öffnung multiplizieren*, *In andere Wand verschieben*, Aufschlag wechseln. Fenster- und Türtypen mit Kürzel bearbeitet man im Menü *Attribute*.
+
 ## Fenster
 
 **Stand:** Beschlossen am 13.10.2026

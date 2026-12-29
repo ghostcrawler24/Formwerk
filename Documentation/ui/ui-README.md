@@ -6,6 +6,50 @@ In der [Zielarchitektur](../software-architektur/software-architektur-README.md)
 
 **Stand:** Gebaut in M1 als React-Umsetzung in der Tauri-App ([`app/`](../../app/README.md)): die [Startseite](#startseite), eine feste [Grundanordnung](#grundanordnung) über den [Layout-Vertrag](#layout-vertrag), der Grundriss mit dem Wandwerkzeug, das Panel [Prüfung](#prüfung) und der Dialog *Model Commit*; in M2 dazu das [Auswählen](#bearbeiten-auswählen-verschieben-löschen-undoredo) per Klick. Das Template (reines HTML/CSS/JS, ohne Anbindung) bleibt die Vorlage für das Aussehen. Alles Weitere auf dieser Seite ist beschlossen, aber nicht gebaut, wo der Abschnitt nichts anderes sagt.
 
+## Bedienung
+
+### Projekt anlegen und öffnen
+<!-- Stichwörter: Startseite, neues Projekt, GitHub klonen, schließen -->
+Auf der Startseite: *Neues Projekt* (leeren Ordner wählen), *Projekt öffnen* oder *Von GitHub öffnen…*. *Projekt schließen* führt zurück zur Startseite. Formwerk speichert jede Änderung sofort im Projektordner.
+
+### Ansichten: Grundriss und 3D
+<!-- Stichwörter: 3D-Ansicht, zoomen, schwenken, Ansicht verschieben, Tabs, alles zeigen -->
+Jedes Geschoss hat seinen Grundriss als Tab, dazu den Tab *3D*: F3 wechselt zu 3D, F2 zurück zum Grundriss. Zoomen mit dem Mausrad, verschieben mit gedrückter mittlerer Maustaste (im Grundriss auch Leertaste und linke Maustaste), *Pos1* zeigt alles. In 3D dreht Ziehen mit der linken Maustaste die Ansicht; dort kann man auswählen und einstellen, gezeichnet wird im Grundriss.
+
+### Auswählen
+<!-- Stichwörter: Auswahl, mehrere, Rechteck, Tab, alle gleichen, Suchen, Kriterien -->
+Werkzeug **Auswahl** (Q): Klick wählt, Shift+Klick nimmt dazu oder heraus, Ziehen zieht ein Auswahlrechteck auf (berührt oder vollständig enthalten, Knopf in der Topbar). Tab schaltet bei übereinanderliegenden Bauteilen durch, Strg+A wählt alle. Rechtsklick: *Alle gleichen auswählen* (Typ, Aufbau, Layer). Das Panel *Suchen & Auswählen* wählt nach Kriterien.
+
+### Löschen, Rückgängig, Zwischenablage
+<!-- Stichwörter: entfernen, undo, wiederholen, kopieren, einfügen, ausschneiden -->
+Entf oder Backspace löscht die Auswahl (Fenster und Türen gehen mit ihrer Wand). Strg+Z macht rückgängig, Strg+Shift+Z wiederholt, bis 100 Schritte, bis das Projekt geschlossen wird. Strg+C kopiert, Strg+X schneidet aus, Strg+V fügt an derselben Stelle ein, auch auf einem anderen Geschoss. Alt+Klick ist die Pipette (Werte übernehmen), Strg+Alt+Klick die Spritze (Werte übertragen).
+
+### Geschosse verwalten
+<!-- Stichwörter: Stockwerk, Etage, Höhenlage, Geschosshöhe, Auf Geschoss -->
+Menü *Projekt*, *Geschosse*: Name, Höhenlage und Geschosshöhe ändern, Geschoss darüber oder darunter einfügen, löschen. Die Aktion *Auf Geschoss* verschiebt oder kopiert die Auswahl auf andere Geschosse.
+
+### Genau zeichnen: Fang, Winkel, Zahlen tippen
+<!-- Stichwörter: Raster, Länge eingeben, Koordinaten, Shift, Alt, Hilfslinien, Ursprung, Einheiten -->
+Der Fang rastet auf Ecken, Mitten, Schnittpunkte und Kanten ein (Schalter *Fang*, Alt hebt ihn auf). Mit Shift rastet die Richtung auf feste Winkel. Beim Zeichnen eine Ziffer tippen: Felder für Länge, Winkel, Δx, Δy, X, Y (Tab wechselt, Enter übernimmt). *Raster* und *Rasterfang*, *Sonderfang* und *Benutzerursprung* stehen in der Topbar. Einheiten: Menü *Projekt*, *Projekt-Einstellungen*.
+
+### Messen und Markierungsbereich
+<!-- Stichwörter: Abstand, Fläche, Länge messen, Bereich begrenzen -->
+**Messen** (M): Punkte klicken zeigt Länge, Winkel, Summe und Fläche; ein Klick auf eine Wand zeigt ihre Maße. Nichts wird gespeichert. **Markierungsbereich:** Rechteck oder Polygon zeichnen; Bearbeiten und Auswählen gelten dann nur darin, 3D zeigt nur diesen Ausschnitt.
+
+### Git: Model Commit, Branches, Vergleich und Merge
+<!-- Stichwörter: speichern, Version, Verlauf, Historie, GitHub, Issues, Pull, Änderungen -->
+Links im Tab **Git**: *Changes* mit Titel, Beschreibung und *Commit* (auch Knopf *Model Commit* in der Topbar), *Branches* und *Verlauf*. Branch wechseln, neu anlegen, mergen (Tab *Merge*) und vergleichen geht dort. Liegt das Projekt auf GitHub, gibt es den Tab *Issues*. Konten: Menü *Einstellungen*.
+
+### Kommentare und Notizen
+<!-- Stichwörter: Sprechblase, Notizblock, Verweise -->
+Rechtsklick am Bauteil, *Kommentar…*: Text anlegen; offene Kommentare erscheinen als Sprechblase, man antwortet und markiert sie als erledigt. Der *Notizblock* (rechts, Tab *Panels*) hält Notizen des Projekts; `#wall-001` verweist auf ein Bauteil.
+
+### KI-Chat
+<!-- Stichwörter: Ask, Approval, Full Access, fragen, Anbieter, API-Key, Anhang -->
+Rechts im Tab **KI**. Modus *Ask* beantwortet nur Fragen, *Approval* schlägt Änderungen vor, die man annimmt oder ablehnt, *Full Access* ändert direkt (Rückgängig mit Strg+Z). Bauteile mit `#` oder `@` nennen, Bilder und PDFs mit der Büroklammer anhängen. Zugang (API-Key) unter *Einstellungen*, Konten.
+
+<!-- read_help geplant: Gruppieren, Ausrichten, Skalieren, Dauerhafte Hilfslinien, Zeichnen in 3D, Node-Ansicht, Flow Mode, Layout, Planset, Drucken, Export, DXF, IFC, Falttür, Pendeltür, Favoriten, Formwerk-Konto -->
+
 ## Umfang im MVP
 
 **Stand:** Beschlossen am 12.10.2026, präzisiert am 13.10.2026

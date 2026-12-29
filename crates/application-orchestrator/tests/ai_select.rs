@@ -124,7 +124,8 @@ fn the_tool_is_offered_in_ask_mode_after_the_reading_tools() {
             "read_component",
             "select_by_criteria",
             "read_project_file",
-            "describe_type"
+            "describe_type",
+            "read_help"
         ]
     );
 }

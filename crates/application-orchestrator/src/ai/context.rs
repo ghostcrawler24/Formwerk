@@ -10,6 +10,7 @@ use project_kernel::{
 use serde_json::{Map, Value, json};
 
 use super::AiMode;
+use super::help::READ_HELP;
 use super::registry::RegisteredAiTool;
 use super::tools::{DESCRIBE_TYPE, READ_PROJECT_FILE};
 
@@ -29,8 +30,8 @@ const REPAIR_RULES: &str = "Formwerk prüft jeden Eintrag sofort; ist einer ung�
 /// The system text of an order in `mode` on the project `snapshot`: role, mode and rules,
 /// then the overview of the model ([`overview`]). It has the Kennwerte, not all parameters:
 /// the AI reads those with the tool `read_component`. The reading tools of M3.8,
-/// `read_project_file` and `describe_type`, it names only if they are among the `offered`
-/// tools (#290).
+/// `read_project_file` and `describe_type`, and `read_help` (#521) it names only if they are
+/// among the `offered` tools (#290).
 pub(crate) fn system_text(
     snapshot: &ProjectSnapshot,
     report: &ValidationReport,
@@ -50,6 +51,12 @@ pub(crate) fn system_text(
             " Felder und Regeln einer Bauteilart, einer Attributart, von project und storeys \
              oder eines Befehls und die Begriffe von Formwerk schlägst du mit dem Werkzeug \
              describe_type nach.",
+        );
+    }
+    if offers(READ_HELP) {
+        reading.push_str(
+            " Fragen zur Bedienung von Formwerk beantwortest du aus dem Werkzeug read_help, \
+             nicht aus dem Gedächtnis.",
         );
     }
     let mode_rules = match mode {

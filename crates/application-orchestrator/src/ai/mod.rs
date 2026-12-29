@@ -52,6 +52,7 @@ mod context;
 pub(crate) mod docs;
 pub(crate) mod examples;
 mod full_access;
+mod help;
 mod ids;
 mod lock_question;
 mod models;

@@ -17,6 +17,27 @@
 - **Nodes:** Die Parameter oben bilden den Haupt-Node (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#decke--boden)).
 - **Prototyp:** Er rechnete vereinfacht nur mit einem Rechteck aus `size` [Breite, Tiefe]; das gilt beim Lesen weiter und wird beim Schreiben umgestellt, Migration über „CAD-Attribute ergänzen“ (siehe [Gebaut in M5](#gebaut-in-m5)).
 
+## Bedienung
+
+### Decke zeichnen
+<!-- Stichwörter: Boden, Bodenplatte, Flachdach, Polygon, Kreis, Methode, neue Decke -->
+1. Werkzeug **Decke** (Taste F) einschalten.
+2. Methode in der Infobox wählen: *Polygon*, *Rechteck*, *Gedrehtes Rechteck* oder *Kreis* (Mittelpunkt und Radius).
+3. *Polygon*: Punkt für Punkt klicken; ab dem ersten Punkt wählt die Palette *Segment* gerade oder Bogen. Klick auf den ersten Punkt, Doppelklick oder Enter schließt, Backspace nimmt den letzten Punkt zurück.
+Die Funktion (Boden, Decke, Bodenplatte, Flachdach), Dicke oder Aufbau und Versatz stehen in den Einstellungen.
+
+### Decke aus Wänden (Zauberstab)
+<!-- Stichwörter: Raum, umschlossen, automatisch, Zauberstab, Taste Z -->
+Werkzeug **Decke**, Methode *Zauberstab* (oder bei jeder Methode Z gedrückt halten) und in einen von Wänden umschlossenen Bereich klicken. Das Feld *Kante* legt fest, ob die Decke an den Innenkanten, Außenkanten oder Achsen endet.
+
+### Aussparung in der Decke
+<!-- Stichwörter: Loch, Öffnung, Schacht, Deckenausschnitt -->
+Genau eine Decke auswählen, dann mit dem Werkzeug **Decke** (beliebige Methode) das Loch zeichnen. Ist keine Decke ausgewählt, entsteht eine neue Decke. Mit Z + Klick über der ausgewählten Decke wird ein von Wänden umschlossener Bereich ausgespart.
+
+### Umriss und Gefälle der Decke bearbeiten
+<!-- Stichwörter: Punkt, Kante, Polygon addieren abziehen, Neigung, Kantenwinkel -->
+Die ausgewählte Decke zeigt Griffe an den Punkten. Klick auf einen Punkt: *Punkt verschieben* oder *löschen*. Klick auf eine Kante: in der Pet Palette *Punkt einfügen*, *Kante versetzen*, *Alle Kanten versetzen* oder *Kante krümmen*. Ebenso gibt es *Polygon addieren* und *Polygon abziehen*. Verschieben, Drehen, Spiegeln, Erhöhen und Multiplizieren wirken auf die ganze Decke wie bei der Wand. Gefälle: die Aktion *Gefälle* in der Pet Palette am Körper der ausgewählten Decke.
+
 ## Gebaut in M5
 
 **Stand:** Gebaut am 03.11.2026 mit [#303](https://github.com/ghostcrawler24/Formwerk/issues/303) (Tracer Bullet) und [#304](https://github.com/ghostcrawler24/Formwerk/issues/304) (Bögen und Kreis), Aussparungen mit [#307](https://github.com/ghostcrawler24/Formwerk/issues/307), mit Bögen mit [#308](https://github.com/ghostcrawler24/Formwerk/issues/308), Punkte des Umrisses bearbeiten mit [#309](https://github.com/ghostcrawler24/Formwerk/issues/309), Polygon addieren und abziehen mit [#310](https://github.com/ghostcrawler24/Formwerk/issues/310), Kanten versetzen und krümmen mit [#311](https://github.com/ghostcrawler24/Formwerk/issues/311), Zauberstab mit [#317](https://github.com/ghostcrawler24/Formwerk/issues/317), Kantenwinkel mit [#313](https://github.com/ghostcrawler24/Formwerk/issues/313), siehe [ADR 0013](../../docs/adr/0013-decke-als-umriss-mit-bulges.md)
