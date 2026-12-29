@@ -140,7 +140,7 @@ pub use component::slab::typed::{SlabParameters, derive_slab_parameters};
 pub use component::types::{ComponentTypes, ValueOrigin, parameter_origins};
 pub use component::wall::fields::wall_fields;
 pub use component::{ComponentModule, CriteriaValues, component_module};
-pub use component_kind::ComponentKind;
+pub use component_kind::{ComponentKind, ComponentRole};
 pub use connection::{WallConnections, WallEnd, WallEndRef};
 pub use corner_move::CornerMove;
 pub use creation::create_project;

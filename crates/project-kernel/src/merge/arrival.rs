@@ -10,12 +10,11 @@
 //! it and commits it.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use serde::Serialize;
 
-use super::outcome::{MERGE_PROVENANCE_FOLDER, records_between, switch_to_main_ids};
-use super::provenance::MainId;
+use super::outcome::{records_between, switch_to_main_ids};
+use super::provenance::{MainId, ProvenanceStamp};
 use crate::writing::{format_project_record, write_changed_records};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -41,7 +40,11 @@ pub fn arrive_in_main(
         return None;
     }
     records.push(provenance_record(
-        snapshot, "arrival", "main", &main_ids, time, short_id,
+        snapshot,
+        "arrival",
+        "main",
+        &main_ids,
+        ProvenanceStamp { time, short_id },
     ));
     let after = snapshot.with_changes(&records);
     let records = records_between(snapshot, &after, &[&records]);
@@ -84,14 +87,13 @@ pub(crate) fn main_ids_record(
     kind: &'static str,
     target: &str,
     ids: &BTreeMap<String, String>,
-    time: &str,
-    short_id: &str,
+    stamp: ProvenanceStamp<'_>,
 ) -> ChangedRecord {
     let main_ids: Vec<MainId> = ids
         .iter()
         .map(|(old, new)| MainId::new(old.clone(), new.clone()))
         .collect();
-    provenance_record(snapshot, kind, target, &main_ids, time, short_id)
+    provenance_record(snapshot, kind, target, &main_ids, stamp)
 }
 
 fn provenance_record(
@@ -99,18 +101,14 @@ fn provenance_record(
     kind: &'static str,
     target: &str,
     main_ids: &[MainId],
-    time: &str,
-    short_id: &str,
+    stamp: ProvenanceStamp<'_>,
 ) -> ChangedRecord {
     ChangedRecord::new(
         snapshot,
-        PathBuf::from(format!(
-            "{MERGE_PROVENANCE_FOLDER}/{}-{short_id}.json",
-            time.replace(':', "-")
-        )),
+        stamp.record_path(),
         Some(format_project_record(&ArrivalProvenance {
             kind,
-            time,
+            time: stamp.time,
             target,
             source: "",
             base_commit: "",

@@ -102,9 +102,9 @@ fn freeform_aliases(snapshot: &ProjectSnapshot) -> Vec<IdAlias> {
     let exists = |id: &str| snapshot.index().entity(id).is_some();
     logs.iter()
         .flat_map(MergeLog::main_ids)
-        .filter(|main_id| became_freeform(main_id) && !exists(main_id.branch_id()))
+        .filter(|main_id| became_freeform(main_id) && !exists(main_id.earlier_id()))
         .filter_map(|main_id| {
-            let earlier = main_id.branch_id();
+            let earlier = main_id.earlier_id();
             let current = std::iter::once(main_id.main_id().to_string())
                 .chain(later_ids(&logs, main_id.main_id()))
                 .rfind(|id| exists(id))?;

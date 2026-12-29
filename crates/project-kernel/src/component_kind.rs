@@ -8,6 +8,7 @@
 
 use serde_json::Value;
 
+use crate::component::component_module;
 use crate::representation::string_field;
 
 /// The kind of a 3D Object; the known ones are the MVP object type set.
@@ -27,6 +28,25 @@ pub enum ComponentKind {
     GenericObject,
     /// Any other text, also an empty one for a record without `type`.
     Other(String),
+}
+
+/// The role of a 3D Object, the field `role` of its record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComponentRole {
+    /// A Block, which stands on its own on a Storey.
+    Block,
+    /// A Subblock, which sits in its host.
+    Subblock,
+}
+
+impl ComponentRole {
+    /// The text of the field `role`.
+    pub const fn record_text(self) -> &'static str {
+        match self {
+            Self::Block => "block",
+            Self::Subblock => "subblock",
+        }
+    }
 }
 
 impl ComponentKind {
@@ -78,9 +98,9 @@ impl ComponentKind {
         !matches!(self, Self::Other(_))
     }
 
-    /// Whether the kind is an opening hosted by a wall: a window or a door.
-    pub fn is_hosted_opening(&self) -> bool {
-        matches!(self, Self::Window | Self::Door)
+    /// Whether a component of the kind sits in a host, as its module says, e.g. a window.
+    pub(crate) fn is_subblock(&self) -> bool {
+        component_module(self).is_some_and(|module| module.role() == ComponentRole::Subblock)
     }
 
     /// What the UI and the chat call an object of this kind, e.g. „Wand“; `None` for a kind

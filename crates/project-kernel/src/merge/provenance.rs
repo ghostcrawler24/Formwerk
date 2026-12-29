@@ -17,9 +17,32 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::outcome::MERGE_PROVENANCE_FOLDER;
 use crate::ProjectSnapshot;
 use crate::validation::ValidationDiagnostic;
+
+/// When a merge, a take-over, an arrival or the migration of the old Freeforms took place, and
+/// so the name of its Provenance file.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ProvenanceStamp<'a> {
+    /// RFC 3339 in UTC, e.g. `2026-11-19T10:12:00Z`.
+    pub(crate) time: &'a str,
+    /// Makes the name unique with the time.
+    pub(crate) short_id: &'a str,
+}
+
+impl ProvenanceStamp<'_> {
+    /// `provenance/merge/<time>-<short id>.json`.
+    pub(crate) fn record_path(self) -> PathBuf {
+        let Self { time, short_id } = self;
+        PathBuf::from(format!(
+            "{MERGE_PROVENANCE_FOLDER}/{}-{short_id}.json",
+            time.replace(':', "-")
+        ))
+    }
+}
+
+/// Folder of the Provenance files of the merges, one file per merge.
+const MERGE_PROVENANCE_FOLDER: &str = "provenance/merge";
 
 /// A merge as its Provenance file records it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,23 +76,30 @@ struct MergeLogEntry {
     renumbered: Vec<Renumbering>,
 }
 
-/// A Branch ID and the Main ID it got when its entity arrived in `main`, as `mainIds` of a
-/// Provenance file lists it: `{"branchId": "wall~DV-7f3k9q", "mainId": "wall-015"}`.
+/// An earlier ID and the one its entity has since, as `mainIds` of a Provenance file lists it: a
+/// Branch ID and the Main ID it got when its entity arrived in `main`,
+/// `{"branchId": "wall~DV-7f3k9q", "mainId": "wall-015"}`, or the ID of an old Freeform and its
+/// new one (#553), `{"branchId": "generic-001", "mainId": "freeform-001"}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MainId {
-    branch_id: String,
+    #[serde(rename = "branchId")]
+    earlier_id: String,
     main_id: String,
 }
 
 impl MainId {
-    pub(crate) fn new(branch_id: String, main_id: String) -> Self {
-        Self { branch_id, main_id }
+    pub(crate) fn new(earlier_id: String, main_id: String) -> Self {
+        Self {
+            earlier_id,
+            main_id,
+        }
     }
 
-    /// The ID the entity had in its branch, e.g. `wall~DV-7f3k9q`.
-    pub fn branch_id(&self) -> &str {
-        &self.branch_id
+    /// The ID the entity had before, e.g. in its branch `wall~DV-7f3k9q`, or as an old Freeform
+    /// `generic-001`.
+    pub fn earlier_id(&self) -> &str {
+        &self.earlier_id
     }
 
     /// The ID it has since, e.g. `wall-015`.
@@ -224,7 +254,7 @@ pub(crate) fn later_ids(logs: &[MergeLog], id: &str) -> Vec<String> {
         let next = logs
             .iter()
             .flat_map(MergeLog::main_ids)
-            .find(|main_id| main_id.branch_id() == last)
+            .find(|main_id| main_id.earlier_id() == last)
             .map(|main_id| main_id.main_id().to_string());
         match next {
             Some(next) if next != id && !later.contains(&next) => later.push(next),

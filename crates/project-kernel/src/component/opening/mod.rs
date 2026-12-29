@@ -3,8 +3,9 @@
 //! 0018, `protrusion.rs`). Where it sits in the wall is read typed, once, as
 //! [`OpeningPlacement`]; the two kinds differ only in the field of the height above the floor
 //! of the wall (`sillHeight`, `thresholdHeight`). The fields both kinds share stand in
-//! `fields.rs`, their module in `module.rs` (#550), the typed opening parameters in `typed.rs` (#331), the reveal and its check in
-//! `reveal.rs` (#343), the shape of a window, arched or round, with its checks in `shape.rs` (#439).
+//! `fields.rs`, their module in `module.rs` (#550), the typed opening parameters in `typed.rs`
+//! (#331), the reveal and its check in `reveal.rs` (#343), the shape of a window, arched or
+//! round, with its checks in `shape.rs` (#439).
 
 pub(crate) mod corner;
 pub(in crate::component) mod fields;
@@ -30,7 +31,7 @@ use super::shape::{
 };
 use super::types;
 use super::wall::wall_faces;
-use crate::component_kind::ComponentKind;
+use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::derived_outputs::BoundingBox;
 use crate::numerical_interpretation::{
     json_number, number_field, resolved_wall_height, round_coordinate, wall_axis, wall_axis_arc,
@@ -145,7 +146,7 @@ pub(super) fn validate(
     vertical_offset: &str,
 ) -> Vec<ValidationDiagnostic> {
     let mut diagnostics = Vec::new();
-    if string_field(json, "role") != Some("subblock") {
+    if string_field(json, "role") != Some(ComponentRole::Subblock.record_text()) {
         return diagnostics;
     }
     let object_type = kind.record_text();
@@ -160,7 +161,7 @@ pub(super) fn validate(
     let Some(host) = snapshot.last_object(host_ref) else {
         return diagnostics;
     };
-    if host.role() != "block" {
+    if host.role() != ComponentRole::Block.record_text() {
         return diagnostics;
     }
 
@@ -381,8 +382,8 @@ fn overlap_errors(
                 continue;
             };
             let other_kind = ComponentKind::of_record(other);
-            if !other_kind.is_hosted_opening()
-                || string_field(other, "role") != Some("subblock")
+            if !other_kind.is_subblock()
+                || string_field(other, "role") != Some(ComponentRole::Subblock.record_text())
                 || object_host_reference(other) != Some(wall_id)
                 || other_record.relative_path() == record.relative_path()
             {

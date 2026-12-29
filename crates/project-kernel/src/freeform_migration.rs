@@ -21,7 +21,7 @@ use crate::component_kind::ComponentKind;
 use crate::id_counters::{IdAssignment, numbered_id};
 use crate::id_rewrite::{OldId, rename_ids};
 use crate::id_scheme::{IdForm, has_id_prefix};
-use crate::merge::{MainId, main_ids_record, read_merge_logs};
+use crate::merge::{MainId, ProvenanceStamp, main_ids_record, read_merge_logs};
 use crate::representation::string_field;
 use crate::writing::{format_project_record, write_changed_records};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
@@ -109,7 +109,7 @@ pub(crate) fn listed_freeform_ids(states: &[&ProjectSnapshot]) -> BTreeMap<Strin
     for log in states.iter().flat_map(|state| read_merge_logs(state)) {
         for main_id in log.main_ids() {
             if became_freeform(main_id) {
-                ids.entry(main_id.branch_id().to_string())
+                ids.entry(main_id.earlier_id().to_string())
                     .or_insert_with(|| main_id.main_id().to_string());
             }
         }
@@ -119,7 +119,7 @@ pub(crate) fn listed_freeform_ids(states: &[&ProjectSnapshot]) -> BTreeMap<Strin
 
 /// Whether `main_id` gave an old Freeform its new ID, and not a Branch ID its Main ID.
 pub(crate) fn became_freeform(main_id: &MainId) -> bool {
-    has_id_prefix(main_id.main_id(), prefix()) && !has_id_prefix(main_id.branch_id(), prefix())
+    has_id_prefix(main_id.main_id(), prefix()) && !has_id_prefix(main_id.earlier_id(), prefix())
 }
 
 /// The records that migrate `snapshot` with the new IDs `ids` ([`freeform_ids`]): each old
@@ -142,7 +142,11 @@ pub fn migrate_freeforms(
         .collect();
     let mut changes = with_new_ids(snapshot, ids);
     changes.push(main_ids_record(
-        snapshot, "freeform", "", ids, time, short_id,
+        snapshot,
+        "freeform",
+        "",
+        ids,
+        ProvenanceStamp { time, short_id },
     ));
     (renamed, changes)
 }

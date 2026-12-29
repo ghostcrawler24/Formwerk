@@ -67,7 +67,7 @@ pub use provenance::{
     IdMove, MainId, MergeLog, MergeLogKind, Renumbering, current_id, read_merge_logs,
     resolve_old_id,
 };
-pub(crate) use provenance::{is_merge_log_path, later_ids, merge_log_warnings};
+pub(crate) use provenance::{ProvenanceStamp, is_merge_log_path, later_ids, merge_log_warnings};
 pub(crate) use take_over::take_over_from_branch;
 pub use take_over::{TakeOver, base_with_take_overs};
 
@@ -893,8 +893,7 @@ impl MergeSession {
             None,
             &self.freeforms,
             &self.moved,
-            time,
-            short_id,
+            ProvenanceStamp { time, short_id },
         )))
     }
 
@@ -921,14 +920,13 @@ impl MergeSession {
             Some(creation_times),
             &self.freeforms,
             &self.moved,
-            time,
-            short_id,
+            ProvenanceStamp { time, short_id },
         )))
     }
 
     /// `outcome` with its records against the target as it lies in the project folder, once the
-    /// start gave it other IDs (recognised by `branchId`, an old Freeform, moved up): the renamed records are
-    /// deleted at their old paths and written at their new ones.
+    /// start gave it other IDs (recognised by `branchId`, an old Freeform, moved up): the renamed
+    /// records are deleted at their old paths and written at their new ones.
     fn against_loaded_target(&self, mut outcome: MergeOutcome) -> MergeOutcome {
         let Some(loaded) = &self.loaded_target else {
             return outcome;

@@ -334,8 +334,9 @@ sequenceDiagram
   ein kurzes Öffnen nicht flackert: der Balken (`ActionProgress`), ausgegraute Aktionen
   (`changesProject` im Layout-Vertrag) und Infobox. Lesen, Auswählen, Messen und Navigieren
   bleiben frei. Gesperrt ist jedes Werkzeug, das zeichnet (`ToolDescription.draws`); seine
-  Voreinstellungen bleiben frei, sie gehören dem Nutzer und nicht dem Projekt. Eine weitere lange Aktion ist ein Wert in `ProgressAction`, ein Text in
-  `ACTION_TEXTS` und ihre Methode in `LONG_ACTIONS`.
+  Voreinstellungen bleiben frei, sie gehören dem Nutzer und nicht dem Projekt. Eine weitere
+  lange Aktion ist ein Wert in `ProgressAction`, ein Text in `ACTION_TEXTS` und ihre Methode in
+  `LONG_ACTIONS`.
 - **Eingaben bleiben (#502, gebaut):** Eine Ablehnung verwirft nichts, was getippt oder begonnen
   ist, auch nicht in den ersten 200 ms. Klick und Enter, die eine Zeichnung oder Edit Action
   beenden würden, hält `Tools.ts` vorher an (`BackendActivity.refusal`). Eine Notiz behält den

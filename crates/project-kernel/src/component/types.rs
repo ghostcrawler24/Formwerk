@@ -16,6 +16,7 @@
 //! parameter of the record (the Layer, the type itself).
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
@@ -50,9 +51,12 @@ pub struct ComponentTypes {
     pub(crate) own_groups: &'static [ParameterGroup],
     /// The keys of further fields that stay with it, e.g. its sides.
     pub(crate) own_keys: &'static [&'static str],
-    /// The types of a new project (#346), whose glass is the Building Material given.
-    pub(crate) standard: fn(&str) -> Vec<StandardType>,
+    /// The types of a new project (#346), made of its Building Materials.
+    pub(crate) standard: fn(&StandardMaterials) -> Vec<StandardType>,
 }
+
+/// The Building Materials of the standard set: their IDs by their names.
+pub(crate) type StandardMaterials = BTreeMap<String, String>;
 
 /// A type of the standard set: its name and its values, by the keys of the field table.
 pub(crate) type StandardType = (&'static str, Vec<ParameterSetting>);
@@ -602,16 +606,16 @@ pub(crate) fn next_code_among(kind: CadAttributeKind, entries: &[&Value]) -> Opt
 }
 
 /// The entries of the standard set (#346) of `types`, with IDs from `ids` and the first codes
-/// of their pattern, e.g. `F01`–`F03`; their glass is the Building Material `glass`. Their
+/// of their pattern, e.g. `F01`–`F03`, made of the Building Materials `materials`. Their
 /// values are written like one a user enters in the editor ([`write_type_value`]), so they
 /// stand in the file in the form the component reads.
 pub(crate) fn standard_entries(
     types: &ComponentTypes,
-    glass: &str,
+    materials: &StandardMaterials,
     ids: &mut IdAssignment<'_>,
 ) -> Vec<Value> {
     let mut entries: Vec<Value> = Vec::new();
-    for (name, settings) in (types.standard)(glass) {
+    for (name, settings) in (types.standard)(materials) {
         let mut entry = json!({
             "id": ids.next_id(types.kind.id_prefix()),
             "code": next_code_among(types.kind, &entries.iter().collect::<Vec<_>>()),

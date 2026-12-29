@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::items::descendants;
 use super::parts::PartsResult;
-use super::provenance::{IdMove, MainId};
+use super::provenance::{IdMove, MainId, ProvenanceStamp};
 use super::three_way::same;
 use super::{
     MergeAnswer, MergeFix, MergeInfo, MergeItemStatus, MergeOutcome, MergeResult, MergeResultEntry,
@@ -27,9 +27,6 @@ use crate::{
     ChangedRecord, IdForm, IdScheme, ProjectKernelError, ProjectSnapshot, ValidationSeverity,
     is_branch_id,
 };
-
-/// Folder of the Provenance files of the merges, one file per merge.
-pub(super) const MERGE_PROVENANCE_FOLDER: &str = "provenance/merge";
 
 /// The result before its repairs: its 3D Objects and the components with a Validation Error
 /// in it, against which a repair is given and kept.
@@ -340,7 +337,6 @@ pub(super) fn counters_text(
 /// the result with a Branch ID gets its Main ID, see [`switch_to_main_ids`]. The own Main IDs
 /// of the target that `moved` up when the merge started go into the Provenance file and the
 /// merge commit, as do the `freeforms` that got a new ID then (#553), before the Main IDs.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn finish(
     target_snapshot: &ProjectSnapshot,
     info: &MergeInfo,
@@ -348,8 +344,7 @@ pub(super) fn finish(
     creation_times: Option<&BTreeMap<String, i64>>,
     freeforms: &[MainId],
     moved: &[IdMove],
-    time: &str,
-    short_id: &str,
+    stamp: ProvenanceStamp<'_>,
 ) -> MergeOutcome {
     let result = state
         .result()
@@ -394,7 +389,7 @@ pub(super) fn finish(
             .collect()
     };
     let provenance = MergeProvenance {
-        time,
+        time: stamp.time,
         target: &info.target,
         source: &info.source,
         base_commit: &info.base_commit,
@@ -418,13 +413,9 @@ pub(super) fn finish(
                 .collect(),
         },
     };
-    let path = PathBuf::from(format!(
-        "{MERGE_PROVENANCE_FOLDER}/{}-{short_id}.json",
-        time.replace(':', "-")
-    ));
     records.push(ChangedRecord::new(
         target_snapshot,
-        path,
+        stamp.record_path(),
         Some(format_project_record(&provenance)),
     ));
     records.sort_by(|left, right| left.path().cmp(right.path()));
@@ -499,7 +490,7 @@ fn commit_message(
         }))
         .collect();
     for main_id in main_ids {
-        listed.push_str(&renamed_id_line(main_id.branch_id(), main_id.main_id()));
+        listed.push_str(&renamed_id_line(main_id.earlier_id(), main_id.main_id()));
     }
     for moved in moved {
         listed.push_str(&renamed_id_line(moved.from(), moved.to()));

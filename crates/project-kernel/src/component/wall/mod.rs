@@ -1,7 +1,7 @@
 //! Wand (`wall`): its fields as a table (`fields.rs`), „Einstellungen ändern“ and „Wand
 //! anlegen“ (`parameters.rs`), its checks (`validation.rs`), its bounding box and quantities
-//! (`outputs.rs`) and the connected walls in its cache key (`inputs.rs`). The typed wall parameters for the geometry (ADR 0004) stay in
-//! `derivation.rs`.
+//! (`outputs.rs`) and the connected walls in its cache key (`inputs.rs`). The typed wall
+//! parameters for the geometry (ADR 0004) stay in `derivation.rs`.
 
 pub(crate) mod fields;
 mod inputs;
@@ -106,6 +106,10 @@ impl ComponentModule for Wall {
 
     fn keeps_preset_thickness(&self) -> bool {
         true
+    }
+
+    fn without_line_type(&self, key: &str) -> Option<&'static str> {
+        (key == fields::BOUNDARY_LINE_TYPE_REF).then_some("haben den Linientyp ihres Aufbaus")
     }
 
     fn read(&self, snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {

@@ -212,6 +212,6 @@ fn lacks_a_number(main: &ProjectSnapshot, ids: &BTreeMap<String, String>) -> boo
             !logs
                 .iter()
                 .flat_map(|log| log.main_ids())
-                .any(|listed| listed.branch_id() == old)
+                .any(|listed| listed.earlier_id() == old)
         })
 }

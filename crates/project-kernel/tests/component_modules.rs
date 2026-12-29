@@ -6,8 +6,9 @@
 use std::collections::BTreeMap;
 
 use project_kernel::{
-    BoundingBox, ComponentKind, ComponentModule, CriteriaValues, DerivedModel, ParameterSetting,
-    ParameterValue, ProjectRecord, ProjectSnapshot, component_module, load_project,
+    BoundingBox, ComponentKind, ComponentModule, ComponentRole, CriteriaValues, DerivedModel,
+    ParameterSetting, ParameterValue, ProjectRecord, ProjectSnapshot, component_module,
+    load_project,
 };
 use serde_json::{Value, json};
 
@@ -347,11 +348,11 @@ fn kinds_where(holds: impl Fn(&dyn ComponentModule) -> bool) -> Vec<ComponentKin
 #[test]
 fn every_kind_names_its_role_its_connections_and_whether_the_list_shows_its_quantities() {
     assert_eq!(
-        kinds_where(|module| module.role() == "subblock"),
+        kinds_where(|module| module.role() == ComponentRole::Subblock),
         [ComponentKind::Window, ComponentKind::Door]
     );
     assert_eq!(
-        kinds_where(|module| module.role() == "block"),
+        kinds_where(|module| module.role() == ComponentRole::Block),
         [
             ComponentKind::Wall,
             ComponentKind::Slab,

@@ -36,10 +36,8 @@ use std::path::PathBuf;
 use serde::Serialize;
 
 use super::items::descendants;
-use super::outcome::{
-    MERGE_PROVENANCE_FOLDER, counters_text, object_records, records_between, switch_to_main_ids,
-};
-use super::provenance::{MainId, MergeLog, MergeLogKind, read_merge_logs};
+use super::outcome::{counters_text, object_records, records_between, switch_to_main_ids};
+use super::provenance::{MainId, MergeLog, MergeLogKind, ProvenanceStamp, read_merge_logs};
 use super::three_way::same;
 use super::{MergeInfo, Records, Side, kind_of, other_entities};
 use crate::change_description::ChangeWork;
@@ -273,7 +271,7 @@ pub(crate) fn take_over_from_branch(
         None => (Vec::new(), Vec::new()),
     };
     for id in &mut new_entity_ids {
-        if let Some(main_id) = arrived.iter().find(|main_id| main_id.branch_id() == id) {
+        if let Some(main_id) = arrived.iter().find(|main_id| main_id.earlier_id() == id) {
             *id = main_id.main_id().to_string();
         }
     }
@@ -281,10 +279,7 @@ pub(crate) fn take_over_from_branch(
     if !main_ids.is_empty() {
         let provenance = vec![ChangedRecord::new(
             snapshot,
-            PathBuf::from(format!(
-                "{MERGE_PROVENANCE_FOLDER}/{}-{short_id}.json",
-                time.replace(':', "-")
-            )),
+            ProvenanceStamp { time, short_id }.record_path(),
             Some(format_project_record(&TakeOverProvenance {
                 kind: "takeOver",
                 time,
@@ -342,14 +337,14 @@ pub fn base_with_take_overs<E>(
         let source = state_of(log.source_commit())?;
         for main_id in log.main_ids() {
             let index = base.index();
-            if index.entity(main_id.branch_id()).is_some()
+            if index.entity(main_id.earlier_id()).is_some()
                 || index.entity(main_id.main_id()).is_some()
             {
                 continue;
             }
             let Some(record) = source
                 .index()
-                .entity(main_id.branch_id())
+                .entity(main_id.earlier_id())
                 .and_then(|entry| source.record(entry.record_path()))
             else {
                 continue;

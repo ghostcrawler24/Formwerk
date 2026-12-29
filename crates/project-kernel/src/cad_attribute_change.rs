@@ -264,7 +264,7 @@ pub(crate) fn change_cad_attributes(
     let mut ids = IdAssignment::new(snapshot);
     let mut files: BTreeMap<CadAttributeKind, Value> = BTreeMap::new();
     let mut new_ids = Vec::new();
-    let mut openings = RecordEdits::new(snapshot);
+    let mut components = RecordEdits::new(snapshot);
     for edit in edits {
         match edit {
             CadAttributeEdit::Create { kind, settings } => {
@@ -303,7 +303,7 @@ pub(crate) fn change_cad_attributes(
                     return Err(no_cad_attribute(id));
                 }
                 ids.retire(id);
-                give_type_values_to_components(snapshot, &mut openings, kind, id);
+                give_type_values_to_components(snapshot, &mut components, kind, id);
             }
         }
     }
@@ -319,7 +319,7 @@ pub(crate) fn change_cad_attributes(
         })
         .filter(|record| record.before() != record.after())
         .collect();
-    records.extend(openings.into_changed_records());
+    records.extend(components.into_changed_records());
     records.extend(ids.changed_record());
     Ok((new_ids, records))
 }
@@ -360,7 +360,7 @@ pub(crate) fn change_opening_types(
 /// (`assign`), so that deleting a used type breaks nothing. Nothing for another kind.
 fn give_type_values_to_components(
     snapshot: &ProjectSnapshot,
-    openings: &mut RecordEdits<'_>,
+    components: &mut RecordEdits<'_>,
     kind: CadAttributeKind,
     type_id: &str,
 ) {
@@ -381,7 +381,7 @@ fn give_type_values_to_components(
         .map(|object| object.id().to_string())
         .collect();
     for id in users {
-        if let Some(json) = openings.object_mut(&id) {
+        if let Some(json) = components.object_mut(&id) {
             assign(snapshot, types, json, None);
         }
     }
