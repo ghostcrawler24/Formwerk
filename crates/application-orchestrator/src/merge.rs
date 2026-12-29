@@ -6,6 +6,7 @@
 //! it writes the result through the kernel, makes the merge commit with both branches as
 //! parents and loads the project again (see [`Orchestrator::reload_after_checkout`]).
 
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use project_kernel::{
@@ -25,6 +26,10 @@ use crate::{
     Orchestrator, OrchestratorError, ParameterChange, ParameterKind, ParameterState,
     ProjectDiagnostic, ProjectState,
 };
+
+/// What the orchestrator takes as „now“ for the time of a merge or a take-over; tests set
+/// their own.
+pub(crate) type Clock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
 
 /// What the tab *Merge* shows: both steps and, once they are done, the result.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -337,6 +342,21 @@ impl Orchestrator {
         self.merge_view()
     }
 
+    /// Lets the orchestrator ask `clock` for „now“ when it dates a merge or a take-over, so
+    /// that two merges of one commit have Provenance files of their own in tests (#540);
+    /// without, it is the system time.
+    pub fn set_merge_clock(&mut self, clock: impl Fn() -> SystemTime + Send + Sync + 'static) {
+        self.merge_clock = Some(Arc::new(clock));
+    }
+
+    /// „Now“ for a merge: by the clock set with [`Self::set_merge_clock`], else the system
+    /// time.
+    pub(crate) fn merge_now(&self) -> SystemTime {
+        self.merge_clock
+            .as_ref()
+            .map_or_else(SystemTime::now, |clock| clock())
+    }
+
     /// „Alle behalten“: every open entry of step 1 is kept.
     pub fn merge_keep_all(&mut self) -> Result<MergeState, OrchestratorError> {
         self.running_merge()?.keep_all();
@@ -381,7 +401,7 @@ impl Orchestrator {
             .as_ref()
             .ok_or_else(|| merge_error("Es läuft kein Merge."))?;
         let info = session.info().clone();
-        let time = rfc3339_utc(SystemTime::now());
+        let time = rfc3339_utc(self.merge_now());
         let short_id = &info.source_commit[..info.source_commit.len().min(7)];
         let vc = &self.version_control;
         // Into `main` every object with a Branch ID arrives for the first time and gets its

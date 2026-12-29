@@ -236,6 +236,8 @@ pub struct Orchestrator {
     /// The merge of a Model Branch into the current one that runs, at most one (#363,
     /// `merge.rs`); closing the project aborts it.
     merge: Option<MergeSession>,
+    /// What dates a merge and a take-over (`merge.rs`); `None`: the system time.
+    merge_clock: Option<merge::Clock>,
     /// The states other than the open project drawn last with their display meshes, e.g. the
     /// sides of the merge or a commit (#382, `state_scene.rs`).
     kept_states: state_scene::KeptStates,
@@ -308,6 +310,7 @@ impl Orchestrator {
             ai: ai::AiState::default(),
             clipboard: None,
             merge: None,
+            merge_clock: None,
             kept_states: Default::default(),
             github: Default::default(),
             id_random: IdRandom::system(),

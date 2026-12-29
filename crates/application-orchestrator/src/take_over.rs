@@ -58,7 +58,7 @@ impl Orchestrator {
             })?;
         let other = self.commit_snapshot(&source_commit)?.as_ref().clone();
         let common = self.commit_snapshot(&base_commit)?.as_ref().clone();
-        let time = rfc3339_utc(SystemTime::now());
+        let time = rfc3339_utc(self.merge_now());
         let mut take_over = TakeOver {
             other,
             common,
