@@ -71,7 +71,7 @@ impl KeptStates {
     }
 
     /// The state of the commit `commit_id`, if it is kept.
-    fn commit(&self, commit_id: &str) -> Option<Arc<ProjectSnapshot>> {
+    pub(crate) fn commit(&self, commit_id: &str) -> Option<Arc<ProjectSnapshot>> {
         self.states
             .iter()
             .find(|kept| matches!(&kept.key, StateKey::Commit(id) if id == commit_id))
@@ -286,8 +286,9 @@ impl Orchestrator {
         Ok(painter.all_storeys(states, StateKey::Commit(commit_id.to_string()), &snapshot))
     }
 
-    /// The state of the commit `commit_id` of the open project: kept in memory, or loaded from
-    /// `.cache/commits/` and kept from now on.
+    /// The state of the commit `commit_id` of the open project: kept in memory, also as the last
+    /// commit the Working Changes compare with (`working_changes.rs`), or loaded from
+    /// `.cache/commits/`; kept from now on.
     pub(crate) fn commit_snapshot(
         &mut self,
         commit_id: &str,
@@ -296,7 +297,10 @@ impl Orchestrator {
         if let Some(snapshot) = self.kept_states.commit(commit_id) {
             return Ok(snapshot);
         }
-        let snapshot = Arc::new(self.commit_state(&folder, commit_id)?);
+        let snapshot = match self.kept_last_commit(commit_id) {
+            Some(snapshot) => snapshot,
+            None => Arc::new(self.commit_state(&folder, commit_id)?),
+        };
         self.kept_states
             .of(StateKey::Commit(commit_id.to_string()))
             .snapshot = Some(Arc::clone(&snapshot));

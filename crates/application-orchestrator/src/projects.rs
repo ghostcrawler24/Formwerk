@@ -78,6 +78,7 @@ impl Orchestrator {
         self.forget_into_main();
         self.mesh_cache.clear();
         self.kept_states.clear();
+        self.forget_compared_states();
         self.history.clear();
         self.plan_pen_sets.clear();
         self.renovation_filter = RenovationFilter::default();
@@ -113,6 +114,7 @@ impl Orchestrator {
         self.merge = None;
         self.forget_into_main();
         self.kept_states.clear();
+        self.forget_compared_states();
         self.history.clear();
         self.plan_pen_sets.clear();
         self.renovation_filter = RenovationFilter::default();

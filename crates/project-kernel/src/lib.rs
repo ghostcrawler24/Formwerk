@@ -58,6 +58,7 @@ pub mod polygon;
 mod project_settings;
 mod provenance;
 mod record_diff;
+mod record_files;
 mod record_folder;
 mod record_replacement;
 mod reference_side_switch;
@@ -106,7 +107,7 @@ pub use change_application::{
 pub use change_description::{ChangeDescription, new_errors};
 pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
-    summarize_project_change, summarize_project_change_with_runs,
+    summarize_checked_change, summarize_project_change, summarize_project_change_with_runs,
 };
 pub use clipboard::Clipboard;
 pub use comment_thread::{
@@ -199,6 +200,7 @@ pub use provenance::{
     ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance, write_ai_provenance_to,
 };
 pub use record_diff::{ParameterChange, ParameterState};
+pub use record_files::RecordFiles;
 pub use record_replacement::RecordReplacement;
 pub use representation::load_other_files;
 pub use representation::{

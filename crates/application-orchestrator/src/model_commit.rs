@@ -37,12 +37,17 @@ impl Orchestrator {
         }
         let folder = project.snapshot.root();
         // The commit records the folder as it is now, also after edits by hand since the
-        // project was opened, so the kernel checks the folder again: no state with a
-        // Validation Error may reach the history.
-        let snapshot = self
-            .load_snapshot(folder)
-            .map_err(|error| kernel_error(folder, error))?;
-        let report = self.validated(&snapshot);
+        // project was opened, and no state with a Validation Error may reach the history. So
+        // every record is read and compared with the open state; only if they are the same
+        // is its validation the one of the folder, else the kernel checks the folder again.
+        let report = if self.is_on_disk_read_anew(&project.snapshot) {
+            project.report.clone().without_id_scheme()
+        } else {
+            let snapshot = self
+                .load_snapshot(folder)
+                .map_err(|error| kernel_error(folder, error))?;
+            self.validated(&snapshot)
+        };
         if let Some(blocked) = commit_blocked(&report) {
             return Err(blocked);
         }

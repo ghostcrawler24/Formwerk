@@ -14,12 +14,15 @@ use std::sync::{Arc, Mutex, Once};
 
 use application_orchestrator::{
     ChangeResult, ChangeStatus, NewWall, Orchestrator, ParameterSetting, ProjectState,
+    WorkingChange, WorkingChanges,
 };
 use geometry::{DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Solid};
-use git2::{ConfigLevel, ErrorCode, Repository};
+use git2::{
+    ConfigLevel, ErrorCode, ObjectType, Repository, TreeEntry, TreeWalkMode, TreeWalkResult,
+};
 use project_kernel::{
-    IdRandom, IdScheme, ProjectRecord, ProjectSnapshot, ValidationReport, branch_code_of,
-    load_project, validate_project,
+    IdRandom, IdScheme, ProjectRecord, ProjectSnapshot, ValidationReport, ValidationSeverity,
+    branch_code_of, load_project, summarize_project_change, validate_project,
 };
 use version_control_git::GitVersionControl;
 
@@ -38,7 +41,9 @@ pub fn orchestrator(user_data: &UserDataFolder) -> Orchestrator {
 /// An orchestrator over real Git and `engine` that keeps its user-local data in
 /// `user_data`. The random parts of its Branch IDs are the fixed sequence with seed 1
 /// (`m23ynw`, `02smkj`, `gw3c9t`, `zck2fz`, …), like the mock's. After every change it checks
-/// that the state in memory is the one on disk ([`assert_as_on_disk`], #499).
+/// that the state in memory is the one on disk ([`assert_as_on_disk`], #499), and each time
+/// the Working Changes are asked for, that they are those of the folder and the last commit
+/// loaded anew ([`assert_fresh_working_changes`], #500).
 pub fn orchestrator_with(
     engine: impl GeometryEngine + Send + 'static,
     user_data: &UserDataFolder,
@@ -50,6 +55,7 @@ pub fn orchestrator_with(
     );
     orchestrator.set_id_random(IdRandom::seeded(1));
     orchestrator.set_after_change(Arc::new(assert_as_on_disk));
+    orchestrator.set_after_working_changes(Arc::new(assert_fresh_working_changes));
     orchestrator
 }
 
@@ -78,6 +84,46 @@ pub fn assert_as_on_disk(snapshot: &ProjectSnapshot, report: &ValidationReport) 
     assert_eq!(snapshot.index(), loaded.index(), "the Project Index");
     assert_eq!(scheme_view(snapshot), scheme_view(&loaded), "the ID-Schema");
     assert_eq!(report, &validate_project(&loaded), "the diagnostics");
+}
+
+/// The Working Changes `changes` of the project in `folder` are what the kernel gives for the
+/// folder and the commit at `HEAD`, both loaded and validated anew (#500): the same entries in
+/// the same order, and `commit_blocked` as long as the folder has Validation Errors.
+#[track_caller]
+pub fn assert_fresh_working_changes(folder: &Path, changes: &WorkingChanges) {
+    let current = load_project(folder).expect("the project folder should load");
+    let commit = ProjectFixture::empty_folder("commit");
+    let repository = Repository::open(folder).unwrap();
+    if let Ok(head) = repository.head() {
+        let write = |parent: &str, entry: &TreeEntry<'_>| {
+            if entry.kind() == Some(ObjectType::Blob) {
+                let blob = entry
+                    .to_object(&repository)
+                    .unwrap()
+                    .peel_to_blob()
+                    .unwrap();
+                let path = format!("{parent}{}", entry.name().unwrap());
+                commit.write(&path, blob.content());
+            }
+            TreeWalkResult::Ok
+        };
+        let tree = head.peel_to_tree().unwrap();
+        tree.walk(TreeWalkMode::PreOrder, write).unwrap();
+    }
+    let committed = load_project(commit.path()).expect("the commit should load");
+
+    let entries: Vec<_> = summarize_project_change(&committed, &current)
+        .entries()
+        .iter()
+        .map(WorkingChange::from)
+        .collect();
+    assert_eq!(changes.entries, entries, "the Working Changes");
+    let errors = validate_project(&current)
+        .diagnostics_of(ValidationSeverity::Error)
+        .count();
+    let blocked = (errors > 0)
+        .then(|| format!("Kein Model Commit möglich: Das Projekt hat {errors} Fehler."));
+    assert_eq!(changes.commit_blocked, blocked, "commit_blocked");
 }
 
 /// The lists the kernel reads from the records of `snapshot`, in their order.

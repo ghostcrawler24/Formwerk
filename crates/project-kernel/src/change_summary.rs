@@ -55,23 +55,49 @@ pub fn summarize_project_change_with_runs(
 ) -> (ChangeSummary, ValidationRuns) {
     let mut runs = ValidationRuns::default();
     let after_report = runs.validate(after);
-    let entries = change_summary(before, after, &after_report, &mut runs).into_entries();
-    let summary = ChangeSummary {
-        entries: fold_deleted_subblocks(entries),
-    };
+    let before_report = OnceCell::new();
+    let summary = folded_summary(before, &before_report, after, &after_report, &mut runs);
     (summary, runs)
 }
 
-/// [`summarize_project_change`] with the validation `after_report` of `after` already at
-/// hand, as „Änderung anwenden“ has it; `before` is validated only for a deleted entry, as
-/// one of `runs`.
-pub(crate) fn change_summary(
+/// [`summarize_project_change`] with the validations already at hand, and the ones it still
+/// took: `after_report` of `after`, and `before_report` of `before`, which is filled the first
+/// time a deleted entry needs it and serves the next Change Summary from `before` (#500).
+pub fn summarize_checked_change(
     before: &ProjectSnapshot,
+    before_report: &OnceCell<ValidationReport>,
+    after: &ProjectSnapshot,
+    after_report: &ValidationReport,
+) -> (ChangeSummary, ValidationRuns) {
+    let mut runs = ValidationRuns::default();
+    let summary = folded_summary(before, before_report, after, after_report, &mut runs);
+    (summary, runs)
+}
+
+/// The [`change_summary`] with the deleted subblocks in the entries of their hosts.
+fn folded_summary(
+    before: &ProjectSnapshot,
+    before_report: &OnceCell<ValidationReport>,
     after: &ProjectSnapshot,
     after_report: &ValidationReport,
     runs: &mut ValidationRuns,
 ) -> ChangeSummary {
-    let before_report = OnceCell::new();
+    let entries = change_summary(before, before_report, after, after_report, runs).into_entries();
+    ChangeSummary {
+        entries: fold_deleted_subblocks(entries),
+    }
+}
+
+/// [`summarize_project_change`] with the validation `after_report` of `after` already at
+/// hand, as „Änderung anwenden“ has it; `before` is validated only for a deleted entry, into
+/// `before_report` as one of `runs`, unless that holds it already.
+pub(crate) fn change_summary(
+    before: &ProjectSnapshot,
+    before_report: &OnceCell<ValidationReport>,
+    after: &ProjectSnapshot,
+    after_report: &ValidationReport,
+    runs: &mut ValidationRuns,
+) -> ChangeSummary {
     let mut entity_ids = BTreeSet::new();
 
     for entry in before

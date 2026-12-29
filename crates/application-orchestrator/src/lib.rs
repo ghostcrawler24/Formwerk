@@ -40,13 +40,13 @@
 //! Data types that the app hands to the UI derive `specta::Type`: the app generates the
 //! TypeScript types of `BackendClient` from them, documentation included.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use geometry::GeometryEngine;
 use project_kernel::{
-    Clipboard, DerivedModel, IdRandom, MergeSession, ProjectSnapshot, ValidationReport,
+    Clipboard, DerivedModel, IdRandom, MergeSession, ProjectSnapshot, RecordFiles, ValidationReport,
 };
 use version_control::VersionControl;
 
@@ -242,6 +242,12 @@ pub struct Orchestrator {
     /// The states other than the open project drawn last with their display meshes, e.g. the
     /// sides of the merge or a commit (#382, `state_scene.rs`).
     kept_states: state_scene::KeptStates,
+    /// The state of the last commit the Working Changes compare with (#500,
+    /// `working_changes.rs`). Behind a cell, because the Working Changes only read the project.
+    last_commit: RefCell<Option<working_changes::LastCommit>>,
+    /// Tells whether the project folder still holds the open state (#500); behind a cell for
+    /// the same reason.
+    record_files: RefCell<RecordFiles>,
     /// The account at GitHub with the sign-in that runs (#409, `github.rs`).
     github: github::GithubState,
     /// Where the random parts of Branch IDs come from (#456, `id_scheme.rs`).
@@ -252,6 +258,8 @@ pub struct Orchestrator {
     before_merge_push: Option<Arc<dyn Fn() + Send + Sync>>,
     /// Told the open state after every change, in tests (#499, `state_on_disk.rs`).
     after_change: Option<state_on_disk::AfterChange>,
+    /// Told the Working Changes each time they are asked for, in tests (#500).
+    after_working_changes: Option<working_changes::AfterWorkingChanges>,
     /// The merge logs of the commits of `main` read for the aliases of a branch, by commit
     /// (#461, `id_resolution.rs`).
     main_logs: id_resolution::MainLogs,
@@ -316,11 +324,14 @@ impl Orchestrator {
             merge: None,
             merge_clock: None,
             kept_states: Default::default(),
+            last_commit: Default::default(),
+            record_files: Default::default(),
             github: Default::default(),
             id_random: IdRandom::system(),
             into_main: None,
             before_merge_push: None,
             after_change: None,
+            after_working_changes: None,
             main_logs: Default::default(),
             profiler: Profiler::default(),
             last_profile: None,

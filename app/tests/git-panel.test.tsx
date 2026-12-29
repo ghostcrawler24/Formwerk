@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -589,8 +589,74 @@ test("„Aktualisieren“ in the head of the history loads the Working Changes, 
     expect(branches).toHaveBeenCalled();
     expect(workingChanges).toHaveBeenCalled();
   });
-  // The Working Changes of the part above, not only those the history asks for itself.
-  await waitFor(() => expect(workingChanges.mock.calls.length).toBeGreaterThanOrEqual(2));
+  // The part above and the history show the same answer (#500).
+  await settled();
+  expect(workingChanges).toHaveBeenCalledTimes(1);
+});
+
+/** Lets every request that is under way be answered, and what follows it be asked for. */
+async function settled(): Promise<void> {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+}
+
+/** Whether the history marks the newest commit with the Working Changes. */
+function markedInHistory(): boolean {
+  return within(historySection()).queryByText("Working Changes") !== null;
+}
+
+test("the core is asked for the Working Changes once per step, for the list and the history (#500)", async () => {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: {
+      [FOLDER]: {
+        project: musterhaus(),
+        history: [
+          {
+            id: "a1",
+            parents: [],
+            title: "Erster Stand",
+            description: "",
+            warnings: [],
+            author: "Erika Mustermann",
+            time: 1_700_000_000,
+            branches: ["main"],
+          },
+        ],
+      },
+    },
+  });
+  const asked = vi.spyOn(backend, "workingChanges");
+  const plan = await openPlan(backend);
+  await settled();
+  expect(asked).toHaveBeenCalledTimes(1);
+  expect(markedInHistory()).toBe(false);
+
+  // A change: both parts show the answer of the new state.
+  fireEvent.click(plan, clientPoint(plan, ON_WALL_002, CENTRE));
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  await waitFor(async () => expect(await entryTitles()).toEqual(["Wand wall-002"]));
+  await waitFor(() => expect(markedInHistory()).toBe(true));
+  await settled();
+  expect(asked).toHaveBeenCalledTimes(2);
+
+  // A Model Commit, which gives no new project state.
+  const { title, commit } = commitForm();
+  fireEvent.change(title, { target: { value: "Wand weg" } });
+  fireEvent.click(commit);
+  await within(screen.getByRole("region", { name: "Git" })).findByText(
+    "Keine Working Changes seit dem letzten Commit.",
+  );
+  await waitFor(() => expect(markedInHistory()).toBe(false));
+  await settled();
+  expect(asked).toHaveBeenCalledTimes(3);
+
+  // Edited by hand in the folder: „Aktualisieren“ asks again, although nothing else is new.
+  asked.mockResolvedValue({ status: "ok", data: WORKING_CHANGES });
+  fireEvent.click(within(historySection()).getByRole("button", { name: "Aktualisieren" }));
+  await workingChangesList();
+  await waitFor(() => expect(markedInHistory()).toBe(true));
+  await settled();
+  expect(asked).toHaveBeenCalledTimes(4);
 });
 
 test("„Neuer Branch…“ in the head of the history opens the dialog „Neuer Branch“", async () => {

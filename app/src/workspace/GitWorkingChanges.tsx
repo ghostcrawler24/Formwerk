@@ -6,16 +6,15 @@ import type {
   ParameterChange,
   ParameterKind,
   ParameterState,
-  ProjectState,
   ProjectUnits,
   WorkingChange,
   WorkingChanges,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
 import type { JsonValue } from "../backend/bindings";
-import { onModelCommitted, useModelCommit } from "./ModelCommitDialog";
+import { useModelCommit } from "./ModelCommitDialog";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { angleText, lengthText, useUnits } from "./Units";
+import type { WorkingChangesLoader } from "./WorkingChangesSource";
 import "./GitPanel.css";
 
 /** The letter and the word of what happened to a component, as VS Code marks a file. */
@@ -50,25 +49,21 @@ type Loaded =
  *
  * A click on a component that is there selects it in the view shown and moves the view to
  * it; a deleted one, a Storey or a CAD Attribute selects nothing. The list loads anew with
- * every new `project`, so after every change, Rückgängig and Wiederholen.
+ * every new loader `load`, so after every change, Rückgängig, Wiederholen and Model Commit.
  */
 export function GitWorkingChanges({
-  project,
+  load,
   targets,
 }: {
-  project: ProjectState;
+  load: WorkingChangesLoader;
   targets: SelectionTargets;
 }) {
-  const backend = useBackend();
   const target = useCurrentSelectionTarget(targets);
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
-  // Counts the Model Commits made, which load the list anew: a commit changes no project state.
-  const [commits, setCommits] = useState(0);
-  useEffect(() => onModelCommitted(() => setCommits((count) => count + 1)), []);
   useEffect(() => {
     // Only the answer for the newest state counts.
     let current = true;
-    void backend.workingChanges().then((result) => {
+    void load().then((result) => {
       if (current) {
         setLoaded(
           result.status === "ok"
@@ -80,7 +75,7 @@ export function GitWorkingChanges({
     return () => {
       current = false;
     };
-  }, [backend, project, commits]);
+  }, [load]);
   const show = (entityId: string) => {
     target?.select([entityId], "replace");
     target?.reveal?.(entityId);

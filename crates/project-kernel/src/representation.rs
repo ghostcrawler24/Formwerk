@@ -39,7 +39,11 @@ pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, Project
     require_directory(&root)?;
 
     let mut records = Vec::new();
-    collect_project_records(&root, &root, &mut records)?;
+    visit_record_files(&root, &root, &mut |path, _| {
+        let text = fs::read_to_string(path).map_err(read_path_error(&root, path))?;
+        records.push(ProjectRecord::new(project_relative_path(&root, path), text));
+        Ok(())
+    })?;
 
     Ok(ProjectSnapshot::from_records(root, records))
 }
@@ -1187,10 +1191,13 @@ const SKIPPED_DIRECTORIES: &[&str] = &[".cache", ".git"];
 /// there only while loading: the schemas are no Project Records.
 pub const AGENT_SCHEMA_FOLDER: &str = "schema";
 
-fn collect_project_records(
+/// Hands every file in the folder `current` of the project folder `root` that is a Project
+/// Record to `visit`, in no particular order, with its path and what its folder says of it:
+/// the files [`load_project`] reads.
+pub(crate) fn visit_record_files(
     root: &Path,
     current: &Path,
-    records: &mut Vec<ProjectRecord>,
+    visit: &mut dyn FnMut(&Path, &fs::DirEntry) -> Result<(), ProjectKernelError>,
 ) -> Result<(), ProjectKernelError> {
     for entry in fs::read_dir(current).map_err(read_path_error(root, current))? {
         let entry = entry.map_err(read_path_error(root, current))?;
@@ -1201,14 +1208,13 @@ fn collect_project_records(
             let file_name = entry.file_name();
             let schemas = current == root && file_name == AGENT_SCHEMA_FOLDER;
             if !schemas && !SKIPPED_DIRECTORIES.iter().any(|name| file_name == *name) {
-                collect_project_records(root, &path, records)?;
+                visit_record_files(root, &path, visit)?;
             }
             continue;
         }
 
         if is_project_record_path(&path) {
-            let text = fs::read_to_string(&path).map_err(read_path_error(root, &path))?;
-            records.push(ProjectRecord::new(project_relative_path(root, &path), text));
+            visit(&path, &entry)?;
         }
     }
 
@@ -1262,7 +1268,7 @@ fn collect_other_files(
 /// Path of a file or folder relative to the project folder, joined with `/` on
 /// every operating system, so record paths in projections, the Project Index,
 /// diagnostics and Change Entries are identical on Windows and Linux.
-fn project_relative_path(root: &Path, path: &Path) -> PathBuf {
+pub(crate) fn project_relative_path(root: &Path, path: &Path) -> PathBuf {
     match path.strip_prefix(root) {
         Ok(relative_path) => PathBuf::from(format_project_record_path(relative_path)),
         Err(_) => path.to_path_buf(),

@@ -29,6 +29,7 @@ import { GitWorkingChanges } from "./GitWorkingChanges";
 import { useOpenModelCommit } from "./ModelCommitDialog";
 import { MovedBand } from "./MovedBand";
 import type { SelectionTargets } from "./SelectionTarget";
+import { useWorkingChangesLoader } from "./WorkingChangesSource";
 import "./GitPanel.css";
 
 /** The id of the panel „Git“ in the layout contract. */
@@ -141,6 +142,7 @@ export function GitPanel({
   };
   const remote = useRemote(project);
   const current = useCurrentBranch(project);
+  const loadWorkingChanges = useWorkingChangesLoader(project);
   // The call to the Remote that runs, and why the last one was refused.
   const [running, setRunning] = useState<Exchange | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -285,7 +287,7 @@ export function GitPanel({
         onSignIn={() => void signIn()}
       />
       <div className="git-changes-part">
-        <GitWorkingChanges project={project} targets={targets} />
+        <GitWorkingChanges load={loadWorkingChanges} targets={targets} />
       </div>
       {historyOpen ? (
         <Separator
@@ -371,6 +373,7 @@ export function GitPanel({
         <div className="git-section-body" hidden={!historyOpen} style={{ height }}>
           <GitHistory
             project={project}
+            loadWorkingChanges={loadWorkingChanges}
             onChanged={onChanged}
             onCompare={onCompare}
             github={remote?.page?.url ?? null}

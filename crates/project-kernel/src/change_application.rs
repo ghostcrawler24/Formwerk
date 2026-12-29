@@ -10,6 +10,7 @@
 //! kind of change does there, and what blocks it, is its description
 //! ([`ProjectChange::describe`], `change_description.rs`).
 
+use std::cell::OnceCell;
 use std::path::{Path, PathBuf};
 
 use crate::ai_access::{AiAccess, LockedForAi, locked_for_ai};
@@ -752,7 +753,9 @@ fn check_work(
         return ChangeCheck::blocked(report, validations);
     }
 
-    let entries = change_summary(snapshot, &after, &report, &mut validations).into_entries();
+    let before_report = OnceCell::new();
+    let entries =
+        change_summary(snapshot, &before_report, &after, &report, &mut validations).into_entries();
     match source {
         ChangeSource::User => {
             if let Some(error) = locked_object_error(description, snapshot, &after, &entries) {

@@ -3,11 +3,24 @@
 //! component with its changed parameters. Before the first commit, the folder is compared
 //! with an empty project. Version control writes the state of a commit once to
 //! `.cache/commits/<id>/`, from where the kernel loads it.
+//!
+//! Both states are in memory (#500): the last commit as [`LastCommit`], loaded the first time
+//! it is needed after `HEAD` moved, and the project folder as the open project with its
+//! validation, as long as the folder holds its records ([`RecordFiles`]). Only after an edit by
+//! hand is the folder loaded and validated; the open project takes the edit in with the next
+//! change (`state_on_disk.rs`).
+//!
+//! [`RecordFiles`]: project_kernel::RecordFiles
 
+use std::cell::{OnceCell, Ref};
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
-use project_kernel::{CadAttributeKind, EntityKind, ProjectSnapshot, ValidationStatus};
+use project_kernel::{
+    CadAttributeKind, EntityKind, ProjectSnapshot, ValidationReport, ValidationStatus,
+    summarize_checked_change,
+};
 use serde::Serialize;
 
 use crate::model_commit::{commit_blocked, version_control_error};
@@ -18,6 +31,22 @@ use crate::{ChangeOperation, Orchestrator, OrchestratorError, ParameterKind};
 /// Folder below the project folder with the state of each commit read so far, one folder
 /// per commit ID; `.cache/` is never committed.
 const COMMITS_FOLDER: &str = ".cache/commits";
+
+/// What [`Orchestrator::set_after_working_changes`] is told: the project folder and its Working
+/// Changes.
+pub(crate) type AfterWorkingChanges = Arc<dyn Fn(&Path, &WorkingChanges) + Send + Sync>;
+
+/// The state of the last commit of the current branch in memory, against which the Working
+/// Changes compare; at most one. It holds for its commit, whose state never changes, so
+/// nobody has to renew it: a Model Commit, a switch, a merge, a Pull or `git` itself moves
+/// `HEAD`, and [`Orchestrator::last_commit`] sees another commit there.
+pub(crate) struct LastCommit {
+    /// `None` before the first commit, with an empty project.
+    commit_id: Option<String>,
+    snapshot: Arc<ProjectSnapshot>,
+    /// The kernel's validation of `snapshot`, once a deleted component needs it.
+    report: OnceCell<ValidationReport>,
+}
 
 /// The Working Changes of the open project, in the kernel's order (updated, then created,
 /// then deleted, each by record path).
@@ -115,35 +144,104 @@ pub enum ChangeValidation {
 }
 
 impl Orchestrator {
+    /// Calls `hook` with the project folder and the Working Changes each time they are asked
+    /// for: in tests (Seam B) it compares them with those of the folder and the commit loaded
+    /// anew.
+    pub fn set_after_working_changes(&mut self, hook: AfterWorkingChanges) {
+        self.after_working_changes = Some(hook);
+    }
+
     /// The Working Changes of the open project: what changed in the project folder since the
     /// last commit of the current branch, also by hand outside Formwerk, as the kernel's
     /// Change Summary; before the first commit everything is created. An error means there
     /// is no open project, or the folder or the last commit could not be read.
     pub fn working_changes(&self) -> Result<WorkingChanges, OrchestratorError> {
-        let folder = self.current_project()?.snapshot.root();
-        let current = self
-            .load_snapshot(folder)
-            .map_err(|error| kernel_error(folder, error))?;
-        let committed = self.last_commit_state(folder)?;
-        let summary = self.summary_of(&committed, &current);
-        Ok(WorkingChanges {
+        let open = self.current_project()?;
+        let folder = open.snapshot.root();
+        let edited = if self.is_on_disk(&open.snapshot) {
+            None
+        } else {
+            Some(
+                self.load_snapshot(folder)
+                    .map_err(|error| kernel_error(folder, error))?,
+            )
+        };
+        let (current, report) = match &edited {
+            Some(edited) => (edited, self.validated(edited)),
+            None => (&open.snapshot, open.report.clone().without_id_scheme()),
+        };
+        let committed = self.last_commit(folder)?;
+        let (summary, validations) =
+            summarize_checked_change(&committed.snapshot, &committed.report, current, &report);
+        self.profiler.validated(validations);
+        let changes = WorkingChanges {
             entries: summary.entries().iter().map(WorkingChange::from).collect(),
-            commit_blocked: commit_blocked(&self.validated(&current))
-                .map(|blocked| blocked.to_string()),
-        })
+            commit_blocked: commit_blocked(&report).map(|blocked| blocked.to_string()),
+        };
+        if let Some(hook) = &self.after_working_changes {
+            hook(folder, &changes);
+        }
+        Ok(changes)
     }
 
-    /// The project state of the last commit of the current branch, written once to
-    /// [`COMMITS_FOLDER`]; an empty project before the first commit.
-    fn last_commit_state(&self, folder: &Path) -> Result<ProjectSnapshot, OrchestratorError> {
-        match self
+    /// Whether the project folder holds the records of the open state `snapshot`, see
+    /// [`project_kernel::RecordFiles`].
+    fn is_on_disk(&self, snapshot: &ProjectSnapshot) -> bool {
+        self.record_files.borrow_mut().hold(snapshot)
+    }
+
+    /// [`Self::is_on_disk`], but every file is read, so also an edit by hand that left size and
+    /// time of change of a file is noticed: for a Model Commit, which must record what was
+    /// checked.
+    pub(crate) fn is_on_disk_read_anew(&self, snapshot: &ProjectSnapshot) -> bool {
+        self.record_files.borrow_mut().forget();
+        self.is_on_disk(snapshot)
+    }
+
+    /// The state of the last commit of the current branch: the one in memory, or another one if
+    /// `HEAD` moved since, shared with the state drawn of that commit (`state_scene.rs`) or
+    /// loaded ([`Self::commit_state`]).
+    fn last_commit(&self, folder: &Path) -> Result<Ref<'_, LastCommit>, OrchestratorError> {
+        let commit_id = self
             .version_control
             .head_commit(folder)
-            .map_err(version_control_error)?
-        {
-            Some(commit_id) => self.commit_state(folder, &commit_id),
-            None => Ok(ProjectSnapshot::empty(folder)),
+            .map_err(version_control_error)?;
+        let is_head = |last: &LastCommit| last.commit_id == commit_id;
+        if !self.last_commit.borrow().as_ref().is_some_and(is_head) {
+            // Forgotten first, so that never two are in memory.
+            self.last_commit.replace(None);
+            let snapshot = match &commit_id {
+                Some(commit_id) => match self.kept_states.commit(commit_id) {
+                    Some(kept) => kept,
+                    None => Arc::new(self.commit_state(folder, commit_id)?),
+                },
+                None => Arc::new(ProjectSnapshot::empty(folder)),
+            };
+            self.last_commit.replace(Some(LastCommit {
+                commit_id,
+                snapshot,
+                report: OnceCell::new(),
+            }));
         }
+        Ok(Ref::map(self.last_commit.borrow(), |last| {
+            last.as_ref().expect("just kept")
+        }))
+    }
+
+    /// The state of the commit `commit_id`, if it is the last commit in memory.
+    pub(crate) fn kept_last_commit(&self, commit_id: &str) -> Option<Arc<ProjectSnapshot>> {
+        self.last_commit
+            .borrow()
+            .as_ref()
+            .filter(|last| last.commit_id.as_deref() == Some(commit_id))
+            .map(|last| Arc::clone(&last.snapshot))
+    }
+
+    /// Forgets the last commit and the files read of the project folder, when a project is
+    /// opened or closed.
+    pub(crate) fn forget_compared_states(&mut self) {
+        self.last_commit.replace(None);
+        self.record_files.borrow_mut().forget();
     }
 
     /// The project state of the commit `commit_id`, written once to [`COMMITS_FOLDER`] and

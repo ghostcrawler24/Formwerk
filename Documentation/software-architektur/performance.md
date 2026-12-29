@@ -9,8 +9,9 @@ Alle Aufwands- und Wirkungsangaben in den Abschnitten 0–11 sind Schätzungen. 
 kommt die Messung (Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut sind davon
 das Messen** (Profil, Generator, Mess-Skript)**, der Index im Kernel**
 ([3.3](#33-index-statt-linearer-suche-im-kernel))**, das `DerivedModel`**
-([3.4](#34-einmal-ableiten-mehrfach-nutzen)) **und das einmalige Laden und Prüfen beim Öffnen
-und bei einer Änderung** ([3.5](#35-doppeltes-laden-und-validieren-streichen)).
+([3.4](#34-einmal-ableiten-mehrfach-nutzen))**, das einmalige Laden und Prüfen beim Öffnen
+und bei einer Änderung und die Working Changes ohne beides**
+([3.5](#35-doppeltes-laden-und-validieren-streichen)).
 
 **Entschieden am 26.11.2026:** Jeder Punkt von Stufe 0–4 und der 2D-Block ist mit dem Nutzer
 durchgegangen ([Abschnitt 11](#11-entscheidungen-26112026)). Wo Abschnitt 11 vom Text der
@@ -149,7 +150,8 @@ sequenceDiagram
     UI->>UI: Grundriss: structuredClone + Schraffuren + Linien-Meshes
     UI->>T: workingChanges()
     T->>O: lock()
-    O->>K: load_project (2. Mal) + validate (2. Mal)
+    O->>K: load_project: Stand des letzten Commits<br/>(nur, wenn HEAD ein anderer ist)
+    O->>K: Vergleich mit dem offenen Stand
     O-->>UI: Änderungen
 ```
 
@@ -175,7 +177,7 @@ flowchart TD
     K --> L[alle Meshes klonen<br/>+ ProjectState klonen]
     L --> M[voller JSON-Zustand an UI]
     M --> N[3D + Grundriss<br/>komplett neu]
-    N --> O[workingChanges:<br/>load + validate nochmal]
+    N --> O["workingChanges: Vergleich im Speicher<br/>(#500, vorher laden + prüfen)"]
 
     style I fill:#1f4d2c,stroke:#5cb874,color:#e6f4ea
     style G fill:#5c4214,stroke:#e0a040,color:#fff4e0
@@ -391,7 +393,7 @@ flowchart TD
 |---|---|---|
 | Öffnen | gebaut (#498): 1× / 1×; vorher 3× `load_project`, 3× `validate_project` | 1× / 1× |
 | Änderung | gebaut (#499): 1× / 1× (Löschen 1× / 3×); vorher 2× / 2× (2× / 4×) | 1× laden, danach weder laden noch prüfen |
-| `workingChanges()` nach jedem Zustand | 3. Laden + Validieren + Commit-Stand parsen | Ergebnis im Orchestrator cachen; Commit-Stand geparst im Speicher halten |
+| `workingChanges()` nach jedem Zustand | gebaut (#500): 0× / 0×; vorher 2× / 2×, je Schritt zweimal gerufen | 0× / 0× |
 
 - **Änderung, gebaut (#499).** Vorher lud der Kernel das Projekt für die Änderung, prüfte den
   Stand danach und schrieb ihn; dann las und prüfte `reload()` denselben Stand noch einmal.
@@ -447,9 +449,48 @@ flowchart TD
     bei 2500 3,1–4,9 → 1,5–2,2 s. Ohne den ersten Lauf nach dem Build: Er lud 8,6 s (1000) und
     18,9 s (2500), vermutlich weil die Dateien nicht mehr im Cache von Windows lagen. Dieses
     erste Lesen von der Platte bleibt auch bei einem einzigen Laden.
-- [GitWorkingChanges.tsx:71-83](../../app/src/workspace/GitWorkingChanges.tsx#L71-L83) ruft
-  `workingChanges()` bei jeder Zustandsänderung; besser verzögert (debounce) und nur, wenn das
-  Git-Panel sichtbar ist.
+- **Working Changes, gebaut (#500).** Vorher lud `working_changes()` bei jedem Aufruf den Ordner
+  und den Stand des letzten Commits und prüfte den Ordner zweimal (Change Summary und
+  `commitBlocked`).
+  - Jetzt vergleicht es ([working_changes.rs](../../crates/application-orchestrator/src/working_changes.rs))
+    zwei Stände im Speicher: das offene Projekt mit seinem `ValidationReport` und den Stand des
+    letzten Commits (`LastCommit`, höchstens einer). Der Kernel nimmt die Prüfungen als Argument
+    (`summarize_checked_change`).
+  - **Der Commit-Stand hängt an der Commit-ID**, nicht an Aufrufstellen: Jeder Aufruf fragt
+    `head_commit`. Steht dort ein anderer Commit (Model Commit, Branch-Wechsel, Merge, Pull, auch
+    ein `git commit` neben Formwerk), wird dessen Stand einmal geladen, beim ersten Aufruf
+    danach. Mit den Szenen eines Commits (`KeptStates`, `commit_snapshot`) teilt er sich den
+    Snapshot. Seine Prüfung entsteht einmal, wenn das erste gelöschte Bauteil sie braucht.
+  - **Änderungen von Hand im Projektordner** erscheinen wie vorher. `RecordFiles`
+    ([record_files.rs](../../crates/project-kernel/src/record_files.rs)) sagt ohne Laden, ob der
+    Ordner noch die Records des offenen Stands enthält: Es geht den Ordner durch und merkt sich
+    je gelesener Datei Größe, Änderungszeit und Hash des Texts. Nur Dateien, bei denen Größe
+    oder Zeit neu ist, liest es und vergleicht den Text mit dem Record; so braucht kein
+    Schreiben von Formwerk etwas zu melden. Eine Datei, deren letzte Änderung beim Hinsehen
+    keine 3 s her ist, merkt es sich nicht, denn eine zweite Änderung könnte dieselbe Zeit
+    tragen. Passt der Ordner nicht, wird er geladen und geprüft wie vorher, bis ihn die nächste
+    Änderung in den Zustand nimmt. Unbemerkt bleibt nur, was Größe **und** Zeit einer Datei
+    lässt, z. B. ein Werkzeug, das die Zeit zurücksetzt.
+  - **Der Model Commit** liest vor dem Commit jede Datei neu und vergleicht sie mit dem offenen
+    Stand; nur wenn alle gleich sind, gilt dessen Prüfung. Sonst lädt und prüft er wie vorher.
+    Eine Handänderung mit Fehler kommt so auch mit gleicher Größe und Zeit nicht in die History.
+  - Eine Branch ID auf `main` (`branchIdOnMain`) ist ein Fehler des offenen Stands, sperrte den
+    Model Commit aber nie, weil er einen Stand ohne ID-Schema prüfte. Das bleibt so
+    (`ValidationReport::without_id_scheme`).
+  - **Oberfläche:** Zwei Aufrufe je Schritt kamen von zwei Teilen des Panels *Git*, der Liste
+    *Changes* und dem Verlauf mit seiner Markierung. Beide teilen sich jetzt den laufenden
+    Aufruf (`useWorkingChangesLoader` in
+    [WorkingChangesSource.ts](../../app/src/workspace/WorkingChangesSource.ts)); eine fertige
+    Antwort wird nicht aufgehoben, damit keine Liste veraltet.
+  - Dass Einträge, Reihenfolge und `commitBlocked` die eines frischen Ladens sind, prüft der
+    Orchestrator der Tests bei **jedem** Aufruf in allen Testprogrammen
+    (`set_after_working_changes`, `assert_fresh_working_changes` in `tests/support`).
+  - Richtwert je Aufruf (Release, generierte Projekte, Median, Rechner unter Last): 1000 Elemente
+    0,9 s → 0,11 s, 2500 Elemente 2,9 s → 0,3 s. Was bleibt, ist fast nur der Gang durch den
+    Ordner (0,08–0,16 s bzw. 0,23–0,37 s); alle Dateien zu lesen kostete dort 0,2–0,3 s bzw.
+    0,6–0,8 s. Der **erste** Aufruf nach einem neuen Commit dauert weiter Sekunden (2500
+    Elemente rund 12 s), davon nur 1,4 s Laden: Der Rest schreibt vor allem den Stand des
+    Commits nach `.cache/commits/`.
 
 ### 3.6 Fang auf Schnittpunkte ohne O(n²) pro Mausbewegung
 

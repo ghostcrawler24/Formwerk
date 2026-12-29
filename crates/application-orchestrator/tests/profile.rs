@@ -289,7 +289,7 @@ fn the_component_list_makes_its_quantities_once_per_state_and_derives_nothing() 
 }
 
 #[test]
-fn the_working_changes_count_the_loads_of_the_folder_and_of_the_commit() {
+fn the_working_changes_load_the_last_commit_once_and_nothing_else() {
     hide_machine_git_configuration();
     let folder = project_with_two_walls();
     let user_data = UserDataFolder::new();
@@ -297,16 +297,17 @@ fn the_working_changes_count_the_loads_of_the_folder_and_of_the_commit() {
     set_test_author(folder.path());
     orchestrator.model_commit("Zwei Wände", "").unwrap();
 
-    let changes = orchestrator
-        .profiled("working_changes", |orchestrator| {
-            orchestrator.working_changes()
-        })
-        .unwrap();
-
-    assert_eq!(changes.entries, []);
-    // Validated for the Change Summary and for `commit_blocked`.
-    let profile = orchestrator.last_profile().unwrap();
-    assert_eq!(counts(profile), [2, 2, 0, 0, 0]);
+    // The first ones after the commit load it; from then on both states are in memory (#500).
+    for loads in [1, 0] {
+        let changes = orchestrator
+            .profiled("working_changes", |orchestrator| {
+                orchestrator.working_changes()
+            })
+            .unwrap();
+        assert_eq!(changes.entries, []);
+        let profile = orchestrator.last_profile().unwrap();
+        assert_eq!(counts(profile), [loads, 0, 0, 0, 0]);
+    }
 }
 
 #[test]
