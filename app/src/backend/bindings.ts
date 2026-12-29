@@ -2200,13 +2200,12 @@ async aiPrices() : Promise<AiPriceList> {
     return await TAURI_INVOKE("ai_prices");
 },
 /**
- * Sets the prices of the model `model` (USD for a million tokens in, out, read from the
- * cache and written to it) and answers
- * with the list. An error for a price below 0 or that is no number.
+ * Sets the price of the model `model` to `rates` and answers with the list. An error for a
+ * price below 0 or that is no number.
  */
-async setAiPrice(model: string, input: number, output: number, cacheRead: number, cacheWrite: number) : Promise<Result<AiPriceList, ErrorMessage>> {
+async setAiPrice(model: string, rates: AiRates) : Promise<Result<AiPriceList, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("set_ai_price", { model, input, output, cacheRead, cacheWrite }) };
+    return { status: "ok", data: await TAURI_INVOKE("set_ai_price", { model, rates }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2592,7 +2591,12 @@ export type AiEntryStatus =
 /**
  * Approval (#223): rejected by the user, or with an entry it depends on.
  */
-"rejected"
+"rejected" | 
+/**
+ * Ended undecided (E3), e.g. by a new order; only in what the orchestrator keeps of an
+ * AI Change Set that ended (#565).
+ */
+"lapsed"
 /**
  * A file the user attached: it is read in the UI and lives only in the order.
  */
@@ -2952,21 +2956,9 @@ model: string;
  */
 name: string; 
 /**
- * USD for a million tokens of the request.
+ * What its tokens cost.
  */
-input: number; 
-/**
- * USD for a million tokens of the answer.
- */
-output: number; 
-/**
- * USD for a million tokens of the request read from the provider's cache (#516).
- */
-cacheRead: number; 
-/**
- * USD for a million tokens of the request written to the provider's cache.
- */
-cacheWrite: number; 
+rates: AiRates; 
 /**
  * Whether the user changed this price from the shipped one.
  */
@@ -3020,6 +3012,26 @@ modelsAsOf: string;
  */
 defaultModel: string }
 /**
+ * USD for a million tokens, each way the usage counts them (#516).
+ */
+export type AiRates = { 
+/**
+ * For the tokens of the request.
+ */
+input: number; 
+/**
+ * For the tokens of the answer.
+ */
+output: number; 
+/**
+ * For the tokens of the request read from the provider's cache.
+ */
+cacheRead: number; 
+/**
+ * For the tokens of the request written to the provider's cache.
+ */
+cacheWrite: number }
+/**
  * Where a local server runs and which model it answers with, as the user typed it. Empty
  * text: not set, the provider's standard address and the server's own model.
  */
@@ -3052,7 +3064,7 @@ changes: AiEntryChange[];
  */
 warnings: string[]; 
 /**
- * Why a blocked entry is blocked: the kernel's message.
+ * Why a blocked entry is blocked: the kernel's message; why a lapsed one lapsed.
  */
 message?: string | null; 
 /**
