@@ -31,7 +31,6 @@ use super::lock_question::AiLockQuestion;
 use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries};
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
-use crate::renovation_filter::RenovationFilter;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 use crate::{
     AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, Orchestrator, OrchestratorError,
@@ -412,7 +411,7 @@ impl Orchestrator {
         open.build_preview(
             self.geometry_engine.as_ref(),
             &self.plan_pen_sets,
-            self.renovation_filter,
+            self.renovation_filter.as_deref(),
             &self.component_sources,
             &project.scenes,
             &undecided,
@@ -521,7 +520,7 @@ impl OpenSet {
         &mut self,
         engine: &dyn GeometryEngine,
         pen_sets: &PlanPenSets,
-        renovation_filter: RenovationFilter,
+        renovation_filter: Option<&str>,
         sources: &ComponentSources,
         scenes: &ProjectScenes,
         undecided: &[usize],
@@ -533,13 +532,14 @@ impl OpenSet {
             .checked_snapshot(profiler)
             .expect("the set was just checked")
             .clone();
+        let hidden = project_kernel::hidden_renovation_statuses(&after, renovation_filter);
         let after = self.meshes.scenes(
             engine,
             &after,
             &profiler.derived(&after),
             None,
             pen_sets,
-            renovation_filter,
+            &hidden,
             sources,
             profiler,
         );

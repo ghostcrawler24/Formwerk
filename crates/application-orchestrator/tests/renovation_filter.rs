@@ -5,13 +5,20 @@
 //! Step, and it is independent of the Layers. What it hides no selection takes.
 
 use application_orchestrator::{
-    Criterion, NewSlab, NewWall, OutlinePoint, ParameterSetting, ParameterValue, ProjectState,
-    RenovationFilter,
+    CadAttributeEdit, CadAttributeKind, Criterion, NewSlab, NewWall, OutlinePoint,
+    ParameterSetting, ParameterValue, ProjectState,
 };
 use serde_json::json;
 
 mod support;
 use support::{FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with};
+
+/// The supplied Umbau-Filter „Alle“.
+const ALL: &str = "renovation-filter-001";
+/// The supplied Umbau-Filter „Neu und Bestand“.
+const NEW_AND_EXISTING: &str = "renovation-filter-002";
+/// The supplied Umbau-Filter „Abbruch und Bestand“.
+const DEMOLITION_AND_EXISTING: &str = "renovation-filter-003";
 
 fn status(value: &str) -> ParameterSetting {
     ParameterSetting {
@@ -114,7 +121,7 @@ fn the_filter_hides_components_in_the_plan_and_in_3d_and_nothing_selects_them() 
     assert_eq!(shown(&orchestrator.project_state().unwrap()).0, everything);
 
     let new = orchestrator
-        .choose_renovation_filter(RenovationFilter::NewAndExisting)
+        .choose_renovation_filter(NEW_AND_EXISTING)
         .unwrap();
     let (plan, meshes, in_3d) = shown(&new);
     assert_eq!(plan, ["wall-001", "wall-002", "slab-001"]);
@@ -140,7 +147,7 @@ fn the_filter_hides_components_in_the_plan_and_in_3d_and_nothing_selects_them() 
     );
 
     let demolition = orchestrator
-        .choose_renovation_filter(RenovationFilter::DemolitionAndExisting)
+        .choose_renovation_filter(DEMOLITION_AND_EXISTING)
         .unwrap();
     let (plan, _, in_3d) = shown(&demolition);
     assert_eq!(plan, ["wall-002", "wall-003", "slab-002"]);
@@ -148,9 +155,7 @@ fn the_filter_hides_components_in_the_plan_and_in_3d_and_nothing_selects_them() 
     assert!(!has(&in_3d, "slab-001"));
 
     // Back to „Alle“; the filter wrote nothing and is no Undo Step.
-    let again = orchestrator
-        .choose_renovation_filter(RenovationFilter::All)
-        .unwrap();
+    let again = orchestrator.choose_renovation_filter(ALL).unwrap();
     assert_eq!(shown(&again).0, everything);
     assert_eq!(again.undo_steps, undo_steps);
     assert_eq!(support::folder_contents(folder.path()), files_before);
@@ -166,22 +171,19 @@ fn the_filter_ends_when_a_project_is_opened_again() {
         .create_wall(&wall(0.0, Some("demolish")))
         .unwrap();
     let filtered = orchestrator
-        .choose_renovation_filter(RenovationFilter::NewAndExisting)
+        .choose_renovation_filter(NEW_AND_EXISTING)
         .unwrap();
     assert!(shown(&filtered).0.is_empty());
     // The state names the filter, so the UI shows the one that holds.
-    assert_eq!(filtered.renovation_filter, RenovationFilter::NewAndExisting);
+    assert_eq!(filtered.renovation_filter, NEW_AND_EXISTING);
     let changed = orchestrator
         .create_wall(&wall(2.0, Some("existing")))
         .unwrap();
-    assert_eq!(
-        changed.state.renovation_filter,
-        RenovationFilter::NewAndExisting
-    );
+    assert_eq!(changed.state.renovation_filter, NEW_AND_EXISTING);
     orchestrator.close_project();
     let reopened = orchestrator.open_project(folder.path()).unwrap();
     assert_eq!(shown(&reopened).0, ["wall-001", "wall-002"]);
-    assert_eq!(reopened.renovation_filter, RenovationFilter::All);
+    assert_eq!(reopened.renovation_filter, ALL);
 }
 
 #[test]
@@ -207,14 +209,119 @@ fn a_window_and_a_door_are_hidden_with_their_wall() {
 
     // „Neu und Bestand“ hides the wall and with it what sits in it, though new by itself.
     orchestrator
-        .choose_renovation_filter(RenovationFilter::NewAndExisting)
+        .choose_renovation_filter(NEW_AND_EXISTING)
         .unwrap();
     assert!(selectable(&orchestrator).is_empty());
 
     // „Abbruch und Bestand“ shows the wall; the new window and door it hides by their own
     // status.
     orchestrator
-        .choose_renovation_filter(RenovationFilter::DemolitionAndExisting)
+        .choose_renovation_filter(DEMOLITION_AND_EXISTING)
         .unwrap();
     assert_eq!(selectable(&orchestrator), ["wall-001"]);
+}
+
+/// The switch `<status>.visible` of an Umbau-Filter, off.
+fn hide(status: &str) -> ParameterSetting {
+    ParameterSetting {
+        key: format!("{status}.visible"),
+        value: Some(ParameterValue::Switch(false)),
+    }
+}
+
+#[test]
+fn an_own_filter_hides_and_a_changed_entry_takes_effect_at_once() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    // wall-001 new, wall-002 existing, wall-003 demolish.
+    for (y, renovation) in [
+        (0.0, None),
+        (2.0, Some("existing")),
+        (4.0, Some("demolish")),
+    ] {
+        orchestrator.create_wall(&wall(y, renovation)).unwrap();
+    }
+    let created = orchestrator
+        .change_cad_attributes(&[CadAttributeEdit::Create {
+            kind: CadAttributeKind::RenovationFilter,
+            settings: vec![
+                ParameterSetting {
+                    key: "name".to_string(),
+                    value: Some(ParameterValue::Text("Nur Bestand".to_string())),
+                },
+                hide("demolish"),
+                hide("new"),
+            ],
+        }])
+        .unwrap();
+    assert_accepted(&created);
+    let names: Vec<&str> = created
+        .state
+        .renovation_filters
+        .iter()
+        .map(|filter| filter.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Alle",
+            "Neu und Bestand",
+            "Abbruch und Bestand",
+            "Nur Bestand"
+        ]
+    );
+    let own = created.state.renovation_filters[3].id.clone();
+
+    let chosen = orchestrator.choose_renovation_filter(&own).unwrap();
+    assert_eq!(chosen.renovation_filter, own);
+    let (plan, _, in_3d) = shown(&chosen);
+    assert_eq!(plan, ["wall-002"]);
+    assert!(!has(&in_3d, "wall-001"));
+    assert_eq!(
+        orchestrator.select_by_criteria(&[], None).unwrap(),
+        ["wall-002"]
+    );
+
+    // The entry shows demolition again: the scenes and the selection follow without a choice.
+    let changed = orchestrator
+        .change_cad_attributes(&[CadAttributeEdit::Change {
+            id: own,
+            settings: vec![ParameterSetting {
+                key: "demolish.visible".to_string(),
+                value: Some(ParameterValue::Switch(true)),
+            }],
+        }])
+        .unwrap();
+    assert_accepted(&changed);
+    assert_eq!(shown(&changed.state).0, ["wall-002", "wall-003"]);
+    let mut selectable = orchestrator.select_by_criteria(&[], None).unwrap();
+    selectable.sort();
+    assert_eq!(selectable, ["wall-002", "wall-003"]);
+}
+
+#[test]
+fn a_project_from_before_shows_the_supplied_filters_and_writes_nothing() {
+    let user_data = UserDataFolder::new();
+    let folder = support::fixture_project("valid-wall-hosted-opening");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    let state = orchestrator.open_project(folder.path()).unwrap();
+
+    let names: Vec<&str> = state
+        .renovation_filters
+        .iter()
+        .map(|filter| filter.name.as_str())
+        .collect();
+    assert_eq!(names, ["Alle", "Neu und Bestand", "Abbruch und Bestand"]);
+    assert_eq!(state.renovation_filter, ALL);
+    assert!(!folder.path().join("cad/renovation-filters.json").exists());
+    let list = orchestrator
+        .cad_attributes()
+        .unwrap()
+        .into_iter()
+        .find(|list| list.kind == CadAttributeKind::RenovationFilter)
+        .unwrap();
+    assert_eq!(list.entries.len(), 3);
+    assert_eq!(list.entries[1].name, "Neu und Bestand");
 }

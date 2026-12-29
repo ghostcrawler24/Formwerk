@@ -9,7 +9,7 @@ import type {
   MovedId,
   ProjectDiagnostic,
   ProjectState,
-  RenovationFilter,
+  ProjectRenovationFilter,
   ProjectStorey,
   StoreyScene,
 } from "../backend/BackendClient";
@@ -90,6 +90,7 @@ import { ValidationPanel, shownDiagnostics } from "./ValidationPanel";
 
 /** For a view without overlaid branches: the same empty list every render. */
 const NO_BRANCHES: readonly string[] = [];
+const NO_RENOVATION_FILTERS: readonly ProjectRenovationFilter[] = [];
 
 /**
  * The open project: registers its components with the layout contract and leaves their
@@ -486,10 +487,11 @@ export function Workspace({
   );
   // The Umbau-Filter, which the backend keeps for the session too and names in the state;
   // not in the project (#326).
-  const renovationFilter = project.renovationFilter ?? "all";
+  const renovationFilters = project.renovationFilters ?? NO_RENOVATION_FILTERS;
+  const renovationFilter = project.renovationFilter ?? "";
   const chooseRenovationFilter = useCallback(
-    (filter: RenovationFilter) =>
-      void backend.chooseRenovationFilter(filter).then((result) => {
+    (filterId: string) =>
+      void backend.chooseRenovationFilter(filterId).then((result) => {
         if (result.status === "ok") {
           onChanged(result.data);
         } else {
@@ -527,6 +529,7 @@ export function Workspace({
           }
         },
         choosePenSet,
+        renovationFilters,
         renovationFilter,
         chooseRenovationFilter,
         paperScales,
@@ -582,6 +585,7 @@ export function Workspace({
       markedInThreeD,
       lastStoreyId,
       choosePenSet,
+      renovationFilters,
       renovationFilter,
       chooseRenovationFilter,
       paperScales,
@@ -699,6 +703,7 @@ function workspaceRegistrations({
   lastStoreyId,
   removeThreeDMarquee,
   choosePenSet,
+  renovationFilters,
   renovationFilter,
   chooseRenovationFilter,
   paperScales,
@@ -757,8 +762,9 @@ function workspaceRegistrations({
   lastStoreyId: string | null;
   removeThreeDMarquee: () => void;
   choosePenSet: (storeyId: string, penSetId: string) => void;
-  renovationFilter: RenovationFilter;
-  chooseRenovationFilter: (filter: RenovationFilter) => void;
+  renovationFilters: readonly ProjectRenovationFilter[];
+  renovationFilter: string;
+  chooseRenovationFilter: (filterId: string) => void;
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (viewId: string, paperScale: number) => void;
   componentListPlacement: ComponentListPlacement;
@@ -835,6 +841,7 @@ function workspaceRegistrations({
           selectionTargets={selectionTargets}
           penSets={project.penSets ?? []}
           onPenSetChange={(penSetId) => choosePenSet(storey.id, penSetId)}
+          renovationFilters={renovationFilters}
           renovationFilter={renovationFilter}
           onRenovationFilterChange={chooseRenovationFilter}
           paperScale={paperScales.get(viewId) ?? DEFAULT_PAPER_SCALE}

@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 13 -->
+<!-- Version der Agent-Doku: 14 -->
 
 # Formwerk-Projekt für Agents
 
@@ -612,6 +612,23 @@ Die Einträge stehen in `cad/door-types.json`, unter `entries`, mit IDs wie `doo
 **Window Type / Door Type (Fenstertyp, Türtyp)**:
 CAD Attribute, auf das Fenster bzw. Türen verweisen (`typeRef`): Rahmen, Teilung, Verglasung, Türblatt, Zarge, nie Lage und Maße. Ein Fenster überschreibt einzelne Werte seines Typs; eine Änderung am Typ ändert alle Fenster, die den Wert nicht überschreiben. *Auf Typ zurücksetzen* nimmt einen überschriebenen Wert wieder aus dem Typ, *In Typ übernehmen* macht ihn zum Wert des Typs, *Als Typ speichern* macht aus den Werten eines Fensters einen neuen Typ.
 _Avoid_: Favorit, Vorlage
+
+## Attributart `renovationFilter` (Renovation Filter)
+
+Die Einträge stehen in `cad/renovation-filters.json`, unter `entries`, mit IDs wie `renovation-filter-001`.
+
+### Felder eines Eintrags
+
+- `name` (Name): Text
+- `existing.visible` (Bestand sichtbar): true oder false
+- `demolish.visible` (Abbruch sichtbar): true oder false
+- `new.visible` (Neu sichtbar): true oder false
+
+### Begriff
+
+**Renovation Filter (Umbau-Filter)**:
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`existing.visible`, `demolish.visible`, `new.visible`; fehlt das Feld, gezeigt). Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“; ein Projekt ohne die Datei hat sie auch so. Der gewählte Filter gilt für die Sitzung, die Saved View speichert ihn, sobald sie ihn hält; was er ausblendet, fehlt in 2D und 3D und wird nicht ausgewählt.
+_Avoid_: Filter, Phasenfilter
 
 ## Projekt-Dateien
 
@@ -4476,8 +4493,12 @@ Beziehung, in der ein Operator-Element den Körper eines Ziel-Elements veränder
 _Avoid_: Trim, Boolean (für die Beziehung; Boolean ist der Node)
 
 **Renovation Status (Umbau-Status)**:
-Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. Das Feld `renovationStatus` steht am Rahmen der Bauteil-Datei jeder Bauteilart; fehlt es, gilt Neu, und Neu wird nie geschrieben. Es ist ein Parameter im gemeinsamen Teil der Parameterliste, ein Feld der Werkzeug-Voreinstellungen und ein Kriterium der Abfrage, unabhängig vom Layer. Ein Feld des Elements, kein Parameter seines Main Node. Der Umbau-Filter der Sitzung („Alle“, „Neu und Bestand“, „Abbruch und Bestand“) blendet nach ihm aus (gebaut mit #326), das Stiftset „Umbau“ färbt nach ihm (#327); die Saved View speichert den Filter, sobald es sie gibt.
+Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. Das Feld `renovationStatus` steht am Rahmen der Bauteil-Datei jeder Bauteilart; fehlt es, gilt Neu, und Neu wird nie geschrieben. Es ist ein Parameter im gemeinsamen Teil der Parameterliste, ein Feld der Werkzeug-Voreinstellungen und ein Kriterium der Abfrage, unabhängig vom Layer. Ein Feld des Elements, kein Parameter seines Main Node. Der Renovation Filter blendet nach ihm aus, das Stiftset „Umbau“ färbt nach ihm (#327).
 _Avoid_: Phase
+
+**Renovation Filter (Umbau-Filter)**:
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`existing.visible`, `demolish.visible`, `new.visible`; fehlt das Feld, gezeigt). Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“; ein Projekt ohne die Datei hat sie auch so. Der gewählte Filter gilt für die Sitzung, die Saved View speichert ihn, sobald sie ihn hält; was er ausblendet, fehlt in 2D und 3D und wird nicht ausgewählt.
+_Avoid_: Filter, Phasenfilter
 
 **CAD Attribute**:
 Wiederverwendbare Einstellung: Layer, Building Material, Surface, Hatch Pattern, Aufbau, Stift, Profil, Einheit.

@@ -53,7 +53,7 @@ async function openEditor(
   return dialog;
 }
 
-test("the menu Attribute has an editor for each of the ten kinds", async () => {
+test("the menu Attribute has an editor for each of the eleven kinds", async () => {
   await openAttributesMenu(musterhausBackend());
 
   expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
@@ -68,6 +68,7 @@ test("the menu Attribute has an editor for each of the ten kinds", async () => {
     // The types of windows and doors (#344).
     "Fenstertypen",
     "Türtypen",
+    "Umbau-Filter",
     // The panel „Ebenen“ (#174), no editor.
     "Ebenen",
     // The panel „Oberflächen-Katalog“ (#189).

@@ -1697,9 +1697,9 @@ async choosePlanPenSet(storeyId: string, penSetId: string | null) : Promise<Resu
  * session through every change, until the project is opened or closed; nothing is written,
  * so there is neither a Working Change nor an Undo Step. An error without an open project.
  */
-async chooseRenovationFilter(filter: RenovationFilter) : Promise<Result<ProjectState, ErrorMessage>> {
+async chooseRenovationFilter(filterId: string) : Promise<Result<ProjectState, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("choose_renovation_filter", { filter }) };
+    return { status: "ok", data: await TAURI_INVOKE("choose_renovation_filter", { filterId }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -3098,7 +3098,12 @@ export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" |
 /**
  * Türtyp, in `cad/door-types.json` (#344), like the Window Type for doors.
  */
-"doorType"
+"doorType" | 
+/**
+ * Umbau-Filter, in `cad/renovation-filters.json` (#586): a name and for each
+ * Renovation Status whether its components are shown, e.g. `existing.visible`.
+ */
+"renovationFilter"
 /**
  * The entries of one kind of CAD Attribute, for its editor.
  */
@@ -4656,6 +4661,18 @@ address: string;
  */
 page?: RemotePage | null }
 /**
+ * An Umbau-Filter of the open project, to choose for the session.
+ */
+export type ProjectRenovationFilter = { 
+/**
+ * ID of the Umbau-Filter, e.g. `renovation-filter-001`.
+ */
+id: string; 
+/**
+ * Name of the Umbau-Filter, e.g. „Alle“.
+ */
+name: string }
+/**
  * The Project Settings for the dialog: the parameter list and the value of each of its
  * parameters (never `varied`).
  */
@@ -4719,10 +4736,16 @@ redo: string | null;
  */
 penSets?: ProjectPenSet[]; 
 /**
- * The Umbau-Filter of the session (#326), which the scenes follow; the UI shows it from
- * here. Optional in TypeScript, so that a state without it shows „Alle“.
+ * ID of the Umbau-Filter that applies (#326, #586), which the scenes follow: the one
+ * chosen for the session, else the first of `renovation_filters`; the UI shows it from
+ * here. Optional in TypeScript, so that a state without it shows the first.
  */
-renovationFilter?: RenovationFilter; 
+renovationFilter?: string; 
+/**
+ * The project's Umbau-Filters in the order of `cad/renovation-filters.json`; the
+ * supplied ones for a project without the file. Optional in TypeScript, like `pen_sets`.
+ */
+renovationFilters?: ProjectRenovationFilter[]; 
 /**
  * The current branch, from before the ID system of ADR 0019, that opening did not migrate
  * because it has Working Changes (#465): the UI asks as before a switch (*Erst
@@ -4827,22 +4850,6 @@ name: string;
  * The address of the page, e.g. `https://github.com/octocat/musterhaus`.
  */
 url: string }
-/**
- * Which components the scenes show.
- */
-export type RenovationFilter = 
-/**
- * All of them (Alle).
- */
-"all" | 
-/**
- * New components and those that exist, none under demolition (Neu und Bestand).
- */
-"newAndExisting" | 
-/**
- * Components under demolition and those that exist, no new ones (Abbruch und Bestand).
- */
-"demolitionAndExisting"
 /**
  * The corner of a corner window of the scene (#440), for its tool and its settings: the
  * partner wall, computed from the L corner at `end`, and the second leg in it.

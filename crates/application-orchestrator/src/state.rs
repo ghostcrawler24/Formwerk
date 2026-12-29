@@ -11,7 +11,6 @@ use project_kernel::{
 use serde::Serialize;
 
 use crate::history::{Direction, History};
-use crate::renovation_filter::RenovationFilter;
 use crate::{AllStoreysScene, GeometryHint, MovedId, OpenProject, ProjectUnits, StoreyScene};
 
 /// State of the open project after every operation.
@@ -49,10 +48,15 @@ pub struct ProjectState {
     /// them offers none.
     #[specta(optional)]
     pub pen_sets: Vec<ProjectPenSet>,
-    /// The Umbau-Filter of the session (#326), which the scenes follow; the UI shows it from
-    /// here. Optional in TypeScript, so that a state without it shows „Alle“.
+    /// ID of the Umbau-Filter that applies (#326, #586), which the scenes follow: the one
+    /// chosen for the session, else the first of `renovation_filters`; the UI shows it from
+    /// here. Optional in TypeScript, so that a state without it shows the first.
     #[specta(optional)]
-    pub renovation_filter: RenovationFilter,
+    pub renovation_filter: String,
+    /// The project's Umbau-Filters in the order of `cad/renovation-filters.json`; the
+    /// supplied ones for a project without the file. Optional in TypeScript, like `pen_sets`.
+    #[specta(optional)]
+    pub renovation_filters: Vec<ProjectRenovationFilter>,
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
     /// because it has Working Changes (#465): the UI asks as before a switch (*Erst
     /// committen…*, *Verwerfen*, *Abbrechen*) and answers with
@@ -99,6 +103,16 @@ pub struct ProjectPenSet {
     /// ID of the Pen Set, e.g. `pen-set-001`.
     pub id: String,
     /// Name of the Pen Set, e.g. „Standard“.
+    pub name: String,
+}
+
+/// An Umbau-Filter of the open project, to choose for the session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectRenovationFilter {
+    /// ID of the Umbau-Filter, e.g. `renovation-filter-001`.
+    pub id: String,
+    /// Name of the Umbau-Filter, e.g. „Alle“.
     pub name: String,
 }
 
@@ -149,11 +163,11 @@ pub enum DiagnosticSeverity {
 
 impl ProjectState {
     /// The state of the open `project` with its `history`, its scenes shown through the
-    /// Umbau-Filter `renovation_filter`.
+    /// Umbau-Filter `renovation_filter` chosen for the session.
     pub(crate) fn of(
         project: &OpenProject,
         history: &History,
-        renovation_filter: RenovationFilter,
+        renovation_filter: Option<&str>,
     ) -> Self {
         Self {
             folder: project.snapshot.root().to_path_buf(),
@@ -223,7 +237,19 @@ impl ProjectState {
                     name: entry.name().to_string(),
                 })
                 .collect(),
-            renovation_filter,
+            renovation_filter: project_kernel::renovation_filter(
+                &project.snapshot,
+                renovation_filter,
+            )
+            .map(|filter| filter.id().to_string())
+            .unwrap_or_default(),
+            renovation_filters: project_kernel::renovation_filters(&project.snapshot)
+                .iter()
+                .map(|filter| ProjectRenovationFilter {
+                    id: filter.id().to_string(),
+                    name: filter.name().to_string(),
+                })
+                .collect(),
             id_migration_pending: project.id_migration_pending.clone(),
             arrived_in_main: project.arrival.main_ids.clone(),
             id_aliases: project

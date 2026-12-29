@@ -52,7 +52,6 @@ import type {
   ProgressAction,
   ProjectSettings,
   ProjectState,
-  RenovationFilter,
   RecentProject,
   Result,
   SlabFromWalls,
@@ -2046,9 +2045,9 @@ export class MockBackendClient implements BackendClient {
    * Like the core (#326): the Umbau-Filter of the floor plan, for the session only: the scenes
    * lack the components it hides, and no selection takes them; no Working Change, no Undo Step.
    */
-  chooseRenovationFilter(filter: RenovationFilter): Promise<Result<ProjectState, ErrorMessage>> {
+  chooseRenovationFilter(filterId: string): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => {
-      project.chooseRenovationFilter(filter);
+      project.chooseRenovationFilter(filterId);
       return project.answer();
     });
   }

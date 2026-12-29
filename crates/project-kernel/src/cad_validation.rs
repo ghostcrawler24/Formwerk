@@ -23,11 +23,13 @@ use serde_json::Value;
 
 use crate::cad_attribute_table::pen_number_definition;
 use crate::component::contour::CUT_CONTOUR_LINE_TYPE_REF;
+use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
 use crate::component::types::{all_types, types_of_attribute, value_errors};
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
 use crate::object_parameters::ParameterDefinition;
 use crate::parameter_schema::ParameterSchema;
+use crate::renovation_filters::VISIBLE;
 use crate::representation::{cad_entries, string_field};
 use crate::side_surfaces::{ALL_SIDES, SIDE_SURFACES, sides_of};
 use crate::validation::{ValidationDiagnostic, require_schema_version};
@@ -55,10 +57,18 @@ pub(crate) fn validate_cad_records(
             ));
             continue;
         }
-        if kind == CadAttributeKind::PenSet && cad_entries(record).is_empty() {
+        if matches!(
+            kind,
+            CadAttributeKind::PenSet | CadAttributeKind::RenovationFilter
+        ) && cad_entries(record).is_empty()
+        {
             diagnostics.push(ValidationDiagnostic::error(
                 Some(record.relative_path().to_path_buf()),
-                format!("{} must contain at least one Pen Set", kind.record_path()),
+                format!(
+                    "{} must contain at least one {}",
+                    kind.record_path(),
+                    kind.label()
+                ),
             ));
         }
         let schema = kind.table().schema();
@@ -96,6 +106,7 @@ pub(crate) fn validate_cad_records(
                 CadAttributeKind::WindowType | CadAttributeKind::DoorType => {
                     check.opening_type(entry, kind);
                 }
+                CadAttributeKind::RenovationFilter => check.renovation_filter(entry),
             }
             check.use_with(entry, kind);
         }
@@ -466,6 +477,24 @@ impl<'a> EntryCheck<'a> {
     /// A Layer: `visible`, `wireframe` (standard `false`), `intersectionGroup` (#173, standard
     /// 1), `locked` (#171, standard `false`: open) and `folder` (#174, standard `""`: at the
     /// top).
+    /// An Umbau-Filter (#586): for each Renovation Status an object if it has one, whose
+    /// `visible` is a switch.
+    fn renovation_filter(&mut self, entry: &Value) {
+        for (status, _) in RENOVATION_STATUSES {
+            let Some(shown) = entry.get(status) else {
+                continue;
+            };
+            if !shown.is_object() {
+                self.error(format_args!("{status} must be an object"));
+            } else if shown
+                .get(VISIBLE)
+                .is_some_and(|visible| !visible.is_boolean())
+            {
+                self.error(format_args!("{status}.{VISIBLE} must be true or false"));
+            }
+        }
+    }
+
     fn layer(&mut self, entry: &Value) {
         self.boolean(entry, "visible");
         self.optional_boolean(entry, "wireframe");

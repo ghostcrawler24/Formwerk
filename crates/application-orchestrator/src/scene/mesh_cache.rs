@@ -9,7 +9,7 @@ use geometry::{CUT_PLANE_HEIGHT, GeometryEngine};
 use project_kernel::{
     DerivedModel, ProjectSnapshot, Storey, colors_by_renovation_status, derive_surfaces,
     objects_locked_for_ai, objects_on_hidden_layers, objects_on_layers_hidden_in,
-    objects_on_locked_layers, objects_on_wireframe_layers,
+    objects_on_locked_layers, objects_on_wireframe_layers, objects_with_renovation_status,
 };
 
 use super::plan::{PlanAttributes, renovation_colors};
@@ -18,7 +18,6 @@ use super::types::{AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, Store
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::{Profiler, Stage};
 use crate::progress::Progress;
-use crate::renovation_filter::RenovationFilter;
 
 /// The scenes of a loaded project and its geometry hints.
 pub(crate) struct ProjectScenes {
@@ -57,7 +56,7 @@ impl MeshCache {
         derived: &Arc<DerivedModel>,
         view: Option<&ProjectSnapshot>,
         pen_sets: &PlanPenSets,
-        renovation_filter: RenovationFilter,
+        hidden_statuses: &[&str],
         sources: &ComponentSources,
         profiler: &Profiler,
     ) -> ProjectScenes {
@@ -67,7 +66,7 @@ impl MeshCache {
             derived,
             view,
             pen_sets,
-            renovation_filter,
+            hidden_statuses,
             sources,
             profiler,
             Progress::none(),
@@ -84,7 +83,7 @@ impl MeshCache {
         derived: &Arc<DerivedModel>,
         view: Option<&ProjectSnapshot>,
         pen_sets: &PlanPenSets,
-        renovation_filter: RenovationFilter,
+        hidden_statuses: &[&str],
         sources: &ComponentSources,
         profiler: &Profiler,
         progress: Progress<'_>,
@@ -97,7 +96,9 @@ impl MeshCache {
             Some(view) => objects_on_layers_hidden_in(snapshot, view),
             None => objects_on_hidden_layers(snapshot),
         };
-        hidden.extend(renovation_filter.hidden(snapshot));
+        if !hidden_statuses.is_empty() {
+            hidden.extend(objects_with_renovation_status(snapshot, hidden_statuses));
+        }
         let all = sources.of(snapshot, derived);
         let components: Vec<&dyn ComponentSource> = all
             .iter()

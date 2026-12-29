@@ -99,6 +99,7 @@ test("the topbar shows the actions that name a menu in that menu and the others 
     "Layer-Kombinationen",
     "Fenstertypen",
     "Türtypen",
+    "Umbau-Filter",
     "Ebenen",
     "Oberflächen-Katalog",
   ]);

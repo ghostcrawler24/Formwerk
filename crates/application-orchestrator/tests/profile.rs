@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use application_orchestrator::{
     ActionProfile, ChangeStatus, NewWindow, OpeningAnchor, Orchestrator, PROFILE_PREFIX,
-    ParameterSetting, RenovationFilter, Stage, WallSide,
+    ParameterSetting, Stage, WallSide,
 };
 use project_kernel::{complete_loaded_project, load_project};
 use serde_json::Value;
@@ -19,6 +19,9 @@ use support::{
     hide_machine_git_configuration, orchestrator, orchestrator_with, project_from_m2,
     set_test_author, wall_from,
 };
+
+/// The supplied Umbau-Filter „Abbruch und Bestand“.
+const DEMOLITION_AND_EXISTING: &str = "renovation-filter-003";
 
 /// A project folder with two walls that do not touch, without a commit.
 fn project_with_two_walls() -> ProjectFixture {
@@ -245,7 +248,7 @@ fn a_view_drawn_differently_derives_the_open_project_no_second_time() {
 
     let state = orchestrator
         .profiled("choose_renovation_filter", |orchestrator| {
-            orchestrator.choose_renovation_filter(RenovationFilter::DemolitionAndExisting)
+            orchestrator.choose_renovation_filter(DEMOLITION_AND_EXISTING)
         })
         .unwrap();
     assert_eq!(counts(orchestrator.last_profile().unwrap())[2], 0);

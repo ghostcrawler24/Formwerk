@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use crate::ProjectSnapshot;
 use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, use_label};
+use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
 use crate::component::types::{read_type_value, type_fields, types_of_attribute, write_type_value};
 use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATORS};
 use crate::hatch_orientation::{HATCH_ORIENTATION, HatchOrientation};
@@ -20,6 +21,7 @@ use crate::object_parameters::{
 };
 use crate::parameter_schema::{InitialValue, ParameterSchema, SchemaField, copied_value};
 use crate::pen_sets::supplied_pen_sets;
+use crate::renovation_filters::VISIBLE;
 use crate::surface_catalog::surface_catalog;
 
 /// The table of one kind of CAD Attribute.
@@ -41,7 +43,7 @@ pub(crate) struct CadAttributeTable {
 }
 
 /// The table of every kind, in the order of [`CadAttributeKind::ALL`].
-const TABLES: [CadAttributeTable; 11] = [
+const TABLES: [CadAttributeTable; 12] = [
     CadAttributeTable {
         kind: CadAttributeKind::Layer,
         record_path: "cad/layers.json",
@@ -141,6 +143,15 @@ const TABLES: [CadAttributeTable; 11] = [
         label: "Door Type",
         new_name: "Neuer Türtyp",
         fields: Vec::new,
+        supplied: Vec::new,
+    },
+    CadAttributeTable {
+        kind: CadAttributeKind::RenovationFilter,
+        record_path: "cad/renovation-filters.json",
+        id_prefix: "renovation-filter",
+        label: "Renovation Filter",
+        new_name: "Neuer Umbau-Filter",
+        fields: renovation_filter_fields,
         supplied: Vec::new,
     },
 ];
@@ -723,6 +734,24 @@ fn layer_combination_fields() -> Vec<SchemaField> {
             Some(layer_states(snapshot))
         })),
     ]
+}
+
+/// The fields of each Renovation Status of an Umbau-Filter, below the object of the status
+/// (`existing.visible`), so that more of how a status is shown joins it there.
+fn renovation_filter_fields() -> Vec<SchemaField> {
+    RENOVATION_STATUSES
+        .iter()
+        .map(|(status, label)| {
+            SchemaField::new(parameter(
+                &format!("{status}.{VISIBLE}"),
+                &format!("{label} sichtbar"),
+                ParameterKind::Switch,
+            ))
+            // Missing: shown.
+            .standard(switch(true))
+            .initial(value(switch(true)))
+        })
+        .collect()
 }
 
 /// The first entry of `snapshot` that the reference `parameter` offers, by its kind and

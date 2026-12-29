@@ -7,8 +7,7 @@ use project_kernel::{ProjectKernelError, ProjectSnapshot, complete_loaded_projec
 
 use crate::arrival_in_main::Arrival;
 use crate::{
-    CheckedSnapshot, Orchestrator, OrchestratorError, ProgressAction, ProjectState,
-    RenovationFilter, agent_guide,
+    CheckedSnapshot, Orchestrator, OrchestratorError, ProgressAction, ProjectState, agent_guide,
 };
 
 impl Orchestrator {
@@ -85,7 +84,7 @@ impl Orchestrator {
         self.forget_compared_states();
         self.history.clear();
         self.plan_pen_sets.clear();
-        self.renovation_filter = RenovationFilter::default();
+        self.renovation_filter = None;
         self.clipboard = None;
     }
 
@@ -122,7 +121,7 @@ impl Orchestrator {
         self.forget_compared_states();
         self.history.clear();
         self.plan_pen_sets.clear();
-        self.renovation_filter = RenovationFilter::default();
+        self.renovation_filter = None;
         self.clipboard = None;
         let mut project = self.load_checked(checked, Some(ProgressAction::OpenProject));
         project.agent_guide_failure = agent_guide_failure;

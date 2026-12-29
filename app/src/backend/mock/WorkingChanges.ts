@@ -284,6 +284,7 @@ const CAD_ATTRIBUTE_LABELS: Record<CadAttributeKind, string> = {
   assembly: "Aufbau",
   lineType: "Linientyp",
   criteriaSet: "Criteria Set",
+  renovationFilter: "Umbau-Filter",
   layerCombination: "Layer-Kombination",
   windowType: "Fenstertyp",
   doorType: "Türtyp",

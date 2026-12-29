@@ -13,6 +13,7 @@ import type {
 } from "../BackendClient";
 // The data the kernel supplies, read as it is, so that the mock does not copy it.
 import lineTypes from "../../../../crates/project-kernel/data/line-types.json";
+import renovationFilters from "../../../../crates/project-kernel/data/renovation-filters.json";
 import surfaceCatalog from "../../../../crates/project-kernel/data/surface-catalog.json";
 import { criterionProblem } from "./Criteria";
 
@@ -114,7 +115,20 @@ export const MOCK_ATTRIBUTE_KINDS: readonly {
     recordPath: "cad/window-types.json",
   },
   { kind: "doorType", prefix: "door-type", label: "Door Type", recordPath: "cad/door-types.json" },
+  {
+    kind: "renovationFilter",
+    prefix: "renovation-filter",
+    label: "Renovation Filter",
+    recordPath: "cad/renovation-filters.json",
+  },
 ];
+
+/** The Renovation Statuses an Umbau-Filter says something about, with their labels (#586). */
+export const MOCK_FILTERED_STATUSES = [
+  ["existing", "Bestand"],
+  ["demolish", "Abbruch"],
+  ["new", "Neu"],
+] as const;
 
 /** The path of the Project Record of the CAD Attributes of `kind`, e.g. `cad/layers.json`. */
 export function mockRecordPath(kind: CadAttributeKind): string {
@@ -383,6 +397,13 @@ export function mockAttributeParameters(
     case "windowType":
     case "doorType":
       return [parameter("code", "Kürzel", "text"), name];
+    case "renovationFilter":
+      return [
+        name,
+        ...MOCK_FILTERED_STATUSES.map(([status, label]) =>
+          parameter(`${status}.visible`, `${label} sichtbar`, "switch"),
+        ),
+      ];
     case "layerCombination":
       return [
         name,
@@ -632,6 +653,10 @@ export function mockStandardAttributeValue(kind: CadAttributeKind, key: string):
     case "layer.locked":
     case "surface.textureAlpha":
       return false;
+    case "renovationFilter.existing.visible":
+    case "renovationFilter.demolish.visible":
+    case "renovationFilter.new.visible":
+      return true;
     case "layer.intersectionGroup":
       return 1;
     case "lineType.scale":
@@ -726,6 +751,11 @@ export function mockNewAttributeValues(
       return { name: "Neuer Fenstertyp" };
     case "doorType":
       return { name: "Neuer Türtyp" };
+    case "renovationFilter":
+      return {
+        name: "Neuer Umbau-Filter",
+        ...Object.fromEntries(MOCK_FILTERED_STATUSES.map(([status]) => [`${status}.visible`, true])),
+      };
   }
 }
 
@@ -845,6 +875,16 @@ export const MOCK_ATTRIBUTES: MockAttributes = {
   // Like a project without `cad/window-types.json` and `cad/door-types.json` (#344).
   windowType: [],
   doorType: [],
+  // The supplied Umbau-Filters of a new project (#586), read from the kernel's data.
+  renovationFilter: renovationFilters.map((filter, index) => ({
+    id: `renovation-filter-${String(index + 1).padStart(3, "0")}`,
+    values: {
+      name: filter.name,
+      ...Object.fromEntries(
+        MOCK_FILTERED_STATUSES.map(([status]) => [`${status}.visible`, filter[status].visible]),
+      ),
+    },
+  })),
 };
 
 /**
@@ -896,6 +936,14 @@ export function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnost
       }
       seen.add(number);
     }
+  }
+  if (attributes.renovationFilter.length === 0) {
+    errors.push({
+      severity: "error",
+      entityId: null,
+      recordPath: "cad/renovation-filters.json",
+      message: "cad/renovation-filters.json must contain at least one Renovation Filter",
+    });
   }
   for (const entry of attributes.criteriaSet) {
     const rows = Array.isArray(entry.values.criteria) ? entry.values.criteria : [];

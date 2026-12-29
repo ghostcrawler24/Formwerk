@@ -68,6 +68,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
       layerCombination: [...before.layerCombination],
       windowType: [...before.windowType],
       doorType: [...before.doorType],
+      renovationFilter: [...before.renovationFilter],
     };
     const counters = new Map(numbers.attributes);
     const kindOf = (id: string) =>

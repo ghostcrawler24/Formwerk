@@ -11,7 +11,7 @@
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, ChangeOperation, CompareBase, CompareMark,
     CompareMarkChange, CompareModelScene, CompareScene, NewWindow, OpeningAnchor, Orchestrator,
-    ParameterSetting, ParameterValue, RenovationFilter, Stage, WallSide,
+    ParameterSetting, ParameterValue, Stage, WallSide,
 };
 
 mod support;
@@ -19,6 +19,9 @@ use support::{
     FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
     set_test_author, wall_from,
 };
+
+/// The supplied Umbau-Filter „Abbruch und Bestand“.
+const DEMOLITION_AND_EXISTING: &str = "renovation-filter-003";
 
 #[test]
 fn the_compare_mode_marks_the_working_changes_against_the_last_commit_and_follows_each_change() {
@@ -153,7 +156,7 @@ fn what_the_umbau_filter_of_the_session_hides_is_hidden_in_the_commit_too() {
             .unwrap(),
     );
     orchestrator
-        .choose_renovation_filter(RenovationFilter::DemolitionAndExisting)
+        .choose_renovation_filter(DEMOLITION_AND_EXISTING)
         .unwrap();
 
     let compared = orchestrator

@@ -354,6 +354,21 @@ Anders als der Profil-Manager von Archicad entsteht ein Profil aus dem einfachen
 - **Szene:** Ist das gewählte Stiftset eines Geschosses so gekennzeichnet, trägt dessen `StoreyScene` `renovationColors` (`SceneRenovationColor { status, color, entityIds }`, immer drei Einträge in der Reihenfolge Neu, Abbruch, Bestand, mit den Bauteilen des Geschosses je Status); für jedes andere Set fehlt das Feld. Der Viewport zeichnet Kontur, Linien und Vordergrund der Schraffur in der Farbe des Status (`ViewportScene.renovationColors`), ein Bauteil in keiner Liste als Neu; `pens` bleibt die Stifttabelle des Sets (Strichstärken).
 - **CAD-Attribute ergänzen:** Hat ein älteres Projekt kein Stiftset mit dem Kennzeichen, hängt es das mitgelieferte „Umbau“ ans Ende von `cad/pen-sets.json` (nächste ID, z. B. `pen-set-004`). Gefunden wird es am Kennzeichen, nicht am Namen: Ein umbenanntes Set bleibt, es kommt kein zweites dazu.
 
+## Umbau-Filter
+
+**Gebaut mit [#586](https://github.com/ghostcrawler24/Formwerk/issues/586) (M24).** Ein Umbau-Filter ist ein Eintrag in `cad/renovation-filters.json` (ID-Präfix `renovation-filter`) mit `name` und je Umbau-Status ein Objekt:
+
+```json
+{ "id": "renovation-filter-002", "name": "Neu und Bestand",
+  "existing": { "visible": true }, "demolish": { "visible": false }, "new": { "visible": true } }
+```
+
+- **Felder:** `existing.visible`, `demolish.visible`, `new.visible` (Schalter; fehlt das Feld, wird gezeigt). Weiteres zur Darstellung eines Status kommt in dasselbe Objekt (#587).
+- **Mitgeliefert** (`data/renovation-filters.json`): „Alle“, „Neu und Bestand“, „Abbruch und Bestand“. Ein neues Projekt bekommt sie in die Datei. Ein Projekt ohne die Datei hat sie trotzdem (mit den IDs `renovation-filter-001` bis `-003`), ohne dass beim Öffnen etwas geschrieben wird; die erste Änderung eines Umbau-Filters schreibt sie mit.
+- **Prüfung:** mindestens ein Eintrag; je Status, wenn vorhanden, ein Objekt mit `visible` als Schalter.
+- **Wahl:** Die Liste „Umbau-Filter“ am Grundriss zeigt die Einträge des Projekts. Die Wahl gilt für die Sitzung; ohne Wahl, oder wenn der gewählte Eintrag fehlt, gilt der erste.
+- **Editor:** *Attribute → Umbau-Filter*.
+
 ## Node-Vorlagen
 
 **Stand:** Beschlossen am 15.10.2026, nicht gebaut; kommen mit M11.1

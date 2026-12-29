@@ -17,6 +17,7 @@ use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
 use crate::line_types::{complete_line_types, standard_line_types};
 use crate::pen_sets::{complete_pen_sets, supplied_pen_set_entries};
+use crate::renovation_filters::supplied_renovation_filter_entries;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, format_project_record_one_line_from};
 use crate::{ChangedRecord, ProjectSnapshot};
@@ -61,12 +62,14 @@ pub enum CadAttributeKind {
     WindowType,
     /// Türtyp (#344), in `cad/door-types.json`, like the Window Type for doors.
     DoorType,
+    /// Umbau-Filter (#586), in `cad/renovation-filters.json`; see `renovation_filters.rs`.
+    RenovationFilter,
 }
 
 impl CadAttributeKind {
     /// Every kind: those of the standard set in the order it gives out their IDs, then
-    /// Criteria Sets, Layer Combinations, Window Types and Door Types.
-    pub const ALL: [CadAttributeKind; 11] = [
+    /// Criteria Sets, Layer Combinations, Window Types, Door Types and Umbau-Filters.
+    pub const ALL: [CadAttributeKind; 12] = [
         CadAttributeKind::Layer,
         CadAttributeKind::PenSet,
         CadAttributeKind::HatchPattern,
@@ -78,6 +81,7 @@ impl CadAttributeKind {
         CadAttributeKind::LayerCombination,
         CadAttributeKind::WindowType,
         CadAttributeKind::DoorType,
+        CadAttributeKind::RenovationFilter,
     ];
 
     /// The kinds of the standard set of a new project, in the order it gives out their
@@ -195,9 +199,9 @@ impl LayerKind {
 /// The files of the standard set with their texts, in the order of
 /// [`CadAttributeKind::STANDARD`]; the IDs come from `ids`.
 ///
-/// With `with_types` also the Window and Door Types (#346) and the glass of their glazing
-/// (#302), which only a new project gets, after
-/// the others so that no ID of them moves; „CAD-Attribute ergänzen“ gives an old project none.
+/// With `with_types` also the Window and Door Types (#346), the glass of their glazing (#302)
+/// and the Umbau-Filters (#586), which only a new project gets, after the others so that no ID
+/// of them moves; „CAD-Attribute ergänzen“ gives an old project none.
 pub(crate) fn standard_set(
     ids: &mut IdAssignment<'_>,
     with_types: bool,
@@ -407,6 +411,9 @@ pub(crate) fn standard_set(
             let entries = standard_entries(types, &glass, ids);
             files.push((types.kind(), cad_file_text(types.kind(), &entries)));
         }
+        let kind = CadAttributeKind::RenovationFilter;
+        let filters = supplied_renovation_filter_entries(|| ids.next_id(kind.id_prefix()));
+        files.push((kind, cad_file_text(kind, &filters)));
     }
     files
 }

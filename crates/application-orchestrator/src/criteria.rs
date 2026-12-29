@@ -6,7 +6,6 @@
 use serde::{Deserialize, Serialize};
 
 use crate::projects::kernel_error;
-use crate::renovation_filter::RenovationFilter;
 use crate::{Orchestrator, OrchestratorError};
 
 /// One condition on the components, in the format of the entries of `cad/criteria.json`:
@@ -79,18 +78,24 @@ impl Orchestrator {
             .collect();
         let hits = project_kernel::select_by_criteria(snapshot, &criteria, storey)
             .map_err(|error| kernel_error(snapshot.root(), error))?;
-        Ok(selectable(snapshot, self.renovation_filter, hits))
+        let hidden_statuses = self.hidden_renovation_statuses();
+        Ok(selectable(snapshot, &hidden_statuses, hits))
     }
 }
 
 /// Those of `hits` that a selection may take: not on a hidden or a locked Layer and not hidden by the Umbau-Filter (#326).
 fn selectable(
     snapshot: &project_kernel::ProjectSnapshot,
-    renovation_filter: RenovationFilter,
+    hidden_statuses: &[&str],
     hits: Vec<String>,
 ) -> Vec<String> {
     let mut hidden = project_kernel::objects_on_hidden_layers(snapshot);
-    hidden.extend(renovation_filter.hidden(snapshot));
+    if !hidden_statuses.is_empty() {
+        hidden.extend(project_kernel::objects_with_renovation_status(
+            snapshot,
+            hidden_statuses,
+        ));
+    }
     let locked = project_kernel::objects_on_locked_layers(snapshot);
     hits.into_iter()
         .filter(|id| !hidden.contains(id) && !locked.contains(id))

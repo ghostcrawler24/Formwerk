@@ -13,7 +13,6 @@ use project_kernel::{DerivedModel, MergeSide, ProjectSnapshot};
 
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
-use crate::renovation_filter::RenovationFilter;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 use crate::{
     AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
@@ -85,14 +84,14 @@ impl KeptStates {
 }
 
 /// How the scenes of states are drawn: by `engine`, with the components of `sources`, each
-/// floor plan with the Pen Set `pen_sets` give it, without what `renovation_filter` hides and
+/// floor plan with the Pen Set `pen_sets` give it, without the components of `hidden_statuses` (Umbau-Filter) and
 /// what is on a hidden Layer: of the state itself, or with `view` of the state a view shows,
 /// e.g. for the base of the Compare Mode (#386).
 pub(crate) struct StatePainter<'a> {
     pub(crate) engine: &'a dyn GeometryEngine,
     pub(crate) sources: &'a ComponentSources,
     pub(crate) pen_sets: &'a PlanPenSets,
-    pub(crate) renovation_filter: RenovationFilter,
+    pub(crate) hidden_statuses: Vec<&'static str>,
     pub(crate) view: Option<&'a ProjectSnapshot>,
     /// Measures what it draws (`profile.rs`).
     pub(crate) profiler: &'a Profiler,
@@ -121,7 +120,7 @@ impl StatePainter<'_> {
             &derived,
             self.view,
             self.pen_sets,
-            self.renovation_filter,
+            &self.hidden_statuses,
             self.sources,
             self.profiler,
         )
@@ -310,11 +309,12 @@ impl Orchestrator {
     /// The painter that draws like the floor plans of the open project, with the Pen Sets
     /// chosen and the Umbau-Filter of the session, and the states kept.
     pub(crate) fn session_painter(&mut self) -> (StatePainter<'_>, &mut KeptStates) {
+        let hidden_statuses = self.hidden_renovation_statuses();
         let painter = StatePainter {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,
             pen_sets: &self.plan_pen_sets,
-            renovation_filter: self.renovation_filter,
+            hidden_statuses,
             view: None,
             profiler: &self.profiler,
         };
@@ -329,11 +329,12 @@ impl Orchestrator {
         &'a mut self,
         view: Option<&'a ProjectSnapshot>,
     ) -> (StatePainter<'a>, &'a mut KeptStates) {
+        let hidden_statuses = self.hidden_renovation_statuses();
         let painter = StatePainter {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,
             pen_sets: &self.plan_pen_sets,
-            renovation_filter: self.renovation_filter,
+            hidden_statuses,
             view: view.or_else(|| self.open_project.as_ref().map(|open| &open.snapshot)),
             profiler: &self.profiler,
         };

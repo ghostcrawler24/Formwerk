@@ -9,7 +9,6 @@ import type {
   AllStoreysScene,
   ParameterSetting,
   ProjectState,
-  RenovationFilter,
   SceneMesh,
   SceneOpening,
   SceneSlab,
@@ -37,7 +36,7 @@ import {
 } from "./OpeningSettings";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
-import { hiddenByRenovationFilter } from "./RenovationFilter";
+import { hiddenByRenovationFilter, mockRenovationFilter } from "./RenovationFilter";
 import { revealSides } from "./Reveal";
 import { atPlane } from "./WindowShape";
 import { slabContour, slabLayers, slabParameters, slabSurface } from "./SlabParameters";
@@ -667,7 +666,7 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
 export function derivedState(
   state: MockProjectState,
   planPenSets: ReadonlyMap<string, string>,
-  renovationFilter: RenovationFilter,
+  renovationFilter: string | null,
   history: Pick<ProjectState, "undo" | "undoSteps" | "redo">,
 ): ProjectState {
   const copy = structuredClone(state.project);
@@ -729,7 +728,11 @@ export function derivedState(
       id,
       name: String(values.name ?? ""),
     })),
-    renovationFilter,
+    renovationFilter: mockRenovationFilter(state, renovationFilter)?.id ?? "",
+    renovationFilters: state.attributes.renovationFilter.map(({ id, values }) => ({
+      id,
+      name: String(values.name ?? ""),
+    })),
   };
 }
 

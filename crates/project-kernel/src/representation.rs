@@ -770,6 +770,17 @@ pub struct CadAttribute {
 }
 
 impl CadAttribute {
+    /// `json` as an entry of `kind` in the file at `record_path`; `None` without an `id`.
+    pub(crate) fn of(kind: CadAttributeKind, record_path: PathBuf, json: Value) -> Option<Self> {
+        Some(Self {
+            id: string_field(&json, "id")?.to_string(),
+            kind,
+            name: string_field(&json, "name").unwrap_or("").to_string(),
+            record_path,
+            json,
+        })
+    }
+
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -1523,13 +1534,7 @@ fn parse_cad_attributes(records: &[ProjectRecord]) -> Vec<CadAttribute> {
             cad_entries(record)
                 .iter()
                 .filter_map(move |entry| {
-                    Some(CadAttribute {
-                        id: string_field(entry, "id")?.to_string(),
-                        kind,
-                        name: string_field(entry, "name").unwrap_or("").to_string(),
-                        record_path: record.relative_path.clone(),
-                        json: entry.clone(),
-                    })
+                    CadAttribute::of(kind, record.relative_path.clone(), entry.clone())
                 })
                 .collect::<Vec<_>>()
         })

@@ -266,7 +266,7 @@ test("the Umbau-Filter of the view keeps hiding what it hides in the Compare Mod
 
   fireEvent.change(
     within(screen.getByRole("main")).getByRole("combobox", { name: "Umbau-Filter" }),
-    { target: { value: "demolitionAndExisting" } },
+    { target: { value: "renovation-filter-003" } },
   );
 
   // The new walls are hidden, the existing one is drawn in the colours of the comparison.

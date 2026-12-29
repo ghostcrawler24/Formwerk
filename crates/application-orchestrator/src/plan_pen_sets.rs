@@ -54,6 +54,10 @@ impl Orchestrator {
             .open_project
             .as_mut()
             .ok_or(OrchestratorError::NoOpenProject)?;
+        let hidden = project_kernel::hidden_renovation_statuses(
+            &project.snapshot,
+            self.renovation_filter.as_deref(),
+        );
         match pen_set_id {
             Some(id) => {
                 self.plan_pen_sets
@@ -70,7 +74,7 @@ impl Orchestrator {
             &project.derived,
             None,
             &self.plan_pen_sets,
-            self.renovation_filter,
+            &hidden,
             &self.component_sources,
             &self.profiler,
         );

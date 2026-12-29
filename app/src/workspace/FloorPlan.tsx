@@ -4,7 +4,7 @@ import type {
   CompareScene,
   ModelBranch,
   ProjectPenSet,
-  RenovationFilter,
+  ProjectRenovationFilter,
   ProjectState,
   ProjectStorey,
   StoreyScene,
@@ -113,6 +113,7 @@ export function FloorPlan({
   selectionTargets,
   penSets,
   onPenSetChange,
+  renovationFilters,
   renovationFilter,
   onRenovationFilterChange,
   paperScale,
@@ -145,9 +146,10 @@ export function FloorPlan({
   /** Takes the Pen Set chosen for the plan; the scene drawn with it comes back as `scene`. */
   onPenSetChange: (penSetId: string) => void;
   /** The Umbau-Filter of the session, which hides components in the plan and in 3D (#326). */
-  renovationFilter: RenovationFilter;
+  renovationFilters: readonly ProjectRenovationFilter[];
+  renovationFilter: string;
   /** Takes the Umbau-Filter chosen; the scenes without the hidden components come back. */
-  onRenovationFilterChange: (filter: RenovationFilter) => void;
+  onRenovationFilterChange: (filterId: string) => void;
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
   onPaperScaleChange: (paperScale: number) => void;
@@ -344,7 +346,11 @@ export function FloorPlan({
             chosen={scene.penSetId ?? penSets[0]?.id ?? ""}
             onChoose={onPenSetChange}
           />
-          <RenovationFilterChoice chosen={renovationFilter} onChoose={onRenovationFilterChange} />
+          <RenovationFilterChoice
+            filters={renovationFilters}
+            chosen={renovationFilter}
+            onChoose={onRenovationFilterChange}
+          />
           {marquee !== null && (
             <button type="button" className="btn" onClick={() => setMarquee(null)}>
               Markierungsbereich entfernen
@@ -438,24 +444,20 @@ function PenSetChoice({
   );
 }
 
-/** The entries of the choice „Umbau-Filter“ (#326), by the Renovation Status they keep. */
-const RENOVATION_FILTERS: readonly { value: RenovationFilter; label: string }[] = [
-  { value: "all", label: "Alle" },
-  { value: "newAndExisting", label: "Neu und Bestand" },
-  { value: "demolitionAndExisting", label: "Abbruch und Bestand" },
-];
-
 /**
- * The choice „Umbau-Filter“ at the plan (#326): `chosen` of „Alle“, „Neu und Bestand“ and
- * „Abbruch und Bestand“; another goes to `onChoose`. What it hides is missing in the plan and
- * in 3D and cannot be selected. Like the Pen Set it holds for the session, not in the project.
+ * The choice „Umbau-Filter“ at the plan (#326): the Umbau-Filters `filters` of the project by
+ * name (#586), `chosen` the one that applies; another goes to `onChoose`. What it hides is
+ * missing in the plan and in 3D and cannot be selected. Like the Pen Set the choice holds for
+ * the session, not in the project.
  */
 function RenovationFilterChoice({
+  filters,
   chosen,
   onChoose,
 }: {
-  chosen: RenovationFilter;
-  onChoose: (filter: RenovationFilter) => void;
+  filters: readonly ProjectRenovationFilter[];
+  chosen: string;
+  onChoose: (filterId: string) => void;
 }) {
   return (
     <select
@@ -463,11 +465,11 @@ function RenovationFilterChoice({
       aria-label="Umbau-Filter"
       title="Umbau-Filter, nach dem Bauteile im Grundriss und in 3D gezeigt werden"
       value={chosen}
-      onChange={(event) => onChoose(event.target.value as RenovationFilter)}
+      onChange={(event) => onChoose(event.target.value)}
     >
-      {RENOVATION_FILTERS.map(({ value, label }) => (
-        <option key={value} value={value}>
-          {label}
+      {filters.map((filter) => (
+        <option key={filter.id} value={filter.id}>
+          {filter.name}
         </option>
       ))}
     </select>

@@ -137,10 +137,8 @@ pub(crate) fn cad_attributes_of(snapshot: &ProjectSnapshot) -> Vec<CadAttributeL
                 .map(|parameter| definition(snapshot, parameter))
                 .collect(),
             new_values: shown(project_kernel::new_cad_attribute_values(snapshot, kind)),
-            entries: snapshot
-                .cad_attributes()
+            entries: entries_of(snapshot, kind)
                 .iter()
-                .filter(|entry| entry.kind() == kind)
                 .map(|entry| CadAttributeEntry {
                     id: entry.id().to_string(),
                     name: entry.name().to_string(),
@@ -153,6 +151,25 @@ pub(crate) fn cad_attributes_of(snapshot: &ProjectSnapshot) -> Vec<CadAttributeL
             supplied: supplied(kind, shown),
         })
         .collect()
+}
+
+/// The entries of `kind` in `snapshot`; a project without their file has the supplied
+/// Umbau-Filters all the same (#586).
+fn entries_of(
+    snapshot: &ProjectSnapshot,
+    kind: project_kernel::CadAttributeKind,
+) -> Vec<project_kernel::CadAttribute> {
+    match kind {
+        project_kernel::CadAttributeKind::RenovationFilter => {
+            project_kernel::renovation_filters(snapshot)
+        }
+        _ => snapshot
+            .cad_attributes()
+            .iter()
+            .filter(|entry| entry.kind() == kind)
+            .cloned()
+            .collect(),
+    }
 }
 
 /// The change „Attribute ändern“ of the Project Kernel for `edits`.
@@ -198,6 +215,7 @@ impl From<CadAttributeKind> for project_kernel::CadAttributeKind {
             CadAttributeKind::LayerCombination => Self::LayerCombination,
             CadAttributeKind::WindowType => Self::WindowType,
             CadAttributeKind::DoorType => Self::DoorType,
+            CadAttributeKind::RenovationFilter => Self::RenovationFilter,
         }
     }
 }

@@ -187,7 +187,6 @@ pub use remote::{
     MovedId, ProjectRemote, PullOutcome, RemotePage, clone_project, connect_remote, fetch_remote,
     pull_remote, push_remote, update_branch,
 };
-pub use renovation_filter::RenovationFilter;
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
 pub use scene::{
@@ -206,7 +205,7 @@ pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
-pub use state::{ProjectIdAlias, ProjectPenSet};
+pub use state::{ProjectIdAlias, ProjectPenSet, ProjectRenovationFilter};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use wall_adjust::WallAdjust;
@@ -239,7 +238,7 @@ pub struct Orchestrator {
     plan_pen_sets: PlanPenSets,
     /// The Umbau-Filter of the session (#326, `renovation_filter.rs`); kept here for the same
     /// reason.
-    renovation_filter: RenovationFilter,
+    renovation_filter: Option<String>,
     /// The AI providers (M10); orders run outside the lock, see [`ai::run_ai_order`].
     ai: ai::AiState,
     /// The Zwischenablage of the open project (#325, `clipboard.rs`); kept here for the same
@@ -334,7 +333,7 @@ impl Orchestrator {
             component_sources: ComponentSources::default(),
             history: History::default(),
             plan_pen_sets: PlanPenSets::default(),
-            renovation_filter: RenovationFilter::default(),
+            renovation_filter: None,
             ai: ai::AiState::default(),
             clipboard: None,
             merge: None,
@@ -407,6 +406,10 @@ impl Orchestrator {
         let id_migration_pending = same.and_then(|open| open.id_migration_pending.clone());
         let arrival = same.map(|open| open.arrival.clone()).unwrap_or_default();
         let derived = self.profiler.derived(&snapshot);
+        let hidden = project_kernel::hidden_renovation_statuses(
+            &snapshot,
+            self.renovation_filter.as_deref(),
+        );
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
@@ -419,7 +422,7 @@ impl Orchestrator {
                 &derived,
                 None,
                 &self.plan_pen_sets,
-                self.renovation_filter,
+                &hidden,
                 &self.component_sources,
                 &self.profiler,
                 Progress::of(self.progress_listener.as_ref(), action),

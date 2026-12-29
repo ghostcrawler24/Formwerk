@@ -1,0 +1,20 @@
+[
+  {
+    "name": "Alle",
+    "existing": { "visible": true },
+    "demolish": { "visible": true },
+    "new": { "visible": true }
+  },
+  {
+    "name": "Neu und Bestand",
+    "existing": { "visible": true },
+    "demolish": { "visible": false },
+    "new": { "visible": true }
+  },
+  {
+    "name": "Abbruch und Bestand",
+    "existing": { "visible": true },
+    "demolish": { "visible": true },
+    "new": { "visible": false }
+  }
+]

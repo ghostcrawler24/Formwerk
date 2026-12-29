@@ -62,6 +62,7 @@ mod record_files;
 mod record_folder;
 mod record_replacement;
 mod reference_side_switch;
+mod renovation_filters;
 mod representation;
 mod restoration;
 mod side_surfaces;
@@ -203,6 +204,7 @@ pub use provenance::{
 pub use record_diff::{ParameterChange, ParameterState};
 pub use record_files::RecordFiles;
 pub use record_replacement::RecordReplacement;
+pub use renovation_filters::{hidden_renovation_statuses, renovation_filter, renovation_filters};
 pub use representation::load_other_files;
 pub use representation::{
     AGENT_SCHEMA_FOLDER, AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex,

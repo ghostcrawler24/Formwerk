@@ -12,7 +12,6 @@ import type {
   CompareModelScene,
   CompareScene,
   ChangeOperation,
-  RenovationFilter,
   StoreyScene,
   WorkingChange,
 } from "../BackendClient";
@@ -41,7 +40,9 @@ function withLayersOf(base: MockProjectState, view: MockProjectState): MockProje
     ...own,
     ...base.attributes.layer.filter(({ id }) => !own.some((other) => other.id === id)),
   ];
-  return { ...base, attributes: { ...base.attributes, layer } };
+  // The Umbau-Filter is that of the view too, like in the core.
+  const { renovationFilter } = view.attributes;
+  return { ...base, attributes: { ...base.attributes, layer, renovationFilter } };
 }
 
 /** The mark of every component in `changes`, a deleted host followed by its subblocks. */
@@ -65,7 +66,7 @@ export function compareScene(
   subject: { readonly state: MockProjectState; readonly branch: string | null },
   committed: { readonly id: string; readonly state: MockProjectState } | null,
   planPenSets: ReadonlyMap<string, string>,
-  renovationFilter: RenovationFilter,
+  renovationFilter: string | null,
 ): CompareScene | string {
   const sceneOf = (state: MockProjectState): StoreyScene | undefined =>
     derivedState(state, planPenSets, renovationFilter, NO_HISTORY).scenes.find(
@@ -107,7 +108,7 @@ export function compareModelScene(
   current: MockProjectState,
   committed: { readonly id: string; readonly state: MockProjectState } | null,
   planPenSets: ReadonlyMap<string, string>,
-  renovationFilter: RenovationFilter,
+  renovationFilter: string | null,
 ): CompareModelScene {
   const modelOf = (state: MockProjectState) =>
     derivedState(state, planPenSets, renovationFilter, NO_HISTORY).allStoreysScene;

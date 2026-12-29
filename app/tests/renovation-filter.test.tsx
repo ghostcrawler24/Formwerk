@@ -5,13 +5,16 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+// The entries the kernel supplies, which the mock has too.
+import supplied from "../../crates/project-kernel/data/renovation-filters.json";
 import { chooseFromMenu } from "./shellButtons";
 
 /*
  * Der Umbau-Filter (#326) at Seam C: the choice „Umbau-Filter“ at the floor plan beside
  * „Stiftset“ with „Alle“, „Neu und Bestand“ and „Abbruch und Bestand“. A component the filter
  * hides is missing from the plan and from 3D, and no selection takes it; one without the
- * field is new.
+ * field is new. The filters are entries of the project (#586): the menu „Attribute“ edits them
+ * and the choice lists them.
  */
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
@@ -75,11 +78,11 @@ test("a change of the filter hides the components in the plan and in 3D, and not
   const choose = vi.spyOn(backend, "chooseRenovationFilter");
   const plan = await openPlan(backend);
 
-  fireEvent.change(filterChoice(), { target: { value: "newAndExisting" } });
+  fireEvent.change(filterChoice(), { target: { value: "renovation-filter-002" } });
   await waitFor(() =>
     expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
   );
-  expect(choose).toHaveBeenLastCalledWith("newAndExisting");
+  expect(choose).toHaveBeenLastCalledWith("renovation-filter-002");
   expect(filterChoice()).toHaveDisplayValue("Neu und Bestand");
   const state = await choose.mock.results[0]?.value;
   expect(state.data.allStoreysScene.meshes.map((mesh: { entityId: string }) => mesh.entityId))
@@ -87,14 +90,14 @@ test("a change of the filter hides the components in the plan and in 3D, and not
   const selected = await backend.selectByCriteria([], null);
   expect(selected.status === "ok" && selected.data).toEqual(["wall-001", "wall-002"]);
 
-  fireEvent.change(filterChoice(), { target: { value: "demolitionAndExisting" } });
+  fireEvent.change(filterChoice(), { target: { value: "renovation-filter-003" } });
   await waitFor(() =>
     expect(viewportContent(plan)?.objectIds).toEqual(["wall-002", "wall-003"]),
   );
   const demolition = await backend.selectByCriteria([], null);
   expect(demolition.status === "ok" && demolition.data).toEqual(["wall-002", "wall-003"]);
 
-  fireEvent.change(filterChoice(), { target: { value: "all" } });
+  fireEvent.change(filterChoice(), { target: { value: "renovation-filter-001" } });
   await waitFor(() =>
     expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002", "wall-003"]),
   );
@@ -106,7 +109,7 @@ test("after „Projekt schließen“ and opening it again, the filter is „Alle
     folders: { [FOLDER]: { project: musterhaus() } },
   });
   let plan = await openPlan(backend);
-  fireEvent.change(filterChoice(), { target: { value: "newAndExisting" } });
+  fireEvent.change(filterChoice(), { target: { value: "renovation-filter-002" } });
   await waitFor(() =>
     expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]),
   );
@@ -118,5 +121,88 @@ test("after „Projekt schließen“ and opening it again, the filter is „Alle
   expect(filterChoice()).toHaveDisplayValue("Alle");
   await waitFor(() =>
     expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002", "wall-003"]),
+  );
+});
+
+/** The names the choice „Umbau-Filter“ offers. */
+function offered(): (string | null)[] {
+  return within(filterChoice())
+    .getAllByRole("option")
+    .map((option) => option.textContent);
+}
+
+/** Opens the editor „Umbau-Filter“ of the menu „Attribute“, once its entries are listed. */
+async function openEditor(): Promise<HTMLElement> {
+  await chooseFromMenu("Attribute", "Umbau-Filter");
+  const dialog = await screen.findByRole("dialog", { name: "Umbau-Filter" });
+  await within(dialog).findByRole("option", { name: /Neu und Bestand/ });
+  return dialog;
+}
+
+async function confirm(dialog: HTMLElement): Promise<void> {
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Umbau-Filter" })).toBeNull());
+}
+
+test("an own filter of the editor stands in the choice, hides, and a change of it shows at once", async () => {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus() } },
+  });
+  const plan = await openPlan(backend);
+
+  let dialog = await openEditor();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Neu" }));
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
+    target: { value: "Nur Bestand" },
+  });
+  expect(within(dialog).getByRole("checkbox", { name: "Bestand sichtbar" })).toBeChecked();
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Abbruch sichtbar" }));
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Neu sichtbar" }));
+  await confirm(dialog);
+
+  await waitFor(() =>
+    expect(offered()).toEqual(["Alle", "Neu und Bestand", "Abbruch und Bestand", "Nur Bestand"]),
+  );
+  fireEvent.change(filterChoice(), { target: { value: "renovation-filter-004" } });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-002"]));
+  const selected = await backend.selectByCriteria([], null);
+  expect(selected.status === "ok" && selected.data).toEqual(["wall-002"]);
+
+  dialog = await openEditor();
+  fireEvent.click(within(dialog).getByRole("option", { name: /Nur Bestand/ }));
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Abbruch sichtbar" }));
+  await confirm(dialog);
+
+  await waitFor(() =>
+    expect(viewportContent(plan)?.objectIds).toEqual(["wall-002", "wall-003"]),
+  );
+});
+
+test("the mock has the entries the backend supplies to a new project", async () => {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus() } },
+  });
+  await openPlan(backend);
+
+  const lists = await backend.cadAttributes();
+  const list = lists.status === "ok" && lists.data.find(({ kind }) => kind === "renovationFilter");
+
+  expect(list && list.entries.map(({ id, name }) => [id, name])).toEqual(
+    supplied.map(({ name }, index) => [`renovation-filter-00${index + 1}`, name]),
+  );
+  expect(
+    list &&
+      list.entries.map(({ values }) =>
+        Object.fromEntries(values.map(({ key, value }) => [key, value])),
+      ),
+  ).toEqual(
+    supplied.map(({ name, existing, demolish, new: fresh }) => ({
+      name,
+      "existing.visible": existing.visible,
+      "demolish.visible": demolish.visible,
+      "new.visible": fresh.visible,
+    })),
   );
 });

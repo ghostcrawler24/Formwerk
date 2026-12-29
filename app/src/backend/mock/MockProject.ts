@@ -30,7 +30,6 @@ import type {
   ProjectRemote,
   PullOutcome,
   ProjectState,
-  RenovationFilter,
   Result,
   StoreyScene,
   WorkingChanges,
@@ -406,7 +405,7 @@ export class MockProject {
   #redoSteps: MockUndoStep[] = [];
   /** The Pen Set chosen for the floor plan of each Storey, by its ID, for the session (#185). */
   readonly #planPenSets = new Map<string, string>();
-  #renovationFilter: RenovationFilter = "all";
+  #renovationFilter: string | null = null;
 
   constructor(
     folder: string,
@@ -1820,13 +1819,13 @@ export class MockProject {
   }
 
   /** The Umbau-Filter of the session (#326), which the scenes and selections follow. */
-  get renovationFilter(): RenovationFilter {
+  get renovationFilter(): string | null {
     return this.#renovationFilter;
   }
 
-  /** Shows the components `filter` keeps, for the session only: no Working Change, no Undo Step. */
-  chooseRenovationFilter(filter: RenovationFilter): void {
-    this.#renovationFilter = filter;
+  /** Shows the components the filter `filterId` keeps, for the session only: no Working Change, no Undo Step. */
+  chooseRenovationFilter(filterId: string): void {
+    this.#renovationFilter = filterId;
   }
 
   /**

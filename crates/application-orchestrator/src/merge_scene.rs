@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
-use crate::renovation_filter::RenovationFilter;
 use crate::scene::ComponentSources;
 use crate::state_scene::{KeptStates, SceneMark, StateKey, StateModel, StatePainter, StatePlan};
 use crate::{
@@ -207,7 +206,7 @@ fn merge_painter<'a>(
         engine,
         sources,
         pen_sets,
-        renovation_filter: RenovationFilter::default(),
+        hidden_statuses: Vec::new(),
         view: None,
         profiler,
     }

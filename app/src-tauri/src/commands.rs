@@ -33,8 +33,8 @@ use application_orchestrator::{
     CornerMove, Criterion, ErrorMessage, ModelCommit, MultiplyOpening, NewDoor, NewSlab,
     NewSlabCutout, NewWall, NewWindow, ObjectParameter, ObjectTransform, OpeningFlip, OpeningMove,
     OpeningRehost, ParameterDefinition, ParameterSetting, ProjectSettings, ProjectState,
-    RecentProject, RenovationFilter, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
-    StoreyScene, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    RecentProject, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, StoreyScene,
+    WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
 use application_orchestrator::{
     BranchCodeSuggestion, HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide,
@@ -1049,8 +1049,8 @@ backend_commands! {
     /// components, in 2D and in 3D, and which no selection takes. The choice holds for the
     /// session through every change, until the project is opened or closed; nothing is written,
     /// so there is neither a Working Change nor an Undo Step. An error without an open project.
-    fn choose_renovation_filter(filter: RenovationFilter) -> Result<ProjectState, ErrorMessage>
-        => choose_renovation_filter(filter);
+    fn choose_renovation_filter(filter_id: String) -> Result<ProjectState, ErrorMessage>
+        => choose_renovation_filter(&filter_id);
 
     /// Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
     /// session; without, `tool_presets` gives the standard values. An error for a tool without a

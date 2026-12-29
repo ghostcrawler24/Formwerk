@@ -100,6 +100,12 @@ export const ATTRIBUTE_EDITORS: readonly {
     label: "Türtypen",
     title: "Türtypen mit Kürzel, Türblatt, Zarge und Laibung bearbeiten",
   },
+  {
+    kind: "renovationFilter",
+    id: "attributes-renovation-filter",
+    label: "Umbau-Filter",
+    title: "Umbau-Filter anlegen und festlegen, welchen Umbau-Status sie zeigen",
+  },
 ];
 
 /**

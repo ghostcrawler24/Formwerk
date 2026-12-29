@@ -168,6 +168,9 @@ pub enum CadAttributeKind {
     WindowType,
     /// Türtyp, in `cad/door-types.json` (#344), like the Window Type for doors.
     DoorType,
+    /// Umbau-Filter, in `cad/renovation-filters.json` (#586): a name and for each
+    /// Renovation Status whether its components are shown, e.g. `existing.visible`.
+    RenovationFilter,
 }
 
 /// Something to choose: the value stored and its label.
@@ -626,6 +629,7 @@ impl From<project_kernel::CadAttributeKind> for CadAttributeKind {
             project_kernel::CadAttributeKind::LayerCombination => Self::LayerCombination,
             project_kernel::CadAttributeKind::WindowType => Self::WindowType,
             project_kernel::CadAttributeKind::DoorType => Self::DoorType,
+            project_kernel::CadAttributeKind::RenovationFilter => Self::RenovationFilter,
         }
     }
 }
