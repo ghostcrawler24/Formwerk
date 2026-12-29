@@ -510,6 +510,15 @@ fn after_each_order_exactly_one_follow_up_in_ask_mode_goes_out_and_the_chat_show
     assert_eq!(last_check, n - 3, "the checks come before the follow-up");
 }
 
+/// The number of sections of orders in the file of the comments of a run, which the summary of
+/// the run ends (#523).
+fn sections_of_orders(file: &str) -> usize {
+    let (orders, _) = file
+        .split_once("\n## Zusammenfassung\n")
+        .expect("the summary ends the file");
+    orders.matches("\n## ").count()
+}
+
 #[test]
 fn the_comment_is_in_test_run_in_the_markdown_and_in_the_file_of_the_run() {
     let user_data = UserDataFolder::new();
@@ -542,11 +551,7 @@ fn the_comment_is_in_test_run_in_the_markdown_and_in_the_file_of_the_run() {
     assert!(file.contains("Ergebnis: erreicht"), "{file}");
     assert!(file.contains(COMMENT), "{file}");
     assert_eq!(
-        file.matches(
-            "
-## "
-        )
-        .count(),
+        sections_of_orders(&file),
         1,
         "one section per order: {file}"
     );
@@ -563,15 +568,7 @@ fn the_file_of_the_run_has_a_section_for_each_order() {
     let file =
         fs::read_to_string(user_data.path().join(COMMENTS_FOLDER).join("lauf-1.md")).unwrap();
 
-    assert_eq!(
-        file.matches(
-            "
-## "
-        )
-        .count(),
-        2,
-        "{file}"
-    );
+    assert_eq!(sections_of_orders(&file), 2, "{file}");
     assert_eq!(file.matches(COMMENT).count(), 2, "{file}");
 }
 
