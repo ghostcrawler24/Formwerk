@@ -1,19 +1,22 @@
-//! The check for a new version of Formwerk (#529): a thin adapter on Tauri's updater plugin,
-//! without the orchestrator and its lock. Besides the adapter crates it is the only place of
-//! Formwerk with network (ADR 0008, addendum). It asks for the `latest.json` of the newest
-//! release, whose address stands in `tauri.conf.json` (`plugins.updater`); the public key
-//! there stays empty until the releases are signed (#534), the check does not need it.
+//! The check for a new version of Formwerk (#529) and its installing (#530): a thin adapter
+//! on Tauri's updater plugin, without the orchestrator. Besides the adapter crates it is the
+//! only place of Formwerk with network (ADR 0008, addendum). It asks for the `latest.json` of
+//! the newest release, whose address stands in `tauri.conf.json` (`plugins.updater`); only a
+//! package signed for the public key there is installed. The key stays empty until the
+//! releases are signed (#534): the check does not need it, the installing refuses without it.
 
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use application_orchestrator::ErrorMessage;
 use serde::Serialize;
-use tauri::{AppHandle, Runtime, Url};
-use tauri_plugin_updater::{Error as PluginError, UpdaterExt};
+use tauri::{AppHandle, Manager, Runtime, Url};
+use tauri_plugin_updater::{Error as PluginError, Update, UpdaterExt};
 
-use crate::{Build, TestOverrides};
+use crate::{Build, OffTheLock, TestOverrides};
 
-/// How long the update server may take to answer.
+/// How long the update server may take to answer the check. The download of the package has
+/// no limit: the plugin does not carry this one over to it.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// A newer version of Formwerk than the one that runs.
@@ -25,23 +28,33 @@ pub struct AvailableUpdate {
     pub notes: Option<String>,
 }
 
-/// Why the check has no answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Why the check has no answer, or a new version was not installed.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UpdateError {
     /// The update server could not be reached.
     NoConnection,
     /// The server answered, but not with update information the app can read.
     InvalidUpdateInfo,
+    /// The package has no signature, or not one for the public key in the configuration.
+    WrongSignature,
+    /// The signed package could not be loaded or installed, with the reason.
+    InstallFailed(String),
 }
 
 impl std::fmt::Display for UpdateError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::NoConnection => "Keine Verbindung zum Update-Server.",
-            Self::InvalidUpdateInfo => {
-                "Die Update-Informationen sind ungültig und wurden nicht verwendet."
-            }
-        })
+        match self {
+            Self::NoConnection => formatter.write_str("Keine Verbindung zum Update-Server."),
+            Self::InvalidUpdateInfo => formatter
+                .write_str("Die Update-Informationen sind ungültig und wurden nicht verwendet."),
+            Self::WrongSignature => formatter.write_str(
+                "Das Update ist nicht von Formwerk signiert und wurde nicht installiert.",
+            ),
+            Self::InstallFailed(reason) => write!(
+                formatter,
+                "Das Update konnte nicht installiert werden: {reason}"
+            ),
+        }
     }
 }
 
@@ -92,18 +105,96 @@ pub async fn check_for_update<R: Runtime>(
     app: &AppHandle<R>,
     source: &UpdateSource,
 ) -> Result<Option<AvailableUpdate>, UpdateError> {
+    let update = newer_version(app, source).await?;
+    Ok(update.map(|update| AvailableUpdate {
+        version: update.version,
+        notes: update.body,
+    }))
+}
+
+/// Loads the newer version `source` names, checks its signature and only then hands it with
+/// its bytes to `install`, which replaces the app. The download holds nothing up; `install`
+/// runs once nothing writes any more: no operation of [`OffTheLock`] runs and the lock of
+/// `Mutex<S>`, under which the app writes the project, is held, both managed by `app`. Under
+/// Windows the plugin ends the process inside `install`. After a success no operation of
+/// [`OffTheLock`] begins again, as the app restarts; after an error they do.
+pub async fn install_update<S: Send + 'static, R: Runtime>(
+    app: &AppHandle<R>,
+    source: &UpdateSource,
+    install: impl FnOnce(&Update, &[u8]) -> Result<(), PluginError> + Send + 'static,
+) -> Result<(), UpdateError> {
+    let (update, package) = download(app, source).await?;
+    let app = app.clone();
+    // Waiting for what writes blocks, so not on a thread of the async runtime.
+    tauri::async_runtime::spawn_blocking(move || {
+        // In this order, see `off_the_lock`.
+        let off_the_lock = app.state::<OffTheLock>();
+        let closed = off_the_lock.close().ok_or_else(|| {
+            UpdateError::InstallFailed(
+                "Ein Austausch mit GitHub oder ein Auftrag an die KI läuft noch. Versuche es \
+                 noch einmal, wenn er beendet ist."
+                    .to_string(),
+            )
+        })?;
+        let saving = app.state::<Mutex<S>>();
+        let _saved = saving.lock().unwrap_or_else(PoisonError::into_inner);
+        install(&update, &package)
+            .map_err(|error| UpdateError::InstallFailed(error.to_string()))?;
+        std::mem::forget(closed);
+        Ok(())
+    })
+    .await
+    .unwrap_or_else(|error| Err(UpdateError::InstallFailed(error.to_string())))
+}
+
+/// The newer version `source` names and its package, whose signature was checked.
+async fn download<R: Runtime>(
+    app: &AppHandle<R>,
+    source: &UpdateSource,
+) -> Result<(Update, Vec<u8>), UpdateError> {
+    // The answer of the check holds no `Update`, so the source is asked again.
+    let update = newer_version(app, source)
+        .await
+        .map_err(|error| match error {
+            // A `latest.json` without the signature of the package; only the message of the
+            // plugin says which field it misses.
+            PluginError::Serialization(error) if error.to_string().contains("`signature`") => {
+                UpdateError::WrongSignature
+            }
+            error => error.into(),
+        })?
+        .ok_or_else(|| {
+            UpdateError::InstallFailed("Es gibt keine neue Version mehr.".to_string())
+        })?;
+    // Loads the whole package and checks its signature.
+    let package = update
+        .download(|_, _| {}, || {})
+        .await
+        .map_err(|error| match error {
+            PluginError::Minisign(_)
+            | PluginError::Base64(_)
+            | PluginError::SignatureUtf8(_)
+            | PluginError::SignedVersionMismatch { .. }
+            | PluginError::MissingSignedVersion => UpdateError::WrongSignature,
+            PluginError::Reqwest(_) => UpdateError::NoConnection,
+            error => UpdateError::InstallFailed(error.to_string()),
+        })?;
+    Ok((update, package))
+}
+
+/// The newer version as the plugin knows it.
+async fn newer_version<R: Runtime>(
+    app: &AppHandle<R>,
+    source: &UpdateSource,
+) -> Result<Option<Update>, PluginError> {
     let mut builder = app.updater_builder().timeout(TIMEOUT);
     match source {
         UpdateSource::Never => return Ok(None),
         UpdateSource::Configured => {}
         UpdateSource::At(address) => {
-            let url = Url::parse(address).map_err(|_| UpdateError::InvalidUpdateInfo)?;
+            let url = Url::parse(address)?;
             builder = builder.endpoints(vec![url])?;
         }
     }
-    let update = builder.build()?.check().await?;
-    Ok(update.map(|update| AvailableUpdate {
-        version: update.version,
-        notes: update.body,
-    }))
+    builder.build()?.check().await
 }

@@ -8,7 +8,8 @@
 //! The few with logic of their own are written by hand: here [`pick_folder`] and
 //! [`change_cad_attributes`], the orders to the AI and *Prüfen* in [`crate::ai_commands`],
 //! „Mit Remote verbinden“, Fetch, Push and Pull in [`crate::remote_commands`], the GitHub account in
-//! [`crate::github_commands`]; [`app_version`] and [`check_for_update`] need no orchestrator.
+//! [`crate::github_commands`]; [`app_version`] and [`check_for_update`] need no orchestrator,
+//! [`install_update`] only its lock.
 //! [`all`] lists every command, in the order of the bindings.
 
 use std::path::PathBuf;
@@ -1176,6 +1177,8 @@ backend_commands! {
     use app_version;
 
     use check_for_update;
+
+    use install_update;
 }
 
 /// Asks the user for a folder with the native dialog of the operating system, titled
@@ -1240,4 +1243,26 @@ pub async fn check_for_update(
     updates::check_for_update(&app, &source)
         .await
         .map_err(ErrorMessage::from)
+}
+
+/// *Installieren und neu starten* (#530): loads the new version, checks its signature, installs
+/// it and restarts Formwerk, so a success answers nothing the UI could still read. It waits
+/// for what writes: the write of the project, an exchange with GitHub and an order to the AI.
+/// An error means the installed version stays: the package is not signed by Formwerk, there is
+/// no connection, one of those does not end, or the installing failed.
+#[tauri::command]
+#[specta::specta]
+pub async fn install_update(
+    app: AppHandle,
+    overrides: State<'_, TestOverrides>,
+) -> Result<(), ErrorMessage> {
+    // By hand like `check_for_update`, and the lock only after the download.
+    let source = UpdateSource::of(Build::CURRENT, &overrides);
+    updates::install_update::<Orchestrator, _>(&app, &source, |update, package| {
+        // Under Windows this starts the installer and ends the process.
+        update.install(package)
+    })
+    .await?;
+    app.request_restart();
+    Ok(())
 }

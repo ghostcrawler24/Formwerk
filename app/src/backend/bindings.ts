@@ -2216,6 +2216,21 @@ async checkForUpdate() : Promise<Result<AvailableUpdate | null, ErrorMessage>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * *Installieren und neu starten* (#530): loads the new version, checks its signature, installs
+ * it and restarts Formwerk, so a success answers nothing the UI could still read. It waits
+ * for what writes: the write of the project, an exchange with GitHub and an order to the AI.
+ * An error means the installed version stays: the package is not signed by Formwerk, there is
+ * no connection, one of those does not end, or the installing failed.
+ */
+async installUpdate() : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("install_update") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 

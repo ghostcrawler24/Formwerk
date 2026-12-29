@@ -49,12 +49,14 @@ mod fake_github;
 mod folder_dialog;
 mod github_commands;
 mod keyring_store;
+mod off_the_lock;
 mod remote_commands;
 mod test_overrides;
 pub mod updates;
 
 use keyring_store::KeyringStore;
 
+pub use off_the_lock::OffTheLock;
 pub use test_overrides::{Build, TestOverrides};
 
 /// Starts the app and returns when its window is closed.
@@ -131,6 +133,7 @@ pub fn run() {
             }
             app.manage(Mutex::new(orchestrator));
             app.manage(ai_commands::AiOrders::default());
+            app.manage(OffTheLock::default());
             specta.mount_events(app);
             // For the folder dialog.
             app.manage(overrides);

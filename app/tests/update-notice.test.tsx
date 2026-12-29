@@ -109,3 +109,58 @@ test("the start does not wait for the check", async () => {
 
   expect(screen.queryByRole("region", { name: "Update" })).not.toBeInTheDocument();
 });
+
+/** *Installieren und neu starten* in the bar of a new version (#530). */
+async function installFromTheBar() {
+  fireEvent.click(await screen.findByRole("button", { name: "Installieren und neu starten" }));
+}
+
+test("„Installieren und neu starten“ installs and says that the update is loading", async () => {
+  const { backend } = backendWith(newVersion);
+  const install = vi.spyOn(backend, "installUpdate").mockReturnValue(new Promise(() => {}));
+  render(<App backend={backend} />);
+
+  await installFromTheBar();
+
+  expect(install).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("status")).toHaveTextContent("Update wird geladen…");
+  expect(screen.getByRole("button", { name: "Installieren und neu starten" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Später" })).toBeDisabled();
+  // The bar of the open project says the same.
+  await openProject();
+  expect(screen.getByText("Update wird geladen…")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Installieren und neu starten" })).toBeDisabled();
+});
+
+test("until the restart the bar keeps saying that the update is loading", async () => {
+  const { backend } = backendWith(newVersion);
+  const install = vi.spyOn(backend, "installUpdate");
+  render(<App backend={backend} />);
+
+  await installFromTheBar();
+  await act(async () => {
+    await install.mock.results[0]?.value;
+  });
+
+  expect(screen.getByText("Update wird geladen…")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test.each([
+  "Das Update ist nicht von Formwerk signiert und wurde nicht installiert.",
+  "Das Update konnte nicht installiert werden: Zugriff verweigert",
+])("a failed installing says „%s“ and the bar stays usable", async (message) => {
+  const { backend } = backendWith({ ...newVersion, installError: message });
+  const install = vi.spyOn(backend, "installUpdate");
+  render(<App backend={backend} />);
+
+  await installFromTheBar();
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  expect(screen.getByText(notice)).toBeInTheDocument();
+  expect(screen.queryByText("Update wird geladen…")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Später" })).toBeEnabled();
+  await installFromTheBar();
+  expect(install).toHaveBeenCalledTimes(2);
+  await screen.findByRole("alert");
+});

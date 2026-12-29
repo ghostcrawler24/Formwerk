@@ -282,9 +282,10 @@ export interface MockBackendState {
   debugBuild?: boolean;
   /**
    * What the check for a new version finds (`checkForUpdate`, #529): the version `available`,
-   * or the message of its `error`; left out, there is no new version.
+   * or the message of its `error`; left out, there is no new version. Installing the version
+   * (`installUpdate`, #530) works, or fails with the message `installError`.
    */
-  update?: { available: AvailableUpdate } | { error: string };
+  update?: { available: AvailableUpdate; installError?: string } | { error: string };
 }
 
 /** Longest list of recently used projects, as in the core. */
@@ -442,6 +443,17 @@ export class MockBackendClient implements BackendClient {
       update !== undefined && "error" in update
         ? { status: "error", error: { message: update.error } }
         : { status: "ok", data: update === undefined ? null : { ...update.available } },
+    );
+  }
+
+  // The desktop app restarts after it, so there the answer of a success hardly arrives.
+  installUpdate(): Promise<Result<null, ErrorMessage>> {
+    const update = this.#update;
+    const message = update !== undefined && "available" in update ? update.installError : undefined;
+    return Promise.resolve(
+      message === undefined
+        ? { status: "ok", data: null }
+        : { status: "error", error: { message } },
     );
   }
 

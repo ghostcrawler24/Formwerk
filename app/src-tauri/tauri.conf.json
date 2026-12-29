@@ -25,7 +25,8 @@
       "endpoints": [
         "https://github.com/ghostcrawler24/Formwerk/releases/latest/download/latest.json"
       ],
-      "pubkey": ""
+      "pubkey": "",
+      "requireSignedVersion": true
     }
   },
   "bundle": {

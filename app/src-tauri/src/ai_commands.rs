@@ -20,6 +20,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tauri_specta::Event;
 
+use crate::OffTheLock;
+
 /// The orders that are running, by their ID, each with what cancels it. Kept beside the
 /// orchestrator, not behind its lock, so cancelling never waits for an operation.
 #[derive(Default)]
@@ -66,12 +68,16 @@ pub fn send_ai_order(
     let cancel = AiCancel::new();
     orders.running().insert(order_id, cancel.clone());
     thread::spawn(move || {
+        // Installing an update waits for the order, which also records its cost at its end.
+        let off_the_lock = app.state::<OffTheLock>();
+        let running = off_the_lock.enter();
         let end = run_ai_order_with(
             &app.state::<Mutex<Orchestrator>>(),
             &order,
             &attachments.unwrap_or_default(),
             &cancel,
         );
+        drop(running);
         app.state::<AiOrders>().running().remove(&order_id);
         // Without a window to hear it, the end has nowhere to go.
         let _ = AiOrderEnded { order_id, end }.emit(&app);
