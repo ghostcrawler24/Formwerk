@@ -33,13 +33,13 @@ flowchart TD
         val["validate_project<br/>validation.rs"]
         sum["summarize_project_change<br/>change_summary.rs"]
         der["derive_project_outputs<br/>derivation.rs"]
-        wall["derive_wall_parameters<br/>derivation.rs"]
+        wall["DerivedModel::of<br/>derived_model.rs"]
     end
 
     report["ValidationReport<br/>Fehler + Warnungen"]
     changes["ChangeSummary<br/>Liste der Change Entries"]
     outs["DerivedProjectOutputs<br/>Hüllquader, Mengen, View-Infos"]
-    walls["WallParameters<br/>je Wand, mit Cache-Key"]
+    walls["Parameter aller Wände, Decken,<br/>Öffnungen, mit Cache-Key"]
     outV["Konsole: Validation succeeded / failed<br/>Exit-Code 0 = ok, 1 = ungültig, 2 = Fehler"]
     outS["Konsole: Change Summary"]
 
@@ -64,7 +64,7 @@ flowchart TD
     snap -.->|"nur von Tests genutzt"| der
     der --> outs
     snap --> wall
-    wall -->|"für die Szene je Storey"| walls
+    wall -->|"einmal pro Stand, für Szene,<br/>Geometrie und Bauteil-Liste"| walls
 ```
 
 *Als Datei: [SVG](diagramme/svg/project-kernel-uebersicht.svg) · [PNG](diagramme/png/project-kernel-uebersicht.png)*
@@ -78,6 +78,7 @@ flowchart LR
         l1["Ist es ein Ordner?"] --> l2["alle Dateien einsammeln,<br/>ohne .cache/ und .git/,<br/>und nach Pfad sortieren"]
         l2 --> l3["nach Art einlesen:<br/>project, storeys, assets, objects,<br/>views, annotations, overrides, provenance"]
         l3 --> l4["ProjectIndex bauen:<br/>IDs, Pfade, Verweise,<br/>Hosting, Geschosse, View-Bezüge"]
+        l4 --> l5["SnapshotIndex bauen:<br/>Stellen nach Pfad und ID"]
     end
 
     subgraph V["validate_project – Prüfen"]
@@ -97,7 +98,7 @@ flowchart LR
         w2 --> w3["Cache-Key: ID + Hash des Project Record<br/>und der Einträge von Aufbau,<br/>Baustoffen, Oberflächen,<br/>auch der verknüpften Wände"]
     end
 
-    l4 --> snap[("ProjectSnapshot")]
+    l5 --> snap[("ProjectSnapshot")]
     snap --> v1
     snap --> w1
 ```

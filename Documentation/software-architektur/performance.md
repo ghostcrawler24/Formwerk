@@ -7,11 +7,15 @@ und bearbeiten, ohne Absturz und ohne Freeze.
 
 Alle Aufwands- und Wirkungsangaben in den Abschnitten 0–11 sind Schätzungen. Vor dem Umsetzen
 kommt die Messung (Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut sind davon
-das Messen** (Profil, Generator, Mess-Skript)**, der Index im Kernel**
+das Messen** (Profil, Generator, Mess-Skript)**, der Backend-Thread mit Fortschritt und Sperre**
+([3.2](#32-schwere-commands-aus-dem-haupt-thread-nehmen))**, der Index im Kernel**
 ([3.3](#33-index-statt-linearer-suche-im-kernel))**, das `DerivedModel`**
 ([3.4](#34-einmal-ableiten-mehrfach-nutzen))**, das einmalige Laden und Prüfen beim Öffnen
 und bei einer Änderung und die Working Changes ohne beides**
-([3.5](#35-doppeltes-laden-und-validieren-streichen)).
+([3.5](#35-doppeltes-laden-und-validieren-streichen))**, der gefilterte Schnittpunkt-Fang**
+([3.6](#36-fang-auf-schnittpunkte-ohne-on-pro-mausbewegung))**, die kleinen Punkte im Backend**
+([6.4](#64-kleinere-punkte)) **und der gebündelte Zoom** ([7.2](#72-hauptproblem-zoomen-baut-alles-neu)).
+Die Abschnitte 0 und 2 beschreiben den Ablauf der Analyse; was M26 daran geändert hat, steht dabei.
 
 **Entschieden am 26.11.2026:** Jeder Punkt von Stufe 0–4 und der 2D-Block ist mit dem Nutzer
 durchgegangen ([Abschnitt 11](#11-entscheidungen-26112026)). Wo Abschnitt 11 vom Text der
@@ -53,6 +57,10 @@ Das Problem ist nicht in erster Linie fehlendes LOD oder Culling im 3D. Die App 
 jedem Schritt **alles komplett neu**: rechnen, kopieren, senden, zeichnen. Und das im
 Fenster-Thread.
 
+So war es bei der Analyse. Seit M26 rechnet ein Backend-Thread statt des Fenster-Threads (3.2),
+das Ableiten läuft einmal pro Stand (3.3, 3.4) und der Grundriss wird beim Zoomen erst danach neu
+gebaut (7.2). Alle Meshes als JSON und der Neuaufbau im Frontend bleiben bis M27.
+
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart LR
@@ -76,11 +84,11 @@ Die fünf Hauptursachen:
 
 | # | Ursache | Ort |
 |---|---|---|
-| 1 | Tauri-Commands sind synchron und laufen im Haupt-Thread: das Fenster blockiert, solange OCCT rechnet (behoben mit #501, Abschnitt 3.2) | [commands.rs:85-118](../../app/src-tauri/src/commands.rs#L85-L118) |
+| 1 | Tauri-Commands sind synchron und laufen im Haupt-Thread: das Fenster blockiert, solange OCCT rechnet (behoben mit #501, Abschnitt 3.2) | [commands.rs](../../app/src-tauri/src/commands.rs) |
 | 2 | Es läuft ein Debug-Build ohne Optimierung (`target/debug/formwerk-desktop.exe`, kein Profil im Workspace) | [Cargo.toml](../../Cargo.toml) |
 | 3 | Jede Aktion liefert den ganzen `ProjectState` mit allen Meshes zurück, als JSON-Zahlenlisten, jedes Mesh doppelt (Geschoss + 3D) | [state.rs:20-60](../../crates/application-orchestrator/src/state.rs#L20-L60), [changes.rs:114-135](../../crates/application-orchestrator/src/changes.rs#L114-L135) |
 | 4 | Das Frontend verwirft bei jedem neuen Zustand alle three.js-Objekte und baut sie neu, inkl. `EdgesGeometry` und Schraffuren | [ModelViewport.ts:489](../../app/src/viewport/ModelViewport.ts#L489), [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) |
-| 5 | Der Grundriss baut sogar bei **jeder Zoom-Stufe** alles neu (Schraffuren, Strichlinien, Triangulierung, Materialien), mit einem Mesh und Material pro Linie (Kapitel 7) | [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213), [Viewport.ts:1310](../../app/src/viewport/Viewport.ts#L1310) |
+| 5 | Der Grundriss baut sogar bei **jeder Zoom-Stufe** alles neu (Schraffuren, Strichlinien, Triangulierung, Materialien; seit #505 einmal nach dem Zoomen, Abschnitt 7.2), mit einem Mesh und Material pro Linie (Kapitel 7) | [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213), [Viewport.ts:1310](../../app/src/viewport/Viewport.ts#L1310) |
 
 ---
 
@@ -126,13 +134,13 @@ Vorschlag:
 sequenceDiagram
     autonumber
     participant UI as Webview (React)
-    participant T as Tauri Main-Thread
+    participant T as Backend-Thread
     participant O as Orchestrator (Mutex)
     participant K as Project Kernel
     participant G as Geometry + OCCT
 
     UI->>T: open_project(folder)
-    Note over T: synchroner Command:<br/>Fenster blockiert ab hier
+    Note over T: eigener Thread (seit #501):<br/>das Fenster bleibt bedienbar
     T->>O: lock()
     O->>K: load_project (einmal)
     O->>K: complete_loaded_project<br/>(schreibt nur, wenn etwas fehlt)
@@ -417,6 +425,11 @@ flowchart LR
 - **Suchen gehen über den Snapshot**, auch in den Component Modules: `record`, `first_object`,
   `last_object`, `objects_with_id`, `objects_hosted_by`, `first_storey`, `cad_attribute`,
   `cad_attribute_of`. Kein `objects().iter().find(…)` nach einer ID.
+- **Abweichung von Abschnitt 11** („alle linearen Suchen“): Der Index umfasst zusätzlich Storeys
+  und Hosts. Umgestellt sind die Suchen nach Pfad und ID in den Listen des Snapshots; einzelne
+  Änderungen suchen in einer selbst abgeleiteten Wandliste weiter linear (`reference_side_switch.rs`,
+  `slab_from_walls.rs`), und die Prüfung der Typ-Codes vergleicht über alle CAD-Attribute
+  (`cad_validation.rs`).
 - **Richtwert** (Release, erzeugte Projekte, andere Läufe daneben; die Messung nach M26 folgt in
   Abschnitt 12): `derive_wall_parameters` bei 1000 Elementen 10,0 → 1,2 s, bei 2500
   165 → 3,6 s; Prüfen bei 2500 6,2 → 1,7 s.
@@ -621,6 +634,8 @@ flowchart TD
     zu laden; sonst bleibt es bei 0× / 0×. Das Schema bestimmen heißt, `HEAD` und den schon
     geladenen Record `branch-codes.json` zu lesen: rund 6 ms bei 2513 Records im Debug-Build,
     unter 1 % der 680 ms, die `working_changes` dort insgesamt braucht.
+  - **Abweichung von Abschnitt 11:** Die Working Changes kommen **nicht** mit dem Zustand. Die UI
+    ruft `workingChanges()` weiter selbst auf; das ändert die Schnittstelle und gehört zu M27.
   - **Oberfläche:** Zwei Aufrufe je Schritt kamen von zwei Teilen des Panels *Git*, der Liste
     *Changes* und dem Verlauf mit seiner Markierung. Beide teilen sich jetzt den laufenden
     Aufruf (`useWorkingChangesLoader` in
@@ -824,8 +839,9 @@ flowchart LR
 
 Voraussetzungen:
 
-- `Rc` in `WallSource` / `SlabSource` / `OpeningSource` durch `Arc` ersetzen
-  ([scene/wall.rs:25-37](../../crates/application-orchestrator/src/scene/wall.rs#L25-L37)).
+- `Rc` in `WallSource` / `SlabSource` / `OpeningSource` durch `Arc` ersetzen: **erledigt (#496)**,
+  die Quellen teilen das `DerivedModel` als `Arc`
+  ([scene/wall.rs](../../crates/application-orchestrator/src/scene/wall.rs)).
 - `GeometryEngine: Send + Sync` ([geometry/src/lib.rs:216-220](../../crates/geometry/src/lib.rs#L216-L220)).
   `OpenCascadeEngine` ist eine zustandslose Unit-Struct; jeder Körper baut seine eigene Shape.
 - **Zu prüfen:** Thread-Sicherheit von opencascade-rs / OCCT (`BRepMesh` und Booleans auf
@@ -956,9 +972,9 @@ flowchart LR
 
 ### 6.4 Kleinere Punkte
 
-- `surfaces_of` ([mesh_cache.rs:176-193](../../crates/application-orchestrator/src/scene/mesh_cache.rs#L176-L193)):
+- `surfaces_of` ([mesh_cache.rs](../../crates/application-orchestrator/src/scene/mesh_cache.rs)):
   `Vec::contains` → `HashMap`. **Gebaut (#497).**
-- `PlanAttributes::plan` ([plan.rs:79-120](../../crates/application-orchestrator/src/scene/plan.rs#L79-L120)):
+- `PlanAttributes::plan` ([plan.rs](../../crates/application-orchestrator/src/scene/plan.rs)):
   `used_pens.contains` und die schon genannten Schraffuren und Linientypen → `HashSet`,
   Reihenfolge der ersten Verwendung wie vorher. **Gebaut (#497).**
 - `opening_sources`: `walls.iter().find` pro Öffnung → `HashMap` aus dem `DerivedModel`.
@@ -1206,9 +1222,9 @@ flowchart LR
 - **Geschosse nach Bedarf:** nur das aktive Geschoss und die Unterlage berechnen und senden;
   die anderen im Hintergrund vorberechnen und beim Wechsel aus dem Cache liefern.
 - **Keine 3D-Meshes in der `StoreyScene`** für den Grundriss (siehe auch 4.1: Meshes nur einmal).
-- **Kleinigkeiten** in [plan.rs:79-120](../../crates/application-orchestrator/src/scene/plan.rs#L79-L120):
-  `used_pens` ist ein `Vec` mit `contains` pro Stift → `HashSet`; `hatch_pattern`,
-  `line_type` und `cut_fill` suchen linear → `HashMap`.
+- **Kleinigkeiten** in [plan.rs](../../crates/application-orchestrator/src/scene/plan.rs):
+  `used_pens` ist seit #497 ein `HashSet` (6.4); `hatch_pattern`, `line_type` und `cut_fill`
+  suchen linear → `HashMap`.
 
 ### 7.8 Künftige 2D-Ansichten: Schnitt, Ansicht, Layout (M25, M14)
 
