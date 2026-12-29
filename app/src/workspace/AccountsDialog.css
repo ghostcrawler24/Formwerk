@@ -110,6 +110,13 @@
   gap: 8px;
 }
 
+.accounts-price-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85em;
+}
+
 .accounts-price-field {
   width: 5.5em;
   text-align: right;

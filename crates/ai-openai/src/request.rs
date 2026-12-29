@@ -8,8 +8,9 @@ use serde_json::{Map, Value, json};
 use crate::STANDARD_MODEL;
 
 /// The body of the request: the model (OpenAI's standard model without one; a local server
-/// without one picks its own), the system text as the first message (left out if empty),
-/// the tools and the conversation.
+/// without one picks its own), the system text as the first message (left out if empty; its
+/// stable part stands first, so the service caches it by itself), the tools and the
+/// conversation.
 pub(crate) fn body(request: &AiRequest, local: bool) -> Value {
     let mut body = Map::new();
     match (&request.model, local) {

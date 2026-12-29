@@ -80,8 +80,7 @@ impl OrderRecord {
 
     /// Adds the tokens of one more request.
     pub(crate) fn add_tokens(&mut self, tokens: TokenUsage) {
-        self.tokens.input += tokens.input;
-        self.tokens.output += tokens.output;
+        self.tokens += tokens;
     }
 }
 

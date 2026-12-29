@@ -102,6 +102,19 @@ pub struct AiRequest {
     /// `http://localhost:11434/v1`; `None` without one. Only a provider that is a
     /// [`AiProvider::local_server`] looks at it, the others have a fixed address.
     pub address: Option<String>,
+    /// The first bytes of `system` that are the same from request to request, so a provider
+    /// can keep them cached (#516); 0 marks nothing.
+    pub stable_system_len: usize,
+}
+
+impl AiRequest {
+    /// The system text as its stable part and the rest ([`AiRequest::stable_system_len`]);
+    /// either can be empty. A length that is no boundary of a character marks nothing.
+    pub fn system_parts(&self) -> (&str, &str) {
+        self.system
+            .split_at_checked(self.stable_system_len)
+            .unwrap_or(("", &self.system))
+    }
 }
 
 /// A message of the conversation.
@@ -192,10 +205,23 @@ pub struct AiResponse {
 /// Tokens a request took, as the provider counts them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TokenUsage {
-    /// Tokens of the request.
+    /// Tokens of the request, the cached ones included.
     pub input: u64,
     /// Tokens of the answer.
     pub output: u64,
+    /// Of `input`: the tokens read from the provider's cache (#516).
+    pub cache_read: u64,
+    /// Of `input`: the tokens written to the provider's cache.
+    pub cache_write: u64,
+}
+
+impl std::ops::AddAssign for TokenUsage {
+    fn add_assign(&mut self, other: Self) {
+        self.input += other.input;
+        self.output += other.output;
+        self.cache_read += other.cache_read;
+        self.cache_write += other.cache_write;
+    }
 }
 
 /// Why the model stopped answering.

@@ -27,7 +27,7 @@ use crate::{
 ///
 /// Each answer has a `text` (empty if left out), `toolCalls` (none if left out; a call
 /// without `id` gets `call-1`, `call-2`, … and without `arguments` an empty object) and
-/// `tokens` (none if left out). With `"echoSystem": true` the text is the system text of the
+/// `tokens` (none if left out; `cacheRead` and `cacheWrite` are parts of `input`). With `"echoSystem": true` the text is the system text of the
 /// request, so a demo can show what the model gets (#291). With tool calls it stops for them,
 /// without it ends. A request after the last answer gets an error of the kind
 /// [`AiErrorKind::Provider`].
@@ -66,10 +66,14 @@ struct ScriptedToolCall {
 }
 
 #[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ScriptedTokens {
     input: u64,
     output: u64,
+    #[serde(default)]
+    cache_read: u64,
+    #[serde(default)]
+    cache_write: u64,
 }
 
 fn empty_object() -> serde_json::Value {
@@ -149,6 +153,8 @@ impl AiProvider for ScriptedProvider {
             tokens: TokenUsage {
                 input: answer.tokens.input,
                 output: answer.tokens.output,
+                cache_read: answer.tokens.cache_read,
+                cache_write: answer.tokens.cache_write,
             },
             provider_content: None,
         })

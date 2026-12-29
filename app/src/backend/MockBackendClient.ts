@@ -2291,8 +2291,10 @@ export class MockBackendClient implements BackendClient {
     model: string,
     input: number,
     output: number,
+    cacheRead: number,
+    cacheWrite: number,
   ): Promise<Result<AiPriceList, ErrorMessage>> {
-    return Promise.resolve(this.#ai.setPrice(model, input, output));
+    return Promise.resolve(this.#ai.setPrice(model, { input, output, cacheRead, cacheWrite }));
   }
 
   resetAiPrices(): Promise<Result<AiPriceList, ErrorMessage>> {

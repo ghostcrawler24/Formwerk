@@ -126,14 +126,14 @@ fn a_changed_price_changes_the_costs_and_resetting_brings_the_shipped_list_back(
     run(&orchestrator, OPUS);
 
     let list = orchestrator.lock().unwrap().ai_prices();
-    assert_eq!(list.as_of, "2026-10-24");
+    assert_eq!(list.as_of, "2026-12-29");
     let opus = list.prices.iter().find(|p| p.model == OPUS).unwrap();
     assert_eq!((opus.input, opus.output, opus.changed), (4.0, 20.0, false));
 
     let list = orchestrator
         .lock()
         .unwrap()
-        .set_ai_price(OPUS, 8.0, 20.0)
+        .set_ai_price(OPUS, 8.0, 20.0, 0.2, 5.0)
         .unwrap();
     let opus = list.prices.iter().find(|p| p.model == OPUS).unwrap();
     assert_eq!((opus.input, opus.changed), (8.0, true));
@@ -155,9 +155,27 @@ fn a_price_must_be_a_number_of_at_least_zero() {
 
     let mut orchestrator = orchestrator.lock().unwrap();
 
-    assert!(orchestrator.set_ai_price(OPUS, -1.0, 2.0).is_err());
-    assert!(orchestrator.set_ai_price(OPUS, f64::NAN, 2.0).is_err());
-    assert!(orchestrator.set_ai_price("", 1.0, 2.0).is_err());
+    assert!(
+        orchestrator
+            .set_ai_price(OPUS, -1.0, 2.0, 0.2, 5.0)
+            .is_err()
+    );
+    assert!(
+        orchestrator
+            .set_ai_price(OPUS, f64::NAN, 2.0, 0.2, 5.0)
+            .is_err()
+    );
+    assert!(orchestrator.set_ai_price("", 1.0, 2.0, 0.2, 5.0).is_err());
+    assert!(
+        orchestrator
+            .set_ai_price(OPUS, 1.0, 2.0, -0.2, 5.0)
+            .is_err()
+    );
+    assert!(
+        orchestrator
+            .set_ai_price(OPUS, 1.0, 2.0, 0.2, f64::NAN)
+            .is_err()
+    );
 }
 
 #[test]
@@ -170,7 +188,7 @@ fn the_usage_lies_in_the_user_folder_and_never_in_the_project() {
     orchestrator
         .lock()
         .unwrap()
-        .set_ai_price(OPUS, 5.0, 25.0)
+        .set_ai_price(OPUS, 5.0, 25.0, 0.25, 6.25)
         .unwrap();
 
     assert_eq!(folder_contents(project.path()), before);

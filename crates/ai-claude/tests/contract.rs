@@ -85,6 +85,7 @@ fn short_request() -> AiRequest {
     AiRequest {
         model: None,
         system: String::new(),
+        stable_system_len: 0,
         messages: vec![AiMessage::User {
             text: "Antworte mit OK.".to_string(),
             attachments: Vec::new(),
@@ -109,6 +110,7 @@ fn a_request_with_tools_attachments_and_tool_results_becomes_the_json_of_the_mes
     let request = AiRequest {
         model: Some("claude-sonnet-5-5".to_string()),
         system: "Du bist der Assistent von Formwerk.".to_string(),
+        stable_system_len: 0,
         messages: vec![
             AiMessage::User {
                 text: "Wie dick ist die Wand?".to_string(),
@@ -205,7 +207,8 @@ fn an_answer_with_text_becomes_a_response_with_text_and_tokens() {
         response.tokens,
         TokenUsage {
             input: 1200,
-            output: 40
+            output: 40,
+            ..TokenUsage::default()
         }
     );
 }
@@ -230,7 +233,8 @@ fn an_answer_with_a_tool_call_becomes_a_tool_call_and_goes_back_unchanged() {
         response.tokens,
         TokenUsage {
             input: 900,
-            output: 55
+            output: 55,
+            ..TokenUsage::default()
         }
     );
 
@@ -337,4 +341,92 @@ fn the_adapter_ships_a_list_of_models_with_the_standard_model_first() {
     let ids: Vec<&str> = list.models.iter().map(|model| model.id.as_str()).collect();
     assert!(ids.contains(&"claude-sonnet-5-5"), "{ids:?}");
     assert!(ids.contains(&"claude-haiku-5-5"), "{ids:?}");
+}
+
+/// A request whose system text has a stable part of `stable` and then `changing` (#516).
+fn split_request(stable: &str, changing: &str) -> AiRequest {
+    AiRequest {
+        system: format!("{stable}{changing}"),
+        stable_system_len: stable.len(),
+        tools: vec![AiTool {
+            name: "overview".to_string(),
+            description: "Gibt die Übersicht.".to_string(),
+            input_schema: json!({ "type": "object" }),
+        }],
+        ..short_request()
+    }
+}
+
+/// The JSON of the request the adapter posts for `request`.
+fn posted_body(request: &AiRequest) -> Value {
+    let (provider, transport) = answering(200, "response_text.json");
+    provider.send(request).unwrap();
+    transport.posted.lock().unwrap()[0].body.clone()
+}
+
+#[test]
+fn the_stable_part_of_the_system_text_is_a_block_of_its_own_marked_for_the_cache() {
+    let body = posted_body(&split_request(
+        "Rolle, Regeln, Kataloge. ",
+        "Übersicht: Wand.",
+    ));
+
+    assert_eq!(
+        body["system"],
+        json!([
+            {
+                "type": "text",
+                "text": "Rolle, Regeln, Kataloge. ",
+                "cache_control": { "type": "ephemeral" }
+            },
+            { "type": "text", "text": "Übersicht: Wand." }
+        ])
+    );
+    // One mark is enough: the tools stand before the system text in what Claude caches.
+    assert_eq!(body.to_string().matches("cache_control").count(), 1);
+}
+
+#[test]
+fn a_system_text_that_is_all_stable_is_one_marked_block() {
+    let body = posted_body(&split_request("Nur Regeln.", ""));
+
+    assert_eq!(
+        body["system"],
+        json!([{
+            "type": "text",
+            "text": "Nur Regeln.",
+            "cache_control": { "type": "ephemeral" }
+        }])
+    );
+}
+
+#[test]
+fn the_tokens_read_from_and_written_to_the_cache_count_as_input_once() {
+    // Claude counts them beside `input_tokens`, which are only the ones behind the mark.
+    let (provider, _) = claude(Ok(HttpReply {
+        status: 200,
+        body: json!({
+            "content": [{ "type": "text", "text": "Ja." }],
+            "stop_reason": "end_turn",
+            "usage": {
+                "input_tokens": 50,
+                "cache_creation_input_tokens": 248,
+                "cache_read_input_tokens": 1800,
+                "output_tokens": 503
+            }
+        })
+        .to_string(),
+    }));
+
+    let response = provider.send(&short_request()).unwrap();
+
+    assert_eq!(
+        response.tokens,
+        TokenUsage {
+            input: 2098,
+            output: 503,
+            cache_read: 1800,
+            cache_write: 248,
+        }
+    );
 }
