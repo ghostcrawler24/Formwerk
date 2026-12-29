@@ -358,10 +358,6 @@ _Avoid_: Auswahlrechteck, Selection
 Linie, die beim Zeichnen fängt und nie gedruckt wird; temporär beim Überfahren oder dauerhaft in einer View.
 _Avoid_: Construction Line
 
-**Kept Point (Gemerkter Punkt)**:
-Fangpunkt, auf dem der Zeiger 500 ms ruhte und von dem temporäre Hilfslinien (Spurlinien) ausgehen; höchstens zwei, jeder mit einem Ring markiert, bis Escape sie leert.
-_Avoid_: Spurpunkt
-
 **User Origin (Benutzerursprung)**:
 Vorübergehender Nullpunkt eines Nutzers für Koordinaten und Eingaben.
 _Avoid_: Project Origin
