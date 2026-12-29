@@ -15,6 +15,8 @@ Checkliste der Regel *Werkzeug-Muster* in [`docs/plan.md`](../plan.md#regeln). Z
 - **Außerhalb des Moduls:** Variante, Text, `KNOWN` und Anzeigenamen in `crates/project-kernel/src/component_kind.rs`; `mod` und eine Zeile in `component_module` in `crates/project-kernel/src/component/mod.rs`.
 - **Vorbild:** Felder als Tabelle in `crates/project-kernel/src/component/door/fields.rs`, daraus Parameterliste, Standardwerte, Lesen und Schreiben. Dicke oder Aufbau: `crates/project-kernel/src/component/thickness.rs`; Konturstift und Linientyp: `crates/project-kernel/src/component/contour.rs`. Sitzt die Art in einer Wand wie Fenster und Tür, setzt sie auf `crates/project-kernel/src/component/opening/module.rs` auf.
 - **Dazu nach Bedarf:** [Typen](#typen), [Verschneidung](#verschneidung), [Cache-Key](#cache-key).
+- **Neue Gruppe in der Parameterliste:** `ParameterGroup` in `crates/project-kernel/src/object_parameters.rs`; dieselbe Variante und der `match` in `crates/application-orchestrator/src/parameters.rs`; Überschrift in `PARAMETER_GROUPS` in `app/src/workspace/ParameterForm.ts`; danach die Bindings neu erzeugen.
+- **Neue abgeleitete Ausgabe:** `DerivedOutputKind` in `crates/project-kernel/src/derivation.rs` und der `match` in `crates/project-kernel/tests/derived_outputs.rs`.
 - **Fixture:** ein gültiges Projekt `fixtures/valid-<art>/` mit einem Bauteil der Art (Vorbild `fixtures/valid-freeform/`). Die Tests aus Schritt 12 suchen dort das Bauteil jeder Art.
 - **Test:** `crates/project-kernel/tests/component_modules.rs`, `crates/project-kernel/tests/component_kind.rs`, `crates/project-kernel/tests/validation_id_prefix.rs`, `crates/project-kernel/tests/key_values.rs`, dazu eigene Tests der Felder wie `crates/project-kernel/tests/door_fields.rs`.
 
