@@ -53,25 +53,35 @@ import "./ParameterList.css";
  * A value of a window or door that overrides its type (`origin` `override`, #345) is marked:
  * its field stands in a group named „<Feld>: überschrieben“, with the buttons „In Typ
  * übernehmen“ and „Auf Typ zurücksetzen“ beside it where `typeValues` is given.
+ *
+ * With `branch` it shows components on that Model Branch only to look at (#472): the previews are
+ * drawn from the CAD Attributes of the branch, and every field is locked, whatever its kind. It
+ * shows its value, a preview folds out nothing, a table keeps its rows; only the row of a table
+ * can still be chosen, to look at its details.
  */
 export function ParameterList({
-  parameters,
+  parameters: given,
   values,
   form,
   onEdit,
   typeValues,
+  branch,
 }: {
   parameters: readonly ParameterDefinition[];
   values: readonly ObjectParameter[];
   form: ParameterForm;
   onEdit: (key: string, text: string) => void;
   typeValues?: TypeValueActions;
+  branch?: string;
 }) {
   const units = useUnits();
+  const parameters = branch === undefined ? given : given.map(locked);
   const attributes = useCadAttributeLists(
     parameters.some(
       (parameter) => hasPreviews(parameter) || parameter.columns.some(hasPreviews),
     ),
+    undefined,
+    branch,
   );
   return (
     <div className="parameter-list">
@@ -140,6 +150,11 @@ export function ParameterList({
       })}
     </div>
   );
+}
+
+/** `parameter` and its columns only to look at, like a computed value. */
+function locked(parameter: ParameterDefinition): ParameterDefinition {
+  return { ...parameter, readOnly: true, columns: parameter.columns.map(locked) };
 }
 
 /** What the buttons at a value that overrides the type of a window or door do (#345). */
@@ -228,7 +243,9 @@ function ParameterField({
 
 /**
  * The input of a field or of a cell of a table, named `label`; a choice with preview from
- * `attributes` (see {@link hasPreviews}).
+ * `attributes` (see {@link hasPreviews}). A computed value, e.g. the frame size of a window
+ * (#333) or the direction of rotation of a door (#335), and every one of a list only to look at
+ * (#472) is shown and not changed.
  */
 function FieldInput({
   parameter,
@@ -247,6 +264,7 @@ function FieldInput({
   attributes: readonly CadAttributeList[] | null;
   onEdit: (text: string) => void;
 }) {
+  const readOnly = parameter.readOnly === true;
   // An empty entry for none („keines“ for a Storey), for „verschieden“, or while nothing is
   // chosen.
   const none = parameter.kind === "storey" ? "keines" : "–";
@@ -259,6 +277,7 @@ function FieldInput({
         label={label}
         value={text}
         invalid={invalid}
+        disabled={readOnly}
         options={empty === null ? options : [{ value: "", label: empty, preview: null }, ...options]}
         onChoose={onEdit}
       />
@@ -269,6 +288,7 @@ function FieldInput({
       <input
         className="field-input"
         type="text"
+        readOnly={readOnly}
         aria-label={label}
         aria-invalid={invalid}
         placeholder={varied ? VARIED : undefined}
@@ -278,13 +298,12 @@ function FieldInput({
     );
   }
   if (isNumeric(parameter)) {
-    // A computed value, e.g. the frame size of a window (#333), is shown and not changed.
     return (
       <input
         className="field-input"
         type="text"
         inputMode="decimal"
-        readOnly={parameter.readOnly === true}
+        readOnly={readOnly}
         aria-label={label}
         aria-invalid={invalid}
         placeholder={varied ? VARIED : undefined}
@@ -298,6 +317,7 @@ function FieldInput({
       <input
         type="checkbox"
         aria-label={label}
+        disabled={readOnly}
         checked={text === "true"}
         onChange={(event) => onEdit(event.target.checked ? "true" : "false")}
       />
@@ -309,6 +329,7 @@ function FieldInput({
         className="field-color"
         type="color"
         aria-label={label}
+        disabled={readOnly}
         aria-invalid={invalid}
         value={/^#[0-9a-fA-F]{6}$/.test(text) ? text : "#000000"}
         onChange={(event) => onEdit(event.target.value)}
@@ -320,8 +341,7 @@ function FieldInput({
       className="field-input"
       aria-label={label}
       aria-invalid={invalid}
-      // A computed choice, e.g. the direction of rotation of a door (#335), is shown only.
-      disabled={parameter.readOnly === true}
+      disabled={readOnly}
       value={text}
       onChange={(event) => onEdit(event.target.value)}
     >
@@ -367,7 +387,8 @@ function useChosenRow(count: number) {
  * the detail columns of the chosen row in the group named after it („Schicht 2“), like the
  * fields beside the grid of a Pen Set (#185). The first row is chosen at the start, a new
  * row is chosen, after removing the chosen row its neighbour is, a moved row stays chosen;
- * without rows there is no group.
+ * without rows there is no group. Only to look at (#472), its rows can be chosen, not added,
+ * moved or removed.
  */
 function TableField({
   parameter,
@@ -388,6 +409,7 @@ function TableField({
   const columns = parameter.columns.filter((column) => column.detail !== true);
   const choosing = details.length > 0;
   const rowName = parameter.rowLabel ?? "Zeile";
+  const readOnly = parameter.readOnly === true;
   const edit = (next: TableRow[]) => onEdit(tableText(next));
   const editCell = (index: number, key: string, cell: string) =>
     edit(
@@ -454,7 +476,7 @@ function TableField({
                   type="button"
                   className="btn"
                   aria-label={`Zeile ${index + 1} nach oben`}
-                  disabled={index === 0}
+                  disabled={readOnly || index === 0}
                   onClick={() => move(index, -1)}
                 >
                   ↑
@@ -463,7 +485,7 @@ function TableField({
                   type="button"
                   className="btn"
                   aria-label={`Zeile ${index + 1} nach unten`}
-                  disabled={index === rows.length - 1}
+                  disabled={readOnly || index === rows.length - 1}
                   onClick={() => move(index, 1)}
                 >
                   ↓
@@ -472,6 +494,7 @@ function TableField({
                   type="button"
                   className="btn"
                   aria-label={`Zeile ${index + 1} entfernen`}
+                  disabled={readOnly}
                   onClick={() => remove(index)}
                 >
                   ×
@@ -484,6 +507,7 @@ function TableField({
       <button
         type="button"
         className="btn"
+        disabled={readOnly}
         onClick={() => {
           afterAdd();
           edit([...rows, newRow(parameter.columns)]);

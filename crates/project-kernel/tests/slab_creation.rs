@@ -106,7 +106,7 @@ fn creating_a_slab_writes_one_record_with_its_outline_and_id_counters() {
                     { "point": [0.0, 3.0], "bulge": 0.0 }
                 ]
             },
-            "parameters": { "thickness": 0.25 }
+            "parameters": { "thickness": 0.25, "cutContourPen": 1 }
         })
     );
     let counters: Value = serde_json::from_str(
@@ -156,7 +156,7 @@ fn a_second_slab_gets_the_next_id_and_an_assembly_of_the_presets() {
     assert_eq!(outcome.new_entity_ids(), ["slab-002"]);
     assert_eq!(
         record_after(&outcome, "slab-002")["parameters"],
-        json!({ "assemblyRef": "assembly-floor-slab" })
+        json!({ "assemblyRef": "assembly-floor-slab", "cutContourPen": 1 })
     );
 }
 

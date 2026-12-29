@@ -4,10 +4,10 @@
 
 use serde_json::{Map, Value};
 
+use super::super::contour::{CUT_CONTOUR_LINE_TYPE_REF, CUT_CONTOUR_PEN};
 use super::Wall;
 use super::fields::{
-    BASE_OFFSET, CUT_CONTOUR_LINE_TYPE_REF, CUT_CONTOUR_PEN, STRUCTURE, TOP_OFFSET,
-    standard_values, value_of, wall_fields, write,
+    BASE_OFFSET, STRUCTURE, TOP_OFFSET, standard_values, value_of, wall_fields, write,
 };
 use crate::connection::RecordEdits;
 use crate::derivation::{ReferenceSide, WallLayer, wall_layers};
@@ -158,7 +158,9 @@ pub(crate) fn write_new_wall(
         );
     }
     let values = values_of(&Wall, snapshot, &list, json);
-    for setting in settings {
+    // An empty field never conflicts, as in a change: „Seiten einzeln“ without a Surface for
+    // any side is off again (#478).
+    for setting in settings.iter().filter(|setting| setting.value.is_some()) {
         check_condition(&list, &values, id, &setting.key)?;
     }
     Ok(())

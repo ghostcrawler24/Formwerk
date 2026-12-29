@@ -158,7 +158,7 @@ export function indentation(
 
 /**
  * The project `state` with the slab `slab` of its scenes given `outline` and `cutouts` (none:
- * the field goes), its mesh built anew without the holes, which no test compares. Each piece
+ * the field goes), its mesh built anew. Each piece
  * keeps the edge angle of the first piece it lies along among `edited` and then the rings the
  * slab had, like the kernel's `write_rings_after` (#313).
  */

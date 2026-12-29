@@ -53,6 +53,10 @@ impl ComponentModule for Wall {
         Some(fields::parameter_list())
     }
 
+    fn surface_sides(&self) -> &'static [(&'static str, &'static str)] {
+        &fields::WALL_SIDES
+    }
+
     fn record_path(&self, key: &str) -> Option<String> {
         fields::record_path(key)
     }

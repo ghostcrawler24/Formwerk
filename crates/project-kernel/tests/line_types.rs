@@ -1,13 +1,14 @@
 //! Linientypen (#178): the CAD Attribute `cad/line-types.json` with its standard set, its
 //! completion when an old project opens, its validation and „Attribute ändern“ with it, and
-//! the line type of a wall's contour, at Seam A (ADR 0001).
+//! the line type of the contour of a wall and of a slab (#471), at Seam A (ADR 0001).
 
 use project_kernel::{
-    CadAttributeEdit, CadAttributeKind, ChangeStatus, LineTypeScale, ParameterGroup, ParameterKind,
-    ParameterOption, ParameterSetting, ParameterValue, ProjectChange, apply_change,
-    cad_attribute_parameter_list, cad_attribute_usages, cad_attribute_values, create_project,
-    derive_line_types, derive_wall_parameters, load_project, new_cad_attribute_values,
-    object_parameters, parameter_list,
+    CadAttributeEdit, CadAttributeKind, ChangeStatus, LineTypeScale, NewSlab, OutlinePoint,
+    ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue,
+    ProjectChange, apply_change, cad_attribute_parameter_list, cad_attribute_usages,
+    cad_attribute_values, create_project, derive_line_types, derive_slab_parameters,
+    derive_wall_parameters, load_project, new_cad_attribute_values, object_parameters,
+    parameter_list,
 };
 use serde_json::{Value, json};
 
@@ -522,4 +523,187 @@ fn the_wall_sets_pen_and_line_type_of_its_contour_under_darstellung() {
     assert_eq!(outcome.status(), ChangeStatus::Accepted);
     let walls = derive_wall_parameters(&load_project(fixture.path()).unwrap());
     assert_eq!(walls[0].cut_contour_line_type(), None, "solid again");
+}
+
+// --- The slab (#471) ---------------------------------------------------------------------
+
+/// Writes the slab `slab-001` with `parameters`, as an older project has it.
+fn write_slab(fixture: &ProjectFixture, parameters: Value) {
+    let record = json!({
+        "id": "slab-001", "recordSchemaVersion": 1, "type": "slab", "role": "block",
+        "layerRef": "layer-001", "references": { "baseStorey": "storey-ground" },
+        "placement": { "coordinateFrame": "project", "outline": [
+            { "point": [0.0, 0.0], "bulge": 0.0 },
+            { "point": [4.0, 0.0], "bulge": 0.0 },
+            { "point": [4.0, 3.0], "bulge": 0.0 }
+        ] },
+        "parameters": parameters
+    });
+    fixture.write("objects/slab-001/object.json", record.to_string());
+}
+
+/// The values of the contour of `slab-001`: pen, then Line Type.
+fn slab_contour(fixture: &ProjectFixture) -> Vec<Option<ParameterValue>> {
+    object_parameters(&load_project(fixture.path()).unwrap(), "slab-001")
+        .unwrap()
+        .into_iter()
+        .filter(|setting| setting.key.starts_with("cutContour"))
+        .map(|setting| setting.value)
+        .collect()
+}
+
+/// „Decke anlegen“ of a triangle 0.25 m thick with the further `settings`, accepted.
+fn create_slab(fixture: &ProjectFixture, settings: Vec<ParameterSetting>) {
+    let outline = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0]].map(|point| OutlinePoint {
+        point,
+        bulge: 0.0,
+        edge_angle: None,
+    });
+    let mut parameters = vec![set("thickness", number(0.25))];
+    parameters.extend(settings);
+    let outcome = apply_change(
+        fixture.path(),
+        &ProjectChange::CreateSlab(NewSlab {
+            base_storey: "storey-ground".to_string(),
+            outline: outline.to_vec(),
+            parameters,
+        }),
+    )
+    .unwrap();
+    assert_eq!(
+        outcome.status(),
+        ChangeStatus::Accepted,
+        "{:?}",
+        outcome.report()
+    );
+}
+
+#[test]
+fn the_contour_of_the_slab_has_the_fields_of_the_wall_in_its_order() {
+    let contour = |kind: &str| {
+        parameter_list(kind)
+            .unwrap()
+            .into_iter()
+            .filter(|parameter| parameter.key.starts_with("cutContour"))
+            .collect::<Vec<_>>()
+    };
+
+    let slab = contour("slab");
+
+    assert_eq!(
+        slab.iter()
+            .map(|parameter| (parameter.label.as_str(), parameter.group))
+            .collect::<Vec<_>>(),
+        [
+            ("Konturstift", ParameterGroup::Display),
+            ("Linientyp der Kontur", ParameterGroup::Display),
+        ]
+    );
+    assert_eq!(slab, contour("wall"));
+}
+
+#[test]
+fn an_older_slab_without_the_fields_is_valid_reads_pen_1_and_solid_and_is_not_rewritten() {
+    let fixture = new_project();
+    write_slab(&fixture, json!({ "thickness": 0.25 }));
+    let before = fixture.files();
+
+    assert_eq!(errors(&fixture), Vec::<String>::new());
+    assert_eq!(slab_contour(&fixture), [Some(number(1.0)), None]);
+    let slabs = derive_slab_parameters(&load_project(fixture.path()).unwrap());
+    assert_eq!(slabs[0].cut_contour_pen(), 1);
+    assert_eq!(slabs[0].cut_contour_line_type(), None, "solid");
+    // What opening the project writes.
+    apply_change(fixture.path(), &ProjectChange::CompleteCadAttributes).unwrap();
+    assert_eq!(fixture.files(), before);
+
+    // Another setting leaves them out, too.
+    apply_change(
+        fixture.path(),
+        &ProjectChange::ChangeObjectParameters {
+            entity_ids: vec!["slab-001".to_string()],
+            settings: vec![set("thickness", number(0.3))],
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        read_json(&fixture, "objects/slab-001/object.json")["parameters"],
+        json!({ "thickness": 0.3 })
+    );
+}
+
+#[test]
+fn a_new_slab_gets_pen_1_and_the_first_solid_line_type_unless_its_settings_name_them() {
+    let fixture = new_project();
+    // The first Line Type of the file is dashed: the standard is the first solid one.
+    edit(&fixture, "cad/line-types.json", |json| {
+        json["entries"].as_array_mut().unwrap().rotate_left(1);
+    });
+
+    create_slab(&fixture, Vec::new());
+    create_slab(
+        &fixture,
+        vec![
+            set("cutContourPen", number(5.0)),
+            set("cutContourLineTypeRef", text("line-type-002")),
+        ],
+    );
+
+    assert_eq!(
+        read_json(&fixture, "objects/slab-001/object.json")["parameters"],
+        json!({
+            "thickness": 0.25, "cutContourPen": 1, "cutContourLineTypeRef": "line-type-001"
+        })
+    );
+    assert_eq!(
+        read_json(&fixture, "objects/slab-002/object.json")["parameters"],
+        json!({
+            "thickness": 0.25, "cutContourPen": 5, "cutContourLineTypeRef": "line-type-002"
+        })
+    );
+    let slabs = derive_slab_parameters(&load_project(fixture.path()).unwrap());
+    assert_eq!(slabs[1].cut_contour_pen(), 5);
+    assert_eq!(slabs[1].cut_contour_line_type(), Some("line-type-002"));
+}
+
+#[test]
+fn an_unknown_pen_or_line_type_of_a_slab_is_a_message() {
+    let fixture = new_project();
+    write_slab(
+        &fixture,
+        json!({ "thickness": 0.25, "cutContourPen": 256, "cutContourLineTypeRef": "line-type-042" }),
+    );
+
+    assert_eq!(
+        errors(&fixture),
+        [
+            "slab slab-001 parameters.cutContourPen must be a pen number",
+            "slab slab-001 parameters.cutContourLineTypeRef references missing Line Type line-type-042"
+        ]
+    );
+}
+
+#[test]
+fn a_line_type_a_slab_uses_is_counted_with_those_of_the_walls_and_cannot_be_deleted() {
+    let fixture = new_project();
+    write_wall(
+        &fixture,
+        json!({ "height": 2.8, "thickness": 0.24, "cutContourLineTypeRef": "line-type-002" }),
+    );
+    write_slab(
+        &fixture,
+        json!({ "thickness": 0.25, "cutContourLineTypeRef": "line-type-002" }),
+    );
+
+    let usages = cad_attribute_usages(&load_project(fixture.path()).unwrap());
+
+    assert_eq!(usages.get("line-type-002"), Some(&2));
+    let outcome = apply_change(
+        fixture.path(),
+        &ProjectChange::ChangeCadAttributes(vec![CadAttributeEdit::Delete {
+            id: "line-type-002".to_string(),
+        }]),
+    )
+    .unwrap();
+    assert_eq!(outcome.status(), ChangeStatus::Blocked);
 }

@@ -124,7 +124,7 @@ afterAll(async () => {
 });
 
 test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two windows of type F01 and a door, shortened until a window juts out, which is allowed; a change of F01 changes both windows and only the file of the window types", async () => {
-  await step("„Neues Projekt“ and „Rasterfang“ on: every click lands on the grid", async () => {
+  await step("„Neues Projekt“, „Rasterfang“ on and „Fang“ off: every click lands on the grid", async () => {
     await browser().$("button=Neues Projekt").click();
     await titleBar(browser()).$(`h1=${PROJECT_NAME}`).waitForDisplayed();
     await floorPlan().waitForDisplayed();
@@ -133,6 +133,10 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
     const gridSnap = snapButton(browser(), "Rasterfang");
     await gridSnap.click();
     expect(await gridSnap.getAttribute("aria-pressed")).toBe("true");
+    // The slab needs no snap points, only the grid. With „Fang“, a pointer resting 500 ms on a
+    // corner, as on a busy machine between two clicks, has it kept for the track, whose line at
+    // 45° catches the next corner before the grid point there does (#451).
+    await setSnapping(false);
   });
 
   await step("„Decke“ with „Rechteck“: two corners make a slab of 4 × 3 m, the Undo Step „Decke anlegen“", async () => {
@@ -214,6 +218,8 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
 
   await step("„Wand“ draws a wall of 6 m; „Fenster“ sets two windows into it and „Tür“ a door between them", async () => {
     const plan = await floorPlan();
+    // The openings and the wall end below snap to the wall again.
+    await setSnapping(true);
     await chooseTool("Wand");
     await methodButton(browser(), "Einzeln").click();
     await plan.click(WALL.start);
@@ -370,6 +376,14 @@ function expectNear(metres: number, expected: number): void {
 /** The infobox in the topbar. */
 function infobox(): ChainablePromiseElement {
   return browser().$('[role="group"][aria-label="Infobox"]');
+}
+
+/** Switches „Fang“ (the snap to points of components and the track) on or off. */
+async function setSnapping(on: boolean): Promise<void> {
+  const snapping = snapButton(browser(), "Fang");
+  expect(await snapping.getAttribute("aria-pressed")).toBe(String(!on));
+  await snapping.click();
+  expect(await snapping.getAttribute("aria-pressed")).toBe(String(on));
 }
 
 /** The Pet Palette of the selected component. */

@@ -15,6 +15,7 @@ import type {
 } from "../BackendClient";
 import { facesAcrossAxis, roundCoordinate, wallLength } from "../../plan/WallPlan";
 import type { MockAttributeEntry } from "./Attributes";
+import { conditionError } from "./Conditions";
 import { blockedBy, changedTo, invalid, noChange, type MockChange, type MockProjectState } from "./MockProject";
 import { sceneCorner } from "./Corner";
 import {
@@ -358,21 +359,9 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
         };
       }
       // A setting whose condition does not hold afterwards, like the kernel (#333).
-      const read = rules.read(next);
-      for (const { key, value } of settings) {
-        const condition = rules.parameters.find((parameter) => parameter.key === key)
-          ?.condition;
-        const other = condition === undefined || condition === null ? null : (read[condition.key] ?? null);
-        if (
-          value !== null &&
-          condition !== undefined &&
-          condition !== null &&
-          condition.values.includes(other) === condition.negated
-        ) {
-          return invalid(
-            `invalid change: ${key} does not apply to ${id} with ${condition.key} ${other === null ? "none" : String(other)}`,
-          );
-        }
+      const message = conditionError(rules.parameters, rules.read(next), id, settings);
+      if (message !== null) {
+        return invalid(message);
       }
       // The top edge is stored once it is set or the anchor moves to the top (#334); until
       // then the core reads it from the bottom edge and the height.

@@ -8,6 +8,7 @@ import type {
   ProjectState,
   Protrusion,
   Result,
+  StoreyScene,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
@@ -17,6 +18,7 @@ import { ParameterList } from "./ParameterList";
 import { ProtrusionNote } from "./ProtrusionNote";
 import { changedAngles, edgeRows, initialEdgeTexts, SlabEdgeAngles, type EdgeRow, type EdgeTexts } from "./SlabEdgeAngles";
 import { useUnits } from "./Units";
+import "./ObjectSettingsDialog.css";
 
 /** The id of the settings dialog with the layout contract. */
 export const OBJECT_SETTINGS_DIALOG = "object-settings";
@@ -38,23 +40,33 @@ export interface SettingsTarget {
   readonly entityIds: readonly string[];
   /** For the Werkzeug-Voreinstellungen: called once they were saved. */
   readonly onPresetsSaved?: () => void;
+  /** For components on another Model Branch, only to look at (#472). */
+  readonly branch?: SettingsBranch;
+}
+
+/** The Model Branch whose components the settings dialog shows only to look at (#472). */
+export interface SettingsBranch {
+  readonly name: string;
+  /** The floor plan of the branch that shows the components (`branchScene`). */
+  readonly scene: StoreyScene;
 }
 
 /**
  * Registers the settings dialog as {@link OBJECT_SETTINGS_DIALOG} while the calling component
  * is mounted (a floor plan, 3D), which hands the new project state to `onChanged`; the
- * function returned opens it for the walls `entityIds`, the only components of M3.
+ * function returned opens it for the components `entityIds`, with `branch` for those on that
+ * Model Branch, only to look at (#472).
  */
 export function useObjectSettingsDialog(
   onChanged: (state: ProjectState) => void,
-): (entityIds: readonly string[]) => void {
+): (entityIds: readonly string[], branch?: SettingsBranch) => void {
   const open = useDialogFor<SettingsTarget>({
     id: OBJECT_SETTINGS_DIALOG,
     title: "Einstellungen",
     component: (target) => <ObjectSettingsDialog target={target} onChanged={onChanged} />,
   });
   // The tool is the type of the components, resolved by the dialog (walls and slabs).
-  return (entityIds) => open({ tool: "", entityIds });
+  return (entityIds, branch) => open({ tool: "", entityIds, branch });
 }
 
 /**
@@ -105,6 +117,13 @@ interface Loaded {
  * once as its own Undo Step. One window or door that reaches beyond its wall (ADR 0018) has the
  * small note of {@link ProtrusionNote} above its fields, whose „In Wand einpassen“ is done at
  * once as its own Undo Step and loads the values anew.
+ *
+ * With `target.branch` (#472) it shows the components of another Model Branch only to look at:
+ * their values there (`branchObjectParameters`), the names and previews of the CAD Attributes and
+ * Storeys there (`branchParameterList`, `branchCadAttributes`), their kind, the edge angles and
+ * the note of {@link ProtrusionNote} from the scene of the branch, so also a component only that
+ * branch has. Every field is locked, „Nur lesbar: <branch>“ stands above them, and „Schließen“ is
+ * the only button: nothing in it writes.
  */
 export function ObjectSettingsDialog({
   target,
@@ -127,25 +146,34 @@ export function ObjectSettingsDialog({
   // Where the one window or door selected reaches beyond its wall (ADR 0018).
   const [protrusions, setProtrusions] = useState<readonly Protrusion[]>([]);
   const presets = target.entityIds.length === 0;
+  const { branch } = target;
   const close = () => contract.closeDialog(presets ? TOOL_PRESETS_DIALOG : OBJECT_SETTINGS_DIALOG);
 
   useEffect(() => {
     let current = true;
     void (async () => {
       const tool =
-        target.tool !== "" ? target.tool : await toolOf(backend, target.entityIds);
+        target.tool !== ""
+          ? target.tool
+          : branch !== undefined
+            ? toolInScene(branch.scene, target.entityIds[0])
+            : await toolOf(backend, target.entityIds);
       return Promise.all([
-        backend.parameterList(tool),
+        branch !== undefined
+          ? backend.branchParameterList(branch.name, tool)
+          : backend.parameterList(tool),
         presets
           ? presetValues(backend, tool)
-          : backend.objectParameters([...target.entityIds]),
+          : branch !== undefined
+            ? backend.branchObjectParameters(branch.name, [...target.entityIds])
+            : backend.objectParameters([...target.entityIds]),
         // Edge angles belong to a single slab, not to the presets or several slabs.
         !presets && tool === "slab" && target.entityIds.length === 1
-          ? slabRows(backend, target.entityIds[0])
+          ? slabRows(backend, target.entityIds[0], branch)
           : [],
         // So does reaching beyond the wall to a single window or door.
         !presets && OPENING_TOOLS.includes(tool) && target.entityIds.length === 1
-          ? openingProtrusions(backend, target.entityIds[0])
+          ? openingProtrusions(backend, target.entityIds[0], branch)
           : [],
       ]);
     })().then(([parameters, values, rows, directions]) => {
@@ -171,7 +199,7 @@ export function ObjectSettingsDialog({
     return () => {
       current = false;
     };
-  }, [backend, target, units, presets]);
+  }, [backend, target, branch, units, presets]);
 
   const settings =
     loaded === null ? null : changedSettings(loaded.parameters, loaded.values, form, units);
@@ -179,7 +207,7 @@ export function ObjectSettingsDialog({
 
   async function confirm(event: FormEvent) {
     event.preventDefault();
-    if (busy || settings === null || angles === null) {
+    if (branch !== undefined || busy || settings === null || angles === null) {
       return;
     }
     if (settings.length === 0 && angles.length === 0) {
@@ -288,17 +316,27 @@ export function ObjectSettingsDialog({
 
   return (
     <form className="dialog-form settings-form" onSubmit={(event) => void confirm(event)}>
+      {branch === undefined ? null : (
+        <p className="settings-read-only" role="note">
+          Nur lesbar: {branch.name}
+        </p>
+      )}
       {protrusions.length === 0 ? null : (
-        <ProtrusionNote directions={protrusions} disabled={busy} onFit={() => void fit()} />
+        <ProtrusionNote
+          directions={protrusions}
+          disabled={busy}
+          onFit={branch === undefined ? () => void fit() : undefined}
+        />
       )}
       {loaded === null ? null : (
         <ParameterList
           parameters={loaded.parameters}
           values={loaded.values}
           form={form}
+          branch={branch?.name}
           onEdit={(key, text) => setForm((current) => editedForm(current, key, text, units))}
           typeValues={
-            presets || target.entityIds.length !== 1
+            presets || branch !== undefined || target.entityIds.length !== 1
               ? undefined
               : {
                   onTake: (key) => void typeValue(key, true),
@@ -311,6 +349,7 @@ export function ObjectSettingsDialog({
         <SlabEdgeAngles
           rows={edges}
           texts={edgeTexts}
+          readOnly={branch !== undefined}
           onEdit={(key, text) => setEdgeTexts((current) => ({ ...current, [key]: text }))}
         />
       )}
@@ -320,11 +359,13 @@ export function ObjectSettingsDialog({
         </p>
       )}
       <div className="dialog-buttons">
-        <button type="submit" className="btn primary" disabled={busy || settings === null || angles === null}>
-          OK
-        </button>
+        {branch !== undefined ? null : (
+          <button type="submit" className="btn primary" disabled={busy || settings === null || angles === null}>
+            OK
+          </button>
+        )}
         <button type="button" className="btn" onClick={close}>
-          Abbrechen
+          {branch !== undefined ? "Schließen" : "Abbrechen"}
         </button>
       </div>
     </form>
@@ -351,31 +392,50 @@ async function toolOf(backend: BackendClient, entityIds: readonly string[]): Pro
   return first !== undefined && TOOLS_OF_KINDS.includes(first.objectType) ? first.objectType : "wall";
 }
 
-/** The rows of the edges of the slab `slabId` in the project, none if it has no scene. */
-async function slabRows(backend: BackendClient, slabId: string): Promise<EdgeRow[]> {
+/** The tool like {@link toolOf} of the component `entityId` that `scene` of a branch shows. */
+function toolInScene(scene: StoreyScene, entityId: string): string {
+  if (scene.slabs?.some((slab) => slab.entityId === entityId)) {
+    return "slab";
+  }
+  return scene.openings?.find((opening) => opening.entityId === entityId)?.kind ?? "wall";
+}
+
+/** The scenes the dialog reads: that of `branch`, else those of the project, none on an error. */
+async function scenesOf(
+  backend: BackendClient,
+  branch: SettingsBranch | undefined,
+): Promise<readonly StoreyScene[]> {
+  if (branch !== undefined) {
+    return [branch.scene];
+  }
   const state = await backend.projectState();
-  const slab =
-    state.status === "ok"
-      ? state.data.scenes.flatMap((scene) => scene.slabs ?? []).find((candidate) => candidate.entityId === slabId)
-      : undefined;
+  return state.status === "ok" ? state.data.scenes : [];
+}
+
+/** The rows of the edges of the slab `slabId` in the project or on `branch`, none if it has no scene. */
+async function slabRows(
+  backend: BackendClient,
+  slabId: string,
+  branch: SettingsBranch | undefined,
+): Promise<EdgeRow[]> {
+  const slab = (await scenesOf(backend, branch))
+    .flatMap((scene) => scene.slabs ?? [])
+    .find((candidate) => candidate.entityId === slabId);
   return slab === undefined ? [] : edgeRows(slab);
 }
 
 /**
  * The directions in which the window or door `entityId` reaches beyond its wall, as the scene
- * of the project has them (ADR 0018); none if it lies whole in it or has no scene.
+ * of the project or of `branch` has them (ADR 0018); none if it lies whole in it or has no scene.
  */
 async function openingProtrusions(
   backend: BackendClient,
   entityId: string,
+  branch?: SettingsBranch,
 ): Promise<readonly Protrusion[]> {
-  const state = await backend.projectState();
-  const opening =
-    state.status === "ok"
-      ? state.data.scenes
-          .flatMap((scene) => scene.openings ?? [])
-          .find((candidate) => candidate.entityId === entityId)
-      : undefined;
+  const opening = (await scenesOf(backend, branch))
+    .flatMap((scene) => scene.openings ?? [])
+    .find((candidate) => candidate.entityId === entityId);
   return opening?.protrudes ?? [];
 }
 

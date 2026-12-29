@@ -10,7 +10,7 @@ use application_orchestrator::ai::{
     AiCancel, AiChatLine, AiDecision, AiEntryStatus, AiMode, AiOpenSet, AiOrder, AiOrderEnd,
     AiOrderStatus, AiProposed, AiSetEntry, run_ai_order,
 };
-use application_orchestrator::{ChangeStatus, Orchestrator, ProjectState};
+use application_orchestrator::{ChangeStatus, Orchestrator, ProjectState, SceneMesh, StoreyScene};
 use serde_json::{Value, json};
 
 mod support;
@@ -518,4 +518,165 @@ fn slope_areas_that_do_not_meet_are_blocked_and_the_ai_does_not_repair_the_warni
         "the kernel's message: {:?}",
         entries[2].message
     );
+}
+
+// --- #480: contour pen, Line Type and Surfaces of the slab ----------------------------------
+
+/// „Einstellungen ändern“: the slab over the room gets wood on top, plaster below and the
+/// contour pen 3.
+const SURFACES_AND_PEN: &str = r#"{ "type": "changeObjectParameters", "entityIds": ["slab-001"],
+    "settings": [ { "key": "sideSurfaces.top", "value": "surface-wood" },
+                  { "key": "sideSurfaces.bottom", "value": "surface-plaster" },
+                  { "key": "cutContourPen", "value": 3 } ] }"#;
+
+/// The Surface the faces `face` of `slab-001` show in `meshes`.
+fn surface_of<'a>(meshes: &'a [SceneMesh], face: &str) -> Option<&'a str> {
+    meshes
+        .iter()
+        .filter(|mesh| mesh.entity_id == "slab-001")
+        .flat_map(|mesh| &mesh.groups)
+        .find(|group| group.name == face)
+        .unwrap_or_else(|| panic!("no face {face} of slab-001"))
+        .surface_id
+        .as_deref()
+}
+
+/// The pens of the outlines of `slab-001` in the floor plans `scenes`.
+fn contour_pens(scenes: &[StoreyScene]) -> Vec<u32> {
+    scenes
+        .iter()
+        .flat_map(|scene| &scene.outlines)
+        .filter(|outline| outline.entity_id == "slab-001")
+        .map(|outline| outline.pen)
+        .collect()
+}
+
+#[test]
+fn the_surfaces_and_the_pen_the_ai_gives_the_slab_show_in_the_preview_and_then_in_the_project() {
+    let user_data = UserDataFolder::new();
+    let provider = scripted(&proposing_then_answering(&[SURFACES_AND_PEN]));
+    // The slab over the room lies on the Storey above it, whose floor plan shows it from
+    // above; that of the ground Storey does not, it lies above its cut plane.
+    let project = support::fixture_project("ai-example-projects/raum-mit-decke");
+    project.write(
+        "storeys.json",
+        json!({
+            "recordSchemaVersion": 1,
+            "type": "storeyCollection",
+            "storeys": [
+                { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0 },
+                { "id": "storey-upper", "name": "Obergeschoss", "elevation": 3.0 }
+            ]
+        })
+        .to_string(),
+    );
+    let file = project.path().join("objects/slab-001/object.json");
+    let on_the_upper_storey = std::fs::read_to_string(&file)
+        .unwrap()
+        .replace("storey-ground", "storey-upper")
+        .replace("\"baseOffset\": 3.0", "\"baseOffset\": 0.0");
+    project.write("objects/slab-001/object.json", on_the_upper_storey);
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    orchestrator.add_ai_provider("fake", "Fake", provider.clone());
+    let orchestrator = Mutex::new(orchestrator);
+    let before = orchestrator.lock().unwrap().project_state().unwrap();
+    assert_eq!(contour_pens(&before.scenes), [1], "pen 1 without one");
+    assert_ne!(
+        surface_of(&before.all_storeys_scene.meshes, "top"),
+        Some("surface-wood")
+    );
+
+    order(
+        &orchestrator,
+        "Gib der Decke oben Holz, unten Putz und den Konturstift 3",
+        AiMode::Approval,
+    );
+
+    let set = open_set(&orchestrator).expect("an open AI Change Set");
+    assert_eq!(set.entries.len(), 1, "{:?}", set.entries);
+    assert_eq!(set.entries[0].title, "Einstellungen ändern");
+    assert_eq!(
+        proposed_meshes(&set),
+        [("slab-001".to_string(), AiProposed::Updated)]
+    );
+    let preview = &set.preview.all_storeys_scene.meshes;
+    assert_eq!(surface_of(preview, "top"), Some("surface-wood"));
+    assert_eq!(surface_of(preview, "bottom"), Some("surface-plaster"));
+    assert_eq!(contour_pens(&set.preview.scenes), [3]);
+    let untouched: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert!(
+        untouched["parameters"].get("sideSurfaces").is_none(),
+        "a proposal writes nothing: {untouched}"
+    );
+
+    let accepted = orchestrator
+        .lock()
+        .unwrap()
+        .decide_ai_entries(&[1], AiDecision::Accept)
+        .unwrap();
+
+    assert_eq!(
+        accepted.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        accepted.message
+    );
+    let meshes = &accepted.state.all_storeys_scene.meshes;
+    assert_eq!(surface_of(meshes, "top"), Some("surface-wood"));
+    assert_eq!(surface_of(meshes, "bottom"), Some("surface-plaster"));
+    assert_eq!(contour_pens(&accepted.state.scenes), [3]);
+    let record: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(
+        record["parameters"]["sideSurfaces"],
+        json!({ "top": "surface-wood", "bottom": "surface-plaster" })
+    );
+    assert_eq!(record["parameters"]["cutContourPen"], 3);
+
+    // The AI of the next order knows them from the overview.
+    order(&orchestrator, "Wie sieht die Decke aus?", AiMode::Ask);
+    let values = in_overview(&provider, "slab-001")["keyValues"].clone();
+    assert_eq!(values["cutContourPen"], 3, "{values}");
+    assert_eq!(
+        values["sideSurfaces"],
+        json!({
+            "top": { "id": "surface-wood", "name": "Holz" },
+            "bottom": { "id": "surface-plaster", "name": "Putz" }
+        }),
+        "{values}"
+    );
+    assert!(values.get("cutContourLineType").is_none(), "{values}");
+}
+
+#[test]
+fn a_new_slab_of_the_ai_takes_pen_and_surface_among_its_parameters() {
+    let user_data = UserDataFolder::new();
+    let with_surface = r#"{ "type": "createSlab", "baseStorey": "storey-ground",
+        "outline": [ { "point": [0.0, 0.0], "bulge": 0 }, { "point": [8.0, 0.0], "bulge": 0 },
+                     { "point": [8.0, 6.0], "bulge": 0 }, { "point": [0.0, 6.0], "bulge": 0 } ],
+        "parameters": [ { "key": "thickness", "value": 0.2 },
+                        { "key": "cutContourPen", "value": 5 },
+                        { "key": "surface", "value": "surface-wood" } ] }"#;
+    let provider = scripted(&proposing_then_answering(&[with_surface]));
+    let (orchestrator, _project) =
+        open_with(&user_data, "ai-example-projects/raum", provider.clone());
+
+    let end = order(
+        &orchestrator,
+        "Lege eine Decke aus Holz an",
+        AiMode::FullAccess,
+    );
+    let entries = summary(&end);
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(entries[0].status, AiEntryStatus::Accepted, "{entries:?}");
+    order(&orchestrator, "Wie sieht die Decke aus?", AiMode::Ask);
+
+    let values = in_overview(&provider, "slab-001")["keyValues"].clone();
+    assert_eq!(values["cutContourPen"], 5, "{values}");
+    assert_eq!(
+        values["surface"],
+        json!({ "id": "surface-wood", "name": "Holz" }),
+        "{values}"
+    );
+    assert!(values.get("sideSurfaces").is_none(), "{values}");
 }

@@ -25,14 +25,33 @@ import {
   invalid,
   numberedId,
   type MockChange,
+  type MockProjectState,
 } from "../MockProject";
-import { attributeUsages, wallAssemblyErrors } from "../WallParameters";
+import {
+  isSlab,
+  slabLayers,
+  slabParameters,
+  slabReferenceError,
+  slabReferenceErrors,
+  withSlabValues,
+  type MockSlabParameters,
+} from "../SlabParameters";
+import { slopeErrors } from "../SlabSlopes";
+import {
+  attributeUsages,
+  referenceLineError,
+  wallAssemblyErrors,
+  wallParameters,
+  type MockWallParameters,
+} from "../WallParameters";
+import { withWallValues } from "./ChangeParameters";
 
 /**
  * „Attribute ändern“ (#174): the edits in their order on the mock's CAD Attributes; a new
  * entry gets the next ID of its kind, never given out again. Like the kernel, deleting an
  * entry a wall uses is blocked with its text, and an unknown ID or key and a value of the wrong
- * kind are an error. The scenes stay as they are.
+ * kind are an error. Walls and slabs with an Assembly the edits change follow its layers;
+ * otherwise the scenes stay as they are.
  */
 export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
   return (state, numbers) => {
@@ -118,16 +137,19 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
 
     const usages = attributeUsages(state);
     const errors: ProjectDiagnostic[] = deleted.flatMap((id) =>
-      (usages.get(id) ?? []).map((wallId) => ({
+      (usages.get(id) ?? []).filter((entityId) => !isSlab(state, entityId)).map((entityId) => ({
         severity: "error" as const,
-        entityId: wallId,
-        recordPath: `objects/${wallId}/object.json`,
-        message: `3D Object ${wallId} layerRef references missing Layer ${id}`,
+        entityId,
+        recordPath: `objects/${entityId}/object.json`,
+        message: `3D Object ${entityId} layerRef references missing Layer ${id}`,
       })),
     );
     errors.push(...mockAttributeErrors(after));
     errors.push(...typeErrors(after));
     errors.push(...wallAssemblyErrors(state, after));
+    errors.push(...slabReferenceErrors(state, after));
+    const layered = withChangedAssemblies({ ...state, attributes: after }, before);
+    errors.push(...layered.errors);
     if (errors.length > 0) {
       return blockedBy(errors);
     }
@@ -135,8 +157,53 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     // change (#346).
     const parameters = withoutDeletedTypes(state, deleted);
     return changedTo(
-      { ...state, attributes: after, parameters },
+      { ...state, project: layered.project, attributes: after, parameters },
       { numbers: { attributes: counters } },
     );
   };
+}
+
+/**
+ * The open project in `state`, whose CAD Attributes were `before`, with the walls and slabs of
+ * the Assemblies with other layers than before as thick as these now, their reference lines in
+ * place, like the kernel derives them; and its Validation Errors of those whose reference line
+ * or slope arrow is on a layer their Assembly no longer has.
+ */
+function withChangedAssemblies(
+  state: MockProjectState,
+  before: MockProjectState["attributes"],
+): { project: MockProjectState["project"]; errors: ProjectDiagnostic[] } {
+  const layersOf = (attributes: MockProjectState["attributes"], id: string) =>
+    JSON.stringify(attributes.assembly.find((entry) => entry.id === id)?.values.layers);
+  const changed = new Set<unknown>(
+    state.attributes.assembly
+      .filter(({ id }) => layersOf(before, id) !== layersOf(state.attributes, id))
+      .map(({ id }) => id),
+  );
+  const slabs = new Map<string, MockSlabParameters>();
+  const walls = new Map<string, MockWallParameters>();
+  const errors: ProjectDiagnostic[] = [];
+  const error = (entityId: string, message: string | null) => {
+    if (message !== null) {
+      const recordPath = `objects/${entityId}/object.json`;
+      errors.push({ severity: "error", entityId, recordPath, message });
+    }
+  };
+  for (const slab of state.project.scenes.flatMap((scene) => scene.slabs ?? [])) {
+    const values = slabParameters(state, slab.entityId);
+    if (values?.structure === "assembly" && changed.has(values.assemblyRef)) {
+      slabs.set(slab.entityId, values);
+      error(slab.entityId, slabReferenceError(slab.entityId, values, state.attributes));
+      errors.push(...slopeErrors(slab, slabLayers(values, state.attributes).length));
+    }
+  }
+  for (const { entityId } of state.project.scenes.flatMap((scene) => scene.walls)) {
+    const values = wallParameters(state, entityId);
+    if (values?.structure === "assembly" && changed.has(values.assemblyRef)) {
+      walls.set(entityId, values);
+      error(entityId, referenceLineError(entityId, values, state.attributes));
+    }
+  }
+  const project = withWallValues(state, [...walls.keys()], walls, false);
+  return { project: withSlabValues({ ...state, project }, [...slabs.keys()], slabs), errors };
 }

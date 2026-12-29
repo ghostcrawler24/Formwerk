@@ -87,14 +87,19 @@ export function changedAngles(rows: readonly EdgeRow[], texts: EdgeTexts): EdgeA
   return changed;
 }
 
-/** The section *Kanten*: a row per edge of `rows` with its field, `texts` kept by the caller. */
+/**
+ * The section *Kanten*: a row per edge of `rows` with its field, `texts` kept by the caller;
+ * with `readOnly` only to look at (#472).
+ */
 export function SlabEdgeAngles({
   rows,
   texts,
+  readOnly = false,
   onEdit,
 }: {
   rows: readonly EdgeRow[];
   texts: EdgeTexts;
+  readOnly?: boolean;
   onEdit: (key: string, text: string) => void;
 }) {
   return (
@@ -114,6 +119,7 @@ export function SlabEdgeAngles({
                 className="field-input"
                 type="text"
                 inputMode="decimal"
+                readOnly={readOnly}
                 aria-label={`${row.name} (°)`}
                 aria-invalid={isInvalidAngle(row, texts)}
                 placeholder="senkrecht"

@@ -1,15 +1,16 @@
 //! Line Types in the floor plan (#178), at Seam B (ADR 0001): the lines of a wall's contour
 //! and its view lines carry the Line Type of the wall, the scene of the Storey lists the
 //! Line Types its lines use, and a changed Line Type changes the floor plan without the
-//! engine.
+//! engine. Outline and cut-outs of a slab take its pen and its Line Type (#471).
 
 use application_orchestrator::{
-    CadAttributeEdit, ChangeStatus, LineTypeKind, LineTypeScale, ParameterSetting, ParameterValue,
-    SceneDash, SceneLineType, StoreyScene,
+    CadAttributeEdit, ChangeStatus, LineKind, LineTypeKind, LineTypeScale, NewSlab, NewSlabCutout,
+    NewSlope, OutlineKind, OutlinePoint, ParameterSetting, ParameterValue, SceneDash,
+    SceneLineType, SlabSlopeEdit, SlopeOperation, StoreyScene,
 };
 
 mod support;
-use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with};
 
 fn set(key: &str, value: ParameterValue) -> ParameterSetting {
     ParameterSetting {
@@ -177,4 +178,151 @@ fn a_changed_line_type_changes_the_floor_plan_without_the_engine() {
             scale: LineTypeScale::Model,
         }]
     );
+}
+
+/// The closed ring of straight pieces through `points`.
+fn ring(points: &[[f64; 2]]) -> Vec<OutlinePoint> {
+    points
+        .iter()
+        .map(|&point| OutlinePoint {
+            point,
+            bulge: 0.0,
+            edge_angle: None,
+        })
+        .collect()
+}
+
+#[test]
+fn outline_and_cutouts_of_a_slab_take_its_pen_and_line_type_but_arrows_and_dividers_do_not() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    let slab = |settings: Vec<ParameterSetting>| NewSlab {
+        base_storey: "storey-ground".to_string(),
+        outline: ring(&[[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]),
+        parameters: settings,
+    };
+    let thickness = || set("thickness", ParameterValue::Number(0.25));
+    assert_accepted(&orchestrator.create_slab(&slab(vec![thickness()])).unwrap());
+    let cutout = NewSlabCutout {
+        slab_id: "slab-001".to_string(),
+        ring: ring(&[[1.0, 1.0], [1.5, 1.0], [1.5, 2.0]]),
+    };
+    assert_accepted(&orchestrator.create_slab_cutout(&cutout).unwrap());
+    for operation in [
+        SlopeOperation::SetDivider {
+            index: None,
+            from: [2.0, 0.0],
+            to: [2.0, 3.0],
+        },
+        SlopeOperation::Set {
+            index: None,
+            slope: NewSlope {
+                start: [2.5, 1.0],
+                direction: [1.0, 0.0],
+                slope: 0.02,
+                layer: None,
+            },
+        },
+    ] {
+        let edit = SlabSlopeEdit {
+            slab_id: "slab-001".to_string(),
+            operation,
+        };
+        assert_accepted(&orchestrator.edit_slab_slope(&edit).unwrap());
+    }
+
+    let changed = orchestrator
+        .change_object_parameters(
+            &["slab-001".to_string()],
+            &[
+                set("cutContourPen", ParameterValue::Number(5.0)),
+                set("cutContourLineTypeRef", text("line-type-002")),
+            ],
+        )
+        .unwrap();
+
+    assert_accepted(&changed);
+    let scene = &changed.state.scenes[0];
+    assert_eq!(
+        scene
+            .lines
+            .iter()
+            .map(|line| (line.pen, line.line_type.as_deref()))
+            .collect::<Vec<_>>(),
+        [
+            // The outline and the cut-out.
+            (5, Some("line-type-002")),
+            (5, Some("line-type-002")),
+            // Shaft and head of the arrow, then the slope divider.
+            (1, None),
+            (1, None),
+            (1, None),
+        ]
+    );
+    assert_eq!(scene.outlines.len(), 1);
+    assert_eq!(scene.outlines[0].pen, 5);
+    assert!(scene.pens.iter().any(|pen| pen.number == 5));
+    assert_eq!(
+        scene
+            .line_types
+            .iter()
+            .map(|line_type| line_type.id.as_str())
+            .collect::<Vec<_>>(),
+        ["line-type-002"]
+    );
+
+    // A slab the cut plane passes through (1.10 m) likewise, its contour cut.
+    let cut = orchestrator
+        .create_slab(&slab(vec![
+            thickness(),
+            set("baseOffset", ParameterValue::Number(1.2)),
+            set("cutContourPen", ParameterValue::Number(3.0)),
+            set("cutContourLineTypeRef", text("line-type-003")),
+        ]))
+        .unwrap();
+    assert_accepted(&cut);
+    let scene = &cut.state.scenes[0];
+    let line = scene
+        .lines
+        .iter()
+        .find(|line| line.entity_id == "slab-002")
+        .unwrap();
+    assert_eq!(line.kind, LineKind::Contour);
+    assert_eq!(
+        (line.pen, line.line_type.as_deref()),
+        (3, Some("line-type-003"))
+    );
+    let outline = scene
+        .outlines
+        .iter()
+        .find(|outline| outline.entity_id == "slab-002")
+        .unwrap();
+    assert_eq!((outline.kind, outline.pen), (OutlineKind::Cut, 3));
+}
+
+#[test]
+fn an_older_slab_without_the_fields_is_drawn_in_pen_1_and_solid_and_its_file_stays() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-thickness-rules");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    let file = project.path().join("objects/slab-direct-001/object.json");
+    let before = std::fs::read_to_string(&file).unwrap();
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    let scene = &state.scenes[0];
+    assert_eq!(
+        line_types_of(scene, "slab-direct-001"),
+        [("View".to_string(), None)]
+    );
+    assert!(
+        scene
+            .lines
+            .iter()
+            .filter(|line| line.entity_id == "slab-direct-001")
+            .all(|line| line.pen == 1)
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
 }

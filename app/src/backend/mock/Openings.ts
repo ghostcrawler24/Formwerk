@@ -299,7 +299,7 @@ export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
       attributeKind: "layer",
       options: MOCK_LAYERS,
     }),
-    // The Window Type (#344); the types of the project as options (`withTypeOptions`).
+    // The Window Type (#344); the types of the project as options (`toolParameterList`).
     parameter("typeRef", "Typ", "structure", "cadAttribute", {
       attributeKind: "windowType",
       optional: true,
@@ -824,6 +824,13 @@ export function openingsOf(scene: StoreyScene): readonly SceneOpening[] {
   return scene.openings ?? [];
 }
 
+/** `openings` as the kernel lists them, by file `objects/<wall>/<id>.json`: by wall, then by ID. */
+export function inRecordOrder(openings: readonly SceneOpening[]): SceneOpening[] {
+  return [...openings].sort(
+    (a, b) => a.hostId.localeCompare(b.hostId) || a.entityId.localeCompare(b.entityId),
+  );
+}
+
 /**
  * `scene` with the windows and doors of the wall `wallId` kept in place in plan when its start
  * moves `by` metres along the axis, like the kernel (`shift_openings`, „Stutzen“ and
@@ -850,8 +857,7 @@ export function withShiftedOpenings(scene: StoreyScene, wallId: string, by: numb
  * begins, in increasing order, like the kernel (`move_openings_into_parts`, „Wand teilen“,
  * „Stutzen“ of a middle piece and „Teilen“): an opening whose centre lies at the distance of a
  * part or beyond, up to the next one, goes into it with its centre from where the part begins,
- * rounded to 1e-9 m; one before the first part stays. The kernel lists them by file,
- * `objects/<wall>/<id>.json`: by wall, then by ID.
+ * rounded to 1e-9 m; one before the first part stays.
  */
 export function withOpeningsInParts(
   scene: StoreyScene,
@@ -876,9 +882,7 @@ export function withOpeningsInParts(
   });
   return {
     ...scene,
-    openings: moved.sort(
-      (a, b) => a.hostId.localeCompare(b.hostId) || a.entityId.localeCompare(b.entityId),
-    ),
+    openings: inRecordOrder(moved),
   };
 }
 

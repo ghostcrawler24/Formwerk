@@ -2,19 +2,21 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
-import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
-import { mockSlabMesh } from "../src/backend/mock/Scene";
+import type { CadAttributeKind, ParameterSetting } from "../src/backend/BackendClient";
 import { viewportContent } from "../src/viewport";
 import {
   branchMenu,
   createBranch,
   expectCurrentBranch,
+  selectInPanel,
   switchToBranch,
   twoWallsBackend,
   varianteHigherWithoutWall002,
+  windowAndSlabBackend,
+  withVariante,
 } from "./branchSupport";
 import { clientPoint, type Metres } from "./planSupport";
-import { findToolButton, showAiTab, showOtherPanels, toolButton } from "./shellButtons";
+import { findToolButton, showOtherPanels, toolButton } from "./shellButtons";
 
 // Eine View auf einen anderen Model Branch (#385): „View auf Branch öffnen“ im Kontextmenü eines
 // Branch öffnet den Grundriss desselben Geschosses als eigenen Tab „Grundriss Erdgeschoss ·
@@ -22,8 +24,6 @@ import { findToolButton, showAiTab, showOtherPanels, toolButton } from "./shellB
 // sind ausgegraut außer Auswahl und Messen, ein Hinweisband nennt den Branch und wechselt mit
 // „Zu variante wechseln“ wie die Liste der Branches; Auswahl und Infobox zeigen die Werte des
 // Branch nur zum Ansehen.
-
-const FOLDER = "C:\\Projekte\\Musterhaus";
 
 const VIEW = "Grundriss Erdgeschoss · variante";
 
@@ -187,6 +187,9 @@ test("the infobox shows the values of the selected wall on the branch, only to l
   expect(height).toHaveValue("3.00");
   expect(height).toHaveAttribute("readonly");
   expect(values).toHaveBeenCalledWith("variante", ["wall-001"]);
+  for (const label of ["Konturstift", "Oberfläche"]) {
+    expect(within(infobox()).getByRole("combobox", { name: label })).toBeDisabled();
+  }
   expect(within(infobox()).getByRole("button", { name: "Bezugsseite weiterschalten" })).toBeDisabled();
 });
 
@@ -206,66 +209,34 @@ test("*Suchen & Auswählen* selects in the view on another branch what it shows"
   expect(within(search).getByRole("status")).toHaveTextContent("1 Treffer");
 });
 
-/**
- * Musterhaus with a window and a slab: wall-001 from (0, 0) to (6, 0) with window-001 at 1 m,
- * 1.2 m wide, and slab-001 from (10, 0) to (14, 3), 0.25 m thick.
- */
-function windowAndSlabBackend(): MockBackendClient {
-  const project = mockProject(FOLDER, "Musterhaus");
-  const scene = mockStoreyScene("storey-ground", [
-    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 6, y: 0 } },
-  ]);
-  const outline: [number, number][] = [
-    [10, 0],
-    [14, 0],
-    [14, 3],
-    [10, 3],
-  ];
-  project.scenes = [
-    {
-      ...scene,
-      openings: [
-        {
-          entityId: "window-001",
-          hostId: "wall-001",
-          kind: "window",
-          centerDistance: 1,
-          width: 1.2,
-          bottom: 0.9,
-          top: 2.15,
-          ends: [
-            [0.4, 0],
-            [1.6, 0],
-          ],
-          exteriorSide: "left",
-          locked: false,
-          aiAccess: "free",
-        },
-      ],
-      slabs: [
-        {
-          entityId: "slab-001",
-          outline: outline.map((point) => ({ point, bulge: 0 })),
-          thickness: 0.25,
-          top: 0,
-        },
-      ],
-      meshes: [...scene.meshes, mockSlabMesh("slab-001", outline, 0, 0.25)],
-    },
-  ];
-  return new MockBackendClient({
-    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
-    folders: { [FOLDER]: { project } },
-  });
-}
+test("*Suchen & Auswählen* also finds an empty window on another branch, which has no mesh", async () => {
+  const backend = windowAndSlabBackend();
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Wand");
+  await createBranch("variante");
+  await expectCurrentBranch("variante");
+  const empty = [{ key: "windowKind", value: "empty" }];
+  expect((await backend.changeObjectParameters(["window-001"], empty)).status).toBe("ok");
+  expect((await backend.modelCommit("Leeres Fenster", "")).status).toBe("ok");
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
+  await branchMenu("variante", "View auf Branch öffnen");
+  const view = await findView();
+  await waitFor(() => expect(viewportContent(view)?.objectIds).toContain("window-001"));
+  const drawn = await backend.branchScene("variante", "storey-ground");
+  const meshes = drawn.status === "ok" ? drawn.data.meshes : [];
+  expect(meshes.map(({ entityId }) => entityId)).toEqual(["wall-001", "slab-001"]);
+  await showOtherPanels();
+  const search = screen.getByRole("region", { name: "Suchen & Auswählen" });
+  vi.spyOn(backend, "selectByCriteria").mockResolvedValue({ status: "ok", data: ["window-001"] });
 
-/** Selects `id` in the panel *Bauteile*, in the view shown. */
-async function selectInPanel(id: string): Promise<void> {
-  await showAiTab();
-  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
-  const region = within(right).getByRole("region", { name: "Bauteile" });
-  fireEvent.click(await within(region).findByRole("button", { name: id }));
-}
+  fireEvent.click(within(search).getByRole("button", { name: "Auswählen" }));
+
+  await waitFor(() => expect(viewportContent(view)?.highlightedIds).toEqual(["window-001"]));
+  expect(within(search).getByRole("status")).toHaveTextContent("1 Treffer");
+});
 
 test("the infobox shows the values of a selected window or slab on the branch, only to look at", async () => {
   const backend = windowAndSlabBackend();
@@ -299,6 +270,9 @@ test("the infobox shows the values of a selected window or slab on the branch, o
   const slab = await within(infobox()).findByRole("textbox", { name: "Dicke" });
   await waitFor(() => expect(slab).toHaveValue("0.30"));
   expect(slab).toHaveAttribute("readonly");
+  for (const label of ["Konturstift", "Oberfläche"]) {
+    expect(within(infobox()).getByRole("combobox", { name: label })).toBeDisabled();
+  }
 });
 
 test("„Zu variante wechseln“ switches like the list of branches and shows the floor plan of the Storey, now editable, beside the view that stays", async () => {
@@ -338,4 +312,81 @@ test("„Zu variante wechseln“ asks about Working Changes first, like the list
   fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
   await expectCurrentBranch("main");
   expect(tab(VIEW)).toBeInTheDocument();
+});
+
+test("the infobox names an Assembly, a Surface and a Layer that are only on the branch", async () => {
+  const backend = windowAndSlabBackend();
+  await withVariante(backend, "Lehm", async () => {
+    const create = (kind: CadAttributeKind, settings: ParameterSetting[]) => ({
+      action: "create" as const,
+      kind,
+      settings,
+    });
+    const created = await backend.changeCadAttributes([
+      create("layer", [{ key: "name", value: "Lehmbau" }]),
+      create("surface", [
+        { key: "name", value: "Lehmputz" },
+        { key: "color", value: "#b08a5a" },
+      ]),
+      create("assembly", [
+        { key: "name", value: "Lehmwand" },
+        {
+          key: "layers",
+          value: [
+            [
+              { key: "materialRef", value: "material-001" },
+              { key: "thickness", value: 0.3 },
+            ],
+          ],
+        },
+      ]),
+    ]);
+    expect(created.status === "ok" && created.data.status).toBe("accepted");
+    const attributes = await backend.cadAttributes();
+    const idOf = (kind: CadAttributeKind, name: string) =>
+      (attributes.status === "ok" ? attributes.data : [])
+        .find((list) => list.kind === kind)
+        ?.entries.find((entry) => entry.name === name)?.id ?? "";
+    for (const [id, settings] of [
+      [
+        "wall-001",
+        [
+          { key: "assemblyRef", value: idOf("assembly", "Lehmwand") },
+          { key: "surface", value: idOf("surface", "Lehmputz") },
+        ],
+      ],
+      [
+        "slab-001",
+        [
+          { key: "layerRef", value: idOf("layer", "Lehmbau") },
+          { key: "surface", value: idOf("surface", "Lehmputz") },
+        ],
+      ],
+    ] as const) {
+      const set = await backend.changeObjectParameters([id], [...settings]);
+      expect(set.status === "ok" && set.data.status).toBe("accepted");
+    }
+  });
+  await branchMenu("variante", "View auf Branch öffnen");
+  await findView();
+  const expectShown = async (names: readonly (readonly [string, string])[]) => {
+    for (const [label, name] of names) {
+      await waitFor(() =>
+        expect(within(infobox()).getByRole("combobox", { name: label })).toHaveDisplayValue(name),
+      );
+      expect(within(infobox()).getByRole("combobox", { name: label })).toBeDisabled();
+    }
+  };
+
+  await selectInPanel("wall-001");
+  await expectShown([
+    ["Aufbau", "Lehmwand"],
+    ["Oberfläche", "Lehmputz"],
+  ]);
+
+  await selectInPanel("slab-001");
+  await expectShown([
+    ["Layer", "Lehmbau"],
+    ["Oberfläche", "Lehmputz"],
+  ]);
 });

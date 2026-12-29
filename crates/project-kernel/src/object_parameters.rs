@@ -23,6 +23,7 @@ use crate::component::renovation::{self, RENOVATION_STATUS};
 use crate::component::{ComponentModule, component_module};
 use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::json_number;
+use crate::side_surfaces::{ALL_SIDES, SEPARATE_SIDES, SIDE_SURFACES};
 use crate::storey_move::BASE_STOREY;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -324,6 +325,46 @@ pub fn applicable_settings(tool: &str, settings: &[ParameterSetting]) -> Vec<Par
         })
         .cloned()
         .collect()
+}
+
+/// `settings`, all those of a component of the tool `tool`, with the Surface of all sides given
+/// to each side without one of its own, if they have both: a record may hold
+/// `parameters.surface` beside `parameters.sideSurfaces`, but „Alle Seiten“ does not apply with
+/// „Seiten einzeln“ on (see [`applicable_settings`]). So the component keeps its look, as when
+/// the dialog switches „Seiten einzeln“ on. Otherwise `settings` as they are.
+pub fn surfaces_by_side(tool: &str, settings: &[ParameterSetting]) -> Vec<ParameterSetting> {
+    let mut settings = settings.to_vec();
+    let value_of = |key: &str| {
+        settings
+            .iter()
+            .find(|setting| setting.key == key)
+            .and_then(|setting| setting.value.clone())
+    };
+    let (Some(module), Some(ParameterValue::Switch(true)), Some(surface)) = (
+        component_module(&ComponentKind::from_record_text(tool)),
+        value_of(SEPARATE_SIDES),
+        value_of(ALL_SIDES),
+    ) else {
+        return settings;
+    };
+    for (side, _) in module.surface_sides() {
+        let key = format!("{SIDE_SURFACES}.{side}");
+        match settings.iter_mut().find(|setting| setting.key == key) {
+            Some(setting) => {
+                setting.value.get_or_insert_with(|| surface.clone());
+            }
+            None => settings.push(ParameterSetting {
+                key,
+                value: Some(surface.clone()),
+            }),
+        }
+    }
+    for setting in &mut settings {
+        if setting.key == ALL_SIDES {
+            setting.value = None;
+        }
+    }
+    settings
 }
 
 /// The parameter list of the Main Node of the tool `tool`, by the type of its components,
