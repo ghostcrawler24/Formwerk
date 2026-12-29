@@ -3,12 +3,13 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use geometry::{CUT_PLANE_HEIGHT, GeometryEngine};
 use project_kernel::{
-    ProjectSnapshot, Storey, colors_by_renovation_status, derive_surfaces, objects_locked_for_ai,
-    objects_on_hidden_layers, objects_on_layers_hidden_in, objects_on_locked_layers,
-    objects_on_wireframe_layers,
+    DerivedModel, ProjectSnapshot, Storey, colors_by_renovation_status, derive_surfaces,
+    objects_locked_for_ai, objects_on_hidden_layers, objects_on_layers_hidden_in,
+    objects_on_locked_layers, objects_on_wireframe_layers,
 };
 
 use super::plan::{PlanAttributes, renovation_colors};
@@ -37,21 +38,22 @@ pub(crate) struct MeshCache {
 }
 
 impl MeshCache {
-    /// The scenes and geometry hints of `snapshot`: the components of the kinds among
-    /// `sources`, the walls first. Only components whose Base Storey is a Storey of the project
-    /// and whose Layer is shown and that the Umbau-Filter `renovation_filter` keeps are built,
-    /// and only those with a new cache key go to the engine; a rejection is kept like a mesh
-    /// until the component changes. Components that no longer exist or have changed leave the
-    /// memory. The floor plan of each Storey is drawn with the Pen Set `pen_sets` give it
-    /// (#185). With `view`, the Layers of that state count for what is hidden instead of
-    /// those of `snapshot`, e.g. for the commit a view compares with (#386). `profiler`
-    /// measures what is derived, built by the engine and put together.
+    /// The scenes and geometry hints of `snapshot`, whose derived model is `derived`: the
+    /// components of the kinds among `sources`, the walls first. Only components whose Base
+    /// Storey is a Storey of the project and whose Layer is shown and that the Umbau-Filter
+    /// `renovation_filter` keeps are built, and only those with a new cache key go to the
+    /// engine; a rejection is kept like a mesh until the component changes. Components that no
+    /// longer exist or have changed leave the memory. The floor plan of each Storey is drawn
+    /// with the Pen Set `pen_sets` give it (#185). With `view`, the Layers of that state count
+    /// for what is hidden instead of those of `snapshot`, e.g. for the commit a view compares
+    /// with (#386). `profiler` measures what is built by the engine and put together.
     // The profiler comes on top of everything the scenes are made of.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn scenes(
         &mut self,
         engine: &dyn GeometryEngine,
         snapshot: &ProjectSnapshot,
+        derived: &Arc<DerivedModel>,
         view: Option<&ProjectSnapshot>,
         pen_sets: &PlanPenSets,
         renovation_filter: RenovationFilter,
@@ -67,7 +69,7 @@ impl MeshCache {
             None => objects_on_hidden_layers(snapshot),
         };
         hidden.extend(renovation_filter.hidden(snapshot));
-        let all = sources.of(snapshot, profiler);
+        let all = sources.of(snapshot, derived);
         let components: Vec<&dyn ComponentSource> = all
             .iter()
             .map(Box::as_ref)

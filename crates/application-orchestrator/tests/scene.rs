@@ -916,6 +916,47 @@ fn walls_connected_at_an_l_corner_are_cut_on_it_and_a_change_of_one_builds_both_
 }
 
 #[test]
+fn a_wall_is_not_cut_against_a_partner_on_a_storey_the_project_lacks() {
+    let user_data = UserDataFolder::new();
+    let project = ProjectFixture::new();
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    let connected = orchestrator
+        .create_wall(&NewWall {
+            connections: WallConnections {
+                start: vec![WallEndRef {
+                    wall_id: "wall-001".to_string(),
+                    end: WallEnd::End,
+                }],
+                ..WallConnections::default()
+            },
+            ..wall_from([4.0, 0.0], [4.0, 3.0])
+        })
+        .unwrap();
+    assert_eq!(connected.status, ChangeStatus::Accepted);
+    // By hand: wall-002 stands on a Storey that does not exist, so no scene shows it.
+    let path = "objects/wall-002/object.json";
+    let wall_002 = fs::read_to_string(project.path().join(path)).unwrap();
+    assert!(wall_002.contains("storey-ground"));
+    project.write(path, wall_002.replace("storey-ground", "storey-missing"));
+
+    let state = orchestrator.open_project(project.path()).unwrap();
+
+    let outlines: Vec<_> = state.scenes[0]
+        .outlines
+        .iter()
+        .map(|outline| (outline.entity_id.as_str(), outline.points.clone()))
+        .collect();
+    assert_eq!(
+        outlines,
+        [(
+            "wall-001",
+            vec![[0.0, -0.12], [4.0, -0.12], [4.0, 0.12], [0.0, 0.12]]
+        )]
+    );
+}
+
+#[test]
 fn the_meshes_of_a_wall_on_a_wireframe_layer_are_wireframe_and_switching_builds_no_wall() {
     let user_data = UserDataFolder::new();
     let project = support::fixture_project("valid-two-storeys");

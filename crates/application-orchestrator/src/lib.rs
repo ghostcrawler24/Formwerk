@@ -44,7 +44,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use geometry::GeometryEngine;
-use project_kernel::{Clipboard, IdRandom, MergeSession, ProjectSnapshot, ValidationReport};
+use project_kernel::{
+    Clipboard, DerivedModel, IdRandom, MergeSession, ProjectSnapshot, ValidationReport,
+};
 use version_control::VersionControl;
 
 use crate::history::History;
@@ -255,6 +257,8 @@ pub struct Orchestrator {
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
 struct OpenProject {
     snapshot: ProjectSnapshot,
+    /// The derived model of `snapshot`, for every scene drawn of it (#496).
+    derived: Arc<DerivedModel>,
     report: ValidationReport,
     scenes: ProjectScenes,
     /// Why the Agent-Doku (`AGENTS.md`, `schema/`) an earlier Formwerk wrote could not be
@@ -332,6 +336,7 @@ impl Orchestrator {
             .filter(|open| open.snapshot.root() == snapshot.root());
         let agent_guide_failure = same.and_then(|open| open.agent_guide_failure.clone());
         let id_migration_pending = same.and_then(|open| open.id_migration_pending.clone());
+        let derived = self.profiler.derived(&snapshot);
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
@@ -340,12 +345,14 @@ impl Orchestrator {
             scenes: self.mesh_cache.scenes(
                 self.geometry_engine.as_ref(),
                 &snapshot,
+                &derived,
                 None,
                 &self.plan_pen_sets,
                 self.renovation_filter,
                 &self.component_sources,
                 &self.profiler,
             ),
+            derived,
             snapshot,
         }
     }

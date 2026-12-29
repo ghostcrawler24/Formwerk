@@ -25,6 +25,7 @@ mod creation;
 mod criteria;
 mod deletion;
 mod derivation;
+mod derived_model;
 mod derived_outputs;
 mod door_creation;
 mod general_material;
@@ -145,6 +146,7 @@ pub use derivation::{
     DerivedOutputKind, DerivedOutputMetadata, Emission, ReferenceSide, Surface, WallLayer,
     WallParameters, derive_surfaces, derive_wall_parameters,
 };
+pub use derived_model::DerivedModel;
 pub use derived_outputs::{
     BoundingBox, DerivedProjectOutputs, GeneratedViewGeometry, ObjectBoundingGeometry,
     QuantitySummary, derive_project_outputs,

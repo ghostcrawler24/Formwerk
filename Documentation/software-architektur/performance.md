@@ -7,7 +7,9 @@ und bearbeiten, ohne Absturz und ohne Freeze.
 
 Alle Aufwands- und Wirkungsangaben in den Abschnitten 0–11 sind Schätzungen. Vor dem Umsetzen
 kommt die Messung (Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut sind davon
-das Messen** (Profil, Generator, Mess-Skript) **und der Index im Kernel** ([3.3](#33-index-statt-linearer-suche-im-kernel)).
+das Messen** (Profil, Generator, Mess-Skript)**, der Index im Kernel**
+([3.3](#33-index-statt-linearer-suche-im-kernel)) **und das `DerivedModel` für die Szene**
+([3.4](#34-einmal-ableiten-mehrfach-nutzen)).
 
 **Entschieden am 26.11.2026:** Jeder Punkt von Stufe 0–4 und der 2D-Block ist mit dem Nutzer
 durchgegangen ([Abschnitt 11](#11-entscheidungen-26112026)). Wo Abschnitt 11 vom Text der
@@ -133,7 +135,7 @@ sequenceDiagram
     O->>K: complete_cad_attributes<br/>(load + with_changes + validate)
     O->>K: load_project (2. Mal)
     K->>K: validate_project (2. Mal)
-    O->>K: derive_wall_parameters ×3<br/>derive_slab_parameters ×2<br/>derive_opening_parameters ×4
+    O->>K: DerivedModel::of (einmal)
     loop für jede Wand und jede Decke (seriell)
         O->>G: Körper + Booleans + Tessellierung (1 mm)
     end
@@ -163,7 +165,7 @@ flowchart TD
     C --> D[change_summary<br/>lineare Suche pro Objekt]
     D --> E[schreiben]
     E --> F[reload: load_project + validate]
-    F --> G[derive_* mehrfach<br/>für alle Elemente]
+    F --> G[DerivedModel::of<br/>für alle Elemente]
     G --> H{Cache-Key<br/>bekannt?}
     H -- ja: fast alle --> I[Mesh aus Cache]
     H -- nein: Wand + Partner + Decken --> J[OCCT]
@@ -302,7 +304,7 @@ flowchart LR
 
 ### 3.4 Einmal ableiten, mehrfach nutzen
 
-Heute leitet jede Bauteil-Quelle die Parameter selbst ab:
+**Gebaut für die Szene (#496).** Vorher leitete jede Bauteil-Quelle die Parameter selbst ab:
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
@@ -323,28 +325,41 @@ flowchart TD
     style DS2 fill:#5c1f1f,stroke:#e06c6c,color:#fde8e8
 ```
 
-Ziel: eine gemeinsame, abgeleitete Sicht pro Snapshot.
+Jetzt gibt es eine gemeinsame, abgeleitete Sicht pro Snapshot; die Prüfung folgt mit #497.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
     S[ProjectSnapshot] --> D["DerivedModel::of<br/>1× ableiten"]
-    D --> |Rc / Arc| W[wall_sources]
-    D --> |Rc / Arc| SL[slab_sources]
-    D --> |Rc / Arc| OP[opening_sources]
-    D --> |Rc / Arc| V[Validierung]
+    D --> |Arc| W[wall_sources]
+    D --> |Arc| SL[slab_sources]
+    D --> |Arc| OP[opening_sources]
+    D -.-> |"#497"| V[Validierung, Meshes, Bauteil-Liste]
 ```
 
-- `DerivedModel { walls, slabs, openings, join_bodies }` einmal bauen und an alle
-  Quellen geben ([scene/wall.rs:27-36](../../crates/application-orchestrator/src/scene/wall.rs#L27-L36),
-  [scene/slab.rs:34-35](../../crates/application-orchestrator/src/scene/slab.rs#L34-L35),
-  [scene/opening.rs:37-38](../../crates/application-orchestrator/src/scene/opening.rs#L37-L38)).
-- `JoinBody::of` (Footprint + Bounding Box) nicht in `intersected_slabs` neu rechnen
-  ([intersection_group.rs:172](../../crates/project-kernel/src/intersection_group.rs#L172)).
-- Öffnungen einmal nach Wand-ID gruppieren statt pro Wand zu filtern
-  ([derivation.rs:84-93](../../crates/project-kernel/src/derivation.rs#L84-L93)).
-- **Wirkung:** etwa Faktor 3 auf das Ableiten. Das zählt, weil es bei jeder Änderung läuft,
-  auch wenn alle Meshes im Cache liegen.
+- `DerivedModel::of(&ProjectSnapshot)`
+  ([derived_model.rs](../../crates/project-kernel/src/derived_model.rs)) hält `walls()`,
+  `slabs()` und `openings()` in der Reihenfolge der einzelnen `derive_*`-Funktionen und findet
+  eine Wand mit `wall(id)` über eine Map. Die Öffnungen leitet es einmal ab und gruppiert sie
+  einmal nach Wand. `derive_wall_parameters`, `derive_slab_parameters` und
+  `derive_opening_parameters` bleiben für Aufrufer mit nur einem Bedarf.
+- **Wer es hält:** das offene Projekt neben seinem Snapshot (Pen Set und Umbau-Filter wechseln
+  leitet nicht neu ab), jeder gemerkte Commit (Vergleich und Ansicht eines Branches), und je
+  Vorschau eines AI Change Set und je Seite eines Merges eines beim Zeichnen. Der Snapshot
+  selbst merkt sich nichts.
+- **Im Profil** ist das Bauen des Modells ein Lauf der Stufe `derive`: einer statt sechs beim
+  Öffnen und je Änderung.
+- **Feldtabelle einmal je Bauteilart:** Jeder gelesene Wert eines Fensters oder einer Tür baute
+  vorher die ganze Feldtabelle neu, rund 1 ms je Öffnung und damit fast die ganze Zeit des
+  Ableitens. Die Tabellen von Wand, Decke, Fenster und Tür (`component/*/fields.rs`) entstehen
+  jetzt einmal; das macht auch das Prüfen schneller.
+- **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; die Messung nach
+  M26 folgt in Abschnitt 12): Ableiten beim Öffnen bei 1000 Elementen 2,6–3,2 → 0,18 s, bei 2500
+  7,5–7,7 → 0,35 s.
+- **Offen (#497):** `JoinBody::of` (Footprint + Bounding Box) in `intersected_slabs` und
+  `intersected_walls` ([intersection_group.rs](../../crates/project-kernel/src/intersection_group.rs))
+  einmal je Bauteil rechnen und das Modell der Prüfung, den Meshes in `geometry` und der
+  Bauteil-Liste geben.
 
 ### 3.5 Doppeltes Laden und Validieren streichen
 
@@ -682,6 +697,7 @@ flowchart LR
 - `PlanAttributes::plan` ([plan.rs:79-120](../../crates/application-orchestrator/src/scene/plan.rs#L79-L120)):
   `used_pens.contains` und `find` über Schraffuren → `HashSet`/`HashMap`.
 - `opening_sources`: `walls.iter().find` pro Öffnung → `HashMap` aus dem `DerivedModel`.
+  **Gebaut (#496).**
 - `HitTest.ts`: `shapeOf(body)` baut Strings mit `positions.join(",")`; durch Entity-ID +
   Cache-Key ersetzen.
 - `setComparison` im 3D nutzt `structuredClone`; prüfen, ob eine Referenz reicht.

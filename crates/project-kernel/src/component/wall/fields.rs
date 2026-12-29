@@ -7,6 +7,8 @@
 //! new wall go through the table, and validation takes the bounds from it, so a new field of
 //! the wall is one entry here and its getter in the typed wall parameters (ADR 0004).
 
+use std::sync::LazyLock;
+
 use serde_json::Value;
 
 use super::super::contour::contour_fields;
@@ -147,15 +149,15 @@ impl WallField {
 pub fn wall_fields() -> ParameterSchema {
     ParameterSchema::new(
         "a wall",
-        fields().into_iter().map(|field| field.field).collect(),
+        fields().iter().map(|field| field.field.clone()).collect(),
     )
     .with_empty_objects(EmptyObjects::Keep)
 }
 
 /// The field `key` of the wall.
-pub(super) fn field(key: &str) -> Option<WallField> {
+pub(super) fn field(key: &str) -> Option<&'static WallField> {
     fields()
-        .into_iter()
+        .iter()
         .find(|field| field.field.definition.key == key)
 }
 
@@ -290,8 +292,15 @@ pub(crate) fn inclination() -> ParameterDefinition {
     }
 }
 
-/// The fields of the wall, in the order of the dialog, with the group „Oberflächen“ last.
-fn fields() -> Vec<WallField> {
+/// The fields of the wall, in the order of the dialog, with the group „Oberflächen“ last. The
+/// table is built once: every value read of a wall goes through it (#496).
+fn fields() -> &'static [WallField] {
+    static FIELDS: LazyLock<Vec<WallField>> = LazyLock::new(field_table);
+    &FIELDS
+}
+
+/// Builds the table of [`fields`].
+fn field_table() -> Vec<WallField> {
     let [contour_pen, contour_line_type] = contour_fields();
     let only_with_value = |key: &str, value: &str| {
         Some(ParameterCondition {

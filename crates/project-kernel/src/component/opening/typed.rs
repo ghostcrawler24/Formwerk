@@ -9,6 +9,8 @@
 //! the wall (`shape.rs`); since #440 the corner of a corner window with its second leg in the
 //! partner wall ([`OpeningCorner`], `corner.rs`).
 
+use std::collections::HashMap;
+
 use serde_json::Value;
 
 use super::OpeningPlacement;
@@ -85,6 +87,40 @@ pub fn derive_opening_parameters(snapshot: &ProjectSnapshot) -> Vec<OpeningParam
         .iter()
         .filter_map(|object| opening_parameters_of(snapshot, object))
         .collect()
+}
+
+/// Typed openings by the wall that cuts them out of itself, grouped once for all walls (#496).
+pub(crate) struct OpeningsByWall<'o> {
+    /// By the ID of the wall that hosts them, in their order.
+    hosted: HashMap<&'o str, Vec<&'o OpeningParameters>>,
+    /// The second legs of corner windows by the ID of the partner wall (#440), in the order
+    /// of the windows.
+    legs: HashMap<&'o str, Vec<&'o OpeningParameters>>,
+}
+
+impl<'o> OpeningsByWall<'o> {
+    pub(crate) fn of(openings: &'o [OpeningParameters]) -> Self {
+        let mut hosted: HashMap<&str, Vec<&OpeningParameters>> = HashMap::new();
+        let mut legs: HashMap<&str, Vec<&OpeningParameters>> = HashMap::new();
+        for opening in openings {
+            hosted.entry(opening.host_id()).or_default().push(opening);
+            if let Some(leg) = opening.corner().and_then(OpeningCorner::leg) {
+                legs.entry(leg.host_id()).or_default().push(leg);
+            }
+        }
+        Self { hosted, legs }
+    }
+
+    /// The windows and doors of the wall `wall_id`, then the second legs of the corner
+    /// windows whose partner it is.
+    pub(crate) fn of_wall(&self, wall_id: &str) -> Vec<OpeningParameters> {
+        [&self.hosted, &self.legs]
+            .into_iter()
+            .filter_map(|by_wall| by_wall.get(wall_id))
+            .flatten()
+            .map(|&opening| opening.clone())
+            .collect()
+    }
 }
 
 /// The typed opening parameters of the 3D Object `object` of `snapshot`, as

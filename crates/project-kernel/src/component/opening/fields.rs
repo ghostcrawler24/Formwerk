@@ -5,6 +5,8 @@
 //! is no parameter but its place in the wall, like the axis of a wall. The reveal
 //! (`parameters.reveal`, #343) is shared too.
 
+use std::sync::LazyLock;
+
 use serde_json::Value;
 
 use super::types::TYPE_REF;
@@ -157,6 +159,9 @@ pub(in crate::component) fn installation_fields() -> [SchemaField; 3] {
     ]
 }
 
+/// The table of [`installation_fields`], built once for reading them (#496).
+static INSTALLATION_FIELDS: LazyLock<[SchemaField; 3]> = LazyLock::new(installation_fields);
+
 /// The type of the opening (#344), `references.typeRef`: a Window Type of a window (`kind`
 /// [`CadAttributeKind::WindowType`]), a Door Type of a door, which it may lack (group
 /// Aufbau, like the Assembly of a wall). Writing it is „Typ zuweisen“ (see
@@ -177,7 +182,7 @@ pub(in crate::component) fn type_field(kind: CadAttributeKind) -> SchemaField {
 /// The installation gap of the opening `json`; its standard without one or for a value that
 /// is no number.
 pub(in crate::component) fn installation_gap(json: &Value) -> f64 {
-    match installation_fields()[0].read(json) {
+    match INSTALLATION_FIELDS[0].read(json) {
         Some(ParameterValue::Number(gap)) => gap,
         _ => STANDARD_INSTALLATION_GAP,
     }
@@ -186,7 +191,7 @@ pub(in crate::component) fn installation_gap(json: &Value) -> f64 {
 /// The reference of the installation position of the opening `json` and the distance of its
 /// frame from it (see [`installation_fields`]).
 pub(in crate::component) fn installation_position(json: &Value) -> (String, f64) {
-    let [_, reference, offset] = installation_fields();
+    let [_, reference, offset] = &*INSTALLATION_FIELDS;
     let reference = match reference.read(json) {
         Some(ParameterValue::Text(reference)) => reference,
         _ => "center".to_string(),

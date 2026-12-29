@@ -14,7 +14,7 @@ use application_orchestrator::ai::{
     AiCancel, AiDecision, AiEntryStatus, AiMode, AiOpenSet, AiOrder, AiOrderStatus, AiProposed,
     run_ai_order,
 };
-use application_orchestrator::{AiAccess, ChangeOperation, ChangeStatus, Orchestrator};
+use application_orchestrator::{AiAccess, ChangeOperation, ChangeStatus, Orchestrator, Stage};
 
 mod support;
 use support::{FakeEngine, ProjectFixture, UserDataFolder, folder_contents, orchestrator_with};
@@ -351,6 +351,30 @@ fn a_change_of_the_user_checks_the_set_again_and_blocks_an_entry_it_made_invalid
         proposed_walls(&set),
         [("wall-002".to_string(), AiProposed::Created)]
     );
+}
+
+#[test]
+fn the_preview_derives_the_proposed_state_once() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open_with(
+        &user_data,
+        &proposing(&[
+            propose_wall([0.0, 5.0], [4.0, 5.0]),
+            propose_wall([0.0, 9.0], [4.0, 9.0]),
+        ]),
+    );
+    order(&orchestrator, "Zwei Wände");
+    let mut orchestrator = orchestrator.lock().unwrap();
+
+    orchestrator
+        .profiled("decide_ai_entries", |orchestrator| {
+            orchestrator.decide_ai_entries(&[2], AiDecision::Reject)
+        })
+        .unwrap();
+
+    // The open project stays as it is; only the state with the first wall is new.
+    let profile = orchestrator.last_profile().unwrap();
+    assert_eq!(profile.stage(Stage::Derive).count, 1);
 }
 
 #[test]

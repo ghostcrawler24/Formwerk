@@ -33,7 +33,7 @@ pub(crate) struct NewOpening<'a> {
     /// `Window` or `Door`: the type of the record and the prefix of its ID.
     pub(crate) kind: ComponentKind,
     /// The fields of the kind.
-    pub(crate) schema: ParameterSchema,
+    pub(crate) schema: &'static ParameterSchema,
     /// Writes a setting into the record of the kind (`window::fields::write`,
     /// `door::fields::write`).
     pub(crate) write: fn(&mut Value, &ParameterSetting),
@@ -84,7 +84,7 @@ pub(crate) fn create_opening(
             "{kind} host {host} is no wall of the project"
         )));
     }
-    let schema = &opening.schema;
+    let schema = opening.schema;
     let (status, parameters): (Vec<_>, Vec<_>) = opening
         .parameters
         .iter()

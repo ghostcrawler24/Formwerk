@@ -11,7 +11,7 @@
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, ChangeOperation, CompareBase, CompareMark,
     CompareMarkChange, CompareModelScene, CompareScene, NewWindow, OpeningAnchor, Orchestrator,
-    ParameterSetting, ParameterValue, RenovationFilter, WallSide,
+    ParameterSetting, ParameterValue, RenovationFilter, Stage, WallSide,
 };
 
 mod support;
@@ -97,6 +97,36 @@ fn the_compare_mode_marks_the_working_changes_against_the_last_commit_and_follow
         from_base(&compared),
         ["wall-001", "wall-002", "wall-003", "window-001"]
     );
+}
+
+/// The commit is derived once (#496), however often the floor plan and the 3D view compare
+/// with it; the open project has its own model since it was opened.
+#[test]
+fn the_commit_compared_with_is_derived_once_for_all_comparisons() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let (mut orchestrator, _) = committed_walls(&user_data, &folder);
+    let derived = |orchestrator: &Orchestrator| {
+        orchestrator
+            .last_profile()
+            .expect("an action ran")
+            .stage(Stage::Derive)
+            .count
+    };
+
+    orchestrator
+        .profiled("compare_scene", |orchestrator| {
+            orchestrator.compare_scene("storey-ground", &CompareBase::LastCommit, None)
+        })
+        .unwrap();
+    assert_eq!(derived(&orchestrator), 1);
+
+    orchestrator
+        .profiled("compare_model_scene", |orchestrator| {
+            orchestrator.compare_model_scene(&CompareBase::LastCommit, None)
+        })
+        .unwrap();
+    assert_eq!(derived(&orchestrator), 0);
 }
 
 #[test]

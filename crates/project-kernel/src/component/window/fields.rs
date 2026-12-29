@@ -13,6 +13,8 @@
 //! switched on by itself. A field the record of an older window lacks reads as its standard
 //! value, e.g. the exterior side `left` or a frame 7 cm wide.
 
+use std::sync::LazyLock;
+
 use serde_json::{Map, Value};
 
 use super::super::opening::fields::{
@@ -132,17 +134,20 @@ impl WindowField {
 }
 
 /// The fields of the window as a parameter schema, in the order of its parameter list.
-pub(crate) fn window_fields() -> ParameterSchema {
-    ParameterSchema::new(
-        "a window",
-        fields().into_iter().map(|field| field.field).collect(),
-    )
-    .with_empty_objects(EmptyObjects::Keep)
+pub(crate) fn window_fields() -> &'static ParameterSchema {
+    static SCHEMA: LazyLock<ParameterSchema> = LazyLock::new(|| {
+        ParameterSchema::new(
+            "a window",
+            fields().iter().map(|field| field.field.clone()).collect(),
+        )
+        .with_empty_objects(EmptyObjects::Keep)
+    });
+    &SCHEMA
 }
 
-fn field(key: &str) -> Option<WindowField> {
+fn field(key: &str) -> Option<&'static WindowField> {
     fields()
-        .into_iter()
+        .iter()
         .find(|field| field.field.definition.key == key)
 }
 
@@ -184,8 +189,15 @@ pub(crate) fn write_reading(json: &mut Value, setting: &ParameterSetting, reads:
     }
 }
 
-/// The fields of the window, in the order of the dialog.
-fn fields() -> Vec<WindowField> {
+/// The fields of the window, in the order of the dialog. The table is built once: every
+/// value read of a window goes through it (#496).
+fn fields() -> &'static [WindowField] {
+    static FIELDS: LazyLock<Vec<WindowField>> = LazyLock::new(field_table);
+    &FIELDS
+}
+
+/// Builds the table of [`fields`].
+fn field_table() -> Vec<WindowField> {
     let parameter = ParameterDefinition::new;
     let only_with = |key: &str, value: ParameterValue| {
         Some(ParameterCondition {

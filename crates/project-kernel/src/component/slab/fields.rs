@@ -12,6 +12,8 @@
 //! Line Type of the contour, the wall's (#471, `contour.rs`), and last the Surfaces of the
 //! sides (#478, `side_surfaces.rs`), as at the wall.
 
+use std::sync::LazyLock;
+
 use serde_json::Value;
 
 use super::super::contour::contour_fields;
@@ -96,14 +98,14 @@ impl SlabField {
 pub(super) fn slab_fields() -> ParameterSchema {
     ParameterSchema::new(
         "a slab",
-        fields().into_iter().map(|field| field.field).collect(),
+        fields().iter().map(|field| field.field.clone()).collect(),
     )
     .with_empty_objects(EmptyObjects::Keep)
 }
 
-fn field(key: &str) -> Option<SlabField> {
+fn field(key: &str) -> Option<&'static SlabField> {
     fields()
-        .into_iter()
+        .iter()
         .find(|field| field.field.definition.key == key)
 }
 
@@ -137,8 +139,15 @@ pub(super) fn write(json: &mut Value, setting: &ParameterSetting) {
     }
 }
 
-/// The fields of the slab, in the order of the dialog.
-fn fields() -> Vec<SlabField> {
+/// The fields of the slab, in the order of the dialog. The table is built once: every
+/// value read of a slab goes through it (#496).
+fn fields() -> &'static [SlabField] {
+    static FIELDS: LazyLock<Vec<SlabField>> = LazyLock::new(field_table);
+    &FIELDS
+}
+
+/// Builds the table of [`fields`].
+fn field_table() -> Vec<SlabField> {
     let only_with = |value: &str| {
         Some(ParameterCondition {
             key: STRUCTURE.to_string(),

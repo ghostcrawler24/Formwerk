@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use geometry::GeometryEngine;
-use project_kernel::{MergeSide, ProjectSnapshot};
+use project_kernel::{DerivedModel, MergeSide, ProjectSnapshot};
 
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
@@ -34,7 +34,7 @@ pub(crate) enum StateKey {
 }
 
 /// The states drawn last: the display meshes of each, and the state of a commit, which never
-/// changes, so it is loaded once.
+/// changes, so it is loaded and derived once.
 #[derive(Default)]
 pub(crate) struct KeptStates {
     /// The state drawn most recently last.
@@ -46,6 +46,9 @@ struct KeptState {
     meshes: MeshCache,
     /// The state of a commit, once loaded; the other states come from the caller.
     snapshot: Option<Arc<ProjectSnapshot>>,
+    /// The derived model of the state of a commit, once drawn; the other states change under
+    /// their key.
+    derived: Option<Arc<DerivedModel>>,
 }
 
 impl KeptStates {
@@ -57,6 +60,7 @@ impl KeptStates {
                 key,
                 meshes: MeshCache::default(),
                 snapshot: None,
+                derived: None,
             },
         };
         if self.states.len() == KEPT_STATES {
@@ -102,9 +106,19 @@ impl StatePainter<'_> {
         key: StateKey,
         snapshot: &ProjectSnapshot,
     ) -> ProjectScenes {
-        states.of(key).meshes.scenes(
+        let of_commit = matches!(key, StateKey::Commit(_));
+        let state = states.of(key);
+        let derived = match &state.derived {
+            Some(derived) => Arc::clone(derived),
+            None => self.profiler.derived(snapshot),
+        };
+        if of_commit {
+            state.derived = Some(Arc::clone(&derived));
+        }
+        state.meshes.scenes(
             self.engine,
             snapshot,
+            &derived,
             self.view,
             self.pen_sets,
             self.renovation_filter,

@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::component::opening::typed::{
-    OpeningParameters, derive_opening_parameters, hosted_derivation_input,
+    OpeningParameters, OpeningsByWall, derive_opening_parameters, hosted_derivation_input,
 };
 use crate::component_kind::ComponentKind;
 use crate::connection::{WallConnections, wall_connections};
@@ -34,8 +34,17 @@ const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v
 /// parameters as long as they are readable, and every wall without them has a Validation
 /// Error.
 pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters> {
-    let slabs = join_bodies(snapshot, &ComponentKind::Slab);
     let openings = derive_opening_parameters(snapshot);
+    wall_parameters(snapshot, &OpeningsByWall::of(&openings))
+}
+
+/// The walls of [`derive_wall_parameters`] with the `openings` of `snapshot`, derived before
+/// ([`crate::DerivedModel`]).
+pub(crate) fn wall_parameters(
+    snapshot: &ProjectSnapshot,
+    openings: &OpeningsByWall,
+) -> Vec<WallParameters> {
+    let slabs = join_bodies(snapshot, &ComponentKind::Slab);
     snapshot
         .objects()
         .iter()
@@ -85,19 +94,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
                         hosted_derivation_input(snapshot, object.id()),
                     ),
                 ),
-                // Its windows and doors, then the second legs of the corner windows whose
-                // partner it is (#440).
-                openings: openings
-                    .iter()
-                    .filter(|opening| opening.host_id() == object.id())
-                    .chain(
-                        openings
-                            .iter()
-                            .filter_map(|opening| opening.corner()?.leg())
-                            .filter(|leg| leg.host_id() == object.id()),
-                    )
-                    .cloned()
-                    .collect(),
+                openings: openings.of_wall(object.id()),
                 connections,
                 intersected_connections,
                 intersected_slabs,

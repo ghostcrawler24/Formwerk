@@ -536,6 +536,7 @@ impl OpenSet {
         let after = self.meshes.scenes(
             engine,
             &after,
+            &profiler.derived(&after),
             None,
             pen_sets,
             renovation_filter,

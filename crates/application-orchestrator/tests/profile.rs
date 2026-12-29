@@ -4,7 +4,9 @@
 
 use std::time::Duration;
 
-use application_orchestrator::{ActionProfile, Orchestrator, PROFILE_PREFIX, Stage};
+use application_orchestrator::{
+    ActionProfile, Orchestrator, PROFILE_PREFIX, RenovationFilter, Stage,
+};
 use serde_json::Value;
 
 mod support;
@@ -64,9 +66,9 @@ fn opening_counts_each_stage_as_often_as_it_ran() {
     let profile = orchestrator.last_profile().expect("an action ran");
     assert_eq!(profile.action(), "open_project");
     // Loaded for the ID-Schema, for the completion of the CAD Attributes and to open it;
-    // validated before and after the completion and to open it; walls, slabs and openings
-    // derive two kinds each.
-    assert_eq!(counts(profile), [3, 3, 6, 2, 1]);
+    // validated before and after the completion and to open it; walls, slabs and openings share
+    // one derived model.
+    assert_eq!(counts(profile), [3, 3, 1, 2, 1]);
     assert_eq!(engine.built_walls().len(), 2);
     assert_eq!((profile.cache_hits(), profile.cache_misses()), (0, 2));
     for stage in [Stage::Load, Stage::Validate, Stage::Derive, Stage::State] {
@@ -96,7 +98,7 @@ fn a_change_sends_only_the_new_component_to_the_engine() {
     let profile = orchestrator.last_profile().unwrap();
     assert_eq!(profile.action(), "create_wall");
     // Loaded and validated by the kernel for the change, and again to reload the project.
-    assert_eq!(counts(profile), [2, 2, 6, 1, 1]);
+    assert_eq!(counts(profile), [2, 2, 1, 1, 1]);
     assert_eq!(engine.built_walls().len() - built_before, 1);
     assert_eq!((profile.cache_hits(), profile.cache_misses()), (2, 1));
 }
@@ -118,7 +120,31 @@ fn a_deletion_counts_the_checks_the_kernel_makes_of_the_state_before() {
     // The state after it, twice the state before it (for new errors and for the Change Entry
     // of the deleted wall), and the reloaded project.
     let profile = orchestrator.last_profile().unwrap();
-    assert_eq!(counts(profile), [2, 4, 6, 0, 1]);
+    assert_eq!(counts(profile), [2, 4, 1, 0, 1]);
+}
+
+#[test]
+fn a_view_drawn_differently_derives_the_open_project_no_second_time() {
+    hide_machine_git_configuration();
+    let folder = project_with_two_walls();
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _) = opened(&folder, &user_data);
+
+    orchestrator
+        .profiled("choose_plan_pen_set", |orchestrator| {
+            orchestrator.choose_plan_pen_set("storey-ground", None)
+        })
+        .unwrap();
+    assert_eq!(counts(orchestrator.last_profile().unwrap())[2], 0);
+
+    let state = orchestrator
+        .profiled("choose_renovation_filter", |orchestrator| {
+            orchestrator.choose_renovation_filter(RenovationFilter::DemolitionAndExisting)
+        })
+        .unwrap();
+    assert_eq!(counts(orchestrator.last_profile().unwrap())[2], 0);
+    // The walls are new, so the filter hides them.
+    assert_eq!(state.scenes[0].walls, []);
 }
 
 #[test]

@@ -4,11 +4,10 @@
 //! plan, and the data of the wall the tools work with.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use geometry::{DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, SlabBody, WallBody};
-use project_kernel::{
-    ProjectSnapshot, SlabParameters, WallParameters, derive_slab_parameters, derive_wall_parameters,
-};
+use project_kernel::{DerivedModel, ProjectSnapshot, WallParameters};
 
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
@@ -17,57 +16,69 @@ use super::types::{
     SceneLine, SceneMesh, SceneOutline, SceneWall,
 };
 use crate::AiAccess;
-use crate::profile::{Profiler, Stage};
 
-/// The walls of `snapshot` on a Storey of the project as components of the scene, in the
-/// kernel's order: the kind the scene always knows (`ComponentSources`).
+/// The walls of `derived`, the derived model of `snapshot`, on a Storey of the project as
+/// components of the scene, in the kernel's order: the kind the scene always knows
+/// (`ComponentSources`).
 pub(super) fn wall_sources(
     snapshot: &ProjectSnapshot,
-    profiler: &Profiler,
+    derived: &Arc<DerivedModel>,
 ) -> Vec<Box<dyn ComponentSource>> {
     let storeys = snapshot.storeys();
+    let on_a_storey = |wall: &WallParameters| {
+        storeys
+            .iter()
+            .any(|storey| storey.id() == wall.base_storey())
+    };
     // Corners join with every wall on a Storey; whether a hidden partner is cut against
     // is the kernel's intersected connections (#173), not the scene's filter of the Layers.
-    let all_walls: Rc<[WallParameters]> = profiler
-        .time(Stage::Derive, || derive_wall_parameters(snapshot))
-        .into_iter()
-        .filter(|wall| {
-            storeys
+    let on_storeys: Option<Rc<[WallParameters]>> =
+        (!derived.walls().iter().all(on_a_storey)).then(|| {
+            derived
+                .walls()
                 .iter()
-                .any(|storey| storey.id() == wall.base_storey())
-        })
-        .collect();
-    // The slabs a wall meets cut its layers, whatever their Storey (#316).
-    let slabs: Rc<[SlabParameters]> = profiler
-        .time(Stage::Derive, || derive_slab_parameters(snapshot))
-        .into();
-    (0..all_walls.len())
+                .filter(|wall| on_a_storey(wall))
+                .cloned()
+                .collect()
+        });
+    let count = on_storeys
+        .as_ref()
+        .map_or(derived.walls().len(), |walls| walls.len());
+    (0..count)
         .map(|index| {
             Box::new(WallSource {
                 index,
-                all_walls: Rc::clone(&all_walls),
-                slabs: Rc::clone(&slabs),
+                on_storeys: on_storeys.clone(),
+                derived: Arc::clone(derived),
             }) as Box<dyn ComponentSource>
         })
         .collect()
 }
 
-/// A wall of the scene, the one at `index` of `all_walls`, joined with the others and cut by
-/// the slabs among `slabs` it meets.
+/// A wall of the scene, the one at `index` of [`WallSource::all_walls`], joined with the
+/// others and cut by the slabs of `derived` it meets, whatever their Storey (#316).
 struct WallSource {
     index: usize,
-    all_walls: Rc<[WallParameters]>,
-    slabs: Rc<[SlabParameters]>,
+    /// The walls on a Storey of the project if some are on none (a Validation Error).
+    on_storeys: Option<Rc<[WallParameters]>>,
+    derived: Arc<DerivedModel>,
 }
 
 impl WallSource {
-    fn wall(&self) -> &WallParameters {
-        &self.all_walls[self.index]
+    /// The walls on a Storey of the project, as a rule all of the derived model.
+    fn all_walls(&self) -> &[WallParameters] {
+        self.on_storeys
+            .as_deref()
+            .unwrap_or_else(|| self.derived.walls())
     }
 
-    /// The wall, cut at its L corners with the walls among `all_walls`.
+    fn wall(&self) -> &WallParameters {
+        &self.all_walls()[self.index]
+    }
+
+    /// The wall, cut at its L corners with the walls among [`WallSource::all_walls`].
     fn body(&self) -> WallBody {
-        WallBody::joined(self.wall(), &self.all_walls)
+        WallBody::joined(self.wall(), self.all_walls())
     }
 }
 
@@ -89,7 +100,7 @@ impl ComponentSource for WallSource {
     fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
         let wall = self.wall();
         self.body()
-            .display_meshes_meeting(&SlabBody::meeting(wall, &self.slabs), engine)
+            .display_meshes_meeting(&SlabBody::meeting(wall, self.derived.slabs()), engine)
             .map(|meshes| {
                 meshes
                     .into_iter()

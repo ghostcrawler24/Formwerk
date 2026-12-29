@@ -12,11 +12,12 @@
 
 use std::cell::RefCell;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use project_kernel::{
-    ChangeSummary, ProjectKernelError, ProjectSnapshot, ValidationReport, ValidationRuns,
-    load_project, summarize_project_change_with_runs, validate_project,
+    ChangeSummary, DerivedModel, ProjectKernelError, ProjectSnapshot, ValidationReport,
+    ValidationRuns, load_project, summarize_project_change_with_runs, validate_project,
 };
 use serde::Serialize;
 
@@ -34,8 +35,8 @@ pub enum Stage {
     Load,
     /// The Project Kernel validates a state.
     Validate,
-    /// The Project Kernel derives the typed parameters of all walls, slabs or openings of a
-    /// state; each of the three is a run.
+    /// The Project Kernel derives the [`DerivedModel`] of a state, the typed parameters of all
+    /// its walls, slabs and openings together (#496).
     Derive,
     /// A component goes to the geometry engine because its cache key is new; a run per
     /// component.
@@ -209,6 +210,12 @@ impl Profiler {
         let result = work();
         self.add(stage, 0, start.elapsed());
         result
+    }
+
+    /// The derived model of `snapshot`, a run of [`Stage::Derive`]: once per snapshot, shared
+    /// by all that need it.
+    pub(crate) fn derived(&self, snapshot: &ProjectSnapshot) -> Arc<DerivedModel> {
+        self.time(Stage::Derive, || Arc::new(DerivedModel::of(snapshot)))
     }
 
     /// Adds the checks the kernel made inside one of its operations.
