@@ -8,7 +8,7 @@ use ai_provider::AiTool;
 use project_kernel::{Object3d, ProjectSnapshot};
 use serde_json::{Map, Value, json};
 
-use super::context::overview;
+use super::context::{key_values, overview};
 use super::docs::describe;
 use super::ids::path_with_record_ids;
 use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file, shown};
@@ -70,7 +70,9 @@ fn read_component_tool() -> AiTool {
         description: "Liest die Parameter eines Bauteils (Längen in Metern, Winkel in Grad), auch \
                       die eines Bauteils, das du in diesem Auftrag vorgeschlagen hast; \
                       bei Fenster und Tür mit Typ auch, welche Werte aus dem Typ kommen \
-                      (fromType) und welche es überschreibt (overridden)."
+                      (fromType) und welche es überschreibt (overridden). keyValues nennt \
+                      Kennwerte, die kein Parameter sind, z. B. die Höhen der Ober- und \
+                      Unterkante einer Decke (top, bottom)."
             .to_string(),
         input_schema: json!({
             "type": "object",
@@ -244,7 +246,8 @@ fn deleted_by_proposal(
 /// „Bauteil lesen“: the ID, type and parameters of the component `arguments.id` as JSON,
 /// and the line „Bauteil … gelesen“. The parameters of a window or door with a type are the
 /// values as they resolve with it; `fromType` names the keys whose value comes from the type,
-/// `overridden` those whose value of the type it overrides (Story 43).
+/// `overridden` those whose value of the type it overrides (Story 43), and `keyValues` the
+/// Kennwerte of the overview that are no parameter.
 fn read_component(
     project: &AiProjectReader<'_>,
     arguments: &Value,
@@ -289,6 +292,19 @@ fn read_component(
     if !from_type.is_empty() || !overridden.is_empty() {
         content["fromType"] = json!(from_type);
         content["overridden"] = json!(overridden);
+    }
+    // What the overview says of it beyond its parameters, e.g. the top and bottom of a slab.
+    let further: Map<String, Value> = snapshot
+        .objects()
+        .iter()
+        .find(|object| object.id() == id)
+        .map(|object| key_values(snapshot, object))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(key, _)| !parameters.iter().any(|parameter| parameter.key == *key))
+        .collect();
+    if !further.is_empty() {
+        content["keyValues"] = Value::Object(further);
     }
     Ok(AiToolAnswer::new(
         content.to_string(),

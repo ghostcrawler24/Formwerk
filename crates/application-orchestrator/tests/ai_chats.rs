@@ -9,9 +9,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
 use application_orchestrator::ai::{
-    AiChatLine, AiChatRecord, AiEntryChange, AiEntryStatus, AiMode, AiSetEntry,
+    AiChatLine, AiChatRecord, AiEntryChange, AiEntryStatus, AiMode, AiPatch, AiPatchedEntry,
+    AiPatchedField, AiSetEntry,
 };
-use application_orchestrator::{ChangeOperation, Orchestrator};
+use application_orchestrator::{ChangeOperation, Orchestrator, ParameterKind, ParameterState};
 
 mod support;
 use support::{FakeEngine, ProjectFixture, UserDataFolder, folder_contents, orchestrator_with};
@@ -140,6 +141,34 @@ fn the_markdown_is_derived_from_the_json_with_the_sections_of_the_conversation()
             .collect(),
         warnings: Vec::new(),
         message: message.map(str::to_string),
+        patch: None,
+    };
+    // The chat names the fields of a patch, not only what the user sees as its title.
+    let patch = AiSetEntry {
+        patch: Some(AiPatch {
+            file: "cad/layers.json".to_string(),
+            entries: vec![AiPatchedEntry {
+                name: "Layer „Wand“".to_string(),
+                fields: vec![AiPatchedField {
+                    pointer: "/entries/0/name".to_string(),
+                    label: Some("Name".to_string()),
+                    kind: Some(ParameterKind::Text),
+                    before: ParameterState::Set {
+                        value: "Wand".into(),
+                    },
+                    after: ParameterState::Missing,
+                    before_name: None,
+                    after_name: None,
+                }],
+            }],
+            components: vec!["wall-001".to_string()],
+        }),
+        ..entry(
+            "Layer „Wand“ ändern",
+            AiEntryStatus::Accepted,
+            &["layer-001"],
+            None,
+        )
     };
     orchestrator
         .save_ai_chat(&chat(vec![
@@ -170,6 +199,7 @@ wall-099 gibt es nicht"
                         &[],
                         Some("gesperrt"),
                     ),
+                    patch.clone(),
                 ],
             },
             AiChatLine::ChangeSet {
@@ -209,6 +239,8 @@ Ich habe eine Wand angelegt.
 
 > ✗ Wand verschieben (blockiert: gesperrt)
 
+> ✓ Patch an cad/layers.json: /entries/0/name \"Wand\" → (leer) #layer-001 (angenommen)
+
 > ✗ Kein API-Key gesetzt
 
 **Nutzer**:
@@ -223,6 +255,10 @@ Alter Auftrag ohne Modus
     assert_eq!(record.id.as_deref(), json_name.strip_suffix(".json"));
     assert_eq!(record.started.as_deref(), Some("2026-11-01T09:30:00Z"));
     assert_eq!(record.lines.len(), 8);
+    assert!(record.lines.iter().any(|line| matches!(
+        line,
+        AiChatLine::ChangeSet { entries } if entries.contains(&patch)
+    )));
 
     // Saving again derives the Markdown anew.
     let mut current = orchestrator.ai_chat().unwrap();

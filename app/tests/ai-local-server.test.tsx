@@ -150,8 +150,10 @@ test("the chat marks the local server as experimental and sends the order to it 
   fireEvent.change(input, { target: { value: "Hallo?" } });
   fireEvent.keyDown(input, { key: "Enter" });
 
-  expect(send).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ text: "Hallo?", provider: "local", model: "llama3.1" }),
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ text: "Hallo?", provider: "local", model: "llama3.1" }),
+    ),
   );
   expect(await within(chat()).findByText("Hallo vom lokalen Modell.")).toBeInTheDocument();
 

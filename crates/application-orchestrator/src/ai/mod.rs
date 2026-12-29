@@ -44,6 +44,7 @@
 //! or a term of the glossary, for the tool `describe_type`).
 //! Gedächtnis (#517): `memory.rs` (the AI Directives that hold beyond a conversation, which
 //! the AI proposes with `remember` and only the user keeps, changes and deletes, #518),
+//! `conversation.rs` (the earlier orders of the current conversation in the context, #565),
 //! `recall.rs` (the tool `recall`, a search in the earlier conversations, #519), `words.rs`
 //! (how it and `read_help` compare words).
 
@@ -55,6 +56,7 @@ mod change_set;
 mod chat;
 pub(crate) mod commands;
 mod context;
+mod conversation;
 pub(crate) mod docs;
 pub(crate) mod examples;
 mod full_access;
@@ -65,6 +67,7 @@ mod memory;
 mod models;
 mod order;
 mod patch;
+mod patch_fields;
 mod prices;
 mod project_files;
 mod proposal;
@@ -95,6 +98,7 @@ pub use lock_question::{AiLockAnswer, AiLockQuestion};
 pub use memory::{AiDirective, AiDirectiveList, AiDirectiveScope, AiDirectiveState, AiMemory};
 pub use models::{AiModel, AiProviderInfo};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
+pub use patch_fields::{AiPatch, AiPatchedEntry, AiPatchedField};
 pub use prices::{AiPrice, AiPriceList};
 pub use proposal::ProposedChange;
 pub use registry::{AiProjectReader, AiToolAnswer, RegisteredAiTool};

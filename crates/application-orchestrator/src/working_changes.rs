@@ -11,7 +11,7 @@ use project_kernel::{
     CadAttributeKind, EntityKind, ProjectSnapshot, ValidationStatus, load_project,
     summarize_project_change, validate_project,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::model_commit::{commit_blocked, version_control_error};
 use crate::parameter_names::{ParameterOwner, parameter_name};
@@ -100,7 +100,7 @@ pub struct ParameterChange {
 
 /// A parameter on one side of a change: missing from the record (the value of the type,
 /// ADR 0015) is a state of its own, not the same as `null`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum ParameterState {
     Missing,

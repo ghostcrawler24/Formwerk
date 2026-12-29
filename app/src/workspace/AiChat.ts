@@ -150,7 +150,9 @@ const CANCELLED: ChatLine = { kind: "system", ok: false, text: "Abgebrochen" };
  * The order carries the provider, model and mode chosen (#220). The chat lies in the
  * user-local folder per project, never in the project: it is loaded when the chat opens and
  * saved with every change, together with the provider and model (not the mode: a chat that
- * comes back starts in the Approval Mode, so Full Access is never on by itself).
+ * comes back starts in the Approval Mode, so Full Access is never on by itself). The core
+ * gives the AI the earlier orders of the conversation from there (#565), so an order goes out
+ * only once the chat is saved with it.
  */
 export function useAiChat(
   targets: SelectionTargets,
@@ -158,6 +160,8 @@ export function useAiChat(
 ): AiChat {
   const backend = useBackend();
   const [lines, setLines] = useState<readonly ChatLine[]>([]);
+  // The lines as last changed: an order saves them before React shows them (#565).
+  const latest = useRef<readonly ChatLine[]>([]);
   const [working, setWorking] = useState(false);
   const { providers } = useAiProviders();
   const [choice, setChoice] = useState<Choice>({ provider: null, model: null });
@@ -168,7 +172,10 @@ export function useAiChat(
   const memory = useAiMemory();
   // Whether the saved chat is loaded, and the last chat loaded or saved (as text).
   const [loaded, setLoaded] = useState(false);
+  const isLoaded = useRef(false);
   const saved = useRef("");
+  // The first load on its way.
+  const loading = useRef<Promise<unknown>>(Promise.resolve());
   // The last save on its way.
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const running = useRef<RunningOrder | null>(null);
@@ -181,6 +188,12 @@ export function useAiChat(
   const provider = providers.find((other) => other.id === choice.provider) ?? providers[0];
   const model = choice.model ?? provider?.defaultModel ?? "";
 
+  /** Changes the lines of the chat. */
+  function changeLines(change: (before: readonly ChatLine[]) => readonly ChatLine[]) {
+    latest.current = change(latest.current);
+    setLines(latest.current);
+  }
+
   /**
    * Takes the current conversation of the backend over as the chat. On the first load the lines
    * of a message sent before it came stay after it (#466); otherwise it replaces the chat.
@@ -192,14 +205,15 @@ export function useAiChat(
     }
     const { provider, model, lines } = result.data;
     saved.current = JSON.stringify({ provider: provider ?? null, model: model ?? null, lines });
-    setLines((sent) => (keepSent ? [...lines, ...sent] : lines));
+    changeLines((sent) => (keepSent ? [...lines, ...sent] : lines));
     setChoice({ provider: provider ?? null, model: model ?? null });
+    isLoaded.current = true;
     setLoaded(true);
   }
 
   useEffect(() => {
     let current = true;
-    void load(() => current, true);
+    loading.current = load(() => current, true);
     return () => {
       current = false;
     };
@@ -218,11 +232,12 @@ export function useAiChat(
     };
   }, [backend]);
 
-  /** Saves the chat as shown, unless it is saved already or not loaded yet. */
+  /** Saves the chat with its latest lines, unless it is saved already or not loaded yet. */
   function save() {
-    if (!loaded) {
+    if (!isLoaded.current) {
       return;
     }
+    const lines = latest.current;
     const id = provider?.id ?? null;
     const text = JSON.stringify({ provider: id, model: id === null ? null : model, lines });
     if (text === saved.current) {
@@ -236,12 +251,15 @@ export function useAiChat(
   }
 
   useEffect(save, [backend, loaded, lines, provider?.id, model]);
+  // With the choice as last shown, for an order that waited for the chat to load.
+  const latestSave = useRef(save);
+  latestSave.current = save;
 
   function finish(end: AiOrderEnd) {
     running.current = null;
     early.current.clear();
     setWorking(false);
-    setLines((before) => [...before, ...end.lines]);
+    changeLines((before) => [...before, ...end.lines]);
     setUsage(end.usage ?? null);
     if (end.select !== undefined && end.select.length > 0) {
       targets.current()?.select(end.select, "replace");
@@ -291,7 +309,7 @@ export function useAiChat(
     running.current = null;
     early.current.clear();
     setWorking(false);
-    setLines((before) => [...before, CANCELLED]);
+    changeLines((before) => [...before, CANCELLED]);
   }
 
   async function deleteChats(ids: readonly string[]): Promise<boolean> {
@@ -340,7 +358,7 @@ export function useAiChat(
     newChat() {
       cancel();
       void backend.newAiChat();
-      setLines([]);
+      changeLines(() => []);
       setChoice({ provider: provider?.id ?? null, model: null });
       setMode(START_MODE);
       setUsage(null);
@@ -399,7 +417,7 @@ export function useAiChat(
         attachments === undefined
           ? []
           : [...(attachments.files ?? []).map((file) => file.name), ...(attachments.links ?? [])];
-      setLines((before) => [
+      changeLines((before) => [
         ...before,
         {
           kind: "user",
@@ -415,11 +433,23 @@ export function useAiChat(
         // Left out for the standard: the core then takes its 10 (#452).
         ...(maxRounds === DEFAULT_MAX_ROUNDS ? {} : { maxRounds }),
       };
-      const sending =
-        attachments === undefined || attached.length === 0
+      void (async () => {
+        // The core takes the earlier orders of the conversation from its file (#565): the chat
+        // is saved with the line of this order before the order goes out.
+        await Promise.allSettled([loading.current]);
+        if (running.current !== order) {
+          return;
+        }
+        latestSave.current();
+        // Not saved, the order only knows less of the conversation.
+        await Promise.allSettled([saving.current]);
+        if (running.current !== order) {
+          // Cancelled before it went out.
+          return;
+        }
+        const orderId = await (attachments === undefined || attached.length === 0
           ? backend.sendAiOrder(request)
-          : backend.sendAiOrder(request, attachments);
-      void sending.then((orderId) => {
+          : backend.sendAiOrder(request, attachments));
         if (running.current !== order) {
           // Cancelled before its ID came.
           void backend.cancelAiOrder(orderId);
@@ -430,10 +460,10 @@ export function useAiChat(
         if (end !== undefined) {
           finish(end);
         }
-      });
+      })();
     },
     cancel,
-    note: (line) => setLines((before) => [...before, line]),
+    note: (line) => changeLines((before) => [...before, line]),
     async answerDirective(id, remember) {
       if (remember) {
         // The core keeps the text of the question as the conversation is saved; a click right
@@ -448,7 +478,7 @@ export function useAiChat(
         await memory.reload();
       }
       const state = remember ? "remembered" : "rejected";
-      setLines((before) =>
+      changeLines((before) =>
         before.map((line) =>
           line.kind === "directive" && line.id === id ? { ...line, state } : line,
         ),

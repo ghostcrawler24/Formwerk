@@ -2702,7 +2702,8 @@ export type AiOpenEntry = {
  */
 number: number; 
 /**
- * What the AI proposed, by the name of the command, e.g. „Wand anlegen“.
+ * What the AI proposed, by the name of the command, e.g. „Wand anlegen“; for an AI Patch
+ * the entry it changes, e.g. „Layer „Wand“ ändern“.
  */
 title: string; 
 /**
@@ -2734,7 +2735,12 @@ message?: string | null;
 /**
  * The question to the user when it is blocked by a lock for the AI (#226).
  */
-question?: AiLockQuestion | null }
+question?: AiLockQuestion | null; 
+/**
+ * What an AI Patch changes (#514): file, fields, old and new values, also when it is
+ * blocked; left out for a command and for a patch that never applied.
+ */
+patch?: AiPatch | null }
 /**
  * The open AI Change Set of the project, as the chat and the views show it.
  */
@@ -2861,6 +2867,64 @@ cacheWrite?: number | null;
  */
 cost: number }
 /**
+ * What an AI Patch (#513) changes in its file, as the user sees it.
+ */
+export type AiPatch = { 
+/**
+ * The path of its file below the project folder, e.g. `cad/layers.json`.
+ */
+file: string; 
+/**
+ * What it changes, by the entries of the file and in their order; a component or the
+ * project is one entry. At least one.
+ */
+entries: AiPatchedEntry[]; 
+/**
+ * IDs of the 3D Objects it touches: the component it changes, or those that use a CAD
+ * Attribute it changes, also through others (a Surface through its Building Material).
+ */
+components: string[] }
+/**
+ * An entry of a file with the fields of it that an AI Patch changes.
+ */
+export type AiPatchedEntry = { 
+/**
+ * What the UI calls it, before the patch, e.g. „Layer „Wand““, „Wand wall-001“ or
+ * „Projekt“.
+ */
+name: string; 
+/**
+ * Its changed fields in the order of the file, at least one.
+ */
+fields: AiPatchedField[] }
+/**
+ * A field that an AI Patch changes.
+ */
+export type AiPatchedField = { 
+/**
+ * Its JSON Pointer in the file, e.g. `/entries/0/name`; that of a whole list whose length
+ * changes.
+ */
+pointer: string; 
+/**
+ * What the UI calls it, e.g. „Name“ or „Schicht 2: Dicke“; left out for a field without a
+ * name.
+ */
+label?: string | null; 
+/**
+ * Its kind, for showing its values, e.g. `length`; left out for a field without one.
+ */
+kind?: ParameterKind | null; before: ParameterState; after: ParameterState; 
+/**
+ * What the UI calls the value before when it is a choice or a reference, e.g. „Vollfläche“
+ * for `solid` or „Putz“ for `surface-plaster`; left out for any other value.
+ */
+beforeName?: string | null; 
+/**
+ * The same for the value after.
+ */
+afterName?: string | null }
+/**
  * The preview of an open AI Change Set: the scenes of the project after its open entries,
  * with only the components they create, change or delete, every wall and mesh of them
  * with `proposed`. A deleted component is shown as it is now. The views draw it over the
@@ -2974,8 +3038,7 @@ model: string }
 export type AiSetEntry = { 
 /**
  * What the AI proposed, by the name of the command, e.g. „Wand anlegen“; for an AI Patch
- * (#513) its file and fields, e.g. „Patch an cad/layers.json: /entries/0/name "Wand" →
- * "Mauer"“.
+ * (#513) the entry it changes, e.g. „Layer „Wand“ ändern“.
  */
 title: string; status: AiEntryStatus; 
 /**
@@ -2991,7 +3054,12 @@ warnings: string[];
 /**
  * Why a blocked entry is blocked: the kernel's message.
  */
-message?: string | null }
+message?: string | null; 
+/**
+ * What an AI Patch changes (#514); left out for a command and for a patch that does not
+ * apply.
+ */
+patch?: AiPatch | null }
 /**
  * A check of a test order and what the run found.
  */

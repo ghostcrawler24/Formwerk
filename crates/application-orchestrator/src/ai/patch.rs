@@ -27,15 +27,15 @@ use serde_json::{Value, json};
 use super::change_set::{EntryCheck, EntryProposal, Proposal};
 use super::commands::{RecordKind, command_for_field};
 use super::ids::path_with_record_ids;
+use super::patch_fields::{AiPatch, ChangedField};
 use super::project_files::{PATCH_PLACES, allowed_path, not_found, shown};
 use super::registry::RegisteredAiTool;
 
 /// The name of the tool „Patch vorschlagen“.
 pub(crate) const PROPOSE_PATCH: &str = "propose_patch";
 
-/// The most fields a title or message names, and the most characters of a value in a title.
+/// The most fields a message names.
 const NAMED_FIELDS: usize = 3;
-const VALUE_LENGTH: usize = 40;
 
 /// „Patch vorschlagen“ for the AI Command Registry: each call is an entry of the AI Change Set
 /// of the order.
@@ -145,24 +145,12 @@ pub(crate) struct ProposedPatch {
     operations: json_patch::Patch,
 }
 
-/// A field that a patch changes.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PatchedField {
-    /// Its JSON Pointer in the file, e.g. `/entries/0/name`; that of a whole list whose length
-    /// changes, or of a whole object that comes or goes.
-    pub(crate) pointer: String,
-    /// Its value before; `None` for a field the file did not have.
-    pub(crate) before: Option<Value>,
-    /// Its value after; `None` for a field the file has no longer.
-    pub(crate) after: Option<Value>,
-}
-
 /// What a patch does to a state of the project.
 pub(crate) struct Patched {
     /// „Records ersetzen“ with the new text of its file.
     pub(crate) change: ProjectChange,
-    /// The fields it changes, in the order of the file.
-    pub(crate) fields: Vec<PatchedField>,
+    /// What it changes, for the user.
+    pub(crate) patch: AiPatch,
     /// Set if it changes the entry of a locked Layer, which the kernel leaves to the user.
     pub(crate) locked: Option<EntryCheck>,
 }
@@ -198,27 +186,9 @@ impl ProposedPatch {
         compare(Some(&before), Some(&after), "", &mut fields);
         Ok(Patched {
             locked: locked_layers(&path, &before, &changed, allowed),
+            patch: AiPatch::of(&path, &before, fields, snapshot),
             change: ProjectChange::ReplaceRecords(vec![RecordReplacement::of_json(path, &after)]),
-            fields,
         })
-    }
-
-    /// Its name for the user with the `fields` it changes, e.g. „Patch an cad/layers.json:
-    /// /entries/0/name "Wand" → "Mauer"“; only the file without them.
-    pub(crate) fn title(&self, fields: &[PatchedField]) -> String {
-        let title = format!("Patch an {}", self.file());
-        if fields.is_empty() {
-            return title;
-        }
-        let changes = fields.iter().map(|field| {
-            format!(
-                "{} {} → {}",
-                field.pointer,
-                short(field.before.as_ref()),
-                short(field.after.as_ref())
-            )
-        });
-        format!("{title}: {}", listed(changes.collect()))
     }
 
     /// File and operations for the Provenance Log.
@@ -230,7 +200,7 @@ impl ProposedPatch {
     }
 
     /// The path of its file with `/`, as far as it is allowed; else as the AI named it.
-    fn file(&self) -> String {
+    pub(super) fn file(&self) -> String {
         allowed_path(&self.path, &PATCH_PLACES)
             .map_or_else(|_| self.path.clone(), |path| shown(&path))
     }
@@ -368,12 +338,13 @@ fn leaves<'v>(json: &'v Value, pointer: String, into: &mut BTreeMap<String, &'v 
 }
 
 /// Adds the fields that differ between `before` and `after`, both at `pointer`, to `fields`:
-/// objects field by field, lists of the same length item by item, anything else as one value.
+/// objects field by field, also one that comes or goes, lists of the same length item by item,
+/// anything else as one value.
 fn compare(
     before: Option<&Value>,
     after: Option<&Value>,
     pointer: &str,
-    fields: &mut Vec<PatchedField>,
+    fields: &mut Vec<ChangedField>,
 ) {
     match (before, after) {
         (Some(Value::Object(old)), Some(Value::Object(new))) => {
@@ -388,8 +359,18 @@ fn compare(
                 compare(Some(old), Some(new), &pointer, fields);
             }
         }
+        (None, Some(Value::Object(new))) if !new.is_empty() => {
+            for (key, value) in new {
+                compare(None, Some(value), &below(pointer, key), fields);
+            }
+        }
+        (Some(Value::Object(old)), None) if !old.is_empty() => {
+            for (key, value) in old {
+                compare(Some(value), None, &below(pointer, key), fields);
+            }
+        }
         (Some(old), Some(new)) if same(old, new) => {}
-        _ => fields.push(PatchedField {
+        _ => fields.push(ChangedField {
             pointer: pointer.to_string(),
             before: before.cloned(),
             after: after.cloned(),
@@ -410,20 +391,8 @@ fn below(pointer: &str, key: &str) -> String {
     format!("{pointer}/{}", key.replace('~', "~0").replace('/', "~1"))
 }
 
-/// `value` as JSON for a title, cut after [`VALUE_LENGTH`] characters; „(leer)“ for none.
-fn short(value: Option<&Value>) -> String {
-    let Some(value) = value else {
-        return "(leer)".to_string();
-    };
-    let text = value.to_string();
-    match text.char_indices().nth(VALUE_LENGTH) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text,
-    }
-}
-
 /// `items` as a list, the first [`NAMED_FIELDS`] of them and how many more there are.
-fn listed(items: Vec<String>) -> String {
+pub(super) fn listed(items: Vec<String>) -> String {
     match items.len().checked_sub(NAMED_FIELDS) {
         None | Some(0) => items.join(", "),
         Some(more) => format!("{} und {more} weitere", items[..NAMED_FIELDS].join(", ")),

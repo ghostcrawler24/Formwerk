@@ -9,11 +9,12 @@ import type {
   ProjectState,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { AiPatchDetails, AiPatchFields } from "./AiPatchFields";
 import type { SelectionTarget } from "./SelectionTarget";
 import "./AiProposals.css";
 
 /** What a Change Entry does, as the lists of the chat say it: „Wand wall-004 erstellt“. */
-export const CHANGE_DONE: Record<ChangeOperation, string> = {
+const CHANGE_DONE: Record<ChangeOperation, string> = {
   created: "erstellt",
   updated: "geändert",
   deleted: "gelöscht",
@@ -22,7 +23,8 @@ export const CHANGE_DONE: Record<ChangeOperation, string> = {
 /**
  * The open AI Change Set (Approval Mode, #223) in the chat: the list „Vorschläge der KI“, an
  * item per entry not yet decided with the components it would create, change or delete and
- * its warnings, or ✗ and the kernel's message when blocked. A click on an entry selects its
+ * its warnings, or ✗ and the kernel's message when blocked; an AI Patch with its fields and
+ * file instead of the components (#514, {@link AiPatchFields}). A click on an entry selects its
  * components in the view shown (`target`) and moves the view to them (#522); *Annehmen* and
  * *Ablehnen* decide over it, *Alle annehmen* over every open entry and *Alle ablehnen* over
  * all. An entry whose dependency is still open cannot be accepted yet: its *Annehmen* is
@@ -87,16 +89,12 @@ export function AiProposals({
               className="ai-proposal-show"
               aria-label={`Eintrag ${entry.number}: ${entry.title}`}
               title="Im Modell auswählen"
-              onClick={() => target?.show(changedIds(entry.changes))}
+              onClick={() => target?.show(shownIds(entry))}
             >
               <span className="ai-change-title">
                 {entry.status === "open" ? entry.title : `✗ ${entry.title}: blockiert`}
               </span>
-              {entry.changes.map((change) => (
-                <span key={change.entityId} className="ai-change-detail">
-                  {`${change.label} ${CHANGE_DONE[change.operation]}`}
-                </span>
-              ))}
+              <EntryChanges entry={entry} />
               {entry.warnings.map((warning, at) => (
                 <span key={at} className="ai-change-detail ai-change-warning">
                   {`⚠ ${warning}`}
@@ -106,6 +104,9 @@ export function AiProposals({
                 <span className="ai-change-detail ai-change-message">{entry.message}</span>
               ) : null}
             </button>
+            {entry.patch != null ? (
+              <AiPatchDetails patch={entry.patch} label={`Felder von Eintrag ${entry.number}`} />
+            ) : null}
             <span className="ai-proposal-actions">
               {entry.question != null ? (
                 <>
@@ -182,8 +183,29 @@ export function AiProposals({
   );
 }
 
-/** The components a click on an entry shows: those it does not delete. */
-export function changedIds(changes: AiOpenEntry["changes"]): string[] {
+/** An entry of the open set or of the summary, as far as both show it alike. */
+type ShownEntry = Pick<AiOpenEntry, "changes" | "patch">;
+
+/** What an entry does: the fields of an AI Patch (#514), else a line per component. */
+export function EntryChanges({ entry }: { entry: ShownEntry }) {
+  if (entry.patch != null) {
+    return <AiPatchFields patch={entry.patch} />;
+  }
+  return entry.changes.map((change) => (
+    <span key={change.entityId} className="ai-change-detail">
+      {`${change.label} ${CHANGE_DONE[change.operation]}`}
+    </span>
+  ));
+}
+
+/**
+ * The components a click on an entry shows: those it does not delete; for an AI Patch the
+ * component it changes or those that use the changed CAD Attribute.
+ */
+export function shownIds({ changes, patch }: ShownEntry): string[] {
+  if (patch != null) {
+    return patch.components;
+  }
   return changes
     .filter((change) => change.operation !== "deleted")
     .map((change) => change.entityId);

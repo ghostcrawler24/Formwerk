@@ -27,6 +27,7 @@ use project_kernel::{
 };
 
 use super::change_set::{AiEntryStatus, EntryCheck, EntryProposal, SetEntry};
+use super::chat::ChatPlace;
 use super::{AiMode, AiOrder};
 use crate::calendar::rfc3339_utc;
 use crate::projects::kernel_error;
@@ -34,6 +35,9 @@ use crate::{ChangeOperation, Orchestrator, OrchestratorError};
 
 /// How many times a file name is drawn anew when a file of that name exists.
 pub(super) const NAME_ATTEMPTS: usize = 8;
+
+/// How the message of an entry that lapsed undecided (E3) begins, before the reason.
+pub(super) const LAPSED: &str = "verfallen: ";
 
 /// The folder of the Provenance Log of the AI in the project, as the kernel writes it.
 const LOG_FOLDER: &str = "provenance/ai";
@@ -53,12 +57,20 @@ pub(crate) struct OrderRecord {
     pub(crate) repair_attempts: u32,
     /// The tokens of all requests of the order.
     pub(crate) tokens: TokenUsage,
+    /// Where the order stands in its conversation, for what becomes of its AI Change Set
+    /// (#565); not logged. `None` if the conversation was not saved with it.
+    pub(crate) place: Option<ChatPlace>,
 }
 
 impl OrderRecord {
     /// The record of `order` that went to the provider `provider` with the model `model`,
-    /// with nothing used yet.
-    pub(crate) fn of(order: &AiOrder, provider: &str, model: Option<String>) -> Self {
+    /// with nothing used yet; it stands at `place` in its conversation.
+    pub(crate) fn of(
+        order: &AiOrder,
+        provider: &str,
+        model: Option<String>,
+        place: Option<ChatPlace>,
+    ) -> Self {
         Self {
             provider: provider.to_string(),
             model,
@@ -66,6 +78,7 @@ impl OrderRecord {
             request: order.text.clone(),
             repair_attempts: 0,
             tokens: TokenUsage::default(),
+            place,
         }
     }
 
@@ -146,7 +159,7 @@ pub(crate) fn lapsed_entries(entry: &SetEntry, reason: &str) -> Vec<ProvenanceRe
     result_entries(entry, AiEntryStatus::Rejected)
         .into_iter()
         .map(|result| ProvenanceResultEntry {
-            message: Some(format!("verfallen: {reason}")),
+            message: Some(format!("{LAPSED}{reason}")),
             ..result
         })
         .collect()

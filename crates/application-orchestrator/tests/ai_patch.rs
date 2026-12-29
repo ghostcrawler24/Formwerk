@@ -11,10 +11,13 @@ use std::sync::{Arc, Mutex};
 
 use ai_provider::{AiMessage, AiRequest, AiToolResult, ScriptedProvider};
 use application_orchestrator::ai::{
-    AiCancel, AiChatLine, AiDecision, AiEntryStatus, AiLockAnswer, AiMode, AiOrder, AiOrderEnd,
-    AiOrderStatus, AiSetEntry, run_ai_order,
+    AiCancel, AiChatLine, AiDecision, AiEntryStatus, AiLockAnswer, AiMode, AiOpenSet, AiOrder,
+    AiOrderEnd, AiOrderStatus, AiPatch, AiPatchedField, AiSetEntry, run_ai_order,
 };
-use application_orchestrator::{ChangeStatus, Orchestrator};
+use application_orchestrator::{
+    CadAttributeEdit, ChangeStatus, Orchestrator, ParameterKind, ParameterSetting, ParameterState,
+    ParameterValue,
+};
 use serde_json::{Value, json};
 
 mod support;
@@ -124,6 +127,49 @@ fn summary(end: &AiOrderEnd) -> Vec<AiSetEntry> {
         .unwrap_or_else(|| panic!("no summary in {:?}", end.lines))
 }
 
+/// What `patch` changes: per field its entry, its label (else its JSON Pointer) and its values
+/// before and after, by their names if they have some.
+fn words(patch: &AiPatch) -> Vec<String> {
+    let value = |state: &ParameterState, name: &Option<String>| match (name, state) {
+        (Some(name), _) => name.clone(),
+        (None, ParameterState::Missing) => "fehlt".to_string(),
+        (None, ParameterState::Set { value }) => value.to_string(),
+    };
+    patch
+        .entries
+        .iter()
+        .flat_map(|entry| entry.fields.iter().map(move |field| (entry, field)))
+        .map(|(entry, field)| {
+            format!(
+                "{} | {} | {} → {}",
+                entry.name,
+                field.label.as_ref().unwrap_or(&field.pointer),
+                value(&field.before, &field.before_name),
+                value(&field.after, &field.after_name)
+            )
+        })
+        .collect()
+}
+
+/// The open AI Change Set of the project.
+fn open_set(orchestrator: &Orchestrator) -> AiOpenSet {
+    orchestrator.ai_open_set().expect("a set is open")
+}
+
+/// The user renames the Layer „Wand“ to `name`.
+fn rename_layer(orchestrator: &mut Orchestrator, name: &str) {
+    let renamed = orchestrator
+        .change_cad_attributes(&[CadAttributeEdit::Change {
+            id: "layer-001".to_string(),
+            settings: vec![ParameterSetting {
+                key: "name".to_string(),
+                value: Some(ParameterValue::Text(name.to_string())),
+            }],
+        }])
+        .unwrap();
+    assert_eq!(renamed.status, ChangeStatus::Accepted, "{renamed:?}");
+}
+
 /// The JSON of the file `path` of the project.
 fn record(project: &ProjectFixture, path: &str) -> Value {
     serde_json::from_str(&fs::read_to_string(project.path().join(path)).unwrap()).unwrap()
@@ -207,7 +253,9 @@ fn full_access_applies_a_patch_as_one_undo_step_with_its_provenance() {
     let answer = result(&provider, 0);
     assert!(!answer.is_error, "{}", answer.content);
     assert!(
-        answer.content.starts_with("Eintrag 1 gültig: "),
+        answer.content.starts_with(
+            "Eintrag 1 gültig: Patch an cad/layers.json: /entries/0/name \"Wand\" → \"Mauer\" ("
+        ),
         "{}",
         answer.content
     );
@@ -220,9 +268,10 @@ fn full_access_applies_a_patch_as_one_undo_step_with_its_provenance() {
     let entries = summary(&end);
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].status, AiEntryStatus::Accepted);
+    assert_eq!(entries[0].title, "Layer „Wand“ ändern");
     assert_eq!(
-        entries[0].title,
-        "Patch an cad/layers.json: /entries/0/name \"Wand\" → \"Mauer\""
+        words(entries[0].patch.as_ref().unwrap()),
+        ["Layer „Wand“ | Name | \"Wand\" → \"Mauer\""]
     );
     assert_eq!(entries[0].changes[0].entity_id, "layer-001");
     let log = logged(&project);
@@ -578,7 +627,12 @@ fn a_patch_the_kernel_blocks_comes_back_with_its_message_and_is_replaced_exactly
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0].status, AiEntryStatus::Accepted);
     assert_eq!(entries[1].status, AiEntryStatus::Blocked);
-    assert_eq!(entries[1].title, "Patch an cad/surfaces.json");
+    // The kernel refuses its value, but what it was to change is known.
+    assert_eq!(entries[1].title, "Oberfläche „Putz“ ändern");
+    assert_eq!(
+        words(entries[1].patch.as_ref().unwrap()),
+        ["Oberfläche „Putz“ | Rauheit | 0.5 → 7.0"]
+    );
     assert_eq!(
         record(&project, "cad/surfaces.json")["entries"][0]["roughness"],
         json!(0.5)
@@ -696,10 +750,30 @@ fn in_approval_a_patch_waits_for_the_user_and_is_accepted_or_rejected_like_any_e
     assert_eq!(model(&project), before);
     let mut orchestrator = orchestrator.into_inner().unwrap();
     let open = orchestrator.ai_open_set().unwrap();
+    assert_eq!(open.entries[0].title, "Layer „Wand“ ändern");
+    let patch = open.entries[0].patch.as_ref().unwrap();
+    assert_eq!(patch.file, LAYERS);
+    assert_eq!(patch.entries[0].name, "Layer „Wand“");
+    let set = |value: &str| ParameterState::Set {
+        value: json!(value),
+    };
     assert_eq!(
-        open.entries[0].title,
-        "Patch an cad/layers.json: /entries/0/name \"Wand\" → \"Mauer\""
+        patch.entries[0].fields,
+        [AiPatchedField {
+            pointer: "/entries/0/name".to_string(),
+            label: Some("Name".to_string()),
+            kind: Some(ParameterKind::Text),
+            before: set("Wand"),
+            after: set("Mauer"),
+            before_name: None,
+            after_name: None,
+        }]
     );
+    assert_eq!(
+        open.entries[1].title,
+        "Wand „Aussenwand Süd“ (wall-001) ändern"
+    );
+    assert_eq!(open.entries[1].patch.as_ref().unwrap().file, WALL);
     assert!(open.entries.iter().all(|entry| entry.acceptable));
 
     orchestrator
@@ -723,6 +797,287 @@ fn in_approval_a_patch_waits_for_the_user_and_is_accepted_or_rejected_like_any_e
     assert_eq!(model(&project), before);
 }
 
+/// The user is an architect: fields, entries and values have the names of the editors, and the
+/// JSON Pointer stands only for a field that has none.
+#[test]
+fn the_proposal_names_entries_fields_and_values_as_the_editors_do() {
+    let add = |path: &str, value: Value| json!({ "op": "add", "path": path, "value": value });
+    let remove = |path: &str| json!({ "op": "remove", "path": path });
+    let cases: Vec<(&str, Value, &str, &[&str])> = vec![
+        (
+            "cad/surfaces.json",
+            json!([
+                add("/entries/0/color", json!("#aa3322")),
+                json!({ "op": "replace", "path": "/entries/0/textureSize/1", "value": 2.5 }),
+                add(
+                    "/entries/1/emission",
+                    json!({ "color": "#ffffff", "strength": 2.0 })
+                ),
+                add("/entries/1/note", json!("neu")),
+            ]),
+            "Oberfläche „Putz“ und 1 weitere ändern",
+            &[
+                "Oberfläche „Putz“ | Farbe | \"#f5f5f0\" → \"#aa3322\"",
+                "Oberfläche „Putz“ | Texturhöhe | 1.0 → 2.5",
+                "Oberfläche „Mauerwerk“ | Leuchtfarbe | fehlt → \"#ffffff\"",
+                "Oberfläche „Mauerwerk“ | Leuchtstärke | fehlt → 2.0",
+                "Oberfläche „Mauerwerk“ | /entries/1/note | fehlt → \"neu\"",
+            ],
+        ),
+        (
+            "cad/building-materials.json",
+            json!([
+                add("/entries/1/surfaceRef", json!("surface-masonry")),
+                add("/entries/1/cutBackgroundPen", json!(3)),
+            ]),
+            "Baustoff „Kalkputz“ ändern",
+            &[
+                "Baustoff „Kalkputz“ | Hintergrundstift | null → 3",
+                "Baustoff „Kalkputz“ | Oberfläche | Putz → Mauerwerk",
+            ],
+        ),
+        (
+            "cad/assemblies.json",
+            json!([
+                add("/entries/0/layers/1/thickness", json!(0.2)),
+                add("/entries/0/layers/1/kind", json!("other")),
+                add(
+                    "/entries/0/layers/1/materialRef",
+                    json!("material-allgemein")
+                ),
+                add("/entries/0/useWith", json!(["wall", "roof"])),
+            ]),
+            "Aufbau „Aussenwand gedämmt“ ändern",
+            &[
+                "Aufbau „Aussenwand gedämmt“ | Schicht 2: Baustoff | Kalksandstein → Allgemein",
+                "Aufbau „Aussenwand gedämmt“ | Schicht 2: Dicke | 0.175 → 0.2",
+                "Aufbau „Aussenwand gedämmt“ | Schicht 2: Schichtart | Kern → andere Schicht",
+                "Aufbau „Aussenwand gedämmt“ | Verwenden mit | fehlt → Wand, Dach",
+            ],
+        ),
+        (
+            "cad/assemblies.json",
+            json!([remove("/entries/0/layers/3")]),
+            "Aufbau „Aussenwand gedämmt“ ändern",
+            &["Aufbau „Aussenwand gedämmt“ | Schichten | 4 Zeilen → 3 Zeilen"],
+        ),
+        (
+            "cad/hatch-patterns.json",
+            json!([add("/entries/1/scale", json!("model"))]),
+            "Schraffur „Schraffur 45°“ ändern",
+            &["Schraffur „Schraffur 45°“ | Gebunden an | Papier (mm) → Modell (m)"],
+        ),
+        (
+            WALL,
+            json!([remove("/name")]),
+            "Wand „Aussenwand Süd“ (wall-001) ändern",
+            &["Wand „Aussenwand Süd“ (wall-001) | Name | \"Aussenwand Süd\" → fehlt"],
+        ),
+        (
+            "project.json",
+            json!([
+                add("/name", json!("Neubau")),
+                add("/settings", json!({ "units": { "length": "cm" } })),
+            ]),
+            "Projekt ändern",
+            &[
+                "Projekt | Projektname | \"Testaufträge der KI\" → \"Neubau\"",
+                "Projekt | Länge | fehlt → cm",
+            ],
+        ),
+    ];
+    // What differs in any case, so that one run shows all of it.
+    let mut wrong = Vec::new();
+    for (file, operations, title, expected) in cases {
+        let user_data = UserDataFolder::new();
+        let (orchestrator, provider, _project) =
+            open(&user_data, &[patch(file, operations.clone())]);
+
+        run(&orchestrator, AiMode::Approval);
+
+        let answer = result(&provider, 0);
+        if answer.is_error {
+            wrong.push(format!("{title}: {}", answer.content));
+            continue;
+        }
+        let orchestrator = orchestrator.into_inner().unwrap();
+        let set = open_set(&orchestrator);
+        let mut shown = set.entries[0].patch.clone().unwrap();
+        // A list as the number of its rows.
+        for field in shown.entries.iter_mut().flat_map(|entry| &mut entry.fields) {
+            if field.kind == Some(ParameterKind::Table) {
+                let rows = |state: &ParameterState| match state {
+                    ParameterState::Set { value } => {
+                        Some(format!("{} Zeilen", value.as_array().unwrap().len()))
+                    }
+                    ParameterState::Missing => None,
+                };
+                field.before_name = rows(&field.before);
+                field.after_name = rows(&field.after);
+            }
+        }
+        let shown = (shown.file.as_str(), &set.entries[0].title, words(&shown));
+        let expected: Vec<String> = expected.iter().map(ToString::to_string).collect();
+        let expected = (file, &title.to_string(), expected);
+        if shown != expected {
+            wrong.push(format!("{shown:#?}\nshould be {expected:#?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+/// What the click on an entry selects and moves the view to: the component itself, or the
+/// components that use the changed CAD Attribute, also through others.
+#[test]
+fn a_proposal_names_the_components_it_touches() {
+    let user_data = UserDataFolder::new();
+    let calls = [
+        set(WALL, "/name", json!("Südwand")),
+        // By the Building Materials of the only Assembly in use.
+        set("cad/surfaces.json", "/entries/0/color", json!("#aa3322")),
+        set(LAYERS, "/entries/0/name", json!("Mauer")),
+        set(
+            "cad/building-materials.json",
+            "/entries/0/name",
+            json!("Unbenutzt"),
+        ),
+    ];
+    let (orchestrator, _provider, _project) = open(&user_data, &calls);
+
+    run(&orchestrator, AiMode::Approval);
+
+    let orchestrator = orchestrator.into_inner().unwrap();
+    let set = open_set(&orchestrator);
+    let components = |index: usize| &set.entries[index].patch.as_ref().unwrap().components;
+    assert_eq!(*components(0), ["wall-001"]);
+    assert_eq!(*components(1), ["wall-anbau-001"]);
+    assert_eq!(components(2).len(), 7);
+    assert_eq!(*components(3), [""; 0]);
+    // The preview marks the component a patch changes, and not every user of an attribute.
+    let mut marked: Vec<&str> = set
+        .preview
+        .all_storeys_scene
+        .meshes
+        .iter()
+        .map(|mesh| mesh.entity_id.as_str())
+        .collect();
+    marked.dedup();
+    assert_eq!(marked, ["wall-001"]);
+}
+
+#[test]
+fn patches_accepted_together_are_one_undo_step() {
+    let user_data = UserDataFolder::new();
+    let calls = [
+        set(LAYERS, "/entries/0/name", json!("Mauer")),
+        set(WALL, "/name", json!("Südwand")),
+        set(LAYERS, "/entries/0/folder", json!("Bestand")),
+    ];
+    let (orchestrator, _provider, project) = open(&user_data, &calls);
+    let before = model(&project);
+    run(&orchestrator, AiMode::Approval);
+    let mut orchestrator = orchestrator.into_inner().unwrap();
+
+    let accepted = orchestrator
+        .decide_ai_entries(&[1, 2, 3], AiDecision::Accept)
+        .unwrap();
+
+    assert_eq!(accepted.status, ChangeStatus::Accepted, "{accepted:?}");
+    assert_eq!(accepted.state.undo_steps, ["KI: Benenne um."]);
+    assert_eq!(orchestrator.ai_open_set(), None);
+    let layer = &record(&project, LAYERS)["entries"][0];
+    assert_eq!(layer["name"], json!("Mauer"));
+    assert_eq!(layer["folder"], json!("Bestand"));
+    assert_eq!(record(&project, WALL)["name"], json!("Südwand"));
+    let log = logged(&project);
+    assert_eq!(log.len(), 3);
+    assert!(log.iter().all(|entry| entry["decision"] == "accepted"));
+    assert_eq!(log[0]["title"], json!("Layer „Wand“ ändern"));
+    assert_eq!(log[0]["patch"]["path"], json!(LAYERS));
+    orchestrator.undo().unwrap();
+    assert_eq!(model(&project), before);
+}
+
+/// The preview follows the project: the old value is that of the user, and a patch that no
+/// longer applies is blocked but still says what it was to change.
+#[test]
+fn a_change_of_the_user_checks_an_open_patch_again() {
+    let user_data = UserDataFolder::new();
+    let guarded = patch(
+        LAYERS,
+        json!([
+            { "op": "test", "path": "/entries/0/name", "value": "Wand" },
+            { "op": "replace", "path": "/entries/0/name", "value": "Mauer" },
+        ]),
+    );
+    let calls = [guarded, set(LAYERS, "/entries/0/name", json!("Mauern"))];
+    let (orchestrator, _provider, project) = open(&user_data, &calls);
+    run(&orchestrator, AiMode::Approval);
+    let mut orchestrator = orchestrator.into_inner().unwrap();
+
+    rename_layer(&mut orchestrator, "Wände");
+
+    let set = open_set(&orchestrator);
+    assert_eq!(set.entries[0].status, AiEntryStatus::Blocked);
+    assert!(!set.entries[0].acceptable);
+    assert!(set.entries[0].message.is_some());
+    assert_eq!(set.entries[0].title, "Layer „Wand“ ändern");
+    assert_eq!(
+        words(set.entries[0].patch.as_ref().unwrap()),
+        ["Layer „Wand“ | Name | \"Wand\" → \"Mauer\""]
+    );
+    assert_eq!(set.entries[1].status, AiEntryStatus::Open);
+    assert_eq!(
+        words(set.entries[1].patch.as_ref().unwrap()),
+        ["Layer „Wände“ | Name | \"Wände\" → \"Mauern\""]
+    );
+
+    let refused = orchestrator
+        .decide_ai_entries(&[1], AiDecision::Accept)
+        .unwrap();
+    assert_eq!(refused.status, ChangeStatus::Blocked);
+    assert_eq!(
+        record(&project, LAYERS)["entries"][0]["name"],
+        json!("Wände")
+    );
+}
+
+/// In Approval the answer to the question opens the entry; it is applied only by *Annehmen*.
+#[test]
+fn in_approval_a_patch_on_something_locked_asks_and_then_waits_for_the_user() {
+    let user_data = UserDataFolder::new();
+    let calls = [
+        set(LOCKED_WALL, "/name", json!("Trennwand")),
+        set(LAYERS, "/entries/0/visible", json!(false)),
+    ];
+    let (orchestrator, _provider, project) = open(&user_data, &calls);
+    let before = model(&project);
+    run(&orchestrator, AiMode::Approval);
+    let mut orchestrator = orchestrator.into_inner().unwrap();
+    let locked = open_set(&orchestrator).entries.remove(0);
+    assert_eq!(locked.status, AiEntryStatus::Blocked);
+    assert!(locked.question.unwrap().unlockable);
+    assert_eq!(
+        words(locked.patch.as_ref().unwrap()),
+        ["Wand „Innenwand“ (wall-005) | Name | \"Innenwand\" → \"Trennwand\""]
+    );
+
+    orchestrator
+        .answer_ai_lock(1, AiLockAnswer::AllowOnce)
+        .unwrap();
+
+    let allowed = open_set(&orchestrator).entries.remove(0);
+    assert!(allowed.acceptable, "{allowed:?}");
+    assert_eq!(allowed.patch, locked.patch);
+    assert_eq!(model(&project), before);
+    orchestrator
+        .decide_ai_entries(&[1], AiDecision::Accept)
+        .unwrap();
+    let wall = record(&project, LOCKED_WALL);
+    assert_eq!(wall["name"], json!("Trennwand"));
+    assert_eq!(wall["aiAccess"], json!("locked"));
+}
+
 /// Formwerk's own format stays: a pen of a Pen Set is one line, so Git shows the changed pen.
 #[test]
 fn a_patch_of_a_pen_changes_one_line_of_the_file() {
@@ -737,10 +1092,12 @@ fn a_patch_of_a_pen_changes_one_line_of_the_file() {
     });
     let before = fs::read_to_string(project.path().join(pens)).unwrap();
 
-    run(&orchestrator, AiMode::FullAccess);
+    let end = run(&orchestrator, AiMode::FullAccess);
 
     let answer = result(&provider, 0);
     assert!(!answer.is_error, "{}", answer.content);
+    let words = words(summary(&end)[0].patch.as_ref().unwrap());
+    assert!(words[0].contains(" | Stift 2: Dicke (mm) | "), "{words:?}");
     let after = fs::read_to_string(project.path().join(pens)).unwrap();
     assert_eq!(before.lines().count(), after.lines().count());
     let changed: Vec<&str> = before
@@ -802,13 +1159,7 @@ fn a_patch_path_with_backslashes_is_the_file_with_slashes() {
 
     let answer = result(&provider, 0);
     assert!(!answer.is_error, "{}", answer.content);
-    assert!(
-        summary(&end)[0]
-            .title
-            .starts_with("Patch an objects/wall-001/object.json: /name "),
-        "{:?}",
-        summary(&end)
-    );
+    assert_eq!(summary(&end)[0].patch.as_ref().unwrap().file, WALL);
     assert_eq!(record(&project, WALL)["name"], json!("Südwand"));
 }
 

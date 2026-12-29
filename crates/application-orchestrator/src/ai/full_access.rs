@@ -148,7 +148,7 @@ fn joined(parts: &[Vec<RecordRestoration>], direction: Joined) -> Vec<RecordRest
 
 /// The name of the Undo Step of an order: „KI: “ and its text on one line, cut after
 /// [`STEP_NAME_LENGTH`] characters with „…“.
-fn step_name(order_text: &str) -> String {
+pub(super) fn step_name(order_text: &str) -> String {
     let text = order_text.split_whitespace().collect::<Vec<_>>().join(" ");
     let shortened = if text.chars().count() > STEP_NAME_LENGTH {
         let cut: String = text.chars().take(STEP_NAME_LENGTH - 1).collect();

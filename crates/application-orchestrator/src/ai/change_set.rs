@@ -22,9 +22,10 @@ use project_kernel::{
     ValidationReport, ValidationSeverity, check_change, load_project, validate_project,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::patch::{PatchedField, ProposedPatch};
+use super::patch::ProposedPatch;
+use super::patch_fields::{AiPatch, file_title};
 use super::proposal::ProposedChange;
 use super::without_locked::WithoutLocked;
 use crate::{ChangeOperation, Orchestrator};
@@ -34,8 +35,7 @@ use crate::{ChangeOperation, Orchestrator};
 #[serde(rename_all = "camelCase")]
 pub struct AiSetEntry {
     /// What the AI proposed, by the name of the command, e.g. „Wand anlegen“; for an AI Patch
-    /// (#513) its file and fields, e.g. „Patch an cad/layers.json: /entries/0/name "Wand" →
-    /// "Mauer"“.
+    /// (#513) the entry it changes, e.g. „Layer „Wand“ ändern“.
     pub title: String,
     pub status: AiEntryStatus,
     /// The Change Entries of an accepted entry, named after their components, in the
@@ -48,6 +48,11 @@ pub struct AiSetEntry {
     #[serde(default)]
     #[specta(optional)]
     pub message: Option<String>,
+    /// What an AI Patch changes (#514); left out for a command and for a patch that does not
+    /// apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub patch: Option<AiPatch>,
 }
 
 /// What became of an entry of an AI Change Set.
@@ -105,6 +110,19 @@ pub(crate) enum EntryProposal {
     Patch(ProposedPatch),
 }
 
+impl EntryProposal {
+    /// What the AI proposed, as it named it in the call of the tool.
+    pub(crate) fn input(&self) -> Value {
+        match self {
+            Self::Command { input, .. } => input.clone(),
+            Self::Patch(patch) => {
+                let patch = patch.provenance();
+                json!({ "path": patch.path, "operations": patch.operations })
+            }
+        }
+    }
+}
+
 /// The input of a tool that proposes an entry.
 pub(crate) struct Proposal {
     pub(crate) proposal: EntryProposal,
@@ -118,9 +136,9 @@ pub(crate) struct SetEntry {
     pub(crate) proposal: EntryProposal,
     /// The change of the kernel for the proposal on the state it was checked on.
     pub(crate) change: ProjectChange,
-    /// The fields an AI Patch changes on that state, with their old and new values; none for
-    /// a command or a patch that does not apply.
-    fields: Vec<PatchedField>,
+    /// What an AI Patch changes on that state; `None` for a command or a patch that does not
+    /// apply.
+    patch: Option<AiPatch>,
     pub(crate) check: EntryCheck,
     /// Whether the AI had its AI Repair Attempt for it.
     pub(crate) repaired: bool,
@@ -210,7 +228,8 @@ impl ChangeSet {
             let checked = self.check_entry(&proposal, index, &allowed);
             let entry = &mut self.entries[index];
             entry.change = checked.change;
-            entry.fields = checked.fields;
+            // One that applies no longer still shows what it was to change.
+            entry.patch = checked.patch.or(entry.patch.take());
             entry.check = checked.check;
             entry.random_parts = checked.random_parts;
             if let Some(after) = checked.after {
@@ -282,7 +301,7 @@ impl ChangeSet {
                 self.entries.push(SetEntry {
                     proposal,
                     change: checked.change,
-                    fields: checked.fields,
+                    patch: checked.patch,
                     check: checked.check,
                     repaired: false,
                     omitted: None,
@@ -332,7 +351,7 @@ impl ChangeSet {
             EntryCheck::Valid {
                 changes, warnings, ..
             } => {
-                let mut content = format!("Eintrag {number} gültig: {}", entry.title());
+                let mut content = format!("Eintrag {number} gültig: {}", entry.title_for_ai());
                 if !changes.is_empty() {
                     let done: Vec<String> = changes.iter().map(change_text).collect();
                     content.push_str(&format!(" ({})", done.join(", ")));
@@ -485,7 +504,7 @@ impl ChangeSet {
                 return Err(locked);
             }
             entry.change = patched.change;
-            entry.fields = patched.fields;
+            entry.patch = Some(patched.patch);
         }
         Ok(entry.change.clone())
     }
@@ -610,7 +629,7 @@ impl ChangeSet {
             let checked = self.check_entry(&proposal, index, &allowed);
             let entry = &mut self.entries[index];
             entry.change = checked.change;
-            entry.fields = checked.fields;
+            entry.patch = checked.patch;
             entry.check = checked.check;
             entry.random_parts = checked.random_parts;
             notices.push(checked.notice);
@@ -679,15 +698,22 @@ impl ChangeSet {
 impl SetEntry {
     /// Its name for the user: the title for a proposal of the kernel's description of its
     /// change, e.g. „Wand anlegen“, or „Transformieren“ for a transformation without copies;
-    /// for an AI Patch its file, with the fields it changes unless it is invalid.
+    /// for an AI Patch the entry it changes, or its file if it does not apply.
     fn title(&self) -> String {
-        match (&self.proposal, &self.check) {
+        match (&self.proposal, &self.patch) {
             (EntryProposal::Command { .. }, _) => {
                 self.change.describe().proposal_title().to_string()
             }
-            (EntryProposal::Patch(patch), EntryCheck::Invalid { .. }) => patch.title(&[]),
-            (EntryProposal::Patch(patch), _) => patch.title(&self.fields),
+            (EntryProposal::Patch(_), Some(patch)) => patch.title(),
+            (EntryProposal::Patch(patch), None) => file_title(&patch.file()),
         }
+    }
+
+    /// Its name for the AI: the title, for an AI Patch its file and fields.
+    fn title_for_ai(&self) -> String {
+        self.patch
+            .as_ref()
+            .map_or_else(|| self.title(), AiPatch::text)
     }
 
     pub(crate) fn is_valid(&self) -> bool {
@@ -724,6 +750,7 @@ impl SetEntry {
                 changes: changes.clone(),
                 warnings: self.omitted.iter().chain(warnings).cloned().collect(),
                 message: None,
+                patch: self.patch.clone(),
             },
             EntryCheck::Invalid { message } | EntryCheck::Locked { message, .. } => AiSetEntry {
                 title: self.title(),
@@ -731,6 +758,7 @@ impl SetEntry {
                 changes: Vec::new(),
                 warnings: Vec::new(),
                 message: Some(message.clone()),
+                patch: self.patch.clone(),
             },
         }
     }
@@ -759,8 +787,8 @@ fn host_references(snapshot: &ProjectSnapshot) -> Vec<(String, String)> {
 /// What checking a proposal gave.
 struct Checked {
     change: ProjectChange,
-    /// The fields an AI Patch changes, see [`SetEntry::fields`].
-    fields: Vec<PatchedField>,
+    /// What an AI Patch changes, see [`SetEntry::patch`].
+    patch: Option<AiPatch>,
     check: EntryCheck,
     /// The notice of its parameters that fell back ([`ProposedChange::notice`]).
     notice: Option<String>,
@@ -778,29 +806,31 @@ fn check(
     proposal: &EntryProposal,
     allowed: &[String],
 ) -> Checked {
-    let not_applied = |change, fields, check, notice| Checked {
+    let not_applied = |change, patch, check, notice| Checked {
         change,
-        fields,
+        patch,
         check,
         notice,
         after: None,
         random_parts: Vec::new(),
     };
-    let (change, fields, notice) = match proposal {
+    let (change, patch, notice) = match proposal {
         EntryProposal::Command { change, .. } => (
             change.kernel_change(snapshot),
-            Vec::new(),
+            None,
             change.notice(snapshot),
         ),
         EntryProposal::Patch(patch) => match patch.on(snapshot, allowed) {
             Ok(patched) => match patched.locked {
-                Some(locked) => return not_applied(patched.change, patched.fields, locked, None),
-                None => (patched.change, patched.fields, None),
+                Some(locked) => {
+                    return not_applied(patched.change, Some(patched.patch), locked, None);
+                }
+                None => (patched.change, Some(patched.patch), None),
             },
             Err(message) => {
                 return not_applied(
                     ProjectChange::ReplaceRecords(Vec::new()),
-                    Vec::new(),
+                    None,
                     EntryCheck::Invalid { message },
                     None,
                 );
@@ -814,12 +844,12 @@ fn check(
         Ok(checked) => checked,
         Err(error) => {
             let message = error.to_string();
-            return not_applied(change, fields, EntryCheck::Invalid { message }, notice);
+            return not_applied(change, patch, EntryCheck::Invalid { message }, notice);
         }
     };
     let (outcome, after) = checked.into_parts();
     let Some(after) = after else {
-        return not_applied(change, fields, blocked(&outcome), notice);
+        return not_applied(change, patch, blocked(&outcome), notice);
     };
     let warnings = new_warnings(report, outcome.report());
     let changes = outcome
@@ -829,7 +859,7 @@ fn check(
         .collect();
     Checked {
         change,
-        fields,
+        patch,
         check: EntryCheck::Valid {
             entries: outcome.entries().to_vec(),
             changes,
@@ -902,7 +932,7 @@ pub(super) fn entry_change(
 /// The name of the Project Entity `id` for the chat: its type in German and its name, or
 /// its ID, e.g. „Wand wall-004“, „Wand „Nord“ (wall-004)“, „Geschoss „EG“ (storey-ground)“;
 /// a name that is just the type is left out.
-fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
+pub(super) fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
     let named = |kind: &str, name: Option<&str>| match name {
         // A new wall is named „Wand“, which says nothing beside the type.
         Some(name) if !name.is_empty() && name != kind => format!("{kind} „{name}“ ({id})"),

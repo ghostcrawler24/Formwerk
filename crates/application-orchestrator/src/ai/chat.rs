@@ -14,17 +14,27 @@
 //! which conversation is the current one per project: the one the UI saves into. *Neuer
 //! Chat* ([`Orchestrator::new_ai_chat`]) lets it stay in the archive and begins an empty
 //! one, which is written only with its first line.
+//!
+//! Beside the chat of the UI the file keeps what became of the AI Change Sets that waited
+//! for the user (#565, `outcomes`): in Approval the lines of an order say only that its
+//! proposals stand in the preview. The orchestrator adds it once such a set is finished or
+//! lapsed; the Markdown, `recall` and the history of the next order read it.
 
 use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-use super::provenance::{NAME_ATTEMPTS, file_stem};
+use super::patch_fields::AiPatch;
+use super::provenance::{LAPSED, NAME_ATTEMPTS, file_stem};
 use super::store::{UserStore, file_name};
 use super::usage::AiOrderUsage;
 use super::{AiChatLine, AiDirectiveState, AiEntryStatus, AiMode, AiSetEntry};
 use crate::calendar::rfc3339_utc;
 use crate::{Orchestrator, OrchestratorError};
+
+/// What stands before the names of the attachments under the text of an order in its line.
+pub(super) const ATTACHED: &str = "\n📎 ";
 
 /// A conversation as it is saved: its lines and the choice of provider and model that was
 /// current. The AI Interaction Mode of the chat is not kept: a chat from before starts in
@@ -166,6 +176,127 @@ pub(crate) struct CurrentChat {
     id: Option<String>,
 }
 
+/// The file of a conversation: the chat as the UI saved it, and what the orchestrator adds.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct SavedChat {
+    #[serde(flatten)]
+    chat: AiChatRecord,
+    /// What became of the AI Change Sets that waited for the user, one per order at most.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    outcomes: Vec<SetOutcome>,
+}
+
+/// What became of the AI Change Set of an order that waited for the user (#565).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct SetOutcome {
+    /// The index of the order, a line of the user, among the lines of the chat.
+    line: usize,
+    /// Its entries, each accepted, rejected, blocked, or lapsed: rejected with a message that
+    /// begins with [`LAPSED`].
+    pub(super) entries: Vec<AiSetEntry>,
+    /// What the AI proposed with the entries that lapsed, as it called the tools: nothing in
+    /// the project shows it.
+    #[serde(default)]
+    pub(super) lapsed: Vec<Value>,
+}
+
+impl SetOutcome {
+    pub(super) fn new(place: &ChatPlace, entries: Vec<AiSetEntry>, lapsed: Vec<Value>) -> Self {
+        Self {
+            line: place.line,
+            entries,
+            lapsed,
+        }
+    }
+}
+
+/// Where the line of an order stands: its conversation and the index of the line.
+#[derive(Debug, Clone)]
+pub(crate) struct ChatPlace {
+    project: String,
+    chat: String,
+    line: usize,
+}
+
+/// The current conversation as an order finds it (#565).
+#[derive(Default)]
+pub(super) struct ConversationSoFar {
+    /// Where the order itself stands; `None` if the conversation was not saved with it.
+    pub(super) place: Option<ChatPlace>,
+    /// The orders before it, the oldest first.
+    pub(super) exchanges: Vec<Exchange>,
+}
+
+/// An order of a conversation with what followed.
+pub(super) struct Exchange {
+    /// The line of the user, then the others; an AI Change Set as it ended.
+    pub(super) lines: Vec<AiChatLine>,
+    /// See [`SetOutcome::lapsed`].
+    pub(super) lapsed: Vec<Value>,
+}
+
+impl SavedChat {
+    /// The conversation cut into its orders, each with what followed and the AI Change Set as
+    /// it ended; what stands before the first order is a part of its own.
+    fn exchanges(lines: Vec<AiChatLine>, outcomes: Vec<SetOutcome>) -> Vec<Exchange> {
+        let mut exchanges: Vec<Exchange> = Vec::new();
+        // Where each of them begins.
+        let mut starts = Vec::new();
+        for (index, line) in lines.into_iter().enumerate() {
+            match exchanges.last_mut() {
+                Some(exchange) if !is_user(&line) => exchange.lines.push(line),
+                _ => {
+                    starts.push(index);
+                    exchanges.push(Exchange {
+                        lines: vec![line],
+                        lapsed: Vec::new(),
+                    });
+                }
+            }
+        }
+        for outcome in outcomes {
+            let Some(at) = starts.iter().position(|&start| start == outcome.line) else {
+                continue;
+            };
+            let exchange = &mut exchanges[at];
+            exchange.lapsed = outcome.lapsed;
+            let ended = AiChatLine::ChangeSet {
+                entries: outcome.entries,
+            };
+            let summary = |line: &AiChatLine| matches!(line, AiChatLine::ChangeSet { .. });
+            match exchange.lines.iter().position(summary) {
+                Some(line) => exchange.lines[line] = ended,
+                None => exchange.lines.push(ended),
+            }
+        }
+        exchanges
+    }
+
+    /// The chat with every AI Change Set as it ended.
+    fn into_chat(mut self) -> AiChatRecord {
+        let lines = std::mem::take(&mut self.chat.lines);
+        let exchanges = Self::exchanges(lines, self.outcomes);
+        AiChatRecord {
+            lines: exchanges.into_iter().flat_map(|it| it.lines).collect(),
+            ..self.chat
+        }
+    }
+}
+
+fn is_user(line: &AiChatLine) -> bool {
+    matches!(line, AiChatLine::User { .. })
+}
+
+/// Whether `line` is the line of the user for the order `text`: the UI adds the names of the
+/// attachments under it.
+fn is_line_of(line: &AiChatLine, text: &str) -> bool {
+    matches!(line, AiChatLine::User { text: shown, .. }
+    if shown.strip_prefix(text).is_some_and(|rest| {
+        rest.is_empty() || rest.starts_with(ATTACHED)
+    }))
+}
+
 impl Orchestrator {
     /// The current conversation of the open project; an empty one if there is none yet or
     /// the file is no chat. The first read after the start takes the newest of the archive
@@ -194,15 +325,15 @@ impl Orchestrator {
             return Ok(());
         }
         let store = self.ai_store();
-        let (id, started) = match id {
+        let (id, started, outcomes) = match id {
             Some(id) => {
-                let before: AiChatRecord = store.read(&chat_file(&project, &id, "json"));
-                let started = before.started.unwrap_or_else(|| started_of(&id));
-                (id, started)
+                let before: SavedChat = store.read(&chat_file(&project, &id, "json"));
+                let started = before.chat.started.unwrap_or_else(|| started_of(&id));
+                (id, started, before.outcomes)
             }
             None => {
                 let time = rfc3339_utc(self.ai_now());
-                (unique_id(&store, &project, &time), time)
+                (unique_id(&store, &project, &time), time, Vec::new())
             }
         };
         let record = AiChatRecord {
@@ -210,10 +341,62 @@ impl Orchestrator {
             started: Some(started),
             ..chat.clone()
         };
-        store.write(&chat_file(&project, &id, "json"), &record)?;
-        store.write_text(&chat_file(&project, &id, "md"), &markdown(&record))?;
+        let saved = SavedChat {
+            chat: record,
+            outcomes,
+        };
+        write_chat(&store, &project, &id, saved)?;
         self.set_current_chat(&project, Some(id));
         Ok(())
+    }
+
+    /// The current conversation for the order `text` that begins now (#565): the orders
+    /// before it. The UI saves the line of the order before it sends it, so the last line of
+    /// the user is the order itself; if it is another one, the conversation was not saved
+    /// with it and is all before it. Empty for a new conversation and for a test order.
+    pub(super) fn conversation_so_far(&self, text: &str) -> ConversationSoFar {
+        let Ok((project, Some(id))) = self.current_chat() else {
+            return ConversationSoFar::default();
+        };
+        let mut saved: SavedChat = self.ai_store().read(&chat_file(&project, &id, "json"));
+        if saved.chat.test_run.is_some() {
+            return ConversationSoFar::default();
+        }
+        let line = saved
+            .chat
+            .lines
+            .iter()
+            .rposition(is_user)
+            .filter(|&line| is_line_of(&saved.chat.lines[line], text));
+        if let Some(line) = line {
+            saved.chat.lines.truncate(line);
+        }
+        let mut exchanges = SavedChat::exchanges(saved.chat.lines, saved.outcomes);
+        exchanges.retain(|exchange| exchange.lines.first().is_some_and(is_user));
+        ConversationSoFar {
+            place: line.map(|line| ChatPlace {
+                project,
+                chat: id,
+                line,
+            }),
+            exchanges,
+        }
+    }
+
+    /// Keeps `outcome` in the conversation of `place`, instead of an earlier one of the same
+    /// order. Best effort: the Provenance Log is the record of what the AI changed.
+    pub(super) fn save_set_outcome(&self, place: &ChatPlace, outcome: SetOutcome) {
+        let store = self.ai_store();
+        let saved = store
+            .read_text(&chat_file(&place.project, &place.chat, "json"))
+            .and_then(|text| serde_json::from_str::<SavedChat>(&text).ok());
+        // The user may have deleted the conversation meanwhile.
+        let Some(mut saved) = saved else {
+            return;
+        };
+        saved.outcomes.retain(|other| other.line != outcome.line);
+        saved.outcomes.push(outcome);
+        let _ = write_chat(&store, &place.project, &place.chat, saved);
     }
 
     /// *Neuer Chat*: the current conversation stays in the archive, and an empty one
@@ -370,6 +553,25 @@ pub(super) fn read_chat(store: &UserStore, project: &str, id: &str) -> Option<Ai
     let mut chat = serde_json::from_str::<AiChatRecord>(&text).ok()?;
     chat.id.get_or_insert_with(|| id.to_string());
     Some(chat)
+}
+
+/// The conversation `id` as [`read_chat`], with every AI Change Set as it ended.
+pub(super) fn read_ended_chat(store: &UserStore, project: &str, id: &str) -> Option<AiChatRecord> {
+    let text = store.read_text(&chat_file(project, id, "json"))?;
+    let mut chat = serde_json::from_str::<SavedChat>(&text).ok()?.into_chat();
+    chat.id.get_or_insert_with(|| id.to_string());
+    Some(chat)
+}
+
+/// Writes the file of the conversation `id` and its Markdown beside it.
+fn write_chat(
+    store: &UserStore,
+    project: &str,
+    id: &str,
+    saved: SavedChat,
+) -> Result<(), OrchestratorError> {
+    store.write(&chat_file(project, id, "json"), &saved)?;
+    store.write_text(&chat_file(project, id, "md"), &markdown(&saved.into_chat()))
 }
 
 /// The first 80 characters of the first line of the user; `None` if there is none.
@@ -535,8 +737,9 @@ fn entry_quote(entry: &AiSetEntry) -> String {
     quote(sign, &entry_text(entry))
 }
 
-/// An entry of an AI Change Set in words: the title of the command, the IDs of the components
-/// it changed with `#`, as the chat names them (`#wall-004`), and what became of it.
+/// An entry of an AI Change Set in words: the title of the command (of an AI Patch its file and
+/// fields), the IDs of the components it changed with `#`, as the chat names them
+/// (`#wall-004`), and what became of it.
 pub(super) fn entry_text(entry: &AiSetEntry) -> String {
     let mut ids: Vec<String> = Vec::new();
     for change in &entry.changes {
@@ -553,9 +756,14 @@ pub(super) fn entry_text(entry: &AiSetEntry) -> String {
     let outcome = match (entry.status, &entry.message) {
         (AiEntryStatus::Accepted, _) => "angenommen".to_string(),
         (AiEntryStatus::Open, _) => "offen".to_string(),
+        (AiEntryStatus::Rejected, Some(message)) if message.starts_with(LAPSED) => message.clone(),
         (AiEntryStatus::Rejected, _) => "abgelehnt".to_string(),
         (AiEntryStatus::Blocked, Some(message)) => format!("blockiert: {message}"),
         (AiEntryStatus::Blocked, None) => "blockiert".to_string(),
     };
-    format!("{}{components} ({outcome})", entry.title)
+    let title = entry
+        .patch
+        .as_ref()
+        .map_or_else(|| entry.title.clone(), AiPatch::text);
+    format!("{title}{components} ({outcome})")
 }
