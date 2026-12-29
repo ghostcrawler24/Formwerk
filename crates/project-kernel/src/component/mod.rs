@@ -14,7 +14,7 @@
 
 mod beam;
 mod column;
-mod contour;
+pub(crate) mod contour;
 pub(crate) mod description;
 pub(crate) mod door;
 mod generic_object;

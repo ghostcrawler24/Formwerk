@@ -538,6 +538,20 @@ backend_commands! {
         -> Result<Vec<ObjectParameter>, ErrorMessage>
         => branch_object_parameters(&branch, &entity_ids);
 
+    /// The parameter list of the tool `tool` like `parameterList`, with the CAD Attributes and
+    /// Storeys of the Model Branch `branch` as options (#472), from the state of its last
+    /// commit: the settings dialog of a view on that branch is built from it, only to look at.
+    /// Errors as with `branchScene`, and for a tool without a list.
+    fn branch_parameter_list(branch: String, tool: String)
+        -> Result<Vec<ParameterDefinition>, ErrorMessage>
+        => branch_parameter_list(&branch, &tool);
+
+    /// The CAD Attributes of the Model Branch `branch` like `cadAttributes` (#472), from the
+    /// state of its last commit: the previews in the settings dialog of a view on that branch
+    /// are drawn from them. Errors as with `branchScene`.
+    fn branch_cad_attributes(branch: String) -> Result<Vec<CadAttributeList>, ErrorMessage>
+        => branch_cad_attributes(&branch);
+
     /// „Antworten“ (#387): a new entry `text` of the Comment Thread `id`, by the author of the
     /// Git configuration (`user.name`), now. Accepted, it is the Undo Step „Antworten“. Nothing
     /// is written and the answer is an error without an open project, without `user.name`, for

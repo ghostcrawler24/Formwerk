@@ -1,0 +1,1878 @@
+{
+  "about": "Die Dicke eines Aufbaus kommt aus den Attributen des Projekts (#482): ein neuer Aufbau mit drei Schichten, eine Wand und eine Decke mit ihm und mit der Bezugslinie auf seiner ersten Schichtgrenze, eine Wand mit Dicke auf ihn umgestellt, der Aufbau dicker (alle drei folgen), dann mit einer einzigen Schicht (Meldung der Prüfung, die Schichtgrenze gibt es nicht mehr), Rückgängig und Wiederholen.",
+  "folder": "aufbau-des-projekts",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "aufbau-des-projekts",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "changeCadAttributes",
+      "args": [
+        [
+          {
+            "action": "create",
+            "kind": "assembly",
+            "settings": [
+              {
+                "key": "name",
+                "value": "Dämmbeton"
+              },
+              {
+                "key": "layers",
+                "value": [
+                  [
+                    {
+                      "key": "materialRef",
+                      "value": "material-001"
+                    },
+                    {
+                      "key": "thickness",
+                      "value": 0.2
+                    },
+                    {
+                      "key": "kind",
+                      "value": "core"
+                    }
+                  ],
+                  [
+                    {
+                      "key": "materialRef",
+                      "value": "material-001"
+                    },
+                    {
+                      "key": "thickness",
+                      "value": 0.16
+                    },
+                    {
+                      "key": "kind",
+                      "value": "finish"
+                    }
+                  ],
+                  [
+                    {
+                      "key": "materialRef",
+                      "value": "material-001"
+                    },
+                    {
+                      "key": "thickness",
+                      "value": 0.02
+                    },
+                    {
+                      "key": "kind",
+                      "value": "finish"
+                    }
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "assembly-003",
+              "operation": "created",
+              "recordPath": "cad/assemblies.json"
+            }
+          ],
+          "state": {
+            "name": "aufbau-des-projekts",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            0.0
+          ],
+          "end": [
+            4.0,
+            0.0
+          ],
+          "parameters": [
+            {
+              "key": "structure",
+              "value": "assembly"
+            },
+            {
+              "key": "assemblyRef",
+              "value": "assembly-003"
+            },
+            {
+              "key": "referenceSide",
+              "value": "layer"
+            },
+            {
+              "key": "referenceLayerBoundary",
+              "value": 1
+            },
+            {
+              "key": "height",
+              "value": 2.8
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "aufbau-des-projekts",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.38,
+                    "height": 2.8,
+                    "referenceOffset": 0.2,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.18
+                      ],
+                      [
+                        4.0,
+                        -0.18
+                      ],
+                      [
+                        4.0,
+                        0.2
+                      ],
+                      [
+                        0.0,
+                        0.2
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createSlab",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "outline": [
+            {
+              "point": [
+                0.0,
+                2.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                4.0,
+                2.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                4.0,
+                5.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                0.0,
+                5.0
+              ],
+              "bulge": 0.0
+            }
+          ],
+          "parameters": [
+            {
+              "key": "structure",
+              "value": "assembly"
+            },
+            {
+              "key": "assemblyRef",
+              "value": "assembly-003"
+            },
+            {
+              "key": "referenceSide",
+              "value": "layer"
+            },
+            {
+              "key": "referenceLayerBoundary",
+              "value": 1
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "created",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "aufbau-des-projekts",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Decke anlegen",
+            "undoSteps": [
+              "Decke anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.38,
+                    "height": 2.8,
+                    "referenceOffset": 0.2,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.18
+                      ],
+                      [
+                        4.0,
+                        -0.18
+                      ],
+                      [
+                        4.0,
+                        0.2
+                      ],
+                      [
+                        0.0,
+                        0.2
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ],
+                      [
+                        0.0,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.38,
+                    "top": 0.2
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            7.0
+          ],
+          "end": [
+            4.0,
+            7.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-002",
+              "operation": "created",
+              "recordPath": "objects/wall-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "aufbau-des-projekts",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen",
+              "Decke anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.38,
+                    "height": 2.8,
+                    "referenceOffset": 0.2,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        7.0
+                      ],
+                      [
+                        4.0,
+                        7.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.18
+                      ],
+                      [
+                        4.0,
+                        -0.18
+                      ],
+                      [
+                        4.0,
+                        0.2
+                      ],
+                      [
+                        0.0,
+                        0.2
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        6.88
+                      ],
+                      [
+                        4.0,
+                        6.88
+                      ],
+                      [
+                        4.0,
+                        7.12
+                      ],
+                      [
+                        0.0,
+                        7.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ],
+                      [
+                        0.0,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.38,
+                    "top": 0.2
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "wall-002"
+        ],
+        [
+          {
+            "key": "assemblyRef",
+            "value": "assembly-003"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-002",
+              "operation": "updated",
+              "recordPath": "objects/wall-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "aufbau-des-projekts",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Wand anlegen",
+              "Decke anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.38,
+                    "height": 2.8,
+                    "referenceOffset": 0.2,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        7.0
+                      ],
+                      [
+                        4.0,
+                        7.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.38,
+                    "height": 2.8,
+                    "referenceOffset": 0.19,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.18
+                      ],
+                      [
+                        4.0,
+                        -0.18
+                      ],
+                      [
+                        4.0,
+                        0.2
+                      ],
+                      [
+                        0.0,
+                        0.2
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        6.81
+                      ],
+                      [
+                        4.0,
+                        6.81
+                      ],
+                      [
+                        4.0,
+                        7.19
+                      ],
+                      [
+                        0.0,
+                        7.19
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ],
+                      [
+                        0.0,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.38,
+                    "top": 0.2
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeCadAttributes",
+      "args": [
+        [
+          {
+            "action": "change",
+            "id": "assembly-003",
+            "settings": [
+              {
+                "key": "layers",
+                "value": [
+                  [
+                    {
+                      "key": "materialRef",
+                      "value": "material-001"
+                    },
+                    {
+                      "key": "thickness",
+                      "value": 0.25
+                    },
+                    {
+                      "key": "kind",
+                      "value": "core"
+                    }
+                  ],
+                  [
+                    {
+                      "key": "materialRef",
+                      "value": "material-001"
+                    },
+                    {
+                      "key": "thickness",
+                      "value": 0.2
+                    },
+                    {
+                      "key": "kind",
+                      "value": "finish"
+                    }
+                  ],
+                  [
+                    {
+                      "key": "materialRef",
+                      "value": "material-001"
+                    },
+                    {
+                      "key": "thickness",
+                      "value": 0.02
+                    },
+                    {
+                      "key": "kind",
+                      "value": "finish"
+                    }
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "assembly-003",
+              "operation": "updated",
+              "recordPath": "cad/assemblies.json"
+            }
+          ],
+          "state": {
+            "name": "aufbau-des-projekts",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern",
+              "Einstellungen ändern",
+              "Wand anlegen",
+              "Decke anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.47,
+                    "height": 2.8,
+                    "referenceOffset": 0.25,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        7.0
+                      ],
+                      [
+                        4.0,
+                        7.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.47,
+                    "height": 2.8,
+                    "referenceOffset": 0.235,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.22
+                      ],
+                      [
+                        4.0,
+                        -0.22
+                      ],
+                      [
+                        4.0,
+                        0.25
+                      ],
+                      [
+                        0.0,
+                        0.25
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        6.765
+                      ],
+                      [
+                        4.0,
+                        6.765
+                      ],
+                      [
+                        4.0,
+                        7.235
+                      ],
+                      [
+                        0.0,
+                        7.235
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ],
+                      [
+                        0.0,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.47,
+                    "top": 0.25
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeCadAttributes",
+      "args": [
+        [
+          {
+            "action": "change",
+            "id": "assembly-003",
+            "settings": [
+              {
+                "key": "layers",
+                "value": [
+                  [
+                    {
+                      "key": "materialRef",
+                      "value": "material-001"
+                    },
+                    {
+                      "key": "thickness",
+                      "value": 0.25
+                    },
+                    {
+                      "key": "kind",
+                      "value": "core"
+                    }
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "slab-001",
+              "recordPath": "objects/slab-001/object.json",
+              "message": "slab slab-001 parameters.referenceLayerBoundary must be a whole number from 1 to 0, a boundary between two layers of its Assembly"
+            },
+            {
+              "severity": "error",
+              "entityId": "wall-001",
+              "recordPath": "objects/wall-001/object.json",
+              "message": "wall wall-001 parameters.referenceLayerBoundary must be a whole number from 1 to 0, a boundary between two layers of its Assembly"
+            }
+          ],
+          "message": "Die Attribute wurden nicht geändert: slab slab-001 parameters.referenceLayerBoundary must be a whole number from 1 to 0, a boundary between two layers of its Assembly; wall wall-001 parameters.referenceLayerBoundary must be a whole number from 1 to 0, a boundary between two layers of its Assembly.",
+          "entries": [],
+          "state": {
+            "name": "aufbau-des-projekts",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern",
+              "Einstellungen ändern",
+              "Wand anlegen",
+              "Decke anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.47,
+                    "height": 2.8,
+                    "referenceOffset": 0.25,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        7.0
+                      ],
+                      [
+                        4.0,
+                        7.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.47,
+                    "height": 2.8,
+                    "referenceOffset": 0.235,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.22
+                      ],
+                      [
+                        4.0,
+                        -0.22
+                      ],
+                      [
+                        4.0,
+                        0.25
+                      ],
+                      [
+                        0.0,
+                        0.25
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        6.765
+                      ],
+                      [
+                        4.0,
+                        6.765
+                      ],
+                      [
+                        4.0,
+                        7.235
+                      ],
+                      [
+                        0.0,
+                        7.235
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ],
+                      [
+                        0.0,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.47,
+                    "top": 0.25
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "assembly-003",
+              "operation": "updated",
+              "recordPath": "cad/assemblies.json"
+            }
+          ],
+          "state": {
+            "name": "aufbau-des-projekts",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Wand anlegen",
+              "Decke anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": "Attribute ändern",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.38,
+                    "height": 2.8,
+                    "referenceOffset": 0.2,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        7.0
+                      ],
+                      [
+                        4.0,
+                        7.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.38,
+                    "height": 2.8,
+                    "referenceOffset": 0.19,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.18
+                      ],
+                      [
+                        4.0,
+                        -0.18
+                      ],
+                      [
+                        4.0,
+                        0.2
+                      ],
+                      [
+                        0.0,
+                        0.2
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        6.81
+                      ],
+                      [
+                        4.0,
+                        6.81
+                      ],
+                      [
+                        4.0,
+                        7.19
+                      ],
+                      [
+                        0.0,
+                        7.19
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ],
+                      [
+                        0.0,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.38,
+                    "top": 0.2
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "redo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "assembly-003",
+              "operation": "updated",
+              "recordPath": "cad/assemblies.json"
+            }
+          ],
+          "state": {
+            "name": "aufbau-des-projekts",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern",
+              "Einstellungen ändern",
+              "Wand anlegen",
+              "Decke anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.47,
+                    "height": 2.8,
+                    "referenceOffset": 0.25,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        7.0
+                      ],
+                      [
+                        4.0,
+                        7.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.47,
+                    "height": 2.8,
+                    "referenceOffset": 0.235,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.22
+                      ],
+                      [
+                        4.0,
+                        -0.22
+                      ],
+                      [
+                        4.0,
+                        0.25
+                      ],
+                      [
+                        0.0,
+                        0.25
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        6.765
+                      ],
+                      [
+                        4.0,
+                        6.765
+                      ],
+                      [
+                        4.0,
+                        7.235
+                      ],
+                      [
+                        0.0,
+                        7.235
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        2.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ],
+                      [
+                        0.0,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          2.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          5.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.47,
+                    "top": 0.25
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

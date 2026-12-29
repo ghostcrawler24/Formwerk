@@ -78,7 +78,7 @@ import {
   type PreviewContext,
 } from "./PreviewDrawers";
 import { ComparisonShapes, type ViewportComparison } from "./Comparison";
-import { MarkShapes, markColours, type ViewportMarks } from "./Marks";
+import { MarkShapes, type ViewportMarks } from "./Marks";
 import { ProposedShapes, type ViewportProposal } from "./Proposed";
 import type {
   PreviewShape,
@@ -396,7 +396,7 @@ export class Viewport {
       colour("--accent", "#0a84ff").getStyle(),
       colour("--dim", "#86868b").getStyle(),
     );
-    this.#marks = new MarkShapes(markColours(host));
+    this.#marks = new MarkShapes();
     this.#previewShapes.name = "preview";
     this.#referenceShapes.name = "referenceLines";
     this.#scene.add(
@@ -618,9 +618,9 @@ export class Viewport {
 
   /**
    * Shows `marks`, those of the floor plan of a merge (#368), over the scene instead of the
-   * previous ones; `null`: none. Created components green, updated ones yellow, deleted ones
-   * red and dashed, each grey once confirmed; a click never finds them, and a new scene keeps
-   * them.
+   * previous ones; `null`: none. Each component in the colour of the diff palette for what was
+   * done to it, deleted ones dashed, each in that of unchanged once confirmed; a click never
+   * finds them, and a new scene keeps them.
    */
   setMarks(marks: ViewportMarks | null): void {
     this.#marks.set(marks);

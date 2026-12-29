@@ -6,7 +6,8 @@ use project_kernel::{
     CadAttributeKind, ChangeStatus, ParameterBound, ParameterCondition, ParameterGroup,
     ParameterKind, ParameterOption, ParameterSetting, ParameterValue, ProjectChange,
     ProjectKernelError, applicable_settings, apply_change, load_project, object_parameters,
-    parameter_list, preset_parameter_list, tool_standard_values, validate_project_path,
+    parameter_list, preset_parameter_list, surfaces_by_side, tool_standard_values,
+    validate_project_path,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -953,6 +954,49 @@ fn applicable_settings_leave_out_what_does_not_apply_with_the_others_and_empty_v
         kept,
         ["structure", "assemblyRef", "referenceSide", "colour"]
     );
+}
+
+#[test]
+fn a_surface_of_all_sides_goes_to_the_sides_without_one_of_their_own() {
+    for (tool, sides) in [
+        (
+            "wall",
+            ["left", "right", "start", "end", "top", "bottom"].as_slice(),
+        ),
+        ("slab", ["top", "bottom", "edge"].as_slice()),
+    ] {
+        let settings = |surface: Option<&str>, separate: bool, others: Option<&str>| {
+            let mut settings = vec![
+                ParameterSetting {
+                    key: "surface".to_string(),
+                    value: surface.map(text),
+                },
+                set("separateSides", ParameterValue::Switch(separate)),
+            ];
+            settings.extend(sides.iter().map(|side| ParameterSetting {
+                key: format!("sideSurfaces.{side}"),
+                value: if *side == "top" && separate {
+                    Some(text("surface-wood"))
+                } else {
+                    others.map(text)
+                },
+            }));
+            settings
+        };
+
+        assert_eq!(
+            surfaces_by_side(tool, &settings(Some("surface-plaster"), true, None)),
+            settings(None, true, Some("surface-plaster")),
+            "{tool}"
+        );
+        // Only one of both stays as it is.
+        for unchanged in [
+            settings(Some("surface-plaster"), false, None),
+            settings(None, true, None),
+        ] {
+            assert_eq!(surfaces_by_side(tool, &unchanged), unchanged, "{tool}");
+        }
+    }
 }
 
 #[test]

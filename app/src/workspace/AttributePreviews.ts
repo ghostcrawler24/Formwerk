@@ -12,11 +12,13 @@ import type { AttributePreview, PreviewHatch, PreviewOption } from "../preview";
 /**
  * The CAD Attributes of the open project for the previews (#186), loaded with
  * `cadAttributes` while `active` and anew whenever `reload` is another value (e.g. a new
- * scene); `null` until loaded and while not `active`.
+ * scene); `null` until loaded and while not `active`. With `branch` those of that Model Branch
+ * instead (`branchCadAttributes`, #472).
  */
 export function useCadAttributeLists(
   active: boolean,
   reload?: unknown,
+  branch?: string,
 ): readonly CadAttributeList[] | null {
   const backend = useBackend();
   const [loaded, setLoaded] = useState<readonly CadAttributeList[] | null>(null);
@@ -25,7 +27,9 @@ export function useCadAttributeLists(
       return;
     }
     let current = true;
-    void backend.cadAttributes().then((attributes) => {
+    const loading =
+      branch === undefined ? backend.cadAttributes() : backend.branchCadAttributes(branch);
+    void loading.then((attributes) => {
       if (current) {
         setLoaded(attributes.status === "ok" ? attributes.data : null);
       }
@@ -33,7 +37,7 @@ export function useCadAttributeLists(
     return () => {
       current = false;
     };
-  }, [backend, active, reload]);
+  }, [backend, active, reload, branch]);
   return active ? loaded : null;
 }
 

@@ -15,11 +15,11 @@ import { useModelCommits } from "./BranchFollow";
 import { DEFAULT_WORK_ENVIRONMENT } from "./WorkEnvironment";
 
 /**
- * The colours of the Compare Mode by default, those of `compareColors` in the working
- * environment (#391, `work-environment.json`): unchanged dark grey, deleted orange, added
- * blue, changed violet. None of them is a colour of the Umbau-Filter (new `#ff0000`,
- * demolition `#ffcc00`, existing `#000000`, #327) or of the marks of a merge (green, yellow,
- * red), so the comparison is not read as a Renovation Status or a merge.
+ * The colours of the diff palette by default, those of `compareColors` in the working
+ * environment (#391, `work-environment.json`), in which the Compare Mode and a merge colour
+ * (#474): unchanged dark grey, deleted orange, added blue, changed violet. None of them is a
+ * colour of the Umbau-Filter (new `#ff0000`, demolition `#ffcc00`, existing `#000000`, #327),
+ * so a diff is not read as a Renovation Status.
  */
 export const DEFAULT_COMPARE_COLORS: ViewportCompareColours =
   DEFAULT_WORK_ENVIRONMENT.compareColors;

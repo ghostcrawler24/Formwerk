@@ -520,3 +520,227 @@ test("the Spritze gives a slab the Surface of all sides, a side without one show
   // The Surface of its Building Material.
   expect((await shownSurfaces(backend, "slab-002")).groups).toEqual(all("surface-002"));
 });
+
+/** The meshes of the slab `id` in the scene of all Storeys. */
+async function meshesOf(backend: MockBackendClient, id: string) {
+  const state = await backend.projectState();
+  if (state.status !== "ok") {
+    throw new Error("Musterhaus should be open");
+  }
+  return state.data.allStoreysScene.meshes.filter(({ entityId }) => entityId === id);
+}
+
+test("a slab with an Assembly has one mesh per layer, whose inner faces show the Surface of the layer's Building Material (#478)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  // Three layers, 15 mm, 300 mm and 50 mm, of „Beton“, „Mauerwerk“ and „Beton“, whose
+  // Surfaces are surface-001, surface-002 and surface-001.
+  await backend.changeObjectParameters(
+    ["slab-001"],
+    [
+      { key: "assemblyRef", value: "assembly-001" },
+      { key: "sideSurfaces.top", value: "surface-002" },
+    ],
+  );
+
+  const meshes = await meshesOf(backend, "slab-001");
+
+  const edges = (id: string) => [1, 2, 3, 4].map((edge) => [`edge-${edge}`, id]);
+  expect(
+    meshes.map(({ layerIndex, surfaceId, groups }) => ({
+      layerIndex,
+      surfaceId,
+      groups: groups.map((group) => [group.name, group.surfaceId]),
+    })),
+  ).toEqual([
+    {
+      layerIndex: 0,
+      surfaceId: "surface-001",
+      groups: [["top", "surface-002"], ["boundary-1", "surface-001"], ...edges("surface-001")],
+    },
+    {
+      layerIndex: 1,
+      surfaceId: "surface-002",
+      groups: [["boundary-1", "surface-002"], ["boundary-2", "surface-002"], ...edges("surface-002")],
+    },
+    {
+      layerIndex: 2,
+      surfaceId: "surface-001",
+      groups: [["boundary-2", "surface-001"], ["bottom", "surface-001"], ...edges("surface-001")],
+    },
+  ]);
+  const heights = meshes.map(({ positions }) => {
+    const z = positions.filter((_, index) => index % 3 === 2);
+    return [Math.max(...z), Math.min(...z)];
+  });
+  expect(heights).toEqual([
+    [expect.closeTo(0, 6), expect.closeTo(-0.015, 6)],
+    [expect.closeTo(-0.015, 6), expect.closeTo(-0.315, 6)],
+    [expect.closeTo(-0.315, 6), expect.closeTo(-0.365, 6)],
+  ]);
+
+  // The Surface of all sides leaves the faces between the layers as they are.
+  await backend.changeObjectParameters(
+    ["slab-001"],
+    [
+      { key: "separateSides", value: false },
+      { key: "surface", value: "surface-002" },
+    ],
+  );
+  const [first] = await meshesOf(backend, "slab-001");
+  expect(first.groups.map((group) => [group.name, group.surfaceId])).toEqual([
+    ["top", "surface-002"],
+    ["boundary-1", "surface-001"],
+    ...edges("surface-002"),
+  ]);
+});
+
+test("the faces along a cut-out of a slab are groups of their own and show the Surface of the side Kanten (#478)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  await backend.createSlabCutout({
+    slabId: "slab-001",
+    ring: [
+      { point: [1, 1], bulge: 0 },
+      { point: [2, 1], bulge: 0 },
+      { point: [2, 2], bulge: 0 },
+      { point: [1, 2], bulge: 0 },
+    ],
+  });
+  await backend.changeObjectParameters(
+    ["slab-001"],
+    [{ key: "sideSurfaces.edge", value: "surface-001" }],
+  );
+
+  const [mesh] = await meshesOf(backend, "slab-001");
+
+  const surfaces = Object.fromEntries(mesh.groups.map(({ name, surfaceId }) => [name, surfaceId]));
+  expect(surfaces).toEqual({
+    top: null,
+    bottom: null,
+    ...Object.fromEntries(
+      [1, 2, 3, 4].flatMap((edge) => [
+        [`edge-${edge}`, "surface-001"],
+        [`cutout-1-edge-${edge}`, "surface-001"],
+      ]),
+    ),
+  });
+  const group = (name: string) => mesh.groups.find((candidate) => candidate.name === name)!;
+  // The area in plan of the triangles of a face, positive seen from above.
+  const area = (name: string) => {
+    const { start, count } = group(name);
+    let sum = 0;
+    for (let index = start; index < start + count; index += 3) {
+      const [a, b, c] = mesh.indices
+        .slice(index, index + 3)
+        .map((corner) => mesh.positions.slice(corner * 3, corner * 3 + 2));
+      sum += ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+    }
+    return sum;
+  };
+  // 4 m × 3 m less the hole of 1 m².
+  expect(area("top")).toBeCloseTo(11, 6);
+  expect(area("bottom")).toBeCloseTo(-11, 6);
+  // The face from (1, 1) to (2, 1) looks into the hole.
+  const corner = mesh.indices[group("cutout-1-edge-1").start];
+  const normal = mesh.normals.slice(corner * 3, corner * 3 + 3);
+  expect(normal).toEqual([expect.closeTo(0, 6), expect.closeTo(1, 6), expect.closeTo(0, 6)]);
+});
+
+test("a side of a slab together with „Seiten einzeln“ off is refused in the words of the core and changes nothing (#478)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+
+  const answer = await backend.changeObjectParameters(
+    ["slab-001"],
+    [
+      { key: "sideSurfaces.top", value: "surface-001" },
+      { key: "separateSides", value: false },
+    ],
+  );
+
+  expect(answer).toMatchObject({
+    status: "error",
+    error: {
+      message: expect.stringContaining(
+        "sideSurfaces.top does not apply to slab-001 with separateSides false",
+      ),
+    },
+  });
+  expect((await shownSurfaces(backend, "slab-001")).surfaces).toEqual([]);
+});
+
+/** The field with preview `label` of the infobox, once it is there. */
+async function choiceField(label: string): Promise<HTMLSelectElement> {
+  return (await within(infobox()).findByRole("combobox", { name: label })) as HTMLSelectElement;
+}
+
+test("the infobox of a selected slab shows Konturstift and Oberfläche with previews, and a choice goes into the slab (#479)", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  await openPlan(backend);
+  await selectInPanel("slab-001");
+
+  const pen = await choiceField("Konturstift");
+  expect(pen).toHaveValue("1");
+  const surface = await choiceField("Oberfläche");
+  expect(surface).toHaveValue("");
+  expect(await shownPreview(infobox(), "Konturstift")).toEqual(PEN_1);
+
+  fireEvent.change(pen, { target: { value: "2" } });
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(["slab-001"], [{ key: "cutContourPen", value: 2 }]),
+  );
+  fireEvent.change(surface, { target: { value: "surface-002" } });
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(["slab-001"], [{ key: "surface", value: "surface-002" }]),
+  );
+  await waitFor(() => expect(surface).toHaveValue("surface-002"));
+  expect(await shownPreview(infobox(), "Oberfläche")).toMatchObject({
+    kind: "surface",
+    surfaceId: "surface-002",
+  });
+});
+
+test("with „Seiten einzeln“ the field Oberfläche of a slab says so and is read only (#479)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  await backend.changeObjectParameters(["slab-001"], [
+    { key: "separateSides", value: true },
+    { key: "sideSurfaces.top", value: "surface-002" },
+  ]);
+  await selectInPanel("slab-001");
+
+  const surface = await choiceField("Oberfläche");
+
+  expect(surface).toBeDisabled();
+  expect(within(surface).getByRole("option", { selected: true })).toHaveTextContent(
+    "Seiten einzeln",
+  );
+});
+
+test("the infobox of the tool „Decke“ shows Konturstift and Oberfläche of its presets and saves a choice there (#479)", async () => {
+  const backend = musterhausBackend();
+  await backend.saveToolPresets("slab", [
+    { key: "cutContourPen", value: 2 },
+    { key: "surface", value: "surface-002" },
+  ]);
+  const save = vi.spyOn(backend, "saveToolPresets");
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  await openPlan(backend);
+  fireEvent.click(await findToolButton("Decke"));
+
+  const pen = await choiceField("Konturstift");
+  expect(pen).toHaveValue("2");
+  const surface = await choiceField("Oberfläche");
+  expect(surface).toHaveValue("surface-002");
+  expect(await shownPreview(infobox(), "Oberfläche")).toMatchObject({ surfaceId: "surface-002" });
+
+  fireEvent.change(pen, { target: { value: "9" } });
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith("slab", [{ key: "cutContourPen", value: 9 }]),
+  );
+  fireEvent.change(surface, { target: { value: "" } });
+  await waitFor(() => expect(save).toHaveBeenCalledWith("slab", [{ key: "surface", value: null }]));
+  expect(change).not.toHaveBeenCalled();
+});

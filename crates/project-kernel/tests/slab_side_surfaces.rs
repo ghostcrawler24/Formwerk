@@ -5,10 +5,10 @@
 //! and the typed slab parameters, at Seam A (ADR 0001).
 
 use project_kernel::{
-    CadAttributeEdit, ChangeOperation, ChangeStatus, ComponentKind, ParameterGroup,
-    ParameterSetting, ParameterState, ParameterValue, ProjectChange, SlabParameters,
-    ValidationSeverity, apply_change, cad_attribute_usages, component_module, create_project,
-    derive_slab_parameters, load_project, object_parameters, parameter_list,
+    CadAttributeEdit, ChangeOperation, ChangeStatus, ComponentKind, NewSlab, OutlinePoint,
+    ParameterGroup, ParameterSetting, ParameterState, ParameterValue, ProjectChange,
+    SlabParameters, ValidationSeverity, apply_change, cad_attribute_usages, component_module,
+    create_project, derive_slab_parameters, load_project, object_parameters, parameter_list,
     summarize_project_change, validate_project,
 };
 use serde_json::{Value, json};
@@ -373,5 +373,42 @@ fn the_typed_slab_gives_each_face_the_surface_of_its_side() {
         broken.metadata().cache_key(),
         slab.metadata().cache_key(),
         "the bodies are built again"
+    );
+}
+
+/// „Seiten einzeln“ of the Werkzeug-Voreinstellungen without a Surface for any side, as they
+/// send it, also after the only one fell back because the project lacks it: the slab shows its
+/// Building Material, and its record has no Surfaces.
+#[test]
+fn a_new_slab_with_separate_sides_that_are_all_empty_is_accepted_without_surfaces() {
+    let fixture = ProjectFixture::empty_folder("Musterhaus");
+    create_project(fixture.path()).unwrap();
+    let corner = |point| OutlinePoint {
+        point,
+        bulge: 0.0,
+        edge_angle: None,
+    };
+
+    let outcome = apply_change(
+        fixture.path(),
+        &ProjectChange::CreateSlab(NewSlab {
+            base_storey: "storey-ground".to_string(),
+            outline: vec![corner([0.0, 0.0]), corner([4.0, 0.0]), corner([4.0, 3.0])],
+            parameters: vec![
+                ParameterSetting::number("thickness", 0.25),
+                separate(true),
+                none("sideSurfaces.top"),
+                none("sideSurfaces.bottom"),
+                none("sideSurfaces.edge"),
+            ],
+        }),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    assert_eq!(parameters(&fixture).get("sideSurfaces"), None);
+    assert_eq!(
+        value_of(&fixture, "separateSides"),
+        Some(ParameterValue::Switch(false))
     );
 }

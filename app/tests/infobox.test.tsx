@@ -644,3 +644,54 @@ test("an Assembly the core blocks shows its message as a toast, and the field th
   await waitFor(() => expect(field).toHaveValue("assembly-001"));
   expect(await thicknessField()).toHaveValue("0.37");
 });
+
+/** The field with preview `label` of the infobox, once it is there. */
+async function choiceField(label: string): Promise<HTMLSelectElement> {
+  return (await within(infobox()).findByRole("combobox", { name: label })) as HTMLSelectElement;
+}
+
+test("a selected wall shows Konturstift and Oberfläche with previews, and a choice goes to the core into the wall (#479)", async () => {
+  const backend = musterhausBackend();
+  const change = vi.spyOn(backend, "changeObjectParameters");
+  const plan = await openPlan(backend);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+
+  const pen = await choiceField("Konturstift");
+  expect(pen).toHaveValue("1");
+  const surface = await choiceField("Oberfläche");
+  expect(surface).toHaveValue("");
+  for (const label of ["Konturstift", "Oberfläche"]) {
+    expect(
+      within(infobox()).getByRole("button", { name: `${label} mit Vorschau wählen` }),
+    ).toBeInTheDocument();
+  }
+
+  fireEvent.change(pen, { target: { value: "2" } });
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(["wall-001"], [{ key: "cutContourPen", value: 2 }]),
+  );
+  await waitFor(() => expect(pen).toHaveValue("2"));
+
+  fireEvent.change(surface, { target: { value: "surface-002" } });
+  await waitFor(() =>
+    expect(change).toHaveBeenCalledWith(["wall-001"], [{ key: "surface", value: "surface-002" }]),
+  );
+  await waitFor(() => expect(surface).toHaveValue("surface-002"));
+});
+
+test("with „Seiten einzeln“ the field Oberfläche of a wall says so and is read only (#479)", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  await backend.changeObjectParameters(["wall-001"], [
+    { key: "separateSides", value: true },
+    { key: "sideSurfaces.left", value: "surface-002" },
+  ]);
+  fireEvent.click(plan, at(plan, ON_WALL_001));
+
+  const surface = await choiceField("Oberfläche");
+
+  expect(surface).toBeDisabled();
+  expect(within(surface).getByRole("option", { selected: true })).toHaveTextContent(
+    "Seiten einzeln",
+  );
+});

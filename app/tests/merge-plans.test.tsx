@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
+import { DEFAULT_COMPARE_COLORS } from "../src/workspace/CompareMode";
 import { clientPoint, type Metres } from "./planSupport";
 import {
   branchMenu,
@@ -21,7 +22,8 @@ import { findToolButton } from "./shellButtons";
 // Schritt 1 und 2 stehen Ziel und hereinkommend als Splitscreen nebeneinander, danach ist das
 // Ergebnis die große Ansicht links; jede Ansicht wechselt oben rechts ins Vollbild und zurück
 // (#378). Oben links wählt jede Ansicht für sich ihre View: den Grundriss eines Storeys oder 3D
-// mit allen Storeys ihres Stands, gleich gefärbt, mit gekoppelter Kamera (#379).
+// mit allen Storeys ihres Stands, gleich gefärbt, mit gekoppelter Kamera (#379). Die Marken haben
+// die Diff-Farben der Arbeitsumgebung, dieselben wie der Vergleich (#474).
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -485,4 +487,98 @@ test("each view starts with the Storey of the floor plan shown last, the list ke
       .getAllByRole("option")
       .map((option) => option.textContent),
   ).toEqual(["Obergeschoss", "Erdgeschoss", "3D"]);
+});
+
+/**
+ * Marks with every change a merge knows, on the walls of {@link musterhaus}: the target has
+ * wall-001 deleted and wall-002 new, the incoming branch wall-001 changed and wall-002 deleted
+ * and confirmed. Set before the merge starts.
+ */
+function markEveryChange(backend: MockBackendClient): void {
+  const marks = {
+    target: [
+      { entityId: "wall-001", change: "deleted", confirmed: false },
+      { entityId: "wall-002", change: "created", confirmed: false },
+    ],
+    incoming: [
+      { entityId: "wall-001", change: "updated", confirmed: false },
+      { entityId: "wall-002", change: "deleted", confirmed: true },
+    ],
+  } as const;
+  const plans = backend.mergeScene.bind(backend);
+  vi.spyOn(backend, "mergeScene").mockImplementation(async (storeyId) => {
+    const answer = await plans(storeyId);
+    if (answer.status !== "ok") {
+      return answer;
+    }
+    const { target, incoming } = answer.data;
+    return {
+      ...answer,
+      data: {
+        ...answer.data,
+        target: { ...target, marks: [...marks.target] },
+        incoming: { ...incoming, marks: [...marks.incoming] },
+      },
+    };
+  });
+  const models = backend.mergeModelScene.bind(backend);
+  vi.spyOn(backend, "mergeModelScene").mockImplementation(async (side) => {
+    const answer = await models(side);
+    if (answer.status !== "ok" || answer.data === null || side === "result") {
+      return answer;
+    }
+    return { ...answer, data: { ...answer.data, marks: [...marks[side]] } };
+  });
+}
+
+/** How `plan`, a floor plan or a 3D view, draws its marks: `<ID> <colour>`, ` gestrichelt`. */
+function drawnMarks(plan: HTMLElement | null): string[] {
+  return ((viewportContent(plan!) ?? modelViewportContent(plan!))?.marks ?? []).map(
+    ({ entityId, colour, dashed }) => `${entityId} ${colour}${dashed ? " gestrichelt" : ""}`,
+  );
+}
+
+test("the marks have the diff colours of the working environment, in the floor plan and in 3D, and new colours at once", async () => {
+  const backend = musterhausBackend();
+  markEveryChange(backend);
+  await mergeOfTwoBranches(backend);
+  const { unchanged, deleted, added, changed } = DEFAULT_COMPARE_COLORS;
+
+  await waitFor(() =>
+    expect(drawnMarks(plan("main (Ziel)"))).toEqual([
+      `wall-001 ${deleted} gestrichelt`,
+      `wall-002 ${added}`,
+    ]),
+  );
+  expect(drawnMarks(plan("variante (hereinkommend)"))).toEqual([
+    `wall-001 ${changed}`,
+    `wall-002 ${unchanged} gestrichelt`,
+  ]);
+  chooseView("variante (hereinkommend)", "3D");
+  const model = await findModel("variante (hereinkommend)");
+  await waitFor(() =>
+    expect(drawnMarks(model)).toEqual([`wall-001 ${changed}`, `wall-002 ${unchanged}`]),
+  );
+
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Einstellungen" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Arbeitsumgebung" }));
+  const dialog = await screen.findByRole("dialog", { name: "Arbeitsumgebung" });
+  const group = within(dialog).getByRole("group", { name: "Diff-Farben (Vergleich und Merge)" });
+  for (const [label, value] of [
+    ["Unverändert", "#111111"],
+    ["Gelöscht", "#222222"],
+    ["Hinzugefügt", "#333333"],
+    ["Geändert", "#444444"],
+  ]) {
+    fireEvent.change(within(group).getByLabelText(label), { target: { value } });
+  }
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+
+  await waitFor(() =>
+    expect(drawnMarks(plan("main (Ziel)"))).toEqual([
+      "wall-001 #222222 gestrichelt",
+      "wall-002 #333333",
+    ]),
+  );
+  expect(drawnMarks(model)).toEqual(["wall-001 #444444", "wall-002 #111111"]);
 });

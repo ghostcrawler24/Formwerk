@@ -14,6 +14,7 @@ import {
   Vector3,
 } from "three";
 
+import type { ViewportCompareColours } from "./Comparison";
 import { edges } from "./PlanGeometry";
 
 /** What a state of a merge did to a component since the common state (#368). */
@@ -32,6 +33,8 @@ export interface ViewportMark {
  * component is not in the scene; its meshes and outlines come from the common state.
  */
 export interface ViewportMarks {
+  /** The diff palette of the working environment, that of the Compare Mode (#474). */
+  readonly colours: ViewportCompareColours;
   readonly marks: readonly ViewportMark[];
   readonly meshes: readonly {
     readonly entityId: string;
@@ -46,7 +49,15 @@ export interface ViewportMarks {
   }[];
 }
 
-/** The colours of the marks, from the variables of the app. */
+/** A mark as a view draws it, as plain data, for tests. */
+export interface ViewportDrawnMark extends ViewportMark {
+  /** The colour it is drawn in, `#rrggbb`; `null` while the view draws nothing of it. */
+  readonly colour: string | null;
+  /** Whether it is drawn dashed, as a deleted component in a floor plan. */
+  readonly dashed: boolean;
+}
+
+/** The colours of the marks. */
 export interface MarkColours {
   readonly created: string;
   readonly updated: string;
@@ -55,19 +66,52 @@ export interface MarkColours {
 }
 
 /**
- * The colours of the marks from the variables of the app at `host`: created `--ok` (green),
- * updated `--warning` (yellow), deleted `--danger` (red), confirmed `--dim` (grey); the floor
- * plan and the 3D view of a merge colour the same.
+ * The colours of the marks from the diff palette `palette`, so a merge and the Compare Mode
+ * colour the same (#474): created as added, updated as changed, deleted as deleted, confirmed
+ * as unchanged; the floor plan and the 3D view of a merge colour the same.
  */
-export function markColours(host: Element): MarkColours {
-  const style = getComputedStyle(host);
-  const colour = (variable: string, fallback: string) =>
-    style.getPropertyValue(variable).trim() || fallback;
+export function markColours(palette: ViewportCompareColours): MarkColours {
   return {
-    created: colour("--ok", "#34c759"),
-    updated: colour("--warning", "#b7791f"),
-    deleted: colour("--danger", "#ff3b30"),
-    confirmed: colour("--dim", "#86868b"),
+    created: palette.added,
+    updated: palette.changed,
+    deleted: palette.deleted,
+    confirmed: palette.unchanged,
+  };
+}
+
+/** The materials of the marks of a floor plan in `colours`. */
+function materialsOf(colours: MarkColours) {
+  const line = (colour: string) =>
+    new LineBasicMaterial({ color: new Color(colour), depthTest: false, transparent: true });
+  const dashed = (colour: string) =>
+    new LineDashedMaterial({
+      color: new Color(colour),
+      dashSize: 0.15,
+      gapSize: 0.1,
+      transparent: true,
+      depthTest: false,
+    });
+  const fill = (colour: string) =>
+    new MeshBasicMaterial({
+      color: new Color(colour),
+      side: DoubleSide,
+      transparent: true,
+      opacity: 0.35,
+      depthWrite: false,
+    });
+  return {
+    lines: {
+      created: line(colours.created),
+      updated: line(colours.updated),
+      deleted: line(colours.deleted),
+      confirmed: line(colours.confirmed),
+    },
+    dashed: { deleted: dashed(colours.deleted), confirmed: dashed(colours.confirmed) },
+    fills: {
+      created: fill(colours.created),
+      updated: fill(colours.updated),
+      confirmed: fill(colours.confirmed),
+    },
   };
 }
 
@@ -76,59 +120,31 @@ const MARK_ORDER = 2;
 
 /**
  * The marks of the floor plan of a merge in a view (#368, ADR 0016), apart from its scene:
- * created components green, updated ones yellow, deleted ones red and dashed, each grey once
- * an answer confirmed it. The floor plan draws their outlines, filled pale, a deleted one only
+ * created, updated and deleted components each in its colour of the diff palette, deleted ones
+ * dashed, each in that of unchanged once an answer confirmed it. The floor plan draws their outlines, filled pale, a deleted one only
  * dashed; nothing of it can be clicked.
  */
 export class MarkShapes {
   /** Add it to the scene of the view. */
   readonly group = new Group();
   #marks: ViewportMark[] = [];
-  readonly #lines: Record<ViewportMarkChange | "confirmed", LineBasicMaterial>;
-  readonly #dashed: Record<"deleted" | "confirmed", LineDashedMaterial>;
-  readonly #fills: Record<"created" | "updated" | "confirmed", MeshBasicMaterial>;
+  /** The materials in the colours of the marks shown; `null` without marks. */
+  #materials: ReturnType<typeof materialsOf> | null = null;
 
-  constructor(colours: MarkColours) {
-    const line = (colour: string) =>
-      new LineBasicMaterial({ color: new Color(colour), depthTest: false, transparent: true });
-    const dashed = (colour: string) =>
-      new LineDashedMaterial({
-        color: new Color(colour),
-        dashSize: 0.15,
-        gapSize: 0.1,
-        transparent: true,
-        depthTest: false,
-      });
-    const fill = (colour: string) =>
-      new MeshBasicMaterial({
-        color: new Color(colour),
-        side: DoubleSide,
-        transparent: true,
-        opacity: 0.35,
-        depthWrite: false,
-      });
-    this.#lines = {
-      created: line(colours.created),
-      updated: line(colours.updated),
-      deleted: line(colours.deleted),
-      confirmed: line(colours.confirmed),
-    };
-    this.#dashed = { deleted: dashed(colours.deleted), confirmed: dashed(colours.confirmed) };
-    this.#fills = {
-      created: fill(colours.created),
-      updated: fill(colours.updated),
-      confirmed: fill(colours.confirmed),
-    };
+  constructor() {
     this.group.renderOrder = MARK_ORDER;
   }
 
   /** Shows `marks` instead of the previous ones; `null`: none. */
   set(marks: ViewportMarks | null): void {
     this.clear();
+    this.#disposeMaterials();
     this.#marks = marks === null ? [] : marks.marks.map((mark) => ({ ...mark }));
     if (marks === null) {
       return;
     }
+    const materials = materialsOf(markColours(marks.colours));
+    this.#materials = materials;
     const byId = new Map(this.#marks.map((mark) => [mark.entityId, mark]));
     const objectOf = (entityId: string): Group => {
       let object = this.group.children.find((child) => child.name === entityId);
@@ -142,8 +158,8 @@ export class MarkShapes {
     const lineOf = (mark: ViewportMark, geometry: BufferGeometry) => {
       const deleted = mark.change === "deleted";
       const material = deleted
-        ? this.#dashed[mark.confirmed ? "confirmed" : "deleted"]
-        : this.#lines[mark.confirmed ? "confirmed" : mark.change];
+        ? materials.dashed[mark.confirmed ? "confirmed" : "deleted"]
+        : materials.lines[mark.confirmed ? "confirmed" : mark.change];
       const segments = new LineSegments(geometry, material);
       if (deleted) {
         segments.computeLineDistances();
@@ -155,7 +171,7 @@ export class MarkShapes {
       if (mark.change === "deleted") {
         return null;
       }
-      const shape = new Mesh(geometry, this.#fills[mark.confirmed ? "confirmed" : mark.change]);
+      const shape = new Mesh(geometry, materials.fills[mark.confirmed ? "confirmed" : mark.change]);
       shape.renderOrder = MARK_ORDER;
       return shape;
     };
@@ -193,8 +209,17 @@ export class MarkShapes {
   }
 
   /** The marks as last set, in their order. */
-  content(): ViewportMark[] {
-    return this.#marks.map((mark) => ({ ...mark }));
+  content(): ViewportDrawnMark[] {
+    return this.#marks.map((mark) => {
+      const part = this.group.children.find((object) => object.name === mark.entityId)
+        ?.children[0] as Mesh | LineSegments | undefined;
+      const material = part?.material as LineBasicMaterial | MeshBasicMaterial | undefined;
+      return {
+        ...mark,
+        colour: material === undefined ? null : `#${material.color.getHexString()}`,
+        dashed: material instanceof LineDashedMaterial,
+      };
+    });
   }
 
   /** Removes what it draws. */
@@ -212,12 +237,21 @@ export class MarkShapes {
   /** Frees the resources of three.js. */
   dispose(): void {
     this.clear();
+    this.#disposeMaterials();
+  }
+
+  #disposeMaterials(): void {
+    const materials = this.#materials;
+    if (materials === null) {
+      return;
+    }
     for (const material of [
-      ...Object.values(this.#lines),
-      ...Object.values(this.#dashed),
-      ...Object.values(this.#fills),
+      ...Object.values(materials.lines),
+      ...Object.values(materials.dashed),
+      ...Object.values(materials.fills),
     ]) {
       material.dispose();
     }
+    this.#materials = null;
   }
 }

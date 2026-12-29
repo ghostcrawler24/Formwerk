@@ -17,6 +17,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import type { DesktopApp } from "./desktopApp";
 import { commandButton, toolButton, type ToolName } from "./shellButtons";
+import { recordFailuresOf } from "./step";
 
 /** How long a helper waits until the app shows what the demo expects. */
 export const WAIT_TIMEOUT_MS = 15_000;
@@ -33,6 +34,7 @@ let binding: DemoBinding | undefined;
 /** Hands the state of the demo to the helpers; call it once at the top of the demo file. */
 export function bindDemo(demo: DemoBinding): void {
   binding = demo;
+  recordFailuresOf(() => demo.app()?.browser ?? null);
 }
 
 function bound(): DemoBinding {
@@ -92,12 +94,12 @@ export async function selectAt(
     },
     { timeoutMsg: `a click into the floor plan does not show ${entityId} in the status bar` },
   );
-  // A selection with fields brings the infobox a moment later, from the backend, and the plan
-  // moves down with it (#430): the next click goes to where it is then.
-  await browser()
-    .$('[role="group"][aria-label="Infobox"]')
-    .waitForDisplayed({ timeout: 1_000 })
-    .catch(() => undefined);
+  // One component selected brings the infobox a moment later, from the backend, and the plan
+  // moves down with it (#430): the next click goes to where it is then. Going on without it
+  // would let the plan move between two clicks, and the second hit e.g. the Pet Palette.
+  await browser().$('[role="group"][aria-label="Infobox"]').waitForDisplayed({
+    timeoutMsg: `the infobox of ${entityId} does not appear`,
+  });
 }
 
 /** Waits until the hint text of the status bar is `text`, or matches it. */

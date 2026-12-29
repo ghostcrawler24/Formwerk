@@ -1,6 +1,7 @@
 //! Beispiele je Befehl als Golden Tests (#287) at Seam B (ADR 0001): zu jedem Befehl von
 //! `propose_change` liegt unter `fixtures/ai-examples/<befehl>/` ein geprüftes Beispiel, das
-//! `describe_type` zeigt:
+//! `describe_type` zeigt; ein weiteres desselben Befehls liegt daneben in `<befehl>-<was>/`
+//! (#480):
 //!
 //! - `before.txt`: das Projekt als Stand vorher, ein Ordner unter `fixtures/` (meist
 //!   `ai-tasks/project`; ein Ordner `before/` im Beispiel ersetzt die Datei);
@@ -78,8 +79,9 @@ fn command_name(change: &ProposedChange) -> &'static str {
     }
 }
 
-/// The names of the commands, one per variant of [`ProposedChange`], sorted; the folders of the
-/// examples must be exactly these (see [`every_command_has_an_example`]).
+/// The names of the commands, one per variant of [`ProposedChange`], sorted; each must have the
+/// folder of its example, and every folder must be of one (see
+/// [`every_command_has_an_example`]).
 const COMMANDS: &[&str] = &[
     "adjustWalls",
     "changeObjectParameters",
@@ -130,6 +132,11 @@ fn example_names() -> Vec<String> {
         .collect();
     names.sort();
     names
+}
+
+/// The command of the example `name`: the name of its folder up to a `-`.
+fn command_of(name: &str) -> &str {
+    name.split_once('-').map_or(name, |(command, _)| command)
 }
 
 /// The input of the example `name`, as the file holds it.
@@ -328,16 +335,21 @@ fn every_command_has_an_example() {
     let names = example_names();
     let mut commands = COMMANDS.to_vec();
     commands.sort_unstable();
+    let first: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .filter(|name| !name.contains('-'))
+        .collect();
     assert_eq!(
-        names, commands,
-        "there is one example for each command of propose_change, and no other folder"
+        first, commands,
+        "there is an example for each command of propose_change, and no other folder"
     );
     for name in names {
         let change: ProposedChange =
             serde_json::from_value(input(&name)["change"].clone()).expect("the input is readable");
         assert_eq!(
             command_name(&change),
-            name,
+            command_of(&name),
             "the input of {name} is another command"
         );
         let object = input(&name);
@@ -390,45 +402,62 @@ fn shown_file(path: &str, text: &str) -> String {
 
 #[test]
 fn describe_type_shows_each_example_as_its_folder_holds_it() {
+    let names = example_names();
     let descriptions = descriptions();
 
-    for (name, description) in COMMANDS.iter().zip(&descriptions) {
-        let (_, example) = description
-            .split_once("## Beispiel")
-            .unwrap_or_else(|| panic!("{name} has no example:\n{description}"));
-        let input = fs::read_to_string(examples_folder().join(name).join("input.json"))
-            .unwrap()
-            .replace("\r\n", "\n");
-        assert!(example.contains(input.trim_end()), "{name}:\n{example}");
-        let held = written(name);
-        let (before, after) = example
-            .split_once("Dateien nachher")
-            .unwrap_or((example, ""));
-        for (path, text) in &held.previous {
-            assert!(
-                before.contains(&shown_file(path, text)),
-                "{name}: previous/{path} is missing in EXAMPLES:\n{example}"
-            );
-        }
+    for (command, description) in COMMANDS.iter().zip(&descriptions) {
+        // The examples of the command, its own folder first.
+        let folders: Vec<&String> = names
+            .iter()
+            .filter(|name| command_of(name) == *command)
+            .collect();
+        let shown: Vec<&str> = description.split("## Beispiel").skip(1).collect();
         assert_eq!(
-            before
-                .lines()
-                .filter(|line| line.starts_with('`') && !line.starts_with("```"))
-                .count(),
-            held.previous.len(),
-            "{name}: a file before that previous/ lacks:\n{example}"
+            shown.len(),
+            folders.len(),
+            "{command}: EXAMPLES should have {folders:?}:\n{description}"
         );
-        for (path, text) in &held.changed {
-            assert!(
-                after.contains(&shown_file(path, text)),
-                "{name}: after/{path} is missing in EXAMPLES:\n{example}"
-            );
+        for (name, example) in folders.into_iter().zip(shown) {
+            assert_shows(name, example);
         }
-        for path in &held.deleted {
-            assert!(
-                after.contains(&format!("- `{path}`")),
-                "{name}: the deleted {path} is missing in EXAMPLES:\n{example}"
-            );
-        }
+    }
+}
+
+/// Asserts that `example`, as `describe_type` shows it, holds what the folder of the example
+/// `name` holds.
+fn assert_shows(name: &str, example: &str) {
+    let input = fs::read_to_string(examples_folder().join(name).join("input.json"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    assert!(example.contains(input.trim_end()), "{name}:\n{example}");
+    let held = written(name);
+    let (before, after) = example
+        .split_once("Dateien nachher")
+        .unwrap_or((example, ""));
+    for (path, text) in &held.previous {
+        assert!(
+            before.contains(&shown_file(path, text)),
+            "{name}: previous/{path} is missing in EXAMPLES:\n{example}"
+        );
+    }
+    assert_eq!(
+        before
+            .lines()
+            .filter(|line| line.starts_with('`') && !line.starts_with("```"))
+            .count(),
+        held.previous.len(),
+        "{name}: a file before that previous/ lacks:\n{example}"
+    );
+    for (path, text) in &held.changed {
+        assert!(
+            after.contains(&shown_file(path, text)),
+            "{name}: after/{path} is missing in EXAMPLES:\n{example}"
+        );
+    }
+    for path in &held.deleted {
+        assert!(
+            after.contains(&format!("- `{path}`")),
+            "{name}: the deleted {path} is missing in EXAMPLES:\n{example}"
+        );
     }
 }

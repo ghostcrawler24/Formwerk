@@ -12,6 +12,7 @@ import type {
   RenovationFilter,
   SceneMesh,
   SceneOpening,
+  SceneSlab,
   SceneSurface,
   SceneWall,
   StoreyScene,
@@ -20,6 +21,7 @@ import type { Point } from "../../plan/Plane";
 import { ringPolyline, signedArea } from "../../plan/Polygon";
 import { slopeArrowLines } from "../../plan/SlopeArrow";
 import { footprint, roundCoordinate } from "../../plan/WallPlan";
+import { trianglesOf } from "../../viewport/Triangulation";
 import { withAiAccess } from "../MockComponents";
 import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
@@ -38,8 +40,8 @@ import { slopeWarnings } from "./SlabSlopes";
 import { hiddenByRenovationFilter } from "./RenovationFilter";
 import { revealSides } from "./Reveal";
 import { atPlane } from "./WindowShape";
-import { isSlab, slabContour, slabSurface } from "./SlabParameters";
-import { slabsOnLayers } from "./Slabs";
+import { slabContour, slabLayers, slabParameters, slabSurface } from "./SlabParameters";
+import { slabLayerMeshes, slabsOnLayers } from "./Slabs";
 import { wallParameters, wallsOnLayers } from "./WallParameters";
 
 /** The colours of the floor plan drawn with „Umbau“ (#327), by status, as in the kernel. */
@@ -381,21 +383,48 @@ export function withMockPlan(
   };
 }
 
+/** A ring of a slab for {@link mockSlabMesh}: its corners in plan, arcs as chords. */
+interface MockRing {
+  readonly corners: readonly (readonly [number, number])[];
+  /** The number of the edge that begins at each corner; by default counted from 1. */
+  readonly edges?: readonly number[];
+}
+
+/**
+ * `ring` round its area counter-clockwise if `ccw`, else clockwise, as the pieces from each
+ * corner to the next one with the number of their edge.
+ */
+function piecesOf(
+  { corners, edges = corners.map((_, index) => index + 1) }: MockRing,
+  ccw: boolean,
+): { from: readonly [number, number]; to: readonly [number, number]; edge: number }[] {
+  const area = signedArea(corners.map(([x, y]) => ({ point: [x, y] as [number, number], bulge: 0 })));
+  const forwards = (area >= 0) === ccw;
+  const pieces = corners.map((from, index) => ({
+    from,
+    to: corners[(index + 1) % corners.length],
+    edge: edges[index],
+  }));
+  return forwards
+    ? pieces
+    : pieces.reverse().map(({ from, to, edge }) => ({ from: to, to: from, edge }));
+}
+
 /**
  * The display mesh of a slab with `outline` (its corners in plan, arcs as chords), its top at `top` and
- * `thickness` thick, as the geometry engine sends it for its one layer: top and bottom as a
- * fan from the first corner (right for the convex and star-shaped outlines of the tests),
- * a rectangle per edge. Its groups name the faces like the core (#478): `top`, `bottom` and
- * `edge-<n>` with the number of each edge of `outline` in `edges`, by default counted from 1;
- * their Surfaces come with the state (see {@link withSlabSurfaces}). For scenes of the mock
- * (#303).
+ * `thickness` thick, as the geometry engine sends it for one layer: top and bottom as a fan
+ * from the first corner (right for the convex and star-shaped outlines of the tests), with
+ * `cutouts` as triangles beside the holes, a rectangle per edge. Its groups name the faces
+ * like the core (#478): `top`, `bottom`, `edge-<n>` with the number of each edge of `outline`
+ * in `edges`, by default counted from 1, and `cutout-<k>-edge-<n>` of the cut-outs; their
+ * Surfaces come with the state (see {@link slabMeshes}). For scenes of the mock (#303).
  */
 export function mockSlabMesh(
   entityId: string,
   outline: readonly (readonly [number, number])[],
   top: number,
   thickness: number,
-  edges: readonly number[] = outline.map((_, index) => index + 1),
+  { edges, cutouts = [] }: { edges?: readonly number[]; cutouts?: readonly MockRing[] } = {},
 ): SceneMesh {
   const bottom = top - thickness;
   const mesh: SceneMesh = {
@@ -412,9 +441,10 @@ export function mockSlabMesh(
     name: string,
     corners: [number, number, number][],
     normal: [number, number, number],
+    triangles: number[][] = corners.slice(2).map((_, index) => [0, index + 1, index + 2]),
   ) => {
     const first = mesh.positions.length / 3;
-    const count = (corners.length - 2) * 3;
+    const count = triangles.length * 3;
     const last = mesh.groups[mesh.groups.length - 1];
     if (last?.name === name) {
       last.count += count;
@@ -425,38 +455,45 @@ export function mockSlabMesh(
       mesh.positions.push(...corner);
       mesh.normals.push(...normal);
     }
-    for (let index = 1; index + 1 < corners.length; index++) {
-      mesh.indices.push(first, first + index, first + index + 1);
+    mesh.indices.push(...triangles.flat().map((corner) => first + corner));
+  };
+  const around = piecesOf({ corners: outline, edges }, true);
+  const holes = cutouts.map((cutout) => piecesOf(cutout, false));
+  const corners = [around, ...holes].flat().map(({ from }) => from);
+  const at = (z: number) => corners.map(([x, y]): [number, number, number] => [x, y, z]);
+  if (holes.length === 0) {
+    face("top", at(top), [0, 0, 1]);
+    face("bottom", at(bottom).reverse(), [0, 0, -1]);
+  } else {
+    // Counter-clockwise seen from above; the corners count on from the outline to the holes.
+    const [contour, ...inner] = [around, ...holes].map((ring) => ring.map(({ from }) => from));
+    const triangles = trianglesOf(contour, inner);
+    face("top", at(top), [0, 0, 1], triangles);
+    face(
+      "bottom",
+      at(bottom),
+      [0, 0, -1],
+      triangles.map((triangle) => [...triangle].reverse()),
+    );
+  }
+  const sides = (prefix: string, pieces: ReturnType<typeof piecesOf>) => {
+    for (const { from, to, edge } of pieces) {
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      face(
+        `${prefix}edge-${edge}`,
+        [
+          [from[0], from[1], bottom],
+          [to[0], to[1], bottom],
+          [to[0], to[1], top],
+          [from[0], from[1], top],
+        ],
+        // To the right of the piece: out of the outline, into the hole of a cut-out.
+        [(to[1] - from[1]) / length, -(to[0] - from[0]) / length, 0],
+      );
     }
   };
-  const forwards = signedArea(outline.map((point) => ({ point, bulge: 0 }))) >= 0;
-  const ccw = forwards ? [...outline] : [...outline].reverse();
-  face(
-    "top",
-    ccw.map(([x, y]) => [x, y, top]),
-    [0, 0, 1],
-  );
-  face(
-    "bottom",
-    [...ccw].reverse().map(([x, y]) => [x, y, bottom]),
-    [0, 0, -1],
-  );
-  ccw.forEach(([fromX, fromY], index) => {
-    const [toX, toY] = ccw[(index + 1) % ccw.length];
-    const side = Math.hypot(toX - fromX, toY - fromY);
-    // Backwards, the edge from this corner is the one that ends there in `outline`.
-    const edge = forwards ? index : (2 * ccw.length - 2 - index) % ccw.length;
-    face(
-      `edge-${edges[edge]}`,
-      [
-        [fromX, fromY, bottom],
-        [toX, toY, bottom],
-        [toX, toY, top],
-        [fromX, fromY, top],
-      ],
-      [(toY - fromY) / side, -(toX - fromX) / side, 0],
-    );
-  });
+  sides("", around);
+  holes.forEach((hole, index) => sides(`cutout-${index + 1}-`, hole));
   return mesh;
 }
 
@@ -655,7 +692,7 @@ export function derivedState(
       ...scene,
       meshes: [...scene.meshes, ...windowMeshes(state, withOpenings(scene))]
         .filter((mesh) => !hidden.has(mesh.entityId))
-        .map((mesh) => withSlabSurfaces(state, mesh))
+        .flatMap((mesh) => slabMeshes(state, scene.slabs ?? [], mesh))
         .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked))
         .map((mesh) => withAiAccess(mesh, state.lockedForAi)),
       walls: scene.walls
@@ -697,20 +734,33 @@ export function derivedState(
 }
 
 /**
- * `mesh` with the Surface of its Building Material and each of its groups with the one its
- * faces show (see {@link slabSurface}) if it is that of a slab (#478), else as it is.
+ * `mesh` as it is, unless it is that of one of `slabs` (#478): then like the core one mesh per
+ * layer, each with the Surface of its Building Material and its groups with the one their
+ * faces show (see {@link slabSurface}).
  */
-function withSlabSurfaces(state: MockProjectState, mesh: SceneMesh): SceneMesh {
-  return isSlab(state, mesh.entityId)
-    ? {
-        ...mesh,
-        surfaceId: slabSurface(state, mesh.entityId),
-        groups: mesh.groups.map((group) => ({
-          ...group,
-          surfaceId: slabSurface(state, mesh.entityId, group.name),
-        })),
-      }
-    : mesh;
+function slabMeshes(
+  state: MockProjectState,
+  slabs: readonly SceneSlab[],
+  mesh: SceneMesh,
+): SceneMesh[] {
+  const slab = slabs.find(({ entityId }) => entityId === mesh.entityId);
+  const values = slab === undefined ? null : slabParameters(state, slab.entityId);
+  if (slab === undefined || values === null) {
+    return [mesh];
+  }
+  const layers =
+    values.structure === "assembly"
+      ? slabLayerMeshes(slab, slabLayers(values, state.attributes))
+      : [mesh];
+  return layers.map((layer) => ({
+    ...mesh,
+    ...layer,
+    surfaceId: slabSurface(state, slab.entityId, layer.layerIndex),
+    groups: layer.groups.map((group) => ({
+      ...group,
+      surfaceId: slabSurface(state, slab.entityId, layer.layerIndex, group.name),
+    })),
+  }));
 }
 
 /** `scene` with the Surfaces of the project in `state` its meshes use and it does not name yet. */

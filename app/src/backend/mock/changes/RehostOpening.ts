@@ -3,7 +3,7 @@ import { roundCoordinate } from "../../../plan/WallPlan";
 import { blockedBy, changedTo, invalid, noChange, type MockChange } from "../MockProject";
 import { doorKind } from "../Doors";
 import { findOpening, lockErrors, openingParameters } from "../OpeningSettings";
-import { openingEnds, openingsOf, overlapErrors } from "../Openings";
+import { inRecordOrder, openingEnds, openingsOf, overlapErrors } from "../Openings";
 
 /** Whether the axes of the walls `a` and `b` point against each other. */
 function runOppositely(a: SceneWall, b: SceneWall): boolean {
@@ -68,13 +68,10 @@ export function rehostOpening({ entityId, hostRef, centerDistance }: OpeningReho
         return scene;
       }
       const others = openingsOf(scene).filter((opening) => opening.entityId !== entityId);
-      // The kernel lists them by file, `objects/<wall>/<id>.json`: by wall, then by ID.
       const listed = isHome ? [...others, moved] : others;
       return {
         ...scene,
-        openings: listed.sort(
-          (a, b) => a.hostId.localeCompare(b.hostId) || a.entityId.localeCompare(b.entityId),
-        ),
+        openings: inRecordOrder(listed),
       };
     });
     const home = scenes.find((scene) => scene.walls.some((wall) => wall.entityId === hostRef));

@@ -227,6 +227,11 @@ function lockedIn(scene: SelectableScene): ReadonlySet<string> {
   );
 }
 
+/** The IDs of the components `scene` shows, each once, e.g. for Strg+A. */
+export function componentIds(scene: SelectableScene): string[] {
+  return [...new Set(partsOf(scene).map((part) => part.entityId))];
+}
+
 /** The meshes of `scene` and its openings. */
 function partsOf(scene: SelectableScene): readonly SelectablePart[] {
   return [...scene.meshes, ...(scene.openings ?? [])];
