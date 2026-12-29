@@ -494,19 +494,31 @@ export function proposeWall(
 }
 
 /**
- * Clicks the `points` of `plan`, px from its middle, one after the other in a single command.
- * With one command per click, a pointer rests on a point until the next one arrives; on a busy
- * machine that takes more than 500 ms, and the point is kept for the track, whose lines catch
- * the next click beside its place (#451).
+ * Clicks the `points` of `plan`, px from its middle, one after the other, each exactly at its
+ * place. On a busy machine the app needs more than 500 ms for a click; the pointer then rests
+ * on that point, the track keeps it, and its lines would catch the next click beside its place
+ * (#451). So before each further click Escape clears the kept points, as a user does.
  */
 export async function clickPoints(
   plan: WebdriverIO.Element | ChainablePromiseElement,
   ...points: readonly { readonly x: number; readonly y: number }[]
 ): Promise<void> {
   const origin = await plan;
-  const pointer = browser().action("pointer");
-  for (const { x, y } of points) {
-    pointer.move({ origin, x: Math.round(x), y: Math.round(y) }).down().up();
+  for (const [index, point] of points.entries()) {
+    const place = { x: Math.round(point.x), y: Math.round(point.y) };
+    if (index > 0) {
+      // Away from the last point first: the track would keep it again.
+      await movePointer(origin, place);
+      await clearKeptPoints();
+    }
+    await browser().action("pointer").move({ origin, ...place }).down().up().perform();
   }
-  await pointer.perform();
+}
+
+/** Clears the kept points of the track, if there are any: without one, Escape takes back a step. */
+async function clearKeptPoints(): Promise<void> {
+  if ((await browser().$$(".viewport-kept-point").length) > 0) {
+    await browser().keys(Key.Escape);
+    await expectKeptPoints(0);
+  }
 }
