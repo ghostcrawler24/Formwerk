@@ -6,7 +6,7 @@
 - **Eigenes Zeichenwerkzeug** (beschlossen am 13.10.2026): Mit dem Objekt-Werkzeug **platziert und skaliert** man Objekte aus der Bibliothek oder aus einem Import.
 - **Eine Form** (`parameters.kind`):
   - `assetReference`: ein importiertes 3D-Modell oder Bibliotheksobjekt, z. B. ein Stuhl als `.glb` oder ein Türbeschlag. Welches Asset, steht in `parameters.assetRef`.
-  - `primitive`, der Grundkörper des Prototyps, ist seit [#552](https://github.com/ghostcrawler24/Formwerk/issues/552) ein Validation Error: Ein Quader ist eine [Freiform](freiform.md) (beschlossen am 12.10.2026, ADR 0061 wird angepasst). Ein älteres Projekt mit `primitive` lässt sich weiter laden.
+  - `primitive`, der Grundkörper des Prototyps, ist seit [#552](https://github.com/ghostcrawler24/Formwerk/issues/552) ein Validation Error: Ein Quader ist eine [Freiform](freiform.md) (beschlossen am 12.10.2026, ADR 0061 wird angepasst). Ein älteres Projekt mit `primitive` stellt Formwerk beim Öffnen auf Freiformen um ([#553](https://github.com/ghostcrawler24/Formwerk/issues/553), siehe [Alte Freiform beim Öffnen](../text-basiertes-speichern/bauteil-datei.md#wie-ids-vergeben-werden)).
 - **Importierte Dateien** liegen unter `assets/<asset-id>/` mit einer `asset.json` (Originalname, Format, Inhalts-Hash). Gleiche Dateien werden über den Hash erkannt und nur einmal gespeichert. Meshes stehen **nie** direkt im JSON (siehe [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md)).
 - **Skalierung** pro Achse, **Drehung** in vollem 3D (als Quaternion gespeichert), ein **Baustoff-Override** für das ganze Objekt (siehe [Baustoff](cad-attribute.md#baustoff)).
 - Kann **keine** Fenster o. ä. aufnehmen.

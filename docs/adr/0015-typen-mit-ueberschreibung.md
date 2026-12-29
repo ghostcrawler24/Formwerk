@@ -22,3 +22,10 @@ Der Typ steht im **Cache-Key** jedes Fensters, das ihn nennt, und damit in dem s
 - Ein Schalter, der in der Datei als Objekt steht (Fensterbank, Teilung), wird mit dem Typ eingeschaltet; ausgeschaltet überschreibt ihn das Fenster mit `null` in seiner Datei (#345).
 - Ein Verweis auf einen fehlenden Typ ist ein Validation Error (`window window-001 references.typeRef references missing Window Type window-type-009`); ein Typ, den ein Fenster nennt, wird darum beim Löschen zuerst aus den Fenstern aufgelöst (#346).
 - Das Kürzel ist die nächste Nummer nach dem höchsten Kürzel des Musters (`F{nn}`, `T{nn}`, Daten der Anmeldung im Modul der Art); Lücken werden nicht gefüllt. M21 ersetzt es durch seine Nummerierung.
+
+## Nachtrag M5.3 (29.12.2026): Typen für alle Arten
+
+- **Gebaut mit [#550](https://github.com/ghostcrawler24/Formwerk/issues/550):** Die Mechanik steht in `component/types.rs` und kennt keine Bauteilart. Zuweisen, Auflösen, Übernehmen, Zurücksetzen, Löschen und Standardsatz fragen die Anmeldung der Art.
+- **Eine Art meldet ihre Typen an**, indem ihr Modul mit `ComponentModule::types` eine `ComponentTypes` liefert ([ADR 0010](0010-modul-pro-bauteilart.md)): die Bauteilart, die Art der CAD-Attribute mit den Einträgen, das Muster des Kürzels (`F{nn}`), den Zugang zur Feldtabelle, die Gruppen und Schlüssel, die am Bauteil bleiben, und den Standardsatz eines neuen Projekts. Eine zweite Liste der Typ-Felder gibt es nicht: Was nicht am Bauteil bleibt, hat der Typ.
+- **Typen haben heute Fenster und Tür.** Wand, Decke, Freiform und Objekt haben keine. Ob eine neue Art welche bekommt, entscheidet ihr Spec.
+- **Außerhalb des Moduls** braucht eine Art mit Typen ihre CAD-Attribut-Art mit Datei und Tabelle (`cad_attributes.rs`, `cad_attribute_table.rs`) und ihr Kriterium in `criteria.rs`.

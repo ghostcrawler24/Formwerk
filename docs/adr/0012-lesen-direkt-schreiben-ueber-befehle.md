@@ -58,3 +58,10 @@ Zwei Folgen von M5 gelten nicht als Änderung an der KI im Sinn des Beschlusses 
 - **Kennwerte einer Bauteilart sind Daten.** Was `key_values` eines Moduls liefert (bei der Decke Fläche netto und Volumen netto aus den Mengen, #318), steht in der Übersicht, weil das Modul es so ableitet; es ist kein neues Werkzeug, kein Systemtext und kein Testauftrag.
 
 Neue Befehle des Kernels aus M5 (Decke anlegen, Umriss bearbeiten, Gefälle …) kommen dagegen nicht in `ProposedChange`; das bleibt Sache des AI Harness.
+
+## Nachtrag M5.3 (29.12.2026): überholte Stellen zu M5
+
+- **Befehle aus M5 stehen in `ProposedChange`.** Der letzte Satz von *Ausnahmen in M5* gilt nicht mehr. Seit der Regel *KI-Werkzeuge je Werkzeug* vom 22.11.2026 ([`plan.md`](../plan.md#regeln)) macht jeder Meilenstein sein Werkzeug auch für die KI nutzbar. M5.1 hat die Befehle nachgezogen: Decke anlegen, auch aus Wänden, mit Aussparung, Umriss und Gefälle ([#435](https://github.com/ghostcrawler24/Formwerk/issues/435), [#436](https://github.com/ghostcrawler24/Formwerk/issues/436)), Fenster und Tür anlegen und bearbeiten, Typen.
+- **Was beim AI Harness (M23) bleibt**, ist die **Struktur** der KI: Schleife des Agents, Kontext und Übersicht, AI Change Set, Lauf der Testaufträge. Ein neuer Befehl, Kennwerte, Regeln und ein Testauftrag eines Werkzeugs gehören nicht dazu.
+- **`AGENT_GUIDE_VERSION`** steht nicht mehr bei 2. Sie steigt mit jeder Änderung an dem, was `AGENTS.md` oder `schema/` sagen; `crates/application-orchestrator/tests/agent_guide.rs` hält den Text als Golden fest.
+- **Entscheidung unverändert:** Die KI liest direkt und schreibt über Befehle.
