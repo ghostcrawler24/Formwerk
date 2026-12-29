@@ -14,7 +14,8 @@ use application_orchestrator::{
     ChangeOperation, ChangeResult, NewWindow, OpeningAnchor, Orchestrator, ParameterSetting,
     SwitchChoice, WallSide,
 };
-use git2::{BranchType, Repository, RepositoryInitOptions};
+use git2::build::CheckoutBuilder;
+use git2::{BranchType, IndexAddOption, Oid, Repository, RepositoryInitOptions};
 use serde_json::{Value, json};
 
 mod support;
@@ -31,8 +32,8 @@ fn opening_a_project_in_the_old_format_gives_what_only_a_branch_has_a_branch_id(
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
     let main_wall = std::fs::read(folder.path().join("objects/wall-002/object.json")).unwrap();
-    orchestrator.switch_branch("variante", None).unwrap();
     orchestrator.close_project();
+    check_out_by_git(folder.path(), "variante");
 
     let state = orchestrator.open_project(folder.path()).unwrap();
 
@@ -143,9 +144,9 @@ fn working_changes_in_a_branch_from_before_are_asked_for() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
-    orchestrator.switch_branch("variante", None).unwrap();
-    created(&create_wall(&mut orchestrator, [0.0, 9.0], [4.0, 9.0]));
     orchestrator.close_project();
+    check_out_by_git(folder.path(), "variante");
+    rename_wall(&folder);
 
     let state = orchestrator.open_project(folder.path()).unwrap();
 
@@ -233,6 +234,98 @@ fn a_remote_branch_from_before_is_migrated_when_first_checked_out() {
     assert!(orchestrator.working_changes().unwrap().entries.is_empty());
 }
 
+/// A branch from before that comes up while the project is open, e.g. of another Git tool, is
+/// migrated when it is switched to, not only at the next opening.
+#[test]
+fn a_local_branch_from_before_is_migrated_when_switched_to() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
+
+    let state = orchestrator.switch_branch("variante", None).unwrap();
+
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+    assert_eq!(state.id_migration_pending, None);
+    assert_eq!(
+        message_on(folder.path(), "variante"),
+        "ID-System umgestellt\n\n\
+         - wall-002 heißt jetzt wall~VA-m23ynw\n\
+         - window-001 heißt jetzt window~VA-02smkj\n"
+    );
+    assert!(orchestrator.working_changes().unwrap().entries.is_empty());
+}
+
+/// „Abbrechen“ of the question, then a switch with „Erst committen“ and back: the branch is
+/// migrated with what was committed.
+#[test]
+fn after_an_aborted_question_a_switch_and_back_migrates_the_branch() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
+    orchestrator.close_project();
+    check_out_by_git(folder.path(), "variante");
+    rename_wall(&folder);
+    let state = orchestrator.open_project(folder.path()).unwrap();
+    assert_eq!(state.id_migration_pending.as_deref(), Some("variante"));
+    created(&create_wall(&mut orchestrator, [0.0, 9.0], [4.0, 9.0]));
+
+    let choice = SwitchChoice::Commit {
+        title: "Dritte Wand".to_string(),
+        description: String::new(),
+    };
+    orchestrator.switch_branch("main", Some(choice)).unwrap();
+    assert_eq!(message_on(folder.path(), "variante"), "Dritte Wand\n");
+    let state = orchestrator.switch_branch("variante", None).unwrap();
+
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+    assert!(
+        message_on(folder.path(), "variante").starts_with("ID-System umgestellt\n"),
+        "{}",
+        message_on(folder.path(), "variante")
+    );
+    assert_eq!(walls(folder.path()).len(), 3);
+    assert!(!folder.path().join("objects/wall-002/object.json").exists());
+}
+
+/// „Branch hier anlegen“ at a commit of a branch from before the ID system: what only this commit
+/// has gets a Branch ID with the code of the new branch, after the commit that adds the code.
+#[test]
+fn a_new_branch_at_a_commit_from_before_gets_branch_ids() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = old_project_with_a_branch(&user_data, &folder);
+    let before = tip(folder.path(), "variante");
+    orchestrator.close_project();
+    orchestrator.open_project(folder.path()).unwrap();
+
+    let state = orchestrator
+        .create_branch_at("rückblick", Some("RB"), &before, None)
+        .unwrap();
+
+    assert!(state.diagnostics.is_empty(), "{:?}", state.diagnostics);
+    let message = message_on(folder.path(), "rückblick");
+    assert!(
+        message.starts_with("ID-System umgestellt\n\n- wall-002 heißt jetzt wall~RB-"),
+        "{message}"
+    );
+    assert_eq!(walls(folder.path())[0], "objects/wall-001");
+    assert!(walls(folder.path())[1].starts_with("objects/wall~RB-"));
+    assert_eq!(
+        orchestrator.current_branch_code().unwrap().as_deref(),
+        Some("RB")
+    );
+
+    // At a commit of `main` every ID is a Main ID already: only the code is added.
+    let before = tip(folder.path(), "main");
+    orchestrator
+        .create_branch_at("zweiter", Some("ZW"), &before, None)
+        .unwrap();
+    assert_eq!(
+        message_on(folder.path(), "zweiter"),
+        "Branch zweiter angelegt (Kürzel ZW)\n"
+    );
+}
+
 /// An old project: a wall on `main`, committed; the branch `variante` made from there by Git
 /// alone, as before #455 (no Branch Code, no `branch-codes.json`), with a wall `wall-002` and a
 /// window `window-001` in it, committed; back on `main` another wall `wall-002`, committed.
@@ -245,24 +338,55 @@ fn old_project_with_a_branch(user_data: &UserDataFolder, folder: &ProjectFixture
     std::fs::remove_file(folder.path().join("branch-codes.json")).unwrap();
     created(&create_wall(&mut orchestrator, [0.0, 0.0], [4.0, 0.0]));
     orchestrator.model_commit("Erste Wand", "").unwrap();
-    create_branch_by_git(folder.path(), "variante");
-    orchestrator.switch_branch("variante", None).unwrap();
     let wall = created(&create_wall(&mut orchestrator, [0.0, 3.0], [4.0, 3.0]));
     let window = created(&create_window(&mut orchestrator, &wall));
     assert_eq!([wall.as_str(), window.as_str()], ["wall-002", "window-001"]);
-    orchestrator.model_commit("Wand mit Fenster", "").unwrap();
-    orchestrator.switch_branch("main", None).unwrap();
+    orchestrator.close_project();
+    let variante = commit_beside_main(folder.path(), "Wand mit Fenster\n");
+    orchestrator.open_project(folder.path()).unwrap();
     let wall = created(&create_wall(&mut orchestrator, [0.0, 6.0], [4.0, 6.0]));
     assert_eq!(wall, "wall-002");
     orchestrator.model_commit("Andere Wand", "").unwrap();
+    // Last, so that Formwerk has not seen the branch yet.
+    let repository = Repository::open(folder.path()).unwrap();
+    let commit = repository.find_commit(variante).unwrap();
+    repository.branch("variante", &commit, false).unwrap();
     orchestrator
 }
 
-/// Creates the branch `name` at the last commit of the current branch, by Git alone.
-fn create_branch_by_git(folder: &Path, name: &str) {
+/// Commits everything in `folder` after the last commit of `main`, but on no branch, and puts the
+/// folder back to `main`, by Git alone; gives the ID of the commit.
+fn commit_beside_main(folder: &Path, message: &str) -> Oid {
     let repository = Repository::open(folder).unwrap();
-    let head = repository.head().unwrap().peel_to_commit().unwrap();
-    repository.branch(name, &head, false).unwrap();
+    let mut index = repository.index().unwrap();
+    index.add_all(["*"], IndexAddOption::DEFAULT, None).unwrap();
+    let tree = repository.find_tree(index.write_tree().unwrap()).unwrap();
+    let author = repository.signature().unwrap();
+    let main = repository.head().unwrap().peel_to_commit().unwrap();
+    let commit = repository
+        .commit(None, &author, &author, message, &tree, &[&main])
+        .unwrap();
+    repository
+        .checkout_head(Some(CheckoutBuilder::new().force().remove_untracked(true)))
+        .unwrap();
+    commit
+}
+
+/// Gives the wall `wall-002` in `folder` another name, a Working Change.
+fn rename_wall(folder: &ProjectFixture) {
+    let path = "objects/wall-002/object.json";
+    let mut wall = record(folder.path(), path);
+    wall["name"] = json!("Nordwand");
+    folder.write(path, format!("{wall:#}\n"));
+}
+
+/// Checks the branch `name` out by Git alone, without Formwerk migrating it.
+fn check_out_by_git(folder: &Path, name: &str) {
+    let repository = Repository::open(folder).unwrap();
+    repository.set_head(&format!("refs/heads/{name}")).unwrap();
+    repository
+        .checkout_head(Some(CheckoutBuilder::new().force()))
+        .unwrap();
 }
 
 fn create_wall(orchestrator: &mut Orchestrator, start: [f64; 2], end: [f64; 2]) -> ChangeResult {

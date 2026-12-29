@@ -2,12 +2,14 @@
 //! object that arrived in `main` has its Main ID and keeps the Branch ID as `branchId`; a branch
 //! that is not updated yet still has the Branch ID in its records while `main` has given the
 //! object its Main ID (the Zuordnungstabelle `mainIds` of the Provenance files of `main`).
-//! Texts with the old ID are never rewritten, so Anzeige, Suche, Kriterien and KI resolve them
-//! through these aliases.
+//! A Freeform from before it was a kind of its own (#553) has another ID since its migration,
+//! which the Zuordnungstabelle of the open state itself lists. Texts with the old ID are never
+//! rewritten, so Anzeige, Suche, Kriterien and KI resolve them through these aliases.
 
 use serde_json::Value;
 
-use crate::merge::{MergeLog, current_id};
+use crate::freeform_migration::became_freeform;
+use crate::merge::{MergeLog, current_id, later_ids, read_merge_logs};
 use crate::{ProjectSnapshot, is_branch_id};
 
 /// An ID the open state also knows under another ID.
@@ -19,12 +21,12 @@ pub struct IdAlias {
 }
 
 impl IdAlias {
-    /// The Branch ID.
+    /// The Branch ID, or the ID of the old Freeform.
     pub fn earlier(&self) -> &str {
         &self.earlier
     }
 
-    /// The Main ID, the one shown.
+    /// The Main ID, or the ID of the Freeform, the one shown.
     pub fn current(&self) -> &str {
         &self.current
     }
@@ -55,7 +57,7 @@ impl IdAlias {
 /// The aliases of `snapshot`, by Branch ID: every entity with a `branchId` in its record (it
 /// arrived in the branch the state is of, or in the one it was updated from), and every entity
 /// with a Branch ID that `main_logs`, the merge logs of `main`, give a Main ID (the branch is
-/// not updated yet).
+/// not updated yet), and every Freeform that had an ID of the Object it was before (#553).
 pub fn id_aliases(snapshot: &ProjectSnapshot, main_logs: &[MergeLog]) -> Vec<IdAlias> {
     let mut aliases: Vec<IdAlias> = snapshot
         .records()
@@ -86,7 +88,31 @@ pub fn id_aliases(snapshot: &ProjectSnapshot, main_logs: &[MergeLog]) -> Vec<IdA
             });
         }
     }
+    aliases.extend(freeform_aliases(snapshot));
     aliases.sort_by(|left, right| left.earlier.cmp(&right.earlier));
     aliases.dedup_by(|later, earlier| later.earlier == earlier.earlier);
     aliases
+}
+
+/// The old IDs of the Freeforms of `snapshot` ([`crate::migrate_freeforms`]), each with the last
+/// of the IDs it got since that `snapshot` has. An old ID that is an entity still, such as one
+/// that waits for the migration, stands for itself.
+fn freeform_aliases(snapshot: &ProjectSnapshot) -> Vec<IdAlias> {
+    let logs = read_merge_logs(snapshot);
+    let exists = |id: &str| snapshot.index().entity(id).is_some();
+    logs.iter()
+        .flat_map(MergeLog::main_ids)
+        .filter(|main_id| became_freeform(main_id) && !exists(main_id.branch_id()))
+        .filter_map(|main_id| {
+            let earlier = main_id.branch_id();
+            let current = std::iter::once(main_id.main_id().to_string())
+                .chain(later_ids(&logs, main_id.main_id()))
+                .rfind(|id| exists(id))?;
+            Some(IdAlias {
+                earlier: earlier.to_string(),
+                current,
+                pending: false,
+            })
+        })
+        .collect()
 }

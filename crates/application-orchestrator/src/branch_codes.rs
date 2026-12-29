@@ -137,6 +137,22 @@ impl Orchestrator {
         code: &str,
         title: &str,
     ) -> Result<(), OrchestratorError> {
+        self.commit_branch_code_only(folder, name, code, title)?;
+        let snapshot = self
+            .load_snapshot(folder)
+            .map_err(|error| kernel_error(folder, error))?;
+        self.open_project = Some(self.load(snapshot));
+        Ok(())
+    }
+
+    /// [`Orchestrator::commit_branch_code`] without loading the open project again.
+    pub(crate) fn commit_branch_code_only(
+        &self,
+        folder: &Path,
+        name: &str,
+        code: &str,
+        title: &str,
+    ) -> Result<(), OrchestratorError> {
         let path = folder.join(BRANCH_CODES_RECORD);
         let before = std::fs::read_to_string(&path).ok();
         let text = codes_text_with(before.as_deref(), name, code)?;
@@ -152,10 +168,6 @@ impl Orchestrator {
             };
             return Err(error);
         }
-        let snapshot = self
-            .load_snapshot(folder)
-            .map_err(|error| kernel_error(folder, error))?;
-        self.open_project = Some(self.load(snapshot));
         Ok(())
     }
 

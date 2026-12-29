@@ -79,6 +79,7 @@ mod components;
 mod criteria;
 mod door_creation;
 mod error;
+mod freeform_migration;
 mod github;
 mod history;
 mod id_migration;

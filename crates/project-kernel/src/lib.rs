@@ -28,6 +28,7 @@ mod derivation;
 mod derived_model;
 mod derived_outputs;
 mod door_creation;
+mod freeform_migration;
 mod general_material;
 mod hatch_orientation;
 mod id_aliases;
@@ -154,6 +155,10 @@ pub use derived_outputs::{
     QuantitySummary, component_quantities, derive_project_outputs,
 };
 pub use door_creation::NewDoor;
+pub use freeform_migration::{
+    freeform_ids, has_old_freeforms, is_old_freeform, migrate_freeforms,
+    migrate_freeforms_in_folder, with_freeforms_as_in, with_migrated_freeforms,
+};
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use id_aliases::{IdAlias, id_aliases};
 pub use id_migration::migrate_to_branch_ids;

@@ -22,7 +22,8 @@ use git2::{
 };
 use project_kernel::{
     IdRandom, IdScheme, ProjectRecord, ProjectSnapshot, ValidationReport, ValidationSeverity,
-    branch_code_of, load_project, summarize_project_change, validate_project,
+    branch_code_of, has_old_freeforms, load_project, summarize_project_change, validate_project,
+    with_migrated_freeforms,
 };
 use version_control_git::GitVersionControl;
 
@@ -85,7 +86,7 @@ pub fn assert_as_on_disk(snapshot: &ProjectSnapshot, report: &ValidationReport) 
 /// The Working Changes `changes` of the project in `folder` are what the kernel gives for the
 /// folder and the commit at `HEAD`, both loaded and validated anew (#500), the folder with the
 /// ID-Schema of its branch (#544): the same entries in the same order, and `commit_blocked` as
-/// long as the folder has Validation Errors.
+/// long as the folder has Validation Errors besides old Freeforms.
 #[track_caller]
 pub fn assert_fresh_working_changes(folder: &Path, changes: &WorkingChanges) {
     let current = load_with_id_scheme(folder);
@@ -115,7 +116,13 @@ pub fn assert_fresh_working_changes(folder: &Path, changes: &WorkingChanges) {
         .map(WorkingChange::from)
         .collect();
     assert_eq!(changes.entries, entries, "the Working Changes");
-    let errors = validate_project(&current)
+    // An old Freeform waits for its migration (#553) and does not block a commit before it.
+    let committed_next = if has_old_freeforms(&current) {
+        with_migrated_freeforms(&current)
+    } else {
+        current
+    };
+    let errors = validate_project(&committed_next)
         .diagnostics_of(ValidationSeverity::Error)
         .count();
     let blocked = (errors > 0)

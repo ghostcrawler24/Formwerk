@@ -4,8 +4,8 @@
 //! the log is no part of the model.
 //!
 //! „Aus Branch übernehmen“ (#389) writes a file of the same fields with `"kind":"takeOver"`;
-//! it is read the same way. So is the one of `"kind":"arrival"` (`arrival.rs`, #544), which has
-//! no source and no commits.
+//! it is read the same way. So are those of `"kind":"arrival"` (`arrival.rs`, #544) and of
+//! `"kind":"freeform"` (`freeform_migration.rs`, #553), which have no source and no commits.
 //!
 //! All files together are the table of the Main IDs (ADR 0019): `mainIds` lists, per merge
 //! into `main`, which Branch ID got which Main ID; [`current_id`] maps a Branch ID to today's
@@ -33,7 +33,7 @@ pub struct MergeLog {
 #[serde(rename_all = "camelCase")]
 struct MergeLogEntry {
     /// `takeOver` for „Aus Branch übernehmen“, `arrival` for an arrival in `main` without a
-    /// merge; a merge's file has no `kind`.
+    /// merge, `freeform` for the migration of the old Freeforms; a merge's file has no `kind`.
     #[serde(default)]
     kind: MergeLogKind,
     time: String,
@@ -63,7 +63,7 @@ pub struct MainId {
 }
 
 impl MainId {
-    pub(super) fn new(branch_id: String, main_id: String) -> Self {
+    pub(crate) fn new(branch_id: String, main_id: String) -> Self {
         Self { branch_id, main_id }
     }
 
@@ -139,6 +139,8 @@ pub enum MergeLogKind {
     TakeOver,
     /// The objects of a folder that became the first commit of `main` on opening (#544).
     Arrival,
+    /// The old Freeforms with the IDs they got as a kind of their own on opening (#553).
+    Freeform,
 }
 
 impl MergeLog {
@@ -146,7 +148,7 @@ impl MergeLog {
         &self.record_path
     }
 
-    /// A merge, a take-over or an arrival.
+    /// What wrote the file.
     pub fn kind(&self) -> MergeLogKind {
         self.entry.kind
     }
@@ -178,7 +180,7 @@ impl MergeLog {
         &self.entry.source_commit
     }
 
-    /// The Branch IDs that got their Main ID.
+    /// The Branch IDs that got their Main ID, and the old Freeforms that got their new ID.
     pub fn main_ids(&self) -> &[MainId] {
         &self.entry.main_ids
     }
@@ -207,12 +209,28 @@ pub fn read_merge_logs(snapshot: &ProjectSnapshot) -> Vec<MergeLog> {
 }
 
 /// Today's ID of the entity with the Branch ID `id`: the Main ID a merge into `main` gave it
-/// (`mainIds` of `logs`), wherever the reference was written; otherwise `id` itself.
+/// (`mainIds` of `logs`), wherever the reference was written; otherwise `id` itself. An old
+/// Freeform (#553) had more than one ID: `generic~DV-7f3k9q`, `freeform~DV-7f3k9q` and then
+/// `freeform-001`.
 pub fn current_id(logs: &[MergeLog], id: &str) -> String {
-    logs.iter()
-        .flat_map(MergeLog::main_ids)
-        .find(|main_id| main_id.branch_id() == id)
-        .map_or_else(|| id.to_string(), |main_id| main_id.main_id().to_string())
+    later_ids(logs, id).pop().unwrap_or_else(|| id.to_string())
+}
+
+/// The IDs the entity with the ID `id` got since, one after the other (`mainIds` of `logs`).
+pub(crate) fn later_ids(logs: &[MergeLog], id: &str) -> Vec<String> {
+    let mut later: Vec<String> = Vec::new();
+    loop {
+        let last = later.last().map_or(id, String::as_str);
+        let next = logs
+            .iter()
+            .flat_map(MergeLog::main_ids)
+            .find(|main_id| main_id.branch_id() == last)
+            .map(|main_id| main_id.main_id().to_string());
+        match next {
+            Some(next) if next != id && !later.contains(&next) => later.push(next),
+            _ => return later,
+        }
+    }
 }
 
 /// Today's ID of the component that had the ID `id` where it was written, `written_on` the

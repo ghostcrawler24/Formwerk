@@ -183,7 +183,8 @@ impl Orchestrator {
         self.profiler.validated(validations);
         let changes = WorkingChanges {
             entries: summary.entries().iter().map(WorkingChange::from).collect(),
-            commit_blocked: commit_blocked(report).map(|blocked| blocked.to_string()),
+            commit_blocked: commit_blocked(&self.report_for_commit(current, report)?)
+                .map(|blocked| blocked.to_string()),
         };
         if let Some(hook) = &self.after_working_changes {
             hook(folder, &changes);

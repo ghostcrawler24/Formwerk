@@ -339,12 +339,14 @@ pub(super) fn counters_text(
 /// the text of the merge commit. Into `main` (`creation_times`, by Branch ID) every entity of
 /// the result with a Branch ID gets its Main ID, see [`switch_to_main_ids`]. The own Main IDs
 /// of the target that `moved` up when the merge started go into the Provenance file and the
-/// merge commit.
+/// merge commit, as do the `freeforms` that got a new ID then (#553), before the Main IDs.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn finish(
     target_snapshot: &ProjectSnapshot,
     info: &MergeInfo,
     state: &MergeState,
     creation_times: Option<&BTreeMap<String, i64>>,
+    freeforms: &[MainId],
     moved: &[IdMove],
     time: &str,
     short_id: &str,
@@ -353,11 +355,11 @@ pub(super) fn finish(
         .result()
         .expect("the caller checked that the merge is done");
     let mut records = result.records.clone();
-    let mut main_ids = Vec::new();
+    let mut main_ids = freeforms.to_vec();
     if let Some(creation_times) = creation_times {
         let merged = target_snapshot.with_changes(&records);
-        let changes;
-        (main_ids, changes) = switch_to_main_ids(&merged, creation_times);
+        let (arrived, changes) = switch_to_main_ids(&merged, creation_times);
+        main_ids.extend(arrived);
         if !changes.is_empty() {
             records = records_between(
                 target_snapshot,

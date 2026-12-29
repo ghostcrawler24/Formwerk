@@ -41,15 +41,19 @@ impl Orchestrator {
         // every record is read and compared with the open state; only if they are the same
         // is its validation the one of the folder, else the kernel checks the folder again,
         // with the ID-Schema of the current branch: a Branch ID on `main` is an error (#544).
-        let report = if self.is_on_disk_read_anew(&project.snapshot) {
-            project.report.clone()
+        let (report, for_commit) = if self.is_on_disk_read_anew(&project.snapshot) {
+            let report = project.report.clone();
+            let for_commit = self.report_for_commit(&project.snapshot, &report)?;
+            (report, for_commit)
         } else {
             let snapshot = self
                 .load_snapshot(folder)
                 .map_err(|error| kernel_error(folder, error))?;
-            self.checked(snapshot).report
+            let checked = self.checked(snapshot);
+            let for_commit = self.report_for_commit(&checked.snapshot, &checked.report)?;
+            (checked.report, for_commit)
         };
-        if let Some(blocked) = commit_blocked(&report) {
+        if let Some(blocked) = commit_blocked(&for_commit) {
             return Err(blocked);
         }
         if !self

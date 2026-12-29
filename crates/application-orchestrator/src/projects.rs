@@ -59,14 +59,16 @@ impl Orchestrator {
         }
 
         self.ensure_repository(&folder)?;
-        // A migration that fails leaves the project as it is; the next opening tries again.
-        let pending = self.migrate_id_system(&folder).unwrap_or_default();
+        let pending = self.migrate_from_before(&folder);
         let failure = agent_guide::remove(&folder).err();
         let checked = self
             .load_snapshot(&folder)
+            .and_then(|snapshot| self.migrate_freeforms_without_commit(snapshot))
             .and_then(|snapshot| self.complete_cad_attributes(snapshot))
             .map_err(|error| kernel_error(&folder, error))?;
         let (checked, arrival) = self.arrive_in_main(checked);
+        let pending =
+            pending.or_else(|| self.freeforms_waiting_in_working_changes(&checked.snapshot));
         Ok(self.open(checked, failure, pending, arrival))
     }
 
@@ -107,7 +109,7 @@ impl Orchestrator {
     /// without Undo Steps, and the most recently used. `agent_guide_failure` is why the
     /// Agent-Doku could not be removed, if it could not (see [`agent_guide`]);
     /// `id_migration_pending` the current branch whose migration waits for the question
-    /// (#465); `arrival` what became of Branch IDs in a `main` without a commit (#544).
+    /// (#465, #553); `arrival` what became of Branch IDs in a `main` without a commit (#544).
     fn open(
         &mut self,
         checked: CheckedSnapshot,
@@ -139,19 +141,32 @@ impl Orchestrator {
     /// it does: validated by the kernel, with its scenes and without Undo Steps. Unlike
     /// opening, the Zwischenablage and the choices of the session (Pen Sets, Umbau-Filter)
     /// stay, and no missing CAD Attributes are written. As on opening, the Agent-Doku an
-    /// earlier Formwerk wrote goes, also when the other state has it committed (#403). The
-    /// caller lets the open AI Change Set lapse first, with its own reason
+    /// earlier Formwerk wrote goes, also when the other state has it committed (#403), and a
+    /// state from before the ID system or with an old Freeform is migrated, or the question about
+    /// its Working Changes waits again (#465, #553); any other state costs no look at the other
+    /// branches for it. The caller lets the open AI Change Set lapse first, with its own reason
     /// ([`Orchestrator::leave_ai_state`]).
     pub(crate) fn reload_after_checkout(&mut self) -> Result<ProjectState, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root().to_path_buf();
-        let failure = agent_guide::remove(&folder).err();
-        let snapshot = self
-            .load_snapshot(&folder)
-            .map_err(|error| kernel_error(&folder, error))?;
+        let load = |orchestrator: &Self| {
+            orchestrator
+                .load_snapshot(&folder)
+                .map_err(|error| kernel_error(&folder, error))
+        };
+        let mut failure = agent_guide::remove(&folder).err();
+        let mut snapshot = load(self)?;
+        let mut pending = None;
+        if self.is_from_before(&snapshot) {
+            pending = self.migrate_from_before(&folder);
+            // The look for Working Changes puts files Formwerk wrote itself back.
+            failure = agent_guide::remove(&folder).err();
+            snapshot = load(self)?;
+            pending = pending.or_else(|| self.freeforms_waiting_in_working_changes(&snapshot));
+        }
         self.history.clear();
         let mut project = self.load(snapshot);
         project.agent_guide_failure = failure;
-        project.id_migration_pending = None;
+        project.id_migration_pending = pending;
         project.arrival = Arrival::default();
         self.open_project = Some(project);
         self.project_state()
