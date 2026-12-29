@@ -154,5 +154,6 @@ test("closing the project cancels the running order, which belongs to it", async
   await chooseFromMenu("Projekt", "Projekt schließen");
 
   expect(await screen.findByRole("heading", { name: "Zuletzt verwendet" })).toBeInTheDocument();
-  expect(cancel).toHaveBeenCalledExactlyOnceWith(1);
+  // The effect of the unmounted chat, which React runs after the start screen shows.
+  await waitFor(() => expect(cancel).toHaveBeenCalledExactlyOnceWith(1));
 });

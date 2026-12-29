@@ -132,6 +132,7 @@ function useSlabInstance(context: ToolContext): ToolInstance {
     active,
     clearTrack,
     startValues,
+    handleChange,
     onFinished: (outline) => {
       void createSlabOf(outline);
     },

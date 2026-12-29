@@ -33,6 +33,7 @@ import {
   bindDemo,
   browser,
   chooseTool,
+  clickPoints,
   expectHint,
   expectHistory,
   floorPlan,
@@ -143,8 +144,7 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
     await chooseTool("Decke");
     await methodButton(browser(), "Rechteck").click();
     const plan = await floorPlan();
-    await plan.click(SLAB_CORNERS[0]);
-    await plan.click(SLAB_CORNERS[1]);
+    await clickPoints(plan, SLAB_CORNERS[0], SLAB_CORNERS[1]);
     await expectHistory({ undo: "Decke anlegen", redo: null });
     expect(corners(slabRecord().placement.outline)).toEqual([
       [-5, 1],
@@ -160,8 +160,7 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
     await selectAt(plan, IN_SLAB, SLAB_ID);
     await chooseTool("Decke");
     await methodButton(browser(), "Rechteck").click();
-    await plan.click(CUTOUT_CORNERS[0]);
-    await plan.click(CUTOUT_CORNERS[1]);
+    await clickPoints(plan, CUTOUT_CORNERS[0], CUTOUT_CORNERS[1]);
     await expectHistory({ undo: "Aussparung anlegen", redo: null });
     const slab = slabRecord();
     expect(slab.placement.cutouts?.map(corners)).toEqual([
@@ -222,8 +221,7 @@ test("the demo of M5: a slab with a cut-out and two slope areas; a wall with two
     await setSnapping(true);
     await chooseTool("Wand");
     await methodButton(browser(), "Einzeln").click();
-    await plan.click(WALL.start);
-    await plan.click(WALL.end);
+    await clickPoints(plan, WALL.start, WALL.end);
     await expectHistory({ undo: "Wand anlegen", redo: null });
     expect(axisOf(WALL_ID)).toEqual([
       [-2, -2],

@@ -17,7 +17,12 @@
 //! as an event; the app adds the AI providers to the orchestrator (Claude through
 //! `ai-claude`, OpenAI and local servers through `ai-openai`, the only places with network
 //! besides `ai-http`, ADR 0008) and keeps their API
-//! keys in the keychain of the operating system ([`keyring_store`]). GitHub (#409) comes
+//! keys in the keychain of the operating system ([`keyring_store`]).
+//!
+//! The check for a new version ([`updates`]) asks the newest release on GitHub through Tauri's
+//! updater plugin, the only network in this crate itself.
+//!
+//! GitHub (#409) comes
 //! through `remote-github` with the Client-ID of Formwerk's OAuth App from the build; its
 //! token lies in the same keychain, its commands are in [`github_commands`].
 //!
@@ -49,13 +54,16 @@ mod fake_github;
 mod folder_dialog;
 mod github_commands;
 mod keyring_store;
+mod off_the_lock;
 mod profile_log;
 mod progress_event;
 mod remote_commands;
 mod test_overrides;
+pub mod updates;
 
 use keyring_store::KeyringStore;
 
+pub use off_the_lock::OffTheLock;
 pub use test_overrides::{Build, TestOverrides};
 
 /// Starts the app and returns when its window is closed.
@@ -63,7 +71,10 @@ pub fn run() {
     let specta = specta_builder();
     let overrides = TestOverrides::of_this_build();
     overrides.announce();
-    let mut app = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    let mut app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        // Only used from Rust (`updates`), so the UI gets no permission for it.
+        .plugin(tauri_plugin_updater::Builder::new().build());
     if profile_log::enabled() {
         app = app.plugin(profile_log::webview_plugin());
     }
@@ -133,6 +144,7 @@ pub fn run() {
             progress_event::send_events(&mut orchestrator, app.handle());
             app.manage(BackendThread::start(orchestrator));
             app.manage(ai_commands::AiOrders::default());
+            app.manage(OffTheLock::default());
             specta.mount_events(app);
             // For the folder dialog.
             app.manage(overrides);

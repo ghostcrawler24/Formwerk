@@ -1,5 +1,6 @@
 import type { ProjectState, ProjectStorey } from "../backend/BackendClient";
 import { useAction } from "../layout/contract";
+import { useCheckForUpdatesAction } from "../layout/updates";
 import { useAccountsAction } from "./AccountsDialog";
 import { useAttributeActions } from "./AttributeEditor";
 import { useCloneAction } from "./CloneDialog";
@@ -22,8 +23,8 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  * `undo` and `redo` and the history of Rückgängig `undoSteps` (see {@link useHistoryActions},
  * which gets `onHistoryStep` and `handleChange`), „Model Commit“, which hands its
  * confirmation to `notify`, „Projekt-Einstellungen“ and „Geschosse“ of `storeys` (both of the
- * menu „Projekt“), the attribute editors (menu „Attribute“), „Arbeitsumgebung“ and „Konten“
- * (menu „Einstellungen“), „3D“, the button „Auswahlmethode“ (#430, see
+ * menu „Projekt“), the attribute editors (menu „Attribute“), „Arbeitsumgebung“, „Konten“
+ * and „Nach Updates suchen…“ (#531, all menu „Einstellungen“), „3D“, the button „Auswahlmethode“ (#430, see
  * {@link useSelectionMethodAction}) and the switch „Fang“, pressed while the input aids `aids`
  * snap, the switch „Raster“, pressed while the construction grid is shown, the switch
  * „Rasterfang“, pressed while points snap to the grid, and „Sonderfang“, pressed while a
@@ -87,6 +88,7 @@ export function ProjectActions({
     onAidsChange((current) => ({ ...current, environment })),
   );
   useAccountsAction();
+  useCheckForUpdatesAction();
   useAction({
     id: "snapping",
     label: "Fang",

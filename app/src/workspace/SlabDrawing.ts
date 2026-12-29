@@ -10,6 +10,7 @@
 import { useMemo, useState } from "react";
 
 import type { SceneWall } from "../backend/BackendClient";
+import { useBackendActivity } from "../backend/BackendContext";
 import type { ActionIcon } from "../layout/contract";
 import { distance, samePoint } from "../plan/Plane";
 import { bulgeOfArcAngle, type Vertex } from "../plan/Polygon";
@@ -17,6 +18,7 @@ import { roundCoordinate } from "../plan/WallPlan";
 import { useHeldKey } from "../shortcuts/useHeldKey";
 import { useShortcuts, type Letter } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
+import { refused, type ChangeHandler } from "./Changes";
 import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { usePointerField, type PointerField } from "./PointerField";
@@ -134,6 +136,8 @@ export interface SlabDrawingOptions {
   readonly clearTrack?: () => boolean;
   /** The start of the hint, e.g. „Decke: Dicke 0.25 m“; `null` for none. */
   readonly startValues: string | null;
+  /** Takes the reason why an outline cannot be closed now, while a long action runs (#502). */
+  readonly handleChange: ChangeHandler;
   /** Takes the outline of a finished drawing, each point with the bulge of its piece. */
   readonly onFinished: (outline: Vertex[]) => void;
   /**
@@ -187,9 +191,11 @@ export function useSlabDrawing({
   active,
   clearTrack,
   startValues,
+  handleChange,
   onFinished,
   onWand,
 }: SlabDrawingOptions): SlabDrawingState {
+  const activity = useBackendActivity();
   const units = useUnits();
   const [method, setMethod] = useSessionSetting(SLAB_METHOD);
   const slabRule = SLAB_METHODS.find((rule) => rule.value === method) ?? SLAB_METHODS[0];
@@ -326,6 +332,10 @@ export function useSlabDrawing({
 
   const close = (): boolean => {
     if (!active || !chain || points.length < 3) {
+      return false;
+    }
+    // In the first moment of a long action the outline stays (#502); a click never gets here.
+    if (refused(activity.refusal(), handleChange)) {
       return false;
     }
     finish(points);

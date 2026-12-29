@@ -19,8 +19,8 @@ use application_orchestrator::{
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use crate::Build;
-use crate::answer::{Answer, reply_of_result};
+use crate::answer::{Answer, Reply, reply_of_result};
+use crate::{Build, OffTheLock};
 
 /// Whether this is a debug build (`cargo build`, the tests, the end-to-end test), not the app
 /// users get: only then does the panel „Git“ offer „Mit Remote verbinden“ with a free address
@@ -135,20 +135,42 @@ pub fn merge_into_main_finish(app: AppHandle) -> Answer<Result<MergeIntoMain, Er
     off_the_lock(app, application_orchestrator::merge_into_main_finish)
 }
 
-/// The answer of `operation`, which runs on a thread of its own, outside the async runtime (the
-/// blocking HTTP client of the GitHub adapter must not run in it), so neither the main thread
-/// nor the queue waits for the network; it locks the orchestrator only for its own steps. It
-/// starts in its turn, after the commands the UI sent before it: a Push right after a Model
-/// Commit sends that commit. Shared with the commands of GitHub ([`crate::github_commands`]).
+/// The answer of `operation`, which runs [`beside_the_queue`]. Shared with the commands of GitHub
+/// ([`crate::github_commands`]).
 pub(crate) fn off_the_lock<T: Serialize + 'static>(
     app: AppHandle,
     operation: impl FnOnce(&Mutex<Orchestrator>) -> Result<T, OrchestratorError> + Send + 'static,
 ) -> Answer<Result<T, ErrorMessage>> {
-    Answer::beside(
-        &app.state::<BackendThread>(),
+    beside_the_queue(
+        app,
         move |orchestrator| operation(orchestrator).map_err(ErrorMessage::from),
         || Err(stopped()),
         reply_of_result,
+    )
+}
+
+/// The answer of `operation`, which runs on a thread of its own, outside the async runtime (the
+/// blocking HTTP client of the GitHub adapter must not run in it), so neither the main thread
+/// nor the queue waits for the network; it locks the orchestrator only for its own steps. It
+/// starts in its turn, after the commands the UI sent before it: a Push right after a Model
+/// Commit sends that commit. Installing an update waits for it ([`OffTheLock`]). `stopped` and
+/// `reply` as in [`Answer::beside`].
+pub(crate) fn beside_the_queue<T: 'static>(
+    app: AppHandle,
+    operation: impl FnOnce(&Mutex<Orchestrator>) -> T + Send + 'static,
+    stopped: impl FnOnce() -> T + Send + 'static,
+    reply: fn(T) -> Reply,
+) -> Answer<T> {
+    let backend = app.state::<BackendThread>();
+    let registered = app.state::<OffTheLock>().register();
+    Answer::beside(
+        &backend,
+        move |orchestrator| {
+            let _running = registered.begin();
+            operation(orchestrator)
+        },
+        stopped,
+        reply,
     )
 }
 

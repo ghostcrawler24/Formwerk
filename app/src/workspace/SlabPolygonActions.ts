@@ -118,6 +118,7 @@ function usePolygonAction(
     aids,
     active: target !== null,
     startValues: rule.name,
+    handleChange,
     onFinished: send,
   });
 

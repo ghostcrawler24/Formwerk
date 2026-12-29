@@ -5,7 +5,7 @@ Gilt auf jedem Rechner. Die Werte des Rechners (Plätze, `-j`, Architektur, Open
 ## Werkzeuge
 
 - **cargo nur über** `bash tools/autopilot/occtcargo.sh <cargo-args>` aus dem eigenen Worktree: eigenes `target/`, fertiges OpenCascade, höchstens `FWT_CARGO_SLOTS` Läufe gleichzeitig auf dem Rechner (das Skript wartet selbst auf einen freien Platz). `-j` = `FWT_CARGO_JOBS`. Erster Lauf in einem Worktree 5–10 min, danach inkrementell. Lange Läufe mit `run_in_background`; der Harness meldet das Ende selbst, also nie mit `until`/`sleep` auf Ausgaben warten.
-- **App-Läufe (E2E)** nur über `bash tools/autopilot/fwlock.sh app <befehl>` (feste Ports 4444/4445, ein Lauf je Rechner) und nur, wenn der Auftrag es verlangt.
+- **App-Läufe (E2E)** nur über `tools/autopilot/fwlock.sh app` und nur, wenn der Auftrag es verlangt. Jede Lane hat ihre Ports: `FORMWERK_E2E_DRIVER_PORT` = `FWT_E2E_PORT_BASE` + 2 × Lane-Index (a=0, b=1, c=2, d=3), gesperrt wird je Port (`app-<port>`). Aufruf, hier für Lane b: `set -a; . ~/fwt-tools/rechner.env; set +a; FORMWERK_E2E_DRIVER_PORT=$((${FWT_E2E_PORT_BASE:-4444} + 2 * 1)) bash tools/autopilot/fwlock.sh app <befehl>`. Ein Branch ohne #506 kennt die Variable nicht und läuft immer auf 4444: dort ohne sie aufrufen.
 - Aus PowerShell die Skripte über `"C:\Program Files\Git\bin\bash.exe"` aufrufen (nacktes `bash` ist dort WSL). **vitest aus PowerShell** starten; aus dem Git-Bash-Werkzeug hängt es oft mit Worker-Timeouts.
 - `formwerk-desktop.exe` kann durch eine laufende App gesperrt sein (nicht beenden): dann `--exclude formwerk-desktop` und melden.
 

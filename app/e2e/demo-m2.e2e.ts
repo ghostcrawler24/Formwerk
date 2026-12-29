@@ -27,7 +27,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp, type DesktopAppOptions } from "./desktopApp";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, bindDemo, browser, chooseTool, expectHint, expectHistory, readRecord, selectAt, tabTitles, typeOver, wallRecord } from "./support";
+import { WAIT_TIMEOUT_MS, bindDemo, browser, chooseTool, clickPoints, expectHint, expectHistory, readRecord, selectAt, tabTitles, typeOver, wallRecord } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt";
@@ -424,8 +424,7 @@ async function openFloorPlan(storey: string): Promise<WebdriverIO.Element> {
 /** Draws a wall into the empty `plan` with the tool „Wand“ and goes back to „Auswahl“. */
 async function drawWall(plan: WebdriverIO.Element): Promise<void> {
   await chooseTool("Wand");
-  await plan.click(WALL_START);
-  await plan.click(WALL_END);
+  await clickPoints(plan, WALL_START, WALL_END);
   await chooseTool("Auswahl");
 }
 

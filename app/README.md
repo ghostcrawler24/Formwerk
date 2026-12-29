@@ -32,6 +32,129 @@ open ../target/aarch64-apple-darwin/release/bundle/macos/Formwerk.app
 
 Der erste Build kompiliert OpenCascade aus dem Quellcode. Tauri baut auch das Frontend und legt die App im Cargo-Target-Ordner ab. `APPLE_SIGNING_IDENTITY=-` signiert die App ad hoc für lokale Tests.
 
+## Installer für Windows bauen
+
+Im Ordner `app/` nach `npm ci`:
+
+```powershell
+npx tauri build --bundles nsis -- --locked
+```
+
+Der Installer liegt danach unter `target\release\bundle\nsis\` (`Formwerk_<Version>_x64-setup.exe`); das Frontend baut Tauri mit. Die Einstellungen stehen in `src-tauri/tauri.windows.conf.json`:
+
+- **Pro Nutzer, ohne Administratorrechte** (NSIS, `currentUser`): installiert nach `%LOCALAPPDATA%\Formwerk`, mit Eintrag im Startmenü und unter *Einstellungen › Apps*. Das Deinstallieren lässt Projekte und nutzerlokale Daten (`%APPDATA%\de.formwerk.desktop`) liegen.
+- **Visual C++ Runtime:** Die App braucht sie wegen OpenCascade (`/MD`). Der Installer legt die DLLs neben die Exe (`bundleVCRuntime`), statt sie im System nachzuinstallieren; das bräuchte Administratorrechte.
+- **WebView2:** Fehlt es, lädt der mitgelieferte Bootstrapper es bei der Installation aus dem Netz nach.
+- **Unsigniert:** SmartScreen warnt beim ersten Start des Installers vor einem unbekannten Herausgeber.
+
+Der Workflow *Release* (`.github/workflows/release.yml`) baut denselben Installer, installiert ihn, startet die App, entfernt sie wieder und legt den Installer als Artefakt am Lauf ab.
+
+## Installer für macOS bauen
+
+Auf einem Mac im Ordner `app/`, Voraussetzungen wie unter [Apple-Silicon-App bauen](#apple-silicon-app-bauen):
+
+```sh
+npm ci
+APPLE_SIGNING_IDENTITY=- npx tauri build --target aarch64-apple-darwin --bundles app,dmg -- --locked
+```
+
+Für Intel `x86_64-apple-darwin`. Das `.dmg` liegt unter `target/<target>/release/bundle/dmg/`; man öffnet es und zieht Formwerk in *Programme*. Es gibt je Architektur ein eigenes, weil jede ihr eigenes OpenCascade braucht. Installieren lässt es sich ab macOS 11 (`minimumSystemVersion` in `src-tauri/tauri.macos.conf.json`); gestartet wurde es bisher nur auf den macOS-Versionen der Runner. Der Workflow *Release* baut beide, startet die App aus dem `.dmg` und legt sie als Artefakte am Lauf ab.
+
+## Installer eines Checkpoints
+
+Der Workflow *Release* baut von Hand die Installer aller Plattformen von genau einem Stand, z. B. vom Tag `checkpoint-1`. Er verbraucht keine Version und legt kein Release an, installierte Apps bieten den Stand also nicht als Update an. Der Tag muss den Workflow schon enthalten (ab M17 auf `main`).
+
+Auf `main` läuft der Workflow auch von selbst: montags und donnerstags und nach einer Änderung an den Abhängigkeiten oder am Build. So liegt OpenCascade für macOS im Cache, aus dem auch Tags lesen. Fehlt es dort, übersetzt der Lauf es neu; auf Intel dauert das rund 80 Minuten statt 17.
+
+- **Im Browser:** GitHub › *Actions* › *Release* › *Run workflow*, unter *Use workflow from* den Tag wählen. Ist der Lauf grün, stehen die Installer unten auf seiner Seite unter *Artifacts*.
+- **Im Terminal:** starten, dann mit der Nummer des Laufs herunterladen:
+
+```powershell
+gh workflow run release.yml --ref checkpoint-1
+gh run list --workflow release.yml
+gh run download <Nummer>
+```
+
+Die Zusammenfassung des Laufs sagt, dass die Installer unsigniert sind und ob *Mit GitHub anmelden* eingerichtet ist. Dafür nimmt der Workflow die Repository-Secrets `FORMWERK_GITHUB_CLIENT_ID` und `FORMWERK_GITHUB_CLIENT_SECRET`; ohne sie baut er trotzdem. GitHub behält Artefakte 90 Tage.
+
+## Release veröffentlichen
+
+Ein Release bekommen alle: Installierte Apps bieten es beim nächsten Start als Update an.
+
+1. **Version erhöhen**, nur in `src-tauri/Cargo.toml`, dann `cargo check -p formwerk-desktop` (trägt sie in `Cargo.lock` ein). Beides über einen PR nach `main`.
+2. **Tag pushen**, wenn die CI auf `main` grün ist: `v` und genau diese Version.
+
+   ```powershell
+   git switch main; git pull
+   git tag v0.1.1
+   git push origin v0.1.1
+   ```
+3. **Warten.** Der Workflow *Release* bricht sofort ab, wenn Tag und Version nicht passen oder ein Secret fehlt. Sonst baut er alle Plattformen, prüft die Signaturen der Update-Pakete und lädt alles in einen Entwurf. Erst wenn alle Dateien dort liegen, veröffentlicht er ihn; scheitert eine Plattform, entsteht kein Release.
+4. **Prüfen:** Unter *Releases* stehen drei Installer, zwei Update-Pakete für macOS und `latest.json`.
+
+Scheitert ein Lauf unterwegs, ihn auf GitHub mit *Re-run failed jobs* wiederholen. Liegt der Fehler im Code, bekommt die Korrektur eine neue Version und einen neuen Tag.
+
+**Proben** ohne zu veröffentlichen: *Actions* › *Release* › *Run workflow* mit *Release proben*, oder `gh workflow run release.yml --ref main -f probe=true`. Das Ergebnis liegt als Artefakt `release-dateien` am Lauf.
+
+**Secrets** (*Settings › Secrets and variables › Actions*):
+
+| Secret | Wofür |
+|---|---|
+| `TAURI_SIGNING_PRIVATE_KEY` | privater Update-Schlüssel, signiert die Update-Pakete |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | sein Passwort |
+| `FORMWERK_GITHUB_CLIENT_ID`, `FORMWERK_GITHUB_CLIENT_SECRET` | *Mit GitHub anmelden* in den Installern |
+
+**Update-Schlüssel erneuern:** Installierte Apps nehmen nur Updates an, die zu dem Schlüssel passen, den sie eingebaut haben (`plugins.updater.pubkey` in `src-tauri/tauri.conf.json`).
+
+- **Der alte Schlüssel ist noch da:** neues Paar erzeugen (`npx tauri signer generate -w <Datei>`), den neuen öffentlichen Schlüssel eintragen und ein Release noch mit dem alten privaten Schlüssel signieren. Die Prüfung der Signaturen im Workflow für dieses eine Release auf den alten öffentlichen Schlüssel stellen. Danach die beiden Secrets ersetzen. Wer dieses Zwischen-Release überspringt, muss neu installieren.
+- **Der alte Schlüssel oder sein Passwort ist verloren:** Kein installiertes Formwerk nimmt mehr ein Update an. Alle müssen den Installer der neuen Version von Hand laden. Projekte und Einstellungen bleiben dabei erhalten.
+
+## Abnahme `demo-m17`
+
+Von Hand, weil Installer und Neustart nach einem Update nicht unter dem End-to-End-Test laufen. Schritt 1 braucht das Release 0.1.0, Schritt 3 dazu 0.1.1 (siehe *Release veröffentlichen*).
+
+**1. Installieren** auf einem Rechner, auf dem Formwerk noch nie lief
+
+- [ ] Windows: unter *Releases* `Formwerk_0.1.0_x64-setup.exe` laden und starten → SmartScreen warnt, *Weitere Informationen* → *Trotzdem ausführen*.
+- [ ] Der Installer fragt nicht nach Administratorrechten; danach steht Formwerk im Startmenü und startet.
+- [ ] Mac: das passende `.dmg` laden (`aarch64` für Apple Silicon, `x64` für Intel), Formwerk in *Programme* ziehen und öffnen → Der Start wird abgelehnt, *Systemeinstellungen › Datenschutz & Sicherheit* › *Dennoch öffnen* → Formwerk startet.
+- [ ] Unten auf der Startseite steht „Formwerk 0.1.0“.
+
+**2. Bei GitHub anmelden**
+
+- [ ] *Neues Projekt* in einem leeren Ordner → *Einstellungen* › *Konten* › *Mit GitHub anmelden* → im Browser bestätigen → Das Konto steht in Formwerk.
+- [ ] *Projekt schließen* → *Von GitHub öffnen…* → Die eigenen Repositorys stehen in der Liste, eines davon öffnet sich.
+
+**3. Update von 0.1.0 auf 0.1.1**
+
+- [ ] In 0.1.0 ein Projekt öffnen, eine Wand zeichnen, **keinen** Model Commit machen, Formwerk schließen.
+- [ ] 0.1.1 veröffentlichen und Formwerk starten → Oben steht „Neue Version verfügbar: 0.1.1“.
+- [ ] *Später* → Die Leiste verschwindet. *Nach Updates suchen…* unten auf der Startseite → Sie ist wieder da.
+- [ ] *Installieren und neu starten* → „Update wird geladen…“, Formwerk startet von selbst neu.
+- [ ] Unten steht „Formwerk 0.1.1“, und das Projekt steht noch unter *Zuletzt verwendet*. Darin ist die Wand noch da und steht in den Working Changes.
+- [ ] *Nach Updates suchen…* → „Formwerk ist aktuell (0.1.1).“
+
+**4. Fremdes Update wird abgelehnt** (Debug-App, unter Windows)
+
+`demo-latest.json` bietet eine Version 999.0.0 an, die mit einem fremden Schlüssel signiert ist. In PowerShell im Ordner `app/`, nach dem Bau der Debug-App:
+
+```powershell
+Start-Process python -ArgumentList '-m http.server 8123 --bind 127.0.0.1 --directory src-tauri/tests/fixtures/updater'
+$env:FORMWERK_E2E_UPDATE_SOURCE = 'http://127.0.0.1:8123/demo-latest.json'
+cargo run -p formwerk-desktop
+```
+
+- [ ] Oben steht „Neue Version verfügbar: 999.0.0“.
+- [ ] *Installieren und neu starten* → „Das Update ist nicht von Formwerk signiert und wurde nicht installiert.“ Formwerk läuft weiter, unten steht die alte Version.
+- [ ] Danach das Fenster von Python schließen und `Remove-Item Env:FORMWERK_E2E_UPDATE_SOURCE` ausführen.
+
+## Warnung beim ersten Start
+
+Formwerk ist vorerst nicht mit einem Zertifikat signiert (Entscheid vom 28.12.2026). Beide Systeme warnen deshalb einmal:
+
+- **Windows:** SmartScreen zeigt „Der Computer wurde durch Windows geschützt“. *Weitere Informationen* → *Trotzdem ausführen*.
+- **macOS:** Der erste Start wird abgelehnt, weil Apple die App nicht prüfen konnte. Die Meldung schließen, dann *Systemeinstellungen › Datenschutz & Sicherheit*, unten bei Formwerk *Dennoch öffnen* wählen und bestätigen. Die App trägt nur eine Ad-hoc-Signatur (`APPLE_SIGNING_IDENTITY=-`); ganz ohne Signatur ließe sie sich auf Apple Silicon gar nicht starten.
+
 ## Desktop-App bauen und starten
 
 In **PowerShell** (im Terminal von VS Code über das Menü neben „+“ wählbar), im Ordner `app/`:
@@ -352,7 +475,8 @@ npm run e2e
 Die Tests starten die gebaute Debug-App und bauen sie nicht selbst. Ohne Änderung seit dem letzten Build reichen die beiden Variablen und `npm run e2e`. Die Variablen gelten nur im aktuellen Terminal. Nur eine Demo: `npm run e2e -- e2e/demo-m2.e2e.ts`.
 
 - Die App suchen die Tests unter `target\debug\formwerk-desktop.exe` im Repo, mit `CARGO_TARGET_DIR` in dessen Ordner `debug\`; `FORMWERK_E2E_APP` nennt einen anderen Pfad.
-- tauri-driver lauscht auf Port 4444, msedgedriver auf 4445; beide müssen frei sein.
+- tauri-driver lauscht auf Port 4444, msedgedriver auf 4445. `FORMWERK_E2E_DRIVER_PORT` wählt einen anderen Port für tauri-driver, msedgedriver nimmt dann den nächsten (`e2e/driverPorts.ts`); ein Wert, der kein Port von 1 bis 65534 ist, ist ein Fehler. Beide Ports müssen frei sein: Ein Lauf bricht sonst ab, statt mit dem Treiber eines anderen Laufs zu reden, und beendet nie dessen Prozesse. Das gilt auch für das [Mess-Skript](#zeiten-messen-mit-dem-mess-skript).
+- **Mehrere Läufe auf einem Rechner** gehen mit eigenen Ports nebeneinander; Projekt, nutzerlokale Daten und WebView2-Ordner hat ohnehin jeder Lauf in einem eigenen temporären Ordner. Im [Autopilot](../docs/agents/autopilot.md) rechnet jede Lane ihren Port als `FWT_E2E_PORT_BASE` (Rechner-Datei) + 2 × Lane-Index (a = 0 … d = 3), bei Basis 4444 also a = 4444, b = 4446, c = 4448, d = 4450, und `tools/autopilot/fwlock.sh app …` sperrt je Port (`app-<port>`; auf 4444 zusätzlich `app` wie das frühere Skript). Messungen mit dem Mess-Skript gehören nicht neben andere Läufe, weil diese die Zeiten verfälschen.
 - Während des Laufs (rund 40 s) öffnet sich das Fenster der App und wird ferngesteuert, für jede Demo neu und in der von M2 nach dem Neustart noch einmal; Maus und Tastatur ruhen lassen.
 - Zeilen mit `FORMWERK_E2E_PICKED_FOLDER` und `FORMWERK_E2E_USER_DATA_FOLDER` sind Hinweise der App bei jedem Start, keine Fehler; PowerShell zeigt sie manchmal rot.
 - Grün endet der Lauf mit `Test Files  20 passed (20)`.
@@ -365,7 +489,8 @@ Die Tests starten die gebaute Debug-App und bauen sie nicht selbst. Ohne Änderu
 | `npm error Missing script: "e2e"` | Falscher Ordner: erst `cd` in `app/`. |
 | `The desktop app is missing at …` | Die App ist nicht gebaut, oder `CARGO_TARGET_DIR` zeigt auf einen anderen Ordner als beim Build: bauen oder die Variable wie beim Build setzen. |
 | `tauri-driver could not start …` | tauri-driver fehlt: `cargo install tauri-driver --locked`. |
-| `tauri-driver exited with code …` oder `tauri-driver did not listen on port 4444 …` | msedgedriver nicht gefunden (`MSEDGEDRIVER` nicht gesetzt oder falscher Pfad), passt nicht zur WebView2-Runtime (Version prüfen, siehe [Voraussetzungen](#voraussetzungen)), oder Port 4444/4445 ist belegt, weil Formwerk oder ein alter Lauf noch offen ist. |
+| `tauri-driver exited with code …` oder `tauri-driver did not listen on port 4444 …` | msedgedriver nicht gefunden (`MSEDGEDRIVER` nicht gesetzt oder falscher Pfad) oder passt nicht zur WebView2-Runtime (Version prüfen, siehe [Voraussetzungen](#voraussetzungen)). |
+| `Port 4444 is already in use …` | Ein anderer Lauf oder ein alter Treiber lauscht noch: diesen Lauf abwarten bzw. beenden, oder mit `FORMWERK_E2E_DRIVER_PORT` andere Ports wählen. |
 
 ### Wenn ein Schritt rot ist
 
@@ -378,6 +503,7 @@ Die Meldung nennt den Schritt und den Ort eines Bildes und des HTML-Dokuments vo
 - **Patch-Prototyp der KI (#289):** Mit der vierten Variable `FORMWERK_E2E_AI_PATCH` (gesetzt, z. B. `1`) bekommt die KI eines Debug-Builds in Approval und Full Access zusätzlich das Werkzeug `propose_patch` (`Orchestrator::set_ai_patch_prototype`); es prüft einen JSON Patch an einer Projektdatei und wendet nichts an. Er dient nur der Messung an den Testaufträgen; ein Release-Build beachtet die Variable nicht (`src-tauri/tests/test_overrides.rs`), und `startDesktopApp` setzt sie immer leer.
 - **GitHub (#416):** Mit der fünften Variable `FORMWERK_E2E_GITHUB` (Pfad eines lokalen Bare-Repositorys) hat ein Debug-Build statt GitHub den Fake `remote_host::FakeRemoteHost` (eingerichtet in `src-tauri/src/fake_github.rs`): angemeldet als `formwerk-e2e`, mit genau diesem Repository (Name `formwerk-e2e/<Ordnername ohne .git>`, seine Adresse ist der Pfad), dem offenen Issue #1 „#wall-001 zu dünn“ und neuen Repositorys im selben Ordner; Adressen in diesem Ordner gelten als „auf GitHub“, so dass der Tab *Issues* erscheint. Das Token liegt dann nur im Speicher statt im Schlüsselbund, der Schlüsselbund des Nutzers bleibt unberührt (ohne gespeicherte API-Keys der KI in diesem Lauf). Ein Release-Build beachtet die Variable nicht (`src-tauri/tests/test_overrides.rs`); `startDesktopApp` setzt sie nur für eine Demo mit `githubRepository` (die von M9) und sonst leer.
 - **Abgelehnter Push bei *In main mergen* (#464):** Mit der sechsten Variable `FORMWERK_E2E_REJECT_MERGE_PUSH` (gesetzt, z. B. `1`) zusammen mit `FORMWERK_E2E_GITHUB` legt ein Debug-Build unmittelbar vor dem **ersten** Push von *In main mergen* in diesem Lauf einen fremden Commit „Fremder Commit auf main“ (Autor „Jemand anderes“, Modell unverändert) auf `main` des Bare-Repositorys (`TestOverrides::merge_push_hook`, eingehängt über `Orchestrator::set_before_merge_push`). Der Push wird dadurch abgelehnt, die App verwirft den Merge-Commit, holt `main`, mergt mit den alten Antworten neu und pusht; spätere Pushes bleiben unberührt. Nötig, weil libgit2 beim lokalen Bare-Repository keine Hooks ausführt und die Demo-Apps nacheinander laufen. Ein Release-Build beachtet die Variable nicht (`src-tauri/tests/test_overrides.rs`); `startDesktopApp` setzt sie nur für eine Demo mit `rejectMergePush` (die von M9.3, [#466](https://github.com/ghostcrawler24/Formwerk/issues/466)) und sonst leer.
+- **Neue Version (#529):** Ein Debug-Build fragt nie nach Updates, außer die siebte Variable `FORMWERK_E2E_UPDATE_SOURCE` nennt die Adresse einer `latest.json`, z. B. von einem Server auf `127.0.0.1`; dann fragt er diese statt der Adresse in `tauri.conf.json` (`UpdateSource` in `src-tauri/src/updates.rs`). Ohne Variable antwortet *Nach Updates suchen…* (#531) „Diese Version von Formwerk sucht nicht nach Updates.“, die Prüfung beim Start bleibt still. Ein Release-Build beachtet die Variable nicht und fragt immer die Adresse der Konfiguration (`src-tauri/tests/test_overrides.rs`, `tests/updates.rs`); `startDesktopApp` setzt sie immer leer.
 - **Alles im temporären Ordner:** Projektordner, nutzerlokaler Ordner (die eigene Liste „Zuletzt verwendet“ bleibt unberührt) und über `WEBVIEW2_USER_DATA_FOLDER` die Daten der WebView2, ein Ordner je Test. Die Demo von M2 startet die App für den Neustart mit denselben Ordnern, so dass sie das Projekt unter „Zuletzt verwendet“ zeigt. Nach einem grünen Lauf löscht der Test seinen Ordner; nach einem roten bleibt er stehen, und der Test nennt den Pfad.
 - **Autor des Commits (Demo von M1):** Die App nimmt Name und E-Mail aus der Git-Konfiguration, die des Repositorys vor der des Nutzers; Umgebungsvariablen wie `GIT_AUTHOR_NAME` liest libgit2 nicht. Der Test setzt deshalb nach dem Anlegen `user.name` und `user.email` in der Konfiguration des neuen Projekts (`Formwerk E2E <e2e@formwerk.invalid>`) und erwartet genau diesen Autor im `git log`. So hängt er nicht von der Git-Identität des Rechners ab. Seine eigenen Git-Aufrufe laufen ohne globale und System-Konfiguration.
 

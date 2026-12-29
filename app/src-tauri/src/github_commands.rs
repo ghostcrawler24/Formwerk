@@ -12,13 +12,13 @@
 use std::process::Command;
 
 use application_orchestrator::{
-    BackendThread, ChangeResult, ErrorMessage, GithubAccount, GithubIssue, GithubIssueComment,
-    GithubRepository, GithubSignIn, GithubSignInStatus, ModelBranch,
+    ChangeResult, ErrorMessage, GithubAccount, GithubIssue, GithubIssueComment, GithubRepository,
+    GithubSignIn, GithubSignInStatus, ModelBranch,
 };
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use crate::answer::{Answer, reply_of_value};
-use crate::remote_commands::{off_the_lock, stopped};
+use crate::remote_commands::{beside_the_queue, off_the_lock, stopped};
 
 /// The pages a command may open in the browser: GitHub's, nothing else.
 const GITHUB_PAGES: &str = "https://github.com/";
@@ -47,8 +47,9 @@ pub fn start_github_sign_in(app: AppHandle) -> Answer<Result<GithubSignIn, Error
 #[tauri::command]
 #[specta::specta]
 pub fn github_sign_in_status(app: AppHandle) -> Answer<GithubSignInStatus> {
-    Answer::beside(
-        &app.state::<BackendThread>(),
+    // Behind the gate too: the last answer writes the token to the keychain.
+    beside_the_queue(
+        app,
         application_orchestrator::github_sign_in_status,
         || GithubSignInStatus::Failed {
             message: stopped().message,

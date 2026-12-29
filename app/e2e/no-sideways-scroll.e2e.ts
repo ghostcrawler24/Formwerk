@@ -33,7 +33,7 @@ import {
   type MenuName,
 } from "./shellButtons";
 import { step } from "./step";
-import { bindDemo, browser, floorPlan, git, gitIn } from "./support";
+import { bindDemo, browser, clickPoints, floorPlan, git, gitIn } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-Popups";
@@ -204,8 +204,7 @@ test("no dialog and no popup scrolls sideways: the dialogs of the menus and butt
     const plan = floorPlan();
     const wallTool = toolButton(browser(), "Wand");
     await wallTool.click();
-    await plan.click({ x: -100, y: 0 });
-    await plan.click({ x: 100, y: 0 });
+    await clickPoints(plan, { x: -100, y: 0 }, { x: 100, y: 0 });
     await wallTool.click();
     await commandButton(browser(), "Model Commit").click();
     seen.push(await expectOpenDialogFits());

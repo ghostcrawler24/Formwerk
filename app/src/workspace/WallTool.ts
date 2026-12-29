@@ -6,12 +6,13 @@ import type {
   ProjectUnits,
   SceneWall,
 } from "../backend/BackendClient";
+import { useBackendActivity } from "../backend/BackendContext";
 import { distance, samePoint } from "../plan/Plane";
 import { axisArc } from "../plan/WallPlan";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import { activeLayerFallback, newWallLayer } from "./ActiveLayer";
-import type { ChangeHandler } from "./Changes";
+import { refused, type ChangeHandler } from "./Changes";
 import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { usePointerField, type PointerField } from "./PointerField";
@@ -170,6 +171,7 @@ export function useWallTool({
   method: WallMethod;
   onMethodChange: (method: WallMethod) => void;
 }): WallTool {
+  const activity = useBackendActivity();
   const units = useUnits();
   const rule = wallMethod(method);
   // The points of the walls being drawn, the last one the origin of the next, and the
@@ -362,9 +364,9 @@ export function useWallTool({
     if (chain && last !== null && samePoint(last.point, point.point)) {
       return;
     }
-    const refused = points.length === 0 ? (rule.refusesStart?.(point) ?? null) : null;
-    setRefusal(refused);
-    if (refused !== null) {
+    const startRefusal = points.length === 0 ? (rule.refusesStart?.(point) ?? null) : null;
+    setRefusal(startRefusal);
+    if (startRefusal !== null) {
       return;
     }
     const added = [...points, point];
@@ -432,6 +434,10 @@ export function useWallTool({
   /** Ends a chain of two points or more at its last point; whether it did. */
   const end = (): boolean => {
     if (!active || !chain || points.length < 2) {
+      return false;
+    }
+    // In the first moment of a long action the chain stays (#502); a click never gets here.
+    if (refused(activity.refusal(), handleChange)) {
       return false;
     }
     finish(points, false);

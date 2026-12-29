@@ -85,6 +85,35 @@ test("mehrere Rückgängig als ein Schritt: eine Änderung dazwischen kommt erst
   expect(sent).toEqual(["undo", "undo", "createWall"]);
 });
 
+test("das Installieren kommt erst nach einem Schritt aus mehreren Aufträgen, auch während eines Öffnens", async () => {
+  const { backend, guard } = await opened();
+  const sent: string[] = [];
+  let read: () => void = () => {};
+  vi.spyOn(backend, "undo").mockImplementation(async () => {
+    sent.push("undo");
+    return { status: "error", error: { message: "" } };
+  });
+  vi.spyOn(backend, "installUpdate").mockImplementation(async () => {
+    sent.push("installUpdate");
+    return { status: "ok", data: null };
+  });
+  vi.spyOn(backend, "openProject").mockReturnValue(new Promise(() => {}));
+
+  const step = guard.inOrder(async (inTurn) => {
+    await new Promise<void>((resolve) => {
+      read = resolve;
+    });
+    await inTurn.undo();
+  });
+  void guard.client.openProject(FOLDER);
+  const installed = guard.client.installUpdate();
+  read();
+  await step;
+
+  expect(await installed).toEqual({ status: "ok", data: null });
+  expect(sent).toEqual(["undo", "installUpdate"]);
+});
+
 test("eine Änderung mit Nummer eines Punkts wird abgelehnt, solange eine andere läuft", async () => {
   const { backend, guard, wall } = await opened();
   const edit = vi.spyOn(backend, "editSlabOutline");

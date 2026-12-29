@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { Note, ProjectState } from "../backend/BackendClient";
+import type { BackendClient, Note, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { usePanelToggle } from "../layout/PanelSwitches";
 import { SymbolButton } from "../layout/SymbolButton";
+import { useDraft } from "../layout/useDraft";
 import { parseReferences, useReferenceIndex, type ReferenceIndex } from "./AiReferences";
 import { createdIds, type ChangeHandler } from "./Changes";
 import { ReferenceSuggestions, ReferenceText, useReferenceField } from "./References";
@@ -19,6 +20,36 @@ export const NOTES_PANEL = "notes";
 
 /** The title of the panel „Notizblock“. */
 export const NOTES_TITLE = "Notizblock";
+
+/** What is typed in a field of a note, and the value of the note it was typed over. */
+interface FieldDraft {
+  readonly typed: string;
+  readonly stored: string;
+}
+
+/** What is typed in the editor of a note and not saved. */
+interface NoteDraft {
+  readonly title: FieldDraft;
+  readonly text: FieldDraft;
+}
+
+/**
+ * The drafts whose saving is on its way or was refused (#502), by note, for the session:
+ * outside the editor, so that they are still there after another note, the panel closed or
+ * another project opened.
+ */
+const UNSAVED = new WeakMap<BackendClient, Map<string, NoteDraft>>();
+
+function unsavedOf(backend: BackendClient): Map<string, NoteDraft> {
+  const drafts = UNSAVED.get(backend) ?? new Map<string, NoteDraft>();
+  UNSAVED.set(backend, drafts);
+  return drafts;
+}
+
+/** What a field starts with: its `draft`, as long as the note still has the value under it. */
+function startOf(draft: FieldDraft | undefined, stored: string): string {
+  return draft?.stored === stored ? draft.typed : stored;
+}
 
 /**
  * The button *Notizblock* in the head of a view in the Compare Mode (#396), a symbol with its
@@ -148,47 +179,72 @@ export function NotesPanel({
           ))}
         </ul>
       )}
-      {note === null ? null : <NoteEditor note={note} index={index} target={target} handleChange={handleChange} />}
+      {note === null ? null : (
+        <NoteEditor
+          key={note.id}
+          folder={project.folder}
+          note={note}
+          index={index}
+          target={target}
+          handleChange={handleChange}
+        />
+      )}
     </div>
   );
 }
 
 /**
- * The editor of `note`: a field for the title and one for the text, each saved when it is
- * left and only if it differs from the note; the answer of the core goes to `handleChange`.
- * The fields follow the note when it changes from outside, e.g. with Rückgängig; when the
- * core refuses a change (an empty title), they show the note again. Below the text field the
+ * The editor of `note` of the project in `folder`: a field for the title and one for the text,
+ * each saved when it is left and only if it differs from the note; the answer of the core goes
+ * to `handleChange`. The fields follow the note when it changes from outside, e.g. with
+ * Rückgängig. What is not saved, e.g. while a long action runs, stays as typed until a later
+ * saving (#502); only an empty title, which no note has, gives way to the stored one. Below the text field the
  * references in it are shown as buttons that select their component in `target`.
  */
 function NoteEditor({
+  folder,
   note,
   index,
   target,
   handleChange,
 }: {
+  folder: string;
   note: Note;
   index: ReferenceIndex;
   target: SelectionTarget | null;
   handleChange: ChangeHandler;
 }) {
   const backend = useBackend();
-  const [title, setTitle] = useState(note.title);
-  const [text, setText] = useState(note.text);
-  // Only the components after `@` (Story 55), unlike the chat with the AI.
-  const list = useReferenceField(index, text, setText, { componentsOnly: true });
   // Each field follows its stored value, not the other one: leaving the title for the text
   // must not take the text being typed away.
-  useEffect(() => setTitle(note.title), [note.id, note.title]);
-  useEffect(() => setText(note.text), [note.id, note.text]);
+  const unsaved = unsavedOf(backend);
+  // With its time: a new note may get the ID of a deleted one.
+  const key = [folder, note.id, note.created].join("\n");
+  const kept = unsaved.get(key);
+  const [title, setTitle] = useDraft(note.title, startOf(kept?.title, note.title));
+  const [text, setText] = useDraft(note.text, startOf(kept?.text, note.text));
+  // Only the components after `@` (Story 55), unlike the chat with the AI.
+  const list = useReferenceField(index, text, setText, { componentsOnly: true });
 
   async function save() {
     if (title === note.title && text === note.text) {
+      unsaved.delete(key);
       return;
     }
+    const empty = title.trim() === "";
+    const draft: NoteDraft = {
+      title: { typed: empty ? note.title : title, stored: note.title },
+      text: { typed: text, stored: note.text },
+    };
+    unsaved.set(key, draft);
     const result = await backend.changeNote(note.id, title, text);
-    if (handleChange(result) !== "accepted") {
-      setTitle(note.title);
-      setText(note.text);
+    if (handleChange(result) === "accepted") {
+      // A later saving keeps its own draft.
+      if (unsaved.get(key) === draft) {
+        unsaved.delete(key);
+      }
+    } else if (empty) {
+      setTitle((now) => (now === title ? note.title : now));
     }
   }
 

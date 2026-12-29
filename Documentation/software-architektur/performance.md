@@ -293,6 +293,11 @@ sequenceDiagram
 - **Schließen:** `BackendThread::finish` nimmt nichts mehr an und wartet, bis alle
   eingetroffenen Aufträge fertig sind; erst dann endet der Prozess. Das Fenster ist da schon
   zu. Auf das Netz wartet es nicht, und kein weiterer Schritt eines Netz-Commands beginnt.
+- **Installieren einer neuen Version (M17):** `updates::install_update` wartet auf die
+  Warteschlange, dann auf die Netz-Commands (`OffTheLock`), und beendet die Warteschlange auf
+  dem Haupt-Thread mit `finish`. Scheitert das Installieren, nimmt sie mit `resume` wieder
+  Aufträge an ([ADR 0008](../../docs/adr/0008-netzzugriff-nur-in-den-adapter-crates.md)). In der
+  UI sperrt es nichts, es kommt nur nach allem, was vorher geschickt wurde (`BackendGuard`).
 - **Regel für den Lock:** Ein Auftrag hält den Lock des Orchestrators, solange er arbeitet; wer
   den Lock hat, weiß also, dass gerade nichts geschrieben wird. Wer den Lock hält (oder auf dem
   Backend-Thread läuft), wartet nie auf den Haupt-Thread: kein `run_on_main_thread` mit
@@ -331,6 +336,10 @@ sequenceDiagram
   bleiben frei. Gesperrt ist jedes Werkzeug, das zeichnet (`ToolDescription.draws`); seine
   Voreinstellungen bleiben frei, sie gehören dem Nutzer und nicht dem Projekt. Eine weitere lange Aktion ist ein Wert in `ProgressAction`, ein Text in
   `ACTION_TEXTS` und ihre Methode in `LONG_ACTIONS`.
+- **Eingaben bleiben (#502, gebaut):** Eine Ablehnung verwirft nichts, was getippt oder begonnen
+  ist, auch nicht in den ersten 200 ms. Klick und Enter, die eine Zeichnung oder Edit Action
+  beenden würden, hält `Tools.ts` vorher an (`BackendActivity.refusal`). Eine Notiz behält den
+  Text als Entwurf für die Sitzung, bis sie gespeichert ist, auch nach einem Projektwechsel.
 - **Reihenfolge im UI (#502, gebaut):** Was erst liest und dann ändert (Wand anlegen) oder
   mehrmals ändert (mehrere Rückgängig), läuft als ein Schritt (`inOrder`); Späteres wartet
   dahinter. Überholen sich eine Antwort neben der Schlange (Pull) und eine aus ihr, liest der

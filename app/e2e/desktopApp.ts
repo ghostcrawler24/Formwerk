@@ -7,6 +7,9 @@
  * fake GitHub and the one that refuses the first Push of „In main mergen“, reach it; only a
  * debug build reads them (app/src-tauri/src/test_overrides.rs).
  *
+ * The ports of the two drivers come from `FORMWERK_E2E_DRIVER_PORT` (driverPorts.ts), so
+ * several runs go side by side; a run only ever ends the tauri-driver it started itself.
+ *
  * Prerequisites and the call are described in app/README.md, „End-to-End-Test“.
  */
 
@@ -18,11 +21,10 @@ import { fileURLToPath } from "node:url";
 
 import { remote } from "webdriverio";
 
+import { DRIVER_PORT_VARIABLE, driverPorts, requireFreePorts, type DriverPorts } from "./driverPorts.ts";
+
 /** The root of the repository, two levels above this file. */
 const REPOSITORY = fileURLToPath(new URL("../../", import.meta.url));
-
-/** The port of tauri-driver; it starts the native driver on the next one (4445). */
-const DRIVER_PORT = 4444;
 
 /** How long tauri-driver may take until it listens. */
 const DRIVER_START_TIMEOUT_MS = 15_000;
@@ -94,12 +96,14 @@ export async function startDesktopApp(options: DesktopAppOptions): Promise<Deskt
     );
   }
 
-  const driver = startTauriDriver(options);
+  const ports = driverPorts(process.env[DRIVER_PORT_VARIABLE]);
+  await requireFreePorts(ports, listens);
+  const driver = startTauriDriver(options, ports);
   try {
-    await waitForPort(DRIVER_PORT, driver);
+    await waitForPort(ports.driver, driver);
     const browser = await remote({
       hostname: "127.0.0.1",
-      port: DRIVER_PORT,
+      port: ports.driver,
       logLevel: "warn",
       waitforTimeout: WAIT_TIMEOUT_MS,
       capabilities: {
@@ -133,8 +137,8 @@ interface Driver {
   ended: string | null;
 }
 
-function startTauriDriver(options: DesktopAppOptions): Driver {
-  const args = ["--port", String(DRIVER_PORT)];
+function startTauriDriver(options: DesktopAppOptions, ports: DriverPorts): Driver {
+  const args = ["--port", String(ports.driver), "--native-port", String(ports.native)];
   const nativeDriver = process.env.MSEDGEDRIVER;
   if (nativeDriver !== undefined && nativeDriver !== "") {
     args.push("--native-driver", nativeDriver);
@@ -153,6 +157,8 @@ function startTauriDriver(options: DesktopAppOptions): Driver {
       FORMWERK_E2E_GITHUB: options.githubRepository ?? "",
       // Only for the demo of M9.3, which shows the refused Push of „In main mergen“.
       FORMWERK_E2E_REJECT_MERGE_PUSH: options.rejectMergePush === true ? "1" : "",
+      // No demo asks for a new version (#529): without a source a debug build never does.
+      FORMWERK_E2E_UPDATE_SOURCE: "",
     },
     stdio: ["ignore", "inherit", "inherit"],
   });

@@ -10,6 +10,7 @@ import {
   type MockAttributeEntry,
 } from "../src/backend/MockBackendClient";
 import { showLeftPanels } from "./shellButtons";
+import { typeWhenShown } from "./typeWhenShown";
 
 /**
  * Ebenen-Panel mit Ordnern (#174) at Seam C: the panel „Ebenen“ registers on the left
@@ -125,6 +126,41 @@ test("the layers stand in their folders as a tree, folders first and each by nam
   expect(within(tree).queryByRole("treeitem", { name: "Innenwände" })).toBeNull();
   fireEvent.click(switchOf(tree, "Ordner Tragwerk"));
   expect(within(tree).getByRole("treeitem", { name: "Stützen" })).toBeInTheDocument();
+});
+
+test("what is typed into a Verschneidungsgruppe the moment it appears stays", async () => {
+  const name = "Verschneidungsgruppe: Wand";
+  typeWhenShown(() => screen.queryByRole("textbox", { name, hidden: true }), "7");
+
+  const tree = await openPanel(musterhausBackend());
+
+  const group = within(tree).getByRole("textbox", { name });
+  await waitFor(() => expect(group).toHaveValue("7"), { timeout: 1000 });
+});
+
+test("a refused Verschneidungsgruppe stays as typed, and a later try succeeds (#502)", async () => {
+  const backend = musterhausBackend();
+  const tree = await openPanel(backend);
+  const group = within(tree).getByRole("textbox", { name: "Verschneidungsgruppe: Wand" });
+  const change = vi.spyOn(backend, "changeCadAttributes").mockResolvedValueOnce({
+    status: "error",
+    error: { message: "Der Ordner ist gesperrt." },
+  });
+
+  fireEvent.change(group, { target: { value: "7" } });
+  fireEvent.blur(group);
+
+  expect(await screen.findByText("Der Ordner ist gesperrt.")).toBeVisible();
+  expect(group).toHaveValue("7");
+  fireEvent.blur(group);
+  await waitFor(() => expect(change).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(within(banner()).getByRole("button", { name: "Rückgängig" })).toHaveAttribute(
+      "title",
+      "Rückgängig: Layer ändern (Strg+Z)",
+    ),
+  );
+  expect(group).toHaveValue("7");
 });
 
 test("each switch and the Verschneidungsgruppe show their layer and change it at once as „Layer ändern“", async () => {

@@ -7,7 +7,7 @@ import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/
 import { mockSlabMesh } from "../src/backend/mock/Scene";
 import { viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
-import { findToolButton, toolButton } from "./shellButtons";
+import { chooseMethod, findToolButton, showOtherPanels, toolButton } from "./shellButtons";
 
 // Fortschritt und Sperre einer langen Aktion (#502): Beim Öffnen zeigt ein Balken „120 / 501
 // Bauteile“; so lange ändert nichts das Projekt, auch nicht über Tasten, Griffe, Infobox und
@@ -110,9 +110,10 @@ async function openPlan(backend: MockBackendClient): Promise<HTMLElement> {
 
 /**
  * Starts „Von GitHub öffnen“ from the open project and closes its dialog: the clone goes on,
- * and the project behind it can be used. Waits until the bar shows.
+ * and the project behind it can be used. Runs `atOnce` in the first moment, before the bar
+ * shows, and waits until it does.
  */
-async function openAnotherMeanwhile(backend: MockBackendClient) {
+async function openAnotherMeanwhile(backend: MockBackendClient, atOnce: () => void = () => {}) {
   const clone = held(backend, "cloneProject");
   fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Projekt" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Von GitHub öffnen…" }));
@@ -125,6 +126,7 @@ async function openAnotherMeanwhile(backend: MockBackendClient) {
   await waitFor(() => expect(open).toBeEnabled());
   fireEvent.click(open);
   fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+  atOnce();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await screen.findByRole("progressbar");
   return clone;
@@ -357,6 +359,179 @@ test.each([
   },
 );
 
+test("Enter im Eingabefeld am Zeiger verwirft während der Aktion nichts: die Eingabe steht danach noch da", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  const move = vi.spyOn(backend, "moveObjects");
+  fireEvent.click(plan, at(plan, IN_SLAB));
+  // The body of the selected slab starts „Verschieben“.
+  fireEvent.click(plan, at(plan, IN_SLAB));
+  fireEvent.pointerMove(plan, { ...at(plan, { x: 4.6, y: 1.3 }), pointerId: 1 });
+  key("2");
+  const length = () => screen.getByRole("textbox", { name: "Länge" });
+  expect(length()).toHaveValue("2");
+  const clone = await openAnotherMeanwhile(backend);
+
+  fireEvent.keyDown(length(), { key: "Enter" });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(REASON);
+  expect(move).not.toHaveBeenCalled();
+  expect(length()).toHaveValue("2");
+  await clone.answer(failed("Keine Verbindung."));
+  fireEvent.keyDown(length(), { key: "Enter" });
+  await waitFor(() => expect(move).toHaveBeenCalledOnce());
+  expect(move.mock.calls[0][0]).toEqual(["slab-001"]);
+});
+
+test.each(["Enter", "Klick"])(
+  "eine begonnene Wand bleibt auch, wenn %s sie im ersten Moment der Aktion beenden soll",
+  async (end) => {
+    const backend = musterhausBackend();
+    const plan = await openPlan(backend);
+    const createWall = vi.spyOn(backend, "createWall");
+    key("w");
+    fireEvent.click(plan, at(plan, { x: 1, y: 3.5 }));
+    fireEvent.pointerMove(plan, { ...at(plan, { x: 3, y: 3.5 }), pointerId: 1 });
+    if (end === "Enter") {
+      key("2");
+    }
+    const clone = await openAnotherMeanwhile(backend, () => {
+      if (end === "Enter") {
+        fireEvent.keyDown(screen.getByRole("textbox", { name: "Länge" }), { key: "Enter" });
+      } else {
+        fireEvent.click(plan, at(plan, { x: 3, y: 3.5 }));
+      }
+    });
+    await clone.answer(failed("Keine Verbindung."));
+    expect(createWall).not.toHaveBeenCalled();
+
+    if (end === "Enter") {
+      const length = screen.getByRole("textbox", { name: "Länge" });
+      expect(length).toHaveValue("2");
+      fireEvent.keyDown(length, { key: "Enter" });
+    } else {
+      fireEvent.click(plan, at(plan, { x: 3, y: 3.5 }));
+    }
+
+    await waitFor(() => expect(createWall).toHaveBeenCalledOnce());
+    expect(createWall.mock.calls[0][0]).toMatchObject({ start: [1, 3.5], end: [3, 3.5] });
+  },
+);
+
+test.each(["Klick", "Enter"])(
+  "eine begonnene Decke bleibt, wenn %s sie im ersten Moment der Aktion schließen soll",
+  async (end) => {
+    const backend = musterhausBackend();
+    const plan = await openPlan(backend);
+    const createSlab = vi.spyOn(backend, "createSlab");
+    fireEvent.click(toolButton("Decke"));
+    const click = (x: number, y: number) => fireEvent.click(plan, at(plan, { x, y }));
+    const close = () => (end === "Klick" ? click(1, 3.4) : key("Enter"));
+    click(1, 3.4);
+    click(3, 3.4);
+    click(3, 4);
+    const clone = await openAnotherMeanwhile(backend, close);
+    await clone.answer(failed("Keine Verbindung."));
+    expect(createSlab).not.toHaveBeenCalled();
+
+    close();
+
+    await waitFor(() => expect(createSlab).toHaveBeenCalledOnce());
+  },
+);
+
+test.each([
+  ["Fenster", "n", "createWindow"],
+  ["Tür", "d", "createDoor"],
+] as const)(
+  "der gesetzte Ort von „%s“ bleibt, wenn ein Klick im ersten Moment der Aktion anlegen soll",
+  async (_, shortcut, method) => {
+    const backend = musterhausBackend();
+    const plan = await openPlan(backend);
+    const create = vi.spyOn(backend, method);
+    key(shortcut);
+    fireEvent.click(plan, at(plan, { x: 0.25, y: 2 }));
+    const side = () => fireEvent.click(plan, at(plan, { x: 0.25, y: 2.05 }));
+    const clone = await openAnotherMeanwhile(backend, side);
+    await clone.answer(failed("Keine Verbindung."));
+    expect(create).not.toHaveBeenCalled();
+
+    side();
+
+    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  },
+);
+
+test.each([
+  ["Fenster", "n", "createWindow"],
+  ["Tür", "d", "createDoor"],
+] as const)(
+  "der getippte Abstand von „%s“ steht nach der Aktion noch da, wenn Enter ihn im ersten Moment übernehmen soll",
+  async (_, shortcut, method) => {
+    const backend = musterhausBackend();
+    const plan = await openPlan(backend);
+    const create = vi.spyOn(backend, method);
+    key(shortcut);
+    fireEvent.pointerMove(plan, { ...at(plan, { x: 0.25, y: 2 }), pointerId: 1 });
+    const distance = () => screen.getByRole("textbox", { name: "Länge" });
+    await screen.findByRole("textbox", { name: "Länge" });
+    fireEvent.change(distance(), { target: { value: "0.3" } });
+    const enter = () => fireEvent.keyDown(distance(), { key: "Enter" });
+    const clone = await openAnotherMeanwhile(backend, enter);
+    await clone.answer(failed("Keine Verbindung."));
+    expect(distance()).toHaveValue("0.3");
+
+    enter();
+    fireEvent.click(plan, at(plan, { x: 0.25, y: 2.05 }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+    expect(create.mock.calls[0][0]).toMatchObject({ distance: 0.3 });
+  },
+);
+
+test("ein Wandzug bleibt, wenn Enter ihn im ersten Moment der Aktion beenden soll", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  const createWalls = vi.spyOn(backend, "createWalls");
+  key("w");
+  await chooseMethod("Polywand");
+  for (const [x, y] of [
+    [1, 3.4],
+    [3, 3.4],
+    [3, 4],
+  ]) {
+    fireEvent.click(plan, at(plan, { x, y }));
+  }
+  const clone = await openAnotherMeanwhile(backend, () => key("Enter"));
+  await clone.answer(failed("Keine Verbindung."));
+  expect(createWalls).not.toHaveBeenCalled();
+
+  key("Enter");
+
+  await waitFor(() => expect(createWalls).toHaveBeenCalledOnce());
+});
+
+test("eine Notiz, deren Speichern die Aktion ablehnt, behält den Text und wird danach gespeichert", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+  await showOtherPanels();
+  const panel = screen.getByRole("region", { name: "Notizblock" });
+  fireEvent.click(await within(panel).findByRole("button", { name: "Neue Notiz" }));
+  const text = await within(panel).findByRole("textbox", { name: "Text" });
+  const clone = await openAnotherMeanwhile(backend);
+
+  fireEvent.change(text, { target: { value: "Entwurf" } });
+  fireEvent.blur(text);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(REASON);
+  expect(text).toHaveValue("Entwurf");
+  await clone.answer(failed("Keine Verbindung."));
+  fireEvent.blur(text);
+  await waitFor(async () =>
+    expect(await backend.notes()).toMatchObject({ data: [{ id: "note-001", text: "Entwurf" }] }),
+  );
+});
+
 test("während der Aktion geht kein Auftrag an die KI, und der Text bleibt stehen", async () => {
   const backend = musterhausBackend();
   await openPlan(backend);
@@ -450,6 +625,44 @@ test.each([
     await waitFor(() => expect(sent).toEqual([method, "undo"]));
   },
 );
+
+test("„Installieren und neu starten“ gleich nach dem Zeichnen kommt nach der Wand, die noch ihre Voreinstellungen liest", async () => {
+  const backend = musterhausBackend();
+  vi.spyOn(backend, "checkForUpdate").mockResolvedValue({
+    status: "ok",
+    data: { version: "0.1.1", notes: null },
+  });
+  const plan = await openPlan(backend);
+  const sent: string[] = [];
+  const createWall = backend.createWall.bind(backend);
+  vi.spyOn(backend, "createWall").mockImplementation((wall) => {
+    sent.push("createWall");
+    return createWall(wall);
+  });
+  vi.spyOn(backend, "installUpdate").mockImplementation(() => {
+    sent.push("installUpdate");
+    return new Promise(() => {});
+  });
+  let loaded: () => void = () => {};
+  const toolPresets = backend.toolPresets.bind(backend);
+  vi.spyOn(backend, "toolPresets").mockImplementation(async (tool) => {
+    if (tool === "wall") {
+      await new Promise<void>((resolve) => {
+        loaded = resolve;
+      });
+    }
+    return toolPresets(tool);
+  });
+
+  key("w");
+  fireEvent.click(plan, at(plan, { x: 1, y: 3.5 }));
+  fireEvent.click(plan, at(plan, { x: 4, y: 3.5 }));
+  fireEvent.click(screen.getByRole("button", { name: "Installieren und neu starten" }));
+  expect(sent).toEqual([]);
+  await act(async () => loaded());
+
+  await waitFor(() => expect(sent).toEqual(["createWall", "installUpdate"]));
+});
 
 test("Rückgängig gleich nach dem Ausschneiden kommt nach dem Löschen, das noch auf die Kopie wartet", async () => {
   const backend = musterhausBackend();
