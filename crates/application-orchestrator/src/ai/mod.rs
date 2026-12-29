@@ -99,7 +99,7 @@ pub use memory::{AiDirective, AiDirectiveList, AiDirectiveScope, AiDirectiveStat
 pub use models::{AiModel, AiProviderInfo};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 pub use patch_fields::{AiPatch, AiPatchedEntry, AiPatchedField};
-pub use prices::{AiPrice, AiPriceList};
+pub use prices::{AiPrice, AiPriceList, AiRates};
 pub use proposal::ProposedChange;
 pub use registry::{AiProjectReader, AiToolAnswer, RegisteredAiTool};
 pub use run::{DEFAULT_MAX_ROUNDS, MAX_ROUNDS_LIMIT, run_ai_order, run_ai_order_with};

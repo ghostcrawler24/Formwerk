@@ -5,6 +5,7 @@ import type {
   AiKeyCheck,
   AiPrice,
   AiProviderInfo,
+  AiRates,
   AiServer,
   AiUsageRow,
 } from "../backend/BackendClient";
@@ -18,7 +19,6 @@ import {
   formatTokens,
   priceText,
   useAiUsageAndPrices,
-  type AiPriceValues,
   type AiUsageAndPrices,
 } from "./AiUsage";
 import "./AccountsDialog.css";
@@ -239,12 +239,12 @@ function PriceRow({
   onRefusal: (message: string | null) => void;
 }) {
   // What the user typed into each field; without an entry the price as the core has it.
-  const [typed, setTyped] = useState<Partial<Record<keyof AiPriceValues, string>>>({});
+  const [typed, setTyped] = useState<Partial<Record<keyof AiRates, string>>>({});
   const dirty = Object.keys(typed).length > 0;
 
   async function apply() {
-    const value = (key: keyof AiPriceValues) =>
-      Number((typed[key] ?? priceText(price[key])).replace(",", "."));
+    const value = (key: keyof AiRates) =>
+      Number((typed[key] ?? priceText(price.rates[key])).replace(",", "."));
     const message = await usage.setPrice(price.model, {
       input: value("input"),
       output: value("output"),
@@ -268,7 +268,7 @@ function PriceRow({
             aria-label={`Preis ${label} für ${price.name}`}
             inputMode="decimal"
             autoComplete="off"
-            value={typed[key] ?? priceText(price[key])}
+            value={typed[key] ?? priceText(price.rates[key])}
             onChange={(event) => setTyped({ ...typed, [key]: event.target.value })}
           />
         </label>

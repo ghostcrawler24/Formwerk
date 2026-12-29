@@ -143,7 +143,7 @@ export type { AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed } from "
 export type { AiChatRecord, AiChatSummary, AiModel, AiProviderInfo } from "./bindings";
 export type { AiLockAnswer, AiLockQuestion } from "./bindings";
 export type { AiDirective, AiDirectiveList, AiDirectiveScope, AiMemory } from "./bindings";
-export type { AiOrderUsage, AiPrice, AiPriceList, AiUsage, AiUsageRow } from "./bindings";
+export type { AiOrderUsage, AiPrice, AiPriceList, AiRates, AiUsage, AiUsageRow } from "./bindings";
 
 /** The commands generated from Rust, each with the documentation of its Tauri command. */
 type Commands = typeof commands;

@@ -23,7 +23,7 @@ use application_orchestrator::Note;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
     AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiDirectiveScope, AiLockAnswer, AiMemory,
-    AiOpenSet, AiPriceList, AiProviderInfo, AiUsage,
+    AiOpenSet, AiPriceList, AiProviderInfo, AiRates, AiUsage,
 };
 use application_orchestrator::{
     AiAccess, CadAttributeEdit, CadAttributeList, ChangeResult, ComponentEntry, CornerMove,
@@ -1179,12 +1179,10 @@ backend_commands! {
     /// (`changed`).
     fn ai_prices() -> AiPriceList => ai_prices();
 
-    /// Sets the prices of the model `model` (USD for a million tokens in, out, read from the
-    /// cache and written to it) and answers
-    /// with the list. An error for a price below 0 or that is no number.
-    fn set_ai_price(model: String, input: f64, output: f64, cache_read: f64, cache_write: f64)
-        -> Result<AiPriceList, ErrorMessage>
-        => set_ai_price(&model, input, output, cache_read, cache_write);
+    /// Sets the price of the model `model` to `rates` and answers with the list. An error for a
+    /// price below 0 or that is no number.
+    fn set_ai_price(model: String, rates: AiRates) -> Result<AiPriceList, ErrorMessage>
+        => set_ai_price(&model, rates);
 
     /// Takes every change of the user back, so the shipped prices count again; answers with the
     /// list.

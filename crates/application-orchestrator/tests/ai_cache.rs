@@ -8,7 +8,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use ai_provider::{AiRequest, ScriptedProvider};
 use application_orchestrator::Orchestrator;
-use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderEnd, run_ai_order};
+use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderEnd, AiRates, run_ai_order};
 
 mod support;
 use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with};
@@ -30,6 +30,16 @@ fn open(
     orchestrator.add_ai_provider("claude", "Claude", provider.clone());
     orchestrator.set_ai_clock(|| UNIX_EPOCH + Duration::from_secs(OCTOBER_24));
     (Mutex::new(orchestrator), project, provider)
+}
+
+/// The rates in, out, read from the cache and written to it.
+fn rates(input: f64, output: f64, cache_read: f64, cache_write: f64) -> AiRates {
+    AiRates {
+        input,
+        output,
+        cache_read,
+        cache_write,
+    }
 }
 
 fn run(orchestrator: &Mutex<Orchestrator>, text: &str, mode: AiMode) -> AiOrderEnd {
@@ -87,7 +97,11 @@ fn the_price_list_has_the_prices_of_the_cache_and_the_user_changes_them() {
     let prices = |model: &str| {
         let list = orchestrator.lock().unwrap().ai_prices();
         let price = list.prices.into_iter().find(|p| p.model == model).unwrap();
-        (price.cache_read, price.cache_write, price.changed)
+        (
+            price.rates.cache_read,
+            price.rates.cache_write,
+            price.changed,
+        )
     };
     assert_eq!(prices(OPUS), (0.2, 5.0, false));
     assert_eq!(prices("claude-haiku-5-5"), (0.01, 0.125, false));
@@ -97,7 +111,7 @@ fn the_price_list_has_the_prices_of_the_cache_and_the_user_changes_them() {
     orchestrator
         .lock()
         .unwrap()
-        .set_ai_price(OPUS, 4.0, 20.0, 0.4, 5.0)
+        .set_ai_price(OPUS, rates(4.0, 20.0, 0.4, 5.0))
         .unwrap();
 
     assert_eq!(prices(OPUS), (0.4, 5.0, true));
@@ -138,7 +152,7 @@ fn usage_and_prices_saved_before_the_cache_stay_readable() {
     let list = orchestrator.lock().unwrap().ai_prices();
     let prices = |model: &str| {
         let price = list.prices.iter().find(|p| p.model == model).unwrap();
-        (price.cache_read, price.cache_write)
+        (price.rates.cache_read, price.rates.cache_write)
     };
     assert_eq!(prices(OPUS), (0.4, 10.0));
     assert_eq!(prices("mein-modell"), (2.0, 2.0));

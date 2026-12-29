@@ -1,15 +1,12 @@
 import { useEffect, useState } from "react";
 
 import type {
-  AiPrice,
   AiPriceList,
+  AiRates,
   AiUsage,
   BackendClient,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-
-/** What a million tokens of a model cost, each way the usage counts them. */
-export type AiPriceValues = Pick<AiPrice, "input" | "output" | "cacheRead" | "cacheWrite">;
 
 /** Usage and prices of the AI (#231) as the dialog „Konten“ uses them. */
 export interface AiUsageAndPrices {
@@ -17,8 +14,8 @@ export interface AiUsageAndPrices {
   readonly usage: AiUsage | null;
   /** The price list; `null` until loaded. */
   readonly prices: AiPriceList | null;
-  /** Sets the prices of `model`; the core's message if it did not, else `null`. */
-  setPrice(model: string, price: AiPriceValues): Promise<string | null>;
+  /** Sets the price of `model`; the core's message if it did not, else `null`. */
+  setPrice(model: string, rates: AiRates): Promise<string | null>;
   /** Takes every change of the prices back. The core's message if it did not, else `null`. */
   resetPrices(): Promise<string | null>;
 }
@@ -63,8 +60,8 @@ export function useAiUsageAndPrices(): AiUsageAndPrices {
   return {
     usage,
     prices,
-    async setPrice(model, { input, output, cacheRead, cacheWrite }) {
-      const answer = await backend.setAiPrice(model, input, output, cacheRead, cacheWrite);
+    async setPrice(model, rates) {
+      const answer = await backend.setAiPrice(model, rates);
       if (answer.status === "error") {
         return answer.error.message;
       }

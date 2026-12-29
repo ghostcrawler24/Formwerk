@@ -16,6 +16,7 @@ import type {
   AiOrderEnded,
   AiPriceList,
   AiProviderInfo,
+  AiRates,
   AiUsage,
   AvailableUpdate,
   BackendClient,
@@ -2350,14 +2351,8 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve(this.#ai.prices());
   }
 
-  setAiPrice(
-    model: string,
-    input: number,
-    output: number,
-    cacheRead: number,
-    cacheWrite: number,
-  ): Promise<Result<AiPriceList, ErrorMessage>> {
-    return Promise.resolve(this.#ai.setPrice(model, { input, output, cacheRead, cacheWrite }));
+  setAiPrice(model: string, rates: AiRates): Promise<Result<AiPriceList, ErrorMessage>> {
+    return Promise.resolve(this.#ai.setPrice(model, rates));
   }
 
   resetAiPrices(): Promise<Result<AiPriceList, ErrorMessage>> {

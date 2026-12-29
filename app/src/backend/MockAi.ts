@@ -16,9 +16,9 @@ import type {
   AiOrderEnded,
   AiOrderStatus,
   AiOrderUsage,
-  AiPrice,
   AiPriceList,
   AiProviderInfo,
+  AiRates,
   AiServer,
   AiUsage,
   ErrorMessage,
@@ -189,11 +189,8 @@ export class MockAi {
   }
 
   /** Sets the price of `model`, like the core: a price below 0 is refused. */
-  setPrice(
-    model: string,
-    given: Pick<AiPrice, "input" | "output" | "cacheRead" | "cacheWrite">,
-  ): Result<AiPriceList, ErrorMessage> {
-    if (!Object.values(given).every((price) => price >= 0) || model.trim() === "") {
+  setPrice(model: string, rates: AiRates): Result<AiPriceList, ErrorMessage> {
+    if (!Object.values(rates).every((price) => price >= 0) || model.trim() === "") {
       return {
         status: "error",
         error: { message: "Ein Preis ist eine Zahl ab 0, für ein Modell." },
@@ -203,13 +200,13 @@ export class MockAi {
     const changed =
       shipped === undefined ||
       (["input", "output", "cacheRead", "cacheWrite"] as const).some(
-        (key) => shipped[key] !== given[key],
+        (key) => shipped.rates[key] !== rates[key],
       );
     const known = this.#prices.prices.find((price) => price.model === model);
     if (known === undefined) {
-      this.#prices.prices.push({ model, name: model, ...given, changed });
+      this.#prices.prices.push({ model, name: model, rates, changed });
     } else {
-      Object.assign(known, { ...given, changed });
+      Object.assign(known, { rates, changed });
     }
     return { status: "ok", data: this.prices() };
   }

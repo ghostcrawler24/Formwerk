@@ -45,8 +45,8 @@ const PRICES: AiPriceList = {
   asOf: "2026-10-24",
   currency: "USD",
   prices: [
-    { model: "claude-opus-5-5", name: "Claude Opus 5.5", input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, changed: false },
-    { model: "claude-haiku-5-5", name: "Claude Haiku 5.5", input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, changed: false },
+    { model: "claude-opus-5-5", name: "Claude Opus 5.5", rates: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }, changed: false },
+    { model: "claude-haiku-5-5", name: "Claude Haiku 5.5", rates: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 }, changed: false },
   ],
 };
 
