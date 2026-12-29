@@ -248,7 +248,7 @@ export function useTools({
   /** Takes a new user origin (Benutzerursprung), `null` for the project zero point. */
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
   handleChange: ChangeHandler;
-  /** The Storeys of the project, for the popup „Auf Geschoss“. */
+  /** The Storeys of the project, for the popup „Auf Geschoss“ and the elevation of this one. */
   storeys: readonly ProjectStorey[];
   /**
    * Takes the project state of the dialogs the tools open, e.g. the settings dialog, which
@@ -390,6 +390,7 @@ export function useTools({
     instances.push(
       description.use({
         storeyId,
+        elevation: storeys.find(({ id }) => id === storeyId)?.elevation,
         scene,
         aids: tracked,
         handleChange: finished,

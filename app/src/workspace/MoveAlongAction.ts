@@ -275,8 +275,7 @@ function snappedMoves(
   const found = snapOpening({
     centre: opening.centerDistance + first.along,
     width: opening.width,
-    bottom: opening.bottom,
-    top: opening.top,
+    edgesAt: () => opening,
     wallLength: wallLength(wall),
     neighbours: staying,
   });

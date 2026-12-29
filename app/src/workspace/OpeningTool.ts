@@ -21,11 +21,14 @@ import {
 import type { PreviewShape, ViewportPointer } from "../viewport";
 import { useCadAttributeLists } from "./AttributePreviews";
 import { roundToMillimetres } from "./Millimetres";
+import { referenceAboveFloor } from "./OpeningHeight";
 import {
   centreForDistance,
   distanceShown,
   FROM_WALL_START,
+  sameHeight,
   snapOpening,
+  type OpeningEdges,
   type OpeningReference,
   type OpeningSnapFound,
 } from "./OpeningSnap";
@@ -145,7 +148,7 @@ export function useOpeningTool(
   context: ToolContext,
 ): OpeningToolState {
   const { tool, label, subject, title, onlyInAWall, bottomKey, standard, byClick } = description;
-  const { scene, active } = context;
+  const { scene, active, elevation } = context;
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [anchor, setAnchor] = useSessionSetting(description.anchor);
@@ -169,6 +172,7 @@ export function useOpeningTool(
   };
   const width = length("width");
   const height = length("height");
+  // Its edges measured from the reference of its height, as its values name them.
   const atTop = value(HEIGHT_ANCHOR) === "top";
   const bottom = atTop ? roundCoordinate(length(HEAD_HEIGHT) - height) : length(bottomKey);
   const top = roundCoordinate(bottom + height);
@@ -180,19 +184,35 @@ export function useOpeningTool(
   /** The anchor point of an opening whose centre lies at `centre`. */
   const distanceOf = (centre: number) =>
     anchor === "left" ? centre - width / 2 : anchor === "right" ? centre + width / 2 : centre;
+  /**
+   * The edges above the floor of `wall` with the centre at `centre`; `null` where the scene does
+   * not tell the reference of the height there.
+   */
+  const edgesAt = (wall: SceneWall, centre: number): OpeningEdges | null => {
+    const above = referenceAboveFloor(value(HEIGHT_REFERENCE), wall, centre, scene, elevation);
+    return above === null
+      ? null
+      : { bottom: roundCoordinate(bottom + above), top: roundCoordinate(top + above) };
+  };
   /** The other openings of `wall`. */
   const neighboursOf = (wall: SceneWall) =>
     (scene.openings ?? []).filter((opening) => opening.hostId === wall.entityId);
-  /** The opening of the wall the one at `place` would overlap; `null` for none. */
+  /**
+   * The opening of the wall the one at `place` would overlap; `null` for none, and where its
+   * edges are not known: then the kernel decides on „Anlegen“.
+   */
   const overlapped = (place: OpeningPlace): SceneOpening | null => {
     const centre = centreOf(place);
+    const edges = edgesAt(place.wall, centre);
+    if (edges === null) {
+      return null;
+    }
     return (
       neighboursOf(place.wall).find(
         (opening) =>
           centre - width / 2 < opening.centerDistance + opening.width / 2 - 1e-9 &&
           opening.centerDistance - opening.width / 2 < centre + width / 2 - 1e-9 &&
-          bottom < opening.top - 1e-9 &&
-          opening.bottom < top - 1e-9,
+          sameHeight(edges, opening),
       ) ?? null
     );
   };
@@ -208,8 +228,7 @@ export function useOpeningTool(
     const snapped = snapOpening({
       centre: centreAt(roundToMillimetres(along)),
       width,
-      bottom,
-      top,
+      edgesAt: (centre) => edgesAt(wall, centre),
       wallLength: wallLength(wall),
       neighbours: neighboursOf(wall),
     });
@@ -344,6 +363,9 @@ export function useOpeningTool(
     field,
   };
 }
+
+/** The key of what the height of the opening is measured from, e.g. `slabTop`. */
+const HEIGHT_REFERENCE = "heightReference";
 
 /** The key of the anchor of the height: which edge of the opening its value fixes. */
 const HEIGHT_ANCHOR = "heightAnchor";

@@ -204,6 +204,8 @@ export interface SegmentChoice {
 export interface ToolContext {
   /** The Storey of the view. */
   readonly storeyId: string;
+  /** Its elevation in metres; missing for a Storey the project does not list. */
+  readonly elevation?: number;
   /**
    * What the view shows of it: the display meshes, the walls, the slabs (#307) and the
    * windows and doors (#331).
