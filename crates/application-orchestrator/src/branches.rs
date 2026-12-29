@@ -340,6 +340,7 @@ impl Orchestrator {
         self.version_control
             .delete_branch(folder, name)
             .map_err(version_control_error)?;
+        self.forget_branch_of_views(name);
         self.branches()
     }
 

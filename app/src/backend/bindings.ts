@@ -2258,6 +2258,26 @@ async installUpdate() : Promise<Result<null, ErrorMessage>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The branches the views of the open project stand on (#585), by the ID of their View, the
+ * 3D view as `3d`: only branches that still exist, none without an open project.
+ */
+async viewBranches() : Promise<Partial<{ [key in string]: string[] }>> {
+    return await TAURI_INVOKE("view_branches");
+},
+/**
+ * Keeps for the next start, in the user-local folder, that the view `view_id` of the open
+ * project stands on the branch `branch`; the project stays as it is.
+ */
+async rememberViewBranch(viewId: string, branch: string) : Promise<void> {
+    await TAURI_INVOKE("remember_view_branch", { viewId, branch });
+},
+/**
+ * Drops that the view `view_id` stands on the branch `branch`: its tab is closed.
+ */
+async forgetViewBranch(viewId: string, branch: string) : Promise<void> {
+    await TAURI_INVOKE("forget_view_branch", { viewId, branch });
 }
 }
 

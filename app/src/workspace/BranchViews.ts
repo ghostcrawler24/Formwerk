@@ -1,19 +1,25 @@
-import type { ProjectStorey } from "../backend/BackendClient";
+import type { ProjectState, ProjectStorey } from "../backend/BackendClient";
 import { floorPlanTitle } from "./FloorPlan";
-import { floorPlanId } from "./StoreySwitcher";
+import { floorPlanId, floorPlanViewId } from "./StoreySwitcher";
 import { THREE_D_TITLE, THREE_D_VIEW } from "./ThreeDView";
 
 /**
- * A view on a Model Branch (#385): the floor plan View `viewId` (#577), which shows the Storey
- * `storeyId`, on the branch `branch`, only to look at, in a tab of its own. It lives for the
- * session, until its tab is closed or its branch deleted (#393); it shows its branch after a
- * switch as well. The floor plan of the current branch is a view of its own, which follows the
- * switches.
+ * A view on a Model Branch (#385): the floor plan View `viewId` (#577) on the branch `branch`,
+ * only to look at, in a tab of its own. It lives until its tab is closed or its branch deleted
+ * (#393), also after a restart (#585); it shows its branch after a switch as well. The floor
+ * plan of the current branch is a view of its own, which follows the switches.
  */
 export interface BranchView {
   readonly viewId: string;
-  readonly storeyId: string;
   readonly branch: string;
+}
+
+/** The Storey the view `view` shows; `undefined` while the project does not have it. */
+export function branchViewStorey(
+  project: Pick<ProjectState, "storeys" | "views">,
+  view: BranchView,
+): ProjectStorey | undefined {
+  return project.storeys.find((storey) => floorPlanViewId(project.views, storey.id) === view.viewId);
 }
 
 /**

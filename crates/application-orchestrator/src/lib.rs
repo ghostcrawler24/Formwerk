@@ -9,7 +9,8 @@
 //! Every operation returns plain data or an [`OrchestratorError`] with a message for the
 //! UI, never a panic. Each group of operations has its own module with an `impl
 //! Orchestrator` block: `projects.rs` (create, open, close, project state),
-//! `recent_projects.rs` (the list of recently used projects), `changes.rs` (changes to
+//! `recent_projects.rs` (the list of recently used projects), `view_branches.rs` (the branch
+//! each view stands on, #585), `changes.rs` (changes to
 //! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen; „Decke anlegen“ in
 //! `slab_creation.rs`, „Aussparung anlegen“ in `slab_cutout.rs`, „Umriss bearbeiten“ in
 //! `slab_edit.rs`, „Decke aus Wänden“ in `slab_from_walls.rs`, the operations on the slope
@@ -120,6 +121,7 @@ mod storey_move;
 mod take_over;
 mod tool_presets;
 mod transform;
+mod view_branches;
 mod wall_adjust;
 mod wall_creation;
 mod wall_curve;

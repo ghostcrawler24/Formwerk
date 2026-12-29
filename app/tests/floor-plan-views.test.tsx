@@ -85,7 +85,7 @@ test("the tab of a floor plan has the ID of its View, without one that of the St
   expect(floorPlanViewId(undefined, "storey-ground")).toBe("storey-ground");
 
   expect(floorPlanId("view-002")).toBe("floor-plan:view-002");
-  expect(branchViewId({ viewId: "view-002", storeyId: "storey-ground", branch: "variante" })).toBe(
+  expect(branchViewId({ viewId: "view-002", branch: "variante" })).toBe(
     "floor-plan:view-002:variante",
   );
 });

@@ -374,6 +374,8 @@ const MOCK_PRESET_TOOLS: Readonly<
  */
 export class MockBackendClient implements BackendClient {
   #recentProjects: RecentProject[];
+  /** The branches each view stands on, by project folder and View ID (#585). */
+  readonly #viewBranches = new Map<string, Map<string, Set<string>>>();
   readonly #folders: Map<string, MockFolder>;
   readonly #folderDialog: (title: string) => string | null;
   readonly #missingAuthorSettings: string[];
@@ -503,6 +505,38 @@ export class MockBackendClient implements BackendClient {
       return error(`„${folder}“ ist kein Formwerk-Projekt: ${missing.join(" und ")} ${verb}.`);
     }
     return this.#open(contents.project, this.#startAttributes, "openProject");
+  }
+
+  viewBranches(): Promise<Partial<Record<string, string[]>>> {
+    const project = this.#project;
+    if (project === null) {
+      return Promise.resolve({});
+    }
+    const existing = new Set(project.branches().map((branch) => branch.name));
+    const chosen: Record<string, string[]> = {};
+    for (const [viewId, branches] of this.#viewBranches.get(project.folder) ?? []) {
+      const names = [...branches].filter((branch) => existing.has(branch));
+      if (names.length > 0) {
+        chosen[viewId] = names;
+      }
+    }
+    return Promise.resolve(chosen);
+  }
+
+  rememberViewBranch(viewId: string, branch: string): Promise<void> {
+    if (this.#project !== null) {
+      const views = this.#viewBranches.get(this.#project.folder) ?? new Map<string, Set<string>>();
+      views.set(viewId, (views.get(viewId) ?? new Set()).add(branch));
+      this.#viewBranches.set(this.#project.folder, views);
+    }
+    return Promise.resolve();
+  }
+
+  forgetViewBranch(viewId: string, branch: string): Promise<void> {
+    if (this.#project !== null) {
+      this.#viewBranches.get(this.#project.folder)?.get(viewId)?.delete(branch);
+    }
+    return Promise.resolve();
   }
 
   closeProject(): Promise<void> {
@@ -1011,7 +1045,12 @@ export class MockBackendClient implements BackendClient {
   deleteBranch(name: string): Promise<Result<ModelBranch[], ErrorMessage>> {
     return this.#query((project) => {
       const branches = project.deleteBranch(name);
-      return typeof branches === "string" ? failure(branches) : branches;
+      if (typeof branches === "string") {
+        return failure(branches);
+      }
+      // A new branch of this name is another one (#585).
+      this.#viewBranches.get(project.folder)?.forEach((views) => views.delete(name));
+      return branches;
     });
   }
 

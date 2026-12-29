@@ -16,6 +16,7 @@
 //! [`all`] lists every command, in the order of the bindings. The jobs of the commands here run
 //! as an action with a profile ([`crate::profile_log`], #491).
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use application_orchestrator::AllStoreysScene;
@@ -1243,6 +1244,19 @@ backend_commands! {
     use check_for_update;
 
     use install_update;
+
+    /// The branches the views of the open project stand on (#585), by the ID of their View, the
+    /// 3D view as `3d`: only branches that still exist, none without an open project.
+    fn view_branches() -> BTreeMap<String, Vec<String>> => view_branches();
+
+    /// Keeps for the next start, in the user-local folder, that the view `view_id` of the open
+    /// project stands on the branch `branch`; the project stays as it is.
+    fn remember_view_branch(view_id: String, branch: String)
+        => remember_view_branch(&view_id, &branch);
+
+    /// Drops that the view `view_id` stands on the branch `branch`: its tab is closed.
+    fn forget_view_branch(view_id: String, branch: String)
+        => forget_view_branch(&view_id, &branch);
 }
 
 /// Asks the user for a folder with the native dialog of the operating system, titled

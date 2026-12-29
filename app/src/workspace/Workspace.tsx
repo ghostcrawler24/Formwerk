@@ -26,6 +26,7 @@ import {
   branchThreeDId,
   branchThreeDTitle,
   branchViewId,
+  branchViewStorey,
   branchViewTitle,
   viewStorey,
   type BranchView,
@@ -315,15 +316,36 @@ export function Workspace({
     }
   }, [currentName, seeBranches]);
   // The views fixed on a Model Branch (#385), each in a tab of its own; and the branches in the
-  // order they first appeared in a view, for their colours. Both for the session.
+  // order they first appeared in a view, for their colours, for the session. Which view stands
+  // on which branch, the core keeps for the next start (#585).
   const [branchViews, setBranchViews] = useState<readonly BranchView[]>([]);
   // The 3D views on branches (#393), by branch.
   const [branchThreeDs, setBranchThreeDs] = useState<readonly string[]>([]);
+  // The views on a branch come back with the project (#585), beside those opened meanwhile.
+  useEffect(() => {
+    void backend.viewBranches().then((chosen) => {
+      const views = Object.entries(chosen).flatMap(([viewId, names]) =>
+        (names ?? []).map((branch): BranchView => ({ viewId, branch })),
+      );
+      const floorPlans = views.filter((view) => view.viewId !== THREE_D_VIEW);
+      const threeDs = views.filter((view) => view.viewId === THREE_D_VIEW);
+      setBranchViews((open) => {
+        const known = new Set(open.map(branchViewId));
+        return [...open, ...floorPlans.filter((view) => !known.has(branchViewId(view)))];
+      });
+      setBranchThreeDs((open) => [
+        ...open,
+        ...threeDs.map((view) => view.branch).filter((branch) => !open.includes(branch)),
+      ]);
+      seeBranches(views.map((view) => view.branch));
+    });
+  }, [backend, seeBranches]);
   const openBranchView = useCallback(
     (branch: string): string | null => {
       // A view of the kind shown last: the 3D view on the branch when 3D is shown.
       if (shownKind === "3d") {
         setBranchThreeDs((open) => (open.includes(branch) ? open : [...open, branch]));
+        void backend.rememberViewBranch(THREE_D_VIEW, branch);
         seeBranches([branch]);
         return branchThreeDId(branch);
       }
@@ -331,18 +353,15 @@ export function Workspace({
       if (storeyId === null) {
         return null;
       }
-      const view: BranchView = {
-        viewId: floorPlanViewId(project.views, storeyId),
-        storeyId,
-        branch,
-      };
+      const view: BranchView = { viewId: floorPlanViewId(project.views, storeyId), branch };
       setBranchViews((views) =>
         views.some((open) => branchViewId(open) === branchViewId(view)) ? views : [...views, view],
       );
+      void backend.rememberViewBranch(view.viewId, branch);
       seeBranches([branch]);
       return branchViewId(view);
     },
-    [project.storeys, project.views, lastStoreyId, shownKind, seeBranches],
+    [backend, project.storeys, project.views, lastStoreyId, shownKind, seeBranches],
   );
   // The branches each view overlays (#392) by the ID of its tab, in the order they were chosen,
   // kept here while the tab is not shown; not in the project. Closing the tab drops them.
@@ -388,6 +407,14 @@ export function Workspace({
     setOverlaid(without);
     setPaperScales(without);
   }, []);
+  // Closed by its ×, a view on a branch does not come back after a restart (#585).
+  const closeBranchView = useCallback(
+    (tabId: string, viewId: string, branch: string) => {
+      void backend.forgetViewBranch(viewId, branch);
+      closeView(tabId);
+    },
+    [backend, closeView],
+  );
   // The comparisons the floor plans in the Compare Mode ask for, with the base each chose: of a
   // Storey with the state now, of a view on another branch with that branch (#394).
   const compareRequests = useMemo(
@@ -398,15 +425,22 @@ export function Workspace({
           storeyId: storey.id,
           branch: null,
         })),
-        ...branchViews.map((view) => ({
-          key: branchViewId(view),
-          storeyId: view.storeyId,
-          branch: view.branch === currentName ? null : view.branch,
-        })),
+        ...branchViews.flatMap((view) => {
+          const storey = branchViewStorey(project, view);
+          return storey === undefined
+            ? []
+            : [
+                {
+                  key: branchViewId(view),
+                  storeyId: storey.id,
+                  branch: view.branch === currentName ? null : view.branch,
+                },
+              ];
+        }),
       ]
         .filter(({ key }) => comparing.has(key))
         .map((request) => ({ ...request, base: compareBases.get(request.key) ?? LAST_COMMIT })),
-    [comparing, branchViews, compareBases, project.storeys, project.views, currentName],
+    [comparing, branchViews, compareBases, project, currentName],
   );
   const comparisons = useComparisons(project, compareRequests);
   // Those of the 3D view and of the 3D views on branches (#393), by the ID of their tab.
@@ -554,6 +588,7 @@ export function Workspace({
         seenBranches,
         openBranchView,
         closeView,
+        closeBranchView,
         comparing,
         setComparing,
         comparisons,
@@ -607,6 +642,7 @@ export function Workspace({
       seenBranches,
       openBranchView,
       closeView,
+      closeBranchView,
       comparing,
       setComparing,
       comparisons,
@@ -727,6 +763,7 @@ function workspaceRegistrations({
   seenBranches,
   openBranchView,
   closeView,
+  closeBranchView,
   comparing,
   setComparing,
   comparisons,
@@ -792,6 +829,8 @@ function workspaceRegistrations({
   seenBranches: readonly string[];
   openBranchView: (branch: string) => string | null;
   closeView: (viewId: string) => void;
+  /** Closes the tab `tabId` of the view `viewId` on `branch` for good (#585). */
+  closeBranchView: (tabId: string, viewId: string, branch: string) => void;
   comparing: ReadonlySet<string>;
   setComparing: (viewId: string, on: boolean) => void;
   comparisons: ReadonlyMap<string, CompareScene & Compared>;
@@ -928,7 +967,7 @@ function workspaceRegistrations({
     // The views fixed on a Model Branch (#385), each a tab of its own until it is closed: only to
     // look at, but like the floor plan while their branch is the current one (#393, Story 22).
     ...branchViews.flatMap((view): Registration[] => {
-      const storey = project.storeys.find((candidate) => candidate.id === view.storeyId);
+      const storey = branchViewStorey(project, view);
       if (storey === undefined) {
         return [];
       }
@@ -940,7 +979,7 @@ function workspaceRegistrations({
           title,
           place: "center",
           ...accentOf(view.branch),
-          onClose: () => closeView(id),
+          onClose: () => closeBranchView(id, view.viewId, view.branch),
           component:
             view.branch === current ? (
               floorPlanOf(storey, id, title)
@@ -948,7 +987,7 @@ function workspaceRegistrations({
               <ShownView
                 id={id}
                 kind="floor-plan"
-                storeyId={view.storeyId}
+                storeyId={storey.id}
                 branch={view.branch}
                 onShown={viewShown}
               >
@@ -1009,7 +1048,7 @@ function workspaceRegistrations({
         title: branchThreeDTitle(branch),
         place: "center",
         ...accentOf(branch),
-        onClose: () => closeView(id),
+        onClose: () => closeBranchView(id, THREE_D_VIEW, branch),
         component:
           branch === current ? (
             threeDOf(id, branchThreeDTitle(branch))
