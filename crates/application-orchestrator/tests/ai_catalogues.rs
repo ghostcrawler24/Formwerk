@@ -29,6 +29,11 @@ fn new_project(user_data: &UserDataFolder) -> (Mutex<Orchestrator>, ProjectFixtu
 
 /// The system text of an order `text` in Approval on the project open in `orchestrator`.
 fn system_text(orchestrator: &Mutex<Orchestrator>, text: &str) -> String {
+    system_text_in(orchestrator, text, AiMode::Approval)
+}
+
+/// [`system_text`] of an order in `mode`.
+fn system_text_in(orchestrator: &Mutex<Orchestrator>, text: &str, mode: AiMode) -> String {
     let provider = Arc::new(ScriptedProvider::from_json(r#"[{ "text": "Ok." }]"#).unwrap());
     orchestrator
         .lock()
@@ -37,7 +42,7 @@ fn system_text(orchestrator: &Mutex<Orchestrator>, text: &str) -> String {
     let order = AiOrder {
         max_rounds: None,
         text: text.to_string(),
-        mode: AiMode::Approval,
+        mode,
         provider: Some("fake".to_string()),
         model: None,
     };
@@ -127,6 +132,42 @@ fn the_system_text_names_the_catalogues_with_id_and_name() {
                 .any(|found| *found == entry || found[0] == entry),
             "{name}: {entry} in {entries}"
         );
+    }
+}
+
+/// The project of the Testaufträge (#564): an order for a slab with „Holz“ above and „Putz“
+/// below finds both, and the Building Materials, in every mode without calling a tool.
+#[test]
+fn the_project_of_the_test_orders_names_its_surfaces_and_building_materials_in_every_mode() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("ai-tasks/project");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    let orchestrator = Mutex::new(orchestrator);
+
+    for mode in [AiMode::Ask, AiMode::Approval, AiMode::FullAccess] {
+        let system = system_text_in(&orchestrator, "Hallo", mode);
+
+        assert_eq!(
+            entries(&system, "Oberfläche"),
+            json!([
+                ["surface-plaster", "Putz"],
+                ["surface-masonry", "Mauerwerk"],
+                ["surface-wood", "Holz"],
+            ]),
+            "{mode:?}"
+        );
+        let materials = entries(&system, "Baustoff");
+        for material in [
+            json!(["material-kalkputz", "Kalkputz"]),
+            json!(["material-kalksandstein", "Kalksandstein"]),
+            json!(["material-mineralwolle", "Mineralwolle"]),
+        ] {
+            assert!(
+                materials.as_array().unwrap().contains(&material),
+                "{mode:?}: {material} in {materials}"
+            );
+        }
     }
 }
 

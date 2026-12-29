@@ -173,6 +173,14 @@ impl CheckedState {
     }
 }
 
+/// The state after the valid entries of a set, for the reading tools of the order (#564).
+pub(crate) struct ProposedState<'a> {
+    pub(crate) snapshot: &'a ProjectSnapshot,
+    pub(crate) report: &'a ValidationReport,
+    /// How many valid entries it holds, at least one.
+    pub(crate) entries: usize,
+}
+
 impl ChangeSet {
     pub(crate) fn is_empty(&self) -> bool {
         self.entries.is_empty()
@@ -223,11 +231,23 @@ impl ChangeSet {
         Some(&self.state().snapshot)
     }
 
+    /// The state the next entry is checked on; `None` without a valid entry, when the open
+    /// project is what there is.
+    pub(crate) fn proposed(&self) -> Option<ProposedState<'_>> {
+        let entries = self.entries.iter().filter(|entry| entry.is_valid()).count();
+        let state = self.state.as_ref().filter(|_| entries > 0)?;
+        Some(ProposedState {
+            snapshot: &state.snapshot,
+            report: &state.report,
+            entries,
+        })
+    }
+
     /// The call `call` of a tool that proposes an entry, whose arguments `read` reads, on the
-    /// open project of `orchestrator`: a new entry, or with `replaces` the AI Repair Attempt of an invalid entry or one
-    /// blocked by a lock, which is then checked again together with the entries after it. The
-    /// result tells the AI the number of the entry and its check result; an invalid entry is
-    /// an error result with the kernel's message.
+    /// open project of `orchestrator`: a new entry, or with `replaces` the AI Repair Attempt of
+    /// an invalid entry or one blocked by a lock, which is then checked again together with the
+    /// entries after it. The result tells the AI the number of the entry and its check result;
+    /// an invalid entry is an error result with the kernel's message.
     pub(crate) fn propose(
         &mut self,
         orchestrator: &Orchestrator,

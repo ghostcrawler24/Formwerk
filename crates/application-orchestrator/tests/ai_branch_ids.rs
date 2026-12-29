@@ -248,6 +248,66 @@ fn on_main_reading_and_selecting_take_the_earlier_branch_id_and_the_main_id_and_
     assert!(!referenced.contains("Unbekannte"), "{referenced}");
 }
 
+/// #564: the AI reads what it proposed by both forms of the ID, in a branch also a component
+/// that only its proposal has, by the Branch ID the check gave it.
+#[test]
+fn the_ai_reads_its_proposals_by_both_forms_of_the_id() {
+    let read = |id: &str| json!({ "name": "read_component", "arguments": { "id": id } });
+    let call = |call: String| serde_json::from_str::<Value>(&call).unwrap();
+    // The JSON after the line that names the state as proposed.
+    let proposed = |content: &str| -> Value {
+        let (line, json) = content.split_once('\n').expect("a line before");
+        assert!(line.contains("noch nicht angewendet"), "{line}");
+        serde_json::from_str(json).unwrap()
+    };
+
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let provider = scripted(
+        &json!([
+            { "toolCalls": [
+                call(propose_wall([0.0, 3.0], [4.0, 3.0])),
+                call(propose_window("wall~DV-m23ynw"))
+            ] },
+            { "toolCalls": [read("wall~DV-m23ynw"), read("window~DV-02smkj")] },
+            { "text": "Gelesen." }
+        ])
+        .to_string(),
+    );
+    let orchestrator = in_branch(&user_data, &folder, provider.clone());
+    run(&orchestrator, &order("Wand mit Fenster", AiMode::Approval));
+
+    let read_back = tool_results_each(&provider.requests()[2]);
+    assert_eq!(proposed(&read_back[0])["id"], "wall~DV-m23ynw");
+    let window = proposed(&read_back[1]);
+    assert_eq!(window["id"], "window~DV-02smkj");
+    assert_eq!(window["parameters"]["width"], 1.25, "{window}");
+    assert_eq!(objects(folder.path()), ["wall-001"]);
+
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let provider = scripted(
+        &json!([
+            { "toolCalls": [
+                call(propose_parameter("wall~DV-m23ynw", "height", json!(3.1)))
+            ] },
+            { "toolCalls": [read("wall~DV-m23ynw"), read("wall-002")] },
+            { "text": "Gelesen." }
+        ])
+        .to_string(),
+    );
+    let orchestrator = merged_into_main(&user_data, &folder, provider.clone());
+    run(&orchestrator, &order("Wand höher", AiMode::Approval));
+
+    for content in tool_results_each(&provider.requests()[2]) {
+        let wall = proposed(&content);
+        assert_eq!(
+            (&wall["id"], &wall["parameters"]["height"]),
+            (&json!("wall-002"), &json!(3.1))
+        );
+    }
+}
+
 /// #453, Story 48: in the branch not updated yet since its wall arrived in `main` as
 /// `wall-002`, the AI may name it by that Main ID: reading the component and its file and
 /// selecting by its host reach the wall the records of the branch still have under its Branch

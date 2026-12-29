@@ -2,17 +2,22 @@
 //! the reading ones with their JSON Schema and what they do on the orchestrator, then the
 //! writing ones of `proposal.rs`, `patch.rs` and `memory.rs`.
 
+use std::collections::HashSet;
+
 use ai_provider::AiTool;
+use project_kernel::{Object3d, ProjectSnapshot};
 use serde_json::{Map, Value, json};
 
 use super::context::overview;
 use super::docs::describe;
 use super::ids::path_with_record_ids;
-use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file};
-use super::registry::{AiToolAnswer, RegisteredAiTool, current_ids};
-use crate::{Criterion, Orchestrator, ValueOrigin};
+use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file, shown};
+use super::registry::{AiProjectReader, AiToolAnswer, RegisteredAiTool, current_ids};
+use crate::parameters::object_parameters_of;
+use crate::{Criterion, OrchestratorError, ValueOrigin};
 
-/// „Übersicht“: the overview of the model, as in the system text, but as it is now.
+/// „Übersicht“: the overview of the model, as in the system text, but as it is now, with the
+/// proposals of the order (#564).
 const OVERVIEW: &str = "overview";
 /// „Bauteil lesen“: the parameters of one component.
 const READ_COMPONENT: &str = "read_component";
@@ -45,8 +50,9 @@ pub(super) fn own() -> Vec<RegisteredAiTool> {
 fn overview_tool() -> AiTool {
     AiTool {
         name: OVERVIEW.to_string(),
-        description: "Übersicht des Modells, wie sie jetzt ist: Storeys und Bauteile mit ID, \
-                      Typ, Name, Beschreibung, Host-Baum, Kennwerten und Meldungen der Prüfung \
+        description: "Übersicht des Modells, wie es jetzt ist, samt deinen gültigen, noch nicht \
+                      angewendeten Einträgen: Storeys und Bauteile mit ID, Typ, Name, \
+                      Beschreibung, Host-Baum, Kennwerten und Meldungen der Prüfung \
                       (findings; alle Parameter: read_component)."
             .to_string(),
         input_schema: json!({
@@ -61,7 +67,8 @@ fn overview_tool() -> AiTool {
 fn read_component_tool() -> AiTool {
     AiTool {
         name: READ_COMPONENT.to_string(),
-        description: "Liest die Parameter eines Bauteils (Längen in Metern, Winkel in Grad); \
+        description: "Liest die Parameter eines Bauteils (Längen in Metern, Winkel in Grad), auch \
+                      die eines Bauteils, das du in diesem Auftrag vorgeschlagen hast; \
                       bei Fenster und Tür mit Typ auch, welche Werte aus dem Typ kommen \
                       (fromType) und welche es überschreibt (overridden)."
             .to_string(),
@@ -112,7 +119,8 @@ fn read_project_file_tool() -> AiTool {
         name: READ_PROJECT_FILE.to_string(),
         description: format!(
             "Liest den Text einer Datei des Projekts, wie das offene Projekt sie jetzt hat \
-             (auch mit Änderungen, die noch nicht gesichert sind). Erlaubt sind {}; höchstens \
+             (auch mit Änderungen, die noch nicht gesichert sind, und mit deinen gültigen \
+             Einträgen). Erlaubt sind {}; höchstens \
              {} KB je Datei. Ein Block liegt in objects/<ID>/object.json, ein Subblock (z. B. \
              ein Fenster) im Ordner seines Hosts in objects/<Host-ID>/<ID>.json. Ändert nichts \
              am Projekt.",
@@ -139,7 +147,9 @@ fn select_by_criteria_tool() -> AiTool {
     AiTool {
         name: SELECT_BY_CRITERIA.to_string(),
         description: "Wählt die Bauteile aus, auf die alle Kriterien zutreffen (ohne Kriterien: \
-                      alle), in der aktiven View des Nutzers und gibt ihre IDs zurück. Bauteile \
+                      alle), in der aktiven View des Nutzers und gibt ihre IDs zurück. Markiert \
+                      nur, was es im Projekt gibt; Treffer, die nur vorgeschlagen sind, \
+                      nennt die Antwort unter proposed. Bauteile \
                       auf ausgeblendeten oder gesperrten Layern fehlen. Ändert nichts am Projekt. \
                       Felder: type (Objekttyp, z. B. wall), layer (Layer-ID), assembly \
                       (Assembly-ID, null für keine), buildingMaterial (Building-Material-ID), \
@@ -202,32 +212,55 @@ fn select_by_criteria_tool() -> AiTool {
 }
 
 /// „Übersicht“: the overview of the model as JSON, and the line „Übersicht gelesen“.
-fn read_overview(orchestrator: &Orchestrator, _arguments: &Value) -> Result<AiToolAnswer, String> {
-    let project = orchestrator
-        .current_project()
-        .map_err(|error| error.to_string())?;
+fn read_overview(
+    project: &AiProjectReader<'_>,
+    _arguments: &Value,
+) -> Result<AiToolAnswer, String> {
+    let (snapshot, report) = project.state().map_err(|error| error.to_string())?;
     Ok(AiToolAnswer::new(
-        overview(&project.snapshot, &project.report),
+        overview(snapshot, report),
         "Übersicht gelesen",
     ))
+}
+
+/// Why something of the project cannot be read, before „es“ or „sie“.
+const DELETED_BY_PROPOSAL: &str = "dein Vorschlag löscht";
+
+/// Whether a proposal of the order deletes the component `id`: the open project has it, the
+/// state `snapshot` that `project` reads does not.
+fn deleted_by_proposal(
+    project: &AiProjectReader<'_>,
+    snapshot: &ProjectSnapshot,
+    id: &str,
+) -> bool {
+    let has_it = |snapshot: &ProjectSnapshot| snapshot.objects().iter().any(|it| it.id() == id);
+    !has_it(snapshot)
+        && project
+            .orchestrator()
+            .current_project()
+            .is_ok_and(|open| has_it(&open.snapshot))
 }
 
 /// „Bauteil lesen“: the ID, type and parameters of the component `arguments.id` as JSON,
 /// and the line „Bauteil … gelesen“. The parameters of a window or door with a type are the
 /// values as they resolve with it; `fromType` names the keys whose value comes from the type,
 /// `overridden` those whose value of the type it overrides (Story 43).
-fn read_component(orchestrator: &Orchestrator, arguments: &Value) -> Result<AiToolAnswer, String> {
-    let arguments = current_ids(orchestrator, arguments);
+fn read_component(
+    project: &AiProjectReader<'_>,
+    arguments: &Value,
+) -> Result<AiToolAnswer, String> {
+    let arguments = current_ids(project.orchestrator(), arguments);
     let Some(id) = arguments.get("id").and_then(Value::as_str) else {
         return Err("read_component braucht die ID eines Bauteils (id).".to_string());
     };
     let not_read = |message: String| format!("Bauteil {id} nicht gelesen: {message}");
-    let snapshot = &orchestrator
-        .current_project()
-        .map_err(|error| not_read(error.to_string()))?
-        .snapshot;
-    let parameters = orchestrator
-        .object_parameters(&[id.to_string()])
+    let (snapshot, _) = project
+        .state()
+        .map_err(|error| not_read(error.to_string()))?;
+    if deleted_by_proposal(project, snapshot, id) {
+        return Err(not_read(format!("{DELETED_BY_PROPOSAL} es")));
+    }
+    let parameters = object_parameters_of(snapshot, &[id.to_string()])
         .map_err(|error| not_read(error.to_string()))?;
     let object_type = snapshot
         .objects()
@@ -264,32 +297,48 @@ fn read_component(orchestrator: &Orchestrator, arguments: &Value) -> Result<AiTo
 }
 
 /// „Projektdatei lesen“: the text of the file `arguments.path` from the snapshot of the
-/// open project, and the line „Datei … gelesen“. A path outside the allowed places, a
-/// missing or a too large file is a message for the AI.
+/// open project with the proposals of the order, as the next AI Patch finds it, and the line
+/// „Datei … gelesen“. A path outside the allowed places, a missing or a too large file is a
+/// message for the AI.
 fn read_project_file(
-    orchestrator: &Orchestrator,
+    project: &AiProjectReader<'_>,
     arguments: &Value,
 ) -> Result<AiToolAnswer, String> {
     let Some(path) = arguments.get("path").and_then(Value::as_str) else {
         return Err("read_project_file braucht den Pfad einer Datei (path).".to_string());
     };
-    let project = orchestrator
-        .current_project()
-        .map_err(|error| format!("Datei {path} nicht gelesen: {error}"))?;
+    let not_read = |error: OrchestratorError| format!("Datei {path} nicht gelesen: {error}");
+    let open = project.orchestrator().current_project().map_err(not_read)?;
+    let (snapshot, _) = project.state().map_err(not_read)?;
     // A path may name the component by either form of its ID (#453).
-    let path = path_with_record_ids(&project.id_aliases, path);
-    let (shown, text) = read_file(&project.snapshot, &path)?;
+    let path = path_with_record_ids(&open.id_aliases, path);
+    let (shown, text) = read_file(snapshot, &path).map_err(|message| {
+        let deleted = open
+            .snapshot
+            .objects()
+            .iter()
+            .filter(|object| shown(object.record_path()) == path)
+            .any(|object| deleted_by_proposal(project, snapshot, object.id()));
+        if deleted {
+            format!("Datei {path} nicht gelesen: {DELETED_BY_PROPOSAL} sie")
+        } else {
+            message
+        }
+    })?;
     Ok(AiToolAnswer::new(text, format!("Datei {shown} gelesen")))
 }
 
 /// „Typ beschreiben“: the description of the type `arguments.name` ([`describe`]), with the
-/// standard values of the open project, and the line „Typ … beschrieben“. An unknown name
+/// standard values of the project, and the line „Typ … beschrieben“. An unknown name
 /// gives the list of the known ones, for the AI to choose from, not an error.
-fn describe_type(orchestrator: &Orchestrator, arguments: &Value) -> Result<AiToolAnswer, String> {
+fn describe_type(project: &AiProjectReader<'_>, arguments: &Value) -> Result<AiToolAnswer, String> {
     let Some(name) = arguments.get("name").and_then(Value::as_str) else {
         return Err("describe_type braucht den Namen eines Typs (name).".to_string());
     };
-    let snapshot = orchestrator
+    // A type is no state of the model: the standard values come from the open project, and the
+    // answer says nothing about proposals.
+    let snapshot = project
+        .orchestrator()
         .current_project()
         .ok()
         .map(|project| &project.snapshot);
@@ -304,11 +353,14 @@ fn describe_type(orchestrator: &Orchestrator, arguments: &Value) -> Result<AiToo
 
 /// „Nach Kriterien auswählen“: the IDs that `arguments.criteria` (all components without)
 /// hit, with `arguments.storey` only those of that Storey, as JSON for the AI, the line
-/// „n Bauteile ausgewählt“ and the IDs. It reads only: nothing changes, nothing is logged.
+/// „n Bauteile ausgewählt“ and the IDs. The criteria hold for the state with the proposals of
+/// the order (#564); a hit that only a proposal has cannot be selected and stands under
+/// `proposed` instead. It reads only: nothing changes, nothing is logged.
 fn select_by_criteria(
-    orchestrator: &Orchestrator,
+    project: &AiProjectReader<'_>,
     arguments: &Value,
 ) -> Result<AiToolAnswer, String> {
+    let orchestrator = project.orchestrator();
     let arguments = current_ids(orchestrator, arguments);
     let not_selected =
         |message: String| format!("Auswahl nach Kriterien fehlgeschlagen: {message}");
@@ -325,14 +377,32 @@ fn select_by_criteria(
         Some(Value::String(storey)) => Some(storey.as_str()),
         Some(_) => return Err(not_selected("storey braucht eine ID als Text".to_string())),
     };
-    let ids = orchestrator
-        .select_by_criteria(&criteria, storey)
+    let (snapshot, _) = project
+        .state()
         .map_err(|error| not_selected(error.to_string()))?;
+    let hits = orchestrator
+        .select_by_criteria_in(snapshot, &criteria, storey)
+        .map_err(|error| not_selected(error.to_string()))?;
+    let open = orchestrator
+        .current_project()
+        .map_err(|error| not_selected(error.to_string()))?;
+    let in_project: HashSet<&str> = open.snapshot.objects().iter().map(Object3d::id).collect();
+    let (ids, proposed): (Vec<String>, Vec<String>) = hits
+        .into_iter()
+        .partition(|id| in_project.contains(id.as_str()));
     let count = ids.len();
-    let line = match count {
+    let mut line = match count {
         1 => "1 Bauteil ausgewählt".to_string(),
         count => format!("{count} Bauteile ausgewählt"),
     };
-    let content = json!({ "count": count, "ids": ids }).to_string();
-    Ok(AiToolAnswer::new(content, line).selecting(ids))
+    let mut content = json!({ "count": count, "ids": ids });
+    if !proposed.is_empty() {
+        line.push_str(&format!(" ({} Treffer nur vorgeschlagen)", proposed.len()));
+        content["proposed"] = json!(proposed);
+        content["note"] = json!(
+            "Die Bauteile unter proposed sind nur vorgeschlagen und darum nicht markiert. \
+             Sag das dem Nutzer; schlage sie nicht noch einmal vor."
+        );
+    }
+    Ok(AiToolAnswer::new(content.to_string(), line).selecting(ids))
 }

@@ -16,9 +16,8 @@ use std::collections::BTreeSet;
 use ai_provider::AiTool;
 use serde_json::{Value, json};
 
-use super::registry::{AiToolAnswer, RegisteredAiTool};
+use super::registry::{AiProjectReader, AiToolAnswer, RegisteredAiTool};
 use super::words::{matches, words};
-use crate::Orchestrator;
 
 /// „Hilfe lesen“: a section of the operating help.
 pub(super) const READ_HELP: &str = "read_help";
@@ -243,7 +242,7 @@ fn tool() -> AiTool {
 }
 
 /// „Hilfe lesen“: the section of the help for `arguments.query`, and the line of the chat.
-fn read_help(_orchestrator: &Orchestrator, arguments: &Value) -> Result<AiToolAnswer, String> {
+fn read_help(_project: &AiProjectReader<'_>, arguments: &Value) -> Result<AiToolAnswer, String> {
     let Some(query) = arguments.get("query").and_then(Value::as_str) else {
         return Err("read_help braucht eine Überschrift oder ein Stichwort (query).".to_string());
     };

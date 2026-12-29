@@ -63,8 +63,18 @@ impl Orchestrator {
         criteria: &[Criterion],
         storey: Option<&str>,
     ) -> Result<Vec<String>, OrchestratorError> {
+        self.select_by_criteria_in(&self.current_project()?.snapshot, criteria, storey)
+    }
+
+    /// [`Self::select_by_criteria`] in the state `snapshot` of the open project, e.g. with the
+    /// proposals of an order of the AI (#564).
+    pub(crate) fn select_by_criteria_in(
+        &self,
+        snapshot: &project_kernel::ProjectSnapshot,
+        criteria: &[Criterion],
+        storey: Option<&str>,
+    ) -> Result<Vec<String>, OrchestratorError> {
         let project = self.current_project()?;
-        let snapshot = &project.snapshot;
         let criteria: Vec<project_kernel::Criterion> = criteria
             .iter()
             .map(|criterion| {

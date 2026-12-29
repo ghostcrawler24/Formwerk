@@ -343,6 +343,64 @@ fn a_tool_from_outside_that_returns_no_change_or_an_error_makes_no_entry() {
     assert_eq!(folder_contents(project.path()), before);
 }
 
+/// The state with the earlier entries of the order (#564), as Formwerk's own tools read it: a
+/// tool from outside gets the plain JSON of `read`, `has_proposals` tells it, and the AI is
+/// told with the answer.
+#[test]
+fn tools_from_outside_see_the_earlier_entries_of_the_order() {
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, provider, project) = open_with(
+        &user_data,
+        &[
+            ("wall_height", json!({ "id": "wall-001" })),
+            ("propose_change", json!({ "change": height_of("wall-001") })),
+            ("wall_height", json!({ "id": "wall-001" })),
+            ("greet", json!({})),
+            ("copy_height", json!({ "id": "wall-002" })),
+            ("wall_height", json!({ "id": "wall-002" })),
+        ],
+    );
+    let has_proposals = Arc::new(Mutex::new(Vec::new()));
+    let seen = has_proposals.clone();
+    orchestrator.add_ai_tool(wall_height()).unwrap();
+    // It reads nothing of the project, so its answer says nothing about its state.
+    let greet = RegisteredAiTool::reading(definition("greet"), move |project, _| {
+        seen.lock().unwrap().push(project.has_proposals());
+        Ok(AiToolAnswer::new("Hallo", "Gegrüßt"))
+    });
+    orchestrator.add_ai_tool(greet).unwrap();
+    // The wall `id` becomes as high as wall-001 is proposed to be.
+    let copy_height = RegisteredAiTool::proposing(definition("copy_height"), |project, call| {
+        let from = project.read("read_component", &json!({ "id": "wall-001" }))?;
+        let from: Value = serde_json::from_str(&from).unwrap();
+        Ok(json!({
+            "type": "changeObjectParameters",
+            "entityIds": [call["id"]],
+            "settings": [{ "key": "height", "value": from["parameters"]["height"] }],
+        }))
+    });
+    orchestrator.add_ai_tool(copy_height).unwrap();
+    let before = folder_contents(project.path());
+
+    run(&Mutex::new(orchestrator), AiMode::Approval);
+
+    let requests = provider.requests();
+    assert_eq!(tool_result(&requests[1]).content, "2.8");
+    assert_eq!(
+        tool_result(&requests[3]).content,
+        "Stand mit deinem gültigen Eintrag: vorgeschlagen, noch nicht angewendet.\n3.0"
+    );
+    assert_eq!(tool_result(&requests[4]).content, "Hallo");
+    assert_eq!(*has_proposals.lock().unwrap(), [true]);
+    let copied = tool_result(&requests[5]);
+    assert!(!copied.is_error, "{}", copied.content);
+    assert_eq!(
+        tool_result(&requests[6]).content,
+        "Stand mit deinen 2 gültigen Einträgen: vorgeschlagen, noch nicht angewendet.\n3.0"
+    );
+    assert_eq!(folder_contents(project.path()), before);
+}
+
 #[test]
 fn a_name_a_tool_already_has_is_refused_and_the_first_tool_stays() {
     let user_data = UserDataFolder::new();
