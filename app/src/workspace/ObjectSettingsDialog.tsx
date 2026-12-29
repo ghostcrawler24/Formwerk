@@ -18,6 +18,7 @@ import { ParameterList } from "./ParameterList";
 import { ProtrusionNote } from "./ProtrusionNote";
 import { changedAngles, edgeRows, initialEdgeTexts, SlabEdgeAngles, type EdgeRow, type EdgeTexts } from "./SlabEdgeAngles";
 import { useUnits } from "./Units";
+import "./ObjectSettingsDialog.css";
 
 /** The id of the settings dialog with the layout contract. */
 export const OBJECT_SETTINGS_DIALOG = "object-settings";

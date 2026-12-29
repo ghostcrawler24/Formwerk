@@ -122,13 +122,14 @@ function environmentOf(
  * Hauptabstand and Nebenabstand in the length unit of the project, Drehwinkel in degrees),
  * shows the angle list (Winkel-Liste) the direction snaps to with Shift and, in the group
  * „Ebenen“, has the switch „Neue Bauteile auf die aktive Ebene“ (#177) and, in the group
- * „Hinweise“, the switch „Hinweis bei kleinem Gefälle“ (#314) and, in the group „Vergleich“,
- * the colours of the Compare Mode and „Geändert als Überlagerung“ (#391); arithmetic in the fields
- * counts. Everything stays in the dialog until OK; while a field holds no valid
- * value (a radius or spacing of 0 or less, text), it is marked and OK is
- * greyed out. OK hands the new working environment to `onChange` and closes the dialog;
- * „Abbrechen“ and Escape close it without a change. Nothing goes through the backend. It is
- * mounted only while it is open, so it starts from `environment` every time.
+ * „Hinweise“, the switch „Hinweis bei kleinem Gefälle“ (#314) and, in the group
+ * „Diff-Farben (Vergleich und Merge)“, the Diff-Farbpalette of Compare Mode and merge (#474)
+ * and „Geändert als Überlagerung“ (#391); arithmetic in the fields counts. Everything stays
+ * in the dialog until OK; while a field holds no valid value (a radius or spacing of 0 or
+ * less, text), it is marked and OK is greyed out. OK hands the new working environment to
+ * `onChange` and closes the dialog; „Abbrechen“ and Escape close it without a change.
+ * Nothing goes through the backend. It is mounted only while it is open, so it starts from
+ * `environment` every time.
  */
 export function WorkEnvironmentDialog({
   environment,

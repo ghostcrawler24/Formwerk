@@ -137,11 +137,11 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
 
     const usages = attributeUsages(state);
     const errors: ProjectDiagnostic[] = deleted.flatMap((id) =>
-      (usages.get(id) ?? []).filter((wallId) => !isSlab(state, wallId)).map((wallId) => ({
+      (usages.get(id) ?? []).filter((entityId) => !isSlab(state, entityId)).map((entityId) => ({
         severity: "error" as const,
-        entityId: wallId,
-        recordPath: `objects/${wallId}/object.json`,
-        message: `3D Object ${wallId} layerRef references missing Layer ${id}`,
+        entityId,
+        recordPath: `objects/${entityId}/object.json`,
+        message: `3D Object ${entityId} layerRef references missing Layer ${id}`,
       })),
     );
     errors.push(...mockAttributeErrors(after));

@@ -550,14 +550,6 @@ export function wallAssemblyErrors(
     });
 }
 
-/** The Layers of `attributes`, as options; a missing Layer falls back to the first (#177). */
-export function layerOptions(attributes: MockAttributes): { value: string; label: string }[] {
-  return attributes.layer.map(({ id, values }) => ({
-    value: id,
-    label: String(values.name),
-  }));
-}
-
 /**
  * The notice of „Wand anlegen“ and „Wände anlegen“ like the core's: `fallback`, the notice
  * of the values that fell back, then, for the new walls on `layers` that lie on a hidden

@@ -19,7 +19,7 @@ pub(super) const CUT_CONTOUR_PEN: &str = "cutContourPen";
 
 /// Key of the Line Type of the contour, `parameters.cutContourLineTypeRef`: solid without
 /// one.
-pub(super) const CUT_CONTOUR_LINE_TYPE_REF: &str = "cutContourLineTypeRef";
+pub(crate) const CUT_CONTOUR_LINE_TYPE_REF: &str = "cutContourLineTypeRef";
 
 /// „Konturstift“ and „Linientyp der Kontur“ of the group „Darstellung“. None is pen 1 and
 /// solid, as in the record; a new component gets pen 1 and the first solid Line Type.
