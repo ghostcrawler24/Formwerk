@@ -114,6 +114,10 @@ async function order(reply: { lines?: AiChatLine[]; openSet?: AiOpenSet }): Prom
   fireEvent.change(input, { target: { value: "Räum auf" } });
   fireEvent.keyDown(input, { key: "Enter" });
   await within(chat()).findByText("Fertig.");
+  if (reply.openSet !== undefined) {
+    // The proposals are read after the lines came.
+    await within(chat()).findByRole("button", { name: /^Eintrag 1:/ });
+  }
   return plan;
 }
 
