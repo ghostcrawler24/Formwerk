@@ -6,6 +6,7 @@ import { TitleBar } from "./layout/TitleBar";
 import { UpdateBar } from "./layout/UpdateBar";
 import { UpdatesContext, useUpdateCheck } from "./layout/updates";
 import { StartScreen } from "./start/StartScreen";
+import { useToast } from "./toast/useToast";
 import { AppWindowProvider, type AppWindow } from "./window/AppWindow";
 import { Workspace } from "./workspace/Workspace";
 import "./App.css";
@@ -18,11 +19,13 @@ import "./App.css";
  *
  * The window buttons of the title bar go to `appWindow` (#206); without one they do
  * nothing. The start screen has the title bar without menus. Below the title bar, both show
- * a new version (#529), asked for once, so it lives here too.
+ * a new version (#529), asked for once and on demand (#531), so it lives here too, with the
+ * toast that answers the demand.
  */
 export function App({ backend, appWindow }: { backend: BackendClient; appWindow?: AppWindow }) {
   const [project, setProject] = useState<ProjectState | null>(null);
-  const updates = useUpdateCheck(backend);
+  const { toast, showToast } = useToast();
+  const updates = useUpdateCheck(backend, showToast);
   const closed = useCallback(() => setProject(null), []);
   // A state that arrives after its project was closed opens nothing again.
   const changed = useCallback(
@@ -50,6 +53,7 @@ export function App({ backend, appWindow }: { backend: BackendClient; appWindow?
             onOpened={setProject}
           />
         )}
+        {toast}
       </UpdatesContext.Provider>
     </BackendProvider>
   );

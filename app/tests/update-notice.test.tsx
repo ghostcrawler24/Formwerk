@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
-import { expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, type MockBackendState } from "../src/backend/MockBackendClient";
@@ -163,4 +163,132 @@ test.each([
   await installFromTheBar();
   expect(install).toHaveBeenCalledTimes(2);
   await screen.findByRole("alert");
+});
+
+/** *Nach Updates suchen…* (#531): a button of the start screen and an entry of a menu. */
+const checkLabel = "Nach Updates suchen…";
+
+function startButton() {
+  return screen.getByRole("button", { name: checkLabel });
+}
+
+/** Opens the menu „Einstellungen“ of the open project and returns the entry of the check. */
+async function menuEntry() {
+  fireEvent.click(await screen.findByRole("button", { name: "Einstellungen" }));
+  const menu = screen.getByRole("menu", { name: "Einstellungen" });
+  return within(menu).getByRole("menuitem", { name: checkLabel });
+}
+
+const places = [
+  {
+    place: "on the start screen",
+    choose: async () => fireEvent.click(startButton()),
+  },
+  {
+    place: "in the menu „Einstellungen“",
+    choose: async () => {
+      await openProject();
+      await chooseFromMenu("Einstellungen", checkLabel);
+    },
+  },
+];
+
+describe.each(places)("„Nach Updates suchen…“ $place", ({ choose }) => {
+  test("says that Formwerk is up to date, with its version", async () => {
+    const { backend, check } = backendWith();
+    render(<App backend={backend} />);
+    await checked(check);
+
+    await choose();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Formwerk ist aktuell (0.0.0).");
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("region", { name: "Update" })).not.toBeInTheDocument();
+  });
+
+  test("shows the bar for a new version", async () => {
+    const { backend, check } = backendWith(newVersion);
+    check.mockResolvedValueOnce({ status: "ok", data: null });
+    render(<App backend={backend} />);
+    await checked(check);
+
+    await choose();
+
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  test("shows the bar again after „Später“", async () => {
+    const { backend } = backendWith(newVersion);
+    render(<App backend={backend} />);
+    await screen.findByText(notice);
+    fireEvent.click(screen.getByRole("button", { name: "Später" }));
+
+    await choose();
+
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+  });
+
+  test.each([
+    "Keine Verbindung zum Update-Server.",
+    "Die Update-Informationen sind ungültig und wurden nicht verwendet.",
+    "Diese Version von Formwerk sucht nicht nach Updates.",
+  ])("says why there is no answer: „%s“", async (message) => {
+    const { backend, check } = backendWith({ error: message });
+    render(<App backend={backend} />);
+    await checked(check);
+
+    await choose();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.queryByRole("region", { name: "Update" })).not.toBeInTheDocument();
+  });
+});
+
+test("while the check at start runs, „Nach Updates suchen…“ is disabled at both places", async () => {
+  const { backend, check } = backendWith();
+  check.mockReturnValue(new Promise(() => {}));
+  render(<App backend={backend} />);
+
+  expect(startButton()).toBeDisabled();
+  await openProject();
+  expect(await menuEntry()).toBeDisabled();
+  expect(check).toHaveBeenCalledTimes(1);
+});
+
+test("while a check runs, no second one can be asked for at either place", async () => {
+  const { backend, check } = backendWith();
+  render(<App backend={backend} />);
+  await checked(check);
+  check.mockReturnValue(new Promise(() => {}));
+
+  fireEvent.click(startButton());
+
+  expect(startButton()).toBeDisabled();
+  await openProject();
+  expect(await menuEntry()).toBeDisabled();
+  expect(check).toHaveBeenCalledTimes(2);
+});
+
+test("after an answer „Nach Updates suchen…“ can be asked again", async () => {
+  const { backend, check } = backendWith();
+  render(<App backend={backend} />);
+  await checked(check);
+
+  fireEvent.click(startButton());
+  await screen.findByRole("alert");
+
+  expect(startButton()).toBeEnabled();
+});
+
+test("while an update is installed, „Nach Updates suchen…“ is disabled at both places", async () => {
+  const { backend } = backendWith(newVersion);
+  vi.spyOn(backend, "installUpdate").mockReturnValue(new Promise(() => {}));
+  render(<App backend={backend} />);
+
+  await installFromTheBar();
+
+  expect(startButton()).toBeDisabled();
+  await openProject();
+  expect(await menuEntry()).toBeDisabled();
 });

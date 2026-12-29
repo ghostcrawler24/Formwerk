@@ -168,8 +168,15 @@ fn unreadable_update_information_is_its_own_error() {
 }
 
 #[test]
-fn a_build_that_never_asks_offers_nothing() {
-    assert_eq!(check(&app(), &UpdateSource::Never), Ok(None));
+fn a_build_that_never_asks_says_so() {
+    // Not „no new version“: on demand (#531) that would read as „up to date“.
+    let error = check(&app(), &UpdateSource::Never).unwrap_err();
+
+    assert_eq!(error, UpdateError::NeverAsks);
+    assert_eq!(
+        error.to_string(),
+        "Diese Version von Formwerk sucht nicht nach Updates."
+    );
 }
 
 #[test]

@@ -39,6 +39,8 @@ pub enum UpdateError {
     WrongSignature,
     /// The signed package could not be loaded or installed, with the reason.
     InstallFailed(String),
+    /// This build has no source it asks, see [`UpdateSource::Never`].
+    NeverAsks,
 }
 
 impl std::fmt::Display for UpdateError {
@@ -54,6 +56,9 @@ impl std::fmt::Display for UpdateError {
                 formatter,
                 "Das Update konnte nicht installiert werden: {reason}"
             ),
+            Self::NeverAsks => {
+                formatter.write_str("Diese Version von Formwerk sucht nicht nach Updates.")
+            }
         }
     }
 }
@@ -100,11 +105,15 @@ impl UpdateSource {
     }
 }
 
-/// The newer version `source` names, or `None` if it names none or the app never asks.
+/// The newer version `source` names, or `None` if it names none. A build that never asks
+/// answers with an error, so that nobody reads it as „up to date“ (#531).
 pub async fn check_for_update<R: Runtime>(
     app: &AppHandle<R>,
     source: &UpdateSource,
 ) -> Result<Option<AvailableUpdate>, UpdateError> {
+    if *source == UpdateSource::Never {
+        return Err(UpdateError::NeverAsks);
+    }
     let update = newer_version(app, source).await?;
     Ok(update.map(|update| AvailableUpdate {
         version: update.version,

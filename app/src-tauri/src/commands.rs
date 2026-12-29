@@ -1229,9 +1229,9 @@ pub fn app_version() -> String {
 }
 
 /// The newer version of Formwerk the newest release on GitHub offers (#529); `null` without
-/// one. A debug build never asks and answers `null`, unless the test variable
-/// `FORMWERK_E2E_UPDATE_SOURCE` names a source. An error means there is no connection or the
-/// update information is invalid; the check at start says nothing about it.
+/// one. A debug build never asks, unless the test variable `FORMWERK_E2E_UPDATE_SOURCE` names
+/// a source. An error means there is no connection, the update information is invalid or the
+/// build never asks; the check at start says nothing about it.
 #[tauri::command]
 #[specta::specta]
 pub async fn check_for_update(
