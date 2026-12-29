@@ -4,8 +4,7 @@
 //! Mitte, rechte Kante) and the exterior side from its second click.
 
 use crate::component::opening::typed::WallSide;
-use crate::component::window::fields::{self, EXTERIOR_SIDE, window_fields};
-use crate::component_kind::ComponentKind;
+use crate::component::window::{self, fields::EXTERIOR_SIDE};
 use crate::object_parameters::ParameterSetting;
 use crate::opening_creation::{NewOpening, OpeningAnchor, create_opening, side_setting};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
@@ -36,19 +35,17 @@ pub struct NewWindow {
 /// from the tool.
 pub(crate) fn create_window(
     snapshot: &ProjectSnapshot,
-    window: &NewWindow,
+    new: &NewWindow,
 ) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
     create_opening(
         snapshot,
         NewOpening {
-            kind: ComponentKind::Window,
-            schema: window_fields(),
-            write: fields::write,
-            host_ref: &window.host_ref,
-            distance: window.distance,
-            anchor: window.anchor,
-            parameters: &window.parameters,
-            sides: vec![side_setting(EXTERIOR_SIDE, window.exterior_side.value())],
+            types: &window::TYPES,
+            host_ref: &new.host_ref,
+            distance: new.distance,
+            anchor: new.anchor,
+            parameters: &new.parameters,
+            sides: vec![side_setting(EXTERIOR_SIDE, new.exterior_side.value())],
         },
     )
 }

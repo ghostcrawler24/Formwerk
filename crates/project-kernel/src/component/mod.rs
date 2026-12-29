@@ -10,7 +10,7 @@
 //! `opening/`, wall and slab „Dicke oder Aufbau“ (`thickness.rs`) and
 //! pen and Line Type of the contour (`contour.rs`); `shape.rs` holds the
 //! box arithmetic of bounding boxes and quantities, `cache_inputs.rs` what several kinds have
-//! in their cache keys; the description of every kind stands
+//! in their cache keys, `types.rs` the types of a kind (Typen mit Überschreibung); the description of every kind stands
 //! once in `description.rs`. See ADR 0010.
 
 pub(crate) mod cache_inputs;
@@ -24,6 +24,7 @@ pub(crate) mod renovation;
 mod shape;
 pub(crate) mod slab;
 mod thickness;
+pub(crate) mod types;
 pub(crate) mod wall;
 pub(crate) mod window;
 
@@ -32,6 +33,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use cache_inputs::{CacheInput, met_inputs, record_inputs};
+use types::ComponentTypes;
 
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
@@ -195,6 +197,14 @@ pub trait ComponentModule: Sync {
     /// cut-outs, empty where they cannot be read. `None` for a kind that is cut against no
     /// other.
     fn join_plan(&self, _snapshot: &ProjectSnapshot, _json: &Value) -> Option<Vec<Vec<Vertex>>> {
+        None
+    }
+
+    /// The types of the kind (Typen mit Überschreibung, ADR 0015, `types.rs`): the kind of CAD
+    /// Attribute that holds them and the access to its field table, which decides which fields
+    /// a type has. A value then resolves from the component before its type before the standard
+    /// value of the field. `None` for a kind without types.
+    fn types(&self) -> Option<&'static ComponentTypes> {
         None
     }
 

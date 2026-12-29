@@ -11,6 +11,8 @@
 
 use serde_json::{Map, Value};
 
+use crate::cad_attributes::CadAttributeKind;
+use crate::component::types::next_code;
 use crate::object_parameters::{
     ParameterDefinition, ParameterGroup, ParameterKind, ParameterSetting, ParameterValue, ROW,
     check_setting, json_rows, json_value,
@@ -27,6 +29,8 @@ pub enum InitialValue {
     /// Taken from the project when the record is made, e.g. the first Surface; the function
     /// gets the definition of the field, e.g. for the filter of a reference.
     FromProject(fn(&ProjectSnapshot, &ParameterDefinition) -> Option<ParameterValue>),
+    /// The next free code (Kürzel) of a type of this kind (`component/types.rs`).
+    NextCode(CadAttributeKind),
 }
 
 /// One field of a [`ParameterSchema`].
@@ -211,6 +215,7 @@ impl ParameterSchema {
                     InitialValue::None => None,
                     InitialValue::Value(value) => Some(value.clone()),
                     InitialValue::FromProject(initial) => initial(snapshot, &field.definition),
+                    InitialValue::NextCode(kind) => next_code(snapshot, *kind),
                 },
             })
             .collect()
@@ -234,6 +239,7 @@ impl ParameterSchema {
                     InitialValue::None => None,
                     InitialValue::Value(value) => Some(value.clone()),
                     InitialValue::FromProject(initial) => initial(snapshot, &field.definition),
+                    InitialValue::NextCode(kind) => next_code(snapshot, *kind),
                 },
             })
             .collect()

@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::component::door::fields::{self as door_fields, SLIDE_TO};
 use crate::component::opening::typed::DoorKind;
-use crate::component::opening::types;
+use crate::component::types;
 use crate::component::window::fields::mirror;
 use crate::connection::RecordEdits;
 use crate::object_parameters::ParameterValue;

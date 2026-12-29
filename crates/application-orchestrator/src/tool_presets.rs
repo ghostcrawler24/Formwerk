@@ -27,7 +27,9 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
-use project_kernel::{CadAttributeKind, ComponentKind, ProjectSnapshot};
+use project_kernel::{
+    CadAttributeKind, ComponentKind, ComponentTypes, ProjectSnapshot, component_module,
+};
 use serde_json::{Map, Value};
 
 use crate::{Orchestrator, OrchestratorError, ParameterSetting, ParameterValue};
@@ -443,10 +445,9 @@ pub(crate) fn new_opening_parameters(
             .iter()
             .filter(|entry| entry.kind() == CadAttributeKind::Layer)
     };
-    let type_kind = match kind {
-        ComponentKind::Door => CadAttributeKind::DoorType,
-        _ => CadAttributeKind::WindowType,
-    };
+    let type_kind = component_module(&kind)
+        .and_then(|module| module.types())
+        .map(ComponentTypes::kind);
     for setting in &mut parameters {
         let Some(ParameterValue::Text(id)) = &setting.value else {
             continue;
@@ -455,7 +456,7 @@ pub(crate) fn new_opening_parameters(
             let found = snapshot
                 .cad_attributes()
                 .iter()
-                .any(|entry| entry.kind() == type_kind && entry.id() == id);
+                .any(|entry| Some(entry.kind()) == type_kind && entry.id() == id);
             if !found {
                 notices.push(format!(
                     "Den Typ „{id}“ der Voreinstellung gibt es im Projekt nicht; {subject} trägt seine Werte selbst."

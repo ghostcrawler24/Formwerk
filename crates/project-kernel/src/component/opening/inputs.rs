@@ -6,11 +6,11 @@ use serde_json::Value;
 
 use super::corner::legs_in;
 use super::slab_below::slab_below_inputs;
-use super::types::type_input;
 use crate::ProjectSnapshot;
 use crate::component::cache_inputs::{CacheInput, material_inputs, met_inputs};
 use crate::component::component_module;
 use crate::component::door::pocket;
+use crate::component::types::type_input;
 use crate::representation::object_host_reference;
 
 /// What the hole of the opening `json` depends on beside its record and its wall: its type

@@ -16,8 +16,9 @@ use serde_json::Value;
 
 use super::fields::{self, OVERLAP, SLIDE_TO};
 use crate::component::cache_inputs::CacheInput;
+use crate::component::opening::Coverage;
 use crate::component::opening::typed::SlidingKind;
-use crate::component::opening::{Coverage, types};
+use crate::component::types;
 use crate::component::wall::wall_faces;
 use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::{number_field, round_coordinate};

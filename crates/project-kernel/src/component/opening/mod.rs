@@ -3,22 +3,21 @@
 //! 0018, `protrusion.rs`). Where it sits in the wall is read typed, once, as
 //! [`OpeningPlacement`]; the two kinds differ only in the field of the height above the floor
 //! of the wall (`sillHeight`, `thresholdHeight`). The fields both kinds share stand in
-//! `fields.rs`, the typed opening parameters in `typed.rs` (#331), the reveal and its check in
-//! `reveal.rs` (#343), the Window and Door Types with their values in `types.rs` (#344), the
-//! shape of a window, arched or round, with its checks in `shape.rs` (#439).
+//! `fields.rs`, their module in `module.rs` (#550), the typed opening parameters in `typed.rs` (#331), the reveal and its check in
+//! `reveal.rs` (#343), the shape of a window, arched or round, with its checks in `shape.rs` (#439).
 
 pub(crate) mod corner;
 pub(in crate::component) mod fields;
 pub(crate) mod height;
 pub(in crate::component) mod inputs;
+pub(in crate::component) mod module;
 mod protrusion;
 mod quantities;
 pub(crate) mod reveal;
 pub(crate) mod shape;
 mod slab_below;
-pub(crate) mod standard_types;
+pub(in crate::component) mod standard_types;
 pub(crate) mod typed;
-pub(crate) mod types;
 
 use std::collections::BTreeMap;
 
@@ -29,6 +28,7 @@ use super::placement::CoordinateFrame;
 use super::shape::{
     aabb_from_points, normalized_vector, offset_point, plan_point, round_length, round_quantity,
 };
+use super::types;
 use super::wall::wall_faces;
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
@@ -36,6 +36,7 @@ use crate::numerical_interpretation::{
     json_number, number_field, resolved_wall_height, round_coordinate, wall_axis, wall_axis_arc,
     wall_axis_length,
 };
+use crate::object_parameters::ParameterGroup;
 use crate::representation::{EntityKind, object_host_reference, string_field};
 use crate::slab_from_walls::enclosed_by_axes;
 use crate::validation::ValidationDiagnostic;
@@ -43,6 +44,17 @@ use crate::{DerivedModel, ProjectRecord, ProjectSnapshot};
 
 pub use protrusion::Protrusion;
 pub(crate) use protrusion::protrudes;
+
+/// The groups of the fields that stay with a window or door and are no value of its type
+/// (#344): its position (with the installation position), its size (with the installation
+/// gap), its height, its Layer and the corner of a corner window (M5.1).
+pub(in crate::component) static OWN_GROUPS: [ParameterGroup; 5] = [
+    ParameterGroup::Placement,
+    ParameterGroup::Dimensions,
+    ParameterGroup::Height,
+    ParameterGroup::Display,
+    ParameterGroup::Corner,
+];
 
 /// The code of the Validation Error „Öffnung berührt ihre Wand nicht“ (ADR 0018, #432): the
 /// rough opening has no point in common with the area of its wall. Reaching beyond the wall is

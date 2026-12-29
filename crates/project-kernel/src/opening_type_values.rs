@@ -10,9 +10,9 @@ use serde_json::{Value, json};
 
 use crate::cad_attributes::cad_record_text;
 use crate::component::component_module;
-use crate::component::opening::types::{
-    assign, next_code_among, opening_kind, overrides, read_type_value, reset, type_value_field,
-    values_of_window, write_type_value,
+use crate::component::types::{
+    assign, next_code_among, overrides, read_type_value, reset, type_value_field,
+    types_of_component, values_of_component, write_type_value,
 };
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
@@ -48,7 +48,8 @@ pub(crate) fn save_as_type(
     snapshot: &ProjectSnapshot,
     save: &OpeningTypeSave,
 ) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
-    let (kind, type_kind) = opening_kind(snapshot, &save.entity_id)?;
+    let types = types_of_component(snapshot, &save.entity_id)?;
+    let type_kind = types.kind();
     let (_, _, json) = component(snapshot, &save.entity_id)?;
     let path = type_kind.record_path();
     let mut file = match snapshot.record(path) {
@@ -66,13 +67,13 @@ pub(crate) fn save_as_type(
         "id": id,
         "code": code,
         "name": save.name,
-        "values": values_of_window(snapshot, &kind, json),
+        "values": values_of_component(snapshot, types, json),
     }));
     let mut edits = RecordEdits::new(snapshot);
     if let Some(json) = edits.object_mut(&save.entity_id) {
         assign(
             snapshot,
-            &kind,
+            types,
             json,
             Some(&ParameterValue::Text(id.clone())),
         );
@@ -102,14 +103,15 @@ pub(crate) fn take_into_type(
     value: &OpeningTypeValue,
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     let OpeningTypeValue { entity_id, key } = value;
-    let (kind, field, entry) = type_value_field(snapshot, entity_id, key)?;
+    let (types, field, entry) = type_value_field(snapshot, entity_id, key)?;
     let (_, _, json) = component(snapshot, entity_id)?;
-    if !overrides(&kind, &field, json, entry.json()) {
+    if !overrides(types, &field, json, entry.json()) {
         return Ok(Vec::new());
     }
     let setting = ParameterSetting {
         key: key.clone(),
-        value: component_module(&kind).and_then(|module| module.read(snapshot, json, key)),
+        value: component_module(&types.component)
+            .and_then(|module| module.read(snapshot, json, key)),
     };
     let type_kind = entry.kind();
     let path = type_kind.record_path();
@@ -134,8 +136,8 @@ pub(crate) fn take_into_type(
                 entry.id()
             ))
         })?;
-    write_type_value(&kind, taken, &setting);
-    if read_type_value(&kind, taken, key) != setting.value {
+    write_type_value(types, taken, &setting);
+    if read_type_value(types, taken, key) != setting.value {
         return Err(ProjectKernelError::invalid_change(format!(
             "{key} does not apply to {} {}",
             type_kind.label(),
@@ -144,7 +146,7 @@ pub(crate) fn take_into_type(
     }
     let mut edits = RecordEdits::new(snapshot);
     if let Some(json) = edits.object_mut(entity_id) {
-        reset(&kind, &field, json, taken);
+        reset(types, &field, json, taken);
     }
     let mut records = vec![ChangedRecord::new(
         snapshot,
@@ -163,10 +165,10 @@ pub(crate) fn reset_to_type(
     snapshot: &ProjectSnapshot,
     value: &OpeningTypeValue,
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
-    let (kind, field, entry) = type_value_field(snapshot, &value.entity_id, &value.key)?;
+    let (types, field, entry) = type_value_field(snapshot, &value.entity_id, &value.key)?;
     let mut edits = RecordEdits::new(snapshot);
     if let Some(json) = edits.object_mut(&value.entity_id) {
-        reset(&kind, &field, json, entry.json());
+        reset(types, &field, json, entry.json());
     }
     let mut records = edits.into_changed_records();
     records.retain(|record| record.before() != record.after());

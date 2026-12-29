@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::cad_attributes::CadAttributeKind;
 use crate::component::component_module;
 use crate::component::renovation::{self, RENOVATION_STATUS, STATUSES};
-use crate::component_kind::ComponentKind;
+use crate::component::types::{ComponentTypes, TYPE_REF, types_of_kind};
 use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, string_field};
 
 /// One condition on the 3D Objects, as it stands in `cad/criteria.json`.
@@ -123,16 +123,27 @@ pub(crate) fn check_criterion(
         return Ok(None);
     };
     let attribute = |kind| Some(CriterionReference::CadAttribute(kind, id));
+    if let Some(kind) = type_field(&criterion.field) {
+        return Ok(attribute(kind));
+    }
     Ok(match criterion.field.as_str() {
         "layer" => attribute(CadAttributeKind::Layer),
         "assembly" => attribute(CadAttributeKind::Assembly),
         "buildingMaterial" => attribute(CadAttributeKind::BuildingMaterial),
-        "windowType" => attribute(CadAttributeKind::WindowType),
-        "doorType" => attribute(CadAttributeKind::DoorType),
         "typeRef" => Some(CriterionReference::OpeningType(id)),
         "storey" => Some(CriterionReference::Storey(id)),
         _ => None,
     })
+}
+
+/// The kind of type the field `field` of a criterion compares, e.g. a Window Type for
+/// `windowType`; `None` for a field that names no kind of type, `typeRef` included.
+fn type_field(field: &str) -> Option<CadAttributeKind> {
+    match field {
+        "windowType" => Some(CadAttributeKind::WindowType),
+        "doorType" => Some(CadAttributeKind::DoorType),
+        _ => None,
+    }
 }
 
 /// What a criterion compares of a 3D Object.
@@ -151,10 +162,9 @@ struct Properties<'a> {
     name: Option<&'a str>,
     renovation_status: Option<&'a str>,
     function: Option<&'a str>,
-    /// The type a window or door names (#346), by the kind of the object.
-    window_type: Option<&'a str>,
-    door_type: Option<&'a str>,
-    /// The type a window or door names, whichever of them it is.
+    /// The kind of the types its kind has (#346, `component/types.rs`).
+    type_kind: Option<CadAttributeKind>,
+    /// The type it names, whichever kind of type it is; `None` for a kind without types.
     type_ref: Option<&'a str>,
     /// The wall a window or door stands in.
     host: Option<&'a str>,
@@ -170,6 +180,7 @@ impl<'a> Properties<'a> {
             .zip(component_module(object.kind()))
             .map(|(json, module)| module.criteria_values(snapshot, json))
             .unwrap_or_default();
+        let type_kind = types_of_kind(object.kind()).map(ComponentTypes::kind);
         Self {
             id: object.id(),
             branch_id: json.and_then(|json| string_field(json, "branchId")),
@@ -183,10 +194,8 @@ impl<'a> Properties<'a> {
             name: object.name(),
             renovation_status: json.and_then(renovation::status),
             function: values.function,
-            window_type: type_of(json, object, &ComponentKind::Window),
-            door_type: type_of(json, object, &ComponentKind::Door),
-            type_ref: type_of(json, object, &ComponentKind::Window)
-                .or_else(|| type_of(json, object, &ComponentKind::Door)),
+            type_kind,
+            type_ref: type_kind.and_then(|_| string_field(json?.get("references")?, TYPE_REF)),
             host: host_of(json),
         }
     }
@@ -206,21 +215,6 @@ fn base_storey<'a>(snapshot: &'a ProjectSnapshot, json: Option<&'a Value>) -> Op
 /// The wall `json` names in `references.hostRef`, if it does.
 fn host_of(json: Option<&Value>) -> Option<&str> {
     string_field(json?.get("references")?, "hostRef")
-}
-
-/// The type the window or door `object` names in `references.typeRef`, if it is of `kind`.
-fn type_of<'a>(
-    json: Option<&'a Value>,
-    object: &Object3d,
-    kind: &ComponentKind,
-) -> Option<&'a str> {
-    (object.kind() == kind)
-        .then(|| {
-            json?
-                .get("references")
-                .and_then(|references| string_field(references, "typeRef"))
-        })
-        .flatten()
 }
 
 /// A criterion checked against its field.
@@ -264,8 +258,8 @@ enum ReferenceField {
     Layer,
     Assembly,
     BuildingMaterial,
-    WindowType,
-    DoorType,
+    /// The type of this kind.
+    Type(CadAttributeKind),
     TypeRef,
     Host,
 }
@@ -388,12 +382,13 @@ impl Condition {
             "layer" => reference(ReferenceField::Layer),
             "assembly" => reference(ReferenceField::Assembly),
             "buildingMaterial" => reference(ReferenceField::BuildingMaterial),
-            "windowType" => reference(ReferenceField::WindowType),
-            "doorType" => reference(ReferenceField::DoorType),
             "typeRef" => reference(ReferenceField::TypeRef),
             "host" => reference(ReferenceField::Host),
             "height" => length(LengthField::Height),
-            _ => length(LengthField::Thickness),
+            field => match type_field(field) {
+                Some(kind) => reference(ReferenceField::Type(kind)),
+                None => length(LengthField::Thickness),
+            },
         }
     }
 
@@ -432,8 +427,10 @@ impl Condition {
                 let hit = match field {
                     ReferenceField::Layer => properties.layer == value.as_deref(),
                     ReferenceField::Assembly => properties.assembly == value.as_deref(),
-                    ReferenceField::WindowType => properties.window_type == value.as_deref(),
-                    ReferenceField::DoorType => properties.door_type == value.as_deref(),
+                    ReferenceField::Type(kind) => {
+                        let of_kind = properties.type_kind == Some(*kind);
+                        properties.type_ref.filter(|_| of_kind) == value.as_deref()
+                    }
                     ReferenceField::TypeRef => properties.type_ref == value.as_deref(),
                     ReferenceField::Host => properties.host == value.as_deref(),
                     ReferenceField::BuildingMaterial => match value {

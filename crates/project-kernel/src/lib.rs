@@ -128,7 +128,6 @@ pub use component::opening::typed::{
     Sliding, SlidingKind, SwingArc, SwingSymbol, WallPocket, WallSide, WindowDivision, WindowFrame,
     WindowGlazing, WindowParts, WindowSill, derive_opening_parameters,
 };
-pub use component::opening::types::{ValueOrigin, parameter_origins};
 pub use component::renovation::{
     PLAN_COLORS as RENOVATION_PLAN_COLORS, objects_with_renovation_status,
     plan_status as renovation_plan_status,
@@ -137,6 +136,7 @@ pub use component::slab::cover_hatch::{CoverHatch, CoverHatchOrientation};
 pub use component::slab::outline::{OutlinePoint, vertices as outline_vertices};
 pub use component::slab::slopes::SlabSlope;
 pub use component::slab::typed::{SlabParameters, derive_slab_parameters};
+pub use component::types::{ComponentTypes, ValueOrigin, parameter_origins};
 pub use component::wall::fields::wall_fields;
 pub use component::{ComponentModule, CriteriaValues, component_module};
 pub use component_kind::ComponentKind;

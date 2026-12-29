@@ -21,12 +21,12 @@ use super::height::bottom_above_floor;
 use super::protrusion::protrudes;
 use super::reveal::OpeningReveal;
 use super::shape::{OpeningShape, ShapeOutline, arch_rise};
-use super::types::resolved;
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::component::cache_inputs::input_text;
 use crate::component::component_module;
 use crate::component::door::fields as door_fields;
 use crate::component::door::{pocket, sliding};
+use crate::component::types::resolved;
 use crate::component::wall::wall_faces;
 use crate::component::window::fields::{
     FRAME_SIDE_KEYS, SILLS, WINDOW_KIND, division_bars, division_grid, frame_size, is_divided,

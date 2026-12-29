@@ -11,9 +11,8 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::component::opening::standard_types::standard_types;
 use crate::component::slab::outline::{has_old_outline, write_old_outline};
-use crate::component_kind::ComponentKind;
+use crate::component::types::{all_types, standard_entries};
 use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
 use crate::line_types::{complete_line_types, standard_line_types};
@@ -58,7 +57,7 @@ pub enum CadAttributeKind {
     /// standard set either.
     LayerCombination,
     /// Fenstertyp (#344), in `cad/window-types.json`: a code, a name and the values that
-    /// the windows naming it in `references.typeRef` lack (see `component/opening/types.rs`).
+    /// the windows naming it in `references.typeRef` lack (see `component/types.rs`).
     WindowType,
     /// Türtyp (#344), in `cad/door-types.json`, like the Window Type for doors.
     DoorType,
@@ -404,12 +403,9 @@ pub(crate) fn standard_set(
     .map(|(entries, kind)| (kind, cad_file_text(kind, &entries)))
     .collect::<Vec<_>>();
     if let Some(glass) = glass {
-        for (kind, component) in [
-            (CadAttributeKind::WindowType, ComponentKind::Window),
-            (CadAttributeKind::DoorType, ComponentKind::Door),
-        ] {
-            let entries = standard_types(&component, kind.id_prefix(), &glass, ids);
-            files.push((kind, cad_file_text(kind, &entries)));
+        for types in all_types() {
+            let entries = standard_entries(types, &glass, ids);
+            files.push((types.kind(), cad_file_text(types.kind(), &entries)));
         }
     }
     files
