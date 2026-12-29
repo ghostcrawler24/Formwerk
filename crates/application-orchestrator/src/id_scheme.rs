@@ -67,13 +67,13 @@ impl Orchestrator {
         source: &ChangeSource,
         parts: &[String],
     ) -> Result<ChangeOutcome, ProjectKernelError> {
+        let snapshot = self.load_snapshot(folder)?;
         let scheme = match &self.open_project {
             Some(project) if project.snapshot.root() == folder => {
                 self.id_scheme_of(&project.snapshot)
             }
-            _ => self.id_scheme_of(&self.load_snapshot(folder)?),
+            _ => self.id_scheme_of(&snapshot),
         };
-        let snapshot = self.load_snapshot(folder)?;
         let snapshot = match scheme {
             Some(scheme) => {
                 let scheme = match replaying(&scheme) {

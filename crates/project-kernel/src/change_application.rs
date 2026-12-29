@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use crate::ai_access::{AiAccess, LockedForAi, locked_for_ai};
 use crate::cad_attribute_change::CadAttributeEdit;
-use crate::change_description::ChangeWork;
+use crate::change_description::{ChangeDescription, ChangeWork};
 use crate::change_summary::{ChangeEntry, change_summary};
 use crate::component::slab::outline::OutlinePoint;
 use crate::connection::WallConnections;
@@ -629,10 +629,38 @@ pub fn apply_change_to(
     source: &ChangeSource,
 ) -> Result<ChangeCheck, ProjectKernelError> {
     let check = check_change(snapshot, change, source)?;
+    write_accepted(snapshot, &check)?;
+    Ok(check)
+}
+
+/// [`ProjectChange::CompleteCadAttributes`] for a caller that loaded the project itself, as on
+/// opening (#498): first looks at `snapshot`, which must be the state on disk, with its
+/// ID-Schema, for what is missing. `None` if nothing is: then nothing is checked or written, and
+/// `snapshot` stays the state of the project. Otherwise as [`apply_change_to`], with the state
+/// after it and its validation.
+pub fn complete_loaded_project(
+    snapshot: &ProjectSnapshot,
+) -> Result<Option<ChangeCheck>, ProjectKernelError> {
+    let change = ProjectChange::CompleteCadAttributes;
+    let description = change.describe();
+    let work = description.check(snapshot)?;
+    if work.changed_records.is_empty() {
+        return Ok(None);
+    }
+    let check = check_work(snapshot, &description, work, &ChangeSource::User);
+    write_accepted(snapshot, &check)?;
+    Ok(Some(check))
+}
+
+/// Writes the changed records of `check`, made on `snapshot`, if it is accepted.
+fn write_accepted(
+    snapshot: &ProjectSnapshot,
+    check: &ChangeCheck,
+) -> Result<(), ProjectKernelError> {
     if check.outcome.status == ChangeStatus::Accepted {
         write_changed_records(snapshot.root(), &check.outcome.changed_records)?;
     }
-    Ok(check)
+    Ok(())
 }
 
 /// Where a change comes from: the Herkunft, which [`apply_change_from`] and [`check_change`]
@@ -699,27 +727,39 @@ pub fn check_change(
     source: &ChangeSource,
 ) -> Result<ChangeCheck, ProjectKernelError> {
     let description = change.describe();
+    let work = description.check(snapshot)?;
+    Ok(check_work(snapshot, &description, work, source))
+}
+
+/// Checks what the change `description` makes of `snapshot`, its `work`: the validation of the
+/// state after it, whether it is blocked, the locks and its Change Entries.
+fn check_work(
+    snapshot: &ProjectSnapshot,
+    description: &ChangeDescription<'_>,
+    work: ChangeWork,
+    source: &ChangeSource,
+) -> ChangeCheck {
     let ChangeWork {
         new_entity_ids,
         changed_records,
-    } = description.check(snapshot)?;
+    } = work;
 
     let after = snapshot.with_changes(&changed_records);
     let mut validations = ValidationRuns::default();
     let report = validations.validate(&after);
     if description.blocks(snapshot, &report, &mut validations) {
-        return Ok(ChangeCheck::blocked(report, validations));
+        return ChangeCheck::blocked(report, validations);
     }
 
     let entries = change_summary(snapshot, &after, &report, &mut validations).into_entries();
     match source {
         ChangeSource::User => {
-            if let Some(error) = locked_object_error(&description, snapshot, &after, &entries) {
-                return Ok(ChangeCheck::blocked(report.with_error(error), validations));
+            if let Some(error) = locked_object_error(description, snapshot, &after, &entries) {
+                return ChangeCheck::blocked(report.with_error(error), validations);
             }
         }
         ChangeSource::Ai { allowed_once } => {
-            let locked = locked_for_ai(&description, snapshot, &after, &entries, allowed_once);
+            let locked = locked_for_ai(description, snapshot, &after, &entries, allowed_once);
             if !locked.is_empty() {
                 let (locked, errors): (Vec<_>, Vec<_>) = locked.into_iter().unzip();
                 let report = errors
@@ -727,12 +767,12 @@ pub fn check_change(
                     .fold(report, ValidationReport::with_error);
                 let mut check = ChangeCheck::blocked(report, validations);
                 check.outcome.locked_for_ai = locked;
-                return Ok(check);
+                return check;
             }
         }
     }
     let (undo, redo) = undo_and_redo(&changed_records);
-    Ok(ChangeCheck {
+    ChangeCheck {
         outcome: ChangeOutcome {
             status: ChangeStatus::Accepted,
             report,
@@ -745,5 +785,5 @@ pub fn check_change(
         },
         after: Some(after),
         validations,
-    })
+    }
 }

@@ -5,8 +5,9 @@
 use std::path::Path;
 
 use project_kernel::{
-    BUILTIN_TEXTURES, CadAttributeKind, ChangeStatus, EntityKind, ProjectChange,
-    ValidationSeverity, apply_change, create_project, load_project, validate_project,
+    BUILTIN_TEXTURES, CadAttributeKind, ChangeStatus, EntityKind, ProjectChange, ProjectSnapshot,
+    ValidationSeverity, apply_change, complete_loaded_project, create_project, load_project,
+    validate_project,
 };
 use serde_json::Value;
 
@@ -577,6 +578,57 @@ fn completing_a_project_that_has_its_cad_attributes_and_layers_changes_nothing()
     assert_eq!(outcome.status(), ChangeStatus::Accepted);
     assert_eq!(outcome.changed_records(), []);
     assert_eq!(fixture.files(), before);
+}
+
+/// For a caller that loaded the project itself (#498): what it writes and the state after it,
+/// which is the one on disk, with its validation.
+#[test]
+fn completing_a_loaded_project_gives_the_state_after_it_as_it_loads_from_disk() {
+    let fixture = ProjectFixture::empty_folder("Altbau");
+    for (path, text) in [
+        (
+            "project.json",
+            include_str!("../../../fixtures/minimal-valid-project/project.json"),
+        ),
+        (
+            "storeys.json",
+            include_str!("../../../fixtures/minimal-valid-project/storeys.json"),
+        ),
+        ("objects/wall-001/object.json", OLD_WALL),
+    ] {
+        fixture.write(path, text);
+    }
+
+    let completion = complete_loaded_project(&load_project(fixture.path()).unwrap())
+        .unwrap()
+        .expect("a project from M1 lacks its CAD Attributes");
+
+    let (outcome, after) = completion.into_parts();
+    let after = after.expect("the completion is accepted");
+    let loaded = load_project(fixture.path()).unwrap();
+    let records = |snapshot: &ProjectSnapshot| {
+        snapshot
+            .records()
+            .iter()
+            .map(|record| {
+                (
+                    record.relative_path().to_path_buf(),
+                    record.text().to_string(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(records(&after), records(&loaded));
+    assert_eq!(outcome.report(), &validate_project(&loaded));
+    assert_eq!(
+        std::fs::read_to_string(fixture.path().join("objects/wall-001/object.json")).unwrap(),
+        COMPLETED_WALL
+    );
+
+    assert!(
+        complete_loaded_project(&loaded).unwrap().is_none(),
+        "it lacks nothing any more"
+    );
 }
 
 #[test]

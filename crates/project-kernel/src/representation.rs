@@ -13,6 +13,7 @@
 //! summarization still owns comparison and diagnostic attachment by path, and
 //! derivation still owns input selection, mathematics, and cache policy.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::error::Error;
 use std::fmt;
@@ -149,6 +150,16 @@ impl ProjectSnapshot {
         }));
         Self::from_records(self.root.clone(), records)
             .with_optional_id_scheme(self.id_scheme.clone())
+    }
+
+    /// [`Self::with_changes`], but the state itself if `changes` is empty, so that looking at
+    /// what a change would leave costs nothing where it changes nothing.
+    pub(crate) fn after_changes(&self, changes: &[ChangedRecord]) -> Cow<'_, Self> {
+        if changes.is_empty() {
+            Cow::Borrowed(self)
+        } else {
+            Cow::Owned(self.with_changes(changes))
+        }
     }
 
     /// The project state of only those records whose path `keeps`, built like a loaded

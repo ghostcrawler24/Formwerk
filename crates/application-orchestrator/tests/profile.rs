@@ -12,8 +12,9 @@ use serde_json::Value;
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
-    orchestrator, orchestrator_with, set_test_author, wall_from,
+    FakeEngine, M2_WALL, ProjectFixture, UserDataFolder, assert_accepted,
+    hide_machine_git_configuration, orchestrator, orchestrator_with, project_from_m2,
+    set_test_author, wall_from,
 };
 
 /// A project folder with two walls that do not touch, without a commit.
@@ -66,10 +67,9 @@ fn opening_counts_each_stage_as_often_as_it_ran() {
 
     let profile = orchestrator.last_profile().expect("an action ran");
     assert_eq!(profile.action(), "open_project");
-    // Loaded for the ID-Schema, for the completion of the CAD Attributes and to open it;
-    // validated before and after the completion and to open it; walls, slabs and openings share
-    // one derived model.
-    assert_eq!(counts(profile), [3, 3, 1, 2, 1]);
+    // Loaded and validated once (#498): the project lacks nothing, so there is no completion
+    // of the CAD Attributes to check; walls, slabs and openings share one derived model.
+    assert_eq!(counts(profile), [1, 1, 1, 2, 1]);
     assert_eq!(engine.built_walls().len(), 2);
     assert_eq!((profile.cache_hits(), profile.cache_misses()), (0, 2));
     for stage in [Stage::Load, Stage::Validate, Stage::Derive, Stage::State] {
@@ -79,6 +79,45 @@ fn opening_counts_each_stage_as_often_as_it_ran() {
         );
     }
     assert!(profile.duration() >= profile.stage(Stage::Load).duration);
+}
+
+/// The completed state is the one the kernel checked, so neither the project nor its check
+/// comes a second time.
+#[test]
+fn opening_a_project_from_m2_loads_it_once_and_validates_only_for_the_completion() {
+    hide_machine_git_configuration();
+    let folder = project_from_m2(&[M2_WALL, M2_WALL]);
+    let user_data = UserDataFolder::new();
+
+    let (orchestrator, _) = opened(&folder, &user_data);
+
+    // The state with the completion and, for new errors, the one before it.
+    let profile = orchestrator.last_profile().unwrap();
+    assert_eq!(counts(profile), [1, 2, 1, 2, 1]);
+
+    // The opening after it finds nothing to complete.
+    let (orchestrator, _) = opened(&folder, &user_data);
+    let profile = orchestrator.last_profile().unwrap();
+    assert_eq!(counts(profile), [1, 1, 1, 2, 1]);
+}
+
+#[test]
+fn opening_the_open_project_again_loads_and_validates_it_once() {
+    hide_machine_git_configuration();
+    let folder = project_with_two_walls();
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _) = opened(&folder, &user_data);
+
+    orchestrator
+        .profiled("open_project", |orchestrator| {
+            orchestrator.open_project(folder.path())
+        })
+        .unwrap();
+
+    assert_eq!(
+        counts(orchestrator.last_profile().unwrap()),
+        [1, 1, 1, 0, 1]
+    );
 }
 
 #[test]

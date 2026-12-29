@@ -256,6 +256,15 @@ pub struct Orchestrator {
     last_profile: Option<ActionProfile>,
 }
 
+/// A state of the project in its folder with its ID-Schema, and the kernel's validation of
+/// exactly this state (#498): what the project becomes the open one from. It comes from
+/// [`Orchestrator::checked`] for a loaded state; a state after a change has its validation from
+/// the change ([`project_kernel::ChangeCheck`]) and needs no other.
+struct CheckedSnapshot {
+    snapshot: ProjectSnapshot,
+    report: ValidationReport,
+}
+
 /// The open project as the Project Kernel loaded and validated it, with its scenes.
 struct OpenProject {
     snapshot: ProjectSnapshot,
@@ -329,11 +338,25 @@ impl Orchestrator {
             .ok_or(OrchestratorError::NoOpenProject)
     }
 
-    /// The project the kernel loaded, with the ID-Schema of its branch (`id_scheme.rs`),
-    /// validated by the kernel and with the scene of each Storey, its floor plan with the Pen
-    /// Set chosen for it; only components with a new cache key go to the engine.
-    fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {
+    /// The state `snapshot` the kernel loaded, with the ID-Schema of its branch
+    /// (`id_scheme.rs`) and validated by the kernel.
+    fn checked(&self, snapshot: ProjectSnapshot) -> CheckedSnapshot {
         let snapshot = self.with_id_scheme(snapshot);
+        let report = self.validated(&snapshot);
+        CheckedSnapshot { snapshot, report }
+    }
+
+    /// The project the kernel loaded, [`Self::checked`] and with its scenes
+    /// ([`Self::load_checked`]).
+    fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {
+        let checked = self.checked(snapshot);
+        self.load_checked(checked)
+    }
+
+    /// The project of the state `checked`, with the scene of each Storey, its floor plan with
+    /// the Pen Set chosen for it; only components with a new cache key go to the engine.
+    fn load_checked(&mut self, checked: CheckedSnapshot) -> OpenProject {
+        let CheckedSnapshot { snapshot, report } = checked;
         // A reload after a change keeps the failure of the project that is open.
         let same = self
             .open_project
@@ -346,7 +369,7 @@ impl Orchestrator {
             agent_guide_failure,
             id_migration_pending,
             id_aliases: self.aliases_of(&snapshot),
-            report: self.validated(&snapshot),
+            report,
             scenes: self.mesh_cache.scenes(
                 self.geometry_engine.as_ref(),
                 &snapshot,

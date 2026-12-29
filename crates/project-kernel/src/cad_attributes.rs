@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::component::opening::standard_types::standard_types;
-use crate::component::slab::outline::write_old_outline;
+use crate::component::slab::outline::{has_old_outline, write_old_outline};
 use crate::component_kind::ComponentKind;
 use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
@@ -464,12 +464,17 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
     } else {
         standard_set_records(snapshot, &mut ids, false)
     };
-    let layer = wall_layer(&snapshot.with_changes(&records));
+    let layer = wall_layer(&snapshot.after_changes(&records));
 
     for record in snapshot.object_records() {
-        let Some(mut json) = record.json().cloned() else {
+        let Some(json) = record.json() else {
             continue;
         };
+        let lacks_layer = layer.is_some() && json.get("layerRef").is_none();
+        if !lacks_layer && !has_old_outline(json) {
+            continue;
+        }
+        let mut json = json.clone();
         let Some(fields) = json.as_object_mut() else {
             continue;
         };

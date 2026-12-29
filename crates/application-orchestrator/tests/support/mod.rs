@@ -239,6 +239,82 @@ pub fn fixture_project(name: &str) -> ProjectFixture {
     project
 }
 
+/// A project as M2 wrote it, without `cad/`: a wall for each of `walls`, the text of its
+/// `parameters`, as `wall-001`, `wall-002` … without `layerRef`.
+pub fn project_from_m2(walls: &[&str]) -> ProjectFixture {
+    let folder = ProjectFixture::empty_folder("Altbau");
+    folder.write(
+        "project.json",
+        include_str!("../../../../fixtures/minimal-valid-project/project.json"),
+    );
+    folder.write(
+        "storeys.json",
+        include_str!("../../../../fixtures/minimal-valid-project/storeys.json"),
+    );
+    for (index, parameters) in walls.iter().enumerate() {
+        let (number, y) = (index + 1, index * 3);
+        folder.write(
+            &format!("objects/wall-{number:03}/object.json"),
+            format!(
+                r#"{{
+  "id": "wall-{number:03}",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Wand",
+  "references": {{ "baseStorey": "storey-ground" }},
+  "placement": {{ "coordinateFrame": "project", "axis": [[0.0, {y}.0, 0.0], [4.0, {y}.0, 0.0]] }},
+  "parameters": {parameters}
+}}
+"#
+            ),
+        );
+    }
+    folder
+}
+
+/// The parameters of a valid wall of [`project_from_m2`].
+pub const M2_WALL: &str = r#"{ "height": 2.8, "thickness": 0.24, "referenceSide": "center" }"#;
+
+/// Keeps a file from being removed or replaced while it lives, but not from being read: on Windows an open handle that shares no
+/// deletion, elsewhere its folder without the right to write.
+pub struct RemovalLock {
+    #[cfg(windows)]
+    _file: fs::File,
+    #[cfg(not(windows))]
+    folder: PathBuf,
+}
+
+impl RemovalLock {
+    #[cfg(windows)]
+    pub fn new(file: &Path) -> Self {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(file)
+            .unwrap();
+        Self { _file: file }
+    }
+
+    #[cfg(not(windows))]
+    pub fn new(file: &Path) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = file.parent().unwrap().to_path_buf();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+        Self { folder }
+    }
+}
+
+#[cfg(not(windows))]
+impl Drop for RemovalLock {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&self.folder, fs::Permissions::from_mode(0o755));
+    }
+}
+
 /// Temporary user-local folder like the app data folder of Tauri: it does not exist
 /// before the orchestrator first writes to it, and it is removed on drop.
 pub struct UserDataFolder {

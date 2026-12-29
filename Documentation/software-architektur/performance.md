@@ -132,9 +132,9 @@ sequenceDiagram
     UI->>T: open_project(folder)
     Note over T: synchroner Command:<br/>Fenster blockiert ab hier
     T->>O: lock()
-    O->>K: complete_cad_attributes<br/>(load + with_changes + validate)
-    O->>K: load_project (2. Mal)
-    K->>K: validate_project (2. Mal)
+    O->>K: load_project (einmal)
+    O->>K: complete_loaded_project<br/>(schreibt nur, wenn etwas fehlt)
+    O->>K: validate_project (einmal)
     O->>K: DerivedModel::of (einmal)
     loop für jede Wand und jede Decke (seriell)
         O->>G: Körper + Booleans + Tessellierung (1 mm)
@@ -148,7 +148,7 @@ sequenceDiagram
     UI->>UI: Grundriss: structuredClone + Schraffuren + Linien-Meshes
     UI->>T: workingChanges()
     T->>O: lock()
-    O->>K: load_project (3. Mal) + validate (3. Mal)
+    O->>K: load_project (2. Mal) + validate (2. Mal)
     O-->>UI: Änderungen
 ```
 
@@ -388,15 +388,36 @@ flowchart TD
 
 | Ablauf | heute | Ziel |
 |---|---|---|
-| Öffnen | 2× `load_project`, 2× `validate_project` | 1× / 1× |
+| Öffnen | gebaut (#498): 1× / 1×; vorher 3× `load_project`, 3× `validate_project` | 1× / 1× |
 | Änderung | 2× laden, 2× validieren | geänderten Snapshot direkt übernehmen, 1× validieren |
 | `workingChanges()` nach jedem Zustand | 3. Laden + Validieren + Commit-Stand parsen | Ergebnis im Orchestrator cachen; Commit-Stand geparst im Speicher halten |
 
 - Nach `apply_change_from` hat der Kernel den neuen Snapshot schon. `reload()`
   ([changes.rs:493-500](../../crates/application-orchestrator/src/changes.rs#L493-L500)) muss ihn
   nicht noch einmal von der Platte lesen.
-- `complete_cad_attributes` beim Öffnen nur ausführen, wenn wirklich etwas fehlt
-  (zuerst prüfen, dann schreiben).
+- **Öffnen, gebaut (#498).** Vorher lud `complete_cad_attributes` das Projekt für das ID-Schema
+  und noch einmal für die Ergänzung und prüfte es davor und danach, auch wenn nichts fehlte;
+  dann lud und prüfte das Öffnen selbst.
+  - Jetzt lädt `open_project`
+    ([projects.rs](../../crates/application-orchestrator/src/projects.rs)) einmal, nach der
+    ID-Migration und dem Entfernen der alten Agent-Doku. Der Kernel stellt mit
+    `complete_loaded_project(&snapshot)` am geladenen Stand fest, ob etwas fehlt. Fehlt nichts,
+    prüft und schreibt er nichts, und der geladene Stand wird einmal geprüft.
+  - Fehlt etwas (Projekte aus M1 bis M3), gelten der Snapshot und der `ValidationReport` aus dem
+    Ergebnis der Ergänzung: 1× laden, 2× prüfen (der ergänzte Stand, dazu der davor für die
+    Regel „nur ein neuer Fehler blockiert“). Lässt sich die Ergänzung nicht schreiben, lädt das
+    Öffnen den Ordner noch einmal, damit der Speicher sicher dem Stand auf der Platte gleicht.
+  - Ein geprüfter Stand heißt im Orchestrator `CheckedSnapshot` (Snapshot mit ID-Schema und
+    seine Prüfung); `load_checked` macht daraus das offene Projekt, ohne zu laden oder zu prüfen.
+  - Auch das Feststellen baute den Snapshot vorher dreimal neu auf (`with_changes` ohne
+    Änderungen) und kopierte jeden Record; beides entfällt, wenn nichts fehlt.
+  - Klonen öffnet über denselben Weg. Eine Migration lädt zusätzlich die Stände der Branches,
+    die sie umstellt.
+  - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; die Messung nach
+    M26 folgt in Abschnitt 12): Öffnen im Orchestrator bei 1000 Elementen 1,1–1,8 → 0,5–0,6 s,
+    bei 2500 3,1–4,9 → 1,5–2,2 s. Ohne den ersten Lauf nach dem Build: Er lud 8,6 s (1000) und
+    18,9 s (2500), vermutlich weil die Dateien nicht mehr im Cache von Windows lagen. Dieses
+    erste Lesen von der Platte bleibt auch bei einem einzigen Laden.
 - [GitWorkingChanges.tsx:71-83](../../app/src/workspace/GitWorkingChanges.tsx#L71-L83) ruft
   `workingChanges()` bei jeder Zustandsänderung; besser verzögert (debounce) und nur, wenn das
   Git-Panel sichtbar ist.

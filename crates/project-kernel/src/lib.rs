@@ -101,7 +101,7 @@ pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_lay
 pub use change_application::{
     ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewSlab, NewWall,
     ProjectChange, apply_change, apply_change_from, apply_change_to, apply_change_with_scheme,
-    check_change,
+    check_change, complete_loaded_project,
 };
 pub use change_description::{ChangeDescription, new_errors};
 pub use change_summary::{

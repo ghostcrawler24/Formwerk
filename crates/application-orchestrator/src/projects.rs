@@ -3,9 +3,11 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use project_kernel::{ChangeSource, ProjectChange, ProjectKernelError, ProjectSnapshot};
+use project_kernel::{ProjectKernelError, ProjectSnapshot, complete_loaded_project};
 
-use crate::{Orchestrator, OrchestratorError, ProjectState, RenovationFilter, agent_guide};
+use crate::{
+    CheckedSnapshot, Orchestrator, OrchestratorError, ProjectState, RenovationFilter, agent_guide,
+};
 
 impl Orchestrator {
     /// Creates a new project in the empty folder `folder`: the Project Kernel writes its
@@ -20,7 +22,8 @@ impl Orchestrator {
             error => kernel_error(&folder, error),
         })?;
         self.ensure_repository(&folder)?;
-        Ok(self.open(snapshot, None, None))
+        let checked = self.checked(snapshot);
+        Ok(self.open(checked, None, None))
     }
 
     /// Opens the project in `folder`, also one with Validation Errors, so the user sees
@@ -31,7 +34,8 @@ impl Orchestrator {
     /// A project from before the ID system of ADR 0019 is migrated first (#465, see
     /// `id_migration.rs`). A project from M1 or M2 gets its CAD Attributes and Layers first (see
     /// [`Self::complete_cad_attributes`]), and the Agent-Doku an earlier Formwerk wrote into the
-    /// folder goes (see [`agent_guide`]).
+    /// folder goes (see [`agent_guide`]). After the migration the project is loaded once, and a
+    /// project that lacks nothing is validated once (#498).
     pub fn open_project(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
         let folder = absolute(folder);
         let missing_records = match project_kernel::missing_required_records(&folder) {
@@ -54,12 +58,12 @@ impl Orchestrator {
         self.ensure_repository(&folder)?;
         // A migration that fails leaves the project as it is; the next opening tries again.
         let pending = self.migrate_id_system(&folder).unwrap_or_default();
-        self.complete_cad_attributes(&folder);
         let failure = agent_guide::remove(&folder).err();
-        let snapshot = self
+        let checked = self
             .load_snapshot(&folder)
+            .and_then(|snapshot| self.complete_cad_attributes(snapshot))
             .map_err(|error| kernel_error(&folder, error))?;
-        Ok(self.open(snapshot, failure, pending))
+        Ok(self.open(checked, failure, pending))
     }
 
     /// Closes the open project, if there is one, and forgets the display meshes of its
@@ -94,14 +98,14 @@ impl Orchestrator {
             })
     }
 
-    /// Makes the loaded project the open one, validated by the kernel, with its scenes and
+    /// Makes the loaded and validated project the open one, with its scenes and
     /// without Undo Steps, and the most recently used. `agent_guide_failure` is why the
     /// Agent-Doku could not be removed, if it could not (see [`agent_guide`]);
     /// `id_migration_pending` the current branch whose migration waits for the question
     /// (#465).
     fn open(
         &mut self,
-        snapshot: ProjectSnapshot,
+        checked: CheckedSnapshot,
         agent_guide_failure: Option<String>,
         id_migration_pending: Option<String>,
     ) -> ProjectState {
@@ -113,7 +117,7 @@ impl Orchestrator {
         self.plan_pen_sets.clear();
         self.renovation_filter = RenovationFilter::default();
         self.clipboard = None;
-        let mut project = self.load(snapshot);
+        let mut project = self.load_checked(checked);
         project.agent_guide_failure = agent_guide_failure;
         project.id_migration_pending = id_migration_pending;
         let state = self.state_of(&project);
@@ -146,19 +150,35 @@ impl Orchestrator {
 }
 
 impl Orchestrator {
-    /// Completes a project from M1 or M2 through the Project Kernel: without `cad/` it gets
+    /// Completes the loaded project `snapshot` from M1 or M2 through the Project Kernel, and gives
+    /// the state the project has then, without loading it again: without `cad/` it gets
     /// the standard set of CAD Attributes, with IDs after the ID-Schema of its branch, and
     /// every 3D Object without `layerRef` the Layer „Wand“. This is no Undo Step; the written
     /// records show as Working Changes until the next Model Commit. A project that has both
     /// stays unchanged. Other Validation Errors of the project do not stop it; they stay and
-    /// its state shows them. Only if the kernel cannot read or write the project, or the
-    /// completion would add an error, the project opens as it is.
-    fn complete_cad_attributes(&self, folder: &Path) {
-        let _ = self.apply_kernel_change(
-            folder,
-            &ProjectChange::CompleteCadAttributes,
-            &ChangeSource::User,
-        );
+    /// its state shows them. If the completion would add an error, the project opens as it is, and
+    /// if the kernel cannot write it, as it is on disk then.
+    fn complete_cad_attributes(
+        &self,
+        snapshot: ProjectSnapshot,
+    ) -> Result<CheckedSnapshot, ProjectKernelError> {
+        let snapshot = self.with_id_scheme(snapshot);
+        let completion = match complete_loaded_project(&snapshot) {
+            Ok(completion) => completion,
+            Err(_) => return Ok(self.checked(self.load_snapshot(snapshot.root())?)),
+        };
+        let Some(completion) = completion else {
+            return Ok(self.checked(snapshot));
+        };
+        self.profiler.validated(completion.validations());
+        let (outcome, after) = completion.into_parts();
+        Ok(match after {
+            Some(snapshot) => CheckedSnapshot {
+                snapshot,
+                report: outcome.report().clone(),
+            },
+            None => self.checked(snapshot),
+        })
     }
 }
 

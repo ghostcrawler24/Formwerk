@@ -69,7 +69,7 @@ pub(crate) fn complete_general_material(
     ids: &mut IdAssignment<'_>,
     records: &[ChangedRecord],
 ) -> Vec<ChangedRecord> {
-    let current = snapshot.with_changes(records);
+    let current = snapshot.after_changes(records);
     let named = current.cad_attributes().iter().any(|entry| {
         entry.kind() == CadAttributeKind::BuildingMaterial && entry.name() == GENERAL_MATERIAL_NAME
     });
