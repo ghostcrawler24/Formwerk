@@ -115,6 +115,8 @@ const MIN_PIXELS_PER_METRE = 0.5;
 const MAX_PIXELS_PER_METRE = 20_000;
 /** The share of width or height the scene fills after {@link Viewport.showAll}. */
 const SHOW_ALL_FILL = 0.8;
+/** How long after the last zoom the floor plan is drawn anew, in ms. */
+const ZOOM_REDRAW_MILLISECONDS = 150;
 /** How opaque the fills of the underlay are: pale beside the scene. */
 const UNDERLAY_OPACITY = 0.3;
 /** How opaque the lines of the underlay are: thin, so a little stronger than its fills. */
@@ -293,6 +295,10 @@ export class Viewport {
   readonly #listening = new AbortController();
   readonly #resizeObserver: ResizeObserver | null;
   #frame = 0;
+  /** Whether the camera follows a zoom only at the next frame, see {@link #zoomed}. */
+  #cameraPending = false;
+  /** The timer that draws the plan anew after zooming, see {@link #zoomed}; 0: none. */
+  #planRedraw = 0;
 
   constructor(host: HTMLElement, options: ViewportOptions = {}) {
     this.#host = host;
@@ -651,10 +657,15 @@ export class Viewport {
    */
   setView(view: ViewportCamera): void {
     this.#showAllPending = false;
+    const before = this.#pixelsPerMetre;
     this.#centre = { x: view.centre.x, y: view.centre.y };
     this.#pixelsPerMetre = clampScale(view.pixelsPerMetre);
     this.#reportedView = this.#view();
-    this.#updateCamera();
+    if (this.#pixelsPerMetre === before) {
+      this.#updateCamera();
+    } else {
+      this.#zoomed();
+    }
   }
 
   /**
@@ -744,6 +755,8 @@ export class Viewport {
     this.#pixelsPerMetre = clampScale(
       SHOW_ALL_FILL * Math.min(this.#width / size.x, this.#height / size.y),
     );
+    // No zoom of the user: the plan is drawn at this scale at once.
+    this.#cancelPlanRedraw();
     this.#updateCamera();
   }
 
@@ -822,6 +835,7 @@ export class Viewport {
     this.#listening.abort();
     this.#resizeObserver?.disconnect();
     cancelAnimationFrame(this.#frame);
+    this.#cancelPlanRedraw();
     this.#clearObjects();
     this.#fillMaterial.dispose();
     this.#outlineMaterial.dispose();
@@ -1088,6 +1102,12 @@ export class Viewport {
 
   /** Where the project point `point` lies in the element, in px from its top left corner. */
   #toScreen(point: ProjectPoint): { x: number; y: number } {
+    if (this.#cameraPending) {
+      return {
+        x: this.#width / 2 + (point.x - this.#centre.x) * this.#pixelsPerMetre,
+        y: this.#height / 2 - (point.y - this.#centre.y) * this.#pixelsPerMetre,
+      };
+    }
     const device = new Vector3(point.x, point.y, 0).project(this.#camera);
     return { x: ((device.x + 1) / 2) * this.#width, y: ((1 - device.y) / 2) * this.#height };
   }
@@ -1105,7 +1125,32 @@ export class Viewport {
       x: point.x - (x - this.#width / 2) / this.#pixelsPerMetre,
       y: point.y + (y - this.#height / 2) / this.#pixelsPerMetre,
     };
-    this.#updateCamera();
+    this.#zoomed();
+  }
+
+  /**
+   * After the scale changed by zooming: it is reported and asked for at once, the camera
+   * follows at the next frame, and the floor plan is drawn anew once, after the last zoom.
+   * Until then its lines are as wide as at the scale before.
+   */
+  #zoomed(): void {
+    this.#reportScale();
+    this.#cancelPlanRedraw();
+    if (this.#plan !== null) {
+      this.#planRedraw = window.setTimeout(() => {
+        this.#planRedraw = 0;
+        if (this.#planScale !== this.#pixelsPerMetre) {
+          this.#drawPlan();
+        }
+      }, ZOOM_REDRAW_MILLISECONDS);
+    }
+    this.#cameraPending = true;
+    this.#requestFrame();
+  }
+
+  #cancelPlanRedraw(): void {
+    window.clearTimeout(this.#planRedraw);
+    this.#planRedraw = 0;
   }
 
   /** Where the pointer of `event` is in the element, in px from its top left corner. */
@@ -1123,11 +1168,20 @@ export class Viewport {
     return new Vector2((x / this.#width) * 2 - 1, 1 - (y / this.#height) * 2);
   }
 
-  /** The project point under the pointer of `event`, through the camera that draws. */
+  /**
+   * The project point under the pointer of `event`, through the camera that draws; while it
+   * has not followed a zoom yet, from the view as it is now.
+   */
   #toProject(event: MouseEvent): ProjectPoint | null {
     const device = this.#deviceCoordinates(event);
     if (device === null) {
       return null;
+    }
+    if (this.#cameraPending) {
+      return {
+        x: this.#centre.x + (device.x * this.#width) / 2 / this.#pixelsPerMetre,
+        y: this.#centre.y + (device.y * this.#height) / 2 / this.#pixelsPerMetre,
+      };
     }
     const point = new Vector3(device.x, device.y, 0).unproject(this.#camera);
     return { x: point.x, y: point.y };
@@ -1198,6 +1252,7 @@ export class Viewport {
 
   /** Points the camera at what the view shows: straight down, x right, y up. */
   #updateCamera(): void {
+    this.#cameraPending = false;
     const camera = this.#camera;
     // The dashes are measured along the line in metres: so many px at this zoom.
     this.#dashedPreviewMaterial.dashSize = DASH_PIXELS / this.#pixelsPerMetre;
@@ -1215,7 +1270,7 @@ export class Viewport {
     camera.updateMatrixWorld();
     // The grid covers the visible area only, so it follows every move.
     this.#drawGrid();
-    if (this.#plan !== null && this.#planScale !== this.#pixelsPerMetre) {
+    if (this.#plan !== null && this.#planRedraw === 0 && this.#planScale !== this.#pixelsPerMetre) {
       this.#drawPlan();
     } else if (this.#preview.some((shape) => isScreenBound(shape.kind))) {
       this.#drawPreview();
@@ -1256,13 +1311,23 @@ export class Viewport {
 
   /** Draws once at the next frame, if there is a renderer. */
   #requestRender(): void {
-    const renderer = this.#renderer;
-    if (renderer === null || this.#frame !== 0) {
+    if (this.#renderer !== null) {
+      this.#requestFrame();
+    }
+  }
+
+  /** At the next frame, once: moves a pending camera, then draws. */
+  #requestFrame(): void {
+    if (this.#frame !== 0) {
       return;
     }
     this.#frame = requestAnimationFrame(() => {
+      // The camera first: what it asks to draw is drawn now.
+      if (this.#cameraPending) {
+        this.#updateCamera();
+      }
       this.#frame = 0;
-      renderer.render(this.#scene, this.#camera);
+      this.#renderer?.render(this.#scene, this.#camera);
     });
   }
 
@@ -1313,6 +1378,8 @@ export class Viewport {
    * depends on the zoom, so it draws again when the zoom changes.
    */
   #drawPlan(): void {
+    // Drawn now, at the scale of the moment: a redraw still waiting after a zoom is moot.
+    this.#cancelPlanRedraw();
     const plan = this.#plan;
     if (plan === null) {
       return;

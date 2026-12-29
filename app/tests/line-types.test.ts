@@ -1,5 +1,5 @@
 import { fireEvent } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { mockSceneWall, mockWallMesh } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent, type ViewportScene } from "../src/viewport";
@@ -141,7 +141,11 @@ test("a dashed line draws its dashes, bound to paper at 1:100 and to the model i
   expect(dashes()).toEqual(expected);
 
   // Not the floor plan: a zoom in the middle of this bare viewport, so a pixel, not a point in metres.
+  // Also once the plan is drawn anew after the zoom.
+  vi.useFakeTimers();
   fireEvent.wheel(host, { deltaY: -300, clientX: 400, clientY: 300 });
+  vi.advanceTimersByTime(150);
+  vi.useRealTimers();
 
   expect(dashes()).toEqual(expected);
 });

@@ -914,7 +914,7 @@ Was den Grundriss heute **komplett** neu baut:
 | Auslöser | Stelle | Neu gebaut |
 |---|---|---|
 | jede Änderung, Undo, Branch-Wechsel | `setScene` [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) | Backend + Frontend, alle Geschosse |
-| **jede Zoom-Stufe, jedes Mausrad-Event** | `#updateCamera` [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213) | alles im Frontend |
+| Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, einmal 150 ms nach dem letzten Ereignis (seit M26) |
 | Vergleichsmodus | `setComparison` | alles im Frontend |
 | Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend |
 | Papiermassstab | `setPaperScale` | alles im Frontend |
@@ -930,8 +930,8 @@ Zoom (`hatchLength`, `dashLength`, `penWidth` in
 Mindestbreite von 1 px ab, bzw. alle Linien im Modus „dünn“ (Kommentar in
 [Viewport.ts:1303-1309](../../app/src/viewport/Viewport.ts#L1303-L1309)).
 
-Trotzdem werden bei jeder Zoom-Stufe alle Schraffuren neu geschnitten, alle Strichlinien neu
-zerlegt, alle Flächen neu trianguliert und alle Materialien neu angelegt. `#zoomAt` ruft
+Trotzdem wurden bis M26 bei jeder Zoom-Stufe alle Schraffuren neu geschnitten, alle Strichlinien neu
+zerlegt, alle Flächen neu trianguliert und alle Materialien neu angelegt. `#zoomAt` rief
 `#updateCamera` direkt pro Mausrad-Event auf, ohne Bündelung pro Frame. Ein Trackpad liefert
 60–120 Events pro Sekunde.
 
@@ -969,9 +969,12 @@ sequenceDiagram
   `max(stiftbreite_mm × papiermassstab / 1000, 1 px / pixelsPerMetre)`. Zoomen setzt dann nur
   noch ein Uniform. Vorbild: `LineSegments2` / `LineMaterial` aus three.js (mit
   `worldUnits`), oder ein eigenes `ShaderMaterial`.
-- **Übergang bis dahin:** `#updateCamera` per `requestAnimationFrame` bündeln. Während des
-  Zoomens nur die Kamera bewegen und den Neuaufbau 150 ms nach dem letzten Event machen. Die
-  Linien sind dann kurz zu dick oder zu dünn, dafür flüssig.
+- **Übergang bis dahin (gebaut mit M26, #505):** Maßstab und Mitte ändern sich mit dem
+  Ereignis, die Kamera (samt Raster, Zeiger und Vorschau) folgt höchstens einmal pro Frame
+  über `requestAnimationFrame`, und den Grundriss baut `#drawPlan` einmal 150 ms nach dem
+  letzten Zoom-Ereignis neu. Die Linien sind bis dahin kurz zu dick oder zu dünn, dafür
+  flüssig. Ein neuer Zustand, ein Stiftset oder ein Wechsel der Darstellung baut sofort und
+  hebt den wartenden Neubau auf.
 
 ### 7.3 Draw Calls, Materialien, Transparenz
 

@@ -1022,7 +1022,10 @@ test("the grid follows the view, and zoomed out the minor lines vanish first, th
   expect(inside(vertical, -10, 6)).toEqual(steps(-9, 5));
 
   // About 37 px per metre: the minor lines, 3.7 px apart, are gone; the major lines stay.
+  // The grid follows a zoom with the camera, at the next frame.
+  vi.useFakeTimers();
   fireEvent.wheel(host, { deltaY: 200, clientX: 400, clientY: 300 });
+  vi.advanceTimersToNextFrame();
   let content = viewportContent(host);
   expect(content?.pixelsPerMetre).toBeCloseTo(37, 0);
   expect(content?.grid?.minor).toEqual([]);
@@ -1030,6 +1033,8 @@ test("the grid follows the view, and zoomed out the minor lines vanish first, th
 
   // About 3.4 px per metre: no lines at all.
   fireEvent.wheel(host, { deltaY: 1600, clientX: 400, clientY: 300 });
+  vi.advanceTimersToNextFrame();
+  vi.useRealTimers();
   content = viewportContent(host);
   expect(content?.pixelsPerMetre).toBeCloseTo(3.4, 1);
   expect(content?.grid).toEqual({ major: [], minor: [] });

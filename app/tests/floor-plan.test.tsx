@@ -209,8 +209,9 @@ test("the status bar shows the zoom of the plan in percent of the paper size at 
   const middle = { x: 2, y: 1.5 };
   fireEvent.wheel(plan, { deltaY: 1000, ...clientPoint(plan, middle, middle) });
   expect(within(status).getByLabelText("Zoom")).toHaveTextContent("87 %");
+  // The grid follows with the camera, at the next frame.
+  await waitFor(() => expect(viewportContent(plan)?.grid?.minor).toEqual([]));
   grid = viewportContent(plan)?.grid;
-  expect(grid?.minor).toEqual([]);
   expect(verticalSpacings(grid?.major ?? [])).toEqual(new Set([1]));
 
   // Closing the tab gives the field back: no zoom and no paper scale in the status bar.

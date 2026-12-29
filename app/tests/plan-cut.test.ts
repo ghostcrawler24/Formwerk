@@ -217,7 +217,11 @@ test("a pattern bound to paper has its spacing in mm on paper at the scale of th
   // 2 mm on paper at 1:100 are 0.2 m in the model.
   expect(viewportContent(host)?.plan?.areas[0].spacings[0]).toBeCloseTo(0.2, 9);
 
+  // Also once the plan is drawn anew after the zoom.
+  vi.useFakeTimers();
   fireEvent.wheel(host, { deltaY: -300, ...clientPoint(host, { x: 0, y: 0 }) });
+  vi.advanceTimersByTime(150);
+  vi.useRealTimers();
   fireEvent.pointerMove(host, clientPoint(host, { x: 0, y: 0 }));
 
   expect(pixelsPerMetre).toBeGreaterThan(50);
@@ -254,7 +258,11 @@ test("pens are mm on paper at the scale of the plan, not at the zoom: at 1:100 t
 
   expectWidths([0.0125, 0.0125, 0.0065]);
 
+  // Also once the plan is drawn anew after the zoom.
+  vi.useFakeTimers();
   fireEvent.wheel(host, { deltaY: -200, ...clientPoint(host, { x: 0, y: 0 }) });
+  vi.advanceTimersByTime(150);
+  vi.useRealTimers();
 
   expectWidths([0.0125, 0.0125, 0.0065]);
 
@@ -444,7 +452,10 @@ test("a hatch is drawn true at every zoom: lines bound to the model closer than 
   });
   viewport.setScene(scene);
 
+  vi.useFakeTimers();
   fireEvent.wheel(host, { deltaY: 1500, ...clientPoint(host, { x: 0, y: 0 }) });
+  vi.advanceTimersByTime(150);
+  vi.useRealTimers();
   fireEvent.pointerMove(host, clientPoint(host, { x: 0, y: 0 }));
 
   // 0.1 m are less than a pixel now; the lines on y = −0.1 and y = 0 are still drawn.
