@@ -103,6 +103,29 @@ test("the preview of a move shows the line and the outlines of components at the
   expect(viewportContent(host)?.preview).toEqual([]);
 });
 
+test("a kept point shows a ring centred on it, which follows the view, until none is kept (#573)", () => {
+  const host = document.createElement("div");
+  const viewport = new Viewport(host, { renderer: "none" });
+  viewport.setView({ centre: { x: 0, y: 0 }, pixelsPerMetre: 50 });
+  const rings = () =>
+    [...host.querySelectorAll<HTMLElement>(".viewport-kept-point")].map(({ style }) => [
+      parseFloat(style.left),
+      parseFloat(style.top),
+    ]);
+
+  viewport.setKeptPoints([{ x: 0, y: 0 }]);
+  const [[left, top]] = rings();
+  viewport.setKeptPoints([{ x: 2, y: 1 }]);
+  expect(rings()).toEqual([[left + 100, top - 50]]);
+  viewport.setView({ centre: { x: 1, y: 0 }, pixelsPerMetre: 100 });
+  expect(rings()).toEqual([[left + 100, top - 100]]);
+  expect(viewportContent(host)?.preview).toEqual([]);
+
+  viewport.setKeptPoints([]);
+  expect(rings()).toEqual([]);
+  viewport.dispose();
+});
+
 test("a closed outline in the preview, e.g. the plan of a wall with a new end, stays across a new scene", () => {
   const { viewport, host } = openViewport();
   viewport.setScene({ meshes: [wall001] });

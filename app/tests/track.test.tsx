@@ -86,6 +86,13 @@ function markers(plan: HTMLElement): PreviewShape[] {
   return (viewportContent(plan)?.preview ?? []).filter((shape) => shape.kind === "snapMarker");
 }
 
+/** The kept points of `plan`, which each show a ring over it. */
+function keptMarks(plan: HTMLElement): readonly Metres[] {
+  const points = viewportContent(plan)?.keptPoints ?? [];
+  expect(plan.querySelectorAll(".viewport-kept-point")).toHaveLength(points.length);
+  return points;
+}
+
 /** Near the end (4, 0) of wall-001, beyond the wall: it snaps onto the end. */
 const NEAR_END = { x: 4.04, y: 0.04 };
 /** Near the start (−2, 3) of wall-002, below the wall. */
@@ -122,6 +129,50 @@ test("after 500 ms on a wall end, the pointer beside it at the same height snaps
       }),
     ),
   );
+});
+
+test("a kept point shows a mark until Escape clears it, wherever the pointer goes; the third pushes out the mark of the first (#573)", async () => {
+  const plan = await openPlan();
+
+  dwell(plan, NEAR_END, 400);
+  expect(keptMarks(plan)).toEqual([]);
+  dwell(plan, NEAR_END, 100);
+  expect(keptMarks(plan)).toEqual([{ x: 4, y: 0 }]);
+
+  move(plan, { x: 1, y: -3 });
+  fireEvent.pointerLeave(plan, { pointerId: 1 });
+  expect(keptMarks(plan)).toEqual([{ x: 4, y: 0 }]);
+
+  dwell(plan, NEAR_TOP);
+  dwell(plan, NEAR_START);
+  expect(keptMarks(plan)).toEqual([
+    { x: -2, y: 3 },
+    { x: 0, y: 0 },
+  ]);
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(keptMarks(plan)).toEqual([]);
+  expect(toolButton("Wand")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("with „Anpassen“ on, the kept point shows its mark: the first Escape clears it and „Anpassen“ goes on, the second cancels (#573)", async () => {
+  const plan = await openPlan();
+  const statusbar = screen.getByRole("contentinfo");
+  fireEvent.click(toolButton("Auswahl"));
+  // The body of wall-001.
+  fireEvent.click(plan, clientPoint(plan, { x: 1, y: 0.05 }));
+  fireEvent.click(topbar().getByRole("button", { name: "Anpassen" }));
+  expect(statusbar).toHaveTextContent("Ziel-Wand klicken, Escape bricht ab.");
+
+  dwell(plan, NEAR_TOP);
+  expect(keptMarks(plan)).toEqual([{ x: -2, y: 3 }]);
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(keptMarks(plan)).toEqual([]);
+  expect(statusbar).toHaveTextContent("Ziel-Wand klicken, Escape bricht ab.");
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(statusbar).not.toHaveTextContent("Ziel-Wand klicken");
 });
 
 test("under 500 ms on a wall end, no point is kept and no track line snaps", async () => {

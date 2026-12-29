@@ -291,6 +291,7 @@ export function FloorPlan({
           underlay={sceneBelow}
           overlays={overlays}
           preview={preview}
+          keptPoints={tools.keptPoints}
           highlighted={tools.highlighted}
           proposed={proposal}
           comparison={viewportComparison}
