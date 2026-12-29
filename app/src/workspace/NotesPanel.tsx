@@ -4,6 +4,7 @@ import type { Note, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { usePanelToggle } from "../layout/PanelSwitches";
 import { SymbolButton } from "../layout/SymbolButton";
+import { useDraft } from "../layout/useDraft";
 import { parseReferences, useReferenceIndex, type ReferenceIndex } from "./AiReferences";
 import { createdIds, type ChangeHandler } from "./Changes";
 import { ReferenceSuggestions, ReferenceText, useReferenceField } from "./References";
@@ -130,7 +131,7 @@ export function NotesPanel({
           ))}
         </ul>
       )}
-      {note === null ? null : <NoteEditor note={note} index={index} target={target} handleChange={handleChange} />}
+      {note === null ? null : <NoteEditor key={note.id} note={note} index={index} target={target} handleChange={handleChange} />}
     </div>
   );
 }
@@ -154,14 +155,12 @@ function NoteEditor({
   handleChange: ChangeHandler;
 }) {
   const backend = useBackend();
-  const [title, setTitle] = useState(note.title);
-  const [text, setText] = useState(note.text);
-  // Only the components after `@` (Story 55), unlike the chat with the AI.
-  const list = useReferenceField(index, text, setText, { componentsOnly: true });
   // Each field follows its stored value, not the other one: leaving the title for the text
   // must not take the text being typed away.
-  useEffect(() => setTitle(note.title), [note.id, note.title]);
-  useEffect(() => setText(note.text), [note.id, note.text]);
+  const [title, setTitle] = useDraft(note.title, note.title);
+  const [text, setText] = useDraft(note.text, note.text);
+  // Only the components after `@` (Story 55), unlike the chat with the AI.
+  const list = useReferenceField(index, text, setText, { componentsOnly: true });
 
   async function save() {
     if (title === note.title && text === note.text) {

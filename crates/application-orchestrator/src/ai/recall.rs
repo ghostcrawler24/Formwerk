@@ -15,7 +15,7 @@ use ai_provider::AiTool;
 use serde_json::{Value, json};
 
 use super::chat::{chat_ids, day_and_time, entry_text, first_user, read_chat, started_of};
-use super::registry::{AiToolAnswer, RegisteredAiTool};
+use super::registry::{AiProjectReader, AiToolAnswer, RegisteredAiTool};
 use super::words::{matches, reduced, words};
 use super::{AiChatLine, AiChatRecord, AiDirectiveState};
 use crate::Orchestrator;
@@ -87,14 +87,14 @@ fn tool() -> AiTool {
 
 /// „Frühere Gespräche durchsuchen“: the excerpts for `arguments.query`, and the line of the
 /// chat.
-fn recall(orchestrator: &Orchestrator, arguments: &Value) -> Result<AiToolAnswer, String> {
+fn recall(project: &AiProjectReader<'_>, arguments: &Value) -> Result<AiToolAnswer, String> {
     let query = arguments
         .get("query")
         .and_then(Value::as_str)
         .map(one_line)
         .filter(|query| !query.is_empty())
         .ok_or("recall braucht Stichwörter (query).")?;
-    let chats = earlier_chats(orchestrator)?;
+    let chats = earlier_chats(project.orchestrator())?;
     let wanted = words(&query);
     let mut hits: Vec<Hit> = chats.iter().flat_map(|chat| hits(chat, &wanted)).collect();
     // Stable: of equally good exchanges the newest stays first.

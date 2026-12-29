@@ -46,7 +46,7 @@ import {
   snapButton,
 } from "./shellButtons";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, axisOf, bindDemo, browser, chooseTool, expectHint, expectHistory, expectSnapLabel, expectWallCount, movePointer, readRecord, selectAt, tabTitles, typeOver, wallRecord } from "./support";
+import { WAIT_TIMEOUT_MS, axisOf, bindDemo, browser, chooseTool, clickPoints, expectHint, expectHistory, expectSnapLabel, expectWallCount, movePointer, readRecord, selectAt, tabTitles, typeOver, wallRecord } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt";
@@ -214,8 +214,7 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
   await step("„Wand“ from the toolbar draws a wall in the floor plan of the Erdgeschoss", async () => {
     const plan = await floorPlan("Erdgeschoss");
     await chooseTool("Wand");
-    await plan.click(WALL_START);
-    await plan.click(WALL_END);
+    await clickPoints(plan, WALL_START, WALL_END);
     await chooseTool("Auswahl");
     await expectHistory({ undo: "Wand anlegen", redo: null });
     await selectAt(plan, undefined, WALL);
@@ -289,8 +288,7 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
   await step("„Wand“ from the toolbar draws a second wall, parallel to the first, 2 m above it", async () => {
     const plan = await floorPlan("Erdgeschoss");
     await chooseTool("Wand");
-    await plan.click(PARALLEL_START);
-    await plan.click(PARALLEL_END);
+    await clickPoints(plan, PARALLEL_START, PARALLEL_END);
     await expectWallCount(2);
     await chooseTool("Auswahl");
     await expectHistory({ undo: "Wand anlegen", redo: null });
@@ -305,8 +303,7 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
     await expect.poll(() => reference.value.getText(), { timeout: WAIT_TIMEOUT_MS }).toBe("Bezugslinie");
     // From the axis of the first wall to the one of the second, both drawn without a snap.
     const axes = Math.abs(axisOf(PARALLEL_WALL)[0][1] - axisOf(WALL)[0][1]);
-    await plan.click(ON_FIRST_BODY);
-    await plan.click(ON_PARALLEL_BODY);
+    await clickPoints(plan, ON_FIRST_BODY, ON_PARALLEL_BODY);
     await expectMeasurement(`Abstand ${axes.toFixed(2)} m · Winkel 0.0°`);
     // Without a dimension line (#163): the values and the reference stand in the tracker.
     expect(await trackerReadout("Bezug")).toBe("BL");
@@ -316,8 +313,7 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
     await reference.next.click();
     await expect.poll(() => reference.value.getText(), { timeout: WAIT_TIMEOUT_MS }).toBe("Innenkante");
     // The axes lie in the middle of the bodies: half of 0.30 m and half of 0.24 m less.
-    await plan.click(ON_FIRST_BODY);
-    await plan.click(ON_PARALLEL_BODY);
+    await clickPoints(plan, ON_FIRST_BODY, ON_PARALLEL_BODY);
     await expectMeasurement(`Abstand ${(axes - NEW_THICKNESS / 2 - DRAWN_THICKNESS / 2).toFixed(2)} m · Winkel 0.0°`);
     expect(await trackerReadout("Bezug")).toBe("IK");
 
@@ -352,8 +348,7 @@ test("the demo of M4L: panels hidden and shown, a Storey inserted, a closed floo
     await chooseTool("Wand");
     // Each click at once, without resting there: a grid crossing the pointer rests on for
     // 0.5 s becomes a point of the track, and a track line through it wins over the grid.
-    await plan.click(OFF_GRID_START);
-    await plan.click(OFF_GRID_END);
+    await clickPoints(plan, OFF_GRID_START, OFF_GRID_END);
     await expectWallCount(3);
     for (const [x, y] of axisOf(GRID_WALL)) {
       expectOnGrid(x);

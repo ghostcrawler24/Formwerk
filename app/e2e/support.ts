@@ -443,3 +443,21 @@ export function proposeWall(id: string, axis: { start: readonly number[]; end: r
     },
   };
 }
+
+/**
+ * Clicks the `points` of `plan`, px from its middle, one after the other in a single command.
+ * With one command per click, a pointer rests on a point until the next one arrives; on a busy
+ * machine that takes more than 500 ms, and the point is kept for the track, whose lines catch
+ * the next click beside its place (#451).
+ */
+export async function clickPoints(
+  plan: WebdriverIO.Element | ChainablePromiseElement,
+  ...points: readonly { readonly x: number; readonly y: number }[]
+): Promise<void> {
+  const origin = await plan;
+  const pointer = browser().action("pointer");
+  for (const { x, y } of points) {
+    pointer.move({ origin, x: Math.round(x), y: Math.round(y) }).down().up();
+  }
+  await pointer.perform();
+}

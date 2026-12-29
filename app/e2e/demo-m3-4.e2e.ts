@@ -34,7 +34,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { chooseLeftTab, commandButton, toolButton } from "./shellButtons";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, axisOf, bindDemo, browser, chooseTool, expectHint, expectHistory, expectSnapLabel, expectWallCount, git, movePointer, projectState, readRecord, selectAt, typeOver, wallRecord, floorPlan } from "./support";
+import { WAIT_TIMEOUT_MS, axisOf, bindDemo, browser, chooseTool, clickPoints, expectHint, expectHistory, expectSnapLabel, expectWallCount, git, movePointer, projectState, readRecord, selectAt, typeOver, wallRecord, floorPlan } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-4";
@@ -188,8 +188,7 @@ test("the demo of M3.4: a Layer locked in the panel „Ebenen“ keeps its wall 
         await movePointer(plan, start);
         await expectSnapLabel("Endpunkt");
       }
-      await plan.click(start);
-      await plan.click(end);
+      await clickPoints(plan, start, end);
       // The next wall snaps only to walls in the scene the backend sends after this one.
       await expectWallCount(index + 1);
     }

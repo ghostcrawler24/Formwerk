@@ -33,6 +33,11 @@ const REPAIR_RULES: &str = "Formwerk prüft jeden Eintrag sofort; ist einer ung�
      dieselben Bauteile ohne die gesperrten; sonst entscheidet der Nutzer über den Eintrag. \
      Warnungen sind erlaubt, repariere sie nicht.";
 
+/// What the reading tools show in the modes that change the project (#564).
+const READING_RULES: &str = "Nach einem gültigen Eintrag zeigen die lesenden Werkzeuge den Stand \
+     mit deinen gültigen Einträgen, auch neue Bauteile: Bist du nicht sicher, ob alles \
+     Verlangte darin steht, lies nach und schlage das Fehlende als weiteren Eintrag vor.";
+
 /// The system text of an order in its parts, in the order the AI reads them. What changes with
 /// a component stands behind the stable part, so that a provider can use the stable part
 /// again: it is the same, character by character, for every round and every order in the
@@ -97,7 +102,8 @@ impl Context {
 /// Role, mode and rules of an order in `mode`. The overview has the Kennwerte, not all
 /// parameters: the AI reads those with the tool `read_component`. The reading tools of M3.8,
 /// `read_project_file` and `describe_type`, `read_help` (#521), `recall` (#519),
-/// `propose_patch` (#513) and `remember` (#517) it names only if they are among the `offered` tools (#290).
+/// `propose_patch` (#513) and `remember` (#517) it names only if they are among the `offered`
+/// tools (#290).
 fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
     let offers = |name: &str| offered.iter().any(|entry| entry.name() == name);
     let mut reading = String::new();
@@ -147,14 +153,14 @@ fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
         AiMode::FullAccess => format!(
             "Modus: Full Access. Du änderst das Modell direkt: Schlage jede Änderung mit dem \
              Werkzeug propose_change vor, eine pro Aufruf, in der Reihenfolge, in der sie \
-             gelten sollen. {patch}{REPAIR_RULES} Bist du fertig, antworte ohne Werkzeug mit einer \
-             kurzen Zusammenfassung; dann wendet Formwerk die gültigen Einträge an."
+             gelten sollen. {patch}{REPAIR_RULES} {READING_RULES} Bist du fertig, antworte ohne \
+             Werkzeug mit einer kurzen Zusammenfassung; dann wendet Formwerk die gültigen Einträge an."
         ),
         AiMode::Approval => format!(
             "Modus: Approval. Du schlägst Änderungen vor, der Nutzer entscheidet: Schlage jede \
              Änderung mit dem Werkzeug propose_change vor, eine pro Aufruf, in der \
-             Reihenfolge, in der sie gelten sollen. {patch}{REPAIR_RULES} Bist du fertig, antworte \
-             ohne Werkzeug mit einer kurzen Zusammenfassung; dann zeigt Formwerk die gültigen \
+             Reihenfolge, in der sie gelten sollen. {patch}{REPAIR_RULES} {READING_RULES} Bist du fertig, \
+             antworte ohne Werkzeug mit einer kurzen Zusammenfassung; dann zeigt Formwerk die gültigen \
              Einträge als Vorschau, und der Nutzer nimmt sie an oder lehnt sie ab."
         ),
     };
@@ -174,7 +180,8 @@ fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
          liefert das Werkzeug read_component. connections nennt, womit eine Wand an ihrem Anfang \
          (start), ihrem Ende (end) und dazwischen (body) verbunden ist: corner ist eine Ecke, \
          tJoint ein T-Anschluss, bei dem das Ende der einen Wand auf den Körper der anderen \
-         trifft. Layer, Aufbauten, Baustoffe und die \
+         trifft. Bei einer Decke sind top und bottom die Höhen ihrer Ober- und Unterkante über dem \
+         Projektnullpunkt, mit Gefälle (slopes) die am Startpunkt (start) des Pfeils. Layer, Aufbauten, Baustoffe und die \
          anderen CAD-Attribute: Du nennst nur Einträge aus den Katalogen unten; fehlt ein \
          passender, sag es dem Nutzer und erfinde keinen. Sollen \
          Bauteile nach Kriterien (Typ, Layer, Storey, Maße, Name, Verbindung, Bereich im \

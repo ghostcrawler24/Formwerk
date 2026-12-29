@@ -116,17 +116,23 @@ Ecken sind fast so gerundet wie in VS Code, aber **20–50 % weniger**. **Seit 2
 
 ## Startseite
 
-**Stand:** Beschlossen am 16.10.2026, gebaut in M1 ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27), [#28](https://github.com/ghostcrawler24/Formwerk/issues/28)) bis auf das Anmelden (M17). Ein neues Projekt entsteht in M1 in einem leeren Ordner, den man im Ordner-Dialog wählt, und heißt wie der Ordner.
+**Stand:** Beschlossen am 16.10.2026, gebaut in M1 ([#27](https://github.com/ghostcrawler24/Formwerk/issues/27), [#28](https://github.com/ghostcrawler24/Formwerk/issues/28)) bis auf das Anmelden (M17.1). Ein neues Projekt entsteht in M1 in einem leeren Ordner, den man im Ordner-Dialog wählt, und heißt wie der Ordner.
 
 Beim Start zeigt Formwerk eine **Startseite** statt eines leeren Projekts. Dort kann man:
 
-- **Anmelden** mit dem [Formwerk-Konto](../software-architektur/konto.md) (E-Mail oder Google) oder ein Konto erstellen. Kommt als letzter Schritt des MVP (M17).
+- **Anmelden** mit dem [Formwerk-Konto](../software-architektur/konto.md) (E-Mail oder Google) oder ein Konto erstellen. Kommt als letzter Schritt des MVP (M17.1).
 - **Neues Projekt anlegen:** Formwerk legt einen Projektordner mit der [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md) an.
 - **Projekt öffnen:** einen vorhandenen Projektordner auswählen.
 - **Von GitHub öffnen…** (seit M9, [#407](https://github.com/ghostcrawler24/Formwerk/issues/407)): derselbe Dialog wie im Menü *Projekt* (`CloneDialog.tsx`), klont ein Repository in einen neuen oder leeren Ordner und öffnet das Projekt; *Abbrechen* und Escape lassen die Startseite stehen.
 - **Zuletzt verwendet:** eines der kürzlich geöffneten Projekte direkt wieder öffnen.
 
 Die Liste der zuletzt verwendeten Projekte wird **pro Nutzer lokal** gespeichert, nicht im Projekt, wie die Anordnung der Panels.
+
+Unten steht die **Version** („Formwerk 0.1.0“, seit [#526](https://github.com/ghostcrawler24/Formwerk/issues/526)). Die Nummer nennt nur das App-Crate (`app/src-tauri/Cargo.toml`); die Tauri-Konfiguration hat keine eigene, so trägt der Installer dieselbe. Die Oberfläche fragt sie über `appVersion` des `BackendClient`, der Mock antwortet mit `0.0.0`. Daneben steht *Nach Updates suchen…* (seit [#531](https://github.com/ghostcrawler24/Formwerk/issues/531)).
+
+Gibt es eine **neue Version**, steht unter der Titelleiste der Startseite und des offenen Projekts die Leiste „Neue Version verfügbar: 0.1.1“ mit *Installieren und neu starten* (seit [#530](https://github.com/ghostcrawler24/Formwerk/issues/530)) und *Später* (seit [#529](https://github.com/ghostcrawler24/Formwerk/issues/529)); *Später* blendet sie bis zum nächsten Start aus. *Installieren und neu starten* ruft `installUpdate`: laden, Signatur prüfen, warten, bis ein laufender Austausch mit GitHub, ein KI-Auftrag und das Speichern fertig sind (höchstens 60 s, sonst sagt die Meldung, dass noch etwas läuft), installieren, Neustart. Währenddessen steht dort „Update wird geladen…“ (`role="status"`) und beide Knöpfe sind gesperrt; scheitert es, nennt eine Meldung (`alert`) den Grund, und die Leiste bleibt bedienbar. Die App fragt einmal je Start im Hintergrund (`checkForUpdate`); ohne neue Version oder ohne Netz passiert nichts.
+
+*Nach Updates suchen…* (Startseite und Menü *[Einstellungen](#einstellungen)*) fragt auf Wunsch noch einmal: Eine neue Version zeigt die Leiste, auch nach *Später*; sonst nennt ein Toast „Formwerk ist aktuell (0.1.0).“ oder den Grund, z. B. „Keine Verbindung zum Update-Server.“, „Die Update-Informationen sind ungültig und wurden nicht verwendet.“ oder in einem Debug-Build ohne Test-Quelle „Diese Version von Formwerk sucht nicht nach Updates.“. Während eine Prüfung läuft (auch die beim Start) oder ein Update installiert wird, ist die Aktion an beiden Orten gesperrt.
 
 ## Grundanordnung
 
@@ -399,7 +405,7 @@ Einstellungen sind wie in ArchiCAD danach getrennt, **für wen sie gelten und wo
 - **Zugang über das Menü in der Topbar** (beschlossen am 16.10.2026), wie *Optionen* in ArchiCAD:
   - **Projekt:** Projektinfo, Einheiten, Bezugshöhe, Geschosse
   - **Attribute:** Layer, Layer-Kombinationen, Stifte und Stiftsets, Schraffur-Muster, Baustoffe, Oberflächen, Aufbauten
-  - **Einstellungen:** Arbeitsumgebung und Werkzeug-Voreinstellungen
+  - **Einstellungen:** Arbeitsumgebung und Werkzeug-Voreinstellungen; dazu *Nach Updates suchen…* (seit [#531](https://github.com/ghostcrawler24/Formwerk/issues/531), siehe [Startseite](#startseite))
 
   Eine Befehlspalette und ein Knopf direkt am Feld im Dialog sind nicht vorgesehen.
 

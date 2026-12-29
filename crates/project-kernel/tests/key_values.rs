@@ -227,6 +227,7 @@ fn a_slab_gives_its_outline_thickness_top_net_area_and_net_volume_for_the_overvi
             "cutouts": 0,
             "thickness": 0.3,
             "top": 0.0,
+            "bottom": -0.3,
             "cutContourPen": 1,
             "areaNet": 1.0,
             "volumeNet": 0.3,
@@ -246,10 +247,16 @@ fn a_slab_with_an_assembly_gives_the_assembly_instead_of_a_thickness() {
         json!({ "id": "assembly-floor-slab", "name": "Bodenplatte" })
     );
     assert!(values.get("thickness").is_none(), "{values}");
+    // The bottom lies the thickness of the whole Assembly, 0.25 m, below the top.
+    assert_eq!(
+        (&values["top"], &values["bottom"]),
+        (&json!(0.0), &json!(-0.25))
+    );
 }
 
 #[test]
-fn a_slab_gives_the_bulge_only_of_its_arcs_its_cut_outs_its_slopes_and_its_top_without_the_slope() {
+fn a_slab_gives_the_bulge_only_of_its_arcs_its_cut_outs_its_slopes_and_top_and_bottom_without_them()
+{
     let fixture = ProjectFixture::empty_project();
     fixture.write(
         "objects/slab-001/object.json",
@@ -293,10 +300,12 @@ fn a_slab_gives_the_bulge_only_of_its_arcs_its_cut_outs_its_slopes_and_its_top_w
     );
     assert_eq!(values["cutouts"], 1);
     assert_eq!(values["thickness"], 0.2);
+    // Where the arrow starts, the slab lies as without its slope.
     assert_eq!(values["top"], 2.8);
+    assert_eq!(values["bottom"], 2.6);
     assert_eq!(
         values["slopes"],
-        json!([{ "direction": [1.0, 0.0], "slope": 0.02 }])
+        json!([{ "start": [0.0, 0.0], "direction": [1.0, 0.0], "slope": 0.02 }])
     );
     assert!(values["areaNet"].is_number() && values["volumeNet"].is_number());
 }

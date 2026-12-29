@@ -32,7 +32,7 @@ import { Key, type ChainablePromiseElement } from "webdriverio";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { chooseRightTab, panelSwitch, toolButton } from "./shellButtons";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, type WallRecord, axisOf, bindDemo, browser, chooseTool, expectHint, expectHistory, expectWallCount, movePointer, readRecord, selectAt, typeOver, wallRecord, floorPlan } from "./support";
+import { WAIT_TIMEOUT_MS, type WallRecord, axisOf, bindDemo, browser, chooseTool, clickPoints, expectHint, expectHistory, expectWallCount, movePointer, readRecord, selectAt, typeOver, wallRecord, floorPlan } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-3";
@@ -143,8 +143,7 @@ test("the demo of M3.3: a wall turned by 90° with Strg+E, copied three times 3 
     await expectHint(new RegExp(`^Wand: Aufbau ${OUTER_ASSEMBLY} · `));
 
     const plan = await floorPlan();
-    await plan.click(FIRST_START);
-    await plan.click(FIRST_END);
+    await clickPoints(plan, FIRST_START, FIRST_END);
     await expectWallCount(1);
     await expectHistory({ undo: "Wand anlegen", redo: null });
     drawn = axisOf(TURNED_WALL);
@@ -243,8 +242,7 @@ test("the demo of M3.3: a wall turned by 90° with Strg+E, copied three times 3 
     await expectHint(new RegExp(`^Wand: Aufbau ${INNER_ASSEMBLY} · `));
     await expectHistory({ undo: "Multiplizieren", redo: null });
 
-    await plan.click(CROSS_START);
-    await plan.click(CROSS_END);
+    await clickPoints(plan, CROSS_START, CROSS_END);
     await expectWallCount(2 + COPIES.length);
     await expectHistory({ undo: "Wand anlegen", redo: null });
     const cross = axisOf(CROSS_WALL);

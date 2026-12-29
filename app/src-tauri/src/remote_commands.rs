@@ -18,7 +18,7 @@ use application_orchestrator::{
 };
 use tauri::{AppHandle, Manager};
 
-use crate::Build;
+use crate::{Build, OffTheLock};
 
 /// Whether this is a debug build (`cargo build`, the tests, the end-to-end test), not the app
 /// users get: only then does the panel „Git“ offer „Mit Remote verbinden“ with a free address
@@ -139,7 +139,8 @@ pub async fn merge_into_main_finish(app: AppHandle) -> Result<MergeIntoMain, Err
 
 /// Runs `operation` on a thread of its own, outside the async runtime (the blocking HTTP
 /// client of the GitHub adapter must not run in it), so the main thread does not wait for the
-/// network; it locks the orchestrator only for its own steps. Shared with the commands of
+/// network; it locks the orchestrator only for its own steps. Installing an update waits for
+/// it ([`OffTheLock`]). Shared with the commands of
 /// GitHub ([`crate::github_commands`]).
 pub(crate) async fn off_the_lock<T: Send + 'static>(
     app: AppHandle,
@@ -147,6 +148,8 @@ pub(crate) async fn off_the_lock<T: Send + 'static>(
 ) -> Result<T, ErrorMessage> {
     tauri::async_runtime::spawn_blocking(move || {
         thread::spawn(move || {
+            let off_the_lock = app.state::<OffTheLock>();
+            let _running = off_the_lock.enter();
             operation(&app.state::<Mutex<Orchestrator>>()).map_err(ErrorMessage::from)
         })
         .join()

@@ -8,9 +8,11 @@
 //! change something it returns a proposal, which the registry puts into the AI Change Set of
 //! the order (ADR 0012).
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use ai_provider::{AiTool, AiToolCall, AiToolResult};
+use project_kernel::{ProjectSnapshot, ValidationReport};
 use serde_json::{Value, json};
 
 use super::change_set::ChangeSet;
@@ -31,13 +33,13 @@ pub struct RegisteredAiTool {
 
 /// How a tool runs, by what it may do.
 enum Run {
-    /// Reads the open project.
+    /// Reads the project, with the entries of the order (#564).
     Read(Box<ReadTool>),
     /// Writes into what the order collected, never into the project.
     Write(Box<WriteTool>),
 }
 
-type ReadTool = dyn Fn(&Orchestrator, &Value) -> Result<AiToolAnswer, String> + Send + Sync;
+type ReadTool = dyn Fn(&AiProjectReader<'_>, &Value) -> Result<AiToolAnswer, String> + Send + Sync;
 type WriteTool = dyn Fn(&mut OrderWrites, &Orchestrator, &AiToolCall) -> WriteAnswer + Send + Sync;
 
 /// The result of a writing tool for the AI and its line for the chat, if there is one.
@@ -83,16 +85,28 @@ impl AiToolAnswer {
     }
 }
 
-/// What a tool from outside sees of the open project: what the AI itself can read, and no
-/// way to change it.
+/// What a reading tool sees of the project, and no way to change it: the open project with the
+/// valid entries the order proposed so far (#564), the state its next entry is checked on;
+/// without one, the open project itself. For a tool from outside that is what the AI can read.
 pub struct AiProjectReader<'a> {
     orchestrator: &'a Orchestrator,
+    /// The AI Change Set of the order.
+    set: &'a ChangeSet,
+    /// Whether the tool read a state with proposals, which its answer then says.
+    read_proposals: Cell<bool>,
 }
 
 impl AiProjectReader<'_> {
+    /// Whether what it reads holds entries the order proposed, which are not applied yet.
+    pub fn has_proposals(&self) -> bool {
+        self.set.proposed().is_some()
+    }
+
     /// The answer of Formwerk's own reading tool `tool` (e.g. `overview`, `read_component`,
-    /// `read_project_file`) to `arguments`, as the AI gets it; an error is its message for
-    /// the AI. Tools that write and tools from outside are unknown here.
+    /// `read_project_file`) to `arguments`, as the AI gets it, but without the line that says
+    /// the state is proposed: Formwerk puts it before the answer of the calling tool, and
+    /// [`Self::has_proposals`] tells the tool. An error is its message for the AI. Tools that
+    /// write and tools from outside are unknown here.
     pub fn read(&self, tool: &str, arguments: &Value) -> Result<String, String> {
         let own = &self.orchestrator.ai.registry.own;
         match own
@@ -100,9 +114,48 @@ impl AiProjectReader<'_> {
             .find(|entry| entry.name() == tool)
             .map(|entry| &entry.run)
         {
-            Some(Run::Read(run)) => run(self.orchestrator, arguments).map(|answer| answer.content),
+            Some(Run::Read(run)) => run(self, arguments).map(|answer| answer.content),
             _ => Err(unknown_tool(tool)),
         }
+    }
+}
+
+impl<'a> AiProjectReader<'a> {
+    fn new(orchestrator: &'a Orchestrator, set: &'a ChangeSet) -> Self {
+        Self {
+            orchestrator,
+            set,
+            read_proposals: Cell::new(false),
+        }
+    }
+
+    pub(super) fn orchestrator(&self) -> &'a Orchestrator {
+        self.orchestrator
+    }
+
+    /// The state to read with its validation. The answer of the tool then says if it holds
+    /// proposals.
+    pub(super) fn state(
+        &self,
+    ) -> Result<(&'a ProjectSnapshot, &'a ValidationReport), OrchestratorError> {
+        if let Some(proposed) = self.set.proposed() {
+            self.read_proposals.set(true);
+            return Ok((proposed.snapshot, proposed.report));
+        }
+        let project = self.orchestrator.current_project()?;
+        Ok((&project.snapshot, &project.report))
+    }
+
+    /// The line before an answer that comes from a state with proposals.
+    fn line_of_proposals(&self) -> Option<String> {
+        let entries = self.set.proposed().filter(|_| self.read_proposals.get())?;
+        let entries = match entries.entries {
+            1 => "deinem gültigen Eintrag".to_string(),
+            count => format!("deinen {count} gültigen Einträgen"),
+        };
+        Some(format!(
+            "Stand mit {entries}: vorgeschlagen, noch nicht angewendet."
+        ))
     }
 }
 
@@ -117,11 +170,8 @@ impl RegisteredAiTool {
         + Sync
         + 'static,
     ) -> Self {
-        Self::own_reading(tool, move |orchestrator, arguments| {
-            run(
-                &AiProjectReader { orchestrator },
-                &current_ids(orchestrator, arguments),
-            )
+        Self::own_reading(tool, move |project, arguments| {
+            run(project, &current_ids(project.orchestrator, arguments))
         })
     }
 
@@ -131,15 +181,18 @@ impl RegisteredAiTool {
     /// entry of the AI Change Set, with everything that holds for `propose_change`: check by
     /// the kernel, AI Access, Approval, Undo Step and Provenance Log; the AI gets the check
     /// result as the answer and repairs an invalid entry with `propose_change`. `run` sees
-    /// the open project, without the earlier entries of the order. Its error is a message for
-    /// the AI and the chat, and no entry.
+    /// the project with the earlier valid entries of the order, the state its change is checked
+    /// on. Its error is a message for the AI and the chat, and no entry.
     pub fn proposing(
         tool: AiTool,
         run: impl Fn(&AiProjectReader<'_>, &Value) -> Result<Value, String> + Send + Sync + 'static,
     ) -> Self {
         Self::own_writing(tool, move |writes, orchestrator, call| {
-            let reader = AiProjectReader { orchestrator };
-            match run(&reader, &current_ids(orchestrator, &call.arguments)) {
+            let change = run(
+                &AiProjectReader::new(orchestrator, &writes.set),
+                &current_ids(orchestrator, &call.arguments),
+            );
+            match change {
                 Ok(change) => {
                     let proposal = AiToolCall {
                         arguments: json!({ "change": change }),
@@ -158,7 +211,10 @@ impl RegisteredAiTool {
     /// One of Formwerk's own tools that only reads.
     pub(super) fn own_reading(
         tool: AiTool,
-        run: impl Fn(&Orchestrator, &Value) -> Result<AiToolAnswer, String> + Send + Sync + 'static,
+        run: impl Fn(&AiProjectReader<'_>, &Value) -> Result<AiToolAnswer, String>
+        + Send
+        + Sync
+        + 'static,
     ) -> Self {
         Self {
             tool,
@@ -209,20 +265,26 @@ impl RegisteredAiTool {
         writes: &mut OrderWrites,
     ) -> ToolRun {
         let (result, line, select) = match &self.run {
-            Run::Read(run) => match run(orchestrator, &call.arguments) {
-                Ok(answer) => (
-                    result(call, answer.content, true),
-                    Some(AiChatLine::System {
-                        ok: true,
-                        text: answer.line,
-                    }),
-                    answer.select,
-                ),
-                Err(message) => {
-                    let (result, line) = refused(call, message);
-                    (result, line, None)
+            Run::Read(run) => {
+                let project = AiProjectReader::new(orchestrator, &writes.set);
+                match run(&project, &call.arguments) {
+                    Ok(answer) => {
+                        let content = match project.line_of_proposals() {
+                            Some(line) => format!("{line}\n{}", answer.content),
+                            None => answer.content,
+                        };
+                        let line = AiChatLine::System {
+                            ok: true,
+                            text: answer.line,
+                        };
+                        (result(call, content, true), Some(line), answer.select)
+                    }
+                    Err(message) => {
+                        let (result, line) = refused(call, message);
+                        (result, line, None)
+                    }
                 }
-            },
+            }
             Run::Write(run) => {
                 let (result, line) = run(writes, orchestrator, call);
                 (result, line, None)

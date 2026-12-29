@@ -2,7 +2,8 @@
 //! variables replace the answer of the folder dialog and the user-local data folder, so the
 //! test needs no hand on the native dialog and leaves the user's „Zuletzt verwendet“
 //! alone; a third gives the app a fake AI provider that plays a script, a fourth replaces
-//! GitHub by a fake, and a fifth makes the fake refuse the first Push of „In main mergen“.
+//! GitHub by a fake, a fifth makes the fake refuse the first Push of „In main mergen“, and a
+//! sixth names the source of the update information.
 //!
 //! - `FORMWERK_E2E_PICKED_FOLDER`: every folder dialog answers with this folder, without
 //!   showing itself (applied in [`crate::folder_dialog`]).
@@ -20,10 +21,14 @@
 //!   model as it is, „Fremder Commit auf main“. That Push is refused, the merge runs again on
 //!   the new `main` and pushes; libgit2 runs no hooks of a local bare repository, so the
 //!   refusal cannot come from the repository itself.
+//! - `FORMWERK_E2E_UPDATE_SOURCE`: the address of a `latest.json`, e.g. on `127.0.0.1`; the
+//!   app asks it for a new version instead of the address in the configuration (#529, see
+//!   [`crate::updates`]). Without it, a debug build never asks.
 //!
 //! Only a debug build reads them. The app a user gets is a release build; it always asks
 //! with the native dialog, keeps its data in the app data folder, has no fake provider and the
-//! real GitHub, whatever the environment says.
+//! real GitHub, and asks only the address of the configuration for a new version, whatever the
+//! environment says.
 
 use std::env;
 use std::ffi::OsString;
@@ -41,6 +46,8 @@ const AI_SCRIPT_VARIABLE: &str = "FORMWERK_E2E_AI_SCRIPT";
 const GITHUB_VARIABLE: &str = "FORMWERK_E2E_GITHUB";
 /// The variable that makes the fake GitHub refuse the first Push of „In main mergen“.
 const REJECT_MERGE_PUSH_VARIABLE: &str = "FORMWERK_E2E_REJECT_MERGE_PUSH";
+/// The variable with the address of the update information.
+const UPDATE_SOURCE_VARIABLE: &str = "FORMWERK_E2E_UPDATE_SOURCE";
 
 /// The kind of build of a program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +85,9 @@ pub struct TestOverrides {
     /// Whether someone else pushes `main` of [`Self::github_repository`] right before the
     /// first Push of „In main mergen“ (#464), see [`Self::merge_push_hook`].
     pub reject_merge_push: bool,
+    /// The address of the update information a debug build asks for a new version (#529);
+    /// `None`: it never asks, see [`crate::updates::UpdateSource`].
+    pub update_source: Option<String>,
 }
 
 impl TestOverrides {
@@ -106,6 +116,9 @@ impl TestOverrides {
             github_repository: folder(GITHUB_VARIABLE),
             reject_merge_push: variable(REJECT_MERGE_PUSH_VARIABLE)
                 .is_some_and(|value| !value.is_empty()),
+            update_source: variable(UPDATE_SOURCE_VARIABLE)
+                .filter(|value| !value.is_empty())
+                .map(|value| value.to_string_lossy().into_owned()),
         }
     }
 
@@ -160,6 +173,9 @@ impl TestOverrides {
             eprintln!(
                 "{REJECT_MERGE_PUSH_VARIABLE}: the first Push of „In main mergen“ is refused"
             );
+        }
+        if let Some(address) = &self.update_source {
+            eprintln!("{UPDATE_SOURCE_VARIABLE}: asks {address} for a new version");
         }
     }
 }

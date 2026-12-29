@@ -92,3 +92,15 @@
   color: var(--dim);
   overflow-wrap: anywhere;
 }
+
+/* At the bottom of the window, also below a short list. */
+.start-version {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  margin-top: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+}
