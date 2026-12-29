@@ -13,6 +13,7 @@ export const DELETE_ACTION: EditActionDescription = {
   icon: "delete",
   shortcut: null,
   kinds: ["wall", "slab", "window", "door"],
+  withoutTool: true,
   hotspots: [],
   contextMenu: true,
   refusal: (selection) => (selection.size === 0 ? "Nichts ausgewählt." : null),

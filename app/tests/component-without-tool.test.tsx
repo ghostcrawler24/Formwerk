@@ -1,14 +1,23 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { mockSlabMesh } from "../src/backend/mock/Scene";
 import { viewportContent } from "../src/viewport";
+import {
+  contextMenuActions,
+  petPaletteActions,
+  type OfferedEditAction,
+} from "../src/workspace/EditActions";
 import { branchMenu, selectInPanel, withVariante } from "./branchSupport";
+import { clientPoint } from "./planSupport";
 
 // Ein Bauteil, das kein Werkzeug zeichnet (Freiform, `genericObject`), hat keine Einstellungen
 // (#557): Der Einstellungsdialog sagt das, statt die Parameterliste der Wand zu laden, im Projekt
-// wie auf einem anderen Model Branch.
+// wie auf einem anderen Model Branch. Die Pet Palette bietet ihm, was der Kern an jeder Art ändert:
+// Löschen und Auf Geschoss; für Verschieben, Drehen, Spiegeln, Erhöhen und Multiplizieren braucht
+// er eine Achse oder einen Umriss.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 const FREEFORM = "freeform-001";
@@ -99,4 +108,81 @@ test("nor does it in the view on another Model Branch", async () => {
 
   expect(within(dialog).getByRole("note")).toHaveTextContent("Nur lesbar: variante");
   expect(lists).not.toHaveBeenCalled();
+});
+
+const { walls } = mockStoreyScene("storey-ground", [
+  { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+]);
+const ON_FREEFORM = {
+  hotspot: { kind: "body", entityId: FREEFORM },
+  slabs: [],
+  openings: [],
+} as const;
+
+function shown(offered: readonly OfferedEditAction[]): (string | null)[][] {
+  return offered.map(({ action, reason }) => [action.name, reason]);
+}
+
+test("the Pet Palette and the context menu offer it only what the core changes on every kind", () => {
+  const alone = new Set([FREEFORM]);
+
+  expect(shown(petPaletteActions("body", alone, walls, undefined, ON_FREEFORM))).toEqual([
+    ["Löschen", null],
+    ["Auf Geschoss", null],
+  ]);
+  expect(shown(contextMenuActions(alone, walls, undefined, ON_FREEFORM))).toEqual([
+    ["Löschen", null],
+  ]);
+});
+
+test("selected with a wall the actions of the wall stay, refused with the reason", () => {
+  const both = new Set(["wall-001", FREEFORM]);
+
+  const offered = petPaletteActions("body", both, walls, undefined, ON_FREEFORM);
+
+  expect(offered.map(({ action }) => action.name)).toContain("Verschieben");
+  expect(new Set(offered.map(({ reason }) => reason))).toEqual(
+    new Set(["Nicht möglich mit einem Bauteil ohne Zeichenwerkzeug in der Auswahl."]),
+  );
+});
+
+test("a click on it opens the Pet Palette and starts nothing, nor does the key of „Drehen“; its entries work", async () => {
+  const backend = freeformBackend();
+  const deleteObjects = vi.spyOn(backend, "deleteObjects");
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await selectInPanel(FREEFORM);
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual([FREEFORM]));
+
+  fireEvent.keyDown(document.body, { key: "e", ctrlKey: true });
+  expect(screen.queryByText(/Drehzentrum/)).toBeNull();
+
+  // The wall and the box fill the view from (0, -0.12) to (4, 3).
+  const at = clientPoint(plan, { x: 2, y: 2.5 }, { x: 2, y: 1.44 });
+  fireEvent.pointerMove(plan, { ...at, pointerId: 1 });
+  fireEvent.click(plan, at);
+
+  const palette = within(await screen.findByRole("toolbar", { name: "Pet Palette" }));
+  const entries = palette.getAllByRole("button");
+  expect(entries.map((entry) => entry.getAttribute("aria-label"))).toEqual([
+    "Löschen",
+    "Auf Geschoss",
+  ]);
+  expect(entries.map((entry) => entry.getAttribute("aria-pressed"))).toEqual(["false", "false"]);
+  expect(deleteObjects).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  fireEvent.click(palette.getByRole("button", { name: "Auf Geschoss" }));
+  const dialog = await screen.findByRole("dialog", { name: "Auf Geschoss" });
+  expect(screen.queryByRole("toolbar", { name: "Pet Palette" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+
+  fireEvent.click(plan, at);
+  fireEvent.click(
+    within(await screen.findByRole("toolbar", { name: "Pet Palette" })).getByRole("button", {
+      name: "Löschen",
+    }),
+  );
+  await waitFor(() => expect(deleteObjects).toHaveBeenCalledWith([FREEFORM]));
 });
