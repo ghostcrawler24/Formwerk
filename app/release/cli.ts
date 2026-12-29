@@ -49,7 +49,7 @@ if (command === "check") {
     ]),
   );
   const repository = process.env.GITHUB_REPOSITORY ?? "ghostcrawler24/Formwerk";
-  const info = updateInfo({ repository, version, date: new Date(), notes: "" }, files);
+  const info = updateInfo({ repository, version, date: new Date() }, files);
   writeFileSync(join(argument, "latest.json"), `${JSON.stringify(info, null, 2)}\n`);
   console.log(JSON.stringify(info, null, 2));
 } else {

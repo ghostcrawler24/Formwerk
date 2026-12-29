@@ -63,14 +63,12 @@ describe("latest.json", () => {
     repository: "ghostcrawler24/Formwerk",
     version: "0.1.1",
     date: new Date("2027-01-04T10:00:00Z"),
-    notes: "Neu: …",
   };
   const address = "https://github.com/ghostcrawler24/Formwerk/releases/download/v0.1.1/";
 
   test("names version, date, and for each platform its package and signature", () => {
     expect(updateInfo(release, files)).toEqual({
       version: "0.1.1",
-      notes: "Neu: …",
       pub_date: "2027-01-04T10:00:00.000Z",
       platforms: {
         "windows-x86_64": {

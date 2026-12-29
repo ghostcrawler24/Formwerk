@@ -473,6 +473,10 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+    # Nie zwei zugleich: Der Vergleich mit dem neuesten Release gälte sonst nicht mehr.
+    concurrency:
+      group: release-veroeffentlichen
+      cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -486,14 +490,20 @@ jobs:
 
       # Ein Entwurf ist nur für Mitarbeitende sichtbar, und latest.json zeigt noch auf das
       # vorige Release. Nach einem abgebrochenen Lauf füllt eine Wiederholung denselben Entwurf.
+      # Ist schon eine neuere Version veröffentlicht, bekämen die Apps sonst wieder die alte.
       - name: Entwurf mit allen Dateien
         run: |
-          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          newest=$(gh release list --limit 100 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          if [ -n "$newest" ] && [ "$newest" != "$TAG" ] && [ "$(printf '%s\n' "$newest" "$TAG" | sort -V | tail -1)" = "$newest" ]; then
+            echo "::error::Mit $newest ist schon eine neuere Version als $TAG veröffentlicht."
+            exit 1
+          fi
+          draft=$(gh release list --limit 100 --json tagName,isDraft --jq '.[] | select(.tagName == env.TAG) | .isDraft')
           if [ "$draft" = false ]; then
             echo "::error::Das Release $TAG ist schon veröffentlicht."
             exit 1
           fi
-          if [ "$draft" = none ]; then
+          if [ -z "$draft" ]; then
             gh release create "$TAG" --draft --verify-tag --title "Formwerk ${TAG#v}" \
               --notes "Installer für Windows (\`x64-setup.exe\`), Macs mit Apple Silicon (\`aarch64.dmg\`) und Macs mit Intel (\`x64.dmg\`). Formwerk trägt kein Zertifikat, deshalb warnen beide Systeme beim ersten Start: [was dann zu tun ist](https://github.com/$GH_REPO/blob/$TAG/app/README.md#warnung-beim-ersten-start)."
           fi

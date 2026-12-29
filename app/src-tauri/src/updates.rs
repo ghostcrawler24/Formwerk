@@ -2,8 +2,8 @@
 //! on Tauri's updater plugin, without the orchestrator. Besides the adapter crates it is the
 //! only place of Formwerk with network (ADR 0008, addendum). It asks for the `latest.json` of
 //! the newest release, whose address stands in `tauri.conf.json` (`plugins.updater`); only a
-//! package signed for the public key there is installed. The key stays empty until the
-//! releases are signed (#534): the check does not need it, the installing refuses without it.
+//! package signed for the public key there is installed. Its private half signs the releases
+//! in the release workflow (#534).
 
 use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Duration;

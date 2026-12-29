@@ -45,7 +45,6 @@ export function checkRelease(release: {
 /** The answer of the updater's address, as Tauri's updater plugin reads it. */
 export interface UpdateInfo {
   version: string;
-  notes: string;
   pub_date: string;
   platforms: Record<string, { url: string; signature: string }>;
 }
@@ -64,14 +63,14 @@ const PLATFORMS = [
 ];
 
 /**
- * The `latest.json` of a release with these `files`: their names, and for the signatures
- * (`.sig`) their content. Throws if a platform is not complete.
+ * The `latest.json` of a release with these `files`: their names, each with its content if it
+ * is a signature (`.sig`) and an empty text otherwise. Throws if a platform is not complete.
  */
 export function updateInfo(
-  release: { repository: string; version: string; date: Date; notes: string },
+  release: { repository: string; version: string; date: Date },
   files: Record<string, string>,
 ): UpdateInfo {
-  const { repository, version, date, notes } = release;
+  const { repository, version, date } = release;
   const platforms: UpdateInfo["platforms"] = {};
   for (const platform of PLATFORMS) {
     const update = `Formwerk_${version}_${platform.update}`;
@@ -87,5 +86,5 @@ export function updateInfo(
       signature,
     };
   }
-  return { version, notes, pub_date: date.toISOString(), platforms };
+  return { version, pub_date: date.toISOString(), platforms };
 }
