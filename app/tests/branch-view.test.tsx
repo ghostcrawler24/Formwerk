@@ -209,6 +209,35 @@ test("*Suchen & Auswählen* selects in the view on another branch what it shows"
   expect(within(search).getByRole("status")).toHaveTextContent("1 Treffer");
 });
 
+test("*Suchen & Auswählen* also finds an empty window on another branch, which has no mesh", async () => {
+  const backend = windowAndSlabBackend();
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss" });
+  await findToolButton("Wand");
+  await createBranch("variante");
+  await expectCurrentBranch("variante");
+  const empty = [{ key: "windowKind", value: "empty" }];
+  expect((await backend.changeObjectParameters(["window-001"], empty)).status).toBe("ok");
+  expect((await backend.modelCommit("Leeres Fenster", "")).status).toBe("ok");
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
+  await branchMenu("variante", "View auf Branch öffnen");
+  const view = await findView();
+  await waitFor(() => expect(viewportContent(view)?.objectIds).toContain("window-001"));
+  const drawn = await backend.branchScene("variante", "storey-ground");
+  const meshes = drawn.status === "ok" ? drawn.data.meshes : [];
+  expect(meshes.map(({ entityId }) => entityId)).toEqual(["wall-001", "slab-001"]);
+  await showOtherPanels();
+  const search = screen.getByRole("region", { name: "Suchen & Auswählen" });
+  vi.spyOn(backend, "selectByCriteria").mockResolvedValue({ status: "ok", data: ["window-001"] });
+
+  fireEvent.click(within(search).getByRole("button", { name: "Auswählen" }));
+
+  await waitFor(() => expect(viewportContent(view)?.highlightedIds).toEqual(["window-001"]));
+  expect(within(search).getByRole("status")).toHaveTextContent("1 Treffer");
+});
+
 /**
  * Musterhaus with a window and a slab: wall-001 from (0, 0) to (6, 0) with window-001 at 1 m,
  * 1.2 m wide, and slab-001 from (10, 0) to (14, 3), 0.25 m thick.

@@ -34,7 +34,7 @@ import type { PointerField } from "./PointerField";
 import { PointerInput } from "./PointerInput";
 import { ReadOnlyBand } from "./ReadOnlyBand";
 import { usePointerState } from "./PointerState";
-import { SELECTION_METHOD, useSelection, type Selection } from "./Selection";
+import { SELECTION_METHOD, componentIds, useSelection, type Selection } from "./Selection";
 import { SELECTION_TOOL } from "./SelectionTool";
 import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { useSessionSetting } from "./SessionSettings";
@@ -143,10 +143,7 @@ export function BranchFloorPlan({
   const overlays = useOverlays({ storeyId: storey.id, overlaid, seen: seenBranches, reload });
   const tools = useReadOnlyTools({ scene, aids });
   // Searches keep to what the plan of the branch shows; a row of a panel moves the plan there.
-  const shownIds = useMemo(
-    () => new Set(scene.meshes.map((mesh) => mesh.entityId)),
-    [scene],
-  );
+  const shownIds = useMemo(() => new Set(componentIds(scene)), [scene]);
   const [centreOn, setCentreOn] = useState<{ point: ProjectPoint; signal: number } | null>(null);
   useSelectionTarget(
     selectionTargets,
