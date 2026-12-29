@@ -2,9 +2,9 @@
 //! e.g. `wall`. The kernel reads the text once, when it loads the project or looks at a
 //! record, and asks the kind from then on; only this module knows the texts (#260).
 //!
-//! The kind also knows what messages call it („Die Wand“) and the Layer its objects go on
-//! by default. An unknown kind keeps its text: validation reports it as before, every other
-//! rule treats it like a kind it has nothing for.
+//! The kind also knows what messages call it („Die Wand“). An unknown kind keeps its
+//! text: validation reports it as before, every other rule treats it like a kind it has
+//! nothing for.
 
 use serde_json::Value;
 
@@ -100,11 +100,5 @@ impl ComponentKind {
             Self::Door => "Die Tür",
             _ => "Das Bauteil",
         }
-    }
-
-    /// Name of the Layer an object of this kind goes on when it has none: „Wand“, the one
-    /// Layer of the standard set, for every kind so far.
-    pub fn default_layer_name(&self) -> &'static str {
-        "Wand"
     }
 }

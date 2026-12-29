@@ -51,6 +51,10 @@ impl ComponentModule for Door {
         "door"
     }
 
+    fn role(&self) -> &'static str {
+        "subblock"
+    }
+
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Die Tür ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).",
@@ -227,6 +231,10 @@ impl ComponentModule for Door {
         diagnostics
     }
 
+    fn mirror_hosted(&self, json: &Value, host: &Value) -> Option<Value> {
+        opening::mirrored_in_host(json, host)
+    }
+
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         opening::bounding_box(snapshot, json)
     }
@@ -238,6 +246,10 @@ impl ComponentModule for Door {
         derived: &DerivedModel,
     ) -> BTreeMap<String, f64> {
         opening::quantities(snapshot, json, derived)
+    }
+
+    fn lists_quantities(&self) -> bool {
+        true
     }
 }
 

@@ -137,7 +137,7 @@ pub use component::slab::outline::{OutlinePoint, vertices as outline_vertices};
 pub use component::slab::slopes::SlabSlope;
 pub use component::slab::typed::{SlabParameters, derive_slab_parameters};
 pub use component::wall::fields::wall_fields;
-pub use component::{ComponentModule, component_module};
+pub use component::{ComponentModule, CriteriaValues, component_module};
 pub use component_kind::ComponentKind;
 pub use connection::{WallConnections, WallEnd, WallEndRef};
 pub use corner_move::CornerMove;
@@ -209,6 +209,7 @@ pub use representation::{
     ProvenanceLog, Storey, View, ViewOverride, is_project_record, load_project,
 };
 pub use restoration::RecordRestoration;
+pub use side_surfaces::SurfaceSide;
 pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{EdgeAngleSetting, OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};

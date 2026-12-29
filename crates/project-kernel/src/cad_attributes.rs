@@ -22,6 +22,9 @@ use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, format_project_record_one_line_from};
 use crate::{ChangedRecord, ProjectSnapshot};
 
+/// Name of the one Layer of the standard set, on which new 3D Objects of every kind go.
+const STANDARD_LAYER_NAME: &str = "Wand";
+
 /// The names of the supplied textures a Surface may name as `builtin:<name>`. The UI
 /// brings one picture for each; a Surface naming another is a Validation Error. The
 /// pictures of `lochblech` and `gitterrost` have an alpha channel, whose transparent
@@ -217,9 +220,7 @@ pub(crate) fn standard_set(
     ] = &hatches;
     let [concrete, masonry, insulation, plaster, timber] = &materials;
 
-    let layers = vec![
-        json!({ "id": layer, "name": ComponentKind::Wall.default_layer_name(), "visible": true }),
-    ];
+    let layers = vec![json!({ "id": layer, "name": STANDARD_LAYER_NAME, "visible": true })];
 
     let solid = |id: &str, name: &str, pen: u32| {
         json!({
@@ -427,7 +428,7 @@ pub(crate) fn standard_set_records(
         .collect()
 }
 
-/// ID of the Layer for new walls and for 3D Objects without one: the Layer named „Wand“,
+/// ID of the Layer for new 3D Objects and for those without one: [`STANDARD_LAYER_NAME`],
 /// else the first Layer; `None` if the project has no Layer.
 pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
     let layers = || {
@@ -437,7 +438,7 @@ pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
             .filter(|entry| entry.kind() == CadAttributeKind::Layer)
     };
     layers()
-        .find(|layer| layer.name() == ComponentKind::Wall.default_layer_name())
+        .find(|layer| layer.name() == STANDARD_LAYER_NAME)
         .or_else(|| layers().next())
         .map(|layer| layer.id().to_string())
 }

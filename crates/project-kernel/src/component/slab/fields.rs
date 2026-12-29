@@ -32,8 +32,8 @@ use crate::object_parameters::{
 };
 use crate::parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 use crate::side_surfaces::{
-    ALL_SIDES, SEPARATE_SIDES, separate_sides, side_surface_parameters, write_separate_sides,
-    write_side_surface,
+    ALL_SIDES, SEPARATE_SIDES, SurfaceSide, separate_sides, side_surface_parameters,
+    write_separate_sides, write_side_surface,
 };
 use crate::storey_move::BASE_STOREY;
 
@@ -58,8 +58,20 @@ const FUNCTION: &str = "function";
 /// The sides of a slab that can have a Surface of their own (#478, see `side_surfaces.rs`),
 /// with the label of their field, in the order of the parameter list and of the record:
 /// `edge` is all faces along the outline and the cut-outs.
-pub(super) const SLAB_SIDES: [(&str, &str); 3] =
-    [("top", "Oben"), ("bottom", "Unten"), ("edge", "Kanten")];
+pub(super) const SLAB_SIDES: [SurfaceSide; 3] = [
+    SurfaceSide {
+        name: "top",
+        label: "Oben",
+    },
+    SurfaceSide {
+        name: "bottom",
+        label: "Unten",
+    },
+    SurfaceSide {
+        name: "edge",
+        label: "Kanten",
+    },
+];
 
 /// How a field of the slab is read from the record `json`.
 type Read = fn(&SchemaField, &Value) -> Option<ParameterValue>;

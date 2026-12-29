@@ -6,10 +6,10 @@
 use std::collections::BTreeMap;
 
 use project_kernel::{
-    BoundingBox, ComponentKind, ComponentModule, DerivedModel, ParameterSetting, ParameterValue,
-    ProjectRecord, ProjectSnapshot, component_module, load_project,
+    BoundingBox, ComponentKind, ComponentModule, CriteriaValues, DerivedModel, ParameterSetting,
+    ParameterValue, ProjectRecord, ProjectSnapshot, component_module, load_project,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 #[path = "../../../tests/support/project_fixture.rs"]
 mod project_fixture;
@@ -333,4 +333,176 @@ fn every_known_kind_names_its_checks_across_records_as_short_sentences() {
         "{window}"
     );
     assert!(window.contains("subblockDetached"), "{window}");
+}
+
+/// The known kinds whose module meets `holds`, in their order.
+fn kinds_where(holds: impl Fn(&dyn ComponentModule) -> bool) -> Vec<ComponentKind> {
+    ComponentKind::KNOWN
+        .into_iter()
+        .filter(|kind| holds(module(kind.clone())))
+        .collect()
+}
+
+#[test]
+fn every_kind_names_its_role_its_connections_and_whether_the_list_shows_its_quantities() {
+    assert_eq!(
+        kinds_where(|module| module.role() == "subblock"),
+        [ComponentKind::Window, ComponentKind::Door]
+    );
+    assert_eq!(
+        kinds_where(|module| module.role() == "block"),
+        [
+            ComponentKind::Wall,
+            ComponentKind::Slab,
+            ComponentKind::GenericObject
+        ]
+    );
+    assert_eq!(
+        kinds_where(|module| module.has_connections()),
+        [ComponentKind::Wall]
+    );
+    assert_eq!(
+        kinds_where(|module| module.lists_quantities()),
+        [
+            ComponentKind::Slab,
+            ComponentKind::Window,
+            ComponentKind::Door
+        ]
+    );
+}
+
+#[test]
+fn every_kind_names_the_sides_with_a_surface_of_their_own_and_their_labels() {
+    let sides = |kind: ComponentKind| {
+        module(kind)
+            .surface_sides()
+            .iter()
+            .map(|side| (side.name, side.label))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        sides(ComponentKind::Slab),
+        [("top", "Oben"), ("bottom", "Unten"), ("edge", "Kanten")]
+    );
+    assert_eq!(
+        sides(ComponentKind::Wall)[..2],
+        [("left", "Links"), ("right", "Rechts")]
+    );
+    assert!(sides(ComponentKind::Window).is_empty());
+}
+
+#[test]
+fn a_kind_gives_the_criteria_only_the_values_it_has() {
+    let (_fixture, snapshot) = project(WALL, WINDOW, DOOR);
+    let (_, wall) = record(&snapshot, "wall-001");
+    let values = module(ComponentKind::Wall).criteria_values(&snapshot, wall);
+    assert_eq!((values.height, values.thickness), (Some(2.8), Some(0.24)));
+    assert_eq!(values.function, None);
+
+    let slab = |parameters: Value| json!({ "type": "slab", "parameters": parameters });
+    let of_slab = |json: &Value| {
+        let values = module(ComponentKind::Slab).criteria_values(&snapshot, json);
+        (
+            values.height,
+            values.thickness,
+            values.function.map(str::to_string),
+        )
+    };
+    assert_eq!(
+        of_slab(&slab(json!({ "thickness": 0.2 }))),
+        (None, Some(0.2), Some("floor".to_string()))
+    );
+    assert_eq!(
+        of_slab(&slab(json!({ "function": "flatRoof" }))),
+        (None, None, Some("flatRoof".to_string()))
+    );
+
+    // The height of an opening is a value of its own, not the height of the criteria.
+    for (kind, id) in [
+        (ComponentKind::Window, "window-001"),
+        (ComponentKind::Door, "door-001"),
+    ] {
+        let (_, json) = record(&snapshot, id);
+        assert_eq!(
+            module(kind).criteria_values(&snapshot, json),
+            CriteriaValues::default()
+        );
+    }
+}
+
+#[test]
+fn a_generic_object_names_the_asset_it_refers_to_and_no_other_kind_does() {
+    let json = json!({
+        "parameters": { "kind": "assetReference", "assetRef": "asset-chair-001" }
+    });
+    for kind in ComponentKind::KNOWN {
+        let expected: &[&str] = match kind {
+            ComponentKind::GenericObject => &["asset-chair-001"],
+            _ => &[],
+        };
+        assert_eq!(module(kind).asset_references(&json), expected);
+    }
+    let primitive = json!({ "parameters": { "kind": "primitive", "assetRef": "asset-001" } });
+    assert!(
+        module(ComponentKind::GenericObject)
+            .asset_references(&primitive)
+            .is_empty()
+    );
+}
+
+#[test]
+fn mirroring_turns_the_axis_of_a_wall_and_the_bulges_of_a_slab() {
+    let mut wall = json!({
+        "type": "wall",
+        "placement": { "axis": [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]] },
+        "parameters": { "sideSurfaces": { "left": "surface-001", "start": "surface-002" } }
+    });
+    module(ComponentKind::Wall).mirror(&mut wall);
+    assert_eq!(
+        wall,
+        json!({
+            "type": "wall",
+            "placement": { "axis": [[4.0, 0.0, 0.0], [0.0, 0.0, 0.0]] },
+            "parameters": { "sideSurfaces": { "left": "surface-001", "end": "surface-002" } }
+        })
+    );
+
+    let slab = |bulge: f64| {
+        json!({
+            "type": "slab",
+            "placement": { "outline": [
+                { "point": [0.0, 0.0], "bulge": bulge },
+                { "point": [4.0, 0.0], "bulge": 0.0 }
+            ] }
+        })
+    };
+    let mut mirrored = slab(0.5);
+    module(ComponentKind::Slab).mirror(&mut mirrored);
+    assert_eq!(mirrored, slab(-0.5));
+}
+
+#[test]
+fn an_opening_counts_from_the_new_start_of_its_mirrored_wall() {
+    let (_fixture, snapshot) = project(WALL, WINDOW, DOOR);
+    let (_, wall) = record(&snapshot, "wall-001");
+    let centre = "/parameters/opening/centerDistanceAlongHost";
+    let (_, door) = record(&snapshot, "door-001");
+    assert_eq!(door.pointer(centre), Some(&json!(0.7)));
+
+    for kind in [ComponentKind::Window, ComponentKind::Door] {
+        let mirrored = module(kind.clone())
+            .mirror_hosted(door, wall)
+            .expect("an opening with a readable centre");
+        let mut expected = door.clone();
+        *expected.pointer_mut(centre).expect("the centre") = json!(3.3);
+        assert_eq!(mirrored, expected);
+
+        // Without a readable centre or length it stays, for validation to report.
+        assert_eq!(module(kind.clone()).mirror_hosted(&json!({}), wall), None);
+        assert_eq!(module(kind).mirror_hosted(door, &json!({})), None);
+    }
+    assert_eq!(
+        module(ComponentKind::GenericObject).mirror_hosted(door, wall),
+        None
+    );
 }

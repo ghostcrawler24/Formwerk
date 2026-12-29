@@ -27,6 +27,7 @@ use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::comment_thread::{CommentThread, parse_comment_threads};
+use crate::component::component_module;
 use crate::component_kind::ComponentKind;
 use crate::id_scheme::IdScheme;
 use crate::note::{Note, parse_notes};
@@ -1420,15 +1421,18 @@ fn parse_objects(records: &[ProjectRecord]) -> Vec<Object3d> {
         .filter(|record| is_object_record_path(record.relative_path()))
         .filter_map(|record| {
             let json = record.json.as_ref()?;
+            let kind = ComponentKind::of_record(json);
             Some(Object3d {
                 id: string_field(json, "id")?.to_string(),
-                kind: ComponentKind::of_record(json),
                 role: string_field(json, "role").unwrap_or("").to_string(),
                 name: string_field(json, "name").map(str::to_string),
                 record_path: record.relative_path.clone(),
                 storey_references: storey_references(json),
                 host_reference: object_host_reference(json).map(str::to_string),
-                asset_references: asset_references(json),
+                asset_references: component_module(&kind)
+                    .map(|module| module.asset_references(json))
+                    .unwrap_or_default(),
+                kind,
             })
         })
         .collect()
@@ -1570,24 +1574,6 @@ fn storey_references(json: &Value) -> Vec<String> {
 pub(crate) fn object_host_reference(json: &Value) -> Option<&str> {
     json.get("references")
         .and_then(|references| string_field(references, "hostRef"))
-}
-
-fn asset_references(json: &Value) -> Vec<String> {
-    if ComponentKind::of_record(json) != ComponentKind::GenericObject {
-        return Vec::new();
-    }
-
-    let Some(parameters) = json.get("parameters") else {
-        return Vec::new();
-    };
-
-    if string_field(parameters, "kind") != Some("assetReference") {
-        return Vec::new();
-    }
-
-    string_field(parameters, "assetRef")
-        .map(|asset_ref| vec![asset_ref.to_string()])
-        .unwrap_or_default()
 }
 
 fn view_dependency_references(json: &Value) -> Vec<String> {

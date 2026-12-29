@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::component_kind::ComponentKind;
-use crate::derivation::{assembly_layers, total_thickness};
+use crate::derivation::{assembly_layers, total_thickness, wall_layers};
 use crate::numerical_interpretation::number_field;
 use crate::object_parameters::{
     ParameterBound, ParameterDefinition, ParameterGroup, ParameterKind,
@@ -14,6 +14,7 @@ use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
 use crate::{ProjectRecord, ProjectSnapshot};
 
+use super::CriteriaValues;
 use super::shape::round_length;
 
 /// The thickness of a wall or slab, `parameters.thickness`, greater than zero.
@@ -49,6 +50,25 @@ pub(super) fn thickness_or_assembly(
         string_field(parameters, "assemblyRef")?,
     )?;
     Some(("assembly", assembly))
+}
+
+/// „Dicke oder Aufbau“ of the wall or slab `json` for the criteria: the total thickness and
+/// the Building Materials of its layers; neither if its layers are unreadable.
+pub(super) fn thickness_criteria<'j>(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+) -> CriteriaValues<'j> {
+    let layers = wall_layers(snapshot, json);
+    CriteriaValues {
+        materials: layers
+            .iter()
+            .flatten()
+            .filter_map(|layer| layer.material().map(str::to_string))
+            .collect(),
+        thickness: layers
+            .map(|layers| total_thickness(layers.iter().map(|layer| layer.thickness()))),
+        ..CriteriaValues::default()
+    }
 }
 
 /// The CAD Attribute `id` of the kind `kind` for the Kennwerte, `{ id, name }`; `None` for

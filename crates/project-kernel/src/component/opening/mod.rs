@@ -32,7 +32,8 @@ use super::wall::wall_faces;
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
 use crate::numerical_interpretation::{
-    number_field, resolved_wall_height, wall_axis, wall_axis_arc, wall_axis_length,
+    json_number, number_field, resolved_wall_height, round_coordinate, wall_axis, wall_axis_arc,
+    wall_axis_length,
 };
 use crate::representation::{EntityKind, object_host_reference, string_field};
 use crate::slab_from_walls::enclosed_by_axes;
@@ -105,6 +106,18 @@ impl OpeningPlacement {
             number_field(opening, "height")?,
         ])
     }
+}
+
+/// The opening `json` once its host wall `host` is mirrored: its centre counts from the new
+/// start of the wall, the length of the axis minus the old distance, rounded to 1e-9 m.
+/// `None` without a readable centre or axis, for validation to report.
+pub(super) fn mirrored_in_host(json: &Value, host: &Value) -> Option<Value> {
+    let length = wall_axis_length(host)?;
+    let centre = "/parameters/opening/centerDistanceAlongHost";
+    let old = json.pointer(centre)?.as_f64()?;
+    let mut mirrored = json.clone();
+    *mirrored.pointer_mut(centre)? = json_number(round_coordinate(length - old));
+    Some(mirrored)
 }
 
 /// The check of `record`, an opening of the kind `kind` whose height above the floor of its

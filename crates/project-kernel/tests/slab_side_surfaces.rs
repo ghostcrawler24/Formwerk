@@ -130,7 +130,7 @@ fn each_kind_names_the_sides_that_can_have_a_surface() {
             .unwrap()
             .surface_sides()
             .iter()
-            .map(|(side, _)| *side)
+            .map(|side| side.name)
             .collect::<Vec<_>>()
     };
 

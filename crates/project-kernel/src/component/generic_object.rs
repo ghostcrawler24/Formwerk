@@ -32,6 +32,15 @@ impl ComponentModule for GenericObject {
         ]
     }
 
+    fn asset_references(&self, json: &Value) -> Vec<String> {
+        json.get("parameters")
+            .filter(|parameters| string_field(parameters, "kind") == Some("assetReference"))
+            .and_then(|parameters| string_field(parameters, "assetRef"))
+            .map(str::to_string)
+            .into_iter()
+            .collect()
+    }
+
     fn validate(
         &self,
         snapshot: &ProjectSnapshot,

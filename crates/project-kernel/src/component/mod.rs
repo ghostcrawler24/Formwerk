@@ -33,8 +33,24 @@ use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::polygon::Vertex;
+use crate::side_surfaces::SurfaceSide;
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+
+/// What the criteria of „Nach Kriterien auswählen“ (`criteria.rs`) compare of a component that
+/// only its kind can say; a value the component does not have is `None`, no Building Material
+/// an empty list.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CriteriaValues<'j> {
+    /// Its height in metres, with a Top Storey the one that follows from it.
+    pub height: Option<f64>,
+    /// Its total thickness in metres.
+    pub thickness: Option<f64>,
+    /// The IDs of its own Building Material or of those of the layers of its Assembly.
+    pub materials: Vec<String>,
+    /// Its function, e.g. `floor` of a slab.
+    pub function: Option<&'j str>,
+}
 
 /// What the kernel knows about the 3D Objects of one Component Kind. A kind without a
 /// parameter list, a check or derived values of its own keeps the defaults: none of them.
@@ -46,6 +62,12 @@ pub trait ComponentModule: Sync {
     /// `wall` for `wall-007`; the key of its counter in `id-counters.json`. An ID that does
     /// not begin with it is the Validation Error `idPrefixMismatch`.
     fn id_prefix(&self) -> &'static str;
+
+    /// The role every component of the kind has in its record: `block`, or `subblock` for a
+    /// kind that sits in a host.
+    fn role(&self) -> &'static str {
+        "block"
+    }
 
     /// Its checks across records as short German sentences for the AI and other agents, e.g.
     /// „Die Öffnung muss ganz in ihrer Wand liegen.“ (#286): what blocks a change of one of
@@ -60,10 +82,9 @@ pub trait ComponentModule: Sync {
     }
 
     /// The sides of a component of the kind that can have a Surface of their own
-    /// (`parameters.sideSurfaces.<side>`, see `side_surfaces.rs`), each with the label of its
-    /// field, in the order of the parameter list and of the record (#478); none for a kind
-    /// without.
-    fn surface_sides(&self) -> &'static [(&'static str, &'static str)] {
+    /// (`parameters.sideSurfaces.<side>`, see `side_surfaces.rs`), in the order of the
+    /// parameter list and of the record (#478); none for a kind without.
+    fn surface_sides(&self) -> &'static [SurfaceSide] {
         &[]
     }
 
@@ -80,6 +101,38 @@ pub trait ComponentModule: Sync {
     /// millimetre; a value unreadable in the record is left out. None for a kind without.
     fn key_values(&self, _snapshot: &ProjectSnapshot, _json: &Value) -> Vec<(&'static str, Value)> {
         Vec::new()
+    }
+
+    /// What the criteria compare of the component `json` beside the fields every kind has.
+    fn criteria_values<'j>(
+        &self,
+        _snapshot: &ProjectSnapshot,
+        _json: &'j Value,
+    ) -> CriteriaValues<'j> {
+        CriteriaValues::default()
+    }
+
+    /// Whether components of the kind can be connected to one another
+    /// (`references.connections`, see `connection.rs`): their connections go over to copies
+    /// and follow a component taken over from another branch.
+    fn has_connections(&self) -> bool {
+        false
+    }
+
+    /// The IDs of the Assets the component `json` refers to.
+    fn asset_references(&self, _json: &Value) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// „Spiegeln“ of the component `json` beyond its points and directions in plan, which are
+    /// mirrored already, and its connections: what depends on the order of its points or on
+    /// a side, e.g. the bulges of an outline.
+    fn mirror(&self, _json: &mut Value) {}
+
+    /// The component `json` once its host is mirrored; `host` is the record of the host
+    /// before. `None` if it stays as it is, also where a value it needs is unreadable.
+    fn mirror_hosted(&self, _json: &Value, _host: &Value) -> Option<Value> {
+        None
     }
 
     /// The standard value of each parameter of [`ComponentModule::parameter_list`] in
@@ -151,6 +204,11 @@ pub trait ComponentModule: Sync {
         _derived: &DerivedModel,
     ) -> BTreeMap<String, f64> {
         BTreeMap::new()
+    }
+
+    /// Whether the Bauteil-Liste shows the [`ComponentModule::quantities`] of the kind.
+    fn lists_quantities(&self) -> bool {
+        false
     }
 }
 

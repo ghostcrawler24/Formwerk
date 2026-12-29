@@ -902,14 +902,14 @@ pub(crate) fn side_surfaces(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMa
     let all_sides = all_sides_surface_id(json).filter(exists);
     sides_of(json)
         .iter()
-        .filter_map(|(side, _)| {
+        .filter_map(|side| {
             let own = sides
                 .iter()
-                .find(|(name, _)| name == side)
+                .find(|(name, _)| *name == side.name)
                 .map(|(_, surface)| *surface)
                 .filter(exists);
             own.or(all_sides)
-                .map(|surface| (side.to_string(), surface.to_string()))
+                .map(|surface| (side.name.to_string(), surface.to_string()))
         })
         .collect()
 }

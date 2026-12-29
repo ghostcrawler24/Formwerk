@@ -58,27 +58,23 @@ fn loading_reads_the_kind_from_the_text_in_the_record() {
 }
 
 #[test]
-fn a_kind_names_itself_and_its_standard_layer() {
-    let names: Vec<(&str, &str, &str)> = ["wall", "window", "door", "slab"]
+fn a_kind_names_itself() {
+    let names: Vec<(&str, &str)> = ["wall", "window", "door", "slab"]
         .into_iter()
         .map(|text| {
             let kind = ComponentKind::from_record_text(text);
-            (
-                kind.display_name(),
-                kind.display_name_with_article(),
-                kind.default_layer_name(),
-            )
+            (kind.display_name(), kind.display_name_with_article())
         })
         .collect();
 
     assert_eq!(
         names,
         vec![
-            ("Wand", "Die Wand", "Wand"),
-            ("Fenster", "Das Fenster", "Wand"),
-            ("Tür", "Die Tür", "Wand"),
+            ("Wand", "Die Wand"),
+            ("Fenster", "Das Fenster"),
+            ("Tür", "Die Tür"),
             // Since „Decke anlegen“ (#303).
-            ("Decke", "Die Decke", "Wand"),
+            ("Decke", "Die Decke"),
         ]
     );
 }
@@ -91,7 +87,6 @@ fn an_unknown_kind_keeps_its_text_and_is_not_one_of_the_known_kinds() {
     assert_eq!(chair.record_text(), "chair");
     assert!(!chair.is_known());
     assert_eq!(chair.display_name(), "Bauteil");
-    assert_eq!(chair.default_layer_name(), "Wand");
 
     for text in ["wall", "slab", "window", "door", "genericObject"] {
         let kind = ComponentKind::from_record_text(text);

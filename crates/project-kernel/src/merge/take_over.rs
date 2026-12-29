@@ -37,10 +37,11 @@ use super::outcome::{
 };
 use super::provenance::{MainId, MergeLog, MergeLogKind, read_merge_logs};
 use super::three_way::same;
-use super::{MergeInfo, Record, Records, Side, kind_of, other_entities};
+use super::{MergeInfo, Records, Side, kind_of, other_entities};
 use crate::change_description::ChangeWork;
-use crate::component_kind::ComponentKind;
-use crate::connection::{WallEnd, WallEndRef, set_wall_connections, wall_connections};
+use crate::connection::{
+    WallEnd, WallEndRef, has_connections, set_wall_connections, wall_connections,
+};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::id_rewrite::{OldId, main_ids_by_branch_id, with_renamed_ids};
 use crate::id_scheme::is_branch_id;
@@ -333,10 +334,9 @@ pub fn base_with_take_overs<E>(
 /// text, so it is written anew.
 fn follow_joins(records: &mut Records, taken: &[String]) {
     let is_taken = |id: &str| taken.iter().any(|taken| taken == id);
-    let is_wall = |record: &Record| kind_of(record) == ComponentKind::Wall;
     let walls: Vec<String> = records
         .iter()
-        .filter(|(_, record)| is_wall(record))
+        .filter(|(_, record)| has_connections(&record.json))
         .map(|(id, _)| id.clone())
         .collect();
     let mut joins: BTreeMap<String, (Joins, Joins)> = BTreeMap::new();

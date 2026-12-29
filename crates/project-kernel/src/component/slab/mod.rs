@@ -23,18 +23,23 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use super::ComponentModule;
 use super::contour::contour_key_values;
+use super::placement::turn_bulges;
 use super::shape::{aabb_from_points, plan_point, round_length};
 use super::thickness::{
-    named_cad_attribute, object_thickness, thickness_or_assembly, validate_thickness,
+    named_cad_attribute, object_thickness, thickness_criteria, thickness_or_assembly,
+    validate_thickness,
 };
+use super::{ComponentModule, CriteriaValues};
 use crate::cad_attributes::CadAttributeKind;
 use crate::component_kind::ComponentKind;
 use crate::derivation::wall_layers;
 use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
-use crate::side_surfaces::{ALL_SIDES, SIDE_SURFACES, all_sides_surface_id, side_surface_ids};
+use crate::representation::string_field;
+use crate::side_surfaces::{
+    ALL_SIDES, SIDE_SURFACES, SurfaceSide, all_sides_surface_id, side_surface_ids,
+};
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -144,12 +149,33 @@ impl ComponentModule for Slab {
         Some(fields::slab_fields().parameter_list())
     }
 
-    fn surface_sides(&self) -> &'static [(&'static str, &'static str)] {
+    fn surface_sides(&self) -> &'static [SurfaceSide] {
         &fields::SLAB_SIDES
     }
 
     fn record_path(&self, key: &str) -> Option<String> {
         fields::record_path(key)
+    }
+
+    /// „Dicke oder Aufbau“ and the function, `floor` without one.
+    fn criteria_values<'j>(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &'j Value,
+    ) -> CriteriaValues<'j> {
+        CriteriaValues {
+            function: json
+                .get("parameters")
+                .and_then(|parameters| string_field(parameters, "function"))
+                .or(Some("floor")),
+            ..thickness_criteria(snapshot, json)
+        }
+    }
+
+    /// The outline and the cut-outs keep the order of their points, so their pieces keep
+    /// their numbers; their arcs bulge to the other side.
+    fn mirror(&self, json: &mut Value) {
+        turn_bulges(json);
     }
 
     fn standard_values(&self, snapshot: &ProjectSnapshot) -> Option<Vec<ParameterSetting>> {
@@ -254,5 +280,9 @@ impl ComponentModule for Slab {
         _derived: &DerivedModel,
     ) -> BTreeMap<String, f64> {
         quantities::slab_quantities(snapshot, json)
+    }
+
+    fn lists_quantities(&self) -> bool {
+        true
     }
 }

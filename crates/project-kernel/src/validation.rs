@@ -773,17 +773,15 @@ fn validate_role_compatibility(
         return;
     };
 
-    let kind = ComponentKind::from_record_text(object_type);
-    if !kind.is_known() || !OBJECT_ROLES.contains(&role) {
+    // An unknown kind is reported by [`validate_object_type`] already.
+    let Some(module) = component_module(&ComponentKind::from_record_text(object_type)) else {
+        return;
+    };
+    if !OBJECT_ROLES.contains(&role) {
         return;
     }
 
-    let expected_role = if kind.is_hosted_opening() {
-        "subblock"
-    } else {
-        "block"
-    };
-
+    let expected_role = module.role();
     if role != expected_role {
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),

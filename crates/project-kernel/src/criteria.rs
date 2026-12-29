@@ -7,10 +7,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
+use crate::component::component_module;
 use crate::component::renovation::{self, RENOVATION_STATUS, STATUSES};
 use crate::component_kind::ComponentKind;
-use crate::derivation::wall_layers;
-use crate::numerical_interpretation::{resolved_wall_height, round_coordinate};
 use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, string_field};
 
 /// One condition on the 3D Objects, as it stands in `cad/criteria.json`.
@@ -167,27 +166,23 @@ impl<'a> Properties<'a> {
             .record(object.record_path())
             .and_then(|record| record.json());
         let parameters = json.and_then(|json| json.get("parameters"));
-        let layers = json.and_then(|json| wall_layers(snapshot, json));
+        let values = json
+            .zip(component_module(object.kind()))
+            .map(|(json, module)| module.criteria_values(snapshot, json))
+            .unwrap_or_default();
         Self {
             id: object.id(),
             branch_id: json.and_then(|json| string_field(json, "branchId")),
             object_type: object.object_type(),
             layer: json.and_then(|json| string_field(json, "layerRef")),
             assembly: parameters.and_then(|parameters| string_field(parameters, "assemblyRef")),
-            materials: layers
-                .iter()
-                .flatten()
-                .filter_map(|layer| layer.material().map(str::to_string))
-                .collect(),
+            materials: values.materials,
             storey: base_storey(snapshot, json),
-            height: json.and_then(|json| resolved_wall_height(snapshot, json)),
-            thickness: layers
-                .map(|layers| round_coordinate(layers.iter().map(|layer| layer.thickness()).sum())),
+            height: values.height,
+            thickness: values.thickness,
             name: object.name(),
             renovation_status: json.and_then(renovation::status),
-            function: parameters
-                .and_then(|parameters| string_field(parameters, "function"))
-                .or((object.kind() == &ComponentKind::Slab).then_some("floor")),
+            function: values.function,
             window_type: type_of(json, object, &ComponentKind::Window),
             door_type: type_of(json, object, &ComponentKind::Door),
             type_ref: type_of(json, object, &ComponentKind::Window)

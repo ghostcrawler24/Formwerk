@@ -27,15 +27,16 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
+use crate::component::component_module;
 use crate::component::placement::{
-    CoordinateFrame, has_plan_points, plan_directions_mut, plan_points_mut, turn_bulges,
+    CoordinateFrame, has_plan_points, plan_directions_mut, plan_points_mut,
 };
 use crate::component_copies::copy_round;
+use crate::component_kind::ComponentKind;
 use crate::component_list::listed_components;
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
-use crate::numerical_interpretation::{json_number, round_coordinate, wall_axis_length};
-use crate::side_surfaces::swap_start_and_end;
+use crate::numerical_interpretation::{json_number, round_coordinate};
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -391,61 +392,37 @@ fn mirrored_point([[from_x, from_y], [to_x, to_y]]: [[f64; 2]; 2], [x, y]: [f64;
 }
 
 /// What „Spiegeln“ does to the records of the mirrored components `mirrored` beyond their
-/// axis points, once the connections to walls that stay have dissolved: start and end of
-/// each axis swap places, so that the left side becomes the right one twice over and the
-/// Reference Side, the order of the layers and the sign of the arc angle stay valid for the
-/// mirror image; every connection swaps its ends along, in both walls, so it stays at the
-/// same physical end; the Surfaces of the sides `start` and `end` swap along, while `left`
-/// and `right` stay with their layers (#187); and each window or door hosted by a mirrored
-/// wall counts `parameters.opening.centerDistanceAlongHost` from the new start, the length
-/// of the axis minus the old distance, rounded to 1e-9 m. An opening without a readable
-/// centre stays as it is, for validation to report.
+/// axis points, once the connections to walls that stay have dissolved: what their kind
+/// changes of them ([`ComponentModule::mirror`]), e.g. start and end of the axis of a wall
+/// swap places; every connection swaps its ends along, in both walls, so it stays at the same
+/// physical end; and what sits in a mirrored component follows as its own kind says
+/// ([`ComponentModule::mirror_hosted`]), e.g. a window counts from the new start of its wall.
+///
+/// [`ComponentModule::mirror`]: crate::component::ComponentModule::mirror
+/// [`ComponentModule::mirror_hosted`]: crate::component::ComponentModule::mirror_hosted
 fn mirror_records(snapshot: &ProjectSnapshot, edits: &mut RecordEdits, mirrored: &BTreeSet<&str>) {
     for id in mirrored {
-        if let Some(axis) = edits
-            .object_mut(id)
-            .and_then(|record| record.pointer_mut("/placement/axis"))
-            .and_then(Value::as_array_mut)
+        if let Some(record) = edits.object_mut(id)
+            && let Some(module) = component_module(&ComponentKind::of_record(record))
         {
-            axis.reverse();
-        }
-        if let Some(record) = edits.object_mut(id) {
-            swap_start_and_end(record);
-            // A slab keeps the order of its points, so its pieces keep their numbers; its
-            // arcs bulge to the other side.
-            turn_bulges(record);
+            module.mirror(record);
         }
     }
     edits.swap_ends(mirrored);
 
-    for opening in snapshot.objects().iter().filter(|object| {
-        object
-            .host_reference()
-            .is_some_and(|host| mirrored.contains(host))
-    }) {
-        let Some(length) = opening
-            .host_reference()
-            .and_then(|host| snapshot.first_object(host))
-            .and_then(|host| snapshot.record(host.record_path()))
-            .and_then(ProjectRecord::json)
-            .and_then(wall_axis_length)
-        else {
-            continue;
-        };
-        let centre = "/parameters/opening/centerDistanceAlongHost";
-        let Some(old) = snapshot
-            .record(opening.record_path())
-            .and_then(ProjectRecord::json)
-            .and_then(|json| json.pointer(centre))
-            .and_then(Value::as_f64)
-        else {
-            continue;
-        };
-        if let Some(distance) = edits
-            .object_mut(opening.id())
-            .and_then(|json| json.pointer_mut(centre))
+    let json_of = |id: &str| {
+        let object = snapshot.first_object(id)?;
+        snapshot.record(object.record_path())?.json()
+    };
+    for hosted in snapshot.objects_hosted_by(mirrored.iter().copied()) {
+        let record = component_module(hosted.kind())
+            .zip(json_of(hosted.id()))
+            .zip(hosted.host_reference().and_then(json_of))
+            .and_then(|((module, json), host)| module.mirror_hosted(json, host));
+        if let Some(record) = record
+            && let Some(json) = edits.object_mut(hosted.id())
         {
-            *distance = json_number(round_coordinate(length - old));
+            *json = record;
         }
     }
 }

@@ -197,7 +197,7 @@ pub(crate) fn validate_object_cad_references(
     }
     if let Some(sides) = parameters.get(SIDE_SURFACES) {
         let subject = format!("{object_type} {id}");
-        let names: Vec<&str> = sides_of(json).iter().map(|(side, _)| *side).collect();
+        let names: Vec<&str> = sides_of(json).iter().map(|side| side.name).collect();
         for message in side_surface_errors(&subject, object_type, &names, sides, snapshot) {
             diagnostics.push(error(message));
         }

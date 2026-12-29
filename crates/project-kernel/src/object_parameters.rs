@@ -347,8 +347,8 @@ pub fn surfaces_by_side(tool: &str, settings: &[ParameterSetting]) -> Vec<Parame
     ) else {
         return settings;
     };
-    for (side, _) in module.surface_sides() {
-        let key = format!("{SIDE_SURFACES}.{side}");
+    for side in module.surface_sides() {
+        let key = format!("{SIDE_SURFACES}.{}", side.name);
         match settings.iter_mut().find(|setting| setting.key == key) {
             Some(setting) => {
                 setting.value.get_or_insert_with(|| surface.clone());

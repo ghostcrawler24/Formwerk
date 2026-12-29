@@ -12,13 +12,15 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::ComponentModule;
-use super::thickness::validate_thickness;
+use super::thickness::{thickness_criteria, validate_thickness};
+use super::{ComponentModule, CriteriaValues};
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
 use crate::hatch_orientation::validate_wall_hatch_orientation;
+use crate::numerical_interpretation::resolved_wall_height;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::polygon::Vertex;
+use crate::side_surfaces::{SurfaceSide, swap_start_and_end};
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -53,7 +55,7 @@ impl ComponentModule for Wall {
         Some(fields::parameter_list())
     }
 
-    fn surface_sides(&self) -> &'static [(&'static str, &'static str)] {
+    fn surface_sides(&self) -> &'static [SurfaceSide] {
         &fields::WALL_SIDES
     }
 
@@ -63,6 +65,35 @@ impl ComponentModule for Wall {
 
     fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
         outputs::key_values(snapshot, json)
+    }
+
+    fn criteria_values<'j>(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &'j Value,
+    ) -> CriteriaValues<'j> {
+        CriteriaValues {
+            height: resolved_wall_height(snapshot, json),
+            ..thickness_criteria(snapshot, json)
+        }
+    }
+
+    fn has_connections(&self) -> bool {
+        true
+    }
+
+    /// Start and end of the axis swap places, so that the left side becomes the right one
+    /// twice over and the Reference Side, the order of the layers and the sign of the arc
+    /// angle stay valid for the mirror image; the Surfaces of the sides `start` and `end`
+    /// swap along, while `left` and `right` stay with their layers (#187).
+    fn mirror(&self, json: &mut Value) {
+        if let Some(axis) = json
+            .pointer_mut("/placement/axis")
+            .and_then(Value::as_array_mut)
+        {
+            axis.reverse();
+        }
+        swap_start_and_end(json);
     }
 
     fn standard_values(&self, snapshot: &ProjectSnapshot) -> Option<Vec<ParameterSetting>> {

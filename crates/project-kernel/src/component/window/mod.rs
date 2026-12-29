@@ -35,6 +35,10 @@ impl ComponentModule for Window {
         "window"
     }
 
+    fn role(&self) -> &'static str {
+        "subblock"
+    }
+
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Das Fenster ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).",
@@ -156,6 +160,10 @@ impl ComponentModule for Window {
         diagnostics
     }
 
+    fn mirror_hosted(&self, json: &Value, host: &Value) -> Option<Value> {
+        opening::mirrored_in_host(json, host)
+    }
+
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         opening::bounding_box(snapshot, json)
     }
@@ -167,5 +175,9 @@ impl ComponentModule for Window {
         derived: &DerivedModel,
     ) -> BTreeMap<String, f64> {
         opening::quantities(snapshot, json, derived)
+    }
+
+    fn lists_quantities(&self) -> bool {
+        true
     }
 }
