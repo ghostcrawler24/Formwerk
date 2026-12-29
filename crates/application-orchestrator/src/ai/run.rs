@@ -150,8 +150,11 @@ fn run_order(
                 }),
             store: orchestrator.ai.secret_store(),
             fetcher: orchestrator.page_fetcher(),
-            system: system_text(&open.snapshot, &open.report, order.mode, &offered)
-                + &references::details(&orchestrator, &order.text),
+            system: {
+                let rechecked = orchestrator.rechecked(open);
+                let (snapshot, report) = open.state_or(rechecked.as_deref());
+                system_text(snapshot, report, order.mode, &offered)
+            } + &references::details(&orchestrator, &order.text),
             project: orchestrator.ai.project,
             offered,
         })

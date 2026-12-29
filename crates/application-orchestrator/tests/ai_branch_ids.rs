@@ -60,6 +60,85 @@ fn a_wall_and_a_window_in_it_proposed_in_a_branch_keep_the_ids_of_their_check_in
     assert_wall_with_window(folder.path());
 }
 
+/// `git switch main` beside Formwerk, with the same records: the check of the AI Change Set gives
+/// out Main IDs as applying it does, so the window finds the wall proposed before it.
+#[test]
+fn after_a_switch_to_main_outside_formwerk_the_ai_gets_the_main_ids_its_changes_are_applied_with() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let provider = scripted(&proposing(&[
+        propose_wall([0.0, 3.0], [4.0, 3.0]),
+        propose_window("wall-002"),
+    ]));
+    let orchestrator = in_branch(&user_data, &folder, provider.clone());
+    switch_to_main_outside(folder.path());
+
+    let end = run(
+        &orchestrator,
+        &order("Wand mit Fenster", AiMode::FullAccess),
+    );
+
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    let results = tool_results(&provider.requests()[1]);
+    assert!(results.contains("Wand wall-002 erstellt"), "{results}");
+    assert_eq!(
+        statuses(&summary(&end)),
+        [AiEntryStatus::Accepted, AiEntryStatus::Accepted]
+    );
+    assert_eq!(objects(folder.path()), ["wall-001", "wall-002"]);
+}
+
+/// The same between the proposal and its approval.
+#[test]
+fn after_a_switch_to_main_outside_formwerk_a_proposed_wall_is_accepted_with_a_main_id() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let provider = scripted(&proposing(&[propose_wall([0.0, 3.0], [4.0, 3.0])]));
+    let orchestrator = in_branch(&user_data, &folder, provider);
+    let end = run(&orchestrator, &order("Wand", AiMode::Approval));
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    switch_to_main_outside(folder.path());
+
+    let decided = orchestrator
+        .lock()
+        .unwrap()
+        .decide_ai_entries(&[1], AiDecision::Accept)
+        .unwrap();
+
+    assert_eq!(created(&decided), "wall-002");
+    assert_eq!(objects(folder.path()), ["wall-001", "wall-002"]);
+}
+
+/// The overview names the errors of the branch that is the current one now (`branchIdOnMain`).
+#[test]
+fn after_a_switch_to_main_outside_formwerk_the_overview_names_the_branch_id_as_an_error() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let script = json!([
+        { "toolCalls": [{ "name": "overview", "arguments": {} }] },
+        { "text": "Gelesen." }
+    ]);
+    let provider = scripted(&script.to_string());
+    let orchestrator = in_branch(&user_data, &folder, provider.clone());
+    assert_accepted(
+        &orchestrator
+            .lock()
+            .unwrap()
+            .create_wall(&wall_from([0.0, 3.0], [4.0, 3.0]))
+            .unwrap(),
+    );
+    switch_to_main_outside(folder.path());
+
+    let end = run(&orchestrator, &order("Was gibt es?", AiMode::Ask));
+
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    let requests = provider.requests();
+    let system = &requests[0].system;
+    assert!(system.contains("branchIdOnMain"), "{system}");
+    let overview = tool_results(&requests[1]);
+    assert!(overview.contains("branchIdOnMain"), "{overview}");
+}
+
 #[test]
 fn a_wall_and_a_window_in_it_proposed_in_a_branch_keep_the_ids_of_their_preview_in_approval() {
     let user_data = UserDataFolder::new();
@@ -412,6 +491,17 @@ fn merged_into_main(
     assert_eq!(objects(folder.path()), ["wall-001", "wall-002"]);
     orchestrator.add_ai_provider("fake", "Fake", provider);
     Mutex::new(orchestrator)
+}
+
+/// What `git switch main` and `git merge --ff-only dachvariante` do beside Formwerk: the records
+/// stay, `main` is the current branch.
+fn switch_to_main_outside(folder: &Path) {
+    let repository = git2::Repository::open(folder).unwrap();
+    let tip = repository.refname_to_id("refs/heads/dachvariante").unwrap();
+    repository
+        .reference("refs/heads/main", tip, true, "")
+        .unwrap();
+    repository.set_head("refs/heads/main").unwrap();
 }
 
 fn committed_project_with_a_wall(

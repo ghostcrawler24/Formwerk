@@ -291,8 +291,10 @@ impl Orchestrator {
 
     /// The state of `project`, open or about to be, a run of [`Stage::State`].
     pub(crate) fn state_of(&self, project: &OpenProject) -> ProjectState {
+        let rechecked = self.rechecked(project);
+        let (_, report) = project.state_or(rechecked.as_deref());
         self.profiler.time(Stage::State, || {
-            ProjectState::of(project, &self.history, self.renovation_filter)
+            ProjectState::of(project, report, &self.history, self.renovation_filter)
         })
     }
 }

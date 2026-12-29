@@ -301,6 +301,9 @@ struct OpenProject {
     /// (#497, `components.rs`); a change makes another project with none yet.
     quantities: OnceCell<ListedQuantities>,
     report: ValidationReport,
+    /// `snapshot` as another branch sees it that Git beside Formwerk made the current one since
+    /// ([`Orchestrator::rechecked`]). Behind a cell, because reading the project notices it.
+    rechecked: RefCell<Option<Arc<CheckedSnapshot>>>,
     scenes: ProjectScenes,
     /// Why the Agent-Doku (`AGENTS.md`, `schema/`) an earlier Formwerk wrote could not be
     /// removed when the project was opened or loaded after a checkout (#403); the state
@@ -314,6 +317,19 @@ struct OpenProject {
     arrival: Arrival,
     /// The IDs the open state also knows under another one (#461, `id_resolution.rs`).
     id_aliases: Vec<project_kernel::IdAlias>,
+}
+
+impl OpenProject {
+    /// The state and the validation that hold: those of `other`, or its own without one.
+    fn state_or<'a>(
+        &'a self,
+        other: Option<&'a CheckedSnapshot>,
+    ) -> (&'a ProjectSnapshot, &'a ValidationReport) {
+        match other {
+            Some(other) => (&other.snapshot, &other.report),
+            None => (&self.snapshot, &self.report),
+        }
+    }
 }
 
 impl Orchestrator {
@@ -413,6 +429,7 @@ impl Orchestrator {
             arrival,
             id_aliases: self.aliases_of(&snapshot),
             report,
+            rechecked: RefCell::default(),
             scenes: self.mesh_cache.scenes_with_progress(
                 self.geometry_engine.as_ref(),
                 &snapshot,

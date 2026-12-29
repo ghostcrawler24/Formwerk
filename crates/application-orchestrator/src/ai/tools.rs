@@ -229,10 +229,9 @@ pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
         OVERVIEW => orchestrator
             .current_project()
             .map(|project| {
-                (
-                    overview(&project.snapshot, &project.report),
-                    "Übersicht gelesen".to_string(),
-                )
+                let rechecked = orchestrator.rechecked(project);
+                let (snapshot, report) = project.state_or(rechecked.as_deref());
+                (overview(snapshot, report), "Übersicht gelesen".to_string())
             })
             .map_err(|error| error.to_string()),
         READ_COMPONENT => read_component(orchestrator, &current()),

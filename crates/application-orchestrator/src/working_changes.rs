@@ -7,7 +7,9 @@
 //! is needed after `HEAD` moved, and the project folder as the open project with its
 //! validation, as long as the folder holds its records ([`RecordFiles`]). Only after an edit by
 //! hand is the folder loaded and validated; the open project takes the edit in with the next
-//! change (`state_on_disk.rs`).
+//! change (`state_on_disk.rs`). If Git beside Formwerk made another branch the current one and
+//! left the records, the open project is validated again with the ID-Schema of that branch, not
+//! loaded ([`Orchestrator::state_in_folder`]).
 //!
 //! The state of the last commit is taken from the project folder's, which after a Model Commit,
 //! a switch, a merge or a Pull has the same records ([`Orchestrator::commit_state_like`]).
@@ -33,7 +35,10 @@ use serde::Serialize;
 use crate::model_commit::{commit_blocked, version_control_error};
 use crate::parameter_names::{ParameterOwner, parameter_name};
 use crate::projects::kernel_error;
-use crate::{ChangeOperation, Orchestrator, OrchestratorError, ParameterKind, Stage};
+use crate::{
+    ChangeOperation, CheckedSnapshot, OpenProject, Orchestrator, OrchestratorError, ParameterKind,
+    Stage,
+};
 
 /// Folder below the project folder with the state of each commit written so far, one folder
 /// per commit ID; `.cache/` is never committed.
@@ -165,18 +170,8 @@ impl Orchestrator {
     pub fn working_changes(&self) -> Result<WorkingChanges, OrchestratorError> {
         let open = self.current_project()?;
         let folder = open.snapshot.root();
-        let edited = if self.is_on_disk(&open.snapshot) {
-            None
-        } else {
-            let snapshot = self
-                .load_snapshot(folder)
-                .map_err(|error| kernel_error(folder, error))?;
-            Some(self.checked(snapshot))
-        };
-        let (current, report) = match &edited {
-            Some(edited) => (&edited.snapshot, &edited.report),
-            None => (&open.snapshot, &open.report),
-        };
+        let other = self.state_in_folder(open, self.is_on_disk(&open.snapshot))?;
+        let (current, report) = open.state_or(other.as_deref());
         let committed = self.last_commit(folder, current)?;
         let (summary, validations) =
             summarize_checked_change(&committed.snapshot, &committed.report, current, report);
@@ -189,6 +184,25 @@ impl Orchestrator {
             hook(folder, &changes);
         }
         Ok(changes)
+    }
+
+    /// The state of the project folder with its validation, as the current branch sees it, where
+    /// it is another one than that of `open`: with `on_disk`, which says that the folder holds
+    /// the records of `open`, only if the ID-Schema of the branch is another one
+    /// ([`Self::rechecked`]); otherwise the folder is loaded and validated.
+    pub(crate) fn state_in_folder(
+        &self,
+        open: &OpenProject,
+        on_disk: bool,
+    ) -> Result<Option<Arc<CheckedSnapshot>>, OrchestratorError> {
+        if on_disk {
+            return Ok(self.rechecked(open));
+        }
+        let folder = open.snapshot.root();
+        let snapshot = self
+            .load_snapshot(folder)
+            .map_err(|error| kernel_error(folder, error))?;
+        Ok(Some(Arc::new(self.checked(snapshot))))
     }
 
     /// Whether the project folder holds the records of the open state `snapshot`, see

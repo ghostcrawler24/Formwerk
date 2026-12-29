@@ -6,7 +6,8 @@
 use std::path::PathBuf;
 
 use project_kernel::{
-    CadAttributeKind, ValidationDiagnostic, ValidationSeverity, format_project_record_path,
+    CadAttributeKind, ValidationDiagnostic, ValidationReport, ValidationSeverity,
+    format_project_record_path,
 };
 use serde::Serialize;
 
@@ -148,10 +149,11 @@ pub enum DiagnosticSeverity {
 }
 
 impl ProjectState {
-    /// The state of the open `project` with its `history`, its scenes shown through the
-    /// Umbau-Filter `renovation_filter`.
+    /// The state of the open `project` with the validation `report` that holds on the current
+    /// branch and its `history`, its scenes shown through the Umbau-Filter `renovation_filter`.
     pub(crate) fn of(
         project: &OpenProject,
+        report: &ValidationReport,
         history: &History,
         renovation_filter: RenovationFilter,
     ) -> Self {
@@ -176,8 +178,7 @@ impl ProjectState {
                     height: storey.height(),
                 })
                 .collect(),
-            diagnostics: project
-                .report
+            diagnostics: report
                 .diagnostics()
                 .iter()
                 .map(ProjectDiagnostic::from)

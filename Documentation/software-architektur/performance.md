@@ -598,6 +598,16 @@ flowchart TD
     ID-Schema des aktuellen Branch geprüft. Bekommt ein `main` ohne Commit beim Öffnen Main IDs
     für seine Branch IDs, prüft der Kernel den Stand danach ein zweites Mal; geladen wird auch
     dann nur einmal.
+  - **Branch-Wechsel neben Formwerk:** Macht Git auf der Konsole einen anderen Branch zum
+    aktuellen (`git switch main`, `git merge --ff-only variante`), können die Records im Ordner
+    dieselben bleiben, aber ob eine Branch ID ein Fehler ist, ändert sich. Wer die Prüfung des
+    offenen Stands verwendet (`working_changes`, `model_commit`, Projektzustand, Übersicht der
+    KI), fragt deshalb zuerst `Orchestrator::rechecked`
+    ([id_scheme.rs](../../crates/application-orchestrator/src/id_scheme.rs)): Weicht das
+    ID-Schema des aktuellen Branch ab, prüft der Kernel den offenen Stand damit einmal neu, ohne
+    zu laden; sonst bleibt es bei 0× / 0×. Das Schema bestimmen heißt, `HEAD` und den schon
+    geladenen Record `branch-codes.json` zu lesen: rund 6 ms bei 2513 Records im Debug-Build,
+    unter 1 % der 680 ms, die `working_changes` dort insgesamt braucht.
   - **Oberfläche:** Zwei Aufrufe je Schritt kamen von zwei Teilen des Panels *Git*, der Liste
     *Changes* und dem Verlauf mit seiner Markierung. Beide teilen sich jetzt den laufenden
     Aufruf (`useWorkingChangesLoader` in
