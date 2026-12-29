@@ -154,5 +154,6 @@ test("closing the project cancels the running order, which belongs to it", async
   await chooseFromMenu("Projekt", "Projekt schließen");
 
   expect(await screen.findByRole("heading", { name: "Zuletzt verwendet" })).toBeInTheDocument();
-  expect(cancel).toHaveBeenCalledExactlyOnceWith(1);
+  // The chat cancels in the cleanup of an effect, which may run after the start page shows.
+  await waitFor(() => expect(cancel).toHaveBeenCalledExactlyOnceWith(1));
 });

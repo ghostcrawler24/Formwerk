@@ -5,8 +5,9 @@
 //! invalid one goes back to the AI with the kernel's message, which may replace it exactly
 //! once (AI Repair Attempt). An entry blocked by a lock for the AI may be replaced once too,
 //! but only by the same change without the locked components (`without_locked.rs`, #512);
-//! otherwise it stays with its question to the user (#226). Full Access applies the valid entries at the end of the order
-//! (`full_access.rs`); Approval (#223) keeps the set and lets the user decide per entry.
+//! otherwise it stays with its question to the user (#226).
+//! Full Access applies the valid entries at the end of the order (`full_access.rs`); Approval
+//! (#223) keeps the set and lets the user decide per entry.
 //! In a branch an entry keeps the random parts of the Branch IDs it created when first
 //! checked: every later check and applying it give them again, so the IDs the AI and the
 //! user saw are the ones the project gets, and a later entry may name them (#462).
@@ -198,9 +199,9 @@ impl ChangeSet {
 
     /// The call `call` of „Änderung vorschlagen“ on the open project of `orchestrator`: a
     /// new entry, or with `replaces` the AI Repair Attempt of an invalid entry or one
-    /// blocked by a lock, which is then checked again together with the entries after it. The result tells the AI the number
-    /// of the entry and its check result; an invalid entry is an error result with the
-    /// kernel's message.
+    /// blocked by a lock, which is then checked again together with the entries after it. The
+    /// result tells the AI the number of the entry and its check result; an invalid entry is
+    /// an error result with the kernel's message.
     pub(crate) fn propose(
         &mut self,
         orchestrator: &Orchestrator,

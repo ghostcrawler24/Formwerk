@@ -209,7 +209,8 @@ export interface ModelViewportOptions {
   readonly onOpen?: (entityId: string) => void;
   /**
    * The camera moved: turned, moved or zoomed by the pointer, or by {@link
-   * ModelViewport.showAll} or {@link ModelViewport.reveal}; not by {@link ModelViewport.setCamera} (#379).
+   * ModelViewport.showAll} or {@link ModelViewport.reveal}; not by {@link
+   * ModelViewport.setCamera} (#379).
    */
   readonly onCamera?: (camera: ModelCamera) => void;
 }

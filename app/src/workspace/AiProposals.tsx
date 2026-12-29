@@ -23,13 +23,14 @@ export const CHANGE_DONE: Record<ChangeOperation, string> = {
  * The open AI Change Set (Approval Mode, #223) in the chat: the list „Vorschläge der KI“, an
  * item per entry not yet decided with the components it would create, change or delete and
  * its warnings, or ✗ and the kernel's message when blocked. A click on an entry selects its
- * components in the view shown (`target`) and moves the view to them (#522); *Annehmen* and *Ablehnen* decide over it, *Alle
- * annehmen* over every open entry and *Alle ablehnen* over all. An entry whose dependency is
- * still open cannot be accepted yet: its *Annehmen* is greyed out. An entry blocked by a lock
- * for the AI asks instead (#226): *Einmalig erlauben* and, unless a Layer is locked, *Sperre
- * aufheben*. The project state after a decision or answer goes to `onChanged`; one the core
- * refuses shows its message. A notice of the core with it (a Provenance Log that could not be
- * written, #227) goes to `onNotice`, as the set may be gone with the decision.
+ * components in the view shown (`target`) and moves the view to them (#522); *Annehmen* and
+ * *Ablehnen* decide over it, *Alle annehmen* over every open entry and *Alle ablehnen* over
+ * all. An entry whose dependency is still open cannot be accepted yet: its *Annehmen* is
+ * greyed out. An entry blocked by a lock for the AI asks instead (#226): *Einmalig erlauben*
+ * and, unless a Layer is locked, *Sperre aufheben*. The project state after a decision or
+ * answer goes to `onChanged`; one the core refuses shows its message. A notice of the core
+ * with it (a Provenance Log that could not be written, #227) goes to `onNotice`, as the set
+ * may be gone with the decision.
  */
 export function AiProposals({
   openSet,

@@ -286,7 +286,8 @@ pub(crate) fn tool() -> AiTool {
                       genau einmal einen Ersatz vorschlagen (replaces = seine Nummer). \
                       Ist er blockiert, weil Bauteile für die KI gesperrt sind, darf der eine \
                       Ersatz nur dieselbe Änderung für dieselben Bauteile ohne die gesperrten \
-                      sein; die Antwort sagt, ob er möglich ist. Warnungen sind erlaubt, repariere sie nicht."
+                      sein; die Antwort sagt, ob er möglich ist. Warnungen sind erlaubt, \
+                      repariere sie nicht."
             .to_string(),
         input_schema: json_schema::<ProposalInput>(),
     }
