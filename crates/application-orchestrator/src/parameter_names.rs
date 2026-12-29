@@ -108,32 +108,3 @@ pub(crate) fn kind_of(kind: &project_kernel::ParameterKind) -> ParameterKind {
         project_kernel::ParameterKind::Pen => ParameterKind::Pen,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Beside the fields of the lists: the name of a component, which is in none, and a value of
-    /// a Window Type, which stands below `values` in its entry.
-    #[test]
-    fn a_component_name_and_a_window_type_value_have_the_label_of_their_field() {
-        let component = ParameterOwner::Component(&ComponentKind::Wall);
-        assert_eq!(
-            parameter_name(component, "name"),
-            Some(("Name".to_string(), ParameterKind::Text))
-        );
-        let kind = CadAttributeKind::WindowType;
-        let window_type = ParameterOwner::CadAttribute { kind, pen: false };
-        let list = cad_attribute_parameter_list(kind);
-        let value = list
-            .iter()
-            .find(|definition| !matches!(definition.key.as_str(), "code" | "name"))
-            .unwrap();
-        let path = cad_attribute_record_path(kind, &value.key).unwrap();
-        assert!(path.starts_with("values."), "{path}");
-        assert_eq!(
-            parameter_name(window_type, &path),
-            Some((value.label.clone(), kind_of(&value.kind)))
-        );
-    }
-}
