@@ -67,7 +67,9 @@ fn an_old_freeform_becomes_one_of_its_own_kind_and_keeps_everything_else() {
     );
     assert_eq!(
         json_of(&after, "id-counters.json")["counters"],
-        json!({ "comment": 1, "freeform": 1, "generic": 2, "note": 1, "wall": 1 }),
+        json!({
+            "comment": 1, "freeform": 1, "generic": 2, "line-type": 4, "note": 1, "wall": 1
+        }),
         "generic-001 is never given out again"
     );
 }
