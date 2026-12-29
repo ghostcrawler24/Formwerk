@@ -7,6 +7,7 @@ use super::{AiCommand, AiRegistration, Covers};
 
 pub(super) static WALL: AiRegistration = AiRegistration {
     kinds: &[ComponentKind::Wall],
+    listed_first: true,
     commands: &[
         AiCommand {
             name: "adjustWalls",

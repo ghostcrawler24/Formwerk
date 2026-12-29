@@ -7,6 +7,7 @@ use super::{AiCommand, AiRegistration, Covers};
 
 pub(super) static WINDOW: AiRegistration = AiRegistration {
     kinds: &[ComponentKind::Window],
+    listed_first: false,
     commands: &[AiCommand {
         name: "createWindow",
         covers: Covers::Nothing,

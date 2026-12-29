@@ -7,6 +7,7 @@ use super::{AiCommand, AiRegistration, Covers};
 
 pub(super) static SLAB: AiRegistration = AiRegistration {
     kinds: &[ComponentKind::Slab],
+    listed_first: false,
     commands: &[
         AiCommand {
             name: "createSlab",

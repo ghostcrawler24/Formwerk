@@ -6,6 +6,7 @@ use super::{AiCommand, AiRegistration, Covers};
 
 pub(super) static GENERAL: AiRegistration = AiRegistration {
     kinds: &[],
+    listed_first: true,
     commands: &[
         AiCommand {
             name: "changeObjectParameters",

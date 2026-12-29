@@ -7,6 +7,7 @@ use super::{AiCommand, AiRegistration, Covers};
 
 pub(super) static OPENING: AiRegistration = AiRegistration {
     kinds: &[ComponentKind::Window, ComponentKind::Door],
+    listed_first: false,
     commands: &[
         AiCommand {
             name: "moveOpenings",

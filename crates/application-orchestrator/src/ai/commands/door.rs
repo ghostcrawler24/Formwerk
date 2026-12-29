@@ -7,6 +7,7 @@ use super::{AiCommand, AiRegistration, Covers};
 
 pub(super) static DOOR: AiRegistration = AiRegistration {
     kinds: &[ComponentKind::Door],
+    listed_first: false,
     commands: &[AiCommand {
         name: "createDoor",
         covers: Covers::Nothing,

@@ -37,6 +37,8 @@ use crate::StoreyEntry;
 pub struct AiRegistration {
     /// The kinds, usually one; none for what belongs to no kind.
     kinds: &'static [ComponentKind],
+    /// Whether the Agent Guide lists its commands first, together by name (see [`examples`]).
+    listed_first: bool,
     commands: &'static [AiCommand],
 }
 
@@ -192,8 +194,9 @@ impl RecordKind {
     }
 }
 
-/// The registrations of all kinds. General and wall stay first (see [`examples`]); a new kind
-/// goes at the end, before the kinds without commands of their own.
+/// The registrations of all kinds. General stays first, as [`command_for_field`] looks at the
+/// commands of a kind before the general ones; a new kind goes at the end, before the kinds
+/// without commands of their own.
 static REGISTRATIONS: &[&AiRegistration] = &[
     &general::GENERAL,
     &wall::WALL,
@@ -212,6 +215,7 @@ static WITHOUT_COMMANDS: AiRegistration = AiRegistration {
         ComponentKind::Beam,
         ComponentKind::GenericObject,
     ],
+    listed_first: false,
     commands: &[],
 };
 
@@ -230,20 +234,19 @@ pub(crate) fn examples_of(name: &str) -> impl Iterator<Item = &'static Example> 
 }
 
 /// The AI Examples of all commands, each with the name of its command, as the Agent Guide
-/// lists them: the first of each command, those of the general commands and of the wall
-/// together by name and then those of the other kinds as registered; at the end the further
-/// ones.
+/// lists them: the first of each command, those of the registrations with
+/// [`AiRegistration::listed_first`] together by name and then those of the others as
+/// registered; at the end the further ones.
 pub(crate) fn examples() -> Vec<(&'static str, &'static Example)> {
-    let (basic, others) = REGISTRATIONS.split_at(2);
-    let commands = |registrations: &[&'static AiRegistration]| -> Vec<&'static AiCommand> {
-        registrations
+    let commands = |listed_first: bool| {
+        REGISTRATIONS
             .iter()
+            .filter(move |registration| registration.listed_first == listed_first)
             .flat_map(|registration| registration.commands)
-            .collect()
     };
-    let mut ordered = commands(basic);
+    let mut ordered: Vec<&'static AiCommand> = commands(true).collect();
     ordered.sort_by_key(|command| command.name);
-    ordered.extend(commands(others));
+    ordered.extend(commands(false));
     let mut examples: Vec<_> = ordered
         .iter()
         .filter_map(|command| Some((command.name, command.examples.first()?)))
