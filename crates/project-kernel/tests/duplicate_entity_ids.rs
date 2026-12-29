@@ -694,6 +694,7 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
     // Golden metadata captured from the unchanged public derivation API for
     // these exact fixture bytes. In particular, the opening and View hashes
     // include the first host record, despite the last host winning validation.
+    // The hash of the window also holds the Storey of that host (#549).
     use DerivedOutputKind::{GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary};
     assert_eq!(
         outputs
@@ -719,9 +720,9 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
             (
                 "window-001",
                 ObjectBoundingGeometry,
-                "67e7a6235412ef78",
+                "4c78a82f5a276207",
                 "project-kernel-derived-outputs-v4",
-                "window-001:object-bounds:project-kernel-derived-outputs-v4:67e7a6235412ef78"
+                "window-001:object-bounds:project-kernel-derived-outputs-v4:4c78a82f5a276207"
             ),
         ]
     );
@@ -749,9 +750,9 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
             (
                 "window-001",
                 QuantitySummary,
-                "67e7a6235412ef78",
+                "4c78a82f5a276207",
                 "project-kernel-derived-outputs-v4",
-                "window-001:quantity-summary:project-kernel-derived-outputs-v4:67e7a6235412ef78"
+                "window-001:quantity-summary:project-kernel-derived-outputs-v4:4c78a82f5a276207"
             ),
         ]
     );

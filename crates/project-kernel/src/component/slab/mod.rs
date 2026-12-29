@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
+use super::cache_inputs::{CacheInput, storey_output_inputs};
 use super::contour::contour_key_values;
 use super::placement::turn_bulges;
 use super::shape::{aabb_from_points, plan_point, round_length};
@@ -268,6 +269,11 @@ impl ComponentModule for Slab {
                 .collect()
         });
         Some(rings.unwrap_or_default())
+    }
+
+    /// Its top follows its Base Storey too.
+    fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+        storey_output_inputs(snapshot, json)
     }
 
     /// The quantities of `quantities.rs` (#318): `areaGross`, `areaNet`, `perimeter`,

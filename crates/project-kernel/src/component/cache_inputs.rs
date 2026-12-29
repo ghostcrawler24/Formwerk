@@ -193,6 +193,15 @@ pub(crate) fn output_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<Cac
     inputs
 }
 
+/// The same for a component that stands on a Storey, whose height or z follows its Storeys: a
+/// wall, a slab.
+pub(crate) fn storey_output_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+    let mut inputs = cad_inputs(snapshot, json);
+    inputs.extend(storey_inputs(snapshot, json));
+    inputs.extend(host_inputs(snapshot, json));
+    inputs
+}
+
 /// The host of the component `json` with its CAD Attributes; nothing without one.
 pub(crate) fn host_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
     let Some((host, record)) = object_host_reference(json)

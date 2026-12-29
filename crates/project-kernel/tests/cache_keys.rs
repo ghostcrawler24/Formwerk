@@ -323,7 +323,8 @@ fn a_project_keeps_its_cache_keys() {
         .collect();
     assert_eq!(errors, Vec::<String>::new());
 
-    // Taken before the modules named their inputs (#549).
+    // Taken before the modules named their inputs (#549), but for the bounds and quantities of
+    // slabs, windows and doors: their keys had left out the Storeys and the type.
     assert_eq!(
         cache_keys(&snapshot),
         [
@@ -338,22 +339,22 @@ fn a_project_keeps_its_cache_keys() {
             "window-002:opening-parameters:11e46ddbd4268e95",
             "window-002:opening-parameters:6b029fed0f4ac777",
             "generic-001:object-bounds:d5a8ecd769e90458",
-            "slab-001:object-bounds:fa6e5851c16168e8",
-            "slab-002:object-bounds:0bcea902a1d692c8",
-            "door-001:object-bounds:3dbad100ae26d7ab",
+            "slab-001:object-bounds:d5198609e2b0cef7",
+            "slab-002:object-bounds:04b68f405987fc17",
+            "door-001:object-bounds:25955348a93802b0",
             "wall-001:object-bounds:4074fd5c37596763",
-            "window-001:object-bounds:372a86ea2a7165cd",
-            "window-002:object-bounds:954dfbe626ed859e",
+            "window-001:object-bounds:1be046315bfee88f",
+            "window-002:object-bounds:2619b493512ec2a1",
             "wall-002:object-bounds:9e15c65f6a4efd9c",
             "wall-003:object-bounds:39e5001755824f6f",
             "wall-004:object-bounds:36b196bf54d61973",
             "generic-001:quantity-summary:d5a8ecd769e90458",
-            "slab-001:quantity-summary:fa6e5851c16168e8",
-            "slab-002:quantity-summary:0bcea902a1d692c8",
-            "door-001:quantity-summary:3dbad100ae26d7ab",
+            "slab-001:quantity-summary:d5198609e2b0cef7",
+            "slab-002:quantity-summary:04b68f405987fc17",
+            "door-001:quantity-summary:25955348a93802b0",
             "wall-001:quantity-summary:4074fd5c37596763",
-            "window-001:quantity-summary:372a86ea2a7165cd",
-            "window-002:quantity-summary:954dfbe626ed859e",
+            "window-001:quantity-summary:1be046315bfee88f",
+            "window-002:quantity-summary:2619b493512ec2a1",
             "wall-002:quantity-summary:9e15c65f6a4efd9c",
             "wall-003:quantity-summary:39e5001755824f6f",
             "wall-004:quantity-summary:36b196bf54d61973",
@@ -600,6 +601,154 @@ fn the_key_of_each_kind_follows_the_records_that_shape_it() {
         }
         for foreign in foreign {
             assert!(!typed.contains(*foreign), "{id} does not follow {foreign}");
+        }
+    }
+}
+
+/// By hand too, the keys of the bounding box and the quantities: what decides where a component
+/// stands and how large it is.
+#[test]
+fn the_key_of_the_quantities_follows_the_records_they_are_read_from() {
+    for (id, read, foreign) in [
+        (
+            "wall-001",
+            &["assembly-001", "storey-ground", "storey-upper"][..],
+            &["wall-002", "slab-001", "window-001", "layer-001"][..],
+        ),
+        (
+            "slab-001",
+            &["storey-ground", "material-002"],
+            &["storey-upper", "wall-001", "layer-001"],
+        ),
+        (
+            // Its type, and the wall with its height up to the upper Storey.
+            "window-001",
+            &[
+                "window-type-001",
+                "wall-001",
+                "assembly-001",
+                "storey-ground",
+                "storey-upper",
+            ],
+            &["wall-002", "window-002", "slab-001", "project-001"],
+        ),
+        (
+            // The wall of its second leg.
+            "window-002",
+            &["wall-001", "wall-002", "material-002", "storey-upper"],
+            &["wall-003", "window-001", "window-type-001", "slab-001"],
+        ),
+        (
+            // The slab it is measured from.
+            "door-001",
+            &["door-type-001", "wall-001", "slab-001", "storey-ground"],
+            &["wall-002", "window-001", "slab-002", "project-001"],
+        ),
+        ("generic-001", &[], &["storey-ground", "layer-001"]),
+    ] {
+        let [_, output] = &deciding_ids()[id];
+        for read in read {
+            assert!(output.contains(*read), "{id} follows {read}");
+        }
+        for foreign in foreign {
+            assert!(!output.contains(*foreign), "{id} does not follow {foreign}");
+        }
+    }
+}
+
+/// The bounding box and the quantities of each 3D Object by its ID, as text, and their key.
+fn outputs_by_id(snapshot: &ProjectSnapshot) -> BTreeMap<String, (String, String)> {
+    let outputs = derive_project_outputs(snapshot);
+    outputs
+        .quantity_summaries()
+        .iter()
+        .map(|summary| {
+            let bounds = outputs
+                .bounding_geometry()
+                .iter()
+                .find(|bounds| bounds.entity_id() == summary.entity_id())
+                .map(|bounds| bounds.bounding_box());
+            (
+                summary.entity_id().to_string(),
+                (
+                    format!("{bounds:?} {:?}", summary.quantities()),
+                    summary.metadata().cache_key().to_string(),
+                ),
+            )
+        })
+        .collect()
+}
+
+/// ADR 0004: a bounding box or a quantity that changes has another key.
+#[test]
+fn a_changed_bounding_box_or_quantity_has_another_key() {
+    let records = records();
+    let before = outputs_by_id(&load(&records));
+    for (path, pointer, value, expected) in [
+        (
+            "storeys.json",
+            "/storeys/0/elevation",
+            json!(-0.05),
+            &["slab-001", "slab-002", "door-001"][..],
+        ),
+        (
+            // The height of the wall, up to which the door has a head.
+            "storeys.json",
+            "/storeys/1/elevation",
+            json!(2.2),
+            &["wall-001", "door-001"],
+        ),
+        (
+            "cad/window-types.json",
+            "/entries/0/values/frame/width",
+            json!(0.1),
+            &["window-001"],
+        ),
+        (
+            "cad/door-types.json",
+            "/entries/0/values",
+            json!({ "doorKind": "single", "leaf": { "kind": "allGlass", "thickness": 0.04 } }),
+            &["door-001"],
+        ),
+        (
+            "cad/assemblies.json",
+            "/entries/0/layers/0/thickness",
+            json!(0.5),
+            &["wall-001", "window-001", "window-002", "door-001"],
+        ),
+        (
+            "objects/wall-002/object.json",
+            "/parameters/thickness",
+            json!(0.4),
+            &["wall-002", "window-002"],
+        ),
+        (
+            "objects/slab-001/object.json",
+            "/parameters/baseOffset",
+            json!(0.2),
+            &["slab-001", "door-001"],
+        ),
+    ] {
+        let mut changed = records.clone();
+        *changed
+            .get_mut(path)
+            .and_then(|record| record.pointer_mut(pointer))
+            .unwrap_or_else(|| panic!("{path} has {pointer}")) = value;
+
+        let after = outputs_by_id(&load(&changed));
+
+        let other: Vec<&String> = before
+            .keys()
+            .filter(|id| before[*id].0 != after[*id].0)
+            .collect();
+        for expected in expected {
+            assert!(
+                other.iter().any(|id| id == expected),
+                "{path}{pointer} changes the values of {expected}: {other:?}"
+            );
+        }
+        for id in other {
+            assert_ne!(before[id].1, after[id].1, "{path}{pointer}: key of {id}");
         }
     }
 }

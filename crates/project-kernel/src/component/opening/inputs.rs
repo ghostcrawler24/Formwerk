@@ -4,10 +4,12 @@
 
 use serde_json::Value;
 
-use super::corner::legs_in;
+use super::corner::{corner_partner, legs_in};
 use super::slab_below::slab_below_inputs;
 use crate::ProjectSnapshot;
-use crate::component::cache_inputs::{CacheInput, material_inputs, met_inputs};
+use crate::component::cache_inputs::{
+    CacheInput, cad_inputs, material_inputs, met_inputs, storey_inputs,
+};
 use crate::component::component_module;
 use crate::component::door::pocket;
 use crate::component::types::type_input;
@@ -40,6 +42,39 @@ pub(in crate::component) fn cache_inputs(
     inputs.extend(met_inputs(snapshot, &host));
     inputs.extend(material_inputs(snapshot, materials));
     inputs.extend(position_inputs(snapshot, json));
+    inputs
+}
+
+/// The inputs of the bounding box and the quantities of the opening `json`: its type, whose
+/// parts give the glass and the reveal; its wall, and of a corner window (#440) the wall of its
+/// second leg, each with its CAD Attributes and its Storeys, which give thickness and height;
+/// and the slab below one measured from its top (#348).
+pub(in crate::component) fn output_inputs(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+) -> Vec<CacheInput> {
+    let mut inputs: Vec<CacheInput> = type_input(snapshot, json).into_iter().collect();
+    let walls = [
+        ("host", object_host_reference(json).map(str::to_string)),
+        ("second leg in", corner_partner(snapshot, json)),
+    ];
+    for (role, id) in walls {
+        let Some((wall, record)) = id
+            .and_then(|id| snapshot.first_object(&id))
+            .and_then(|wall| Some((wall, snapshot.record(wall.record_path())?)))
+        else {
+            continue;
+        };
+        inputs.push(CacheInput::new(
+            wall.id(),
+            format!("\n# {role}\n{}", record.text()),
+        ));
+        if let Some(wall_json) = record.json() {
+            inputs.extend(cad_inputs(snapshot, wall_json));
+            inputs.extend(storey_inputs(snapshot, wall_json));
+        }
+    }
+    inputs.extend(slab_below_inputs(snapshot, json));
     inputs
 }
 

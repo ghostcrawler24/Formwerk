@@ -151,6 +151,10 @@ impl<O: Opening> ComponentModule for O {
         inputs::cache_inputs(snapshot, json, materials)
     }
 
+    fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+        inputs::output_inputs(snapshot, json)
+    }
+
     fn mirror_hosted(&self, json: &Value, host: &Value) -> Option<Value> {
         mirrored_in_host(json, host)
     }

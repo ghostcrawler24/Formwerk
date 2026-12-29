@@ -13,9 +13,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::cache_inputs::{
-    CacheInput, cad_inputs, host_inputs, met_inputs, record_inputs, storey_inputs,
-};
+use super::cache_inputs::{CacheInput, met_inputs, record_inputs, storey_output_inputs};
 use super::opening::inputs::hosted_inputs;
 use super::thickness::{thickness_criteria, validate_thickness};
 use super::{ComponentModule, CriteriaValues};
@@ -183,10 +181,7 @@ impl ComponentModule for Wall {
 
     /// Its z and height follow its Storeys too.
     fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
-        let mut inputs = cad_inputs(snapshot, json);
-        inputs.extend(storey_inputs(snapshot, json));
-        inputs.extend(host_inputs(snapshot, json));
-        inputs
+        storey_output_inputs(snapshot, json)
     }
 
     fn quantities(
