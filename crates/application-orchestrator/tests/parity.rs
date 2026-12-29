@@ -2618,6 +2618,47 @@ fn einstellungen_aendern_bezugsgeschoss() {
     );
 }
 
+#[test]
+fn geschosse_aendern_mit_fenster() {
+    check_parity(
+        "geschosse-aendern-mit-fenster",
+        "„Geschosse ändern“ mit Fenster und Tür: ein Obergeschoss mit einer Wand, darin ein \
+         Fenster und eine Tür; das Erdgeschoss wird höher, das Obergeschoss steigt mit seinen \
+         Öffnungen, dann Rückgängig und Wiederholen.",
+        &[
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 },
+                    { "id": null, "name": "Obergeschoss", "elevation": 3.0, "height": 3.0 }
+                ]]),
+            ),
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "baseStorey", "value": "storey-001" }]]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createDoor",
+                json!([door("wall-001", 4.0, "left", "right")]),
+            ),
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.4 },
+                    { "id": "storey-001", "name": "Obergeschoss", "elevation": 3.4, "height": 3.0 }
+                ]]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
 /// `component`, a wall or slab as the UI sends it, with `settings` after its parameters.
 fn with_settings(
     mut component: serde_json::Value,

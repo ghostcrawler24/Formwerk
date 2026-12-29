@@ -15,6 +15,7 @@ import {
   MOCK_WINDOW_PRESETS,
   cornerErrors,
   inFieldOrder,
+  inRecordOrder,
   openingEnds,
   openingsOf,
   overlapErrors,
@@ -119,7 +120,7 @@ export function createWindow(window: NewWindow): MockChange {
     }
     const scenes = project.scenes.map((candidate) =>
       candidate === scene
-        ? { ...candidate, openings: [...openingsOf(candidate), added] }
+        ? { ...candidate, openings: inRecordOrder([...openingsOf(candidate), added]) }
         : candidate,
     );
     return changedTo(

@@ -18,7 +18,7 @@ import {
   withDoorValue,
   type MockDoorParameters,
 } from "../Doors";
-import { openingEnds, openingsOf, overlapErrors } from "../Openings";
+import { inRecordOrder, openingEnds, openingsOf, overlapErrors } from "../Openings";
 import { typeRefError, typeValues, withoutTypeValues } from "../OpeningTypes";
 import { referenceAboveFloor } from "../SlabBelow";
 import { sceneReveal } from "../Reveal";
@@ -114,7 +114,7 @@ export function createDoor(door: NewDoor): MockChange {
     }
     const scenes = project.scenes.map((candidate) =>
       candidate === scene
-        ? { ...candidate, openings: [...openingsOf(candidate), added] }
+        ? { ...candidate, openings: inRecordOrder([...openingsOf(candidate), added]) }
         : candidate,
     );
     return changedTo(
