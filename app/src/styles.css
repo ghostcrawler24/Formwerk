@@ -106,7 +106,7 @@ body {
   cursor: pointer;
 }
 
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: var(--accent-dim);
   color: var(--accent);
 }
@@ -118,7 +118,7 @@ body {
   font-weight: 600;
 }
 
-.btn.primary:hover:not(:disabled) {
+.btn.primary:hover:not(:disabled, [aria-disabled="true"]) {
   filter: brightness(1.06);
   color: #fff;
 }
@@ -128,7 +128,8 @@ body {
   outline-offset: 1px;
 }
 
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled="true"] {
   cursor: default;
   opacity: 0.6;
 }

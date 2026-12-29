@@ -358,6 +358,7 @@ export function GitHistory({
           items={[
             {
               id: "branch-here",
+              changesProject: true,
               label: "Branch hier anlegen",
               run: () => openBranchAt(menu.commit),
             },

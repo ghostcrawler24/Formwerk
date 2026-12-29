@@ -20,7 +20,7 @@ import { Shell } from "../layout/Shell";
 import { useToast } from "../toast/useToast";
 import { AI_CHAT_PANEL, AI_CHAT_TITLE, AiChatPanel } from "./AiChatPanel";
 import { BranchFloorPlan } from "./BranchFloorPlan";
-import { currentBranch, useBranchReload, useModelBranches } from "./BranchFollow";
+import { currentBranch, useModelBranches } from "./BranchFollow";
 import {
   branchColour,
   branchThreeDId,
@@ -305,7 +305,7 @@ export function Workspace({
   );
   // The Model Branches, for every view: which is the current one, which a view overlays (#392)
   // and compares with (#394); anew with every new state and every Model Commit.
-  const branches = useModelBranches(useBranchReload(project));
+  const branches = useModelBranches(project);
   // The current branch, which every view not fixed on another one shows, with its colour.
   const currentName = currentBranch(branches);
   useEffect(() => {
