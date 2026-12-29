@@ -72,6 +72,19 @@
   pointer-events: none;
 }
 
+/* The ring around a kept point of the track (#573), 18 px wide with its border like
+   KEPT_POINT_PIXELS in Viewport.ts; the viewport places it in px. It lets the pointer
+   through to the canvas. */
+.viewport-kept-point {
+  position: absolute;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
 /* #198: der Zeiger des Grundrisses, selbst gezeichnet (immer schwarz); der Systemzeiger ist
    am Canvas ausgeblendet. Seit #276 derselbe über der 3D-View. Die Schicht fängt keine Ereignisse; Paletten, Tracker und Leisten
    sind Geschwister des Viewports und behalten den normalen Zeiger. */

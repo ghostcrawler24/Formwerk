@@ -105,6 +105,8 @@ import type {
 
 /** Size of the handles at the end points of a reference line, in px on the screen. */
 const HANDLE_PIXELS = 7;
+/** Diameter of the ring around a kept point, in px on the screen: around a snap marker. */
+const KEPT_POINT_PIXELS = 18;
 /** The dashes of a dashed preview outline and the gaps between them, in px on the screen. */
 export const DASH_PIXELS = 6;
 export const GAP_PIXELS = 4;
@@ -210,6 +212,9 @@ export class Viewport {
    * as elements over the canvas.
    */
   #labels: HTMLElement[] = [];
+  /** The kept points of the track, and their rings as elements over the canvas (#573). */
+  #keptPoints: readonly ProjectPoint[] = [];
+  #keptRings: HTMLElement[] = [];
   /** The reference lines of the highlighted walls and their handles. */
   readonly #referenceShapes = new Group();
   readonly #handleMaterial: PointsMaterial;
@@ -679,6 +684,16 @@ export class Viewport {
   }
 
   /**
+   * Shows a ring around each of `points`, the kept points of the track, the same size on the
+   * screen at every zoom, instead of the previous ones; `[]`: none. They are not part of the
+   * preview, as they belong to no tool.
+   */
+  setKeptPoints(points: readonly ProjectPoint[]): void {
+    this.#keptPoints = structuredClone(points);
+    this.#drawKeptPoints();
+  }
+
+  /**
    * Draws the lines of the floor plan's cut, outlines, view lines and the lines of hatches,
    * in the width of their pens (`"pen"`, the default) or all 1 px wide (`"thin"`);
    * backgrounds and solid fills stay. It holds for later scenes too and changes nothing but
@@ -794,6 +809,7 @@ export class Viewport {
       highlightedIds: this.#objects.children
         .map((object) => object.name)
         .filter((id) => this.#highlighted.has(id)),
+      keptPoints: this.#keptPoints,
       proposed: this.#proposed.content(),
       marks: this.#marks.content(),
       comparison: this.#comparisonShapes.content(),
@@ -842,6 +858,7 @@ export class Viewport {
     this.#highlightFillMaterial.dispose();
     this.#highlightOutlineMaterial.dispose();
     this.#clearPreview();
+    this.setKeptPoints([]);
     this.#previewMaterial.dispose();
     this.#areaMaterial.dispose();
     this.#guideMaterial.dispose();
@@ -1275,6 +1292,7 @@ export class Viewport {
     } else if (this.#preview.some((shape) => isScreenBound(shape.kind))) {
       this.#drawPreview();
     }
+    this.#drawKeptPoints();
     this.#pointer.draw();
     this.#reportScale();
     this.#reportView();
@@ -1695,6 +1713,23 @@ export class Viewport {
     label.style.top = `${this.#height / 2 - (y - this.#centre.y) * this.#pixelsPerMetre + top}px`;
     this.#host.append(label);
     this.#labels.push(label);
+  }
+
+  /** Places the rings of {@link setKeptPoints}; `Viewport.css` draws them. */
+  #drawKeptPoints(): void {
+    for (const ring of this.#keptRings) {
+      ring.remove();
+    }
+    this.#keptRings = this.#keptPoints.map(({ x, y }) => {
+      const ring = document.createElement("div");
+      ring.className = "viewport-kept-point";
+      const left = this.#width / 2 + (x - this.#centre.x) * this.#pixelsPerMetre;
+      const top = this.#height / 2 - (y - this.#centre.y) * this.#pixelsPerMetre;
+      ring.style.left = `${left - KEPT_POINT_PIXELS / 2}px`;
+      ring.style.top = `${top - KEPT_POINT_PIXELS / 2}px`;
+      this.#host.append(ring);
+      return ring;
+    });
   }
 
   /** The reference lines of the highlighted walls that have a display mesh. */

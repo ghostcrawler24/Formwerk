@@ -699,6 +699,8 @@ export interface ViewportContent {
   readonly preview: readonly PreviewShape[];
   /** The IDs of the shown components that are drawn highlighted, in the order of the scene. */
   readonly highlightedIds: readonly string[];
+  /** The kept points of the track that show their ring (see {@link Viewport.setKeptPoints}). */
+  readonly keptPoints: readonly ProjectPoint[];
   /**
    * The components of the preview of an open AI Change Set (#223, see
    * {@link Viewport.setProposed}), each once with what it proposes, in its order; `[]`

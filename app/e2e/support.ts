@@ -122,6 +122,13 @@ export async function expectSnapLabel(text: string | null): Promise<void> {
     .toEqual(text === null ? [] : [text]);
 }
 
+/** Waits until `count` kept points of the track show their ring in the plan. */
+export async function expectKeptPoints(count: number): Promise<void> {
+  await expect
+    .poll(() => browser().$$(".viewport-kept-point").length, { timeout: WAIT_TIMEOUT_MS })
+    .toBe(count);
+}
+
 /**
  * Waits until „Rückgängig“ and „Wiederholen“ name the next Undo Steps `undo` and `redo`,
  * greyed out without one: their titles, e.g. „Rückgängig: Löschen (Strg+Z)“, and „greyed
