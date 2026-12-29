@@ -165,6 +165,32 @@ test.each([
   await screen.findByRole("alert");
 });
 
+test("after a failed installing, „Später“ and a new search bring the bar back without the old error", async () => {
+  const { backend, check } = backendWith({ ...newVersion, installError: "Zugriff verweigert" });
+  render(<App backend={backend} />);
+  await installFromTheBar();
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Später" }));
+  check.mockResolvedValueOnce({ status: "ok", data: { version: "0.1.2", notes: null } });
+
+  fireEvent.click(startButton());
+
+  expect(await screen.findByText("Neue Version verfügbar: 0.1.2")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("a new search takes the error of a failed installing away", async () => {
+  const { backend } = backendWith({ ...newVersion, installError: "Zugriff verweigert" });
+  render(<App backend={backend} />);
+  await installFromTheBar();
+  await screen.findByRole("alert");
+
+  fireEvent.click(startButton());
+
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(await screen.findByText(notice)).toBeInTheDocument();
+});
+
 /** *Nach Updates suchen…* (#531): a button of the start screen and an entry of a menu. */
 const checkLabel = "Nach Updates suchen…";
 

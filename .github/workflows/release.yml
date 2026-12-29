@@ -4,12 +4,20 @@ name: Release
 # Apple Silicon und Intel (#525, #528), alle mit Rauchprobe. Von Hand gestartet, baut er den
 # gewählten Tag oder Branch, z. B. checkpoint-1 (#532): Die Installer liegen dann nur als
 # Artefakte am Lauf. Veröffentlicht nichts.
+#
+# Auf main läuft er von selbst, damit OpenCascade für macOS im Cache liegt (#542): Einen Tag
+# oder neuen Branch bedient GitHub nur aus seinem eigenen Cache und dem von main. Ohne diese
+# Läufe übersetzte jeder Checkpoint OpenCascade neu, auf Intel rund 80 Minuten.
 on:
   workflow_dispatch:
-  # Befristet, bis M17 auf main ist: Von Hand starten lässt sich ein Workflow erst, wenn er auf
-  # dem Standard-Branch liegt. Das letzte Ticket von M17 (#535) entfernt diesen Auslöser.
+  # GitHub löscht einen Cache, den sieben Tage niemand liest; die Runner bekommen zudem ohne
+  # Zutun neue C++-Werkzeuge, die im Schlüssel stehen.
+  schedule:
+    - cron: "17 2 * * 1,4"
   push:
-    branches: ["m17-*"]
+    # „m17-*“ ist befristet, bis M17 auf main ist: Von Hand starten lässt sich ein Workflow
+    # erst, wenn er auf dem Standard-Branch liegt. Das letzte Ticket von M17 (#535) entfernt es.
+    branches: [main, "m17-*"]
     paths:
       - .github/workflows/release.yml
       - .cargo/config.toml

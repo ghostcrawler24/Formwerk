@@ -64,6 +64,8 @@ Für Intel `x86_64-apple-darwin`. Das `.dmg` liegt unter `target/<target>/releas
 
 Der Workflow *Release* baut von Hand die Installer aller Plattformen von genau einem Stand, z. B. vom Tag `checkpoint-1`. Er verbraucht keine Version und legt kein Release an, installierte Apps bieten den Stand also nicht als Update an. Der Tag muss den Workflow schon enthalten (ab M17 auf `main`).
 
+Auf `main` läuft der Workflow auch von selbst: montags und donnerstags und nach einer Änderung an den Abhängigkeiten oder am Build. So liegt OpenCascade für macOS im Cache, aus dem auch Tags lesen. Fehlt es dort, übersetzt der Lauf es neu; auf Intel dauert das rund 80 Minuten statt 17.
+
 - **Im Browser:** GitHub › *Actions* › *Release* › *Run workflow*, unter *Use workflow from* den Tag wählen. Ist der Lauf grün, stehen die Installer unten auf seiner Seite unter *Artifacts*.
 - **Im Terminal:** starten, dann mit der Nummer des Laufs herunterladen:
 

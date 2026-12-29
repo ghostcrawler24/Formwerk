@@ -19,7 +19,7 @@ export interface Updates {
   readonly install: () => void;
   /** Whether the new version is being loaded and installed. */
   readonly installing: boolean;
-  /** Why the last try did not install it; `null` without one, and while the next one runs. */
+  /** Why the last try did not install it; `null` without one and once anything else is asked for. */
   readonly failure: string | null;
   /** *Nach Updates suchen…* (#531): asks again; a new version shows the bar, also after *Später*. */
   readonly checkNow: () => void;
@@ -69,7 +69,10 @@ export function useUpdateCheck(backend: BackendClient, notify: (message: string)
     };
   }, [backend]);
 
-  const postpone = useCallback(() => setPostponed(true), []);
+  const postpone = useCallback(() => {
+    setPostponed(true);
+    setFailure(null);
+  }, []);
   const install = useCallback(() => {
     setInstalling(true);
     setFailure(null);
@@ -89,6 +92,7 @@ export function useUpdateCheck(backend: BackendClient, notify: (message: string)
   }, [backend]);
   const checkNow = useCallback(() => {
     setChecking(true);
+    setFailure(null);
     const ask = async () => {
       const result = await backend.checkForUpdate();
       if (result.status === "error") {

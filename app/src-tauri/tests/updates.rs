@@ -381,6 +381,53 @@ fn after_the_installing_no_operation_begins_before_the_restart() {
     assert!(!an_operation_can_begin(&app));
 }
 
+/// The app on a thread of its own, which is its main thread and runs its event loop, as in the
+/// real app. It runs until the tests end.
+fn running_app_with_key(public_key: &'static str) -> tauri::AppHandle<MockRuntime> {
+    let (ready, is_ready) = mpsc::channel();
+    thread::spawn(move || {
+        app_with_key(public_key).run(move |app, event| {
+            if matches!(event, tauri::RunEvent::Ready) {
+                ready.send(app.clone()).unwrap();
+            }
+        });
+    });
+    is_ready.recv().unwrap()
+}
+
+/// Under macOS the plugin asks for administrator rights on the main thread and waits for the
+/// answer (#542). There a command may already wait for the lock of the project.
+#[test]
+fn the_installing_step_can_wait_for_the_main_thread_while_a_command_wants_the_lock() {
+    let app = running_app_with_key(TEST_PUBLIC_KEY);
+    let source = release(Some(SIGNATURE), PACKAGE);
+    let handle = app.clone();
+
+    let answer =
+        tauri::async_runtime::block_on(install_update::<(), _>(&app, &source, move |_, _| {
+            let commands = handle.clone();
+            // From another thread, as the commands of the UI come into the event loop.
+            thread::spawn(move || {
+                let command = commands.clone();
+                commands.run_on_main_thread(move || {
+                    drop(command.state::<Mutex<()>>().lock().unwrap());
+                })
+            })
+            .join()
+            .unwrap()
+            .unwrap();
+            let (asked, answered) = mpsc::channel();
+            handle
+                .run_on_main_thread(move || asked.send(()).unwrap())
+                .unwrap();
+            answered
+                .recv_timeout(Duration::from_secs(5))
+                .map_err(|_| std::io::Error::other("the main thread never answered").into())
+        }));
+
+    assert_eq!(answer, Ok(()));
+}
+
 #[test]
 fn the_installing_waits_for_the_write_that_runs() {
     let app = app_with_key(TEST_PUBLIC_KEY);

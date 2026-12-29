@@ -5,7 +5,7 @@
 //! package signed for the public key there is installed. The key stays empty until the
 //! releases are signed (#534): the check does not need it, the installing refuses without it.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use application_orchestrator::ErrorMessage;
@@ -124,8 +124,11 @@ pub async fn check_for_update<R: Runtime>(
 /// Loads the newer version `source` names, checks its signature and only then hands it with
 /// its bytes to `install`, which replaces the app. The download holds nothing up; `install`
 /// runs once nothing writes any more: no operation of [`OffTheLock`] runs and the lock of
-/// `Mutex<S>`, under which the app writes the project, is held, both managed by `app`. Under
-/// Windows the plugin ends the process inside `install`. After a success no operation of
+/// `Mutex<S>`, under which the app writes the project, is held, both managed by `app`.
+/// `install` runs on the main thread: under macOS the plugin asks for administrator rights
+/// there and waits for the answer, and from another thread it would wait for good for a
+/// command that waits there for the lock (#542). Under Windows the plugin ends the process
+/// inside `install`. After a success no operation of
 /// [`OffTheLock`] begins again, as the app restarts; after an error they do.
 pub async fn install_update<S: Send + 'static, R: Runtime>(
     app: &AppHandle<R>,
@@ -145,9 +148,18 @@ pub async fn install_update<S: Send + 'static, R: Runtime>(
                     .to_string(),
             )
         })?;
-        let saving = app.state::<Mutex<S>>();
-        let _saved = saving.lock().unwrap_or_else(PoisonError::into_inner);
-        install(&update, &package)
+        let (answer, answered) = mpsc::channel();
+        let main = app.clone();
+        app.run_on_main_thread(move || {
+            let saving = main.state::<Mutex<S>>();
+            let _saved = saving.lock().unwrap_or_else(PoisonError::into_inner);
+            // Fails only if nobody waits any more.
+            let _ = answer.send(install(&update, &package));
+        })
+        .map_err(|error| UpdateError::InstallFailed(error.to_string()))?;
+        answered
+            .recv()
+            .map_err(|error| UpdateError::InstallFailed(error.to_string()))?
             .map_err(|error| UpdateError::InstallFailed(error.to_string()))?;
         std::mem::forget(closed);
         Ok(())
