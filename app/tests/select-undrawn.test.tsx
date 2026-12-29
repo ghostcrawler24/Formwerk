@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
@@ -58,6 +58,7 @@ function gardenBackend(): MockBackendClient {
   });
 }
 
+/** Opens Musterhaus; the plan of the Erdgeschoss once its tools listen. */
 async function openPlan(backend = gardenBackend()): Promise<HTMLElement> {
   render(<App backend={backend} />);
   fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
@@ -102,14 +103,16 @@ async function searchFreeform(): Promise<HTMLElement> {
   return panel;
 }
 
-/** A click on the reference `#id` in a new note. */
+/** A click on the reference `#id` in a note that names both Freiformen, written if there is none. */
 async function clickReference(id: string): Promise<void> {
   await showOtherPanels();
   const panel = screen.getByRole("region", { name: "Notizblock" });
-  fireEvent.click(await within(panel).findByRole("button", { name: "Neue Notiz" }));
-  const field = await within(panel).findByRole("textbox", { name: "Text" });
-  fireEvent.change(field, { target: { value: `Siehe #${id}` } });
-  fireEvent.blur(field);
+  if (within(panel).queryByRole("button", { name: `#${id}` }) === null) {
+    fireEvent.click(await within(panel).findByRole("button", { name: "Neue Notiz" }));
+    const field = await within(panel).findByRole("textbox", { name: "Text" });
+    fireEvent.change(field, { target: { value: `Siehe #${FREEFORM} und #${UPPER_FREEFORM}` } });
+    fireEvent.blur(field);
+  }
   fireEvent.click(await within(panel).findByRole("button", { name: `#${id}` }));
 }
 
@@ -248,4 +251,35 @@ test("Strg+A in the floor plan takes only what it draws, as before", async () =>
 
   await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]));
   await expectHint("wall-001");
+});
+
+test("where every component is drawn, the core is not asked what a selection may take; with a Freiform once per state", async () => {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.scenes = [
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+    ]),
+  ];
+  const drawn = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+  });
+  const asked = vi.spyOn(drawn, "selectByCriteria");
+  const listed = vi.spyOn(drawn, "componentList");
+  await openPlan(drawn);
+  await selectInPanel("wall-001");
+  await expectHint("wall-001");
+  listed.mockClear();
+  await switchLayer("Gesperrt: Wand");
+  await expectHint("Bereit.");
+  await waitFor(() => expect(listed).toHaveBeenCalledOnce());
+  expect(asked).not.toHaveBeenCalled();
+  cleanup();
+
+  const garden = gardenBackend();
+  const askedInGarden = vi.spyOn(garden, "selectByCriteria");
+  await openPlan(garden);
+  await selectInPanel(FREEFORM);
+  await expectHint(FREEFORM);
+  expect(askedInGarden).toHaveBeenCalledExactlyOnceWith([], null);
 });
