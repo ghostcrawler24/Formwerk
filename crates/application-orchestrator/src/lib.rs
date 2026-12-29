@@ -35,7 +35,8 @@
 //! `issues.rs` the issues of the project's repository there (#411).
 //!
 //! `backend_thread.rs` holds the thread and the queue the app runs these operations on, one
-//! after another in the order they were sent (#501).
+//! after another in the order they were sent (#501); `progress.rs` tells how far a long action
+//! has come (#502).
 //!
 //! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
 //! the AI may use; its types stay under `ai::`.
@@ -57,6 +58,7 @@ use crate::arrival_in_main::Arrival;
 use crate::history::History;
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
+use crate::progress::{Progress, ProgressListener};
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 
 mod agent_guide;
@@ -98,6 +100,7 @@ mod parameter_names;
 mod parameters;
 mod plan_pen_sets;
 mod profile;
+mod progress;
 mod project_settings;
 mod projects;
 mod recent_projects;
@@ -175,6 +178,7 @@ pub use parameters::{
     ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue, TableGrid,
 };
 pub use profile::{ActionProfile, PROFILE_PREFIX, Stage, StageRuns};
+pub use progress::{BackendProgress, ProgressAction};
 pub use project_settings::{
     AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit,
 };
@@ -274,6 +278,8 @@ pub struct Orchestrator {
     profiler: Profiler,
     /// The profile of the last action.
     last_profile: Option<ActionProfile>,
+    /// Told how far a long action has come (#502, `progress.rs`).
+    progress_listener: Option<ProgressListener>,
 }
 
 /// A state of the project in its folder with its ID-Schema, and the kernel's validation of
@@ -345,6 +351,7 @@ impl Orchestrator {
             main_logs: Default::default(),
             profiler: Profiler::default(),
             last_profile: None,
+            progress_listener: None,
         }
     }
 
@@ -379,12 +386,17 @@ impl Orchestrator {
     /// ([`Self::load_checked`]).
     fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {
         let checked = self.checked(snapshot);
-        self.load_checked(checked)
+        self.load_checked(checked, None)
     }
 
     /// The project of the state `checked`, with the scene of each Storey, its floor plan with
-    /// the Pen Set chosen for it; only components with a new cache key go to the engine.
-    fn load_checked(&mut self, checked: CheckedSnapshot) -> OpenProject {
+    /// the Pen Set chosen for it; only components with a new cache key go to the engine. With
+    /// `action`, the components done are reported as its progress (#502).
+    fn load_checked(
+        &mut self,
+        checked: CheckedSnapshot,
+        action: Option<ProgressAction>,
+    ) -> OpenProject {
         let CheckedSnapshot { snapshot, report } = checked;
         // After a change the project keeps the failure of the project that is open.
         let same = self
@@ -401,7 +413,7 @@ impl Orchestrator {
             arrival,
             id_aliases: self.aliases_of(&snapshot),
             report,
-            scenes: self.mesh_cache.scenes(
+            scenes: self.mesh_cache.scenes_with_progress(
                 self.geometry_engine.as_ref(),
                 &snapshot,
                 &derived,
@@ -410,6 +422,7 @@ impl Orchestrator {
                 self.renovation_filter,
                 &self.component_sources,
                 &self.profiler,
+                Progress::of(self.progress_listener.as_ref(), action),
             ),
             derived,
             quantities: OnceCell::new(),

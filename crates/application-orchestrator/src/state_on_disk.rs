@@ -173,7 +173,7 @@ impl Orchestrator {
     /// Makes the open project of `checked` after a change and gives its state; the open AI
     /// Change Set is checked on it again.
     fn make_open(&mut self, checked: CheckedSnapshot) -> ProjectState {
-        let project = self.load_checked(checked);
+        let project = self.load_checked(checked, None);
         let state = self.state_of(&project);
         self.changed(&project);
         self.open_project = Some(project);

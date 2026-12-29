@@ -8,7 +8,7 @@ import type {
   SceneWall,
   WallSide,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useBackendActivity } from "../backend/BackendContext";
 import { useOpenDialog } from "../layout/contract";
 import { alongAndAcross, facesAcrossAxis, pointBeside, wallLength } from "../plan/WallPlan";
 import type { PreviewShape, ViewportPointer } from "../viewport";
@@ -87,6 +87,7 @@ export const DOOR_TOOL = {
   id: "door",
   action: { id: "door-tool", label: "Tür", title: "Tür (D)", icon: "door" },
   shortcut: "D",
+  changesProject: true,
   use: useDoorInstance,
 } as const satisfies ToolDescription;
 
@@ -103,6 +104,7 @@ interface DoorPlace {
 
 function useDoorInstance({ scene, handleChange, selection, active }: ToolContext): ToolInstance {
   const backend = useBackend();
+  const activity = useBackendActivity();
   const units = useUnits();
   const [anchor, setAnchor] = useSessionSetting(DOOR_ANCHOR);
   const [presets, setPresets] = useState<readonly ParameterSetting[] | null>(null);
@@ -203,19 +205,20 @@ function useDoorInstance({ scene, handleChange, selection, active }: ToolContext
   };
 
   /** „Tür anlegen“ at `place` in the quadrant `at`. */
-  const create = async (place: DoorPlace, at: Quadrant) => {
-    const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
-    handleChange(
-      await backend.createDoor({
-        hostRef: place.wall.entityId,
-        distance: place.distance,
-        anchor,
-        hingeSide: at.hinge,
-        swingSide: at.swing,
-        parameters: [...parameters],
-      }),
-    );
-  };
+  const create = (place: DoorPlace, at: Quadrant) =>
+    activity.inOrder(async (backend) => {
+      const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
+      handleChange(
+        await backend.createDoor({
+          hostRef: place.wall.entityId,
+          distance: place.distance,
+          anchor,
+          hingeSide: at.hinge,
+          swingSide: at.swing,
+          parameters: [...parameters],
+        }),
+      );
+    });
 
   /** The first click, or Enter in the tracker: the place, unless it overlaps an opening. */
   const place = (at: DoorPlace) => {

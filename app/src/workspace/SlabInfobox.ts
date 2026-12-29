@@ -9,6 +9,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
+import { useProjectFields } from "./ReadOnlyField";
 import { appearanceFields } from "./AppearanceInfobox";
 import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
@@ -264,5 +265,5 @@ export function useSlabInfobox({
             handleChange(await backend.changeObjectParameters([slab.entityId], [{ key, value }]));
           },
         });
-  useInfobox(fields);
+  useInfobox(useProjectFields(fields));
 }

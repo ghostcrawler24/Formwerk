@@ -1,4 +1,5 @@
 import type { AiOrder, AiOrderAttachments, AiOrderEnded, CadAttributeEdit } from "./bindings";
+import type { BackendProgress } from "./bindings";
 import type { commands } from "./bindings";
 
 export type {
@@ -140,6 +141,7 @@ export type { AiAccount, AiKeyCheck, AiServer } from "./bindings";
 export type { AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed } from "./bindings";
 export type { AiChatRecord, AiChatSummary, AiModel, AiProviderInfo } from "./bindings";
 export type { AiLockAnswer, AiLockQuestion } from "./bindings";
+export type { BackendProgress, ProgressAction } from "./bindings";
 export type { AiOrderUsage, AiPrice, AiPriceList, AiUsage, AiUsageRow } from "./bindings";
 
 /** The commands generated from Rust, each with the documentation of its Tauri command. */
@@ -152,9 +154,10 @@ type Commands = typeof commands;
  * (ADR 0001, Seam C).
  *
  * It is the type of the commands that tauri-specta generates from Rust (`commands` in
- * `bindings.ts`) plus the event at the end of an AI order. So a method is documented once,
- * at its Tauri command (`app/src-tauri/src/commands.rs`, `ai_commands.rs`), from where the
- * text goes into the bindings. Implementations: {@link tauriBackendClient} in the desktop
+ * `bindings.ts`) plus the events at the end of an AI order and with the progress of a long
+ * action. So a method is documented once, at its Tauri command
+ * (`app/src-tauri/src/commands.rs`, `ai_commands.rs`), from where the text goes into the
+ * bindings. Implementations: {@link tauriBackendClient} in the desktop
  * app and {@link MockBackendClient} in tests and in the browser. An operation that did not
  * take place answers with `status: "error"` and the message for the user.
  */
@@ -174,4 +177,11 @@ export interface BackendClient extends Omit<Commands, "changeCadAttributes" | "s
    * ID `sendAiOrder` gave and how it ended); the result stops it.
    */
   onAiOrderEnded(listener: (ended: AiOrderEnded) => void): () => void;
+
+  /**
+   * Calls `listener` with the progress of every long action from now on, e.g. of `openProject`
+   * (the event `backendProgress`, #502); the result stops it. The action itself begins and ends
+   * with its method, not with an event.
+   */
+  onBackendProgress(listener: (progress: BackendProgress) => void): () => void;
 }

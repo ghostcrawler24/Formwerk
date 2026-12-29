@@ -22,6 +22,7 @@ import type {
   StatusChoice,
   StatusField,
 } from "./contract";
+import { useLockReason } from "../backend/BackendContext";
 import { DialogRegistry } from "./DialogRegistry";
 import { liveField, shownField } from "./infoboxKinds";
 
@@ -216,7 +217,8 @@ export function useLayoutContract(): LayoutContract {
 /**
  * Offers `action` while the component is mounted; whatever shows the offered actions
  * ({@link useActions}) keeps it up to date when label, menu, title, `pressed`, `disabled`,
- * group, icon, `itemsLabel` or the ids and labels of its `items` change. Throws if another component offers an action with the same id.
+ * `changesProject`, group, icon, `itemsLabel` or the ids and labels of its `items` change.
+ * Throws if another component offers an action with the same id.
  */
 export function useAction(action: Action): void {
   const { board } = useLayoutContractContext();
@@ -232,6 +234,7 @@ export function useAction(action: Action): void {
     items.current = action.items;
   });
   const { id, label, menu, title, pressed, disabled, group, icon, panel, itemsLabel } = action;
+  const { changesProject } = action;
   const hasDoubleRun = action.doubleRun !== undefined;
   const itemsKey =
     action.items === undefined
@@ -246,6 +249,7 @@ export function useAction(action: Action): void {
       title,
       pressed,
       disabled,
+      changesProject,
       group,
       icon,
       panel,
@@ -267,6 +271,7 @@ export function useAction(action: Action): void {
     title,
     pressed,
     disabled,
+    changesProject,
     group,
     icon,
     panel,
@@ -277,10 +282,31 @@ export function useAction(action: Action): void {
   useEffect(() => () => board.withdrawAction(owner, id), [board, owner, id]);
 }
 
-/** The offered actions, in the order they were first offered: for the component that shows them. */
+/**
+ * The offered actions, in the order they were first offered: for the component that shows them.
+ * While a long action runs, those that change the project are greyed out (#502), with the
+ * reason as their title and without entries to fold out.
+ */
 export function useActions(): readonly Action[] {
   const { board } = useLayoutContractContext();
-  return useSyncExternalStore(board.subscribe, board.actions);
+  const actions = useSyncExternalStore(board.subscribe, board.actions);
+  const locked = useLockReason();
+  return useMemo(
+    () =>
+      locked === null
+        ? actions
+        : actions.map((action) =>
+            action.changesProject === true
+              ? {
+                  ...action,
+                  disabled: true,
+                  title: `${action.label}: ${locked}`,
+                  items: action.items === undefined ? undefined : [],
+                }
+              : action,
+          ),
+    [actions, locked],
+  );
 }
 
 /**

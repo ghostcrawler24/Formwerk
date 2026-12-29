@@ -2229,9 +2229,11 @@ async resetAiPrices() : Promise<Result<AiPriceList, ErrorMessage>> {
 
 
 export const events = __makeEvents__<{
-aiOrderEnded: AiOrderEnded
+aiOrderEnded: AiOrderEnded,
+backendProgress: BackendProgress
 }>({
-aiOrderEnded: "ai-order-ended"
+aiOrderEnded: "ai-order-ended",
+backendProgress: "backend-progress"
 })
 
 /** user-defined constants **/
@@ -2954,6 +2956,13 @@ export type AngleUnit = "deg"
  * The unit of areas: square metres.
  */
 export type AreaUnit = "m2"
+/**
+ * How far a long action has come (#502): `done` of `total` components, e.g. „120 / 501
+ * Bauteile“. `total` stays the same during an action, `done` never falls and ends at `total`. An
+ * action begins and ends with its command, not with its events: the first one comes once the
+ * project is loaded, and without components there is none.
+ */
+export type BackendProgress = { action: ProgressAction; done: number; total: number }
 /**
  * The code suggested for a new branch (#455).
  */
@@ -4522,6 +4531,14 @@ export type ParameterState = { state: "missing" } | { state: "set"; value: JsonV
  * column.
  */
 export type ParameterValue = number | string | boolean | ParameterSetting[][]
+/**
+ * An action that reports its progress, as the UI knows it.
+ */
+export type ProgressAction = 
+/**
+ * A project is opened, also one that was just cloned.
+ */
+"openProject"
 /**
  * A Validation Error or Warning of the Project Kernel.
  */

@@ -10,7 +10,7 @@ import type {
   ProjectUnits,
   SceneWall,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useBackendActivity } from "../backend/BackendContext";
 import { useAction } from "../layout/contract";
 import { distance, samePoint } from "../plan/Plane";
 import { axisArc } from "../plan/WallPlan";
@@ -190,6 +190,7 @@ export function useWallTool({
   onMethodChange: (method: WallMethod) => void;
 }): WallTool {
   const backend = useBackend();
+  const activity = useBackendActivity();
   const units = useUnits();
   const rule = wallMethod(method);
   // The points of the walls being drawn, the last one the origin of the next, and the
@@ -438,10 +439,14 @@ export function useWallTool({
     setAidPreview(lastEvent === null ? [] : drawingAid({ pointer: lastEvent, walls, aids }).preview);
     const made = rule.walls(ended, closed, context);
     if (made.walls.length > 0) {
-      void createWallsOf(made);
+      // It reads the presets first: a Rückgängig sent meanwhile comes after the walls.
+      void activity.inOrder((inTurn) => createWallsOf(inTurn, made));
     }
   };
-  const createWallsOf = async ({ walls: made, chain: madeChain }: PlannedWalls) => {
+  const createWallsOf = async (
+    backend: BackendClient,
+    { walls: made, chain: madeChain }: PlannedWalls,
+  ) => {
     const loaded = loadedPresets.current ?? (await (loading.current ?? loadPresets(backend)));
     let layer = newWallLayer(aids, loaded.list);
     let notice: string | null = null;
@@ -587,6 +592,7 @@ export const WALL_TOOL = {
   id: "wall",
   action: { id: "wall-tool", label: "Wand", title: "Wand (W)", icon: "wall" },
   shortcut: "W",
+  changesProject: true,
   use: useWallInstance,
 } as const satisfies ToolDescription;
 

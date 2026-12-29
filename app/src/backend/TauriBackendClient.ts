@@ -14,6 +14,11 @@ export const tauriBackendClient: BackendClient = {
     const listening = events.aiOrderEnded.listen((event) => listener(event.payload));
     return () => void listening.then((stop) => stop());
   },
+
+  onBackendProgress(listener) {
+    const listening = events.backendProgress.listen((event) => listener(event.payload));
+    return () => void listening.then((stop) => stop());
+  },
 };
 
 /** The commands `all`, each measured when its answer holds the state of the project. */

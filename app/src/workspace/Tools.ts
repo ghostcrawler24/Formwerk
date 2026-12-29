@@ -9,6 +9,7 @@ import type {
   SceneSlab,
   SceneWall,
 } from "../backend/BackendClient";
+import { useBackendActivity, useLockReason } from "../backend/BackendContext";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
 import { useShortcuts, type Shortcuts } from "../shortcuts/useShortcuts";
 import type {
@@ -18,7 +19,7 @@ import type {
   ViewportHotspot,
   ViewportPointer,
 } from "../viewport";
-import type { ChangeHandler } from "./Changes";
+import { refused, type ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { useClipboardActions } from "./Clipboard";
 import { useCommentDialog } from "./CommentDialog";
@@ -255,6 +256,9 @@ export function useTools({
   onChanged: (state: ProjectState) => void;
 }): Tools {
   const contract = useLayoutContract();
+  const activity = useBackendActivity();
+  // Why nothing of the project can be changed now, while a long action runs (#502).
+  const locked = useLockReason();
   // The tool on, and the one laid over it, e.g. „Messen“ over „Wand“ (#164).
   const [tool, setTool] = useState<ToolId>(DEFAULT_TOOL);
   const [over, setOver] = useState<ToolId | null>(null);
@@ -403,7 +407,7 @@ export function useTools({
         handleChange: finished,
         selection,
         on: tool === description.id,
-        active: shownId === description.id,
+        active: shownId === description.id && !(locked !== null && description.changesProject),
         settingOrigin: userOrigin.active,
         beneath:
           beneath === undefined
@@ -460,6 +464,9 @@ export function useTools({
 
   /** The key of `description`: lays it over the tool on if it may, else switches it on. */
   const choose = (description: ToolDescription) => {
+    if (description.changesProject && refused(activity.refusal(), handleChange)) {
+      return;
+    }
     if (description.liesOver?.includes(tool) === true) {
       // „Benutzerursprung setzen“ ends, as with a tool.
       userOrigin.cancel();
@@ -476,6 +483,7 @@ export function useTools({
     useAction({
       ...description.action,
       group: "tool",
+      changesProject: description.changesProject,
       pressed: shownId === id,
       run: () => (over === id ? endOver() : switchTo(shownId === id ? DEFAULT_TOOL : id)),
       // After the two clicks, which switched it on and off again.
@@ -643,8 +651,8 @@ export function useTools({
   );
 
   // Why a limited command did not start stands over the hint of the tool, not of an Edit Action.
-  const refused = edits.editing === undefined ? limited.hint : null;
-  const hint = userOrigin.hint ?? refused ?? shown.hint;
+  const limitedHint = edits.editing === undefined ? limited.hint : null;
+  const hint = locked ?? userOrigin.hint ?? limitedHint ?? shown.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);

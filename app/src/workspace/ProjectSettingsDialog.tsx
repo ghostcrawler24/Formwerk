@@ -25,6 +25,7 @@ export function useProjectSettingsAction(onChanged: (state: ProjectState) => voi
   });
   useAction({
     id: PROJECT_SETTINGS_DIALOG,
+    changesProject: true,
     label: "Projekt-Einstellungen",
     menu: "project",
     title: "Projektinfo, Einheiten und Bezugshöhe des Projekts",

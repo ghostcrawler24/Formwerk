@@ -52,7 +52,7 @@ export function useChangeAction<Subject>({
   };
 
   const disabled = subject === null;
-  useAction({ ...action, disabled, run });
+  useAction({ ...action, disabled, changesProject: true, run });
   return { run, disabled };
 }
 

@@ -107,6 +107,7 @@ export function useModelCommitAction(notify: (message: string) => void): void {
   });
   useAction({
     id: MODEL_COMMIT_DIALOG,
+    changesProject: true,
     icon: "commit",
     label: "Model Commit",
     title: "Den Stand des Projekts mit einer Nachricht festhalten",

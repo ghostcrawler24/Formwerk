@@ -191,6 +191,11 @@ export interface Action {
   readonly pressed?: boolean;
   /** Whether it cannot be done right now. */
   readonly disabled?: boolean;
+  /**
+   * Whether it changes the open project or opens a dialog that does. While a long action runs
+   * (#502), e.g. the opening of a project, the shell greys it out with the reason as the title.
+   */
+  readonly changesProject?: boolean;
   /** What kind of action it is (see {@link ActionGroup}). Without it: `command`. */
   readonly group?: ActionGroup;
   /**

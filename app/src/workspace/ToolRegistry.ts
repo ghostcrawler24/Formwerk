@@ -81,6 +81,11 @@ export interface ToolDescription {
    * (see `EditActions.ts`) start only under it, and a right click opens the context menu.
    */
   readonly editsSelection?: boolean;
+  /**
+   * Whether it draws components. While a long action runs (#502), it cannot be switched on, and
+   * the one on takes no clicks and keys; what it has begun goes on afterwards.
+   */
+  readonly changesProject?: boolean;
   readonly use: (context: ToolContext) => ToolInstance;
 }
 

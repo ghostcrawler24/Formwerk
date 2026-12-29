@@ -9,7 +9,8 @@ import type {
   StoreyScene,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useAction, useInfobox, useLayoutContract, type InfoboxField } from "../layout/contract";
+import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
+import { readOnlyField } from "./ReadOnlyField";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ViewportView,
@@ -486,32 +487,7 @@ function useBranchInfobox({
               { parameter: () => undefined },
             )
           : windowFields(shown.parameters, shown.values, format, () => undefined);
-  useInfobox(fields.map((field) => readOnly(field, note)));
-}
-
-/**
- * `field` only to look at, with `note` as why; a choice without previews and symbols, a value
- * without „In Typ übernehmen“ and „Auf Typ zurücksetzen“.
- */
-function readOnly(field: InfoboxField, note: string): InfoboxField {
-  switch (field.kind) {
-    case "length":
-      return { ...field, readOnly: true, note, override: undefined };
-    case "cycle":
-      return { ...field, readOnly: true };
-    case "choice":
-      return {
-        ...field,
-        readOnly: true,
-        note,
-        override: undefined,
-        options: field.options.map(({ value, label }) => ({ value, label })),
-      };
-    case "links":
-    case "text":
-      // Links and texts change nothing.
-      return field;
-  }
+  useInfobox(fields.map((field) => readOnlyField(field, note)));
 }
 
 /**

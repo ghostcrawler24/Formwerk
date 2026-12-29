@@ -125,6 +125,7 @@ export function useAttributeActions(onChanged: (state: ProjectState) => void): v
     });
     useAction({
       id: editor.id,
+      changesProject: true,
       label: editor.label,
       menu: "attributes",
       title: editor.title,

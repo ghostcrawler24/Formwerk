@@ -8,7 +8,7 @@ import type {
   ProjectUnits,
   SceneSlab,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useBackendActivity } from "../backend/BackendContext";
 import { useOpenDialog, type InfoboxField } from "../layout/contract";
 import type { Vertex } from "../plan/Polygon";
 import type { WallEdge } from "../plan/SlabFromWalls";
@@ -66,6 +66,7 @@ export const SLAB_TOOL = {
   id: "slab",
   action: { id: "slab-tool", label: "Decke", title: "Decke (F)", icon: "slab" },
   shortcut: "F",
+  changesProject: true,
   use: useSlabInstance,
 } as const satisfies ToolDescription;
 
@@ -79,6 +80,7 @@ function useSlabInstance({
   clearTrack,
 }: ToolContext): ToolInstance {
   const backend = useBackend();
+  const activity = useBackendActivity();
   const units = useUnits();
   const [edge, setEdge] = useSessionSetting(MAGIC_WAND_EDGE);
   const [presets, setPresets] = useState<readonly ParameterSetting[] | null>(null);
@@ -126,41 +128,43 @@ function useSlabInstance({
   /**
    * Creates the slab whose outline the drawing made; ready for the next one.
    */
-  const createSlabOf = async (outline: readonly Vertex[]) => {
-    const ring = outline.map(({ point, bulge }) => ({
-      point: [point[0], point[1]] as [number, number],
-      bulge,
-    }));
-    const target = selectedSlab(selection.ids, scene.slabs);
-    if (target !== null) {
-      handleChange(await backend.createSlabCutout({ slabId: target.entityId, ring }));
-      return;
-    }
-    const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
-    const slab: NewSlab = {
-      baseStorey: storeyId,
-      outline: ring,
-      parameters: [...parameters],
-    };
-    handleChange(await backend.createSlab(slab));
-  };
+  const createSlabOf = (outline: readonly Vertex[]) =>
+    activity.inOrder(async (backend) => {
+      const ring = outline.map(({ point, bulge }) => ({
+        point: [point[0], point[1]] as [number, number],
+        bulge,
+      }));
+      const target = selectedSlab(selection.ids, scene.slabs);
+      if (target !== null) {
+        handleChange(await backend.createSlabCutout({ slabId: target.entityId, ring }));
+        return;
+      }
+      const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
+      const slab: NewSlab = {
+        baseStorey: storeyId,
+        outline: ring,
+        parameters: [...parameters],
+      };
+      handleChange(await backend.createSlab(slab));
+    });
 
   /** „Decke aus Wänden“ at `point`, or over the selected slab its cut-out (#317). */
-  const wandAt = async (point: ProjectPoint) => {
-    const target = selectedSlab(selection.ids, scene.slabs);
-    const parameters =
-      target !== null ? [] : (presets ?? (await (loading.current ?? loadPresets(backend))));
-    handleChange(
-      await backend.createSlabFromWalls({
-        baseStorey: storeyId,
-        // Rounded to millimetres, like a point the drawing aid does not snap.
-        point: [roundToMillimetres(point.x), roundToMillimetres(point.y)],
-        edge,
-        slabId: target?.entityId ?? null,
-        parameters: [...parameters],
-      }),
-    );
-  };
+  const wandAt = (point: ProjectPoint) =>
+    activity.inOrder(async (backend) => {
+      const target = selectedSlab(selection.ids, scene.slabs);
+      const parameters =
+        target !== null ? [] : (presets ?? (await (loading.current ?? loadPresets(backend))));
+      handleChange(
+        await backend.createSlabFromWalls({
+          baseStorey: storeyId,
+          // Rounded to millimetres, like a point the drawing aid does not snap.
+          point: [roundToMillimetres(point.x), roundToMillimetres(point.y)],
+          edge,
+          slabId: target?.entityId ?? null,
+          parameters: [...parameters],
+        }),
+      );
+    });
 
   const startValues = presets === null ? "Decke" : `Decke: ${startValuesText(presets, units)}`;
   const drawing = useSlabDrawing({
