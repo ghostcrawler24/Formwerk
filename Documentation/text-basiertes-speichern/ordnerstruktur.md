@@ -30,7 +30,7 @@ projekt/                                = Git-Repository
 │       └── source.glb                  Original-Importdatei                         Beschlossen
 ├── views/                              Views als Project Records (M24)
 │   └── view-001/
-│       ├── view.json                   View: Typ, Geschoss bzw. Schnittlinie        Beschlossen
+│       ├── view.json                   View: `viewType`, `name`, `storeyRef` (#577) Gebaut
 │       ├── annotations/*.json          Bemaßungen, Texte, 2D-Freiformen …           Beschlossen
 │       └── overrides/*.json            View Overrides, nur Darstellung              Beschlossen
 ├── saved-views/<id>.json               Ausschnitt, Maßstab, Darstellung (M24)       Beschlossen

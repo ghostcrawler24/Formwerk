@@ -92,6 +92,7 @@ import "./BranchFloorPlan.css";
  */
 export function BranchFloorPlan({
   storey,
+  viewId,
   branch,
   aids,
   reload,
@@ -104,6 +105,8 @@ export function BranchFloorPlan({
   compare,
 }: {
   storey: ProjectStorey;
+  /** The floor plan View of `storey` on the current branch (#577), to go back to. */
+  viewId: string;
   branch: string;
   aids: InputAids;
   reload: unknown;
@@ -122,7 +125,7 @@ export function BranchFloorPlan({
   const contract = useLayoutContract();
   const loadAgain = useBranchReload(reload);
   const target = currentBranch(branches);
-  useReturnWhenDeleted(branch, floorPlanId(storey.id));
+  useReturnWhenDeleted(branch, floorPlanId(viewId));
   const [loaded, setLoaded] = useState<StoreyScene | null>(null);
   // Why the core gives no floor plan, e.g. a branch deleted meanwhile.
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -184,7 +187,7 @@ export function BranchFloorPlan({
   const switchToBranch = () =>
     requestBranchSwitch(branch, () => {
       if (loaded !== null) {
-        contract.openTab(floorPlanId(storey.id));
+        contract.openTab(floorPlanId(viewId));
       }
     });
 

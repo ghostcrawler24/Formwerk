@@ -38,7 +38,7 @@
 
 ## Ansichten (Views)
 
-Views sind selbst Dateien: `views/<view-id>/view.json` mit Typ und Geschoss bzw. Schnittlinie, als Project Records ab M24. Die **Planlinien werden immer aus dem 3D-Modell berechnet** und nicht gespeichert.
+Views sind selbst Dateien: `views/<view-id>/view.json` mit Typ und Geschoss bzw. Schnittlinie, als Project Records ab M24. Gebaut ist die Grundriss-View (#577): `viewType` `floorPlan`, `name` und `storeyRef`. Jedes Geschoss hat genau eine; sie entsteht, heißt und verschwindet mit ihm, samt ihren Annotationen und Overrides. Views im alten Format (`viewType` `plan`, `dependencies.storeyRefs`, `display`) und Projekte ohne Views bleiben gültig. Die **Planlinien werden immer aus dem 3D-Modell berechnet** und nicht gespeichert.
 
 **Seit 13.10.2026:** Im MVP gibt es **Grundriss, Schnitt, Ansicht und 3D**. Schnitte und Ansichten entstehen über eine Linie, die man im Grundriss zeichnet; sie kommen mit M25. Die Darstellung (Ausschnitt, Maßstab, Layer, Stiftset) steht nicht in `view.json`, sondern in den **Saved Views**, die mit M24 kommen (siehe [Views, Layouts und Plansets](../plaene/plaene-README.md#saved-views)).
 

@@ -28,6 +28,7 @@ mod derivation;
 mod derived_model;
 mod derived_outputs;
 mod door_creation;
+mod floor_plan_view;
 mod general_material;
 mod hatch_orientation;
 mod id_aliases;

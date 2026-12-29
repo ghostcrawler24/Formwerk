@@ -357,7 +357,7 @@ export function FloorPlan({
             </button>
           )}
         </div>
-        <StoreySwitcher storeys={storeys} currentId={storey.id} />
+        <StoreySwitcher storeys={storeys} views={project.views} currentId={storey.id} />
         {tools.pointerField !== null && <PointerInput field={tools.pointerField} at={pointer.at} />}
         {tools.petPalette !== null && <PetPalette entries={tools.petPalette} at={clickAt} />}
         {tools.segmentPalette !== null && (

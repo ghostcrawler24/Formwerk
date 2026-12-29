@@ -781,6 +781,7 @@ fn state_view(state: &ProjectState) -> Value {
             "name",
             "units",
             "storeys",
+            "views",
             "diagnostics",
             "geometryHints",
             "undo",

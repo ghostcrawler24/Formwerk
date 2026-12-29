@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 14 -->
+<!-- Version der Agent-Doku: 15 -->
 
 # Formwerk-Projekt für Agents
 
@@ -16,6 +16,9 @@ besteht aus Textdateien (JSON) und ist ein Git-Repository. Du darfst die Dateien
 - `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
 - `objects/<ID>/object.json`: ein Bauteil (Block); Subblöcke (Fenster, Türen, Öffnungen) liegen
   als weitere Dateien in dessen Ordner.
+- `views/<ID>/view.json`: die Grundriss-View eines Geschosses mit `viewType` `floorPlan`, `name`
+  und `storeyRef`. Jedes Geschoss hat genau eine; wer ein Geschoss von Hand anlegt oder löscht,
+  legt auch seine View an oder löscht sie. Ältere Projekte haben keine.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
   Aufbauten …).
 - `provenance.jsonl`: das Herkunftsprotokoll der Aktionen der KI in Formwerk.
@@ -990,7 +993,8 @@ Dateien nachher (neue und geänderte, vollständig):
   "type": "idCounters",
   "counters": {
     "line-type": 4,
-    "storey": 1
+    "storey": 1,
+    "view": 1
   }
 }
 ```
@@ -1015,6 +1019,19 @@ Dateien nachher (neue und geänderte, vollständig):
       "height": 3.0
     }
   ]
+}
+```
+
+`views/view-001/view.json`
+
+```json
+{
+  "id": "view-001",
+  "recordSchemaVersion": 1,
+  "type": "view",
+  "viewType": "floorPlan",
+  "name": "Obergeschoss",
+  "storeyRef": "storey-001"
 }
 ```
 
@@ -4568,7 +4585,7 @@ View Override, der für alle Bauteile eines Criteria Set gilt; ändert nur die D
 _Avoid_: Graphic Override Rule, Override-Kombination
 
 **View**:
-Das Original, in dem gezeichnet wird. 2D: Grundriss, Schnitt, Ansicht · 3D: Perspektive, Isometrie, Kamera.
+Das Original, in dem gezeichnet wird. 2D: Grundriss, Schnitt, Ansicht · 3D: Perspektive, Isometrie, Kamera. Jeder Storey hat genau eine Grundriss-View (`views/<view-id>/view.json`, `viewType` `floorPlan`, `storeyRef`), die mit ihm kommt und geht (gebaut mit #577); wie sie aussieht, steht nicht in ihr.
 _Avoid_: Generated Drawing, Viewport
 
 **Section (Schnitt)**:

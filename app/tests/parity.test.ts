@@ -31,7 +31,7 @@ import { MockBackendClient } from "../src/backend/MockBackendClient";
  * spielen Aufrufe von `BackendClient` in einem neuen Projekt und halten die Antworten als
  * Golden Files in `tests/parity/` fest. Dieser Test spielt dieselben Aufrufe gegen den Mock und
  * vergleicht, was beide gleich antworten müssen: Status, Meldung, Hinweis, Bericht, Change
- * Entries und vom Projektzustand Geschosse, Meldungen, Undo Steps und je Szene die Wände, die
+ * Entries und vom Projektzustand Geschosse, Views, Meldungen, Undo Steps und je Szene die Wände, die
  * Decken und Öffnungen (wo es welche gibt) und die Umrisse des Grundrisses. Meshes bleiben draußen (die Fake-Engine an Seam B baut keine echte
  * Geometrie), ebenso der Projektordner; Werte, die TypeScript als optional nimmt, fehlen, wenn
  * sie der Standard sind. Zahlen gelten auf acht Nachkommastellen als gleich (Kern und Mock
@@ -535,11 +535,12 @@ function changeView({ status, report, message, notice, entries, state }: ChangeR
  * meshes, the floor plan beside its outlines and the Pen Sets.
  */
 function stateView(state: ProjectState): unknown {
-  const { name, units, storeys, diagnostics, geometryHints, undo, undoSteps, redo } = state;
+  const { name, units, storeys, views, diagnostics, geometryHints, undo, undoSteps, redo } = state;
   return {
     name,
     units,
     storeys,
+    views,
     diagnostics,
     geometryHints,
     undo,

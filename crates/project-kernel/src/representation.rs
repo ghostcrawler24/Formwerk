@@ -113,6 +113,7 @@ impl ProjectSnapshot {
             &records,
             &storeys,
             &objects,
+            &views,
             &cad_attributes,
             &index,
         ));
@@ -354,6 +355,21 @@ impl ProjectSnapshot {
     pub fn first_storey(&self, id: &str) -> Option<&Storey> {
         let position = self.positions.storeys(id).first()?;
         Some(&self.storeys[*position])
+    }
+
+    /// The floor plan View of the Storey `storey_id` (#577), the first by path if several name
+    /// it, which is a Validation Error; `None` for a Storey without one, as in a project from
+    /// before.
+    pub fn floor_plan_view(&self, storey_id: &str) -> Option<&View> {
+        self.floor_plan_views(storey_id).next()
+    }
+
+    /// Every floor plan View that names the Storey `storey_id`, by path.
+    pub(crate) fn floor_plan_views(&self, storey_id: &str) -> impl Iterator<Item = &View> {
+        self.positions
+            .floor_plan_views(storey_id)
+            .iter()
+            .map(|position| &self.views[*position])
     }
 
     /// Resolves the first matching CAD Attribute projection of any kind, preserving
@@ -641,6 +657,7 @@ pub struct View {
     view_type: String,
     name: Option<String>,
     record_path: PathBuf,
+    storey_reference: Option<String>,
     dependency_references: Vec<String>,
 }
 
@@ -659,6 +676,12 @@ impl View {
 
     pub fn record_path(&self) -> &Path {
         &self.record_path
+    }
+
+    /// The Storey a floor plan View shows, its `storeyRef` (#577); `None` for a View without
+    /// one, such as one in the old format.
+    pub fn storey_reference(&self) -> Option<&str> {
+        self.storey_reference.as_deref()
     }
 
     pub fn dependency_references(&self) -> &[String] {
@@ -1460,6 +1483,7 @@ fn parse_views(records: &[ProjectRecord]) -> Vec<View> {
                 view_type: string_field(json, "viewType").unwrap_or("").to_string(),
                 name: string_field(json, "name").map(str::to_string),
                 record_path: record.relative_path.clone(),
+                storey_reference: string_field(json, "storeyRef").map(str::to_string),
                 dependency_references: view_dependency_references(json),
             })
         })
@@ -1584,6 +1608,7 @@ pub(crate) fn object_host_reference(json: &Value) -> Option<&str> {
 fn view_dependency_references(json: &Value) -> Vec<String> {
     let mut references = Vec::new();
 
+    references.extend(string_field(json, "storeyRef").map(str::to_string));
     if let Some(dependencies) = json.get("dependencies") {
         references.extend(string_array_field(dependencies, "storeyRefs"));
         references.extend(string_array_field(dependencies, "objectRefs"));
@@ -1668,9 +1693,15 @@ pub(crate) fn view_object_reference_groups(view_json: &Value) -> ViewObjectRefer
         dependency_objects: dependencies
             .map(|value| string_array_field(value, "objectRefs"))
             .unwrap_or_default(),
-        dependency_storeys: dependencies
-            .map(|value| string_array_field(value, "storeyRefs"))
-            .unwrap_or_default(),
+        dependency_storeys: string_field(view_json, "storeyRef")
+            .map(str::to_string)
+            .into_iter()
+            .chain(
+                dependencies
+                    .map(|value| string_array_field(value, "storeyRefs"))
+                    .unwrap_or_default(),
+            )
+            .collect(),
         included_objects: filters
             .map(|value| string_array_field(value, "includeObjectRefs"))
             .unwrap_or_default(),
@@ -1697,7 +1728,7 @@ fn is_asset_record_path(path: &Path) -> bool {
         && path.components().count() == 3
 }
 
-fn is_view_record_path(path: &Path) -> bool {
+pub(crate) fn is_view_record_path(path: &Path) -> bool {
     path.starts_with("views")
         && path.ends_with("view.json")
         && path.extension().and_then(|extension| extension.to_str()) == Some("json")

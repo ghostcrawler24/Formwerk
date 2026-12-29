@@ -76,7 +76,7 @@ import { EarlierIdInfoboxHost } from "./EarlierIdInfobox";
 import { useSelectionTargets, type SelectionTargets } from "./SelectionTarget";
 import { SessionSettingsProvider, useSessionSettings } from "./SessionSettings";
 import { Statusbar } from "./Statusbar";
-import { floorPlanId, StoreySwitching } from "./StoreySwitcher";
+import { floorPlanId, floorPlanViewId, StoreySwitching } from "./StoreySwitcher";
 import {
   SURFACE_CATALOG_PANEL,
   SURFACE_CATALOG_TITLE,
@@ -331,14 +331,18 @@ export function Workspace({
       if (storeyId === null) {
         return null;
       }
-      const view: BranchView = { storeyId, branch };
+      const view: BranchView = {
+        viewId: floorPlanViewId(project.views, storeyId),
+        storeyId,
+        branch,
+      };
       setBranchViews((views) =>
         views.some((open) => branchViewId(open) === branchViewId(view)) ? views : [...views, view],
       );
       seeBranches([branch]);
       return branchViewId(view);
     },
-    [project.storeys, lastStoreyId, shownKind, seeBranches],
+    [project.storeys, project.views, lastStoreyId, shownKind, seeBranches],
   );
   // The branches each view overlays (#392) by the ID of its tab, in the order they were chosen,
   // kept here while the tab is not shown; not in the project. Closing the tab drops them.
@@ -390,7 +394,7 @@ export function Workspace({
     (): CompareRequest[] =>
       [
         ...project.storeys.map((storey) => ({
-          key: floorPlanId(storey.id),
+          key: floorPlanId(floorPlanViewId(project.views, storey.id)),
           storeyId: storey.id,
           branch: null,
         })),
@@ -402,7 +406,7 @@ export function Workspace({
       ]
         .filter(({ key }) => comparing.has(key))
         .map((request) => ({ ...request, base: compareBases.get(request.key) ?? LAST_COMMIT })),
-    [comparing, branchViews, compareBases, project.storeys, currentName],
+    [comparing, branchViews, compareBases, project.storeys, project.views, currentName],
   );
   const comparisons = useComparisons(project, compareRequests);
   // Those of the 3D view and of the 3D views on branches (#393), by the ID of their tab.
@@ -441,12 +445,12 @@ export function Workspace({
       if (storeyId === null) {
         return null;
       }
-      const viewId = floorPlanId(storeyId);
+      const viewId = floorPlanId(floorPlanViewId(project.views, storeyId));
       setCompareBases((bases) => new Map(bases).set(viewId, { kind: "commit", id: commitId }));
       setComparing(viewId, true);
       return viewId;
     },
-    [project.storeys, lastStoreyId, setComparing],
+    [project.storeys, project.views, lastStoreyId, setComparing],
   );
   // The views on a branch that is deleted go back to the current branch, with a note (#393);
   // the one shown opens the view of the current branch itself.
@@ -900,21 +904,27 @@ function workspaceRegistrations({
             onOpened={onOpened}
             idMigrationPending={project.idMigrationPending}
           />
-          <StoreySwitching targets={selectionTargets} scenes={project.scenes} />
+          <StoreySwitching
+            targets={selectionTargets}
+            scenes={project.scenes}
+            views={project.views}
+          />
         </>
       ),
     },
-    ...project.storeys.map(
-      (storey): Registration => ({
-        id: floorPlanId(storey.id),
+    // The floor plan of each Storey: the tab of its View (#577).
+    ...project.storeys.map((storey): Registration => {
+      const id = floorPlanId(floorPlanViewId(project.views, storey.id));
+      return {
+        id,
         // With the current branch and its colour (Story 18), once the core named it.
         title: current === null ? floorPlanTitle(storey) : branchViewTitle(storey, current),
         place: "center",
         ...accentOf(current),
-        onClose: () => closeView(floorPlanId(storey.id)),
-        component: floorPlanOf(storey, floorPlanId(storey.id), floorPlanTitle(storey)),
-      }),
-    ),
+        onClose: () => closeView(id),
+        component: floorPlanOf(storey, id, floorPlanTitle(storey)),
+      };
+    }),
     // The views fixed on a Model Branch (#385), each a tab of its own until it is closed: only to
     // look at, but like the floor plan while their branch is the current one (#393, Story 22).
     ...branchViews.flatMap((view): Registration[] => {
@@ -944,6 +954,7 @@ function workspaceRegistrations({
               >
                 <BranchFloorPlan
                   storey={storey}
+                  viewId={floorPlanViewId(project.views, storey.id)}
                   branch={view.branch}
                   aids={inputAids}
                   reload={project}

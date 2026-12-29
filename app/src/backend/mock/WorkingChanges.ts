@@ -4,7 +4,7 @@
  * no Project Records, so it compares record-like values it derives from its states (see
  * {@link mockRecords}): a wall with `references.connections`, `placement.axis` and
  * `parameters.height`/`thickness` as the kernel writes them, an opening with the kernel's paths as near as the scene allows, a Storey
- * with `id`, `name` and `elevation`, a CAD Attribute entry with its values. Other components
+ * with `id`, `name` and `elevation`, a View with its fields (#577), a CAD Attribute entry with its values. Other components
  * (slabs) compare as a whole, like a record that is no JSON: updated without parameters.
  */
 
@@ -25,6 +25,7 @@ import type { JsonValue } from "../bindings";
 import { mockAttributeParameters, mockRecordPath } from "./Attributes";
 import { commentRecord, commentRecordPath, commentThreads } from "./Comments";
 import { noteRecord, noteRecordPath, notes } from "./Notes";
+import { viewRecord, viewRecordPath, views } from "./Views";
 import { mockEntities, type MockProjectState } from "./MockProject";
 import { MOCK_WALL_PARAMETERS } from "./WallParameters";
 
@@ -197,6 +198,16 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
       hostId: null,
       recordPath: "storeys.json",
       record: { id: storey.id, name: storey.name, elevation: storey.elevation },
+      text: "",
+    });
+  }
+  for (const view of views(project)) {
+    records.set(view.id, {
+      entityKind: "view",
+      name: "View",
+      hostId: null,
+      recordPath: viewRecordPath(view.id),
+      record: viewRecord(view),
       text: "",
     });
   }

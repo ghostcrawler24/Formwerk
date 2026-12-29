@@ -403,6 +403,7 @@ export class MockBackendClient implements BackendClient {
     storeys: new Map(),
     comments: new Map(),
     notes: new Map(),
+    views: new Map(),
     attributes: new Map(),
   };
   /**

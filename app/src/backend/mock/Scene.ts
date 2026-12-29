@@ -36,6 +36,7 @@ import {
 } from "./OpeningSettings";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
+import { floorPlanView, viewWarnings } from "./Views";
 import { hiddenByRenovationFilter, mockRenovationFilter } from "./RenovationFilter";
 import { revealSides } from "./Reveal";
 import { atPlane } from "./WindowShape";
@@ -583,10 +584,11 @@ function convexHull(positions: readonly number[]): [number, number][] {
   return [...half(points), ...half([...points].reverse())];
 }
 
-/** A new project as the core creates it: named after its folder, with one Storey. */
+/** A new project as the core creates it: named after its folder, with one Storey and its View. */
 export function newProject(folder: string): ProjectState {
   const name = folder.split(/[\\/]/).filter((part) => part !== "").at(-1) ?? folder;
-  return mockProject(folder, name);
+  const project = mockProject(folder, name);
+  return { ...project, views: [floorPlanView("view-001", project.storeys[0])] };
 }
 
 /**
@@ -711,7 +713,7 @@ export function derivedState(
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
     // Settings, like the kernel validates them anew after every change.
-    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state), ...slideBeyondWallHints(state), ...pocketErrors(state)],
+    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state), ...slideBeyondWallHints(state), ...pocketErrors(state), ...viewWarnings(copy)],
     scenes: shown
       .map((scene, index) =>
         withMockPlan(

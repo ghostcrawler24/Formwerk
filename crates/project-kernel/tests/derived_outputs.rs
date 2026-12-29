@@ -42,8 +42,8 @@ fn derives_lightweight_cache_only_outputs_from_project_records() {
         .iter()
         .find(|geometry| geometry.entity_id() == "view-ground-plan")
         .expect("view geometry stub should be derived");
-    assert_eq!(view_geometry.view_type(), "plan");
-    assert_eq!(view_geometry.display_style(), Some("hiddenLine"));
+    assert_eq!(view_geometry.view_type(), "floorPlan");
+    assert_eq!(view_geometry.display_style(), None);
     assert_eq!(view_geometry.object_references(), &["wall-001".to_string()]);
     assert_eq!(view_geometry.projected_object_count(), 1);
     assert_eq!(

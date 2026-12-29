@@ -256,7 +256,7 @@ _Avoid_: Graphic Override Rule, Override-Kombination
 ## Ansichten und 2D
 
 **View**:
-Das Original, in dem gezeichnet wird. 2D: Grundriss, Schnitt, Ansicht · 3D: Perspektive, Isometrie, Kamera.
+Das Original, in dem gezeichnet wird. 2D: Grundriss, Schnitt, Ansicht · 3D: Perspektive, Isometrie, Kamera. Jeder Storey hat genau eine Grundriss-View (`views/<view-id>/view.json`, `viewType` `floorPlan`, `storeyRef`), die mit ihm kommt und geht (gebaut mit #577); wie sie aussieht, steht nicht in ihr.
 _Avoid_: Generated Drawing, Viewport
 
 **Section (Schnitt)**:

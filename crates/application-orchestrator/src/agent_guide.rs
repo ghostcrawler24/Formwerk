@@ -30,7 +30,7 @@ use crate::ai::examples;
 
 /// The version of the Agent-Doku, a whole number, named in the head of `AGENTS.md`. Raise it
 /// with every change of what `AGENTS.md` or `schema/` say.
-pub const AGENT_GUIDE_VERSION: u32 = 14;
+pub const AGENT_GUIDE_VERSION: u32 = 15;
 
 /// The path of the guide below the project folder, as the AI reads it and earlier versions
 /// wrote it.
@@ -182,6 +182,9 @@ besteht aus Textdateien (JSON) und ist ein Git-Repository. Du darfst die Dateien
 - `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
 - `objects/<ID>/object.json`: ein Bauteil (Block); Subblöcke (Fenster, Türen, Öffnungen) liegen
   als weitere Dateien in dessen Ordner.
+- `views/<ID>/view.json`: die Grundriss-View eines Geschosses mit `viewType` `floorPlan`, `name`
+  und `storeyRef`. Jedes Geschoss hat genau eine; wer ein Geschoss von Hand anlegt oder löscht,
+  legt auch seine View an oder löscht sie. Ältere Projekte haben keine.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
   Aufbauten …).
 - `provenance.jsonl`: das Herkunftsprotokoll der Aktionen der KI in Formwerk.

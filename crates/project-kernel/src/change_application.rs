@@ -113,7 +113,8 @@ pub enum ProjectChange {
     JoinCorners(Vec<String>),
     /// „Geschosse ändern“: the complete new list of Storeys, in any order. An entry without
     /// ID is a new Storey, a Storey missing from the list is deleted; the 3D Objects on a
-    /// Storey with a new elevation follow it.
+    /// Storey with a new elevation follow it. The floor plan View of a Storey (#577) comes and
+    /// goes with it.
     ChangeStoreys(Vec<StoreyEntry>),
     /// „Bezugsseite umschalten“: each of these walls (at least one) goes to the next
     /// Reference Side, `left`, `center`, `right`, then `left` again, and its axis to the new

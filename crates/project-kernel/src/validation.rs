@@ -16,6 +16,9 @@ use crate::cad_validation::{validate_cad_records, validate_object_cad_references
 use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
 use crate::component_kind::ComponentKind;
+use crate::floor_plan_view::{
+    validate_storeys_have_views, validate_view_of_documentation, validate_view_type,
+};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::id_scheme::{has_id_prefix, is_branch_code, is_branch_id, marks_branch_id};
 use crate::merge::{is_merge_log_path, merge_log_warnings};
@@ -586,7 +589,7 @@ fn validate_object_id(
 /// stay valid; one with `~` must be a Branch ID. `branchId` must be a Branch ID and sits only
 /// at a record with a Main ID. A Branch ID on `main` is an error only if the state is
 /// explicitly *Main* (see `ProjectSnapshot::is_explicitly_main`).
-fn validate_id_form(
+pub(crate) fn validate_id_form(
     record: &ProjectRecord,
     json: &Value,
     label: &str,
@@ -873,7 +876,9 @@ fn validate_view_records(snapshot: &ProjectSnapshot, diagnostics: &mut Vec<Valid
         );
         require_string_field(record, json, "id", diagnostics);
         require_string_field(record, json, "viewType", diagnostics);
+        validate_view_type(record, json, snapshot, diagnostics);
     }
+    validate_storeys_have_views(snapshot, diagnostics);
 }
 
 fn validate_view_id(
@@ -906,6 +911,7 @@ fn validate_annotation_object_records(
 
         require_schema_version(record, json, diagnostics);
         validate_view_documentation_id(record, json, "Annotation Object", diagnostics);
+        validate_view_of_documentation(record, json, "Annotation Object", snapshot, diagnostics);
         require_string_value(
             record,
             json,
@@ -930,6 +936,7 @@ fn validate_view_override_records(
 
         require_schema_version(record, json, diagnostics);
         validate_view_documentation_id(record, json, "View Override", diagnostics);
+        validate_view_of_documentation(record, json, "View Override", snapshot, diagnostics);
         require_string_value(
             record,
             json,

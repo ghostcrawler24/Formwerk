@@ -103,7 +103,7 @@ Views, Saved Views, Layouts und Plansets stehen im **Navigator** im linken Panel
 
 ```text
 projekt/
-├── views/<view-id>/                 View (Original) mit ihren Annotationen       Beschlossen (M24)
+├── views/<view-id>/                 View (Original) mit ihren Annotationen       Gebaut (Grundriss, M24)
 ├── saved-views/<saved-view-id>.json Ausschnitt, Maßstab, Verweise auf Kombinationen   Beschlossen (M24)
 ├── layouts/<layout-id>/
 │   ├── layout.json                  Format, Plankopf-Vorlage, platzierte Saved Views   Beschlossen
@@ -114,7 +114,8 @@ projekt/
 
 - Die Darstellung steht **nicht in `view.json`**, sondern in der Saved View (bestätigt am 23.11.2026; im Prototyp des alten Repos stand sie noch in der View). Die View behält Typ, Geschoss bzw. Schnittlinie und ihre Annotationen.
 - **IDs:** Views, Saved Views, Layouts und Plansets sind Project Entities mit Main- oder Branch-ID nach [ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md), z. B. `view-001`, `layout-001`.
-- Feldnamen werden beim Bauen festgelegt (siehe [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md)).
+- **Grundriss-View** (gebaut mit #577): `id`, `viewType` `floorPlan`, `name` (folgt dem Namen des Geschosses, solange er gleich ist) und `storeyRef`. Genau eine je Geschoss.
+- Die übrigen Feldnamen werden beim Bauen festgelegt (siehe [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md)).
 
 ## Stand und Widersprüche
 

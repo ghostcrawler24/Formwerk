@@ -52,6 +52,7 @@ export type {
   ProjectState,
   ProjectStorey,
   ProjectUnits,
+  ProjectView,
   Protrusion,
   RecentProject,
   Result,

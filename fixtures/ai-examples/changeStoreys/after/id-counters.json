@@ -3,6 +3,7 @@
   "type": "idCounters",
   "counters": {
     "line-type": 4,
-    "storey": 1
+    "storey": 1,
+    "view": 1
   }
 }

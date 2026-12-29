@@ -46,7 +46,7 @@
 //! „behalten“). A wall kept or restored gets its joins from the common state back. Beside the
 //! 3D Objects the merge takes in everything else in the project (`parts.rs`, #370): CAD
 //! Attributes and Storeys per entry and field, the Project Settings per field, a Project
-//! Record without host (a Comment Thread, #395) per field as an entry without host, the
+//! Record without host (a Comment Thread, #395, a View, #577) per field as an entry without host, the
 //! Provenance files united, every other file as a whole.
 
 mod arrival;

@@ -4,23 +4,25 @@ import { floorPlanId } from "./StoreySwitcher";
 import { THREE_D_TITLE, THREE_D_VIEW } from "./ThreeDView";
 
 /**
- * A view on a Model Branch (#385): the floor plan of the Storey `storeyId` on the branch
- * `branch`, only to look at, in a tab of its own. It lives for the session, until its tab is
- * closed or its branch deleted (#393); it shows its branch after a switch as well. The floor
- * plan of the current branch is a view of its own, which follows the switches.
+ * A view on a Model Branch (#385): the floor plan View `viewId` (#577), which shows the Storey
+ * `storeyId`, on the branch `branch`, only to look at, in a tab of its own. It lives for the
+ * session, until its tab is closed or its branch deleted (#393); it shows its branch after a
+ * switch as well. The floor plan of the current branch is a view of its own, which follows the
+ * switches.
  */
 export interface BranchView {
+  readonly viewId: string;
   readonly storeyId: string;
   readonly branch: string;
 }
 
 /**
- * The ID of the tab of `view`, beside the floor plan of the same Storey on the current branch
- * (`floor-plan:<storey>`): `floor-plan:<storey>:<branch>`. A branch name has no colon (a rule
+ * The ID of the tab of `view`, beside the same View on the current branch
+ * (`floor-plan:<view>`): `floor-plan:<view>:<branch>`. A branch name has no colon (a rule
  * of Git), so the two never meet.
  */
 export function branchViewId(view: BranchView): string {
-  return `${floorPlanId(view.storeyId)}:${view.branch}`;
+  return `${floorPlanId(view.viewId)}:${view.branch}`;
 }
 
 /** Title of the floor plan of `storey` on the branch `branch`, e.g. „Grundriss Erdgeschoss · variante“. */

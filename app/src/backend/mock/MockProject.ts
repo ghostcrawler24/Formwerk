@@ -84,6 +84,7 @@ import {
   nextBranchId,
   type MockBranchIdScheme,
 } from "./Ids";
+import { viewRecordPath, views } from "./Views";
 import type { MockWallParameters } from "./WallParameters";
 import { mockRecords, workingChanges } from "./WorkingChanges";
 
@@ -159,6 +160,8 @@ export interface MockIdNumbers {
   readonly comment?: number;
   /** Of the Notes of the folder (#384); left out, none were given out. */
   readonly note?: number;
+  /** Of the Views of the folder (#577); left out, none were given out. */
+  readonly view?: number;
   /** Of the CAD Attributes, per ID prefix. */
   readonly attributes: ReadonlyMap<string, number>;
 }
@@ -180,6 +183,8 @@ export interface MockIdCounters {
   readonly comments?: Map<string, number>;
   /** The Notes per folder (#384); left out, none were given out. */
   readonly notes?: Map<string, number>;
+  /** The Views per folder (#577); left out, none were given out. */
+  readonly views?: Map<string, number>;
   readonly attributes: Map<string, number>;
 }
 
@@ -310,7 +315,7 @@ interface MockTakeOverLog {
 }
 
 /** The kinds of {@link MockIdNumbers} counted per folder, by their ID prefix (#367). */
-const FOLDER_NUMBERS = ["wall", "slab", "window", "door", "storey", "comment", "note"] as const;
+const FOLDER_NUMBERS = ["wall", "slab", "window", "door", "storey", "comment", "note", "view"] as const;
 
 /** The branch into which an object arrives with its Main ID (#458, ADR 0019). */
 const MAIN_BRANCH = "main";
@@ -630,6 +635,7 @@ export class MockProject {
     this.#counters.storeys.set(this.folder, numbers.storey);
     this.#counters.comments?.set(this.folder, numbers.comment ?? 0);
     this.#counters.notes?.set(this.folder, numbers.note ?? 0);
+    this.#counters.views?.set(this.folder, numbers.view ?? 0);
   }
 
   /**
@@ -1569,6 +1575,7 @@ export class MockProject {
       window: highest("window"),
       door: highest("door"),
       storey: highest("storey"),
+      view: highest("view"),
       ...Object.fromEntries(
         RECORDS_WITHOUT_HOST_KINDS.map(({ prefix }) => [prefix, highest(prefix)] as const),
       ),
@@ -1678,6 +1685,7 @@ export class MockProject {
       storey: this.#counters.storeys.get(this.folder) ?? 0,
       comment: this.#counters.comments?.get(this.folder) ?? 0,
       note: this.#counters.notes?.get(this.folder) ?? 0,
+      view: this.#counters.views?.get(this.folder) ?? 0,
       attributes: new Map(this.#counters.attributes),
     };
   }
@@ -1744,7 +1752,7 @@ export class MockProject {
           return this.apply(() => blockedBy(detached, outcome.state), stepName, notDone);
         }
         // In a branch the change gave out Branch IDs: `id-counters.json` stays (#456).
-        const { wall, slab, window, door, storey, comment, note, attributes } =
+        const { wall, slab, window, door, storey, comment, note, view, attributes } =
           scheme === null ? outcome.numbers : {};
         if (wall !== undefined) {
           this.#counters.walls.set(this.folder, wall);
@@ -1766,6 +1774,9 @@ export class MockProject {
         }
         if (note !== undefined) {
           this.#counters.notes?.set(this.folder, note);
+        }
+        if (view !== undefined) {
+          this.#counters.views?.set(this.folder, view);
         }
         for (const [prefix, number] of attributes ?? []) {
           this.#counters.attributes.set(prefix, number);
@@ -1862,6 +1873,7 @@ export class MockProject {
     const ids = new Set([
       ...entityIdsOf(state.project),
       ...state.project.storeys.map(({ id }) => id),
+      ...views(state.project).map(({ id }) => id),
       ...commentThreads(state).map(({ id }) => id),
       ...notes(state).map(({ id }) => id),
     ]);
@@ -1999,6 +2011,7 @@ function withBranchIds<T>(
     taken: new Set([
       ...entityIdsOf(state.project),
       ...state.project.storeys.map(({ id }) => id),
+      ...views(state.project).map(({ id }) => id),
       ...commentThreads(state).map(({ id }) => id),
       ...notes(state).map(({ id }) => id),
     ]),
@@ -2106,6 +2119,9 @@ export function mockEntities(state: MockProjectState): MockEntities {
   }
   for (const storey of project.storeys) {
     entities.set(storey.id, { recordPath: "storeys.json", contents: JSON.stringify(storey) });
+  }
+  for (const view of views(project)) {
+    entities.set(view.id, { recordPath: viewRecordPath(view.id), contents: JSON.stringify(view) });
   }
   for (const kind of Object.keys(attributes) as CadAttributeKind[]) {
     for (const entry of attributes[kind]) {

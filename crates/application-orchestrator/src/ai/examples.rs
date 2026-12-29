@@ -88,7 +88,7 @@ const EXAMPLES: &[Example] = &[
     ),
     example!(
         "changeStoreys",
-        after: ["id-counters.json", "storeys.json"],
+        after: ["id-counters.json", "storeys.json", "views/view-001/view.json"],
         changed: ["id-counters.json", "storeys.json"]
     ),
     example!(

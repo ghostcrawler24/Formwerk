@@ -79,6 +79,26 @@ pub struct ProjectState {
     // `skip_serializing_if` as optional only for `Option::is_none`.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub id_aliases: Vec<ProjectIdAlias>,
+    /// The project's Views (#577) by record path: every Storey has a floor plan View, whose ID
+    /// is the one of its tab. Optional in TypeScript, so that a state without them is one of a
+    /// project from before.
+    #[specta(optional)]
+    pub views: Vec<ProjectView>,
+}
+
+/// A View of the open project (#577).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectView {
+    /// ID of the View, e.g. `view-001`.
+    pub id: String,
+    /// What it shows: `floorPlan` for the floor plan of a Storey, `plan` for one in the
+    /// format from before.
+    pub view_type: String,
+    /// Name of the View, e.g. „Erdgeschoss“; empty if its record has none.
+    pub name: String,
+    /// The Storey a floor plan View shows; `null` for a View in the format from before.
+    pub storey_id: Option<String>,
 }
 
 /// An entity that has a Main ID and had a Branch ID before (#461): texts with the Branch ID
@@ -259,6 +279,17 @@ impl ProjectState {
                     earlier: alias.earlier().to_string(),
                     current: alias.current().to_string(),
                     pending: alias.pending(),
+                })
+                .collect(),
+            views: project
+                .snapshot
+                .views()
+                .iter()
+                .map(|view| ProjectView {
+                    id: view.id().to_string(),
+                    view_type: view.view_type().to_string(),
+                    name: view.name().unwrap_or_default().to_string(),
+                    storey_id: view.storey_reference().map(String::from),
                 })
                 .collect(),
         }

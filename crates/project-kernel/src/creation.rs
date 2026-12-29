@@ -1,5 +1,6 @@
 //! Project creation: the kernel turns an empty folder into a new project of
-//! `project.json`, `storeys.json`, `branch-codes.json` without codes, the standard set of CAD Attributes under `cad/` and
+//! `project.json`, `storeys.json`, `branch-codes.json` without codes, the standard set of CAD
+//! Attributes under `cad/`, the floor plan View of its Storey under `views/` and
 //! `id-counters.json` with the counters of their IDs. Git is not part of the kernel.
 
 use std::fs;
@@ -8,11 +9,16 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::cad_attributes::standard_set_records;
+use crate::floor_plan_view::new_floor_plan_view;
 use crate::id_counters::IdAssignment;
 use crate::representation::{DEFAULT_STOREY_HEIGHT, require_directory};
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, write_new_project_record};
 use crate::{ProjectKernelError, ProjectSnapshot, format_project_record_path, load_project};
+
+/// ID and name of the one Storey of a new project.
+const GROUND_STOREY: &str = "storey-ground";
+const GROUND_NAME: &str = "Erdgeschoss";
 
 /// Creates a new project in the empty folder `folder` and returns it as loaded
 /// from there.
@@ -20,7 +26,8 @@ use crate::{ProjectKernelError, ProjectSnapshot, format_project_record_path, loa
 /// `project.json` takes the folder name as project name and derives the project
 /// ID from it; `storeys.json` holds the one Storey `storey-ground` „Erdgeschoss“
 /// at elevation 0.0 with the Storey height 3.0. The standard set of CAD Attributes goes to
-/// `cad/`, with IDs given out through `id-counters.json`. A folder with any entry is
+/// `cad/` and the floor plan View of the Storey (#577) to `views/view-001/`, with IDs given
+/// out through `id-counters.json`. A folder with any entry is
 /// rejected before anything is written, so a project never mixes with foreign
 /// files.
 pub fn create_project(folder: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
@@ -55,8 +62,8 @@ pub fn create_project(folder: impl AsRef<Path>) -> Result<ProjectSnapshot, Proje
                 record_schema_version: RECORD_SCHEMA_VERSION,
                 record_type: "storeyCollection",
                 storeys: [StoreyJson {
-                    id: "storey-ground",
-                    name: "Erdgeschoss",
+                    id: GROUND_STOREY,
+                    name: GROUND_NAME,
                     elevation: 0.0,
                     height: DEFAULT_STOREY_HEIGHT,
                 }],
@@ -73,11 +80,15 @@ pub fn create_project(folder: impl AsRef<Path>) -> Result<ProjectSnapshot, Proje
 
     let snapshot = load_project(folder)?;
     let mut ids = IdAssignment::new(&snapshot);
-    let cad_records = standard_set_records(&snapshot, &mut ids, true);
-    for record in cad_records.iter().chain(ids.changed_record().iter()) {
-        let text = record
-            .after()
-            .expect("the standard set only creates records");
+    let mut new_records = standard_set_records(&snapshot, &mut ids, true);
+    new_records.push(new_floor_plan_view(
+        &snapshot,
+        &mut ids,
+        GROUND_STOREY,
+        GROUND_NAME,
+    ));
+    for record in new_records.iter().chain(ids.changed_record().iter()) {
+        let text = record.after().expect("a new project only creates records");
         write_new_project_record(folder, &format_project_record_path(record.path()), text)?;
     }
 

@@ -2659,6 +2659,48 @@ fn geschosse_aendern_mit_fenster() {
     );
 }
 
+#[test]
+fn geschosse_und_ihre_views() {
+    let ground =
+        json!({ "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 });
+    let upper = |id: serde_json::Value, name: &str| json!({ "id": id, "name": name, "elevation": 3.0, "height": 3.0 });
+    check_parity(
+        "geschosse-und-ihre-views",
+        "Die Grundriss-View je Geschoss (#577): nach einem Model Commit ein Obergeschoss dazu, \
+         umbenannt, gelöscht und zurückgeholt, dann gelöscht und neu angelegt (neue Nummer), \
+         schließlich auf einem Branch noch ein Dachgeschoss mit Branch IDs.",
+        &[
+            call("modelCommit", json!(["Neues Projekt", ""])),
+            call(
+                "changeStoreys",
+                json!([[ground, upper(json!(null), "Obergeschoss")]]),
+            ),
+            call("workingChanges", json!([])),
+            call(
+                "changeStoreys",
+                json!([[ground, upper(json!("storey-001"), "1. OG")]]),
+            ),
+            call("changeStoreys", json!([[ground]])),
+            call("undo", json!([])),
+            call("redo", json!([])),
+            call(
+                "changeStoreys",
+                json!([[ground, upper(json!(null), "Obergeschoss")]]),
+            ),
+            call("modelCommit", json!(["Obergeschoss", ""])),
+            call("createBranch", json!(["dach-variante", "dv"])),
+            call(
+                "changeStoreys",
+                json!([[
+                    ground,
+                    upper(json!("storey-002"), "Obergeschoss"),
+                    { "id": null, "name": "Dachgeschoss", "elevation": 6.0, "height": 3.0 }
+                ]]),
+            ),
+        ],
+    );
+}
+
 /// `component`, a wall or slab as the UI sends it, with `settings` after its parameters.
 fn with_settings(
     mut component: serde_json::Value,

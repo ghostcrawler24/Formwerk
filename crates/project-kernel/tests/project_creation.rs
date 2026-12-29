@@ -30,6 +30,17 @@ const NEW_STOREYS_RECORD: &str = r#"{
 }
 "#;
 
+/// The floor plan View of the Storey (#577).
+const NEW_VIEW_RECORD: &str = r#"{
+  "id": "view-001",
+  "recordSchemaVersion": 1,
+  "type": "view",
+  "viewType": "floorPlan",
+  "name": "Erdgeschoss",
+  "storeyRef": "storey-ground"
+}
+"#;
+
 #[test]
 fn creating_a_project_in_an_empty_folder_writes_project_and_storeys_byte_for_byte() {
     let fixture = ProjectFixture::empty_folder("Musterhaus");
@@ -51,6 +62,7 @@ fn creating_a_project_in_an_empty_folder_writes_project_and_storeys_byte_for_byt
         [
             ("project.json", MUSTERHAUS_PROJECT_RECORD),
             ("storeys.json", NEW_STOREYS_RECORD),
+            ("views/view-001/view.json", NEW_VIEW_RECORD),
         ]
         .map(|(path, text)| (path.to_string(), text.to_string()))
     );

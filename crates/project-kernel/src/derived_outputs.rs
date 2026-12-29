@@ -7,6 +7,7 @@ use crate::component::cache_inputs::{input_text, output_inputs};
 use crate::component::component_module;
 use crate::component_kind::ComponentKind;
 use crate::derivation::{DerivedOutputKind, DerivedOutputMetadata};
+use crate::floor_plan_view::is_floor_plan;
 use crate::representation::{
     Object3d, ProjectRecord, ProjectSnapshot, deduplicate_preserving_order, string_field,
     view_object_reference_groups,
@@ -68,8 +69,10 @@ pub fn derive_project_outputs(snapshot: &ProjectSnapshot) -> DerivedProjectOutpu
         generated_view_geometry.push(GeneratedViewGeometry {
             entity_id: view.id().to_string(),
             view_type: view.view_type().to_string(),
+            // Only the format from before says how the View is shown.
             display_style: json
                 .get("display")
+                .filter(|_| !is_floor_plan(view))
                 .and_then(|display| string_field(display, "style"))
                 .map(str::to_string),
             projected_object_count: object_references.len(),

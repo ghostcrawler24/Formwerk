@@ -1,6 +1,7 @@
 //! Where in the lists of a [`ProjectSnapshot`](crate::ProjectSnapshot) a record, a Storey, a
-//! 3D Object or a CAD Attribute stands (#495), so that a lookup by path or ID does not walk
-//! through them. The lists keep the order of the project; the index holds positions in them.
+//! 3D Object, a floor plan View or a CAD Attribute stands (#495), so that a lookup by path or
+//! ID does not walk through them. The lists keep the order of the project; the index holds
+//! positions in them.
 //!
 //! An ID may stand at several positions, which is a Validation Error but no reason not to
 //! load: the index keeps them all, in the order of the list, so the first and the last stay
@@ -12,7 +13,8 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::path::{Path, PathBuf};
 
-use crate::representation::{CadAttribute, Object3d, ProjectIndex, ProjectRecord, Storey};
+use crate::floor_plan_view::is_floor_plan;
+use crate::representation::{CadAttribute, Object3d, ProjectIndex, ProjectRecord, Storey, View};
 
 #[derive(Debug)]
 pub(crate) struct SnapshotIndex {
@@ -21,6 +23,8 @@ pub(crate) struct SnapshotIndex {
     objects: Positions<String>,
     /// The 3D Objects by the ID in their `references.hostRef`.
     hosted_objects: Positions<String>,
+    /// The floor plan Views by the ID in their `storeyRef` (#577).
+    floor_plan_views: Positions<String>,
     cad_attributes: Positions<String>,
     /// The ID of the one Project Entity of the Project Index in the record at a path; `None`
     /// for a record with several.
@@ -32,6 +36,7 @@ impl SnapshotIndex {
         records: &[ProjectRecord],
         storeys: &[Storey],
         objects: &[Object3d],
+        views: &[View],
         cad_attributes: &[CadAttribute],
         project_index: &ProjectIndex,
     ) -> Self {
@@ -55,6 +60,11 @@ impl SnapshotIndex {
                     .iter()
                     .map(|object| object.host_reference().map(str::to_string)),
             ),
+            floor_plan_views: Positions::of(views.iter().map(|view| {
+                view.storey_reference()
+                    .filter(|_| is_floor_plan(view))
+                    .map(str::to_string)
+            })),
             cad_attributes: Positions::of(
                 cad_attributes
                     .iter()
@@ -79,6 +89,11 @@ impl SnapshotIndex {
     /// The positions of the 3D Objects whose host is `host_id`.
     pub(crate) fn hosted_objects(&self, host_id: &str) -> &[usize] {
         self.hosted_objects.at(host_id)
+    }
+
+    /// The positions of the floor plan Views of the Storey `storey_id`.
+    pub(crate) fn floor_plan_views(&self, storey_id: &str) -> &[usize] {
+        self.floor_plan_views.at(storey_id)
     }
 
     pub(crate) fn cad_attributes(&self, id: &str) -> &[usize] {

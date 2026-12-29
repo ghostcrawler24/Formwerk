@@ -4799,7 +4799,13 @@ arrivedInMain?: MovedId[];
  * ID: how to show the current ID for an old one in texts, search and the Infobox. Left
  * out while there are none.
  */
-idAliases?: ProjectIdAlias[] }
+idAliases?: ProjectIdAlias[]; 
+/**
+ * The project's Views (#577) by record path: every Storey has a floor plan View, whose ID
+ * is the one of its tab. Optional in TypeScript, so that a state without them is one of a
+ * project from before.
+ */
+views?: ProjectView[] }
 /**
  * A Storey of the open project.
  */
@@ -4827,6 +4833,27 @@ height: number }
  * decimals. Stored is always m, m², m³ and degrees.
  */
 export type ProjectUnits = { length: LengthUnit; lengthDecimals: number; area: AreaUnit; areaDecimals: number; volume: VolumeUnit; volumeDecimals: number; angle: AngleUnit; angleDecimals: number }
+/**
+ * A View of the open project (#577).
+ */
+export type ProjectView = { 
+/**
+ * ID of the View, e.g. `view-001`.
+ */
+id: string; 
+/**
+ * What it shows: `floorPlan` for the floor plan of a Storey, `plan` for one in the
+ * format from before.
+ */
+viewType: string; 
+/**
+ * Name of the View, e.g. „Erdgeschoss“; empty if its record has none.
+ */
+name: string; 
+/**
+ * The Storey a floor plan View shows; `null` for a View in the format from before.
+ */
+storeyId: string | null }
 /**
  * A direction in which an opening reaches beyond its wall (ADR 0018): above its top, below
  * its bottom, before the start or past the end of its axis.
