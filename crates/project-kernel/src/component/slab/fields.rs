@@ -8,10 +8,13 @@
 //! „Dicke oder Aufbau“, Reference Side (`reference.rs`), offset to the Base Storey, function
 //! and the Layer (#305); the outline is no parameter but the placement (`outline.rs`). The
 //! cover hatch (#320, `cover_hatch.rs`) has four entries after the Layer; the three points of
-//! its distorted orientation are no parameter but a field of the record.
+//! its distorted orientation are no parameter but a field of the record. Then come pen and
+//! Line Type of the contour, the wall's (#471, `contour.rs`), and last the Surfaces of the
+//! sides (#478, `side_surfaces.rs`), as at the wall.
 
 use serde_json::Value;
 
+use super::super::contour::contour_fields;
 use super::super::thickness::thickness;
 use super::cover_hatch::{
     CoverHatchOrientation, ORIENTATION, STANDARD_FOREGROUND_PEN, after_orientation_written,
@@ -26,6 +29,10 @@ use crate::object_parameters::{
     ParameterSetting, ParameterValue,
 };
 use crate::parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
+use crate::side_surfaces::{
+    ALL_SIDES, SEPARATE_SIDES, separate_sides, side_surface_parameters, write_separate_sides,
+    write_side_surface,
+};
 use crate::storey_move::BASE_STOREY;
 
 /// Thickness of a new slab without Werkzeug-Voreinstellungen, and of one whose preset
@@ -46,6 +53,12 @@ pub(super) const BASE_OFFSET: &str = "baseOffset";
 /// Key of the function of the slab, `parameters.function`: `floor` without one.
 const FUNCTION: &str = "function";
 
+/// The sides of a slab that can have a Surface of their own (#478, see `side_surfaces.rs`),
+/// with the label of their field, in the order of the parameter list and of the record:
+/// `edge` is all faces along the outline and the cut-outs.
+pub(super) const SLAB_SIDES: [(&str, &str); 3] =
+    [("top", "Oben"), ("bottom", "Unten"), ("edge", "Kanten")];
+
 /// How a field of the slab is read from the record `json`.
 type Read = fn(&SchemaField, &Value) -> Option<ParameterValue>;
 
@@ -59,7 +72,8 @@ struct SlabField {
     read: Read,
     /// At its path, unless the field says otherwise.
     write: Write,
-    /// Whether the value stands in the record at its path; not for `structure`.
+    /// Whether the value stands in the record at its path; not for `structure` and
+    /// `separateSides`.
     in_record: bool,
 }
 
@@ -94,7 +108,7 @@ fn field(key: &str) -> Option<SlabField> {
 }
 
 /// Where the value of the slab parameter `key` stands in the record, with dots; `None` for
-/// `structure`, which is no field of the record, and for a key that is no field of the slab.
+/// `structure` and `separateSides`, which are no fields of the record, and for a key that is no field of the slab.
 pub(super) fn record_path(key: &str) -> Option<String> {
     field(key)
         .filter(|field| field.in_record)
@@ -103,7 +117,8 @@ pub(super) fn record_path(key: &str) -> Option<String> {
 
 /// The standard value of each parameter of the slab in `snapshot`, in the order of its list,
 /// `None` for none: the thickness 0.25 m with the Building Material „Allgemein“ (else the
-/// first one for slabs), on the Layer „Wand“ of the project, else its first.
+/// first one for slabs), on the Layer „Wand“ of the project, else its first, its contour in
+/// pen 1 with the first solid Line Type.
 pub(super) fn standard_values(snapshot: &ProjectSnapshot) -> Vec<ParameterSetting> {
     slab_fields().initial_values(snapshot)
 }
@@ -142,7 +157,8 @@ fn fields() -> Vec<SlabField> {
     let zero = ParameterValue::Number(0.0);
     let top = text("top");
     let floor = text("floor");
-    vec![
+    let [contour_pen, contour_line_type] = contour_fields();
+    let mut fields = vec![
         // Which line lies on the height; the body stays where it is when it changes, the
         // `baseOffset` follows (see `parameters.rs`).
         SlabField::new(
@@ -342,7 +358,38 @@ fn fields() -> Vec<SlabField> {
             .standard(text(CoverHatchOrientation::Global.key())),
         )
         .written_by(write_orientation),
-    ]
+        // Pen and Line Type of the contour in plan, of the outline and the cut-outs (#471).
+        SlabField::new(contour_pen),
+        SlabField::new(contour_line_type),
+    ];
+    fields.extend(
+        side_surface_parameters(&SLAB_SIDES)
+            .into_iter()
+            .map(surface_field),
+    );
+    fields
+}
+
+/// The field of `definition` of the group „Oberflächen“ (#478): the Surface of all sides, the
+/// switch „Seiten einzeln“, which is no field of the record and off for a new slab, or the
+/// Surface of a side in `parameters.sideSurfaces`.
+fn surface_field(definition: ParameterDefinition) -> SlabField {
+    let key = definition.key.clone();
+    let field = SchemaField::new(definition);
+    if key == SEPARATE_SIDES {
+        return SlabField {
+            in_record: false,
+            read: |_, json| Some(ParameterValue::Switch(separate_sides(json))),
+            write: |_, json, value| write_separate_sides(json, value),
+            ..SlabField::new(field.initial(InitialValue::Value(ParameterValue::Switch(false))))
+        };
+    }
+    let field = SlabField::new(field.at(&format!("parameters.{key}")));
+    if key == ALL_SIDES {
+        return field;
+    }
+    // Into its object, in the order of the sides (see `side_surfaces.rs`).
+    field.written_by(|field, json, value| write_side_surface(json, &field.definition.key, value))
 }
 
 /// The orientation, and with it the points of a distorted one (see `cover_hatch.rs`).

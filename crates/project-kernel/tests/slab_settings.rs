@@ -206,6 +206,13 @@ fn the_parameter_list_of_the_slab_is_its_table_in_the_order_of_the_dialog() {
             "coverForegroundPen",
             "coverBackgroundPen",
             "coverHatchOrientation",
+            "cutContourPen",
+            "cutContourLineTypeRef",
+            "surface",
+            "separateSides",
+            "sideSurfaces.top",
+            "sideSurfaces.bottom",
+            "sideSurfaces.edge",
             "renovationStatus",
             "description",
         ]

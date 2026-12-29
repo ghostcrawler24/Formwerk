@@ -1,5 +1,5 @@
 import type { NewSlab, ProjectDiagnostic, SceneSlab } from "../../BackendClient";
-import { crossesItself, enclosesArea, ringPolyline } from "../../../plan/Polygon";
+import { crossesItself, enclosesArea } from "../../../plan/Polygon";
 import {
   MOCK_SLAB_THICKNESS,
   newSlabValues,
@@ -17,7 +17,7 @@ import {
   numberedId,
   type MockChange,
 } from "../MockProject";
-import { mockSlabMesh } from "../Scene";
+import { slabMesh } from "../Slabs";
 
 export { MOCK_SLAB_THICKNESS };
 
@@ -25,15 +25,15 @@ export { MOCK_SLAB_THICKNESS };
  * „Decke anlegen“ (#303, arcs #304) like the core: the next slab ID, the outline as sent, its top on the
  * elevation of its Storey, its thickness from `slab.parameters` (or the thickness of the mock
  * Assembly), one mesh for its one layer. The kernel's Validation Errors of the outline block
- * it, in its order and wording; the mock's Layers and the fallbacks of the presets are not
- * checked.
+ * it, in its order and wording; the mock's Layers and the fallbacks of the presets but for
+ * the Surfaces (#478) are not checked.
  */
 export function createSlab(slab: NewSlab): MockChange {
   return (state, numbers) => {
     const { project } = state;
     const slabNumber = highestNumber(entityIdsOf(project), "slab", numbers.slab) + 1;
     const entityId = numberedId("slab", slabNumber);
-    const given = newSlabValues(slab.parameters);
+    const { values: given, notice } = newSlabValues(slab.parameters, state.attributes);
     const status = given.renovationStatus;
     if (status != null && !["existing", "demolish", "new"].includes(String(status))) {
       return invalid("invalid change: renovationStatus takes one of existing, demolish, new");
@@ -64,8 +64,6 @@ export function createSlab(slab: NewSlab): MockChange {
         ),
       );
     }
-    // The mesh of the outline with its arcs split into chords, as the contour of the plan.
-    const corners = ringPolyline(slab.outline);
     const top =
       Math.round(
         (storey.elevation + Number(values.baseOffset ?? 0) + (slabReferenceOffset(values) ?? 0)) *
@@ -81,10 +79,7 @@ export function createSlab(slab: NewSlab): MockChange {
       scene.storeyId === storey.id
         ? {
             ...scene,
-            meshes: [
-              ...scene.meshes,
-              mockSlabMesh(entityId, corners, top, thickness),
-            ],
+            meshes: [...scene.meshes, slabMesh(added)],
             slabs: [...(scene.slabs ?? []), added],
           }
         : scene,
@@ -95,7 +90,7 @@ export function createSlab(slab: NewSlab): MockChange {
         project: { ...project, scenes },
         parameters: new Map(state.parameters).set(entityId, values),
       },
-      { numbers: { slab: slabNumber } },
+      { numbers: { slab: slabNumber }, notice },
     );
   };
 }

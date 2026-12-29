@@ -4827,7 +4827,8 @@ strength: number }
 export type SceneFaceGroup = { 
 /**
  * Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,
- * `bottom`), or a face inside it (`boundary-<n>` between layer n and n + 1, `notch`).
+ * `bottom`) or of the slab (`top`, `bottom`, `edge-<n>`, `cutout-<k>-edge-<n>`), or a face
+ * inside it (`boundary-<n>` between layer n and n + 1, `notch`, `slope-divider`).
  */
 name: string; 
 /**
@@ -4840,8 +4841,8 @@ start: number;
 count: number; 
 /**
  * ID of the Surface the faces show (see the Storey's `surfaces`): the one
- * `parameters.sideSurfaces` gives their side (#187), else that of the layer's Building
- * Material; `null` for none.
+ * `parameters.sideSurfaces` gives their side (#187, #478), else the one of all sides, else
+ * that of the layer's Building Material; `null` for none.
  */
 surfaceId: string | null }
 /**
@@ -4912,7 +4913,7 @@ opacity: number }
  */
 export type SceneLine = { 
 /**
- * ID of the wall's 3D Object.
+ * ID of the 3D Object of the wall or slab.
  */
 entityId: string; 
 /**
@@ -4922,7 +4923,8 @@ entityId: string;
  */
 points: ([number, number])[]; 
 /**
- * Pen number: the wall's `cutContourPen`, 1 without one (see `pens`); for a boundary or
+ * Pen number: the `cutContourPen` of the wall or slab (#471), 1 without one (see `pens`)
+ * and for the slope arrows and slope dividers of a slab; for a boundary or
  * an end line that of its layer (#180), the wall's `boundaryPen` or the layer's
  * `boundaryPen` or `endPen` in the Assembly, else the contour pen.
  */
@@ -4937,8 +4939,9 @@ kind: LineKind;
  */
 layer: number | null; 
 /**
- * ID of the Line Type (see `lineTypes`): for contour and view lines the wall's
- * `cutContourLineTypeRef` (#178), for a boundary the wall's or its layer's
+ * ID of the Line Type (see `lineTypes`): for contour and view lines the
+ * `cutContourLineTypeRef` of the wall (#178) or slab (#471, not for its slope arrows and
+ * slope dividers), for a boundary the wall's or its layer's
  * `boundaryLineTypeRef`, for an end line its layer's `endLineTypeRef` (#180); `null` for
  * a solid line, also for one whose Line Type does not exist or is unreadable.
  */
@@ -5117,7 +5120,7 @@ entityId: string;
  */
 points: ([number, number])[]; 
 /**
- * Pen number: the wall's `cutContourPen`, 1 without one (see `pens`).
+ * Pen number: the `cutContourPen` of the wall or slab (#471), 1 without one (see `pens`).
  */
 pen: number; 
 /**

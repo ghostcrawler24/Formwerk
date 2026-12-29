@@ -29,7 +29,7 @@ use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
 use crate::object_parameters::ParameterDefinition;
 use crate::parameter_schema::ParameterSchema;
 use crate::representation::{cad_entries, string_field};
-use crate::side_surfaces::{ALL_SIDES, SIDE_SURFACES, WALL_SIDES};
+use crate::side_surfaces::{ALL_SIDES, SIDE_SURFACES, sides_of};
 use crate::validation::{ValidationDiagnostic, require_schema_version};
 use crate::{
     BUILTIN_TEXTURES, CadAttributeKind, Criterion, LayerKind, ProjectRecord, ProjectSnapshot,
@@ -195,7 +195,8 @@ pub(crate) fn validate_object_cad_references(
     }
     if let Some(sides) = parameters.get(SIDE_SURFACES) {
         let subject = format!("{object_type} {id}");
-        for message in side_surface_errors(&subject, sides, snapshot) {
+        let names: Vec<&str> = sides_of(json).iter().map(|(side, _)| *side).collect();
+        for message in side_surface_errors(&subject, object_type, &names, sides, snapshot) {
             diagnostics.push(error(message));
         }
     }
@@ -212,21 +213,29 @@ pub(crate) fn validate_object_cad_references(
 }
 
 /// The errors of `parameters.sideSurfaces` of `subject` (#187): an object whose every key is
-/// a side of [`WALL_SIDES`] with the ID of a Surface, in the order of the object.
-fn side_surface_errors(subject: &str, sides: &Value, snapshot: &ProjectSnapshot) -> Vec<String> {
+/// one of `names`, the sides of the kind `object_type`, with the ID of a Surface, in the order
+/// of the object.
+fn side_surface_errors(
+    subject: &str,
+    object_type: &str,
+    names: &[&str],
+    sides: &Value,
+    snapshot: &ProjectSnapshot,
+) -> Vec<String> {
     let field = format!("{subject} parameters.{SIDE_SURFACES}");
     let Some(sides) = sides.as_object() else {
         return vec![format!("{field} must be an object with a Surface per side")];
     };
-    let names = WALL_SIDES.map(|(side, _)| side);
-    let (last, others) = names.split_last().expect("a wall has sides");
+    // „: left, right or top“; nothing for a kind without sides.
+    let known = names.split_last().map_or(String::new(), |(last, others)| {
+        format!(": {} or {last}", others.join(", "))
+    });
     sides
         .iter()
         .filter_map(|(side, surface)| {
             if !names.contains(&side.as_str()) {
                 return Some(format!(
-                    "{field}.{side} is no side of a wall: {} or {last}",
-                    others.join(", ")
+                    "{field}.{side} is no side of a {object_type}{known}"
                 ));
             }
             match surface.as_str() {

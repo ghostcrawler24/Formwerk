@@ -225,6 +225,9 @@ fn the_syringe_gives_the_slab_the_presets_of_the_tool_but_keeps_its_outline_and_
                 set("structure", text("thickness")),
                 set("thickness", number(0.5)),
                 set("baseOffset", number(2.0)),
+                set("cutContourPen", number(5.0)),
+                set("cutContourLineTypeRef", text("line-type-002")),
+                set("surface", text("surface-002")),
             ],
         )
         .unwrap();
@@ -237,6 +240,12 @@ fn the_syringe_gives_the_slab_the_presets_of_the_tool_but_keeps_its_outline_and_
     assert_eq!(after["parameters"]["thickness"], json!(0.5));
     assert_eq!(after["parameters"]["function"], json!("baseSlab"));
     assert_eq!(after["parameters"]["referenceSide"], json!("bottom"));
+    assert_eq!(after["parameters"]["cutContourPen"], json!(5));
+    assert_eq!(
+        after["parameters"]["cutContourLineTypeRef"],
+        json!("line-type-002")
+    );
+    assert_eq!(after["parameters"]["surface"], json!("surface-002"));
     // Outline and Base Storey stay, and so does the top: the offset of the presets is the
     // place of the next slab, not of this one; the bottom line follows the body.
     assert_eq!(after["placement"], before["placement"]);

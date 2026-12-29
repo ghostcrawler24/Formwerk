@@ -99,6 +99,10 @@ In M5.1 kam an der Decke nur die KI dazu (Spec [#431](https://github.com/ghostcr
 
 - **„Fertig, wenn“ von M5.1** (gebaut mit [#446](https://github.com/ghostcrawler24/Formwerk/issues/446)): Im Szenario ohne Netz (`crates/application-orchestrator/tests/ai_m5_1.rs`, Approval Mode) legt die KI mit `createSlabFromWalls` (Punkt in der Mitte des Raums, Kante `inside`) die Decke auf einen Raum aus vier Wänden, neben Fenster und Tür; die Einträge von Fenster und Tür hängen nicht von der Decke ab, und nach *Alle annehmen* steht `slab-001` in der Übersicht.
 
+## Gebaut in M5.2
+
+- **Oberflächen** (gebaut mit [#478](https://github.com/ghostcrawler24/Formwerk/issues/478)): `parameters.surface` gilt für alle Seiten der Decke, `parameters.sideSurfaces` mit `top`, `bottom` und `edge` (alle Kanten zusammen, Umriss und Aussparungen) geht vor, sonst gilt der Baustoff der Schicht. Gruppe *Oberflächen* mit *Seiten einzeln* wie bei der Wand (siehe [CAD-Attribute](cad-attribute.md)).
+
 ## Offen
 
 - **Feldnamen**, bestätigt am 03.11.2026 (Spec [#301](https://github.com/ghostcrawler24/Formwerk/issues/301)): `placement.outline` (gebaut, #303), `placement.cutouts` (gebaut, #307), `parameters.slopes` (gebaut, #314), `parameters.slopeDividers` (gebaut, #315), `parameters.referenceSide` (gebaut, #305), `parameters.referenceLayerBoundary` (#305), `parameters.referenceOffset` (#305), `parameters.baseOffset` (#305), `parameters.function` (#305), `parameters.coverHatchRef`, `coverForegroundPen`, `coverBackgroundPen`, `coverHatchOrientation`, `renovationStatus` am Rahmen; `parameters.coverHatchFrame` (gebaut, #320) bestätigt am 03.11.2026.

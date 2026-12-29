@@ -4,8 +4,9 @@
 //! Git configuration and sets the author in each repository.
 
 use application_orchestrator::{
-    CadAttributeEdit, ChangeOperation, ChangeValidation, Orchestrator, ParameterKind,
-    ParameterSetting, ParameterState, ParameterValue, WallEnd, WallEndRef, WorkingChange,
+    CadAttributeEdit, ChangeOperation, ChangeValidation, NewSlab, Orchestrator, OutlinePoint,
+    ParameterKind, ParameterSetting, ParameterState, ParameterValue, WallEnd, WallEndRef,
+    WorkingChange,
 };
 use serde_json::json;
 
@@ -215,6 +216,73 @@ fn each_changed_parameter_has_the_label_and_kind_of_its_field() {
             Some("Gesperrt".to_string()),
             Some(ParameterKind::Switch)
         )]
+    );
+}
+
+/// M5.2, story 43: pen and Surface of a slab are named like their fields, and nothing else of
+/// it changes (#478).
+#[test]
+fn the_surface_and_the_pen_of_a_slab_are_the_only_changes_with_the_labels_of_their_fields() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    set_test_author(folder.path());
+    let outline = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0]].map(|point| OutlinePoint {
+        point,
+        bulge: 0.0,
+        edge_angle: None,
+    });
+    let slab = NewSlab {
+        base_storey: "storey-ground".to_string(),
+        outline: outline.to_vec(),
+        parameters: vec![ParameterSetting::number("thickness", 0.25)],
+    };
+    assert_accepted(&orchestrator.create_slab(&slab).unwrap());
+    orchestrator.model_commit("Erste Decke", "").unwrap();
+
+    assert_accepted(
+        &orchestrator
+            .change_object_parameters(
+                &["slab-001".to_string()],
+                &[
+                    ParameterSetting::number("cutContourPen", 3.0),
+                    ParameterSetting {
+                        key: "sideSurfaces.top".to_string(),
+                        value: Some(ParameterValue::Text("surface-002".to_string())),
+                    },
+                ],
+            )
+            .unwrap(),
+    );
+
+    let changes = orchestrator.working_changes().unwrap();
+    assert_eq!(changes.entries.len(), 1, "{:?}", changes.entries);
+    let named: Vec<_> = entry(&changes.entries, "slab-001")
+        .parameters
+        .iter()
+        .map(|parameter| {
+            (
+                parameter.path.as_str(),
+                parameter.label.as_deref(),
+                parameter.kind,
+            )
+        })
+        .collect();
+    assert_eq!(
+        named,
+        [
+            (
+                "parameters.cutContourPen",
+                Some("Konturstift"),
+                Some(ParameterKind::Pen)
+            ),
+            (
+                "parameters.sideSurfaces.top",
+                Some("Oben"),
+                Some(ParameterKind::CadAttribute)
+            ),
+        ]
     );
 }
 
