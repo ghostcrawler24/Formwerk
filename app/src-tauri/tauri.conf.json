@@ -25,7 +25,7 @@
       "endpoints": [
         "https://github.com/ghostcrawler24/Formwerk/releases/latest/download/latest.json"
       ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlDRUVEN0I3RDFGRTgyMDQKUldRRWd2N1J0OWZ1bkNldXc2TVY3WmpoYlBPOEF1ZTlBVng5ZEErTFdlYXc4WTc1SUhkT3J4bHAK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVBM0UwNUFDRDEwM0NFM0UKUldRK3pnUFJyQVUrV3ZKUWZMSjZWVHZQdzh2TzJGRWF1Vno5U2ZPajMxcm9LdnM1NXQ1T21ZWmkK",
       "requireSignedVersion": true
     }
   },

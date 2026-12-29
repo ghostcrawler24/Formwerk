@@ -208,7 +208,7 @@ fn the_configuration_names_the_latest_release_and_the_public_key_of_formwerk() {
     assert_eq!(
         configuration["pubkey"],
         json!(
-            "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlDRUVEN0I3RDFGRTgyMDQKUldRRWd2N1J0OWZ1bkNldXc2TVY3WmpoYlBPOEF1ZTlBVng5ZEErTFdlYXc4WTc1SUhkT3J4bHAK"
+            "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVBM0UwNUFDRDEwM0NFM0UKUldRK3pnUFJyQVUrV3ZKUWZMSjZWVHZQdzh2TzJGRWF1Vno5U2ZPajMxcm9LdnM1NXQ1T21ZWmkK"
         )
     );
     // A signature that does not name its version would let an older release pass as new.
