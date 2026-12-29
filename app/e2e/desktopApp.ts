@@ -68,18 +68,22 @@ export interface DesktopApp {
   readonly close: () => Promise<void>;
 }
 
+/** Cargo's target folder: `CARGO_TARGET_DIR` or `target/` in the repository. */
+export function cargoTarget(): string {
+  return process.env.CARGO_TARGET_DIR ?? path.join(REPOSITORY, "target");
+}
+
 /**
  * The debug build of the app: `FORMWERK_E2E_APP` if set, otherwise `formwerk-desktop` in
- * Cargo's target folder (`CARGO_TARGET_DIR` or `target/` in the repository).
+ * Cargo's target folder ({@link cargoTarget}).
  */
 export function appBinary(): string {
   const configured = process.env.FORMWERK_E2E_APP;
   if (configured !== undefined && configured !== "") {
     return configured;
   }
-  const target = process.env.CARGO_TARGET_DIR ?? path.join(REPOSITORY, "target");
   const executable = process.platform === "win32" ? "formwerk-desktop.exe" : "formwerk-desktop";
-  return path.join(target, "debug", executable);
+  return path.join(cargoTarget(), "debug", executable);
 }
 
 /**

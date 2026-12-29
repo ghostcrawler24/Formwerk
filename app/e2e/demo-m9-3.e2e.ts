@@ -33,7 +33,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
-import type { ChainablePromiseElement } from "webdriverio";
+import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import {
@@ -60,6 +60,7 @@ import {
   gitIn,
   movePointer,
   readRecord,
+  release,
   selectAt,
   typeOver,
 } from "./support";
@@ -605,10 +606,15 @@ function offsetOf(view: PlanView, point: PlanPoint): { x: number; y: number } {
   };
 }
 
-/** The project point the status bar shows with the pointer `offset` px from the middle of `plan`. */
+/**
+ * The project point the status bar shows with the pointer `offset` px from the middle of `plan`.
+ * Alt keeps the snap off meanwhile: the middle may be the „Mitte“ of a wall, and resting there
+ * for 500 ms has it kept for the track, whose lines catch the next click beside its place (#451).
+ */
 async function pointerPoint(plan: WebdriverIO.Element, offset: { x: number; y: number }): Promise<PlanPoint> {
-  await movePointer(plan, offset);
+  await movePointer(plan, offset, { hold: Key.Alt });
   const text = await browser().$(".statusbar-coordinates").getText();
+  await release(Key.Alt);
   const match = /^x (-?\d+\.\d+) m · y (-?\d+\.\d+) m$/.exec(text);
   if (match === null) {
     throw new Error(`the status bar shows no coordinates: ${text}`);
