@@ -16,7 +16,9 @@ use serde_json::{Map, Value};
 
 use crate::cad_attribute_table::USE_WITH;
 use crate::cad_attributes::{CadAttributeKind, cad_record_text, lists_use};
+use crate::component::component_module;
 use crate::component::types::{TYPE_REF, all_types, assign, next_code_among, types_of_attribute};
+use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
@@ -109,8 +111,9 @@ pub fn supplied_cad_attribute_values(kind: CadAttributeKind) -> Vec<Vec<Paramete
 
 /// How often each CAD Attribute entry of `snapshot` is used, by its ID: the number of 3D
 /// Objects (`layerRef`, the type of a window or door `references.typeRef` (#344),
-/// `parameters.materialRef`, `parameters.assemblyRef`,
-/// `parameters.cutContourLineTypeRef`, `parameters.boundaryLineTypeRef`, the Surfaces of
+/// `parameters.materialRef`, the Building Materials of the parts of a stair,
+/// `parameters.assemblyRef`, `parameters.cutContourLineTypeRef`,
+/// `parameters.boundaryLineTypeRef`, the Surfaces of
 /// `parameters.sideSurfaces` and `parameters.surface`) and of other entries (a Building Material's `cutHatchRef` and
 /// `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and `endLineTypeRef` of an
 /// Assembly's layers) that reference it, each counted once. An unused entry is missing.
@@ -131,6 +134,9 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
         let type_ref = json
             .get("references")
             .and_then(|references| string_field(references, "typeRef"));
+        let part_materials = component_module(&ComponentKind::of_record(json))
+            .map(|module| module.named_part_materials(json))
+            .unwrap_or_default();
         count(
             [
                 string_field(json, "layerRef"),
@@ -148,6 +154,7 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
                     .into_iter()
                     .map(|(_, surface)| surface),
             )
+            .chain(part_materials.iter().map(String::as_str))
             .collect(),
         );
     }

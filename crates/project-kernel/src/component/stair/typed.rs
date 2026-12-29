@@ -1,0 +1,354 @@
+//! Typisierte Treppenparameter (#603, like the wall's of ADR 0004): what the geometry, the
+//! plan and the scene build a stair from, without reading Project Records: its layout
+//! (`layout.rs`) and the parts of its construction with their Building Materials, and the cache
+//! key under which its bodies are kept.
+
+use serde_json::Value;
+
+use super::super::cache_inputs::input_text;
+use super::super::component_module;
+use super::super::contour::CUT_CONTOUR_LINE_TYPE_REF;
+use super::super::opening::typed::material_surface;
+use super::fields::{
+    BASE_OFFSET, CONSTRUCTION, FORM, GOING_OVERRIDE, HANDRAIL, HANDRAIL_PROFILE, HANDRAIL_SIDE,
+    LANDING_LENGTH, PLAN_NUMBERS, RISER_CLOSED, RISER_COUNT_OVERRIDE, RISER_MODE, STEP_RULE,
+    STRINGER_SIDE, TARGET_RISER, TOP_OFFSET, WALKING_LINE_SIDE, WIDTH, is_on, length_of, number_of,
+    text_of,
+};
+use super::layout::{
+    StairForm, StairLayout, StairLayoutError, StairRise, StairShape, WalkingLineSide,
+};
+use crate::component_kind::ComponentKind;
+use crate::derivation::{
+    DEFAULT_CUT_CONTOUR_PEN, DerivedOutputKind, DerivedOutputMetadata, cut_contour_pen,
+    line_type_reference,
+};
+use crate::numerical_interpretation::round_coordinate;
+use crate::plane::Point;
+use crate::representation::{ProjectSnapshot, Storey, string_field};
+
+/// Typed parameters of a stair whose layout can be made (see [`StairLayout::of`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct StairParameters {
+    entity_id: String,
+    base_storey: String,
+    top_storey: String,
+    width: f64,
+    walking_line_side: WalkingLineSide,
+    layout: StairLayout,
+    construction: StairConstruction,
+    tread: StairTread,
+    riser_thickness: Option<f64>,
+    landing: StairPlate,
+    handrail: Option<StairHandrail>,
+    plan_numbers: bool,
+    cut_contour_pen: u32,
+    cut_contour_line_type: Option<String>,
+    metadata: DerivedOutputMetadata,
+}
+
+/// What carries the steps of a stair (`parameters.construction`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum StairConstruction {
+    /// Massiv: a waist (Laufplatte) under the steps, its thickness across the slope.
+    Solid(StairPlate),
+    /// Wangentreppe: stringers beside the steps.
+    Stringer(StairStringer),
+}
+
+/// A plate of a stair, the waist or a landing: its thickness and its Building Material.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StairPlate {
+    pub thickness: f64,
+    pub material: StairMaterial,
+}
+
+/// The stringers (Wangen) of a stair.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StairStringer {
+    pub sides: StairSides,
+    pub height: f64,
+    pub thickness: f64,
+    pub material: StairMaterial,
+}
+
+/// The treads (Trittstufen) of a stair. The nosing (Unterschneidung) is how far a tread
+/// reaches over the riser below it, beyond its going. Closed risers have its Building
+/// Material too.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StairTread {
+    pub thickness: f64,
+    pub nosing: f64,
+    pub material: StairMaterial,
+}
+
+/// The handrail (Handlauf) of a stair.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StairHandrail {
+    pub sides: StairSides,
+    /// Its height above the front edges of the treads.
+    pub height: f64,
+    /// Its profile; `None` for the standard profile.
+    pub profile: Option<String>,
+    /// The clear distance between it and the edge of the stair.
+    pub wall_offset: f64,
+    pub material: StairMaterial,
+}
+
+/// The sides of a stair, seen upwards, that have a stringer or a handrail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StairSides {
+    Both,
+    Left,
+    Right,
+}
+
+/// The Building Material of a part of a stair and its Surface, `None` where there is none.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StairMaterial {
+    pub material: Option<String>,
+    pub surface: Option<String>,
+}
+
+impl StairSides {
+    pub fn has_left(self) -> bool {
+        self != Self::Right
+    }
+
+    pub fn has_right(self) -> bool {
+        self != Self::Left
+    }
+}
+
+/// Typed stair parameters of every stair whose layout can be made, in the order of the
+/// snapshot's 3D Objects. Validity is not required beyond that.
+pub fn derive_stair_parameters(snapshot: &ProjectSnapshot) -> Vec<StairParameters> {
+    snapshot
+        .objects()
+        .iter()
+        .filter(|object| object.kind() == &ComponentKind::Stair)
+        .filter_map(|object| {
+            let record = snapshot.record(object.record_path())?;
+            let json = record.json()?;
+            let layout = stair_layout(snapshot, json).ok()?;
+            let references = json.get("references")?;
+            let inputs = component_module(object.kind())?.cache_inputs(snapshot, json, &[]);
+            Some(StairParameters {
+                entity_id: object.id().to_string(),
+                base_storey: string_field(references, "baseStorey")?.to_string(),
+                top_storey: string_field(references, "topStorey")?.to_string(),
+                width: length_of(WIDTH, json),
+                walking_line_side: walking_line_side(json),
+                layout,
+                construction: construction(snapshot, json),
+                tread: StairTread {
+                    thickness: length_of("tread.thickness", json),
+                    nosing: length_of("tread.nosing", json),
+                    material: material(snapshot, "tread.materialRef", json),
+                },
+                riser_thickness: is_on(RISER_CLOSED, json)
+                    .then(|| length_of("riser.thickness", json)),
+                landing: plate(snapshot, "landing", json),
+                handrail: is_on(HANDRAIL, json).then(|| StairHandrail {
+                    sides: sides(HANDRAIL_SIDE, json),
+                    height: length_of("handrail.height", json),
+                    profile: text_of(HANDRAIL_PROFILE, json),
+                    wall_offset: length_of("handrail.wallOffset", json),
+                    material: material(snapshot, "handrail.materialRef", json),
+                }),
+                plan_numbers: is_on(PLAN_NUMBERS, json),
+                cut_contour_pen: json
+                    .get("parameters")
+                    .map_or(DEFAULT_CUT_CONTOUR_PEN, cut_contour_pen),
+                cut_contour_line_type: line_type_reference(json, CUT_CONTOUR_LINE_TYPE_REF),
+                metadata: DerivedOutputMetadata::new(
+                    object.id(),
+                    DerivedOutputKind::StairParameters,
+                    &input_text(record.text(), &inputs),
+                ),
+            })
+        })
+        .collect()
+}
+
+/// The layout of the stair `json`; an error where it cannot be made. A stair without a Storey
+/// of the project at its base or its top has no height.
+pub(super) fn stair_layout(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+) -> Result<StairLayout, StairLayoutError> {
+    StairLayout::of(&stair_shape(snapshot, json))
+}
+
+/// What decides the layout of the stair `json`, with the standard value of each field its record
+/// lacks.
+fn stair_shape(snapshot: &ProjectSnapshot, json: &Value) -> StairShape {
+    let [base, top] = extent(snapshot, json).unwrap_or([f64::NAN; 2]);
+    let rise = if text_of(RISER_MODE, json).as_deref() == Some("stepRule") {
+        StairRise::StepRule(length_of(STEP_RULE, json))
+    } else {
+        StairRise::TargetRiser(length_of(TARGET_RISER, json))
+    };
+    StairShape {
+        form: match text_of(FORM, json).as_deref() {
+            Some("winder") => StairForm::Winder,
+            Some("spiral") => StairForm::Spiral,
+            _ => StairForm::Landing,
+        },
+        walking_line: walking_line(json).unwrap_or_default(),
+        walking_line_side: walking_line_side(json),
+        width: length_of(WIDTH, json),
+        base,
+        top,
+        landing_length: number_of(LANDING_LENGTH, json),
+        rise,
+        riser_count: number_of(RISER_COUNT_OVERRIDE, json).map(|count| count as u32),
+        going: number_of(GOING_OVERRIDE, json),
+    }
+}
+
+/// The heights above the project zero of the base and the top of the stair `json`: its Storeys
+/// with their offsets. `None` without one of them in the project.
+pub(super) fn extent(snapshot: &ProjectSnapshot, json: &Value) -> Option<[f64; 2]> {
+    let height = |storey: &str, offset: &str| {
+        let elevation = snapshot
+            .first_storey(string_field(json.get("references")?, storey)?)
+            .map(Storey::elevation)?;
+        Some(round_coordinate(elevation + length_of(offset, json)))
+    };
+    Some([
+        height("baseStorey", BASE_OFFSET)?,
+        height("topStorey", TOP_OFFSET)?,
+    ])
+}
+
+/// The Walking Line of the stair `json` as drawn, `placement.walkingLine`; `None` if it is no
+/// list of points `[x, y]`.
+pub(crate) fn walking_line(json: &Value) -> Option<Vec<Point>> {
+    json.pointer("/placement/walkingLine")?
+        .as_array()?
+        .iter()
+        .map(|point| match point.as_array()?.as_slice() {
+            [x, y] => Some([x.as_f64()?, y.as_f64()?]),
+            _ => None,
+        })
+        .collect()
+}
+
+fn walking_line_side(json: &Value) -> WalkingLineSide {
+    match text_of(WALKING_LINE_SIDE, json).as_deref() {
+        Some("left") => WalkingLineSide::Left,
+        Some("right") => WalkingLineSide::Right,
+        _ => WalkingLineSide::Center,
+    }
+}
+
+fn construction(snapshot: &ProjectSnapshot, json: &Value) -> StairConstruction {
+    if text_of(CONSTRUCTION, json).as_deref() == Some("stringer") {
+        StairConstruction::Stringer(StairStringer {
+            sides: sides(STRINGER_SIDE, json),
+            height: length_of("stringer.height", json),
+            thickness: length_of("stringer.thickness", json),
+            material: material(snapshot, "stringer.materialRef", json),
+        })
+    } else {
+        StairConstruction::Solid(plate(snapshot, "waist", json))
+    }
+}
+
+/// The plate `parameters.<part>` of the stair `json`.
+fn plate(snapshot: &ProjectSnapshot, part: &str, json: &Value) -> StairPlate {
+    StairPlate {
+        thickness: length_of(&format!("{part}.thickness"), json),
+        material: material(snapshot, &format!("{part}.materialRef"), json),
+    }
+}
+
+fn sides(key: &str, json: &Value) -> StairSides {
+    match text_of(key, json).as_deref() {
+        Some("left") => StairSides::Left,
+        Some("right") => StairSides::Right,
+        _ => StairSides::Both,
+    }
+}
+
+fn material(snapshot: &ProjectSnapshot, key: &str, json: &Value) -> StairMaterial {
+    let material = text_of(key, json);
+    StairMaterial {
+        surface: material_surface(snapshot, material.as_deref()),
+        material,
+    }
+}
+
+impl StairParameters {
+    pub fn entity_id(&self) -> &str {
+        &self.entity_id
+    }
+
+    /// ID of the Storey the stair begins on, on which plan and 3D show it.
+    pub fn base_storey(&self) -> &str {
+        &self.base_storey
+    }
+
+    /// ID of the Storey it leads to.
+    pub fn top_storey(&self) -> &str {
+        &self.top_storey
+    }
+
+    /// The width of its runs and landings (metres).
+    pub fn width(&self) -> f64 {
+        self.width
+    }
+
+    pub fn walking_line_side(&self) -> WalkingLineSide {
+        self.walking_line_side
+    }
+
+    /// Its runs, landings and steps with their heights.
+    pub fn layout(&self) -> &StairLayout {
+        &self.layout
+    }
+
+    pub fn construction(&self) -> &StairConstruction {
+        &self.construction
+    }
+
+    pub fn tread(&self) -> &StairTread {
+        &self.tread
+    }
+
+    /// The thickness of its riser boards (Setzstufen); `None` for open risers.
+    pub fn riser_thickness(&self) -> Option<f64> {
+        self.riser_thickness
+    }
+
+    /// The plate of its landings.
+    pub fn landing(&self) -> &StairPlate {
+        &self.landing
+    }
+
+    /// Its handrail; `None` without one.
+    pub fn handrail(&self) -> Option<&StairHandrail> {
+        self.handrail.as_ref()
+    }
+
+    /// Whether the plan shows the numbers of its steps.
+    pub fn plan_numbers(&self) -> bool {
+        self.plan_numbers
+    }
+
+    /// Number of the pen of its lines in plan, like [`crate::SlabParameters::cut_contour_pen`].
+    pub fn cut_contour_pen(&self) -> u32 {
+        self.cut_contour_pen
+    }
+
+    /// ID of the Line Type of its lines in plan, like
+    /// [`crate::SlabParameters::cut_contour_line_type`].
+    pub fn cut_contour_line_type(&self) -> Option<&str> {
+        self.cut_contour_line_type.as_deref()
+    }
+
+    pub fn metadata(&self) -> &DerivedOutputMetadata {
+        &self.metadata
+    }
+}

@@ -99,6 +99,12 @@ export const PARAMETER_GROUPS: readonly {
   { group: "geometry", label: "Geometrie" },
   { group: "storeys", label: "Geschosse" },
   { group: "structure", label: "Aufbau" },
+  // Of a stair (#603).
+  { group: "rise", label: "Steigung" },
+  { group: "construction", label: "Konstruktion" },
+  { group: "steps", label: "Stufen" },
+  { group: "landing", label: "Podest" },
+  { group: "handrail", label: "Handlauf" },
   // Of a window or door (#331).
   { group: "placement", label: "Lage" },
   { group: "corner", label: "Eckfenster" },

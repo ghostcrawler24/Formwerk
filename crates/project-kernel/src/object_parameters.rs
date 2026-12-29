@@ -78,6 +78,16 @@ pub enum ParameterGroup {
     /// „Eckfenster“ of a window (M5.1): its corner, which stays with the window and is no
     /// value of the type.
     Corner,
+    /// „Steigung“ of a stair (M6): what the number of its risers and its going follow from.
+    Rise,
+    /// „Konstruktion“ of a stair: solid or with stringers.
+    Construction,
+    /// „Stufen“ of a stair: treads and risers.
+    Steps,
+    /// „Podest“ of a stair.
+    Landing,
+    /// „Handlauf“ of a stair.
+    Handrail,
 }
 
 /// What a parameter holds and so which field the dialog shows for it.

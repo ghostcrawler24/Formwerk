@@ -1,0 +1,421 @@
+//! The stair (`stair`, #603) at Seam A (ADR 0001) and at the seam Component Module (ADR 0010):
+//! the project `valid-stair` opens without a finding, and the module gives the risers, the
+//! Kennwerte, the bounding box, the quantities and the cache key of its stair, reads and writes
+//! its fields and finds it by criteria. The layout itself is tested in `stair_layout.rs`, its
+//! Validation Errors in `validation_stairs.rs`.
+
+use std::path::Path;
+
+use project_kernel::{
+    ChangeStatus, Criterion, DerivedModel, ParameterSetting, ParameterValue, ProjectChange,
+    ProjectSnapshot, StairConstruction, StairSides, apply_change, cad_attribute_usages,
+    component_module, derive_project_outputs, load_project, object_parameters, parameter_list,
+    select_by_criteria, tool_standard_values, validate_project,
+};
+use serde_json::{Value, json};
+
+#[path = "../../../tests/support/project_fixture.rs"]
+mod project_fixture;
+use project_fixture::ProjectFixture;
+
+const STAIR: &str = include_str!("../../../fixtures/valid-stair/objects/stair-001/object.json");
+const STOREYS: &str = include_str!("../../../fixtures/valid-stair/storeys.json");
+
+/// The project `valid-stair`: `stair-001` from the ground storey up 2.8 m.
+fn valid_stair() -> ProjectSnapshot {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/valid-stair");
+    load_project(folder).expect("fixture should load")
+}
+
+/// The project of `valid-stair` with the upper storey `height` above the ground and the record
+/// of the stair as `change` leaves it, in a folder of its own.
+fn stair_project(height: f64, change: impl FnOnce(&mut Value)) -> ProjectFixture {
+    let mut stair: Value = serde_json::from_str(STAIR).unwrap();
+    change(&mut stair);
+    let mut storeys: Value = serde_json::from_str(STOREYS).unwrap();
+    storeys["storeys"][1]["elevation"] = json!(height);
+    let fixture = ProjectFixture::empty_project();
+    fixture.write("storeys.json", storeys.to_string());
+    fixture.write("objects/stair-001/object.json", stair.to_string());
+    fixture
+}
+
+fn load(fixture: &ProjectFixture) -> ProjectSnapshot {
+    load_project(fixture.path()).expect("the project loads")
+}
+
+/// The value of the parameter `key` of `stair-001`.
+fn value(snapshot: &ProjectSnapshot, key: &str) -> Option<ParameterValue> {
+    object_parameters(snapshot, "stair-001")
+        .expect("the stair has parameters")
+        .into_iter()
+        .find(|setting| setting.key == key)
+        .unwrap_or_else(|| panic!("no parameter {key}"))
+        .value
+}
+
+fn number(value: f64) -> Option<ParameterValue> {
+    Some(ParameterValue::Number(value))
+}
+
+fn text(text: &str) -> Option<ParameterValue> {
+    Some(ParameterValue::Text(text.to_string()))
+}
+
+fn setting(key: &str, value: Option<ParameterValue>) -> ParameterSetting {
+    ParameterSetting {
+        key: key.to_string(),
+        value,
+    }
+}
+
+/// „Einstellungen ändern“ of `stair-001` in `fixture`.
+fn change(fixture: &ProjectFixture, settings: Vec<ParameterSetting>) -> Result<Value, String> {
+    let change = ProjectChange::ChangeObjectParameters {
+        entity_ids: vec!["stair-001".to_string()],
+        settings,
+    };
+    let outcome = apply_change(fixture.path(), &change).map_err(|error| error.to_string())?;
+    if outcome.status() != ChangeStatus::Accepted {
+        return Err(format!("{:?}", outcome.report().diagnostics()));
+    }
+    let snapshot = load(fixture);
+    let object = snapshot.first_object("stair-001").unwrap();
+    let record = snapshot.record(object.record_path()).unwrap();
+    Ok(record.json().unwrap().clone())
+}
+
+#[test]
+fn the_project_with_a_stair_opens_without_a_finding() {
+    let snapshot = valid_stair();
+
+    let object = snapshot.first_object("stair-001").expect("the stair");
+    assert_eq!(object.kind().display_name(), "Treppe");
+    let diagnostics = validate_project(&snapshot).diagnostics().to_vec();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn the_risers_follow_the_height_of_the_storeys() {
+    let at = |height: f64| {
+        let snapshot = load(&stair_project(height, |_| {}));
+        let model = DerivedModel::of(&snapshot);
+        let key = model.stair("stair-001").unwrap().metadata().cache_key();
+        (
+            [
+                "totalHeight",
+                "riserCount",
+                "riserHeight",
+                "going",
+                "runLength",
+            ]
+            .map(|key| value(&snapshot, key)),
+            key.to_string(),
+        )
+    };
+    let (low, low_key) = at(2.8);
+    let (high, high_key) = at(3.4);
+
+    assert_eq!(low, [2.8, 16.0, 0.175, 0.28, 4.2].map(number));
+    // 3.4 / 0.175 = 19.4; 19 treads on 4.2 m.
+    assert_eq!(high, [3.4, 20.0, 0.17, 0.221052632, 4.2].map(number));
+    assert_ne!(low_key, high_key);
+}
+
+#[test]
+fn the_offsets_of_both_storeys_count_to_the_height() {
+    let snapshot = load(&stair_project(2.8, |stair| {
+        stair["parameters"]["baseOffset"] = json!(0.1);
+        stair["parameters"]["topOffset"] = json!(-0.2);
+    }));
+
+    assert_eq!(value(&snapshot, "totalHeight"), number(2.5));
+    let outputs = derive_project_outputs(&snapshot);
+    let bounds = outputs.bounding_geometry()[0].bounding_box();
+    assert_eq!(bounds.min(), &[1.0, 1.5, 0.1]);
+    assert_eq!(bounds.max(), &[5.2, 2.5, 2.6]);
+}
+
+#[test]
+fn the_quantities_name_risers_length_of_the_runs_and_area_of_the_treads() {
+    let quantities = |snapshot: &ProjectSnapshot| {
+        let outputs = derive_project_outputs(snapshot);
+        let summary = &outputs.quantity_summaries()[0];
+        [
+            "count",
+            "riserCount",
+            "runLength",
+            "treadArea",
+            "landingArea",
+            "height",
+        ]
+        .map(|name| summary.quantity(name).unwrap())
+    };
+    assert_eq!(quantities(&valid_stair()), [1.0, 16.0, 4.2, 4.2, 0.0, 2.8]);
+    // 1.2 m wide round a corner: 0.6 m of either piece is landing, the runs keep 2 m each.
+    let corner = load(&stair_project(2.8, |stair| {
+        stair["placement"]["walkingLine"] = json!([[0.0, 0.0], [2.6, 0.0], [2.6, 2.6]]);
+        stair["parameters"]["width"] = json!(1.2);
+    }));
+    assert_eq!(quantities(&corner), [1.0, 16.0, 4.0, 4.8, 1.44, 2.8]);
+}
+
+#[test]
+fn the_kennwerte_name_storeys_walking_line_and_riser_ratio() {
+    let snapshot = valid_stair();
+    let object = snapshot.first_object("stair-001").unwrap();
+    let json = snapshot
+        .record(object.record_path())
+        .and_then(|record| record.json())
+        .unwrap();
+    let values = component_module(object.kind())
+        .unwrap()
+        .key_values(&snapshot, json);
+
+    let values: serde_json::Map<String, Value> = values
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value))
+        .collect();
+    assert_eq!(
+        Value::Object(values),
+        json!({
+            "baseStorey": "storey-ground",
+            "topStorey": "storey-upper",
+            "walkingLine": [[1.0, 2.0], [5.2, 2.0]],
+            "walkingLineSide": "center",
+            "form": "landing",
+            "construction": "solid",
+            "width": 1.0,
+            "totalHeight": 2.8,
+            "riserCount": 16,
+            "riserHeight": 0.175,
+            "going": 0.28,
+            "runLength": 4.2,
+            "landings": 0,
+            "cutContourPen": 1
+        })
+    );
+}
+
+#[test]
+fn criteria_find_the_stair_by_its_kind_and_its_height() {
+    let snapshot = valid_stair();
+    let hits = |field: &str, operator: &str, value: Value| {
+        let criterion = Criterion {
+            field: field.to_string(),
+            operator: operator.to_string(),
+            value,
+        };
+        select_by_criteria(&snapshot, &[criterion], None).unwrap()
+    };
+    assert_eq!(hits("type", "is", json!("stair")), ["stair-001"]);
+    let above = |height: f64| hits("height", "greaterThan", json!(height));
+    assert_eq!(above(2.7), ["stair-001"]);
+    assert!(above(2.9).is_empty());
+}
+
+#[test]
+fn a_new_stair_starts_with_the_usual_values_of_a_dwelling() {
+    let snapshot = valid_stair();
+    let values = tool_standard_values(&snapshot, "stair").expect("a stair has a list");
+    let of = |key: &str| {
+        values
+            .iter()
+            .find(|setting| setting.key == key)
+            .unwrap_or_else(|| panic!("no standard value of {key}"))
+            .value
+            .clone()
+    };
+    for (key, value) in [
+        ("width", 1.0),
+        ("targetRiser", 0.175),
+        ("stepRule", 0.63),
+        ("waist.thickness", 0.18),
+        ("stringer.height", 0.3),
+        ("stringer.thickness", 0.05),
+        ("tread.thickness", 0.04),
+        ("tread.nosing", 0.03),
+        ("riser.thickness", 0.02),
+        ("landing.thickness", 0.2),
+        ("handrail.height", 0.9),
+        ("handrail.wallOffset", 0.05),
+    ] {
+        assert_eq!(of(key), number(value), "{key}");
+    }
+    assert_eq!(of("form"), text("landing"));
+    assert_eq!(of("riserMode"), text("targetRiser"));
+    assert_eq!(of("construction"), text("solid"));
+    assert_eq!(of("riser.closed"), Some(ParameterValue::Switch(true)));
+    assert_eq!(of("handrail.enabled"), Some(ParameterValue::Switch(false)));
+    assert_eq!(of("landing.length"), None);
+    assert_eq!(of("layerRef"), text("layer-001"));
+    // Computed values are no presets.
+    assert!(values.iter().all(|setting| setting.key != "riserCount"));
+}
+
+#[test]
+fn every_value_of_the_record_is_written_where_the_module_says() {
+    let fixture = stair_project(2.8, |_| {});
+    let json = change(
+        &fixture,
+        vec![
+            setting("width", number(1.2)),
+            setting("construction", text("stringer")),
+            setting("stringer.side", text("left")),
+            setting("stringer.height", number(0.28)),
+            setting("riserMode", text("stepRule")),
+            setting("stepRule", number(0.64)),
+            setting("riserCountOverride", number(17.0)),
+            setting("riser.closed", Some(ParameterValue::Switch(false))),
+            setting("landing.length", number(1.4)),
+            setting("handrail.enabled", Some(ParameterValue::Switch(true))),
+            setting("handrail.side", text("right")),
+            setting("plan.numbers", Some(ParameterValue::Switch(true))),
+            setting("topOffset", number(0.02)),
+        ],
+    )
+    .expect("the change is valid");
+
+    assert_eq!(
+        json["parameters"],
+        json!({
+            "form": "landing",
+            "walkingLineSide": "center",
+            "width": 1.2,
+            "riserMode": "stepRule",
+            "targetRiser": 0.175,
+            "construction": "stringer",
+            "topOffset": 0.02,
+            "stepRule": 0.64,
+            "riserCountOverride": 17,
+            "stringer": { "side": "left", "height": 0.28 },
+            "riser": { "closed": false },
+            "landing": { "length": 1.4 },
+            "handrail": { "enabled": true, "side": "right" },
+            "plan": { "numbers": true }
+        })
+    );
+    // Typed for body and plan, what the record lacks with its standard value.
+    let model = DerivedModel::of(&load(&fixture));
+    let stair = model.stair("stair-001").unwrap();
+    let StairConstruction::Stringer(stringer) = stair.construction() else {
+        panic!("stringers: {:?}", stair.construction());
+    };
+    assert_eq!(
+        (stringer.sides, stringer.height, stringer.thickness),
+        (StairSides::Left, 0.28, 0.05)
+    );
+    assert_eq!(stair.riser_thickness(), None);
+    assert_eq!(stair.handrail().unwrap().sides, StairSides::Right);
+    assert!(stair.plan_numbers());
+    assert_eq!(stair.layout().riser_count(), 17);
+}
+
+#[test]
+fn a_setting_that_does_not_apply_or_is_computed_is_refused() {
+    let refused = |key: &str, value: Option<ParameterValue>| {
+        change(&stair_project(2.8, |_| {}), vec![setting(key, value)]).unwrap_err()
+    };
+    for (key, value, message) in [
+        (
+            "stringer.height",
+            number(0.3),
+            "stringer.height does not apply to stair-001 with construction solid",
+        ),
+        (
+            "stepRule",
+            number(0.6),
+            "stepRule does not apply to stair-001 with riserMode targetRiser",
+        ),
+        (
+            "riserCount",
+            number(15.0),
+            "riserCount of a stair is computed and cannot be set",
+        ),
+        (
+            "topStorey",
+            text("storey-ground"),
+            "stair stair-001 must have a Top Storey above its Base Storey",
+        ),
+        (
+            "form",
+            text("winder"),
+            "parameters.form winder cannot be built yet",
+        ),
+    ] {
+        let error = refused(key, value);
+        assert!(error.contains(message), "{key}: {error}");
+    }
+}
+
+#[test]
+fn mirroring_swaps_the_sides_of_walking_line_stringer_and_handrail() {
+    let mut stair = json!({
+        "type": "stair",
+        "parameters": {
+            "walkingLineSide": "left",
+            "stringer": { "side": "right" },
+            "handrail": { "side": "both" }
+        }
+    });
+    let kind = project_kernel::ComponentKind::from_record_text("stair");
+    component_module(&kind).unwrap().mirror(&mut stair);
+    assert_eq!(
+        stair["parameters"],
+        json!({
+            "walkingLineSide": "right",
+            "stringer": { "side": "left" },
+            "handrail": { "side": "both" }
+        })
+    );
+}
+
+#[test]
+fn every_parameter_stands_in_the_record_or_is_computed() {
+    let kind = project_kernel::ComponentKind::from_record_text("stair");
+    let module = component_module(&kind).unwrap();
+    let computed: Vec<String> = module
+        .parameter_list()
+        .unwrap()
+        .into_iter()
+        .filter(|parameter| module.record_path(&parameter.key).is_none())
+        .inspect(|parameter| assert!(parameter.read_only, "{}", parameter.key))
+        .map(|parameter| parameter.key)
+        .collect();
+    assert_eq!(
+        computed,
+        [
+            "totalHeight",
+            "riserCount",
+            "riserHeight",
+            "going",
+            "runLength"
+        ]
+    );
+    let of = |key: &str| module.record_path(key);
+    assert_eq!(of("topStorey").as_deref(), Some("references.topStorey"));
+    assert_eq!(
+        of("tread.nosing").as_deref(),
+        Some("parameters.tread.nosing")
+    );
+    assert_eq!(of("layerRef").as_deref(), Some("layerRef"));
+    assert!(parameter_list("stair").is_some());
+}
+
+#[test]
+fn a_building_material_of_a_part_counts_as_used_once_per_stair() {
+    let fixture = stair_project(2.8, |stair| {
+        stair["parameters"]["tread"] = json!({ "materialRef": "material-001" });
+        stair["parameters"]["waist"] = json!({ "materialRef": "material-001" });
+    });
+    fixture.write(
+        "cad/building-materials.json",
+        json!({
+            "recordSchemaVersion": 1,
+            "entries": [{ "id": "material-001", "name": "Beton" }]
+        })
+        .to_string(),
+    );
+    let usages = cad_attribute_usages(&load(&fixture));
+    assert_eq!(usages.get("material-001"), Some(&1));
+}

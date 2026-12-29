@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 14 -->
+<!-- Version der Agent-Doku: 15 -->
 
 # Formwerk-Projekt für Agents
 
@@ -20,8 +20,9 @@ Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien sch
 - `id-counters.json`: die höchste je vergebene Nummer einer Main ID je ID-Präfix. Eine neue Main ID
   zählt von dort weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
 - `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
-- `objects/<ID>/object.json`: ein Bauteil (Block), auch eine Freiform (`freeform`) oder ein Objekt
-  (`genericObject`); Subblöcke (Fenster, Türen) liegen als `<ID>.json` im Ordner ihres Hosts.
+- `objects/<ID>/object.json`: ein Bauteil (Block), auch eine Treppe (`stair`), eine Freiform
+  (`freeform`) oder ein Objekt (`genericObject`); Subblöcke (Fenster, Türen) liegen als `<ID>.json`
+  im Ordner ihres Hosts.
 - `assets/<ID>/`: eine importierte Datei mit ihrer `asset.json`, auf die ein Objekt verweist.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
   Aufbauten …).
@@ -352,6 +353,73 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Das Objekt steht auf einem Base Storey des Projekts (references.baseStorey).
 - Das Objekt liegt auf einem Layer des Projekts (layerRef).
 - Das Objekt ist ein importiertes Mesh (parameters.kind assetReference) und nennt ein bestehendes Asset des Projekts (parameters.assetRef); einen Grundkörper (primitive) kennt es nicht, das ist eine Freiform (freeform).
+
+## Bauteilart `stair` (Treppe)
+
+### Felder
+
+- `form` (Form), im Record `parameters.form`: eins von `landing` (Mit Podest), `winder` (Gewendelt (experimentell)), `spiral` (Spindel (experimentell))
+- `walkingLineSide` (Lage der Lauflinie), im Record `parameters.walkingLineSide`: eins von `center` (Mitte), `left` (Links), `right` (Rechts)
+- `width` (Laufbreite), im Record `parameters.width`: Länge in m; Grenzen: > 0
+- `baseStorey` (Bezugsgeschoss), im Record `references.baseStorey`: ID eines Storey
+- `baseOffset` (Versatz), im Record `parameters.baseOffset`: Länge in m
+- `topStorey` (Oberes Geschoss), im Record `references.topStorey`: ID eines Storey
+- `topOffset` (Versatz oben), im Record `parameters.topOffset`: Länge in m
+- `riserMode` (Steigung nach), im Record `parameters.riserMode`: eins von `targetRiser` (Zielsteigung), `stepRule` (Schrittmaßregel)
+- `targetRiser` (Zielsteigung), im Record `parameters.targetRiser`: Länge in m; Grenzen: > 0; nur mit riserMode = targetRiser
+- `stepRule` (Schrittmaß), im Record `parameters.stepRule`: Länge in m; Grenzen: > 0; nur mit riserMode = stepRule
+- `riserCountOverride` (Steigungen überschreiben), im Record `parameters.riserCountOverride`: ganze Zahl; darf leer sein; Grenzen: ≥ 2
+- `goingOverride` (Auftritt überschreiben), im Record `parameters.goingOverride`: Länge in m; darf leer sein; Grenzen: > 0
+- `totalHeight` (Gesamthöhe), kein Feld des Records (folgt aus anderen Feldern): Länge in m
+- `riserCount` (Anzahl Steigungen), kein Feld des Records (folgt aus anderen Feldern): ganze Zahl
+- `riserHeight` (Steigungshöhe), kein Feld des Records (folgt aus anderen Feldern): Länge in m
+- `going` (Auftritt), kein Feld des Records (folgt aus anderen Feldern): Länge in m
+- `runLength` (Lauflänge), kein Feld des Records (folgt aus anderen Feldern): Länge in m
+- `construction` (Konstruktionsart), im Record `parameters.construction`: eins von `solid` (Massiv), `stringer` (Wangentreppe)
+- `waist.thickness` (Dicke Laufplatte), im Record `parameters.waist.thickness`: Länge in m; Grenzen: > 0; nur mit construction = solid
+- `waist.materialRef` (Baustoff Laufplatte), im Record `parameters.waist.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit construction = solid
+- `stringer.side` (Seite der Wange), im Record `parameters.stringer.side`: eins von `both` (Beidseitig), `left` (Links), `right` (Rechts); nur mit construction = stringer
+- `stringer.height` (Höhe Wange), im Record `parameters.stringer.height`: Länge in m; Grenzen: > 0; nur mit construction = stringer
+- `stringer.thickness` (Dicke Wange), im Record `parameters.stringer.thickness`: Länge in m; Grenzen: > 0; nur mit construction = stringer
+- `stringer.materialRef` (Baustoff Wange), im Record `parameters.stringer.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit construction = stringer
+- `tread.thickness` (Dicke Trittstufe), im Record `parameters.tread.thickness`: Länge in m; Grenzen: > 0
+- `tread.nosing` (Unterschneidung), im Record `parameters.tread.nosing`: Länge in m; Grenzen: ≥ 0
+- `tread.materialRef` (Baustoff Stufe), im Record `parameters.tread.materialRef`: ID eines Eintrags Building Material; darf leer sein
+- `riser.closed` (Setzstufe geschlossen), im Record `parameters.riser.closed`: true oder false
+- `riser.thickness` (Dicke Setzstufe), im Record `parameters.riser.thickness`: Länge in m; Grenzen: > 0; nur mit riser.closed = true
+- `landing.length` (Podestlänge), im Record `parameters.landing.length`: Länge in m; darf leer sein; Grenzen: > 0
+- `landing.thickness` (Dicke Podest), im Record `parameters.landing.thickness`: Länge in m; Grenzen: > 0
+- `landing.materialRef` (Baustoff Podest), im Record `parameters.landing.materialRef`: ID eines Eintrags Building Material; darf leer sein
+- `handrail.enabled` (Handlauf), im Record `parameters.handrail.enabled`: true oder false
+- `handrail.side` (Seite Handlauf), im Record `parameters.handrail.side`: eins von `both` (Beidseitig), `left` (Links), `right` (Rechts); nur mit handrail.enabled = true
+- `handrail.height` (Höhe Handlauf), im Record `parameters.handrail.height`: Länge in m; Grenzen: > 0; nur mit handrail.enabled = true
+- `handrail.profileRef` (Profil Handlauf), im Record `parameters.handrail.profileRef`: Text; darf leer sein; nur mit handrail.enabled = true
+- `handrail.wallOffset` (Abstand zur Wand), im Record `parameters.handrail.wallOffset`: Länge in m; Grenzen: ≥ 0; nur mit handrail.enabled = true
+- `handrail.materialRef` (Baustoff Handlauf), im Record `parameters.handrail.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit handrail.enabled = true
+- `plan.numbers` (Stufennummern), im Record `parameters.plan.numbers`: true oder false
+- `layerRef` (Layer), im Record `layerRef`: ID eines Eintrags Layer
+- `cutContourPen` (Konturstift), im Record `parameters.cutContourPen`: Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `cutContourLineTypeRef` (Linientyp der Kontur), im Record `parameters.cutContourLineTypeRef`: ID eines Eintrags Line Type; darf leer sein
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
+- `description` (Beschreibung), im Record `description`: Text; darf leer sein
+
+### Regeln
+
+- Die Treppe steht auf einem Base Storey des Projekts (references.baseStorey plus baseOffset) und führt zu einem Top Storey (references.topStorey plus topOffset), der höher liegt; ihre Höhe folgt daraus und wird nie gespeichert.
+- Die Lauflinie (placement.walkingLine) hat mindestens zwei Punkte [x, y] vom Antritt unten zum Austritt oben, keiner auf dem vorigen; walkingLineSide sagt, wo sie im Lauf liegt, aufwärts gesehen: center in der Mitte, left an seiner linken Kante (die Treppe liegt rechts von ihr), right an seiner rechten.
+- Die Laufbreite (width) ist größer als 0.
+- Die Anzahl Steigungen folgt aus riserMode: targetRiser nimmt so viele, dass keine höher ist als targetRiser (aufgerundet), stepRule die Anzahl, bei der 2 Steigungen + 1 Auftritt am nächsten bei stepRule liegen (Standard 0.63 m); riserCountOverride (ganze Zahl ab 2) gewinnt.
+- Alle Steigungen sind gleich hoch (riserHeight = totalHeight / riserCount); die letzte führt auf das obere Geschoss, eine Treppe hat darum eine Trittstufe weniger als Steigungen, und jedes Podest ersetzt eine weitere.
+- Der Auftritt (going) ist die Länge der Läufe ohne Podeste (runLength) durch die Anzahl Trittstufen, für alle Stufen gleich; goingOverride (größer als 0, bei stepRule kleiner als stepRule) gewinnt, und der letzte Lauf endet dann, wo seine Stufen enden, vor oder nach dem gezeichneten Austritt.
+- An jedem Knick der Lauflinie liegt ein Podest; es ist an seiner Außenkante landing.length lang (ohne: so lang wie die Laufbreite) und reicht mindestens bis zur Innenecke. Ein Lauf zwischen zwei Podesten hat mindestens drei Steigungen; ist dafür kein Platz, sind beide ein Podest (Halbpodest der U-Treppe).
+- Jedes Stück der Lauflinie braucht Platz für die Podeste an seinen Enden, die Lauflinie läuft nicht auf sich selbst zurück, und neben den Podesten bleibt Länge für die Stufen.
+- Die Form (form) ist landing (Podest an jedem Knick); winder (gewendelt) und spiral (Spindel) sind experimentell und noch nicht gebaut, eine solche Treppe ist ein Fehler.
+- Die Konstruktionsart (construction) ist solid mit Laufplatte (waist) oder stringer mit Wangen (stringer); die Werte von waist gelten nur bei solid, die von stringer nur bei stringer, riser.thickness nur mit riser.closed und die übrigen von handrail nur mit handrail.enabled.
+- Dicken und Höhen von waist, stringer, tread, riser, landing und handrail sind größer als 0, tread.nosing (Unterschneidung) und handrail.wallOffset mindestens 0.
+- Die Treppe liegt auf einem Layer des Projekts (layerRef), und die Baustoffe ihrer Teile (materialRef von tread, landing, waist, stringer und handrail) nennen bestehende Einträge; Profile gibt es im Projekt noch nicht, handrail.profileRef bleibt darum leer (Standardprofil).
+- Die Übersicht nennt bei der Treppe baseStorey und topStorey (mit baseOffset und topOffset, wenn nicht 0), walkingLine, walkingLineSide, form, construction, width und berechnet totalHeight, riserCount, riserHeight, going, runLength (Lauflänge ohne Podeste) und landings (Anzahl Podeste); die Länge der gezeichneten Lauflinie ist ohne goingOverride runLength plus die Podeste.
+- Kein Befehl legt eine Treppe an, ihr Werkzeug ist noch nicht gebaut; changeObjectParameters ändert ihre Werte, nicht die Lauflinie.
+- Normwerte prüft Formwerk nicht: Steile Steigungen und schmale Läufe sind weder Fehler noch Warnung. Den Ausschnitt in der Decke darüber macht die Treppe nicht, er ist eine Aussparung der Decke.
 
 ## Attributarten
 
@@ -4391,7 +4459,7 @@ Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
 **Component Kind (Bauteilart)**:
-Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform) und `genericObject` (Object). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (z. B. Parameterliste, Prüfung, Mengen, Typen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform), `genericObject` (Object) und `stair` (Treppe). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (z. B. Parameterliste, Prüfung, Mengen, Typen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
 **Component Module (Bauteilmodul)**:
@@ -4424,6 +4492,14 @@ _Avoid_: Bibliotheksobjekt (für mitgelieferte parametrische Elemente, das sind 
 **Library (Bibliothek)**:
 Katalog der Freiform-Vorlagen und Objects mit Kategorien, Schlagworten, Vorschaubild und Suche, in drei Ablagen: mitgeliefert mit der App, im Projekt (versioniert) und persönlich über alle Projekte. Was man daraus platziert, kommt als Kopie ins Projekt. Ergänzungs-Vorlagen sind keine Einträge der Library, sondern Node Templates ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)).
 _Avoid_: Objektbibliothek, GDL
+
+**Stair (Treppe)**:
+Block, der von seinem Base Storey zu einem höheren Top Storey führt, je mit Versatz. Feld `type` `stair`, IDs `stair-001`. Gezeichnet wird ihre Walking Line; Anzahl und Höhe der Steigungen (Riser), Auftritt (Going), Läufe und Podeste (Landing, eines an jedem Knick) berechnet der Kernel daraus und aus den Geschosshöhen und speichert sie nie. Massiv mit Laufplatte oder mit Wangen ([Treppe](Documentation/zeichenwerkzeuge/treppe.md), Kernel gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603)).
+_Avoid_: Staircase, Treppenhaus (das ist der Raum)
+
+**Walking Line (Lauflinie)**:
+Polylinie einer Stair vom Antritt unten zum Austritt oben, Feld `placement.walkingLine`, Punkte `[x, y]` in Metern. Sie liegt in der Mitte des Laufs oder an seiner linken oder rechten Kante (`walkingLineSide`, aufwärts gesehen).
+_Avoid_: Achse, Reference Line
 
 **Object Component**:
 Inneres Detail eines Bauteils ohne eigene ID: Wandschicht, Rahmen, Glas, Loch.

@@ -24,6 +24,7 @@ pub(crate) mod placement;
 pub(crate) mod renovation;
 mod shape;
 pub(crate) mod slab;
+pub(crate) mod stair;
 mod thickness;
 pub(crate) mod types;
 pub(crate) mod wall;
@@ -117,6 +118,13 @@ pub trait ComponentModule: Sync {
         _json: &'j Value,
     ) -> CriteriaValues<'j> {
         CriteriaValues::default()
+    }
+
+    /// The Building Materials the component `json` names for its parts, beside its own
+    /// `parameters.materialRef`, so that they count as used (`cad_attribute_usages`), e.g. that
+    /// of the treads of a stair. None by default; windows and doors do not name theirs yet.
+    fn named_part_materials(&self, _json: &Value) -> Vec<String> {
+        Vec::new()
     }
 
     /// Whether components of the kind can be connected to one another
@@ -294,6 +302,7 @@ pub fn component_module(kind: &ComponentKind) -> Option<&'static dyn ComponentMo
         ComponentKind::Door => Some(&door::Door),
         ComponentKind::Freeform => Some(&freeform::Freeform),
         ComponentKind::GenericObject => Some(&generic_object::GenericObject),
+        ComponentKind::Stair => Some(&stair::Stair),
         ComponentKind::Other(_) => None,
     }
 }

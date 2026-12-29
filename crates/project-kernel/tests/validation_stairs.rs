@@ -1,0 +1,216 @@
+//! Validation Errors of the stair (`stair`, #603) at Seam A (ADR 0001): what is wrong with its
+//! record is one sentence at its file.
+
+use project_kernel::{ValidationSeverity, load_project, validate_project};
+use serde_json::{Value, json};
+
+#[path = "../../../tests/support/project_fixture.rs"]
+mod project_fixture;
+use project_fixture::ProjectFixture;
+
+const STAIR: &str = include_str!("../../../fixtures/valid-stair/objects/stair-001/object.json");
+const STOREYS: &str = include_str!("../../../fixtures/valid-stair/storeys.json");
+
+/// The Validation Errors of the project with `stair-001` as `change` leaves its record.
+fn errors(change: impl FnOnce(&mut Value)) -> Vec<String> {
+    let mut stair: Value = serde_json::from_str(STAIR).unwrap();
+    change(&mut stair);
+    let fixture = ProjectFixture::empty_project();
+    fixture.write("storeys.json", STOREYS);
+    fixture.write("objects/stair-001/object.json", stair.to_string());
+    let snapshot = load_project(fixture.path()).expect("the project loads");
+    validate_project(&snapshot)
+        .diagnostics_of(ValidationSeverity::Error)
+        .map(|diagnostic| {
+            assert_eq!(diagnostic.project_entity_id(), Some("stair-001"));
+            diagnostic.message().to_string()
+        })
+        .collect()
+}
+
+/// The errors with `parameters.<key>` set to `value`, a key with dots in its objects.
+fn with(key: &str, value: Value) -> Vec<String> {
+    errors(|stair| {
+        let mut place = &mut stair["parameters"];
+        for key in key.split('.') {
+            place = &mut place[key];
+        }
+        *place = value;
+    })
+}
+
+#[test]
+fn a_stair_with_only_its_place_is_valid() {
+    let errors = errors(|stair| {
+        stair.as_object_mut().unwrap().remove("parameters");
+    });
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn the_walking_line_needs_two_points_apart() {
+    let with_line = |line: Value| errors(|stair| stair["placement"]["walkingLine"] = line);
+    let needed = "stair stair-001 placement.walkingLine must have at least two points [x, y]";
+    assert_eq!(with_line(json!([[1.0, 2.0]])), [needed]);
+    assert_eq!(with_line(json!([[1.0, 2.0], [4.0]])), [needed]);
+    assert_eq!(with_line(Value::Null), [needed]);
+    assert_eq!(
+        errors(|stair| {
+            stair.as_object_mut().unwrap().remove("placement");
+        }),
+        [needed]
+    );
+    assert_eq!(
+        with_line(json!([[1.0, 2.0], [1.0, 2.0]])),
+        ["stair stair-001 placement.walkingLine point 2 must not lie on the point before it"]
+    );
+}
+
+#[test]
+fn the_top_storey_lies_above_the_base_storey() {
+    let above = "stair stair-001 must have a Top Storey above its Base Storey";
+    let with_storeys = |base: &str, top: &str| {
+        errors(|stair| {
+            stair["references"] = json!({ "baseStorey": base, "topStorey": top });
+        })
+    };
+    assert_eq!(with_storeys("storey-ground", "storey-ground"), [above]);
+    assert_eq!(with_storeys("storey-upper", "storey-ground"), [above]);
+    assert_eq!(
+        errors(|stair| {
+            stair["references"]
+                .as_object_mut()
+                .unwrap()
+                .remove("topStorey");
+        }),
+        ["stair stair-001 must declare references.topStorey"]
+    );
+    // The offsets can take all of the height away.
+    assert_eq!(
+        with("baseOffset", json!(2.8)),
+        ["stair stair-001 must end above its beginning, but its total height is 0 m"]
+    );
+}
+
+#[test]
+fn a_value_outside_its_bounds_or_of_another_kind_is_an_error() {
+    for (key, value, message) in [
+        (
+            "width",
+            json!(0.0),
+            "parameters.width must be greater than zero",
+        ),
+        (
+            "width",
+            json!(-1.0),
+            "parameters.width must be greater than zero",
+        ),
+        (
+            "width",
+            json!("breit"),
+            "parameters.width must be a finite number",
+        ),
+        (
+            "topOffset",
+            json!("oben"),
+            "parameters.topOffset must be a finite number",
+        ),
+        (
+            "targetRiser",
+            json!(0.0),
+            "parameters.targetRiser must be greater than zero",
+        ),
+        (
+            "tread.nosing",
+            json!(-0.01),
+            "parameters.tread.nosing must be of at least 0",
+        ),
+        (
+            "riserCountOverride",
+            json!(1),
+            "parameters.riserCountOverride must be of at least 2",
+        ),
+        (
+            "riserCountOverride",
+            json!(15.5),
+            "parameters.riserCountOverride must be a whole number",
+        ),
+        (
+            "goingOverride",
+            json!(0.0),
+            "parameters.goingOverride must be greater than zero",
+        ),
+        (
+            "construction",
+            json!("holm"),
+            "parameters.construction must be one of solid, stringer",
+        ),
+        (
+            "handrail.enabled",
+            json!("ja"),
+            "parameters.handrail.enabled must be true or false",
+        ),
+        (
+            "tread.materialRef",
+            json!("material-404"),
+            "parameters.tread.materialRef references missing Building Material material-404",
+        ),
+        (
+            "handrail.profileRef",
+            json!("profile-001"),
+            "parameters.handrail.profileRef references missing Profile profile-001",
+        ),
+        (
+            "form",
+            json!("spiral"),
+            "parameters.form spiral cannot be built yet, only landing",
+        ),
+    ] {
+        assert_eq!(with(key, value), [format!("stair stair-001 {message}")]);
+    }
+}
+
+#[test]
+fn an_override_the_stair_cannot_have_is_an_error() {
+    assert_eq!(
+        errors(|stair| {
+            stair["placement"]["walkingLine"] = json!([[0.0, 0.0], [3.0, 0.0], [3.0, 3.0]]);
+            stair["parameters"]["riserCountOverride"] = json!(2);
+        }),
+        ["stair stair-001 parameters.riserCountOverride must be at least 3 with its landings"]
+    );
+    assert_eq!(
+        errors(|stair| {
+            stair["parameters"]["riserMode"] = json!("stepRule");
+            stair["parameters"]["goingOverride"] = json!(0.63);
+        }),
+        [
+            "stair stair-001 parameters.goingOverride must be less than parameters.stepRule, which is two risers and one going"
+        ]
+    );
+}
+
+#[test]
+fn a_walking_line_without_room_for_its_landings_is_an_error() {
+    let with_line = |line: Value| errors(|stair| stair["placement"]["walkingLine"] = line);
+    assert_eq!(
+        with_line(json!([[0.0, 0.0], [0.4, 0.0], [0.4, 3.0]])),
+        [
+            "stair stair-001 placement.walkingLine is too short after point 1 for the landings of its width"
+        ]
+    );
+    assert_eq!(
+        with("landing.length", json!(0.5)),
+        Vec::<String>::new(),
+        "a straight stair has no landing"
+    );
+    assert_eq!(
+        errors(|stair| {
+            stair["placement"]["walkingLine"] = json!([[0.0, 0.0], [3.0, 0.0], [3.0, 3.0]]);
+            stair["parameters"]["landing"] = json!({ "length": 0.5 });
+        }),
+        [
+            "stair stair-001 parameters.landing.length must be at least 1 m for the turns of its Walking Line"
+        ]
+    );
+}

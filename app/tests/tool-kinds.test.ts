@@ -32,6 +32,7 @@ test("a Component Kind gives its tool, one without a tool none", () => {
   expect(toolOfKind("door")?.id).toBe("door");
   expect(toolOfKind("freeform")).toBeUndefined();
   expect(toolOfKind("genericObject")).toBeUndefined();
+  expect(toolOfKind("stair")).toBeUndefined();
 });
 
 test("every Edit Action names the kinds it is for", () => {

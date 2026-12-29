@@ -90,6 +90,8 @@ Längen in m, Winkel in °; die Anzeige ist frei einstellbar (siehe [Einheiten](
 
 ## Treppe
 
+Felder, Standardwerte und Aufteilung der Lauflinie: [Treppe › Datei und Felder](../zeichenwerkzeuge/treppe.md#datei-und-felder), gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603).
+
 - **Haupt-Node:**
   - Lauflinie: Polylinie; Treppenform gerade, L oder U mit Podest, experimentell gewendelt und Spindel
   - Lage der Lauflinie: Mitte, links oder rechts

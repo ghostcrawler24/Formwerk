@@ -4546,9 +4546,10 @@ readOnly?: boolean }
  * a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall; of a
  * window or door (#331) „Lage“, „Höhe“, „Maße“, „Rahmen“, „Teilung“, „Verglasung“,
  * „Fensterbank“, „Laibung“, „Türblatt“, „Zarge“ and „Aufschlag“, and since M5.1 „Form“ and
- * „Eckfenster“.
+ * „Eckfenster“; of a stair (#603) „Steigung“, „Konstruktion“, „Stufen“, „Podest“ and
+ * „Handlauf“.
  */
-export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces" | "slope" | "placement" | "height" | "dimensions" | "frame" | "division" | "glazing" | "sill" | "reveal" | "leaf" | "doorFrame" | "swing" | "shape" | "corner"
+export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces" | "slope" | "placement" | "height" | "dimensions" | "frame" | "division" | "glazing" | "sill" | "reveal" | "leaf" | "doorFrame" | "swing" | "shape" | "corner" | "rise" | "construction" | "steps" | "landing" | "handrail"
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
  * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on

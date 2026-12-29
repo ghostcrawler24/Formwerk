@@ -1,6 +1,6 @@
-# Treppe
+# Treppe (`stair`)
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026, nicht gebaut
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026; als Bauteilart gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603) (Felder, Steigungen, Prüfung, Mengen), Werkzeug, Körper und Grundriss folgen mit M6
 
 Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein importiertes Objekt oder einen Grundkörper ersetzt werden (ADR [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md)). Der ADR wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
 
@@ -23,6 +23,67 @@ Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein 
 - **Beim Zeichnen gibt es keine Warnungen** zu Normen.
 - **Später** (nach dem MVP) kommt eine eigene Funktion **Normprüfer**. Sie markiert Elemente visuell: **rot** = verstößt gegen die Norm, **gelb** = nahe an der Grenze. Geprüft würden z. B. Steigung, Auftritt, Schrittmaß, Laufbreite und Kopfhöhe, mit Grenzwerten in den Einstellungen und Standardwerten für die Schweiz.
 
-## Offen
+## Datei und Felder
 
-- **Beim Bauen festzulegen:** `type` und Feldnamen.
+Gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603). Eine Treppe ist ein Block in `objects/stair-001/object.json` mit `type` `stair`; Beispiel: [`fixtures/valid-stair`](../../fixtures/valid-stair/objects/stair-001/object.json). Gespeichert ist nur, was man eingibt. Höhe, Steigungen, Auftritt, Läufe und Podeste berechnet der Kernel und speichert sie nie, auch keine Höhenlage `z`.
+
+Die **Lauflinie** ist kein Parameter, sondern die Lage: `placement.walkingLine`, eine Liste von Punkten `[x, y]` in Metern vom Antritt unten zum Austritt oben, mit `placement.coordinateFrame` `project`.
+
+Fehlt ein Feld, gilt der Standardwert der Tabelle. Er ist zugleich der Wert einer neuen Treppe. Wo der Spec die Zahl offen ließ, steht ein in der Schweiz für Treppen in Wohnungen üblicher Wert.
+
+| Feld im Record | Bedeutung | Standard |
+| --- | --- | --- |
+| `parameters.form` | `landing` (Podest an jedem Knick), `winder` (gewendelt), `spiral` (Spindel); die letzten zwei sind experimentell und bis [#611](https://github.com/ghostcrawler24/Formwerk/issues/611) ein Validation Error | `landing` |
+| `parameters.walkingLineSide` | Lage der Lauflinie im Lauf, aufwärts gesehen: `center`, `left` (an der linken Kante) oder `right` | `center` |
+| `parameters.width` | Laufbreite, größer als 0 | 1.00 m |
+| `references.baseStorey`, `parameters.baseOffset` | Bezugsgeschoss mit Versatz | –, 0 |
+| `references.topStorey`, `parameters.topOffset` | Oberes Geschoss mit Versatz, Pflicht; es liegt höher als das Bezugsgeschoss | –, 0 |
+| `parameters.riserMode` | `targetRiser` (Zielsteigung) oder `stepRule` (Schrittmaßregel) | `targetRiser` |
+| `parameters.targetRiser` | Zielsteigung, nur bei `targetRiser` | 0.175 m |
+| `parameters.stepRule` | Schrittmaß 2 Steigungen + 1 Auftritt, nur bei `stepRule` | 0.63 m |
+| `parameters.riserCountOverride` | Anzahl Steigungen überschreiben, ganze Zahl ab 2 | keiner |
+| `parameters.goingOverride` | Auftritt überschreiben, größer als 0 | keiner |
+| `parameters.construction` | `solid` (massiv mit Laufplatte) oder `stringer` (Wangentreppe) | `solid` |
+| `parameters.waist.thickness`, `.materialRef` | Laufplatte quer zur Neigung, nur bei `solid` | 0.18 m |
+| `parameters.stringer.side`, `.height`, `.thickness`, `.materialRef` | Wange, nur bei `stringer`; Seite `both`, `left` oder `right` | `both`, 0.30 m, 0.05 m |
+| `parameters.tread.thickness`, `.nosing`, `.materialRef` | Trittstufe; die Unterschneidung darf 0 sein | 0.04 m, 0.03 m |
+| `parameters.riser.closed`, `.thickness` | Setzstufe geschlossen oder offen; Dicke nur, wenn geschlossen | `true`, 0.02 m |
+| `parameters.landing.length` | Podestlänge an der Außenkante | Laufbreite |
+| `parameters.landing.thickness`, `.materialRef` | Podest | 0.20 m |
+| `parameters.handrail.enabled` | Handlauf; die übrigen Felder gelten nur mit `true` | `false` |
+| `parameters.handrail.side`, `.height`, `.wallOffset`, `.materialRef` | Seite, Höhe über der Vorderkante der Stufen, Abstand zur Wand, Baustoff | `both`, 0.90 m, 0.05 m |
+| `parameters.handrail.profileRef` | Profil; Projekte haben noch keine Profile (M11.2), darum ist jeder Wert ein Validation Error | keiner (Standardprofil) |
+| `parameters.plan.numbers` | Stufennummern im Grundriss | `false` |
+| `layerRef`, Schnittkontur | wie bei jedem Bauteil | – |
+
+Eine neue Treppe bekommt als Baustoff jedes Teils den Baustoff „Allgemein“; ohne `materialRef` hat das Teil keinen. Werte eines Teils, das gerade nicht gilt (z. B. `waist` bei einer Wangentreppe), bleiben im Record stehen und wirken nicht.
+
+**Nur lesbar**, berechnet: `totalHeight` (Gesamthöhe), `riserCount` (Anzahl Steigungen), `riserHeight` (Steigungshöhe), `going` (Auftritt), `runLength` (Lauflänge ohne Podeste).
+
+## Aufteilung der Lauflinie
+
+Läufe, Podeste und Stufen berechnet eine einzige Stelle, [`stair/layout.rs`](../../crates/project-kernel/src/component/stair/layout.rs) (`StairLayout`). Körper, Grundriss, Mengen und Prüfung lesen sie von dort.
+
+- **Anzahl Steigungen:** Gesamthöhe ÷ Zielsteigung, aufgerundet, so dass keine Steigung höher ist. Bei der Schrittmaßregel die Anzahl, bei der 2 Steigungen + 1 Auftritt am nächsten beim Schrittmaß liegen. Eine überschriebene Anzahl gewinnt. Höchstens 500.
+- **Stufen:** Die letzte Steigung führt auf das obere Geschoss. Eine Treppe hat darum eine Trittstufe weniger als Steigungen, und jedes Podest ersetzt eine weitere.
+- **Auftritt:** für alle Stufen gleich: Lauflänge ohne Podeste ÷ Anzahl Trittstufen. Ein überschriebener Auftritt gewinnt; der letzte Lauf endet dann, wo seine Stufen enden, vor oder nach dem gezeichneten Austritt.
+- **Podest:** an jedem Knick. Es ist an seiner Außenkante `landing.length` lang und reicht mindestens bis zur Innenecke. Ein Lauf zwischen zwei Podesten braucht mindestens drei Steigungen; ist dafür kein Platz, werden beide zu einem Podest (Halbpodest der U-Treppe).
+- **Verteilung:** Die Trittstufen gehen einzeln an den Lauf mit dem meisten Platz für eine weitere; bei Gleichstand an den längeren, dann an den unteren. Der Auftritt ist der größte, der in alle Läufe passt; was in einem Lauf übrig bleibt, verlängert das Podest daneben.
+- Ändert sich die Geschosshöhe, ergeben sich neue Steigungen und ein neuer Cache Key.
+
+## Prüfung
+
+Validation Errors sind: weniger als zwei Punkte, zwei gleiche Punkte hintereinander oder eine Lauflinie, die auf sich selbst zurückläuft; Laufbreite oder andere Maße nicht größer als 0; ein oberes Geschoss, das fehlt oder nicht höher liegt; eine Gesamthöhe nicht größer als 0; eine ungültige Überschreibung (Anzahl unter 2 oder keine ganze Zahl, zu wenige Steigungen für die Läufe, Auftritt nicht größer als 0 oder nicht kleiner als das Schrittmaß); kein Platz für Podeste oder Stufen; ein Podest kürzer, als seine Ecke braucht; ein Baustoff, den es nicht gibt. Normwerte werden nicht geprüft.
+
+## Mengen
+
+`riserCount`, `runLength` (ohne Podeste), `treadArea` (Auftritt × Laufbreite aller Trittstufen, ohne Unterschneidung), `landingArea` und `height`. Das Volumen kommt mit dem Körper ([#605](https://github.com/ghostcrawler24/Formwerk/issues/605)).
+
+## KI
+
+Gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603), bis zum Werkzeug nur zum Finden, Verstehen und Ändern.
+
+- **Anlegen:** noch kein Befehl; er kommt mit dem Werkzeug ([#604](https://github.com/ghostcrawler24/Formwerk/issues/604)). `changeObjectParameters` ändert alle Felder der Tabelle.
+- **Erkennen:** Die Übersicht nennt Geschosse mit Versatz, Lauflinie, Lage, Form, Konstruktionsart, Laufbreite, Gesamthöhe, Steigungsverhältnis (`riserCount`, `riserHeight`, `going`), Lauflänge und Anzahl Podeste. `select_by_criteria` findet Treppen mit `type` `stair`, auch nach `height` (Gesamthöhe) und `buildingMaterial` (Baustoffe der Teile, die sie hat).
+- **Verständnis:** `describe_type stair` und der Agent Guide nennen Felder und Regeln.
+- **Im Panel:** *Suchen & Auswählen* bietet beim Kriterium *Typ* auch „Treppe“ an.

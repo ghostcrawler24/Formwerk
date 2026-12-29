@@ -27,8 +27,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Musterhaus with wall-001 on y = 0, 4 m long, and a box from (1, 2) to (3, 3) no tool draws. */
-function freeformBackend(): MockBackendClient {
+/**
+ * Musterhaus with wall-001 on y = 0, 4 m long, and a box from (1, 2) to (3, 3) no tool draws, the
+ * Freiform or the component `id` of the kind `objectType`.
+ */
+function freeformBackend(id = FREEFORM, objectType = "freeform"): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
   const scene = mockStoreyScene("storey-ground", [
     { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
@@ -39,7 +42,7 @@ function freeformBackend(): MockBackendClient {
     [3, 3],
     [1, 3],
   ];
-  project.scenes = [{ ...scene, meshes: [...scene.meshes, mockSlabMesh(FREEFORM, box, 1, 1)] }];
+  project.scenes = [{ ...scene, meshes: [...scene.meshes, mockSlabMesh(id, box, 1, 1)] }];
   return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
     folders: {
@@ -47,7 +50,7 @@ function freeformBackend(): MockBackendClient {
         project,
         components: [
           { id: "wall-001", objectType: "wall", storeyId: "storey-ground" },
-          { id: FREEFORM, objectType: "freeform", storeyId: "storey-ground" },
+          { id, objectType, storeyId: "storey-ground" },
         ],
       },
     },
@@ -134,6 +137,20 @@ test("the Working Changes and an issue name it like the core", async () => {
   expect(issueTextParts(`Zu #${FREEFORM}`, new Set())).toEqual([
     { kind: "text", text: "Zu " },
     { kind: "component", id: FREEFORM, current: null },
+  ]);
+});
+
+test("the Working Changes and an issue name a stair like the core (#603)", async () => {
+  const backend = freeformBackend("stair-001", "stair");
+  await backend.openProject(FOLDER);
+  await backend.deleteObjects(["stair-001"]);
+
+  expect(await backend.workingChanges()).toMatchObject({
+    data: { entries: [{ entityId: "stair-001", name: "Treppe", operation: "deleted" }] },
+  });
+  expect(issueTextParts("Zu #stair-001", new Set())).toEqual([
+    { kind: "text", text: "Zu " },
+    { kind: "component", id: "stair-001", current: null },
   ]);
 });
 
