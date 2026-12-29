@@ -5,7 +5,7 @@
 //! Seam A (ADR 0001).
 
 use project_kernel::{
-    CadAttributeEdit, CadAttributeKind, ChangeOutcome, ChangeStatus, ObjectTransform,
+    CadAttributeEdit, CadAttributeKind, ChangeOutcome, ChangeStatus, NewWall, ObjectTransform,
     ParameterCondition, ParameterGroup, ParameterKind, ParameterSetting, ParameterValue,
     ProjectChange, Transformation, ValidationSeverity, WallParameters, apply_change,
     cad_attribute_usages, derive_wall_parameters, load_project, object_parameters, parameter_list,
@@ -687,4 +687,40 @@ fn the_cache_key_changes_with_all_sides_and_with_the_surface_it_names() {
         renamed, overridden,
         "the entry of the Surface is part of it"
     );
+}
+
+/// „Seiten einzeln“ of the Werkzeug-Voreinstellungen without a Surface for any side, as they
+/// send it, also after the only one fell back because the project lacks it: the wall shows its
+/// Building Materials (#478).
+#[test]
+fn a_new_wall_with_separate_sides_that_are_all_empty_is_accepted_without_surfaces() {
+    let fixture = project_with_wall(json!({}));
+    let setting = |key: &str, value: Option<ParameterValue>| ParameterSetting {
+        key: key.to_string(),
+        value,
+    };
+    let parameters = vec![
+        ParameterSetting::number("height", 2.8),
+        ParameterSetting::number("thickness", 0.24),
+        setting("separateSides", Some(ParameterValue::Switch(true))),
+        setting("sideSurfaces.left", None),
+        setting("sideSurfaces.right", None),
+    ];
+
+    let outcome = apply_change(
+        fixture.path(),
+        &ProjectChange::CreateWall(NewWall {
+            base_storey: "storey-ground".to_string(),
+            start: [0.0, 5.0],
+            end: [4.0, 5.0],
+            parameters,
+            connections: Default::default(),
+        }),
+    )
+    .unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    let record: Value =
+        serde_json::from_str(&read(&fixture, "objects/wall-002/object.json")).unwrap();
+    assert_eq!(record["parameters"].get("sideSurfaces"), None);
 }

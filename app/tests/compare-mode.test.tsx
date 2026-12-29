@@ -278,8 +278,9 @@ test("the Umbau-Filter of the view keeps hiding what it hides in the Compare Mod
 
 /*
  * Die Farben des Compare Mode (#391): the working environment holds them (`compareColors`,
- * `compareChangedAsOverlay`), the dialog „Arbeitsumgebung“ in the group „Vergleich“ changes
- * them and the views in the Compare Mode take the new colours at once.
+ * `compareChangedAsOverlay`), the dialog „Arbeitsumgebung“ in the group „Diff-Farben
+ * (Vergleich und Merge)“ changes them and the views in the Compare Mode take the new colours at
+ * once.
  */
 
 /** Opens „Einstellungen › Arbeitsumgebung“ and returns the dialog. */
@@ -296,7 +297,7 @@ test("the default colours of the Compare Mode differ from those of the Umbau-Fil
   }
 });
 
-test("the group „Vergleich“ of „Arbeitsumgebung“ shows the defaults; new colours colour the views in the Compare Mode at once", async () => {
+test("the group „Diff-Farben (Vergleich und Merge)“ of „Arbeitsumgebung“ shows the defaults; new colours colour the views in the Compare Mode at once", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
   fireEvent.click(plan, clientPoint(plan, ON_WALL_002, CENTRE));
@@ -308,7 +309,7 @@ test("the group „Vergleich“ of „Arbeitsumgebung“ shows the defaults; new
   );
 
   const dialog = await openWorkEnvironment();
-  const group = within(dialog).getByRole("group", { name: "Vergleich" });
+  const group = within(dialog).getByRole("group", { name: "Diff-Farben (Vergleich und Merge)" });
   expect(within(group).getByLabelText("Unverändert")).toHaveValue(DEFAULT_COMPARE_COLORS.unchanged);
   expect(within(group).getByLabelText("Gelöscht")).toHaveValue(DEFAULT_COMPARE_COLORS.deleted);
   expect(within(group).getByLabelText("Hinzugefügt")).toHaveValue(DEFAULT_COMPARE_COLORS.added);

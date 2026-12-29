@@ -332,13 +332,14 @@ impl SceneSlab {
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneLine {
-    /// ID of the wall's 3D Object.
+    /// ID of the 3D Object of the wall or slab.
     pub entity_id: String,
     /// The polyline, `[x, y]` in metres, from its first point to its last; arcs split into
     /// chords no farther than 1 mm from them. A closed line repeats its first point at the
     /// end.
     pub points: Vec<[f64; 2]>,
-    /// Pen number: the wall's `cutContourPen`, 1 without one (see `pens`); for a boundary or
+    /// Pen number: the `cutContourPen` of the wall or slab (#471), 1 without one (see `pens`)
+    /// and for the slope arrows and slope dividers of a slab; for a boundary or
     /// an end line that of its layer (#180), the wall's `boundaryPen` or the layer's
     /// `boundaryPen` or `endPen` in the Assembly, else the contour pen.
     pub pen: u32,
@@ -347,8 +348,9 @@ pub struct SceneLine {
     /// Index of the layer, counted from 0 at the wall's left face: for a boundary the layer
     /// before it, for an end line its layer; `null` for contour and view lines.
     pub layer: Option<u32>,
-    /// ID of the Line Type (see `lineTypes`): for contour and view lines the wall's
-    /// `cutContourLineTypeRef` (#178), for a boundary the wall's or its layer's
+    /// ID of the Line Type (see `lineTypes`): for contour and view lines the
+    /// `cutContourLineTypeRef` of the wall (#178) or slab (#471, not for its slope arrows and
+    /// slope dividers), for a boundary the wall's or its layer's
     /// `boundaryLineTypeRef`, for an end line its layer's `endLineTypeRef` (#180); `null` for
     /// a solid line, also for one whose Line Type does not exist or is unreadable.
     pub line_type: Option<String>,
@@ -464,7 +466,7 @@ pub struct SceneOutline {
     pub entity_id: String,
     /// The closed outline, `[x, y]` in metres, its corners without repeating the first.
     pub points: Vec<[f64; 2]>,
-    /// Pen number: the wall's `cutContourPen`, 1 without one (see `pens`).
+    /// Pen number: the `cutContourPen` of the wall or slab (#471), 1 without one (see `pens`).
     pub pen: u32,
     /// Whether it is the outline of a cut area or a view line of a wall below the cut plane.
     pub kind: OutlineKind,
@@ -808,15 +810,16 @@ pub struct SceneMesh {
 #[serde(rename_all = "camelCase")]
 pub struct SceneFaceGroup {
     /// Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,
-    /// `bottom`), or a face inside it (`boundary-<n>` between layer n and n + 1, `notch`).
+    /// `bottom`) or of the slab (`top`, `bottom`, `edge-<n>`, `cutout-<k>-edge-<n>`), or a face
+    /// inside it (`boundary-<n>` between layer n and n + 1, `notch`, `slope-divider`).
     pub name: String,
     /// Position of the group's first index in `indices`.
     pub start: u32,
     /// Number of the group's indices, three per triangle.
     pub count: u32,
     /// ID of the Surface the faces show (see the Storey's `surfaces`): the one
-    /// `parameters.sideSurfaces` gives their side (#187), else that of the layer's Building
-    /// Material; `null` for none.
+    /// `parameters.sideSurfaces` gives their side (#187, #478), else the one of all sides, else
+    /// that of the layer's Building Material; `null` for none.
     pub surface_id: Option<String>,
 }
 

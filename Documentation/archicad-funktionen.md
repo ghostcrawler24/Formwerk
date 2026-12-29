@@ -1,6 +1,6 @@
 # Archicad-Kernfunktionen
 
-**Stand:** Beschlossen am 21.10.2026 für das MVP, nicht gebaut. Grundlage: Durchgang durch die Kernfunktionen von Archicad, festgehalten in `Verbesserungen/verbesserungen_PW.md` (Codes EB1 … J3).
+**Stand:** Beschlossen am 21.10.2026 für das MVP, teilweise gebaut (vor allem mit M3.2 bis M3.5 und M5; was, steht auf den verlinkten Seiten). Nicht gebaut sind unter anderem Zone, Durchbruch, Verschneidung, BIM-Daten, Module, das Zeichnen und Bearbeiten in 3D, die Annotationen und die Layouts. Grundlage: Durchgang durch die Kernfunktionen von Archicad, festgehalten in `Verbesserungen/verbesserungen_PW.md` (Codes EB1 … J3).
 
 **Regel:** Formwerk übernimmt die Kernfunktionen von Archicad als **Kopie**. Abweichungen („anders“) und was später kommt, stehen unten. Alles, was übernommen wird, gehört ins MVP.
 
@@ -82,5 +82,4 @@ Bildschraffur (SR1), STB-Import und -Export (ST5), Stütze und Balken (B1), Gel�
 
 ### Offen
 
-- **Taste für den Zauberstab** (D7): Die Leertaste bleibt für *Ansicht verschieben*.
-- **Feldnamen** aller neuen Felder und Dateien: legt der Spec des jeweiligen Meilensteins fest (siehe [Plan](../docs/plan.md)).
+- **Feldnamen** der noch nicht gebauten Felder und Dateien: legt der Spec des jeweiligen Meilensteins fest (siehe [Plan](../docs/plan.md)).

@@ -1,0 +1,660 @@
+{
+  "about": "„Wand anlegen“ und „Decke anlegen“ mit Verweisen, die es im Projekt nicht gibt (#478): die Seiten der Wand ohne Oberfläche, die Decke auf dem ersten Layer und ohne Baustoff, eine zweite statt mit Aufbau mit der Standarddicke, jeweils mit Hinweis.",
+  "folder": "attribut-der-voreinstellung-fehlt",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "attribut-der-voreinstellung-fehlt",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            5.0
+          ],
+          "end": [
+            4.0,
+            5.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            },
+            {
+              "key": "separateSides",
+              "value": true
+            },
+            {
+              "key": "sideSurfaces.left",
+              "value": "surface-098"
+            },
+            {
+              "key": "sideSurfaces.right",
+              "value": "surface-099"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "notice": "Die Oberfläche „surface-098“ der Voreinstellung gibt es im Projekt nicht; die Seite zeigt die Oberfläche des Baustoffs. Die Oberfläche „surface-099“ der Voreinstellung gibt es im Projekt nicht; die Seite zeigt die Oberfläche des Baustoffs.",
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "attribut-der-voreinstellung-fehlt",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        5.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        4.88
+                      ],
+                      [
+                        4.0,
+                        4.88
+                      ],
+                      [
+                        4.0,
+                        5.12
+                      ],
+                      [
+                        0.0,
+                        5.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createSlab",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "outline": [
+            {
+              "point": [
+                0.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                4.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                4.0,
+                3.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                0.0,
+                3.0
+              ],
+              "bulge": 0.0
+            }
+          ],
+          "parameters": [
+            {
+              "key": "structure",
+              "value": "thickness"
+            },
+            {
+              "key": "thickness",
+              "value": 0.3
+            },
+            {
+              "key": "materialRef",
+              "value": "material-099"
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-099"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "notice": "Den Baustoff „material-099“ der Voreinstellung gibt es im Projekt nicht; die Decke hat keinen Baustoff. Den Layer „layer-099“ der Voreinstellung gibt es im Projekt nicht; die Decke liegt auf „Wand“.",
+          "entries": [
+            {
+              "entityId": "slab-001",
+              "operation": "created",
+              "recordPath": "objects/slab-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "attribut-der-voreinstellung-fehlt",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Decke anlegen",
+            "undoSteps": [
+              "Decke anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        5.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        4.88
+                      ],
+                      [
+                        4.0,
+                        4.88
+                      ],
+                      [
+                        4.0,
+                        5.12
+                      ],
+                      [
+                        0.0,
+                        5.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ],
+                      [
+                        0.0,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.3,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createSlab",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "outline": [
+            {
+              "point": [
+                6.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                10.0,
+                0.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                10.0,
+                3.0
+              ],
+              "bulge": 0.0
+            },
+            {
+              "point": [
+                6.0,
+                3.0
+              ],
+              "bulge": 0.0
+            }
+          ],
+          "parameters": [
+            {
+              "key": "structure",
+              "value": "assembly"
+            },
+            {
+              "key": "thickness",
+              "value": 0.3
+            },
+            {
+              "key": "assemblyRef",
+              "value": "assembly-099"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "notice": "Den Aufbau „assembly-099“ der Voreinstellung gibt es im Projekt nicht; die Decke hat die Dicke 0,25 m ohne Baustoff.",
+          "entries": [
+            {
+              "entityId": "slab-002",
+              "operation": "created",
+              "recordPath": "objects/slab-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "attribut-der-voreinstellung-fehlt",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Decke anlegen",
+            "undoSteps": [
+              "Decke anlegen",
+              "Decke anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        5.0
+                      ],
+                      [
+                        4.0,
+                        5.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        4.88
+                      ],
+                      [
+                        4.0,
+                        4.88
+                      ],
+                      [
+                        4.0,
+                        5.12
+                      ],
+                      [
+                        0.0,
+                        5.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "slab-001",
+                    "points": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ],
+                      [
+                        0.0,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "points": [
+                      [
+                        6.0,
+                        0.0
+                      ],
+                      [
+                        10.0,
+                        0.0
+                      ],
+                      [
+                        10.0,
+                        3.0
+                      ],
+                      [
+                        6.0,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "view"
+                  }
+                ],
+                "slabs": [
+                  {
+                    "entityId": "slab-001",
+                    "outline": [
+                      {
+                        "point": [
+                          0.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          4.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          0.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.3,
+                    "top": 0.0
+                  },
+                  {
+                    "entityId": "slab-002",
+                    "outline": [
+                      {
+                        "point": [
+                          6.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          10.0,
+                          0.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          10.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      },
+                      {
+                        "point": [
+                          6.0,
+                          3.0
+                        ],
+                        "bulge": 0.0
+                      }
+                    ],
+                    "thickness": 0.25,
+                    "top": 0.0
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

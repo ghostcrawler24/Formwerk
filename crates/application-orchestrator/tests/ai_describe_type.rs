@@ -148,6 +148,73 @@ fn describe_type_names_where_each_field_of_the_wall_stands_in_its_record() {
     );
 }
 
+/// The contour and the Surfaces of the slab (#480): each field with its place in the record,
+/// and which Surface a side shows. `createSlab` names them as examples.
+#[test]
+fn describe_type_names_contour_and_surfaces_of_the_slab_and_which_surface_a_side_shows() {
+    let (results, _) = describe(&["slab", "createSlab"]);
+
+    let [slab, create_slab] = results.as_slice() else {
+        panic!("two results: {results:?}");
+    };
+    for key in [
+        "cutContourPen",
+        "cutContourLineTypeRef",
+        "surface",
+        "sideSurfaces.top",
+        "sideSurfaces.bottom",
+        "sideSurfaces.edge",
+    ] {
+        let line = field_line(slab, key);
+        assert!(
+            line.contains(&format!("im Record `parameters.{key}`")),
+            "{line}"
+        );
+    }
+    let separate = field_line(slab, "separateSides");
+    assert!(separate.contains("kein Feld des Records"), "{separate}");
+    let rule = |part: &str| {
+        slab.lines()
+            .find(|line| line.starts_with("- ") && line.contains(part))
+            .unwrap_or_else(|| panic!("no rule with {part} in\n{slab}"))
+    };
+    let surfaces = rule("gilt für alle Seiten");
+    for part in [
+        "(top)",
+        "(bottom)",
+        "(edge",
+        "vorgeht",
+        "Baustoff ihrer Schicht",
+    ] {
+        assert!(surfaces.contains(part), "{part}: {surfaces}");
+    }
+    let contour = rule("Der Konturstift");
+    for part in ["Stift 1", "durchgezogen", "Aussparungen"] {
+        assert!(contour.contains(part), "{part}: {contour}");
+    }
+    for key in [
+        "cutContourPen",
+        "cutContourLineTypeRef",
+        "surface",
+        "sideSurfaces.top",
+    ] {
+        assert!(create_slab.contains(key), "{key}: {create_slab}");
+    }
+}
+
+/// A command can have more than one example (#480): the wall's thickness, then the Surfaces
+/// and the pen of a slab.
+#[test]
+fn describe_type_shows_every_example_of_a_command() {
+    let (results, _) = describe(&["changeObjectParameters"]);
+
+    let examples: Vec<&str> = results[0].split("## Beispiel").skip(1).collect();
+    assert_eq!(examples.len(), 2, "{}", results[0]);
+    assert!(examples[0].contains("\"wall-002\""), "{}", examples[0]);
+    assert!(examples[1].contains("\"slab-001\""), "{}", examples[1]);
+    assert!(examples[1].contains("\"cutContourPen\""), "{}", examples[1]);
+}
+
 #[test]
 fn describe_type_gives_the_rules_of_an_opening_and_the_fields_of_attributes_project_and_storeys() {
     let (results, _) = describe(&["window", "assembly", "project", "storeys"]);

@@ -1,5 +1,5 @@
-//! A view on a Model Branch (#385, „View auf Branch, nur lesbar“): the floor plan of a Storey
-//! and the values of its components on a branch other than the one the project folder shows,
+//! A view on a Model Branch (#385, „View auf Branch, nur lesbar“): the floor plan of a Storey,
+//! the values of its components and what their settings dialog names (#472) on a branch other than the one the project folder shows,
 //! from the state of the last commit of that branch, without a checkout (see `state_scene.rs`,
 //! „Szene eines Stands“). Only to look at: the operations that
 //! change the project take no branch, they change the current one.
@@ -9,11 +9,13 @@ use std::sync::Arc;
 use project_kernel::{Clipboard, ProjectSnapshot};
 use version_control::VersionControlError;
 
+use crate::cad_attributes::cad_attributes_of;
 use crate::model_commit::version_control_error;
-use crate::parameters::object_parameters_of;
+use crate::parameters::{object_parameters_of, parameter_list_of};
 use crate::projects::kernel_error;
 use crate::{
-    AllStoreysScene, CommentThread, ObjectParameter, Orchestrator, OrchestratorError, StoreyScene,
+    AllStoreysScene, CadAttributeList, CommentThread, ObjectParameter, Orchestrator,
+    OrchestratorError, ParameterDefinition, StoreyScene,
 };
 
 impl Orchestrator {
@@ -46,6 +48,30 @@ impl Orchestrator {
     ) -> Result<Vec<ObjectParameter>, OrchestratorError> {
         let (_, snapshot) = self.branch_snapshot(branch)?;
         object_parameters_of(&snapshot, entity_ids)
+    }
+
+    /// The parameter list of the tool `tool` like [`Orchestrator::parameter_list`], with the
+    /// CAD Attributes and Storeys of the Model Branch `branch` as options, from the state of
+    /// its last commit (#472): what the settings dialog of a view on that branch names, only to
+    /// look at. An error as with [`Orchestrator::branch_scene`] and for a tool without a list.
+    pub fn branch_parameter_list(
+        &mut self,
+        branch: &str,
+        tool: &str,
+    ) -> Result<Vec<ParameterDefinition>, OrchestratorError> {
+        let (_, snapshot) = self.branch_snapshot(branch)?;
+        parameter_list_of(&snapshot, tool)
+    }
+
+    /// The CAD Attributes of the Model Branch `branch` like [`Orchestrator::cad_attributes`],
+    /// from the state of its last commit (#472): what the previews in the settings dialog of a
+    /// view on that branch show. Errors as with [`Orchestrator::branch_scene`].
+    pub fn branch_cad_attributes(
+        &mut self,
+        branch: &str,
+    ) -> Result<Vec<CadAttributeList>, OrchestratorError> {
+        let (_, snapshot) = self.branch_snapshot(branch)?;
+        Ok(cad_attributes_of(&snapshot))
     }
 
     /// „Kopieren“ in a view on the Model Branch `branch`: the 3D Objects `entity_ids` of the

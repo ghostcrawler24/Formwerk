@@ -54,7 +54,7 @@ export interface MoveAlongAction extends EditActionInstance {
    * reference point, that click as the drawing aid sets it. Without a click, or with a
    * selection that is not only openings, nothing starts.
    */
-  readonly start: (from: HotspotClick | null) => void;
+  readonly start: (from: HotspotClick | null) => void | false;
   /** Hands the Edit Action the pointer of the viewport, in project coordinates. */
   readonly onPointer: (pointer: ViewportPointer) => void;
   /** Cancels a move, with its reference point; the selection stays. Whether one was on. */
@@ -67,8 +67,8 @@ export interface MoveAlongAction extends EditActionInstance {
  * point (the next click) move each selected window and door along its own wall by the part of
  * the way between the two points that runs along the wall, to the millimetre, through
  * `BackendClient` in one change („Zielpunkt klicken, Escape bricht ab.“, with the preview, →
- * click). Only the distance of the centre changes; the points are set by the drawing aid, as
- * with „Verschieben“; the first opening's new centre snaps to the middle of the wall, to the
+ * click). With a Markierungsbereich only those in it move (#473). Only the distance of the
+ * centre changes; the points are set by the drawing aid, as with „Verschieben“; the first opening's new centre snaps to the middle of the wall, to the
  * same gaps and edges of the openings that stay and to their flushes (see `OpeningSnap.ts`),
  * and the others keep their way relative to it. Typing a distance (and an angle) opens the Eingabefeld am Zeiger (see
  * {@link usePointerField}), and Enter moves there. Afterwards the Edit Action is off and the
@@ -81,6 +81,7 @@ function useMoveAlongAction({
   openings = [],
   aids,
   handleChange,
+  subjects: limited,
 }: EditActionContext): MoveAlongAction {
   const backend = useBackend();
   const units = useUnits();
@@ -89,7 +90,7 @@ function useMoveAlongAction({
   const [pointer, setPointer] = useState<ProjectPoint | null>(null);
   // The shapes of the drawing aid at the pointer.
   const [aidPreview, setAidPreview] = useState<readonly PreviewShape[]>([]);
-  // The openings selected when the move started.
+  // The openings selected when the move started, in the Markierungsbereich if there is one.
   const [subjects, setSubjects] = useState<readonly SceneOpening[]>([]);
   const active = reference !== null;
 
@@ -108,10 +109,14 @@ function useMoveAlongAction({
     if (selected.length === 0 || selected.length !== selection.ids.size) {
       return;
     }
+    const inside = limited();
+    if (inside === null) {
+      return false;
+    }
     const { point } = drawingAid({ pointer: from.pointer, walls, aids }).point;
     setReference(point);
     setPointer(point);
-    setSubjects(selected);
+    setSubjects(selected.filter(({ entityId }) => inside.includes(entityId)));
   };
 
   const finish = (from: ProjectPoint, target: ProjectPoint) => {

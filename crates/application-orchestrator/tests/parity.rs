@@ -2619,6 +2619,268 @@ fn einstellungen_aendern_bezugsgeschoss() {
 }
 
 #[test]
+fn geschosse_aendern_mit_fenster() {
+    check_parity(
+        "geschosse-aendern-mit-fenster",
+        "„Geschosse ändern“ mit Fenster und Tür: ein Obergeschoss mit einer Wand, darin ein \
+         Fenster und eine Tür; das Erdgeschoss wird höher, das Obergeschoss steigt mit seinen \
+         Öffnungen, dann Rückgängig und Wiederholen.",
+        &[
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 },
+                    { "id": null, "name": "Obergeschoss", "elevation": 3.0, "height": 3.0 }
+                ]]),
+            ),
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "baseStorey", "value": "storey-001" }]]),
+            ),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createDoor",
+                json!([door("wall-001", 4.0, "left", "right")]),
+            ),
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.4 },
+                    { "id": "storey-001", "name": "Obergeschoss", "elevation": 3.4, "height": 3.0 }
+                ]]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+/// `component`, a wall or slab as the UI sends it, with `settings` after its parameters.
+fn with_settings(
+    mut component: serde_json::Value,
+    settings: &[serde_json::Value],
+) -> serde_json::Value {
+    component["parameters"]
+        .as_array_mut()
+        .expect("the parameters are a list")
+        .extend(settings.iter().cloned());
+    component
+}
+
+#[test]
+fn linientyp_der_voreinstellung_fehlt() {
+    check_parity(
+        "linientyp-der-voreinstellung-fehlt",
+        "„Wand anlegen“ und „Decke anlegen“ mit einem Linientyp, den es im Projekt nicht gibt \
+         (#471): die Kontur fällt auf den ersten durchgehenden zurück, die Schichtlinien der Wand \
+         auf die ihres Aufbaus, jeweils mit Hinweis.",
+        &[
+            call(
+                "createWall",
+                json!([with_settings(
+                    wall([0.0, 0.0], [4.0, 0.0]),
+                    &[
+                        json!({ "key": "cutContourLineTypeRef", "value": "line-type-099" }),
+                        json!({ "key": "boundaryLineTypeRef", "value": "line-type-098" }),
+                    ],
+                )]),
+            ),
+            call(
+                "createSlab",
+                json!([with_settings(
+                    slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]),
+                    &[json!({ "key": "cutContourLineTypeRef", "value": "line-type-099" })],
+                )]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn attribut_der_voreinstellung_fehlt() {
+    let slab_with = |x: f64, parameters: serde_json::Value| {
+        let mut slab = slab(&[[x, 0.0], [x + 4.0, 0.0], [x + 4.0, 3.0], [x, 3.0]]);
+        slab["parameters"] = parameters;
+        slab
+    };
+    check_parity(
+        "attribut-der-voreinstellung-fehlt",
+        "„Wand anlegen“ und „Decke anlegen“ mit Verweisen, die es im Projekt nicht gibt (#478): \
+         die Seiten der Wand ohne Oberfläche, die Decke auf dem ersten Layer und ohne Baustoff, \
+         eine zweite statt mit Aufbau mit der Standarddicke, jeweils mit Hinweis.",
+        &[
+            call(
+                "createWall",
+                json!([with_settings(
+                    wall([0.0, 5.0], [4.0, 5.0]),
+                    &[
+                        json!({ "key": "separateSides", "value": true }),
+                        json!({ "key": "sideSurfaces.left", "value": "surface-098" }),
+                        json!({ "key": "sideSurfaces.right", "value": "surface-099" }),
+                    ],
+                )]),
+            ),
+            call(
+                "createSlab",
+                json!([slab_with(
+                    0.0,
+                    json!([
+                        { "key": "structure", "value": "thickness" },
+                        { "key": "thickness", "value": 0.3 },
+                        { "key": "materialRef", "value": "material-099" },
+                        { "key": "layerRef", "value": "layer-099" }
+                    ])
+                )]),
+            ),
+            call(
+                "createSlab",
+                json!([slab_with(
+                    6.0,
+                    json!([
+                        { "key": "structure", "value": "assembly" },
+                        { "key": "thickness", "value": 0.3 },
+                        { "key": "assemblyRef", "value": "assembly-099" }
+                    ])
+                )]),
+            ),
+        ],
+    );
+}
+
+#[test]
+fn oberes_geschoss_der_voreinstellung() {
+    check_parity(
+        "oberes-geschoss-der-voreinstellung",
+        "„Wand anlegen“ mit einem oberen Geschoss aus den Voreinstellungen (#323): eines, das es \
+         im Projekt nicht gibt (die Wand hat keines und ihre eigene Höhe, mit Hinweis, ohne \
+         Versatz oben), dann ein Obergeschoss, eine Wand bis zu ihm mit beiden Versätzen, und \
+         „Wände anlegen“ mit dem fehlenden (ein Hinweis für beide).",
+        &[
+            call(
+                "createWall",
+                json!([with_settings(
+                    wall([0.0, 0.0], [4.0, 0.0]),
+                    &[
+                        json!({ "key": "topStorey", "value": "storey-099" }),
+                        json!({ "key": "topOffset", "value": -0.2 }),
+                    ],
+                )]),
+            ),
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 },
+                    { "id": null, "name": "Obergeschoss", "elevation": 3.0, "height": 3.0 }
+                ]]),
+            ),
+            call(
+                "createWall",
+                json!([with_settings(
+                    wall([0.0, 2.0], [4.0, 2.0]),
+                    &[
+                        json!({ "key": "baseOffset", "value": 0.1 }),
+                        json!({ "key": "topStorey", "value": "storey-001" }),
+                        json!({ "key": "topOffset", "value": -0.2 }),
+                    ],
+                )]),
+            ),
+            call(
+                "createWalls",
+                json!([
+                    [
+                        with_settings(
+                            wall([0.0, 4.0], [4.0, 4.0]),
+                            &[json!({ "key": "topStorey", "value": "storey-099" })],
+                        ),
+                        with_settings(
+                            wall([4.0, 4.0], [4.0, 7.0]),
+                            &[json!({ "key": "topStorey", "value": "storey-099" })],
+                        ),
+                    ],
+                    "open"
+                ]),
+            ),
+        ],
+    );
+}
+
+/// The layers of an Assembly as the UI sends them, `thicknesses` in metres, the first the core.
+fn assembly_layers(thicknesses: &[f64]) -> serde_json::Value {
+    thicknesses
+        .iter()
+        .enumerate()
+        .map(|(index, thickness)| {
+            json!([
+                { "key": "materialRef", "value": "material-001" },
+                { "key": "thickness", "value": thickness },
+                { "key": "kind", "value": if index == 0 { "core" } else { "finish" } },
+            ])
+        })
+        .collect()
+}
+
+#[test]
+fn aufbau_des_projekts() {
+    let change_layers = |thicknesses: &[f64]| {
+        call(
+            "changeCadAttributes",
+            json!([[{
+                "action": "change",
+                "id": "assembly-003",
+                "settings": [{ "key": "layers", "value": assembly_layers(thicknesses) }],
+            }]]),
+        )
+    };
+    let assembly = json!([
+        { "key": "structure", "value": "assembly" },
+        { "key": "assemblyRef", "value": "assembly-003" },
+        { "key": "referenceSide", "value": "layer" },
+        { "key": "referenceLayerBoundary", "value": 1 },
+    ]);
+    let mut assembly_wall = wall([0.0, 0.0], [4.0, 0.0]);
+    assembly_wall["parameters"] = assembly.clone();
+    assembly_wall = with_settings(assembly_wall, &[json!({ "key": "height", "value": 2.8 })]);
+    let mut assembly_slab = slab(&[[0.0, 2.0], [4.0, 2.0], [4.0, 5.0], [0.0, 5.0]]);
+    assembly_slab["parameters"] = assembly;
+    check_parity(
+        "aufbau-des-projekts",
+        "Die Dicke eines Aufbaus kommt aus den Attributen des Projekts (#482): ein neuer Aufbau \
+         mit drei Schichten, eine Wand und eine Decke mit ihm und mit der Bezugslinie auf seiner \
+         ersten Schichtgrenze, eine Wand mit Dicke auf ihn umgestellt, der Aufbau dicker (alle \
+         drei folgen), dann mit einer einzigen Schicht (Meldung der Prüfung, die Schichtgrenze \
+         gibt es nicht mehr), Rückgängig und Wiederholen.",
+        &[
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "assembly",
+                    "settings": [
+                        { "key": "name", "value": "Dämmbeton" },
+                        { "key": "layers", "value": assembly_layers(&[0.2, 0.16, 0.02]) },
+                    ],
+                }]]),
+            ),
+            call("createWall", json!([assembly_wall])),
+            call("createSlab", json!([assembly_slab])),
+            call("createWall", json!([wall([0.0, 7.0], [4.0, 7.0])])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-002"], [{ "key": "assemblyRef", "value": "assembly-003" }]]),
+            ),
+            change_layers(&[0.25, 0.2, 0.02]),
+            change_layers(&[0.25]),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
 fn einstellungen_aendern_decke() {
     let rectangle = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]];
     check_parity(
@@ -2626,7 +2888,11 @@ fn einstellungen_aendern_decke() {
         "„Einstellungen ändern“ an der Decke (#305): zwei Decken angelegt, eine neue Bezugsseite \
          (unten, der Körper bleibt, der Versatz ändert sich), die Funktion beider Decken, eine \
          Schicht ohne Aufbau und ein Abstand ausserhalb der Dicke (Fehler), Rückgängig und \
-         Wiederholen.",
+         Wiederholen, Konturstift und Linientyp der Kontur (#471), ein Linientyp, den es nicht \
+         gibt (Fehler), beide wieder leer, eine Oberfläche für alle Seiten (#478), dann „Seiten \
+         einzeln“ mit oben und Kanten, eine Oberfläche, die es nicht gibt (Fehler), eine Seite, \
+         die die Decke nicht hat (Fehler), zurück zu allen Seiten, eine Seite vor „Seiten einzeln“ \
+         aus (Fehler), danach (gilt), und ein Baustoff neben einem Aufbau (Fehler).",
         &[
             call("createSlab", json!([slab(&rectangle)])),
             call(
@@ -2670,6 +2936,105 @@ fn einstellungen_aendern_decke() {
             ),
             call("undo", json!([])),
             call("redo", json!([])),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001", "slab-002"],
+                    [
+                        { "key": "cutContourPen", "value": 5 },
+                        { "key": "cutContourLineTypeRef", "value": "line-type-002" }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [{ "key": "cutContourLineTypeRef", "value": "line-type-099" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [
+                        { "key": "cutContourPen", "value": null },
+                        { "key": "cutContourLineTypeRef", "value": null }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001", "slab-002"],
+                    [{ "key": "surface", "value": "surface-001" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [
+                        { "key": "separateSides", "value": true },
+                        { "key": "sideSurfaces.top", "value": "surface-002" },
+                        { "key": "sideSurfaces.edge", "value": "surface-001" }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [{ "key": "sideSurfaces.bottom", "value": "surface-099" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [{ "key": "sideSurfaces.left", "value": "surface-001" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [
+                        { "key": "surface", "value": "surface-002" },
+                        { "key": "separateSides", "value": false }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [
+                        { "key": "sideSurfaces.top", "value": "surface-001" },
+                        { "key": "separateSides", "value": false }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [
+                        { "key": "separateSides", "value": false },
+                        { "key": "sideSurfaces.top", "value": "surface-001" }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [
+                        { "key": "assemblyRef", "value": "assembly-002" },
+                        { "key": "materialRef", "value": "material-001" }
+                    ]
+                ]),
+            ),
         ],
     );
 }
@@ -4165,6 +4530,52 @@ fn branch_floor_plan() {
 }
 
 #[test]
+fn branch_names() {
+    check_parity(
+        "branch-namen",
+        "Was der nur lesbare Einstellungsdialog einer View auf einem Branch nennt (#472): eine \
+         Wand, Model Commit; in variante ein Dachgeschoss und eine Layer-Kombination, committet; \
+         zurück auf main. Die Parameterliste und die CAD-Attribute von variante nennen beide, die \
+         von main nicht. Ein unbekannter Branch und ein Werkzeug ohne Parameterliste sind Fehler.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Eine Wand", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 },
+                    { "id": null, "name": "Dachgeschoss", "elevation": 3.0, "height": 3.0 }
+                ]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([
+                    [{
+                        "action": "create",
+                        "kind": "layerCombination",
+                        "settings": [
+                            { "key": "name", "value": "Nur Rohbau" },
+                            { "key": "layers", "value": [] }
+                        ]
+                    }],
+                    null
+                ]),
+            ),
+            call("modelCommit", json!(["Dachgeschoss und Kombination", ""])),
+            call("switchBranch", json!(["main"])),
+            call("branchParameterList", json!(["variante", "wall"])),
+            call("branchParameterList", json!(["main", "wall"])),
+            call("branchCadAttributes", json!(["variante"])),
+            call("branchCadAttributes", json!(["main"])),
+            call("branchParameterList", json!(["skizze", "wall"])),
+            call("branchCadAttributes", json!(["skizze"])),
+            call("branchParameterList", json!(["variante", "roof"])),
+        ],
+    );
+}
+
+#[test]
 fn take_over_from_branch() {
     check_parity(
         "uebernehmen",
@@ -4818,6 +5229,93 @@ fn eckfenster_partnerwand() {
             ),
             call("deleteObjects", json!([["window-001"]])),
             call("deleteObjects", json!([["wall-002"]])),
+        ],
+    );
+}
+
+#[test]
+fn oberflaeche_aller_seiten_neben_einer_seite() {
+    let slab_at = |x: f64| slab(&[[x, 0.0], [x + 4.0, 0.0], [x + 4.0, 3.0], [x, 3.0]]);
+    // What the Pipette saves of a component with both.
+    let both = json!([
+        { "key": "surface", "value": "surface-001" },
+        { "key": "separateSides", "value": true },
+        { "key": "sideSurfaces.top", "value": "surface-002" }
+    ]);
+    check_parity(
+        "oberflaeche-aller-seiten-neben-einer-seite",
+        "„Spritze“ mit Voreinstellungen, die eine Oberfläche für alle Seiten und eine für oben \
+         haben (Review M5.2): jede Seite ohne eigene bekommt die gemeinsame, an Wand und Decke; \
+         noch einmal ändert nichts, ebenso an einem Bauteil, das selbst beide hat und schon so \
+         aussieht. Voreinstellungen mit nur einer Seite nehmen ihm die gemeinsame Oberfläche.",
+        &[
+            call("createWall", json!([wall([0.0, 5.0], [4.0, 5.0])])),
+            call("createWall", json!([wall([0.0, 7.0], [4.0, 7.0])])),
+            call("createSlab", json!([slab_at(0.0)])),
+            call("createSlab", json!([slab_at(6.0)])),
+            call("saveToolPresets", json!(["wall", both])),
+            call("saveToolPresets", json!(["slab", both])),
+            call("sprayToolPresets", json!(["wall-001"])),
+            call("sprayToolPresets", json!(["wall-001"])),
+            call("sprayToolPresets", json!(["wall-002"])),
+            call("sprayToolPresets", json!(["slab-001"])),
+            call("sprayToolPresets", json!(["slab-001"])),
+            call("sprayToolPresets", json!(["slab-002"])),
+            call("objectParameters", json!([["wall-002"]])),
+            call("objectParameters", json!([["slab-002"]])),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["wall-002"],
+                    [{ "key": "separateSides", "value": false }, { "key": "surface", "value": "surface-001" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-002"],
+                    [{ "key": "separateSides", "value": false }, { "key": "surface", "value": "surface-001" }]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["wall-002"], [{ "key": "sideSurfaces.top", "value": "surface-002" }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["slab-002"], [{ "key": "sideSurfaces.top", "value": "surface-002" }]]),
+            ),
+            call("sprayToolPresets", json!(["wall-002"])),
+            call("sprayToolPresets", json!(["slab-002"])),
+            call("objectParameters", json!([["wall-002"]])),
+            call("objectParameters", json!([["slab-002"]])),
+            call(
+                "saveToolPresets",
+                json!(["wall", [
+                    { "key": "surface", "value": null },
+                    { "key": "separateSides", "value": true },
+                    { "key": "sideSurfaces.left", "value": null },
+                    { "key": "sideSurfaces.right", "value": null },
+                    { "key": "sideSurfaces.start", "value": null },
+                    { "key": "sideSurfaces.end", "value": null },
+                    { "key": "sideSurfaces.top", "value": "surface-001" },
+                    { "key": "sideSurfaces.bottom", "value": null }
+                ]]),
+            ),
+            call(
+                "saveToolPresets",
+                json!(["slab", [
+                    { "key": "surface", "value": null },
+                    { "key": "separateSides", "value": true },
+                    { "key": "sideSurfaces.top", "value": "surface-001" },
+                    { "key": "sideSurfaces.bottom", "value": null },
+                    { "key": "sideSurfaces.edge", "value": null }
+                ]]),
+            ),
+            call("sprayToolPresets", json!(["wall-002"])),
+            call("sprayToolPresets", json!(["slab-002"])),
+            call("objectParameters", json!([["wall-002"]])),
+            call("objectParameters", json!([["slab-002"]])),
         ],
     );
 }

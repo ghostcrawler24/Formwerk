@@ -9,6 +9,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
+import { appearanceFields } from "./AppearanceInfobox";
 import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
 import { valueOf } from "./ParameterForm";
@@ -30,7 +31,7 @@ export interface SlabSource {
 /** What changing each field does; the source decides (the project or the presets). */
 export interface SlabFieldChanges {
   /** Gives the parameter `key` the value `value`. */
-  readonly parameter: (key: string, value: ParameterValue) => void | Promise<void>;
+  readonly parameter: (key: string, value: ParameterValue | null) => void | Promise<void>;
 }
 
 /**
@@ -48,8 +49,8 @@ const NEXT_REFERENCE_SIDE: Readonly<Record<string, string>> = {
  * Assemblies for slabs with their previews, while the parameter list says it applies), „Dicke“
  * (read only with an Assembly), „Bezugsseite“ (the label of its option, with the button to
  * switch on), „Bezugsgeschoss“ (a choice of the Storeys, not for the presets, #324), „Versatz“ (to the Storey, also 0 and less), „Funktion“, „Oberkante“ (the height
- * of the top above the project zero, read only, only for a slab of the project), „Layer“ and
- * „Umbau-Status“. A field whose parameter the list lacks is left out.
+ * of the top above the project zero, read only, only for a slab of the project),
+ * „Konturstift“ and „Oberfläche“ (see {@link appearanceFields}), „Layer“ and „Umbau-Status“. A field whose parameter the list lacks is left out.
  */
 export function slabFields(
   source: SlabSource,
@@ -162,6 +163,15 @@ export function slabFields(
       onCommit: () => undefined,
     });
   }
+  fields.push(
+    ...appearanceFields(
+      "slab-",
+      source.parameters,
+      source.values,
+      source.attributes,
+      change.parameter,
+    ),
+  );
   for (const [key, id] of [
     ["layerRef", "slab-layer"],
     ["renovationStatus", "slab-renovation-status"],

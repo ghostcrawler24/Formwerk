@@ -1067,6 +1067,68 @@
         },
         { "text": "Die Wand wall~WG-7f3k9q ist jetzt 3,00 m hoch." }
       ]
+    },
+    {
+      "id": "decke-oberflaechen",
+      "milestone": "M5.2",
+      "category": "zeichnen",
+      "text": "Lege über dem Raum aus den vier Aussenwänden (Ecken (0, 0) und (8, 6), ohne die Wand in der Mitte) eine Decke an, 20 cm dick, Unterkante auf 2,80 m. Gib ihr dann oben die Oberfläche Holz und unten die Oberfläche Putz, und zeichne ihre Kontur mit Stift 3. Nenne am Ende die Oberflächen oben und unten und den Konturstift.",
+      "mode": "approval",
+      "expect": [
+        { "criteria": [{ "field": "type", "operator": "is", "value": "slab" }], "count": 1 },
+        {
+          "parametersOf": [{ "field": "type", "operator": "is", "value": "slab" }],
+          "values": {
+            "thickness": 0.2,
+            "sideSurfaces.top": "surface-wood",
+            "sideSurfaces.bottom": "surface-plaster",
+            "cutContourPen": 3
+          }
+        },
+        { "heightOf": "slab-001", "bottom": 2.8, "top": 3.0 },
+        { "answerContains": ["Holz"] },
+        { "answerContains": ["Putz"] }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "createSlab",
+                  "baseStorey": "storey-ground",
+                  "outline": [
+                    { "point": [-0.12, -0.12], "bulge": 0 },
+                    { "point": [8.12, -0.12], "bulge": 0 },
+                    { "point": [8.12, 6.12], "bulge": 0 },
+                    { "point": [-0.12, 6.12], "bulge": 0 }
+                  ],
+                  "parameters": [
+                    { "key": "thickness", "value": 0.2 },
+                    { "key": "baseOffset", "value": 3.0 }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": ["slab-001"],
+                  "settings": [
+                    { "key": "sideSurfaces.top", "value": "surface-wood" },
+                    { "key": "sideSurfaces.bottom", "value": "surface-plaster" },
+                    { "key": "cutContourPen", "value": 3 }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        { "text": "Die Decke hat oben Holz, unten Putz und den Konturstift 3." }
+      ]
     }
   ]
 }

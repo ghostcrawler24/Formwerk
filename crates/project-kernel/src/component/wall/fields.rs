@@ -9,25 +9,25 @@
 
 use serde_json::Value;
 
+use super::super::contour::contour_fields;
 use super::super::thickness::thickness;
 use crate::ProjectSnapshot;
 use crate::cad_attribute_table::pen;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
-use crate::derivation::{DEFAULT_CUT_CONTOUR_PEN, ReferenceSide};
+use crate::derivation::ReferenceSide;
 use crate::general_material::general_material;
 use crate::hatch_orientation::{HATCH_ORIENTATION, HatchOrientation};
-use crate::line_types::{LineTypeKind, derive_line_types};
 use crate::numerical_interpretation::{
     json_number, resolved_wall_height, round_coordinate, wall_base_offset, wall_top_storey,
 };
 use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
-    ParameterOption, ParameterSetting, ParameterValue, json_value,
+    ParameterOption, ParameterSetting, ParameterValue,
 };
 use crate::parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 use crate::side_surfaces::{
-    ALL_SIDES, SEPARATE_SIDES, separate_sides, side_of_key, side_surface_parameters,
-    write_separate_sides, write_side_surface,
+    ALL_SIDES, SEPARATE_SIDES, separate_sides, side_surface_parameters, write_separate_sides,
+    write_side_surface,
 };
 use crate::storey_move::{BASE_STOREY, TOP_STOREY};
 
@@ -48,13 +48,6 @@ pub(super) const BASE_OFFSET: &str = "baseOffset";
 /// Key of the offset of the wall's top from its Top Storey, `parameters.topOffset`.
 pub(super) const TOP_OFFSET: &str = "topOffset";
 
-/// Key of the pen of the wall's contour, `parameters.cutContourPen`: pen 1 without one.
-pub(super) const CUT_CONTOUR_PEN: &str = "cutContourPen";
-
-/// Key of the Line Type of the wall's contour, `parameters.cutContourLineTypeRef`: solid
-/// without one.
-pub(super) const CUT_CONTOUR_LINE_TYPE_REF: &str = "cutContourLineTypeRef";
-
 /// Key of the pen of every boundary between two layers of the wall, `parameters.boundaryPen`
 /// (#180): those of its Assembly without one.
 const BOUNDARY_PEN: &str = "boundaryPen";
@@ -65,6 +58,17 @@ const ARC_ANGLE: &str = "arcAngle";
 
 /// The magnitude of an arc angle stays below a full circle (degrees).
 const FULL_CIRCLE: f64 = 360.0;
+
+/// The sides of a wall that can have a Surface of their own (see `side_surfaces.rs`), with
+/// the label of their field, in the order of the parameter list and of the record.
+pub(super) const WALL_SIDES: [(&str, &str); 6] = [
+    ("left", "Links"),
+    ("right", "Rechts"),
+    ("start", "Anfang"),
+    ("end", "Ende"),
+    ("top", "Oben"),
+    ("bottom", "Unten"),
+];
 
 /// How a field of the wall is read from the record `json`.
 type Read = fn(&SchemaField, &ProjectSnapshot, &Value) -> Option<ParameterValue>;
@@ -288,6 +292,7 @@ pub(crate) fn inclination() -> ParameterDefinition {
 
 /// The fields of the wall, in the order of the dialog, with the group „Oberflächen“ last.
 fn fields() -> Vec<WallField> {
+    let [contour_pen, contour_line_type] = contour_fields();
     let only_with_value = |key: &str, value: &str| {
         Some(ParameterCondition {
             key: key.to_string(),
@@ -519,26 +524,9 @@ fn fields() -> Vec<WallField> {
         )
         .read_by(read_hatch_orientation)
         .omitting_standard(),
-        // Pen and Line Type of the contour, also of the view lines (#178). None is pen 1
-        // and solid, as in the record.
-        WallField::new(
-            SchemaField::new(display(pen(CUT_CONTOUR_PEN, "Konturstift")))
-                .at("parameters.cutContourPen")
-                .standard(contour_pen())
-                .initial(InitialValue::Value(contour_pen())),
-        ),
-        WallField::new(
-            SchemaField::new(display(parameter(
-                CUT_CONTOUR_LINE_TYPE_REF,
-                "Linientyp der Kontur",
-                ParameterGroup::Display,
-                ParameterKind::CadAttribute(CadAttributeKind::LineType),
-            )))
-            .at("parameters.cutContourLineTypeRef")
-            .initial(InitialValue::FromProject(|snapshot, _| {
-                first_solid_line_type(snapshot).map(ParameterValue::Text)
-            })),
-        ),
+        // Pen and Line Type of the contour, also of the view lines (#178).
+        WallField::new(contour_pen),
+        WallField::new(contour_line_type),
         // Pen and Line Type of every boundary between two layers (#180). None takes those of
         // each layer of the Assembly.
         entry(
@@ -555,7 +543,11 @@ fn fields() -> Vec<WallField> {
             "parameters.boundaryLineTypeRef",
         ),
     ];
-    fields.extend(side_surface_parameters().into_iter().map(surface_field));
+    fields.extend(
+        side_surface_parameters(&WALL_SIDES)
+            .into_iter()
+            .map(surface_field),
+    );
     fields
 }
 
@@ -579,20 +571,18 @@ fn surface_field(definition: ParameterDefinition) -> WallField {
     } else if key == SEPARATE_SIDES {
         WallField::new(field.initial(InitialValue::Value(ParameterValue::Switch(false))))
             .read_by(|_, _, json| Some(ParameterValue::Switch(separate_sides(json))))
-            .written_by(write_separate)
+            .written_by(|_, json, value, _| write_separate_sides(json, value))
             .not_in_record()
     } else {
-        WallField::new(field.at(&format!("parameters.{key}"))).written_by(write_side)
+        WallField::new(field.at(&format!("parameters.{key}"))).written_by(
+            // Into its object, in the order of the sides (see `side_surfaces.rs`).
+            |field, json, value, _| write_side_surface(json, &field.definition.key, value),
+        )
     }
 }
 
 fn text(text: &str) -> ParameterValue {
     ParameterValue::Text(text.to_string())
-}
-
-/// Pen 1, the pen of a contour without `parameters.cutContourPen`.
-fn contour_pen() -> ParameterValue {
-    ParameterValue::Number(f64::from(DEFAULT_CUT_CONTOUR_PEN))
 }
 
 /// The Building Material „Allgemein“ of the project if it may be used with walls (#214),
@@ -609,15 +599,6 @@ fn first_material_for_walls(snapshot: &ProjectSnapshot) -> Option<String> {
             entry.kind() == CadAttributeKind::BuildingMaterial && entry.is_used_with("wall")
         })
         .map(|entry| entry.id().to_string())
-}
-
-/// The first solid Line Type of the project, in the order of its file (#210); `None` without
-/// one, which draws solid as well.
-fn first_solid_line_type(snapshot: &ProjectSnapshot) -> Option<String> {
-    derive_line_types(snapshot)
-        .into_iter()
-        .find(|line_type| line_type.kind() == LineTypeKind::Solid)
-        .map(|line_type| line_type.id().to_string())
 }
 
 fn read_at_path(
@@ -809,38 +790,6 @@ fn remove_thickness(json: &mut Value) {
         parameters.shift_remove("materialRef");
         // The layers of the Assembly have their own (#195).
         parameters.shift_remove(HATCH_ORIENTATION);
-    }
-}
-
-/// „Seiten einzeln“ on removes the Surface of all sides, off the sides (#196).
-fn write_separate(
-    _field: &SchemaField,
-    json: &mut Value,
-    value: Option<&ParameterValue>,
-    _height: Option<f64>,
-) {
-    if let (Some(parameters), Some(ParameterValue::Switch(separate))) = (
-        json.get_mut("parameters").and_then(Value::as_object_mut),
-        value,
-    ) {
-        write_separate_sides(parameters, *separate);
-    }
-}
-
-/// The Surface of a side (`sideSurfaces.<side>`) goes into the object
-/// `parameters.sideSurfaces`, in the order of the sides (see `side_surfaces.rs`).
-fn write_side(
-    field: &SchemaField,
-    json: &mut Value,
-    value: Option<&ParameterValue>,
-    _height: Option<f64>,
-) {
-    let Some(side) = side_of_key(&field.definition.key) else {
-        return;
-    };
-    let value = value.map(|value| json_value(value, &field.definition.kind));
-    if let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut) {
-        write_side_surface(parameters, side, value);
     }
 }
 

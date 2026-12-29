@@ -62,6 +62,11 @@ fn slab_ids(state: &ProjectState) -> Vec<&str> {
         .collect()
 }
 
+fn record(folder: &std::path::Path, id: &str) -> serde_json::Value {
+    let text = std::fs::read_to_string(folder.join(format!("objects/{id}/object.json"))).unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
 #[test]
 fn a_slab_created_through_the_orchestrator_stands_in_the_scene_with_its_contour() {
     let user_data = UserDataFolder::new();
@@ -179,6 +184,15 @@ fn the_presets_of_the_slab_start_with_the_standard_values_and_live_in_the_user_f
             set("coverForegroundPen", None),
             set("coverBackgroundPen", None),
             set("coverHatchOrientation", None),
+            // Like the wall's (#471).
+            set("cutContourPen", Some(ParameterValue::Number(1.0))),
+            set("cutContourLineTypeRef", text("line-type-001")),
+            // The Surfaces of the Building Material (#478).
+            set("surface", None),
+            set("separateSides", Some(ParameterValue::Switch(false))),
+            set("sideSurfaces.top", None),
+            set("sideSurfaces.bottom", None),
+            set("sideSurfaces.edge", None),
             set("renovationStatus", text("new")),
         ]
     );
@@ -231,10 +245,7 @@ fn a_reference_of_the_presets_the_project_lacks_falls_back_with_a_notice() {
              die Decke liegt auf „Wand“."
         )
     );
-    let record: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(folder.path().join("objects/slab-001/object.json")).unwrap(),
-    )
-    .unwrap();
+    let record = record(folder.path(), "slab-001");
     assert_eq!(record["layerRef"], "layer-001");
     assert_eq!(
         record["parameters"],
@@ -242,7 +253,105 @@ fn a_reference_of_the_presets_the_project_lacks_falls_back_with_a_notice() {
             "referenceSide": "top",
             "baseOffset": 0.0,
             "function": "floor",
-            "thickness": 0.25
+            "thickness": 0.25,
+            "cutContourPen": 1,
+            "cutContourLineTypeRef": "line-type-001"
         })
+    );
+}
+
+#[test]
+fn the_presets_of_the_slab_keep_pen_and_line_type_of_the_contour_and_new_slabs_take_them() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    orchestrator
+        .save_tool_presets(
+            "slab",
+            &[
+                set("cutContourPen", Some(ParameterValue::Number(5.0))),
+                set("cutContourLineTypeRef", text("line-type-002")),
+            ],
+        )
+        .unwrap();
+    let mut restarted = orchestrator_with(FakeEngine::new(), &user_data);
+    restarted.open_project(folder.path()).unwrap();
+    let presets = restarted.tool_presets("slab").unwrap();
+
+    let result = restarted.create_slab(&slab(&RECTANGLE, presets)).unwrap();
+
+    assert_accepted(&result);
+    assert_eq!(result.notice, None);
+    let parameters = &record(folder.path(), "slab-001")["parameters"];
+    assert_eq!(parameters["cutContourPen"], 5);
+    assert_eq!(parameters["cutContourLineTypeRef"], "line-type-002");
+}
+
+#[test]
+fn a_line_type_of_the_presets_the_project_lacks_falls_back_to_the_first_solid_one() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    orchestrator
+        .save_tool_presets(
+            "slab",
+            &[set("cutContourLineTypeRef", text("line-type-099"))],
+        )
+        .unwrap();
+    let presets = orchestrator.tool_presets("slab").unwrap();
+
+    let result = orchestrator
+        .create_slab(&slab(&RECTANGLE, presets))
+        .unwrap();
+
+    assert_accepted(&result);
+    assert_eq!(
+        result.notice.as_deref(),
+        Some(
+            "Den Linientyp „line-type-099“ der Voreinstellung gibt es im Projekt nicht; \
+             die Kontur der Decke hat „Durchgezogen“."
+        )
+    );
+    assert_eq!(
+        record(folder.path(), "slab-001")["parameters"]["cutContourLineTypeRef"],
+        "line-type-001"
+    );
+}
+
+#[test]
+fn a_new_slab_takes_the_surfaces_of_the_presets_and_one_the_project_lacks_falls_back() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    orchestrator
+        .save_tool_presets(
+            "slab",
+            &[
+                set("separateSides", Some(ParameterValue::Switch(true))),
+                set("sideSurfaces.top", text("surface-002")),
+                set("sideSurfaces.bottom", text("surface-099")),
+            ],
+        )
+        .unwrap();
+    let presets = orchestrator.tool_presets("slab").unwrap();
+
+    let result = orchestrator
+        .create_slab(&slab(&RECTANGLE, presets))
+        .unwrap();
+
+    assert_accepted(&result);
+    assert_eq!(
+        result.notice.as_deref(),
+        Some(
+            "Die Oberfläche „surface-099“ der Voreinstellung gibt es im Projekt nicht; \
+             die Seite zeigt die Oberfläche des Baustoffs."
+        )
+    );
+    assert_eq!(
+        record(folder.path(), "slab-001")["parameters"]["sideSurfaces"],
+        serde_json::json!({ "top": "surface-002" })
     );
 }

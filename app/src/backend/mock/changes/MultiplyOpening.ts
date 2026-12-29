@@ -10,7 +10,7 @@ import {
   type MockChange,
 } from "../MockProject";
 import { findOpening, lockErrors, openingParameters } from "../OpeningSettings";
-import { openingEnds, openingsOf, overlapErrors } from "../Openings";
+import { inRecordOrder, openingEnds, openingsOf, overlapErrors } from "../Openings";
 
 /**
  * „Öffnung multiplizieren“ (#339) like the core: `count` copies of the window or door along
@@ -65,7 +65,7 @@ export function multiplyOpening({ entityId, count, distance }: MultiplyOpening):
     );
     const scenes = state.project.scenes.map((candidate) =>
       candidate === scene
-        ? { ...candidate, openings: [...kept, ...copies] }
+        ? { ...candidate, openings: inRecordOrder([...kept, ...copies]) }
         : candidate,
     );
     if (overlaps.length > 0) {

@@ -4,7 +4,8 @@ import { expect } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
-import { findToolButton } from "./shellButtons";
+import { mockSlabMesh } from "../src/backend/mock/Scene";
+import { findToolButton, showAiTab } from "./shellButtons";
 
 // The branch button of the panel Git and its list (#376), for every test that switches,
 // creates, merges or deletes a branch through the UI.
@@ -95,6 +96,14 @@ export async function createBranch(name: string): Promise<HTMLElement> {
   return dialog;
 }
 
+/** Selects `id` in the panel *Bauteile*, in the view shown. */
+export async function selectInPanel(id: string): Promise<void> {
+  await showAiTab();
+  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
+  const region = within(right).getByRole("region", { name: "Bauteile" });
+  fireEvent.click(await within(region).findByRole("button", { name: id }));
+}
+
 // Two branches of Musterhaus for the tests of views on a branch, overlays and the Compare Mode
 // (#385, #392, #393, #394), named after what the branch `variante` changed.
 
@@ -119,11 +128,64 @@ export function twoWallsBackend(): MockBackendClient {
 }
 
 /**
- * Opens Musterhaus of `backend` (see {@link twoWallsBackend}), lets `change` change the new
- * branch `variante`, commits it and switches back to `main`; returns the floor plan of the
- * Erdgeschoss on `main`, with both walls.
+ * Musterhaus with a window and a slab: wall-001 from (0, 0) to (6, 0) with window-001 at 1 m,
+ * 1.2 m wide, and slab-001 from (10, 0) to (14, 3), 0.25 m thick.
  */
-async function withVariante(
+export function windowAndSlabBackend(): MockBackendClient {
+  const project = mockProject(MUSTERHAUS, "Musterhaus");
+  const scene = mockStoreyScene("storey-ground", [
+    { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 6, y: 0 } },
+  ]);
+  const outline: [number, number][] = [
+    [10, 0],
+    [14, 0],
+    [14, 3],
+    [10, 3],
+  ];
+  project.scenes = [
+    {
+      ...scene,
+      openings: [
+        {
+          entityId: "window-001",
+          hostId: "wall-001",
+          kind: "window",
+          centerDistance: 1,
+          width: 1.2,
+          bottom: 0.9,
+          top: 2.15,
+          ends: [
+            [0.4, 0],
+            [1.6, 0],
+          ],
+          exteriorSide: "left",
+          locked: false,
+          aiAccess: "free",
+        },
+      ],
+      slabs: [
+        {
+          entityId: "slab-001",
+          outline: outline.map((point) => ({ point, bulge: 0 })),
+          thickness: 0.25,
+          top: 0,
+        },
+      ],
+      meshes: [...scene.meshes, mockSlabMesh("slab-001", outline, 0, 0.25)],
+    },
+  ];
+  return new MockBackendClient({
+    recentProjects: [{ folder: MUSTERHAUS, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [MUSTERHAUS]: { project } },
+  });
+}
+
+/**
+ * Opens Musterhaus of `backend` (see {@link twoWallsBackend}, {@link windowAndSlabBackend}),
+ * lets `change` change the new branch `variante`, commits it and switches back to `main`;
+ * returns the floor plan of the Erdgeschoss on `main`.
+ */
+export async function withVariante(
   backend: MockBackendClient,
   title: string,
   change: () => Promise<void>,

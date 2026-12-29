@@ -280,12 +280,14 @@ export function Workspace({
     () =>
       lastStoreyId === null || lastMarquee === null
         ? null
-        : touchedBy(
-            lastMarquee.points,
-            lastMarquee.scope === "single"
-              ? sceneOf(project, lastStoreyId).meshes
-              : project.allStoreysScene.meshes,
-          ),
+        : touchedBy(lastMarquee.points, {
+            meshes: (lastMarquee.scope === "single"
+              ? sceneOf(project, lastStoreyId)
+              : project.allStoreysScene
+            ).meshes,
+            // What has no mesh does not show in 3D, wherever its outline lies.
+            outlines: [],
+          }),
     [project, lastStoreyId, lastMarquee],
   );
   const [seenBranches, setSeenBranches] = useState<readonly string[]>([]);
@@ -964,6 +966,7 @@ function workspaceRegistrations({
                 storeys={project.storeys}
                 storeyId={lastStoreyId}
                 selection={mergeSelection}
+                compareColors={inputAids.environment.compareColors}
               />
             ),
           } satisfies Registration,

@@ -194,6 +194,16 @@ pub enum Check {
         from: Direction,
         order: Vec<String>,
     },
+    /// Every component that the criteria `parametersOf` hit, and at least one, has the
+    /// values `values`, by the keys of its parameter list, as its parameters give them:
+    /// `null` for a parameter without a value (#480), e.g. the pen or the Surface of a side
+    /// (`sideSurfaces.top`), which no criterion names. A side without a Surface of its own
+    /// has the one of all sides (`surface`), as it shows it.
+    #[serde(rename_all = "camelCase")]
+    ParametersOf {
+        parameters_of: Vec<Criterion>,
+        values: BTreeMap<String, Option<ParameterValue>>,
+    },
 }
 
 /// The tolerance of a check of positions and heights without one (metres).
@@ -1331,6 +1341,26 @@ fn evaluate(
                 Err(why) => (false, why),
             }
         }
+        Check::ParametersOf {
+            parameters_of,
+            values,
+        } => match hits(parameters_of, None) {
+            Ok(ids) => {
+                let components: Vec<(bool, String)> = ids
+                    .iter()
+                    .map(|id| has_values(orchestrator, id, values))
+                    .collect();
+                (
+                    !components.is_empty() && components.iter().all(|(met, _)| *met),
+                    components
+                        .into_iter()
+                        .map(|(_, found)| found)
+                        .collect::<Vec<_>>()
+                        .join(" | "),
+                )
+            }
+            Err(error) => (false, error),
+        },
     };
     AiTestCheck {
         check: describe(check),
@@ -1350,6 +1380,58 @@ fn description(orchestrator: &Orchestrator, id: &str) -> Option<String> {
             Some(ParameterValue::Text(text)) => Some(text),
             _ => None,
         })
+}
+
+/// Whether the component `id` has the values `wanted`, and its ID with the values it has for
+/// their keys. A key its parameter list lacks is not met. A side without a Surface of its own
+/// has the one of all sides, however the order was carried out: with one Surface per side, or
+/// with one for all and another for a side.
+fn has_values(
+    orchestrator: &Orchestrator,
+    id: &str,
+    wanted: &BTreeMap<String, Option<ParameterValue>>,
+) -> (bool, String) {
+    let parameters = match orchestrator.object_parameters(&[id.to_string()]) {
+        Ok(parameters) => parameters,
+        Err(error) => return (false, format!("{id}: {error}")),
+    };
+    let mut met = true;
+    let found: Vec<String> = wanted
+        .iter()
+        .map(
+            |(key, value)| match parameters.iter().find(|parameter| parameter.key == *key) {
+                Some(parameter) => {
+                    let all_sides = || {
+                        parameters
+                            .iter()
+                            .find(|other| {
+                                key.starts_with("sideSurfaces.") && other.key == "surface"
+                            })
+                            .and_then(|other| other.value.clone())
+                    };
+                    let effective = parameter.value.clone().or_else(all_sides);
+                    met &= effective == *value;
+                    format!("{key} = {}", value_text(effective.as_ref()))
+                }
+                None => {
+                    met = false;
+                    format!("{key} fehlt")
+                }
+            },
+        )
+        .collect();
+    (met, format!("{id}: {}", found.join(", ")))
+}
+
+/// The value of a parameter in the result, `–` for none.
+fn value_text(value: Option<&ParameterValue>) -> String {
+    match value {
+        None => "–".to_string(),
+        Some(ParameterValue::Number(number)) => number.to_string(),
+        Some(ParameterValue::Text(text)) => text.clone(),
+        Some(ParameterValue::Switch(on)) => on.to_string(),
+        Some(ParameterValue::Rows(rows)) => format!("{} Zeilen", rows.len()),
+    }
 }
 
 /// The walls the record of the wall `wall_id` names in its connections, at its ends and on
@@ -1578,6 +1660,18 @@ fn describe(check: &Check) -> String {
             "Schichten von {layers_of} von {} her: {}",
             from.name(),
             order.join(", ")
+        ),
+        Check::ParametersOf {
+            parameters_of,
+            values,
+        } => format!(
+            "Werte von {}: {}",
+            criteria(parameters_of),
+            values
+                .iter()
+                .map(|(key, value)| format!("{key} = {}", value_text(value.as_ref())))
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
     }
 }

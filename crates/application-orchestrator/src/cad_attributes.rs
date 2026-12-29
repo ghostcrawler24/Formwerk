@@ -3,7 +3,7 @@
 //! ändern“ on the path of `changes.rs`. What an entry is and what is valid comes from the
 //! Project Kernel.
 
-use project_kernel::ProjectChange;
+use project_kernel::{ProjectChange, ProjectSnapshot};
 use serde::{Deserialize, Serialize};
 
 use crate::changes::ChangeResult;
@@ -75,44 +75,7 @@ impl Orchestrator {
     /// Combination (none without `cad/layer-combinations.json`, #176), Window Type and Door
     /// Type (none without their files, #344). An error without an open project.
     pub fn cad_attributes(&self) -> Result<Vec<CadAttributeList>, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
-        let usages = project_kernel::cad_attribute_usages(snapshot);
-        let shown = |settings: Vec<project_kernel::ParameterSetting>| {
-            settings
-                .into_iter()
-                .map(|setting| ObjectParameter {
-                    key: setting.key,
-                    value: setting.value.map(ParameterValue::from),
-                    varied: false,
-                    origin: None,
-                })
-                .collect()
-        };
-        Ok(project_kernel::CadAttributeKind::ALL
-            .into_iter()
-            .map(|kind| CadAttributeList {
-                kind: kind.into(),
-                parameters: project_kernel::cad_attribute_parameter_list(kind)
-                    .into_iter()
-                    .map(|parameter| definition(snapshot, parameter))
-                    .collect(),
-                new_values: shown(project_kernel::new_cad_attribute_values(snapshot, kind)),
-                entries: snapshot
-                    .cad_attributes()
-                    .iter()
-                    .filter(|entry| entry.kind() == kind)
-                    .map(|entry| CadAttributeEntry {
-                        id: entry.id().to_string(),
-                        name: entry.name().to_string(),
-                        values: shown(project_kernel::cad_attribute_values(entry)),
-                        usages: usages
-                            .get(entry.id())
-                            .map_or(0, |count| u32::try_from(*count).unwrap_or(u32::MAX)),
-                    })
-                    .collect(),
-                supplied: supplied(kind, shown),
-            })
-            .collect())
+        Ok(cad_attributes_of(&self.current_project()?.snapshot))
     }
 
     /// „Attribute ändern“: applies `edits` to the CAD Attributes of the open project, all
@@ -147,6 +110,49 @@ impl Orchestrator {
         let failure = change.describe().failure();
         self.apply_as(&change, step_name, failure)
     }
+}
+
+/// The CAD Attributes of the state `snapshot`, one list per kind as
+/// [`Orchestrator::cad_attributes`] says: the open project, or the state of a commit for a
+/// view on a Model Branch (#472).
+pub(crate) fn cad_attributes_of(snapshot: &ProjectSnapshot) -> Vec<CadAttributeList> {
+    let usages = project_kernel::cad_attribute_usages(snapshot);
+    let shown = |settings: Vec<project_kernel::ParameterSetting>| {
+        settings
+            .into_iter()
+            .map(|setting| ObjectParameter {
+                key: setting.key,
+                value: setting.value.map(ParameterValue::from),
+                varied: false,
+                origin: None,
+            })
+            .collect()
+    };
+    project_kernel::CadAttributeKind::ALL
+        .into_iter()
+        .map(|kind| CadAttributeList {
+            kind: kind.into(),
+            parameters: project_kernel::cad_attribute_parameter_list(kind)
+                .into_iter()
+                .map(|parameter| definition(snapshot, parameter))
+                .collect(),
+            new_values: shown(project_kernel::new_cad_attribute_values(snapshot, kind)),
+            entries: snapshot
+                .cad_attributes()
+                .iter()
+                .filter(|entry| entry.kind() == kind)
+                .map(|entry| CadAttributeEntry {
+                    id: entry.id().to_string(),
+                    name: entry.name().to_string(),
+                    values: shown(project_kernel::cad_attribute_values(entry)),
+                    usages: usages
+                        .get(entry.id())
+                        .map_or(0, |count| u32::try_from(*count).unwrap_or(u32::MAX)),
+                })
+                .collect(),
+            supplied: supplied(kind, shown),
+        })
+        .collect()
 }
 
 /// The change „Attribute ändern“ of the Project Kernel for `edits`.

@@ -64,6 +64,7 @@ import {
 } from "./BuiltinTextures";
 import {
   markColours,
+  type ViewportDrawnMark,
   type ViewportMark,
   type ViewportMarkChange,
   type ViewportMarks,
@@ -235,7 +236,7 @@ export interface ModelViewportContent {
    * The marks of a state of a merge (#379, see {@link ModelViewport.setMarks}), in their
    * order; `[]` without them.
    */
-  readonly marks: readonly ViewportMark[];
+  readonly marks: readonly ViewportDrawnMark[];
   /** The IDs of the deleted components it draws from the marks, each once, in their order. */
   readonly deletedIds: readonly string[];
   /**
@@ -366,12 +367,14 @@ export class ModelViewport {
   #highlighted: ReadonlySet<string> = new Set();
   /** The marks of a state of a merge (#379), see {@link setMarks}. */
   #marks: ViewportMark[] = [];
-  /** The materials of the marks: created, updated, confirmed; deleted ones pale. */
-  readonly #markMaterials: Record<
-    Exclude<ViewportMarkChange, "deleted"> | "confirmed",
-    MeshLambertMaterial
-  >;
-  readonly #deletedMaterials: Record<"deleted" | "confirmed", MeshLambertMaterial>;
+  /**
+   * The materials of the marks in their colours: created, updated, confirmed; deleted ones
+   * pale. `null` without marks.
+   */
+  #markMaterials: {
+    shown: Record<Exclude<ViewportMarkChange, "deleted"> | "confirmed", MeshLambertMaterial>;
+    deleted: Record<"deleted" | "confirmed", MeshLambertMaterial>;
+  } | null = null;
   /** What the marks show deleted, from the common state; never hit by a click. */
   readonly #deleted = new Group();
   /** The Compare Mode (#390), see {@link setComparison}, and its materials. */
@@ -452,25 +455,6 @@ export class ModelViewport {
       colour("--dim", "#86868b").getStyle(),
     );
     this.#scene.add(this.#proposed.group);
-    // The colours of the marks of the floor plan of a merge (#368).
-    const marks = markColours(host);
-    const marked = (colour: string) => new MeshLambertMaterial({ color: new Color(colour) });
-    const deleted = (colour: string) =>
-      new MeshLambertMaterial({
-        color: new Color(colour),
-        transparent: true,
-        opacity: 0.3,
-        depthWrite: false,
-      });
-    this.#markMaterials = {
-      created: marked(marks.created),
-      updated: marked(marks.updated),
-      confirmed: marked(marks.confirmed),
-    };
-    this.#deletedMaterials = {
-      deleted: deleted(marks.deleted),
-      confirmed: deleted(marks.confirmed),
-    };
     this.#scene.add(this.#deleted);
     this.#applyLights();
 
@@ -577,14 +561,34 @@ export class ModelViewport {
 
   /**
    * Colours the components by `marks`, those of a state of a merge (#379), instead of the
-   * previous ones; `null`: none. As in its floor plan, created components are green, updated
-   * ones yellow and confirmed ones grey; the deleted ones, which the scene does not have,
-   * are drawn from the meshes of `marks`, red (grey once confirmed) and translucent, and
-   * cannot be clicked. A highlighted component keeps the highlight; a new scene keeps them.
+   * previous ones; `null`: none. As in its floor plan, each component is in the colour of the
+   * diff palette for what was done to it, confirmed ones in that of unchanged; the deleted
+   * ones, which the scene does not have, are drawn from the meshes of `marks`, translucent,
+   * and cannot be clicked. A highlighted component keeps the highlight; a new scene keeps them.
    */
   setMarks(marks: ViewportMarks | null): void {
     this.#marks = marks === null ? [] : marks.marks.map((mark) => ({ ...mark }));
     this.#clearDeleted();
+    this.#disposeMarkMaterials();
+    if (marks !== null) {
+      const colours = markColours(marks.colours);
+      const marked = (colour: string) => new MeshLambertMaterial({ color: new Color(colour) });
+      const pale = (colour: string) =>
+        new MeshLambertMaterial({
+          color: new Color(colour),
+          transparent: true,
+          opacity: 0.3,
+          depthWrite: false,
+        });
+      this.#markMaterials = {
+        shown: {
+          created: marked(colours.created),
+          updated: marked(colours.updated),
+          confirmed: marked(colours.confirmed),
+        },
+        deleted: { deleted: pale(colours.deleted), confirmed: pale(colours.confirmed) },
+      };
+    }
     const deleted = new Map(
       this.#marks.filter(({ change }) => change === "deleted").map((mark) => [mark.entityId, mark]),
     );
@@ -597,10 +601,7 @@ export class ModelViewport {
       geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
       geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
       geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-      const shape = new Mesh(
-        geometry,
-        this.#deletedMaterials[mark.confirmed ? "confirmed" : "deleted"],
-      );
+      const shape = new Mesh(geometry, this.#materialOfMark(mark));
       shape.name = mesh.entityId;
       this.#deleted.add(shape);
     }
@@ -728,7 +729,16 @@ export class ModelViewport {
         .map((object) => object.name)
         .filter((id) => this.#highlighted.has(id)),
       proposed: this.#proposed.content(),
-      marks: this.#marks.map((mark) => ({ ...mark })),
+      marks: this.#marks.map((mark) => {
+        const drawn = [...this.#objects.children, ...this.#deleted.children].some(
+          (object) => object.name === mark.entityId,
+        );
+        return {
+          ...mark,
+          colour: drawn ? `#${this.#materialOfMark(mark).color.getHexString()}` : null,
+          dashed: false,
+        };
+      }),
       deletedIds: [...new Set(this.#deleted.children.map((shape) => shape.name))],
       comparison:
         this.#comparison === null
@@ -775,12 +785,7 @@ export class ModelViewport {
     this.#disposeComparisonMaterials();
     this.#highlightMaterial.dispose();
     this.#edgeMaterial.dispose();
-    for (const material of [
-      ...Object.values(this.#markMaterials),
-      ...Object.values(this.#deletedMaterials),
-    ]) {
-      material.dispose();
-    }
+    this.#disposeMarkMaterials();
     this.#proposed.dispose();
     for (const texture of this.#textures.values()) {
       texture.dispose();
@@ -1007,6 +1012,28 @@ export class ModelViewport {
     });
   }
 
+  /** The material `mark` is drawn in; only with marks. */
+  #materialOfMark({ change, confirmed }: ViewportMark): MeshLambertMaterial {
+    const materials = this.#markMaterials!;
+    return change === "deleted"
+      ? materials.deleted[confirmed ? "confirmed" : "deleted"]
+      : materials.shown[confirmed ? "confirmed" : change];
+  }
+
+  #disposeMarkMaterials(): void {
+    const materials = this.#markMaterials;
+    if (materials === null) {
+      return;
+    }
+    for (const material of [
+      ...Object.values(materials.shown),
+      ...Object.values(materials.deleted),
+    ]) {
+      material.dispose();
+    }
+    this.#markMaterials = null;
+  }
+
   /**
    * Gives every mesh the material of its Surface in the display mode, a mesh with groups of
    * faces one per group, or the highlight to the whole mesh, or else the colour of its mark
@@ -1034,7 +1061,7 @@ export class ModelViewport {
               ? comparison.changed
               : comparison.added
           : mark !== undefined && mark.change !== "deleted"
-          ? this.#markMaterials[mark.confirmed ? "confirmed" : mark.change]
+          ? this.#materialOfMark(mark)
           : groups.length > 0
             ? groups.map((group) => materialOf(group.surface))
             : materialOf(surface);

@@ -280,16 +280,7 @@ impl Orchestrator {
         &self,
         tool: &str,
     ) -> Result<Vec<ParameterDefinition>, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
-        let list = project_kernel::parameter_list(tool).ok_or_else(|| {
-            OrchestratorError::NoParameterList {
-                tool: tool.to_string(),
-            }
-        })?;
-        Ok(list
-            .into_iter()
-            .map(|parameter| definition(snapshot, parameter))
-            .collect())
+        parameter_list_of(&self.current_project()?.snapshot, tool)
     }
 
     /// The values of the components `entity_ids` of the open project, per parameter of
@@ -375,8 +366,10 @@ impl Orchestrator {
             .filter(|setting| transferred(&setting.key))
             .collect();
         let (presets, notice) = new_parameters(snapshot, tool, &presets);
-        let current = project_kernel::object_parameters(snapshot, entity_id)
+        let recorded = project_kernel::object_parameters(snapshot, entity_id)
             .map_err(|error| kernel_error(snapshot.root(), error))?;
+        // A Surface of all sides beside that of a side counts as one per side, like in presets.
+        let current = project_kernel::surfaces_by_side(tool, &recorded);
         // The wall as it would be: its values, with those of the presets in their place.
         let merged: Vec<project_kernel::ParameterSetting> = current
             .iter()
@@ -387,12 +380,28 @@ impl Orchestrator {
                     .map_or_else(|| setting.clone(), |preset| preset.clone().into())
             })
             .collect();
-        // Only what changes: an unchanged Reference Side moves no axis.
-        let settings = project_kernel::applicable_settings(tool, &merged)
+        let applicable: Vec<_> = project_kernel::applicable_settings(tool, &merged)
             .into_iter()
             .filter(|setting| presets.iter().any(|preset| preset.key == setting.key))
-            .filter(|setting| !current.contains(setting))
             .collect();
+        // Only what changes: an unchanged Reference Side moves no axis.
+        let mut settings = Vec::new();
+        if applicable.iter().any(|setting| !current.contains(setting)) {
+            // The Surface of all sides the record has beside that of a side goes, unless the
+            // presets have one: a side they leave empty would show it.
+            let dropped = current.iter().filter(|setting| {
+                setting.value.is_none()
+                    && !recorded.contains(setting)
+                    && !applicable.iter().any(|other| other.key == setting.key)
+            });
+            settings.extend(dropped.cloned());
+            settings.extend(
+                applicable
+                    .iter()
+                    .filter(|setting| !recorded.contains(setting))
+                    .cloned(),
+            );
+        }
         let change = ProjectChange::ChangeObjectParameters {
             entity_ids: vec![entity_id.to_string()],
             settings,
@@ -405,6 +414,23 @@ impl Orchestrator {
         result.add_notice(notice);
         Ok(result)
     }
+}
+
+/// The parameter list of the tool `tool` with the CAD Attributes and Storeys of the state
+/// `snapshot`, as [`Orchestrator::parameter_list`] says: the open project, or the state of a
+/// commit for a view on a Model Branch (#472).
+pub(crate) fn parameter_list_of(
+    snapshot: &ProjectSnapshot,
+    tool: &str,
+) -> Result<Vec<ParameterDefinition>, OrchestratorError> {
+    let list =
+        project_kernel::parameter_list(tool).ok_or_else(|| OrchestratorError::NoParameterList {
+            tool: tool.to_string(),
+        })?;
+    Ok(list
+        .into_iter()
+        .map(|parameter| definition(snapshot, parameter))
+        .collect())
 }
 
 /// The values of the components `entity_ids` of the state `snapshot`, merged as

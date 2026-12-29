@@ -7,12 +7,14 @@
 //!
 //! A new kind is a module here and a line in [`component_module`] (its variant and text in
 //! `component_kind.rs`, whose `match` the compiler holds to it). Window and door share
-//! `opening/`, wall and slab „Dicke oder Aufbau“ (`thickness.rs`); `shape.rs` holds the
+//! `opening/`, wall and slab „Dicke oder Aufbau“ (`thickness.rs`) and
+//! pen and Line Type of the contour (`contour.rs`); `shape.rs` holds the
 //! box arithmetic of bounding boxes and quantities; the description of every kind stands
 //! once in `description.rs`. See ADR 0010.
 
 mod beam;
 mod column;
+pub(crate) mod contour;
 pub(crate) mod description;
 pub(crate) mod door;
 mod generic_object;
@@ -56,6 +58,14 @@ pub trait ComponentModule: Sync {
     /// part of it: [`crate::parameter_list`] adds it (`description.rs`).
     fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
         None
+    }
+
+    /// The sides of a component of the kind that can have a Surface of their own
+    /// (`parameters.sideSurfaces.<side>`, see `side_surfaces.rs`), each with the label of its
+    /// field, in the order of the parameter list and of the record (#478); none for a kind
+    /// without.
+    fn surface_sides(&self) -> &'static [(&'static str, &'static str)] {
+        &[]
     }
 
     /// Where the value of the parameter `key` of [`ComponentModule::parameter_list`] stands in
