@@ -72,7 +72,8 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 
 ### Kontext eines Auftrags
 
-- **Systemtext:** Rolle, Regeln des Modus, die Schreibweise der Referenzen (`#wall-001`, `#wall-001.height`) und die Übersicht des Modells als JSON.
+- **Systemtext:** zuerst der stabile Teil, also Rolle, Regeln des Modus, die Schreibweise der Referenzen (`#wall-001`, `#wall-001.height`) und die Kataloge der CAD-Attribute, danach die Übersicht des Modells als JSON ([#515](https://github.com/ghostcrawler24/Formwerk/issues/515), siehe [KI-Änderungsablauf](ki-aenderungsablauf.md#aufbau-des-kontexts-und-kataloge)).
+- **Kataloge:** Layer, Stiftsets und Stifte, Schraffuren, Oberflächen, Baustoffe, Aufbauten, Linientypen, Fenster- und Türtypen, je Eintrag ID und Name (Stifte mit Nummer), höchstens 60 je Katalog. Die KI nennt nur Einträge daraus.
 - **Referenzen im Auftrag:** Je referenziertem Bauteil stehen Typ, Name und alle Parameter im Systemtext, je referenziertem Storey Name, Höhe und die Bauteile darauf.
 - **Anhänge:** Bilder, PDFs, Texte und Webseiten (per Link) als Kontext, nirgends gespeichert.
 - **Anbieter:** Claude, OpenAI und ein OpenAI-kompatibler lokaler Server (experimentell); Modell frei wählbar, Standardmodell je Anbieter.
@@ -88,7 +89,7 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 ## Was fehlt
 
 - **Kein Gedächtnis zwischen Aufträgen:** Jeder Auftrag beginnt nur mit dem Text des Nutzers; frühere Aufträge und Antworten desselben Chats bekommt die KI nicht. Das Gesprächsarchiv ([#281](https://github.com/ghostcrawler24/Formwerk/issues/281)) geht nicht an die KI.
-- **Kein eigenes Werkzeug für Kataloge:** Layer, Assemblies, Building Materials und Surfaces liest die KI nur als Dateien unter `cad/` mit `read_project_file`.
+- **Kein eigenes Werkzeug für Kataloge:** ID und Name der CAD-Attribute stehen seit [#515](https://github.com/ghostcrawler24/Formwerk/issues/515) im Systemtext; alle Felder eines Eintrags und den Rest eines gekürzten Katalogs liest die KI als Datei unter `cad/` mit `read_project_file`.
 - **Kriterien ohne Lage:** `select_by_criteria` kennt weder Länge noch Lage oder Verbindungen; „die Wand links“ oder „alle Wände an der Ecke“ muss die KI aus den Kennwerten und Parametern selbst ableiten.
 - **Felder ohne eigenen Befehl** (einzelne Felder der Bauteil-Datei) kann die KI nicht ändern; den Schreibweg über Patches gibt es nur als Prototyp (`propose_patch`, mit Debug-Schalter, wendet nichts an).
 - **Fenster und Türen** legt die KI seit M5.1 an und bearbeitet sie samt ihren Typen und Formen ([#433](https://github.com/ghostcrawler24/Formwerk/issues/433), [#434](https://github.com/ghostcrawler24/Formwerk/issues/434), [#445](https://github.com/ghostcrawler24/Formwerk/issues/445)); die Decke ebenso ([#435](https://github.com/ghostcrawler24/Formwerk/issues/435), [#436](https://github.com/ghostcrawler24/Formwerk/issues/436)). Das „Fertig, wenn“ von M5.1 prüft es als Szenario ohne Netz ([#446](https://github.com/ghostcrawler24/Formwerk/issues/446), siehe [KI-Änderungsablauf](ki-aenderungsablauf.md#prüfen-im-modell)).

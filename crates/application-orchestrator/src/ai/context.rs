@@ -1,5 +1,7 @@
-//! The context of an order: the system text with role, mode and rules, and the compact
-//! overview of the model the AI always gets.
+//! The context of an order: the system text in named parts ([`Context`]), first the stable
+//! ones (role, mode and rules, the catalogues of the CAD Attributes), then those that change
+//! with the model and the order (the compact overview of the model the AI always gets, the
+//! details of the references).
 
 use std::sync::Arc;
 
@@ -10,6 +12,7 @@ use project_kernel::{
 use serde_json::{Map, Value, json};
 
 use super::AiMode;
+use super::catalogues::catalogues;
 use super::help::READ_HELP;
 use super::registry::RegisteredAiTool;
 use super::tools::{DESCRIBE_TYPE, READ_PROJECT_FILE};
@@ -27,17 +30,67 @@ const REPAIR_RULES: &str = "Formwerk prüft jeden Eintrag sofort; ist einer ung�
      dieselben Bauteile ohne die gesperrten; sonst entscheidet der Nutzer über den Eintrag. \
      Warnungen sind erlaubt, repariere sie nicht.";
 
-/// The system text of an order in `mode` on the project `snapshot`: role, mode and rules,
-/// then the overview of the model ([`overview`]). It has the Kennwerte, not all parameters:
-/// the AI reads those with the tool `read_component`. The reading tools of M3.8,
+/// The system text of an order in its parts, in the order the AI reads them. What changes with
+/// a component stands behind the stable part, so that a provider can use the stable part
+/// again: it is the same, character by character, for every round and every order in the
+/// same mode with the same tools, as long as no file under `cad/` changes.
+pub(crate) struct Context {
+    /// Stable: role, mode and rules ([`rules`]).
+    rules: String,
+    /// Stable: the catalogues of the CAD Attributes ([`catalogues`]).
+    catalogues: String,
+    /// Changing: the overview of the model ([`overview`]) under its heading.
+    overview: String,
+    /// Changing: the details of what the order references (`references.rs`); empty without.
+    references: String,
+}
+
+impl Context {
+    /// The context of an order in `mode` on the project `snapshot` that gets the tools
+    /// `offered`, with the details `references` of what its text names.
+    pub(crate) fn new(
+        snapshot: &ProjectSnapshot,
+        report: &ValidationReport,
+        mode: AiMode,
+        offered: &[Arc<RegisteredAiTool>],
+        references: String,
+    ) -> Self {
+        let reader = offered
+            .iter()
+            .map(|entry| entry.name())
+            .find(|name| *name == READ_PROJECT_FILE);
+        Self {
+            rules: rules(mode, offered),
+            catalogues: catalogues(snapshot, reader),
+            overview: format!(
+                "Übersicht des Modells (JSON):\n{}",
+                overview(snapshot, report)
+            ),
+            references,
+        }
+    }
+
+    /// The parts that stay the same while only components change.
+    pub(crate) fn stable(&self) -> String {
+        format!("{}{}", self.rules, self.catalogues)
+    }
+
+    /// The parts that change with the components and the text of the order.
+    pub(crate) fn changing(&self) -> String {
+        format!("{}{}", self.overview, self.references)
+    }
+
+    /// The whole system text: the stable part, then the changing one.
+    pub(crate) fn text(&self) -> String {
+        self.stable() + &self.changing()
+    }
+}
+
+/// Role, mode and rules of an order in `mode`. The overview has the Kennwerte, not all
+/// parameters: the AI reads those with the tool `read_component`. The reading tools of M3.8,
 /// `read_project_file` and `describe_type`, and `read_help` (#521) it names only if they are
 /// among the `offered` tools (#290).
-pub(crate) fn system_text(
-    snapshot: &ProjectSnapshot,
-    report: &ValidationReport,
-    mode: AiMode,
-    offered: &[Arc<RegisteredAiTool>],
-) -> String {
+fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
     let offers = |name: &str| offered.iter().any(|entry| entry.name() == name);
     let mut reading = String::new();
     if offers(READ_PROJECT_FILE) {
@@ -88,15 +141,15 @@ pub(crate) fn system_text(
          Die Übersicht unten nennt Storeys \
          und Bauteile mit ID, Typ, Name, Beschreibung und Host-Baum (Subblöcke unter ihrem Host) \
          und je Bauteil die wichtigsten Kennwerte (keyValues); alle Parameter eines Bauteils \
-         liefert das Werkzeug read_component. Sollen \
+         liefert das Werkzeug read_component. Layer, Aufbauten, Baustoffe und die \
+         anderen CAD-Attribute: Du nennst nur Einträge aus den Katalogen unten; fehlt ein \
+         passender, sag es dem Nutzer und erfinde keinen. Sollen \
          Bauteile nach Kriterien (Typ, Layer, Storey, Maße, Name …) für den Nutzer markiert werden, \
          wählst du sie mit dem Werkzeug select_by_criteria in seiner View aus; das ändert nichts am \
          Projekt.{reading} Längen sind in Metern. Koordinatensystem: Im Grundriss zeigt +x nach \
          rechts (Osten) und +y nach oben (Norden); z ist die Höhe über dem Projektnullpunkt, \
          auch in Schnitt, Ansicht und 3D; Punkte nennst du als [x, y] in Metern, ein Storey liegt \
-         auf seiner Höhe (elevation).\n\
-         Übersicht des Modells (JSON):\n{}",
-        overview(snapshot, report)
+         auf seiner Höhe (elevation).\n"
     )
 }
 

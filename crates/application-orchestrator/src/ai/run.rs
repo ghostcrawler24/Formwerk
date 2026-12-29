@@ -11,7 +11,7 @@ use ai_provider::{
 use super::approval::Lapse;
 use super::attachments::{self, AiOrderAttachments};
 use super::change_set::{AiEntryStatus, ChangeSet};
-use super::context::system_text;
+use super::context::Context;
 use super::provenance::{OrderRecord, log_failure, result_entries};
 use super::references;
 use super::registry::{OrderWrites, RegisteredAiTool, ToolRun};
@@ -99,8 +99,8 @@ struct Start {
     provider: Option<(KnownProvider, AiServer, Option<String>)>,
     store: Arc<dyn SecretStore>,
     fetcher: Option<Arc<dyn PageFetcher>>,
-    /// The system text, with the details of what the order names.
-    system: String,
+    /// The system text in its parts, with the details of what the order names.
+    context: Context,
     /// The open project when the order began; another one ends it.
     project: u64,
     /// The tools of the mode, as far as the limit of the run keeps them (#290); no other one
@@ -148,8 +148,13 @@ fn run_order(
                 }),
             store: orchestrator.ai.secret_store(),
             fetcher: orchestrator.page_fetcher(),
-            system: system_text(&open.snapshot, &open.report, order.mode, &offered)
-                + &references::details(&orchestrator, &order.text),
+            context: Context::new(
+                &open.snapshot,
+                &open.report,
+                order.mode,
+                &offered,
+                references::details(&orchestrator, &order.text),
+            ),
             project: orchestrator.ai.project,
             offered,
         })
@@ -158,7 +163,7 @@ fn run_order(
         provider,
         store,
         fetcher,
-        system,
+        context,
         project,
         offered,
     } = match start {
@@ -221,7 +226,7 @@ fn run_order(
     let mut select = Vec::new();
     let mut request = AiRequest {
         model,
-        system,
+        system: context.text(),
         messages: vec![AiMessage::User {
             text,
             attachments: prepared.attachments,

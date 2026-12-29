@@ -11,7 +11,8 @@
 //! [`AiCancel`] ends it without a change.
 //!
 //! Parts: `order.rs` (the order and its end, as the UI sends and gets them), `run.rs` (the
-//! loop), `context.rs` (system text and the overview of the model), `references.rs` (the
+//! loop), `context.rs` (the system text in its parts and the overview of the model),
+//! `catalogues.rs` (the CAD Attributes of the project in it, #515), `references.rs` (the
 //! `#id` and `#id.parameter` references of the order and their details in the context),
 //! `registry.rs` (the AI Command Registry: every tool of the AI with its modes and execution,
 //! also those added from outside with [`Orchestrator::add_ai_tool`], #510), `tools.rs`
@@ -45,6 +46,7 @@
 mod accounts;
 mod approval;
 mod attachments;
+mod catalogues;
 mod change_set;
 mod chat;
 pub(crate) mod commands;

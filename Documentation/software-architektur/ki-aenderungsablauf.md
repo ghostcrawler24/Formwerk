@@ -161,6 +161,35 @@ Weitere Festlegungen der Fix-Runde:
 
 Quellen: ADR [0019](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0019-full-access-mode-applies-directly-with-reviewable-summary.md), [0023](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0023-all-model-change-paths-use-the-same-validation-rules.md)–[0027](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0027-ai-provenance-stores-structured-results-not-raw-responses.md)
 
+### Aufbau des Kontexts und Kataloge
+
+Gebaut mit [#515](https://github.com/ghostcrawler24/Formwerk/issues/515) (M23): Der Systemtext eines Auftrags ist ein `Context` (`ai/context.rs`) aus benannten Teilen, vorn der stabile Teil, damit ein Anbieter ihn zwischen Runden und Aufträgen wiederverwenden kann:
+
+| Teil | Feld | Ändert sich mit |
+| --- | --- | --- |
+| Rolle, Modus und Regeln | `rules` | dem Modus und den angebotenen Werkzeugen |
+| Kataloge der CAD-Attribute | `catalogues` | den Dateien unter `cad/` |
+| Übersicht des Modells | `overview` | jedem Bauteil und Storey |
+| Details der Referenzen | `references` | dem Text des Auftrags |
+
+`Context::stable()` sind die ersten zwei Teile, `Context::changing()` die übrigen, `Context::text()` beide hintereinander; so geht der Text heute an den Anbieter. Ändert sich nur ein Bauteil, bleibt der stabile Teil Zeichen für Zeichen gleich.
+
+**Kataloge** (`ai/catalogues.rs`): je Art eine Zeile mit den Einträgen als JSON, `[ID, Name]` und, wo es zum Wählen nötig ist, eine dritte Angabe, z. B. `Layer: [["layer-001","Wand"],["layer-002","Decke","gesperrt"]]`.
+
+| Katalog | Angabe |
+| --- | --- |
+| Layer | Ordner, gesperrt, ausgeblendet |
+| Aufbau | Gesamtdicke; wofür er ist (`useWith`), wenn nicht für alles |
+| Schraffur | wofür sie ist (`useWith`), wenn nicht für alles |
+| Fenstertyp, Türtyp | Kürzel |
+| Stiftset, Oberfläche, Baustoff, Linientyp | keine |
+| Stift | Nummer statt ID, Beschreibung (ohne sie die Farbe), Dicke; aufeinanderfolgende Stifte gleicher Beschreibung sind ein Bereich (`["11-17","Grau sehr dunkel","0.13-1 mm"]`). Die Angaben kommen aus dem ersten Stiftset, die Nummern gelten in jedem. |
+
+- **Form:** Befehle, Kriterien und Dateien nennen einen Eintrag mit seiner ID, einen Stift mit seiner Nummer; genau so stehen sie im Katalog. Die Regeln sagen, dass die KI nur Einträge aus den Katalogen nennt und keinen erfindet.
+- **Arten:** Sie kommen aus `CadAttributeKind::ALL`; `listing` entscheidet je Art mit einem vollständigen `match`, eine neue Art lässt sich ohne Entscheidung also nicht bauen. *Kriterien-Sets* und *Layer-Kombinationen* fehlen, weil kein Feld eines Bauteils sie nennt. Arten ohne Eintrag stehen zusammen unter „Ohne Einträge“.
+- **Grenze:** höchstens 60 Einträge je Katalog (`MAX_ENTRIES`; die 30 Oberflächen des Oberflächen-Katalogs und die 45 Bereiche der mitgelieferten Stifte passen hinein), die ersten der Datei, nicht die verwendeten. Darüber sagt die Zeile, wie viele es sind, und nennt `read_project_file` mit dem Pfad, wenn der Auftrag das Werkzeug anbietet.
+- **Tests:** `crates/application-orchestrator/tests/ai_catalogues.rs`.
+
 ### Kennwerte und Beschreibung in der Übersicht
 
 Gebaut mit [#284](https://github.com/ghostcrawler24/Formwerk/issues/284): Jedes Bauteil der Übersicht (Systemtext und Werkzeug `overview`) trägt nach `name` die `description` (fehlt sie, fehlt das Feld) und `keyValues`, eine kurze Liste von Kennwerten aus dem Modul der Bauteilart (`ComponentModule::key_values`, ADR 0010). Längen in Metern, auf mm gerundet. Der Systemtext sagt nicht mehr „ohne Parameter“, sondern dass die Übersicht die Kennwerte nennt und `read_component` alle Parameter liefert.
