@@ -1,17 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
-  BackendClient,
-  ErrorMessage,
   NewWall,
-  ParameterDefinition,
-  ParameterSetting,
-  Result,
   ProjectUnits,
   SceneWall,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useAction } from "../layout/contract";
 import { distance, samePoint } from "../plan/Plane";
 import { axisArc } from "../plan/WallPlan";
 import { useShortcuts } from "../shortcuts/useShortcuts";
@@ -20,14 +14,17 @@ import { activeLayerFallback, newWallLayer } from "./ActiveLayer";
 import type { ChangeHandler } from "./Changes";
 import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
-import { TOOL_PRESETS_DIALOG, useToolPresetsDialog } from "./ObjectSettingsDialog";
 import { usePointerField, type PointerField } from "./PointerField";
 import { useSessionSetting } from "./SessionSettings";
+import { toolMethod } from "./ToolMethod";
+import { useToolPresets, type LoadedPresets, type ToolPresetsState } from "./ToolPresets";
 import type { ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
 import { wallUnder } from "./Track";
 import { angleText, lengthSymbol, lengthText, lengthWithSymbol, useUnits } from "./Units";
+import { useNextWallFields } from "./WallInfobox";
 import {
   WALL_METHOD,
+  WALL_METHODS,
   nextSegmentStep,
   pendingPiece,
   wallMethod,
@@ -76,8 +73,6 @@ export interface WallTool {
   readonly onDoubleClick: () => void;
   /** Drops every point of the walls being drawn. Whether there was one. */
   readonly cancel: () => boolean;
-  /** The Konstruktionsmethode the next walls are drawn with. */
-  readonly method: WallMethod;
   /** Chooses the method of the next walls, for the session; it drops the points set so far. */
   readonly chooseMethod: (method: WallMethod) => void;
   /**
@@ -87,28 +82,12 @@ export interface WallTool {
   readonly segment: WallSegment | null;
   /** Chooses the Segmentart of the next pieces of the Polywand being drawn. */
   readonly chooseSegment: (segment: WallSegment) => void;
-  /** Loads the Werkzeug-Voreinstellungen anew, e.g. after they were saved. */
-  readonly reloadPresets: () => void;
-  /** The Werkzeug-Voreinstellungen the next wall takes, once loaded; `null` before. */
-  readonly presets: WallPresets | null;
   /**
    * The Layer the next wall takes instead of that of the presets: with the switch „Neue
    * Bauteile auf die aktive Ebene“ on, the active Layer (#177); `null` with it off, or while
    * the presets load.
    */
   readonly activeLayer: string | null;
-  /**
-   * Saves `settings` into the Werkzeug-Voreinstellungen (`saveToolPresets`, no change to the
-   * project and no Undo Step) and, once saved, loads them anew; resolves with the answer of
-   * `saveToolPresets` once the new presets are shown.
-   */
-  readonly savePresets: (settings: ParameterSetting[]) => Promise<Result<null, ErrorMessage>>;
-}
-
-/** The presets of the wall and the parameter list, which names their Assemblies. */
-export interface WallPresets {
-  readonly parameters: readonly ParameterSetting[];
-  readonly list: readonly ParameterDefinition[];
 }
 
 /**
@@ -148,9 +127,8 @@ export interface WallPresets {
  * the direction from the first point snaps onto the axes of the plan and onto straight
  * walls, parallel or at right angles, with a guide line, unless Alt is held
  * (Winkel-Einrasten, see {@link drawingAid}). Every wall gets the Storey
- * `storeyId` and the Werkzeug-Voreinstellungen of the wall as its parameters, which the tool loads
- * whenever it is switched on, with {@link WallTool.reloadPresets} and after
- * {@link WallTool.savePresets}; with the switch „Neue Bauteile auf die aktive Ebene“ of `aids`
+ * `storeyId` and the Werkzeug-Voreinstellungen `toolPresets` of the wall as its parameters (see
+ * `useToolPresets`); with the switch „Neue Bauteile auf die aktive Ebene“ of `aids`
  * on, the active Layer instead of theirs (#177, see {@link WallTool.activeLayer}), or the
  * first Layer with a notice naming the active one once it is deleted; its hint
  * names their
@@ -175,6 +153,7 @@ export function useWallTool({
   walls,
   aids,
   handleChange,
+  toolPresets,
   method,
   onMethodChange,
 }: {
@@ -185,6 +164,8 @@ export function useWallTool({
   /** The state of the input aids (Eingabehilfen), handed on unchanged to {@link drawingAid}. */
   aids: InputAids;
   handleChange: ChangeHandler;
+  /** The Werkzeug-Voreinstellungen of the wall, which the next wall takes. */
+  toolPresets: Pick<ToolPresetsState, "loaded" | "next">;
   /** The Konstruktionsmethode, which the caller keeps for the session. */
   method: WallMethod;
   onMethodChange: (method: WallMethod) => void;
@@ -212,31 +193,7 @@ export function useWallTool({
   // The last pointer, for the drawing aid once a typed wall is created.
   const lastPointer = useRef<ViewportPointer | null>(null);
   const drawing = last !== null;
-  const [reloads, setReloads] = useState(0);
-  const [presets, setPresets] = useState<WallPresets | null>(null);
-  // The presets being loaded, which the next wall waits for.
-  const loading = useRef<Promise<WallPresets> | null>(null);
-  // The presets once loaded, until they are loaded anew.
-  const loadedPresets = useRef<WallPresets | null>(null);
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    let current = true;
-    const load = loadPresets(backend);
-    loading.current = load;
-    loadedPresets.current = null;
-    void load.then((loaded) => {
-      if (current) {
-        loadedPresets.current = loaded;
-        setPresets(loaded);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [active, reloads, backend]);
+  const presets = toolPresets.loaded;
 
   const cancel = () => {
     setPoints([]);
@@ -442,7 +399,9 @@ export function useWallTool({
     }
   };
   const createWallsOf = async ({ walls: made, chain: madeChain }: PlannedWalls) => {
-    const loaded = loadedPresets.current ?? (await (loading.current ?? loadPresets(backend)));
+    // Already loaded, the walls go to the backend at once, with the click.
+    const next = toolPresets.next();
+    const loaded = next instanceof Promise ? await next : next;
     let layer = newWallLayer(aids, loaded.list);
     let notice: string | null = null;
     if (layer !== null) {
@@ -535,7 +494,6 @@ export function useWallTool({
       end();
     },
     cancel,
-    method,
     // A chain begun with another method would not fit the new one.
     chooseMethod: (next) => {
       cancel();
@@ -553,23 +511,7 @@ export function useWallTool({
       setSegment(next);
       setPointerWalls(null);
     },
-    reloadPresets: () => setReloads((count) => count + 1),
-    presets,
     activeLayer: presets === null ? null : newWallLayer(aids, presets.list),
-    savePresets: async (settings) => {
-      const saved = await backend.saveToolPresets("wall", settings);
-      if (saved.status === "ok") {
-        const load = loadPresets(backend);
-        loading.current = load;
-        loadedPresets.current = null;
-        const loaded = await load;
-        if (loading.current === load) {
-          loadedPresets.current = loaded;
-        }
-        setPresets(loaded);
-      }
-      return saved;
-    },
   };
 }
 
@@ -578,10 +520,8 @@ export function useWallTool({
  * holds for the session ({@link WALL_METHOD}; a new one comes from the infobox, #201).
  * Switching it on clears the selection. Before the first point of a wall, Alt+Klick on a wall
  * is the Pipette (Strg+Alt+Klick the Spritze), as in Archicad, and sets no point; beside every
- * wall and once a wall is being drawn, Alt only turns off the point snap. Its
- * Werkzeug-Voreinstellungen open with the action „Werkzeug-Voreinstellungen“ of the menu
- * „Einstellungen“, with a double click on its action and with Strg+T without a selection while
- * it is on; once saved, the tool loads them anew and the Spritze may give them.
+ * wall and once a wall is being drawn, Alt only turns off the point snap. While it is on, the
+ * infobox shows the next wall from its Werkzeug-Voreinstellungen (see {@link useNextWallFields}).
  */
 export const WALL_TOOL = {
   id: "wall",
@@ -590,19 +530,15 @@ export const WALL_TOOL = {
   use: useWallInstance,
 } as const satisfies ToolDescription;
 
-function useWallInstance({
-  storeyId,
-  scene,
-  aids,
-  handleChange,
-  selection,
-  on,
-  active,
-  edits,
-  eyedropper,
-  clearTrack,
-}: ToolContext): ToolInstance {
-  const toolPresets = useToolPresetsDialog();
+function useWallInstance(context: ToolContext): ToolInstance {
+  const { storeyId, scene, aids, handleChange, selection, on, active, eyedropper, clearTrack } =
+    context;
+  const toolPresets = useToolPresets({
+    tool: "wall",
+    label: "Wand",
+    title: "Startwerte neuer Wände",
+    context,
+  });
   const [method, setMethod] = useSessionSetting(WALL_METHOD);
   const tool = useWallTool({
     active,
@@ -610,23 +546,16 @@ function useWallInstance({
     walls: scene.walls,
     aids,
     handleChange,
+    toolPresets,
     method,
     onMethodChange: setMethod,
   });
-  const openPresets = () =>
-    toolPresets("wall", () => {
-      tool.reloadPresets();
-      eyedropper.markPickedUp();
-    });
-  useAction({
-    id: TOOL_PRESETS_DIALOG,
-    label: "Werkzeug-Voreinstellungen",
-    menu: "settings",
-    title: "Startwerte neuer Wände",
-    run: () => {
-      edits.cancel();
-      openPresets();
-    },
+  const infobox = useNextWallFields({
+    on,
+    walls: scene.walls,
+    presets: toolPresets.loaded,
+    activeLayer: tool.activeLayer,
+    change: toolPresets.change,
   });
   return {
     active,
@@ -634,7 +563,8 @@ function useWallInstance({
     hint: tool.hint,
     live: tool.live,
     field: tool.field,
-    infobox: [],
+    method: toolMethod(WALL_METHODS, method, tool.chooseMethod),
+    infobox,
     palette:
       on && tool.segment !== null ? { chosen: tool.segment, choose: tool.chooseSegment } : null,
     // What a click would do on the wall under the pointer, as the last move reported it.
@@ -654,14 +584,7 @@ function useWallInstance({
     start: () => {
       selection.clear();
     },
-    presets: {
-      presets: tool.presets,
-      savePresets: tool.savePresets,
-      method: tool.method,
-      chooseMethod: tool.chooseMethod,
-      activeLayer: tool.activeLayer,
-      open: openPresets,
-    },
+    presets: toolPresets.presets,
     takeLength: tool.takeLength,
   };
 }
@@ -675,7 +598,7 @@ function useWallInstance({
 function newWall(
   storeyId: string,
   { start, end, arcAngle }: PlannedWall,
-  loaded: WallPresets,
+  loaded: LoadedPresets,
   layer: string | null,
 ): NewWall {
   const arced = [
@@ -701,25 +624,10 @@ function newWall(
 }
 
 /**
- * The presets of the wall and its parameter list from `backend`; none if the backend has
- * none, so the kernel decides.
- */
-async function loadPresets(backend: BackendClient): Promise<WallPresets> {
-  const [parameters, list] = await Promise.all([
-    backend.toolPresets("wall"),
-    backend.parameterList("wall"),
-  ]);
-  return {
-    parameters: parameters.status === "ok" ? parameters.data : [],
-    list: list.status === "ok" ? list.data : [],
-  };
-}
-
-/**
  * The start values of the hint, e.g. „Dicke 0.24 m · Höhe 2.80 m“ or „Aufbau Innenwand ·
  * Höhe 2.80 m“, lengths in `units`.
  */
-function startValuesText(presets: WallPresets, units: ProjectUnits): string {
+function startValuesText(presets: LoadedPresets, units: ProjectUnits): string {
   const value = (key: string) => presets.parameters.find((setting) => setting.key === key)?.value;
   const length = (key: string) => {
     const metres = value(key);

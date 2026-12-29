@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 
 import type {
+  ErrorMessage,
   ParameterSetting,
+  Result,
   SceneOpening,
   SceneSlab,
   SceneWall,
@@ -11,7 +13,6 @@ import type { ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
 import { valueOf } from "./ParameterForm";
 import { wallUnder } from "./Track";
-import type { WallTool } from "./WallTool";
 
 /** What a click does with the keys held: the Pipette, the Spritze, or nothing of both. */
 export type EyedropperAction = "eyedropper" | "syringe";
@@ -130,7 +131,8 @@ export interface Eyedropper {
  * the dialog, in this session of the project, or presets saved before (`hasSavedToolPresets`,
  * e.g. in an earlier session); before that Strg+Alt+Klick on a wall does nothing (#199).
  *
- * A slab (#305) and a window (#332) take both like a wall, with the presets of their tools.
+ * A slab (#305), a window (#332) and a door (#335) take both like a wall, with the presets of
+ * their tools.
  *
  * An error of the backend goes to `handleChange` as well, which shows its message.
  */
@@ -139,7 +141,6 @@ export function useEyedropper({
   slabs = [],
   openings = [],
   savePresets,
-  saveComponentPresets,
   onPicked,
   handleChange,
 }: {
@@ -148,15 +149,11 @@ export function useEyedropper({
   slabs?: readonly SceneSlab[];
   /** The windows of the view: Pipette and Spritze work on them too (#332). */
   openings?: readonly SceneOpening[];
-  savePresets: WallTool["savePresets"];
-  /**
-   * Saves the presets of the tool `tool` other than the wall, e.g. *Decke* or *Fenster*;
-   * without it the Pipette does nothing on their components.
-   */
-  saveComponentPresets?: (
-    tool: Exclude<EyedropperTool, "wall">,
+  /** Saves `settings` into the presets of the tool `tool` (see `ToolPresets.savePresets`). */
+  savePresets: (
+    tool: EyedropperTool,
     settings: ParameterSetting[],
-  ) => ReturnType<WallTool["savePresets"]>;
+  ) => Promise<Result<null, ErrorMessage>>;
   onPicked: (tool: EyedropperTool) => void;
   handleChange: ChangeHandler;
 }): Eyedropper {
@@ -207,12 +204,7 @@ export function useEyedropper({
         ? [{ key, value }]
         : [];
     });
-    const saved = await (tool === "wall"
-      ? savePresets(settings)
-      : saveComponentPresets?.(tool, settings));
-    if (saved === undefined) {
-      return;
-    }
+    const saved = await savePresets(tool, settings);
     if (saved.status === "error") {
       handleChange(saved);
       return;

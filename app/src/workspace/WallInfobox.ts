@@ -16,25 +16,17 @@ import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
 import { valueOf } from "./ParameterForm";
 import type { Selection } from "./Selection";
-import { WALL_METHODS, type WallMethod } from "./WallMethods";
-import type { WallPresets, WallTool } from "./WallTool";
+import type { LoadedPresets } from "./ToolPresets";
 import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
 
 /**
- * The infobox of a view while the calling component is mounted. With `wallTool` (while the
- * tool „Wand“ is on), even without a selection, first the field „Methode“ (a choice of the
- * Konstruktionsmethoden, see {@link methodField}), then the fields of {@link wallFields} for
- * the next wall it draws, from its Werkzeug-Voreinstellungen (see {@link presetSource}); a change
- * there saves the presets (`saveToolPresets`), changes nothing in the project and is no Undo
- * Step, and an error of the backend goes to `handleChange`; while the next wall takes the
- * active Layer (#177), last the field „Layer“ with it, read only (see {@link activeLayerField}).
- * Otherwise, with exactly one component
- * selected and that one a wall of `walls`, the fields of {@link wallFields} for it, in the
- * units of the project; otherwise nothing. Its values come from the parameter list of the
- * wall and from `objectParameters`, loaded anew for every new scene, so the infobox follows
- * Rückgängig, Wiederholen and every other change; so do the CAD Attributes of the project
- * (`cadAttributes`), for the previews of „Aufbau“ (#186) and the total thickness of an Assembly
- * of the presets. „Aufbau“, „Dicke“ and „Höhe“ go to the
+ * The infobox of the selected wall while the calling component is mounted: with exactly one
+ * component selected and that one a wall of `walls`, the fields of {@link wallFields} for it, in
+ * the units of the project; otherwise nothing, and nothing while `hidden` (the tool „Wand“ is on
+ * and shows the next wall, see {@link useNextWallFields}). Its values come from the parameter
+ * list of the wall and from `objectParameters`, loaded anew for every new scene, so the infobox
+ * follows Rückgängig, Wiederholen and every other change; so do the CAD Attributes of the project
+ * (`cadAttributes`), for the previews of „Aufbau“ (#186). „Aufbau“, „Dicke“ and „Höhe“ go to the
  * core as `changeObjectParameters` (the Undo Step „Einstellungen ändern“); before it the
  * infobox calls `onChange`, so an input begun on the selection stops, and the answer of the
  * backend goes to `handleChange`. „Bezugsseite“ runs `switchReferenceSide`, the run of the
@@ -43,17 +35,14 @@ import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
 export function useWallInfobox({
   selection,
   walls,
-  wallTool,
+  hidden,
   onChange,
   switchReferenceSide,
   handleChange,
 }: {
   selection: Selection;
   walls: readonly SceneWall[];
-  wallTool: Pick<
-    WallTool,
-    "presets" | "savePresets" | "method" | "chooseMethod" | "activeLayer"
-  > | null;
+  hidden: boolean;
   onChange: () => void;
   switchReferenceSide: () => void;
   handleChange: ChangeHandler;
@@ -61,69 +50,63 @@ export function useWallInfobox({
   const backend = useBackend();
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
-  const [selectedId] = selection.ids.size === 1 ? selection.ids : [];
+  const [selectedId] = !hidden && selection.ids.size === 1 ? selection.ids : [];
   const wall = walls.find((candidate) => candidate.entityId === selectedId);
   const loaded = useWallParameters(wall === undefined ? null : wall.entityId, walls);
-  const presets = wallTool?.presets ?? null;
-  const attributes = useCadAttributeLists(wall !== undefined || presets !== null, walls);
-  const assemblies =
-    presets !== null && withAssembly(presets) && attributes !== null
-      ? totalThicknesses(attributes)
-      : null;
-  const fields =
-    wallTool !== null
-      ? presets === null
-        ? [methodField(wallTool.method, wallTool.chooseMethod)]
-        : [methodField(wallTool.method, wallTool.chooseMethod), ...wallFields({ ...presetSource(presets, assemblies), attributes }, format, {
-            parameter: async (key, value) => {
-              const saved = await wallTool.savePresets([{ key, value }]);
-              if (saved.status === "error") {
-                handleChange(saved);
-              }
-            },
-            referenceSide: async () => {
-              const side = presets.parameters.find(
-                (setting) => setting.key === "referenceSide",
-              )?.value;
-              const saved = await wallTool.savePresets([
-                { key: "referenceSide", value: NEXT_REFERENCE_SIDE[String(side)] ?? "left" },
-              ]);
-              if (saved.status === "error") {
-                handleChange(saved);
-              }
-            },
-          }), ...activeLayerField(presets, wallTool.activeLayer)]
-      : wall === undefined || loaded === null
-        ? []
-        : wallFields({ thickness: wall.thickness, height: wall.height, ...loaded, attributes }, format, {
+  const attributes = useCadAttributeLists(wall !== undefined, walls);
+  useInfobox(
+    wall === undefined || loaded === null
+      ? []
+      : wallFields({ thickness: wall.thickness, height: wall.height, ...loaded, attributes }, format, {
           parameter: async (key, value) => {
             onChange();
             handleChange(await backend.changeObjectParameters([wall.entityId], [{ key, value }]));
           },
           referenceSide: switchReferenceSide,
-        });
-  useInfobox(fields);
+        }),
+  );
 }
 
 /**
- * The field „Methode“ of the wall tool: a choice of the Konstruktionsmethoden in the order of
- * the palette at the pointer, `method` chosen; a new one goes to `onChoose`, for the session,
- * not to the project.
+ * The fields of the infobox for the next wall of the tool „Wand“ while it is `on`, even without
+ * a selection: those of {@link wallFields} from its Werkzeug-Voreinstellungen `presets` (see
+ * {@link presetSource}), none until loaded; a new value goes to `change`, which saves the presets,
+ * changes nothing in the project and is no Undo Step. While the next wall takes the active Layer
+ * `activeLayer` (#177), last the field „Layer“ with it, read only (see {@link activeLayerField}).
+ * The CAD Attributes of the project, for the previews and the total thickness of an Assembly of
+ * the presets, are loaded anew for every new scene (`walls`).
  */
-function methodField(method: WallMethod, onChoose: (method: WallMethod) => void): InfoboxField {
-  return {
-    kind: "choice",
-    id: "method",
-    label: "Methode",
-    value: method,
-    options: WALL_METHODS.map(({ value, label, icon }) => ({ value, label, icon })),
-    onChoose: (value) => {
-      const chosen = WALL_METHODS.find((rule) => rule.value === value);
-      if (chosen !== undefined) {
-        onChoose(chosen.value);
-      }
-    },
-  };
+export function useNextWallFields({
+  on,
+  walls,
+  presets,
+  activeLayer,
+  change,
+}: {
+  on: boolean;
+  walls: readonly SceneWall[];
+  presets: LoadedPresets | null;
+  activeLayer: string | null;
+  change: (key: string, value: ParameterValue | null) => Promise<void>;
+}): InfoboxField[] {
+  const units = useUnits();
+  const format = useMemo(() => infoboxLengthFormat(units), [units]);
+  const attributes = useCadAttributeLists(on && presets !== null, walls);
+  if (!on || presets === null) {
+    return [];
+  }
+  const assemblies =
+    withAssembly(presets) && attributes !== null ? totalThicknesses(attributes) : null;
+  return [
+    ...wallFields({ ...presetSource(presets, assemblies), attributes }, format, {
+      parameter: change,
+      referenceSide: () => {
+        const side = valueOf(presets.parameters, "referenceSide")?.value;
+        return change("referenceSide", NEXT_REFERENCE_SIDE[String(side)] ?? "left");
+      },
+    }),
+    ...activeLayerField(presets, activeLayer),
+  ];
 }
 
 /**
@@ -131,7 +114,7 @@ function methodField(method: WallMethod, onChoose: (method: WallMethod) => void)
  * read only, the Layers of the project from the parameter list of `presets` as options (one
  * the project lacks shows as an empty entry, the core falls back); none with `null`.
  */
-function activeLayerField(presets: WallPresets, activeLayer: string | null): InfoboxField[] {
+function activeLayerField(presets: LoadedPresets, activeLayer: string | null): InfoboxField[] {
   const layer = valueOf(presets.list, "layerRef");
   if (activeLayer === null || layer === undefined) {
     return [];
@@ -206,7 +189,7 @@ const NEXT_REFERENCE_SIDE: Readonly<Record<string, string>> = {
 };
 
 /** Whether the Werkzeug-Voreinstellungen `presets` give the next wall an Assembly. */
-function withAssembly(presets: WallPresets): boolean {
+function withAssembly(presets: LoadedPresets): boolean {
   return presets.parameters.some(({ key, value }) => key === "structure" && value === "assembly");
 }
 
@@ -235,7 +218,7 @@ function totalThicknesses(attributes: readonly CadAttributeList[]): Map<string, 
  * the parameter list says).
  */
 function presetSource(
-  presets: WallPresets,
+  presets: LoadedPresets,
   assemblies: ReadonlyMap<string, number> | null,
 ): Omit<WallSource, "attributes"> {
   const value = (key: string) => valueOf(presets.parameters, key)?.value;

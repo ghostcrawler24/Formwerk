@@ -8,9 +8,6 @@
  */
 
 import type {
-  ErrorMessage,
-  ParameterSetting,
-  Result,
   SceneMesh,
   SceneOpening,
   SceneSlab,
@@ -28,7 +25,9 @@ import type { PointerField } from "./PointerField";
 import { SELECTION_TOOL } from "./SelectionTool";
 import { SLAB_TOOL } from "./SlabTool";
 import type { SelectableScene, Selection } from "./Selection";
-import { WALL_TOOL, type WallTool, type WallSegment } from "./WallTool";
+import type { ToolMethod } from "./ToolMethod";
+import type { ToolPresets } from "./ToolPresets";
+import { WALL_TOOL, type WallSegment } from "./WallTool";
 import { WINDOW_TOOL } from "./WindowTool";
 import { DOOR_TOOL } from "./DoorTool";
 
@@ -107,7 +106,12 @@ export interface EditAction {
  * (infobox, palette, the pointer), the clicks, drags and Escape it takes while it is on.
  */
 export interface ToolInstance extends EditAction {
-  /** Its fields of the infobox while it is on, before those of the selection. */
+  /**
+   * Its methods: while the tool is on, also beneath one laid over it, the infobox shows them as
+   * the field „Methode“, first of all fields. Missing for a tool that draws no component.
+   */
+  readonly method?: ToolMethod;
+  /** Its fields of the infobox while it is on, after „Methode“ and before those of the selection. */
   readonly infobox: readonly InfoboxField[];
   /** The palette „Segment“ of a Polywand being drawn (#202); `null` or missing without one. */
   readonly palette?: SegmentChoice | null;
@@ -138,47 +142,16 @@ export interface ToolInstance extends EditAction {
   /** What switching the tool on does first, e.g. „Wand“ clears the selection. */
   readonly start?: () => void;
   /**
-   * The Werkzeug-Voreinstellungen of the next component the tool draws: the infobox shows
-   * their fields instead of those of the selection while the tool is on, Strg+T without a
-   * selection and a double click on its action open them, and the Pipette takes values into
-   * them. Only „Wand“ has them in M3.
+   * The Werkzeug-Voreinstellungen of the next component the tool draws (see `useToolPresets`):
+   * Strg+T without a selection and a double click on its action open them, and the Pipette on a
+   * component of that tool takes its values into them. Missing for a tool that draws none.
    */
   readonly presets?: ToolPresets;
-  /**
-   * The Werkzeug-Voreinstellungen of a tool of a component other than the wall, by the name
-   * of its tool: *Decke* (#305), *Fenster* (#331). Strg+T without a selection and a double
-   * click on its action open them, and the Pipette of that kind takes values into them. Apart
-   * from {@link ToolInstance.presets}, which the infobox of the wall and the Pipette of walls
-   * hang on.
-   */
-  readonly componentPresets?: ComponentToolPresets;
   /**
    * Takes a length in metres measured by a tool laid over it (see
    * {@link ToolDescription.liesOver}); `null` or missing while it takes none.
    */
   readonly takeLength?: ((metres: number) => void) | null;
-}
-
-/** The Werkzeug-Voreinstellungen of a tool (see {@link ToolInstance.presets}). */
-export interface ToolPresets
-  extends Pick<WallTool, "presets" | "savePresets" | "method" | "chooseMethod" | "activeLayer"> {
-  /** Opens the dialog „Werkzeug-Voreinstellungen“ for them. */
-  readonly open: () => void;
-}
-
-/**
- * The Werkzeug-Voreinstellungen of the tool of a component other than the wall (see
- * {@link ToolInstance.componentPresets}).
- */
-export interface ComponentToolPresets {
-  /** The tool whose presets they are, as `toolPresets` names it, e.g. `slab` or `window`. */
-  readonly tool: string;
-  /** The presets as saved, `null` until loaded. */
-  readonly parameters: readonly ParameterSetting[] | null;
-  /** Saves `settings` into the presets and loads them anew (no change to the project). */
-  readonly savePresets: (settings: ParameterSetting[]) => Promise<Result<null, ErrorMessage>>;
-  /** Opens the dialog „Werkzeug-Voreinstellungen“ for them. */
-  readonly open: () => void;
 }
 
 /** The Segmentart of the next piece of a Polywand, and how to choose another (#202). */

@@ -1,15 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type {
-  BackendClient,
   OpeningAnchor,
-  ParameterSetting,
   SceneOpening,
   SceneWall,
   WallSide,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useOpenDialog, type InfoboxField, type LengthFormat } from "../layout/contract";
+import type { InfoboxField, LengthFormat } from "../layout/contract";
 import { cornerNear, type CornerSpot } from "../plan/CornerWindow";
 import { alongAndAcross, facesAcrossAxis, pointBeside, wallLength } from "../plan/WallPlan";
 import type { PreviewShape, ViewportPointer } from "../viewport";
@@ -23,10 +21,11 @@ import {
   type OpeningSnapFound,
 } from "./OpeningSnap";
 import { anchorField, snapMarker } from "./OpeningTool";
-import { TOOL_PRESETS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { EMPTY_TEXTS, type PointerField, type TrackerField } from "./PointerField";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
-import type { ComponentToolPresets, ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
+import { toolMethod, type MethodOption } from "./ToolMethod";
+import { useToolPresets } from "./ToolPresets";
+import type { ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
 import { wallUnder } from "./Track";
 import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
 import { infoboxLengthFormat } from "./WallInfobox";
@@ -38,6 +37,12 @@ export const WINDOW_ANCHOR = sessionSetting<OpeningAnchor>("center");
 export type WindowMethod = "window" | "corner";
 
 export const WINDOW_METHOD = sessionSetting<WindowMethod>("window");
+
+/** The methods, in the order of the infobox. */
+const WINDOW_METHODS: readonly MethodOption<WindowMethod>[] = [
+  { value: "window", label: "Fenster", icon: "window" },
+  { value: "corner", label: "Eckfenster", icon: "window-corner" },
+];
 
 /** The width of the second leg of the next corner window in its partner wall (metres, #441). */
 export const CORNER_LEG_WIDTH = sessionSetting<number>(1);
@@ -101,12 +106,8 @@ interface WindowPlace {
   readonly reference?: OpeningReference;
 }
 
-function useWindowInstance({
-  scene,
-  handleChange,
-  selection,
-  active,
-}: ToolContext): ToolInstance {
+function useWindowInstance(context: ToolContext): ToolInstance {
+  const { scene, handleChange, selection, active } = context;
   const backend = useBackend();
   const units = useUnits();
   const [anchor, setAnchor] = useSessionSetting(WINDOW_ANCHOR);
@@ -115,10 +116,13 @@ function useWindowInstance({
   const [post, setPost] = useSessionSetting(CORNER_POST);
   const [division, setDivision] = useSessionSetting(CORNER_DIVISION);
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
-  const [presets, setPresets] = useState<readonly ParameterSetting[] | null>(null);
-  const [reloads, setReloads] = useState(0);
-  const openPresetsDialog = useOpenDialog<SettingsTarget>(TOOL_PRESETS_DIALOG);
-  const loading = useRef<Promise<readonly ParameterSetting[]> | null>(null);
+  const toolPresets = useToolPresets({
+    tool: "window",
+    label: "Fenster",
+    title: "Startwerte neuer Fenster",
+    context,
+  });
+  const { parameters: presets } = toolPresets.presets;
   // The place under the pointer, and the place of the first click, which waits for the side.
   const [over, setOver] = useState<WindowPlace | null>(null);
   const [placed, setPlaced] = useState<WindowPlace | null>(null);
@@ -127,31 +131,6 @@ function useWindowInstance({
   const [overCorner, setOverCorner] = useState<CornerSpot | null>(null);
   const [placedCorner, setPlacedCorner] = useState<CornerSpot | null>(null);
   const [typed, setTyped] = useState("");
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    let current = true;
-    const load = loadPresets(backend);
-    loading.current = load;
-    void load.then((loaded) => {
-      if (current) {
-        setPresets(loaded);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [active, backend, reloads]);
-
-  const savePresets: ComponentToolPresets["savePresets"] = async (settings) => {
-    const saved = await backend.saveToolPresets("window", settings);
-    if (saved.status === "ok") {
-      setReloads((count) => count + 1);
-    }
-    return saved;
-  };
 
   const value = (key: keyof typeof STANDARD_WINDOW) => {
     const found = presets?.find((setting) => setting.key === key)?.value;
@@ -221,7 +200,7 @@ function useWindowInstance({
 
   /** „Fenster anlegen“ at `place` with its exterior on `side`. */
   const create = async (place: WindowPlace, side: WallSide) => {
-    const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
+    const { parameters } = await toolPresets.next();
     handleChange(
       await backend.createWindow({
         hostRef: place.wall.entityId,
@@ -238,7 +217,7 @@ function useWindowInstance({
    * the corner after the presets, which carry none of their own.
    */
   const createCorner = async (spot: CornerSpot, side: WallSide) => {
-    const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
+    const { parameters } = await toolPresets.next();
     const gap = presetNumber("installationGap", 0.01);
     const frame = presetNumber("frame.width", 0.07);
     // A mullion in the middle of the frame of the second leg, from its left to its right edge.
@@ -409,38 +388,26 @@ function useWindowInstance({
     hint,
     live,
     field,
-    infobox: active
-      ? [
-          methodField(method, (chosen) => {
-            setPlaced(null);
-            setPlacedCorner(null);
-            setMethod(chosen);
+    method: toolMethod(WINDOW_METHODS, method, (chosen) => {
+      setPlaced(null);
+      setPlacedCorner(null);
+      setMethod(chosen);
+    }),
+    infobox: !active
+      ? []
+      : method === "window"
+        ? [anchorField("window-anchor", anchor, setAnchor)]
+        : cornerFields({
+            format,
+            width,
+            legWidth,
+            post,
+            division,
+            setLegWidth,
+            setPost,
+            setDivision,
           }),
-          ...(method === "window"
-            ? [anchorField("window-anchor", anchor, setAnchor)]
-            : cornerFields({
-                format,
-                width,
-                legWidth,
-                post,
-                division,
-                setLegWidth,
-                setPost,
-                setDivision,
-              })),
-        ]
-      : [],
-    componentPresets: {
-      tool: "window",
-      parameters: presets,
-      savePresets,
-      open: () =>
-        openPresetsDialog({
-          tool: "window",
-          entityIds: [],
-          onPresetsSaved: () => setReloads((count) => count + 1),
-        }),
-    },
+    presets: toolPresets.presets,
     pointerTool: null,
     onPointer,
     escape: () => {
@@ -458,21 +425,6 @@ function useWindowInstance({
       return had;
     },
     start: () => selection.clear(),
-  };
-}
-
-/** The field „Methode“ of the tool: Fenster or Eckfenster, each a symbol button; a new one goes to `onChoose`. */
-function methodField(method: WindowMethod, onChoose: (method: WindowMethod) => void): InfoboxField {
-  return {
-    kind: "choice",
-    id: "window-method",
-    label: "Methode",
-    value: method,
-    options: [
-      { value: "window", label: "Fenster", icon: "window" },
-      { value: "corner", label: "Eckfenster", icon: "window-corner" },
-    ],
-    onChoose: (value) => onChoose(value === "corner" ? "corner" : "window"),
   };
 }
 
@@ -563,10 +515,4 @@ function windowPreview(wall: SceneWall, centre: number, width: number): PreviewS
       points: [point(from, right), point(to, right), point(to, left), point(from, left)],
     },
   ];
-}
-
-/** The Werkzeug-Voreinstellungen of the window from `backend`; none if it has none. */
-async function loadPresets(backend: BackendClient): Promise<readonly ParameterSetting[]> {
-  const presets = await backend.toolPresets("window");
-  return presets.status === "ok" ? presets.data : [];
 }

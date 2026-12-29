@@ -10,7 +10,7 @@
 import { useMemo, useState } from "react";
 
 import type { SceneWall } from "../backend/BackendClient";
-import type { ActionIcon, InfoboxField } from "../layout/contract";
+import type { ActionIcon } from "../layout/contract";
 import { distance, samePoint } from "../plan/Plane";
 import { bulgeOfArcAngle, type Vertex } from "../plan/Polygon";
 import { roundCoordinate } from "../plan/WallPlan";
@@ -21,6 +21,7 @@ import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./Dra
 import type { InputAids } from "./InputAids";
 import { usePointerField, type PointerField } from "./PointerField";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
+import { toolMethod, type ToolMethod } from "./ToolMethod";
 import type { SegmentChoice } from "./ToolRegistry";
 import { lengthText, useUnits } from "./Units";
 import {
@@ -145,8 +146,8 @@ export interface SlabDrawingOptions {
 
 /** What {@link useSlabDrawing} gives the tool or the Edit Action. */
 export interface SlabDrawingState {
-  /** The field „Methode“ of the infobox. */
-  readonly methodField: InfoboxField;
+  /** The methods for the field „Methode“ of the infobox, „Zauberstab“ only with `onWand`. */
+  readonly method: ToolMethod;
   readonly preview: readonly PreviewShape[];
   readonly hint: string | null;
   /** Length and angle of the piece being drawn; `null` before the first point. */
@@ -407,10 +408,14 @@ export function useSlabDrawing({
   );
 
   return {
-    methodField: methodField(method, onWand !== undefined, (chosen) => {
-      cancel();
-      setMethod(chosen);
-    }),
+    method: toolMethod(
+      SLAB_METHODS.filter(({ draws }) => onWand !== undefined || draws !== null),
+      method,
+      (chosen) => {
+        cancel();
+        setMethod(chosen);
+      },
+    ),
     preview,
     hint,
     live: drawing && active ? (typed?.live?.text ?? live) : null,
@@ -447,31 +452,3 @@ function outlineOf(walls: readonly PlannedWall[]): Vertex[] {
   }
   return outline;
 }
-
-/**
- * The field „Methode“ of the tool *Decke*: a symbol button per method (see
- * {@link SLAB_METHODS}), `method` chosen; a new one goes to `onChoose`, for the session.
- * „Zauberstab“ only `withWand`.
- */
-function methodField(
-  method: SlabMethod,
-  withWand: boolean,
-  onChoose: (method: SlabMethod) => void,
-): InfoboxField {
-  return {
-    kind: "choice",
-    id: "slab-method",
-    label: "Methode",
-    value: method,
-    options: SLAB_METHODS.filter(({ draws }) => withWand || draws !== null).map(
-      ({ value, label, icon }) => ({ value, label, icon }),
-    ),
-    onChoose: (value) => {
-      const chosen = SLAB_METHODS.find((rule) => rule.value === value);
-      if (chosen !== undefined) {
-        onChoose(chosen.value);
-      }
-    },
-  };
-}
-

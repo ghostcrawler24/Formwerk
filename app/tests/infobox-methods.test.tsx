@@ -100,6 +100,34 @@ test("a click on „Rechteck“ chooses the method, and the next rectangle is ma
   expect(createWalls.mock.calls[0]?.[0]).toHaveLength(4);
 });
 
+test("every tool that draws a component has the field „Methode“ first in the infobox, as symbol buttons (#555)", async () => {
+  const { infobox } = await openWallTool(musterhausBackend());
+
+  for (const [tool, methods] of [
+    ["Wand", METHODS],
+    ["Decke", ["Polygon", "Rechteck", "Gedrehtes Rechteck", "Kreis", "Zauberstab"]],
+    ["Fenster", ["Fenster", "Eckfenster"]],
+    ["Tür", ["Tür"]],
+  ] as const) {
+    const button = await findToolButton(tool);
+    if (button.getAttribute("aria-pressed") !== "true") {
+      fireEvent.click(button);
+    }
+    await waitFor(() => {
+      const [group] = within(infobox).getAllByRole("group");
+      expect(group).toHaveAccessibleName("Methode");
+      const buttons = within(group).getAllByRole("button");
+      expect(buttons.map((method) => method.getAttribute("aria-label"))).toEqual(methods);
+      expect(buttons.map((method) => method.getAttribute("aria-pressed"))).toEqual(
+        methods.map((_, index) => String(index === 0)),
+      );
+      for (const method of buttons) {
+        expect(method.querySelector("svg")).not.toBeNull();
+      }
+    });
+  }
+});
+
 // Dass ein Auswahlfeld ohne Symbole (Layer) eine Liste bleibt, prüft active-layer.test.tsx
 // (`combobox` „Layer“ neben der Gruppe „Methode“).
 

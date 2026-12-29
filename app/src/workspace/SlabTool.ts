@@ -1,30 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 
-import type {
-  BackendClient,
-  NewSlab,
-  ParameterDefinition,
-  ParameterSetting,
-  ProjectUnits,
-  SceneSlab,
-} from "../backend/BackendClient";
+import type { NewSlab, ParameterSetting, ProjectUnits, SceneSlab } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useOpenDialog, type InfoboxField } from "../layout/contract";
+import type { InfoboxField } from "../layout/contract";
 import type { Vertex } from "../plan/Polygon";
 import type { WallEdge } from "../plan/SlabFromWalls";
 import type { ProjectPoint } from "../viewport";
 import { roundToMillimetres } from "./Millimetres";
-import { TOOL_PRESETS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
 import { slabFields } from "./SlabInfobox";
 import { useCadAttributeLists } from "./AttributePreviews";
 import { useSlabDrawing } from "./SlabDrawing";
-import type {
-  ComponentToolPresets,
-  ToolContext,
-  ToolDescription,
-  ToolInstance,
-} from "./ToolRegistry";
+import { useToolPresets } from "./ToolPresets";
+import type { ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 import { infoboxLengthFormat } from "./WallInfobox";
 
@@ -69,59 +57,23 @@ export const SLAB_TOOL = {
   use: useSlabInstance,
 } as const satisfies ToolDescription;
 
-function useSlabInstance({
-  storeyId,
-  scene,
-  aids,
-  handleChange,
-  selection,
-  active,
-  clearTrack,
-}: ToolContext): ToolInstance {
+function useSlabInstance(context: ToolContext): ToolInstance {
+  const { storeyId, scene, aids, handleChange, selection, active, clearTrack } = context;
   const backend = useBackend();
   const units = useUnits();
   const [edge, setEdge] = useSessionSetting(MAGIC_WAND_EDGE);
-  const [presets, setPresets] = useState<readonly ParameterSetting[] | null>(null);
+  const toolPresets = useToolPresets({
+    tool: "slab",
+    label: "Decke",
+    title: "Startwerte neuer Decken",
+    context,
+  });
+  const { parameters: presets } = toolPresets.presets;
   // The parameter list of the slab, for the fields of the infobox.
-  const [list, setList] = useState<readonly ParameterDefinition[]>([]);
-  const [reloads, setReloads] = useState(0);
-  const openPresetsDialog = useOpenDialog<SettingsTarget>(TOOL_PRESETS_DIALOG);
+  const list = toolPresets.loaded?.list ?? [];
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   // For the previews of the fields of the infobox.
   const attributes = useCadAttributeLists(active, scene);
-  // The presets being loaded, which the next slab waits for.
-  const loading = useRef<Promise<readonly ParameterSetting[]> | null>(null);
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    let current = true;
-    const load = loadPresets(backend);
-    loading.current = load;
-    void load.then((loaded) => {
-      if (current) {
-        setPresets(loaded);
-      }
-    });
-    void backend.parameterList("slab").then((parameters) => {
-      if (current && parameters.status === "ok") {
-        setList(parameters.data);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [active, backend, reloads]);
-
-  /** Saves `settings` into the presets of the tool and loads them anew. */
-  const savePresets: ComponentToolPresets["savePresets"] = async (settings) => {
-    const saved = await backend.saveToolPresets("slab", settings);
-    if (saved.status === "ok") {
-      setReloads((count) => count + 1);
-    }
-    return saved;
-  };
 
   /**
    * Creates the slab whose outline the drawing made; ready for the next one.
@@ -136,7 +88,7 @@ function useSlabInstance({
       handleChange(await backend.createSlabCutout({ slabId: target.entityId, ring }));
       return;
     }
-    const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
+    const { parameters } = await toolPresets.next();
     const slab: NewSlab = {
       baseStorey: storeyId,
       outline: ring,
@@ -148,8 +100,7 @@ function useSlabInstance({
   /** „Decke aus Wänden“ at `point`, or over the selected slab its cut-out (#317). */
   const wandAt = async (point: ProjectPoint) => {
     const target = selectedSlab(selection.ids, scene.slabs);
-    const parameters =
-      target !== null ? [] : (presets ?? (await (loading.current ?? loadPresets(backend))));
+    const parameters = target !== null ? [] : (await toolPresets.next()).parameters;
     handleChange(
       await backend.createSlabFromWalls({
         baseStorey: storeyId,
@@ -187,9 +138,9 @@ function useSlabInstance({
         : drawing.hint,
     live: drawing.live,
     field: drawing.field,
+    method: drawing.method,
     infobox: active
       ? [
-          drawing.methodField,
           ...(drawing.wandShown ? [edgeField(edge, setEdge)] : []),
           // The values of the next slab, from its Werkzeug-Voreinstellungen: a change saves
           // them (no change to the project, no Undo Step).
@@ -204,28 +155,11 @@ function useSlabInstance({
                   attributes,
                 },
                 format,
-                {
-                  parameter: async (key, value) => {
-                    const saved = await savePresets([{ key, value }]);
-                    if (saved.status === "error") {
-                      handleChange(saved);
-                    }
-                  },
-                },
+                { parameter: toolPresets.change },
               )),
         ]
       : [],
-    componentPresets: {
-      tool: "slab",
-      parameters: presets,
-      savePresets,
-      open: () =>
-        openPresetsDialog({
-          tool: "slab",
-          entityIds: [],
-          onPresetsSaved: () => setReloads((count) => count + 1),
-        }),
-    },
+    presets: toolPresets.presets,
     palette: drawing.palette,
     pointerTool: null,
     onPointer: drawing.onPointer,
@@ -280,12 +214,6 @@ function presetThickness(presets: readonly ParameterSetting[]): number | null {
   const value = (key: string) => presets.find((setting) => setting.key === key)?.value;
   const thickness = value("thickness");
   return value("structure") !== "assembly" && typeof thickness === "number" ? thickness : null;
-}
-
-/** The Werkzeug-Voreinstellungen of the slab from `backend`; none if it has none. */
-async function loadPresets(backend: BackendClient): Promise<readonly ParameterSetting[]> {
-  const presets = await backend.toolPresets("slab");
-  return presets.status === "ok" ? presets.data : [];
 }
 
 /** The start values of the hint, e.g. „Dicke 0.25 m“ or „Aufbau assembly-003“. */

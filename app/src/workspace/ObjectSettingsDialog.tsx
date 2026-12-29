@@ -25,8 +25,8 @@ import "./ObjectSettingsDialog.css";
 export const OBJECT_SETTINGS_DIALOG = "object-settings";
 
 /**
- * The id of the dialog „Werkzeug-Voreinstellungen“ with the layout contract, and of its
- * action: the settings dialog for the presets of a tool instead of components.
+ * The id of the dialog „Werkzeug-Voreinstellungen“ with the layout contract: the settings
+ * dialog for the presets of a tool instead of components.
  */
 export const TOOL_PRESETS_DIALOG = "tool-presets";
 
@@ -72,17 +72,16 @@ export function useObjectSettingsDialog(
 
 /**
  * Registers the dialog „Werkzeug-Voreinstellungen“ as {@link TOOL_PRESETS_DIALOG} while the
- * calling component is mounted (the tool that has them); the function returned opens it for
- * the presets of `tool`, and calls `onPresetsSaved` once they were saved.
+ * calling component is mounted (the tools of a floor plan); each tool opens it for its own
+ * presets (see `useToolPresets`).
  */
-export function useToolPresetsDialog(): (tool: string, onPresetsSaved: () => void) => void {
-  const open = useDialogFor<SettingsTarget>({
+export function useToolPresetsDialog(): void {
+  useDialogFor<SettingsTarget>({
     id: TOOL_PRESETS_DIALOG,
     title: "Werkzeug-Voreinstellungen",
     // Saving the presets changes no project state.
     component: (target) => <ObjectSettingsDialog target={target} onChanged={() => {}} />,
   });
-  return (tool, onPresetsSaved) => open({ tool, entityIds: [], onPresetsSaved });
 }
 
 /** The parameter list and values once they are loaded. */

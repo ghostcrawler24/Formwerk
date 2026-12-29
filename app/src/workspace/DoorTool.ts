@@ -1,15 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import type {
-  BackendClient,
   OpeningAnchor,
-  ParameterSetting,
   SceneOpening,
   SceneWall,
   WallSide,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useOpenDialog } from "../layout/contract";
 import { alongAndAcross, facesAcrossAxis, pointBeside, wallLength } from "../plan/WallPlan";
 import type { PreviewShape, ViewportPointer } from "../viewport";
 import { roundToMillimetres } from "./Millimetres";
@@ -22,15 +19,19 @@ import {
   type OpeningSnapFound,
 } from "./OpeningSnap";
 import { anchorField, snapMarker } from "./OpeningTool";
-import { TOOL_PRESETS_DIALOG, type SettingsTarget } from "./ObjectSettingsDialog";
 import { EMPTY_TEXTS, type PointerField, type TrackerField } from "./PointerField";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
-import type { ComponentToolPresets, ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
+import { toolMethod, type MethodOption } from "./ToolMethod";
+import { useToolPresets } from "./ToolPresets";
+import type { ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
 import { wallUnder } from "./Track";
 import { lengthSymbol, lengthText, parseLength, useUnits } from "./Units";
 
 /** The anchor point of the door tool, for every tab and the session; not stored. */
 export const DOOR_ANCHOR = sessionSetting<OpeningAnchor>("center");
+
+/** The one method of the door tool, so its infobox has the field „Methode“ like every other. */
+const DOOR_METHODS: readonly MethodOption<"door">[] = [{ value: "door", label: "Tür", icon: "door" }];
 
 /** What the tool tells over no wall. */
 export const DOOR_ONLY_IN_A_WALL = "Tür nur in eine Wand setzen";
@@ -101,14 +102,18 @@ interface DoorPlace {
   readonly reference?: OpeningReference;
 }
 
-function useDoorInstance({ scene, handleChange, selection, active }: ToolContext): ToolInstance {
+function useDoorInstance(context: ToolContext): ToolInstance {
+  const { scene, handleChange, selection, active } = context;
   const backend = useBackend();
   const units = useUnits();
   const [anchor, setAnchor] = useSessionSetting(DOOR_ANCHOR);
-  const [presets, setPresets] = useState<readonly ParameterSetting[] | null>(null);
-  const [reloads, setReloads] = useState(0);
-  const openPresetsDialog = useOpenDialog<SettingsTarget>(TOOL_PRESETS_DIALOG);
-  const loading = useRef<Promise<readonly ParameterSetting[]> | null>(null);
+  const toolPresets = useToolPresets({
+    tool: "door",
+    label: "Tür",
+    title: "Startwerte neuer Türen",
+    context,
+  });
+  const { parameters: presets } = toolPresets.presets;
   // The place under the pointer, the place of the first click, which waits for the quadrant,
   // and the quadrant under the pointer since.
   const [over, setOver] = useState<DoorPlace | null>(null);
@@ -116,31 +121,6 @@ function useDoorInstance({ scene, handleChange, selection, active }: ToolContext
   const [quadrant, setQuadrant] = useState<Quadrant>({ hinge: "left", swing: "left" });
   const [overWall, setOverWall] = useState(false);
   const [typed, setTyped] = useState("");
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    let current = true;
-    const load = loadPresets(backend);
-    loading.current = load;
-    void load.then((loaded) => {
-      if (current) {
-        setPresets(loaded);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [active, backend, reloads]);
-
-  const savePresets: ComponentToolPresets["savePresets"] = async (settings) => {
-    const saved = await backend.saveToolPresets("door", settings);
-    if (saved.status === "ok") {
-      setReloads((count) => count + 1);
-    }
-    return saved;
-  };
 
   const value = (key: keyof typeof STANDARD_DOOR) => {
     const found = presets?.find((setting) => setting.key === key)?.value;
@@ -204,7 +184,7 @@ function useDoorInstance({ scene, handleChange, selection, active }: ToolContext
 
   /** „Tür anlegen“ at `place` in the quadrant `at`. */
   const create = async (place: DoorPlace, at: Quadrant) => {
-    const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
+    const { parameters } = await toolPresets.next();
     handleChange(
       await backend.createDoor({
         hostRef: place.wall.entityId,
@@ -354,18 +334,9 @@ function useDoorInstance({ scene, handleChange, selection, active }: ToolContext
     hint,
     live,
     field,
+    method: toolMethod(DOOR_METHODS, "door", () => {}),
     infobox: active ? [anchorField("door-anchor", anchor, setAnchor)] : [],
-    componentPresets: {
-      tool: "door",
-      parameters: presets,
-      savePresets,
-      open: () =>
-        openPresetsDialog({
-          tool: "door",
-          entityIds: [],
-          onPresetsSaved: () => setReloads((count) => count + 1),
-        }),
-    },
+    presets: toolPresets.presets,
     pointerTool: null,
     onPointer,
     escape: () => {
@@ -467,10 +438,4 @@ function slidingSymbol(
     { kind: "line", start: point(tip, face), end: point(tip - head, face + 0.05 * opened) },
     { kind: "line", start: point(tip, face), end: point(tip - head, face - 0.05 * opened) },
   ];
-}
-
-/** The Werkzeug-Voreinstellungen of the door from `backend`; none if it has none. */
-async function loadPresets(backend: BackendClient): Promise<readonly ParameterSetting[]> {
-  const presets = await backend.toolPresets("door");
-  return presets.status === "ok" ? presets.data : [];
 }
