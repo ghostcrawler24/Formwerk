@@ -77,6 +77,38 @@ gh run download <Nummer>
 
 Die Zusammenfassung des Laufs sagt, dass die Installer unsigniert sind und ob *Mit GitHub anmelden* eingerichtet ist. Dafür nimmt der Workflow die Repository-Secrets `FORMWERK_GITHUB_CLIENT_ID` und `FORMWERK_GITHUB_CLIENT_SECRET`; ohne sie baut er trotzdem. GitHub behält Artefakte 90 Tage.
 
+## Release veröffentlichen
+
+Ein Release bekommen alle: Installierte Apps bieten es beim nächsten Start als Update an.
+
+1. **Version erhöhen**, nur in `src-tauri/Cargo.toml`, dann `cargo check -p formwerk-desktop` (trägt sie in `Cargo.lock` ein). Beides über einen PR nach `main`.
+2. **Tag pushen**, wenn die CI auf `main` grün ist: `v` und genau diese Version.
+
+   ```powershell
+   git switch main; git pull
+   git tag v0.1.1
+   git push origin v0.1.1
+   ```
+3. **Warten.** Der Workflow *Release* bricht sofort ab, wenn Tag und Version nicht passen oder ein Secret fehlt. Sonst baut er alle Plattformen, prüft die Signaturen der Update-Pakete und lädt alles in einen Entwurf. Erst wenn alle Dateien dort liegen, veröffentlicht er ihn; scheitert eine Plattform, entsteht kein Release.
+4. **Prüfen:** Unter *Releases* stehen drei Installer, zwei Update-Pakete für macOS und `latest.json`.
+
+Scheitert ein Lauf unterwegs, ihn auf GitHub mit *Re-run failed jobs* wiederholen. Liegt der Fehler im Code, bekommt die Korrektur eine neue Version und einen neuen Tag.
+
+**Proben** ohne zu veröffentlichen: *Actions* › *Release* › *Run workflow* mit *Release proben*, oder `gh workflow run release.yml --ref main -f probe=true`. Das Ergebnis liegt als Artefakt `release-dateien` am Lauf.
+
+**Secrets** (*Settings › Secrets and variables › Actions*):
+
+| Secret | Wofür |
+|---|---|
+| `TAURI_SIGNING_PRIVATE_KEY` | privater Update-Schlüssel, signiert die Update-Pakete |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | sein Passwort |
+| `FORMWERK_GITHUB_CLIENT_ID`, `FORMWERK_GITHUB_CLIENT_SECRET` | *Mit GitHub anmelden* in den Installern |
+
+**Update-Schlüssel erneuern:** Installierte Apps nehmen nur Updates an, die zu dem Schlüssel passen, den sie eingebaut haben (`plugins.updater.pubkey` in `src-tauri/tauri.conf.json`).
+
+- **Der alte Schlüssel ist noch da:** neues Paar erzeugen (`npx tauri signer generate -w <Datei>`), den neuen öffentlichen Schlüssel eintragen und ein Release noch mit dem alten privaten Schlüssel signieren. Die Prüfung der Signaturen im Workflow für dieses eine Release auf den alten öffentlichen Schlüssel stellen. Danach die beiden Secrets ersetzen. Wer dieses Zwischen-Release überspringt, muss neu installieren.
+- **Der alte Schlüssel oder sein Passwort ist verloren:** Kein installiertes Formwerk nimmt mehr ein Update an. Alle müssen den Installer der neuen Version von Hand laden. Projekte und Einstellungen bleiben dabei erhalten.
+
 ## Warnung beim ersten Start
 
 Formwerk ist vorerst nicht mit einem Zertifikat signiert (Entscheid vom 28.12.2026). Beide Systeme warnen deshalb einmal:

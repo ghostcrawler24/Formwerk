@@ -3,13 +3,22 @@ name: Release
 # Baut die App zum Verteilen (M17): den Installer für Windows (#527) und je ein .dmg für
 # Apple Silicon und Intel (#525, #528), alle mit Rauchprobe. Von Hand gestartet, baut er den
 # gewählten Tag oder Branch, z. B. checkpoint-1 (#532): Die Installer liegen dann nur als
-# Artefakte am Lauf. Veröffentlicht nichts.
+# Artefakte am Lauf.
+#
+# Ein gepushter Tag v<Version> (#534) baut dazu signierte Update-Pakete und veröffentlicht alles
+# mit latest.json als Release in diesem Repo; installierte Apps bieten es dann als Update an.
+# Nur der letzte Job darf schreiben, und nur bei einem solchen Tag läuft er.
 #
 # Auf main läuft er von selbst, damit OpenCascade für macOS im Cache liegt (#542): Einen Tag
 # oder neuen Branch bedient GitHub nur aus seinem eigenen Cache und dem von main. Ohne diese
 # Läufe übersetzte jeder Checkpoint OpenCascade neu, auf Intel rund 80 Minuten.
 on:
   workflow_dispatch:
+    inputs:
+      probe:
+        description: Release proben (signierte Update-Pakete und latest.json, ohne zu veröffentlichen)
+        type: boolean
+        default: false
   # GitHub löscht einen Cache, den sieben Tage niemand liest; die Runner bekommen zudem ohne
   # Zutun neue C++-Werkzeuge, die im Schlüssel stehen.
   schedule:
@@ -18,6 +27,8 @@ on:
     # „m17-*“ ist befristet, bis M17 auf main ist: Von Hand starten lässt sich ein Workflow
     # erst, wenn er auf dem Standard-Branch liegt. Das letzte Ticket von M17 (#535) entfernt es.
     branches: [main, "m17-*"]
+    # Für Tags gilt der Filter „paths“ nicht.
+    tags: ["v*"]
     paths:
       - .github/workflows/release.yml
       - .cargo/config.toml
@@ -35,15 +46,57 @@ jobs:
     name: Einrichtung
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      release: ${{ steps.art.outputs.release }}
+      updates: ${{ steps.art.outputs.updates }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # release: veröffentlichen. updates: signierte Update-Pakete bauen, für ein Release oder
+      # seine Probe. Die Probe auf „m17-*“ entfällt mit dem Auslöser (#535).
+      - name: Art des Laufs
+        id: art
+        env:
+          RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+          PROBE: ${{ inputs.probe == true || startsWith(github.ref, 'refs/heads/m17-') }}
+        run: |
+          updates=false
+          if [ "$RELEASE" = true ] || [ "$PROBE" = true ]; then updates=true; fi
+          { echo "release=$RELEASE"; echo "updates=$updates"; } | tee -a "$GITHUB_OUTPUT"
+
+      # Bricht ein Release ab, bevor etwas gebaut wird; eine Probe warnt nur.
+      - name: Tag, Version und Secrets prüfen
+        if: ${{ steps.art.outputs.updates == 'true' }}
+        working-directory: app
+        env:
+          TAG: ${{ steps.art.outputs.release == 'true' && github.ref_name || '' }}
+          HAS_FORMWERK_GITHUB_CLIENT_ID: ${{ secrets.FORMWERK_GITHUB_CLIENT_ID != '' }}
+          HAS_FORMWERK_GITHUB_CLIENT_SECRET: ${{ secrets.FORMWERK_GITHUB_CLIENT_SECRET != '' }}
+          HAS_TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          HAS_TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+        run: node release/cli.ts check ${TAG:+"$TAG"}
+
       # Sagt nur, ob ein Secret da ist; kein Wert kommt in den Job.
       - name: Was dieser Lauf baut
         env:
+          RELEASE: ${{ steps.art.outputs.release }}
+          UPDATES: ${{ steps.art.outputs.updates }}
           SIGN_IN: ${{ secrets.FORMWERK_GITHUB_CLIENT_ID != '' && secrets.FORMWERK_GITHUB_CLIENT_SECRET != '' }}
         run: |
           {
             echo "Stand: \`$GITHUB_REF_NAME\` ($GITHUB_SHA)"
             echo
+            if [ "$RELEASE" = true ]; then
+              echo "- **Release:** Sind alle Plattformen fertig, wird $GITHUB_REF_NAME veröffentlicht."
+            elif [ "$UPDATES" = true ]; then
+              echo "- **Probe eines Release:** mit signierten Update-Paketen und latest.json, veröffentlicht wird nichts."
+            fi
             echo "- **Unsigniert:** Die Installer tragen kein Zertifikat. Windows und macOS warnen beim ersten Start (app/README.md, Warnung beim ersten Start)."
             if [ "$SIGN_IN" = true ]; then
               echo "- *Mit GitHub anmelden* ist eingerichtet."
@@ -110,11 +163,15 @@ jobs:
         env:
           FORMWERK_GITHUB_CLIENT_ID: ${{ secrets.FORMWERK_GITHUB_CLIENT_ID }}
           FORMWERK_GITHUB_CLIENT_SECRET: ${{ secrets.FORMWERK_GITHUB_CLIENT_SECRET }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.einrichtung.outputs.updates == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.einrichtung.outputs.updates == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          # Erzeugt neben den Installern die signierten Update-Pakete.
+          UPDATES: ${{ needs.einrichtung.outputs.updates == 'true' && '--config src-tauri/tauri.release.conf.json' || '' }}
         run: |
           # Ein fehlendes Secret kommt als leerer Text an; die App soll es als „fehlt“ sehen.
           [ -n "$FORMWERK_GITHUB_CLIENT_ID" ] && [ -n "$FORMWERK_GITHUB_CLIENT_SECRET" ] ||
             unset FORMWERK_GITHUB_CLIENT_ID FORMWERK_GITHUB_CLIENT_SECRET
-          npx tauri build --bundles nsis -- --locked
+          npx tauri build --bundles nsis $UPDATES -- --locked
 
       - name: OpenCascade-Cache speichern
         if: ${{ !cancelled() && steps.occt-cache.outputs.cache-hit != 'true' && hashFiles('target/release/build/opencascade-sys-*/output') != '' }}
@@ -188,7 +245,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: formwerk-windows-x64
-          path: target/release/bundle/nsis/*-setup.exe
+          # Mit der Signatur (.sig), wenn der Lauf Update-Pakete baut.
+          path: target/release/bundle/nsis/*-setup.exe*
           if-no-files-found: error
 
   macos:
@@ -271,11 +329,15 @@ jobs:
           APPLE_SIGNING_IDENTITY: "-"
           FORMWERK_GITHUB_CLIENT_ID: ${{ secrets.FORMWERK_GITHUB_CLIENT_ID }}
           FORMWERK_GITHUB_CLIENT_SECRET: ${{ secrets.FORMWERK_GITHUB_CLIENT_SECRET }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.einrichtung.outputs.updates == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.einrichtung.outputs.updates == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          # Erzeugt neben den Installern die signierten Update-Pakete.
+          UPDATES: ${{ needs.einrichtung.outputs.updates == 'true' && '--config src-tauri/tauri.release.conf.json' || '' }}
         run: |
           # Ein fehlendes Secret kommt als leerer Text an; die App soll es als „fehlt“ sehen.
           [ -n "$FORMWERK_GITHUB_CLIENT_ID" ] && [ -n "$FORMWERK_GITHUB_CLIENT_SECRET" ] ||
             unset FORMWERK_GITHUB_CLIENT_ID FORMWERK_GITHUB_CLIENT_SECRET
-          npx tauri build --target ${{ matrix.target }} --bundles app,dmg -- --locked
+          npx tauri build --target ${{ matrix.target }} --bundles app,dmg $UPDATES -- --locked
 
       # Auch wenn der Build danach scheiterte: Die Datei output gibt es nur, wenn OpenCascade
       # vollständig gebaut und installiert ist (siehe ci.yml).
@@ -331,9 +393,116 @@ jobs:
           fi
           cat smoke.log
 
+      # Das Update-Paket heißt bei Tauri auf beiden Architekturen gleich; hier bekommt es den
+      # Namen des .dmg.
+      - name: Dateien zusammenstellen
+        env:
+          UPDATES: ${{ needs.einrichtung.outputs.updates }}
+        run: |
+          bundle=target/${{ matrix.target }}/release/bundle
+          mkdir dateien
+          cp "$bundle"/dmg/*.dmg dateien/
+          if [ "$UPDATES" = true ]; then
+            name=$(basename dateien/*.dmg .dmg)
+            cp "$bundle/macos/Formwerk.app.tar.gz" "dateien/$name.app.tar.gz"
+            cp "$bundle/macos/Formwerk.app.tar.gz.sig" "dateien/$name.app.tar.gz.sig"
+          fi
+          ls -l dateien
+
       - name: Installer ablegen
         uses: actions/upload-artifact@v7
         with:
           name: formwerk-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          path: dateien/*
           if-no-files-found: error
+
+  release-dateien:
+    name: Release zusammenstellen
+    needs: [einrichtung, windows, macos]
+    if: ${{ needs.einrichtung.outputs.updates == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Dateien aller Plattformen holen
+        uses: actions/download-artifact@v8
+        with:
+          pattern: formwerk-*
+          path: dateien
+          merge-multiple: true
+
+      # Scheitert, wenn einer Plattform etwas fehlt.
+      - name: latest.json schreiben
+        working-directory: app
+        run: node release/cli.ts latest ../dateien
+
+      # Mit dem Schlüssel, den die Apps eingebaut haben: Passt das Secret nicht dazu, nähme
+      # keine installierte App das Update an.
+      - name: Signaturen prüfen
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq minisign
+          jq -r .plugins.updater.pubkey app/src-tauri/tauri.conf.json | base64 -d > "$RUNNER_TEMP/update-key.pub"
+          for signature in dateien/*.sig; do
+            base64 -d "$signature" > "$RUNNER_TEMP/paket.minisig"
+            minisign -V -p "$RUNNER_TEMP/update-key.pub" -x "$RUNNER_TEMP/paket.minisig" -m "${signature%.sig}"
+          done
+          # Sie stehen jetzt in latest.json.
+          rm dateien/*.sig
+          ls -l dateien
+
+      - name: Dateien ablegen
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-dateien
+          path: dateien/*
+          if-no-files-found: error
+
+  veroeffentlichen:
+    name: Release veröffentlichen
+    needs: [einrichtung, release-dateien]
+    if: ${{ needs.einrichtung.outputs.release == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Dateien holen
+        uses: actions/download-artifact@v8
+        with:
+          name: release-dateien
+          path: dateien
+
+      # Ein Entwurf ist nur für Mitarbeitende sichtbar, und latest.json zeigt noch auf das
+      # vorige Release. Nach einem abgebrochenen Lauf füllt eine Wiederholung denselben Entwurf.
+      - name: Entwurf mit allen Dateien
+        run: |
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$draft" = false ]; then
+            echo "::error::Das Release $TAG ist schon veröffentlicht."
+            exit 1
+          fi
+          if [ "$draft" = none ]; then
+            gh release create "$TAG" --draft --verify-tag --title "Formwerk ${TAG#v}" \
+              --notes "Installer für Windows (\`x64-setup.exe\`), Macs mit Apple Silicon (\`aarch64.dmg\`) und Macs mit Intel (\`x64.dmg\`). Formwerk trägt kein Zertifikat, deshalb warnen beide Systeme beim ersten Start: [was dann zu tun ist](https://github.com/$GH_REPO/blob/$TAG/app/README.md#warnung-beim-ersten-start)."
+          fi
+          gh release upload "$TAG" dateien/* --clobber
+
+      - name: Vergleichen und veröffentlichen
+        run: |
+          (cd dateien && stat -c '%n %s' *) | sort > soll.txt
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size)"' | sort > ist.txt
+          diff soll.txt ist.txt || { echo "::error::Im Entwurf liegen andere Dateien als gebaut. Er bleibt unveröffentlicht."; exit 1; }
+          gh release edit "$TAG" --draft=false --latest
+          echo "Veröffentlicht: https://github.com/$GH_REPO/releases/tag/$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
