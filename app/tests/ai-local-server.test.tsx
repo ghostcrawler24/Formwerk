@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
 import type { MockAiState } from "../src/backend/MockAi";
 import { findToolButton } from "./shellButtons";
+import { typeWhenShown } from "./typeWhenShown";
 
 /*
  * Lokale OpenAI-kompatible Server (#219): *Konten* zeigt für „OpenAI-kompatibel
@@ -49,6 +50,20 @@ async function openAccounts(): Promise<HTMLElement> {
 function chat(): HTMLElement {
   return screen.getByRole("region", { name: "KI" });
 }
+
+test("what is typed into the address of the local server the moment it appears stays", async () => {
+  await openProject(musterhausBackend(ACCOUNTS));
+  typeWhenShown(() => {
+    const local = screen.queryByRole("group", { name: LOCAL });
+    return local && within(local).queryByLabelText("Adresse");
+  }, "http://localhost:11434/v1");
+
+  const dialog = await openAccounts();
+
+  const local = await within(dialog).findByRole("group", { name: LOCAL });
+  const address = within(local).getByLabelText("Adresse");
+  await waitFor(() => expect(address).toHaveValue("http://localhost:11434/v1"), { timeout: 1000 });
+});
 
 test("Konten shows address and model name for the local server, and its key is optional", async () => {
   const backend = musterhausBackend(ACCOUNTS);

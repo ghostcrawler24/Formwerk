@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import type {
   AiAccount,
@@ -9,6 +9,7 @@ import type {
   AiUsageRow,
 } from "../backend/BackendClient";
 import { useAction, useDialog, useLayoutContract } from "../layout/contract";
+import { useDraft } from "../layout/useDraft";
 import { maskedKey, useAiAccounts, type AiAccounts } from "./AiAccounts";
 import { useAiProviders, type AiProviders } from "./AiModels";
 import { GithubAccountGroup, useGithubSignInDialog, type StartedSignIn } from "./GithubAccount";
@@ -422,15 +423,10 @@ function AccountServer({
   server: AiServer;
   accounts: AiAccounts;
 }) {
-  const [address, setAddress] = useState(server.address);
-  const [model, setModel] = useState(server.model);
-  const [refusal, setRefusal] = useState<string | null>(null);
-
   // What the core keeps is what the fields show, also after a change elsewhere.
-  useEffect(() => {
-    setAddress(server.address);
-    setModel(server.model);
-  }, [server.address, server.model]);
+  const [address, setAddress] = useDraft(server.address, server.address);
+  const [model, setModel] = useDraft(server.model, server.model);
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   async function save(event: FormEvent) {
     event.preventDefault();

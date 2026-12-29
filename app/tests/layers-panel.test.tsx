@@ -10,6 +10,7 @@ import {
   type MockAttributeEntry,
 } from "../src/backend/MockBackendClient";
 import { showLeftPanels } from "./shellButtons";
+import { typeWhenShown } from "./typeWhenShown";
 
 /**
  * Ebenen-Panel mit Ordnern (#174) at Seam C: the panel „Ebenen“ registers on the left
@@ -125,6 +126,16 @@ test("the layers stand in their folders as a tree, folders first and each by nam
   expect(within(tree).queryByRole("treeitem", { name: "Innenwände" })).toBeNull();
   fireEvent.click(switchOf(tree, "Ordner Tragwerk"));
   expect(within(tree).getByRole("treeitem", { name: "Stützen" })).toBeInTheDocument();
+});
+
+test("what is typed into a Verschneidungsgruppe the moment it appears stays", async () => {
+  const name = "Verschneidungsgruppe: Wand";
+  typeWhenShown(() => screen.queryByRole("textbox", { name, hidden: true }), "7");
+
+  const tree = await openPanel(musterhausBackend());
+
+  const group = within(tree).getByRole("textbox", { name });
+  await waitFor(() => expect(group).toHaveValue("7"), { timeout: 1000 });
 });
 
 test("each switch and the Verschneidungsgruppe show their layer and change it at once as „Layer ändern“", async () => {

@@ -2,10 +2,11 @@
 //! answer of the folder dialog and the user-local data folder, so the test needs no hand on
 //! the native dialog and leaves the user's „Zuletzt verwendet“ alone; a third one gives the
 //! app the scripted fake AI provider (#217), a fourth replaces GitHub by a fake with a local
-//! bare repository (#416), and a fifth makes the fake refuse the first Push of „In main
-//! mergen“ (#464). Only a debug build reads them; the app a user gets (a release build) always
-//! asks with the native dialog, keeps its data in Tauri's app data folder, has no fake
-//! provider and the real GitHub, whatever the environment says.
+//! bare repository (#416), a fifth makes the fake refuse the first Push of „In main mergen“
+//! (#464), and a sixth names the source of the update information (#529). Only a debug build
+//! reads them; the app a user gets (a release build) always asks with the native dialog, keeps
+//! its data in Tauri's app data folder, has no fake provider and the real GitHub, whatever the
+//! environment says.
 //!
 //! The variables are spelled out here, not taken from the crate, because the end-to-end
 //! test in `app/e2e/` sets them by these names.
@@ -37,6 +38,10 @@ fn end_to_end_environment() -> impl Fn(&str) -> Option<OsString> {
         ("FORMWERK_E2E_AI_SCRIPT", r"C:\e2e\ki-skript.json"),
         ("FORMWERK_E2E_GITHUB", r"C:\e2e\remote\Haus.git"),
         ("FORMWERK_E2E_REJECT_MERGE_PUSH", "1"),
+        (
+            "FORMWERK_E2E_UPDATE_SOURCE",
+            "http://127.0.0.1:8080/latest.json",
+        ),
     ])
 }
 
@@ -53,6 +58,7 @@ fn in_a_debug_build_the_variables_replace_folder_dialog_and_user_data_folder_and
             ai_script: Some(PathBuf::from(r"C:\e2e\ki-skript.json")),
             github_repository: Some(PathBuf::from(r"C:\e2e\remote\Haus.git")),
             reject_merge_push: true,
+            update_source: Some("http://127.0.0.1:8080/latest.json".to_string()),
         }
     );
 }
@@ -69,6 +75,7 @@ fn a_release_build_ignores_the_variables() {
             ai_script: None,
             github_repository: None,
             reject_merge_push: false,
+            update_source: None,
         }
     );
 }
@@ -85,6 +92,7 @@ fn without_the_variables_the_dialog_asks_the_data_stays_in_the_app_data_folder_a
             ("FORMWERK_E2E_AI_SCRIPT", ""),
             ("FORMWERK_E2E_GITHUB", ""),
             ("FORMWERK_E2E_REJECT_MERGE_PUSH", ""),
+            ("FORMWERK_E2E_UPDATE_SOURCE", ""),
         ]),
     );
 

@@ -31,7 +31,7 @@ import { type ChainablePromiseElement } from "webdriverio";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { chooseFromMenu, chooseRightTab, commandButton, menuButton, methodButton, panelSwitch, segmentButton, titleBar } from "./shellButtons";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, type WallRecord, axisOf, bindDemo, browser, chooseTool, expectHistory, expectWallCount, movePointer, selectAt, wallRecord, floorPlan, segmentPalette } from "./support";
+import { WAIT_TIMEOUT_MS, type WallRecord, axisOf, bindDemo, browser, chooseTool, clickPoints, expectHistory, expectWallCount, movePointer, selectAt, wallRecord, floorPlan, segmentPalette } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-5";
@@ -203,9 +203,7 @@ test("the demo of M3.5: a Polywand goes from straight to an arc and back in one 
     const plan = await floorPlan();
     await methodButton(browser(), "Gedrehtes Rechteck").click();
     expect(await methodButton(browser(), "Gedrehtes Rechteck").getAttribute("aria-pressed")).toBe("true");
-    await plan.click(ROTATED.first);
-    await plan.click(ROTATED.side);
-    await plan.click(ROTATED.depth);
+    await clickPoints(plan, ROTATED.first, ROTATED.side, ROTATED.depth);
     await expectWallCount(11);
     await expectHistory({ undo: "Wände anlegen", redo: null });
     expectClosedRing(ROTATED_WALLS);
@@ -218,25 +216,20 @@ test("the demo of M3.5: a Polywand goes from straight to an arc and back in one 
     const plan = await floorPlan();
     await methodButton(browser(), "Bogen: Mitte und Radius").click();
     expect(await methodButton(browser(), "Bogen: Mitte und Radius").getAttribute("aria-pressed")).toBe("true");
-    await plan.click(ARC_CENTRE.centre);
-    await plan.click(ARC_CENTRE.start);
-    await plan.click(ARC_CENTRE.end);
+    await clickPoints(plan, ARC_CENTRE.centre, ARC_CENTRE.start, ARC_CENTRE.end);
     await expectWallCount(12);
     await expectHistory({ undo: "Wand anlegen", redo: null });
     expectArcAngle(ARC_WALLS.centre, 90);
 
     await methodButton(browser(), "Bogen: drei Punkte").click();
     expect(await methodButton(browser(), "Bogen: drei Punkte").getAttribute("aria-pressed")).toBe("true");
-    await plan.click(ARC_THREE_POINTS.start);
-    await plan.click(ARC_THREE_POINTS.onArc);
-    await plan.click(ARC_THREE_POINTS.end);
+    await clickPoints(plan, ARC_THREE_POINTS.start, ARC_THREE_POINTS.onArc, ARC_THREE_POINTS.end);
     await expectWallCount(13);
     expectArcAngle(ARC_WALLS.threePoints, 180);
 
     await methodButton(browser(), "Bogen: tangential").click();
     expect(await methodButton(browser(), "Bogen: tangential").getAttribute("aria-pressed")).toBe("true");
-    await plan.click(ARC_TANGENTIAL.start);
-    await plan.click(ARC_TANGENTIAL.end);
+    await clickPoints(plan, ARC_TANGENTIAL.start, ARC_TANGENTIAL.end);
     await expectWallCount(14);
     await expectHistory({ undo: "Wand anlegen", redo: null });
     expectArcAngle(ARC_WALLS.tangential, 90);

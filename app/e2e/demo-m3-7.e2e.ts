@@ -31,7 +31,7 @@ import { type ChainablePromiseElement } from "webdriverio";
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { chooseFromMenu, methodButton, methodGroup, segmentButton, titleBar } from "./shellButtons";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, bindDemo, browser, chooseTool, expectHint, expectWallCount, selectAt, floorPlan, segmentPalette } from "./support";
+import { WAIT_TIMEOUT_MS, bindDemo, browser, chooseTool, clickPoints, expectHint, expectWallCount, selectAt, floorPlan, segmentPalette } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-7";
@@ -146,8 +146,7 @@ test("the demo of M3.7: the palettes, the methods and the toolbars show symbols 
   await step("a wall with „Einzeln“, selected with „Auswahl“: a click on its body starts „Verschieben“ with the Pet Palette of symbols without text, „Drehen (Strg+E)“ in the tooltip", async () => {
     await methodButton(browser(), "Einzeln").click();
     const plan = await floorPlan();
-    await plan.click(WALL.start);
-    await plan.click(WALL.end);
+    await clickPoints(plan, WALL.start, WALL.end);
     await expectWallCount(1);
 
     await chooseTool("Auswahl");

@@ -2200,13 +2200,12 @@ async aiPrices() : Promise<AiPriceList> {
     return await TAURI_INVOKE("ai_prices");
 },
 /**
- * Sets the prices of the model `model` (USD for a million tokens in, out, read from the
- * cache and written to it) and answers
+ * Sets the price of the model `model` (USD for a million tokens in and out) and answers
  * with the list. An error for a price below 0 or that is no number.
  */
-async setAiPrice(model: string, input: number, output: number, cacheRead: number, cacheWrite: number) : Promise<Result<AiPriceList, ErrorMessage>> {
+async setAiPrice(model: string, input: number, output: number) : Promise<Result<AiPriceList, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("set_ai_price", { model, input, output, cacheRead, cacheWrite }) };
+    return { status: "ok", data: await TAURI_INVOKE("set_ai_price", { model, input, output }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2225,71 +2224,36 @@ async resetAiPrices() : Promise<Result<AiPriceList, ErrorMessage>> {
 }
 },
 /**
- * *Merken* (#517): keeps the AI Directive that the open question `id` (a line `directive`)
- * of the current conversation shows, as it is saved, for the open project; the AI gets it
- * with every order from the next one on. It lies in the user-local folder, never in the
- * project, and is no Undo Step. *Verwerfen* needs no call: the UI saves the question as
- * `rejected`. An error, which keeps nothing, for a question that is not in the current
- * conversation or decided already, and for a memory that cannot be read or written.
+ * The version of Formwerk, e.g. „0.1.0“: that of the app's crate, the only place that names
+ * it.
  */
-async rememberAiDirective(id: string) : Promise<Result<null, ErrorMessage>> {
+async appVersion() : Promise<string> {
+    return await TAURI_INVOKE("app_version");
+},
+/**
+ * The newer version of Formwerk the newest release on GitHub offers (#529); `null` without
+ * one. A debug build never asks, unless the test variable `FORMWERK_E2E_UPDATE_SOURCE` names
+ * a source. An error means there is no connection, the update information is invalid or the
+ * build never asks; the check at start says nothing about it.
+ */
+async checkForUpdate() : Promise<Result<AvailableUpdate | null, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("remember_ai_directive", { id }) };
+    return { status: "ok", data: await TAURI_INVOKE("check_for_update") };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
 },
 /**
- * The AI Directives that hold in the open project (#518), the oldest first: those of the
- * project (`project`) and those for every project (`global`). For a file that cannot be
- * read `failure` says why; it is left as it is, and none of its directives holds. An error
- * without an open project.
+ * *Installieren und neu starten* (#530): loads the new version, checks its signature, installs
+ * it and restarts Formwerk, so a success answers nothing the UI could still read. It waits
+ * for what writes: the write of the project, an exchange with GitHub and an order to the AI.
+ * An error means the installed version stays: the package is not signed by Formwerk, there is
+ * no connection, one of those does not end, or the installing failed.
  */
-async aiMemory() : Promise<Result<AiMemory, ErrorMessage>> {
+async installUpdate() : Promise<Result<null, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("ai_memory") };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
- * Changes the text of the AI Directive `id` of the list `scope` (#518), from the next
- * order on; kept is one line without characters nobody sees. An error, which changes
- * nothing, for a text that is empty, longer than 500 characters or that of another
- * directive, for a directive that is gone, and for a file that cannot be read or written.
- */
-async editAiDirective(scope: AiDirectiveScope, id: string, text: string) : Promise<Result<null, ErrorMessage>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("edit_ai_directive", { scope, id, text }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
- * Makes the AI Directive `id` of the list `scope` hold where `to` says (#518), from the
- * next order on: in every project, or only in the open one. One that is there already with
- * the same text stays the only one. An error, which changes nothing, for a directive that
- * is gone and for a file that cannot be read or written.
- */
-async moveAiDirective(scope: AiDirectiveScope, id: string, to: AiDirectiveScope) : Promise<Result<null, ErrorMessage>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("move_ai_directive", { scope, id, to }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
- * Deletes the AI Directive `id` of the list `scope` (#518), from the next order on. An
- * error, which changes nothing, for one that is gone and for a file that cannot be read or
- * written.
- */
-async deleteAiDirective(scope: AiDirectiveScope, id: string) : Promise<Result<null, ErrorMessage>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("delete_ai_directive", { scope, id }) };
+    return { status: "ok", data: await TAURI_INVOKE("install_update") };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2385,13 +2349,7 @@ export type AiChatLine =
  * A line of the system that failed (✗) because of the API key, none set or refused
  * (#218): the chat offers the way to *Einstellungen › Konten* with it.
  */
-{ kind: "account"; text: string } | 
-/**
- * The question whether to remember the AI Directive `text` (#517), with *Merken*
- * ([`crate::Orchestrator::remember_ai_directive`] with `id`) and *Verwerfen* while it is
- * `open`. The UI keeps the decision in `state`.
- */
-{ kind: "directive"; id: string; text: string; state: AiDirectiveState }
+{ kind: "account"; text: string }
 /**
  * A conversation as it is saved: its lines and the choice of provider and model that was
  * current. The AI Interaction Mode of the chat is not kept: a chat from before starts in
@@ -2464,66 +2422,6 @@ testRun?: AiTestRun | null }
  * The decision of the user over entries of the open AI Change Set.
  */
 export type AiDecision = "accept" | "reject"
-/**
- * An AI Directive the user confirmed.
- */
-export type AiDirective = { 
-/**
- * The ID of the question it comes from, `<yyyymmdd>-<hhmmss>-<six hex digits>`.
- */
-id: string; 
-/**
- * One line of at most 500 characters.
- */
-text: string; scope: AiDirectiveScope; 
-/**
- * The ID of the conversation it comes from.
- */
-source: string; 
-/**
- * When the user confirmed it, RFC 3339 in UTC.
- */
-created: string }
-/**
- * The directives of one file of the memory.
- */
-export type AiDirectiveList = { 
-/**
- * The oldest first; none if the file cannot be read.
- */
-directives: AiDirective[]; 
-/**
- * Why the file cannot be read; it is left as it is, and none of its directives holds.
- */
-failure?: string | null }
-/**
- * Where an AI Directive holds.
- */
-export type AiDirectiveScope = 
-/**
- * In the project of its file.
- */
-"project" | 
-/**
- * In every project (`global.json`).
- */
-"global"
-/**
- * What became of the question about an AI Directive.
- */
-export type AiDirectiveState = 
-/**
- * The user has not decided; nothing is kept.
- */
-"open" | 
-/**
- * *Merken*: it holds from the next order on.
- */
-"remembered" | 
-/**
- * *Verwerfen*: nothing is kept.
- */
-"rejected"
 /**
  * A Change Entry of an entry, named after its component.
  */
@@ -2605,18 +2503,6 @@ entityIds: string[];
  */
 unlockable: boolean }
 /**
- * The AI Memory as the open project sees it: the directives of each scope.
- */
-export type AiMemory = { 
-/**
- * Those of the open project.
- */
-project: AiDirectiveList; 
-/**
- * Those for every project.
- */
-global: AiDirectiveList }
-/**
  * The AI Interaction Mode of an order: how far the AI may go.
  */
 export type AiMode = 
@@ -2626,9 +2512,9 @@ export type AiMode =
  */
 "ask" | 
 /**
- * The AI changes the project directly (#222): it proposes changes with the tools
- * „Änderung vorschlagen“ and „Patch vorschlagen“, and the valid entries of its AI Change
- * Set are applied in order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
+ * The AI changes the project directly (#222): it proposes changes with the tool
+ * „Änderung vorschlagen“, and the valid entries of its AI Change Set are applied in
+ * order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
  */
 "fullAccess" | 
 /**
@@ -2813,14 +2699,6 @@ input: number;
  */
 output: number; 
 /**
- * Of `input`: read from the provider's cache (#516).
- */
-cacheRead?: number | null; 
-/**
- * Of `input`: written to the provider's cache.
- */
-cacheWrite?: number | null; 
-/**
  * Estimated costs in USD; 0 for a model without a price.
  */
 cost: number }
@@ -2859,14 +2737,6 @@ input: number;
  * USD for a million tokens of the answer.
  */
 output: number; 
-/**
- * USD for a million tokens of the request read from the provider's cache (#516).
- */
-cacheRead: number; 
-/**
- * USD for a million tokens of the request written to the provider's cache.
- */
-cacheWrite: number; 
 /**
  * Whether the user changed this price from the shipped one.
  */
@@ -2937,9 +2807,7 @@ model: string }
  */
 export type AiSetEntry = { 
 /**
- * What the AI proposed, by the name of the command, e.g. „Wand anlegen“; for an AI Patch
- * (#513) its file and fields, e.g. „Patch an cad/layers.json: /entries/0/name "Wand" →
- * "Mauer"“.
+ * What the AI proposed, by the name of the command, e.g. „Wand anlegen“.
  */
 title: string; status: AiEntryStatus; 
 /**
@@ -3095,14 +2963,6 @@ input: number;
  */
 output: number; 
 /**
- * Of `input`: read from the provider's cache; left out without any.
- */
-cacheRead?: number | null; 
-/**
- * Of `input`: written to the provider's cache.
- */
-cacheWrite?: number | null; 
-/**
  * Estimated costs in USD at the price list of now.
  */
 cost: number }
@@ -3130,6 +2990,18 @@ export type AngleUnit = "deg"
  * The unit of areas: square metres.
  */
 export type AreaUnit = "m2"
+/**
+ * A newer version of Formwerk than the one that runs.
+ */
+export type AvailableUpdate = { 
+/**
+ * Its number, e.g. „0.1.1“.
+ */
+version: string; 
+/**
+ * What the release says about it; `null` without.
+ */
+notes: string | null }
 /**
  * The code suggested for a new branch (#455).
  */

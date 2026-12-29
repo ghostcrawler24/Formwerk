@@ -27,7 +27,7 @@ import { Key } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { step } from "./step";
-import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, clickPointer, expectHint, expectHistory, expectSnapLabel, expectWallCount, folderContents, git, movePointer, readRecord, release, tabTitles, wallRecord, floorPlan } from "./support";
+import { WAIT_TIMEOUT_MS, type WallRecord, bindDemo, browser, chooseTool, clickPointer, clickPoints, expectHint, expectHistory, expectSnapLabel, expectWallCount, folderContents, git, movePointer, readRecord, release, tabTitles, wallRecord, floorPlan } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
 const PROJECT_NAME = "E2E-Projekt-M3-1";
@@ -115,8 +115,7 @@ test("the demo of M3.1: length and angle at the pointer and in the status bar, a
   await step("the wall tool draws the first wall at 45°", async () => {
     await chooseTool("Wand");
     const plan = await floorPlan();
-    await plan.click(FIRST_START);
-    await plan.click(FIRST_END);
+    await clickPoints(plan, FIRST_START, FIRST_END);
     await expectHistory({ undo: "Wand anlegen", redo: null });
     await expectWallCount(1);
     expect(directionDegrees(wallRecord(FIRST_WALL))).toBeCloseTo(45, 0);
