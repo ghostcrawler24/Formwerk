@@ -22,10 +22,10 @@ import {
 } from "../MockProject";
 import { mockWallMesh } from "../Scene";
 import {
-  layerOptions,
   lockErrors,
   mockLayers,
   mockReferenceOffset,
+  newWallAppearance,
   newWallValues,
   newWallsNotice,
 } from "../WallParameters";
@@ -33,9 +33,8 @@ import {
 /**
  * „Wand anlegen“ with the parameters `wall.parameters`, like the core: thickness or the
  * thickness of the mock Assembly, height, Reference Side and arc angle shape the mesh, the rest is
- * kept as the wall's values. A Layer, Assembly or Building Material the mock lacks falls
- * back (first Layer; thickness 0.24 without Building Material; none), with the core's
- * notice.
+ * kept as the wall's values. What the presets name and the project lacks falls back, with the
+ * core's notice (see `newParameters`).
  */
 export function createWall(wall: NewWall): MockChange {
   return (state, numbers) => {
@@ -126,7 +125,7 @@ function placedWall(
     } {
   const { project } = state;
   const { wallNumber, wallId: entityId } = nextWall(project, given);
-  const { values, notice } = newWallValues(wall.parameters, layerOptions(state.attributes));
+  const { values, notice } = newWallValues(wall.parameters, state.attributes);
   const assembly = MOCK_ASSEMBLIES.find(({ value }) => value === values.assemblyRef);
   const thickness =
     values.structure === "assembly" && assembly !== undefined
@@ -210,6 +209,7 @@ function placedWall(
   };
   const layerRef = values.layerRef ?? MOCK_LAYERS[0].value;
   const parameters = new Map(state.parameters).set(entityId, {
+    ...newWallAppearance(values),
     structure: values.structure ?? "thickness",
     materialRef: values.materialRef ?? null,
     assemblyRef: values.assemblyRef ?? null,

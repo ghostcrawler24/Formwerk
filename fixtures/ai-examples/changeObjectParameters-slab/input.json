@@ -1,0 +1,11 @@
+{
+  "change": {
+    "type": "changeObjectParameters",
+    "entityIds": ["slab-001"],
+    "settings": [
+      { "key": "sideSurfaces.top", "value": "surface-wood" },
+      { "key": "sideSurfaces.bottom", "value": "surface-plaster" },
+      { "key": "cutContourPen", "value": 3 }
+    ]
+  }
+}

@@ -25,7 +25,15 @@ import {
   type MockAttributes,
 } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
+import { newParameters } from "./PresetFallbacks";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
+import {
+  hasSeparateSides,
+  MOCK_WALL_SIDES,
+  sideSurfaceParameters,
+  switchSides,
+} from "./SideSurfaces";
+import { slabContour, slabSurfaces } from "./SlabParameters";
 
 /** The parameter values of a wall in the mock, by key of {@link MOCK_WALL_PARAMETERS}. */
 export type MockWallParameters = Record<string, ParameterValue | null>;
@@ -35,16 +43,6 @@ export const MOCK_DESCRIPTION = "description";
 
 /** The most characters a description may have, as in the kernel. */
 const MAX_DESCRIPTION = 500;
-
-/** The sides of a wall with a Surface of their own (#187) and their labels, as in the core. */
-export const MOCK_WALL_SIDES = [
-  ["left", "Links"],
-  ["right", "Rechts"],
-  ["start", "Anfang"],
-  ["end", "Ende"],
-  ["top", "Oben"],
-  ["bottom", "Unten"],
-] as const;
 
 /** The parameter list of the wall, as the kernel describes it, with the mock's attributes. */
 export const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
@@ -56,11 +54,6 @@ export const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
   });
   // Without a Top Storey the wall has a height of its own, with one an offset at the top.
   const unbound = (negated: boolean) => ({ key: "topStorey", values: [null], negated });
-  const separately = (negated: boolean) => ({
-    key: "separateSides",
-    values: [true],
-    negated,
-  });
   const onlyWithSide = (side: string) => ({
     key: "referenceSide",
     values: [side],
@@ -176,21 +169,7 @@ export const MOCK_WALL_PARAMETERS: ParameterDefinition[] = (() => {
       options: MOCK_LINE_TYPES.map(({ value, label }) => ({ value, label })),
       optional: true,
     }),
-    // The options are the Surfaces of the open project (see `parameterList`). „Alle Seiten“
-    // while „Seiten einzeln“ is off, the sides while it is on (#196).
-    parameter("surface", "Alle Seiten", "surfaces", "cadAttribute", {
-      attributeKind: "surface",
-      optional: true,
-      condition: separately(true),
-    }),
-    parameter("separateSides", "Seiten einzeln", "surfaces", "switch"),
-    ...MOCK_WALL_SIDES.map(([side, label]) =>
-      parameter(`sideSurfaces.${side}`, label, "surfaces", "cadAttribute", {
-        attributeKind: "surface",
-        optional: true,
-        condition: separately(false),
-      }),
-    ),
+    ...sideSurfaceParameters(MOCK_WALL_SIDES),
     // Every kind has them, after the list of its own: the Renovation Status (#319), then the
     // description (#283).
     parameter(MOCK_RENOVATION_STATUS, "Umbau-Status", "general", "choice", {
@@ -237,48 +216,35 @@ export const MOCK_WALL_PRESETS: MockWallParameters = {
 };
 
 /**
- * The values of a new wall from `parameters`, like the core: a Layer missing among `layers`
- * (the Layers of the mock) falls back to the first of them, an Assembly or Building Material
- * the mock lacks falls back too, and `notice` says so in the core's words.
+ * The values of a new wall from `parameters`, like the core: what `attributes` lack falls back,
+ * and `notice` says so (see {@link newParameters}).
  */
 export function newWallValues(
   parameters: readonly ParameterSetting[],
-  layers: readonly { value: string; label: string }[] = MOCK_LAYERS,
+  attributes: MockAttributes,
 ): {
   values: MockWallParameters;
   notice: string | null;
 } {
-  const values: MockWallParameters = {};
-  for (const { key, value } of parameters) {
-    values[key] = value;
-  }
-  const notices: string[] = [];
-  const missing = (options: readonly { value: string }[], key: string) =>
-    typeof values[key] === "string" && !options.some(({ value }) => value === values[key]);
-  for (const { key } of parameters) {
-    if (key === "assemblyRef" && missing(MOCK_ASSEMBLIES, key)) {
-      notices.push(
-        `Den Aufbau „${String(values[key])}“ der Voreinstellung gibt es im Projekt nicht; die Wand hat die Dicke 0,24 m ohne Baustoff.`,
-      );
-      Object.assign(values, {
-        structure: "thickness",
-        thickness: 0.24,
-        materialRef: null,
-        assemblyRef: null,
-      });
-    } else if (key === "layerRef" && layers.length > 0 && missing(layers, key)) {
-      notices.push(
-        `Den Layer „${String(values[key])}“ der Voreinstellung gibt es im Projekt nicht; die Wand liegt auf „${layers[0].label}“.`,
-      );
-      values.layerRef = layers[0].value;
-    } else if (key === "materialRef" && missing(MOCK_MATERIALS, key)) {
-      notices.push(
-        `Den Baustoff „${String(values[key])}“ der Voreinstellung gibt es im Projekt nicht; die Wand hat keinen Baustoff.`,
-      );
-      values.materialRef = null;
-    }
-  }
-  return { values, notice: notices.length === 0 ? null : notices.join(" ") };
+  const { settings, notice } = newParameters("wall", MOCK_WALL_PARAMETERS, parameters, attributes);
+  const values: MockWallParameters = Object.fromEntries(
+    settings.map(({ key, value }) => [key, value]),
+  );
+  // „Seiten einzeln“ follows from the sides.
+  values.separateSides = hasSeparateSides(values, MOCK_WALL_SIDES);
+  return { values, notice };
+}
+
+/**
+ * The values of a new wall with `values` for how it is shown, those of the groups „Darstellung“
+ * and „Oberflächen“, which its scene data do not have.
+ */
+export function newWallAppearance(values: MockWallParameters): MockWallParameters {
+  return Object.fromEntries(
+    MOCK_WALL_PARAMETERS.filter(
+      ({ key, group }) => (group === "display" || group === "surfaces") && key in values,
+    ).map(({ key }) => [key, values[key]]),
+  );
 }
 
 /** The Reference Side after each, like the kernel's; `left` after `layer` and `free`. */
@@ -420,18 +386,12 @@ export function withSettings(
     }
     // „Seiten einzeln“ on drops „Alle Seiten“, off the sides (#196).
     if (key === "separateSides") {
-      if (value === true) {
-        next.surface = null;
-      } else {
-        for (const [side] of MOCK_WALL_SIDES) {
-          next[`sideSurfaces.${side}`] = null;
-        }
-      }
+      switchSides(next, MOCK_WALL_SIDES, value === true);
     }
   }
   // On while a side has a Surface of its own, like the kernel.
   if (settings.some(({ key }) => key === "separateSides" || key.startsWith("sideSurfaces."))) {
-    next.separateSides = MOCK_WALL_SIDES.some(([side]) => next[`sideSurfaces.${side}`] != null);
+    next.separateSides = hasSeparateSides(next, MOCK_WALL_SIDES);
   }
   // The boundary and the offset only with their Reference Side.
   if (next.referenceSide !== "layer") {
@@ -510,7 +470,8 @@ export function wallsOnLayers(
 
 /**
  * The walls of the scenes of the open project in `state` on each Layer and with each Line
- * Type of their contour or of their boundaries (#180), by its ID.
+ * Type of their contour or of their boundaries (#180), by its ID, then the slabs with each
+ * Line Type of their contour (#471) and with each Surface of their sides (#478).
  */
 export function attributeUsages(state: MockProjectState): Map<string, string[]> {
   const usages = new Map<string, string[]>();
@@ -524,6 +485,12 @@ export function attributeUsages(state: MockProjectState): Map<string, string[]> 
       if (typeof id === "string") {
         usages.set(id, [...(usages.get(id) ?? []), wall.entityId]);
       }
+    }
+  }
+  for (const { entityId } of state.project.scenes.flatMap((scene) => scene.slabs ?? [])) {
+    const { lineType } = slabContour(state, entityId);
+    for (const id of [...(lineType === null ? [] : [lineType]), ...slabSurfaces(state, entityId)]) {
+      usages.set(id, [...(usages.get(id) ?? []), entityId]);
     }
   }
   return usages;
@@ -560,40 +527,6 @@ export function layerOptions(attributes: MockAttributes): { value: string; label
     value: id,
     label: String(values.name),
   }));
-}
-
-/**
- * The parameter list of the wall like the kernel's, with the CAD Attributes `attributes` (its
- * Layers and Surfaces, only the Assemblies for walls, #181) and `storeys` as options.
- */
-export function wallParameterList(
-  attributes: MockAttributes,
-  storeys: readonly { value: string; label: string }[],
-): ParameterDefinition[] {
-  const notForWalls = (id: string) =>
-    attributes.assembly.some((entry) => entry.id === id && !isMockUsedWith(entry, "wall"));
-  const surfaces = attributes.surface.map(({ id, values }) => ({
-    value: id,
-    label: String(values.name),
-  }));
-  return structuredClone(MOCK_WALL_PARAMETERS).map((parameter) => {
-    if (parameter.kind === "storey") {
-      return { ...parameter, options: [...storeys] };
-    }
-    if (parameter.key === "assemblyRef") {
-      return {
-        ...parameter,
-        options: parameter.options.filter(({ value }) => !notForWalls(value)),
-      };
-    }
-    if (parameter.attributeKind === "surface") {
-      return { ...parameter, options: surfaces };
-    }
-    if (parameter.key === "layerRef") {
-      return { ...parameter, options: layerOptions(attributes) };
-    }
-    return parameter;
-  });
 }
 
 /**

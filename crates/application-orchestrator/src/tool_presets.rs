@@ -152,9 +152,10 @@ impl Orchestrator {
 /// lacks is replaced: a Layer by the first Layer, an Assembly by the thickness 0.24 m without
 /// Building Material (one that is not for walls, #181, by the thickness of the presets, else
 /// 0.24 m), a Building Material by none, the Surface of a side by none, the
-/// Building Material's (#187). Which settings apply with the others is
-/// up to the kernel ([`project_kernel::applicable_settings`]); the others are left out, so
-/// the kernel's defaults apply.
+/// Building Material's (#187), a Line Type as [`line_type_fallback`] says (#471). Which
+/// settings apply with the others is up to the kernel
+/// ([`project_kernel::applicable_settings`]); the others are left out, so the kernel's
+/// defaults apply.
 pub(crate) fn new_wall_parameters(
     snapshot: &ProjectSnapshot,
     settings: &[ParameterSetting],
@@ -208,7 +209,7 @@ pub(crate) fn new_wall_parameters(
                     .iter()
                     .find(|setting| setting.key == "thickness")
                     .and_then(|setting| setting.value.clone())
-                    .or_else(|| standard_value(snapshot, "thickness"));
+                    .or_else(|| standard_value(snapshot, "wall", "thickness"));
                 notices.push(format!(
                     "Der Aufbau „{id}“ der Voreinstellung ist nicht für Wände; \
                      die Wand hat die Dicke {} m ohne Baustoff.",
@@ -246,7 +247,7 @@ pub(crate) fn new_wall_parameters(
                 without_assembly(
                     &mut parameters,
                     index,
-                    standard_value(snapshot, "thickness"),
+                    standard_value(snapshot, "wall", "thickness"),
                 );
                 index = 0;
             }
@@ -264,6 +265,13 @@ pub(crate) fn new_wall_parameters(
                      die Seite zeigt die Oberfläche des Baustoffs."
                 ));
                 parameters[index].value = None;
+                index += 1;
+            }
+            CadAttributeKind::LineType => {
+                let (value, notice) =
+                    line_type_fallback(snapshot, "wall", &parameters[index].key, &id);
+                notices.push(notice);
+                parameters[index].value = value;
                 index += 1;
             }
             _ => index += 1,
@@ -291,8 +299,10 @@ pub(crate) fn new_wall_parameters(
 /// to the kernel, and the notice for the UI if one of them fell back (#303), like those of a
 /// wall ([`new_wall_parameters`]): a Layer the project lacks by the first Layer, an Assembly it
 /// lacks, or one that is not for slabs, by the standard thickness of the slab without Building
-/// Material, a Building Material it lacks by none. Which settings apply with the others is up
-/// to the kernel ([`project_kernel::applicable_settings`]).
+/// Material, a Building Material it lacks by none, the Line Type of the contour by the first
+/// solid one (#471), the Surface of a side by none, the Building Material's (#478). Which
+/// settings apply with the others is up to the kernel
+/// ([`project_kernel::applicable_settings`]).
 pub(crate) fn new_slab_parameters(
     snapshot: &ProjectSnapshot,
     settings: &[ParameterSetting],
@@ -303,13 +313,6 @@ pub(crate) fn new_slab_parameters(
             .cad_attributes()
             .iter()
             .find(|entry| entry.kind() == kind && entry.id() == id)
-    };
-    let standard_thickness = || {
-        project_kernel::tool_standard_values(snapshot, "slab")?
-            .into_iter()
-            .find(|setting| setting.key == "thickness")?
-            .value
-            .map(Into::into)
     };
     let mut parameters = settings.to_vec();
     let mut notices = Vec::new();
@@ -332,7 +335,7 @@ pub(crate) fn new_slab_parameters(
             (CadAttributeKind::Assembly, found)
                 if found.is_none_or(|assembly| !assembly.is_used_with("slab")) =>
             {
-                let thickness = standard_thickness();
+                let thickness = standard_value(snapshot, "slab", "thickness");
                 let reason = if found.is_none() {
                     format!("Den Aufbau „{id}“ der Voreinstellung gibt es im Projekt nicht")
                 } else {
@@ -364,6 +367,20 @@ pub(crate) fn new_slab_parameters(
                     "Den Baustoff „{id}“ der Voreinstellung gibt es im Projekt nicht; die Decke hat keinen Baustoff."
                 ));
                 parameters[index].value = None;
+                index += 1;
+            }
+            (CadAttributeKind::Surface, None) => {
+                notices.push(format!(
+                    "Die Oberfläche „{id}“ der Voreinstellung gibt es im Projekt nicht; die Seite zeigt die Oberfläche des Baustoffs."
+                ));
+                parameters[index].value = None;
+                index += 1;
+            }
+            (CadAttributeKind::LineType, None) => {
+                let (value, notice) =
+                    line_type_fallback(snapshot, "slab", &parameters[index].key, &id);
+                notices.push(notice);
+                parameters[index].value = value;
                 index += 1;
             }
             _ => index += 1,
@@ -511,9 +528,40 @@ fn metres(value: Option<&ParameterValue>) -> String {
     }
 }
 
-/// The kernel's standard value of the wall parameter `key` in `snapshot`.
-fn standard_value(snapshot: &ProjectSnapshot, key: &str) -> Option<ParameterValue> {
-    project_kernel::tool_standard_values(snapshot, "wall")?
+/// The value a new wall or slab (`tool`) gets for its field `key`, whose Line Type `id` of the
+/// presets the project lacks (#471), and the notice saying so: its contour the standard value,
+/// the first solid Line Type; the layer lines of a wall none, those of its Assembly.
+fn line_type_fallback(
+    snapshot: &ProjectSnapshot,
+    tool: &str,
+    key: &str,
+    id: &str,
+) -> (Option<ParameterValue>, String) {
+    let value = standard_value(snapshot, tool, key);
+    let name = snapshot
+        .cad_attributes()
+        .iter()
+        .find(|entry| {
+            entry.kind() == CadAttributeKind::LineType
+                && value == Some(ParameterValue::Text(entry.id().to_string()))
+        })
+        .map(|entry| entry.name());
+    let component = if tool == "slab" { "Decke" } else { "Wand" };
+    let line = match (key, name) {
+        ("boundaryLineTypeRef", _) => {
+            format!("die Schichtlinien der {component} haben den Linientyp ihres Aufbaus")
+        }
+        (_, Some(name)) => format!("die Kontur der {component} hat „{name}“"),
+        (_, None) => format!("die Kontur der {component} ist durchgezogen"),
+    };
+    let notice =
+        format!("Den Linientyp „{id}“ der Voreinstellung gibt es im Projekt nicht; {line}.");
+    (value, notice)
+}
+
+/// The kernel's standard value of the parameter `key` of the tool `tool` in `snapshot`.
+fn standard_value(snapshot: &ProjectSnapshot, tool: &str, key: &str) -> Option<ParameterValue> {
+    project_kernel::tool_standard_values(snapshot, tool)?
         .into_iter()
         .find(|setting| setting.key == key)?
         .value

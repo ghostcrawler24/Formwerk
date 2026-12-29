@@ -152,8 +152,10 @@ pub enum ProposedChange {
     CreateWindow(NewWindow),
     /// „Decke anlegen“: a new slab on `baseStorey` with the outline `outline`. Parameters by
     /// the keys of the slab's parameter list (read_component shows them), e.g. thickness or
-    /// assemblyRef, referenceSide, baseOffset, layerRef; a Layer or Assembly the project lacks
-    /// falls back as in the UI. Blocked when the Storey is unknown or the slab breaks a rule
+    /// assemblyRef, referenceSide, baseOffset, layerRef, the pen and Line Type of its contour
+    /// (cutContourPen, cutContourLineTypeRef) and its Surfaces (surface for all sides, or
+    /// sideSurfaces.top, sideSurfaces.bottom and sideSurfaces.edge); a Layer or Assembly the
+    /// project lacks falls back as in the UI. Blocked when the Storey is unknown or the slab breaks a rule
     /// of the slab, e.g. an outline that crosses itself, of fewer than three points or
     /// without area, or a thickness not greater than zero.
     CreateSlab(NewSlab),

@@ -89,6 +89,10 @@ fn the_selection_names_the_tasks_of_a_milestone_or_exactly_the_given_ids() {
     let by_m9_3 = select(tasks(), Some("M9.3"), None).unwrap();
     assert_eq!(ids(&by_m9_3.tasks), ["wand-im-branch-hoeher"]);
 
+    // And M5.2 (spec #470, #480): a slab with Surfaces of its own on top and below.
+    let by_m5_2 = select(tasks(), Some("M5.2"), None).unwrap();
+    assert_eq!(ids(&by_m5_2.tasks), ["decke-oberflaechen"]);
+
     // The order of the catalog counts, not the order of the ids, and spaces do not.
     let by_ids = select(tasks(), None, Some(" wand-teilen, raum-4x5 ")).unwrap();
     assert_eq!(ids(&by_ids.tasks), ["raum-4x5", "wand-teilen"]);
@@ -497,6 +501,100 @@ fn the_check_height_holds_for_the_bottom_and_top_over_the_project_origin() {
     assert!(!holds_before(
         json!({ "heightOf": "wall-999", "bottom": 0.0 })
     ));
+}
+
+#[test]
+fn the_check_parameters_of_holds_where_every_component_hit_has_the_values() {
+    let of = |field: &str, value: Value, values: Value| {
+        json!({
+            "parametersOf": [{ "field": field, "operator": "is", "value": value }],
+            "values": values,
+        })
+    };
+    let garden_wall = |values: Value| of("id", json!("wall-006"), values);
+    // The Gartenmauer is 17.5 cm thick, 1.20 m high and has no Surface of its own.
+    assert!(holds_before(garden_wall(
+        json!({ "thickness": 0.175, "height": 1.2, "sideSurfaces.top": null })
+    )));
+    assert!(!holds_before(garden_wall(
+        json!({ "thickness": 0.175, "height": 1.3 })
+    )));
+    assert!(!holds_before(garden_wall(
+        json!({ "sideSurfaces.top": "surface-wood" })
+    )));
+    // A key the parameter list of a wall lacks, also for no value.
+    assert!(!holds_before(garden_wall(
+        json!({ "sideSurfaces.edge": null })
+    )));
+    // Each component counts, and there must be one.
+    assert!(!holds_before(of(
+        "type",
+        json!("wall"),
+        json!({ "thickness": 0.175 })
+    )));
+    assert!(!holds_before(of(
+        "type",
+        json!("slab"),
+        json!({ "sideSurfaces.top": null })
+    )));
+}
+
+/// The order `decke-oberflaechen` (#480) asks for more than a slab: with the two Surfaces
+/// swapped, or without the pen, it is not reached.
+#[test]
+fn the_order_with_the_surfaces_of_the_slab_is_not_reached_with_other_values() {
+    let tasks = tasks();
+    let task = tasks
+        .iter()
+        .find(|task| task.id == "decke-oberflaechen")
+        .expect("the order of M5.2");
+    let solution = task.solution.to_string();
+    let swapped = solution
+        .replace("surface-wood", "surface-other")
+        .replace("surface-plaster", "surface-wood")
+        .replace("surface-other", "surface-plaster");
+    let other_pen = solution.replace(
+        r#""key":"cutContourPen","value":3"#,
+        r#""key":"cutContourPen","value":4"#,
+    );
+    for script in [swapped, other_pen] {
+        assert_ne!(script, solution);
+        let outcome = scripted(task, &serde_json::from_str(&script).unwrap());
+        assert!(!outcome.success, "{script}: {outcome:#?}");
+    }
+}
+
+/// One Surface for all sides and then another for one side shows the same slab (#480).
+#[test]
+fn the_order_with_the_surfaces_of_the_slab_is_reached_with_all_sides_and_one_side() {
+    let tasks = tasks();
+    let task = tasks
+        .iter()
+        .find(|task| task.id == "decke-oberflaechen")
+        .expect("the order of M5.2");
+    // The proposal with the Surfaces as two, since the sides alone take none for all of them.
+    let mut script = task.solution.clone();
+    let calls = script[0]["toolCalls"].as_array_mut().unwrap();
+    let mut one_side = calls[1].clone();
+    let settings = |call: &mut Value, settings: Value| {
+        call["arguments"]["change"]["settings"] = settings;
+    };
+    settings(
+        &mut calls[1],
+        json!([
+            { "key": "surface", "value": "surface-wood" },
+            { "key": "cutContourPen", "value": 3 }
+        ]),
+    );
+    settings(
+        &mut one_side,
+        json!([{ "key": "sideSurfaces.bottom", "value": "surface-plaster" }]),
+    );
+    calls.push(one_side);
+
+    let outcome = scripted(task, &script);
+
+    assert!(outcome.success, "{outcome:#?}");
 }
 
 #[test]

@@ -16,6 +16,7 @@ import {
   ViewportView,
   type ModelCamera,
   type ViewportCamera,
+  type ViewportCompareColours,
   type ViewportMarks,
 } from "../viewport";
 import "./MergePlans.css";
@@ -44,16 +45,16 @@ interface Kept<T> {
 
 /**
  * The views of the tab „Merge“ (#368, ADR 0016), only to look at: the target and the incoming
- * branch after the answers so far, each coloured against the common state (green created,
- * yellow updated, red dashed deleted, grey once an answer confirmed it; taken back or not
- * taken a component stands as in the common state again), and the result once both steps are
+ * branch after the answers so far, each coloured against the common state in the diff palette
+ * `compareColors` of the Compare Mode (added, changed, deleted dashed, unchanged once an answer
+ * confirmed it; taken back or not taken a component stands as in the common state again), and the result once both steps are
  * done. In step 1 and 2 the two branches stand side by side as a splitscreen; once the result
  * is there it is the large view on the left, the two branches one above the other beside it
  * (#378). The button at the top right of each view shows it alone in the tab and back again,
  * as does Escape within the tab. At its top left each view chooses on its own what it shows
  * (#379): the floor plan of one of the Storeys `storeys`, at first that of `storeyId` (the floor
  * plan shown last in the workspace), else the Erdgeschoss or the lowest, or 3D, all Storeys of its
- * state coloured the same way, deleted components red and translucent. The floor plans share
+ * state coloured the same way, deleted components translucent. The floor plans share
  * one view and the 3D views one camera: zooming or moving one moves all of the same kind. The
  * components `highlighted` are those of the current entry; each new `focus` moves all views
  * to the middle of its components. A click on a component goes to `onPick`. The core draws
@@ -68,6 +69,7 @@ export function MergePlans({
   highlighted,
   focus,
   onPick,
+  compareColors,
 }: {
   merge: MergeState;
   storeys: readonly ProjectStorey[];
@@ -75,6 +77,7 @@ export function MergePlans({
   highlighted: ReadonlySet<string>;
   focus: { readonly entityIds: readonly string[]; readonly signal: number } | null;
   onPick: (entityId: string) => void;
+  compareColors: ViewportCompareColours;
 }) {
   const backend = useBackend();
   const [chosen, setChosen] = useState<Record<MergeSceneSide, string>>(() => {
@@ -208,6 +211,7 @@ export function MergePlans({
             camera={camera}
             onCamera={setCamera}
             onPick={onPick}
+            compareColors={compareColors}
             fullScreen={alone === side}
             onFullScreen={(on) => setFullScreen(on ? side : null)}
           />
@@ -236,6 +240,7 @@ function MergePlan({
   camera,
   onCamera,
   onPick,
+  compareColors,
   fullScreen,
   onFullScreen,
 }: {
@@ -251,6 +256,7 @@ function MergePlan({
   camera: ModelCamera | null;
   onCamera: (camera: ModelCamera) => void;
   onPick: (entityId: string) => void;
+  compareColors: ViewportCompareColours;
   fullScreen: boolean;
   onFullScreen: (on: boolean) => void;
 }) {
@@ -259,18 +265,23 @@ function MergePlan({
       plan === null
         ? null
         : {
+            colours: compareColors,
             marks: plan.marks,
             meshes: [...plan.scene.meshes, ...plan.deletedMeshes],
             outlines: [...plan.scene.outlines, ...plan.deletedOutlines],
           },
-    [plan],
+    [plan, compareColors],
   );
   const modelMarks = useMemo(
     (): ViewportMarks | null =>
       model === null
         ? null
-        : { marks: model.marks, meshes: [...model.scene.meshes, ...model.deletedMeshes] },
-    [model],
+        : {
+            colours: compareColors,
+            marks: model.marks,
+            meshes: [...model.scene.meshes, ...model.deletedMeshes],
+          },
+    [model, compareColors],
   );
   const picked = (entityId: string | null) => {
     if (entityId !== null) {

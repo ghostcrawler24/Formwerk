@@ -323,6 +323,39 @@ fn the_guide_explains_both_forms_of_an_id_and_the_schema_names_branch_id() {
     );
 }
 
+/// The sides of the slab with a Surface of their own (#480): the guide says what `top`,
+/// `bottom` and `edge` are, and the schema has each where the record has it.
+#[test]
+fn the_guide_and_the_schema_of_the_slab_name_the_sides_top_bottom_and_edge() {
+    let guide = generated("AGENTS.md");
+    let schema: serde_json::Value =
+        serde_json::from_str(&generated("schema/object.slab.schema.json")).unwrap();
+
+    let (_, slab) = guide
+        .split_once("## Bauteilart `slab`")
+        .expect("a section of the slab");
+    let slab = slab.split("\n## ").next().unwrap();
+    for text in [
+        "der Oberseite (top)",
+        "der Unterseite (bottom)",
+        "allen Kanten zusammen (edge",
+        "`sideSurfaces.top`",
+        "`sideSurfaces.bottom`",
+        "`sideSurfaces.edge`",
+    ] {
+        assert!(slab.contains(text), "{text}: {slab}");
+    }
+    let parameters = &schema["properties"]["parameters"]["properties"];
+    for side in ["top", "bottom", "edge"] {
+        assert_eq!(
+            parameters["sideSurfaces"]["properties"][side]["type"], "string",
+            "{schema:#}"
+        );
+    }
+    assert_eq!(parameters["surface"]["type"], "string", "{schema:#}");
+    assert_eq!(parameters["cutContourPen"]["type"], "integer", "{schema:#}");
+}
+
 #[test]
 fn the_guide_equals_the_golden_file() {
     let guide = generated("AGENTS.md");
@@ -394,7 +427,7 @@ fn the_guide_of_version_6_names_the_new_shapes_and_a_second_opening_does_not_cha
     assert_eq!(second.status, AiOrderStatus::Answered, "{:?}", second.lines);
     let guide = read_guide(1);
     assert!(
-        guide.contains("<!-- Version der Agent-Doku: 8 -->"),
+        guide.contains("<!-- Version der Agent-Doku: 11 -->"),
         "{:?}",
         guide.lines().take(3).collect::<Vec<_>>()
     );

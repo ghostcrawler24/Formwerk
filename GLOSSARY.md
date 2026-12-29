@@ -35,6 +35,12 @@ _Avoid_: temporäre ID, Entwurfs-ID
 Kurzes Zeichen eines Model Branch in seinen Branch IDs, z. B. `DV`: beim Anlegen des Branch aus seinem Namen gebildet, änderbar, im Projekt eindeutig, 1 bis 4 Zeichen `A–Z0–9`, ein Buchstabe zuerst. Er steht in `branch-codes.json`, die ein eigener Commit beim Anlegen des Branch ergänzt ([ADR 0019](docs/adr/0019-id-system-branch-id-und-main-id.md), gebaut mit [#455](https://github.com/ghostcrawler24/Formwerk/issues/455)).
 _Avoid_: Branch-Präfix
 
+**ID Scheme (ID-Schema)**:
+Art, wie der Project Kernel im aktuellen Stand neue IDs vergibt: *Main* (Main ID) oder *Branch mit Code* (Branch ID). Der Application Orchestrator setzt es aus dem Git-Branch und seinem Branch Code (`IdScheme`).
+
+**Zuordnungstabelle**:
+Zuordnung Branch ID → Main ID aller Bauteile, die in `main` angekommen sind. Sie ist keine eigene Datei, sondern steht zusammen in den Dateien unter `provenance/merge/`; alte Branch IDs in Texten werden darüber aufgelöst.
+
 **Promotion**:
 Ein Non-Addressable Detail (z. B. eine Wandschicht) zu einer eigenen Project Entity machen.
 _Avoid_: Extraction, Conversion
@@ -64,6 +70,9 @@ _Avoid_: Object Type, Typ
 **Component Module (Bauteilmodul)**:
 Code-Modul einer Component Kind im Project Kernel hinter der Schnittstelle `ComponentModule` (`crates/project-kernel/src/component/`): Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader, Mengen und ID-Präfix. Die Registry liefert es zu jeder Art ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)). Nicht das Module (Modul) aus Bauteilen wie in Archicad.
 _Avoid_: Modul (allein), Werkzeug-Modul
+
+**Component Source**:
+Vertrag, über den eine Bauteilart ihre Bauteile in die Szene gibt: ID, Base Storey, Cache Key, Körper und Teile des Grundrisses (`trait ComponentSource` im Application Orchestrator).
 
 **Description (Beschreibung)**:
 Freier Text eines 3D Object im Feld `description` seines Project Record, direkt nach `name`, höchstens 500 Zeichen, z. B. „Aussenwand Nord, tragend“. Er ist ein Feld des Elements, kein Parameter seines Main Node ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)); die Parameterliste jeder Component Kind zeigt ihn zusätzlich, Nutzer und KI setzen ihn mit *Einstellungen ändern*, und die Übersicht der KI zeigt ihn. Werkzeug-Voreinstellungen, Pipette und Spritze lassen ihn aus: Er gehört zu einem Bauteil, nicht zu einem Werkzeug.
@@ -323,6 +332,24 @@ _Avoid_: Werkzeugliste, Tool-Switch
 Bearbeiten-Befehl auf der Auswahl im Grundriss (*Verschieben*, *Drehen*, *Spiegeln*, *Ecke verschieben*, *Wand teilen*, *Teilen*, *Versetzen*, *Kante krümmen*, *Erhöhen*, *Anpassen*, *Multiplizieren*, *Schnittpunkt*, *Löschen*, *Bezugsseite*, *Auf Geschoss*), ein Unterwerkzeug der *Auswahl*. Jede ist eine Beschreibung (Name, Kürzel, Hotspot-Arten, an denen sie startet, Ablehnung abhängig von Auswahl und Bauteilen, Multiplizieren, Kontextmenü) in einer festen Liste; Pet Palette, Kontextmenü, Kürzel, Escape und die Aktionen von *Multiplizieren* leiten sich aus der Liste ab. Höchstens eine läuft, ihre Klicks sind ihre Punkte. Ein neuer Bearbeiten-Befehl ist eine Datei und ein Eintrag in der Liste.
 _Avoid_: Mode, Modus (das ist der AI Interaction Mode), Bearbeitungsmodus
 
+**Selection Target**:
+Auswahl der gerade gezeigten View, die eine Komponente außerhalb der Views liest und ändert, z. B. das Panel *Suchen & Auswählen*, mit dem Storey, den die View zeigt (`SelectionTarget`).
+
+**Infobox**:
+Schmale Leiste in Topbar oder Statusleiste mit den wichtigsten Parametern des aktiven Werkzeugs bzw. der ausgewählten Bauteile, dort direkt änderbar.
+_Avoid_: Eigenschaftenpanel
+
+**Einstellungsdialog**:
+Modaler Dialog mit der vollen Parameterliste der ausgewählten Bauteile oder der Voreinstellungen eines Werkzeugs (Doppelklick, Strg+T).
+
+**Tool Preset (Werkzeug-Voreinstellung)**:
+Werte, mit denen ein neues Bauteil eines Werkzeugs startet; nutzerlokal in `tool-presets.json`, nicht im Projekt.
+_Avoid_: Favorit (gespeicherte Werkzeug-Einstellung, später)
+
+**Work Environment (Arbeitsumgebung)**:
+Einstellungen des Nutzers statt des Projekts, z. B. Fang, Konstruktionsraster und die Farben des Compare Mode (`WorkEnvironment`).
+_Avoid_: Projekteinstellungen
+
 **Marquee (Markierungsbereich)**:
 Bereich, der das Bearbeiten und die 3D-Darstellung auf seinen Inhalt begrenzt.
 _Avoid_: Auswahlrechteck, Selection
@@ -399,6 +426,9 @@ _Avoid_: Server, Cloud, Online-Repository
 Der Gegenpart eines Model Branch im Remote, z. B. `origin/main`. Der Branch-Knopf zeigt, wie viele Model Commits der Branch voraus (↑) und zurück (↓) ist.
 _Avoid_: Tracking Branch
 
+**Remote Host**:
+Austauschbarer Anbieter der Remotes hinter `trait RemoteHost`: GitHub oder der Fake der Tests.
+
 **Fetch**:
 Die neuen Model Commits aus dem Remote holen, ohne den eigenen Stand zu ändern.
 _Avoid_: Aktualisieren (das lädt nur die Ansicht neu), Sync
@@ -411,9 +441,22 @@ _Avoid_: Upload, Hochladen, Force Push
 Fetch, dann den Upstream in den aktuellen Model Branch bringen: ohne eigene neue Model Commits wird vorgespult, bei Abweichung startet der Merge pro Bauteil mit dem Upstream als hereinkommendem Stand.
 _Avoid_: Download, Sync
 
+**View auf einem Branch**:
+View, die einen Model Branch ohne Checkout zeigt. Ist er nicht der aktuelle, ist sie nur lesbar und zeigt den Stand seines letzten Commits.
+
+**Aus Branch übernehmen**:
+Ausgewählte Bauteile aus einer View auf einem anderen Branch in den aktuellen holen; eine Änderung des Project Kernel mit Undo Step, kein Merge.
+_Avoid_: Merge, Cherry-Pick
+
+**Merge Session**:
+Ein laufender Merge des hereinkommenden in den Ziel-Branch mit den bisherigen Antworten des Nutzers, pro Bauteil (`MergeSession`).
+
 **Compare Mode (Vergleichsansicht)**:
 Darstellung, die den Vergleich zweier Projektstände farbig zeigt: Bestand, gelöscht, hinzugefügt und geändert.
 _Avoid_: Review Mode (das ist der Approval Mode der KI), Diff View, Umbau-Darstellung
+
+**Diff-Farbpalette**:
+Die eine Farbpalette aus der Arbeitsumgebung (`compareColors`: unverändert, gelöscht, hinzugefügt, geändert), mit der Compare Mode und Merge färben.
 
 **Comment Thread (Kommentar)**:
 An ein Bauteil gehefteter Gesprächsfaden im Projekt, mit Antworten und erledigt-Status.
@@ -429,8 +472,14 @@ Prüfergebnis des Project Kernel, das eine Änderung ungültig macht und blockie
 **Validation Warning (Warnung)**:
 Prüfergebnis des Project Kernel, das nur das betroffene Element markiert; die Änderung bleibt gültig.
 
+**subblockDetached**:
+Code des Validation Error für eine Öffnung, deren Rohbaumaß keinen Punkt mit seiner Wand gemeinsam hat; Herausragen allein ist erlaubt ([ADR 0018](docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)).
+
 **Project Kernel**:
 Die einzige Stelle, die Project Records liest, prüft und ändert.
+
+**Cache Key (Cache-Key)**:
+Schlüssel eines abgeleiteten Ergebnisses aus ID, Generator-Version und Hash der Project Records, von denen es abhängt; er ändert sich genau dann, wenn neu gerechnet werden muss.
 
 ## KI
 
@@ -463,7 +512,7 @@ Die `AGENTS.md` mit den JSON-Schemas unter `schema/`: wie ein Projekt aufgebaut 
 _Avoid_: README, Handbuch
 
 **AI Example (KI-Beispiel)**:
-Ein geprüftes Beispiel je Befehl von `propose_change` unter `fixtures/ai-examples/<Befehl>/`: Projekt vorher, Eingabe der KI, die geänderten und gelöschten Dateien vorher und die Dateien nachher. `describe_type` und der Agent Guide zeigen es an; ein Test spielt es über den Orchestrator nach (Golden Test).
+Ein geprüftes Beispiel zu einem Befehl von `propose_change` unter `fixtures/ai-examples/<Befehl>/`, ein weiteres desselben Befehls unter `<Befehl>-<was>/`; jeder Befehl hat mindestens eines: Projekt vorher, Eingabe der KI, die geänderten und gelöschten Dateien vorher und die Dateien nachher. `describe_type` und der Agent Guide zeigen es an; ein Test spielt es über den Orchestrator nach (Golden Test).
 _Avoid_: Beispielprojekt, Demo
 
 **AI Tasks (Testaufträge)**:

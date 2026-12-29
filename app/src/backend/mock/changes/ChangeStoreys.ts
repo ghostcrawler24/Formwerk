@@ -20,8 +20,9 @@ import { MOCK_EMPTY_PLAN } from "../Scene";
 /**
  * „Geschosse ändern“ like the kernel: the Storeys become `storeys`, new ones with new IDs in
  * the order of the list, never given out twice, sorted by elevation; the meshes of a Storey
- * that moves go along in z. The rules for Storeys are blocked with the kernel's texts, an
- * unknown ID is its error, and the same Storeys again are no Undo Step.
+ * that moves go along in z, its windows and doors stay in their walls. The rules for Storeys
+ * are blocked with the kernel's texts, an unknown ID is its error, and the same Storeys again
+ * are no Undo Step.
  */
 export function changeStoreys(storeys: StoreyEntry[]): MockChange {
   return (state, numbers) => {
@@ -98,6 +99,8 @@ export function changeStoreys(storeys: StoreyEntry[]): MockChange {
                   top: roundCoordinate(slab.top + offset),
                 })),
               }),
+          // Along their wall and above its floor, so they move with it.
+          ...(scene?.openings == null ? {} : { openings: scene.openings }),
           ...MOCK_EMPTY_PLAN,
           meshes: (scene?.meshes ?? []).map((mesh) => ({
             ...mesh,

@@ -97,10 +97,14 @@ function onOriginals(
  * (see {@link useShortcuts}, so not in an input field or a dialog, where they stay the
  * field's own text commands) and as the entries it gives for the context menu.
  *
+ * With a Markierungsbereich, „Kopieren“ and „Ausschneiden“ take only the `subjects`, the
+ * selected components in it (#473); without any, they do nothing.
+ *
  * „Kopieren“ hands the `selection` to `copyToClipboard`: the backend keeps the components as
  * they are now, in its own Zwischenablage, not in the clipboard of the system. „Ausschneiden“
  * first calls `before`, then copies and deletes the selection like „Löschen“ (the Undo Step
- * „Löschen“). Both are greyed out without a selection. „Einfügen“, greyed out while the Zwischenablage is empty,
+ * „Löschen“); what it did not cut stays selected. Both are greyed out without a selection.
+ * „Einfügen“, greyed out while the Zwischenablage is empty,
  * first calls `before` (e.g. back to „Auswahl“, so an input begun stops), then puts the copies
  * on this Storey with `pasteFromClipboard`, at the same place and with the same offset from
  * the Storey, as the Undo Step „Einfügen“; afterwards exactly the pasted components are
@@ -114,6 +118,7 @@ export function useClipboardActions({
   storeyId,
   scenes,
   selection,
+  subjects,
   before,
   handleChange,
 }: {
@@ -125,6 +130,8 @@ export function useClipboardActions({
    */
   scenes: readonly ClipboardScene[];
   selection: Selection;
+  /** What of the selection to copy or cut; `null` for nothing of it (see `useMarqueeSubjects`). */
+  subjects: () => string[] | null;
   before: () => void;
   handleChange: ChangeHandler;
 }): readonly ContextMenuItem[] {
@@ -162,23 +169,23 @@ export function useClipboardActions({
 
   const selected = selection.ids.size > 0;
   const copy = () => {
-    if (selected) {
-      const entityIds = [...selection.ids];
+    const entityIds = selected ? subjects() : null;
+    if (entityIds !== null) {
       once(async () => void (await copyIds(entityIds, originOf(scenes, entityIds))));
     }
   };
   const cut = () => {
-    if (!selected) {
+    const entityIds = selected ? subjects() : null;
+    if (entityIds === null) {
       return;
     }
-    const entityIds = [...selection.ids];
     once(async () => {
       before();
       if (!(await copyIds(entityIds, null))) {
         return;
       }
       if (handleChange(await backend.deleteObjects(entityIds)) === "accepted") {
-        selection.clear();
+        selection.select(entityIds, "remove");
       }
     });
   };

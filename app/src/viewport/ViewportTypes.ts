@@ -7,7 +7,7 @@
 import type { PlanWall, WallEnd } from "../plan/WallPlan";
 import type { HatchOrientation, PlanGrid, PlanSegment } from "./PlanGeometry";
 import type { ViewportComparisonContent } from "./Comparison";
-import type { ViewportMark } from "./Marks";
+import type { ViewportDrawnMark } from "./Marks";
 import type { ViewportProposedComponent } from "./Proposed";
 import type { SnapKind } from "./SnapSymbols";
 
@@ -709,7 +709,7 @@ export interface ViewportContent {
    * The marks of the floor plan of a merge (#368, see {@link Viewport.setMarks}), in their
    * order; `[]` without any.
    */
-  readonly marks: readonly ViewportMark[];
+  readonly marks: readonly ViewportDrawnMark[];
   /**
    * What the Compare Mode (#386, see {@link Viewport.setComparison}) draws from its base, with
    * its marks; `null` while it is off. The colours of the plan stand in `plan.lines`.

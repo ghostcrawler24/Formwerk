@@ -3,8 +3,9 @@
 
 use serde_json::Value;
 
+use super::super::contour::{CUT_CONTOUR_LINE_TYPE_REF, CUT_CONTOUR_PEN};
 use super::Slab;
-use super::fields::{BASE_OFFSET, slab_fields, write};
+use super::fields::{BASE_OFFSET, slab_fields, standard_values, write};
 use super::reference::{slab_reference_offset, slab_reference_side};
 use crate::connection::RecordEdits;
 use crate::numerical_interpretation::round_coordinate;
@@ -120,7 +121,8 @@ fn slab_side_key(json: &Value) -> &str {
 
 /// „Decke anlegen“: writes `settings` into `json`, the record of the new slab `id`, in their
 /// order. Each setting must be one of the slab's list with a value of its kind and apply
-/// with the values written, otherwise it is an invalid change.
+/// with the values written, otherwise it is an invalid change. Pen and Line Type of the
+/// contour the settings leave out are the standard values, as for a new wall (#210, #471).
 pub(crate) fn write_new_slab(
     snapshot: &ProjectSnapshot,
     json: &mut Value,
@@ -131,12 +133,19 @@ pub(crate) fn write_new_slab(
     for setting in settings {
         fields.check(setting)?;
     }
-    for setting in settings {
-        write(json, setting);
+    let defaults = standard_values(snapshot).into_iter().filter(|standard| {
+        [CUT_CONTOUR_PEN, CUT_CONTOUR_LINE_TYPE_REF].contains(&standard.key.as_str())
+            && standard.value.is_some()
+            && !settings.iter().any(|setting| setting.key == standard.key)
+    });
+    for setting in settings.iter().cloned().chain(defaults) {
+        write(json, &setting);
     }
     let list = fields.parameter_list();
     let values = values_of(&Slab, snapshot, &list, json);
-    for setting in settings {
+    // An empty field never conflicts, as in a change: „Seiten einzeln“ without a Surface for
+    // any side is off again (#478).
+    for setting in settings.iter().filter(|setting| setting.value.is_some()) {
         check_condition(&list, &values, id, &setting.key)?;
     }
     Ok(())

@@ -1,7 +1,9 @@
 # CAD Agent – Projektüberblick
 
+> **Historisch:** Diese Referenz hält den Stand vom 3. Oktober 2026 fest und wird nicht nachgeführt, z. B. heißt das Herkunftsprotokoll heute `provenance/<quelle>/…` statt `provenance.jsonl`. Aktuell ist die [Dokumentation](../Documentation-README.md).
+
 > **Stand:** 3. Oktober 2026 · **Quelle:** altes Repo `ghostcrawler24/CAD-Agent`, Commit `4471135`
-> Alle Links zeigen in den Ordner [`CAD-Agent/`](CAD-Agent/) (altes Repo).
+> Alle Links zeigen in das [alte Repo](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135) auf GitHub.
 > Die Diagramme sind **Mermaid**-Flowcharts. GitHub zeigt sie direkt an; in VS Code braucht die Markdown-Vorschau die Erweiterung *Markdown Preview Mermaid Support*.
 
 **CAD Agent** ist eine lokale CAD/BIM-Desktop-App für Architektur. Sie verbindet ArchiCAD-Präzision, SketchUp-Einfachheit und Grasshopper-Workflows mit einer KI, die mitzeichnet. Ein Projekt ist ein **Git-Ordner aus kleinen Textdateien** statt einer Binärdatei.
@@ -45,7 +47,7 @@ In CAD Agent ist jedes Werkzeug ein **Objekttyp** im Projektformat. Ein Werkzeug
 | Objekt (Grundkörper oder Import) | `genericObject` | Block | Prototyp |
 | Dach, Dachfenster, Treppe, Geländer, Vorhangfassade, Haustechnik, Räume | – | – | Später |
 
-**Block** = steht für sich allein (Wand). **Subblock** = existiert nur in einem Block (Fenster in Wand). Für jedes Werkzeug gibt es unter [`dokumentation/cadagent/tools/`](CAD-Agent/dokumentation/cadagent/tools/) eine Datei, **alle sind leer**: Dort steht nur die Werkzeugliste. Die eigentliche Beschreibung steckt in den ADRs.
+**Block** = steht für sich allein (Wand). **Subblock** = existiert nur in einem Block (Fenster in Wand). Für jedes Werkzeug gibt es unter [`dokumentation/cadagent/tools/`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/dokumentation/cadagent/tools) eine Datei, **alle sind leer**: Dort steht nur die Werkzeugliste. Die eigentliche Beschreibung steckt in den ADRs.
 
 ### 1.2 Wand (`wall`)
 
@@ -65,7 +67,7 @@ In CAD Agent ist jedes Werkzeug ein **Objekttyp** im Projektformat. Ein Werkzeug
 }
 ```
 
-Quellen: ADR [0062](CAD-Agent/docs/adr/0062-mvp-walls-store-authoring-parameters-not-explicit-solids.md), [0064](CAD-Agent/docs/adr/0064-mvp-walls-use-straight-segment-axes.md), [0065](CAD-Agent/docs/adr/0065-mvp-wall-joins-are-derived-from-geometry.md), [0066](CAD-Agent/docs/adr/0066-mvp-walls-support-direct-thickness-and-assembly-reference.md), [0067](CAD-Agent/docs/adr/0067-direct-thickness-walls-can-reference-a-material.md), [0068](CAD-Agent/docs/adr/0068-mvp-walls-require-reference-side.md), [0072](CAD-Agent/docs/adr/0072-wall-opening-voids-are-derived-from-hosted-subblocks.md) · Beispiel: [`fixtures/minimal-valid-project`](CAD-Agent/fixtures/minimal-valid-project/objects/wall-001/object.json)
+Quellen: ADR [0062](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0062-mvp-walls-store-authoring-parameters-not-explicit-solids.md), [0064](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0064-mvp-walls-use-straight-segment-axes.md), [0065](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0065-mvp-wall-joins-are-derived-from-geometry.md), [0066](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0066-mvp-walls-support-direct-thickness-and-assembly-reference.md), [0067](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0067-direct-thickness-walls-can-reference-a-material.md), [0068](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0068-mvp-walls-require-reference-side.md), [0072](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0072-wall-opening-voids-are-derived-from-hosted-subblocks.md) · Beispiel: [`fixtures/minimal-valid-project`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/fixtures/minimal-valid-project/objects/wall-001/object.json)
 
 ### 1.3 Fenster (`window`) und Tür (`door`)
 
@@ -92,7 +94,7 @@ Quellen: ADR [0062](CAD-Agent/docs/adr/0062-mvp-walls-store-authoring-parameters
 }
 ```
 
-Quellen: ADR [0004](CAD-Agent/docs/adr/0004-block-and-subblock-are-rule-defined-roles.md), [0020](CAD-Agent/docs/adr/0020-subblock-placement-is-relative-to-host-block.md), [0022](CAD-Agent/docs/adr/0022-host-edits-that-invalidate-subblocks-are-blocked.md), [0069](CAD-Agent/docs/adr/0069-wall-hosted-openings-use-axis-distance-and-vertical-offset.md), [0070](CAD-Agent/docs/adr/0070-wall-hosted-openings-use-center-distance.md), [0071](CAD-Agent/docs/adr/0071-windows-and-doors-share-opening-core-parameters.md) · Beispiel: [`fixtures/valid-wall-hosted-opening`](CAD-Agent/fixtures/valid-wall-hosted-opening/objects/wall-001/)
+Quellen: ADR [0004](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0004-block-and-subblock-are-rule-defined-roles.md), [0020](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0020-subblock-placement-is-relative-to-host-block.md), [0022](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0022-host-edits-that-invalidate-subblocks-are-blocked.md), [0069](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0069-wall-hosted-openings-use-axis-distance-and-vertical-offset.md), [0070](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0070-wall-hosted-openings-use-center-distance.md), [0071](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0071-windows-and-doors-share-opening-core-parameters.md) · Beispiel: [`fixtures/valid-wall-hosted-opening`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/valid-wall-hosted-opening/objects/wall-001)
 
 ### 1.4 Decke / Boden (`slab`)
 
@@ -102,7 +104,7 @@ Quellen: ADR [0004](CAD-Agent/docs/adr/0004-block-and-subblock-are-rule-defined-
 - **Prototyp:** Er rechnet vereinfacht nur mit einem Rechteck aus `size` [Breite, Tiefe].
 - Dient im MVP auch als **Ersatz für einfache Dächer**.
 
-Quellen: ADR [0073](CAD-Agent/docs/adr/0073-mvp-slabs-store-profile-and-thickness-not-explicit-solids.md), [0074](CAD-Agent/docs/adr/0074-mvp-slabs-use-one-outer-profile-without-holes.md), [0079](CAD-Agent/docs/adr/0079-mvp-slabs-support-direct-thickness-and-assembly-reference.md), [0080](CAD-Agent/docs/adr/0080-mvp-slabs-use-explicit-vertical-reference-side.md) · Beispiel: [`fixtures/valid-thickness-rules`](CAD-Agent/fixtures/valid-thickness-rules/objects/)
+Quellen: ADR [0073](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0073-mvp-slabs-store-profile-and-thickness-not-explicit-solids.md), [0074](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0074-mvp-slabs-use-one-outer-profile-without-holes.md), [0079](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0079-mvp-slabs-support-direct-thickness-and-assembly-reference.md), [0080](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0080-mvp-slabs-use-explicit-vertical-reference-side.md) · Beispiel: [`fixtures/valid-thickness-rules`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/valid-thickness-rules/objects)
 
 ### 1.5 Stütze (`column`) und Balken (`beam`)
 
@@ -113,7 +115,7 @@ Quellen: ADR [0073](CAD-Agent/docs/adr/0073-mvp-slabs-store-profile-and-thicknes
 - **Balken:** Seine Achse ist eine **3D-Strecke**, kann also auch geneigt sein (Dachbalken, Rampen). Er hat nur einen `baseStorey`; seine Höhe ergibt sich aus dem Profil.
 - **Prototyp:** Er berechnet nur Hüllquader (Bounding Boxes) aus `size`, `height` und `axis`.
 
-Quellen: ADR [0075](CAD-Agent/docs/adr/0075-mvp-columns-and-beams-are-dedicated-parametric-types.md), [0076](CAD-Agent/docs/adr/0076-mvp-columns-and-beams-use-simple-built-in-profiles.md), [0077](CAD-Agent/docs/adr/0077-mvp-beams-use-base-storey-reference-with-fixed-profile-depth.md), [0078](CAD-Agent/docs/adr/0078-mvp-columns-support-optional-top-storey-reference.md), [0081](CAD-Agent/docs/adr/0081-mvp-columns-and-beams-support-direct-material-reference.md)–[0084](CAD-Agent/docs/adr/0084-mvp-columns-support-profile-rotation.md)
+Quellen: ADR [0075](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0075-mvp-columns-and-beams-are-dedicated-parametric-types.md), [0076](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0076-mvp-columns-and-beams-use-simple-built-in-profiles.md), [0077](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0077-mvp-beams-use-base-storey-reference-with-fixed-profile-depth.md), [0078](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0078-mvp-columns-support-optional-top-storey-reference.md), [0081](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0081-mvp-columns-and-beams-support-direct-material-reference.md)–[0084](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0084-mvp-columns-support-profile-rotation.md)
 
 ### 1.6 Objekt (`genericObject`)
 
@@ -125,20 +127,20 @@ Quellen: ADR [0075](CAD-Agent/docs/adr/0075-mvp-columns-and-beams-are-dedicated-
 - Kann **keine** Fenster o. ä. aufnehmen.
 - **Platzhalter** für alles, was es noch nicht als eigenen Typ gibt: Treppe, Möbel, Haustechnik, IFC-Geometrie.
 
-Quellen: ADR [0061](CAD-Agent/docs/adr/0061-generic-object-supports-primitives-and-asset-references-in-mvp.md), [0085](CAD-Agent/docs/adr/0085-mvp-generic-objects-cannot-host-subblocks.md)–[0097](CAD-Agent/docs/adr/0097-mvp-generic-object-rotation-is-stored-as-quaternion.md) · Beispiel: [`fixtures/valid-generic-object-asset-reference`](CAD-Agent/fixtures/valid-generic-object-asset-reference/)
+Quellen: ADR [0061](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0061-generic-object-supports-primitives-and-asset-references-in-mvp.md), [0085](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0085-mvp-generic-objects-cannot-host-subblocks.md)–[0097](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0097-mvp-generic-object-rotation-is-stored-as-quaternion.md) · Beispiel: [`fixtures/valid-generic-object-asset-reference`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/valid-generic-object-asset-reference)
 
 ### 1.7 Zurückgestellte Werkzeuge
 
 | Werkzeug | Warum später | Ersatz im MVP | ADR |
 | --- | --- | --- | --- |
-| Dach | Neigungen, Traufen, Entwässerung, Aufbauten, Öffnungen | Decke oder importiertes Objekt | [0101](CAD-Agent/docs/adr/0101-mvp-defers-dedicated-roof-object-type.md) |
+| Dach | Neigungen, Traufen, Entwässerung, Aufbauten, Öffnungen | Decke oder importiertes Objekt | [0101](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0101-mvp-defers-dedicated-roof-object-type.md) |
 | Dachfenster | Braucht den Dach-Typ | – | folgt aus 0101 |
-| Treppe | Podeste, Geländer, Kopfhöhe, Geschosskopplung, Normprüfung | Importiertes Objekt oder Grundkörper | [0102](CAD-Agent/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md) |
-| Geländer | Pfadverlauf, Pfosten, Füllungen, Anbindung an Treppe oder Kante | Balken, Stützen, Objekt | [0103](CAD-Agent/docs/adr/0103-mvp-defers-dedicated-railing-and-guard-object-types.md) |
-| Vorhangfassade | Raster, Paneele, Pfosten und Riegel | Wand mit Fenstern | [0104](CAD-Agent/docs/adr/0104-mvp-defers-curtain-wall-systems.md) |
-| Haustechnik (MEP) | Systeme, Anschlüsse, Fließrichtung, Kollisionen | Objekt als Platzhalter | [0105](CAD-Agent/docs/adr/0105-mvp-defers-typed-mep-objects.md) |
-| Räume / Zonen | Raumerkennung, Flächenregeln | – | [0100](CAD-Agent/docs/adr/0100-mvp-spaces-are-not-first-class-3d-objects.md) |
-| Arrays / Instanzen | Gemeinsame Bearbeitung, Overrides | Kopien als einzelne Objekte | [0099](CAD-Agent/docs/adr/0099-mvp-repeated-objects-are-separate-records.md) |
+| Treppe | Podeste, Geländer, Kopfhöhe, Geschosskopplung, Normprüfung | Importiertes Objekt oder Grundkörper | [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md) |
+| Geländer | Pfadverlauf, Pfosten, Füllungen, Anbindung an Treppe oder Kante | Balken, Stützen, Objekt | [0103](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0103-mvp-defers-dedicated-railing-and-guard-object-types.md) |
+| Vorhangfassade | Raster, Paneele, Pfosten und Riegel | Wand mit Fenstern | [0104](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0104-mvp-defers-curtain-wall-systems.md) |
+| Haustechnik (MEP) | Systeme, Anschlüsse, Fließrichtung, Kollisionen | Objekt als Platzhalter | [0105](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0105-mvp-defers-typed-mep-objects.md) |
+| Räume / Zonen | Raumerkennung, Flächenregeln | – | [0100](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0100-mvp-spaces-are-not-first-class-3d-objects.md) |
+| Arrays / Instanzen | Gemeinsame Bearbeitung, Overrides | Kopien als einzelne Objekte | [0099](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0099-mvp-repeated-objects-are-separate-records.md) |
 
 ### 1.8 2D-Werkzeuge (Annotationen)
 
@@ -155,11 +157,11 @@ Quellen: ADR [0061](CAD-Agent/docs/adr/0061-generic-object-supports-primitives-a
 
 **Ansichten (Views)** – Grundriss, Schnitt, Ansicht, 3D – sind selbst Dateien: `views/<view-id>/view.json` mit Typ, Geschossen, sichtbaren Objekten und Darstellungsstil. Die **Planlinien werden immer aus dem 3D-Modell berechnet** und nicht gespeichert.
 
-**View Overrides** ändern die Darstellung in einer View: Stift, Farbe, Füllung, Linienart, Sichtbarkeit. ⚠ Widerspruch in den ADRs: [0006](CAD-Agent/docs/adr/0006-generated-view-geometry-is-not-directly-editable.md) schließt *geometrische* Overrides aus dem MVP aus, [0114](CAD-Agent/docs/adr/0114-mvp-view-overrides-support-graphical-and-limited-geometric-overrides.md) erlaubt eingeschränkte.
+**View Overrides** ändern die Darstellung in einer View: Stift, Farbe, Füllung, Linienart, Sichtbarkeit. ⚠ Widerspruch in den ADRs: [0006](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0006-generated-view-geometry-is-not-directly-editable.md) schließt *geometrische* Overrides aus dem MVP aus, [0114](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0114-mvp-view-overrides-support-graphical-and-limited-geometric-overrides.md) erlaubt eingeschränkte.
 
 Pläne/Layouts, Bauteillisten und PDF-Export kommen **später**.
 
-Quellen: ADR [0106](CAD-Agent/docs/adr/0106-annotations-and-dimensions-are-separate-from-3d-objects.md)–[0126](CAD-Agent/docs/adr/0126-mvp-defers-schedule-and-quantity-table-records.md) · Beispiel: [`fixtures/valid-view-documentation`](CAD-Agent/fixtures/valid-view-documentation/views/view-ground-plan/)
+Quellen: ADR [0106](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0106-annotations-and-dimensions-are-separate-from-3d-objects.md)–[0126](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0126-mvp-defers-schedule-and-quantity-table-records.md) · Beispiel: [`fixtures/valid-view-documentation`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures/valid-view-documentation/views/view-ground-plan)
 
 ### 1.9 Einstellungen (CAD-Attribute)
 
@@ -167,7 +169,7 @@ Quellen: ADR [0106](CAD-Agent/docs/adr/0106-annotations-and-dimensions-are-separ
 - **Gespeichert** gruppiert pro Art: `cad/layers.json`, `cad/materials.json`, `cad/assemblies.json` usw. Jeder Eintrag hat eine eigene ID, und die Bauteile verweisen darauf (`materialRef`, `assemblyRef`).
 - **Stand:** Beschlossen, nicht gebaut. Den `cad/`-Ordner gibt es im Prototyp noch nicht, und Verweise werden nicht aufgelöst.
 
-Quellen: ADR [0011](CAD-Agent/docs/adr/0011-mvp-stores-cad-attributes-in-grouped-project-records.md) · Leere Stubs: [`dokumentation/cadagent/settings/`](CAD-Agent/dokumentation/cadagent/settings/)
+Quellen: ADR [0011](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0011-mvp-stores-cad-attributes-in-grouped-project-records.md) · Leere Stubs: [`dokumentation/cadagent/settings/`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/dokumentation/cadagent/settings)
 
 ---
 
@@ -187,7 +189,7 @@ Das ursprüngliche Speichermodell kennt **drei Formen**:
 | --- | --- | --- |
 | **Entpackt** – Git-Ordner | Arbeiten, Versionierung, Team | Beschlossen |
 | **Gepackt** – `.cadagent`-Datei | Mailen, Archivieren | Nur Idee, in keinem ADR aufgegriffen |
-| **Export** – IFC / DWG / STEP | Austausch, verlustbehaftet, nie ein zweites Speichern | Später ([0129](CAD-Agent/docs/adr/0129-mvp-defers-first-class-ifc-exchange.md)) |
+| **Export** – IFC / DWG / STEP | Austausch, verlustbehaftet, nie ein zweites Speichern | Später ([0129](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0129-mvp-defers-first-class-ifc-exchange.md)) |
 
 ### Ordnerstruktur
 
@@ -237,7 +239,7 @@ projekt/                                = Git-Repository
 
 > **Unterschied zur Ursprungsidee:** Ursprünglich war das Modell geschossweise geordnet (`model/eg/blocks/<uuid>/block.json`, dazu 2D unter `model/eg/draft/`) und arbeitete mit UUIDs. Heute liegen alle Bauteile flach unter `objects/<id>/`, 2D gehört zu den Views, und IDs sind lesbar (`wall-001`).
 
-Quellen: [`dokumentation/cadagent/git/ordnerstruktur.md`](CAD-Agent/dokumentation/cadagent/git/ordnerstruktur.md), [`spechermodell.md`](CAD-Agent/dokumentation/cadagent/git/spechermodell.md), [`verbindungen.md`](CAD-Agent/dokumentation/cadagent/git/verbindungen.md) · ADR [0007](CAD-Agent/docs/adr/0007-project-entity-identity-is-decoupled-from-project-record-shape.md)–[0011](CAD-Agent/docs/adr/0011-mvp-stores-cad-attributes-in-grouped-project-records.md), [0043](CAD-Agent/docs/adr/0043-3d-object-records-use-a-common-envelope.md)–[0059](CAD-Agent/docs/adr/0059-object-type-schemas-live-in-application-code-for-mvp.md), [0063](CAD-Agent/docs/adr/0063-geometry-cache-keys-include-object-id-and-input-hash.md), [0087](CAD-Agent/docs/adr/0087-mvp-imported-assets-are-committed-project-data.md)–[0092](CAD-Agent/docs/adr/0092-mvp-imported-asset-conversions-are-derived-caches.md), [0127](CAD-Agent/docs/adr/0127-mvp-quantities-are-derived-not-stored-on-objects.md) · Alle Beispiele: [`fixtures/`](CAD-Agent/fixtures/) · Konventionen: [`README.md`](CAD-Agent/README.md)
+Quellen: [`dokumentation/cadagent/git/ordnerstruktur.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/ordnerstruktur.md), [`spechermodell.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/spechermodell.md), [`verbindungen.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/verbindungen.md) · ADR [0007](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0007-project-entity-identity-is-decoupled-from-project-record-shape.md)–[0011](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0011-mvp-stores-cad-attributes-in-grouped-project-records.md), [0043](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0043-3d-object-records-use-a-common-envelope.md)–[0059](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0059-object-type-schemas-live-in-application-code-for-mvp.md), [0063](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0063-geometry-cache-keys-include-object-id-and-input-hash.md), [0087](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0087-mvp-imported-assets-are-committed-project-data.md)–[0092](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0092-mvp-imported-asset-conversions-are-derived-caches.md), [0127](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0127-mvp-quantities-are-derived-not-stored-on-objects.md) · Alle Beispiele: [`fixtures/`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/fixtures) · Konventionen: [`README.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/README.md)
 
 ---
 
@@ -295,7 +297,7 @@ Change Summary
   records: <none> -> objects/wall-001/window-001.json
 ```
 
-Quellen: ADR [0001](CAD-Agent/docs/adr/0001-model-branches-map-to-git-branches.md)–[0003](CAD-Agent/docs/adr/0003-change-proposals-enforce-host-dependency-order.md), [0013](CAD-Agent/docs/adr/0013-ai-commands-record-provenance.md)–[0018](CAD-Agent/docs/adr/0018-ask-mode-is-not-written-to-project-provenance.md), [0028](CAD-Agent/docs/adr/0028-chat-history-is-user-local-by-default.md), [0030](CAD-Agent/docs/adr/0030-mvp-is-local-first-without-remote-collaboration.md), [0031](CAD-Agent/docs/adr/0031-mvp-compares-local-branches-without-full-merge-resolution.md), [0115](CAD-Agent/docs/adr/0115-related-view-documentation-is-marked-stale-not-auto-deleted.md)–[0118](CAD-Agent/docs/adr/0118-validation-warning-summaries-live-only-in-model-commit-metadata.md) · Code: [`change_summary.rs`](CAD-Agent/crates/project-kernel/src/change_summary.rs) · Leere Stubs: [`dokumentation/cadagent/git/git.md`](CAD-Agent/dokumentation/cadagent/git/git.md), [`löschverhalten.md`](CAD-Agent/dokumentation/cadagent/git/löschverhalten.md)
+Quellen: ADR [0001](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0001-model-branches-map-to-git-branches.md)–[0003](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0003-change-proposals-enforce-host-dependency-order.md), [0013](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0013-ai-commands-record-provenance.md)–[0018](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0018-ask-mode-is-not-written-to-project-provenance.md), [0028](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0028-chat-history-is-user-local-by-default.md), [0030](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0030-mvp-is-local-first-without-remote-collaboration.md), [0031](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0031-mvp-compares-local-branches-without-full-merge-resolution.md), [0115](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0115-related-view-documentation-is-marked-stale-not-auto-deleted.md)–[0118](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0118-validation-warning-summaries-live-only-in-model-commit-metadata.md) · Code: [`change_summary.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/change_summary.rs) · Leere Stubs: [`dokumentation/cadagent/git/git.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/git.md), [`löschverhalten.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/git/löschverhalten.md)
 
 ---
 
@@ -355,13 +357,13 @@ flowchart LR
 - ⚠ **Neuberechnung:** In der Ursprungsidee rechnet sich die Kette bei Parameteränderung automatisch neu; ADR 0035 sagt für das MVP: nicht automatisch.
 - ⚠ **Erweiterung:** In der Ursprungsidee sind Custom Nodes der Erweiterungsmechanismus *statt* Plugins; die Zielarchitektur hat einen eigenen Plugin Manager.
 
-Quellen: [`dokumentation/cadagent/node-flow/CADAgent_Node-Workflow-System.md`](CAD-Agent/dokumentation/cadagent/node-flow/CADAgent_Node-Workflow-System.md) (ausführlichste Beschreibung) · ADR [0012](CAD-Agent/docs/adr/0012-mvp-workflow-results-are-normal-entities-with-provenance.md), [0032](CAD-Agent/docs/adr/0032-node-workflow-definitions-use-one-graph-schema-with-kind.md)–[0041](CAD-Agent/docs/adr/0041-technical-workflow-annotation-outputs-are-editable-annotation-objects.md), [0120](CAD-Agent/docs/adr/0120-generated-and-manual-annotations-share-one-schema.md), [0121](CAD-Agent/docs/adr/0121-technical-workflow-reruns-protect-manually-edited-annotations.md)
+Quellen: [`dokumentation/cadagent/node-flow/CADAgent_Node-Workflow-System.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/node-flow/CADAgent_Node-Workflow-System.md) (ausführlichste Beschreibung) · ADR [0012](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0012-mvp-workflow-results-are-normal-entities-with-provenance.md), [0032](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0032-node-workflow-definitions-use-one-graph-schema-with-kind.md)–[0041](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0041-technical-workflow-annotation-outputs-are-editable-annotation-objects.md), [0120](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0120-generated-and-manual-annotations-share-one-schema.md), [0121](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0121-technical-workflow-reruns-protect-manually-edited-annotations.md)
 
 ---
 
 ## 5. Domänensprache
 
-Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, auch in deutschen Texten, damit Menschen, KI und Code dieselben Wörter benutzen. [`CONTEXT.md`](CAD-Agent/CONTEXT.md) ist die maßgebliche Quelle und nennt zu jedem Begriff auch die Synonyme, die man **vermeiden** soll (z. B. *Storey* statt „Floor“ oder „Level“).
+Die Fachbegriffe sind **englisch und fest definiert**. Sie sollten so bleiben, auch in deutschen Texten, damit Menschen, KI und Code dieselben Wörter benutzen. [`CONTEXT.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/CONTEXT.md) ist die maßgebliche Quelle und nennt zu jedem Begriff auch die Synonyme, die man **vermeiden** soll (z. B. *Storey* statt „Floor“ oder „Level“).
 
 **Projekt und Speicherung**
 
@@ -503,7 +505,7 @@ flowchart TD
     wc --> log["Provenance Log"]
 ```
 
-Quellen: [`docs/2026-09-10-cad-agent-introduction.md`](CAD-Agent/docs/2026-09-10-cad-agent-introduction.md) (beste Gesamtübersicht) · [`target-application-architecture-proposal.md`](CAD-Agent/docs/software-architecture/target-application-architecture-proposal.md) · C4-Modell: [`workspace.dsl`](CAD-Agent/docs/c4-architecture/workspace.dsl) · ADR [0019](CAD-Agent/docs/adr/0019-full-access-mode-applies-directly-with-reviewable-summary.md), [0023](CAD-Agent/docs/adr/0023-all-model-change-paths-use-the-same-validation-rules.md)–[0027](CAD-Agent/docs/adr/0027-ai-provenance-stores-structured-results-not-raw-responses.md), [0131](CAD-Agent/docs/adr/0131-project-kernel-prototype-starts-in-rust-without-native-cad-kernel-dependencies.md) · Ursprungsidee: [`CADAgent_Projektanweisung.md`](CAD-Agent/dokumentation/cadagent/ideas/CADAgent_Projektanweisung.md)
+Quellen: [`docs/2026-09-10-cad-agent-introduction.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/2026-09-10-cad-agent-introduction.md) (beste Gesamtübersicht) · [`target-application-architecture-proposal.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/software-architecture/target-application-architecture-proposal.md) · C4-Modell: [`workspace.dsl`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/c4-architecture/workspace.dsl) · ADR [0019](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0019-full-access-mode-applies-directly-with-reviewable-summary.md), [0023](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0023-all-model-change-paths-use-the-same-validation-rules.md)–[0027](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0027-ai-provenance-stores-structured-results-not-raw-responses.md), [0131](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0131-project-kernel-prototype-starts-in-rust-without-native-cad-kernel-dependencies.md) · Ursprungsidee: [`CADAgent_Projektanweisung.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/dokumentation/cadagent/ideas/CADAgent_Projektanweisung.md)
 
 ---
 
@@ -511,8 +513,8 @@ Quellen: [`docs/2026-09-10-cad-agent-introduction.md`](CAD-Agent/docs/2026-09-10
 
 Der einzige lauffähige Code ist ein Rust-Workspace aus zwei Teilen:
 
-- [`crates/project-kernel`](CAD-Agent/crates/project-kernel/src/): die Bibliothek, ca. 3.400 Zeilen. Einzige Abhängigkeit ist `serde_json`.
-- [`crates/cad-agent-kernel`](CAD-Agent/crates/cad-agent-kernel/src/main.rs): ein kleines Kommandozeilen-Programm (CLI) mit 183 Zeilen.
+- [`crates/project-kernel`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/crates/project-kernel/src): die Bibliothek, ca. 3.400 Zeilen. Einzige Abhängigkeit ist `serde_json`.
+- [`crates/cad-agent-kernel`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/cad-agent-kernel/src/main.rs): ein kleines Kommandozeilen-Programm (CLI) mit 183 Zeilen.
 
 Dazu kommen 99 Tests und 14 Testprojekte.
 
@@ -582,14 +584,14 @@ flowchart LR
 
 | Datei | Zeilen | Aufgabe |
 | --- | --- | --- |
-| [`lib.rs`](CAD-Agent/crates/project-kernel/src/lib.rs) | 45 | Öffentliche Schnittstelle: legt fest, was von außen nutzbar ist |
-| [`representation.rs`](CAD-Agent/crates/project-kernel/src/representation.rs) | 1.162 | Projektordner laden → `ProjectSnapshot` + `ProjectIndex` |
-| [`validation.rs`](CAD-Agent/crates/project-kernel/src/validation.rs) | 1.060 | Alle Prüfregeln → `ValidationReport` mit Fehlern und Warnungen |
-| [`derivation.rs`](CAD-Agent/crates/project-kernel/src/derivation.rs) | 776 | Hüllquader, Mengen, View-Infos, Cache-Schlüssel |
-| [`change_summary.rs`](CAD-Agent/crates/project-kernel/src/change_summary.rs) | 331 | Zwei Stände vergleichen → Change Entries |
-| [`numerical_interpretation.rs`](CAD-Agent/crates/project-kernel/src/numerical_interpretation.rs) | 36 | Gemeinsame Zahlenauswertung |
-| [`main.rs`](CAD-Agent/crates/cad-agent-kernel/src/main.rs) | 183 | CLI: Argumente lesen, Kernel aufrufen, Ergebnis ausgeben |
-| [`tests/support/project_fixture.rs`](CAD-Agent/tests/support/project_fixture.rs) | 66 | Test-Hilfe: baut temporäre Projektordner |
+| [`lib.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/lib.rs) | 45 | Öffentliche Schnittstelle: legt fest, was von außen nutzbar ist |
+| [`representation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/representation.rs) | 1.162 | Projektordner laden → `ProjectSnapshot` + `ProjectIndex` |
+| [`validation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/validation.rs) | 1.060 | Alle Prüfregeln → `ValidationReport` mit Fehlern und Warnungen |
+| [`derivation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/derivation.rs) | 776 | Hüllquader, Mengen, View-Infos, Cache-Schlüssel |
+| [`change_summary.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/change_summary.rs) | 331 | Zwei Stände vergleichen → Change Entries |
+| [`numerical_interpretation.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/project-kernel/src/numerical_interpretation.rs) | 36 | Gemeinsame Zahlenauswertung |
+| [`main.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/crates/cad-agent-kernel/src/main.rs) | 183 | CLI: Argumente lesen, Kernel aufrufen, Ergebnis ausgeben |
+| [`tests/support/project_fixture.rs`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/tests/support/project_fixture.rs) | 66 | Test-Hilfe: baut temporäre Projektordner |
 
 ### Was der Code noch nicht kann
 
@@ -607,7 +609,7 @@ cargo run -p cad-agent-kernel -- validate fixtures/minimal-valid-project
 cargo run -p cad-agent-kernel -- summarize fixtures/minimal-valid-project fixtures/valid-wall-hosted-opening
 ```
 
-Quellen: [`README.md`](CAD-Agent/README.md) · [`project-kernel-prototype.md`](CAD-Agent/docs/software-architecture/project-kernel-prototype.md) · Schwächen: [`next-phase-repository-assessment.md`](CAD-Agent/docs/software-architecture/next-phase-repository-assessment.md) · Lernmaterial zum Kernel: [`docs/teaching/`](CAD-Agent/docs/teaching/)
+Quellen: [`README.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/README.md) · [`project-kernel-prototype.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/software-architecture/project-kernel-prototype.md) · Schwächen: [`next-phase-repository-assessment.md`](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/software-architecture/next-phase-repository-assessment.md) · Lernmaterial zum Kernel: [`docs/teaching/`](https://github.com/ghostcrawler24/CAD-Agent/tree/4471135/docs/teaching)
 
 ---
 

@@ -1,14 +1,15 @@
-//! Beispiele je Befehl (#287): the example of each command of `propose_change` that
+//! Beispiele je Befehl (#287): the examples of each command of `propose_change` that
 //! `describe_type` shows, with the input as the AI sends it, the files it changes or deletes
 //! as they were before and the files the project has after it. They live in
-//! `fixtures/ai-examples/<befehl>/` (`input.json`, `previous/…`, `after/…`, `deleted.txt`),
+//! `fixtures/ai-examples/<befehl>/`, a further one of the same command in
+//! `<befehl>-<was>/` (#480) (`input.json`, `previous/…`, `after/…`, `deleted.txt`),
 //! where the golden test `tests/ai_examples.rs` plays each of them over the orchestrator,
 //! and are included when building.
 //!
 //! A new command needs its folder there and a line in [`EXAMPLES`]; `tests/ai_examples.rs`
 //! asks for both, and that `describe_type` shows what the folders hold.
 
-/// The example of a command.
+/// An example of a command.
 pub(crate) struct Example {
     /// The command, by the `type` of its input, e.g. `createWall`.
     pub(crate) command: &'static str,
@@ -24,11 +25,15 @@ pub(crate) struct Example {
     pub(crate) deleted: &'static [&'static str],
 }
 
-/// An [`Example`] from the folder `fixtures/ai-examples/<command>/`: `after/<path>` for each
-/// path of the files after, `previous/<path>` for each changed and each deleted path.
+/// An [`Example`] from the folder `fixtures/ai-examples/<command>/`, or `<command> in
+/// <folder>` for a further one: `after/<path>` for each path of the files after,
+/// `previous/<path>` for each changed and each deleted path.
 macro_rules! example {
+    ($command:literal, $($files:tt)*) => {
+        example!($command in $command, $($files)*)
+    };
     (
-        $command:literal,
+        $command:literal in $folder:literal,
         after: [$($path:literal),* $(,)?]
         $(, changed: [$($changed:literal),* $(,)?])?
         $(, deleted: [$($gone:literal),* $(,)?])?
@@ -36,25 +41,25 @@ macro_rules! example {
     ) => {
         Example {
             command: $command,
-            input: include_str!(concat!("../../../../fixtures/ai-examples/", $command, "/input.json")),
+            input: include_str!(concat!("../../../../fixtures/ai-examples/", $folder, "/input.json")),
             previous: &[
                 $($((
                     $changed,
                     include_str!(concat!(
-                        "../../../../fixtures/ai-examples/", $command, "/previous/", $changed
+                        "../../../../fixtures/ai-examples/", $folder, "/previous/", $changed
                     )),
                 ),)*)?
                 $($((
                     $gone,
                     include_str!(concat!(
-                        "../../../../fixtures/ai-examples/", $command, "/previous/", $gone
+                        "../../../../fixtures/ai-examples/", $folder, "/previous/", $gone
                     )),
                 ),)*)?
             ],
             files: &[$((
                 $path,
                 include_str!(concat!(
-                    "../../../../fixtures/ai-examples/", $command, "/after/", $path
+                    "../../../../fixtures/ai-examples/", $folder, "/after/", $path
                 )),
             )),*],
             deleted: &[$($($gone),*)?],
@@ -62,8 +67,8 @@ macro_rules! example {
     };
 }
 
-/// The examples, one per command of `propose_change`, a new one at the end: the files after,
-/// of those the ones that were there before (`changed`), and the deleted ones.
+/// The examples, at least one per command of `propose_change`, a new one at the end: the files
+/// after, of those the ones that were there before (`changed`), and the deleted ones.
 const EXAMPLES: &[Example] = &[
     example!(
         "adjustWalls",
@@ -269,16 +274,23 @@ const EXAMPLES: &[Example] = &[
         after: ["cad/window-types.json"],
         changed: ["cad/window-types.json"]
     ),
+    example!(
+        "changeObjectParameters" in "changeObjectParameters-slab",
+        after: ["objects/slab-001/object.json"],
+        changed: ["objects/slab-001/object.json"]
+    ),
 ];
 
-/// All examples, one per command.
+/// All examples.
 pub(crate) fn all() -> &'static [Example] {
     EXAMPLES
 }
 
-/// The example of the command `command`, if there is one.
-pub(crate) fn example(command: &str) -> Option<&'static Example> {
-    EXAMPLES.iter().find(|example| example.command == command)
+/// The examples of the command `command`; none for a name that is no command.
+pub(crate) fn of(command: &str) -> impl Iterator<Item = &'static Example> {
+    EXAMPLES
+        .iter()
+        .filter(move |example| example.command == command)
 }
 
 /// The example as Markdown: the input of `propose_change`, the files before and the files

@@ -100,7 +100,6 @@ import {
   mockKindParameters,
   mockNewKindValues,
   mockTypeEntryValues,
-  withTypeOptions,
 } from "./mock/OpeningTypes";
 import {
   criterionHolds,
@@ -145,7 +144,6 @@ import {
   MOCK_WALL_PRESET_PARAMETERS,
   MOCK_WALL_PRESETS,
   attributeUsages,
-  wallParameterList,
   wallParameters,
   wallsOnLayers,
   type MockWallParameters,
@@ -172,6 +170,7 @@ import { createSlab } from "./mock/changes/CreateSlab";
 import { createWindow } from "./mock/changes/CreateWindow";
 import { createDoor } from "./mock/changes/CreateDoor";
 import { MOCK_DOOR_PARAMETERS, MOCK_DOOR_PRESET_PARAMETERS, MOCK_DOOR_PRESETS } from "./mock/Doors";
+import { toolParameterList } from "./mock/ToolParameters";
 import { fitOpenings } from "./mock/changes/FitOpenings";
 import { flipOpenings } from "./mock/changes/FlipOpenings";
 import { moveOpenings } from "./mock/changes/MoveOpenings";
@@ -198,7 +197,6 @@ import { editSlabSlope } from "./mock/changes/EditSlabSlope";
 import {
   MOCK_SLAB_PARAMETERS,
   MOCK_SLAB_PRESET_PARAMETERS,
-  slabParameterList,
   MOCK_SLAB_PRESETS,
   changeSlabs,
   isSlab,
@@ -496,33 +494,12 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
-   * The parameter list of the wall like the kernel's, with the CAD Attributes of the open
-   * project (see {@link wallParameterList}) and its Storeys as options; an error for another
-   * tool, like the core.
+   * The parameter list of `tool` like the kernel's, with the CAD Attributes and Storeys of the
+   * open project as options (see {@link toolParameterList}); an error for a tool without
+   * settings, like the core.
    */
   parameterList(tool: string): Promise<Result<ParameterDefinition[], ErrorMessage>> {
-    return this.#query((project) => {
-      if (tool === "slab") {
-        const storeys = project.state.project.storeys.map(({ id, name }) => ({
-          value: id,
-          label: name,
-        }));
-        return slabParameterList(project.state.attributes, storeys);
-      }
-      // With the types of the project to choose (#344).
-      if (tool === "window") {
-        return withTypeOptions(structuredClone(MOCK_WINDOW_PARAMETERS), project.state.attributes, "window");
-      }
-      if (tool === "door") {
-        return withTypeOptions(structuredClone(MOCK_DOOR_PARAMETERS), project.state.attributes, "door");
-      }
-      if (tool !== "wall") {
-        return failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`);
-      }
-      const { attributes, project: state } = project.state;
-      const storeys = state.storeys.map(({ id, name }) => ({ value: id, label: name }));
-      return wallParameterList(attributes, storeys);
-    });
+    return this.#query((project) => parameterList(project.state, tool));
   }
 
   /**
@@ -546,6 +523,28 @@ export class MockBackendClient implements BackendClient {
     return this.#query((project) => {
       const state = project.branchState(branch);
       return typeof state === "string" ? failure(state) : objectParameters(state, entityIds);
+    });
+  }
+
+  /**
+   * The parameter list of `tool` like {@link parameterList}, with the CAD Attributes and Storeys
+   * of the last commit of the branch `branch` as options (#472).
+   */
+  branchParameterList(
+    branch: string,
+    tool: string,
+  ): Promise<Result<ParameterDefinition[], ErrorMessage>> {
+    return this.#query((project) => {
+      const state = project.branchState(branch);
+      return typeof state === "string" ? failure(state) : parameterList(state, tool);
+    });
+  }
+
+  /** The CAD Attributes of the last commit of `branch` like {@link cadAttributes} (#472). */
+  branchCadAttributes(branch: string): Promise<Result<CadAttributeList[], ErrorMessage>> {
+    return this.#query((project) => {
+      const state = project.branchState(branch);
+      return typeof state === "string" ? failure(state) : cadAttributes(state);
     });
   }
 
@@ -626,34 +625,7 @@ export class MockBackendClient implements BackendClient {
    * with the supplied ones of {@link MOCK_SUPPLIED}.
    */
   cadAttributes(): Promise<Result<CadAttributeList[], ErrorMessage>> {
-    return this.#query((project) => {
-      const { attributes } = project.state;
-      const usages = attributeUsages(project.state);
-      const shown = (
-        values: Readonly<Record<string, ParameterValue | null>>,
-        kind: CadAttributeKind,
-      ): ObjectParameter[] =>
-        mockKindParameters(kind, attributes).map(({ key }) => ({
-          key,
-          value: values[key] ?? mockStandardAttributeValue(kind, key),
-          varied: false,
-        }));
-      return MOCK_ATTRIBUTE_KINDS.map(({ kind }) => ({
-        kind,
-        parameters: mockKindParameters(kind, attributes),
-        newValues: shown(mockNewKindValues(kind, attributes), kind),
-        entries: attributes[kind].map((entry) => ({
-          id: entry.id,
-          name: String(entry.values.name ?? ""),
-          values: shown(withRowPositions(mockTypeEntryValues(kind, entry)), kind),
-          usages: (usages.get(entry.id)?.length ?? 0) + typeUsages(project.state, entry.id),
-        })),
-        supplied: (MOCK_SUPPLIED[kind] ?? []).map(({ name, values }) => ({
-          name,
-          values: shown(values, kind),
-        })),
-      }));
-    });
+    return this.#query((project) => cadAttributes(project.state));
   }
 
   /** „Attribute ändern“, one Undo Step `stepName`, see {@link changeCadAttributes}. */
@@ -2371,6 +2343,46 @@ export class MockBackendClient implements BackendClient {
 /** The core's error `message`, as a query of {@link MockBackendClient} answers it. */
 class Failure {
   constructor(readonly message: string) {}
+}
+
+/**
+ * The parameter list of `tool` for `state`, see {@link MockBackendClient.parameterList}: of the
+ * project now, or of the last commit of a branch for a view on it (#472).
+ */
+function parameterList(state: MockProjectState, tool: string): ParameterDefinition[] | Failure {
+  return (
+    toolParameterList(state, tool) ?? failure(`Das Werkzeug „${tool}“ hat keine Einstellungen.`)
+  );
+}
+
+/** The CAD Attributes of `state`, see {@link MockBackendClient.cadAttributes}. */
+function cadAttributes(state: MockProjectState): CadAttributeList[] {
+  const { attributes } = state;
+  const usages = attributeUsages(state);
+  const shown = (
+    values: Readonly<Record<string, ParameterValue | null>>,
+    kind: CadAttributeKind,
+  ): ObjectParameter[] =>
+    mockKindParameters(kind, attributes).map(({ key }) => ({
+      key,
+      value: values[key] ?? mockStandardAttributeValue(kind, key),
+      varied: false,
+    }));
+  return MOCK_ATTRIBUTE_KINDS.map(({ kind }) => ({
+    kind,
+    parameters: mockKindParameters(kind, attributes),
+    newValues: shown(mockNewKindValues(kind, attributes), kind),
+    entries: attributes[kind].map((entry) => ({
+      id: entry.id,
+      name: String(entry.values.name ?? ""),
+      values: shown(withRowPositions(mockTypeEntryValues(kind, entry)), kind),
+      usages: (usages.get(entry.id)?.length ?? 0) + typeUsages(state, entry.id),
+    })),
+    supplied: (MOCK_SUPPLIED[kind] ?? []).map(({ name, values }) => ({
+      name,
+      values: shown(values, kind),
+    })),
+  }));
 }
 
 /**

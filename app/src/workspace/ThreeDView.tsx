@@ -18,6 +18,7 @@ import {
 import { useAiPreview } from "./AiOpenSet";
 import type { ChangeHandler } from "./Changes";
 import { useClipboardActions } from "./Clipboard";
+import { useMarqueeSubjects } from "./Marquee";
 import { CompareHead } from "./CompareHead";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
@@ -123,14 +124,12 @@ export function ThreeDView({
   const selection = useSelection(shown);
   // The preview of an open AI Change Set (#223), drawn with the model.
   const proposal = useAiPreview()?.allStoreysScene ?? null;
+  const within = (entityIds: readonly string[]): readonly string[] =>
+    marked === null ? entityIds : entityIds.filter((id) => marked.has(id));
   const [revealed, reveal] = useReveal();
-  useSelectionTarget(
-    selectionTargets,
-    null,
-    selection,
-    (entityIds) => (marked === null ? entityIds : entityIds.filter((id) => marked.has(id))),
-    reveal,
-  );
+  useSelectionTarget(selectionTargets, null, selection, within, reveal);
+  // What „Kopieren“ and „Ausschneiden“ take of the selection.
+  const limited = useMarqueeSubjects(selection, within, marked);
   /** Opens the settings dialog for the walls `entityIds`, the only components of M3. */
   const openSettings = useObjectSettingsDialog(onChanged);
   // No tool to stop here before „Ausschneiden“ or „Einfügen“.
@@ -138,6 +137,7 @@ export function ThreeDView({
     storeyId: pasteStoreyId,
     scenes: storeyScenes,
     selection,
+    subjects: limited.subjects,
     before: () => {},
     handleChange,
   });
@@ -163,10 +163,11 @@ export function ThreeDView({
     },
   });
   const viewportComparison = useViewportComparison(compare, compareColors);
+  const hint = limited.hint ?? selection.hint;
   useEffect(() => {
-    contract.setStatus("hint", selection.hint);
+    contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);
-  }, [contract, selection.hint]);
+  }, [contract, hint]);
 
   return (
     <div className="three-d-view">

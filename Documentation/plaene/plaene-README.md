@@ -1,6 +1,6 @@
 # Views, Layouts und Plansets
 
-**Stand:** Beschlossen am 13.10.2026 für das MVP, nicht gebaut. Reihenfolge seit 23.11.2026: Views als Project Records und Saved Views mit **M24**, Schnitt und Ansicht mit **M25**, Layouts, Plansets und Planindex mit **M14** (nach M24 und M25; M14 setzt die Saved Views nur auf Layouts).
+**Stand:** Beschlossen am 13.10.2026 für das MVP, erst in Ansätzen gebaut: Grundriss je Geschoss und 3D als Tabs ohne eigene Datei (auch [auf einem anderen Branch](../git-struktur/git-struktur-README.md#vergleich-und-kommentare)), Stiftset, Layer-Kombinationen und Umbau-Filter. Views als Project Records, Saved Views, Schnitt, Ansicht, Layouts, Plansets, Planindex und Export sind nicht gebaut. Reihenfolge seit 23.11.2026: Views als Project Records und Saved Views mit **M24**, Schnitt und Ansicht mit **M25**, Layouts, Plansets und Planindex mit **M14** (nach M24 und M25; M14 setzt die Saved Views nur auf Layouts).
 
 Pläne halten das Modell in einer **bestimmten Darstellung** fest und machen es als **präsentierbare Pläne mit Plankopf** exportierbar. Der Aufbau folgt ArchiCAD: Gezeichnet wird einmal in der View, gezeigt wird es in beliebig vielen gespeicherten Ausschnitten, und diese werden auf Blättern angeordnet.
 
@@ -32,7 +32,7 @@ Pläne halten das Modell in einer **bestimmten Darstellung** fest und machen es 
 
 ## Darstellung nach Archicad
 
-**Stand:** Beschlossen am 21.10.2026 (F2–F8, [Archicad-Kernfunktionen](../archicad-funktionen.md)), nicht gebaut
+**Stand:** Beschlossen am 21.10.2026 (F2–F8, [Archicad-Kernfunktionen](../archicad-funktionen.md)), teilweise gebaut: der Umbau-Filter für die Sitzung ([#326](https://github.com/ghostcrawler24/Formwerk/issues/326)), das Stiftset „Umbau“ ([#327](https://github.com/ghostcrawler24/Formwerk/issues/327)) und in 3D nur der Markierungsbereich ([#162](https://github.com/ghostcrawler24/Formwerk/issues/162)). Die Schnitthöhe liegt fest bei 1,1 m; die gespeicherten Kombinationen dieses Abschnitts und das Übrige sind nicht gebaut.
 
 Die Saved View wählt neben Layer-Kombination und Stiftset weitere **benannte Kombinationen**. Alle liegen als Einträge unter `cad/` und mergen pro Eintrag (siehe [Leitplanken](../archicad-funktionen.md#git)):
 

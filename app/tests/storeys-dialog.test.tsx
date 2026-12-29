@@ -798,3 +798,35 @@ test("OK with a new height moves the walls of the Storeys above in the mock, as 
   expect(Math.min(...wall.positions.filter((_, index) => index % 3 === 2))).toBeCloseTo(3.4, 9);
   expect(state.data.undo).toBe("Geschosse ändern");
 });
+
+test("the windows and doors of a Storey stay in their walls when „Geschosse ändern“ moves it, in the mock as in the core", async () => {
+  const backend = backendWith(musterhaus({ upper: true }));
+  await openMusterhaus(backend);
+  await backend.createWall({
+    baseStorey: "storey-001",
+    start: [0, 0],
+    end: [6, 0],
+    parameters: [],
+  });
+  const opening = { hostRef: "wall-001", anchor: "center" as const, parameters: [] };
+  await backend.createWindow({ ...opening, distance: 1.5, exteriorSide: "left" });
+  await backend.createDoor({ ...opening, distance: 4, hingeSide: "left", swingSide: "right" });
+  const openings = async () => {
+    const state = await backend.projectState();
+    if (state.status === "error") {
+      throw new Error(state.error.message);
+    }
+    return state.data.scenes.map((scene) => scene.openings ?? []);
+  };
+  const before = await openings();
+  expect(before.map((scene) => scene.length)).toEqual([0, 2]);
+
+  const changed = await backend.changeStoreys([
+    { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 3.4 },
+    { id: "storey-001", name: "Obergeschoss", elevation: 3.4, height: 3 },
+  ]);
+
+  expect(changed.status === "ok" && changed.data.status).toBe("accepted");
+  // Their heights count from the floor of the wall, which moves along.
+  expect(await openings()).toEqual(before);
+});

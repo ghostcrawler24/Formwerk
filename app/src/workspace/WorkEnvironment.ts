@@ -15,8 +15,9 @@ export interface WorkEnvironment {
   /** Gruppe „Hinweise“ (#314). */
   readonly hints: HintEnvironment;
   /**
-   * Farben des Compare Mode (#391): unverändert, gelöscht, hinzugefügt und geändert, als
-   * `#rrggbb`; sie unterscheiden sich von denen des Umbau-Filters und des Merge.
+   * Diff-Farbpalette von Compare Mode und Merge (#391, #474): unverändert, gelöscht,
+   * hinzugefügt und geändert, als `#rrggbb`; sie unterscheiden sich von denen des
+   * Umbau-Filters.
    */
   readonly compareColors: CompareColors;
   /**
@@ -26,7 +27,7 @@ export interface WorkEnvironment {
   readonly compareChangedAsOverlay: boolean;
 }
 
-/** Die Farben des Compare Mode in der Arbeitsumgebung (#391). */
+/** Die Diff-Farbpalette in der Arbeitsumgebung (#391, #474). */
 export interface CompareColors {
   readonly unchanged: string;
   readonly deleted: string;

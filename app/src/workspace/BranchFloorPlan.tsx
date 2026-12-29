@@ -28,12 +28,13 @@ import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { requestBranchSwitch } from "./GitBranches";
 import type { InputAids } from "./InputAids";
 import { MEASURE_TOOL, useMeasureTool } from "./MeasureTool";
+import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { OverlayChoice, overlayBranches, useOverlays } from "./Overlays";
 import type { PointerField } from "./PointerField";
 import { PointerInput } from "./PointerInput";
 import { ReadOnlyBand } from "./ReadOnlyBand";
 import { usePointerState } from "./PointerState";
-import { SELECTION_METHOD, useSelection, type Selection } from "./Selection";
+import { SELECTION_METHOD, componentIds, useSelection, type Selection } from "./Selection";
 import { SELECTION_TOOL } from "./SelectionTool";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { useSessionSetting } from "./SessionSettings";
@@ -63,7 +64,8 @@ import "./BranchFloorPlan.css";
  * The band also holds „Auswahl in <aktueller Branch> übernehmen“ (#389): the selection goes
  * to `takeOverFromBranch`, a change of the current branch like any other, whose answer goes to
  * `handleChange` (a blocked change or a window without its wall as a toast). The context menu
- * of a component, with „Auswahl“ on, offers the same, „Kopieren“ and „Zu <branch> wechseln“;
+ * of a component, with „Auswahl“ on, offers „Eigenschaften“, the same, „Kopieren“ and „Zu
+ * <branch> wechseln“;
  * Strg+C copies the selection into the Zwischenablage of the app (`branchCopyToClipboard`),
  * „Einfügen“ works only in a view of the current branch.
  *
@@ -71,11 +73,13 @@ import "./BranchFloorPlan.css";
  * M; the others stand greyed out in the toolbar and their keys do nothing, nor do Entf and the
  * Edit Actions but „Kopieren“. With exactly one component selected, the infobox shows its values
  * on the branch (`branchObjectParameters`), every field read only (see
- * {@link useBranchInfobox}); it has no settings dialog. „Alles zeigen“ and Pos1 show
- * the whole plan. While it is shown, its selection is the one `selectionTargets` hands to the
- * panels (#385, Story 11/12/24): *Suchen & Auswählen* selects there what the plan of the branch
- * shows, and a row of the panel *Änderungen* selects its component there and moves the plan to
- * it; nothing of it changes the branch.
+ * {@link useBranchInfobox}). A double click on a component, Strg+T with a selection and
+ * „Eigenschaften“ open the settings dialog with the values on the branch, only to look at
+ * (#472, see {@link useObjectSettingsDialog}). „Alles zeigen“ and Pos1 show the whole plan.
+ * While it is shown, its selection is the one `selectionTargets` hands to the panels (#385,
+ * Story 11/12/24): *Suchen & Auswählen* selects there what the plan of the branch shows, and a
+ * row of the panel *Änderungen* selects its component there and moves the plan to it; nothing
+ * of it changes the branch.
  *
  * Its head has the parts of the Compare Mode as a floor plan has (#394, {@link CompareHead}):
  * while `compare` is on, the plan is drawn in the colours of its comparison, the last commit of
@@ -140,12 +144,13 @@ export function BranchFloorPlan({
   const scene = loaded ?? empty;
 
   const overlays = useOverlays({ storeyId: storey.id, overlaid, seen: seenBranches, reload });
-  const tools = useReadOnlyTools({ scene, aids });
+  // Only to look at: nothing in the dialog changes the project.
+  const openDialog = useObjectSettingsDialog(() => {});
+  const openSettings = (entityIds: readonly string[]) =>
+    openDialog(entityIds, { name: branch, scene });
+  const tools = useReadOnlyTools({ scene, aids, openSettings });
   // Searches keep to what the plan of the branch shows; a row of a panel moves the plan there.
-  const shownIds = useMemo(
-    () => new Set(scene.meshes.map((mesh) => mesh.entityId)),
-    [scene],
-  );
+  const shownIds = useMemo(() => new Set(componentIds(scene)), [scene]);
   const [revealed, reveal] = useReveal((entityId) => placeOf(scene, entityId));
   useSelectionTarget(
     selectionTargets,
@@ -158,7 +163,12 @@ export function BranchFloorPlan({
   const pointer = usePointerState({ aids, preview: tools.preview, tool: null });
   const [showAllSignal, setShowAllSignal] = useState(0);
   const showAll = () => setShowAllSignal((signal) => signal + 1);
-  useShortcuts({ Home: showAll });
+  const openSelected = () => {
+    if (tools.selection.ids.size > 0) {
+      openSettings([...tools.selection.ids]);
+    }
+  };
+  useShortcuts({ Home: showAll, "Ctrl+T": openSelected });
 
   // The Compare Mode in the colours of the working environment, as in a floor plan.
   const viewportComparison = useViewportComparison(compare, aids.environment.compareColors);
@@ -190,6 +200,7 @@ export function BranchFloorPlan({
   const rightClick = useRef({ x: 0, y: 0 });
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const menuItems: ContextMenuItem[] = [
+    { id: "properties", label: "Eigenschaften", disabled: !selected, run: openSelected },
     { id: "take-over", label: takeOverLabel, disabled: !selected, run: takeOver },
     copy,
     { id: "switch", label: `Zu ${branch} wechseln`, run: switchToBranch },
@@ -228,6 +239,7 @@ export function BranchFloorPlan({
           pointerStyle={pointer.style}
           pointerSnap={pointer.snap}
           onPick={tools.onPick}
+          onDoublePick={tools.onDoublePick}
           onContextPick={(entityId) => {
             if (tools.onContextPick(entityId)) {
               setMenu(rightClick.current);
@@ -271,6 +283,11 @@ interface ReadOnlyTools {
   readonly pointerField: PointerField | null;
   readonly onPick: (entityId: string | null, pointer: ViewportPointer) => void;
   /**
+   * Takes a double click on the component `entityId`, `null` beside every one: with „Auswahl“
+   * on, it opens the settings of the selection, or of that one alone if it is not selected.
+   */
+  readonly onDoublePick: (entityId: string | null) => void;
+  /**
    * Takes a right click on the component `entityId`, `null` beside every one: with „Auswahl“ on
    * and on a component, it selects exactly that one unless it is selected, and the context menu
    * opens (`true`).
@@ -287,7 +304,15 @@ interface ReadOnlyTools {
  * switch them on, Escape takes back a step of „Messen“, then goes back to „Auswahl“, then
  * clears the selection. The hint text is that of the tool on.
  */
-function useReadOnlyTools({ scene, aids }: { scene: StoreyScene; aids: InputAids }): ReadOnlyTools {
+function useReadOnlyTools({
+  scene,
+  aids,
+  openSettings,
+}: {
+  scene: StoreyScene;
+  aids: InputAids;
+  openSettings: (entityIds: readonly string[]) => void;
+}): ReadOnlyTools {
   const contract = useLayoutContract();
   const [measuring, setMeasuring] = useState(false);
   const [method] = useSessionSetting(SELECTION_METHOD);
@@ -348,6 +373,18 @@ function useReadOnlyTools({ scene, aids }: { scene: StoreyScene; aids: InputAids
         measure.onPick(entityId, pointer);
       } else {
         selection.click(entityId, pointer.shift);
+      }
+    },
+    onDoublePick: (entityId) => {
+      if (measuring || entityId === null) {
+        return;
+      }
+      if (selection.ids.has(entityId)) {
+        openSettings([...selection.ids]);
+      } else if (selection.selectable([entityId]).length > 0) {
+        // A component on a locked Layer (#171) gets no settings.
+        selection.click(entityId, false);
+        openSettings([entityId]);
       }
     },
     onContextPick: (entityId) => {

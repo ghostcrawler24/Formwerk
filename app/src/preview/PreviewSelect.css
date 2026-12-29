@@ -25,6 +25,10 @@
   cursor: pointer;
 }
 
+.preview-button:disabled {
+  cursor: default;
+}
+
 .preview-button[aria-expanded="true"] {
   border-color: var(--accent);
 }

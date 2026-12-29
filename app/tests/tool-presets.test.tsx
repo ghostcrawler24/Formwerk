@@ -7,6 +7,7 @@ import {
   mockProject,
   type MockBackendState,
 } from "../src/backend/MockBackendClient";
+import { MOCK_ATTRIBUTES } from "../src/backend/mock/Attributes";
 import { viewportContent } from "../src/viewport";
 import { findToolButton } from "./shellButtons";
 import { clientPoint } from "./planSupport";
@@ -268,3 +269,149 @@ test.each(["Fenster", "Tür"] as const)(
     expect(saveToolPresets).not.toHaveBeenCalled();
   },
 );
+
+test("a Line Type of the presets the project lacks still gives a wall and a slab, with the first solid one of the contour and the core's notice (#471)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+
+  const wall = await backend.createWall({
+    baseStorey: "storey-ground",
+    start: [0, 1],
+    end: [4, 1],
+    parameters: [
+      { key: "cutContourLineTypeRef", value: "line-type-099" },
+      { key: "boundaryLineTypeRef", value: "line-type-098" },
+    ],
+  });
+  const slab = await backend.createSlab({
+    baseStorey: "storey-ground",
+    outline: [
+      { point: [0, 0], bulge: 0 },
+      { point: [4, 0], bulge: 0 },
+      { point: [4, 3], bulge: 0 },
+    ],
+    parameters: [{ key: "cutContourLineTypeRef", value: "line-type-099" }],
+  });
+
+  expect(wall.status === "ok" && wall.data.notice).toBe(
+    "Den Linientyp „line-type-099“ der Voreinstellung gibt es im Projekt nicht; die Kontur der Wand hat „Durchgezogen“. " +
+      "Den Linientyp „line-type-098“ der Voreinstellung gibt es im Projekt nicht; die Schichtlinien der Wand haben den Linientyp ihres Aufbaus.",
+  );
+  expect(slab.status === "ok" && slab.data.notice).toBe(
+    "Den Linientyp „line-type-099“ der Voreinstellung gibt es im Projekt nicht; die Kontur der Decke hat „Durchgezogen“.",
+  );
+});
+
+/** The values of the component `id` in `backend`, by key. */
+async function valuesOf(backend: MockBackendClient, id: string): Promise<Record<string, unknown>> {
+  const result = await backend.objectParameters([id]);
+  if (result.status === "error") {
+    throw new Error(result.error.message);
+  }
+  return Object.fromEntries(result.data.map(({ key, value }) => [key, value]));
+}
+
+const OUTLINE = [
+  { point: [0, 0] as [number, number], bulge: 0 },
+  { point: [4, 0] as [number, number], bulge: 0 },
+  { point: [4, 3] as [number, number], bulge: 0 },
+];
+
+test("a wall takes the Surfaces of its sides from the presets; one the project lacks gives none, with the core's notice (#478)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+
+  const wall = await backend.createWall({
+    baseStorey: "storey-ground",
+    start: [0, 1],
+    end: [4, 1],
+    parameters: [
+      { key: "separateSides", value: true },
+      { key: "sideSurfaces.left", value: "surface-002" },
+      { key: "sideSurfaces.right", value: "surface-099" },
+    ],
+  });
+
+  expect(wall.status === "ok" && wall.data.notice).toBe(
+    "Die Oberfläche „surface-099“ der Voreinstellung gibt es im Projekt nicht; die Seite zeigt die Oberfläche des Baustoffs.",
+  );
+  expect(await valuesOf(backend, "wall-001")).toMatchObject({
+    separateSides: true,
+    "sideSurfaces.left": "surface-002",
+    "sideSurfaces.right": null,
+  });
+});
+
+test("a Layer and a Building Material of the presets the project lacks still give a slab, on the first Layer and without Building Material, with the core's notice (#478)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+
+  const slab = await backend.createSlab({
+    baseStorey: "storey-ground",
+    outline: OUTLINE,
+    parameters: [
+      { key: "structure", value: "thickness" },
+      { key: "thickness", value: 0.3 },
+      { key: "materialRef", value: "material-099" },
+      { key: "layerRef", value: "layer-099" },
+    ],
+  });
+
+  expect(slab.status === "ok" && slab.data.notice).toBe(
+    "Den Baustoff „material-099“ der Voreinstellung gibt es im Projekt nicht; die Decke hat keinen Baustoff. " +
+      "Den Layer „layer-099“ der Voreinstellung gibt es im Projekt nicht; die Decke liegt auf „Wand“.",
+  );
+  expect(await valuesOf(backend, "slab-001")).toMatchObject({
+    thickness: 0.3,
+    materialRef: null,
+    layerRef: "layer-001",
+  });
+});
+
+test("an Assembly of the presets that the project lacks or that is not for the component gives the thickness, with the core's notice (#478)", async () => {
+  const project = mockProject(FOLDER, "Musterhaus");
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project } },
+    attributes: {
+      assembly: MOCK_ATTRIBUTES.assembly.map(({ id, values }) => ({
+        id,
+        values: { ...values, "useWith.wall": false, "useWith.slab": false },
+      })),
+    },
+  });
+  await openPlan(backend);
+  const parameters = (assembly: string) => [
+    { key: "structure", value: "assembly" },
+    { key: "thickness", value: 0.3 },
+    { key: "materialRef", value: "material-001" },
+    { key: "assemblyRef", value: assembly },
+  ];
+
+  const notices: unknown[] = [];
+  for (const assembly of ["assembly-099", "assembly-001"]) {
+    const slab = await backend.createSlab({
+      baseStorey: "storey-ground",
+      outline: OUTLINE,
+      parameters: parameters(assembly),
+    });
+    notices.push(slab.status === "ok" && slab.data.notice);
+  }
+  const wall = await backend.createWall({
+    baseStorey: "storey-ground",
+    start: [0, 6],
+    end: [4, 6],
+    parameters: parameters("assembly-001"),
+  });
+  notices.push(wall.status === "ok" && wall.data.notice);
+
+  expect(notices).toEqual([
+    "Den Aufbau „assembly-099“ der Voreinstellung gibt es im Projekt nicht; die Decke hat die Dicke 0,25 m ohne Baustoff.",
+    "Der Aufbau „assembly-001“ der Voreinstellung ist nicht für Decken; die Decke hat die Dicke 0,25 m ohne Baustoff.",
+    "Der Aufbau „assembly-001“ der Voreinstellung ist nicht für Wände; die Wand hat die Dicke 0,30 m ohne Baustoff.",
+  ]);
+  const none = { structure: "thickness", materialRef: null, assemblyRef: null };
+  expect(await valuesOf(backend, "slab-001")).toMatchObject({ ...none, thickness: 0.25 });
+  expect(await valuesOf(backend, "slab-002")).toMatchObject({ ...none, thickness: 0.25 });
+  expect(await valuesOf(backend, "wall-001")).toMatchObject({ ...none, thickness: 0.3 });
+});

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import type { SceneMesh, SceneWall } from "../backend/BackendClient";
+import type { SceneMesh, SceneOutline, SceneWall } from "../backend/BackendClient";
 import {
   AREA_TOLERANCE,
   PLANE_TOLERANCE,
@@ -13,6 +13,7 @@ import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportDrag, ViewportPointer } from "../viewport";
 import { drawingAid, snapRadiusAt } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
+import type { Selection } from "./Selection";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
 import type { ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
 import { useUnits } from "./Units";
@@ -112,7 +113,7 @@ export const MARQUEE_TOOL = {
     id: "marquee-tool",
     label: "Markierungsbereich",
     title:
-      "Markierungsbereich: begrenzt Strg+A, Suchen & Auswählen und die 3D-View auf einen Ausschnitt",
+      "Markierungsbereich: begrenzt Strg+A, Suchen & Auswählen, Verschieben, Kopieren, Ausschneiden und die 3D-View auf einen Ausschnitt",
     icon: "marquee",
   },
   shortcut: null,
@@ -363,19 +364,77 @@ export function marqueeOutline(points: readonly ProjectPoint[]): PreviewShape {
   return { kind: "polygon", points, dashed: true };
 }
 
+/** What the hint text says when a limited command finds nothing to work on (#473). */
+const OUTSIDE_HINT = "Keines der gewählten Bauteile liegt im Markierungsbereich.";
+
+/** What a command the Markierungsbereich limits works on, see {@link useMarqueeSubjects}. */
+export interface MarqueeSubjects {
+  /**
+   * The components of the selection the command works on: those `within` the
+   * Markierungsbereich, all without one. `null` if none of a selection lies in it: the
+   * command does not start, and {@link MarqueeSubjects.hint} says why.
+   */
+  readonly subjects: () => string[] | null;
+  /** Why the last command did not start, until the selection or `area` changes. */
+  readonly hint: string | null;
+}
+
 /**
- * The IDs of the components whose display meshes touch the area through `points` in the
- * plan, the whole component even if only a part of it does: a triangle of a mesh, seen from
- * above, overlaps it or meets its edge.
+ * Limits „Verschieben“, „Kopieren“ and „Ausschneiden“ to the Markierungsbereich (#473): of
+ * the `selection` of a view they take only the components `within` it, the rule of Strg+A.
+ * `area` is what `within` depends on, so that the hint ends with it.
+ */
+export function useMarqueeSubjects(
+  selection: Selection,
+  within: (entityIds: readonly string[]) => readonly string[],
+  area: unknown,
+): MarqueeSubjects {
+  // The selection and area the last command found nothing in; `null` if it found something.
+  const [refused, setRefused] = useState<{
+    readonly ids: ReadonlySet<string>;
+    readonly area: unknown;
+  } | null>(null);
+  return {
+    subjects: () => {
+      const inside = [...within([...selection.ids])];
+      const none = inside.length === 0 && selection.ids.size > 0;
+      setRefused(none ? { ids: selection.ids, area } : null);
+      return none ? null : inside;
+    },
+    hint: refused?.ids === selection.ids && refused.area === area ? OUTSIDE_HINT : null,
+  };
+}
+
+/** What {@link touchedBy} needs of a scene. */
+export interface TouchableScene {
+  readonly meshes: readonly SceneMesh[];
+  /** The outlines of the floor plan; those of an opening are the area of its hole. */
+  readonly outlines: readonly SceneOutline[];
+}
+
+/**
+ * The IDs of the components of a scene that touch the area through `points` in the plan, the
+ * whole component even if only a part of it does: a triangle of its display mesh, seen from
+ * above, overlaps it or meets its edge. A component without a mesh, e.g. an empty window
+ * without sills, counts by its outline in the floor plan instead, the area a click hits.
  */
 export function touchedBy(
   points: readonly ProjectPoint[],
-  meshes: readonly SceneMesh[],
+  { meshes, outlines }: TouchableScene,
 ): ReadonlySet<string> {
   const touched = new Set<string>();
+  const withMesh = new Set(meshes.map((mesh) => mesh.entityId));
   for (const mesh of meshes) {
     if (!touched.has(mesh.entityId) && meshTouches(mesh, points)) {
       touched.add(mesh.entityId);
+    }
+  }
+  for (const outline of outlines) {
+    if (
+      !withMesh.has(outline.entityId) &&
+      overlap(outline.points.map(([x, y]) => ({ x, y })), points)
+    ) {
+      touched.add(outline.entityId);
     }
   }
   return touched;
@@ -393,15 +452,20 @@ function meshTouches(mesh: SceneMesh, area: readonly ProjectPoint[]): boolean {
       vertex(mesh.indices[i + 1]),
       vertex(mesh.indices[i + 2]),
     ];
-    if (
-      triangle.some((point) => liesIn(point, area)) ||
-      area.some((point) => liesIn(point, triangle)) ||
-      edgesOf(triangle).some(([a, b]) => edgesOf(area).some(([c, d]) => meet(a, b, c, d)))
-    ) {
+    if (overlap(triangle, area)) {
       return true;
     }
   }
   return false;
+}
+
+/** Whether the closed outlines through `a` and `b` overlap or meet at their edges. */
+function overlap(a: readonly ProjectPoint[], b: readonly ProjectPoint[]): boolean {
+  return (
+    a.some((point) => liesIn(point, b)) ||
+    b.some((point) => liesIn(point, a)) ||
+    edgesOf(a).some(([from, to]) => edgesOf(b).some(([c, d]) => meet(from, to, c, d)))
+  );
 }
 
 /** The edges of the closed outline through `points`. */

@@ -927,6 +927,33 @@ async branchObjectParameters(branch: string, entityIds: string[]) : Promise<Resu
 }
 },
 /**
+ * The parameter list of the tool `tool` like `parameterList`, with the CAD Attributes and
+ * Storeys of the Model Branch `branch` as options (#472), from the state of its last
+ * commit: the settings dialog of a view on that branch is built from it, only to look at.
+ * Errors as with `branchScene`, and for a tool without a list.
+ */
+async branchParameterList(branch: string, tool: string) : Promise<Result<ParameterDefinition[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_parameter_list", { branch, tool }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The CAD Attributes of the Model Branch `branch` like `cadAttributes` (#472), from the
+ * state of its last commit: the previews in the settings dialog of a view on that branch
+ * are drawn from them. Errors as with `branchScene`.
+ */
+async branchCadAttributes(branch: string) : Promise<Result<CadAttributeList[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("branch_cad_attributes", { branch }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Antworten“ (#387): a new entry `text` of the Comment Thread `id`, by the author of the
  * Git configuration (`user.name`), now. Accepted, it is the Undo Step „Antworten“. Nothing
  * is written and the answer is an error without an open project, without `user.name`, for
@@ -4827,7 +4854,8 @@ strength: number }
 export type SceneFaceGroup = { 
 /**
  * Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,
- * `bottom`), or a face inside it (`boundary-<n>` between layer n and n + 1, `notch`).
+ * `bottom`) or of the slab (`top`, `bottom`, `edge-<n>`, `cutout-<k>-edge-<n>`), or a face
+ * inside it (`boundary-<n>` between layer n and n + 1, `notch`, `slope-divider`).
  */
 name: string; 
 /**
@@ -4840,8 +4868,8 @@ start: number;
 count: number; 
 /**
  * ID of the Surface the faces show (see the Storey's `surfaces`): the one
- * `parameters.sideSurfaces` gives their side (#187), else that of the layer's Building
- * Material; `null` for none.
+ * `parameters.sideSurfaces` gives their side (#187, #478), else the one of all sides, else
+ * that of the layer's Building Material; `null` for none.
  */
 surfaceId: string | null }
 /**
@@ -4912,7 +4940,7 @@ opacity: number }
  */
 export type SceneLine = { 
 /**
- * ID of the wall's 3D Object.
+ * ID of the 3D Object of the wall or slab.
  */
 entityId: string; 
 /**
@@ -4922,7 +4950,8 @@ entityId: string;
  */
 points: ([number, number])[]; 
 /**
- * Pen number: the wall's `cutContourPen`, 1 without one (see `pens`); for a boundary or
+ * Pen number: the `cutContourPen` of the wall or slab (#471), 1 without one (see `pens`)
+ * and for the slope arrows and slope dividers of a slab; for a boundary or
  * an end line that of its layer (#180), the wall's `boundaryPen` or the layer's
  * `boundaryPen` or `endPen` in the Assembly, else the contour pen.
  */
@@ -4937,8 +4966,9 @@ kind: LineKind;
  */
 layer: number | null; 
 /**
- * ID of the Line Type (see `lineTypes`): for contour and view lines the wall's
- * `cutContourLineTypeRef` (#178), for a boundary the wall's or its layer's
+ * ID of the Line Type (see `lineTypes`): for contour and view lines the
+ * `cutContourLineTypeRef` of the wall (#178) or slab (#471, not for its slope arrows and
+ * slope dividers), for a boundary the wall's or its layer's
  * `boundaryLineTypeRef`, for an end line its layer's `endLineTypeRef` (#180); `null` for
  * a solid line, also for one whose Line Type does not exist or is unreadable.
  */
@@ -5117,7 +5147,7 @@ entityId: string;
  */
 points: ([number, number])[]; 
 /**
- * Pen number: the wall's `cutContourPen`, 1 without one (see `pens`).
+ * Pen number: the `cutContourPen` of the wall or slab (#471), 1 without one (see `pens`).
  */
 pen: number; 
 /**

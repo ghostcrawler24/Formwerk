@@ -281,25 +281,6 @@ export function withoutTypeValues(
   return Object.fromEntries(Object.entries(values).filter(([key]) => !keys.includes(key)));
 }
 
-/** The parameter list `list` of a window or door with the types of `attributes` to choose. */
-export function withTypeOptions(
-  list: readonly ParameterDefinition[],
-  attributes: MockAttributes,
-  opening: "window" | "door",
-): ParameterDefinition[] {
-  return list.map((parameter) =>
-    parameter.key !== TYPE_REF
-      ? parameter
-      : {
-          ...parameter,
-          options: attributes[typeKindOf(opening)].map(({ id, values }) => ({
-            value: id,
-            label: `${String(values.code ?? "")} ${String(values.name ?? "")}`.trim(),
-          })),
-        },
-  );
-}
-
 /**
  * The kernel's error of a window or door that names a type `attributes` lack, e.g. `window
  * window-001 references.typeRef references missing Window Type window-type-009`; `null` for

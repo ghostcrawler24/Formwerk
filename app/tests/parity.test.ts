@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import type {
   AllStoreysScene,
+  CadAttributeList,
   ChangeResult,
   CommentThread,
   CompareModelScene,
@@ -13,6 +14,7 @@ import type {
   MergeScene,
   MergeScenes,
   ModelBranch,
+  ParameterDefinition,
   ProjectState,
   PullOutcome,
   Result,
@@ -98,6 +100,10 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
           ? commentThreadsView(data as CommentThread[])
           : call === "branchModelScene"
             ? branchModelSceneView(data as AllStoreysScene)
+          : call === "branchParameterList"
+            ? branchParameterListView(data as ParameterDefinition[])
+          : call === "branchCadAttributes"
+            ? branchCadAttributesView(data as CadAttributeList[])
           : call === "branches" ||
               call === "createBranch" ||
               call === "deleteBranch" ||
@@ -385,6 +391,21 @@ function mergeModelSceneView(scene: MergeModelScene | null): unknown {
         components: ids(scene.scene.meshes),
         deleted: ids(scene.deletedMeshes),
       };
+}
+
+/** The parameter list of a branch (#472) as the Golden Files hold it: the Storeys it offers. */
+function branchParameterListView(list: ParameterDefinition[]): unknown {
+  const base = list.find(({ key }) => key === "baseStorey");
+  return { baseStorey: (base?.options ?? []).map(({ label }) => label) };
+}
+
+/**
+ * The CAD Attributes of a branch (#472) as the Golden Files hold them: the Layer Combinations by
+ * name, the kind a new project has none of.
+ */
+function branchCadAttributesView(lists: CadAttributeList[]): unknown {
+  const combinations = lists.find(({ kind }) => kind === "layerCombination");
+  return { layerCombination: (combinations?.entries ?? []).map(({ name }) => name) };
 }
 
 /** The 3D view on a branch (#393) as the Golden Files hold it: the components it shows, by ID, sorted. */
