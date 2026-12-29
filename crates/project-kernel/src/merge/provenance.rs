@@ -4,7 +4,8 @@
 //! the log is no part of the model.
 //!
 //! „Aus Branch übernehmen“ (#389) writes a file of the same fields with `"kind":"takeOver"`;
-//! it is read the same way.
+//! it is read the same way. So is the one of `"kind":"arrival"` (`arrival.rs`, #544), which has
+//! no source and no commits.
 //!
 //! All files together are the table of the Main IDs (ADR 0019): `mainIds` lists, per merge
 //! into `main`, which Branch ID got which Main ID; [`current_id`] maps a Branch ID to today's
@@ -31,7 +32,8 @@ pub struct MergeLog {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct MergeLogEntry {
-    /// `takeOver` for „Aus Branch übernehmen“; a merge's file has no `kind`.
+    /// `takeOver` for „Aus Branch übernehmen“, `arrival` for an arrival in `main` without a
+    /// merge; a merge's file has no `kind`.
     #[serde(default)]
     kind: MergeLogKind,
     time: String,
@@ -135,6 +137,8 @@ pub enum MergeLogKind {
     Merge,
     /// „Aus Branch übernehmen“ (#389): components of the source taken into the target.
     TakeOver,
+    /// The objects of a folder that became the first commit of `main` on opening (#544).
+    Arrival,
 }
 
 impl MergeLog {
@@ -142,7 +146,7 @@ impl MergeLog {
         &self.record_path
     }
 
-    /// A merge or a take-over.
+    /// A merge, a take-over or an arrival.
     pub fn kind(&self) -> MergeLogKind {
         self.entry.kind
     }

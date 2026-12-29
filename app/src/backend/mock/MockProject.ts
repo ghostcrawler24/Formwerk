@@ -490,7 +490,18 @@ export class MockProject {
 
   /** The Working Changes since the last Model Commit, see {@link workingChanges}. */
   workingChanges(): WorkingChanges {
-    return workingChanges(this.#committed, this.#state);
+    return workingChanges(this.#committed, { ...this.#state, project: this.checked });
+  }
+
+  /**
+   * The project state now with every diagnostic the core checks it for: on `main` the Validation
+   * Errors `branchIdOnMain` too, which block a Model Commit like every other (#544).
+   */
+  get checked(): ProjectState {
+    const { project } = this.#state;
+    return this.#currentBranch === "main"
+      ? { ...project, diagnostics: [...project.diagnostics, ...branchIdsOnMain(project)] }
+      : project;
   }
 
   /**

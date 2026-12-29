@@ -27,7 +27,7 @@ import {
 } from "./GithubAccount";
 import { GitWorkingChanges } from "./GitWorkingChanges";
 import { useOpenModelCommit } from "./ModelCommitDialog";
-import { MovedBand } from "./MovedBand";
+import { MovedBand, arrivedText, movedText } from "./MovedBand";
 import type { SelectionTargets } from "./SelectionTarget";
 import { useWorkingChangesLoader } from "./WorkingChangesSource";
 import "./GitPanel.css";
@@ -103,7 +103,8 @@ type Exchange = keyof typeof EXCHANGES;
  * in which the own, not pushed objects moved up to the next free numbers (#463), also the Pull
  * that „In main mergen“ runs first (#464), shows the band {@link MovedBand} at the top of the
  * panel until it is closed, and so do the ones the finish of „In main mergen“ gives
- * (`movedInMerge`).
+ * (`movedInMerge`). The same band names the objects that got a Main ID when the project was
+ * opened (#544, `arrivedInMain` of the state).
  *
  * `project` is the state of the open project; a new one after every change, Rückgängig and
  * Wiederholen makes the parts load anew. `targets` is where a click on a component selects it,
@@ -153,6 +154,10 @@ export function GitPanel({
       setMoved(movedInMerge);
     }
   }, [movedInMerge]);
+
+  // The objects that arrived in `main` on opening (#544) stay in the state; the band can be closed.
+  const [arrivalClosed, setArrivalClosed] = useState(false);
+  const arrived = arrivalClosed ? [] : (project.arrivedInMain ?? []);
 
   // A new state of the project makes every part load anew, as after a new branch.
   async function refresh() {
@@ -275,7 +280,10 @@ export function GitPanel({
 
   return (
     <div ref={panel} className="git-panel">
-      {moved.length === 0 ? null : <MovedBand moved={moved} onClose={() => setMoved([])} />}
+      {moved.length === 0 ? null : <MovedBand text={movedText(moved)} onClose={() => setMoved([])} />}
+      {arrived.length === 0 ? null : (
+        <MovedBand text={arrivedText(arrived)} onClose={() => setArrivalClosed(true)} />
+      )}
       <GitRemote
         remote={remote}
         busy={running !== null}

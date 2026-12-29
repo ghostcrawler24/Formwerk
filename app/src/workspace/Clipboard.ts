@@ -1,6 +1,6 @@
 import { useRef } from "react";
 
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useBackendActivity } from "../backend/BackendContext";
 import { useAction } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { ProjectPoint } from "../viewport";
@@ -136,6 +136,7 @@ export function useClipboardActions({
   handleChange: ChangeHandler;
 }): readonly ContextMenuItem[] {
   const backend = useBackend();
+  const activity = useBackendActivity();
   const [clipboardFilled, setFilled] = useSessionSetting(CLIPBOARD_FILLED);
   const [origin, setOrigin] = useSessionSetting(CLIPBOARD_ORIGIN);
   const filled = clipboardFilled && storeyId !== null;
@@ -181,12 +182,15 @@ export function useClipboardActions({
     }
     once(async () => {
       before();
-      if (!(await copyIds(entityIds, null))) {
-        return;
-      }
-      if (handleChange(await backend.deleteObjects(entityIds)) === "accepted") {
-        selection.select(entityIds, "remove");
-      }
+      // Copied and deleted in one step: what is sent meanwhile comes after it.
+      await activity.inOrder(async (inTurn) => {
+        if (!(await copyIds(entityIds, null))) {
+          return;
+        }
+        if (handleChange(await inTurn.deleteObjects(entityIds)) === "accepted") {
+          selection.select(entityIds, "remove");
+        }
+      });
     });
   };
   const paste = () => {
@@ -212,6 +216,7 @@ export function useClipboardActions({
     title: "Ausschneiden (Strg+X)",
     menu: "edit",
     disabled: !selected,
+    changesProject: true,
     run: cut,
   });
   useAction({
@@ -228,6 +233,7 @@ export function useClipboardActions({
     title: "Einfügen (Strg+V)",
     menu: "edit",
     disabled: !filled,
+    changesProject: true,
     run: paste,
   });
   useShortcuts({ "Ctrl+C": copy, "Ctrl+X": cut, "Ctrl+V": paste });

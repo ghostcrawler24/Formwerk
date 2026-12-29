@@ -49,6 +49,7 @@
 //! Record without host (a Comment Thread, #395) per field as an entry without host, the
 //! Provenance files united, every other file as a whole.
 
+mod arrival;
 mod items;
 mod moved;
 mod outcome;
@@ -58,6 +59,7 @@ mod provenance;
 mod take_over;
 mod three_way;
 
+pub use arrival::{ArrivalInMain, arrive_in_main};
 pub use provenance::{
     IdMove, MainId, MergeLog, MergeLogKind, Renumbering, current_id, read_merge_logs,
     resolve_old_id,

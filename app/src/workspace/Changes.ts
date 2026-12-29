@@ -27,6 +27,18 @@ export function createdIds(result: Result<ChangeResult, ErrorMessage>): string[]
 }
 
 /**
+ * Whether there is a `reason` why nothing changes now (see `BackendActivity.refusal`); it then
+ * goes to `handleChange`, which shows it like the message of an error of the backend.
+ */
+export function refused(reason: string | null, handleChange: ChangeHandler): boolean {
+  if (reason === null) {
+    return false;
+  }
+  handleChange({ status: "error", error: { message: reason } });
+  return true;
+}
+
+/**
  * The common end of every change to the open project: the project state afterwards goes to
  * `onChanged`, also when the core blocked the change; the core's message of a blocked
  * change, its notice beside an accepted one (e.g. a reference of the

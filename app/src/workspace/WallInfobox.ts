@@ -11,6 +11,7 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
 import { roundCoordinate } from "../plan/WallPlan";
+import { useProjectFields } from "./ReadOnlyField";
 import { appearanceFields } from "./AppearanceInfobox";
 import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
@@ -54,7 +55,7 @@ export function useWallInfobox({
   const wall = walls.find((candidate) => candidate.entityId === selectedId);
   const loaded = useWallParameters(wall === undefined ? null : wall.entityId, walls);
   const attributes = useCadAttributeLists(wall !== undefined, walls);
-  useInfobox(
+  const fields =
     wall === undefined || loaded === null
       ? []
       : wallFields({ thickness: wall.thickness, height: wall.height, ...loaded, attributes }, format, {
@@ -63,8 +64,8 @@ export function useWallInfobox({
             handleChange(await backend.changeObjectParameters([wall.entityId], [{ key, value }]));
           },
           referenceSide: switchReferenceSide,
-        }),
-  );
+        });
+  useInfobox(useProjectFields(fields));
 }
 
 /**

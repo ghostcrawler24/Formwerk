@@ -163,6 +163,9 @@ test("Strg a second time switches the copy off again, and Strg together with ano
 });
 
 test("Strg in an input field switches no copy, like every shortcut (US 134)", async () => {
+  // A point the pointer rests on for 500 ms is kept by the track, whose track lines would then
+  // catch the target. With the clock stopped that happens never, however slow the machine is.
+  vi.spyOn(Date, "now").mockReturnValue(0);
   const backend = musterhausBackend();
   const moveObjects = vi.spyOn(backend, "moveObjects");
   const plan = await openPlan(backend);

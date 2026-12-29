@@ -105,7 +105,11 @@ export interface ToolDescription {
   };
   /** The key that switches it on; `null` without one. */
   readonly shortcut: KeyCombination | null;
-  /** The components it draws; missing for a tool that draws none, e.g. „Messen“. */
+  /**
+   * The components it draws; missing for a tool that draws none, e.g. „Messen“. One that draws
+   * changes the project: while a long action runs (#502), it cannot be switched on, and the one on
+   * takes no clicks and keys; what it has begun goes on afterwards.
+   */
   readonly draws?: DrawnComponent;
   /**
    * The tools whose {@link shortcut} lays it over them instead of switching them off, e.g.
@@ -222,9 +226,12 @@ export interface ToolContext {
   readonly handleChange: ChangeHandler;
   /** The selection of the view. */
   readonly selection: Selection;
-  /** Whether the tool is on, also beneath one laid over it. */
+  /** Whether the tool is on, also beneath one laid over it and while a long action locks it. */
   readonly on: boolean;
-  /** Whether the tool is on and nothing lies over it: it takes the clicks and keys. */
+  /**
+   * Whether the tool is on, nothing lies over it and no long action locks it (#502, see
+   * {@link ToolDescription.draws}): it takes the clicks and keys.
+   */
   readonly active: boolean;
   /** Whether „Benutzerursprung setzen“ takes the clicks now, before every tool. */
   readonly settingOrigin: boolean;

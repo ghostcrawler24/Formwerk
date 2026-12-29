@@ -35,7 +35,8 @@
 //! `issues.rs` the issues of the project's repository there (#411).
 //!
 //! `backend_thread.rs` holds the thread and the queue the app runs these operations on, one
-//! after another in the order they were sent (#501).
+//! after another in the order they were sent (#501); `progress.rs` tells how far a long action
+//! has come (#502).
 //!
 //! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
 //! the AI may use; its types stay under `ai::`.
@@ -53,14 +54,17 @@ use project_kernel::{
 };
 use version_control::VersionControl;
 
+use crate::arrival_in_main::Arrival;
 use crate::history::History;
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
+use crate::progress::{Progress, ProgressListener};
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 
 mod agent_guide;
 pub mod ai;
 mod ai_access;
+mod arrival_in_main;
 mod backend_thread;
 mod branch_codes;
 mod branch_view;
@@ -96,6 +100,7 @@ mod parameter_names;
 mod parameters;
 mod plan_pen_sets;
 mod profile;
+mod progress;
 mod project_settings;
 mod projects;
 mod recent_projects;
@@ -173,6 +178,7 @@ pub use parameters::{
     ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue, TableGrid,
 };
 pub use profile::{ActionProfile, PROFILE_PREFIX, Stage, StageRuns};
+pub use progress::{BackendProgress, ProgressAction};
 pub use project_settings::{
     AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit,
 };
@@ -272,6 +278,8 @@ pub struct Orchestrator {
     profiler: Profiler,
     /// The profile of the last action.
     last_profile: Option<ActionProfile>,
+    /// Told how far a long action has come (#502, `progress.rs`).
+    progress_listener: Option<ProgressListener>,
 }
 
 /// A state of the project in its folder with its ID-Schema, and the kernel's validation of
@@ -301,6 +309,9 @@ struct OpenProject {
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
     /// because of its Working Changes (#465); the state names it so the UI asks.
     id_migration_pending: Option<String>,
+    /// What became of the Branch IDs in a `main` without a commit when the project was opened
+    /// (#544, `arrival_in_main.rs`).
+    arrival: Arrival,
     /// The IDs the open state also knows under another one (#461, `id_resolution.rs`).
     id_aliases: Vec<project_kernel::IdAlias>,
 }
@@ -340,6 +351,7 @@ impl Orchestrator {
             main_logs: Default::default(),
             profiler: Profiler::default(),
             last_profile: None,
+            progress_listener: None,
         }
     }
 
@@ -374,12 +386,17 @@ impl Orchestrator {
     /// ([`Self::load_checked`]).
     fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {
         let checked = self.checked(snapshot);
-        self.load_checked(checked)
+        self.load_checked(checked, None)
     }
 
     /// The project of the state `checked`, with the scene of each Storey, its floor plan with
-    /// the Pen Set chosen for it; only components with a new cache key go to the engine.
-    fn load_checked(&mut self, checked: CheckedSnapshot) -> OpenProject {
+    /// the Pen Set chosen for it; only components with a new cache key go to the engine. With
+    /// `action`, the components done are reported as its progress (#502).
+    fn load_checked(
+        &mut self,
+        checked: CheckedSnapshot,
+        action: Option<ProgressAction>,
+    ) -> OpenProject {
         let CheckedSnapshot { snapshot, report } = checked;
         // After a change the project keeps the failure of the project that is open.
         let same = self
@@ -388,13 +405,15 @@ impl Orchestrator {
             .filter(|open| open.snapshot.root() == snapshot.root());
         let agent_guide_failure = same.and_then(|open| open.agent_guide_failure.clone());
         let id_migration_pending = same.and_then(|open| open.id_migration_pending.clone());
+        let arrival = same.map(|open| open.arrival.clone()).unwrap_or_default();
         let derived = self.profiler.derived(&snapshot);
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
+            arrival,
             id_aliases: self.aliases_of(&snapshot),
             report,
-            scenes: self.mesh_cache.scenes(
+            scenes: self.mesh_cache.scenes_with_progress(
                 self.geometry_engine.as_ref(),
                 &snapshot,
                 &derived,
@@ -403,6 +422,7 @@ impl Orchestrator {
                 self.renovation_filter,
                 &self.component_sources,
                 &self.profiler,
+                Progress::of(self.progress_listener.as_ref(), action),
             ),
             derived,
             quantities: OnceCell::new(),

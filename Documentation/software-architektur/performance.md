@@ -299,8 +299,43 @@ sequenceDiagram
   Antwort, kein nativer Dialog. Denn der Haupt-Thread wartet selbst auf die Aufträge, beim
   Schließen und beim Installieren einer neuen Version (M17); sonst stünden beide für immer.
   Der Ordner-Dialog (`pick_folder`) läuft deshalb außerhalb der Schlange und ohne Lock.
-- **Offen:** Das UI braucht noch einen Lade-Zustand und eine Sperre, solange ein Auftrag läuft
-  (#502), und den Fortschritt beim Öffnen (#503).
+- **Fortschritt (#502, gebaut):** Beim Öffnen (auch nach dem Klonen) meldet der Orchestrator
+  „n / total Bauteile“ an einen Listener
+  ([progress.rs](../../crates/application-orchestrator/src/progress.rs),
+  `set_progress_listener`). Gezählt wird in `MeshCache::scenes`, wo jedes Bauteil zur
+  Geometrie-Engine geht; ein Treffer im Cache zählt sofort. Gemeldet wird nur, wenn sich das
+  ganze Prozent ändert, also höchstens 101 Mal. Der Listener läuft unter dem Lock und legt die
+  Meldung nur in einen Channel; ein eigener Thread schickt daraus das Event `backendProgress`
+  (`{ action, done, total }`,
+  [progress_event.rs](../../app/src-tauri/src/progress_event.rs)).
+- **Wie gut der Balken die Zeit trifft** (Release, 29.12.2026, Rechner nebenher belastet, nur
+  das Verhältnis zählt): Nach `total / total` kommen nur noch 0,1–0,2 s. Vor der ersten Meldung
+  liegen Laden, Prüfen und Ableiten; so lange ist der Balken unbestimmt. Das ist kurz, wenn die
+  Dateien im Cache von Windows liegen, sonst nicht:
+
+  | Projekt | Gesamt | davon Laden | davon OCCT |
+  | --- | --- | --- | --- |
+  | 1000 Bauteile, Dateien im Cache | 40,7 s | 0,7 s | 39,4 s |
+  | 2500 Bauteile, Dateien nicht im Cache | 140,8 s | 22,0 s | 116,0 s |
+  | Test-8 (1241), Dateien nicht im Cache | 93,3 s | 18,7 s | 72,1 s |
+
+- **Sperre im UI (#502, gebaut):** Ein Wächter
+  ([BackendGuard.ts](../../app/src/backend/BackendGuard.ts)) steht im `BackendProvider`
+  zwischen allen Komponenten und dem `BackendClient`. Er weiß, welche lange Aktion läuft (vom
+  Aufruf bis zur Antwort, auch bei Fehler und Absturz), und lehnt bis dahin jede ändernde
+  Methode mit dem Grund ab, ohne das Backend zu rufen. So führt kein Weg daran vorbei, auch
+  keine Taste. Die Liste der Methoden prüft der Compiler: Eine neue mit `ChangeResult` oder
+  `ProjectState` in der Antwort braucht dort einen Eintrag. Sichtbar wird es nach 200 ms, damit
+  ein kurzes Öffnen nicht flackert: der Balken (`ActionProgress`), ausgegraute Aktionen
+  (`changesProject` im Layout-Vertrag) und Infobox. Lesen, Auswählen, Messen und Navigieren
+  bleiben frei. Gesperrt ist jedes Werkzeug, das zeichnet (`ToolDescription.draws`); seine
+  Voreinstellungen bleiben frei, sie gehören dem Nutzer und nicht dem Projekt. Eine weitere lange Aktion ist ein Wert in `ProgressAction`, ein Text in
+  `ACTION_TEXTS` und ihre Methode in `LONG_ACTIONS`.
+- **Reihenfolge im UI (#502, gebaut):** Was erst liest und dann ändert (Wand anlegen) oder
+  mehrmals ändert (mehrere Rückgängig), läuft als ein Schritt (`inOrder`); Späteres wartet
+  dahinter. Überholen sich eine Antwort neben der Schlange (Pull) und eine aus ihr, liest der
+  Wächter den Stand neu. Punkte, Kanten und Gefälle nennt die UI mit ihrer Nummer in der
+  gezeigten Szene; solange eine Änderung läuft, lehnt er solche Aufrufe ab.
 
 ### 3.3 Index statt linearer Suche im Kernel
 
@@ -520,9 +555,11 @@ flowchart TD
   - **Der Model Commit** liest vor dem Commit jede Datei neu und vergleicht sie mit dem offenen
     Stand; nur wenn alle gleich sind, gilt dessen Prüfung. Sonst lädt und prüft er wie vorher.
     Eine Handänderung mit Fehler kommt so auch mit gleicher Größe und Zeit nicht in die History.
-  - Eine Branch ID auf `main` (`branchIdOnMain`) ist ein Fehler des offenen Stands, sperrte den
-    Model Commit aber nie, weil er einen Stand ohne ID-Schema prüfte. Das bleibt so
-    (`ValidationReport::without_id_scheme`).
+  - Eine Branch ID auf `main` (`branchIdOnMain`) ist ein Fehler des offenen Stands und sperrt
+    den Model Commit wie jeder andere (#544); auch ein neu geladener Ordner wird mit dem
+    ID-Schema des aktuellen Branch geprüft. Bekommt ein `main` ohne Commit beim Öffnen Main IDs
+    für seine Branch IDs, prüft der Kernel den Stand danach ein zweites Mal; geladen wird auch
+    dann nur einmal.
   - **Oberfläche:** Zwei Aufrufe je Schritt kamen von zwei Teilen des Panels *Git*, der Liste
     *Changes* und dem Verlauf mit seiner Markierung. Beide teilen sich jetzt den laufenden
     Aufruf (`useWorkingChangesLoader` in

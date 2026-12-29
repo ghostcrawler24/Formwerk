@@ -5,8 +5,10 @@ use std::path::{Path, PathBuf};
 
 use project_kernel::{ProjectKernelError, ProjectSnapshot, complete_loaded_project};
 
+use crate::arrival_in_main::Arrival;
 use crate::{
-    CheckedSnapshot, Orchestrator, OrchestratorError, ProjectState, RenovationFilter, agent_guide,
+    CheckedSnapshot, Orchestrator, OrchestratorError, ProgressAction, ProjectState,
+    RenovationFilter, agent_guide,
 };
 
 impl Orchestrator {
@@ -23,7 +25,7 @@ impl Orchestrator {
         })?;
         self.ensure_repository(&folder)?;
         let checked = self.checked(snapshot);
-        Ok(self.open(checked, None, None))
+        Ok(self.open(checked, None, None, Arrival::default()))
     }
 
     /// Opens the project in `folder`, also one with Validation Errors, so the user sees
@@ -34,7 +36,8 @@ impl Orchestrator {
     /// A project from before the ID system of ADR 0019 is migrated first (#465, see
     /// `id_migration.rs`). A project from M1 or M2 gets its CAD Attributes and Layers first (see
     /// [`Self::complete_cad_attributes`]), and the Agent-Doku an earlier Formwerk wrote into the
-    /// folder goes (see [`agent_guide`]). After the migration the project is loaded once, and a
+    /// folder goes (see [`agent_guide`]). Branch IDs in a `main` without a commit, e.g. in a copy
+    /// of the folder of a branch, get Main IDs last (#544, see `arrival_in_main.rs`). After the migration the project is loaded once, and a
     /// project that lacks nothing is validated once (#498).
     pub fn open_project(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
         let folder = absolute(folder);
@@ -63,7 +66,8 @@ impl Orchestrator {
             .load_snapshot(&folder)
             .and_then(|snapshot| self.complete_cad_attributes(snapshot))
             .map_err(|error| kernel_error(&folder, error))?;
-        Ok(self.open(checked, failure, pending))
+        let (checked, arrival) = self.arrive_in_main(checked);
+        Ok(self.open(checked, failure, pending, arrival))
     }
 
     /// Closes the open project, if there is one, and forgets the display meshes of its
@@ -103,12 +107,13 @@ impl Orchestrator {
     /// without Undo Steps, and the most recently used. `agent_guide_failure` is why the
     /// Agent-Doku could not be removed, if it could not (see [`agent_guide`]);
     /// `id_migration_pending` the current branch whose migration waits for the question
-    /// (#465).
+    /// (#465); `arrival` what became of Branch IDs in a `main` without a commit (#544).
     fn open(
         &mut self,
         checked: CheckedSnapshot,
         agent_guide_failure: Option<String>,
         id_migration_pending: Option<String>,
+        arrival: Arrival,
     ) -> ProjectState {
         self.leave_ai_project();
         self.merge = None;
@@ -119,9 +124,10 @@ impl Orchestrator {
         self.plan_pen_sets.clear();
         self.renovation_filter = RenovationFilter::default();
         self.clipboard = None;
-        let mut project = self.load_checked(checked);
+        let mut project = self.load_checked(checked, Some(ProgressAction::OpenProject));
         project.agent_guide_failure = agent_guide_failure;
         project.id_migration_pending = id_migration_pending;
+        project.arrival = arrival;
         let state = self.state_of(&project);
         self.remember_project(&state.folder, &state.name);
         self.open_project = Some(project);
@@ -146,6 +152,7 @@ impl Orchestrator {
         let mut project = self.load(snapshot);
         project.agent_guide_failure = failure;
         project.id_migration_pending = None;
+        project.arrival = Arrival::default();
         self.open_project = Some(project);
         self.project_state()
     }

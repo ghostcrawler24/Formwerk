@@ -168,22 +168,22 @@ impl Orchestrator {
         let edited = if self.is_on_disk(&open.snapshot) {
             None
         } else {
-            Some(
-                self.load_snapshot(folder)
-                    .map_err(|error| kernel_error(folder, error))?,
-            )
+            let snapshot = self
+                .load_snapshot(folder)
+                .map_err(|error| kernel_error(folder, error))?;
+            Some(self.checked(snapshot))
         };
         let (current, report) = match &edited {
-            Some(edited) => (edited, self.validated(edited)),
-            None => (&open.snapshot, open.report.clone().without_id_scheme()),
+            Some(edited) => (&edited.snapshot, &edited.report),
+            None => (&open.snapshot, &open.report),
         };
         let committed = self.last_commit(folder, current)?;
         let (summary, validations) =
-            summarize_checked_change(&committed.snapshot, &committed.report, current, &report);
+            summarize_checked_change(&committed.snapshot, &committed.report, current, report);
         self.profiler.validated(validations);
         let changes = WorkingChanges {
             entries: summary.entries().iter().map(WorkingChange::from).collect(),
-            commit_blocked: commit_blocked(&report).map(|blocked| blocked.to_string()),
+            commit_blocked: commit_blocked(report).map(|blocked| blocked.to_string()),
         };
         if let Some(hook) = &self.after_working_changes {
             hook(folder, &changes);

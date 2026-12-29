@@ -14,6 +14,7 @@ import {
   type InfoboxOverride,
   type LengthFormat,
 } from "../layout/contract";
+import { useProjectFields } from "./ReadOnlyField";
 import { hasPreviews, previewOptions, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
 import { valueOf } from "./ParameterForm";
@@ -233,5 +234,5 @@ export function useWindowInfobox({
             },
           },
         );
-  useInfobox(fields);
+  useInfobox(useProjectFields(fields));
 }

@@ -105,7 +105,7 @@ impl Orchestrator {
 
 /// Four hex digits drawn anew for each take-over, so that two in the same second have
 /// Provenance files of their own.
-fn short_id(time: &str) -> String {
+pub(crate) fn short_id(time: &str) -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_nanos());

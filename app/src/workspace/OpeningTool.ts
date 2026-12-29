@@ -1,12 +1,16 @@
 import { useMemo, useState } from "react";
 
 import type {
+  BackendClient,
   CadAttributeList,
+  ChangeResult,
+  ErrorMessage,
   OpeningAnchor,
   ParameterDefinition,
   ParameterSetting,
   ParameterValue,
   ProjectUnits,
+  Result,
   SceneOpening,
   SceneWall,
 } from "../backend/BackendClient";
@@ -95,11 +99,18 @@ export interface OpeningToolState {
   readonly format: LengthFormat;
   readonly toolPresets: ToolPresetsState;
   /**
-   * The parameters „Anlegen“ sends for the next opening: the presets, with the values of the type
-   * in their place. The kernel takes these from the type anyway, but it decides by those sent
-   * which side of the click applies (a sliding door has no hinge, `create_door`).
+   * Creates the next opening with `send`, whose answer goes to `handleChange` (see
+   * `ToolPresetsState.create`). It gets the parameters „Anlegen“ sends: the presets, with the
+   * values of the type in their place. The kernel takes these from the type anyway, but it
+   * decides by those sent which side of the click applies (a sliding door has no hinge,
+   * `create_door`).
    */
-  readonly parameters: () => Promise<ParameterSetting[]>;
+  readonly create: (
+    send: (
+      backend: BackendClient,
+      parameters: ParameterSetting[],
+    ) => Promise<Result<ChangeResult, ErrorMessage>>,
+  ) => Promise<void>;
   readonly anchor: OpeningAnchor;
   readonly width: number;
   /** The value `key` the next opening gets, from its type before the presets. */
@@ -148,13 +159,13 @@ export function useOpeningTool(
   context: ToolContext,
 ): OpeningToolState {
   const { tool, label, subject, title, onlyInAWall, bottomKey, standard, byClick } = description;
-  const { scene, active, elevation } = context;
+  const { scene, on, elevation, handleChange } = context;
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [anchor, setAnchor] = useSessionSetting(description.anchor);
   const toolPresets = useToolPresets({ tool, label, title, context });
   // The types with their values, and the previews of the fields.
-  const attributes = useCadAttributeLists(active, scene);
+  const attributes = useCadAttributeLists(on, scene);
   const { loaded } = toolPresets;
   const next = useMemo(
     () => (loaded === null ? null : nextOpening(tool, loaded, attributes, bottomKey, standard)),
@@ -313,10 +324,11 @@ export function useOpeningTool(
     units,
     format,
     toolPresets,
-    parameters: async () => {
-      const presets = await toolPresets.next();
-      return [...nextOpening(tool, presets, attributes, bottomKey, standard).values];
-    },
+    create: (send) =>
+      toolPresets.create(async (backend, presets) => {
+        const { values } = nextOpening(tool, presets, attributes, bottomKey, standard);
+        handleChange(await send(backend, [...values]));
+      }),
     anchor,
     width,
     value,
@@ -324,7 +336,7 @@ export function useOpeningTool(
     startValues,
     anchorField: anchorField(`${tool}-anchor`, anchor, setAnchor),
     fields:
-      !active || loaded === null || next === null
+      !on || loaded === null || next === null
         ? []
         : nextOpeningFields(loaded.list, next, byClick, format, change, attributes),
     placed,

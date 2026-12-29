@@ -16,6 +16,7 @@ import type {
   AiProviderInfo,
   AiUsage,
   BackendClient,
+  BackendProgress,
   CadAttributeEdit,
   CadAttributeKind,
   CadAttributeList,
@@ -47,6 +48,7 @@ import type {
   ParameterDefinition,
   ParameterSetting,
   ParameterValue,
+  ProgressAction,
   ProjectSettings,
   ProjectState,
   RenovationFilter,
@@ -412,6 +414,8 @@ export class MockBackendClient implements BackendClient {
   readonly #debugBuild: boolean;
   /** The Zwischenablage of the open project (#325); `null` while empty. */
   #clipboard: MockClipboard | null = null;
+  /** Who hears the progress of a long action (#502). */
+  readonly #progressListeners = new Set<(progress: BackendProgress) => void>();
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -463,7 +467,7 @@ export class MockBackendClient implements BackendClient {
       const verb = missing.length === 1 ? "fehlt" : "fehlen";
       return error(`„${folder}“ ist kein Formwerk-Projekt: ${missing.join(" und ")} ${verb}.`);
     }
-    return this.#open(contents.project);
+    return this.#open(contents.project, this.#startAttributes, "openProject");
   }
 
   closeProject(): Promise<void> {
@@ -759,7 +763,7 @@ export class MockBackendClient implements BackendClient {
     if (title.trim() === "") {
       return "Ein Model Commit braucht einen Titel.";
     }
-    const blocked = commitBlocked(state);
+    const blocked = commitBlocked(project.checked);
     if (blocked !== null) {
       return blocked;
     }
@@ -996,7 +1000,7 @@ export class MockBackendClient implements BackendClient {
     const project = { ...state.project, folder };
     this.#folders.set(folder, { project, workingChanges: false });
     // Opened first, which makes it the most recent project; the commits give its state then.
-    void this.#open(project, state.attributes);
+    void this.#open(project, state.attributes, "openProject");
     this.#project?.adoptClone(address.trim(), repository, branch);
     return Promise.resolve({ status: "ok", data: this.#project?.answer() ?? project });
   }
@@ -2028,6 +2032,16 @@ export class MockBackendClient implements BackendClient {
     return this.#ai.onEnded(listener);
   }
 
+  onBackendProgress(listener: (progress: BackendProgress) => void): () => void {
+    this.#progressListeners.add(listener);
+    return () => void this.#progressListeners.delete(listener);
+  }
+
+  /** Tells every listener `progress`; tests use it to stop an action halfway. */
+  reportProgress(progress: BackendProgress): void {
+    this.#progressListeners.forEach((listener) => listener(progress));
+  }
+
   /**
    * „AI Access ändern“ (#225), one Undo Step „Für KI sperren“ or „Für KI freigeben“, see
    * {@link changeAiAccess}.
@@ -2326,11 +2340,13 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * Opens `project`: it becomes the open project, without Undo Steps, and the first
-   * recently used one.
+   * recently used one. With `action`, its components are reported as the progress of that
+   * action (#502), as the core does; a project without components reports nothing.
    */
   #open(
     project: ProjectState,
     attributes: MockAttributes = this.#startAttributes,
+    action?: ProgressAction,
   ): Promise<Result<ProjectState, ErrorMessage>> {
     this.#ai.discardSet();
     this.#clipboard = null;
@@ -2348,7 +2364,15 @@ export class MockBackendClient implements BackendClient {
       entry,
       ...this.#recentProjects.filter((other) => other.folder !== project.folder),
     ].slice(0, MAX_RECENT_PROJECTS);
-    return Promise.resolve({ status: "ok", data: this.#project.answer() });
+    const state = this.#project.answer();
+    if (action !== undefined) {
+      const { meshes } = state.allStoreysScene;
+      const total = new Set(meshes.map((mesh) => mesh.entityId)).size;
+      for (let done = 0; total > 0 && done <= total; done++) {
+        this.reportProgress({ action, done, total });
+      }
+    }
+    return Promise.resolve({ status: "ok", data: state });
   }
 }
 

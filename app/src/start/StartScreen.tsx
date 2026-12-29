@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { ErrorMessage, ProjectState, RecentProject, Result } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { ModalDialog } from "../layout/ModalDialog";
+import { ActionProgress } from "../progress/ActionProgress";
 import { useToast } from "../toast/useToast";
 import { CloneDialog } from "../workspace/CloneDialog";
 import "./StartScreen.css";
@@ -15,6 +16,7 @@ import "./StartScreen.css";
  * two projects with the same name stay apart.
  *
  * A created or opened project goes to `onProjectOpened`; the start screen keeps no project.
+ * While the core opens it, the bar shows how far it is (#502), and nothing else can be opened.
  * When the core refuses, a toast shows its message and the start screen stays. A cancelled
  * folder dialog changes nothing.
  */
@@ -93,6 +95,7 @@ export function StartScreen({
           Von GitHub öffnen…
         </button>
       </div>
+      {cloning ? null : <ActionProgress />}
       <section className="start-section" aria-labelledby="recent-projects-heading">
         <h2 id="recent-projects-heading" className="start-section-heading">
           Zuletzt verwendet

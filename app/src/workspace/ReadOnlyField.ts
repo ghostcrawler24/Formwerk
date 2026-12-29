@@ -1,3 +1,4 @@
+import { useLockReason } from "../backend/BackendContext";
 import type { InfoboxField } from "../layout/contract";
 
 /**
@@ -23,4 +24,13 @@ export function readOnlyField(field: InfoboxField, note: string): InfoboxField {
       // Links and texts change nothing.
       return field;
   }
+}
+
+/**
+ * The fields of a component of the project, only to look at while a long action runs, with the
+ * reason (#502): they would change the project.
+ */
+export function useProjectFields(fields: readonly InfoboxField[]): readonly InfoboxField[] {
+  const locked = useLockReason();
+  return locked === null ? fields : fields.map((field) => readOnlyField(field, locked));
 }

@@ -1,7 +1,6 @@
 import { useState } from "react";
 
 import type { OpeningAnchor, SceneWall, WallSide } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
 import { alongAndAcross, facesAcrossAxis, pointBeside } from "../plan/WallPlan";
 import type { PreviewShape, ViewportPointer } from "../viewport";
 import { useOpeningTool, type OpeningPlace, type OpeningToolDescription } from "./OpeningTool";
@@ -89,8 +88,7 @@ export const DOOR_TOOL = {
 } as const satisfies ToolDescription;
 
 function useDoorInstance(context: ToolContext): ToolInstance {
-  const { handleChange, selection, active } = context;
-  const backend = useBackend();
+  const { selection, on, active } = context;
   const opening = useOpeningTool(DOOR, context);
   const { toolPresets, width, value, length, placed, centreOf, release } = opening;
   // The quadrant under the pointer since the first click.
@@ -99,18 +97,17 @@ function useDoorInstance(context: ToolContext): ToolInstance {
   const sliding = value("doorKind") === "sliding";
 
   /** „Tür anlegen“ at `place` in the quadrant `at`. */
-  const create = async (place: OpeningPlace, at: Quadrant) => {
-    handleChange(
-      await backend.createDoor({
+  const create = (place: OpeningPlace, at: Quadrant) =>
+    opening.create((backend, parameters) =>
+      backend.createDoor({
         hostRef: place.wall.entityId,
         distance: place.distance,
         anchor: opening.anchor,
         hingeSide: at.hinge,
         swingSide: at.swing,
-        parameters: await opening.parameters(),
+        parameters,
       }),
     );
-  };
 
   /** The quadrant of `pointer` round the door placed at `at`. */
   const quadrantAt = (at: OpeningPlace, pointer: ViewportPointer): Quadrant => {
@@ -180,7 +177,7 @@ function useDoorInstance(context: ToolContext): ToolInstance {
     live: active ? opening.live : null,
     field: active ? opening.field : null,
     method: toolMethod(DOOR_METHODS, "door", () => {}),
-    infobox: active ? [opening.anchorField, ...opening.fields] : [],
+    infobox: on ? [opening.anchorField, ...opening.fields] : [],
     presets: toolPresets.presets,
     pointerTool: null,
     onPointer,

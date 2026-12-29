@@ -17,6 +17,7 @@ use super::source::{ComponentSource, ComponentSources};
 use super::types::{AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene};
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::{Profiler, Stage};
+use crate::progress::Progress;
 use crate::renovation_filter::RenovationFilter;
 
 /// The scenes of a loaded project and its geometry hints.
@@ -60,6 +61,34 @@ impl MeshCache {
         sources: &ComponentSources,
         profiler: &Profiler,
     ) -> ProjectScenes {
+        self.scenes_with_progress(
+            engine,
+            snapshot,
+            derived,
+            view,
+            pen_sets,
+            renovation_filter,
+            sources,
+            profiler,
+            Progress::none(),
+        )
+    }
+
+    /// [`Self::scenes`], with the components done reported to `progress`: from 0 to all that are
+    /// shown.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn scenes_with_progress(
+        &mut self,
+        engine: &dyn GeometryEngine,
+        snapshot: &ProjectSnapshot,
+        derived: &Arc<DerivedModel>,
+        view: Option<&ProjectSnapshot>,
+        pen_sets: &PlanPenSets,
+        renovation_filter: RenovationFilter,
+        sources: &ComponentSources,
+        profiler: &Profiler,
+        progress: Progress<'_>,
+    ) -> ProjectScenes {
         let storeys = snapshot.storeys();
         let on_a_storey =
             |base_storey: &str| storeys.iter().any(|storey| storey.id() == base_storey);
@@ -83,13 +112,15 @@ impl MeshCache {
             .collect();
         self.built
             .retain(|key, _| current_keys.contains(key.as_str()));
-        for component in &components {
+        progress.report(0, components.len());
+        for (index, component) in components.iter().enumerate() {
             match self.built.entry(component.cache_key().to_string()) {
                 Entry::Occupied(_) => profiler.cache_hit(),
                 Entry::Vacant(entry) => {
                     entry.insert(profiler.time(Stage::Occt, || component.bodies(engine)));
                 }
             }
+            progress.report(index + 1, components.len());
         }
 
         profiler.time_only(Stage::State, || {

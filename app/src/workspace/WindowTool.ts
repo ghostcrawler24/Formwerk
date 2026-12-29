@@ -1,7 +1,6 @@
 import { useState } from "react";
 
 import type { OpeningAnchor, ParameterSetting, WallSide } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
 import type { InfoboxField, LengthFormat } from "../layout/contract";
 import { cornerNear, type CornerSpot } from "../plan/CornerWindow";
 import { alongAndAcross } from "../plan/WallPlan";
@@ -108,8 +107,7 @@ export const WINDOW_TOOL = {
 } as const satisfies ToolDescription;
 
 function useWindowInstance(context: ToolContext): ToolInstance {
-  const { scene, handleChange, selection, active } = context;
-  const backend = useBackend();
+  const { scene, selection, on, active } = context;
   const opening = useOpeningTool(WINDOW, context);
   const { units, toolPresets, width, length, placed } = opening;
   const [method, setMethod] = useSessionSetting(WINDOW_METHOD);
@@ -126,44 +124,41 @@ function useWindowInstance(context: ToolContext): ToolInstance {
       spot.end === "end" ? spot.geometry.along - width / 2 : spot.geometry.along + width / 2,
     );
 
-  /** The presets of the next window without a corner: that is up to the method. */
-  const plainParameters = async (): Promise<ParameterSetting[]> => {
-    const parameters = await opening.parameters();
-    return parameters.filter(({ key }) => key !== "corner" && !key.startsWith("corner."));
-  };
+  /** Those of `parameters` without a corner: that is up to the method. */
+  const withoutCorner = (parameters: readonly ParameterSetting[]) =>
+    parameters.filter(({ key }) => key !== "corner" && !key.startsWith("corner."));
 
   /** „Fenster anlegen“ at `place` with its exterior on `side`. */
-  const create = async (place: OpeningPlace, side: WallSide) => {
-    handleChange(
-      await backend.createWindow({
+  const create = (place: OpeningPlace, side: WallSide) =>
+    opening.create((backend, parameters) =>
+      backend.createWindow({
         hostRef: place.wall.entityId,
         distance: place.distance,
         anchor: opening.anchor,
         exteriorSide: side,
-        parameters: await plainParameters(),
+        parameters: withoutCorner(parameters),
       }),
     );
-  };
 
   /**
    * „Fenster anlegen“ as a corner window at `spot` with its exterior on `side`: the settings of
    * the corner after the presets.
    */
-  const createCorner = async (spot: CornerSpot, side: WallSide) => {
+  const createCorner = (spot: CornerSpot, side: WallSide) => {
     // A mullion in the middle of the frame of the second leg, from its left to its right edge.
     const middle = Math.round(((legWidth - 2 * length("installationGap")) / 2) * 1e4) / 1e4;
     const mullion = [
       { key: "position", value: middle },
       { key: "width", value: length("frame.width") },
     ];
-    handleChange(
-      await backend.createWindow({
+    return opening.create((backend, parameters) =>
+      backend.createWindow({
         hostRef: spot.wall.entityId,
         distance: cornerCentre(spot),
         anchor: "center",
         exteriorSide: side,
         parameters: [
-          ...(await plainParameters()),
+          ...withoutCorner(parameters),
           { key: "corner", value: true },
           { key: "corner.end", value: spot.end },
           { key: "corner.legWidth", value: legWidth },
@@ -250,7 +245,7 @@ function useWindowInstance(context: ToolContext): ToolInstance {
       release();
       setMethod(chosen);
     }),
-    infobox: !active
+    infobox: !on
       ? []
       : [
           ...(method === "window"

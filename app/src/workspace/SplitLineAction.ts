@@ -130,6 +130,7 @@ function useSplitLineAction({
 
   useAction({
     id: "split-objects",
+    changesProject: true,
     icon: SPLIT_LINE_ACTION.icon,
     label: "Teilen",
     title:

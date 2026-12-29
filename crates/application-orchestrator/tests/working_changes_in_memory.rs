@@ -411,10 +411,10 @@ fn a_model_commit_of_the_open_state_loads_and_validates_nothing_and_one_of_an_ed
     assert_eq!(ids(&changes), NONE);
 }
 
-/// A Branch ID on `main`, e.g. after a merge made on GitHub, is an error of the open state, but
-/// blocked no Model Commit before #500 and does not now, so that the project can go on.
+/// A Branch ID on `main`, e.g. after a merge made on GitHub, is an error of the open state and
+/// blocks the Model Commit like every other (#544), from the states in memory too.
 #[test]
-fn a_branch_id_on_main_still_blocks_no_model_commit() {
+fn a_branch_id_on_main_blocks_the_model_commit() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project(&user_data, &folder);
@@ -430,13 +430,19 @@ fn a_branch_id_on_main_still_blocks_no_model_commit() {
 
     assert_eq!(counts, [1, 0]);
     assert_eq!(ids(&changes), ["wall~VA-m23ynw"]);
-    assert_eq!(changes.entries[0].validation, ChangeValidation::Valid);
-    assert_eq!(changes.commit_blocked, None);
-    orchestrator
-        .model_commit("Wand aus dem Branch", "")
-        .unwrap();
+    assert_eq!(changes.entries[0].validation, ChangeValidation::Error);
+    assert_eq!(
+        changes.commit_blocked.as_deref(),
+        Some("Kein Model Commit möglich: Das Projekt hat 1 Fehler.")
+    );
+    assert_eq!(
+        orchestrator.model_commit("Wand aus dem Branch", ""),
+        Err(OrchestratorError::CommitBlocked { error_count: 1 })
+    );
 
-    // Nor is it an error of the commit whose state is the open one: deleted, the wall was valid.
+    // The state of a commit has no ID-Schema: committed beside Formwerk and deleted, the wall
+    // was valid.
+    commit_outside(&folder, "objects/wall~VA-m23ynw/object.json");
     assert_head_is_the_open_state(&mut orchestrator, &folder);
     fs::remove_dir_all(folder.path().join("objects/wall~VA-m23ynw")).unwrap();
     let (changes, _) = counted(&mut orchestrator);

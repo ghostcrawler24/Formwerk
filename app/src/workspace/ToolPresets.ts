@@ -8,7 +8,7 @@ import type {
   ParameterValue,
   Result,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useBackendActivity } from "../backend/BackendContext";
 import { useAction, useOpenDialog } from "../layout/contract";
 import type { DrawnKind } from "./ComponentKinds";
 import { TOOL_PRESETS_DIALOG, type SettingsTarget } from "./SettingsDialogs";
@@ -46,8 +46,14 @@ export interface ToolPresetsState {
   readonly presets: ToolPresets;
   /** The presets to show, `null` until loaded; while loaded anew those before. */
   readonly loaded: LoadedPresets | null;
-  /** The presets the next component takes: at once if loaded, else those being loaded. */
-  readonly next: () => LoadedPresets | Promise<LoadedPresets>;
+  /**
+   * Creates the next component with `work`, which gets the presets it takes: at once if they are
+   * loaded, else once they are. Reading them and creating is one step in the order of the user
+   * (#502): what is sent meanwhile, e.g. Rückgängig, comes after it. `work` uses the client it gets.
+   */
+  readonly create: (
+    work: (backend: BackendClient, presets: LoadedPresets) => Promise<void>,
+  ) => Promise<void>;
   /** Saves one value, as a field of the infobox does; an error goes to `handleChange`. */
   readonly change: (key: string, value: ParameterValue | null) => Promise<void>;
   /** Saves several values at once, like {@link ToolPresetsState.change}. */
@@ -60,7 +66,8 @@ export interface ToolPresetsState {
  * „Werkzeug-Voreinstellungen“ (registered by `useTools`) opens with {@link ToolPresets.open},
  * and with the entry „Werkzeug-Voreinstellungen: ‹label›“ of the menu „Einstellungen“, which
  * cancels a begun Edit Action first; `title` is its tooltip. Saved there, they count as picked
- * up, so the Spritze may give them.
+ * up, so the Spritze may give them. The presets are no change of the project: a long action (#502)
+ * locks neither them nor their entry of the menu.
  */
 export function useToolPresets({
   tool,
@@ -74,6 +81,7 @@ export function useToolPresets({
   context: Pick<ToolContext, "active" | "edits" | "eyedropper" | "handleChange">;
 }): ToolPresetsState {
   const backend = useBackend();
+  const activity = useBackendActivity();
   const openDialog = useOpenDialog<SettingsTarget>(TOOL_PRESETS_DIALOG);
   const [loaded, setLoaded] = useState<LoadedPresets | null>(null);
   // The latest load, and what it gave, `null` until it has.
@@ -136,7 +144,12 @@ export function useToolPresets({
   return {
     presets: { tool, parameters: loaded?.parameters ?? null, savePresets, open },
     loaded,
-    next: () => latest.current ?? loading.current ?? loadPresets(backend, tool),
+    create: (work) =>
+      activity.inOrder(async (inTurn) => {
+        // Already loaded, the component goes to the backend at once, with the click.
+        const presets = latest.current ?? (await (loading.current ?? loadPresets(inTurn, tool)));
+        await work(inTurn, presets);
+      }),
     change: (key, value) => changeAll([{ key, value }]),
     changeAll,
   };

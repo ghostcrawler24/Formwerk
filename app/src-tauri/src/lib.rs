@@ -9,8 +9,9 @@
 //! projects, most of them one line of a macro that also lists every command
 //! ([`commands::all`]); the folder dialog is the native one of Tauri's dialog plugin
 //! ([`folder_dialog`]). The work on the orchestrator runs on the [`BackendThread`], one
-//! command after another and never on the main thread ([`answer`]). tauri-specta generates the
-//! TypeScript bindings of `BackendClient` from the commands, see [`typescript_bindings`].
+//! command after another and never on the main thread ([`answer`]); how far a long one has come
+//! goes to the UI as an event ([`progress_event`]). tauri-specta generates the TypeScript
+//! bindings of `BackendClient` from the commands, see [`typescript_bindings`].
 //!
 //! The orders to the AI run on threads of their own ([`ai_commands`]) and report their end
 //! as an event; the app adds the AI providers to the orchestrator (Claude through
@@ -49,6 +50,7 @@ mod folder_dialog;
 mod github_commands;
 mod keyring_store;
 mod profile_log;
+mod progress_event;
 mod remote_commands;
 mod test_overrides;
 
@@ -128,6 +130,7 @@ pub fn run() {
                 Ok(fetcher) => orchestrator.set_page_fetcher(Arc::new(fetcher)),
                 Err(error) => eprintln!("Formwerk: links cannot be loaded: {error}"),
             }
+            progress_event::send_events(&mut orchestrator, app.handle());
             app.manage(BackendThread::start(orchestrator));
             app.manage(ai_commands::AiOrders::default());
             specta.mount_events(app);
@@ -172,6 +175,9 @@ const BINDINGS_HEADER: &str = "// @ts-nocheck
 /// Every command and event of `BackendClient`, for the app and for the bindings.
 fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
-        .events(collect_events![ai_commands::AiOrderEnded])
+        .events(collect_events![
+            ai_commands::AiOrderEnded,
+            progress_event::BackendProgress
+        ])
         .commands(commands::all())
 }

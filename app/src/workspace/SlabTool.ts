@@ -1,6 +1,12 @@
 import { useMemo } from "react";
 
-import type { NewSlab, ParameterSetting, ProjectUnits, SceneSlab } from "../backend/BackendClient";
+import type {
+  NewSlab,
+  ParameterSetting,
+  ProjectUnits,
+  SceneSlab,
+  SlabFromWalls,
+} from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { InfoboxField } from "../layout/contract";
 import type { Vertex } from "../plan/Polygon";
@@ -59,7 +65,7 @@ export const SLAB_TOOL = {
 } as const satisfies ToolDescription;
 
 function useSlabInstance(context: ToolContext): ToolInstance {
-  const { storeyId, scene, aids, handleChange, selection, active, clearTrack } = context;
+  const { storeyId, scene, aids, handleChange, selection, on, active, clearTrack } = context;
   const backend = useBackend();
   const units = useUnits();
   const [edge, setEdge] = useSessionSetting(MAGIC_WAND_EDGE);
@@ -74,7 +80,7 @@ function useSlabInstance(context: ToolContext): ToolInstance {
   const list = toolPresets.loaded?.list ?? [];
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   // For the previews of the fields of the infobox.
-  const attributes = useCadAttributeLists(active, scene);
+  const attributes = useCadAttributeLists(on, scene);
 
   /**
    * Creates the slab whose outline the drawing made; ready for the next one.
@@ -89,29 +95,34 @@ function useSlabInstance(context: ToolContext): ToolInstance {
       handleChange(await backend.createSlabCutout({ slabId: target.entityId, ring }));
       return;
     }
-    const { parameters } = await toolPresets.next();
-    const slab: NewSlab = {
-      baseStorey: storeyId,
-      outline: ring,
-      parameters: [...parameters],
-    };
-    handleChange(await backend.createSlab(slab));
+    await toolPresets.create(async (inTurn, { parameters }) => {
+      const slab: NewSlab = {
+        baseStorey: storeyId,
+        outline: ring,
+        parameters: [...parameters],
+      };
+      handleChange(await inTurn.createSlab(slab));
+    });
   };
 
   /** „Decke aus Wänden“ at `point`, or over the selected slab its cut-out (#317). */
   const wandAt = async (point: ProjectPoint) => {
     const target = selectedSlab(selection.ids, scene.slabs);
-    const parameters = target !== null ? [] : (await toolPresets.next()).parameters;
-    handleChange(
-      await backend.createSlabFromWalls({
-        baseStorey: storeyId,
-        // Rounded to millimetres, like a point the drawing aid does not snap.
-        point: [roundToMillimetres(point.x), roundToMillimetres(point.y)],
-        edge,
-        slabId: target?.entityId ?? null,
-        parameters: [...parameters],
-      }),
-    );
+    const area: SlabFromWalls = {
+      baseStorey: storeyId,
+      // Rounded to millimetres, like a point the drawing aid does not snap.
+      point: [roundToMillimetres(point.x), roundToMillimetres(point.y)],
+      edge,
+      slabId: target?.entityId ?? null,
+      parameters: [],
+    };
+    if (target !== null) {
+      handleChange(await backend.createSlabFromWalls(area));
+      return;
+    }
+    await toolPresets.create(async (inTurn, { parameters }) => {
+      handleChange(await inTurn.createSlabFromWalls({ ...area, parameters: [...parameters] }));
+    });
   };
 
   const startValues = presets === null ? "Decke" : `Decke: ${startValuesText(presets, units)}`;
@@ -140,7 +151,7 @@ function useSlabInstance(context: ToolContext): ToolInstance {
     live: drawing.live,
     field: drawing.field,
     method: drawing.method,
-    infobox: active
+    infobox: on
       ? [
           ...(drawing.wandShown ? [edgeField(edge, setEdge)] : []),
           // The values of the next slab, from its Werkzeug-Voreinstellungen: a change saves

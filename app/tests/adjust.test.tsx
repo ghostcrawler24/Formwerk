@@ -187,6 +187,9 @@ test("at an end of a selected wall the Pet Palette offers „Anpassen“ after �
 });
 
 test("an arc wall can be neither adjusted nor the target, and a click on the one selected wall itself changes nothing", async () => {
+  // A point the pointer rests on for 500 ms is kept by the track, and the first Escape only
+  // clears it. With the clock stopped that happens never, however slow the machine is.
+  vi.spyOn(Date, "now").mockReturnValue(0);
   // wall-005 bulges up from (3.2, 0.3) to (3.6, 0.3); (3.4, 0.33) lies on its body.
   const backend = musterhausBackend({
     entityId: "wall-005",

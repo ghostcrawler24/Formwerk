@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
+  BackendClient,
   NewWall,
   ProjectUnits,
   SceneWall,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
 import { distance, samePoint } from "../plan/Plane";
 import { axisArc } from "../plan/WallPlan";
 import { useShortcuts } from "../shortcuts/useShortcuts";
@@ -165,12 +165,11 @@ export function useWallTool({
   aids: InputAids;
   handleChange: ChangeHandler;
   /** The Werkzeug-Voreinstellungen of the wall, which the next wall takes. */
-  toolPresets: Pick<ToolPresetsState, "loaded" | "next">;
+  toolPresets: Pick<ToolPresetsState, "loaded" | "create">;
   /** The Konstruktionsmethode, which the caller keeps for the session. */
   method: WallMethod;
   onMethodChange: (method: WallMethod) => void;
 }): WallTool {
-  const backend = useBackend();
   const units = useUnits();
   const rule = wallMethod(method);
   // The points of the walls being drawn, the last one the origin of the next, and the
@@ -395,13 +394,14 @@ export function useWallTool({
     setAidPreview(lastEvent === null ? [] : drawingAid({ pointer: lastEvent, walls, aids }).preview);
     const made = rule.walls(ended, closed, context);
     if (made.walls.length > 0) {
-      void createWallsOf(made);
+      void toolPresets.create((backend, loaded) => createWallsOf(backend, loaded, made));
     }
   };
-  const createWallsOf = async ({ walls: made, chain: madeChain }: PlannedWalls) => {
-    // Already loaded, the walls go to the backend at once, with the click.
-    const next = toolPresets.next();
-    const loaded = next instanceof Promise ? await next : next;
+  const createWallsOf = async (
+    backend: BackendClient,
+    loaded: LoadedPresets,
+    { walls: made, chain: madeChain }: PlannedWalls,
+  ) => {
     let layer = newWallLayer(aids, loaded.list);
     let notice: string | null = null;
     if (layer !== null) {
