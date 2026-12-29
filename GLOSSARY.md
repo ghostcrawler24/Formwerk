@@ -512,7 +512,7 @@ Die `AGENTS.md` mit den JSON-Schemas unter `schema/`: wie ein Projekt aufgebaut 
 _Avoid_: README, Handbuch
 
 **AI Example (KI-Beispiel)**:
-Ein geprüftes Beispiel je Befehl von `propose_change` unter `fixtures/ai-examples/<Befehl>/`: Projekt vorher, Eingabe der KI, die geänderten und gelöschten Dateien vorher und die Dateien nachher. `describe_type` und der Agent Guide zeigen es an; ein Test spielt es über den Orchestrator nach (Golden Test).
+Ein geprüftes Beispiel zu einem Befehl von `propose_change` unter `fixtures/ai-examples/<Befehl>/`, ein weiteres desselben Befehls unter `<Befehl>-<was>/`; jeder Befehl hat mindestens eines: Projekt vorher, Eingabe der KI, die geänderten und gelöschten Dateien vorher und die Dateien nachher. `describe_type` und der Agent Guide zeigen es an; ein Test spielt es über den Orchestrator nach (Golden Test).
 _Avoid_: Beispielprojekt, Demo
 
 **AI Tasks (Testaufträge)**:

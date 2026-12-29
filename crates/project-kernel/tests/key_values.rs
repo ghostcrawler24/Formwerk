@@ -2,7 +2,9 @@
 //! Component Kind gives the overview of the AI, so that it needs `read_component` for few
 //! orders. Lengths in metres, rounded to the millimetre.
 
-use project_kernel::{ComponentKind, ProjectSnapshot, component_module, load_project};
+use project_kernel::{
+    ComponentKind, ProjectSnapshot, component_module, create_project, load_project,
+};
 use serde_json::{Value, json};
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -216,6 +218,7 @@ fn a_slab_gives_its_outline_thickness_top_net_area_and_net_volume_for_the_overvi
             "cutouts": 0,
             "thickness": 0.3,
             "top": 0.0,
+            "cutContourPen": 1,
             "areaNet": 1.0,
             "volumeNet": 0.3,
         })
@@ -287,4 +290,96 @@ fn a_slab_gives_the_bulge_only_of_its_arcs_its_cut_outs_its_slopes_and_its_top_w
         json!([{ "direction": [1.0, 0.0], "slope": 0.02 }])
     );
     assert!(values["areaNet"].is_number() && values["volumeNet"].is_number());
+}
+
+/// The key values of a slab whose `parameters` are a thickness of 0.2 m and `parameters`, in
+/// a new project, which brings the standard set of Line Types and Surfaces.
+fn slab_values_with(parameters: Value) -> Value {
+    let fixture = ProjectFixture::empty_folder("Musterhaus");
+    create_project(fixture.path()).unwrap();
+    let mut all = json!({ "thickness": 0.2 });
+    all.as_object_mut()
+        .unwrap()
+        .extend(parameters.as_object().unwrap().clone());
+    fixture.write(
+        "objects/slab-001/object.json",
+        json!({
+            "id": "slab-001",
+            "recordSchemaVersion": 1,
+            "type": "slab",
+            "role": "block",
+            "layerRef": "layer-001",
+            "references": { "baseStorey": "storey-ground" },
+            "placement": {
+                "coordinateFrame": "project",
+                "outline": [
+                    { "point": [0.0, 0.0], "bulge": 0.0 },
+                    { "point": [4.0, 0.0], "bulge": 0.0 },
+                    { "point": [4.0, 2.0], "bulge": 0.0 }
+                ]
+            },
+            "parameters": all
+        })
+        .to_string(),
+    );
+    let snapshot = load_project(fixture.path()).expect("fixture should load");
+    key_values(&snapshot, "slab-001")
+}
+
+/// The Surface `id` of the standard set as the key values name it, with the name its file
+/// gives it.
+fn named_surface(id: &str) -> Value {
+    let fixture = ProjectFixture::empty_folder("Musterhaus");
+    create_project(fixture.path()).unwrap();
+    let file: Value = serde_json::from_str(
+        &std::fs::read_to_string(fixture.path().join("cad/surfaces.json")).unwrap(),
+    )
+    .unwrap();
+    let entry = file["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["id"] == id)
+        .expect("the standard set has the Surface");
+    json!({ "id": id, "name": entry["name"] })
+}
+
+#[test]
+fn a_slab_gives_the_pen_of_its_contour_and_its_line_type_only_if_it_is_not_the_standard() {
+    let standard = slab_values_with(json!({ "cutContourLineTypeRef": "line-type-001" }));
+    assert_eq!(standard["cutContourPen"], 1, "pen 1 without one");
+    assert!(
+        standard.get("cutContourLineType").is_none(),
+        "the first solid one is the standard: {standard}"
+    );
+
+    let own = slab_values_with(json!({
+        "cutContourPen": 3,
+        "cutContourLineTypeRef": "line-type-002"
+    }));
+    assert_eq!(own["cutContourPen"], 3);
+    assert_eq!(
+        own["cutContourLineType"],
+        json!({ "id": "line-type-002", "name": "Gestrichelt" })
+    );
+}
+
+#[test]
+fn a_slab_gives_its_surface_of_all_sides_or_those_of_its_sides_and_none_without_one() {
+    let none = slab_values_with(json!({}));
+    assert!(none.get("surface").is_none(), "{none}");
+    assert!(none.get("sideSurfaces").is_none(), "{none}");
+
+    let all = slab_values_with(json!({ "surface": "surface-001" }));
+    assert_eq!(all["surface"], named_surface("surface-001"));
+    assert!(all.get("sideSurfaces").is_none(), "{all}");
+
+    let sides = slab_values_with(json!({
+        "sideSurfaces": { "top": "surface-001", "edge": "surface-002" }
+    }));
+    assert_eq!(
+        sides["sideSurfaces"],
+        json!({ "top": named_surface("surface-001"), "edge": named_surface("surface-002") })
+    );
+    assert!(sides.get("surface").is_none(), "{sides}");
 }

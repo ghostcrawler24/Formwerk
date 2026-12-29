@@ -21,15 +21,20 @@ pub(crate) mod typed;
 
 use std::collections::BTreeMap;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::ComponentModule;
+use super::contour::contour_key_values;
 use super::shape::{aabb_from_points, plan_point, round_length};
-use super::thickness::{object_thickness, thickness_or_assembly, validate_thickness};
+use super::thickness::{
+    named_cad_attribute, object_thickness, thickness_or_assembly, validate_thickness,
+};
+use crate::cad_attributes::CadAttributeKind;
 use crate::component_kind::ComponentKind;
 use crate::derivation::wall_layers;
 use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::side_surfaces::{ALL_SIDES, SIDE_SURFACES, all_sides_surface_id, side_surface_ids};
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -79,6 +84,7 @@ impl ComponentModule for Slab {
             "Ein Gefälle (parameters.slopes, höchstens eines ohne Teilungslinien) ist ein Pfeil mit start [x, y], direction [dx, dy] (Länge > 0, die Richtung, in die die Decke fällt), slope als Verhältnis ab 0 (0.02 = 2 %) und optional layer, der Nummer der Schicht von oben, die im Gefälle liegt (ohne: die ganze Decke); am Startpunkt liegt die Decke wie ohne Gefälle. Bei einem Flachdach (function flatRoof) unter minimumSlope der Projekt-Einstellungen gibt es eine Warnung.",
             "Teilungslinien (parameters.slopeDividers, je from [x, y] und to [x, y]) sind Strecken innerhalb des Umrisses, die auf dem Umriss oder einer anderen Teilungslinie enden; sie teilen den Umriss in Gefälleflächen. Der Startpunkt jedes Pfeils liegt in der Decke, jede Gefällefläche hat höchstens einen Pfeil (ohne Pfeil liegt sie eben, bis sie ihren bekommt), und benachbarte Gefälleflächen mit Pfeil treffen sich an ihrer Teilungslinie auf gleicher Höhe.",
             "Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff, Aufbau, Linientyp und Oberflächen nennen bestehende Einträge der CAD-Attribute.",
+            "Der Konturstift (parameters.cutContourPen, 1 bis 255, ohne: Stift 1) und der Linientyp der Kontur (parameters.cutContourLineTypeRef, ohne: durchgezogen) zeichnen den Umriss und die Aussparungen im Grundriss.",
             "Eine Oberfläche (parameters.surface) gilt für alle Seiten der Decke; parameters.sideSurfaces gibt der Oberseite (top), der Unterseite (bottom) und allen Kanten zusammen (edge, Umriss und Aussparungen) je eine eigene, die vorgeht. Eine Seite ohne beides und die Flächen im Innern zeigen den Baustoff ihrer Schicht.",
         ]
     }
@@ -86,7 +92,9 @@ impl ComponentModule for Slab {
     /// What the overview of the AI names of the slab (#435): its outline, each point `[x, y]`,
     /// one where an arc starts `{ point, bulge }`; the number of its cut-outs; its thickness
     /// or Assembly; the height of its top above the project zero without slope (`top`); its
-    /// slopes with ratio and direction, only if it has any; and its net area and net volume
+    /// slopes with ratio and direction, only if it has any; the pen of its contour, its Line
+    /// Type only if it is not the standard, and the Surface of all sides (`surface`) or of its
+    /// sides (`sideSurfaces`), only if it has any (#480); and its net area and net volume
     /// (#318). Lengths rounded to the millimetre; nothing of it is stored.
     fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
         let mut values = Vec::new();
@@ -110,6 +118,18 @@ impl ComponentModule for Slab {
             .collect();
         if !slopes.is_empty() {
             values.push(("slopes", Value::Array(slopes)));
+        }
+        values.extend(contour_key_values(snapshot, json));
+        let surface = |id: &str| named_cad_attribute(snapshot, CadAttributeKind::Surface, id);
+        if let Some(surface) = all_sides_surface_id(json).and_then(surface) {
+            values.push((ALL_SIDES, surface));
+        }
+        let sides: Map<String, Value> = side_surface_ids(json)
+            .into_iter()
+            .filter_map(|(side, id)| Some((side.to_string(), surface(id)?)))
+            .collect();
+        if !sides.is_empty() {
+            values.push((SIDE_SURFACES, Value::Object(sides)));
         }
         let quantities = quantities::slab_quantities(snapshot, json);
         values.extend(
