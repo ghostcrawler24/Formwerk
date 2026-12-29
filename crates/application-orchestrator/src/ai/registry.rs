@@ -321,14 +321,14 @@ impl ToolRun {
 }
 
 /// The entries of the AI Command Registry.
-pub(super) struct ToolRegistry {
+pub(super) struct CommandRegistry {
     /// Formwerk's own, in the order the AI gets them.
     own: Vec<Arc<RegisteredAiTool>>,
     /// Those added from outside, after them.
     added: Vec<Arc<RegisteredAiTool>>,
 }
 
-impl Default for ToolRegistry {
+impl Default for CommandRegistry {
     /// Formwerk's own tools.
     fn default() -> Self {
         Self {
@@ -338,7 +338,7 @@ impl Default for ToolRegistry {
     }
 }
 
-impl ToolRegistry {
+impl CommandRegistry {
     /// The tools an order in `mode` offers, in their order; with `limit` only those it names
     /// (#290).
     pub(super) fn offered(

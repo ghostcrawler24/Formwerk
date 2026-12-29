@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use ai_provider::{AiProvider, MemorySecretStore, PageFetcher, SecretStore};
 
-use super::registry::ToolRegistry;
+use super::registry::CommandRegistry;
 use crate::Orchestrator;
 
 /// What belongs to the AI and lasts beyond an order: the providers by their ID, in the
@@ -16,7 +16,7 @@ pub(crate) struct AiState {
     /// Loads the pages of the links attached to an order (#230); none until the app sets it.
     page_fetcher: Option<Arc<dyn PageFetcher>>,
     /// The tools of the AI (#510).
-    pub(super) registry: ToolRegistry,
+    pub(super) registry: CommandRegistry,
     /// The open AI Change Set of the project in Approval (#223), one at most.
     pub(super) open_set: Option<super::approval::OpenSet>,
     /// The clock that books an order to a day (#231); `None`: the system time.
@@ -42,7 +42,7 @@ impl Default for AiState {
             providers: Vec::new(),
             secret_store: Arc::new(MemorySecretStore::new()),
             page_fetcher: None,
-            registry: ToolRegistry::default(),
+            registry: CommandRegistry::default(),
             open_set: None,
             clock: None,
             project: 0,
