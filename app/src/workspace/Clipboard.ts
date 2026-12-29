@@ -103,7 +103,8 @@ function onOriginals(
  * „Kopieren“ hands the `selection` to `copyToClipboard`: the backend keeps the components as
  * they are now, in its own Zwischenablage, not in the clipboard of the system. „Ausschneiden“
  * first calls `before`, then copies and deletes the selection like „Löschen“ (the Undo Step
- * „Löschen“); what it did not cut stays selected. Both are greyed out without a selection.
+ * „Löschen“); what it did not cut stays selected. Both are greyed out without a selection, and
+ * with one of the components `undrawn` in it, which only „Löschen“ and „Auf Geschoss“ change.
  * „Einfügen“, greyed out while the Zwischenablage is empty,
  * first calls `before` (e.g. back to „Auswahl“, so an input begun stops), then puts the copies
  * on this Storey with `pasteFromClipboard`, at the same place and with the same offset from
@@ -118,6 +119,7 @@ export function useClipboardActions({
   storeyId,
   scenes,
   selection,
+  undrawn,
   subjects,
   before,
   handleChange,
@@ -130,6 +132,8 @@ export function useClipboardActions({
    */
   scenes: readonly ClipboardScene[];
   selection: Selection;
+  /** The components a selection takes though no view draws them, e.g. a Freiform (#554). */
+  undrawn: readonly string[];
   /** What of the selection to copy or cut; `null` for nothing of it (see `useMarqueeSubjects`). */
   subjects: () => string[] | null;
   before: () => void;
@@ -168,7 +172,7 @@ export function useClipboardActions({
     return true;
   };
 
-  const selected = selection.ids.size > 0;
+  const selected = selection.ids.size > 0 && !undrawn.some((id) => selection.ids.has(id));
   const copy = () => {
     const entityIds = selected ? subjects() : null;
     if (entityIds !== null) {

@@ -428,7 +428,8 @@ test("„Typ ist Freiform“ finds the Freiform, and no imported Objekt (#554)",
   fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
 
   await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["freeform-001"]));
-  expect(selectByCriteria).toHaveBeenCalledExactlyOnceWith(
+  // Not the only call: with an Objekt no view draws, the core says which a selection may take.
+  expect(selectByCriteria).toHaveBeenCalledWith(
     [{ field: "type", operator: "is", value: "freeform" }],
     "storey-ground",
   );

@@ -75,7 +75,7 @@ export interface Selection {
    */
   readonly selectable: (entityIds: readonly string[]) => string[];
   /**
-   * Selects those of `entityIds` the scene shows, e.g. the hits of „nach Kriterien
+   * Selects those of `entityIds` the scene shows or no view draws, e.g. the hits of „nach Kriterien
    * auswählen“: instead of the selection (`"replace"`, the default), in addition to it
    * (`"add"`) or takes them out of it (`"remove"`).
    */
@@ -98,6 +98,9 @@ export type SelectionUpdate = "replace" | "add" | "remove";
 
 const NOTHING: ReadonlySet<string> = new Set();
 
+/** No component without a drawing, the same list on every render. */
+const NO_UNDRAWN: readonly string[] = [];
+
 /**
  * The selection of a view that shows `scene`, outside the viewport: which components the
  * next action applies to. It is no part of the project; selecting calls no backend and is
@@ -105,10 +108,16 @@ const NOTHING: ReadonlySet<string> = new Set();
  * IDs it still shows stay selected. A rectangle selects by `method`, by default „berührt“.
  * A component on a locked Layer (#171) is never selected: a click on it is a click beside
  * every component, a rectangle, {@link Selection.select} and the next scene leave it out.
+ *
+ * `undrawn` are the IDs of the components the project has there and no view draws, e.g. a Freiform
+ * (#554, see `useUndrawnComponents`), without those on a locked or hidden Layer: no click and no
+ * rectangle hits them, but {@link Selection.select} takes them like those of the scene, and they
+ * stay selected as long as they are among them, whatever the next scene shows.
  */
 export function useSelection(
   scene: SelectableScene,
   method: SelectionMethod = "touched",
+  undrawn: readonly string[] = NO_UNDRAWN,
 ): Selection {
   const [ids, setIds] = useState(NOTHING);
   // What the hint text says about the selection `ids` instead of the usual text (#426); any
@@ -126,11 +135,14 @@ export function useSelection(
         : [{ kind: "rectangle", corners: rectangle, dashed: method === "touched" }],
     [rectangle, method],
   );
-  // The scene `ids` belongs to. A new one drops the IDs it lacks before anything shows them.
+  // The scene and the undrawn components `ids` belongs to. New ones drop the IDs they lack before
+  // anything shows them.
   const [idsScene, setIdsScene] = useState(scene);
-  if (idsScene !== scene) {
+  const [idsUndrawn, setIdsUndrawn] = useState(undrawn);
+  if (idsScene !== scene || idsUndrawn !== undrawn) {
     setIdsScene(scene);
-    setIds(shownIn(ids, scene));
+    setIdsUndrawn(undrawn);
+    setIds(selectableIn(ids, scene, undrawn));
   }
 
   return {
@@ -168,7 +180,7 @@ export function useSelection(
       return ids.size > 0;
     },
     select: (entityIds, how = "replace") => {
-      const hit = [...shownIn(new Set(entityIds), scene)];
+      const hit = [...selectableIn(new Set(entityIds), scene, undrawn)];
       setIds((current) =>
         how === "remove" ? taken(current, hit) : added(how === "add" ? current : NOTHING, hit),
       );
@@ -209,12 +221,16 @@ function toggled(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
 }
 
 /**
- * Those of `ids` that `scene` shows and that are not on a locked Layer; `ids` itself if
- * that is all of them.
+ * Those of `ids` that `scene` shows or that are among `undrawn`, and that are not on a locked
+ * Layer; `ids` itself if that is all of them.
  */
-function shownIn(ids: ReadonlySet<string>, scene: SelectableScene): ReadonlySet<string> {
-  const shown = new Set(partsOf(scene).map((part) => part.entityId));
-  const kept = unlocked([...ids], scene).filter((id) => shown.has(id));
+function selectableIn(
+  ids: ReadonlySet<string>,
+  scene: SelectableScene,
+  undrawn: readonly string[],
+): ReadonlySet<string> {
+  const known = new Set([...partsOf(scene).map((part) => part.entityId), ...undrawn]);
+  const kept = unlocked([...ids], scene).filter((id) => known.has(id));
   return kept.length === ids.size ? ids : new Set(kept);
 }
 
