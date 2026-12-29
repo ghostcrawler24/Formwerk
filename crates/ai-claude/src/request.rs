@@ -12,7 +12,7 @@ use crate::STANDARD_MODEL;
 const MAX_TOKENS: u32 = 16_000;
 
 /// The body of the request: the model (the standard model without one), the system text
-/// (left out if empty, which Claude refuses), the tools and the conversation.
+/// ([`system`]; left out if empty, which Claude refuses), the tools and the conversation.
 pub(crate) fn body(request: &AiRequest) -> Value {
     let mut body = Map::new();
     body.insert(
@@ -21,7 +21,7 @@ pub(crate) fn body(request: &AiRequest) -> Value {
     );
     body.insert("max_tokens".to_string(), json!(MAX_TOKENS));
     if !request.system.is_empty() {
-        body.insert("system".to_string(), json!(request.system));
+        body.insert("system".to_string(), system(request));
     }
     if !request.tools.is_empty() {
         body.insert(
@@ -34,6 +34,31 @@ pub(crate) fn body(request: &AiRequest) -> Value {
         request.messages.iter().map(message).collect(),
     );
     Value::Object(body)
+}
+
+/// The system text: without a stable part as it is, else as text blocks, the stable one marked
+/// for the cache. Claude caches what stands before the mark, the tools and then the system
+/// text, so one mark covers both (prompt caching of the Messages API, checked 2026-12-29:
+/// <https://platform.claude.com/docs/en/build-with-claude/prompt-caching>). A part shorter than
+/// the model's minimum (512 tokens for the current models) is simply not cached.
+///
+/// The conversation is not marked: writing the cache costs more than plain input, and an order
+/// of one or two rounds would pay that without ever reading it.
+fn system(request: &AiRequest) -> Value {
+    let (stable, changing) = request.system_parts();
+    if stable.is_empty() {
+        return json!(changing);
+    }
+    let mut blocks = vec![json!({
+        "type": "text",
+        "text": stable,
+        "cache_control": { "type": "ephemeral" },
+    })];
+    // Claude refuses an empty text block.
+    if !changing.is_empty() {
+        blocks.push(json!({ "type": "text", "text": changing }));
+    }
+    Value::Array(blocks)
 }
 
 fn tool(tool: &AiTool) -> Value {

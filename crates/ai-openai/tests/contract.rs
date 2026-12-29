@@ -99,6 +99,7 @@ fn short_request() -> AiRequest {
     AiRequest {
         model: None,
         system: String::new(),
+        stable_system_len: 0,
         messages: vec![AiMessage::User {
             text: "Antworte mit OK.".to_string(),
             attachments: Vec::new(),
@@ -123,6 +124,7 @@ fn a_request_with_tools_attachments_and_tool_results_becomes_the_json_of_chat_co
     let request = AiRequest {
         model: Some("gpt-5".to_string()),
         system: "Du bist der Assistent von Formwerk.".to_string(),
+        stable_system_len: 0,
         messages: vec![
             AiMessage::User {
                 text: "Wie dick ist die Wand?".to_string(),
@@ -285,7 +287,8 @@ fn an_answer_with_text_becomes_a_response_with_text_and_tokens() {
         response.tokens,
         TokenUsage {
             input: 1200,
-            output: 40
+            output: 40,
+            ..TokenUsage::default()
         }
     );
 }
@@ -310,7 +313,8 @@ fn an_answer_with_a_tool_call_becomes_a_tool_call_with_parsed_arguments() {
         response.tokens,
         TokenUsage {
             input: 900,
-            output: 55
+            output: 55,
+            ..TokenUsage::default()
         }
     );
 }
@@ -419,4 +423,70 @@ fn a_local_server_ships_no_models_its_model_is_the_name_typed_in() {
     let (provider, _) = local(200, "response_text.json");
 
     assert_eq!(provider.models().models, []);
+}
+
+#[test]
+fn both_parts_of_the_system_text_go_as_one_message_in_their_order_without_a_mark() {
+    for local_server in [false, true] {
+        let (provider, transport) = if local_server {
+            local(200, "response_text.json")
+        } else {
+            openai(200, "response_text.json")
+        };
+        let stable = "Rolle, Regeln, Kataloge. ";
+
+        provider
+            .send(&AiRequest {
+                system: format!("{stable}Übersicht: Wand."),
+                stable_system_len: stable.len(),
+                ..short_request()
+            })
+            .unwrap();
+
+        let body = transport.posted.lock().unwrap()[0].body.clone();
+        assert_eq!(
+            body["messages"][0],
+            json!({
+                "role": "system",
+                "content": "Rolle, Regeln, Kataloge. Übersicht: Wand."
+            })
+        );
+        assert!(!body.to_string().contains("cache"));
+    }
+}
+
+#[test]
+fn cached_tokens_are_a_part_of_the_prompt_tokens_and_count_once() {
+    let (provider, _) = openai_answering(json!({
+        "choices": [{ "message": { "role": "assistant", "content": "Ja." }, "finish_reason": "stop" }],
+        "usage": {
+            "prompt_tokens": 2006,
+            "completion_tokens": 300,
+            "prompt_tokens_details": { "cached_tokens": 1920, "cache_write_tokens": 64 }
+        }
+    }));
+
+    let response = provider.send(&short_request()).unwrap();
+
+    assert_eq!(
+        response.tokens,
+        TokenUsage {
+            input: 2006,
+            output: 300,
+            cache_read: 1920,
+            cache_write: 64,
+        }
+    );
+}
+
+/// OpenAI over a fake transport that answers 200 with `body`.
+fn openai_answering(body: Value) -> (OpenAiProvider, Arc<FakeTransport>) {
+    let transport = Arc::new(FakeTransport {
+        reply: Ok(HttpReply {
+            status: 200,
+            body: body.to_string(),
+        }),
+        posted: Mutex::new(Vec::new()),
+    });
+    (OpenAiProvider::openai(transport.clone()), transport)
 }

@@ -343,6 +343,15 @@ impl From<AiOrderStatus> for TaskStatus {
 pub struct Tokens {
     pub input: u64,
     pub output: u64,
+    /// Of `input`: read from the provider's cache.
+    pub cache_read: u64,
+    /// Of `input`: written to the provider's cache.
+    pub cache_write: u64,
+}
+
+/// Tokens of the cache as a conversation keeps them: left out if there are none.
+fn cached(tokens: u64) -> Option<u32> {
+    (tokens > 0).then(|| u32::try_from(tokens).unwrap_or(u32::MAX))
 }
 
 /// What a task runs with besides its order.
@@ -576,6 +585,8 @@ impl Archive {
                     input: u32::try_from(outcome.tokens.input).unwrap_or(u32::MAX),
                     output: u32::try_from(outcome.tokens.output).unwrap_or(u32::MAX),
                     cost: outcome.cost_usd,
+                    cache_read: cached(outcome.tokens.cache_read),
+                    cache_write: cached(outcome.tokens.cache_write),
                 },
                 comment: outcome.comment.clone(),
             }),
@@ -747,11 +758,11 @@ impl AiProvider for Recording {
         }
         let response = self.inner.send(request)?;
         if let Some(budget) = &self.budget {
-            budget.spend(self.price.as_ref().map_or(0.0, |price| {
-                (response.tokens.input as f64 * price.input
-                    + response.tokens.output as f64 * price.output)
-                    / 1_000_000.0
-            }));
+            budget.spend(
+                self.price
+                    .as_ref()
+                    .map_or(0.0, |price| price.cost(response.tokens)),
+            );
         }
         self.calls
             .lock()
@@ -875,6 +886,8 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
         tokens: usage.as_ref().map_or_else(Tokens::default, |usage| Tokens {
             input: usage.input.into(),
             output: usage.output.into(),
+            cache_read: usage.cache_read.map_or(0, u64::from),
+            cache_write: usage.cache_write.map_or(0, u64::from),
         }),
         cost_usd: usage.map_or(0.0, |usage| usage.cost),
         repair_attempts,
@@ -996,6 +1009,7 @@ fn ask_comment(
                 input: 0,
                 output: 0,
                 cost: 0.0,
+                ..AiOrderUsage::default()
             }),
         }),
         note: None,

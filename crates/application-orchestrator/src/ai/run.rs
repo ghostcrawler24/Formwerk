@@ -244,6 +244,7 @@ fn run_order(
     let mut request = AiRequest {
         model,
         system: context.text(),
+        stable_system_len: context.stable().len(),
         messages: vec![AiMessage::User {
             text,
             attachments: prepared.attachments,
@@ -258,8 +259,7 @@ fn run_order(
         }
         let response = provider.send(&request);
         if let Ok(response) = &response {
-            spent.tokens.input += response.tokens.input;
-            spent.tokens.output += response.tokens.output;
+            spent.tokens += response.tokens;
         }
         if cancel.is_cancelled() {
             return cancelled(lines);

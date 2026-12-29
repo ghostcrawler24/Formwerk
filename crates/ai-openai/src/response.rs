@@ -39,15 +39,24 @@ pub(crate) fn response(status: u16, body: &str) -> Result<AiResponse, AiError> {
             _ => StopReason::Other,
         },
         tool_calls,
-        // A local server may leave out the usage.
-        tokens: TokenUsage {
-            input: completion["usage"]["prompt_tokens"].as_u64().unwrap_or(0),
-            output: completion["usage"]["completion_tokens"]
-                .as_u64()
-                .unwrap_or(0),
-        },
+        tokens: tokens(&completion["usage"]),
         provider_content: None,
     })
+}
+
+/// The tokens of `usage`; a local server may leave it out. The cached tokens are a part of
+/// `prompt_tokens` (Chat Completions reference, checked 2026-12-29:
+/// <https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create>);
+/// OpenAI caches without a mark in the request.
+fn tokens(usage: &Value) -> TokenUsage {
+    let count = |value: &Value| value.as_u64().unwrap_or(0);
+    let details = &usage["prompt_tokens_details"];
+    TokenUsage {
+        input: count(&usage["prompt_tokens"]),
+        output: count(&usage["completion_tokens"]),
+        cache_read: count(&details["cached_tokens"]),
+        cache_write: count(&details["cache_write_tokens"]),
+    }
 }
 
 /// A call of a tool. The arguments come as text: none at all (a tool without arguments on a

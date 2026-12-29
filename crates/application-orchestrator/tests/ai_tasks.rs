@@ -190,6 +190,7 @@ fn the_result_of_a_task_counts_the_tool_calls_tokens_and_repair_attempts_of_the_
             Tokens {
                 input: tokens("input"),
                 output: tokens("output"),
+                ..Tokens::default()
             },
             "{}",
             task.id

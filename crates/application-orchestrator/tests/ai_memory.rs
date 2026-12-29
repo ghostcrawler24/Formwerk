@@ -496,6 +496,7 @@ fn a_question_in_the_conversation_of_a_test_run_keeps_nothing() {
                 input: 0,
                 output: 0,
                 cost: 0.0,
+                ..AiOrderUsage::default()
             },
             comment: None,
         }),

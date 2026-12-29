@@ -2200,12 +2200,13 @@ async aiPrices() : Promise<AiPriceList> {
     return await TAURI_INVOKE("ai_prices");
 },
 /**
- * Sets the price of the model `model` (USD for a million tokens in and out) and answers
+ * Sets the prices of the model `model` (USD for a million tokens in, out, read from the
+ * cache and written to it) and answers
  * with the list. An error for a price below 0 or that is no number.
  */
-async setAiPrice(model: string, input: number, output: number) : Promise<Result<AiPriceList, ErrorMessage>> {
+async setAiPrice(model: string, input: number, output: number, cacheRead: number, cacheWrite: number) : Promise<Result<AiPriceList, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("set_ai_price", { model, input, output }) };
+    return { status: "ok", data: await TAURI_INVOKE("set_ai_price", { model, input, output, cacheRead, cacheWrite }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2812,6 +2813,14 @@ input: number;
  */
 output: number; 
 /**
+ * Of `input`: read from the provider's cache (#516).
+ */
+cacheRead?: number | null; 
+/**
+ * Of `input`: written to the provider's cache.
+ */
+cacheWrite?: number | null; 
+/**
  * Estimated costs in USD; 0 for a model without a price.
  */
 cost: number }
@@ -2850,6 +2859,14 @@ input: number;
  * USD for a million tokens of the answer.
  */
 output: number; 
+/**
+ * USD for a million tokens of the request read from the provider's cache (#516).
+ */
+cacheRead: number; 
+/**
+ * USD for a million tokens of the request written to the provider's cache.
+ */
+cacheWrite: number; 
 /**
  * Whether the user changed this price from the shipped one.
  */
@@ -3077,6 +3094,14 @@ input: number;
  * Tokens of the answers.
  */
 output: number; 
+/**
+ * Of `input`: read from the provider's cache; left out without any.
+ */
+cacheRead?: number | null; 
+/**
+ * Of `input`: written to the provider's cache.
+ */
+cacheWrite?: number | null; 
 /**
  * Estimated costs in USD at the price list of now.
  */
