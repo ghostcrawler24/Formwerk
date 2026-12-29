@@ -321,6 +321,72 @@ fn the_chat_from_before_becomes_the_first_conversation() {
     assert_eq!(names(&archive(&user_data), ".json").len(), 1);
 }
 
+/// A conversation as it was saved before #514: its AI Change Set has entries without `patch`,
+/// the title of an AI Patch still naming file and fields, and the file has no `outcomes`.
+const CHAT_BEFORE_514: &str = r##"{
+  "id": "20261101-093000-abcdef",
+  "started": "2026-11-01T09:30:00Z",
+  "provider": "claude",
+  "lines": [
+    { "kind": "user", "text": "Nenne den Layer Mauer", "mode": "fullAccess" },
+    { "kind": "changeSet", "entries": [
+      {
+        "title": "Patch an cad/layers.json: /entries/0/name \"Wand\" → \"Mauer\"",
+        "status": "accepted",
+        "changes": [
+          { "entityId": "layer-001", "label": "Layer „Mauer“", "operation": "updated" }
+        ],
+        "warnings": []
+      },
+      {
+        "title": "Wand verschieben",
+        "status": "blocked",
+        "changes": [],
+        "warnings": [],
+        "message": "gesperrt"
+      }
+    ] },
+    { "kind": "ai", "text": "Erledigt." }
+  ]
+}"##;
+
+#[test]
+fn a_conversation_saved_before_the_fields_of_a_patch_is_read_and_stays_in_its_markdown() {
+    let user_data = UserDataFolder::new();
+    let folder = user_data
+        .path()
+        .join("ai/chats/project-valid-hosted-opening");
+    fs::create_dir_all(&folder).unwrap();
+    let id = "20261101-093000-abcdef";
+    fs::write(folder.join(format!("{id}.json")), CHAT_BEFORE_514).unwrap();
+    let (orchestrator, _project) = open(&user_data);
+
+    let list = orchestrator.ai_chats().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].id, id);
+    assert_eq!(list[0].lines, 3);
+    assert_eq!(list[0].first_user.as_deref(), Some("Nenne den Layer Mauer"));
+    let read = orchestrator.ai_chat_by_id(id).unwrap();
+    assert!(matches!(
+        &read.lines[1],
+        AiChatLine::ChangeSet { entries }
+            if entries.len() == 2 && entries.iter().all(|entry| entry.patch.is_none())
+    ));
+
+    // It is the current conversation and goes on; its Markdown is derived with what it holds.
+    let mut current = orchestrator.ai_chat().unwrap();
+    assert_eq!(current, read);
+    current.lines.push(ai("Weiter."));
+    orchestrator.save_ai_chat(&current).unwrap();
+    let markdown = text_of(&archive(&user_data), ".md");
+    for quote in [
+        "> ✓ Patch an cad/layers.json: /entries/0/name \"Wand\" → \"Mauer\" #layer-001 (angenommen)",
+        "> ✗ Wand verschieben (blockiert: gesperrt)",
+    ] {
+        assert!(markdown.contains(quote), "{markdown}");
+    }
+}
+
 #[test]
 fn an_empty_or_invalid_chat_from_before_just_goes() {
     for content in [r#"{"lines":[]}"#, "{ kaputt"] {
