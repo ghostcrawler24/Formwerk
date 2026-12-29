@@ -851,7 +851,7 @@ fn the_proposal_names_entries_fields_and_values_as_the_editors_do() {
             &[
                 "Aufbau „Aussenwand gedämmt“ | Schicht 2: Baustoff | Kalksandstein → Allgemein",
                 "Aufbau „Aussenwand gedämmt“ | Schicht 2: Dicke | 0.175 → 0.2",
-                "Aufbau „Aussenwand gedämmt“ | Schicht 2: Schichtart | Kern → Andere Schicht",
+                "Aufbau „Aussenwand gedämmt“ | Schicht 2: Schichtart | Kern → andere Schicht",
                 "Aufbau „Aussenwand gedämmt“ | Verwenden mit | fehlt → Wand, Dach",
             ],
         ),
