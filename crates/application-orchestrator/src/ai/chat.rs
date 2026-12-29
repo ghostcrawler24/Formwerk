@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::patch_fields::AiPatch;
-use super::provenance::{LAPSED, NAME_ATTEMPTS, file_stem};
+use super::provenance::{NAME_ATTEMPTS, file_stem, lapsed_text};
 use super::store::{UserStore, file_name};
 use super::usage::AiOrderUsage;
 use super::{AiChatLine, AiDirectiveState, AiEntryStatus, AiMode, AiSetEntry};
@@ -192,8 +192,7 @@ pub(super) struct SavedChat {
 pub(super) struct SetOutcome {
     /// The index of the order, a line of the user, among the lines of the chat.
     line: usize,
-    /// Its entries, each accepted, rejected, blocked, or lapsed: rejected with a message that
-    /// begins with [`LAPSED`].
+    /// Its entries, each accepted, rejected, blocked or lapsed.
     pub(super) entries: Vec<AiSetEntry>,
     /// What the AI proposed with the entries that lapsed, as it called the tools: nothing in
     /// the project shows it.
@@ -732,7 +731,7 @@ fn quote(sign: &str, text: &str) -> String {
 fn entry_quote(entry: &AiSetEntry) -> String {
     let sign = match entry.status {
         AiEntryStatus::Accepted | AiEntryStatus::Open => "✓",
-        AiEntryStatus::Rejected | AiEntryStatus::Blocked => "✗",
+        AiEntryStatus::Rejected | AiEntryStatus::Blocked | AiEntryStatus::Lapsed => "✗",
     };
     quote(sign, &entry_text(entry))
 }
@@ -756,8 +755,8 @@ pub(super) fn entry_text(entry: &AiSetEntry) -> String {
     let outcome = match (entry.status, &entry.message) {
         (AiEntryStatus::Accepted, _) => "angenommen".to_string(),
         (AiEntryStatus::Open, _) => "offen".to_string(),
-        (AiEntryStatus::Rejected, Some(message)) if message.starts_with(LAPSED) => message.clone(),
         (AiEntryStatus::Rejected, _) => "abgelehnt".to_string(),
+        (AiEntryStatus::Lapsed, reason) => lapsed_text(reason.as_deref().unwrap_or_default()),
         (AiEntryStatus::Blocked, Some(message)) => format!("blockiert: {message}"),
         (AiEntryStatus::Blocked, None) => "blockiert".to_string(),
     };

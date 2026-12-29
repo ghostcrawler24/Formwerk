@@ -269,6 +269,35 @@ Alter Auftrag ohne Modus
 }
 
 #[test]
+fn only_an_entry_that_lapsed_is_called_so_whatever_the_message_of_a_rejected_one() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let entry = |title: &str, status, message: &str| AiSetEntry {
+        title: title.to_string(),
+        status,
+        changes: Vec::new(),
+        warnings: Vec::new(),
+        message: Some(message.to_string()),
+        patch: None,
+    };
+
+    orchestrator
+        .save_ai_chat(&chat(vec![AiChatLine::ChangeSet {
+            entries: vec![
+                entry("Eins", AiEntryStatus::Rejected, "verfallen: steht im Namen"),
+                entry("Zwei", AiEntryStatus::Lapsed, "neuer Auftrag"),
+            ],
+        }]))
+        .unwrap();
+
+    let markdown = text_of(&archive(&user_data), ".md");
+    assert!(
+        markdown.ends_with("> ✗ Eins (abgelehnt)\n\n> ✗ Zwei (verfallen: neuer Auftrag)\n"),
+        "{markdown}"
+    );
+}
+
+#[test]
 fn an_empty_new_chat_writes_no_file() {
     let user_data = UserDataFolder::new();
     let (orchestrator, _project) = open(&user_data);

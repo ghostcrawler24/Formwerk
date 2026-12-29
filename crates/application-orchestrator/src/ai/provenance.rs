@@ -36,9 +36,6 @@ use crate::{ChangeOperation, Orchestrator, OrchestratorError};
 /// How many times a file name is drawn anew when a file of that name exists.
 pub(super) const NAME_ATTEMPTS: usize = 8;
 
-/// How the message of an entry that lapsed undecided (E3) begins, before the reason.
-pub(super) const LAPSED: &str = "verfallen: ";
-
 /// The folder of the Provenance Log of the AI in the project, as the kernel writes it.
 const LOG_FOLDER: &str = "provenance/ai";
 
@@ -108,7 +105,7 @@ pub(crate) fn result_entries(
     let shown = entry.shown(status);
     let decision = match status {
         AiEntryStatus::Accepted => ProvenanceDecision::Accepted,
-        AiEntryStatus::Rejected => ProvenanceDecision::Rejected,
+        AiEntryStatus::Rejected | AiEntryStatus::Lapsed => ProvenanceDecision::Rejected,
         AiEntryStatus::Blocked | AiEntryStatus::Open => ProvenanceDecision::Blocked,
     };
     let result = |entity_id: Option<String>, operation, message| ProvenanceResultEntry {
@@ -153,13 +150,18 @@ pub(crate) fn result_entries(
     results
 }
 
+/// What the user reads of an entry that lapsed undecided (E3) for `reason`.
+pub(super) fn lapsed_text(reason: &str) -> String {
+    format!("verfallen: {reason}")
+}
+
 /// The result entries of an entry of an AI Change Set that lapsed undecided (E3): rejected,
 /// with the message „verfallen: <`reason`>“.
 pub(crate) fn lapsed_entries(entry: &SetEntry, reason: &str) -> Vec<ProvenanceResultEntry> {
-    result_entries(entry, AiEntryStatus::Rejected)
+    result_entries(entry, AiEntryStatus::Lapsed)
         .into_iter()
         .map(|result| ProvenanceResultEntry {
-            message: Some(format!("{LAPSED}{reason}")),
+            message: Some(lapsed_text(reason)),
             ..result
         })
         .collect()

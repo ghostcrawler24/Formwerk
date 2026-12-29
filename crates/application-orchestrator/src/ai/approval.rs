@@ -33,7 +33,7 @@ use super::change_set::{
 use super::chat::SetOutcome;
 use super::lock_question::AiLockQuestion;
 use super::patch_fields::AiPatch;
-use super::provenance::{LAPSED, OrderRecord, lapsed_entries, log_failure, result_entries};
+use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries};
 use crate::plan_pen_sets::PlanPenSets;
 use crate::renovation_filter::RenovationFilter;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
@@ -525,8 +525,8 @@ impl OpenSet {
                     }
                 };
                 ended.push(AiSetEntry {
-                    message: Some(format!("{LAPSED}{reason}")),
-                    ..entry.shown(AiEntryStatus::Rejected)
+                    message: Some(reason.clone()),
+                    ..entry.shown(AiEntryStatus::Lapsed)
                 });
                 lapsed.push(entry.proposal.input());
                 lapsed_entries(entry, &reason)

@@ -44,7 +44,7 @@ pub struct AiSetEntry {
     /// The Validation Warnings the entry adds to the project, in the kernel's wording; the
     /// AI does not repair them.
     pub warnings: Vec<String>,
-    /// Why a blocked entry is blocked: the kernel's message.
+    /// Why a blocked entry is blocked: the kernel's message; why a lapsed one lapsed.
     #[serde(default)]
     #[specta(optional)]
     pub message: Option<String>,
@@ -67,6 +67,9 @@ pub enum AiEntryStatus {
     Open,
     /// Approval (#223): rejected by the user, or with an entry it depends on.
     Rejected,
+    /// Ended undecided (E3), e.g. by a new order; only in what the orchestrator keeps of an
+    /// AI Change Set that ended (#565).
+    Lapsed,
 }
 
 /// A Change Entry of an entry, named after its component.
