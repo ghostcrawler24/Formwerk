@@ -87,7 +87,7 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 - **Ein AI Repair Attempt** je ungültigem Eintrag; ein Verstoß gegen AI Access oder einen gesperrten Layer lässt als Ersatz nur dieselbe Änderung ohne die gesperrten Bauteile zu ([#512](https://github.com/ghostcrawler24/Formwerk/issues/512)), sonst geht er an die Nachfrage beim Nutzer.
 - **Gesperrte Bauteile** (AI Access `locked`, gesperrter Layer) ändert die KI nicht, auch nicht indirekt; lesen darf sie sie.
 - **Nicht vorschlagen** kann die KI *AI Access ändern*, Wiederherstellen, *CAD-Attribute ergänzen*, *Attribute ändern* (außer für Fenster- und Türtypen, `changeOpeningTypes`) und die Projekt-Einstellungen.
-- **Kein Streaming:** Eine Antwort kommt ganz (Claude: höchstens 16 000 Tokens).
+- **Kein Streaming:** Eine Antwort kommt ganz (Claude: höchstens 16 000 Tokens, das Denken mitgezählt). Kommt sie am Ausgabelimit oder abgelehnt, sagt es der Chat.
 
 ## Was fehlt
 

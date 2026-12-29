@@ -2,11 +2,13 @@
 
 use ai_http::status_failure;
 use ai_provider::{AiError, AiErrorKind, AiResponse, AiToolCall, StopReason, TokenUsage};
-use serde_json::Value;
+use serde_json::{Value, json};
 
-/// The answer with the status `status` and the body `body`: a message for 200, else the
-/// failure with Claude's own message.
-pub(crate) fn response(status: u16, body: &str) -> Result<AiResponse, AiError> {
+use crate::request::ORIGIN;
+
+/// The answer with the status `status` and the body `body` to a request for `model`: a
+/// message for 200, else the failure with Claude's own message.
+pub(crate) fn response(status: u16, body: &str, model: &str) -> Result<AiResponse, AiError> {
     if status != 200 {
         // 404: the address is fixed, so only the model can be missing.
         return Err(status_failure(status, body));
@@ -48,7 +50,7 @@ pub(crate) fn response(status: u16, body: &str) -> Result<AiResponse, AiError> {
             _ => StopReason::Other,
         },
         // Thinking blocks must go back with the tool calls they led to.
-        provider_content: Some(Value::Array(content.clone())),
+        provider_content: Some(json!({ "origin": ORIGIN, "model": model, "blocks": content })),
     })
 }
 

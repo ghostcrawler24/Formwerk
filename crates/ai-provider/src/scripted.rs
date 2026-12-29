@@ -54,6 +54,14 @@ struct ScriptedAnswer {
     tool_calls: Vec<ScriptedToolCall>,
     #[serde(default)]
     tokens: ScriptedTokens,
+    stop_reason: Option<ScriptedStop>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum ScriptedStop {
+    MaxTokens,
+    Other,
 }
 
 #[derive(Debug, Deserialize)]
@@ -144,10 +152,11 @@ impl AiProvider for ScriptedProvider {
             } else {
                 answer.text
             },
-            stop_reason: if tool_calls.is_empty() {
-                StopReason::EndTurn
-            } else {
-                StopReason::ToolUse
+            stop_reason: match answer.stop_reason {
+                Some(ScriptedStop::MaxTokens) => StopReason::MaxTokens,
+                Some(ScriptedStop::Other) => StopReason::Other,
+                None if tool_calls.is_empty() => StopReason::EndTurn,
+                None => StopReason::ToolUse,
             },
             tool_calls,
             tokens: TokenUsage {

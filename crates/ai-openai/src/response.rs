@@ -64,15 +64,19 @@ fn tokens(usage: &Value) -> TokenUsage {
 /// is wrong with it.
 fn tool_call(call: &Value) -> AiToolCall {
     let function = &call["function"];
-    let text = function["arguments"].as_str().unwrap_or_default().trim();
-    let arguments = if text.is_empty() {
-        json!({})
-    } else {
-        serde_json::from_str(text).unwrap_or_else(|_| json!(text))
-    };
     AiToolCall {
         id: call["id"].as_str().unwrap_or_default().to_string(),
         name: function["name"].as_str().unwrap_or_default().to_string(),
-        arguments,
+        arguments: arguments(&function["arguments"]),
+    }
+}
+
+/// The arguments of a call of a tool, which both APIs give as text.
+pub(crate) fn arguments(value: &Value) -> Value {
+    let text = value.as_str().unwrap_or_default().trim();
+    if text.is_empty() {
+        json!({})
+    } else {
+        serde_json::from_str(text).unwrap_or_else(|_| json!(text))
     }
 }

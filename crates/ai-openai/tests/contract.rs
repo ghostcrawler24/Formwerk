@@ -3,7 +3,8 @@
 //! the JSON fixtures under `tests/fixtures/`. No network.
 //!
 //! - A request with tools, attachments and tool results → the HTTP JSON of the Chat
-//!   Completions API; the address of the server lands in the URL, the key in the headers.
+//!   Completions API that local servers speak; the address of the server lands in the URL,
+//!   the key in the headers. OpenAI's own service speaks the Responses API (`responses.rs`).
 //! - The answer with text and with a tool call → [`AiResponse`].
 //! - HTTP 401, 429, 500, an unknown model and no connection → the kind of failure.
 //! - The local server is the same adapter at another address: the key is optional, the
@@ -120,9 +121,9 @@ fn header<'a>(posted: &'a Posted, name: &str) -> Option<&'a str> {
 
 #[test]
 fn a_request_with_tools_attachments_and_tool_results_becomes_the_json_of_chat_completions() {
-    let (provider, transport) = openai(200, "response_text.json");
+    let (provider, transport) = local(200, "response_text.json");
     let request = AiRequest {
-        model: Some("gpt-5".to_string()),
+        model: Some("llama3.1".to_string()),
         system: "Du bist der Assistent von Formwerk.".to_string(),
         stable_system_len: 0,
         messages: vec![
@@ -184,30 +185,12 @@ fn a_request_with_tools_attachments_and_tool_results_becomes_the_json_of_chat_co
     provider.send(&request).unwrap();
 
     let posted = transport.posted.lock().unwrap()[0].clone();
-    assert_eq!(posted.url, "https://api.openai.com/v1/chat/completions");
+    assert_eq!(posted.url, "http://localhost:11434/v1/chat/completions");
     assert_eq!(
         header(&posted, "authorization"),
         Some("Bearer sk-test-1234")
     );
     assert_eq!(posted.body, fixture("request_with_tools.json"));
-}
-
-#[test]
-fn a_request_without_system_text_has_no_system_message_and_openai_gets_its_standard_model() {
-    let (provider, transport) = openai(200, "response_text.json");
-
-    provider.send(&short_request()).unwrap();
-
-    assert_eq!(
-        transport.posted.lock().unwrap()[0].body,
-        json!({
-            "model": "gpt-5",
-            "messages": [{
-                "role": "user",
-                "content": [{ "type": "text", "text": "Antworte mit OK." }]
-            }]
-        })
-    );
 }
 
 #[test]
@@ -276,7 +259,7 @@ fn a_local_server_works_without_a_key_and_without_a_model_name_in_the_request() 
 
 #[test]
 fn an_answer_with_text_becomes_a_response_with_text_and_tokens() {
-    let (provider, _) = openai(200, "response_text.json");
+    let (provider, _) = local(200, "response_text.json");
 
     let response = provider.send(&short_request()).unwrap();
 
@@ -295,7 +278,7 @@ fn an_answer_with_text_becomes_a_response_with_text_and_tokens() {
 
 #[test]
 fn an_answer_with_a_tool_call_becomes_a_tool_call_with_parsed_arguments() {
-    let (provider, _) = openai(200, "response_tool_calls.json");
+    let (provider, _) = local(200, "response_tool_calls.json");
 
     let response = provider.send(&short_request()).unwrap();
 
@@ -403,22 +386,6 @@ fn openai_without_a_key_sends_nothing_and_fails_as_no_key() {
 }
 
 #[test]
-fn the_adapter_ships_a_list_of_models_with_the_standard_model_first() {
-    let (provider, _) = openai(200, "response_text.json");
-
-    let list = provider.models();
-
-    assert_eq!(list.as_of.len(), 10, "a day as YYYY-MM-DD: {}", list.as_of);
-    let first = &list.models[0];
-    assert_eq!(first.id, ai_openai::STANDARD_MODEL);
-    assert_eq!(first.name, "GPT-5");
-    assert!(first.images && first.pdfs);
-    for model in &list.models {
-        assert!(!model.id.is_empty() && !model.name.is_empty(), "{model:?}");
-    }
-}
-
-#[test]
 fn a_local_server_ships_no_models_its_model_is_the_name_typed_in() {
     let (provider, _) = local(200, "response_text.json");
 
@@ -427,44 +394,46 @@ fn a_local_server_ships_no_models_its_model_is_the_name_typed_in() {
 
 #[test]
 fn both_parts_of_the_system_text_go_as_one_message_in_their_order_without_a_mark() {
-    for local_server in [false, true] {
-        let (provider, transport) = if local_server {
-            local(200, "response_text.json")
-        } else {
-            openai(200, "response_text.json")
-        };
-        let stable = "Rolle, Regeln, Kataloge. ";
+    let (provider, transport) = local(200, "response_text.json");
+    let stable = "Rolle, Regeln, Kataloge. ";
 
-        provider
-            .send(&AiRequest {
-                system: format!("{stable}Übersicht: Wand."),
-                stable_system_len: stable.len(),
-                ..short_request()
-            })
-            .unwrap();
+    provider
+        .send(&AiRequest {
+            system: format!("{stable}Übersicht: Wand."),
+            stable_system_len: stable.len(),
+            ..short_request()
+        })
+        .unwrap();
 
-        let body = transport.posted.lock().unwrap()[0].body.clone();
-        assert_eq!(
-            body["messages"][0],
-            json!({
-                "role": "system",
-                "content": "Rolle, Regeln, Kataloge. Übersicht: Wand."
-            })
-        );
-        assert!(!body.to_string().contains("cache"));
-    }
+    let body = transport.posted.lock().unwrap()[0].body.clone();
+    assert_eq!(
+        body["messages"][0],
+        json!({
+            "role": "system",
+            "content": "Rolle, Regeln, Kataloge. Übersicht: Wand."
+        })
+    );
+    assert!(!body.to_string().contains("cache"));
 }
 
 #[test]
 fn cached_tokens_are_a_part_of_the_prompt_tokens_and_count_once() {
-    let (provider, _) = openai_answering(json!({
-        "choices": [{ "message": { "role": "assistant", "content": "Ja." }, "finish_reason": "stop" }],
-        "usage": {
-            "prompt_tokens": 2006,
-            "completion_tokens": 300,
-            "prompt_tokens_details": { "cached_tokens": 1920, "cache_write_tokens": 64 }
-        }
+    let transport = transport(Ok(HttpReply {
+        status: 200,
+        body: json!({
+            "choices": [{
+                "message": { "role": "assistant", "content": "Ja." },
+                "finish_reason": "stop"
+            }],
+            "usage": {
+                "prompt_tokens": 2006,
+                "completion_tokens": 300,
+                "prompt_tokens_details": { "cached_tokens": 1920, "cache_write_tokens": 64 }
+            }
+        })
+        .to_string(),
     }));
+    let provider = OpenAiProvider::compatible(transport, LOCAL_ADDRESS);
 
     let response = provider.send(&short_request()).unwrap();
 
@@ -477,16 +446,4 @@ fn cached_tokens_are_a_part_of_the_prompt_tokens_and_count_once() {
             cache_write: 64,
         }
     );
-}
-
-/// OpenAI over a fake transport that answers 200 with `body`.
-fn openai_answering(body: Value) -> (OpenAiProvider, Arc<FakeTransport>) {
-    let transport = Arc::new(FakeTransport {
-        reply: Ok(HttpReply {
-            status: 200,
-            body: body.to_string(),
-        }),
-        posted: Mutex::new(Vec::new()),
-    });
-    (OpenAiProvider::openai(transport.clone()), transport)
 }

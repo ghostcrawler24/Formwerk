@@ -1,26 +1,17 @@
-//! An [`AiRequest`] as the JSON body of the Chat Completions API.
+//! An [`AiRequest`] as the JSON body of the Chat Completions API, which local servers speak.
 
 use ai_provider::{AiAttachment, AiMessage, AiRequest, AiTool, AiToolCall, AiToolResult};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::{Map, Value, json};
 
-use crate::STANDARD_MODEL;
-
-/// The body of the request: the model (OpenAI's standard model without one; a local server
-/// without one picks its own), the system text as the first message (left out if empty; its
-/// stable part stands first, so the service caches it by itself), the tools and the
-/// conversation.
-pub(crate) fn body(request: &AiRequest, local: bool) -> Value {
+/// The body of the request: the model (a local server without one picks its own), the system
+/// text as the first message (left out if empty; its stable part stands first, so a server
+/// that caches does it by itself), the tools and the conversation.
+pub(crate) fn body(request: &AiRequest) -> Value {
     let mut body = Map::new();
-    match (&request.model, local) {
-        (Some(model), _) => {
-            body.insert("model".to_string(), json!(model));
-        }
-        (None, false) => {
-            body.insert("model".to_string(), json!(STANDARD_MODEL));
-        }
-        (None, true) => {}
+    if let Some(model) = &request.model {
+        body.insert("model".to_string(), json!(model));
     }
     let system = (!request.system.is_empty())
         .then(|| json!({ "role": "system", "content": request.system }));
@@ -83,19 +74,23 @@ fn attachment(attachment: &AiAttachment) -> Value {
             media_type, data, ..
         } => json!({
             "type": "image_url",
-            "image_url": { "url": format!("data:{media_type};base64,{}", BASE64.encode(data)) },
+            "image_url": { "url": data_url(media_type, data) },
         }),
         AiAttachment::Pdf { name, data } => json!({
             "type": "file",
             "file": {
                 "filename": name,
-                "file_data": format!("data:application/pdf;base64,{}", BASE64.encode(data)),
+                "file_data": data_url("application/pdf", data),
             },
         }),
         AiAttachment::Text { name, text } => {
             json!({ "type": "text", "text": format!("Datei {name}:\n{text}") })
         }
     }
+}
+
+pub(crate) fn data_url(media_type: &str, data: &[u8]) -> String {
+    format!("data:{media_type};base64,{}", BASE64.encode(data))
 }
 
 /// A call of a tool; the arguments go as text, as the API has them.
@@ -107,12 +102,16 @@ fn tool_call(call: &AiToolCall) -> Value {
     })
 }
 
-/// A tool result; the API has no flag for a failed call, so the text says it.
+/// A tool result as a message.
 fn tool_result(result: &AiToolResult) -> Value {
-    let content = if result.is_error {
+    json!({ "role": "tool", "tool_call_id": result.call_id, "content": result_text(result) })
+}
+
+/// The text of a tool result; neither API has a flag for a failed call, so the text says it.
+pub(crate) fn result_text(result: &AiToolResult) -> String {
+    if result.is_error {
         format!("Fehler: {}", result.content)
     } else {
         result.content.clone()
-    };
-    json!({ "role": "tool", "tool_call_id": result.call_id, "content": content })
+    }
 }

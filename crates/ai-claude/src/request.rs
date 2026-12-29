@@ -7,18 +7,19 @@ use serde_json::{Map, Value, json};
 
 use crate::STANDARD_MODEL;
 
-/// Most tokens of one answer: room for a long answer while the request still ends before
-/// the transport's timeout without streaming.
+/// Most tokens of one answer, the thinking of the current models included: room for a long
+/// answer while the request still ends before the transport's timeout without streaming.
 const MAX_TOKENS: u32 = 16_000;
+
+/// The mark of the content this adapter wrote into `AiResponse::provider_content`.
+pub(crate) const ORIGIN: &str = "claude-messages";
 
 /// The body of the request: the model (the standard model without one), the system text
 /// ([`system`]; left out if empty, which Claude refuses), the tools and the conversation.
 pub(crate) fn body(request: &AiRequest) -> Value {
     let mut body = Map::new();
-    body.insert(
-        "model".to_string(),
-        json!(request.model.as_deref().unwrap_or(STANDARD_MODEL)),
-    );
+    let model = model(request);
+    body.insert("model".to_string(), json!(model));
     body.insert("max_tokens".to_string(), json!(MAX_TOKENS));
     if !request.system.is_empty() {
         body.insert("system".to_string(), system(request));
@@ -31,9 +32,18 @@ pub(crate) fn body(request: &AiRequest) -> Value {
     }
     body.insert(
         "messages".to_string(),
-        request.messages.iter().map(message).collect(),
+        request
+            .messages
+            .iter()
+            .map(|entry| message(entry, model))
+            .collect(),
     );
     Value::Object(body)
+}
+
+/// The model the request goes to.
+pub(crate) fn model(request: &AiRequest) -> &str {
+    request.model.as_deref().unwrap_or(STANDARD_MODEL)
 }
 
 /// The system text: without a stable part as it is, else as text blocks, the stable one marked
@@ -70,9 +80,9 @@ fn tool(tool: &AiTool) -> Value {
 }
 
 /// A message: the user's with the attachments before the text (as Claude advises), an
-/// answer of Claude as it gave it if it is at hand, else rebuilt from text and tool calls,
-/// and the tool results as a message of the user.
-fn message(message: &AiMessage) -> Value {
+/// answer of the same model as it gave it if it is at hand, else rebuilt from text and tool
+/// calls, and the tool results as a message of the user.
+fn message(message: &AiMessage, model: &str) -> Value {
     match message {
         AiMessage::User { text, attachments } => {
             let mut content: Vec<Value> = attachments.iter().map(attachment).collect();
@@ -84,7 +94,7 @@ fn message(message: &AiMessage) -> Value {
             tool_calls,
             provider_content,
         } => {
-            let content = provider_content.clone().unwrap_or_else(|| {
+            let content = own_content(provider_content.as_ref(), model).unwrap_or_else(|| {
                 let text = (!text.is_empty()).then(|| json!({ "type": "text", "text": text }));
                 text.into_iter()
                     .chain(tool_calls.iter().map(tool_use))
@@ -97,6 +107,13 @@ fn message(message: &AiMessage) -> Value {
             json!({ "role": "user", "content": content })
         }
     }
+}
+
+/// The content blocks of `content`, if Claude wrote them with `model`: thinking blocks are
+/// bound to the model, and another provider's content is nothing Claude reads.
+fn own_content(content: Option<&Value>, model: &str) -> Option<Value> {
+    let content = content?;
+    (content["origin"] == ORIGIN && content["model"] == model).then(|| content["blocks"].clone())
 }
 
 /// An image as an image block, a PDF and a text as a document with the name as its title.

@@ -5,7 +5,8 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ai_provider::{
-    AiError, AiErrorKind, AiMessage, AiRequest, KeyUse, PageFetcher, SecretStore, TokenUsage,
+    AiError, AiErrorKind, AiMessage, AiRequest, KeyUse, PageFetcher, SecretStore, StopReason,
+    TokenUsage,
 };
 
 use super::approval::Lapse;
@@ -90,18 +91,18 @@ pub fn run_ai_order_with(
     // The tokens count however the order ended: the provider took them.
     if let Some(provider) = spent.provider {
         end.usage =
-            lock(orchestrator).record_ai_usage(&provider, spent.model.as_deref(), spent.tokens);
+            lock(orchestrator).record_ai_usage(&provider, spent.model.as_deref(), &spent.requests);
     }
     end
 }
 
-/// What an order cost so far: the provider and model it went to and the tokens of its
-/// answers.
+/// What an order cost so far: the provider and model it went to and the tokens of each of
+/// its requests, as the price of a model may depend on the length of one (#566).
 #[derive(Default)]
 struct Spent {
     provider: Option<String>,
     model: Option<String>,
-    tokens: TokenUsage,
+    requests: Vec<TokenUsage>,
 }
 
 /// What an order starts with, taken from the orchestrator under its lock.
@@ -259,7 +260,7 @@ fn run_order(
         }
         let response = provider.send(&request);
         if let Ok(response) = &response {
-            spent.tokens += response.tokens;
+            spent.requests.push(response.tokens);
         }
         if cancel.is_cancelled() {
             return cancelled(lines);
@@ -278,7 +279,14 @@ fn run_order(
             });
         }
         if response.tool_calls.is_empty() {
+            let unfinished = unfinished(response.stop_reason, response.text.is_empty());
             let set = writes.set;
+            // Nothing came at all: the order failed.
+            if response.text.is_empty() && set.is_empty() {
+                if let Some(reason) = unfinished {
+                    return failed(lines, reason);
+                }
+            }
             record.repair_attempts = set.repair_attempts();
             let mut orchestrator = lock(orchestrator);
             if orchestrator.ai.project != project {
@@ -292,6 +300,12 @@ fn run_order(
             } else {
                 apply(&mut orchestrator, set, record, &mut lines)
             };
+            if let Some(reason) = unfinished {
+                lines.push(AiChatLine::System {
+                    ok: false,
+                    text: reason.to_string(),
+                });
+            }
             return AiOrderEnd {
                 status: AiOrderStatus::Answered,
                 lines,
@@ -332,6 +346,19 @@ fn run_order(
         lines,
         &format!("Die KI hat nach {rounds} Runden noch keine Antwort gegeben."),
     )
+}
+
+/// What the chat says of an answer without tool calls that is not complete (#566): cut off at
+/// the limit of the output, which the thinking of a model counts against, or, without any
+/// text, refused.
+fn unfinished(stop_reason: StopReason, silent: bool) -> Option<&'static str> {
+    match stop_reason {
+        StopReason::MaxTokens => Some("Die Antwort wurde am Ausgabelimit abgeschnitten."),
+        StopReason::Other if silent => {
+            Some("Der Anbieter hat ohne Antwort aufgehört (abgelehnt oder unvollständig).")
+        }
+        _ => None,
+    }
 }
 
 /// Applies the valid entries of `set` as the Undo Step of the order `record` and adds its

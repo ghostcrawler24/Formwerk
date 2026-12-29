@@ -109,6 +109,7 @@ test("the price list shows the models with the day of the list; a price can be c
   const dialog = await openAccounts();
   const list = await within(dialog).findByRole("region", { name: "Preisliste" });
   expect(list).toHaveTextContent("Stand 2026-10-24");
+  expect(list).toHaveTextContent("Ein geänderter Preis gilt für jede Länge.");
   const opus = within(list).getByRole("group", { name: "Preis Claude Opus 5.5" });
   expect(within(opus).getByRole("textbox", { name: "Preis ein für Claude Opus 5.5" })).toHaveValue("4");
   expect(within(opus).getByRole("textbox", { name: "Preis aus für Claude Opus 5.5" })).toHaveValue("20");

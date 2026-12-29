@@ -204,6 +204,8 @@ function PriceList({ usage }: { usage: AiUsageAndPrices }) {
       <h3 className="accounts-heading">Preisliste</h3>
       <p className="accounts-default-model-note">
         US-Dollar je Million Tokens, Stand {prices.asOf}. Ein Modell ohne Preis kostet nichts.
+        Sehr lange Anfragen kosten bei manchen Modellen mehr; die Schätzung rechnet das mit. Ein
+        geänderter Preis gilt für jede Länge.
       </p>
       {prices.prices.map((price) => (
         <PriceRow key={price.model} price={price} usage={usage} onRefusal={setRefusal} />

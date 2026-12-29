@@ -185,7 +185,7 @@ fn a_request_without_model_and_system_goes_to_the_standard_model_without_a_syste
     assert_eq!(
         transport.posted.lock().unwrap()[0].body,
         json!({
-            "model": "claude-opus-5-5",
+            "model": "claude-opus-5-6",
             "max_tokens": 16000,
             "messages": [
                 { "role": "user", "content": [{ "type": "text", "text": "Antworte mit OK." }] }
@@ -333,14 +333,21 @@ fn the_adapter_ships_a_list_of_models_with_the_standard_model_first() {
     assert_eq!(list.as_of.len(), 10, "a day as YYYY-MM-DD: {}", list.as_of);
     let first = &list.models[0];
     assert_eq!(first.id, ai_claude::STANDARD_MODEL);
-    assert_eq!(first.name, "Claude Opus 5.5");
+    assert_eq!(first.name, "Claude Opus 5.6");
     assert!(first.images && first.pdfs);
     for model in &list.models {
         assert!(!model.id.is_empty() && !model.name.is_empty(), "{model:?}");
     }
     let ids: Vec<&str> = list.models.iter().map(|model| model.id.as_str()).collect();
-    assert!(ids.contains(&"claude-sonnet-5-5"), "{ids:?}");
-    assert!(ids.contains(&"claude-haiku-5-5"), "{ids:?}");
+    assert_eq!(
+        ids,
+        [
+            "claude-opus-5-6",
+            "claude-sonnet-5-6",
+            "claude-haiku-5-5",
+            "claude-fable-5-2"
+        ]
+    );
 }
 
 /// A request whose system text has a stable part of `stable` and then `changing` (#516).
@@ -429,4 +436,54 @@ fn the_tokens_read_from_and_written_to_the_cache_count_as_input_once() {
             cache_write: 248,
         }
     );
+}
+
+/// The second round after the answer `response_tool_use.json` to the standard model.
+fn round_after(model: Option<&str>, provider_content: Option<Value>) -> Value {
+    let (provider, _) = answering(200, "response_tool_use.json");
+    let response = provider.send(&short_request()).unwrap();
+    let mut next = short_request();
+    next.model = model.map(str::to_string);
+    next.messages.push(AiMessage::Assistant {
+        text: response.text,
+        tool_calls: response.tool_calls,
+        provider_content: provider_content.or(response.provider_content),
+    });
+    posted_body(&next)["messages"][1]["content"].clone()
+}
+
+#[test]
+fn thinking_blocks_go_back_only_to_the_model_that_wrote_them() {
+    let rebuilt = json!([
+        { "type": "text", "text": "Ich lese die Wand." },
+        { "type": "tool_use", "id": "toolu_01", "name": "read_component", "input": { "id": "wall-001" } }
+    ]);
+
+    assert_eq!(round_after(Some("claude-sonnet-5-6"), None), rebuilt);
+    // The content of another provider in the same conversation.
+    let foreign = json!([{ "type": "reasoning", "encrypted_content": "eA==" }]);
+    assert_eq!(round_after(None, Some(foreign)), rebuilt);
+}
+
+#[test]
+fn a_retired_model_is_not_sent_and_the_failure_names_the_one_to_take() {
+    for (model, replacement) in [
+        ("claude-sonnet-4-5", "claude-sonnet-5-6"),
+        ("claude-sonnet-4-5-20250929", "claude-sonnet-5-6"),
+        ("claude-opus-4-1-20250805", "claude-opus-4-8"),
+    ] {
+        let (provider, transport) = answering(200, "response_text.json");
+
+        let error = provider
+            .send(&AiRequest {
+                model: Some(model.to_string()),
+                ..short_request()
+            })
+            .unwrap_err();
+
+        assert_eq!(error.kind, AiErrorKind::UnknownModel);
+        assert!(error.message.contains(model), "{}", error.message);
+        assert!(error.message.contains(replacement), "{}", error.message);
+        assert!(transport.posted.lock().unwrap().is_empty());
+    }
 }
