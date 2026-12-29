@@ -251,10 +251,7 @@ fn side_surface_errors(
 
 /// Whether `id` names a CAD Attribute entry of `kind`.
 pub(crate) fn resolves(snapshot: &ProjectSnapshot, id: &str, kind: CadAttributeKind) -> bool {
-    snapshot
-        .cad_attributes()
-        .iter()
-        .any(|entry| entry.id() == id && entry.kind() == kind)
+    snapshot.cad_attribute_of(kind, id).is_some()
 }
 
 /// The end of the message, e.g. `hatch-004 is no Hatch Pattern used with cut`, if `id`
@@ -267,9 +264,7 @@ pub(crate) fn not_used_with(
     use_with: &str,
 ) -> Option<String> {
     snapshot
-        .cad_attributes()
-        .iter()
-        .find(|entry| entry.id() == id && entry.kind() == kind)
+        .cad_attribute_of(kind, id)
         .filter(|entry| !entry.is_used_with(use_with))
         .map(|_| format!("{id} is no {} used with {use_with}", kind.label()))
 }
@@ -853,11 +848,7 @@ impl<'a> EntryCheck<'a> {
                 (!resolves(self.snapshot, id, kind)).then(|| format!("{} {id}", kind.label()))
             }
             CriterionReference::Storey(id) => {
-                let exists = self
-                    .snapshot
-                    .storeys()
-                    .iter()
-                    .any(|storey| storey.id() == id);
+                let exists = self.snapshot.first_storey(id).is_some();
                 (!exists).then(|| format!("Storey {id}"))
             }
             CriterionReference::OpeningType(id) => {

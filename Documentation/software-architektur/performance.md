@@ -6,8 +6,8 @@ Code-Analyse; die Messwerte vor M26 stehen in [Abschnitt 12](#12-messungen). Anl
 und bearbeiten, ohne Absturz und ohne Freeze.
 
 Alle Aufwands- und Wirkungsangaben in den Abschnitten 0–11 sind Schätzungen. Vor dem Umsetzen
-kommt die Messung (Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut ist davon erst
-das Messen** (Profil, Generator, Mess-Skript).
+kommt die Messung (Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut sind davon
+das Messen** (Profil, Generator, Mess-Skript) **und der Index im Kernel** ([3.3](#33-index-statt-linearer-suche-im-kernel)).
 
 **Entschieden am 26.11.2026:** Jeder Punkt von Stufe 0–4 und der 2D-Block ist mit dem Nutzer
 durchgegangen ([Abschnitt 11](#11-entscheidungen-26112026)). Wo Abschnitt 11 vom Text der
@@ -269,31 +269,36 @@ sequenceDiagram
 
 ### 3.3 Index statt linearer Suche im Kernel
 
-`ProjectSnapshot::record` sucht linear über alle Records
-([representation.rs:187-192](../../crates/project-kernel/src/representation.rs#L187-L192)).
-Ähnliche Suchen gibt es in `last_object`, `first_storey`, `cad_attribute`,
-`intersection_group.rs` (`object_json`, `LayerJoin::of`), `derivation.rs`
-(`met_derivation_input`, `partner_derivation_input`) und
-`component/wall/validation.rs` (`wall_json`). Pro Wand sind es grob 10–20 solche Suchen,
-dadurch wächst der Aufwand quadratisch.
+**Gebaut (#495).** Vorher ging jede Suche nach Pfad oder ID die ganze Liste durch: pro Wand
+grob 10–20 Mal, dazu je Wand alle Objekte auf der Suche nach ihren Öffnungen. Dadurch wuchs
+der Aufwand quadratisch.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart LR
-    subgraph Heute
+    subgraph Vorher
         A1[Wand i] --> B1[records.iter.find<br/>über alle N]
         B1 --> C1[N × 15 × N<br/>= O N²]
     end
-    subgraph Ziel
+    subgraph Jetzt
         A2[Wand i] --> B2[HashMap.get<br/>O 1]
         B2 --> C2[N × 15<br/>= O N]
     end
 ```
 
-- In `ProjectSnapshot::from_records` einmal aufbauen:
-  `HashMap<PathBuf, usize>` für Records und `HashMap<String, usize>` für Objekte nach ID,
-  ebenso für CAD-Attribute nach ID.
-- **Wirkung bei 5000 Elementen:** von grob 375 Mio. Vergleichen auf 75 000 Lookups.
+- `ProjectSnapshot::from_records` baut einmal den `SnapshotIndex`
+  ([snapshot_index.rs](../../crates/project-kernel/src/snapshot_index.rs)): Positionen in den
+  Listen nach Record-Pfad, Storey-ID, Objekt-ID, Host-ID (`references.hostRef`) und
+  CAD-Attribut-ID, dazu die Project Entity eines Records für die Diagnosen. Bei doppelten IDs
+  hält er alle Positionen. Die Listen bleiben für die Reihenfolge; gespeichert wird nichts.
+- Jeder Snapshot entsteht dort (Laden, Änderung, Merge) und ändert seine Listen danach nicht:
+  Ein veralteter Index ist nicht möglich. Er liegt in einem `Arc`, ein Klon kopiert ihn nicht.
+- **Suchen gehen über den Snapshot**, auch in den Component Modules: `record`, `first_object`,
+  `last_object`, `objects_with_id`, `objects_hosted_by`, `first_storey`, `cad_attribute`,
+  `cad_attribute_of`. Kein `objects().iter().find(…)` nach einer ID.
+- **Richtwert** (Release, erzeugte Projekte, andere Läufe daneben; die Messung nach M26 folgt in
+  Abschnitt 12): `derive_wall_parameters` bei 1000 Elementen 10,0 → 1,2 s, bei 2500
+  165 → 3,6 s; Prüfen bei 2500 6,2 → 1,7 s.
 
 ### 3.4 Einmal ableiten, mehrfach nutzen
 

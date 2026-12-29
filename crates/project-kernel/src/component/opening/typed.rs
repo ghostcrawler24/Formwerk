@@ -31,8 +31,7 @@ use crate::component::window::fields::{
 };
 use crate::component_kind::ComponentKind;
 use crate::derivation::{
-    DerivedOutputKind, DerivedOutputMetadata, WallLayer, cad_attribute, met_derivation_input,
-    wall_layers,
+    DerivedOutputKind, DerivedOutputMetadata, WallLayer, met_derivation_input, wall_layers,
 };
 use crate::numerical_interpretation::{
     round_coordinate, wall_axis, wall_axis_arc, wall_axis_length,
@@ -522,8 +521,7 @@ pub(crate) fn hosted_derivation_input(snapshot: &ProjectSnapshot, wall_id: &str)
         .and_then(|wall| snapshot.record(wall.record_path()))
         .and_then(|record| record.json());
     snapshot
-        .objects()
-        .iter()
+        .objects_hosted_by([wall_id])
         .filter(|object| object.kind().is_hosted_opening())
         .filter_map(|object| {
             let record = snapshot.record(object.record_path())?;
@@ -1528,9 +1526,13 @@ impl SwingSymbol {
 
 /// The Surface of the Building Material `material`, if both exist.
 fn material_surface(snapshot: &ProjectSnapshot, material: Option<&str>) -> Option<String> {
-    let material = cad_attribute(snapshot, CadAttributeKind::BuildingMaterial, material?)?;
+    let material = snapshot.cad_attribute_of(CadAttributeKind::BuildingMaterial, material?)?;
     string_field(material.json(), "surfaceRef")
-        .filter(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface).is_some())
+        .filter(|surface| {
+            snapshot
+                .cad_attribute_of(CadAttributeKind::Surface, surface)
+                .is_some()
+        })
         .map(str::to_string)
 }
 
@@ -1544,11 +1546,12 @@ fn materials_derivation_input(snapshot: &ProjectSnapshot, materials: &[String]) 
             continue;
         }
         seen.push(id);
-        let Some(material) = cad_attribute(snapshot, CadAttributeKind::BuildingMaterial, id) else {
+        let Some(material) = snapshot.cad_attribute_of(CadAttributeKind::BuildingMaterial, id)
+        else {
             continue;
         };
         let surface = string_field(material.json(), "surfaceRef")
-            .and_then(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface));
+            .and_then(|surface| snapshot.cad_attribute_of(CadAttributeKind::Surface, surface));
         for entry in std::iter::once(material).chain(surface) {
             input.push_str(&format!("\n# cad {}\n{}", entry.id(), entry.json()));
         }

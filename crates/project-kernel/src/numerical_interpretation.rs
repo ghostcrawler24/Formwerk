@@ -116,11 +116,7 @@ pub(super) fn resolved_wall_height(snapshot: &ProjectSnapshot, json: &Value) -> 
     let Some(top_storey) = wall_top_storey(json) else {
         return wall_height(json);
     };
-    let elevation = snapshot
-        .storeys()
-        .iter()
-        .find(|storey| storey.id() == top_storey)?
-        .elevation();
+    let elevation = snapshot.first_storey(top_storey)?.elevation();
     let top_offset = match json
         .get("parameters")
         .and_then(|parameters| parameters.get("topOffset"))

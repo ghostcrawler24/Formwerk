@@ -50,9 +50,7 @@ pub(crate) fn flip_openings(
     let mut edits = RecordEdits::new(snapshot);
     for entity_id in &flip.entity_ids {
         let object = snapshot
-            .objects()
-            .iter()
-            .find(|object| object.id() == entity_id)
+            .first_object(entity_id)
             .filter(|object| matches!(object.kind(), ComponentKind::Window | ComponentKind::Door))
             .ok_or_else(|| {
                 ProjectKernelError::invalid_change(format!(

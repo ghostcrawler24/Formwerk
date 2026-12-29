@@ -274,11 +274,7 @@ pub(crate) fn shift_openings(
     wall_id: &str,
     by: f64,
 ) {
-    for object in snapshot
-        .objects()
-        .iter()
-        .filter(|object| object.host_reference() == Some(wall_id))
-    {
+    for object in snapshot.objects_hosted_by([wall_id]) {
         const CENTER: &str = "/parameters/opening/centerDistanceAlongHost";
         let readable = snapshot
             .record(object.record_path())

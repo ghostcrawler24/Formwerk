@@ -108,10 +108,7 @@ fn type_kind_of(json: &Value) -> Option<(ComponentKind, CadAttributeKind)> {
 pub(crate) fn type_of<'s>(snapshot: &'s ProjectSnapshot, json: &Value) -> Option<&'s CadAttribute> {
     let (_, kind) = type_kind_of(json)?;
     let id = json.get("references")?.get(TYPE_REF)?.as_str()?;
-    snapshot
-        .cad_attributes()
-        .iter()
-        .find(|entry| entry.id() == id && entry.kind() == kind)
+    snapshot.cad_attribute_of(kind, id)
 }
 
 /// The window or door `json` as its values resolve: below `parameters`, what its record lacks
@@ -398,9 +395,7 @@ pub(crate) fn opening_kind(
     entity_id: &str,
 ) -> Result<(ComponentKind, CadAttributeKind), ProjectKernelError> {
     snapshot
-        .objects()
-        .iter()
-        .find(|object| object.id() == entity_id)
+        .first_object(entity_id)
         .and_then(|object| match object.kind() {
             ComponentKind::Window => Some((ComponentKind::Window, CadAttributeKind::WindowType)),
             ComponentKind::Door => Some((ComponentKind::Door, CadAttributeKind::DoorType)),

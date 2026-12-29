@@ -692,10 +692,10 @@ fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
         _ => format!("{kind} {id}"),
     };
     for snapshot in snapshots {
-        if let Some(object) = snapshot.objects().iter().find(|object| object.id() == id) {
+        if let Some(object) = snapshot.first_object(id) {
             return named(object.kind().display_name(), object.name());
         }
-        if let Some(storey) = snapshot.storeys().iter().find(|storey| storey.id() == id) {
+        if let Some(storey) = snapshot.first_storey(id) {
             return named("Geschoss", Some(storey.name()));
         }
     }

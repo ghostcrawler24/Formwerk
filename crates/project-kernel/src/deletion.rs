@@ -25,7 +25,7 @@ pub(crate) fn delete_objects(
             "nothing to delete: no ID given",
         ));
     }
-    let is_object = |id: &str| snapshot.objects().iter().any(|object| object.id() == id);
+    let is_object = |id: &str| snapshot.first_object(id).is_some();
     if let Some(id) = ids.iter().find(|id| !is_object(id)) {
         let reason = match snapshot.index().entity(id) {
             Some(entity) => format!(

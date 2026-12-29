@@ -348,9 +348,7 @@ fn overlap_errors(
         // Only the 3D Objects of the same wall, told by their index, so that the records and
         // the coverage of the openings of the other walls are not read for each opening (#302).
         let others = snapshot
-            .objects()
-            .iter()
-            .filter(|object| object.host_reference() == Some(wall_id))
+            .objects_hosted_by([wall_id])
             .filter_map(|object| snapshot.record(object.record_path()));
         for other_record in others {
             let Some(other) = other_record.json() else {

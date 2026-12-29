@@ -423,11 +423,7 @@ fn entity_json<'s>(snapshot: &'s ProjectSnapshot, entry: &ProjectIndexEntry) -> 
             .as_array()?
             .iter()
             .find(|storey| string_field(storey, "id") == Some(entry.id())),
-        EntityKind::CadAttribute(_) => snapshot
-            .cad_attributes()
-            .iter()
-            .find(|attribute| attribute.id() == entry.id())
-            .map(CadAttribute::json),
+        EntityKind::CadAttribute(_) => snapshot.cad_attribute(entry.id()).map(CadAttribute::json),
         _ => snapshot.record(entry.record_path())?.json(),
     }
 }

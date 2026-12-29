@@ -103,7 +103,7 @@ pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
     for reference in &references {
         // Either form of an ID names the Storey or component the records have (#462, #453).
         let id = record_id(&project.id_aliases, &reference.id);
-        if let Some(storey) = snapshot.storeys().iter().find(|storey| storey.id() == id) {
+        if let Some(storey) = snapshot.first_storey(&id) {
             if reference.key.is_some() {
                 unknown.push(reference.text());
             } else {
@@ -126,7 +126,7 @@ pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
                     "components": on_storey,
                 }));
             }
-        } else if let Some(object) = snapshot.objects().iter().find(|object| object.id() == id) {
+        } else if let Some(object) = snapshot.first_object(&id) {
             let has_key = |key: &str| {
                 orchestrator
                     .parameter_list(object.object_type())

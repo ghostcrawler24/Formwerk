@@ -6,18 +6,20 @@
 //! does not replace the projection collections as evidence. This module also
 //! owns record classification, reference interpretation, record attribution,
 //! and the intentionally distinct first- and last-match identity lookups used
-//! by consumers.
+//! by consumers. Where they stand in the collections, the positions of
+//! `snapshot_index.rs` tell (#495).
 //!
 //! Validation still owns rules, diagnostics, and report construction. Change
 //! summarization still owns comparison and diagnostic attachment by path, and
 //! derivation still owns input selection, mathematics, and cache policy.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::error::Error;
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::Value;
 
@@ -28,6 +30,7 @@ use crate::id_scheme::IdScheme;
 use crate::note::{Note, parse_notes};
 use crate::numerical_interpretation::round_coordinate;
 use crate::provenance::{self, InvalidProvenanceLine, ProvenanceEntry};
+use crate::snapshot_index::SnapshotIndex;
 use crate::{ChangedRecord, format_project_record_path};
 
 pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
@@ -56,6 +59,9 @@ pub struct ProjectSnapshot {
     comment_threads: Vec<CommentThread>,
     notes: Vec<Note>,
     index: ProjectIndex,
+    /// Positions in the lists above by path and ID (#495). They change only together, in
+    /// [`Self::from_records`]; shared, so that a clone of the snapshot does not copy it.
+    positions: Arc<SnapshotIndex>,
     /// How changes on this state give out new IDs (ADR 0019); `None` after loading, which
     /// gives out IDs like *Main* but does not make a Branch ID an error (#457).
     id_scheme: Option<IdScheme>,
@@ -68,7 +74,8 @@ impl ProjectSnapshot {
         Self::from_records(root.into(), Vec::new())
     }
 
-    /// Builds projections and Project Index from `records`, in any order.
+    /// Builds projections, Project Index and the positions of the lookups from `records`, in
+    /// any order. Every snapshot comes from here, loaded, after a change or of a merge.
     fn from_records(root: PathBuf, mut records: Vec<ProjectRecord>) -> Self {
         records.sort_by(|left, right| left.relative_path.cmp(&right.relative_path));
 
@@ -95,6 +102,13 @@ impl ProjectSnapshot {
             &comment_threads,
             &notes,
         );
+        let positions = Arc::new(SnapshotIndex::build(
+            &records,
+            &storeys,
+            &objects,
+            &cad_attributes,
+            &index,
+        ));
 
         Self {
             root,
@@ -111,24 +125,28 @@ impl ProjectSnapshot {
             comment_threads,
             notes,
             index,
+            positions,
             id_scheme: None,
         }
     }
 
     /// The project state after `changes`, built in memory exactly as if it had been loaded
     /// from the project folder: each changed record gets its text after the change, or is
-    /// gone if the change deletes it.
+    /// gone if the change deletes it. Of several changes of one record the last counts.
     pub(crate) fn with_changes(&self, changes: &[ChangedRecord]) -> Self {
-        let mut records = self.records.clone();
-        for change in changes {
-            records.retain(|record| record.relative_path != change.path());
-            if let Some(text) = change.after() {
-                records.push(ProjectRecord::new(
-                    change.path().to_path_buf(),
-                    text.to_string(),
-                ));
-            }
-        }
+        let texts: HashMap<&Path, Option<&str>> = changes
+            .iter()
+            .map(|change| (change.path(), change.after()))
+            .collect();
+        let mut records: Vec<ProjectRecord> = self
+            .records
+            .iter()
+            .filter(|record| !texts.contains_key(record.relative_path()))
+            .cloned()
+            .collect();
+        records.extend(texts.into_iter().filter_map(|(path, text)| {
+            Some(ProjectRecord::new(path.to_path_buf(), text?.to_string()))
+        }));
         Self::from_records(self.root.clone(), records)
             .with_optional_id_scheme(self.id_scheme.clone())
     }
@@ -185,10 +203,8 @@ impl ProjectSnapshot {
     }
 
     pub fn record(&self, relative_path: impl AsRef<Path>) -> Option<&ProjectRecord> {
-        let relative_path = relative_path.as_ref();
-        self.records
-            .iter()
-            .find(|record| record.relative_path == relative_path)
+        let position = self.positions.records(relative_path.as_ref()).first()?;
+        Some(&self.records[*position])
     }
 
     pub fn project_metadata(&self) -> Option<&ProjectMetadata> {
@@ -278,39 +294,71 @@ impl ProjectSnapshot {
     }
 
     /// Resolves the first matching Storey projection, preserving collection order.
-    pub(crate) fn first_storey(&self, id: &str) -> Option<&Storey> {
-        self.storeys.iter().find(|storey| storey.id == id)
+    pub fn first_storey(&self, id: &str) -> Option<&Storey> {
+        let position = self.positions.storeys(id).first()?;
+        Some(&self.storeys[*position])
+    }
+
+    /// Resolves the first matching CAD Attribute projection of any kind, preserving
+    /// collection order.
+    pub fn cad_attribute(&self, id: &str) -> Option<&CadAttribute> {
+        self.cad_attributes_with_id(id).next()
+    }
+
+    /// Resolves the first matching CAD Attribute projection of `kind`, preserving collection
+    /// order; an ID of another kind is none.
+    pub fn cad_attribute_of(&self, kind: CadAttributeKind, id: &str) -> Option<&CadAttribute> {
+        self.cad_attributes_with_id(id)
+            .find(|attribute| attribute.kind == kind)
+    }
+
+    fn cad_attributes_with_id(&self, id: &str) -> impl Iterator<Item = &CadAttribute> {
+        self.positions
+            .cad_attributes(id)
+            .iter()
+            .map(|position| &self.cad_attributes[*position])
     }
 
     /// Resolves the first matching 3D Object projection, preserving collection order.
-    pub(crate) fn cad_attribute(&self, id: &str) -> Option<&CadAttribute> {
-        self.cad_attributes
-            .iter()
-            .find(|attribute| attribute.id() == id)
-    }
-
-    pub(crate) fn first_object(&self, id: &str) -> Option<&Object3d> {
-        self.objects.iter().find(|object| object.id == id)
+    pub fn first_object(&self, id: &str) -> Option<&Object3d> {
+        self.objects_with_id(id).next()
     }
 
     /// Resolves the last matching 3D Object projection, as validation historically does.
-    pub(crate) fn last_object(&self, id: &str) -> Option<&Object3d> {
-        self.objects.iter().rev().find(|object| object.id == id)
+    pub fn last_object(&self, id: &str) -> Option<&Object3d> {
+        self.objects_with_id(id).next_back()
+    }
+
+    /// Every 3D Object projection with the ID `id`, in collection order; more than one only
+    /// with a duplicate ID, which is a Validation Error.
+    pub fn objects_with_id(&self, id: &str) -> impl DoubleEndedIterator<Item = &Object3d> {
+        self.positions
+            .objects(id)
+            .iter()
+            .map(|position| &self.objects[*position])
+    }
+
+    /// The 3D Objects that sit in one of `hosts` through `references.hostRef`, e.g. the
+    /// windows and doors of a wall, each once and in collection order.
+    pub fn objects_hosted_by<'h>(
+        &self,
+        hosts: impl IntoIterator<Item = &'h str>,
+    ) -> impl Iterator<Item = &Object3d> {
+        let positions: BTreeSet<usize> = hosts
+            .into_iter()
+            .flat_map(|host| self.positions.hosted_objects(host))
+            .copied()
+            .collect();
+        positions
+            .into_iter()
+            .map(|position| &self.objects[position])
     }
 
     /// Attributes a record only when its indexed entity is unique at that path.
     /// Ambiguous paths then fall back to the raw record's top-level ID, if present.
     pub(crate) fn project_entity_id_for_record_path(&self, path: &Path) -> Option<String> {
-        let mut matching_entries = self
-            .index
-            .entities()
-            .filter(|entry| entry.record_path == path);
-        let first_entry = matching_entries.next();
-
-        if let Some(entry) = first_entry {
-            if matching_entries.next().is_none() {
-                return Some(entry.id.clone());
-            }
+        if let Some(id) = self.positions.only_entity(path) {
+            return Some(id.to_string());
         }
 
         self.record(path)

@@ -115,7 +115,7 @@ pub fn derive_wall_parameters(snapshot: &ProjectSnapshot) -> Vec<WallParameters>
 pub(crate) fn met_derivation_input(snapshot: &ProjectSnapshot, ids: &[String]) -> String {
     ids.iter()
         .filter_map(|id| {
-            let object = snapshot.objects().iter().find(|object| object.id() == id)?;
+            let object = snapshot.first_object(id)?;
             let record = snapshot.record(object.record_path())?;
             let json = record.json()?;
             let partners = if object.kind() == &ComponentKind::Wall {
@@ -144,7 +144,7 @@ fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnec
     partners
         .into_iter()
         .filter_map(|id| {
-            let object = snapshot.objects().iter().find(|object| object.id() == id)?;
+            let object = snapshot.first_object(id)?;
             let record = snapshot.record(object.record_path())?;
             let cad = record
                 .json()
@@ -769,8 +769,7 @@ pub(crate) fn wall_layers(snapshot: &ProjectSnapshot, json: &Value) -> Option<Ve
             hatch_orientation: layer_hatch_orientation(parameters, None),
         }]);
     }
-    let assembly = cad_attribute(
-        snapshot,
+    let assembly = snapshot.cad_attribute_of(
         CadAttributeKind::Assembly,
         string_field(parameters, "assemblyRef")?,
     )?;
@@ -796,13 +795,19 @@ pub(crate) fn wall_layers(snapshot: &ProjectSnapshot, json: &Value) -> Option<Ve
 /// Surface (if it exists) and priority of the Building Material `id`; `None` if there is
 /// no such Building Material or its priority is not an integer from 0 to 999.
 fn building_material(snapshot: &ProjectSnapshot, id: &str) -> Option<(Option<String>, u32)> {
-    let material = cad_attribute(snapshot, CadAttributeKind::BuildingMaterial, id)?.json();
+    let material = snapshot
+        .cad_attribute_of(CadAttributeKind::BuildingMaterial, id)?
+        .json();
     let priority = material
         .get("priority")
         .and_then(Value::as_u64)
         .filter(|priority| *priority <= 999)?;
     let surface = string_field(material, "surfaceRef")
-        .filter(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface).is_some())
+        .filter(|surface| {
+            snapshot
+                .cad_attribute_of(CadAttributeKind::Surface, surface)
+                .is_some()
+        })
         .map(str::to_string);
     Some((surface, u32::try_from(priority).ok()?))
 }
@@ -810,18 +815,6 @@ fn building_material(snapshot: &ProjectSnapshot, id: &str) -> Option<(Option<Str
 /// The `layers` of an Assembly entry.
 pub(crate) fn assembly_layers(assembly: &CadAttribute) -> Option<&Vec<Value>> {
     assembly.json().get("layers")?.as_array()
-}
-
-/// The CAD Attribute entry of `kind` with the ID `id`.
-pub(crate) fn cad_attribute<'a>(
-    snapshot: &'a ProjectSnapshot,
-    kind: CadAttributeKind,
-    id: &str,
-) -> Option<&'a CadAttribute> {
-    snapshot
-        .cad_attributes()
-        .iter()
-        .find(|entry| entry.kind() == kind && entry.id() == id)
 }
 
 /// The Base and Top Storey of the wall `json` with their elevations, as text for its
@@ -833,10 +826,7 @@ pub(crate) fn storey_derivation_input(snapshot: &ProjectSnapshot, json: &Value) 
     [("base", base_storey), ("top", wall_top_storey(json))]
         .into_iter()
         .filter_map(|(role, id)| {
-            let storey = snapshot
-                .storeys()
-                .iter()
-                .find(|storey| Some(storey.id()) == id)?;
+            let storey = snapshot.first_storey(id?)?;
             Some(format!(
                 "
 # {role} storey {} elevation {}",
@@ -861,7 +851,7 @@ pub(crate) fn cad_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> 
         .into_iter()
         .collect();
     if let Some(assembly) = string_field(parameters, "assemblyRef")
-        .and_then(|id| cad_attribute(snapshot, CadAttributeKind::Assembly, id))
+        .and_then(|id| snapshot.cad_attribute_of(CadAttributeKind::Assembly, id))
     {
         entries.push(assembly);
         materials.extend(
@@ -873,14 +863,15 @@ pub(crate) fn cad_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> 
         );
     }
     for material in deduplicate_preserving_order(materials) {
-        let Some(material) = cad_attribute(snapshot, CadAttributeKind::BuildingMaterial, &material)
+        let Some(material) =
+            snapshot.cad_attribute_of(CadAttributeKind::BuildingMaterial, &material)
         else {
             continue;
         };
         entries.push(material);
         entries.extend(
             string_field(material.json(), "surfaceRef")
-                .and_then(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface)),
+                .and_then(|surface| snapshot.cad_attribute_of(CadAttributeKind::Surface, surface)),
         );
     }
     // The Surfaces of the sides (#187) and of all sides (#196): whether they exist decides
@@ -890,7 +881,7 @@ pub(crate) fn cad_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> 
             .into_iter()
             .map(|(_, surface)| surface)
             .chain(all_sides_surface_id(json))
-            .filter_map(|surface| cad_attribute(snapshot, CadAttributeKind::Surface, surface)),
+            .filter_map(|surface| snapshot.cad_attribute_of(CadAttributeKind::Surface, surface)),
     );
     entries
         .iter()
@@ -902,8 +893,11 @@ pub(crate) fn cad_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> 
 /// [`WallParameters::side_surface`], [`crate::SlabParameters::side_surface`]): the one `parameters.sideSurfaces` names for the side,
 /// else that of all sides, `parameters.surface` (#196).
 pub(crate) fn side_surfaces(snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, String> {
-    let exists =
-        |surface: &&str| cad_attribute(snapshot, CadAttributeKind::Surface, surface).is_some();
+    let exists = |surface: &&str| {
+        snapshot
+            .cad_attribute_of(CadAttributeKind::Surface, surface)
+            .is_some()
+    };
     let sides = side_surface_ids(json);
     let all_sides = all_sides_surface_id(json).filter(exists);
     sides_of(json)

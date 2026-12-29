@@ -186,11 +186,7 @@ pub(crate) fn move_openings_into_parts(
     // same part.
     let mut moved = BTreeSet::from([wall_id]);
     let mut level: Vec<(&str, &str)> = Vec::new();
-    for object in snapshot
-        .objects()
-        .iter()
-        .filter(|object| object.host_reference() == Some(wall_id))
-    {
+    for object in snapshot.objects_hosted_by([wall_id]) {
         let Some(mut opening) = record_of(object) else {
             continue;
         };
@@ -221,8 +217,7 @@ pub(crate) fn move_openings_into_parts(
     }
     while !level.is_empty() {
         let hosted = snapshot
-            .objects()
-            .iter()
+            .objects_hosted_by(level.iter().map(|(id, _)| *id))
             .filter(|object| !moved.contains(object.id()))
             .filter_map(|object| {
                 let host = object.host_reference()?;

@@ -405,9 +405,7 @@ fn check_settings(
 /// The kind of the entry `id` of `snapshot`.
 fn kind_of(snapshot: &ProjectSnapshot, id: &str) -> Result<CadAttributeKind, ProjectKernelError> {
     snapshot
-        .cad_attributes()
-        .iter()
-        .find(|entry| entry.id() == id)
+        .cad_attribute(id)
         .map(CadAttribute::kind)
         .ok_or_else(|| no_cad_attribute(id))
 }

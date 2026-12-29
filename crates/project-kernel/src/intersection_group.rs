@@ -43,12 +43,8 @@ impl LayerJoin {
     /// that is no whole number of at least 0 (a Validation Error), shown unless `visible` is
     /// false. A Layer that does not exist counts as one with neither field.
     fn of(snapshot: &ProjectSnapshot, json: &Value) -> Self {
-        let layer = string_field(json, "layerRef").and_then(|id| {
-            snapshot
-                .cad_attributes()
-                .iter()
-                .find(|entry| entry.kind() == CadAttributeKind::Layer && entry.id() == id)
-        });
+        let layer = string_field(json, "layerRef")
+            .and_then(|id| snapshot.cad_attribute_of(CadAttributeKind::Layer, id));
         let field = |key| layer.and_then(|layer| layer.json().get(key));
         Self {
             group: field("intersectionGroup")
@@ -230,6 +226,6 @@ fn stands_on(wall: &[Vec<Vertex>], slab: &[Vec<Vertex>]) -> bool {
 
 /// The Project Record of the 3D Object `id`, if it exists and is readable.
 fn object_json<'s>(snapshot: &'s ProjectSnapshot, id: &str) -> Option<&'s Value> {
-    let object = snapshot.objects().iter().find(|object| object.id() == id)?;
+    let object = snapshot.first_object(id)?;
     snapshot.record(object.record_path())?.json()
 }

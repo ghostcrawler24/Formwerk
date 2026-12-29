@@ -69,6 +69,7 @@ mod slab_edit;
 mod slab_from_walls;
 mod slab_polygon;
 mod slab_slope;
+mod snapshot_index;
 mod split_objects;
 mod storey_change;
 mod storey_move;
