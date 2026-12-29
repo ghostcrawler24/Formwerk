@@ -1,6 +1,6 @@
 //! The history of the open project: its Undo Steps for Rückgängig and Wiederholen, in
-//! memory only, as long as the project is open (ADR 0005). It survives every reload of the
-//! project after a change; creating, opening and closing a project empty it.
+//! memory only, as long as the project is open (ADR 0005). It survives every change of the
+//! project; creating, opening and closing a project empty it.
 
 use project_kernel::ProjectChange;
 

@@ -101,7 +101,7 @@ impl Orchestrator {
                 );
             }
             AiLockAnswer::Unlock => {
-                // Its reload checks the open set again.
+                // The change checks the open set again.
                 let freed = self.change_ai_access(&question.entity_ids, AiAccess::Free)?;
                 if freed.status != ChangeStatus::Accepted {
                     return Ok(freed);

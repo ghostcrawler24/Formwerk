@@ -24,9 +24,9 @@ pub struct StoreyEntry {
 
 impl Orchestrator {
     /// Gives the open project the Storeys `storeys`, its complete new list, through
-    /// „Änderung anwenden“ of the Project Kernel, then reloads the project through the
-    /// kernel. An entry without ID is a new Storey, a Storey missing from the list is
-    /// deleted, and the walls of a Storey with a new elevation move with it. An accepted
+    /// „Änderung anwenden“ of the Project Kernel, then makes the state
+    /// after it the open one. An entry without ID is a new Storey, a Storey missing from the list
+    /// is deleted, and the walls of a Storey with a new elevation move with it. An accepted
     /// change is the Undo Step „Geschosse ändern“; one that changes no file is none.
     ///
     /// A change the kernel blocks, e.g. deleting a Storey that a wall stands on, is a result

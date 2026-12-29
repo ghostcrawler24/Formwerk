@@ -17,7 +17,9 @@ use application_orchestrator::ai::{
 use application_orchestrator::{AiAccess, ChangeOperation, ChangeStatus, Orchestrator, Stage};
 
 mod support;
-use support::{FakeEngine, ProjectFixture, UserDataFolder, folder_contents, orchestrator_with};
+use support::{
+    FakeEngine, ProjectFixture, RemovalLock, UserDataFolder, folder_contents, orchestrator_with,
+};
 
 /// The fixture `valid-wall-hosted-opening` (wall-001 with a window) open in a new
 /// orchestrator whose only AI provider plays `script`.
@@ -375,6 +377,65 @@ fn the_preview_derives_the_proposed_state_once() {
     // The open project stays as it is; only the state with the first wall is new.
     let profile = orchestrator.last_profile().unwrap();
     assert_eq!(profile.stage(Stage::Derive).count, 1);
+}
+
+/// The entries accepted together go on the state each one leaves, loaded once before the first
+/// (#499).
+#[test]
+fn accepting_two_entries_loads_the_project_once() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open_with(
+        &user_data,
+        &proposing(&[
+            propose_wall([0.0, 5.0], [4.0, 5.0]),
+            propose_wall([0.0, 9.0], [4.0, 9.0]),
+            propose_wall([0.0, 13.0], [4.0, 13.0]),
+        ]),
+    );
+    order(&orchestrator, "Drei Wände");
+    let mut orchestrator = orchestrator.lock().unwrap();
+
+    let result = orchestrator
+        .profiled("decide_ai_entries", |orchestrator| {
+            orchestrator.decide_ai_entries(&[1, 2], AiDecision::Accept)
+        })
+        .unwrap();
+
+    assert_eq!(result.status, ChangeStatus::Accepted, "{result:?}");
+    assert_eq!(result.entries.len(), 2);
+    let profile = orchestrator.last_profile().unwrap();
+    assert_eq!(profile.stage(Stage::Load).count, 1);
+}
+
+/// An entry whose write fails is blocked; the next one goes on what is on disk then.
+#[test]
+fn after_an_entry_that_cannot_be_written_the_next_one_goes_on_the_state_on_disk() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, project) = open_with(
+        &user_data,
+        &proposing(&[
+            r#"{ "name": "propose_change", "arguments": { "change": {
+            "type": "deleteObjects", "entityIds": ["wall-001"] } } }"#
+                .to_string(),
+            propose_wall([0.0, 5.0], [4.0, 5.0]),
+        ]),
+    );
+    order(&orchestrator, "Ersetze die Wand");
+    let mut orchestrator = orchestrator.lock().unwrap();
+    let lock = RemovalLock::new(&project.path().join("objects/wall-001/object.json"));
+
+    let result = orchestrator
+        .decide_ai_entries(&[1, 2], AiDecision::Accept)
+        .unwrap();
+    drop(lock);
+
+    assert_eq!(result.status, ChangeStatus::Blocked);
+    let walls: Vec<&str> = result.state.scenes[0]
+        .walls
+        .iter()
+        .map(|wall| wall.entity_id.as_str())
+        .collect();
+    assert_eq!(walls, ["wall-001", "wall-002"]);
 }
 
 #[test]

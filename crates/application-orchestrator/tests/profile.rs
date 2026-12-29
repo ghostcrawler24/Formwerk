@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use application_orchestrator::{
-    ActionProfile, NewWindow, OpeningAnchor, Orchestrator, PROFILE_PREFIX, ParameterSetting,
-    RenovationFilter, Stage, WallSide,
+    ActionProfile, ChangeStatus, NewWindow, OpeningAnchor, Orchestrator, PROFILE_PREFIX,
+    ParameterSetting, RenovationFilter, Stage, WallSide,
 };
 use serde_json::Value;
 
@@ -137,8 +137,8 @@ fn a_change_sends_only_the_new_component_to_the_engine() {
     assert_accepted(&result);
     let profile = orchestrator.last_profile().unwrap();
     assert_eq!(profile.action(), "create_wall");
-    // Loaded and validated by the kernel for the change, and again to reload the project.
-    assert_eq!(counts(profile), [2, 2, 1, 1, 1]);
+    // Loaded and validated by the kernel for the change; its state is the open one then (#499).
+    assert_eq!(counts(profile), [1, 1, 1, 1, 1]);
     assert_eq!(engine.built_walls().len() - built_before, 1);
     assert_eq!((profile.cache_hits(), profile.cache_misses()), (2, 1));
 }
@@ -157,10 +157,53 @@ fn a_deletion_counts_the_checks_the_kernel_makes_of_the_state_before() {
         .unwrap();
 
     assert_accepted(&result);
-    // The state after it, twice the state before it (for new errors and for the Change Entry
-    // of the deleted wall), and the reloaded project.
+    // The state after it, and twice the state before it (for new errors and for the Change
+    // Entry of the deleted wall).
     let profile = orchestrator.last_profile().unwrap();
-    assert_eq!(counts(profile), [2, 4, 1, 0, 1]);
+    assert_eq!(counts(profile), [1, 3, 1, 0, 1]);
+}
+
+/// Rückgängig and Wiederholen are changes like any other; a blocked one leaves the open
+/// project, so there is nothing to derive or to draw.
+#[test]
+fn undo_redo_and_a_blocked_change_load_the_project_once() {
+    hide_machine_git_configuration();
+    let folder = project_with_two_walls();
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _) = opened(&folder, &user_data);
+    assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 10.0], [4.0, 10.0]))
+            .unwrap(),
+    );
+
+    // The deletion of the wall validates as in the test before this one.
+    let undone = orchestrator
+        .profiled("undo", |orchestrator| orchestrator.undo())
+        .unwrap();
+    assert_accepted(&undone);
+    let [load, _, derive, occt, state] = counts(orchestrator.last_profile().unwrap());
+    assert_eq!([load, derive, occt, state], [1, 1, 0, 1]);
+
+    let redone = orchestrator
+        .profiled("redo", |orchestrator| orchestrator.redo())
+        .unwrap();
+    assert_accepted(&redone);
+    assert_eq!(
+        counts(orchestrator.last_profile().unwrap()),
+        [1, 1, 1, 1, 1]
+    );
+
+    let blocked = orchestrator
+        .profiled("create_wall", |orchestrator| {
+            orchestrator.create_wall(&wall_from([1.0, 1.0], [1.0, 1.0]))
+        })
+        .unwrap();
+    assert_eq!(blocked.status, ChangeStatus::Blocked);
+    assert_eq!(
+        counts(orchestrator.last_profile().unwrap()),
+        [1, 1, 0, 0, 1]
+    );
 }
 
 #[test]

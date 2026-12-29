@@ -8,8 +8,9 @@ und bearbeiten, ohne Absturz und ohne Freeze.
 Alle Aufwands- und Wirkungsangaben in den Abschnitten 0–11 sind Schätzungen. Vor dem Umsetzen
 kommt die Messung (Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut sind davon
 das Messen** (Profil, Generator, Mess-Skript)**, der Index im Kernel**
-([3.3](#33-index-statt-linearer-suche-im-kernel)) **und das `DerivedModel`**
-([3.4](#34-einmal-ableiten-mehrfach-nutzen)).
+([3.3](#33-index-statt-linearer-suche-im-kernel))**, das `DerivedModel`**
+([3.4](#34-einmal-ableiten-mehrfach-nutzen)) **und das einmalige Laden und Prüfen beim Öffnen
+und bei einer Änderung** ([3.5](#35-doppeltes-laden-und-validieren-streichen)).
 
 **Entschieden am 26.11.2026:** Jeder Punkt von Stufe 0–4 und der 2D-Block ist mit dem Nutzer
 durchgegangen ([Abschnitt 11](#11-entscheidungen-26112026)). Wo Abschnitt 11 vom Text der
@@ -164,7 +165,7 @@ flowchart TD
     B --> C[validate_project]
     C --> D[change_summary<br/>lineare Suche pro Objekt]
     D --> E[schreiben]
-    E --> F[reload: load_project + validate]
+    E --> F["Stand der Änderung übernehmen<br/>(#499, vorher laden + prüfen)"]
     F --> G[DerivedModel::of<br/>für alle Elemente]
     G --> H{Cache-Key<br/>bekannt?}
     H -- ja: fast alle --> I[Mesh aus Cache]
@@ -389,12 +390,40 @@ flowchart TD
 | Ablauf | heute | Ziel |
 |---|---|---|
 | Öffnen | gebaut (#498): 1× / 1×; vorher 3× `load_project`, 3× `validate_project` | 1× / 1× |
-| Änderung | 2× laden, 2× validieren | geänderten Snapshot direkt übernehmen, 1× validieren |
+| Änderung | gebaut (#499): 1× / 1× (Löschen 1× / 3×); vorher 2× / 2× (2× / 4×) | 1× laden, danach weder laden noch prüfen |
 | `workingChanges()` nach jedem Zustand | 3. Laden + Validieren + Commit-Stand parsen | Ergebnis im Orchestrator cachen; Commit-Stand geparst im Speicher halten |
 
-- Nach `apply_change_from` hat der Kernel den neuen Snapshot schon. `reload()`
-  ([changes.rs:493-500](../../crates/application-orchestrator/src/changes.rs#L493-L500)) muss ihn
-  nicht noch einmal von der Platte lesen.
+- **Änderung, gebaut (#499).** Vorher lud der Kernel das Projekt für die Änderung, prüfte den
+  Stand danach und schrieb ihn; dann las und prüfte `reload()` denselben Stand noch einmal.
+  - Jetzt lädt [state_on_disk.rs](../../crates/application-orchestrator/src/state_on_disk.rs)
+    den Ordner einmal **vor** dem Anwenden (`load_for_change`), wendet die Änderung darauf an
+    (`apply_to_disk`) und übernimmt Snapshot und `ValidationReport` des Kernels als offenes
+    Projekt (`adopt`). Das gilt für jede Änderung über `Orchestrator::apply`, für Rückgängig und
+    Wiederholen, für die Einträge eines AI Change Set (zusammen einmal laden; jeder Eintrag geht
+    auf den Stand nach dem vorigen) und für den Provenance Log der KI (einmal laden, einmal
+    prüfen).
+  - **Änderungen von Hand im Projektordner** kommen mit diesem einen Laden in den Zustand: Der
+    Kernel baut den Stand danach aus dem geladenen, nicht aus dem im Speicher. Eine von Hand
+    geänderte Datei steht also nach der nächsten Änderung im Zustand, wie vorher. Was jemand
+    zwischen dem Laden und dem Ende des Schreibens an anderen Dateien ändert, kommt erst mit der
+    nächsten Änderung dazu.
+  - Eine blockierte Änderung lässt das offene Projekt, wie es ist, ohne neues Ableiten. Nur wenn
+    der geladene Stand ein anderer ist (von Hand geändert), wird er geprüft und übernommen;
+    ebenso, wenn Rückgängig eine von außen geänderte Datei meldet.
+  - Nach einem Schreibfehler wird der Ordner neu geladen, weil niemand sicher weiß, was darauf
+    steht. Das ID-Schema wird für jeden übernommenen Stand neu bestimmt (`branch-codes.json`).
+  - Weiter geladen wird, wo nicht der Kernel geschrieben hat: Branch-Wechsel, Merge, Pull,
+    Migration der IDs, neues Kürzel (`branch-codes.json`).
+  - Dass der Stand im Speicher der auf der Platte ist (Records mit Text und Reihenfolge,
+    Projektionen, Project Index, ID-Schema, Diagnosen), prüft der Orchestrator der Tests nach
+    **jeder** Änderung in allen Testprogrammen (`set_after_change`, `assert_as_on_disk` in
+    `tests/support`).
+  - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; Median aus zehn
+    Wänden, in Klammern die Spanne): Wand anlegen bei 1000 Elementen 0,9 (0,7–1,7) → 0,5 s
+    (0,4–0,6), bei 2500 2,7 (1,8–4,0) → 1,8 s (1,3–3,4). Im ruhigeren der beiden Durchgänge bei
+    2500 verteilt sich das so: Laden 0,8–1,1 → 0,5–0,6 s, Prüfen 0,5–0,6 → 0,3 s, Ableiten
+    unverändert 0,3–0,4 s, Rest 0,1 s. Größter Posten bleibt das eine Laden: Es liest jede Datei
+    des Ordners (`collect_project_records` in `representation.rs`).
 - **Öffnen, gebaut (#498).** Vorher lud `complete_cad_attributes` das Projekt für das ID-Schema
   und noch einmal für die Ergänzung und prüfte es davor und danach, auch wenn nichts fehlte;
   dann lud und prüfte das Öffnen selbst.

@@ -50,7 +50,8 @@ flowchart TD
     opOpen --> load
     opWall --> apply
     apply -->|"prüft den neuen Stand,<br/>schreibt nur ohne Fehler"| val
-    opWall -->|"danach neu laden"| load
+    opWall -->|"lädt einmal vor der Änderung"| load
+    apply -->|"Stand danach, schon geprüft"| snap
     opCommit -->|"prüft den Ordner"| load
     load --> snap
     snap --> val
@@ -102,6 +103,10 @@ flowchart LR
 ```
 
 *Als Datei: [SVG](diagramme/svg/project-kernel-laden-pruefen.svg) · [PNG](diagramme/png/project-kernel-laden-pruefen.png)*
+
+## Der Stand nach einer Änderung
+
+Vor jeder Änderung wird der Projektordner einmal geladen, so kommen auch Änderungen von Hand in den Zustand. `apply_change_to` prüft die Änderung auf diesem Stand, schreibt sie und gibt mit `ChangeCheck::into_parts()` das Ergebnis und den Snapshot danach zurück, im Speicher gebaut wie frisch geladen. Der Application Orchestrator übernimmt ihn samt `ValidationReport` als offenes Projekt, ohne den Ordner noch einmal zu lesen oder zu prüfen ([#499](https://github.com/ghostcrawler24/Formwerk/issues/499), [Performance 3.5](performance.md#35-doppeltes-laden-und-validieren-streichen)). Neu geladen wird nur nach einem Schreibfehler und dort, wo nicht der Kernel geschrieben hat (Branch-Wechsel, Merge, Pull, Migration der IDs, Kürzel eines Branches). `write_ai_provenance_to` hält es mit dem Provenance Log der KI ebenso.
 
 ## Die Dateien
 

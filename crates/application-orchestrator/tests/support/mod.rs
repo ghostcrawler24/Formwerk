@@ -17,7 +17,10 @@ use application_orchestrator::{
 };
 use geometry::{DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Solid};
 use git2::{ConfigLevel, ErrorCode, Repository};
-use project_kernel::IdRandom;
+use project_kernel::{
+    IdRandom, IdScheme, ProjectRecord, ProjectSnapshot, ValidationReport, branch_code_of,
+    load_project, validate_project,
+};
 use version_control_git::GitVersionControl;
 
 #[path = "../../../../tests/support/project_fixture.rs"]
@@ -34,7 +37,8 @@ pub fn orchestrator(user_data: &UserDataFolder) -> Orchestrator {
 
 /// An orchestrator over real Git and `engine` that keeps its user-local data in
 /// `user_data`. The random parts of its Branch IDs are the fixed sequence with seed 1
-/// (`m23ynw`, `02smkj`, `gw3c9t`, `zck2fz`, …), like the mock's.
+/// (`m23ynw`, `02smkj`, `gw3c9t`, `zck2fz`, …), like the mock's. After every change it checks
+/// that the state in memory is the one on disk ([`assert_as_on_disk`], #499).
 pub fn orchestrator_with(
     engine: impl GeometryEngine + Send + 'static,
     user_data: &UserDataFolder,
@@ -45,7 +49,73 @@ pub fn orchestrator_with(
         user_data.path(),
     );
     orchestrator.set_id_random(IdRandom::seeded(1));
+    orchestrator.set_after_change(Arc::new(assert_as_on_disk));
     orchestrator
+}
+
+/// The open state `snapshot` with its validation `report` is what a fresh load of its folder
+/// gives (#499): the same records with their texts in the same order, what the kernel reads
+/// from them, the Project Index, the ID-Schema of the branch that is checked out, and the
+/// diagnostics.
+#[track_caller]
+pub fn assert_as_on_disk(snapshot: &ProjectSnapshot, report: &ValidationReport) {
+    let loaded = load_project(snapshot.root()).expect("the project folder should load");
+    let loaded = match id_scheme_on_disk(&loaded) {
+        Some(scheme) => loaded.with_id_scheme(scheme),
+        None => loaded,
+    };
+
+    let paths = |snapshot: &ProjectSnapshot| {
+        let path = |record: &ProjectRecord| record.relative_path().display().to_string();
+        snapshot.records().iter().map(path).collect::<Vec<_>>()
+    };
+    assert_eq!(paths(snapshot), paths(&loaded), "the records in memory");
+    for (record, on_disk) in snapshot.records().iter().zip(loaded.records()) {
+        let path = record.relative_path().display();
+        assert_eq!(record.text(), on_disk.text(), "the text of {path}");
+    }
+    assert_eq!(projections(snapshot), projections(&loaded));
+    assert_eq!(snapshot.index(), loaded.index(), "the Project Index");
+    assert_eq!(scheme_view(snapshot), scheme_view(&loaded), "the ID-Schema");
+    assert_eq!(report, &validate_project(&loaded), "the diagnostics");
+}
+
+/// The lists the kernel reads from the records of `snapshot`, in their order.
+fn projections(snapshot: &ProjectSnapshot) -> [String; 11] {
+    [
+        format!("{:?}", snapshot.project_metadata()),
+        format!("{:?}", snapshot.storeys()),
+        format!("{:?}", snapshot.assets()),
+        format!("{:?}", snapshot.objects()),
+        format!("{:?}", snapshot.views()),
+        format!("{:?}", snapshot.annotation_objects()),
+        format!("{:?}", snapshot.view_overrides()),
+        format!("{:?}", snapshot.provenance_logs()),
+        format!("{:?}", snapshot.cad_attributes()),
+        format!("{:?}", snapshot.comment_threads()),
+        format!("{:?}", snapshot.notes()),
+    ]
+}
+
+/// The ID-Schema of the project `loaded`: *Main* on `main`, *Branch mit Code* in a branch with
+/// a code in its `branch-codes.json`, else none.
+fn id_scheme_on_disk(loaded: &ProjectSnapshot) -> Option<IdScheme> {
+    let repository = Repository::open(loaded.root()).ok()?;
+    let head = repository.find_reference("HEAD").ok()?;
+    let branch = head.symbolic_target()?.strip_prefix("refs/heads/")?;
+    if branch == "main" {
+        return Some(IdScheme::Main);
+    }
+    IdScheme::branch(branch_code_of(loaded, branch)?, IdRandom::system())
+}
+
+/// Whether `snapshot` is explicitly *Main*, and its Branch Code.
+fn scheme_view(snapshot: &ProjectSnapshot) -> (bool, Option<&str>) {
+    let code = match snapshot.id_scheme() {
+        IdScheme::Main => None,
+        IdScheme::Branch { code, .. } => Some(code.as_str()),
+    };
+    (snapshot.is_explicitly_main(), code)
 }
 
 /// Geometry engine without OpenCascade. It turns every solid into a display mesh of one

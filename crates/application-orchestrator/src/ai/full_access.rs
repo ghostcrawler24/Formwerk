@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use project_kernel::{ChangeStatus, ProjectChange, RecordRestoration};
 
 use super::change_set::{ChangeSet, EntryCheck, blocked};
+use crate::projects::kernel_error;
 use crate::{Orchestrator, OrchestratorError};
 
 /// Most characters of the order in the name of its Undo Step.
@@ -18,8 +19,8 @@ impl Orchestrator {
     /// Applies the valid entries of `set` to the open project in order, each checked again
     /// on the project as it is now, with the components the user allowed once (#226): one
     /// the kernel blocks now, or refuses, becomes blocked with its message. The entries
-    /// applied are one Undo Step named after the order `order_text`; then the project is
-    /// reloaded. Returns whether a file changed.
+    /// applied are one Undo Step named after the order `order_text`; then the state after
+    /// them becomes the open one. Returns whether a file changed.
     pub(crate) fn apply_ai_change_set(
         &mut self,
         set: &mut ChangeSet,
@@ -33,7 +34,8 @@ impl Orchestrator {
 
     /// Applies the valid ones of the entries `which` of `set` in their order, as
     /// [`Self::apply_ai_change_set`] does with all (Approval, #223: those the user accepts in
-    /// one decision): one Undo Step, then the project is reloaded.
+    /// one decision): one Undo Step. The project is loaded once, before the first entry; each
+    /// further one goes on the state after the one before (#499).
     pub(crate) fn apply_ai_entries(
         &mut self,
         set: &mut ChangeSet,
@@ -43,6 +45,9 @@ impl Orchestrator {
         let folder = self.open_folder()?;
         let before = self.current_project()?.snapshot.clone();
         let source = set.source();
+        let mut disk = self
+            .load_for_change(&folder)
+            .map_err(|error| kernel_error(&folder, error))?;
         let mut undo = Vec::new();
         let mut redo = Vec::new();
         let mut applied = Vec::new();
@@ -51,12 +56,7 @@ impl Orchestrator {
             if !entry.is_valid() {
                 continue;
             }
-            match self.apply_kernel_change_replaying(
-                &folder,
-                &entry.change,
-                &source,
-                &entry.random_parts,
-            ) {
+            match self.apply_to_disk(&mut disk, &entry.change, &source, &entry.random_parts) {
                 Ok(outcome) if outcome.status() == ChangeStatus::Accepted => {
                     if let (
                         Some(ProjectChange::RestoreRecords(undone)),
@@ -86,7 +86,7 @@ impl Orchestrator {
                 ProjectChange::RestoreRecords(redo),
             );
         }
-        self.reload(&folder)?;
+        self.adopt(disk)?;
         // The Change Entries as applied, named by the project now or, if deleted, before.
         let after = &self.current_project()?.snapshot;
         let indices = applied.iter().map(|(index, _)| *index).collect();

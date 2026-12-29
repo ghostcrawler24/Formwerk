@@ -20,7 +20,7 @@ pub struct NewSlabCutout {
 
 impl Orchestrator {
     /// Cuts the ring of `cutout` out of its slab through „Änderung anwenden“ of the Project
-    /// Kernel, then reloads the project through the kernel: one Undo Step „Aussparung
+    /// Kernel, then makes the state after it the open one: one Undo Step „Aussparung
     /// anlegen“ that writes only the slab's record. The kernel merges the ring with cut-outs it
     /// overlaps or touches and makes it an indentation of the outline where it touches it.
     ///

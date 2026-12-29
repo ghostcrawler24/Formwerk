@@ -182,7 +182,8 @@ impl ProjectSnapshot {
         self
     }
 
-    fn with_optional_id_scheme(mut self, scheme: Option<IdScheme>) -> Self {
+    /// [`Self::with_id_scheme`], or without an ID-Schema as after loading for `None`.
+    pub fn with_optional_id_scheme(mut self, scheme: Option<IdScheme>) -> Self {
         self.id_scheme = scheme;
         self
     }
@@ -207,6 +208,15 @@ impl ProjectSnapshot {
 
     pub fn records(&self) -> &[ProjectRecord] {
         &self.records
+    }
+
+    /// Whether this state has the same Project Records as `other`, by path and text: then
+    /// both are the same state of the project, up to their ID-Schema.
+    pub fn has_records_of(&self, other: &Self) -> bool {
+        self.records.len() == other.records.len()
+            && self.records.iter().zip(&other.records).all(|(own, other)| {
+                own.relative_path == other.relative_path && own.text == other.text
+            })
     }
 
     pub fn record_count(&self) -> usize {

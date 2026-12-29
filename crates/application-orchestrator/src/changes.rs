@@ -2,17 +2,17 @@
 //! „Löschen“, „Schnittpunkt“, „Bezugsseite umschalten“, „Stutzen“, „Teilen“,
 //! Rückgängig and Wiederholen. The Project Kernel applies each change („Änderung anwenden“), validates
 //! it and decides whether it is written or blocked; the orchestrator passes the input on,
-//! keeps the Undo Steps and reloads the project through the kernel afterwards.
+//! keeps the Undo Steps and makes the state the kernel wrote the open one.
 //!
 //! Every change takes the same path, [`Orchestrator::apply`]: through the kernel; once
 //! accepted, an Undo Step with the change's name and the kernel's Rückgängig and Wiederholen
-//! goes on top, and Wiederholen is emptied; then the reload and the [`ChangeResult`]. A new
-//! kind of change is one operation here that builds the kernel's change; the name of its
-//! step and the start of its message when blocked come from the kernel's description of
-//! the change ([`ProjectChange::describe`]). Only a change with input types and rules of
-//! its own gets a module of its own, like „Geschosse ändern“ in `storey_change.rs`.
+//! goes on top, and Wiederholen is emptied; then the state after the change becomes the open
+//! one (`state_on_disk.rs`, #499), and the [`ChangeResult`] follows. A new kind of change is
+//! one operation here that builds the kernel's change; the name of its step and
+//! the start of its message when blocked come from the kernel's description of the change
+//! ([`ProjectChange::describe`]). Only a change with input types and rules of its own gets a module of its own, like „Geschosse ändern“ in `storey_change.rs`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use project_kernel::{
     ChangeOutcome, ChangeSource, ProjectChange, ProjectKernelError, ValidationSeverity,
@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::history::Direction;
 use crate::projects::kernel_error;
+use crate::state_on_disk::StateOnDisk;
 use crate::{
     Orchestrator, OrchestratorError, ParameterSetting, ProjectDiagnostic, ProjectState,
     WallConnections, WallEndRef,
@@ -126,7 +127,7 @@ pub struct ChangeResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub notice: Option<String>,
-    /// State of the open project after the change, reloaded through the kernel; for a
+    /// State of the open project after the change, as the kernel wrote it; for a
     /// blocked change the state before it.
     pub state: ProjectState,
     /// Change Entries of an accepted change, also of Rückgängig and Wiederholen: one per
@@ -190,8 +191,8 @@ impl From<&project_kernel::ChangeEntry> for ChangeEntry {
 
 impl Orchestrator {
     /// Creates a straight wall with the parameters `wall.parameters` in the open project
-    /// through „Änderung anwenden“ of the Project Kernel, then reloads the project through the
-    /// kernel. An accepted wall is the Undo Step „Wand anlegen“.
+    /// through „Änderung anwenden“ of the Project Kernel, then makes the state
+    /// after it the open one. An accepted wall is the Undo Step „Wand anlegen“.
     ///
     /// A reference the project lacks falls back instead of blocking the wall: a Layer to the
     /// first Layer, an Assembly to the thickness 0.24 m without Building Material, a Building
@@ -200,7 +201,7 @@ impl Orchestrator {
     ///
     /// A wall the kernel blocks is a result with [`ChangeStatus::Blocked`], not an error.
     /// An error means there is no open project or the kernel could not read or write the
-    /// project folder; if the reload fails, the open project stays as it was before.
+    /// project folder; after a write that failed the open project is loaded again.
     pub fn create_wall(&mut self, wall: &NewWall) -> Result<ChangeResult, OrchestratorError> {
         let (wall, notice) = wall.for_kernel(&self.current_project()?.snapshot);
         let change = ProjectChange::CreateWall(wall);
@@ -292,9 +293,9 @@ impl Orchestrator {
 
     /// „Löschen“: deletes the 3D Objects `entity_ids` of the open project, together with
     /// everything that sits in them through `hostRef`, in one change through the Project
-    /// Kernel, then reloads the project. Accepted, it is the Undo Step „Löschen“; blocked,
-    /// the message is „Die Bauteile wurden nicht gelöscht: …“. No ID, an unknown one or one
-    /// that is no 3D Object is an error with the kernel's text, and nothing is written.
+    /// Kernel, then makes the state after it the open one. Accepted, it is the Undo Step
+    /// „Löschen“; blocked, the message is „Die Bauteile wurden nicht gelöscht: …“. No ID, an unknown
+    /// one or one that is no 3D Object is an error with the kernel's text, and nothing is written.
     pub fn delete_objects(
         &mut self,
         entity_ids: &[String],
@@ -305,9 +306,9 @@ impl Orchestrator {
 
     /// „Schnittpunkt“ (the change `JoinCorners`): lengthens or shortens the two walls
     /// `wall_ids` of the open project up to the intersection of their axes, each at its
-    /// nearer end, and connects them there, in one change through the Project Kernel, then
-    /// reloads the project. Accepted, it is the Undo Step „Schnittpunkt“; blocked (a wall
-    /// without length), the message is „Die Wände wurden
+    /// nearer end, and connects them there, in one change through the Project Kernel, then makes
+    /// the state after it the open one. Accepted, it is the Undo Step „Schnittpunkt“; blocked (a
+    /// wall without length), the message is „Die Wände wurden
     /// nicht zum Schnittpunkt geführt: …“. Not exactly two walls, an ID that is no wall and parallel axes are
     /// an error with the kernel's text, and nothing is written.
     pub fn join_corners(&mut self, wall_ids: &[String]) -> Result<ChangeResult, OrchestratorError> {
@@ -317,9 +318,9 @@ impl Orchestrator {
 
     /// „Bezugsseite umschalten“: gives each of the walls `wall_ids` of the open project the
     /// next Reference Side (`left`, `center`, `right`, then `left` again) through „Änderung
-    /// anwenden“ of the Project Kernel, then reloads the project. The body of each wall stays
-    /// where it is; its axis jumps to the new reference line. An accepted change is one Undo
-    /// Step „Bezugsseite ändern“ for all of them.
+    /// anwenden“ of the Project Kernel, then makes the state after it the open one. The body of
+    /// each wall stays where it is; its axis jumps to the new reference line. An accepted change is
+    /// one Undo Step „Bezugsseite ändern“ for all of them.
     ///
     /// A change the kernel blocks is a result with [`ChangeStatus::Blocked`] and the message
     /// „Die Bezugsseite wurde nicht geändert: …“. An error means there is no open project, no
@@ -379,7 +380,8 @@ impl Orchestrator {
     /// The common path of every change to the open project: the kernel applies `change`;
     /// once accepted, it becomes the Undo Step named by the title of its description
     /// ([`ProjectChange::describe`]) and Wiederholen is emptied. An accepted change that
-    /// changed no file is no Undo Step and keeps Wiederholen. Then the project is reloaded.
+    /// changed no file is no Undo Step and keeps Wiederholen. Then the state after it becomes
+    /// the open one, without loading or validating it again ([`Self::adopt`]).
     /// The message of a blocked change starts with the failure of its description.
     pub(crate) fn apply(
         &mut self,
@@ -400,15 +402,19 @@ impl Orchestrator {
         not_done: &str,
     ) -> Result<ChangeResult, OrchestratorError> {
         let folder = self.open_folder()?;
-        let outcome = self
-            .apply_kernel_change(&folder, change, &ChangeSource::User)
+        let mut disk = self
+            .load_for_change(&folder)
             .map_err(|error| kernel_error(&folder, error))?;
+        let outcome = match self.apply_to_disk(&mut disk, change, &ChangeSource::User, &[]) {
+            Ok(outcome) => outcome,
+            Err(error) => return Err(self.change_failed(disk, error)),
+        };
         if let (Some(undo), Some(redo)) = (outcome.undo(), outcome.redo())
             && !outcome.changed_records().is_empty()
         {
             self.history.record(step_name, undo.clone(), redo.clone());
         }
-        self.reloaded(&folder, &outcome, not_done)
+        self.result_of(disk, &outcome, not_done)
     }
 
     /// Rückgängig or Wiederholen of the next Undo Step in `direction`.
@@ -424,7 +430,10 @@ impl Orchestrator {
         );
         let step = self.history.next(direction).ok_or(nothing)?;
         let change = step.change(direction);
-        let outcome = match self.apply_kernel_change(&folder, change, &ChangeSource::User) {
+        let mut disk = self
+            .load_for_change(&folder)
+            .map_err(|error| kernel_error(&folder, error))?;
+        let outcome = match self.apply_to_disk(&mut disk, change, &ChangeSource::User, &[]) {
             Ok(outcome) => outcome,
             Err(ProjectKernelError::RestoreConflict { path }) => {
                 // Changed outside Formwerk: no step is sure to fit the files any more.
@@ -437,16 +446,16 @@ impl Orchestrator {
                         format_project_record_path(&path)
                     )),
                     notice: None,
-                    state: self.reload(&folder)?,
+                    state: self.adopt(disk)?,
                     entries: Vec::new(),
                 });
             }
-            Err(error) => return Err(kernel_error(&folder, error)),
+            Err(error) => return Err(self.change_failed(disk, error)),
         };
         if outcome.status() == project_kernel::ChangeStatus::Accepted {
             self.history.stepped(direction);
         }
-        self.reloaded(&folder, &outcome, not_possible)
+        self.result_of(disk, &outcome, not_possible)
     }
 
     /// The folder of the open project.
@@ -454,16 +463,16 @@ impl Orchestrator {
         Ok(self.current_project()?.snapshot.root().to_path_buf())
     }
 
-    /// Reloads the project in `folder` after the change with `outcome` and gives its result;
-    /// the message of a blocked change starts with `not_done`. A change that changed a file
-    /// aborts a merge that runs, and its notice says so.
-    fn reloaded(
+    /// Makes the state `disk` after the change with `outcome` the open one and gives the result
+    /// of the change; the message of a blocked change starts with `not_done`. A change that
+    /// changed a file aborts a merge that runs, and its notice says so.
+    fn result_of(
         &mut self,
-        folder: &Path,
+        disk: StateOnDisk,
         outcome: &ChangeOutcome,
         not_done: &str,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let state = self.reload(folder)?;
+        let state = self.adopt(disk)?;
         let status = match outcome.status() {
             project_kernel::ChangeStatus::Accepted => ChangeStatus::Accepted,
             project_kernel::ChangeStatus::Blocked => ChangeStatus::Blocked,
@@ -486,19 +495,6 @@ impl Orchestrator {
             state,
             entries: outcome.entries().iter().map(ChangeEntry::from).collect(),
         })
-    }
-
-    /// Reloads the open project from `folder` through the kernel and gives its state; if
-    /// that fails, the open project stays as it was.
-    pub(crate) fn reload(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
-        let snapshot = self
-            .load_snapshot(folder)
-            .map_err(|error| kernel_error(folder, error))?;
-        let project = self.load(snapshot);
-        let state = self.state_of(&project);
-        self.open_project = Some(project);
-        self.recheck_ai_set();
-        Ok(state)
     }
 }
 

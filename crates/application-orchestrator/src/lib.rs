@@ -104,6 +104,7 @@ mod slab_edit;
 mod slab_from_walls;
 mod slab_slope;
 mod state;
+mod state_on_disk;
 mod state_scene;
 mod storey_change;
 mod storey_move;
@@ -220,7 +221,7 @@ pub struct Orchestrator {
     /// The Component Kinds beside the wall that the scene builds (#266).
     component_sources: ComponentSources,
     /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
-    /// reload after a change replaces.
+    /// change replaces.
     history: History,
     /// The Pen Set chosen for the floor plan of each Storey, for the session (#185); kept
     /// here for the same reason.
@@ -249,6 +250,8 @@ pub struct Orchestrator {
     into_main: Option<merge_into_main::IntoMain>,
     /// Called between the merge commit of „In main mergen“ and its Push, in tests.
     before_merge_push: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Told the open state after every change, in tests (#499, `state_on_disk.rs`).
+    after_change: Option<state_on_disk::AfterChange>,
     /// The merge logs of the commits of `main` read for the aliases of a branch, by commit
     /// (#461, `id_resolution.rs`).
     main_logs: id_resolution::MainLogs,
@@ -259,7 +262,7 @@ pub struct Orchestrator {
 }
 
 /// A state of the project in its folder with its ID-Schema, and the kernel's validation of
-/// exactly this state (#498): what the project becomes the open one from. It comes from
+/// exactly this state (#498, #499): what the project becomes the open one from. It comes from
 /// [`Orchestrator::checked`] for a loaded state; a state after a change has its validation from
 /// the change ([`project_kernel::ChangeCheck`]) and needs no other.
 struct CheckedSnapshot {
@@ -267,13 +270,14 @@ struct CheckedSnapshot {
     report: ValidationReport,
 }
 
-/// The open project as the Project Kernel loaded and validated it, with its scenes.
+/// The open project as the Project Kernel loaded it, or built it for the last change, and
+/// validated it, with its scenes.
 struct OpenProject {
     snapshot: ProjectSnapshot,
     /// The derived model of `snapshot`, for every scene drawn of it (#496).
     derived: Arc<DerivedModel>,
     /// The quantities of the Bauteil-Liste, made of `derived` by the first list of this state
-    /// (#497, `components.rs`); a change loads another project with none yet.
+    /// (#497, `components.rs`); a change makes another project with none yet.
     quantities: OnceCell<ListedQuantities>,
     report: ValidationReport,
     scenes: ProjectScenes,
@@ -316,6 +320,7 @@ impl Orchestrator {
             id_random: IdRandom::system(),
             into_main: None,
             before_merge_push: None,
+            after_change: None,
             main_logs: Default::default(),
             profiler: Profiler::default(),
             last_profile: None,
@@ -360,7 +365,7 @@ impl Orchestrator {
     /// the Pen Set chosen for it; only components with a new cache key go to the engine.
     fn load_checked(&mut self, checked: CheckedSnapshot) -> OpenProject {
         let CheckedSnapshot { snapshot, report } = checked;
-        // A reload after a change keeps the failure of the project that is open.
+        // After a change the project keeps the failure of the project that is open.
         let same = self
             .open_project
             .as_ref()

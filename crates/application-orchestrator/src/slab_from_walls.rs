@@ -50,7 +50,7 @@ pub struct SlabFromWalls {
 impl Orchestrator {
     /// Creates the slab of the area round `wand.point` that the walls of `wand.baseStorey`
     /// enclose, or with `wand.slabId` cuts it out of that slab, through „Änderung anwenden“ of
-    /// the Project Kernel, then reloads the project through the kernel: one Undo Step „Decke
+    /// the Project Kernel, then makes the state after it the open one: one Undo Step „Decke
     /// aus Wänden“ or „Aussparung aus Wänden“. References of the parameters the project lacks
     /// fall back as with [`Orchestrator::create_slab`]; a cut-out takes none.
     ///

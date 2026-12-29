@@ -34,8 +34,8 @@ impl From<WallChain> for project_kernel::WallChain {
 impl Orchestrator {
     /// Creates the straight walls `walls` (at least one), in their order, in the open
     /// project as one change through „Änderung anwenden“ of the Project Kernel, connected as
-    /// the chain `chain` says and as each wall names, then reloads the project through the
-    /// kernel. Accepted walls are the one Undo Step „Wände anlegen“.
+    /// the chain `chain` says and as each wall names, then makes the state
+    /// after it the open one. Accepted walls are the one Undo Step „Wände anlegen“.
     ///
     /// The parameters of each wall fall back like those of [`Orchestrator::create_wall`];
     /// [`ChangeResult::notice`] says which, once.

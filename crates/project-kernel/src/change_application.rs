@@ -40,7 +40,7 @@ use crate::wall_trim::WallTrim;
 use crate::writing::write_changed_records;
 use crate::{
     ProjectKernelError, ProjectSnapshot, RecordReplacement, RecordRestoration, ValidationReport,
-    ValidationRuns, load_project,
+    ValidationRuns, format_project_record_path, load_project,
 };
 
 /// A change to a project, one variant per kind of change.
@@ -456,15 +456,16 @@ pub struct ChangedRecord {
 }
 
 impl ChangedRecord {
-    /// The record at `path` (relative to the project folder, joined with `/`) that a change
-    /// gives the text `after`, `None` to delete it; its text before is the one on
-    /// `snapshot`, `None` if it has no such record.
+    /// The record at `path` (relative to the project folder) that a change gives the text
+    /// `after`, `None` to delete it; its text before is the one on `snapshot`, `None` if it
+    /// has no such record. The path is joined with `/` like that of a loaded record, also
+    /// where [`Path::join`] used the separator of the platform.
     pub(crate) fn new(
         snapshot: &ProjectSnapshot,
         path: impl Into<PathBuf>,
         after: Option<String>,
     ) -> Self {
-        let path = path.into();
+        let path = PathBuf::from(format_project_record_path(&path.into()));
         Self {
             before: snapshot
                 .record(&path)

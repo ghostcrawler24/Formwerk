@@ -7,7 +7,7 @@
 //! entries that depend on them. An entry is acceptable only once every entry it depends on
 //! is accepted.
 //!
-//! Every reload of the project checks the open entries again on the project as it is now
+//! Every change of the open project checks the open entries again on the project as it is now
 //! ([`Orchestrator::recheck_ai_set`]): an entry a change of the user makes invalid is
 //! blocked, without a new request to the AI. Opening, creating or closing a project and a new
 //! order discard the set. Once no entry is open (each accepted, rejected or blocked), the
@@ -384,7 +384,7 @@ impl Orchestrator {
 
     /// Checks the open entries of the open AI Change Set again on the project as it is now
     /// and builds its preview; a set with no open entry left, valid or waiting for an answer
-    /// about a lock (#226), is finished. Every reload of the project calls it.
+    /// about a lock (#226), is finished. Every change of the open project calls it.
     pub(crate) fn recheck_ai_set(&mut self) {
         let Some(mut open) = self.ai.open_set.take() else {
             return;

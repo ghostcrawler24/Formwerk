@@ -174,6 +174,17 @@ pub fn write_ai_provenance(
     file_stem: &str,
     entry: &ProvenanceEntry,
 ) -> Result<PathBuf, ProjectKernelError> {
+    write_ai_provenance_to(&load_project(root)?, file_stem, entry)?;
+    Ok(ai_log_path(file_stem))
+}
+
+/// [`write_ai_provenance`] for a caller that loaded the project itself: writes `entry` into the
+/// folder of `snapshot`, which must be the state on disk, and returns the state with it.
+pub fn write_ai_provenance_to(
+    snapshot: &ProjectSnapshot,
+    file_stem: &str,
+    entry: &ProvenanceEntry,
+) -> Result<ProjectSnapshot, ProjectKernelError> {
     let plain = !file_stem.is_empty()
         && file_stem
             .chars()
@@ -183,9 +194,7 @@ pub fn write_ai_provenance(
             "provenance file name {file_stem:?} may only have letters, digits, - and _"
         )));
     }
-    let root = root.as_ref();
-    let snapshot = load_project(root)?;
-    let path = PathBuf::from(format!("{AI_FOLDER}/{file_stem}.jsonl"));
+    let path = ai_log_path(file_stem);
     if snapshot.record(&path).is_some() {
         return Err(ProjectKernelError::invalid_change(format!(
             "provenance file {} exists",
@@ -196,7 +205,12 @@ pub fn write_ai_provenance(
         ProjectKernelError::invalid_change(format!("provenance entry cannot be written: {error}"))
     })?;
     text.push('\n');
-    let record = ChangedRecord::new(&snapshot, path.clone(), Some(text));
-    write_changed_records(root, &[record])?;
-    Ok(path)
+    let records = [ChangedRecord::new(snapshot, path, Some(text))];
+    write_changed_records(snapshot.root(), &records)?;
+    Ok(snapshot.with_changes(&records))
+}
+
+/// The path of the Provenance Log of the AI `file_stem`, relative to the project folder.
+fn ai_log_path(file_stem: &str) -> PathBuf {
+    PathBuf::from(format!("{AI_FOLDER}/{file_stem}.jsonl"))
 }

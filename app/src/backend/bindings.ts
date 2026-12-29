@@ -3083,7 +3083,7 @@ message: string | null;
  */
 notice?: string | null; 
 /**
- * State of the open project after the change, reloaded through the kernel; for a
+ * State of the open project after the change, as the kernel wrote it; for a
  * blocked change the state before it.
  */
 state: ProjectState; 

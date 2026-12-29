@@ -5,12 +5,7 @@
 //! of other commits stay without one. The random parts of Branch IDs come from the source
 //! [`Orchestrator::set_id_random`] gives, real ones by default.
 
-use std::path::Path;
-
-use project_kernel::{
-    ChangeOutcome, ChangeSource, IdRandom, IdScheme, ProjectChange, ProjectKernelError,
-    ProjectSnapshot, apply_change_to, branch_code_of,
-};
+use project_kernel::{IdRandom, IdScheme, ProjectSnapshot, branch_code_of};
 
 use crate::Orchestrator;
 use crate::branches::MAIN;
@@ -38,59 +33,21 @@ impl Orchestrator {
         IdScheme::branch(branch_code_of(snapshot, &branch)?, self.id_random.clone())
     }
 
-    /// `snapshot` with its ID-Schema, see [`Self::id_scheme_of`].
+    /// `snapshot` with its ID-Schema and no other it had, see [`Self::id_scheme_of`].
     pub(crate) fn with_id_scheme(&self, snapshot: ProjectSnapshot) -> ProjectSnapshot {
-        match self.id_scheme_of(&snapshot) {
-            Some(scheme) => snapshot.with_id_scheme(scheme),
-            None => snapshot,
-        }
+        let scheme = self.id_scheme_of(&snapshot);
+        snapshot.with_optional_id_scheme(scheme)
     }
+}
 
-    /// Applies `change` with the Herkunft `source` to the project in `folder` as it is on disk
-    /// now, with the ID-Schema of the open state.
-    pub(crate) fn apply_kernel_change(
-        &self,
-        folder: &Path,
-        change: &ProjectChange,
-        source: &ChangeSource,
-    ) -> Result<ChangeOutcome, ProjectKernelError> {
-        self.apply_kernel_change_replaying(folder, change, source, &[])
-    }
-
-    /// Applies `change` as [`Self::apply_kernel_change`] does, but its Branch IDs take the
-    /// random parts `parts` first, in their order: those its check drew, so an entry of an AI
-    /// Change Set creates the IDs its check told the AI and the user (#462).
-    pub(crate) fn apply_kernel_change_replaying(
-        &self,
-        folder: &Path,
-        change: &ProjectChange,
-        source: &ChangeSource,
-        parts: &[String],
-    ) -> Result<ChangeOutcome, ProjectKernelError> {
-        let snapshot = self.load_snapshot(folder)?;
-        let scheme = match &self.open_project {
-            Some(project) if project.snapshot.root() == folder => {
-                self.id_scheme_of(&project.snapshot)
-            }
-            _ => self.id_scheme_of(&snapshot),
-        };
-        let snapshot = match scheme {
-            Some(scheme) => {
-                let scheme = match replaying(&scheme) {
-                    Some((scheme, random)) => {
-                        random.replay(parts);
-                        scheme
-                    }
-                    None => scheme,
-                };
-                snapshot.with_id_scheme(scheme)
-            }
-            None => snapshot,
-        };
-        let check = apply_change_to(&snapshot, change, source)?;
-        self.profiler.validated(check.validations());
-        Ok(check.into_parts().0)
-    }
+/// Whether `one` and `other` give out IDs by the same ID-Schema and are both *Main* or both not,
+/// which decides whether a Branch ID is an error; where random parts come from does not count.
+pub(crate) fn same_id_scheme(one: &ProjectSnapshot, other: &ProjectSnapshot) -> bool {
+    let code = |snapshot: &ProjectSnapshot| match snapshot.id_scheme() {
+        IdScheme::Main => None,
+        IdScheme::Branch { code, .. } => Some(code.clone()),
+    };
+    one.is_explicitly_main() == other.is_explicitly_main() && code(one) == code(other)
 }
 
 /// *Branch mit Code* `scheme` with a source that gives its random parts again when told
