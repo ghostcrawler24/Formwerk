@@ -21,9 +21,11 @@ import {
   MOCK_LINE_TYPES,
   MOCK_MATERIALS,
 } from "./Attributes";
-import { firstSolidLineType, lineTypeFallback } from "./Contour";
+import { conditionError } from "./Conditions";
+import { firstSolidLineType } from "./Contour";
 import type { MockChange, MockProjectState } from "./MockProject";
 import { blockedBy, changedTo, invalid, noChange } from "./MockProject";
+import { newParameters } from "./PresetFallbacks";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES, renovationStatusError } from "./RenovationStatus";
 import {
   hasSeparateSides,
@@ -316,21 +318,42 @@ export function slabSurfaces(state: MockProjectState, slabId: string): string[] 
 }
 
 /**
- * The Surface the faces named `face` of the slab `slabId` show, like the core (#478): that of
- * their side (`edge-<n>` is on the side `edge`), else that of all sides, else that of its
- * Building Material, which alone holds without a `face`; `null` for none. A Surface the
- * project lacks counts for none. The mock knows no materials for the layers of an Assembly.
+ * The Building Material of the layer `layer` (from the top, from 0) of a slab with `values`:
+ * its own of a slab with a thickness, that of the row of its Assembly in `attributes` else.
+ */
+function layerMaterial(
+  attributes: MockAttributes,
+  values: MockSlabParameters,
+  layer: number,
+): ParameterValue | null {
+  if (values.structure !== "assembly") {
+    return values.materialRef ?? null;
+  }
+  const rows = attributes.assembly.find(({ id }) => id === values.assemblyRef)?.values.layers;
+  const row = Array.isArray(rows) ? rows[layer] : undefined;
+  return row?.find(({ key }) => key === "materialRef")?.value ?? null;
+}
+
+/**
+ * The Surface the faces named `face` of the layer `layer` (from the top, from 0) of the slab
+ * `slabId` show, like the core (#478): that of their side (`edge-<n>` and `cutout-<k>-edge-<n>`
+ * are on the side `edge`), else that of all sides, else that of the layer's Building Material,
+ * which alone holds without a `face` and for the faces between two layers; `null` for none. A
+ * Surface the project lacks counts for none.
  */
 export function slabSurface(
   state: MockProjectState,
   slabId: string,
+  layer: number,
   face?: string,
 ): string | null {
-  const values = slabParameters(state, slabId);
-  const material = state.attributes.buildingMaterial.find(({ id }) => id === values?.materialRef);
-  const side = face?.startsWith("edge-") ? "edge" : face;
-  const named =
-    side === undefined ? [] : [values?.[`sideSurfaces.${side}`], values?.surface];
+  const values = slabParameters(state, slabId) ?? {};
+  const materialRef = layerMaterial(state.attributes, values, layer);
+  const material = state.attributes.buildingMaterial.find(({ id }) => id === materialRef);
+  const side = face !== undefined && /^(cutout-\d+-)?edge-/.test(face) ? "edge" : face;
+  const named = MOCK_SLAB_SIDES.some(([name]) => name === side)
+    ? [values[`sideSurfaces.${side}`], values.surface]
+    : [];
   const known = [...named, material?.values.surfaceRef].find((id) =>
     state.attributes.surface.some((entry) => entry.id === id),
   );
@@ -380,47 +403,25 @@ export function slabReferenceErrors(
 
 /**
  * The values of a new slab from `parameters`; pen and Line Type of the contour they leave out
- * are pen 1 and the first solid Line Type of `attributes`, like the core (#471). A Line Type
- * `attributes` lack falls back to that one too, a Surface to none (#478), and `notice` says so
- * in the core's words.
+ * are pen 1 and the first solid Line Type of `attributes`, like the core (#471). What
+ * `attributes` lack falls back, and `notice` says so (see {@link newParameters}).
  */
 export function newSlabValues(
   parameters: readonly ParameterSetting[],
   attributes: MockAttributes,
 ): { values: MockSlabParameters; notice: string | null } {
+  const { settings, notice } = newParameters("slab", MOCK_SLAB_PARAMETERS, parameters, attributes);
   const values: MockSlabParameters = {
     cutContourPen: 1,
     cutContourLineTypeRef: firstSolidLineType(attributes),
+    ...Object.fromEntries(settings.map(({ key, value }) => [key, value])),
   };
-  const notices: string[] = [];
-  for (const { key, value } of parameters) {
-    if (
-      key === "cutContourLineTypeRef" &&
-      value !== null &&
-      !attributes.lineType.some((entry) => entry.id === value)
-    ) {
-      const fallback = lineTypeFallback(attributes, "Decke", key, String(value));
-      notices.push(fallback.notice);
-      values[key] = fallback.value;
-      continue;
-    }
-    const missing =
-      SURFACE_KEYS.includes(key) &&
-      value !== null &&
-      !attributes.surface.some((entry) => entry.id === value);
-    if (missing) {
-      notices.push(
-        `Die Oberfläche „${String(value)}“ der Voreinstellung gibt es im Projekt nicht; die Seite zeigt die Oberfläche des Baustoffs.`,
-      );
-    }
-    values[key] = missing ? null : value;
+  if (values.structure === "assembly") {
+    values.thickness = null;
   }
-  // Only what applies with „Seiten einzeln“ as given, which then follows from the sides.
-  if (typeof values.separateSides === "boolean") {
-    switchSides(values, MOCK_SLAB_SIDES, values.separateSides);
-  }
+  // „Seiten einzeln“ follows from the sides.
   values.separateSides = hasSeparateSides(values, MOCK_SLAB_SIDES);
-  return { values, notice: notices.length === 0 ? null : notices.join(" ") };
+  return { values, notice };
 }
 
 /**
@@ -500,22 +501,10 @@ export function changeSlabs(entityIds: string[], settings: ParameterSetting[]): 
         return invalid(`invalid change: ${id} is no 3D Object of the project`);
       }
       let next = withSlabSettings(values, settings);
-      for (const [key, side] of [
-        ["referenceLayerBoundary", "layer"],
-        ["referenceOffset", "free"],
-      ]) {
-        if (settings.some((setting) => setting.key === key && setting.value !== null) && next.referenceSide !== side) {
-          return invalid(
-            `invalid change: ${key} does not apply to ${id} with referenceSide ${String(next.referenceSide)}`,
-          );
-        }
-      }
-      if (
-        next.separateSides === true &&
-        settings.some(({ key, value }) => key === "surface" && value !== null)
-      ) {
-        // A side set beside „Alle Seiten“ switches „Seiten einzeln“ on (#478).
-        return invalid(`invalid change: surface does not apply to ${id} with separateSides true`);
+      // Also a side together with „Seiten einzeln“ off, which takes it away again (#478).
+      const inapplicable = conditionError(MOCK_SLAB_PARAMETERS, next, id, settings);
+      if (inapplicable !== null) {
+        return invalid(inapplicable);
       }
       if (moves) {
         if (next.referenceSide === "layer" && typeof next.referenceLayerBoundary !== "number") {

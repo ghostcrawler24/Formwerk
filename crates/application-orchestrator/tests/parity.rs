@@ -2660,6 +2660,57 @@ fn linientyp_der_voreinstellung_fehlt() {
 }
 
 #[test]
+fn attribut_der_voreinstellung_fehlt() {
+    let slab_with = |x: f64, parameters: serde_json::Value| {
+        let mut slab = slab(&[[x, 0.0], [x + 4.0, 0.0], [x + 4.0, 3.0], [x, 3.0]]);
+        slab["parameters"] = parameters;
+        slab
+    };
+    check_parity(
+        "attribut-der-voreinstellung-fehlt",
+        "„Wand anlegen“ und „Decke anlegen“ mit Verweisen, die es im Projekt nicht gibt (#478): \
+         die Seiten der Wand ohne Oberfläche, die Decke auf dem ersten Layer und ohne Baustoff, \
+         eine zweite statt mit Aufbau mit der Standarddicke, jeweils mit Hinweis.",
+        &[
+            call(
+                "createWall",
+                json!([with_settings(
+                    wall([0.0, 5.0], [4.0, 5.0]),
+                    &[
+                        json!({ "key": "separateSides", "value": true }),
+                        json!({ "key": "sideSurfaces.left", "value": "surface-098" }),
+                        json!({ "key": "sideSurfaces.right", "value": "surface-099" }),
+                    ],
+                )]),
+            ),
+            call(
+                "createSlab",
+                json!([slab_with(
+                    0.0,
+                    json!([
+                        { "key": "structure", "value": "thickness" },
+                        { "key": "thickness", "value": 0.3 },
+                        { "key": "materialRef", "value": "material-099" },
+                        { "key": "layerRef", "value": "layer-099" }
+                    ])
+                )]),
+            ),
+            call(
+                "createSlab",
+                json!([slab_with(
+                    6.0,
+                    json!([
+                        { "key": "structure", "value": "assembly" },
+                        { "key": "thickness", "value": 0.3 },
+                        { "key": "assemblyRef", "value": "assembly-099" }
+                    ])
+                )]),
+            ),
+        ],
+    );
+}
+
+#[test]
 fn einstellungen_aendern_decke() {
     let rectangle = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]];
     check_parity(
@@ -2670,7 +2721,8 @@ fn einstellungen_aendern_decke() {
          Wiederholen, Konturstift und Linientyp der Kontur (#471), ein Linientyp, den es nicht \
          gibt (Fehler), beide wieder leer, eine Oberfläche für alle Seiten (#478), dann „Seiten \
          einzeln“ mit oben und Kanten, eine Oberfläche, die es nicht gibt (Fehler), eine Seite, \
-         die die Decke nicht hat (Fehler), und zurück zu allen Seiten.",
+         die die Decke nicht hat (Fehler), zurück zu allen Seiten, eine Seite vor „Seiten einzeln“ \
+         aus (Fehler), danach (gilt), und ein Baustoff neben einem Aufbau (Fehler).",
         &[
             call("createSlab", json!([slab(&rectangle)])),
             call(
@@ -2780,6 +2832,36 @@ fn einstellungen_aendern_decke() {
                     [
                         { "key": "surface", "value": "surface-002" },
                         { "key": "separateSides", "value": false }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [
+                        { "key": "sideSurfaces.top", "value": "surface-001" },
+                        { "key": "separateSides", "value": false }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [
+                        { "key": "separateSides", "value": false },
+                        { "key": "sideSurfaces.top", "value": "surface-001" }
+                    ]
+                ]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([
+                    ["slab-001"],
+                    [
+                        { "key": "assemblyRef", "value": "assembly-002" },
+                        { "key": "materialRef", "value": "material-001" }
                     ]
                 ]),
             ),

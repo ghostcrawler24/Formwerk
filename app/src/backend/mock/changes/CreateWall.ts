@@ -25,6 +25,7 @@ import {
   lockErrors,
   mockLayers,
   mockReferenceOffset,
+  newWallAppearance,
   newWallValues,
   newWallsNotice,
 } from "../WallParameters";
@@ -32,9 +33,8 @@ import {
 /**
  * „Wand anlegen“ with the parameters `wall.parameters`, like the core: thickness or the
  * thickness of the mock Assembly, height, Reference Side and arc angle shape the mesh, the rest is
- * kept as the wall's values. A Layer, Assembly, Building Material or Line Type the mock lacks
- * falls back (first Layer; thickness 0.24 without Building Material; none; first solid one of
- * the contour), with the core's notice.
+ * kept as the wall's values. What the presets name and the project lacks falls back, with the
+ * core's notice (see `newParameters`).
  */
 export function createWall(wall: NewWall): MockChange {
   return (state, numbers) => {
@@ -209,6 +209,7 @@ function placedWall(
   };
   const layerRef = values.layerRef ?? MOCK_LAYERS[0].value;
   const parameters = new Map(state.parameters).set(entityId, {
+    ...newWallAppearance(values),
     structure: values.structure ?? "thickness",
     materialRef: values.materialRef ?? null,
     assemblyRef: values.assemblyRef ?? null,

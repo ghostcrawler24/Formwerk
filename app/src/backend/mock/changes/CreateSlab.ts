@@ -24,9 +24,9 @@ export { MOCK_SLAB_THICKNESS };
 /**
  * „Decke anlegen“ (#303, arcs #304) like the core: the next slab ID, the outline as sent, its top on the
  * elevation of its Storey, its thickness from `slab.parameters` (or the thickness of the mock
- * Assembly), one mesh for its one layer. The kernel's Validation Errors of the outline block
- * it, in its order and wording; the mock's Layers and the fallbacks of the presets but for
- * the Line Type of the contour (#471) and the Surfaces (#478) are not checked.
+ * Assembly), one mesh, which the scenes show per layer. The kernel's Validation Errors of the outline block
+ * it, in its order and wording; what the presets name and the project lacks falls back, with
+ * the core's notice (see `newParameters`).
  */
 export function createSlab(slab: NewSlab): MockChange {
   return (state, numbers) => {

@@ -158,7 +158,9 @@ pub(crate) fn write_new_wall(
         );
     }
     let values = values_of(&Wall, snapshot, &list, json);
-    for setting in settings {
+    // An empty field never conflicts, as in a change: „Seiten einzeln“ without a Surface for
+    // any side is off again (#478).
+    for setting in settings.iter().filter(|setting| setting.value.is_some()) {
         check_condition(&list, &values, id, &setting.key)?;
     }
     Ok(())
