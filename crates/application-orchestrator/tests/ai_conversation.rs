@@ -17,7 +17,9 @@ use application_orchestrator::ai::{
 use serde_json::{Value, json};
 
 mod support;
-use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with};
+use support::{
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with, wall_from,
+};
 
 const HEADING: &str = "Verlauf dieses Gesprächs";
 const OVERVIEW: &str = "Übersicht des Modells (JSON):\n";
@@ -348,11 +350,151 @@ fn what_the_user_took_back_is_not_said_to_be_there() {
     let gone = "Wand anlegen #wall-007 (angenommen); inzwischen nicht mehr im Modell: #wall-007";
     assert_eq!(orders[0]["changes"], json!([gone]));
 
-    // Also after a restart, which knows no steps any more.
+    // Also after a restart, which knows no steps any more: the conversation keeps it.
     let orchestrator = start(&user_data, &project);
     let orders = history(&request(&orchestrator, "Drei."))["orders"].clone();
     assert_eq!(orders[0]["changes"], json!([gone]));
-    assert_eq!(orders[0].get("undone"), None);
+    let undone = |order: &Value| order.get("undone").is_some();
+    let undone: Vec<bool> = orders.as_array().unwrap().iter().map(undone).collect();
+    assert_eq!(undone, [true, true, false, false]);
+}
+
+/// Sends the order `text` and says for each of the first `count` orders whether its history
+/// calls it taken back.
+fn undone(orchestrator: &Mutex<Orchestrator>, text: &str, count: usize) -> Vec<bool> {
+    let history = history(&request(orchestrator, text));
+    let orders = history["orders"].as_array().unwrap();
+    orders[..count]
+        .iter()
+        .map(|order| order.get("undone").is_some())
+        .collect()
+}
+
+fn undo(orchestrator: &Mutex<Orchestrator>) {
+    assert_accepted(&orchestrator.lock().unwrap().undo().unwrap());
+}
+
+fn redo(orchestrator: &Mutex<Orchestrator>) {
+    assert_accepted(&orchestrator.lock().unwrap().redo().unwrap());
+}
+
+#[test]
+fn an_order_taken_back_stays_so_after_another_change() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let script = proposing(&[wall(20.0)], "Fertig.");
+    order(&orchestrator, AiMode::FullAccess, "Eine Wand.", &script);
+    undo(&orchestrator);
+
+    // It empties Wiederholen.
+    let by_hand = wall_from([0.0, 30.0], [4.0, 30.0]);
+    assert_accepted(&orchestrator.lock().unwrap().create_wall(&by_hand).unwrap());
+
+    assert_eq!(undone(&orchestrator, "Und jetzt?", 1), [true]);
+}
+
+#[test]
+fn of_orders_with_the_same_text_or_beginning_only_those_taken_back_are_said_to_be() {
+    let beginning = "Zeichne eine weitere Trennwand im Norden des Hauses";
+    let (first, second) = (
+        format!("{beginning}, links."),
+        format!("{beginning}, rechts."),
+    );
+    for (first, second) in [
+        ("Noch eine Wand.", "Noch eine Wand."),
+        (first.as_str(), second.as_str()),
+    ] {
+        let user_data = UserDataFolder::new();
+        let (orchestrator, _project) = open(&user_data);
+        for (text, y) in [(first, 20.0), (second, 24.0)] {
+            let script = proposing(&[wall(y)], "Fertig.");
+            order(&orchestrator, AiMode::FullAccess, text, &script);
+        }
+
+        undo(&orchestrator);
+        assert_eq!(undone(&orchestrator, "Eins.", 2), [false, true], "{second}");
+        undo(&orchestrator);
+        assert_eq!(undone(&orchestrator, "Zwei.", 2), [true, true], "{second}");
+        redo(&orchestrator);
+        assert_eq!(undone(&orchestrator, "Drei.", 2), [false, true], "{second}");
+        redo(&orchestrator);
+        assert_eq!(undone(&orchestrator, "Vier.", 2), [false, false]);
+    }
+}
+
+#[test]
+fn an_order_accepted_in_several_steps_is_taken_back_until_all_are_applied_again() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let script = proposing(&[wall(20.0), wall(24.0), wall(28.0)], "Drei Wände.");
+    order(&orchestrator, AiMode::Approval, "Drei Wände.", &script);
+    decide(&orchestrator, &[1], AiDecision::Accept);
+    decide(&orchestrator, &[2], AiDecision::Accept);
+
+    // The third entry is still open: it lapses with the next order.
+    undo(&orchestrator);
+    let first = history(&request(&orchestrator, "Eins."))["orders"][0].clone();
+    assert!(first["undone"].is_string(), "{first}");
+    assert_eq!(
+        first["changes"][2], "Wand anlegen (verfallen: neuer Auftrag)",
+        "{first}"
+    );
+
+    undo(&orchestrator);
+    redo(&orchestrator);
+    assert_eq!(undone(&orchestrator, "Zwei.", 1), [true]);
+    redo(&orchestrator);
+    assert_eq!(undone(&orchestrator, "Drei.", 1), [false]);
+}
+
+#[test]
+fn undo_and_redo_work_without_the_conversation_of_the_order() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open(&user_data);
+    let script = proposing(&[wall(20.0)], "Fertig.");
+    order(&orchestrator, AiMode::FullAccess, "Eine Wand.", &script);
+    let id = orchestrator.lock().unwrap().ai_chat().unwrap().id.unwrap();
+
+    // A folder with the name of the file the store writes first: writing fails.
+    let blocking = user_data.path().join(format!(
+        "ai/chats/project-ai-tasks/{id}.json.{}.tmp",
+        std::process::id()
+    ));
+    fs::create_dir(&blocking).unwrap();
+    undo(&orchestrator);
+    redo(&orchestrator);
+    fs::remove_dir(&blocking).unwrap();
+
+    orchestrator.lock().unwrap().delete_ai_chat(&id).unwrap();
+    undo(&orchestrator);
+    redo(&orchestrator);
+    assert!(orchestrator.lock().unwrap().ai_chats().unwrap().is_empty());
+}
+
+#[test]
+fn a_conversation_from_before_the_status_of_a_lapsed_entry_stays_readable() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, project) = open(&user_data);
+    let script = proposing(&[wall(20.0)], "Vorgeschlagen.");
+    order(&orchestrator, AiMode::Approval, "Eine Wand.", &script);
+    let id = orchestrator.lock().unwrap().ai_chat().unwrap().id.unwrap();
+    orchestrator.lock().unwrap().close_project();
+    let file = user_data
+        .path()
+        .join(format!("ai/chats/project-ai-tasks/{id}.json"));
+    let mut saved: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    let entry = &mut saved["outcomes"][0]["entries"][0];
+    assert_eq!(entry["status"], "lapsed");
+    assert_eq!(entry["message"], "Projekt geschlossen");
+    entry["status"] = json!("rejected");
+    entry["message"] = json!("verfallen: Projekt geschlossen");
+    fs::write(&file, saved.to_string()).unwrap();
+
+    let orchestrator = start(&user_data, &project);
+    let last = history(&request(&orchestrator, "Und jetzt?"))["orders"][0].clone();
+
+    assert_eq!(last["changes"], json!(["Wand anlegen (abgelehnt)"]));
+    assert_eq!(last["lapsed"], json!([wall(20.0)]));
 }
 
 #[test]

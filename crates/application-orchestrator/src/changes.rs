@@ -406,7 +406,8 @@ impl Orchestrator {
         if let (Some(undo), Some(redo)) = (outcome.undo(), outcome.redo())
             && !outcome.changed_records().is_empty()
         {
-            self.history.record(step_name, undo.clone(), redo.clone());
+            self.history
+                .record(step_name, undo.clone(), redo.clone(), None);
         }
         self.reloaded(&folder, &outcome, not_done)
     }
@@ -443,8 +444,10 @@ impl Orchestrator {
             }
             Err(error) => return Err(kernel_error(&folder, error)),
         };
-        if outcome.status() == project_kernel::ChangeStatus::Accepted {
-            self.history.stepped(direction);
+        if outcome.status() == project_kernel::ChangeStatus::Accepted
+            && let Some(order) = self.history.stepped(direction)
+        {
+            self.save_order_step(&order, direction);
         }
         self.reloaded(&folder, &outcome, not_possible)
     }

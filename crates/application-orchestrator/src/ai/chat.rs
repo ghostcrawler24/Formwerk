@@ -18,7 +18,9 @@
 //! Beside the chat of the UI the file keeps what became of the AI Change Sets that waited
 //! for the user (#565, `outcomes`): in Approval the lines of an order say only that its
 //! proposals stand in the preview. The orchestrator adds it once such a set is finished or
-//! lapsed; the Markdown, `recall` and the history of the next order read it.
+//! lapsed; the Markdown, `recall` and the history of the next order read it. It also keeps
+//! which Undo Steps of the orders the user took back (`undone`), for that history: the steps
+//! themselves are gone after a restart, and Wiederholen after the next change.
 
 use std::time::SystemTime;
 
@@ -31,10 +33,11 @@ use super::store::{UserStore, file_name};
 use super::usage::AiOrderUsage;
 use super::{AiChatLine, AiDirectiveState, AiEntryStatus, AiMode, AiSetEntry};
 use crate::calendar::rfc3339_utc;
+use crate::history::Direction;
 use crate::{Orchestrator, OrchestratorError};
 
 /// What stands before the names of the attachments under the text of an order in its line.
-pub(super) const ATTACHED: &str = "\n📎 ";
+const ATTACHED: &str = "\n📎 ";
 
 /// A conversation as it is saved: its lines and the choice of provider and model that was
 /// current. The AI Interaction Mode of the chat is not kept: a chat from before starts in
@@ -185,6 +188,19 @@ pub(super) struct SavedChat {
     /// What became of the AI Change Sets that waited for the user, one per order at most.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     outcomes: Vec<SetOutcome>,
+    /// The Undo Steps of its orders that the user took back and did not apply again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    undone: Vec<UndoneStep>,
+}
+
+/// An Undo Step of an order that the user took back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct UndoneStep {
+    /// The index of the order, as [`SetOutcome::line`].
+    line: usize,
+    /// The entries of its AI Change Set the step applied, by index: they tell the steps of an
+    /// order apart, as each entry is applied once.
+    entries: Vec<usize>,
 }
 
 /// What became of the AI Change Set of an order that waited for the user (#565).
@@ -218,6 +234,23 @@ pub(crate) struct ChatPlace {
     line: usize,
 }
 
+/// What an Undo Step applied of an order to the AI.
+#[derive(Debug, Clone)]
+pub(crate) struct OrderStep {
+    place: ChatPlace,
+    /// See [`UndoneStep::entries`].
+    entries: Vec<usize>,
+}
+
+impl OrderStep {
+    pub(super) fn new(place: &ChatPlace, entries: &[usize]) -> Self {
+        Self {
+            place: place.clone(),
+            entries: entries.to_vec(),
+        }
+    }
+}
+
 /// The current conversation as an order finds it (#565).
 #[derive(Default)]
 pub(super) struct ConversationSoFar {
@@ -233,12 +266,18 @@ pub(super) struct Exchange {
     pub(super) lines: Vec<AiChatLine>,
     /// See [`SetOutcome::lapsed`].
     pub(super) lapsed: Vec<Value>,
+    /// Whether the user took back an Undo Step of it.
+    pub(super) undone: bool,
 }
 
 impl SavedChat {
     /// The conversation cut into its orders, each with what followed and the AI Change Set as
     /// it ended; what stands before the first order is a part of its own.
-    fn exchanges(lines: Vec<AiChatLine>, outcomes: Vec<SetOutcome>) -> Vec<Exchange> {
+    fn exchanges(
+        lines: Vec<AiChatLine>,
+        outcomes: Vec<SetOutcome>,
+        undone: &[UndoneStep],
+    ) -> Vec<Exchange> {
         let mut exchanges: Vec<Exchange> = Vec::new();
         // Where each of them begins.
         let mut starts = Vec::new();
@@ -250,6 +289,7 @@ impl SavedChat {
                     exchanges.push(Exchange {
                         lines: vec![line],
                         lapsed: Vec::new(),
+                        undone: undone.iter().any(|step| step.line == index),
                     });
                 }
             }
@@ -275,7 +315,7 @@ impl SavedChat {
     /// The chat with every AI Change Set as it ended.
     fn into_chat(mut self) -> AiChatRecord {
         let lines = std::mem::take(&mut self.chat.lines);
-        let exchanges = Self::exchanges(lines, self.outcomes);
+        let exchanges = Self::exchanges(lines, self.outcomes, &self.undone);
         AiChatRecord {
             lines: exchanges.into_iter().flat_map(|it| it.lines).collect(),
             ..self.chat
@@ -324,15 +364,17 @@ impl Orchestrator {
             return Ok(());
         }
         let store = self.ai_store();
-        let (id, started, outcomes) = match id {
+        let (id, started, before) = match id {
             Some(id) => {
-                let before: SavedChat = store.read(&chat_file(&project, &id, "json"));
-                let started = before.chat.started.unwrap_or_else(|| started_of(&id));
-                (id, started, before.outcomes)
+                let mut before: SavedChat = store.read(&chat_file(&project, &id, "json"));
+                let started = before.chat.started.take();
+                let started = started.unwrap_or_else(|| started_of(&id));
+                (id, started, before)
             }
             None => {
                 let time = rfc3339_utc(self.ai_now());
-                (unique_id(&store, &project, &time), time, Vec::new())
+                let id = unique_id(&store, &project, &time);
+                (id, time, SavedChat::default())
             }
         };
         let record = AiChatRecord {
@@ -342,7 +384,7 @@ impl Orchestrator {
         };
         let saved = SavedChat {
             chat: record,
-            outcomes,
+            ..before
         };
         write_chat(&store, &project, &id, saved)?;
         self.set_current_chat(&project, Some(id));
@@ -370,7 +412,7 @@ impl Orchestrator {
         if let Some(line) = line {
             saved.chat.lines.truncate(line);
         }
-        let mut exchanges = SavedChat::exchanges(saved.chat.lines, saved.outcomes);
+        let mut exchanges = SavedChat::exchanges(saved.chat.lines, saved.outcomes, &saved.undone);
         exchanges.retain(|exchange| exchange.lines.first().is_some_and(is_user));
         ConversationSoFar {
             place: line.map(|line| ChatPlace {
@@ -385,16 +427,39 @@ impl Orchestrator {
     /// Keeps `outcome` in the conversation of `place`, instead of an earlier one of the same
     /// order. Best effort: the Provenance Log is the record of what the AI changed.
     pub(super) fn save_set_outcome(&self, place: &ChatPlace, outcome: SetOutcome) {
+        self.change_saved_chat(place, |saved| {
+            saved.outcomes.retain(|other| other.line != outcome.line);
+            saved.outcomes.push(outcome);
+        });
+    }
+
+    /// Keeps in the conversation of the order of `step` that Rückgängig took the step back, or
+    /// that Wiederholen applied it again, so its history says so also after another change and
+    /// after a restart. Best effort: neither fails because of the conversation.
+    pub(crate) fn save_order_step(&self, step: &OrderStep, direction: Direction) {
+        self.change_saved_chat(&step.place, |saved| {
+            let step = UndoneStep {
+                line: step.place.line,
+                entries: step.entries.clone(),
+            };
+            saved.undone.retain(|other| *other != step);
+            if direction == Direction::Undo {
+                saved.undone.push(step);
+            }
+        });
+    }
+
+    /// Changes what the file of the conversation of `place` keeps beside the chat of the UI, if
+    /// it can: the user may have deleted the conversation meanwhile.
+    fn change_saved_chat(&self, place: &ChatPlace, change: impl FnOnce(&mut SavedChat)) {
         let store = self.ai_store();
         let saved = store
             .read_text(&chat_file(&place.project, &place.chat, "json"))
             .and_then(|text| serde_json::from_str::<SavedChat>(&text).ok());
-        // The user may have deleted the conversation meanwhile.
         let Some(mut saved) = saved else {
             return;
         };
-        saved.outcomes.retain(|other| other.line != outcome.line);
-        saved.outcomes.push(outcome);
+        change(&mut saved);
         let _ = write_chat(&store, &place.project, &place.chat, saved);
     }
 

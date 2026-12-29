@@ -4,6 +4,8 @@
 
 use project_kernel::ProjectChange;
 
+use crate::ai::OrderStep;
+
 /// Most Undo Steps kept; with one more, the oldest falls out.
 const MAX_UNDO_STEPS: usize = 100;
 
@@ -36,6 +38,8 @@ pub(crate) struct UndoStep {
     name: String,
     undo: ProjectChange,
     redo: ProjectChange,
+    /// The order to the AI it belongs to; `None` for a change of the user.
+    order: Option<OrderStep>,
 }
 
 impl UndoStep {
@@ -55,12 +59,20 @@ pub(crate) struct History {
 impl History {
     /// Puts an accepted change on top for Rückgängig, as `name` with the kernel's changes
     /// `undo` and `redo`, and empties Wiederholen, which would now apply to another state.
-    /// Beyond [`MAX_UNDO_STEPS`] the oldest step falls out.
-    pub(crate) fn record(&mut self, name: &str, undo: ProjectChange, redo: ProjectChange) {
+    /// Beyond [`MAX_UNDO_STEPS`] the oldest step falls out. `order` is the order to the AI the
+    /// change belongs to, if it does.
+    pub(crate) fn record(
+        &mut self,
+        name: &str,
+        undo: ProjectChange,
+        redo: ProjectChange,
+        order: Option<OrderStep>,
+    ) {
         self.undo.push(UndoStep {
             name: name.to_string(),
             undo,
             redo,
+            order,
         });
         if self.undo.len() > MAX_UNDO_STEPS {
             self.undo.remove(0);
@@ -87,10 +99,13 @@ impl History {
             .collect()
     }
 
-    /// Moves the step that went in `direction` to the other stack.
-    pub(crate) fn stepped(&mut self, direction: Direction) {
-        let step = self.stack_mut(direction).pop();
-        self.stack_mut(direction.opposite()).extend(step);
+    /// Moves the step that went in `direction` to the other stack; returns the order to the AI
+    /// it belongs to, if it does.
+    pub(crate) fn stepped(&mut self, direction: Direction) -> Option<OrderStep> {
+        let step = self.stack_mut(direction).pop()?;
+        let order = step.order.clone();
+        self.stack_mut(direction.opposite()).push(step);
+        order
     }
 
     /// Empties both stacks.

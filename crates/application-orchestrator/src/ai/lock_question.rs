@@ -133,7 +133,7 @@ impl Orchestrator {
             self.ai.open_set = Some(open);
             return self.lock_answer_result(entries, None);
         }
-        let applied = self.apply_ai_entries(&mut open.set, &[index], &open.order_text);
+        let applied = self.apply_ai_entries(&mut open.set, &[index], &open.record);
         let applied = match applied {
             Ok(applied) => applied.applied,
             Err(error) => {

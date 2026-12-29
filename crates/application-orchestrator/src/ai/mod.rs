@@ -90,6 +90,7 @@ pub(crate) use approval::Lapse;
 pub use approval::{AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed};
 pub use attachments::{AiFile, AiOrderAttachments};
 pub use change_set::{AiEntryChange, AiEntryStatus, AiSetEntry};
+pub(crate) use chat::OrderStep;
 pub use chat::{
     AiChatRecord, AiChatSummary, AiTestCheck, AiTestComment, AiTestRun, AiTestSelection, AiTestTask,
 };

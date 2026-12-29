@@ -121,9 +121,8 @@ pub enum AiDecision {
 
 /// The open AI Change Set of the project with the decisions so far.
 pub(crate) struct OpenSet {
-    pub(super) order_text: String,
     /// What the Provenance Log records of the order (#227).
-    record: OrderRecord,
+    pub(super) record: OrderRecord,
     pub(super) set: ChangeSet,
     /// Per entry: `Accepted`, `Rejected`, or `None` while not decided.
     pub(super) decisions: Vec<Option<AiEntryStatus>>,
@@ -219,7 +218,7 @@ impl Orchestrator {
             })
             .collect();
         Some(AiOpenSet {
-            order: open.order_text.clone(),
+            order: open.record.request.clone(),
             entries,
             preview: open.preview.clone(),
         })
@@ -268,7 +267,7 @@ impl Orchestrator {
             AiDecision::Accept => {
                 let snapshot = self.current_project()?.snapshot.clone();
                 open.set.recheck_on(snapshot, &indices);
-                let applied = self.apply_ai_entries(&mut open.set, &indices, &open.order_text);
+                let applied = self.apply_ai_entries(&mut open.set, &indices, &open.record);
                 let applied = match applied {
                     Ok(applied) => applied.applied,
                     Err(error) => {
@@ -356,7 +355,6 @@ impl Orchestrator {
             record
         };
         self.ai.open_set = Some(OpenSet {
-            order_text: record.request.clone(),
             record,
             set,
             decisions,

@@ -17,12 +17,10 @@
 use project_kernel::ProjectSnapshot;
 use serde_json::{Map, Value, json};
 
-use super::chat::{ATTACHED, Exchange, entry_text};
-use super::full_access::step_name;
+use super::chat::{Exchange, entry_text};
 use super::ids::record_id;
 use super::recall::directive_state;
 use super::{AiChatLine, AiEntryStatus, AiSetEntry};
-use crate::history::Direction;
 use crate::{ChangeOperation, Orchestrator};
 
 /// Most characters of the orders together, as JSON.
@@ -61,15 +59,13 @@ pub(super) fn context(orchestrator: &Orchestrator, exchanges: &[Exchange]) -> St
         snapshot: &open.snapshot,
         id: &|id| record_id(&open.id_aliases, id),
     };
-    let mut undone = orchestrator.history.names(Direction::Redo);
     let mut orders: Vec<Value> = Vec::new();
     let mut length = 0;
     for exchange in exchanges.iter().rev() {
-        let undone = took_back(exchange, &mut undone);
         let order = if orders.is_empty() {
-            last(exchange, undone, &project)
+            last(exchange, &project)
         } else {
-            shown(exchange, undone, &project, EARLIER_TEXT)
+            shown(exchange, &project, EARLIER_TEXT)
         };
         length += characters(&order);
         if length > MAX_LENGTH && !orders.is_empty() {
@@ -114,31 +110,12 @@ impl Now<'_> {
     }
 }
 
-/// Whether the user took back a step of the order `exchange`: the first of the steps `undone`
-/// with its name, which then stands for no earlier order any more.
-fn took_back(exchange: &Exchange, undone: &mut Vec<String>) -> bool {
-    let accepted = exchange.lines.iter().any(|line| {
-        matches!(line, AiChatLine::ChangeSet { entries }
-            if entries.iter().any(|entry| entry.status == AiEntryStatus::Accepted))
-    });
-    let Some(AiChatLine::User { text, .. }) = exchange.lines.first() else {
-        return false;
-    };
-    // As the record of the order names the attachments in the name of the step.
-    let name = step_name(&text.replace(ATTACHED, "\n\nAnhänge: "));
-    let before = undone.len();
-    if accepted {
-        undone.retain(|other| *other != name);
-    }
-    undone.len() < before
-}
-
 /// The last order: with as much of its texts as fits, and what the AI proposed with the
 /// entries that lapsed, as neither the overview nor a tool shows it.
-fn last(exchange: &Exchange, undone: bool, project: &Now<'_>) -> Value {
-    let mut order = shown(exchange, undone, project, LAST_TEXT);
+fn last(exchange: &Exchange, project: &Now<'_>) -> Value {
+    let mut order = shown(exchange, project, LAST_TEXT);
     if characters(&order) > MAX_LENGTH - LAPSED_INPUT {
-        order = shown(exchange, undone, project, EARLIER_TEXT);
+        order = shown(exchange, project, EARLIER_TEXT);
     }
     let mut room = LAPSED_INPUT;
     let lapsed: Vec<&Value> = exchange
@@ -162,7 +139,7 @@ fn last(exchange: &Exchange, undone: bool, project: &Now<'_>) -> Value {
 }
 
 /// An order with what followed; its text and the answer have at most `limit` characters each.
-fn shown(exchange: &Exchange, undone: bool, project: &Now<'_>, limit: usize) -> Value {
+fn shown(exchange: &Exchange, project: &Now<'_>, limit: usize) -> Value {
     let mut order = Map::new();
     let mut answers: Vec<&str> = Vec::new();
     let mut changes = Vec::new();
@@ -204,7 +181,7 @@ fn shown(exchange: &Exchange, undone: bool, project: &Now<'_>, limit: usize) -> 
         }
         order.insert("changes".to_string(), json!(changes));
     }
-    if undone {
+    if exchange.undone {
         order.insert(
             "undone".to_string(),
             Value::from("Der Nutzer hat das Angenommene ganz oder zum Teil zurückgenommen."),

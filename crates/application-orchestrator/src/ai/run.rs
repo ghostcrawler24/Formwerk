@@ -383,7 +383,7 @@ fn apply(
     record: OrderRecord,
     lines: &mut Vec<AiChatLine>,
 ) -> bool {
-    let applied = orchestrator.apply_ai_change_set(&mut set, &record.request);
+    let applied = orchestrator.apply_ai_change_set(&mut set, &record);
     let changed = *applied.as_ref().unwrap_or(&false);
     let mut failure = applied.err().map(|error| error.to_string());
     let applied = failure.is_none();
