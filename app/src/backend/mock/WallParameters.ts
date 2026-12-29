@@ -10,6 +10,7 @@ import type {
   ParameterSetting,
   ParameterValue,
   ProjectDiagnostic,
+  ProjectState,
   SceneWall,
 } from "../BackendClient";
 import { PLANE_TOLERANCE, type Point } from "../../plan/Plane";
@@ -216,17 +217,17 @@ export const MOCK_WALL_PRESETS: MockWallParameters = {
 };
 
 /**
- * The values of a new wall from `parameters`, like the core: what `attributes` lack falls back,
- * and `notice` says so (see {@link newParameters}).
+ * The values of a new wall from `parameters`, like the core: what the project in `state` lacks
+ * falls back, and `notice` says so (see {@link newParameters}).
  */
 export function newWallValues(
   parameters: readonly ParameterSetting[],
-  attributes: MockAttributes,
+  state: MockProjectState,
 ): {
   values: MockWallParameters;
   notice: string | null;
 } {
-  const { settings, notice } = newParameters("wall", MOCK_WALL_PARAMETERS, parameters, attributes);
+  const { settings, notice } = newParameters("wall", MOCK_WALL_PARAMETERS, parameters, state);
   const values: MockWallParameters = Object.fromEntries(
     settings.map(({ key, value }) => [key, value]),
   );
@@ -266,6 +267,27 @@ function sideOf(wall: SceneWall): string {
       : near(wall.thickness / 2)
         ? "center"
         : "free";
+}
+
+/**
+ * The height of a wall with `values` on the Storey `storeyId` of `project`: with a Top Storey
+ * from its Base Storey plus `baseOffset` to the Top Storey plus `topOffset` (#323), else that
+ * of its own; `null` without one.
+ */
+export function mockWallHeight(
+  project: ProjectState,
+  storeyId: string,
+  values: MockWallParameters,
+): number | null {
+  const elevation = (id: unknown) => project.storeys.find((storey) => storey.id === id)?.elevation;
+  const top = elevation(values.topStorey);
+  const base = elevation(storeyId);
+  if (top !== undefined && base !== undefined) {
+    return roundCoordinate(
+      top + Number(values.topOffset ?? 0) - base - Number(values.baseOffset ?? 0),
+    );
+  }
+  return typeof values.height === "number" ? values.height : null;
 }
 
 /**

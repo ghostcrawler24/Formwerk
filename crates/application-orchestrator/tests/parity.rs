@@ -2752,6 +2752,63 @@ fn attribut_der_voreinstellung_fehlt() {
 }
 
 #[test]
+fn oberes_geschoss_der_voreinstellung() {
+    check_parity(
+        "oberes-geschoss-der-voreinstellung",
+        "„Wand anlegen“ mit einem oberen Geschoss aus den Voreinstellungen (#323): eines, das es \
+         im Projekt nicht gibt (die Wand hat keines und ihre eigene Höhe, mit Hinweis, ohne \
+         Versatz oben), dann ein Obergeschoss, eine Wand bis zu ihm mit beiden Versätzen, und \
+         „Wände anlegen“ mit dem fehlenden (ein Hinweis für beide).",
+        &[
+            call(
+                "createWall",
+                json!([with_settings(
+                    wall([0.0, 0.0], [4.0, 0.0]),
+                    &[
+                        json!({ "key": "topStorey", "value": "storey-099" }),
+                        json!({ "key": "topOffset", "value": -0.2 }),
+                    ],
+                )]),
+            ),
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 },
+                    { "id": null, "name": "Obergeschoss", "elevation": 3.0, "height": 3.0 }
+                ]]),
+            ),
+            call(
+                "createWall",
+                json!([with_settings(
+                    wall([0.0, 2.0], [4.0, 2.0]),
+                    &[
+                        json!({ "key": "baseOffset", "value": 0.1 }),
+                        json!({ "key": "topStorey", "value": "storey-001" }),
+                        json!({ "key": "topOffset", "value": -0.2 }),
+                    ],
+                )]),
+            ),
+            call(
+                "createWalls",
+                json!([
+                    [
+                        with_settings(
+                            wall([0.0, 4.0], [4.0, 4.0]),
+                            &[json!({ "key": "topStorey", "value": "storey-099" })],
+                        ),
+                        with_settings(
+                            wall([4.0, 4.0], [4.0, 7.0]),
+                            &[json!({ "key": "topStorey", "value": "storey-099" })],
+                        ),
+                    ],
+                    "open"
+                ]),
+            ),
+        ],
+    );
+}
+
+#[test]
 fn einstellungen_aendern_decke() {
     let rectangle = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]];
     check_parity(

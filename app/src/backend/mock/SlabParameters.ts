@@ -403,17 +403,17 @@ export function slabReferenceErrors(
 
 /**
  * The values of a new slab from `parameters`; pen and Line Type of the contour they leave out
- * are pen 1 and the first solid Line Type of `attributes`, like the core (#471). What
- * `attributes` lack falls back, and `notice` says so (see {@link newParameters}).
+ * are pen 1 and the first solid Line Type of the project in `state`, like the core (#471). What
+ * the project lacks falls back, and `notice` says so (see {@link newParameters}).
  */
 export function newSlabValues(
   parameters: readonly ParameterSetting[],
-  attributes: MockAttributes,
+  state: MockProjectState,
 ): { values: MockSlabParameters; notice: string | null } {
-  const { settings, notice } = newParameters("slab", MOCK_SLAB_PARAMETERS, parameters, attributes);
+  const { settings, notice } = newParameters("slab", MOCK_SLAB_PARAMETERS, parameters, state);
   const values: MockSlabParameters = {
     cutContourPen: 1,
-    cutContourLineTypeRef: firstSolidLineType(attributes),
+    cutContourLineTypeRef: firstSolidLineType(state.attributes),
     ...Object.fromEntries(settings.map(({ key, value }) => [key, value])),
   };
   if (values.structure === "assembly") {

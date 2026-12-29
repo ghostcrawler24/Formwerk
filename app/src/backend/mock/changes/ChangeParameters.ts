@@ -19,6 +19,7 @@ import {
   lockErrors,
   mockLayers,
   mockReferenceOffset,
+  mockWallHeight,
   referenceLineError,
   wallParameters,
   withReferenceOffset,
@@ -104,20 +105,6 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
       return blockedBy(errors);
     }
 
-    // A wall with a Top Storey runs from its Base Storey plus `baseOffset` to the Top Storey
-    // plus `topOffset` (#323); else it has the height of its own.
-    const heightOf = (storeyId: string, values: MockWallParameters): number | null => {
-      const elevation = (id: unknown) =>
-        project.storeys.find((storey) => storey.id === id)?.elevation;
-      const top = elevation(values.topStorey);
-      const base = elevation(storeyId);
-      if (top !== undefined && base !== undefined) {
-        return roundCoordinate(
-          top + Number(values.topOffset ?? 0) - base - Number(values.baseOffset ?? 0),
-        );
-      }
-      return typeof values.height === "number" ? values.height : null;
-    };
     const changedWall = (wall: SceneWall, storeyId: string): SceneWall => {
       const values = after.get(wall.entityId);
       if (values === undefined || !entityIds.includes(wall.entityId)) {
@@ -134,7 +121,7 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
       return {
         ...moved,
         thickness: roundCoordinate(thickness),
-        height: heightOf(storeyId, values) ?? wall.height,
+        height: mockWallHeight(project, storeyId, values) ?? wall.height,
         referenceOffset: offset,
         arcAngle,
       };
@@ -150,7 +137,7 @@ export function changeParameters(entityIds: string[], settings: ParameterSetting
             return mesh;
           }
           const values = after.get(mesh.entityId);
-          const height = values === undefined ? null : heightOf(scene.storeyId, values);
+          const height = values === undefined ? null : mockWallHeight(project, scene.storeyId, values);
           return rebuiltMesh(mesh, changedWall(wall, scene.storeyId), height);
         }),
       })),

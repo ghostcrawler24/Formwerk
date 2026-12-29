@@ -25,6 +25,7 @@ import {
   lockErrors,
   mockLayers,
   mockReferenceOffset,
+  mockWallHeight,
   newWallAppearance,
   newWallValues,
   newWallsNotice,
@@ -32,7 +33,7 @@ import {
 
 /**
  * „Wand anlegen“ with the parameters `wall.parameters`, like the core: thickness or the
- * thickness of the mock Assembly, height, Reference Side and arc angle shape the mesh, the rest is
+ * thickness of the mock Assembly, height or Top Storey, Reference Side and arc angle shape the mesh, the rest is
  * kept as the wall's values. What the presets name and the project lacks falls back, with the
  * core's notice (see `newParameters`).
  */
@@ -125,7 +126,7 @@ function placedWall(
     } {
   const { project } = state;
   const { wallNumber, wallId: entityId } = nextWall(project, given);
-  const { values, notice } = newWallValues(wall.parameters, state.attributes);
+  const { values, notice } = newWallValues(wall.parameters, state);
   const assembly = MOCK_ASSEMBLIES.find(({ value }) => value === values.assemblyRef);
   const thickness =
     values.structure === "assembly" && assembly !== undefined
@@ -133,7 +134,7 @@ function placedWall(
       : typeof values.thickness === "number"
         ? values.thickness
         : 0.24;
-  const height = typeof values.height === "number" ? values.height : 2.8;
+  const height = mockWallHeight(project, wall.baseStorey, values) ?? 2.8;
   // Like the kernel, the arc angle goes into the placement: 0 or none is straight.
   const arcAngle = typeof values.arcAngle === "number" ? values.arcAngle : 0;
   const referenceOffset =
@@ -219,6 +220,9 @@ function placedWall(
     referenceOffset: values.referenceSide === "free" ? (values.referenceOffset ?? null) : null,
     renovationStatus: values.renovationStatus ?? "new",
     ...(baseOffset === null ? {} : { baseOffset }),
+    ...(values.topStorey == null
+      ? {}
+      : { topStorey: values.topStorey, topOffset: values.topOffset ?? 0 }),
   });
   return {
     state: { ...state, project: changed, parameters },
