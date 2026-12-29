@@ -24,9 +24,7 @@ on:
   schedule:
     - cron: "17 2 * * 1,4"
   push:
-    # „m17-*“ ist befristet, bis M17 auf main ist: Von Hand starten lässt sich ein Workflow
-    # erst, wenn er auf dem Standard-Branch liegt. Das letzte Ticket von M17 (#535) entfernt es.
-    branches: [main, "m17-*"]
+    branches: [main]
     # Für Tags gilt der Filter „paths“ nicht.
     tags: ["v*"]
     paths:
@@ -59,12 +57,12 @@ jobs:
           node-version: 22
 
       # release: veröffentlichen. updates: signierte Update-Pakete bauen, für ein Release oder
-      # seine Probe. Die Probe auf „m17-*“ entfällt mit dem Auslöser (#535).
+      # seine Probe.
       - name: Art des Laufs
         id: art
         env:
           RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
-          PROBE: ${{ inputs.probe == true || startsWith(github.ref, 'refs/heads/m17-') }}
+          PROBE: ${{ inputs.probe == true }}
         run: |
           updates=false
           if [ "$RELEASE" = true ] || [ "$PROBE" = true ]; then updates=true; fi

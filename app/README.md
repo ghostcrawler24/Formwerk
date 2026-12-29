@@ -109,6 +109,45 @@ Scheitert ein Lauf unterwegs, ihn auf GitHub mit *Re-run failed jobs* wiederhole
 - **Der alte Schlüssel ist noch da:** neues Paar erzeugen (`npx tauri signer generate -w <Datei>`), den neuen öffentlichen Schlüssel eintragen und ein Release noch mit dem alten privaten Schlüssel signieren. Die Prüfung der Signaturen im Workflow für dieses eine Release auf den alten öffentlichen Schlüssel stellen. Danach die beiden Secrets ersetzen. Wer dieses Zwischen-Release überspringt, muss neu installieren.
 - **Der alte Schlüssel oder sein Passwort ist verloren:** Kein installiertes Formwerk nimmt mehr ein Update an. Alle müssen den Installer der neuen Version von Hand laden. Projekte und Einstellungen bleiben dabei erhalten.
 
+## Abnahme `demo-m17`
+
+Von Hand, weil Installer und Neustart nach einem Update nicht unter dem End-to-End-Test laufen. Schritt 1 braucht das Release 0.1.0, Schritt 3 dazu 0.1.1 (siehe *Release veröffentlichen*).
+
+**1. Installieren** auf einem Rechner, auf dem Formwerk noch nie lief
+
+- [ ] Windows: unter *Releases* `Formwerk_0.1.0_x64-setup.exe` laden und starten → SmartScreen warnt, *Weitere Informationen* → *Trotzdem ausführen*.
+- [ ] Der Installer fragt nicht nach Administratorrechten; danach steht Formwerk im Startmenü und startet.
+- [ ] Mac: das passende `.dmg` laden (`aarch64` für Apple Silicon, `x64` für Intel), Formwerk in *Programme* ziehen und öffnen → Der Start wird abgelehnt, *Systemeinstellungen › Datenschutz & Sicherheit* › *Dennoch öffnen* → Formwerk startet.
+- [ ] Unten auf der Startseite steht „Formwerk 0.1.0“.
+
+**2. Bei GitHub anmelden**
+
+- [ ] *Neues Projekt* in einem leeren Ordner → *Einstellungen* › *Konten* › *Mit GitHub anmelden* → im Browser bestätigen → Das Konto steht in Formwerk.
+- [ ] *Projekt schließen* → *Von GitHub öffnen…* → Die eigenen Repositorys stehen in der Liste, eines davon öffnet sich.
+
+**3. Update von 0.1.0 auf 0.1.1**
+
+- [ ] In 0.1.0 ein Projekt öffnen, eine Wand zeichnen, **keinen** Model Commit machen, Formwerk schließen.
+- [ ] 0.1.1 veröffentlichen und Formwerk starten → Oben steht „Neue Version verfügbar: 0.1.1“.
+- [ ] *Später* → Die Leiste verschwindet. *Nach Updates suchen…* unten auf der Startseite → Sie ist wieder da.
+- [ ] *Installieren und neu starten* → „Update wird geladen…“, Formwerk startet von selbst neu.
+- [ ] Unten steht „Formwerk 0.1.1“, und das Projekt steht noch unter *Zuletzt verwendet*. Darin ist die Wand noch da und steht in den Working Changes.
+- [ ] *Nach Updates suchen…* → „Formwerk ist aktuell (0.1.1).“
+
+**4. Fremdes Update wird abgelehnt** (Debug-App, unter Windows)
+
+`demo-latest.json` bietet eine Version 999.0.0 an, die mit einem fremden Schlüssel signiert ist. In PowerShell im Ordner `app/`, nach dem Bau der Debug-App:
+
+```powershell
+Start-Process python -ArgumentList '-m http.server 8123 --bind 127.0.0.1 --directory src-tauri/tests/fixtures/updater'
+$env:FORMWERK_E2E_UPDATE_SOURCE = 'http://127.0.0.1:8123/demo-latest.json'
+cargo run -p formwerk-desktop
+```
+
+- [ ] Oben steht „Neue Version verfügbar: 999.0.0“.
+- [ ] *Installieren und neu starten* → „Das Update ist nicht von Formwerk signiert und wurde nicht installiert.“ Formwerk läuft weiter, unten steht die alte Version.
+- [ ] Danach das Fenster von Python schließen und `Remove-Item Env:FORMWERK_E2E_UPDATE_SOURCE` ausführen.
+
 ## Warnung beim ersten Start
 
 Formwerk ist vorerst nicht mit einem Zertifikat signiert (Entscheid vom 28.12.2026). Beide Systeme warnen deshalb einmal:

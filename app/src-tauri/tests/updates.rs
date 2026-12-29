@@ -349,6 +349,29 @@ fn a_package_with_a_wrong_or_without_a_signature_is_not_installed() {
     assert_eq!(UpdateError::WrongSignature.to_string(), NOT_SIGNED);
 }
 
+/// The update of step 4 of `demo-m17`: a complete one of the TEST key, which only the key of
+/// the releases refuses.
+#[test]
+fn formwerk_refuses_the_update_of_the_demo() {
+    let demo: Value =
+        serde_json::from_str(include_str!("fixtures/updater/demo-latest.json")).unwrap();
+    assert_eq!(demo["version"], "999.0.0");
+    for platform in ["windows-x86_64", "darwin-aarch64", "darwin-x86_64"] {
+        assert_eq!(
+            demo["platforms"][platform],
+            json!({
+                "url": "http://127.0.0.1:8123/TEST-package.bin",
+                "signature": SIGNATURE.trim(),
+            }),
+            "{platform}"
+        );
+    }
+
+    let answer = install(&app(), &release(Some(SIGNATURE), PACKAGE));
+
+    assert_eq!(answer, (Err(UpdateError::WrongSignature), None));
+}
+
 #[test]
 fn without_the_public_key_nothing_is_installed() {
     let source = release(Some(SIGNATURE), PACKAGE);
