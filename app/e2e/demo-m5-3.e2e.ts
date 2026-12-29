@@ -308,6 +308,15 @@ test("the demo of M5.3: an old Freiform is freeform-001 on every branch after op
     expect(text).toContain(
       `Der Branch „${MAIN}“ wird auf das neue Format umgestellt. Die Änderungen im Projekt lassen sich vorher committen oder verwerfen.`,
     );
+    // Each answer is whole inside the dialog, none cut off at its edge.
+    const box = { ...(await dialog.getLocation()), ...(await dialog.getSize()) };
+    for (const answer of ["Erst committen…", "Verwerfen und umstellen", "Abbrechen"]) {
+      const button = dialog.$(`button=${answer}`);
+      const { x } = await button.getLocation();
+      const { width } = await button.getSize();
+      expect(x, answer).toBeGreaterThanOrEqual(box.x);
+      expect(x + width, answer).toBeLessThanOrEqual(box.x + box.width);
+    }
     expect(titlesOn(MAIN)).toEqual([FIRST_COMMIT]);
     expect(readObject(OLD_ID).name).toBe(HERB_BED);
     await savePicture("4a-frage-vor-dem-umstellen");
