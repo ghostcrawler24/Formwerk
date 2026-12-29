@@ -200,6 +200,16 @@ fn a_proposed_slab_is_read_with_all_its_parameters_and_then_with_the_new_values(
     }
     assert_eq!(parameters["sideSurfaces.top"], Value::Null, "{slab}");
 
+    // The Kennwerte of the overview that are no parameter: its top is at 3 m, it is 0.2 m thick.
+    let key_values = slab["keyValues"].as_object().unwrap();
+    assert_eq!(
+        (&key_values["top"], &key_values["bottom"]),
+        (&json!(3.0), &json!(2.8))
+    );
+    for key in key_values.keys() {
+        assert!(!parameters.contains_key(key), "{key} stands twice: {slab}");
+    }
+
     let slab = ran.proposed_json(3);
     let parameters = &slab["parameters"];
     assert_eq!(parameters["sideSurfaces.top"], "surface-wood", "{slab}");

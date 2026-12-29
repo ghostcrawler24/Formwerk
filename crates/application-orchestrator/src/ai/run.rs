@@ -12,7 +12,9 @@ use ai_provider::{
 use super::approval::Lapse;
 use super::attachments::{self, AiOrderAttachments};
 use super::change_set::{AiEntryStatus, ChangeSet};
+use super::chat::ChatPlace;
 use super::context::Context;
+use super::conversation;
 use super::provenance::{OrderRecord, log_failure, result_entries};
 use super::references;
 use super::registry::{OrderWrites, RegisteredAiTool, ToolRun};
@@ -47,6 +49,9 @@ pub const MAX_ROUNDS_LIMIT: u32 = 100;
 ///
 /// With „Merken“ the AI proposes AI Directives (#517): the order keeps none, its questions
 /// ([`AiChatLine::Directive`]) stand after every other line of an answered order.
+///
+/// The earlier orders of the current conversation go along as its history (#565,
+/// `conversation.rs`), as far as the UI saved it ([`Orchestrator::save_ai_chat`]).
 ///
 /// An order belongs to the project it started on: once that is closed, or another one
 /// opened or created, the order ends at its next step as [`AiOrderStatus::Cancelled`] with
@@ -113,6 +118,8 @@ struct Start {
     fetcher: Option<Arc<dyn PageFetcher>>,
     /// The system text in its parts, with the details of what the order names.
     context: Context,
+    /// Where the order stands in its conversation.
+    place: Option<ChatPlace>,
     /// The open project when the order began; another one ends it.
     project: u64,
     /// The tools of the mode, as far as the limit of the run keeps them (#290); no other one
@@ -139,6 +146,8 @@ fn run_order(
                 text: failure,
             });
         }
+        // Read after the open set was discarded: what lapsed with it is part of it (#565).
+        let so_far = orchestrator.conversation_so_far(&order.text);
         let memory = orchestrator.ai_memory().unwrap_or_default();
         lines.extend(
             memory
@@ -171,8 +180,10 @@ fn run_order(
                 order.mode,
                 &offered,
                 memory.context(),
+                conversation::context(&orchestrator, &so_far.exchanges),
                 references::details(&orchestrator, &order.text),
             ),
+            place: so_far.place,
             project: orchestrator.ai.project,
             offered,
         })
@@ -182,6 +193,7 @@ fn run_order(
         store,
         fetcher,
         context,
+        place,
         project,
         offered,
     } = match start {
@@ -215,7 +227,7 @@ fn run_order(
             ),
         );
     }
-    let mut record = OrderRecord::of(order, &known.id, model.clone());
+    let mut record = OrderRecord::of(order, &known.id, model.clone(), place);
     let provider = known.provider;
     spent.provider = Some(known.id.clone());
     spent.model = model.clone();

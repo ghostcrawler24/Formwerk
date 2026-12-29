@@ -44,6 +44,7 @@
 //! or a term of the glossary, for the tool `describe_type`).
 //! Gedächtnis (#517): `memory.rs` (the AI Directives that hold beyond a conversation, which
 //! the AI proposes with `remember` and only the user keeps, changes and deletes, #518),
+//! `conversation.rs` (the earlier orders of the current conversation in the context, #565),
 //! `recall.rs` (the tool `recall`, a search in the earlier conversations, #519), `words.rs`
 //! (how it and `read_help` compare words).
 
@@ -55,6 +56,7 @@ mod change_set;
 mod chat;
 pub(crate) mod commands;
 mod context;
+mod conversation;
 pub(crate) mod docs;
 pub(crate) mod examples;
 mod full_access;

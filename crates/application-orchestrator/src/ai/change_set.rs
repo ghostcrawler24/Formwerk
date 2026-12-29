@@ -22,7 +22,7 @@ use project_kernel::{
     ValidationReport, ValidationSeverity, check_change, load_project, validate_project,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::patch::{PatchedField, ProposedPatch};
 use super::proposal::ProposedChange;
@@ -103,6 +103,19 @@ pub(crate) enum EntryProposal {
     },
     /// An AI Patch, with „Patch vorschlagen“ (#513).
     Patch(ProposedPatch),
+}
+
+impl EntryProposal {
+    /// What the AI proposed, as it named it in the call of the tool.
+    pub(crate) fn input(&self) -> Value {
+        match self {
+            Self::Command { input, .. } => input.clone(),
+            Self::Patch(patch) => {
+                let patch = patch.provenance();
+                json!({ "path": patch.path, "operations": patch.operations })
+            }
+        }
+    }
 }
 
 /// The input of a tool that proposes an entry.

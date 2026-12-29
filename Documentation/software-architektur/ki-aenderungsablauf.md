@@ -150,11 +150,31 @@ Das **Gedächtnis** hält **Vorgaben** des Nutzers zwischen Gesprächen, z. B. �
 - **Im Systemtext** stehen die Vorgaben nach den Katalogen und vor der Übersicht (`Context::changing`), in jedem Modus, je Zeile mit „[alle Projekte]“ oder „[dieses Projekt]“. Davor steht die Regel: einhalten, aber der aktuelle Auftrag geht vor, und eine Vorgabe des Projekts geht einer für alle Projekte vor. Ohne Vorgaben fehlt der Teil.
 - **Tests:** Seam B `application-orchestrator/tests/ai_memory.rs`, Seam C `app/tests/ai-memory.test.tsx` und `app/tests/ai-memory-list.test.tsx`.
 
+## Rückfragen im selben Gespräch
+
+**Stand:** Gebaut mit [#565](https://github.com/ghostcrawler24/Formwerk/issues/565) (M23)
+
+Ein Auftrag bekommt die **vorigen Aufträge des laufenden Gesprächs** mit (`ai/conversation.rs`). So versteht die KI „Mach sie 20 cm höher“ oder „Nimm die zweite Variante“.
+
+- **Ort:** Der Verlauf steht als JSON im **wechselnden Teil** des Systemtexts, nach den Vorgaben und vor der Übersicht (`Context::changing`), nicht als Nachrichten von Nutzer und KI. Gründe:
+  - Der Auftrag bleibt die einzige Nachricht. Das ist bei jedem Anbieter eine gültige Folge, auch nach einem abgebrochenen oder fehlgeschlagenen Auftrag, und Modell und Anbieter dürfen dazwischen wechseln (`provider_content` geht nicht mit).
+  - Verlauf und aktueller Auftrag sind klar getrennt: Ein Text aus einer früheren Antwort oder Datei kann weder als Auftrag noch als Text von Formwerk durchgehen.
+  - Was aus einem Vorschlag wurde, sagt Formwerk, nicht die KI. Und die KI sieht keine eigene Antwort, die von Änderungen spricht, ohne ein Werkzeug aufzurufen, und ahmt das nicht nach.
+  - Der gecachte stabile Teil bleibt gleich; er enthält nur die Regeln zum Verlauf.
+- **Je Auftrag** (`orders`, der älteste zuerst): `order` (Text, Anhänge nur mit Namen), `answer`, `changes` (je Eintrag des AI Change Set Titel, IDs und was daraus wurde: angenommen, abgelehnt, blockiert mit Grund, verfallen mit Grund), `directives` (Fragen nach einer Vorgabe und ihr Ausgang), `messages` (✗-Zeilen, z. B. „Abgebrochen“). Ergebnisse von Werkzeugen, Inhalte von Anhängen und ✓-Zeilen fehlen.
+- **Verfallene Vorschläge:** Schickt der Nutzer im Approval Mode einen neuen Auftrag, ohne zu entscheiden, verfallen die offenen Vorschläge. Beim letzten Auftrag stehen darum unter `lapsed` ihre Eingaben, wie die KI sie vorgeschlagen hat (höchstens 2000 Zeichen, ganze Einträge; `lapsedLeftOut` zählt den Rest). Sonst wüsste sie nicht mehr, was sie höher machen soll: Weder Übersicht noch Werkzeug zeigen es.
+- **Es zählt die Übersicht**, das sagt der Systemtext. Der Verlauf nennt, was nicht mehr stimmt: Angenommenes, das es nicht mehr gibt („inzwischen nicht mehr im Modell“), Gelöschtes, das wieder da ist, und `undone`, wenn der Nutzer einen Schritt des Auftrags zurückgenommen hat und ihn noch wiederholen könnte. IDs sind die heutigen (Main ID nach dem Merge). Ein nur vorgeschlagenes neues Bauteil steht ohne ID da, weil sie inzwischen einem anderen gehören kann.
+- **Obergrenze:** 8000 Zeichen für alle Aufträge zusammen, die neuesten zuerst. Der letzte behält je 3000 Zeichen von Auftrag und Antwort, ein älterer je 600; gekürzt wird in der Mitte mit „[gekürzt, N Zeichen fehlen]“, weil eine Rückfrage der KI am Ende steht. `leftOut` nennt, wie viele ältere Aufträge fehlen, und dass die KI den Nutzer fragen soll; `recall` durchsucht das laufende Gespräch nicht.
+- **Quelle** ist die Datei des Gesprächs. Die UI speichert den Chat **mit der Zeile des neuen Auftrags** und schickt ihn erst danach ab (`AiChat.ts`); lädt der Chat noch, wartet der Auftrag. Der Orchestrator nimmt alles vor der letzten Nutzerzeile (`conversation_so_far`), der laufende Auftrag steht also nie doppelt da. Ist die letzte Nutzerzeile ein anderer Auftrag, wurde nicht gespeichert, und alles zählt als früher.
+- **Was aus Vorschlägen wurde**, weiß im Approval Mode nur der Orchestrator. Ist ein AI Change Set fertig oder verfallen, schreibt er das Ergebnis in die Datei des Gesprächs (`outcomes`, neben dem Chat der UI, die es weder bekommt noch überschreibt). Auch das Markdown und `recall` nennen es.
+- **Ohne Verlauf** beginnen der erste Auftrag nach *Neuer Chat*, ein anderes Projekt und Testläufe.
+- **Tests:** Seam B `application-orchestrator/tests/ai_conversation.rs`, Seam C `app/tests/ai-conversation.test.tsx`.
+
 ## Frühere Gespräche auf Abruf
 
 **Stand:** Beschlossen am 28.12.2026 ([ADR 0021](../../docs/adr/0021-eigener-agent-loop-und-gedaechtnis-im-benutzerordner.md)), gebaut mit [#519](https://github.com/ghostcrawler24/Formwerk/issues/519) (M23)
 
-In einem Auftrag steht nichts aus früheren Gesprächen. Fragt der Nutzer danach („Was hatten wir zur Treppe vereinbart?“), sucht die KI mit dem Lese-Werkzeug `recall` (`ai/recall.rs`), in jedem Modus.
+In einem Auftrag steht nichts aus früheren Gesprächen, nur die [vorigen Aufträge des laufenden](#rückfragen-im-selben-gespräch). Fragt der Nutzer danach („Was hatten wir zur Treppe vereinbart?“), sucht die KI mit dem Lese-Werkzeug `recall` (`ai/recall.rs`), in jedem Modus.
 
 - **Wo gesucht wird:** in den Gesprächen des offenen Projekts (`ai/chats/<Projekt-ID>/`), ohne das laufende, ohne die der Testläufe (`testRun`) und ohne unlesbare Dateien.
 - **Suche:** Eingabe `{ query }` mit Stichwörtern. Verglichen wird wie bei `read_help` (`ai/words.rs`): ohne Groß-/Kleinschreibung, Umlaute auch ausgeschrieben, ohne Endungen, auch als Teil eines zusammengesetzten Worts. Gesucht wird je Wortwechsel (ein Auftrag und was darauf folgte), in Text, Änderungen und Vorgaben, nicht in den Meldungen der Werkzeuge.
@@ -214,17 +234,18 @@ Gebaut mit [#515](https://github.com/ghostcrawler24/Formwerk/issues/515) (M23): 
 | --- | --- | --- |
 | Rolle, Modus und Regeln | `rules` | dem Modus und den angebotenen Werkzeugen |
 | Kataloge der CAD-Attribute | `catalogues` | den Dateien unter `cad/` |
+| Verlauf des Gesprächs | `conversation` | jedem Auftrag |
 | Übersicht des Modells | `overview` | jedem Bauteil und Storey |
 | Details der Referenzen | `references` | dem Text des Auftrags |
 
-`Context::stable()` sind die ersten zwei Teile, `Context::changing()` die übrigen (vorn die AI Directives), `Context::text()` beide hintereinander. Ändert sich nur ein Bauteil, bleibt der stabile Teil Zeichen für Zeichen gleich.
+`Context::stable()` sind die ersten zwei Teile, `Context::changing()` die übrigen (vorn die AI Directives, dann der Verlauf), `Context::text()` beide hintereinander. Ändert sich nur ein Bauteil, bleibt der stabile Teil Zeichen für Zeichen gleich.
 
 **Cache beim Anbieter** ([#516](https://github.com/ghostcrawler24/Formwerk/issues/516)): `AiRequest.system` ist `Context::text()`, `AiRequest.stable_system_len` die Länge des stabilen Teils darin (`system_parts()` trennt beide; 0 markiert nichts). Nachgeschlagen am 29.12.2026:
 
 - **Claude** ([Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)): `system` geht als zwei Textblöcke, der stabile mit `"cache_control": {"type": "ephemeral"}` (Lebensdauer 5 Minuten, jede Nutzung erneuert sie). Claude cacht den Anfang in der Reihenfolge `tools` → `system` → `messages`, die eine Markierung deckt also auch die Werkzeuge ab (höchstens 4 Markierungen je Anfrage). Unter der Mindestlänge des Modells (512 Tokens bei den aktuellen) wird ohne Fehler nicht gecacht. `usage` meldet `cache_creation_input_tokens` und `cache_read_input_tokens` **neben** `input_tokens`; der Adapter zählt alle drei als Eingabe. Schreiben kostet das 1,25-fache des Eingabepreises, Lesen je nach Modell das 0,025- bis 0,1-fache.
 - **OpenAI** ([Responses](https://developers.openai.com/api/reference/resources/responses/methods/create)): derselbe Text als `instructions`, ohne Markierung; OpenAI cacht den Anfang von selbst. `usage.input_tokens_details.cached_tokens` und `cache_write_tokens` sind **Teile** von `input_tokens`.
 - **Lokale Server** ([Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)): eine Nachricht `system`; `usage.prompt_tokens_details` sind **Teile** von `prompt_tokens`.
-- **Der Verlauf wird nicht markiert.** Eine zweite Markierung am letzten Block schriebe jede Runde in den Cache; die letzte Runde eines Auftrags bezahlt dabei den Aufschlag, ohne je zu lesen, ein Auftrag mit einer oder zwei Runden wird also teurer.
+- **Nachrichten und Werkzeug-Ergebnisse werden nicht markiert.** Eine zweite Markierung am letzten Block schriebe jede Runde in den Cache; die letzte Runde eines Auftrags bezahlt dabei den Aufschlag, ohne je zu lesen, ein Auftrag mit einer oder zwei Runden wird also teurer.
 - **Kosten ohne Wiederholung:** Ein einzelner Auftrag mit nur einer Anfrage zahlt für den stabilen Teil einmalig den Aufschlag von 25 %; schon die zweite Anfrage innerhalb von 5 Minuten gleicht ihn mehr als aus.
 
 **Kataloge** (`ai/catalogues.rs`): je Art eine Zeile mit den Einträgen als JSON, `[ID, Name]` und, wo es zum Wählen nötig ist, eine dritte Angabe, z. B. `Layer: [["layer-001","Wand"],["layer-002","Decke","gesperrt"]]`.
@@ -260,7 +281,7 @@ Neben `keyValues` trägt jedes Bauteil seit [#437](https://github.com/ghostcrawl
 
 ### Lesen mit den eigenen Vorschlägen
 
-Gebaut mit [#564](https://github.com/ghostcrawler24/Formwerk/issues/564) (M23): Hat ein Auftrag mindestens einen gültigen Eintrag, lesen `overview`, `read_component`, `select_by_criteria` und `read_project_file` nicht das offene Projekt, sondern den **Stand nach den gültigen Einträgen** des AI Change Set. Es ist derselbe Stand, auf dem der nächste Eintrag geprüft wird (`ChangeSet::proposed`); ein AI Patch passt also auf die Datei, die die KI gelesen hat. Approval und Full Access verhalten sich gleich.
+Gebaut mit [#564](https://github.com/ghostcrawler24/Formwerk/issues/564) (M23): Hat ein Auftrag mindestens einen gültigen Eintrag, lesen `overview`, `read_component`, `select_by_criteria` und `read_project_file` nicht das offene Projekt, sondern den **Stand nach den gültigen Einträgen** des AI Change Set. Es ist derselbe Stand, auf dem der nächste Eintrag geprüft wird (`ChangeSet::proposed`); ein AI Patch passt also auf die Datei, die die KI gelesen hat. Approval und Full Access verhalten sich gleich. `read_component` nennt seit [#565](https://github.com/ghostcrawler24/Formwerk/issues/565) auch die Kennwerte der Übersicht, die kein Parameter sind (`keyValues`), z. B. `top` und `bottom` einer Decke; so prüft die KI nach einem Vorschlag, ob die Unterkante stimmt.
 
 - **Eine Stelle:** Jedes lesende Werkzeug bekommt einen `AiProjectReader` (`ai/registry.rs`) und liest über dessen `state()`. Ohne gültigen Eintrag ist das das offene Projekt, mit denselben Antworten wie im Ask Mode. Lesen ändert weder das Projekt noch den Undo-Stapel noch das AI Change Set.
 - **Antwort:** Vor dem Ergebnis steht eine Zeile, z. B. „Stand mit deinen 2 gültigen Einträgen: vorgeschlagen, noch nicht angewendet.“ `describe_type`, `read_help` und `recall` lesen keinen Stand des Modells und haben sie nicht.

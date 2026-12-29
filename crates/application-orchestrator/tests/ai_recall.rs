@@ -381,7 +381,7 @@ fn an_old_question_about_a_directive_says_that_it_does_not_count_by_itself() {
                 "text": "Podeste immer 1 m",
             },
             {
-                "from": "Vorgabe, damals gemerkt: gilt nur, wenn sie im Systemtext steht",
+                "from": "Vorgabe, damals gemerkt: gilt nur, wenn sie im Systemtext als Vorgabe steht",
                 "text": "Podeste immer 2 m",
             },
             {

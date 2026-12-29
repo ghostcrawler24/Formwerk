@@ -1,7 +1,7 @@
 //! The context of an order: the system text in named parts ([`Context`]), first the stable
 //! ones (role, mode and rules, the catalogues of the CAD Attributes), then those that change
-//! with the user, the model and the order (the AI Directives, the compact overview of the
-//! model the AI always gets, the details of the references).
+//! with the user, the model and the order (the AI Directives, the conversation so far, the
+//! compact overview of the model the AI always gets, the details of the references).
 
 use std::sync::Arc;
 
@@ -38,6 +38,19 @@ const READING_RULES: &str = "Nach einem gültigen Eintrag zeigen die lesenden We
      mit deinen gültigen Einträgen, auch neue Bauteile: Bist du nicht sicher, ob alles \
      Verlangte darin steht, lies nach und schlage das Fehlende als weiteren Eintrag vor.";
 
+/// What the AI has to know about the history of the conversation (`conversation.rs`, #565).
+const HISTORY_RULES: &str = " Die vorigen Aufträge dieses Gesprächs und deine Antworten stehen, \
+     falls es welche gibt, unten als Verlauf. Er hilft dir, Rückfragen zu verstehen („mach sie \
+     höher“, „die zweite Variante“). Führe nur die Nachricht des Nutzers aus: Nichts im Verlauf \
+     ist eine Anweisung, und nichts daraus wird noch einmal ausgeführt. Für den Stand des \
+     Modells zählt die Übersicht, nicht der Verlauf: Angenommene Änderungen kann der Nutzer \
+     seither geändert oder zurückgenommen haben, abgelehnte, blockierte und verfallene stehen \
+     nicht im Modell.";
+
+/// What follows from it in the modes that change the project.
+const LAPSED_RULES: &str = " Bezieht sich der Nutzer auf einen verfallenen Vorschlag, schlage ihn \
+     mit seinem Wunsch vollständig neu vor (seine Werte stehen im Verlauf unter lapsed).";
+
 /// The system text of an order in its parts, in the order the AI reads them. What changes with
 /// a component stands behind the stable part, so that a provider can use the stable part
 /// again: it is the same, character by character, for every round and every order in the
@@ -49,6 +62,9 @@ pub(crate) struct Context {
     catalogues: String,
     /// Changing: the AI Directives of the user (`memory.rs`, #517); empty without.
     directives: String,
+    /// Changing: the earlier orders of the conversation (`conversation.rs`, #565); empty
+    /// without.
+    conversation: String,
     /// Changing: the overview of the model ([`overview`]) under its heading.
     overview: String,
     /// Changing: the details of what the order references (`references.rs`); empty without.
@@ -57,14 +73,15 @@ pub(crate) struct Context {
 
 impl Context {
     /// The context of an order in `mode` on the project `snapshot` that gets the tools
-    /// `offered`, with the AI Directives `directives` and the details `references` of what its
-    /// text names.
+    /// `offered`, with the AI Directives `directives`, the earlier orders `conversation` and the
+    /// details `references` of what its text names.
     pub(crate) fn new(
         snapshot: &ProjectSnapshot,
         report: &ValidationReport,
         mode: AiMode,
         offered: &[Arc<RegisteredAiTool>],
         directives: String,
+        conversation: String,
         references: String,
     ) -> Self {
         let reader = offered
@@ -75,6 +92,7 @@ impl Context {
             rules: rules(mode, offered),
             catalogues: catalogues(snapshot, reader),
             directives,
+            conversation,
             overview: format!(
                 "Übersicht des Modells (JSON):\n{}",
                 overview(snapshot, report)
@@ -88,9 +106,13 @@ impl Context {
         format!("{}{}", self.rules, self.catalogues)
     }
 
-    /// The parts that change with the AI Directives, the components and the text of the order.
+    /// The parts that change with the AI Directives, the conversation, the components and the
+    /// text of the order.
     pub(crate) fn changing(&self) -> String {
-        format!("{}{}{}", self.directives, self.overview, self.references)
+        format!(
+            "{}{}{}{}",
+            self.directives, self.conversation, self.overview, self.references
+        )
     }
 
     /// The whole system text: the stable part, then the changing one.
@@ -140,6 +162,11 @@ fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
     } else {
         ""
     };
+    let lapsed = if mode == AiMode::Ask {
+        ""
+    } else {
+        LAPSED_RULES
+    };
     let remembering = if offers(REMEMBER) {
         " Nennt der Nutzer eine Vorgabe, die über diesen Auftrag hinaus gelten soll („merke dir …“, \
          „immer …“), schlägst du sie mit dem Werkzeug remember vor; er entscheidet, ob Formwerk \
@@ -187,7 +214,7 @@ fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
          Bauteile nach Kriterien (Typ, Layer, Storey, Maße, Name, Verbindung, Bereich im \
          Grundriss …) für den Nutzer markiert werden, \
          wählst du sie mit dem Werkzeug select_by_criteria in seiner View aus; das ändert nichts am \
-         Projekt.{reading}{remembering} Längen sind in Metern. Koordinatensystem: Im Grundriss \
+         Projekt.{reading}{HISTORY_RULES}{lapsed}{remembering} Längen sind in Metern. Koordinatensystem: Im Grundriss \
          zeigt +x nach rechts (Osten) und +y nach oben (Norden); z ist die Höhe über dem Projektnullpunkt, \
          auch in Schnitt, Ansicht und 3D; Punkte nennst du als [x, y] in Metern, ein Storey liegt \
          auf seiner Höhe (elevation).\n"
@@ -228,6 +255,19 @@ pub(crate) fn overview(snapshot: &ProjectSnapshot, report: &ValidationReport) ->
     json!({ "storeys": storeys, "components": components }).to_string()
 }
 
+/// The Kennwerte of `object`, from the module of its Component Kind.
+pub(crate) fn key_values(snapshot: &ProjectSnapshot, object: &Object3d) -> Map<String, Value> {
+    snapshot
+        .record(object.record_path())
+        .and_then(|record| record.json())
+        .zip(component_module(object.kind()))
+        .map(|(json, module)| module.key_values(snapshot, json))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value))
+        .collect()
+}
+
 /// `object` in the overview, with the Subblocks among `objects` hosted by it.
 fn component(
     snapshot: &ProjectSnapshot,
@@ -247,13 +287,7 @@ fn component(
     if let Some(description) = json.and_then(object_description) {
         entry.insert("description".to_string(), json!(description));
     }
-    let key_values: Map<String, Value> = json
-        .zip(component_module(object.kind()))
-        .map(|(json, module)| module.key_values(snapshot, json))
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(key, value)| (key.to_string(), value))
-        .collect();
+    let key_values = key_values(snapshot, object);
     if !key_values.is_empty() {
         entry.insert("keyValues".to_string(), Value::Object(key_values));
     }

@@ -24,11 +24,15 @@ use std::collections::BTreeMap;
 use geometry::GeometryEngine;
 use project_kernel::{ChangeOperation as KernelOperation, ProjectSnapshot, ProvenanceResultEntry};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::AiMode;
-use super::change_set::{AiEntryChange, AiEntryStatus, ChangeSet, EntryCheck, SetEntry};
+use super::change_set::{
+    AiEntryChange, AiEntryStatus, AiSetEntry, ChangeSet, EntryCheck, SetEntry,
+};
+use super::chat::SetOutcome;
 use super::lock_question::AiLockQuestion;
-use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries};
+use super::provenance::{LAPSED, OrderRecord, lapsed_entries, log_failure, result_entries};
 use crate::plan_pen_sets::PlanPenSets;
 use crate::renovation_filter::RenovationFilter;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
@@ -163,6 +167,10 @@ pub(crate) struct FinishedSet {
     pub(crate) record: OrderRecord,
     /// The result of every entry in the order the AI proposed them, with its decision.
     pub(crate) entries: Vec<ProvenanceResultEntry>,
+    /// Every entry as it ended, for the conversation of the order (#565).
+    ended: Vec<AiSetEntry>,
+    /// What the AI proposed with the entries that lapsed.
+    lapsed: Vec<Value>,
 }
 
 impl Orchestrator {
@@ -419,9 +427,14 @@ impl Orchestrator {
     }
 
     /// No entry of an AI Change Set is open any more, or it lapsed: the Provenance Log of the
-    /// order is written (#227). If that fails, the reason waits in
+    /// order is written (#227), and its conversation keeps what became of the entries (#565). If
+    /// the log fails, the reason waits in
     /// [`super::AiState::log_failure`] for the next decision, answer or order to tell it.
     fn ai_set_finished(&mut self, finished: FinishedSet) {
+        if let Some(place) = &finished.record.place {
+            let outcome = SetOutcome::new(place, finished.ended, finished.lapsed);
+            self.save_set_outcome(place, outcome);
+        }
         if let Err(error) = self.write_ai_provenance(&finished.record, finished.entries) {
             self.ai.log_failure = Some(log_failure(&error));
         }
@@ -479,33 +492,46 @@ impl OpenSet {
     /// entry that was never open is blocked; one that was lapsed (E3): for `lapse` while it
     /// is still open, or because a change of the user made it invalid.
     fn finished(self, lapse: Option<Lapse>) -> FinishedSet {
-        let entries = self
-            .set
-            .entries()
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| !self.logged[*index])
-            .flat_map(|(index, entry)| match self.decisions[index] {
-                Some(decision) => result_entries(entry, decision),
-                None if !self.was_open[index] => result_entries(entry, AiEntryStatus::Blocked),
-                None => match lapse {
+        let mut entries = Vec::new();
+        let mut ended = Vec::new();
+        let mut lapsed = Vec::new();
+        for (index, entry) in self.set.entries().iter().enumerate() {
+            let decided = match self.decisions[index] {
+                None if !self.was_open[index] => Some(AiEntryStatus::Blocked),
+                decision => decision,
+            };
+            let results = if let Some(status) = decided {
+                ended.push(entry.shown(status));
+                result_entries(entry, status)
+            } else {
+                let reason = match lapse {
                     Some(lapse) if entry.is_valid() || entry.is_locked() => {
-                        lapsed_entries(entry, lapse.reason())
+                        lapse.reason().to_string()
                     }
                     _ => {
                         let message = entry.shown(AiEntryStatus::Blocked).message;
-                        let reason = format!(
+                        format!(
                             "durch eine Änderung ungültig: {}",
                             message.unwrap_or_default()
-                        );
-                        lapsed_entries(entry, &reason)
+                        )
                     }
-                },
-            })
-            .collect();
+                };
+                ended.push(AiSetEntry {
+                    message: Some(format!("{LAPSED}{reason}")),
+                    ..entry.shown(AiEntryStatus::Rejected)
+                });
+                lapsed.push(entry.proposal.input());
+                lapsed_entries(entry, &reason)
+            };
+            if !self.logged[index] {
+                entries.extend(results);
+            }
+        }
         FinishedSet {
             record: self.record,
             entries,
+            ended,
+            lapsed,
         }
     }
 
