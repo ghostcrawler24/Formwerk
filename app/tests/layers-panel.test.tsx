@@ -138,6 +138,31 @@ test("what is typed into a Verschneidungsgruppe the moment it appears stays", as
   await waitFor(() => expect(group).toHaveValue("7"), { timeout: 1000 });
 });
 
+test("a refused Verschneidungsgruppe stays as typed, and a later try succeeds (#502)", async () => {
+  const backend = musterhausBackend();
+  const tree = await openPanel(backend);
+  const group = within(tree).getByRole("textbox", { name: "Verschneidungsgruppe: Wand" });
+  const change = vi.spyOn(backend, "changeCadAttributes").mockResolvedValueOnce({
+    status: "error",
+    error: { message: "Der Ordner ist gesperrt." },
+  });
+
+  fireEvent.change(group, { target: { value: "7" } });
+  fireEvent.blur(group);
+
+  expect(await screen.findByText("Der Ordner ist gesperrt.")).toBeVisible();
+  expect(group).toHaveValue("7");
+  fireEvent.blur(group);
+  await waitFor(() => expect(change).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(within(banner()).getByRole("button", { name: "Rückgängig" })).toHaveAttribute(
+      "title",
+      "Rückgängig: Layer ändern (Strg+Z)",
+    ),
+  );
+  expect(group).toHaveValue("7");
+});
+
 test("each switch and the Verschneidungsgruppe show their layer and change it at once as „Layer ändern“", async () => {
   const backend = musterhausBackend();
   const change = vi.spyOn(backend, "changeCadAttributes");

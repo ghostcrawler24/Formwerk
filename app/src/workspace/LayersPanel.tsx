@@ -412,9 +412,10 @@ function GroupField({
     ]);
     if (status === "accepted") {
       sent.current = group;
-    } else {
+    } else if (status === "blocked") {
       setTyped(null);
     }
+    // After an error, e.g. while a long action runs (#502), it stays for another try.
   }
 
   return (

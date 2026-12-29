@@ -274,9 +274,11 @@ export function useTools({
     (): InputAids => ({ ...aids, track: { points: keptPoints, wall: trackWall } }),
     [aids, keptPoints, trackWall],
   );
-  /** The end of a tool: its change to the project, which clears the track. */
+  /** The end of a tool: its change to the project, which clears the track; an error does not. */
   const finished: ChangeHandler = (result) => {
-    setTrack(EMPTY_TRACK);
+    if (result.status === "ok") {
+      setTrack(EMPTY_TRACK);
+    }
     return handleChange(result);
   };
   // What touches the Markierungsbereich, which Strg+A and the searches keep to.
@@ -665,19 +667,40 @@ export function useTools({
     return () => contract.setStatus("live", null);
   }, [contract, live]);
 
+  // From the first moment of a long action on, before `locked` shows it, nothing that would end
+  // what is begun reaches the tool: it stays and goes on afterwards (#502).
+  const draws = REGISTRY[indexOf(shownId)].changesProject === true;
+  const waits = () => refused(activity.refusal(), handleChange);
+  const changing =
+    draws || (REGISTRY[indexOf(shownId)].editsSelection === true && edits.editing !== undefined);
+  const field = shown.field ?? null;
+
   return {
     highlighted,
     selection,
     within,
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
     preview: userOrigin.active ? userOrigin.preview : shown.preview,
-    pointerField: shown.field ?? null,
+    pointerField:
+      field === null || !changing
+        ? field
+        : {
+            ...field,
+            onEnter: () => {
+              if (!waits()) {
+                field.onEnter();
+              }
+            },
+          },
     petPalette,
     segmentPalette: userOrigin.active ? null : (overInstance?.palette ?? current.palette ?? null),
     pointerTool: shown.pointerTool,
     onPointer: (pointer) => {
       if (userOrigin.active) {
         userOrigin.onPointer(pointer);
+        return;
+      }
+      if (pointer.kind === "click" && draws && locked === null && waits()) {
         return;
       }
       trackPointer(pointer);

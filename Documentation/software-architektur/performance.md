@@ -335,6 +335,10 @@ sequenceDiagram
   (`changesProject` im Layout-Vertrag) und Infobox. Lesen, Auswählen, Messen und Navigieren
   bleiben frei. Eine weitere lange Aktion ist ein Wert in `ProgressAction`, ein Text in
   `ACTION_TEXTS` und ihre Methode in `LONG_ACTIONS`.
+- **Eingaben bleiben (#502, gebaut):** Eine Ablehnung verwirft nichts, was getippt oder begonnen
+  ist, auch nicht in den ersten 200 ms. Klick und Enter, die eine Zeichnung oder Edit Action
+  beenden würden, hält `Tools.ts` vorher an (`BackendActivity.refusal`). Eine Notiz behält den
+  Text als Entwurf für die Sitzung, bis sie gespeichert ist, auch nach einem Projektwechsel.
 - **Reihenfolge im UI (#502, gebaut):** Was erst liest und dann ändert (Wand anlegen) oder
   mehrmals ändert (mehrere Rückgängig), läuft als ein Schritt (`inOrder`); Späteres wartet
   dahinter. Überholen sich eine Antwort neben der Schlange (Pull) und eine aus ihr, liest der

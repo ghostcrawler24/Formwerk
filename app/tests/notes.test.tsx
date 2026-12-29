@@ -126,6 +126,91 @@ test("what is typed into a field the moment the editor appears stays", async () 
   ).toBeVisible();
 });
 
+const refusedOnce = { status: "error", error: { message: "Der Ordner ist gesperrt." } } as const;
+
+test("a refused saving keeps what was typed, says why, and a later one succeeds (#502)", async () => {
+  const backend = musterhausBackend();
+  const panel = await notesPanel(backend);
+  fireEvent.click(await within(panel).findByRole("button", { name: "Neue Notiz" }));
+  const title = await within(panel).findByRole("textbox", { name: "Titel" });
+  const text = within(panel).getByRole("textbox", { name: "Text" });
+  const changeNote = vi.spyOn(backend, "changeNote").mockResolvedValueOnce(refusedOnce);
+
+  fireEvent.change(title, { target: { value: "Besprechung" } });
+  fireEvent.change(text, { target: { value: "Entwurf" } });
+  fireEvent.blur(text);
+
+  expect(await screen.findByText("Der Ordner ist gesperrt.")).toBeVisible();
+  expect(title).toHaveValue("Besprechung");
+  expect(text).toHaveValue("Entwurf");
+  fireEvent.blur(text);
+  expect(
+    await within(panel).findByRole("button", { name: "note-001 · Besprechung" }),
+  ).toBeVisible();
+  expect(changeNote).toHaveBeenLastCalledWith("note-001", "Besprechung", "Entwurf");
+  expect(text).toHaveValue("Entwurf");
+});
+
+test("a refused empty title shows the stored one again, but the text stays as typed (#502)", async () => {
+  const backend = musterhausBackend();
+  const panel = await notesPanel(backend);
+  fireEvent.click(await within(panel).findByRole("button", { name: "Neue Notiz" }));
+  const title = await within(panel).findByRole("textbox", { name: "Titel" });
+  const text = within(panel).getByRole("textbox", { name: "Text" });
+
+  fireEvent.change(text, { target: { value: "Entwurf" } });
+  fireEvent.change(title, { target: { value: "" } });
+  fireEvent.blur(title);
+
+  await waitFor(() => expect(title).toHaveValue("Neue Notiz"));
+  expect(text).toHaveValue("Entwurf");
+});
+
+test("choosing another note while the saving is refused changes nothing there, and the first keeps what was typed (#502)", async () => {
+  const backend = musterhausBackend();
+  const panel = await notesPanel(backend);
+  const add = await within(panel).findByRole("button", { name: "Neue Notiz" });
+  fireEvent.click(add);
+  await within(panel).findByRole("listitem", { name: "note-001" });
+  fireEvent.click(add);
+  const second = await within(panel).findByRole("listitem", { name: "note-002" });
+  const choose = (item: HTMLElement) => fireEvent.click(within(item).getByRole("button"));
+  const text = () => within(panel).getByRole("textbox", { name: "Text" });
+  choose(within(panel).getByRole("listitem", { name: "note-001" }));
+  let refuse: () => void = () => {};
+  vi.spyOn(backend, "changeNote").mockReturnValueOnce(
+    new Promise((resolve) => {
+      refuse = () => resolve(refusedOnce);
+    }),
+  );
+
+  fireEvent.change(text(), { target: { value: "Entwurf" } });
+  fireEvent.blur(text());
+  choose(second);
+  fireEvent.change(text(), { target: { value: "Zweite" } });
+  refuse();
+
+  expect(await screen.findByText("Der Ordner ist gesperrt.")).toBeVisible();
+  expect(text()).toHaveValue("Zweite");
+  choose(within(panel).getByRole("listitem", { name: "note-001" }));
+  expect(text()).toHaveValue("Entwurf");
+  fireEvent.blur(text());
+  await waitFor(async () =>
+    expect(await backend.notes()).toMatchObject({
+      data: [{ id: "note-001", text: "Entwurf" }, { id: "note-002", text: "" }],
+    }),
+  );
+  // Saved: Rückgängig shows the stored text, not the draft.
+  await waitFor(() =>
+    expect(undoButton()).toHaveAttribute("title", "Rückgängig: Notiz ändern (Strg+Z)"),
+  );
+  fireEvent.click(undoButton());
+  await waitFor(() => expect(text()).toHaveValue(""));
+  choose(within(panel).getByRole("listitem", { name: "note-002" }));
+  choose(within(panel).getByRole("listitem", { name: "note-001" }));
+  expect(text()).toHaveValue("");
+});
+
 test("„Löschen“ removes the chosen note and Rückgängig brings it back", async () => {
   const backend = musterhausBackend();
   const panel = await notesPanel(backend);

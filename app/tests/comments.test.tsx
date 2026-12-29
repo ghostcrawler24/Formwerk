@@ -197,6 +197,31 @@ test("a reply goes to the core with the thread, stands below the first entry by 
   await waitFor(() => expect(within(item).getAllByRole("article")).toHaveLength(1));
 });
 
+test("a blocked reply stays in the field for another try (#502)", async () => {
+  const backend = musterhausBackend();
+  const plan = await openPlan(backend);
+  await commentOn(plan, ON_WALL_001, "Höhe?");
+  const item = await thread(await commentsPanel(), "comment-001");
+  const before = await backend.projectState();
+  if (before.status !== "ok") {
+    throw new Error(before.error.message);
+  }
+  const message = "comments.json wurde außerhalb von Formwerk geändert.";
+  vi.spyOn(backend, "replyToComment").mockResolvedValueOnce({
+    status: "ok",
+    data: { status: "blocked", report: [], message, state: before.data, entries: [] },
+  });
+
+  reply(item, "Ja, 2.60");
+
+  expect(await screen.findByText(message)).toBeVisible();
+  const button = within(item).getByRole("button", { name: "Antworten" });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  await waitFor(() => expect(within(item).getAllByRole("article")).toHaveLength(2));
+  expect(within(item).getAllByRole("article")[1]).toHaveTextContent("Ja, 2.60");
+});
+
 test("without a text „Antworten“ stays off", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);

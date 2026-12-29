@@ -173,6 +173,7 @@ function useSlabInstance({
     active,
     clearTrack,
     startValues,
+    handleChange,
     onFinished: (outline) => {
       void createSlabOf(outline);
     },

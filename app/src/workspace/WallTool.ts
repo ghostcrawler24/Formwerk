@@ -17,7 +17,7 @@ import { axisArc } from "../plan/WallPlan";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import { activeLayerFallback, newWallLayer } from "./ActiveLayer";
-import type { ChangeHandler } from "./Changes";
+import { refused, type ChangeHandler } from "./Changes";
 import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { TOOL_PRESETS_DIALOG, useToolPresetsDialog } from "./ObjectSettingsDialog";
@@ -407,9 +407,9 @@ export function useWallTool({
     if (chain && last !== null && samePoint(last.point, point.point)) {
       return;
     }
-    const refused = points.length === 0 ? (rule.refusesStart?.(point) ?? null) : null;
-    setRefusal(refused);
-    if (refused !== null) {
+    const startRefusal = points.length === 0 ? (rule.refusesStart?.(point) ?? null) : null;
+    setRefusal(startRefusal);
+    if (startRefusal !== null) {
       return;
     }
     const added = [...points, point];
@@ -478,6 +478,10 @@ export function useWallTool({
   /** Ends a chain of two points or more at its last point; whether it did. */
   const end = (): boolean => {
     if (!active || !chain || points.length < 2) {
+      return false;
+    }
+    // In the first moment of a long action the chain stays (#502); a click never gets here.
+    if (refused(activity.refusal(), handleChange)) {
       return false;
     }
     finish(points, false);
