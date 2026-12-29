@@ -74,8 +74,8 @@ const BESIDE_FIRST_START = { x: -148, y: 48 };
 const BESIDE_FIRST_THIRD = { x: -98, y: 52 };
 const FOURTH_END = { x: -100, y: 150 };
 
-/** On the first wall, away from its ends, its middle and the fourth wall. */
-const ON_FIRST_WALL = { x: -50, y: 50 };
+/** On the first wall, away from its ends, its middle, its thirds and the fourth wall. */
+const ON_FIRST_WALL = { x: -25, y: 50 };
 
 /** „Benutzerursprung setzen“ at the start of the second wall, clicked 2 px beside it. */
 const BESIDE_SECOND_START = { x: 52, y: -48 };
