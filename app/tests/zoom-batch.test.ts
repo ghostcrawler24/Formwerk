@@ -1,5 +1,4 @@
 import { fireEvent } from "@testing-library/react";
-import { OrthographicCamera } from "three";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { mockStoreyScene } from "../src/backend/MockBackendClient";
@@ -48,8 +47,10 @@ const wheel = (host: HTMLElement) =>
   fireEvent.wheel(host, { deltaY: -100, clientX: 600, clientY: 200 });
 
 test("mehrere Mausrad-Ereignisse in einem Frame bewegen die Kamera einmal, der Grundriss baut erst 150 ms nach dem letzten einmal neu", () => {
-  const { host, content, builtAt } = openPlan();
-  const camera = vi.spyOn(OrthographicCamera.prototype, "updateProjectionMatrix");
+  // Jede Bewegung der Kamera meldet die Ansicht einmal.
+  const camera = vi.fn();
+  const { host, content, builtAt } = openPlan({ onView: camera });
+  camera.mockClear();
   const plan = content().plan;
 
   wheel(host);
