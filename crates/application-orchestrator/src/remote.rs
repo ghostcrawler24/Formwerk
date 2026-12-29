@@ -245,8 +245,9 @@ pub enum PullOutcome {
     },
 }
 
-/// An own new object of the local `main` that moved up from its Main ID to the next free
-/// number on a Pull, e.g. from `wall-016` to `wall-017` (#463).
+/// An object that has another ID now: an own new one of the local `main` that moved up from its
+/// Main ID to the next free number on a Pull, e.g. from `wall-016` to `wall-017` (#463), or one
+/// that got its Main ID for its Branch ID when the project was opened (#544).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 pub struct MovedId {
     pub from: String,

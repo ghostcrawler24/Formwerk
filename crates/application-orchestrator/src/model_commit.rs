@@ -1,7 +1,7 @@
 //! Model Commit of the open project: the Project Kernel decides whether the project folder
 //! may be committed and which warnings the message names; version control records the
-//! folder. Creating or opening a project never commits; the user's first Model Commit is
-//! the first commit.
+//! folder. Creating or opening a project does not commit the user's work; the first Model Commit
+//! is the first commit, unless Branch IDs arrive in `main` on opening (`arrival_in_main.rs`).
 
 use project_kernel::{ValidationReport, ValidationSeverity};
 use serde::Serialize;
@@ -39,14 +39,15 @@ impl Orchestrator {
         // The commit records the folder as it is now, also after edits by hand since the
         // project was opened, and no state with a Validation Error may reach the history. So
         // every record is read and compared with the open state; only if they are the same
-        // is its validation the one of the folder, else the kernel checks the folder again.
+        // is its validation the one of the folder, else the kernel checks the folder again,
+        // with the ID-Schema of the current branch: a Branch ID on `main` is an error (#544).
         let report = if self.is_on_disk_read_anew(&project.snapshot) {
-            project.report.clone().without_id_scheme()
+            project.report.clone()
         } else {
             let snapshot = self
                 .load_snapshot(folder)
                 .map_err(|error| kernel_error(folder, error))?;
-            self.validated(&snapshot)
+            self.checked(snapshot).report
         };
         if let Some(blocked) = commit_blocked(&report) {
             return Err(blocked);
@@ -70,7 +71,7 @@ impl Orchestrator {
 /// and the description follow. With Validation Warnings, an empty line and the section
 /// `Warnungen:` follow, one line per warning with the ID of its Project Entity, if the kernel
 /// knows it, and the kernel's message. The text ends with a line break, as with `git commit`.
-fn commit_message(title: &str, description: &str, report: &ValidationReport) -> String {
+pub(crate) fn commit_message(title: &str, description: &str, report: &ValidationReport) -> String {
     let warnings = report
         .diagnostics_of(ValidationSeverity::Warning)
         .map(|warning| match warning.project_entity_id() {

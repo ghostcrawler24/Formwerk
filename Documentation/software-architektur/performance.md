@@ -520,9 +520,11 @@ flowchart TD
   - **Der Model Commit** liest vor dem Commit jede Datei neu und vergleicht sie mit dem offenen
     Stand; nur wenn alle gleich sind, gilt dessen Prüfung. Sonst lädt und prüft er wie vorher.
     Eine Handänderung mit Fehler kommt so auch mit gleicher Größe und Zeit nicht in die History.
-  - Eine Branch ID auf `main` (`branchIdOnMain`) ist ein Fehler des offenen Stands, sperrte den
-    Model Commit aber nie, weil er einen Stand ohne ID-Schema prüfte. Das bleibt so
-    (`ValidationReport::without_id_scheme`).
+  - Eine Branch ID auf `main` (`branchIdOnMain`) ist ein Fehler des offenen Stands und sperrt
+    den Model Commit wie jeder andere (#544); auch ein neu geladener Ordner wird mit dem
+    ID-Schema des aktuellen Branch geprüft. Bekommt ein `main` ohne Commit beim Öffnen Main IDs
+    für seine Branch IDs, prüft der Kernel den Stand danach ein zweites Mal; geladen wird auch
+    dann nur einmal.
   - **Oberfläche:** Zwei Aufrufe je Schritt kamen von zwei Teilen des Panels *Git*, der Liste
     *Changes* und dem Verlauf mit seiner Markierung. Beide teilen sich jetzt den laufenden
     Aufruf (`useWorkingChangesLoader` in

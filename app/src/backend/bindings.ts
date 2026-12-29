@@ -3983,8 +3983,9 @@ export type ModelCommit = {
  */
 commitId: string }
 /**
- * An own new object of the local `main` that moved up from its Main ID to the next free
- * number on a Pull, e.g. from `wall-016` to `wall-017` (#463).
+ * An object that has another ID now: an own new one of the local `main` that moved up from its
+ * Main ID to the next free number on a Pull, e.g. from `wall-016` to `wall-017` (#463), or one
+ * that got its Main ID for its Branch ID when the project was opened (#544).
  */
 export type MovedId = { from: string; to: string }
 /**
@@ -4665,6 +4666,13 @@ renovationFilter?: RenovationFilter;
  * it stays until the project is opened again or another branch is checked out.
  */
 idMigrationPending?: string | null; 
+/**
+ * The objects that arrived in `main` when the project was opened (#544, ADR 0019), each
+ * from its Branch ID to the Main ID it got: `main` had no commit yet, e.g. in a copy of
+ * the folder of a branch without its repository. For the notice of the App; it stays
+ * until the project is opened again or loaded after a checkout. Left out when none did.
+ */
+arrivedInMain?: MovedId[]; 
 /**
  * The entities that have a Main ID and had a Branch ID before (#461, ADR 0019), by Branch
  * ID: how to show the current ID for an old one in texts, search and the Infobox. Left

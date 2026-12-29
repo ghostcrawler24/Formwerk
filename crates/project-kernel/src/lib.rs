@@ -163,7 +163,7 @@ pub use id_scheme::{
 };
 pub use intersection_group::JoinBody;
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
-pub use merge::{IdMove, MainId};
+pub use merge::{ArrivalInMain, IdMove, MainId, arrive_in_main};
 pub use merge::{
     MergeAnswer, MergeError, MergeFix, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus,
     MergeLog, MergeLogKind, MergeMark, MergeOutcome, MergePreview, MergeResult, MergeResultEntry,

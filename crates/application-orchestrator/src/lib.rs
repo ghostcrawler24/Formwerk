@@ -53,6 +53,7 @@ use project_kernel::{
 };
 use version_control::VersionControl;
 
+use crate::arrival_in_main::Arrival;
 use crate::history::History;
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
@@ -61,6 +62,7 @@ use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 mod agent_guide;
 pub mod ai;
 mod ai_access;
+mod arrival_in_main;
 mod backend_thread;
 mod branch_codes;
 mod branch_view;
@@ -301,6 +303,9 @@ struct OpenProject {
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
     /// because of its Working Changes (#465); the state names it so the UI asks.
     id_migration_pending: Option<String>,
+    /// What became of the Branch IDs in a `main` without a commit when the project was opened
+    /// (#544, `arrival_in_main.rs`).
+    arrival: Arrival,
     /// The IDs the open state also knows under another one (#461, `id_resolution.rs`).
     id_aliases: Vec<project_kernel::IdAlias>,
 }
@@ -388,10 +393,12 @@ impl Orchestrator {
             .filter(|open| open.snapshot.root() == snapshot.root());
         let agent_guide_failure = same.and_then(|open| open.agent_guide_failure.clone());
         let id_migration_pending = same.and_then(|open| open.id_migration_pending.clone());
+        let arrival = same.map(|open| open.arrival.clone()).unwrap_or_default();
         let derived = self.profiler.derived(&snapshot);
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
+            arrival,
             id_aliases: self.aliases_of(&snapshot),
             report,
             scenes: self.mesh_cache.scenes(

@@ -65,11 +65,7 @@ pub fn orchestrator_with(
 /// diagnostics.
 #[track_caller]
 pub fn assert_as_on_disk(snapshot: &ProjectSnapshot, report: &ValidationReport) {
-    let loaded = load_project(snapshot.root()).expect("the project folder should load");
-    let loaded = match id_scheme_on_disk(&loaded) {
-        Some(scheme) => loaded.with_id_scheme(scheme),
-        None => loaded,
-    };
+    let loaded = load_with_id_scheme(snapshot.root());
 
     let paths = |snapshot: &ProjectSnapshot| {
         let path = |record: &ProjectRecord| record.relative_path().display().to_string();
@@ -87,11 +83,12 @@ pub fn assert_as_on_disk(snapshot: &ProjectSnapshot, report: &ValidationReport) 
 }
 
 /// The Working Changes `changes` of the project in `folder` are what the kernel gives for the
-/// folder and the commit at `HEAD`, both loaded and validated anew (#500): the same entries in
-/// the same order, and `commit_blocked` as long as the folder has Validation Errors.
+/// folder and the commit at `HEAD`, both loaded and validated anew (#500), the folder with the
+/// ID-Schema of its branch (#544): the same entries in the same order, and `commit_blocked` as
+/// long as the folder has Validation Errors.
 #[track_caller]
 pub fn assert_fresh_working_changes(folder: &Path, changes: &WorkingChanges) {
-    let current = load_project(folder).expect("the project folder should load");
+    let current = load_with_id_scheme(folder);
     let commit = ProjectFixture::empty_folder("commit");
     let repository = Repository::open(folder).unwrap();
     if let Ok(head) = repository.head() {
@@ -141,6 +138,13 @@ fn projections(snapshot: &ProjectSnapshot) -> [String; 11] {
         format!("{:?}", snapshot.comment_threads()),
         format!("{:?}", snapshot.notes()),
     ]
+}
+
+/// The project in `folder` loaded anew, with the ID-Schema of the branch that is checked out.
+fn load_with_id_scheme(folder: &Path) -> ProjectSnapshot {
+    let loaded = load_project(folder).expect("the project folder should load");
+    let scheme = id_scheme_on_disk(&loaded);
+    loaded.with_optional_id_scheme(scheme)
 }
 
 /// The ID-Schema of the project `loaded`: *Main* on `main`, *Branch mit Code* in a branch with

@@ -8,11 +8,14 @@ use application_orchestrator::{
     ActionProfile, ChangeStatus, NewWindow, OpeningAnchor, Orchestrator, PROFILE_PREFIX,
     ParameterSetting, RenovationFilter, Stage, WallSide,
 };
+use project_kernel::{complete_loaded_project, load_project};
 use serde_json::Value;
+use version_control::VersionControl;
+use version_control_git::GitVersionControl;
 
 mod support;
 use support::{
-    FakeEngine, M2_WALL, ProjectFixture, UserDataFolder, assert_accepted,
+    FakeEngine, M2_WALL, ProjectFixture, UserDataFolder, assert_accepted, fixture_project,
     hide_machine_git_configuration, orchestrator, orchestrator_with, project_from_m2,
     set_test_author, wall_from,
 };
@@ -99,6 +102,26 @@ fn opening_a_project_from_m2_loads_it_once_and_validates_only_for_the_completion
     let (orchestrator, _) = opened(&folder, &user_data);
     let profile = orchestrator.last_profile().unwrap();
     assert_eq!(counts(profile), [1, 1, 1, 2, 1]);
+}
+
+/// Branch IDs that arrive in a `main` without a commit (#544) cost one more check, of the state
+/// after them; the project is not loaded again. The opening after it is one like every other.
+#[test]
+fn opening_a_copy_of_a_branch_folder_loads_it_once_and_validates_the_arrival() {
+    hide_machine_git_configuration();
+    let folder = fixture_project("merge/branch-ids-nach-main/incoming");
+    complete_loaded_project(&load_project(folder.path()).unwrap()).unwrap();
+    GitVersionControl.ensure_repository(folder.path()).unwrap();
+    set_test_author(folder.path());
+    let user_data = UserDataFolder::new();
+
+    let (orchestrator, _) = opened(&folder, &user_data);
+    let state = orchestrator.project_state().unwrap();
+    assert_eq!(state.arrived_in_main.len(), 4);
+    assert_eq!(counts(orchestrator.last_profile().unwrap())[..3], [1, 2, 1]);
+
+    let (orchestrator, _) = opened(&folder, &user_data);
+    assert_eq!(counts(orchestrator.last_profile().unwrap())[..3], [1, 1, 1]);
 }
 
 #[test]

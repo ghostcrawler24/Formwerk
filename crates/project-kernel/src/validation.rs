@@ -132,15 +132,6 @@ impl ValidationReport {
         self
     }
 
-    /// This report as [`validate_project`] gives it for the same records without an ID-Schema:
-    /// without the error of a Branch ID on `main` (`branchIdOnMain`), the only one that depends
-    /// on it.
-    pub fn without_id_scheme(mut self) -> Self {
-        self.diagnostics
-            .retain(|diagnostic| diagnostic.code != Some(BRANCH_ID_ON_MAIN));
-        self
-    }
-
     /// The diagnostics of level `severity`, in the order of [`Self::diagnostics`].
     pub fn diagnostics_of(
         &self,
@@ -589,9 +580,6 @@ fn validate_object_id(
     }
 }
 
-/// The code of the error of a Branch ID on `main`, see [`validate_id_form`].
-const BRANCH_ID_ON_MAIN: &str = "branchIdOnMain";
-
 /// The form of the ID of an entity `json` of `record` and of its `branchId` (#457, ADR 0019),
 /// `label` what the messages call it, e.g. „3D Object“. An ID without `~` needs only a prefix,
 /// a hyphen and a rest, so IDs of older projects such as `wall-anbau-001` or `storey-ground`
@@ -631,7 +619,7 @@ fn validate_id_form(
                     path(),
                     format!("{label} id {id} is a Branch ID, but this is main"),
                 )
-                .with_code(BRANCH_ID_ON_MAIN),
+                .with_code("branchIdOnMain"),
             );
         }
     }

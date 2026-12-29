@@ -759,7 +759,7 @@ export class MockBackendClient implements BackendClient {
     if (title.trim() === "") {
       return "Ein Model Commit braucht einen Titel.";
     }
-    const blocked = commitBlocked(state);
+    const blocked = commitBlocked(project.checked);
     if (blocked !== null) {
       return blocked;
     }
