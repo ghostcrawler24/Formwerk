@@ -16,7 +16,8 @@ use tauri_specta::Event;
 /// How far a long action has come (#502): `done` of `total` components, e.g. „120 / 501
 /// Bauteile“. `total` stays the same during an action, `done` never falls and ends at `total`. An
 /// action begins and ends with its command, not with its events: the first one comes once the
-/// project is loaded, and without components there is none.
+/// project is loaded, and without components there is none. An action that waits for the network
+/// first tells with 0 of 0 that it computes now (#503); its number comes later, or not at all.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BackendProgress {

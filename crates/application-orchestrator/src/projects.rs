@@ -141,15 +141,19 @@ impl Orchestrator {
     /// stay, and no missing CAD Attributes are written. As on opening, the Agent-Doku an
     /// earlier Formwerk wrote goes, also when the other state has it committed (#403). The
     /// caller lets the open AI Change Set lapse first, with its own reason
-    /// ([`Orchestrator::leave_ai_state`]).
-    pub(crate) fn reload_after_checkout(&mut self) -> Result<ProjectState, OrchestratorError> {
+    /// ([`Orchestrator::leave_ai_state`]). The components loaded are the progress of `action`
+    /// (#503); `None` if that action reported them already.
+    pub(crate) fn reload_after_checkout(
+        &mut self,
+        action: Option<ProgressAction>,
+    ) -> Result<ProjectState, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root().to_path_buf();
         let failure = agent_guide::remove(&folder).err();
         let snapshot = self
             .load_snapshot(&folder)
             .map_err(|error| kernel_error(&folder, error))?;
         self.history.clear();
-        let mut project = self.load(snapshot);
+        let mut project = self.load(snapshot, action);
         project.agent_guide_failure = failure;
         project.id_migration_pending = None;
         project.arrival = Arrival::default();

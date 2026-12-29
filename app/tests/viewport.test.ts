@@ -34,6 +34,7 @@ afterEach(() => {
     viewport.dispose();
     host.remove();
   }
+  vi.useRealTimers();
 });
 
 /**
@@ -106,6 +107,7 @@ test("the preview of a move shows the line and the outlines of components at the
 });
 
 test("a kept point shows a ring centred on it, which follows the view, until none is kept (#573)", () => {
+  vi.useFakeTimers();
   const host = document.createElement("div");
   const viewport = new Viewport(host, { renderer: "none" });
   viewport.setView({ centre: { x: 0, y: 0 }, pixelsPerMetre: 50 });
@@ -119,7 +121,10 @@ test("a kept point shows a ring centred on it, which follows the view, until non
   const [[left, top]] = rings();
   viewport.setKeptPoints([{ x: 2, y: 1 }]);
   expect(rings()).toEqual([[left + 100, top - 50]]);
+  // A zoom moves the camera at the next frame (#505), and the ring with it.
   viewport.setView({ centre: { x: 1, y: 0 }, pixelsPerMetre: 100 });
+  expect(rings()).toEqual([[left + 100, top - 50]]);
+  vi.advanceTimersToNextFrame();
   expect(rings()).toEqual([[left + 100, top - 100]]);
   expect(viewportContent(host)?.preview).toEqual([]);
 

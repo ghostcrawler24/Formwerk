@@ -24,7 +24,7 @@ use crate::projects::kernel_error;
 use crate::working_changes::{cad_attribute_label, record_without_host_label};
 use crate::{
     Orchestrator, OrchestratorError, ParameterChange, ParameterKind, ParameterState,
-    ProjectDiagnostic, ProjectState,
+    ProgressAction, ProjectDiagnostic, ProjectState,
 };
 
 /// What the orchestrator takes as „now“ for the time of a merge or a take-over; tests set
@@ -395,6 +395,15 @@ impl Orchestrator {
     /// the result has a Validation Error, the project folder has Working Changes or the
     /// current branch moved since the start.
     pub fn merge_finish(&mut self) -> Result<ProjectState, OrchestratorError> {
+        self.finish_merge(Some(ProgressAction::FinishMerge))
+    }
+
+    /// [`Self::merge_finish`], its components as the progress of `action`; `None` for a later
+    /// try of „In main mergen“, which reported them already.
+    pub(crate) fn finish_merge(
+        &mut self,
+        action: Option<ProgressAction>,
+    ) -> Result<ProjectState, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root().to_path_buf();
         let session = self
             .merge
@@ -467,7 +476,7 @@ impl Orchestrator {
             return Err(version_control_error(error));
         }
         self.merge = None;
-        self.reload_after_checkout()
+        self.reload_after_checkout(action)
     }
 
     /// „Abbrechen“: forgets the merge, and what „In main mergen“ kept for its tries (#464);
