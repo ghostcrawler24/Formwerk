@@ -39,6 +39,8 @@ export interface ViewportViewProps {
    * The shapes of the preview, e.g. a line, a rectangle or moved outlines; without it, none.
    */
   preview?: readonly PreviewShape[];
+  /** The kept points of the track, each shown with a ring; without it, none. */
+  keptPoints?: readonly ProjectPoint[];
   /** The IDs of the components to draw highlighted, e.g. the selection; without it, none. */
   highlighted?: ReadonlySet<string>;
   /** See {@link Viewport.setLineWeight}; without it, the pens' widths. */
@@ -116,6 +118,8 @@ const NOTHING_HIGHLIGHTED: ReadonlySet<string> = new Set();
 const NO_OVERLAYS: readonly ViewportOverlay[] = [];
 /** For {@link ViewportViewProps.preview} left out: the same empty list every render. */
 const NO_PREVIEW: readonly PreviewShape[] = [];
+/** For {@link ViewportViewProps.keptPoints} left out. */
+const NO_KEPT_POINTS: readonly ProjectPoint[] = [];
 
 /**
  * The {@link Viewport} as a React component: fills its parent, shows `scene` over the pale
@@ -133,6 +137,7 @@ export function ViewportView({
   underlay = null,
   overlays = NO_OVERLAYS,
   preview = NO_PREVIEW,
+  keptPoints = NO_KEPT_POINTS,
   highlighted = NOTHING_HIGHLIGHTED,
   lineWeight = "pen",
   paperScale = DEFAULT_PAPER_SCALE,
@@ -274,6 +279,10 @@ export function ViewportView({
   useLayoutEffect(() => {
     viewport.current?.setPreview(preview);
   }, [preview]);
+
+  useLayoutEffect(() => {
+    viewport.current?.setKeptPoints(keptPoints);
+  }, [keptPoints]);
 
   useLayoutEffect(() => {
     viewport.current?.setHighlighted(highlighted);
