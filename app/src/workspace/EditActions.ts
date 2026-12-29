@@ -160,7 +160,7 @@ export interface EditActionDescription {
    */
   readonly kinds: readonly DrawnKind[];
   /**
-   * Whether it also works on a component no tool draws, e.g. a Freiform (`genericObject`): the
+   * Whether it also works on a component no tool draws, e.g. a Freiform (`freeform`): the
    * kernel makes its change to every kind, without an axis or an outline in plan. On such
    * components alone the Pet Palette at the body offers these actions and nothing else, whatever
    * their {@link hotspots}, and a click starts none of them.

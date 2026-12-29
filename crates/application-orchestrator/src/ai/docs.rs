@@ -185,9 +185,9 @@ fn unknown(name: &str) -> String {
 /// reads them (with the description, which every kind has), each with the path of its value
 /// in the record and the standard value of a new component in `snapshot`, and its rules.
 fn component(kind: &ComponentKind, snapshot: Option<&ProjectSnapshot>) -> String {
-    let mut text = match kind.display_name() {
-        "Bauteil" => format!("# Bauteilart `{}`\n\n", kind.record_text()),
-        name => format!("# Bauteilart `{}` ({name})\n\n", kind.record_text()),
+    let mut text = match kind.own_name() {
+        None => format!("# Bauteilart `{}`\n\n", kind.record_text()),
+        Some(name) => format!("# Bauteilart `{}` ({name})\n\n", kind.record_text()),
     };
     let (Some(module), Some(list)) = (component_module(kind), parameter_list(kind.record_text()))
     else {

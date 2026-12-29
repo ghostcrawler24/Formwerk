@@ -64,7 +64,7 @@ Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
 **Component Kind (Bauteilart)**:
-Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür) und `genericObject`, das im Code noch die Freeform ist; nach [ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md) heißt die Freeform `freeform`, und `genericObject` bleibt dem Object. Sie kennt ihren Anzeigenamen („Wand“). Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform) und `genericObject` (Object). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
 **Component Module (Bauteilmodul)**:
@@ -87,11 +87,11 @@ _Avoid_: Host Object
 _Avoid_: Child Object
 
 **Freeform (Freiform)**:
-Element ohne Werkzeug, gezeichnet oder per Node Workflow aufgebaut: ein Main Node (3D: Position, Geschoss, Drehung und Standard-Baustoff; 2D: die View) und einfache Nodes. Feld `type` `freeform`, IDs `freeform-001` ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md); im Code heute noch `genericObject`, ältere Projekte werden beim Laden migriert). Parametrische und mitgelieferte Elemente der Library sind Freeforms; ein importiertes Mesh ist ein Object. In 2D ist sie ein Annotation Object der View.
+Element ohne Werkzeug, gezeichnet oder per Node Workflow aufgebaut: ein Main Node (3D: Position, Geschoss, Drehung und Standard-Baustoff; 2D: die View) und einfache Nodes. Feld `type` `freeform`, IDs `freeform-001` ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)). Bis ihr Main Node und ihre Nodes gebaut sind (M11), ist sie ein Quader mit `parameters.size`. Parametrische und mitgelieferte Elemente der Library sind Freeforms; ein importiertes Mesh ist ein Object. In 2D ist sie ein Annotation Object der View.
 _Avoid_: Base, Grundkörper, genericObject (das ist das Object)
 
 **Object (Objekt)**:
-3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form. Liegt wie die Freiform-Vorlagen in der Library. Kann keine Subblocks aufnehmen.
+3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form (`parameters.kind` `assetReference`; ein Grundkörper `primitive` ist ein Validation Error, das ist eine Freeform). Liegt wie die Freiform-Vorlagen in der Library. Kann keine Subblocks aufnehmen.
 _Avoid_: Bibliotheksobjekt (für mitgelieferte parametrische Elemente, das sind Freeforms), Asset (das ist die Datei)
 
 **Library (Bibliothek)**:

@@ -1,5 +1,5 @@
-//! Freeform (`genericObject`): a primitive box of `parameters.size` or an Asset
-//! (`parameters.assetRef`) scaled by `parameters.scale`.
+//! Object (`genericObject`): an imported mesh, the Asset `parameters.assetRef`, scaled by
+//! `parameters.scale` (ADR 0020). A box of its own is a Freeform (`freeform.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,9 +26,9 @@ impl ComponentModule for GenericObject {
 
     fn rules(&self) -> &'static [&'static str] {
         &[
-            "Die Freeform steht auf einem Base Storey des Projekts (references.baseStorey).",
-            "Die Freeform liegt auf einem Layer des Projekts (layerRef).",
-            "Eine Freeform aus einem Asset (parameters.kind assetReference) nennt ein bestehendes Asset des Projekts (parameters.assetRef).",
+            "Das Objekt steht auf einem Base Storey des Projekts (references.baseStorey).",
+            "Das Objekt liegt auf einem Layer des Projekts (layerRef).",
+            "Das Objekt ist ein importiertes Mesh (parameters.kind assetReference) und nennt ein bestehendes Asset des Projekts (parameters.assetRef); einen Grundkörper (primitive) kennt es nicht, das ist eine Freiform (freeform).",
         ]
     }
 
@@ -59,25 +59,10 @@ impl ComponentModule for GenericObject {
 
     fn bounding_box(&self, _snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         let parameters = json.get("parameters")?;
-
-        match string_field(parameters, "kind") {
-            Some("primitive") if string_field(parameters, "primitiveType") == Some("box") => {
-                let [width, depth, height] = number_array3_field(parameters, "size")?;
-                Some(BoundingBox {
-                    min: [0.0, 0.0, 0.0],
-                    max: [width, depth, height],
-                })
-            }
-            Some("assetReference") => {
-                let [width, depth, height] =
-                    number_array3_field(parameters, "scale").unwrap_or([1.0, 1.0, 1.0]);
-                Some(BoundingBox {
-                    min: [0.0, 0.0, 0.0],
-                    max: [width, depth, height],
-                })
-            }
-            _ => None,
-        }
+        (string_field(parameters, "kind") == Some("assetReference")).then(|| BoundingBox {
+            min: [0.0, 0.0, 0.0],
+            max: number_array3_field(parameters, "scale").unwrap_or([1.0, 1.0, 1.0]),
+        })
     }
 
     fn quantities(
@@ -108,14 +93,13 @@ fn validate_parameters(
     };
 
     match string_field(parameters, "kind") {
-        Some("primitive") => {
-            if string_field(parameters, "primitiveType").is_none() {
-                diagnostics.push(ValidationDiagnostic::error(
-                    Some(record.relative_path().to_path_buf()),
-                    format!("genericObject {id} primitive parameters must declare primitiveType"),
-                ));
-            }
-        }
+        // The shape of a Freeform before it was a kind of its own (#552).
+        Some("primitive") => diagnostics.push(ValidationDiagnostic::error(
+            Some(record.relative_path().to_path_buf()),
+            format!(
+                "genericObject {id} must not be a primitive: a box is a freeform with parameters.size"
+            ),
+        )),
         Some("assetReference") => {
             let Some(asset_ref) = string_field(parameters, "assetRef") else {
                 diagnostics.push(ValidationDiagnostic::error(

@@ -73,7 +73,7 @@ fn validation_reports_missing_and_unsupported_generic_object_parameter_kinds_in_
 }
 
 #[test]
-fn validation_reports_incomplete_primitive_and_asset_reference_parameters_in_path_order() {
+fn validation_reports_a_primitive_and_incomplete_asset_reference_parameters_in_path_order() {
     let fixture = ProjectFixture::new();
     fixture.write(
         "objects/generic-asset-missing-field-055/object.json",
@@ -93,10 +93,10 @@ fn validation_reports_incomplete_primitive_and_asset_reference_parameters_in_pat
         ),
     );
     fixture.write(
-        "objects/generic-primitive-no-type-055/object.json",
+        "objects/generic-primitive-055/object.json",
         generic_object_record(
-            "generic-primitive-no-type-055",
-            Some(json!({ "kind": "primitive" })),
+            "generic-primitive-055",
+            Some(json!({ "kind": "primitive", "primitiveType": "box", "size": [1, 1, 1] })),
         ),
     );
 
@@ -124,11 +124,9 @@ fn validation_reports_incomplete_primitive_and_asset_reference_parameters_in_pat
             ),
             (
                 ValidationSeverity::Error,
-                Some(PathBuf::from(
-                    "objects/generic-primitive-no-type-055/object.json"
-                )),
-                Some("generic-primitive-no-type-055".to_string()),
-                "genericObject generic-primitive-no-type-055 primitive parameters must declare primitiveType".to_string(),
+                Some(PathBuf::from("objects/generic-primitive-055/object.json")),
+                Some("generic-primitive-055".to_string()),
+                "genericObject generic-primitive-055 must not be a primitive: a box is a freeform with parameters.size".to_string(),
             ),
         ]
     );

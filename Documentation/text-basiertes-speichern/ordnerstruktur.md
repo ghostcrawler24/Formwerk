@@ -15,7 +15,7 @@ projekt/                                = Git-Repository
 │   │   └── sash-001.json               tieferer Subblock, flach (hostRef: window)   Beschlossen
 │   ├── wall~DV-7f3k9q/                 nur in einem Branch: Branch-ID (ADR 0019)    Gebaut
 │   ├── freeform-001/
-│   │   └── object.json                 Freiform: Haupt-Node + Nodes des Graphen     Beschlossen
+│   │   └── object.json                 Freiform: Quader, ab M11 Haupt-Node + Nodes  Gebaut
 │   ├── zone-001/object.json            Zone: Innenpunkt oder Umriss (21.10.2026)    Beschlossen
 │   └── slab-001/
 │       ├── object.json                 Decke (Block)                                Gebaut

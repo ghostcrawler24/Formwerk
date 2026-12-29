@@ -28,6 +28,7 @@ fn loading_reads_the_kind_from_the_text_in_the_record() {
         ("slab-001", "slab"),
         ("window-001", "window"),
         ("door-001", "door"),
+        ("freeform-001", "freeform"),
         ("generic-001", "genericObject"),
         ("chair-001", "chair"),
     ] {
@@ -49,6 +50,7 @@ fn loading_reads_the_kind_from_the_text_in_the_record() {
         vec![
             ("chair-001", ComponentKind::Other("chair".to_string())),
             ("door-001", ComponentKind::Door),
+            ("freeform-001", ComponentKind::Freeform),
             ("generic-001", ComponentKind::GenericObject),
             ("slab-001", ComponentKind::Slab),
             ("wall-001", ComponentKind::Wall),
@@ -59,7 +61,7 @@ fn loading_reads_the_kind_from_the_text_in_the_record() {
 
 #[test]
 fn a_kind_names_itself() {
-    let names: Vec<(&str, &str)> = ["wall", "window", "door", "slab"]
+    let names: Vec<(&str, &str)> = ["wall", "window", "door", "slab", "freeform"]
         .into_iter()
         .map(|text| {
             let kind = ComponentKind::from_record_text(text);
@@ -75,13 +77,15 @@ fn a_kind_names_itself() {
             ("Tür", "Die Tür"),
             // Since „Decke anlegen“ (#303).
             ("Decke", "Die Decke"),
+            // Since the Freiform is a kind of its own (#552).
+            ("Freiform", "Die Freiform"),
         ]
     );
 }
 
 #[test]
 fn a_kind_names_itself_in_the_plural_and_the_genitive_for_a_notice() {
-    let names: Vec<(&str, &str)> = ["wall", "slab", "window", "door", "chair"]
+    let names: Vec<(&str, &str)> = ["wall", "slab", "window", "door", "freeform", "chair"]
         .into_iter()
         .map(|text| {
             let kind = ComponentKind::from_record_text(text);
@@ -96,6 +100,7 @@ fn a_kind_names_itself_in_the_plural_and_the_genitive_for_a_notice() {
             ("Decken", "der Decke"),
             ("Fenster", "des Fensters"),
             ("Türen", "der Tür"),
+            ("Freiformen", "der Freiform"),
             ("Bauteile", "des Bauteils"),
         ]
     );
@@ -110,11 +115,31 @@ fn an_unknown_kind_keeps_its_text_and_is_not_one_of_the_known_kinds() {
     assert!(!chair.is_known());
     assert_eq!(chair.display_name(), "Bauteil");
 
-    for text in ["wall", "slab", "window", "door", "genericObject"] {
+    for text in [
+        "wall",
+        "slab",
+        "window",
+        "door",
+        "freeform",
+        "genericObject",
+    ] {
         let kind = ComponentKind::from_record_text(text);
         assert!(kind.is_known(), "{text} is one of the MVP kinds");
         assert_eq!(kind.record_text(), text);
     }
+}
+
+/// A kind says itself that it has no name of its own; the text „Bauteil“ is only what it is
+/// called then (#552).
+#[test]
+fn a_kind_without_a_name_of_its_own_says_so() {
+    let own_names: Vec<Option<&str>> = ["wall", "freeform", "genericObject", "chair"]
+        .into_iter()
+        .map(|text| ComponentKind::from_record_text(text).own_name())
+        .collect();
+
+    assert_eq!(own_names, [Some("Wand"), Some("Freiform"), None, None]);
+    assert_eq!(ComponentKind::GenericObject.display_name(), "Bauteil");
 }
 
 /// Column and beam are no kinds of the MVP (#546): their records are reported like the one

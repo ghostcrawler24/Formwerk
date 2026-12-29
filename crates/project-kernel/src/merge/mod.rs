@@ -1172,7 +1172,7 @@ fn other_entities(left: &Record, right: &Record) -> bool {
     left.is_none() || left != right.json.get("branchId").and_then(Value::as_str)
 }
 
-/// The component kind of a record, `GenericObject`-like for an unknown type.
+/// The component kind of a record, [`ComponentKind::Other`] for an unknown type.
 fn kind_of(record: &Record) -> ComponentKind {
     ComponentKind::of_record(&record.json)
 }

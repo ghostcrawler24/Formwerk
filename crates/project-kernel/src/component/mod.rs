@@ -17,6 +17,7 @@ pub(crate) mod cache_inputs;
 pub(crate) mod contour;
 pub(crate) mod description;
 pub(crate) mod door;
+mod freeform;
 mod generic_object;
 pub(crate) mod opening;
 pub(crate) mod placement;
@@ -285,6 +286,7 @@ pub fn component_module(kind: &ComponentKind) -> Option<&'static dyn ComponentMo
         ComponentKind::Slab => Some(&slab::Slab),
         ComponentKind::Window => Some(&window::Window),
         ComponentKind::Door => Some(&door::Door),
+        ComponentKind::Freeform => Some(&freeform::Freeform),
         ComponentKind::GenericObject => Some(&generic_object::GenericObject),
         ComponentKind::Other(_) => None,
     }

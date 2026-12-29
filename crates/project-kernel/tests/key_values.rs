@@ -121,9 +121,10 @@ fn lengths_are_rounded_to_the_millimetre() {
 fn the_other_kinds_give_none() {
     let snapshot = load_project(HOSTED_OPENING).expect("fixture should load");
     // The slab gives its net area and volume (#318, below).
-    let module =
-        component_module(&ComponentKind::GenericObject).expect("a known kind has a module");
-    assert!(module.key_values(&snapshot, &json!({})).is_empty());
+    for kind in [ComponentKind::Freeform, ComponentKind::GenericObject] {
+        let module = component_module(&kind).expect("a known kind has a module");
+        assert!(module.key_values(&snapshot, &json!({})).is_empty());
+    }
 }
 
 const WALL_001: &str =

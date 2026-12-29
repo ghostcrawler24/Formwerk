@@ -2,11 +2,11 @@
 
 **Rolle:** Block · **Priorität:** 2 · **Stand:** Prototyp; als Werkzeug beschlossen am 13.10.2026 für das MVP, Abgrenzung zur Freiform und Bibliothek beschlossen am 23.11.2026 ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)). Der Node *Objekt* kommt mit M11, die Bibliothek und das Werkzeug mit M12.
 
-- **Was ein Objekt ist** (beschlossen am 23.11.2026): ein **importiertes Mesh** (OBJ, glTF …) mit Lage, Drehung und Skalierung, ohne Nodes für seine Form. Was parametrisch ist oder mit der App kommt, ist eine [Freiform](freiform.md). Im Code ist `genericObject` heute noch die Freiform; mit [ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md) wird sie `freeform`, und `genericObject` bleibt dem Objekt.
+- **Was ein Objekt ist** (beschlossen am 23.11.2026): ein **importiertes Mesh** (OBJ, glTF …) mit Lage, Drehung und Skalierung, ohne Nodes für seine Form. Was parametrisch ist oder mit der App kommt, ist eine [Freiform](freiform.md). Seit [#552](https://github.com/ghostcrawler24/Formwerk/issues/552) ist sie auch im Code eine eigene Art (`freeform`), und `genericObject` ist nur noch das Objekt.
 - **Eigenes Zeichenwerkzeug** (beschlossen am 13.10.2026): Mit dem Objekt-Werkzeug **platziert und skaliert** man Objekte aus der Bibliothek oder aus einem Import.
-- **Zwei Arten** (`parameters.kind`):
+- **Eine Form** (`parameters.kind`):
   - `assetReference`: ein importiertes 3D-Modell oder Bibliotheksobjekt, z. B. ein Stuhl als `.glb` oder ein Türbeschlag. Welches Asset, steht in `parameters.assetRef`.
-  - `primitive`: Grundkörper, z. B. eine Box mit `size`. **Wird durch die [Freiform](freiform.md) ersetzt** (beschlossen am 12.10.2026, ADR 0061 wird angepasst). Der Prototyp kennt `primitive` noch.
+  - `primitive`, der Grundkörper des Prototyps, ist seit [#552](https://github.com/ghostcrawler24/Formwerk/issues/552) ein Validation Error: Ein Quader ist eine [Freiform](freiform.md) (beschlossen am 12.10.2026, ADR 0061 wird angepasst). Ein älteres Projekt mit `primitive` lässt sich weiter laden.
 - **Importierte Dateien** liegen unter `assets/<asset-id>/` mit einer `asset.json` (Originalname, Format, Inhalts-Hash). Gleiche Dateien werden über den Hash erkannt und nur einmal gespeichert. Meshes stehen **nie** direkt im JSON (siehe [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md)).
 - **Skalierung** pro Achse, **Drehung** in vollem 3D (als Quaternion gespeichert), ein **Baustoff-Override** für das ganze Objekt (siehe [Baustoff](cad-attribute.md#baustoff)).
 - Kann **keine** Fenster o. ä. aufnehmen.
