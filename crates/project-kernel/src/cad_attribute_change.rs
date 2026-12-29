@@ -1,6 +1,6 @@
 //! „Attribute ändern“ (`ChangeCadAttributes`): creating, changing and deleting entries of
 //! the CAD Attributes under `cad/`, any number of them and of any kind, in one change. Like
-//! the Main Node of a tool, each kind is described as a parameter list, whose keys are the
+//! a tool, each kind is described as a parameter list, whose keys are the
 //! fields of an entry; the attribute editor of the UI is built from it. It also says how
 //! often each entry is used, so the editor can grey out deleting it.
 //!

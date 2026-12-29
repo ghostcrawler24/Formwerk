@@ -52,7 +52,7 @@ pub trait ComponentModule: Sync {
     /// its components besides its own fields. Every kind names at least one.
     fn rules(&self) -> &'static [&'static str];
 
-    /// The parameters of the Main Node of the kind, in the order of the dialog; `None` for a
+    /// The parameter list of the kind, in the order of the dialog; `None` for a
     /// kind without a parameter list of its own. The description, which every kind has, is no
     /// part of it: [`crate::parameter_list`] adds it (`description.rs`).
     fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {

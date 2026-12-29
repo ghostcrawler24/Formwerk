@@ -5,8 +5,8 @@
 //! „Projekt-Einstellungen ändern“ (`ChangeProjectSettings`).
 //!
 //! Missing fields take the defaults (m, m², m³ with 2 decimals, degrees with 1, reference
-//! elevation 0, minimum slope 1.5 %); a value the kernel does not know is a Validation Error. Like the Main Node
-//! of a tool, the settings are described as a parameter list, whose keys are their paths
+//! elevation 0, minimum slope 1.5 %); a value the kernel does not know is a Validation Error. Like
+//! a tool, the settings are described as a parameter list, whose keys are their paths
 //! below `settings` (`units.length`), except `name`, the project name at the top. Lengths are
 //! stored in metres whatever the length unit is, so a new unit changes no component record.
 

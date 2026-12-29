@@ -44,7 +44,7 @@ pub(crate) struct NewOpening<'a> {
     pub(crate) distance: f64,
     /// Which point of the opening `distance` gives.
     pub(crate) anchor: OpeningAnchor,
-    /// The parameters of its Main Node, by the keys of its parameter list.
+    /// Its settings, by the keys of its parameter list.
     pub(crate) parameters: &'a [ParameterSetting],
     /// The sides from the tool (exterior side; hinge and swing side), which win over those of
     /// the parameters.

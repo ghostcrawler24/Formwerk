@@ -1,4 +1,4 @@
-//! The parameter list of a Main Node and „Einstellungen ändern“ (`ChangeObjectParameters`).
+//! The parameter list of a component and „Einstellungen ändern“ (`ChangeObjectParameters`).
 //!
 //! The kernel knows what is valid, so it describes the parameters of each tool as data: key,
 //! label, group, kind, bounds and the condition under which a field applies. The settings
@@ -159,7 +159,7 @@ impl ParameterCondition {
     }
 }
 
-/// One parameter of a Main Node.
+/// One entry of a parameter list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParameterDefinition {
     /// Name of the value, as in the record where it is stored, e.g. `thickness`.
@@ -263,7 +263,7 @@ pub fn check_tool_setting(
 }
 
 /// The parameters of the Werkzeug-Voreinstellungen of the tool `tool`, by the type of its
-/// components: the parameter list of its Main Node without the description, which belongs
+/// components: their parameter list without the description, which belongs
 /// to one component and so is never a preset, picked up by the Pipette or given by the
 /// Spritze, without the Base Storey (#324), since a new component stands on the active
 /// Storey, and without computed values (`read_only`, #333), e.g. the frame size of a window.
@@ -367,11 +367,11 @@ pub fn surfaces_by_side(tool: &str, settings: &[ParameterSetting]) -> Vec<Parame
     settings
 }
 
-/// The parameter list of the Main Node of the tool `tool`, by the type of its components,
-/// e.g. `wall`: the list of its kind and then the description, which every kind has; `None`
-/// for a tool of no known kind.
+/// The parameter list of the tool `tool`, by the type of its components, e.g. `wall`: the
+/// list of its kind, then the Renovation Status and the description, which every kind has;
+/// `None` for a tool of no known kind.
 pub fn parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
-    component_module(&ComponentKind::from_record_text(tool)).map(main_node_list)
+    component_module(&ComponentKind::from_record_text(tool)).map(element_list)
 }
 
 /// Where the value of the parameter `key` of [`parameter_list`] of the tool `tool` stands in
@@ -388,9 +388,9 @@ pub fn parameter_record_path(tool: &str, key: &str) -> Option<String> {
     module.record_path(key)
 }
 
-/// The parameter list of the Main Node of a component of `module`: its own, if it has one,
-/// then the Renovation Status and the description.
-fn main_node_list(module: &dyn ComponentModule) -> Vec<ParameterDefinition> {
+/// The parameter list of a component of `module`: that of its kind, if it has one, then the
+/// Renovation Status and the description, fields of the element (ADR 0020).
+fn element_list(module: &dyn ComponentModule) -> Vec<ParameterDefinition> {
     let mut list = module.parameter_list().unwrap_or_default();
     list.push(renovation::definition());
     list.push(description::definition());
@@ -408,8 +408,7 @@ pub fn object_parameters(
     Ok(values_of(module, snapshot, &list, json))
 }
 
-/// The module of the component `entity_id`, the parameter list of its Main Node and its
-/// record.
+/// The module of the component `entity_id`, its parameter list and its record.
 pub(crate) fn component<'s>(
     snapshot: &'s ProjectSnapshot,
     entity_id: &str,
@@ -427,7 +426,7 @@ pub(crate) fn component<'s>(
     let no_list =
         || ProjectKernelError::invalid_change(format!("{entity_id} has no parameter list"));
     let module = component_module(object.kind()).ok_or_else(no_list)?;
-    let list = main_node_list(module);
+    let list = element_list(module);
     let json = snapshot
         .record(object.record_path())
         .and_then(|record| record.json())

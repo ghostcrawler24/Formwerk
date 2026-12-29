@@ -23,7 +23,7 @@ pub struct NewWindow {
     /// The side of the wall that faces outside (`parameters.exteriorSide`), from the second
     /// click of the tool; it wins over an `exteriorSide` of the parameters.
     pub exterior_side: WallSide,
-    /// The parameters of the window's Main Node, by the keys of its parameter list (see
+    /// The settings of the window, by the keys of its parameter list (see
     /// [`crate::parameter_list`]), written over the standard values of a new window, e.g.
     /// `width`, `height` and `sillHeight`. Without `layerRef` the window goes on the Layer
     /// „Wand“, else on the first. An unknown key or a value of the wrong kind is an invalid

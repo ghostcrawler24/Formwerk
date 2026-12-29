@@ -28,7 +28,7 @@ pub struct NewDoor {
     /// The side of the wall the leaf opens to (`parameters.swingSide`); it wins over a
     /// `swingSide` of the parameters.
     pub swing_side: WallSide,
-    /// The parameters of the door's Main Node, by the keys of its parameter list (see
+    /// The settings of the door, by the keys of its parameter list (see
     /// [`crate::parameter_list`]), written over the standard values of a new door, e.g.
     /// `width`, `height` and `leaf.thickness`. Without `layerRef` the door goes on the Layer
     /// „Wand“, else on the first. An unknown key, a computed value or a value of the wrong kind

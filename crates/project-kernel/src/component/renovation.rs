@@ -1,9 +1,10 @@
 //! Umbau-Status (`renovationStatus`, #319): `existing` (Bestand), `demolish` (Abbruch) or
 //! `new` (Neu), a field in the frame of the record of every 3D Object, beside `name`. It is a
-//! parameter of the Main Node of every Component Kind, once here for all of them and not in
-//! the module of each (ADR 0010), like the description (`description.rs`):
-//! [`crate::parameter_list`] adds it to the list of the kind, reading and „Einstellungen
-//! ändern“ take it from here, and validation checks it for every 3D Object.
+//! field of the element, not a parameter of its Main Node (ADR 0020), once here for all
+//! Component Kinds and not in the module of each (ADR 0010), like the description
+//! (`description.rs`): [`crate::parameter_list`] shows it after the list of the kind, reading
+//! and „Einstellungen ändern“ take it from here, and validation checks it for every 3D
+//! Object.
 //!
 //! Without the field a component is new, so a project from before stays as it is; `new` is
 //! the standard and so is never written, setting it removes the field. Unlike the

@@ -4031,7 +4031,7 @@ hingeSide: WallSide;
  */
 swingSide: WallSide; 
 /**
- * The parameters of the door's Main Node, by the keys of its parameter list, e.g. the
+ * The settings of the door, by the keys of its parameter list, e.g. the
  * Werkzeug-Voreinstellungen: width, height, leaf, frame, Layer.
  */
 parameters: ParameterSetting[] }
@@ -4048,7 +4048,7 @@ baseStorey: string;
  */
 outline: OutlinePoint[]; 
 /**
- * The parameters of the slab's Main Node, by the keys of its parameter list, e.g. the
+ * The settings of the slab, by the keys of its parameter list, e.g. the
  * Werkzeug-Voreinstellungen: thickness or Assembly, Layer.
  */
 parameters: ParameterSetting[] }
@@ -4102,7 +4102,7 @@ start: [number, number];
  */
 end: [number, number]; 
 /**
- * The parameters of the wall's Main Node, by the keys of its parameter list, e.g. the
+ * The settings of the wall, by the keys of its parameter list, e.g. the
  * Werkzeug-Voreinstellungen: height, Reference Side, thickness or Assembly, Layer.
  */
 parameters: ParameterSetting[]; 
@@ -4134,7 +4134,7 @@ anchor: OpeningAnchor;
  */
 exteriorSide: WallSide; 
 /**
- * The parameters of the window's Main Node, by the keys of its parameter list, e.g. the
+ * The settings of the window, by the keys of its parameter list, e.g. the
  * Werkzeug-Voreinstellungen: width, height, sill height, Layer.
  */
 parameters: ParameterSetting[] }
@@ -4408,7 +4408,7 @@ kind?: ParameterKind | null; base: ParameterState; target: ParameterState; incom
  */
 answer: MergeAnswer | null }
 /**
- * One parameter of a Main Node, from which the UI builds its field.
+ * One entry of a parameter list, from which the UI builds its field.
  */
 export type ParameterDefinition = { 
 /**

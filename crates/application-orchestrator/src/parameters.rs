@@ -1,4 +1,4 @@
-//! The settings of components: the parameter list of a tool's Main Node, the values of the
+//! The settings of components: the parameter list of a tool, the values of the
 //! selected components and „Einstellungen ändern“. The Project Kernel describes the
 //! parameters and decides what is valid; the orchestrator adds the project's CAD Attributes
 //! and Storeys as options of the fields that reference them, merges the values of several
@@ -12,7 +12,7 @@ use crate::projects::kernel_error;
 use crate::tool_presets::new_parameters;
 use crate::{Orchestrator, OrchestratorError};
 
-/// One parameter of a Main Node, from which the UI builds its field.
+/// One entry of a parameter list, from which the UI builds its field.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ParameterDefinition {
@@ -272,7 +272,7 @@ impl From<project_kernel::ValueOrigin> for ValueOrigin {
 }
 
 impl Orchestrator {
-    /// The parameter list of the Main Node of the tool `tool` (by the type of its
+    /// The parameter list of the tool `tool` (by the type of its
     /// components, e.g. `wall`), with the CAD Attributes and Storeys of the open project as
     /// the options of the fields that reference them. An error without an open project or
     /// for a tool without a list.
@@ -284,7 +284,7 @@ impl Orchestrator {
     }
 
     /// The values of the components `entity_ids` of the open project, per parameter of
-    /// their Main Node's list: the value they all have, or „verschieden“ (`varied`) where
+    /// their parameter list: the value they all have, or „verschieden“ (`varied`) where
     /// they differ. No ID gives none. An error without an open project, for an ID that is
     /// no 3D Object or a component without parameter list, with the kernel's text.
     pub fn object_parameters(

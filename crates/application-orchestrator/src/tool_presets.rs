@@ -4,8 +4,8 @@
 //! reference the open project lacks falls back with a notice instead of blocking the
 //! component ([`new_parameters`], one line per kind).
 //!
-//! `tool-presets.json` holds one object per tool, with the keys of its Main Node's
-//! parameter list and `null` for none; the description of a component is never one
+//! `tool-presets.json` holds one object per tool, with the keys of its parameter list
+//! and `null` for none; the description of a component is never one
 //! ([`project_kernel::preset_parameter_list`]):
 //!
 //! ```json
@@ -37,7 +37,7 @@ const TOOL_PRESETS_FILE: &str = "tool-presets.json";
 
 impl Orchestrator {
     /// The Werkzeug-Voreinstellungen of the tool `tool` (e.g. `wall`): a value for each
-    /// parameter of its Main Node's list, in its order, as saved, else the standard value
+    /// parameter of its parameter list, in its order, as saved, else the standard value
     /// the kernel gives for the open project ([`project_kernel::tool_standard_values`]). A
     /// reference the open project lacks is given as saved; [`Orchestrator::create_wall`]
     /// replaces it. An error without an open project or for a tool without a list.

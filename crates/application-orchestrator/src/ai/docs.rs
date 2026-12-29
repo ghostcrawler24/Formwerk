@@ -181,7 +181,7 @@ fn unknown(name: &str) -> String {
     text
 }
 
-/// A Component Kind: its fields from the parameter list of its Main Node, as read_component
+/// A Component Kind: its fields from its parameter list, as read_component
 /// reads them (with the description, which every kind has), each with the path of its value
 /// in the record and the standard value of a new component in `snapshot`, and its rules.
 fn component(kind: &ComponentKind, snapshot: Option<&ProjectSnapshot>) -> String {
