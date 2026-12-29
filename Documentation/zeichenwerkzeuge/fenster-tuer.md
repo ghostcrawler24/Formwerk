@@ -153,7 +153,7 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 
 - **Werkzeug *Fenster*** (Symbol `window`, Taste N) in der Werkzeugleiste nach *Decke*. Über einer Wand zeigt die Vorschau das Fenster in der Wand (Rohbaumaß der Voreinstellung über die Wanddicke), die Live-Anzeige und der Tracker den **Abstand** des Ankerpunkts vom Wandanfang; der Abstand lässt sich tippen (Enter setzt die Lage). Der **Ankerpunkt** steht in der Infobox als Symbol-Knöpfe *Linke Kante*, *Mitte*, *Rechte Kante* (`anchor-left`, `anchor-center`, `anchor-right`, Standard Mitte, für die Sitzung); die linke Kante ist die zum Wandanfang. Der erste Klick setzt die Lage, der zweite auf eine Seite der Wand die Außenseite. Über keiner Wand setzt das Werkzeug nichts („Fenster nur in eine Wand setzen“), über einer anderen Öffnung der Wand auch nicht und nennt sie.
 - **„Fenster anlegen“** (Befehl `createWindow`, ein Undo-Schritt): Wand, Abstand des Ankerpunkts, Ankerpunkt, Außenseite und die **Werkzeug-Voreinstellung *Fenster*** (nutzerlokal, `tool-presets.json` → `window`). Der Kernel rechnet die Mitte aus dem Ankerpunkt (± halbe Breite) und schreibt genau eine Datei `objects/<wand>/<window-NNN>.json` (`role: subblock`, `placement.coordinateFrame: host`, `references.hostRef`, `layerRef`, Name „Fenster“). Fehlt eine Voreinstellung, gilt der Standard der Feldtabelle; einen Layer, den das Projekt nicht hat, ersetzt der erste Layer mit Hinweis. Überschneidet das Fenster eine andere Öffnung oder berührt es die Wand nicht, ist es blockiert (`openingsOverlap`, `subblockDetached`); Herausragen ist erlaubt (ADR 0018).
-- **Feldtabelle** (Parameterliste des Fensters): `width` und `height` in `parameters.opening` (Rohbaumaß, > 0; Gruppe *Maße*, Standard 1,00 × 1,25 m), `sillHeight` (Brüstungshöhe, Gruppe *Höhe*, neu 0,90 m), `exteriorSide` (`left`/`right`, die Wandseite außen, gesehen vom Wandanfang zum Ende; Gruppe *Lage*, Standard `left`), `layerRef`. `centerDistanceAlongHost` ist die Lage, kein Parameter. Das alte Format (nur `opening` und `sillHeight`) bleibt gültig; `exteriorSide` liest es als Standard `left`. Die später dazugekommenen Felder stehen bei ihren Tickets unten und unter [Gebaut in M5.1](#gebaut-in-m51), der Typ `typeRef` unter [Typen](#typen). Am Ende der Liste stehen wie bei jeder Art `renovationStatus` (*Umbau-Status*, *Allgemein*: `existing`, `demolish`, `new`; fehlt = `new`) und `description` (*Beschreibung*, *Allgemein*: Text bis 500 Zeichen, darf leer sein, nicht in den Werkzeug-Voreinstellungen).
+- **Feldtabelle** (Parameterliste des Fensters): siehe [Feldtabelle Fenster](#feldtabelle-fenster).
 - **Typisierte Öffnungsparameter** (`OpeningParameters`, ADR 0004): ID, Wand, Art, Mitte, Breite, Unter- und Oberkante über der Wandunterkante, Außenseite, die **beiden Enden im Grundriss** (in der Bogenwand auf dem Bogen, so weit auseinander wie die Breite: das Fenster bleibt eben und sitzt als Sehne), ob es eine Warnung trägt, Cache-Key (Record und Wand). Die typisierten Wandparameter tragen die Öffnungen ihrer Wand; der Cache-Key der Wand enthält ihre Öffnungen und keine anderen.
 - **Loch in der Wand:** je Wandschicht ein Quader des Rohbaumaßes durch die ganze Wand per Difference (gerade Laibung); die Flächen im Loch heißen `reveal-left`, `reveal-right` (gesehen von außen), `reveal-bottom`, `reveal-top`. Im Grundriss schneidet das Loch jede Schicht, wenn die Schnittebene (1,10 m) zwischen Unter- und Oberkante liegt, mit Kontur an den Laibungen; darüber oder darunter bleibt die Wand ganz. Der Grundriss entsteht dabei analytisch aus dem Wandstreifen (Kerben wie an einem T-Anschluss), nicht aus dem Schnitt der Meshes.
 - **Szene:** `StoreyScene.openings` mit den Fenstern und Türen des Geschosses ihrer Wand (`SceneOpening`: ID, Wand, Art, Mitte, Breite, Unter-/Oberkante, Enden, Außenseite, Warnung ja/nein, Sperre, AI Access). Den eigenen Körper des Fensters (Rahmen, Glas) gibt es seit [#333](https://github.com/ghostcrawler24/Formwerk/issues/333).
@@ -224,7 +224,7 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 
 **Laibung und Umschlag einer Wandschicht** ([#343](https://github.com/ghostcrawler24/Formwerk/issues/343)):
 
-- **Feldtabelle** (gemeinsamer Teil `opening`, Gruppe *Laibung*): `parameters.reveal.interiorAngle` (*Winkel innen*), `exteriorAngle` (*Winkel außen*), `headAngle` (*Winkel Sturz*), `sillAngle` (*Winkel Brüstung*), je in Grad von 0 bis 60, Standard 0 (gerade); `rebateDepth` (*Anschlag*, m, ab 0, Standard 0); `wrapLayer` (*Umgeschlagene Schicht*, ganze Zahl ab 1, von der linken Wandfläche gezählt wie `referenceLayerBoundary`, leer = keine). Ein neues Fenster lässt `reveal` weg und hat eine gerade Laibung; ein Fenster ohne `reveal` liest alles als Standard.
+- **Felder** (gemeinsamer Teil `opening`, Gruppe *Laibung*): siehe [Feldtabelle](#feldtabelle). Ein neues Fenster lässt `reveal` weg und hat eine gerade Laibung; ein Fenster ohne `reveal` liest alles als Standard.
 - **Prüfung** (Validation Error am Fenster): ein Winkel oder Anschlag außerhalb der Grenzen („window opening window-001 parameters.reveal.interiorAngle must be a number from 0 to 60“), ein Anschlag nicht kleiner als die äußere Schicht der Wand, die auf der Außenseite („… rebateDepth must be less than 0.115, the thickness of the outer layer of its wall“), eine umgeschlagene Schicht, die der Aufbau der Wand nicht hat („… wrapLayer must be a whole number from 1 to 3, a layer of its wall“). „Einstellungen ändern“ ist dann blockiert.
 - **Laibungsknick:** Die Laibung knickt in der **Mitte des Rahmens**, an der Einbauposition (`insetReference`, `insetOffset`, #333; `OpeningParameters::inset_faces`); beim Standard *Mitte* ist das die Mitte der Wanddicke. Dort ist das Loch so breit und hoch wie das Rohbaumaß. Schräg gibt jede Seite zur Wandfläche hin um den Tangens ihres Winkels je Meter Tiefe nach: außen mit `exteriorAngle`, innen mit `interiorAngle` (im Grundriss je ein Trapez). Sturz und Brüstung schräg steigen bzw. fallen vom Knick zur Innenfläche (`headAngle`, `sillAngle`), als Keil über bzw. unter dem Loch, geschnitten mit „Schnitt mit einer Ebene“ (`Solid::Trim`); außen bleiben sie waagrecht.
 - **Anschlag:** Die äußere Schicht (bei `exteriorSide` `left` die erste, bei `right` die letzte; bei der Tür die erste) steht um `rebateDepth` an beiden Seiten und oben ins Loch vor; an der Brüstung nicht. In einer Wand mit einer Schicht ist das die ganze Wand.
@@ -259,14 +259,7 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 
 - **Werkzeug *Tür*** (Symbol `door`, Taste D) in der Werkzeugleiste nach *Fenster*, gesetzt wie das Fenster: Ankerpunkt in der Infobox (dieselben Symbol-Knöpfe, eigene Sitzungseinstellung), Vorschau in der Wand, Abstand im Tracker, Fang auf Wandmitte und Nachbarn wie das Fenster (`snapOpening`, #340), erster Klick die Lage. Danach gibt der **Quadrant** unter dem Zeiger (links oder rechts der Türmitte × Wandseite) Bandseite und Aufschlagseite zugleich: die Vorschau zeigt das geöffnete Blatt mit Aufschlagbogen in diesem Quadranten, der Hinweis die Drehrichtung („Tür 1,00 × 2,10 m, DIN rechts: in den Quadranten des Aufschlags klicken.“); der zweite Klick setzt die Tür. Die Taste D ist auch die der Segmentart *Bogen: drei Punkte*; solange die Palette *Segment* offen ist, geht sie vor.
 - **„Tür anlegen“** (Befehl `createDoor`, `ProjectChange::CreateDoor(NewDoor { host_ref, distance, anchor, hinge_side, swing_side, parameters })`, ein Undo-Schritt, Fehlertext „Die Tür wurde nicht angelegt“): Wand, Abstand des Ankerpunkts, Ankerpunkt, Quadrant und die **Werkzeug-Voreinstellung *Tür*** (`tool-presets.json` → `door`). Eine Datei `objects/<wand>/<door-NNN>.json` (Name „Tür“); Überschneidung blockiert, Herausragen ist erlaubt (wie beim Fenster).
-- **Feldnamen** (in `parameters`, Gruppe in Klammern; Feldtabelle `component/door/fields.rs`):
-  - **Alle Arten:** `layerRef` (*Layer*, *Darstellung*) und der Typ `typeRef` (siehe [Typen](#typen)). Am Ende der Liste stehen wie bei jeder Art `renovationStatus` (*Umbau-Status*, *Allgemein*: `existing`, `demolish`, `new`; fehlt = `new`) und `description` (*Beschreibung*, *Allgemein*: Text bis 500 Zeichen, darf leer sein, nicht in den Werkzeug-Voreinstellungen).
-  - `width`, `height` in `parameters.opening` (*Maße*, Standard 1,00 × 2,10 m), `installationGap`, `insetReference`, `insetOffset` (gemeinsam mit dem Fenster), `thresholdHeight` (Schwellenhöhe, *Höhe*, neu 0).
-  - **Aufschlag** (*Aufschlag*): `hingeSide` (Bandseite: `left` = Kante zum Wandanfang, wie die linke Kante des Ankerpunkts; `right` = zum Wandende), `swingSide` (Aufschlagseite: Wandseite `left`/`right`, gesehen vom Wandanfang zum Ende); beide Standard `left`. Wechselt eine Tür in eine Wand in Gegenrichtung (#338), tauschen beide.
-  - **Drehrichtung nach DIN** `handing` (`dinLeft` „DIN links“, `dinRight` „DIN rechts“, gesehen von der Aufschlagseite): **berechnet, nie gespeichert**, nur lesbar; DIN links, wo Bandseite und Aufschlagseite verschieden sind (von der linken Wandfläche aus liegt der Wandanfang rechts).
-  - **Türblatt** (*Türblatt*): `leaf.thickness` (> 0, Standard 4 cm), `leaf.materialRef` (optional). **Zarge** (*Zarge*, Blockzarge): `doorFrame.width` (Ansichtsbreite, > 0, Standard 5 cm), `doorFrame.depth` (> 0, Standard 10 cm), `doorFrame.materialRef` (optional). Art der Tür, des Blatts und der Zarge (`doorKind`, `leaf.kind`, `doorFrame.kind`) kommen mit #336.
-  - **Lichtes Maß** `clearWidth`, `clearHeight` (*Maße*, nur lesbar): Breite = Rohbaumaß − 2 × (Einbaufuge + Ansichtsbreite), Höhe = Rohbaumaß − (Einbaufuge + Ansichtsbreite) oben (die Tür hat unten keine Zarge).
-  - Das **alte Format** (nur `opening` und `thresholdHeight`) bleibt gültig und liest die Standardwerte (Bandseite und Aufschlag links, DIN rechts).
+- **Feldnamen** der Tür: siehe [Feldtabelle Tür](#feldtabelle-tür).
 - **Typisierte Öffnungsparameter:** `OpeningParameters::door() -> Option<&DoorParts>` mit `hinge_side()`, `swing_side()`, `clear_size()`, `leaf()` (`DoorLeaf { thickness, material, surface }`) und `frame()` (`DoorFrame { width, depth, material, surface }`); die Einbauposition legt die Zarge in die Wandtiefe (die linke Wandfläche zählt als außen). Der Cache-Key enthält die Baustoffe von Blatt und Zarge.
 - **Körper** (`geometry::DoorBody`): Blockzarge aus drei Quadern (Seitenteile vom Boden bis unter den Sturz, Kopfstück dazwischen), Türblatt geschlossen in der Zarge, bündig mit ihrer Fläche auf der Aufschlagseite; ein Mesh je Tür mit den Flächennamen `door-frame` und `leaf`, jede Gruppe mit der Oberfläche ihres Baustoffs. Das Loch in der Wand reicht bis zur Wandunterkante.
 - **Grundriss:** geschnittene Seitenteile der Zarge als Kontur, das Kopfstück darüber nicht, das geschlossene Blatt nicht; dazu das **Aufschlag-Symbol** als neue Linienart `symbol` (`LineKind::Symbol`, `PlanLineKind::Symbol`): das Blatt als Linie im rechten Winkel zur Wand vom Band aus (auf der Zargenfläche der Aufschlagseite, so lang wie die lichte Breite) und der volle Aufschlagbogen bis zum geschlossenen Blatt (Sehnen höchstens 1 mm vom Bogen), im Stift der Wandkontur. Die Trefferfläche bleibt die Fläche des Lochs.
@@ -388,13 +381,7 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 - **UI:** *Laufart* *In die Wand* im Einstellungsdialog und in der Voreinstellung, das Spiel im Dialog *Projekt-Einstellungen*. Die Aufschlagseite bleibt sichtbar, wirkt bei der Taschentür aber nicht.
 - **Mock** (`mock/Pockets.ts`): Tasche, `pocketOverlap`, `wallTooThinForPocket`, `protrudes` mit Tasche und Einpassen wie der Kernel; Parität `taschenschiebetuer.json`. Nicht im Mock: eine Taschentür, die ihre Wand nur mit der Tasche berührt (bekannter Unterschied).
 
-**KI kennt die neuen Formen** ([#445](https://github.com/ghostcrawler24/Formwerk/issues/445)): Die KI setzt alle Formen über *Fenster anlegen* (`createWindow`: `shape`, `archRise`; `corner` mit `corner.end` und `corner.legWidth`) und *Tür anlegen* (`createDoor`: `doorKind` `sliding` mit `slidingKind`, die Seite `hingeSide` des Werkzeugs als `slideTo`; `leaf.kind` `panelled`). Die Übersicht nennt dazu die Kennwerte `shape`, `cornerPartner`, `cornerLegWidth`, `slidingKind`, `slideTo` (statt `hingeSide` und `handing`) und `leafKind`; `read_component` liefert alle Felder der Formen. `describe_type window`/`door` nennen Felder, Grenzen und Regeln der Formen, die Begriffe stehen im Glossar; die Agent-Doku hat die Version 6.
-
-**KI für Fenster und Tür** ([#433](https://github.com/ghostcrawler24/Formwerk/issues/433), [#434](https://github.com/ghostcrawler24/Formwerk/issues/434), [#437](https://github.com/ghostcrawler24/Formwerk/issues/437), [#438](https://github.com/ghostcrawler24/Formwerk/issues/438); Einzelheiten im [KI-Änderungsablauf](../software-architektur/ki-aenderungsablauf.md#prüfen-im-modell)):
-
-- **Befehle** von `propose_change`, je mit der Eingabe und dem Titel der UI: `createWindow` (*Fenster anlegen*), `createDoor` (*Tür anlegen*), `moveOpenings`, `multiplyOpening`, `rehostOpening`, `fitOpenings`, `flipOpenings`, `resetToType`, `takeIntoType`, `saveAsType` und `changeOpeningTypes` (*Attribute ändern*, nur Fenster- und Türtypen). Ein Fenster in einer vorgeschlagenen Wand hängt von deren Eintrag ab; die Vorschau zeigt im Grundriss den Umriss des Lochs, in 3D den Körper.
-- **Übersicht** (`keyValues`): `width`, `height`, `center`, `centerDistanceFromWallStart`, `sillHeight` (Fenster), `type`, `overrides`, `shape`, `exteriorDirection` (Außenseite der Wand; seit #449 auch bei der Tür), bei der Tür `thresholdHeight`, `doorKind`, `swingSide`, `swingDirection` (zur Aufschlagseite, seit #449), `hingeSide`, `handing`, `leafKind`, bei den Formen `cornerPartner`, `cornerLegWidth`, `slidingKind`, `slideTo`, dazu `protrudes`; je Bauteil die Meldungen als `findings`. `read_component` nennt bei Fenster und Tür mit Typ `fromType` und `overridden`.
-- **Kriterien:** `typeRef` (*Fenster-/Türtyp*) und `host` (*Wand*) in *Suchen & Auswählen*, in Kriterien-Sets und in `select_by_criteria`; das Geschoss einer Öffnung ist das ihrer Wand.
+**KI** für Fenster und Tür und für die neuen Formen ([#433](https://github.com/ghostcrawler24/Formwerk/issues/433), [#434](https://github.com/ghostcrawler24/Formwerk/issues/434), [#437](https://github.com/ghostcrawler24/Formwerk/issues/437), [#438](https://github.com/ghostcrawler24/Formwerk/issues/438), [#445](https://github.com/ghostcrawler24/Formwerk/issues/445)): siehe [KI](#ki).
 
 **„Fertig, wenn“ von M5.1** ([#446](https://github.com/ghostcrawler24/Formwerk/issues/446)):
 
@@ -413,6 +400,181 @@ M5 speichert alles als Parameter des Haupt-Nodes und seiner werkzeugspezifischen
 - **`swingDirection`** (neu): Einheitsvektor von der Wand zur Aufschlagseite `swingSide`, nur bei der Drehflügeltür (bei der Schiebetür fehlt er, bei der Taschentür auch `swingSide`). Die Taschentür nennt jetzt `exteriorDirection` (die Außenseite ihrer Wand).
 - **KI:** Regel der Tür in `describe_type door` erklärt beide Kennwerte und `swingSide` (links/rechts vom Wandanfang aus, nach außen = gleich `exteriorDirection`, nach innen = entgegengesetzt); Regel der Wand nennt Fenster und Tür; Doc von `createDoor`. Agent Guide neu (Version 6).
 - **Nicht gebaut** (optional laut Ticket): die Außenrichtung je Wand in der Übersicht. Sie ginge mit derselben Prüfung, kostet aber je Wand eine Ableitung aller Wände des Geschosses.
+
+## KI
+
+Einzelheiten im [KI-Änderungsablauf](../software-architektur/ki-aenderungsablauf.md#prüfen-im-modell).
+
+- **Befehle** von `propose_change`, je mit der Eingabe und dem Titel der UI: `createWindow` (*Fenster anlegen*), `createDoor` (*Tür anlegen*), `moveOpenings`, `multiplyOpening`, `rehostOpening`, `fitOpenings`, `flipOpenings`, `resetToType`, `takeIntoType`, `saveAsType` und `changeOpeningTypes` (*Attribute ändern*, nur Fenster- und Türtypen). Ein Fenster in einer vorgeschlagenen Wand hängt von deren Eintrag ab; die Vorschau zeigt im Grundriss den Umriss des Lochs, in 3D den Körper.
+- **Anlegen:** Fenster mit `createWindow`, Tür mit `createDoor`, mit den Schlüsseln der [Feldtabelle](#feldtabelle) in `parameters`; die [Voreinstellung](#voreinstellung) des Nutzers nutzt die KI nicht. Die KI setzt alle Formen über *Fenster anlegen* (`createWindow`: `shape`, `archRise`; `corner` mit `corner.end` und `corner.legWidth`) und *Tür anlegen* (`createDoor`: `doorKind` `sliding` mit `slidingKind`, die Seite `hingeSide` des Werkzeugs als `slideTo`; `leaf.kind` `panelled`). Die Übersicht nennt dazu die Kennwerte `shape`, `cornerPartner`, `cornerLegWidth`, `slidingKind`, `slideTo` (statt `hingeSide` und `handing`) und `leafKind`; `read_component` liefert alle Felder der Formen. `describe_type window`/`door` nennen Felder, Grenzen und Regeln der Formen, die Begriffe stehen im Glossar; die Agent-Doku hat die Version 6.
+- **Bearbeiten:** Werte mit `changeObjectParameters` (auch `typeRef`), Lage mit `moveOpenings`, `multiplyOpening`, `rehostOpening`, `fitOpenings`, `flipOpenings`, Typen mit `resetToType`, `takeIntoType`, `saveAsType`, `changeOpeningTypes`; Löschen mit `deleteObjects`. Mit ihrer Wand gehen Öffnungen beim Verschieben und Transformieren mit.
+- **Erkennung:** Übersicht (`keyValues`): `width`, `height`, `center`, `centerDistanceFromWallStart`, `sillHeight` (Fenster), `type`, `overrides`, `shape`, `exteriorDirection` (Außenseite der Wand; seit #449 auch bei der Tür), bei der Tür `thresholdHeight`, `doorKind`, `swingSide`, `swingDirection` (zur Aufschlagseite, seit #449), `hingeSide`, `handing`, `leafKind`, bei den Formen `cornerPartner`, `cornerLegWidth`, `slidingKind`, `slideTo`, dazu `protrudes`; je Bauteil die Meldungen als `findings`. `read_component` nennt bei Fenster und Tür mit Typ `fromType` und `overridden`.
+- **Kriterien:** `typeRef` (*Fenster-/Türtyp*) und `host` (*Wand*) in *Suchen & Auswählen*, in Kriterien-Sets und in `select_by_criteria`; das Geschoss einer Öffnung ist das ihrer Wand. Dazu `type`, `layer`, `storey`, `name`, `id`, `renovationStatus` und beim Fenster `windowType`, bei der Tür `doorType`.
+- **Verständnis:** `describe_type window` bzw. `door` und der Agent Guide nennen Felder, Standardwerte und Regeln beider Werkzeuge; je Befehl ein Beispiel in `fixtures/ai-examples/`. Testauftrag `decke-fenster-tuer` in `fixtures/ai-tasks/tasks.json`.
+- **Gibt es nicht:** Befehle für Pipette, Spritze und die Werkzeug-Voreinstellung; andere CAD-Attribute als Fenster- und Türtypen ändert die KI nicht; eigene Testaufträge zu den Formen (Bogen, Eckfenster, Schiebetür).
+
+## Feldtabelle
+
+Die Parameterliste je Werkzeug (`parameter_list("window")` bzw. `parameter_list("door")`), in ihrer Reihenfolge; Längen in m. `centerDistanceAlongHost` ist die Lage, kein Parameter. Die Werkzeug-Voreinstellungen haben dieselben Felder ohne die berechneten und `description`.
+
+### Feldtabelle Fenster
+
+| Schlüssel | Beschriftung | Gruppe | Art | Grenzen, Bedingung | Standard (neu) |
+| --- | --- | --- | --- | --- | --- |
+| `width` | Breite | Maße | Länge | > 0 | 1,00 |
+| `height` | Höhe | Maße | Länge | > 0 | 1,25 |
+| `installationGap` | Einbaufuge | Maße | Länge | ≥ 0 | 0,01 |
+| `frameWidth`, `frameHeight` | Rahmenmaß Breite, Höhe | Maße | Länge | berechnet, nur lesbar; nicht in den Werkzeug-Voreinstellungen | – |
+| `shape` | Form | Form | Auswahl `rectangle` (Rechteck), `segmentalArch` (Stichbogen), `roundArch` (Rundbogen), `round` (Rund) |  | `rectangle` |
+| `archRise` | Stichhöhe | Form | Länge | > 0; nur bei `shape` = `segmentalArch` | 0,20 |
+| `heightReference` | Bezug der Höhe | Höhe | Auswahl `wallBase` (Wandunterkante), `storey` (Geschoss), `projectZero` (Projektnull), `slabTop` (Oberkante der Decke) |  | `wallBase` |
+| `heightAnchor` | Anker der Höhe | Höhe | Auswahl `bottom` (Unterkante fest), `top` (Oberkante fest) |  | `bottom` |
+| `sillHeight` | Brüstungshöhe | Höhe | Länge | nur bei `heightAnchor` = `bottom` | 0,90 |
+| `headHeight` | Sturzhöhe | Höhe | Länge | nur bei `heightAnchor` = `top` | – (ergibt sich aus Unterkante und Höhe) |
+| `exteriorSide` | Außenseite | Lage | Auswahl `left` (Links), `right` (Rechts) |  | `left` |
+| `insetReference` | Einbauposition | Lage | Auswahl `exterior` (Außen), `interior` (Innen), `center` (Mitte), `core` (Kernschicht) |  | `center` |
+| `insetOffset` | Abstand zur Einbauposition | Lage | Länge |  | 0 |
+| `windowKind` | Art | Rahmen | Auswahl `standard` (Fenster), `empty` (Leeres Fenster) |  | `standard` |
+| `frame.sides` | Ansichtsbreiten | Rahmen | Auswahl `coupled` (Gekoppelt), `perSide` (Je Seite) | nur bei `windowKind` = `standard`; kein Feld der Datei | `coupled` |
+| `frame.width` | Ansichtsbreite | Rahmen | Länge | > 0; nur bei `windowKind` = `standard` und `frame.sides` = `coupled` | 0,07 |
+| `frame.widths.top`, `.bottom`, `.left`, `.right` | Ansichtsbreite oben, unten, links, rechts | Rahmen | Länge | > 0; nur bei `windowKind` = `standard` und `frame.sides` = `perSide` | 0,07 |
+| `frame.depth` | Rahmentiefe | Rahmen | Länge | > 0; nur bei `windowKind` = `standard` | 0,07 |
+| `frame.materialRef` | Baustoff Rahmen | Rahmen | Verweis auf einen Baustoff, darf leer sein | nur bei `windowKind` = `standard` | – |
+| `division` | Teilung | Teilung | Schalter | nur bei `windowKind` = `standard` | aus |
+| `division.mullions` | Pfosten | Teilung | Tabelle: *Lage von links*, *Breite* | nur bei `division` an; Breite > 0 | – |
+| `division.transoms` | Kämpfer | Teilung | Tabelle: *Lage von unten*, *Breite* | nur bei `division` an; Breite > 0 | – |
+| `division.fields` | Felder | Teilung | Tabelle: *Öffnungsart* `fixed` (Fest), `turn` (Dreh), `tiltTurn` (Drehkipp), `tilt` (Kipp); *Anschlag* `left`, `right`, darf leer sein | nur bei `division` an | – |
+| `glazing.thickness` | Glasdicke | Verglasung | Länge | > 0; nur bei `windowKind` = `standard` | 0,024 |
+| `glazing.materialRef` | Baustoff Glas | Verglasung | Verweis auf einen Baustoff, darf leer sein | nur bei `windowKind` = `standard` | – |
+| `glazing.panes` | Scheiben | Verglasung | ganze Zahl | 1 bis 3; nur bei `windowKind` = `standard` | 2 |
+| `sillInterior` | Fensterbank innen | Fensterbank | Schalter |  | aus |
+| `sillInterior.projection` | Ausladung innen | Fensterbank | Länge | ≥ 0; nur bei `sillInterior` an | 0,03 |
+| `sillInterior.thickness` | Dicke innen | Fensterbank | Länge | > 0; nur bei `sillInterior` an | 0,025 |
+| `sillInterior.sideOverhang` | Seitlicher Überstand innen | Fensterbank | Länge | ≥ 0; nur bei `sillInterior` an | 0,02 |
+| `sillInterior.materialRef` | Baustoff innen | Fensterbank | Verweis auf einen Baustoff, darf leer sein | nur bei `sillInterior` an | – |
+| `sillExterior` | Fensterbank außen | Fensterbank | Schalter |  | aus |
+| `sillExterior.projection` | Ausladung außen | Fensterbank | Länge | ≥ 0; nur bei `sillExterior` an | 0,05 |
+| `sillExterior.thickness` | Dicke außen | Fensterbank | Länge | > 0; nur bei `sillExterior` an | 0,03 |
+| `sillExterior.sideOverhang` | Seitlicher Überstand außen | Fensterbank | Länge | ≥ 0; nur bei `sillExterior` an | 0,02 |
+| `sillExterior.materialRef` | Baustoff außen | Fensterbank | Verweis auf einen Baustoff, darf leer sein | nur bei `sillExterior` an | – |
+| `interiorAngle` | Winkel innen | Laibung | Winkel in Grad | 0 bis 60 | 0 |
+| `exteriorAngle` | Winkel außen | Laibung | Winkel in Grad | 0 bis 60 | 0 |
+| `headAngle` | Winkel Sturz | Laibung | Winkel in Grad | 0 bis 60 | 0 |
+| `sillAngle` | Winkel Brüstung | Laibung | Winkel in Grad | 0 bis 60 | 0 |
+| `rebateDepth` | Anschlag | Laibung | Länge | ≥ 0 | 0 |
+| `wrapLayer` | Umgeschlagene Schicht | Laibung | ganze Zahl, ab 1 von der linken Wandfläche; darf leer sein | ≥ 1 | – |
+| `corner` | Eckfenster | Eckfenster | Schalter |  | aus |
+| `corner.end` | Ecke am Wandende | Eckfenster | Auswahl `start` (Anfang), `end` (Ende) | nur bei `corner` an | `end` |
+| `corner.legWidth` | Breite Schenkel Partnerwand | Eckfenster | Länge | > 0; nur bei `corner` an | 1,00 |
+| `corner.post` | Eckpfosten | Eckfenster | Schalter | nur bei `corner` an | an |
+| `corner.post.width` | Breite Eckpfosten | Eckfenster | Länge | > 0; nur bei `corner.post` an | 0,10 |
+| `corner.division` | Teilung zweiter Schenkel | Eckfenster | Schalter | nur bei `corner` an | aus |
+| `corner.division.mullions` | Pfosten zweiter Schenkel | Eckfenster | Tabelle wie `division.mullions` | nur bei `corner.division` an | – |
+| `corner.division.transoms` | Kämpfer zweiter Schenkel | Eckfenster | Tabelle wie `division.transoms` | nur bei `corner.division` an | – |
+| `layerRef` | Layer | Darstellung | Verweis auf einen Layer |  | Layer „Wand“, sonst der erste |
+| `typeRef` | Typ | Aufbau | Verweis auf einen Fenstertyp, darf leer sein |  | – |
+| `renovationStatus` | Umbau-Status | Allgemein | Auswahl `existing`, `demolish`, `new` |  | `new` |
+| `description` | Beschreibung | Allgemein | Text, darf leer sein | höchstens 500 Zeichen; nicht in den Werkzeug-Voreinstellungen | – |
+
+Das alte Format (nur `opening` und `sillHeight`) bleibt gültig; `exteriorSide` liest es als Standard `left`. Die Regeln der Felder stehen unter [Gebaut in M5](#gebaut-in-m5) und [Gebaut in M5.1](#gebaut-in-m51), der Typ unter [Typen](#typen).
+
+### Feldtabelle Tür
+
+| Schlüssel | Beschriftung | Gruppe | Art | Grenzen, Bedingung | Standard (neu) |
+| --- | --- | --- | --- | --- | --- |
+| `width` | Breite | Maße | Länge | > 0 | 1,00 |
+| `height` | Höhe | Maße | Länge | > 0 | 2,10 |
+| `installationGap` | Einbaufuge | Maße | Länge | ≥ 0 | 0,01 |
+| `clearWidth`, `clearHeight` | Lichte Breite, Höhe | Maße | Länge | berechnet, nur lesbar; nicht in den Werkzeug-Voreinstellungen | – |
+| `heightReference` | Bezug der Höhe | Höhe | Auswahl `wallBase` (Wandunterkante), `storey` (Geschoss), `projectZero` (Projektnull), `slabTop` (Oberkante der Decke) |  | `slabTop` (Record ohne Feld: `wallBase`) |
+| `heightAnchor` | Anker der Höhe | Höhe | Auswahl `bottom` (Unterkante fest), `top` (Oberkante fest) |  | `bottom` |
+| `thresholdHeight` | Schwellenhöhe | Höhe | Länge | nur bei `heightAnchor` = `bottom` | 0 |
+| `headHeight` | Sturzhöhe | Höhe | Länge | nur bei `heightAnchor` = `top` | – (ergibt sich aus Unterkante und Höhe) |
+| `doorKind` | Art der Tür | Türblatt | Auswahl `single` (Einflügelig), `double` (Zweiflügelig), `sliding` (Schiebetür) |  | `single` |
+| `slidingKind` | Laufart | Türblatt | Auswahl `surface` (Vor der Wand), `pocket` (In die Wand) | nur bei `doorKind` = `sliding` | `surface` |
+| `slideTo` | Schieberichtung | Aufschlag | Auswahl `left` (Zum Anfang), `right` (Zum Ende) | nur bei `doorKind` = `sliding` | `left` |
+| `overlap` | Überdeckung | Türblatt | Länge | ≥ 0; nur bei `doorKind` = `sliding` | 0,05 |
+| `hingeSide` | Bandseite | Aufschlag | Auswahl `left` (Links), `right` (Rechts) | nicht bei `doorKind` = `sliding` | `left` |
+| `swingSide` | Aufschlagseite | Aufschlag | Auswahl `left` (Links), `right` (Rechts) | nicht bei `slidingKind` = `pocket` | `left` |
+| `handing` | Drehrichtung | Aufschlag | Auswahl `dinLeft` (DIN links), `dinRight` (DIN rechts) | berechnet, nur lesbar; nicht bei `doorKind` = `sliding`; nicht in den Werkzeug-Voreinstellungen | – |
+| `insetReference` | Einbauposition | Lage | Auswahl `exterior` (Außen), `interior` (Innen), `center` (Mitte), `core` (Kernschicht) |  | `center` |
+| `insetOffset` | Abstand zur Einbauposition | Lage | Länge |  | 0 |
+| `activeLeafShare` | Anteil Gangflügel | Türblatt | Zahl | > 0 und < 1; nur bei `doorKind` = `double` | 0,5 |
+| `leaf.kind` | Blattart | Türblatt | Auswahl `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas), `panelled` (Kassetten) |  | `plain` |
+| `leaf.thickness` | Blattdicke | Türblatt | Länge | > 0 | 0,04 |
+| `leaf.materialRef` | Baustoff Türblatt | Türblatt | Verweis auf einen Baustoff, darf leer sein |  | – |
+| `leaf.cutout.x` | Ausschnitt ab Bandkante | Türblatt | Länge | nur bei `leaf.kind` = `glazedCutout` | 0,20 |
+| `leaf.cutout.y` | Ausschnitt ab Blattunterkante | Türblatt | Länge | nur bei `leaf.kind` = `glazedCutout` | 1,00 |
+| `leaf.cutout.width` | Breite Ausschnitt | Türblatt | Länge | > 0; nur bei `leaf.kind` = `glazedCutout` | 0,40 |
+| `leaf.cutout.height` | Höhe Ausschnitt | Türblatt | Länge | > 0; nur bei `leaf.kind` = `glazedCutout` | 0,80 |
+| `leaf.cutout.glazing` | Verglasung Ausschnitt | Türblatt | Verweis auf einen Baustoff, darf leer sein | nur bei `leaf.kind` = `glazedCutout` | – |
+| `leaf.panels.rows` | Kassettenzeilen | Türblatt | ganze Zahl | ≥ 1; nur bei `leaf.kind` = `panelled` | 2 |
+| `leaf.panels.columns` | Kassettenspalten | Türblatt | ganze Zahl | ≥ 1; nur bei `leaf.kind` = `panelled` | 1 |
+| `leaf.panels.stileWidth` | Friesbreite | Türblatt | Länge | > 0; nur bei `leaf.kind` = `panelled` | 0,12 |
+| `leaf.panels.depth` | Kassettentiefe | Türblatt | Länge | > 0; nur bei `leaf.kind` = `panelled` | 0,01 |
+| `undercut` | Bodenluft | Türblatt | Länge | ≥ 0 | 0,01 (Record ohne Feld: 0) |
+| `handle` | Griff | Türblatt | Schalter |  | an (Record ohne Feld: aus) |
+| `doorFrame.kind` | Zargenart | Zarge | Auswahl `block` (Blockzarge), `wraparound` (Umfassungszarge) |  | `block` |
+| `doorFrame.width` | Ansichtsbreite | Zarge | Länge | > 0 | 0,05 |
+| `doorFrame.depth` | Zargentiefe | Zarge | Länge | > 0; nur bei `doorFrame.kind` = `block` | 0,10 |
+| `doorFrame.materialRef` | Baustoff Zarge | Zarge | Verweis auf einen Baustoff, darf leer sein |  | – |
+| `swingSymbol.angle` | Öffnungswinkel | Aufschlag | Winkel in Grad | > 0 und ≤ 180; nicht bei `doorKind` = `sliding` | 90 |
+| `swingSymbol.arc` | Aufschlagbogen | Aufschlag | Auswahl `solid` (Voll), `dashed` (Gestrichelt), `none` (Aus) | nicht bei `doorKind` = `sliding` | `solid` |
+| `swingSymbol.pen` | Stift des Symbols | Aufschlag | Stift, darf leer sein (= Konturstift der Wand) | nicht bei `doorKind` = `sliding` | – |
+| `interiorAngle` | Winkel innen | Laibung | Winkel in Grad | 0 bis 60 | 0 |
+| `exteriorAngle` | Winkel außen | Laibung | Winkel in Grad | 0 bis 60 | 0 |
+| `headAngle` | Winkel Sturz | Laibung | Winkel in Grad | 0 bis 60 | 0 |
+| `sillAngle` | Winkel Brüstung | Laibung | Winkel in Grad | 0 bis 60 | 0 |
+| `rebateDepth` | Anschlag | Laibung | Länge | ≥ 0 | 0 |
+| `wrapLayer` | Umgeschlagene Schicht | Laibung | ganze Zahl, ab 1 von der linken Wandfläche; darf leer sein | ≥ 1 | – |
+| `layerRef` | Layer | Darstellung | Verweis auf einen Layer |  | Layer „Wand“, sonst der erste |
+| `typeRef` | Typ | Aufbau | Verweis auf einen Türtyp, darf leer sein |  | – |
+| `renovationStatus` | Umbau-Status | Allgemein | Auswahl `existing`, `demolish`, `new` |  | `new` |
+| `description` | Beschreibung | Allgemein | Text, darf leer sein | höchstens 500 Zeichen; nicht in den Werkzeug-Voreinstellungen | – |
+
+Anmerkungen:
+
+- **Alle Arten:** `layerRef` (*Layer*, *Darstellung*) und der Typ `typeRef` (siehe [Typen](#typen)). Am Ende der Liste stehen wie bei jeder Art `renovationStatus` (*Umbau-Status*, *Allgemein*: `existing`, `demolish`, `new`; fehlt = `new`) und `description` (*Beschreibung*, *Allgemein*: Text bis 500 Zeichen, darf leer sein, nicht in den Werkzeug-Voreinstellungen).
+- `width`, `height` in `parameters.opening` (*Maße*, Standard 1,00 × 2,10 m), `installationGap`, `insetReference`, `insetOffset` (gemeinsam mit dem Fenster), `thresholdHeight` (Schwellenhöhe, *Höhe*, neu 0).
+- **Aufschlag** (*Aufschlag*): `hingeSide` (Bandseite: `left` = Kante zum Wandanfang, wie die linke Kante des Ankerpunkts; `right` = zum Wandende), `swingSide` (Aufschlagseite: Wandseite `left`/`right`, gesehen vom Wandanfang zum Ende); beide Standard `left`. Wechselt eine Tür in eine Wand in Gegenrichtung (#338), tauschen beide.
+- **Drehrichtung nach DIN** `handing` (`dinLeft` „DIN links“, `dinRight` „DIN rechts“, gesehen von der Aufschlagseite): **berechnet, nie gespeichert**, nur lesbar; DIN links, wo Bandseite und Aufschlagseite verschieden sind (von der linken Wandfläche aus liegt der Wandanfang rechts).
+- **Türblatt** (*Türblatt*): `leaf.thickness` (> 0, Standard 4 cm), `leaf.materialRef` (optional). **Zarge** (*Zarge*, Blockzarge): `doorFrame.width` (Ansichtsbreite, > 0, Standard 5 cm), `doorFrame.depth` (> 0, Standard 10 cm), `doorFrame.materialRef` (optional). Art der Tür, des Blatts und der Zarge (`doorKind`, `leaf.kind`, `doorFrame.kind`) kommen mit #336.
+- **Lichtes Maß** `clearWidth`, `clearHeight` (*Maße*, nur lesbar): Breite = Rohbaumaß − 2 × (Einbaufuge + Ansichtsbreite), Höhe = Rohbaumaß − (Einbaufuge + Ansichtsbreite) oben (die Tür hat unten keine Zarge).
+- Das **alte Format** (nur `opening` und `thresholdHeight`) bleibt gültig und liest die Standardwerte (Bandseite und Aufschlag links, DIN rechts).
+
+## Flächennamen
+
+Fenster und Tür haben je einen eigenen Körper; alle Flächen eines Teils tragen seinen Namen. Die Oberfläche kommt vom Baustoff des Teils, ein Teil ohne Baustoff hat keine. `sideSurfaces` und `surface` gibt es bei beiden nicht. [ADR 0007](../../docs/adr/0007-flaechen-tragen-namen.md) führt diese Namen noch nicht.
+
+**Fenster:**
+
+| Name | Teil | Baustoff aus |
+| --- | --- | --- |
+| `frame` | Rahmen, auch der Eckpfosten | `frame.materialRef` |
+| `mullion`, `transom`, `sash` | Pfosten, Kämpfer, Flügelrahmen | `frame.materialRef` |
+| `glass` | Verglasung | `glazing.materialRef` |
+| `sill-interior`, `sill-exterior` | Fensterbank innen, außen | `sillInterior.materialRef` bzw. `sillExterior.materialRef` |
+
+**Tür:**
+
+| Name | Teil | Baustoff aus |
+| --- | --- | --- |
+| `door-frame` | Zarge | `doorFrame.materialRef` |
+| `leaf` | Türblatt | `leaf.materialRef` |
+| `leaf-glass` | Glas des Ausschnitts bzw. Ganzglasblatt | `leaf.cutout.glazing` bzw. `leaf.materialRef` |
+| `handle` | Griff | – |
+
+**In der Wand** (beide, Flächen der [Wand](wand.md#flächennamen)): `reveal-left`, `reveal-right` (von außen gesehen), `reveal-top`, `reveal-bottom`, `wrap` beim Umschlag und `pocket` bei der Taschenschiebetür.
+
+## Voreinstellung
+
+- **Gespeichert** in `tool-presets.json` im nutzerlokalen Ordner (nie in Git), ein Objekt je Werkzeug, hier `window` (Fenster) bzw. `door` (Tür), mit den Schlüsseln der [Feldtabelle](#feldtabelle) und `null` für keine Angabe. Nicht darin: `description` und die berechneten Felder. Speichern ändert das Projekt nicht und ist kein Undo-Schritt (siehe [UI: Einstellungen](../ui/ui-README.md#einstellungen)).
+- **Anfangswerte** ohne gespeicherte Werte: die Spalte *Standard* in [Feldtabelle Fenster](#feldtabelle-fenster) und [Feldtabelle Tür](#feldtabelle-tür). Eine neue Tür misst ab `slabTop`, hat 1 cm Bodenluft und einen Griff.
+- **Lesen:** Ein Wert, den die Datei nicht hat oder den die Liste nicht erlaubt, ist der Standardwert; eine unlesbare Datei gilt als leer. Ein Verweis, den das Projekt nicht hat, steht wie gespeichert da und fällt erst beim Verwenden zurück.
+- **Rückfälle** beim Anlegen, je mit Hinweis: Ein fehlender Layer wird der erste; ein fehlender Typ entfällt, das Fenster bzw. die Tür trägt seine Werte dann selbst. Andere Verweise ersetzt der Orchestrator nicht.
+- **Was das Werkzeug überschreibt:** beim Fenster die Außenseite (zweiter Klick), bei der Tür Bandseite und Aufschlagseite (Quadrant des zweiten Klicks).
+- **Nicht darin** (gilt für die Sitzung): Ankerpunkt, Methode *Fenster* oder *Eckfenster* sowie *Breite Schenkel Partnerwand*, *Eckpfosten* und *Teilung zweiter Schenkel* der Infobox.
+- **Bedienung:** Doppelklick auf das Werkzeug *Fenster* bzw. *Tür* oder Strg+T ohne Auswahl öffnen den Dialog. Die Infobox der beiden Werkzeuge zeigt Ankerpunkt (und beim Fenster die Methode), nicht die Felder der Voreinstellung. Pipette (Alt+Klick) liest, Spritze (Strg+Alt+Klick) überträgt sie, ohne die Lage in der Wand.
 
 ## Offen
 
