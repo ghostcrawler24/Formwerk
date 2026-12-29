@@ -93,7 +93,6 @@ pub fn run() {
                     eprintln!("Formwerk: OpenAI is not available: {error}");
                 }
             }
-            orchestrator.set_ai_patch_prototype(overrides.ai_patch);
             orchestrator.set_secret_store(Arc::new(KeyringStore));
             // GitHub (#409), only with the Client-ID and the Client Secret of Formwerk's OAuth
             // App from the build (#419); without either the sign-in says it is not set up, Push

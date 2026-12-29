@@ -147,8 +147,6 @@ function startTauriDriver(options: DesktopAppOptions): Driver {
       WEBVIEW2_USER_DATA_FOLDER: options.webviewDataFolder,
       // Only for a demo with a script; the others get none, whatever the environment says.
       FORMWERK_E2E_AI_SCRIPT: options.aiScript ?? "",
-      // The patch prototype of the AI (#289) is for measuring, never for a demo.
-      FORMWERK_E2E_AI_PATCH: "",
       // Only for a demo with a repository on the fake GitHub, the others get the real one.
       FORMWERK_E2E_GITHUB: options.githubRepository ?? "",
       // Only for the demo of M9.3, which shows the refused Push of „In main mergen“.

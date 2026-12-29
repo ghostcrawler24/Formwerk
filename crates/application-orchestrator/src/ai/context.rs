@@ -14,6 +14,7 @@ use serde_json::{Map, Value, json};
 use super::AiMode;
 use super::catalogues::catalogues;
 use super::help::READ_HELP;
+use super::patch::PROPOSE_PATCH;
 use super::registry::RegisteredAiTool;
 use super::tools::{DESCRIBE_TYPE, READ_PROJECT_FILE};
 
@@ -88,8 +89,8 @@ impl Context {
 
 /// Role, mode and rules of an order in `mode`. The overview has the Kennwerte, not all
 /// parameters: the AI reads those with the tool `read_component`. The reading tools of M3.8,
-/// `read_project_file` and `describe_type`, and `read_help` (#521) it names only if they are
-/// among the `offered` tools (#290).
+/// `read_project_file` and `describe_type`, `read_help` (#521) and `propose_patch` (#513) it
+/// names only if they are among the `offered` tools (#290).
 fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
     let offers = |name: &str| offered.iter().any(|entry| entry.name() == name);
     let mut reading = String::new();
@@ -112,18 +113,24 @@ fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
              nicht aus dem Gedächtnis.",
         );
     }
+    let patch = if offers(PROPOSE_PATCH) {
+        "Nur ein Feld ohne Befehl, z. B. den Namen eines Layers, änderst du statt dessen mit \
+         propose_patch; auch das ist ein Eintrag in dieser Reihenfolge. "
+    } else {
+        ""
+    };
     let mode_rules = match mode {
         AiMode::Ask => ASK_RULES.to_string(),
         AiMode::FullAccess => format!(
             "Modus: Full Access. Du änderst das Modell direkt: Schlage jede Änderung mit dem \
              Werkzeug propose_change vor, eine pro Aufruf, in der Reihenfolge, in der sie \
-             gelten sollen. {REPAIR_RULES} Bist du fertig, antworte ohne Werkzeug mit einer \
+             gelten sollen. {patch}{REPAIR_RULES} Bist du fertig, antworte ohne Werkzeug mit einer \
              kurzen Zusammenfassung; dann wendet Formwerk die gültigen Einträge an."
         ),
         AiMode::Approval => format!(
             "Modus: Approval. Du schlägst Änderungen vor, der Nutzer entscheidet: Schlage jede \
              Änderung mit dem Werkzeug propose_change vor, eine pro Aufruf, in der \
-             Reihenfolge, in der sie gelten sollen. {REPAIR_RULES} Bist du fertig, antworte \
+             Reihenfolge, in der sie gelten sollen. {patch}{REPAIR_RULES} Bist du fertig, antworte \
              ohne Werkzeug mit einer kurzen Zusammenfassung; dann zeigt Formwerk die gültigen \
              Einträge als Vorschau, und der Nutzer nimmt sie an oder lehnt sie ab."
         ),

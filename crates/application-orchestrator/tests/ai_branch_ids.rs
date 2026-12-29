@@ -324,16 +324,18 @@ fn on_main_reading_a_file_and_a_patch_take_the_earlier_branch_id_in_the_path() {
         { "toolCalls": [
             { "name": "read_project_file", "arguments": { "path": path } },
             { "name": "propose_patch", "arguments": { "path": path, "patch": [
-                { "op": "replace", "path": "/parameters/height", "value": 3.1 }
+                { "op": "replace", "path": "/name", "value": "Nordwand" }
             ] } }
         ] },
         { "text": "Geprüft." }
     ]);
     let provider = scripted(&script.to_string());
     let orchestrator = merged_into_main(&user_data, &folder, provider.clone());
-    orchestrator.lock().unwrap().set_ai_patch_prototype(true);
 
-    let end = run(&orchestrator, &order("Wand höher", AiMode::Approval));
+    let end = run(
+        &orchestrator,
+        &order("Nenne sie Nordwand", AiMode::Approval),
+    );
 
     let requests = provider.requests();
     let results = tool_results_each(&requests[1]);
@@ -343,7 +345,7 @@ fn on_main_reading_a_file_and_a_patch_take_the_earlier_branch_id_in_the_path() {
         results[0]
     );
     assert!(
-        results[1].starts_with("Patch an objects/wall-002/object.json gültig"),
+        results[1].starts_with("Eintrag 1 gültig: Patch an objects/wall-002/object.json: /name "),
         "{}",
         results[1]
     );

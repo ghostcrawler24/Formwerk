@@ -191,8 +191,8 @@ pub use project_settings::{
     project_settings_parameter_list,
 };
 pub use provenance::{
-    InvalidProvenanceLine, ProvenanceDecision, ProvenanceEntry, ProvenanceMode, ProvenanceResult,
-    ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
+    InvalidProvenanceLine, ProvenanceDecision, ProvenanceEntry, ProvenanceMode, ProvenancePatch,
+    ProvenanceResult, ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
 };
 pub use record_diff::{ParameterChange, ParameterState};
 pub use record_replacement::RecordReplacement;

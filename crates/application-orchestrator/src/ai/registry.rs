@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use super::change_set::ChangeSet;
 use super::ids::with_record_ids;
-use super::patch::Patches;
+use super::proposal;
 use super::{AiChatLine, AiMode, tools};
 use crate::{Orchestrator, OrchestratorError};
 
@@ -27,8 +27,6 @@ use crate::{Orchestrator, OrchestratorError};
 pub struct RegisteredAiTool {
     tool: AiTool,
     run: Run,
-    /// Whether it is offered only with the patch prototype on (#289).
-    prototype: bool,
 }
 
 /// How a tool runs, by what it may do.
@@ -50,8 +48,6 @@ type WriteAnswer = (AiToolResult, Option<AiChatLine>);
 pub(super) struct OrderWrites {
     /// The AI Change Set of the order.
     pub(super) set: ChangeSet,
-    /// The patches of the patch prototype, checked and never applied (#289).
-    pub(super) patches: Patches,
 }
 
 /// The answer of a reading tool.
@@ -147,7 +143,10 @@ impl RegisteredAiTool {
                         arguments: json!({ "change": change }),
                         ..call.clone()
                     };
-                    (writes.set.propose(orchestrator, &proposal), None)
+                    (
+                        writes.set.propose(orchestrator, &proposal, proposal::read),
+                        None,
+                    )
                 }
                 Err(message) => refused(call, message),
             }
@@ -162,7 +161,6 @@ impl RegisteredAiTool {
         Self {
             tool,
             run: Run::Read(Box::new(run)),
-            prototype: false,
         }
     }
 
@@ -178,15 +176,6 @@ impl RegisteredAiTool {
         Self {
             tool,
             run: Run::Write(Box::new(run)),
-            prototype: false,
-        }
-    }
-
-    /// The same tool, offered only with the patch prototype on.
-    pub(super) fn of_prototype(self) -> Self {
-        Self {
-            prototype: true,
-            ..self
         }
     }
 
@@ -286,18 +275,17 @@ impl Default for ToolRegistry {
 }
 
 impl ToolRegistry {
-    /// The tools an order in `mode` offers, in their order: with `patch` also the patch
-    /// prototype (#289), with `limit` only those it names (#290).
+    /// The tools an order in `mode` offers, in their order; with `limit` only those it names
+    /// (#290).
     pub(super) fn offered(
         &self,
         mode: AiMode,
-        patch: bool,
         limit: Option<&[String]>,
     ) -> Vec<Arc<RegisteredAiTool>> {
         self.own
             .iter()
             .chain(&self.added)
-            .filter(|entry| entry.is_in(mode) && (patch || !entry.prototype))
+            .filter(|entry| entry.is_in(mode))
             .filter(|entry| limit.is_none_or(|names| names.contains(&entry.tool.name)))
             .cloned()
             .collect()
@@ -324,8 +312,8 @@ impl Orchestrator {
     /// Adds `tool` to the tools of the AI, after Formwerk's own and those added before, from
     /// the next order on; the app adds them at start, like the providers
     /// ([`Self::add_ai_provider`]). This is the place to connect tools that are not part of
-    /// Formwerk. A name that a tool already has, also one not offered at the moment, is an
-    /// error, and nothing is added. The providers take names of letters, digits, `_` and `-`.
+    /// Formwerk. A name that a tool already has is an error, and
+    /// nothing is added. The providers take names of letters, digits, `_` and `-`.
     pub fn add_ai_tool(&mut self, tool: RegisteredAiTool) -> Result<(), OrchestratorError> {
         self.ai.registry.add(tool)
     }

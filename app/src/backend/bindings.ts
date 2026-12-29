@@ -2476,9 +2476,9 @@ export type AiMode =
  */
 "ask" | 
 /**
- * The AI changes the project directly (#222): it proposes changes with the tool
- * „Änderung vorschlagen“, and the valid entries of its AI Change Set are applied in
- * order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
+ * The AI changes the project directly (#222): it proposes changes with the tools
+ * „Änderung vorschlagen“ and „Patch vorschlagen“, and the valid entries of its AI Change
+ * Set are applied in order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
  */
 "fullAccess" | 
 /**
@@ -2771,7 +2771,9 @@ model: string }
  */
 export type AiSetEntry = { 
 /**
- * What the AI proposed, by the name of the command, e.g. „Wand anlegen“.
+ * What the AI proposed, by the name of the command, e.g. „Wand anlegen“; for an AI Patch
+ * (#513) its file and fields, e.g. „Patch an cad/layers.json: /entries/0/name "Wand" →
+ * "Mauer"“.
  */
 title: string; status: AiEntryStatus; 
 /**

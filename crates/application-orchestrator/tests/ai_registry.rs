@@ -349,7 +349,7 @@ fn a_name_a_tool_already_has_is_refused_and_the_first_tool_stays() {
         open_with(&user_data, &[("wall_height", json!({ "id": "wall-001" }))]);
     orchestrator.add_ai_tool(wall_height()).unwrap();
 
-    // Also `propose_patch`, which is not offered while its switch is off.
+    // Also `propose_patch`, which this order in Ask Mode does not offer.
     for name in ["overview", "propose_change", "propose_patch", "wall_height"] {
         let other = RegisteredAiTool::reading(definition(name), |_, _| {
             Ok(AiToolAnswer::new("anders", "anders"))
@@ -395,18 +395,14 @@ fn the_limit_of_the_tools_also_holds_for_tools_from_outside() {
 
 #[test]
 fn each_mode_offers_formwerks_own_tools_in_their_order_and_those_from_outside_after_them() {
-    let changing = ["propose_change"];
-    let with_patch = ["propose_change", "propose_patch"];
-    for (mode, patch, writing) in [
-        (AiMode::Ask, true, &[][..]),
-        (AiMode::Approval, false, &changing[..]),
-        (AiMode::FullAccess, false, &changing[..]),
-        (AiMode::Approval, true, &with_patch[..]),
-        (AiMode::FullAccess, true, &with_patch[..]),
+    let changing = ["propose_change", "propose_patch"];
+    for (mode, writing) in [
+        (AiMode::Ask, &[][..]),
+        (AiMode::Approval, &changing[..]),
+        (AiMode::FullAccess, &changing[..]),
     ] {
         let user_data = UserDataFolder::new();
         let (mut orchestrator, provider, _project) = open_with(&user_data, &[]);
-        orchestrator.set_ai_patch_prototype(patch);
         orchestrator.add_ai_tool(wall_height()).unwrap();
 
         run(&Mutex::new(orchestrator), mode);

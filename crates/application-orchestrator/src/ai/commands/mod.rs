@@ -163,6 +163,16 @@ impl RecordKind {
             )
     }
 
+    /// The field with the list of entries of a file that has more than one; `None` for the
+    /// project and a component.
+    pub(super) fn list(&self) -> Option<&'static str> {
+        match self {
+            Self::Project | Self::Component(_) => None,
+            Self::Storeys => Some("storeys"),
+            Self::CadAttributes(_) => Some("entries"),
+        }
+    }
+
     /// The parts of the JSON Pointer `pointer` below the component or, in a file of entries,
     /// below the entry, whichever it is; none for the whole of it. `None` for a field of such
     /// a file outside its entries.
@@ -172,10 +182,8 @@ impl RecordKind {
             .skip(1)
             .map(|part| part.replace("~1", "/").replace("~0", "~"))
             .collect();
-        let entries = match self {
-            Self::Project | Self::Component(_) => return Some(parts),
-            Self::Storeys => "storeys",
-            Self::CadAttributes(_) => "entries",
+        let Some(entries) = self.list() else {
+            return Some(parts);
         };
         match parts.first() {
             Some(list) if list != entries => None,

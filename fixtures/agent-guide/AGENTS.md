@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 12 -->
+<!-- Version der Agent-Doku: 13 -->
 
 # Formwerk-Projekt für Agents
 
@@ -4849,7 +4849,7 @@ Die wenigen Werte eines Bauteils, die die KI in der Übersicht des Modells auf e
 _Avoid_: Mengen, Eckdaten
 
 **AI Patch**:
-Prototyp eines Schreibwegs, bei dem die KI statt eines Befehls einen JSON Patch (RFC 6902) auf eine Projektdatei schickt (Werkzeug `propose_patch`). Formwerk prüft das Ergebnis über den Befehl *Records ersetzen*, wendet nichts an und ist nur mit einem Debug-Schalter aktiv; er dient der Messung an den Testaufträgen.
+Schreibweg der KI für ein Feld ohne eigenen Befehl, z. B. den Namen eines Layers: ein JSON Patch (RFC 6902) auf genau eine bestehende Projektdatei (Werkzeug `propose_patch`, nur im Approval Mode und Full Access). Ein AI Patch ist ein Eintrag des AI Change Set wie ein Befehl, mit Prüfung, AI Repair Attempt, Undo Step und Eintrag im Provenance Log. Hat ein geändertes Feld einen Befehl, lehnt Formwerk den Patch ab und nennt den Befehl. Verknüpfungen, IDs, AI Access, die Sperre eines Layers, das Anlegen und das Löschen ändert kein Patch.
 _Avoid_: Diff, Edit
 
 **AI Repair Attempt**:

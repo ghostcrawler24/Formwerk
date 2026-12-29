@@ -12,8 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ai_provider::{
-    AiError, AiErrorKind, AiMessage, AiProvider, AiRequest, AiResponse, KeyUse, ModelList,
-    ScriptedProvider,
+    AiError, AiErrorKind, AiProvider, AiRequest, AiResponse, KeyUse, ModelList, ScriptedProvider,
 };
 use application_orchestrator::ai::{
     AiCancel, AiChatLine, AiChatRecord, AiDecision, AiEntryStatus, AiMode, AiOrder, AiOrderEnd,
@@ -248,14 +247,12 @@ impl Direction {
 pub struct Variant {
     pub name: &'static str,
     pub tools: &'static [&'static str],
-    /// Whether the patch prototype of the orchestrator is on (#289).
-    pub patch: bool,
 }
 
 /// The variants of the run (spec #279, *Testaufträge und Lauf*). `heute`: the tools as
 /// after M10; `lesen`: the same and the reading tools of M3.8, `read_project_file` (#285)
-/// and `describe_type` (#286); `patch`: the same as `heute` and the patch prototype
-/// `propose_patch` (#289).
+/// and `describe_type` (#286); `patch`: the same as `heute` and the AI Patch
+/// `propose_patch` (#513).
 pub const VARIANTS: &[Variant] = &[
     Variant {
         name: "heute",
@@ -265,7 +262,6 @@ pub const VARIANTS: &[Variant] = &[
             "select_by_criteria",
             "propose_change",
         ],
-        patch: false,
     },
     Variant {
         name: "lesen",
@@ -277,7 +273,6 @@ pub const VARIANTS: &[Variant] = &[
             "describe_type",
             "propose_change",
         ],
-        patch: false,
     },
     Variant {
         name: "patch",
@@ -288,7 +283,6 @@ pub const VARIANTS: &[Variant] = &[
             "propose_change",
             "propose_patch",
         ],
-        patch: true,
     },
 ];
 
@@ -728,15 +722,13 @@ pub fn variant(name: &str) -> &'static Variant {
         .unwrap()
 }
 
-/// A provider that records the tools the AI calls, and its calls of `propose_patch` with what
-/// the orchestrator answered. With a budget it counts the costs of each answer against it and
-/// sends nothing once it is reached.
+/// A provider that records the tools the AI calls. With a budget it counts the costs of each
+/// answer against it and sends nothing once it is reached.
 struct Recording {
     inner: Arc<dyn AiProvider>,
     calls: Mutex<Vec<String>>,
     /// The calls with their arguments, one text each, for the follow-up request (#300).
     details: Mutex<Vec<String>>,
-    patches: Mutex<Vec<ProposedPatch>>,
     budget: Option<Arc<Budget>>,
     /// The price of the model of the run; `None`: it costs nothing.
     price: Option<AiPrice>,
@@ -747,30 +739,11 @@ struct Recording {
 /// How many characters of the arguments of a call the follow-up request names.
 const DETAIL_LENGTH: usize = 200;
 
-/// A call of `propose_patch` (#289): its ID and arguments, and whether the orchestrator
-/// found the patch valid.
-struct ProposedPatch {
-    call_id: String,
-    arguments: Value,
-    valid: bool,
-}
-
 impl AiProvider for Recording {
     fn send(&self, request: &AiRequest) -> Result<AiResponse, AiError> {
         if self.budget.as_ref().is_some_and(|budget| budget.reached()) {
             *self.refused.lock().unwrap() = true;
             return Err(AiError::new(AiErrorKind::Provider, BUDGET_REACHED));
-        }
-        // The results of the calls of the last answer come with the next request.
-        if let Some(AiMessage::ToolResults { results }) = request.messages.last() {
-            for patch in self.patches.lock().unwrap().iter_mut() {
-                if let Some(result) = results
-                    .iter()
-                    .find(|result| result.call_id == patch.call_id)
-                {
-                    patch.valid = !result.is_error;
-                }
-            }
         }
         let response = self.inner.send(request)?;
         if let Some(budget) = &self.budget {
@@ -794,17 +767,6 @@ impl AiProvider for Recording {
                     None => format!("{} {arguments}", call.name),
                 }
             }));
-        self.patches.lock().unwrap().extend(
-            response
-                .tool_calls
-                .iter()
-                .filter(|call| call.name == "propose_patch")
-                .map(|call| ProposedPatch {
-                    call_id: call.id.clone(),
-                    arguments: call.arguments.clone(),
-                    valid: false,
-                }),
-        );
         Ok(response)
     }
 
@@ -848,7 +810,6 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
         }
         orchestrator.open_project(project.path()).unwrap();
     }
-    orchestrator.set_ai_patch_prototype(run.variant.patch);
     // The orchestrator offers only the tools of the variant and names only those in the
     // system text.
     orchestrator.set_ai_tool_limit(Some(run.variant.tools));
@@ -863,7 +824,6 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
         inner: run.provider.clone(),
         calls: Mutex::new(Vec::new()),
         details: Mutex::new(Vec::new()),
-        patches: Mutex::new(Vec::new()),
         budget: run.budget.clone(),
         price,
         refused: Mutex::new(false),
@@ -888,8 +848,6 @@ pub fn run_task_in(task: &Task, run: &Run, archive: Option<&Archive>) -> Outcome
     } else {
         Vec::new()
     };
-    // The patch prototype applies nothing; the run goes on with the state it checked.
-    apply_valid_patches(project.path(), &recording.patches.lock().unwrap());
     // Opening the project again lets an open AI Change Set lapse, so its Provenance Log is
     // written.
     orchestrator.open_project(project.path()).unwrap();
@@ -1125,19 +1083,6 @@ fn accept_valid_entries(orchestrator: &mut Orchestrator) -> Vec<AiSetEntry> {
             message: None,
         })
         .collect()
-}
-
-/// Applies the valid patches of `patches` in their order to the files of the project in
-/// `project`, as the patch prototype checked them (#289).
-fn apply_valid_patches(project: &Path, patches: &[ProposedPatch]) {
-    for proposed in patches.iter().filter(|proposed| proposed.valid) {
-        let file = project.join(proposed.arguments["path"].as_str().unwrap());
-        let mut json: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
-        let patch: json_patch::Patch =
-            serde_json::from_value(proposed.arguments["patch"].clone()).unwrap();
-        json_patch::patch(&mut json, &patch).unwrap();
-        fs::write(&file, serde_json::to_string_pretty(&json).unwrap() + "\n").unwrap();
-    }
 }
 
 /// Every file of the project outside its repository, with its bytes.

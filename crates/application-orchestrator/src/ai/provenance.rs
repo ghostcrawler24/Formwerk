@@ -26,7 +26,7 @@ use project_kernel::{
     ProvenanceMode, ProvenanceResult, ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
 };
 
-use super::change_set::{AiEntryStatus, EntryCheck, SetEntry};
+use super::change_set::{AiEntryStatus, EntryCheck, EntryProposal, SetEntry};
 use super::{AiMode, AiOrder};
 use crate::calendar::rfc3339_utc;
 use crate::projects::kernel_error;
@@ -87,7 +87,8 @@ impl OrderRecord {
 
 /// The result entries of an entry of an AI Change Set that `status` says what became of:
 /// one per 3D Object it changed (or would have changed, when rejected), one per 3D Object
-/// that blocked it by its lock, or one without a 3D Object for an invalid proposal.
+/// that blocked it by its lock, or one without a 3D Object for an invalid proposal. The first of
+/// an AI Patch (#513) also has its file and operations.
 pub(crate) fn result_entries(
     entry: &SetEntry,
     status: AiEntryStatus,
@@ -104,9 +105,10 @@ pub(crate) fn result_entries(
         decision,
         title: shown.title.clone(),
         message,
+        patch: None,
     };
-    if !shown.changes.is_empty() {
-        return shown
+    let mut results: Vec<ProvenanceResultEntry> = if !shown.changes.is_empty() {
+        shown
             .changes
             .iter()
             .map(|change| {
@@ -117,21 +119,26 @@ pub(crate) fn result_entries(
                 };
                 result(Some(change.entity_id.clone()), Some(operation), None)
             })
-            .collect();
+            .collect()
+    } else {
+        match &entry.check {
+            EntryCheck::Locked { locked, .. } if !locked.is_empty() => locked
+                .iter()
+                .map(|locked| {
+                    result(
+                        Some(locked.entity_id().to_string()),
+                        None,
+                        shown.message.clone(),
+                    )
+                })
+                .collect(),
+            _ => vec![result(None, None, shown.message.clone())],
+        }
+    };
+    if let (EntryProposal::Patch(patch), Some(first)) = (&entry.proposal, results.first_mut()) {
+        first.patch = Some(patch.provenance());
     }
-    match &entry.check {
-        EntryCheck::Locked { locked, .. } if !locked.is_empty() => locked
-            .iter()
-            .map(|locked| {
-                result(
-                    Some(locked.entity_id().to_string()),
-                    None,
-                    shown.message.clone(),
-                )
-            })
-            .collect(),
-        _ => vec![result(None, None, shown.message.clone())],
-    }
+    results
 }
 
 /// The result entries of an entry of an AI Change Set that lapsed undecided (E3): rejected,

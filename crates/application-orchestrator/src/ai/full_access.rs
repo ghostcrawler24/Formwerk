@@ -47,16 +47,18 @@ impl Orchestrator {
         let mut redo = Vec::new();
         let mut applied = Vec::new();
         for &index in which {
-            let entry = &set.entries()[index];
-            if !entry.is_valid() {
+            if !set.entries()[index].is_valid() {
                 continue;
             }
-            match self.apply_kernel_change_replaying(
-                &folder,
-                &entry.change,
-                &source,
-                &entry.random_parts,
-            ) {
+            let change = match set.change_for(index, &folder) {
+                Ok(change) => change,
+                Err(check) => {
+                    set.refused(index, check);
+                    continue;
+                }
+            };
+            let random_parts = &set.entries()[index].random_parts;
+            match self.apply_kernel_change_replaying(&folder, &change, &source, random_parts) {
                 Ok(outcome) if outcome.status() == ChangeStatus::Accepted => {
                     if let (
                         Some(ProjectChange::RestoreRecords(undone)),

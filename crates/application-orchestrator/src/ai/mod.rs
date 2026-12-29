@@ -33,8 +33,8 @@
 //! arguments of the tools and in references).
 //! Reading files (#285): `project_files.rs` (the paths the AI may name and the text of a
 //! file from the snapshot, for the tool `read_project_file`).
-//! Patch prototype (#289, only with a debug switch): `patch.rs` (the tool `propose_patch`,
-//! a JSON Patch on a file checked by the kernel, never applied).
+//! AI Patch (#513): `patch.rs` (the tool `propose_patch`, a JSON Patch on a file for a field
+//! without a command, an entry of the AI Change Set like the commands).
 //! Model choice and history (#220): `models.rs` (the providers with the models their
 //! adapters ship, and the standard model per provider), `chat.rs` (the chat of a project),
 //! `store.rs` (the small store in the user-local folder both use, and #231 after them).

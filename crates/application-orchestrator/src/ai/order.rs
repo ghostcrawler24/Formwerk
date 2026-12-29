@@ -38,9 +38,9 @@ pub enum AiMode {
     /// The AI answers questions about the project and changes nothing: it gets only the
     /// reading tools, and the order writes nothing.
     Ask,
-    /// The AI changes the project directly (#222): it proposes changes with the tool
-    /// „Änderung vorschlagen“, and the valid entries of its AI Change Set are applied in
-    /// order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
+    /// The AI changes the project directly (#222): it proposes changes with the tools
+    /// „Änderung vorschlagen“ and „Patch vorschlagen“, and the valid entries of its AI Change
+    /// Set are applied in order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
     FullAccess,
     /// The AI proposes changes, the user decides (#223): its AI Change Set stays open once it
     /// answered, its valid entries shown as a preview, until the user has accepted or

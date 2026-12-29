@@ -1,11 +1,11 @@
 //! Which command covers a field (#511) at Seam B (ADR 0001): the AI Command Registry knows it
-//! from the parameter definitions and from what each command is registered for. The patch
-//! prototype (#289) says it in its answer to a valid patch: the field with its command, or
-//! nothing for a field no command changes.
+//! from the parameter definitions and from what each command is registered for. The AI Patch
+//! (#513) shows it: a patch of a field with a command is refused with the field and its
+//! command, one of a field no command changes is valid.
 
 use std::sync::{Arc, Mutex};
 
-use ai_provider::{AiMessage, ScriptedProvider};
+use ai_provider::{AiMessage, AiToolResult, ScriptedProvider};
 use application_orchestrator::ai::{AiCancel, AiMode, AiOrder, AiOrderStatus, run_ai_order};
 use serde_json::{Value, json};
 
@@ -17,9 +17,8 @@ const OPENINGS: &str = "ai-example-projects/raum-mit-oeffnungen";
 /// The same room with slab-001 and without openings.
 const SLAB: &str = "ai-example-projects/raum-mit-decke";
 
-/// What the AI gets for the patch `operations` on the file `path` of the project `fixture`;
-/// the patch must be valid.
-fn patched(fixture: &str, path: &str, operations: Value) -> String {
+/// What the AI gets for the patch `operations` on the file `path` of the project `fixture`.
+fn patched(fixture: &str, path: &str, operations: Value) -> AiToolResult {
     let script = json!([
         { "toolCalls": [{
             "name": "propose_patch",
@@ -33,7 +32,6 @@ fn patched(fixture: &str, path: &str, operations: Value) -> String {
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.open_project(project.path()).unwrap();
     orchestrator.add_ai_provider("fake", "Fake", provider.clone());
-    orchestrator.set_ai_patch_prototype(true);
     let order = AiOrder {
         max_rounds: None,
         text: "Ändere das Feld.".to_string(),
@@ -44,16 +42,14 @@ fn patched(fixture: &str, path: &str, operations: Value) -> String {
     let end = run_ai_order(&Mutex::new(orchestrator), &order, &AiCancel::new());
     assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
     match provider.requests()[1].messages.last() {
-        Some(AiMessage::ToolResults { results }) => {
-            assert!(!results[0].is_error, "{path}: {}", results[0].content);
-            results[0].content.clone()
-        }
+        Some(AiMessage::ToolResults { results }) => results[0].clone(),
         other => panic!("the last message should hold the tool result, is {other:?}"),
     }
 }
 
 /// Asserts that the field at `pointer` of the file `path`, set to `value`, has the command
-/// `command`, or none. An element of a list is replaced, `add` would insert another.
+/// `command`, which the answer names with the field or one below it, or none. An element of a
+/// list is replaced, `add` would insert another.
 fn assert_command(fixture: &str, path: &str, pointer: &str, value: Value, command: Option<&str>) {
     let in_list = pointer.ends_with(|end: char| end.is_ascii_digit());
     let operation = if in_list { "replace" } else { "add" };
@@ -63,13 +59,26 @@ fn assert_command(fixture: &str, path: &str, pointer: &str, value: Value, comman
         json!([{ "op": operation, "path": pointer, "value": value }]),
     );
     match command {
-        Some(command) => assert!(
-            answer.ends_with(&format!(
-                " Felder mit eigenem Befehl: {pointer} ({command})."
-            )),
-            "{path} {pointer}: {answer}"
-        ),
-        None => assert!(!answer.contains("Befehl"), "{path} {pointer}: {answer}"),
+        Some(command) => {
+            assert!(answer.is_error, "{path} {pointer}: {}", answer.content);
+            let named = answer
+                .content
+                .split_once("änderst du mit propose_change: ")
+                .and_then(|(_, named)| named.split_once(". Du darfst"))
+                .unwrap_or_else(|| panic!("{path} {pointer}: {}", answer.content))
+                .0;
+            assert!(
+                named.starts_with(pointer) && named.contains(&format!(" ({command})")),
+                "{path} {pointer}: {named}"
+            );
+            // No other command and no other reason.
+            assert_eq!(
+                named.matches('(').count(),
+                named.matches(&format!("({command})")).count(),
+                "{named}"
+            );
+        }
+        None => assert!(!answer.is_error, "{path} {pointer}: {}", answer.content),
     }
 }
 
@@ -79,7 +88,7 @@ fn parameters_description_and_axis_of_a_wall_have_a_command_and_its_name_has_non
     let parameters = Some("changeObjectParameters");
     assert_command(OPENINGS, wall, "/parameters/height", json!(3.1), parameters);
     assert_command(OPENINGS, wall, "/description", json!("Süden"), parameters);
-    let start = json!([0.0, 0.0, 0.0]);
+    let start = json!([0.5, 0.0, 0.0]);
     assert_command(
         OPENINGS,
         wall,
@@ -189,7 +198,8 @@ fn the_fields_of_a_storey_have_the_command_for_storeys() {
     );
 }
 
-/// A patch of several operations names each field with a command once; `test` changes none.
+/// A patch of several operations names each changed field with a command once; `test` changes
+/// none, and a field without a command is not named.
 #[test]
 fn a_patch_names_each_changed_field_that_has_a_command() {
     let answer = patched(
@@ -204,11 +214,13 @@ fn a_patch_names_each_changed_field_that_has_a_command() {
             { "op": "add", "path": "/description", "value": "Süden" },
         ]),
     );
+    assert!(answer.is_error);
     assert!(
-        answer.ends_with(
-            " Felder mit eigenem Befehl: /parameters/height (changeObjectParameters), \
-             /description (changeObjectParameters)."
+        answer.content.contains(
+            "propose_change: /description (changeObjectParameters), \
+             /parameters/height (changeObjectParameters). Du"
         ),
-        "{answer}"
+        "{}",
+        answer.content
     );
 }

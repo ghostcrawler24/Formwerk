@@ -4,9 +4,8 @@
 //! its AI Interaction Mode, the expectation about the project after it and a solution: the
 //! script of an AI that does it right. A task runs on a copy of the project of its own; in
 //! Approval every valid entry is accepted. The result of a task says whether the expectation
-//! is met and what the order took: the tool calls, tokens and AI Repair Attempts. In the
-//! variant `patch` (#289) the patch prototype is on; it applies nothing, so the run applies
-//! the valid patches to its copy after the order and checks the expectation there.
+//! is met and what the order took: the tool calls, tokens and AI Repair Attempts. Only in the
+//! variant `patch` the AI also has the AI Patch (#513).
 //!
 //! The tests without network play the solutions to the scripted fake provider: each
 //! expectation holds after its solution and not on the project as it stands before, so the
@@ -251,21 +250,27 @@ fn the_order_with_a_locked_wall_succeeds_with_a_replacement_without_it() {
     assert!(!blocked.success, "{blocked:#?}");
 }
 
+/// Only the variant `patch` has the AI Patch (#513); its patches are entries of the AI Change
+/// Set and count for the expectation as commands do.
 #[test]
-fn in_the_variant_patch_the_run_goes_on_with_the_state_its_valid_patches_checked() {
-    let tasks = tasks();
-    let task = tasks
-        .iter()
-        .find(|task| task.id == "aussenwaende-30")
-        .unwrap();
-    // The AI patches the four outer walls to 30 cm; one more patch, on the wall locked for
-    // the AI, is blocked and must not count.
+fn only_in_the_variant_patch_the_patches_of_the_ai_change_the_project() {
+    let tasks = parse_tasks(
+        r#"{ "tasks": [ { "id": "fassade", "milestone": "M23", "category": "bearbeiten",
+             "text": "Nenne die Aussenwände Fassade.", "mode": "approval",
+             "expect": [ { "criteria": [
+                 { "field": "name", "operator": "contains", "value": "Fassade" }
+             ], "count": 4 } ],
+             "solution": [] } ] }"#,
+    )
+    .unwrap();
+    // The AI renames the four outer walls; one more patch, on the wall locked for the AI, is
+    // blocked and must not count.
     let patch = |wall: &str| {
-        serde_json::json!({ "toolCalls": [{
+        json!({ "toolCalls": [{
             "name": "propose_patch",
             "arguments": {
                 "path": format!("objects/{wall}/object.json"),
-                "patch": [{ "op": "replace", "path": "/parameters/thickness", "value": 0.3 }],
+                "patch": [{ "op": "replace", "path": "/name", "value": "Fassade" }],
             },
         }] })
     };
@@ -273,17 +278,17 @@ fn in_the_variant_patch_the_run_goes_on_with_the_state_its_valid_patches_checked
         .into_iter()
         .map(patch)
         .collect();
-    answers.push(serde_json::json!({ "text": "Erledigt." }));
+    answers.push(json!({ "text": "Erledigt." }));
     let script = Value::Array(answers);
 
-    let patched = scripted_in(task, &script, variant("patch"));
-    let today = scripted(task, &script);
+    let patched = scripted_in(&tasks[0], &script, variant("patch"));
+    let today = scripted(&tasks[0], &script);
 
     assert!(patched.success, "{patched:#?}");
     assert_eq!(patched.tool_calls.len(), 5);
     assert!(
         !today.success,
-        "without the prototype a patch is no tool: {today:#?}"
+        "without propose_patch a patch is no tool: {today:#?}"
     );
 }
 
@@ -347,7 +352,7 @@ fn each_variant_offers_its_tools_and_the_system_text_names_only_those() {
                 );
             }
         }
-        for tool in ["read_project_file", "describe_type"] {
+        for tool in ["read_project_file", "describe_type", "propose_patch"] {
             if tools.contains(&tool) {
                 assert!(request.system.contains(tool), "{name}: {tool}");
             }

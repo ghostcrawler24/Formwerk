@@ -38,11 +38,11 @@ pub const MAX_ROUNDS_LIMIT: u32 = 100;
 /// no open project, no provider, a failing provider and too many rounds end the order as
 /// [`AiOrderStatus::Failed`] with a line that says why.
 ///
-/// In Full Access the AI proposes changes with „Änderung vorschlagen“ into the AI Change
-/// Set of the order; once it answers, the valid entries are applied as one Undo Step and the
-/// last line is the summary of the set ([`AiChatLine::ChangeSet`]). An entry blocked by a
-/// lock for the AI stays in the open AI Change Set with a question to the user (#226). A
-/// cancelled or failed order applies nothing.
+/// In Full Access the AI proposes changes with „Änderung vorschlagen“ and „Patch vorschlagen“
+/// into the AI Change Set of the order; once it answers, the valid entries are applied as one
+/// Undo Step and the last line is the summary of the set ([`AiChatLine::ChangeSet`]). An entry
+/// blocked by a lock for the AI stays in the open AI Change Set with a question to the user
+/// (#226). A cancelled or failed order applies nothing.
 ///
 /// An order belongs to the project it started on: once that is closed, or another one
 /// opened or created, the order ends at its next step as [`AiOrderStatus::Cancelled`] with
@@ -127,11 +127,10 @@ fn run_order(
                 text: failure,
             });
         }
-        let offered = orchestrator.ai.registry.offered(
-            order.mode,
-            orchestrator.ai.patch_prototype,
-            orchestrator.ai.tool_limit.as_deref(),
-        );
+        let offered = orchestrator
+            .ai
+            .registry
+            .offered(order.mode, orchestrator.ai.tool_limit.as_deref());
         orchestrator.current_project().map(|open| Start {
             provider: orchestrator
                 .ai

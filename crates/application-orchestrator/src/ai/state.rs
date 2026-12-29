@@ -30,8 +30,6 @@ pub(crate) struct AiState {
     /// The conversation of the chat that is current (#281), per project; `None` until the
     /// chat is first read.
     pub(super) chat: Mutex<Option<super::chat::CurrentChat>>,
-    /// Whether the AI has the patch prototype `propose_patch` (#289); off by default.
-    pub(super) patch_prototype: bool,
     /// The only tools the AI is offered, of those of its mode (#290); `None`: all of them.
     pub(super) tool_limit: Option<Vec<String>>,
 }
@@ -50,7 +48,6 @@ impl Default for AiState {
             project: 0,
             log_failure: None,
             chat: Mutex::new(None),
-            patch_prototype: false,
             tool_limit: None,
         }
     }
@@ -122,16 +119,8 @@ impl Orchestrator {
         self.ai.page_fetcher = Some(fetcher);
     }
 
-    /// Turns the patch prototype of the AI (#289) on or off: while it is on, the AI also
-    /// gets the tool `propose_patch` in Approval and Full Access, which checks a JSON Patch
-    /// on a file of the project and applies nothing. It serves to measure the Testaufträge;
-    /// the app turns it on only in a debug build (`FORMWERK_E2E_AI_PATCH`).
-    pub fn set_ai_patch_prototype(&mut self, on: bool) {
-        self.ai.patch_prototype = on;
-    }
-
-    /// Offers the AI only the tools named in `tools`, of those its mode and the patch
-    /// prototype give it, and names only those in the system text; `None` offers all of them
+    /// Offers the AI only the tools named in `tools`, of those its mode gives it,
+    /// and names only those in the system text; `None` offers all of them
     /// again. A call of a tool left out is a call of an unknown tool. Only for the run of the
     /// Testaufträge in their variants (#290, part of the measurement of ADR 0012), so the
     /// variant `heute` sees the tools and the system text as after M10; the app never sets it,

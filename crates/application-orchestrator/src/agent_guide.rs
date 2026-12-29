@@ -31,7 +31,7 @@ use crate::ai::examples;
 
 /// The version of the Agent-Doku, a whole number, named in the head of `AGENTS.md`. Raise it
 /// with every change of what `AGENTS.md` or `schema/` say.
-pub const AGENT_GUIDE_VERSION: u32 = 12;
+pub const AGENT_GUIDE_VERSION: u32 = 13;
 
 /// The path of the guide below the project folder, as the AI reads it and earlier versions
 /// wrote it.

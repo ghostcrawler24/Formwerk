@@ -227,7 +227,7 @@ pub enum ProjectChange {
         entity_ids: Vec<String>,
         access: AiAccess,
     },
-    /// „Records ersetzen“ (#289, Patch-Prototyp der KI): each record gets the whole text
+    /// „Records ersetzen“ (#289, for the AI Patch): each record gets the whole text
     /// the change names; see `record_replacement.rs`. Unlike „Wiederherstellen“ the locks
     /// apply, and only a Validation Error the project lacks before blocks it. A path
     /// without a record and `id-counters.json` are an invalid change.
