@@ -13,9 +13,11 @@
 //! Parts: `order.rs` (the order and its end, as the UI sends and gets them), `run.rs` (the
 //! loop), `context.rs` (system text and the overview of the model), `references.rs` (the
 //! `#id` and `#id.parameter` references of the order and their details in the context),
-//! `tools.rs` (the tools of the AI with their schemas), `state.rs` (the providers the
-//! orchestrator knows and the store of their keys), `accounts.rs` (Konten: the API keys as
-//! the UI sees them, #218), `servers.rs` (address and model of a local server, #219).
+//! `registry.rs` (the AI Command Registry: every tool of the AI with its modes and execution,
+//! also those added from outside with [`Orchestrator::add_ai_tool`], #510), `tools.rs`
+//! (Formwerk's own tools with their schemas), `state.rs` (the providers the orchestrator
+//! knows and the store of their keys), `accounts.rs` (Konten: the API keys as the UI sees
+//! them, #218), `servers.rs` (address and model of a local server, #219).
 //! Changes (#222): `proposal.rs` (the tool „Änderung vorschlagen“ and the changes the AI
 //! may propose), `schema.rs` (JSON Schema from the specta types), `change_set.rs` (the AI
 //! Change Set with check and AI Repair Attempt), `full_access.rs` (applying it as one Undo
@@ -57,6 +59,7 @@ mod project_files;
 mod proposal;
 mod provenance;
 mod references;
+mod registry;
 mod run;
 mod schema;
 mod servers;
@@ -79,6 +82,7 @@ pub use models::{AiModel, AiProviderInfo};
 pub use order::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 pub use prices::{AiPrice, AiPriceList};
 pub use proposal::ProposedChange;
+pub use registry::{AiProjectReader, AiToolAnswer, RegisteredAiTool};
 pub use run::{DEFAULT_MAX_ROUNDS, MAX_ROUNDS_LIMIT, run_ai_order, run_ai_order_with};
 pub use servers::AiServer;
 pub(crate) use state::AiState;

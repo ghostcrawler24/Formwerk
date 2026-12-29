@@ -1,15 +1,15 @@
-//! The tools of the AI (Tool Use), each with its JSON Schema, and running them on the
-//! orchestrator. Reading tools are offered in every mode; tools that change the project
-//! come with the modes Approval and Full Access.
+//! Formwerk's own tools of the AI (Tool Use) for the AI Command Registry (`registry.rs`):
+//! the reading ones with their JSON Schema and what they do on the orchestrator, then the
+//! writing ones of `proposal.rs` and `patch.rs`.
 
-use ai_provider::{AiTool, AiToolCall, AiToolResult};
+use ai_provider::AiTool;
 use serde_json::{Map, Value, json};
 
 use super::context::overview;
 use super::docs::describe;
-use super::ids::{path_with_record_ids, with_record_ids};
+use super::ids::path_with_record_ids;
 use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file};
-use super::{AiChatLine, AiMode};
+use super::registry::{AiToolAnswer, RegisteredAiTool, current_ids};
 use crate::{Criterion, Orchestrator, ValueOrigin};
 
 /// „Übersicht“: the overview of the model, as in the system text, but as it is now.
@@ -24,96 +24,82 @@ pub(crate) const READ_PROJECT_FILE: &str = "read_project_file";
 /// „Typ beschreiben“ (#286): the fields and rules of a type, or a term, as Markdown.
 pub(crate) const DESCRIBE_TYPE: &str = "describe_type";
 
-/// The tools offered to the AI in `mode`; in Ask only the reading ones. With the patch
-/// prototype `patch` (#289) on, Approval and Full Access also offer `propose_patch`.
-pub(crate) fn offered(mode: AiMode, patch: bool) -> Vec<AiTool> {
-    match mode {
-        AiMode::Ask => reading_tools(),
-        AiMode::FullAccess | AiMode::Approval => [reading_tools(), changing_tools(patch)].concat(),
-    }
-}
-
-/// Of `tools`, those `limit` names, in their order (#290); all of them without a limit.
-pub(crate) fn limited(tools: Vec<AiTool>, limit: Option<&[String]>) -> Vec<AiTool> {
-    match limit {
-        Some(limit) => tools
-            .into_iter()
-            .filter(|tool| limit.contains(&tool.name))
-            .collect(),
-        None => tools,
-    }
-}
-
-/// The tools that change the project, for Approval and Full Access: „Änderung
-/// vorschlagen“, run by the AI Change Set of the order, and with `patch` „Patch
-/// vorschlagen“ of the patch prototype, run by the patches of the order; neither by
-/// [`run`].
-fn changing_tools(patch: bool) -> Vec<AiTool> {
-    let mut tools = vec![super::proposal::tool()];
-    if patch {
-        tools.push(super::patch::tool());
-    }
-    tools
-}
-
-/// The tools that only read, for every mode.
-fn reading_tools() -> Vec<AiTool> {
+/// Formwerk's own tools, in the order the AI gets them: the reading ones, then „Änderung
+/// vorschlagen“ and „Patch vorschlagen“. A new tool is an entry here.
+pub(super) fn own() -> Vec<RegisteredAiTool> {
     vec![
-        AiTool {
-            name: OVERVIEW.to_string(),
-            description: "Übersicht des Modells, wie sie jetzt ist: Storeys und Bauteile mit ID, \
-                          Typ, Name, Beschreibung, Host-Baum, Kennwerten und Meldungen der Prüfung \
-                          (findings; alle Parameter: read_component)."
-                .to_string(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {},
-                "additionalProperties": false,
-            }),
-        },
-        AiTool {
-            name: READ_COMPONENT.to_string(),
-            description: "Liest die Parameter eines Bauteils (Längen in Metern, Winkel in Grad); \
-                          bei Fenster und Tür mit Typ auch, welche Werte aus dem Typ kommen \
-                          (fromType) und welche es überschreibt (overridden)."
-                .to_string(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "description": "ID des Bauteils, z. B. wall-001",
-                    },
-                },
-                "required": ["id"],
-                "additionalProperties": false,
-            }),
-        },
-        select_by_criteria_tool(),
-        read_project_file_tool(),
-        AiTool {
-            name: DESCRIBE_TYPE.to_string(),
-            description: "Beschreibt einen Typ als Markdown mit Feldern (Schlüssel, Art, Einheit, \
-                          Grenzen, Standard) und Regeln: eine Bauteilart (z. B. wall, window), \
-                          eine Attributart (z. B. layer, assembly), project, storeys oder einen \
-                          Befehl von propose_change (z. B. createWall), ids (Main ID, \
-                          Branch ID, branchId); oder schlägt einen Begriff nach (z. B. \
-                          Subblock, Bezugsseite). Ein unbekannter Name liefert die Liste der \
-                          bekannten."
-                .to_string(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "description": "Name des Typs oder Begriffs, z. B. wall",
-                    },
-                },
-                "required": ["name"],
-                "additionalProperties": false,
-            }),
-        },
+        RegisteredAiTool::own_reading(overview_tool(), read_overview),
+        RegisteredAiTool::own_reading(read_component_tool(), read_component),
+        RegisteredAiTool::own_reading(select_by_criteria_tool(), select_by_criteria),
+        RegisteredAiTool::own_reading(read_project_file_tool(), read_project_file),
+        RegisteredAiTool::own_reading(describe_type_tool(), describe_type),
+        super::proposal::registered(),
+        super::patch::registered(),
     ]
+}
+
+/// The tool „Übersicht“: the overview of the model as it is now.
+fn overview_tool() -> AiTool {
+    AiTool {
+        name: OVERVIEW.to_string(),
+        description: "Übersicht des Modells, wie sie jetzt ist: Storeys und Bauteile mit ID, \
+                      Typ, Name, Beschreibung, Host-Baum, Kennwerten und Meldungen der Prüfung \
+                      (findings; alle Parameter: read_component)."
+            .to_string(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false,
+        }),
+    }
+}
+
+/// The tool „Bauteil lesen“: the parameters of one component.
+fn read_component_tool() -> AiTool {
+    AiTool {
+        name: READ_COMPONENT.to_string(),
+        description: "Liest die Parameter eines Bauteils (Längen in Metern, Winkel in Grad); \
+                      bei Fenster und Tür mit Typ auch, welche Werte aus dem Typ kommen \
+                      (fromType) und welche es überschreibt (overridden)."
+            .to_string(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "description": "ID des Bauteils, z. B. wall-001",
+                },
+            },
+            "required": ["id"],
+            "additionalProperties": false,
+        }),
+    }
+}
+
+/// The tool „Typ beschreiben“ (#286): a type or a term as Markdown.
+fn describe_type_tool() -> AiTool {
+    AiTool {
+        name: DESCRIBE_TYPE.to_string(),
+        description: "Beschreibt einen Typ als Markdown mit Feldern (Schlüssel, Art, Einheit, \
+                      Grenzen, Standard) und Regeln: eine Bauteilart (z. B. wall, window), \
+                      eine Attributart (z. B. layer, assembly), project, storeys oder einen \
+                      Befehl von propose_change (z. B. createWall), ids (Main ID, \
+                      Branch ID, branchId); oder schlägt einen Begriff nach (z. B. \
+                      Subblock, Bezugsseite). Ein unbekannter Name liefert die Liste der \
+                      bekannten."
+            .to_string(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "Name des Typs oder Begriffs, z. B. wall",
+                },
+            },
+            "required": ["name"],
+            "additionalProperties": false,
+        }),
+    }
 }
 
 /// The tool „Projektdatei lesen“ (#285): the text of a file of the project as the open
@@ -206,70 +192,23 @@ fn select_by_criteria_tool() -> AiTool {
     }
 }
 
-/// What running a tool call gave: the result for the AI and the line for the chat.
-pub(crate) struct ToolRun {
-    pub(crate) result: AiToolResult,
-    pub(crate) line: AiChatLine,
-    /// The IDs the call selected for the active view, if it was a selection.
-    pub(crate) select: Option<Vec<String>>,
-}
-
-/// Runs `call` on `orchestrator`, which has an open project. A call the tools cannot run
-/// (an unknown tool, a missing argument, an unknown component) is a result with
-/// `is_error` for the AI to read, never an error of the order.
-pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
-    let mut select = None;
-    // A component may be named by either form of its ID; the tools see the ID its records
-    // have (#462, #453).
-    let current = || match orchestrator.current_project() {
-        Ok(project) => with_record_ids(&project.id_aliases, &call.arguments),
-        Err(_) => call.arguments.clone(),
-    };
-    let outcome = match call.name.as_str() {
-        OVERVIEW => orchestrator
-            .current_project()
-            .map(|project| {
-                (
-                    overview(&project.snapshot, &project.report),
-                    "Übersicht gelesen".to_string(),
-                )
-            })
-            .map_err(|error| error.to_string()),
-        READ_COMPONENT => read_component(orchestrator, &current()),
-        SELECT_BY_CRITERIA => {
-            select_by_criteria(orchestrator, &current()).map(|(content, done, ids)| {
-                select = Some(ids);
-                (content, done)
-            })
-        }
-        READ_PROJECT_FILE => read_project_file(orchestrator, &call.arguments),
-        DESCRIBE_TYPE => describe_type(orchestrator, &call.arguments),
-        name => Err(format!("Unbekanntes Werkzeug „{name}“")),
-    };
-    // A failed call tells the AI and the chat the same message.
-    let (content, line, ok) = match outcome {
-        Ok((content, done)) => (content, done, true),
-        Err(message) => (message.clone(), message, false),
-    };
-    ToolRun {
-        result: AiToolResult {
-            call_id: call.id.clone(),
-            content,
-            is_error: !ok,
-        },
-        line: AiChatLine::System { ok, text: line },
-        select,
-    }
+/// „Übersicht“: the overview of the model as JSON, and the line „Übersicht gelesen“.
+fn read_overview(orchestrator: &Orchestrator, _arguments: &Value) -> Result<AiToolAnswer, String> {
+    let project = orchestrator
+        .current_project()
+        .map_err(|error| error.to_string())?;
+    Ok(AiToolAnswer::new(
+        overview(&project.snapshot, &project.report),
+        "Übersicht gelesen",
+    ))
 }
 
 /// „Bauteil lesen“: the ID, type and parameters of the component `arguments.id` as JSON,
 /// and the line „Bauteil … gelesen“. The parameters of a window or door with a type are the
 /// values as they resolve with it; `fromType` names the keys whose value comes from the type,
 /// `overridden` those whose value of the type it overrides (Story 43).
-fn read_component(
-    orchestrator: &Orchestrator,
-    arguments: &Value,
-) -> Result<(String, String), String> {
+fn read_component(orchestrator: &Orchestrator, arguments: &Value) -> Result<AiToolAnswer, String> {
+    let arguments = current_ids(orchestrator, arguments);
     let Some(id) = arguments.get("id").and_then(Value::as_str) else {
         return Err("read_component braucht die ID eines Bauteils (id).".to_string());
     };
@@ -309,7 +248,10 @@ fn read_component(
         content["fromType"] = json!(from_type);
         content["overridden"] = json!(overridden);
     }
-    Ok((content.to_string(), format!("Bauteil {id} gelesen")))
+    Ok(AiToolAnswer::new(
+        content.to_string(),
+        format!("Bauteil {id} gelesen"),
+    ))
 }
 
 /// „Projektdatei lesen“: the text of the file `arguments.path` from the snapshot of the
@@ -318,7 +260,7 @@ fn read_component(
 fn read_project_file(
     orchestrator: &Orchestrator,
     arguments: &Value,
-) -> Result<(String, String), String> {
+) -> Result<AiToolAnswer, String> {
     let Some(path) = arguments.get("path").and_then(Value::as_str) else {
         return Err("read_project_file braucht den Pfad einer Datei (path).".to_string());
     };
@@ -328,16 +270,13 @@ fn read_project_file(
     // A path may name the component by either form of its ID (#453).
     let path = path_with_record_ids(&project.id_aliases, path);
     let (shown, text) = read_file(&project.snapshot, &path)?;
-    Ok((text, format!("Datei {shown} gelesen")))
+    Ok(AiToolAnswer::new(text, format!("Datei {shown} gelesen")))
 }
 
 /// „Typ beschreiben“: the description of the type `arguments.name` ([`describe`]), with the
 /// standard values of the open project, and the line „Typ … beschrieben“. An unknown name
 /// gives the list of the known ones, for the AI to choose from, not an error.
-fn describe_type(
-    orchestrator: &Orchestrator,
-    arguments: &Value,
-) -> Result<(String, String), String> {
+fn describe_type(orchestrator: &Orchestrator, arguments: &Value) -> Result<AiToolAnswer, String> {
     let Some(name) = arguments.get("name").and_then(Value::as_str) else {
         return Err("describe_type braucht den Namen eines Typs (name).".to_string());
     };
@@ -346,8 +285,8 @@ fn describe_type(
         .ok()
         .map(|project| &project.snapshot);
     Ok(match describe(name, snapshot) {
-        Ok(text) => (text, format!("Typ {name} beschrieben")),
-        Err(known) => (
+        Ok(text) => AiToolAnswer::new(text, format!("Typ {name} beschrieben")),
+        Err(known) => AiToolAnswer::new(
             known,
             format!("Typ {name} unbekannt, Liste der Typen gelesen"),
         ),
@@ -360,7 +299,8 @@ fn describe_type(
 fn select_by_criteria(
     orchestrator: &Orchestrator,
     arguments: &Value,
-) -> Result<(String, String, Vec<String>), String> {
+) -> Result<AiToolAnswer, String> {
+    let arguments = current_ids(orchestrator, arguments);
     let not_selected =
         |message: String| format!("Auswahl nach Kriterien fehlgeschlagen: {message}");
     let criteria: Vec<Criterion> = match arguments.get("criteria") {
@@ -385,5 +325,5 @@ fn select_by_criteria(
         count => format!("{count} Bauteile ausgewählt"),
     };
     let content = json!({ "count": count, "ids": ids }).to_string();
-    Ok((content, line, ids))
+    Ok(AiToolAnswer::new(content, line).selecting(ids))
 }

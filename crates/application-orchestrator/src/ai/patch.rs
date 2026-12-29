@@ -23,13 +23,24 @@ use super::AiChatLine;
 use super::change_set::{change_text, entry_change};
 use super::ids::{path_with_record_ids, with_record_ids};
 use super::project_files::{PATCH_PLACES, allowed_path, shown};
+use super::registry::RegisteredAiTool;
 use crate::Orchestrator;
 
 /// „Patch vorschlagen“ (#289): a JSON Patch on a file of the project, checked, not applied.
-pub(crate) const PROPOSE_PATCH: &str = "propose_patch";
+const PROPOSE_PATCH: &str = "propose_patch";
 
-/// The tool „Patch vorschlagen“, for Approval and Full Access while the switch is on.
-pub(crate) fn tool() -> AiTool {
+/// „Patch vorschlagen“ for the AI Command Registry, in Approval and Full Access while the
+/// switch is on: checked with the patches of the order, never applied.
+pub(super) fn registered() -> RegisteredAiTool {
+    RegisteredAiTool::own_writing(tool(), |writes, orchestrator, call| {
+        let (result, line) = writes.patches.propose(orchestrator, call);
+        (result, Some(line))
+    })
+    .of_prototype()
+}
+
+/// The tool „Patch vorschlagen“ with its schema.
+fn tool() -> AiTool {
     AiTool {
         name: PROPOSE_PATCH.to_string(),
         description: format!(

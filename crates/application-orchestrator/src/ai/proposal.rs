@@ -10,6 +10,7 @@ use project_kernel::{ProjectChange, ProjectSnapshot};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::registry::RegisteredAiTool;
 use super::schema::json_schema;
 use crate::{
     CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
@@ -19,7 +20,7 @@ use crate::{
 };
 
 /// The name of the tool „Änderung vorschlagen“.
-pub(crate) const PROPOSE_CHANGE: &str = "propose_change";
+const PROPOSE_CHANGE: &str = "propose_change";
 
 /// A change the AI proposes, by its `type`; lengths in metres, angles in degrees.
 #[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
@@ -277,8 +278,16 @@ pub(crate) struct ProposalInput {
     pub(crate) replaces: Option<u32>,
 }
 
+/// „Änderung vorschlagen“ for the AI Command Registry: each call is an entry of the AI Change
+/// Set of the order, whose summary stands for it in the chat.
+pub(super) fn registered() -> RegisteredAiTool {
+    RegisteredAiTool::own_writing(tool(), |writes, orchestrator, call| {
+        (writes.set.propose(orchestrator, call), None)
+    })
+}
+
 /// The tool „Änderung vorschlagen“ with its schema.
-pub(crate) fn tool() -> AiTool {
+fn tool() -> AiTool {
     AiTool {
         name: PROPOSE_CHANGE.to_string(),
         description: "Schlägt eine Änderung am Modell vor, wie sie der Nutzer mit einem Befehl \

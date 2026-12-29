@@ -1,25 +1,22 @@
 //! The loop of an order: request → tool calls → run the tools → results back, until the AI
-//! answers without calling a tool, at most as many times as the order allows (#452, [`DEFAULT_MAX_ROUNDS`] without a
-//! number).
+//! answers without calling a tool, at most as many times as the order allows (#452,
+//! [`DEFAULT_MAX_ROUNDS`] without a number).
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ai_provider::{
-    AiError, AiErrorKind, AiMessage, AiRequest, AiTool, KeyUse, PageFetcher, SecretStore,
-    TokenUsage,
+    AiError, AiErrorKind, AiMessage, AiRequest, KeyUse, PageFetcher, SecretStore, TokenUsage,
 };
 
 use super::approval::Lapse;
 use super::attachments::{self, AiOrderAttachments};
 use super::change_set::{AiEntryStatus, ChangeSet};
 use super::context::system_text;
-use super::patch::{PROPOSE_PATCH, Patches};
-use super::proposal::PROPOSE_CHANGE;
 use super::provenance::{OrderRecord, log_failure, result_entries};
 use super::references;
+use super::registry::{OrderWrites, RegisteredAiTool, ToolRun};
 use super::servers::AiServer;
 use super::state::KnownProvider;
-use super::tools;
 use super::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 use crate::Orchestrator;
 
@@ -106,8 +103,9 @@ struct Start {
     system: String,
     /// The open project when the order began; another one ends it.
     project: u64,
-    /// The tools of the mode, as far as the limit of the run keeps them (#290).
-    offered: Vec<AiTool>,
+    /// The tools of the mode, as far as the limit of the run keeps them (#290); no other one
+    /// runs in the order.
+    offered: Vec<Arc<RegisteredAiTool>>,
 }
 
 fn run_order(
@@ -118,8 +116,7 @@ fn run_order(
     spent: &mut Spent,
 ) -> AiOrderEnd {
     let mut lines = Vec::new();
-    let mut set = ChangeSet::default();
-    let mut patches = Patches::default();
+    let mut writes = OrderWrites::default();
     let start = {
         let mut orchestrator = lock(orchestrator);
         // A new order discards the open AI Change Set (#223); the chat says so before.
@@ -130,8 +127,9 @@ fn run_order(
                 text: failure,
             });
         }
-        let offered = tools::limited(
-            tools::offered(order.mode, orchestrator.ai.patch_prototype),
+        let offered = orchestrator.ai.registry.offered(
+            order.mode,
+            orchestrator.ai.patch_prototype,
             orchestrator.ai.tool_limit.as_deref(),
         );
         orchestrator.current_project().map(|open| Start {
@@ -170,9 +168,6 @@ fn run_order(
     let Some((known, server, model)) = provider else {
         return failed(lines, "Es ist kein KI-Anbieter eingerichtet.");
     };
-    // „Patch vorschlagen“ runs only where it is offered: with the patch prototype on, in
-    // Approval and Full Access, and kept by the limit of the run (#289).
-    let patch = offered.iter().any(|tool| tool.name == PROPOSE_PATCH);
     let key = match known.provider.key_use() {
         KeyUse::NotUsed => None,
         KeyUse::Required | KeyUse::Optional => match store.read(&known.id) {
@@ -231,7 +226,7 @@ fn run_order(
             text,
             attachments: prepared.attachments,
         }],
-        tools: offered,
+        tools: offered.iter().map(|entry| entry.tool().clone()).collect(),
         key,
         address: server.address().map(str::to_string),
     };
@@ -261,6 +256,7 @@ fn run_order(
             });
         }
         if response.tool_calls.is_empty() {
+            let set = writes.set;
             record.repair_attempts = set.repair_attempts();
             let mut orchestrator = lock(orchestrator);
             if orchestrator.ai.project != project {
@@ -291,18 +287,11 @@ fn run_order(
                 .tool_calls
                 .iter()
                 .map(|call| {
-                    if call.name == PROPOSE_CHANGE && order.mode != AiMode::Ask {
-                        // The summary of the set stands for these calls in the chat.
-                        return set.propose(&orchestrator, call);
-                    }
-                    if call.name == PROPOSE_PATCH && patch {
-                        // Checked, never applied (#289).
-                        let (result, line) = patches.propose(&orchestrator, call);
-                        lines.push(line);
-                        return result;
-                    }
-                    let run = tools::run(&orchestrator, call);
-                    lines.push(run.line);
+                    let run = match offered.iter().find(|entry| entry.name() == call.name) {
+                        Some(entry) => entry.run(&orchestrator, call, &mut writes),
+                        None => ToolRun::unknown(call),
+                    };
+                    lines.extend(run.line);
                     if let Some(ids) = run.select {
                         select = ids;
                     }

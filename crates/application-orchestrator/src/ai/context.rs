@@ -1,7 +1,8 @@
 //! The context of an order: the system text with role, mode and rules, and the compact
 //! overview of the model the AI always gets.
 
-use ai_provider::AiTool;
+use std::sync::Arc;
+
 use project_kernel::{
     Object3d, ProjectSnapshot, ValidationReport, ValidationSeverity, component_module,
     object_description,
@@ -9,6 +10,7 @@ use project_kernel::{
 use serde_json::{Map, Value, json};
 
 use super::AiMode;
+use super::registry::RegisteredAiTool;
 use super::tools::{DESCRIBE_TYPE, READ_PROJECT_FILE};
 
 /// The rule of the mode Ask: the AI changes nothing, declines a wish to change and points to
@@ -33,9 +35,9 @@ pub(crate) fn system_text(
     snapshot: &ProjectSnapshot,
     report: &ValidationReport,
     mode: AiMode,
-    offered: &[AiTool],
+    offered: &[Arc<RegisteredAiTool>],
 ) -> String {
-    let offers = |name: &str| offered.iter().any(|tool| tool.name == name);
+    let offers = |name: &str| offered.iter().any(|entry| entry.name() == name);
     let mut reading = String::new();
     if offers(READ_PROJECT_FILE) {
         reading.push_str(

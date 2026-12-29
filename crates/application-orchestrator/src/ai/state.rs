@@ -4,15 +4,19 @@ use std::sync::{Arc, Mutex};
 
 use ai_provider::{AiProvider, MemorySecretStore, PageFetcher, SecretStore};
 
+use super::registry::ToolRegistry;
 use crate::Orchestrator;
 
 /// What belongs to the AI and lasts beyond an order: the providers by their ID, in the
-/// order they were added, the store of their API keys, and the open AI Change Set.
+/// order they were added, the store of their API keys, the tools of the AI, and the open AI
+/// Change Set.
 pub(crate) struct AiState {
     providers: Vec<KnownProvider>,
     secret_store: Arc<dyn SecretStore>,
     /// Loads the pages of the links attached to an order (#230); none until the app sets it.
     page_fetcher: Option<Arc<dyn PageFetcher>>,
+    /// The tools of the AI (#510).
+    pub(super) registry: ToolRegistry,
     /// The open AI Change Set of the project in Approval (#223), one at most.
     pub(super) open_set: Option<super::approval::OpenSet>,
     /// The clock that books an order to a day (#231); `None`: the system time.
@@ -33,12 +37,14 @@ pub(crate) struct AiState {
 }
 
 impl Default for AiState {
-    /// No provider, and an empty store in memory until the app sets its own.
+    /// No provider, an empty store in memory until the app sets its own, and Formwerk's own
+    /// tools.
     fn default() -> Self {
         Self {
             providers: Vec::new(),
             secret_store: Arc::new(MemorySecretStore::new()),
             page_fetcher: None,
+            registry: ToolRegistry::default(),
             open_set: None,
             clock: None,
             project: 0,
@@ -126,9 +132,10 @@ impl Orchestrator {
 
     /// Offers the AI only the tools named in `tools`, of those its mode and the patch
     /// prototype give it, and names only those in the system text; `None` offers all of them
-    /// again. Only for the run of the Testaufträge in their variants (#290, part of the
-    /// measurement of ADR 0012), so the variant `heute` sees the tools and the system text as
-    /// after M10; the app never sets it, and nothing else should.
+    /// again. A call of a tool left out is a call of an unknown tool. Only for the run of the
+    /// Testaufträge in their variants (#290, part of the measurement of ADR 0012), so the
+    /// variant `heute` sees the tools and the system text as after M10; the app never sets it,
+    /// and nothing else should.
     pub fn set_ai_tool_limit(&mut self, tools: Option<&[&str]>) {
         self.ai.tool_limit = tools.map(|tools| tools.iter().map(|tool| tool.to_string()).collect());
     }

@@ -25,6 +25,8 @@ Diese Seite hält fest, was die integrierte KI von Formwerk heute sieht und tun 
 | `describe_type` | Felder, Regeln und Standardwerte einer Bauteil- oder Attributart, die Befehle mit Beispielen und die Begriffe des Glossars ([#286](https://github.com/ghostcrawler24/Formwerk/issues/286), [#287](https://github.com/ghostcrawler24/Formwerk/issues/287)). |
 | `propose_change` (*Änderung vorschlagen*) | Ein Eintrag des AI Change Set: eine der Änderungen, die der Nutzer per Befehl macht (Liste unten). Formwerk prüft ihn sofort und antwortet mit Nummer und Ergebnis; ein ungültiger Eintrag darf genau einmal ersetzt werden (`replaces`, AI Repair Attempt), ein für die KI gesperrter nur durch dieselbe Änderung ohne die gesperrten Bauteile. |
 
+Alle Werkzeuge kommen aus dem AI Command Registry (`crates/application-orchestrator/src/ai/registry.rs`, [#510](https://github.com/ghostcrawler24/Formwerk/issues/510)); dort lassen sich auch Werkzeuge von außen anmelden (siehe [KI-Änderungsablauf](ki-aenderungsablauf.md#ki-anbieter-und-zugang)). Formwerk selbst bringt nur die der Tabelle mit, dazu mit Debug-Schalter `propose_patch`.
+
 ### Befehle, die die KI vorschlagen kann
 
 Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-orchestrator/src/ai/proposal.rs`), mit denselben Eingabetypen wie die UI; das JSON-Schema entsteht aus diesen Typen:

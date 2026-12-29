@@ -546,6 +546,10 @@ Sperre pro Element nur für die KI: free (darf ändern) oder locked (darf nicht 
 Teil des Application Orchestrators, der einen Auftrag an einen KI-Anbieter schickt, die Werkzeugaufrufe der KI ausführt und die Ergebnisse zurückgibt, bis die KI antwortet.
 _Avoid_: Agent, AI Runner
 
+**AI Command Registry (Befehls-Register der KI)**:
+Liste aller Werkzeuge der KI, je Werkzeug ein Eintrag mit Name, Beschreibung, JSON-Schema, erlaubten AI Interaction Modes und Ausführung. Ein Auftrag bietet der KI die Einträge seines Modus an und führt nur diese aus. Ein weiteres Werkzeug lässt sich von außen anmelden, wie ein AI Provider: Es liest das Projekt nur, und eine Änderung schlägt es als Eintrag im AI Change Set vor.
+_Avoid_: Tool Registry (das ist die Werkzeugleiste des Grundrisses), AI Tool Registry, Plugin
+
 **AI Provider (KI-Anbieter)**:
 Austauschbarer Zugang zu einem Sprachmodell hinter `trait AiProvider`, z. B. Claude, OpenAI oder der geskriptete Fake-Anbieter der Tests.
 _Avoid_: Backend, LLM Client
