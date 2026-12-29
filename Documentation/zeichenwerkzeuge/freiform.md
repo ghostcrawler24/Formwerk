@@ -22,6 +22,15 @@ Eine **Freiform** (*Freeform*) ist ein Element, das zu **keinem Zeichenwerkzeug*
 - **Statt Morph und Schale** (beschlossen am 21.10.2026, B8): Archicad hat dafür zwei eigene Werkzeuge; in Formwerk deckt die Freiform beides ab. Dazu kommt **Push/Pull** im 3D wie beim Morph: Man zieht eine Fläche, und Formwerk **ändert den Graphen**, nie ein Mesh. Gibt es einen passenden Parameter (Länge eines *Extrude*, Abstand eines *Offset*), ändert sich dieser; sonst hängt Push/Pull an der getroffenen Fläche einen Node *Extrude* an (siehe [Leitplanken](../archicad-funktionen.md#node-flow)). An Werkzeug-Bauteilen ändert Push/Pull nur Parameter des Haupt-Nodes (Höhe, Kante des Umrisses). Braucht [Arbeiten im 3D](../ui/ui-README.md#auswahl-nach-archicad).
 - **Name:** beschlossen am 12.10.2026, vorher Arbeitstitel *Base*. Gewählt, weil *Base* mit *Base Storey Reference* kollidiert hätte.
 
+## KI
+
+Gebaut mit [#554](https://github.com/ghostcrawler24/Formwerk/issues/554); wie die Freiform selbst ohne Werkzeug, also nur zum Finden und Verstehen.
+
+- **Anlegen und Bearbeiten:** kein eigener Befehl; beides kommt mit dem Werkzeug (M11). `deleteObjects` und `moveToStoreys` gelten wie für jede Art, `changeObjectParameters` nur für Beschreibung und Umbau-Status.
+- **Erkennen:** Die Übersicht nennt die Freiform als `freeform`, mit Name, Beschreibung, Geschoss und dem Kennwert `size` (Breite, Tiefe und Höhe in Metern). `read_component` liest Beschreibung und Umbau-Status, `select_by_criteria` findet sie mit `type` `freeform`. Die alte ID einer umgestellten Freiform (`generic-001`) führt zur neuen.
+- **Verständnis:** `describe_type freeform` und der Agent Guide nennen Felder und Regeln, getrennt vom [Objekt](objekt.md) (`genericObject`).
+- **Im Panel:** *Suchen & Auswählen* bietet beim Kriterium *Typ* auch „Freiform“ an.
+
 ## Offen
 
 - **Felder** der Datei ab M11 (Haupt-Node und Nodes) sind nicht festgelegt.

@@ -615,7 +615,7 @@ Verweis auf den Ursprung einer Änderung.
 _Avoid_: Dependency, Parent Link
 
 **Provenance Log**:
-Protokoll der ändernden Aktionen der KI und der Merges im Projekt, eine Datei je Eintrag unter `provenance/<quelle>/`: `provenance/ai/` je Auftrag in Approval oder Full Access, `provenance/merge/` je Merge und je Übernahme aus einem Branch. Änderungen des Nutzers werden nicht protokolliert; ein älteres `provenance.jsonl` zählt der Kernel nur.
+Protokoll der ändernden Aktionen der KI und der Merges im Projekt, eine Datei je Eintrag unter `provenance/<quelle>/`: `provenance/ai/` je Auftrag in Approval oder Full Access, `provenance/merge/` je Merge und je Übernahme aus einem Branch. Änderungen des Nutzers werden nicht protokolliert; von einem älteren Protokoll in einer einzigen Datei zählt der Kernel nur die Zeilen.
 _Avoid_: Audit Log, History File
 
 ## Tests

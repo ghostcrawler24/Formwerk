@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { mockSlabMesh } from "../src/backend/mock/Scene";
 import { modelViewportContent, viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton, showOtherPanels } from "./shellButtons";
@@ -395,4 +396,41 @@ test("Fenster-/Türtyp and Wand offer the types and the walls of the project and
       "storey-ground",
     ),
   );
+});
+
+test("„Typ ist Freiform“ finds the Freiform, and no imported Objekt (#554)", async () => {
+  const project = musterhaus();
+  const [ground, ...others] = project.scenes;
+  const box = mockSlabMesh("freeform-001", [[1, 2], [3, 2], [3, 2.5], [1, 2.5]], 1, 1);
+  project.scenes = [{ ...ground, meshes: [...ground.meshes, box] }, ...others];
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: {
+      [FOLDER]: {
+        project,
+        components: [
+          { id: "wall-001", objectType: "wall", storeyId: "storey-ground" },
+          { id: "freeform-001", objectType: "freeform", storeyId: "storey-ground" },
+          { id: "generic-001", objectType: "genericObject", storeyId: "storey-ground" },
+          { id: "freeform-002", objectType: "freeform", storeyId: "storey-upper" },
+        ],
+      },
+    },
+  });
+  const selectByCriteria = vi.spyOn(backend, "selectByCriteria");
+  const plan = await openPlan(backend);
+  const [row] = within(panel()).getAllByRole("listitem");
+  expect(valueOptions(row)).toEqual(["Wand", "Decke", "Fenster", "Tür", "Freiform"]);
+
+  const value = within(row).getByRole("combobox", { name: "Wert" });
+  fireEvent.change(value, { target: { value: "freeform" } });
+  expect(value).toHaveDisplayValue("Freiform");
+  fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
+
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["freeform-001"]));
+  expect(selectByCriteria).toHaveBeenCalledExactlyOnceWith(
+    [{ field: "type", operator: "is", value: "freeform" }],
+    "storey-ground",
+  );
+  expect(within(panel()).getByRole("status")).toHaveTextContent("1 Treffer");
 });

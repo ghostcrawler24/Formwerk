@@ -1,5 +1,5 @@
-//! Agent-Doku (#288): the `AGENTS.md` and the JSON Schemas of `schema/` for agents (Claude
-//! Code, Codex …). They are made from the same source as the AI tool `describe_type`
+//! Agent-Doku (#288): the `AGENTS.md` and the JSON Schemas of `schema/` for the AI in
+//! Formwerk. They are made from the same source as the AI tool `describe_type`
 //! ([`crate::ai::docs`], [`crate::ai::examples`]), not from a second one, and the AI reads
 //! them from the program with `read_project_file` ([`generated_file`]).
 //!
@@ -30,7 +30,7 @@ use crate::ai::examples;
 
 /// The version of the Agent-Doku, a whole number, named in the head of `AGENTS.md`. Raise it
 /// with every change of what `AGENTS.md` or `schema/` say.
-pub const AGENT_GUIDE_VERSION: u32 = 13;
+pub const AGENT_GUIDE_VERSION: u32 = 14;
 
 /// The path of the guide below the project folder, as the AI reads it and earlier versions
 /// wrote it.
@@ -169,32 +169,40 @@ pub(crate) fn guide_text() -> String {
 const INTRODUCTION: &str = "\
 # Formwerk-Projekt für Agents
 
-Dieser Ordner ist ein Projekt von Formwerk, einer CAD- und BIM-Software für Gebäude. Das Projekt
-besteht aus Textdateien (JSON) und ist ein Git-Repository. Du darfst die Dateien lesen und
-ändern.
+Ein Projekt von Formwerk, einer CAD- und BIM-Software für Gebäude, ist ein Ordner mit Textdateien
+(JSON) und zugleich ein Git-Repository. Diese Beschreibung liegt nicht darin: Formwerk erzeugt sie
+und die Schemas selbst, und du liest beides mit `read_project_file`, `AGENTS.md` und
+`schema/object.<Bauteilart>.schema.json` bzw. `schema/project.schema.json`. Eine Datei dieser Namen
+im Projektordner ist nicht von Formwerk oder stammt aus einer früheren Version.
+
+Mit `read_project_file` liest du auch `project.json`, `storeys.json` und die Dateien unter
+`objects/` und `cad/`. Du änderst keine Datei selbst, sondern schlägst Änderungen mit den
+Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien schreibt Formwerk.
 
 ## Aufbau des Ordners
 
 - `project.json`: ID, Name und Projekt-Einstellungen.
 - `storeys.json`: die Geschosse (Storeys) mit Höhenlage und Geschosshöhe.
-- `id-counters.json`: die höchste je vergebene Nummer je ID-Präfix. Eine neue ID zählt von dort
-  weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
+- `id-counters.json`: die höchste je vergebene Nummer einer Main ID je ID-Präfix. Eine neue Main ID
+  zählt von dort weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
 - `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
-- `objects/<ID>/object.json`: ein Bauteil (Block); Subblöcke (Fenster, Türen, Öffnungen) liegen
-  als weitere Dateien in dessen Ordner.
+- `objects/<ID>/object.json`: ein Bauteil (Block), auch eine Freiform (`freeform`) oder ein Objekt
+  (`genericObject`); Subblöcke (Fenster, Türen) liegen als `<ID>.json` im Ordner ihres Hosts.
+- `assets/<ID>/`: eine importierte Datei mit ihrer `asset.json`, auf die ein Objekt verweist.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
   Aufbauten …).
-- `provenance.jsonl`: das Herkunftsprotokoll der Aktionen der KI in Formwerk.
-- `schema/`: JSON-Schemas je Dateiart (`object.<Bauteilart>.schema.json`, `project.schema.json`).
-- `AGENTS.md`: diese Datei.
+- `provenance/ai/`: das Herkunftsprotokoll der KI in Formwerk, eine Datei je Auftrag, der etwas
+  vorgeschlagen hat.
+- `provenance/merge/`: eine Datei je Merge und je Übernahme aus einem Branch, auch mit den
+  Zuordnungen alter zu neuen IDs (siehe *IDs*).
 
 ## Regel: Änderungen müssen gültig bleiben
 
-Formwerk prüft das Projekt beim Öffnen. Eine Änderung muss das Projekt gültig lassen: Die Dateien
-müssen den Schemas entsprechen, jede Referenz (`layerRef`, `baseStorey`, `wallRef` …) muss auf
-etwas zeigen, das es gibt, und IDs bleiben stabil und eindeutig. Ein Projekt mit einem Validation
-Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AGENTS.md` und
-`schema/`: Formwerk schreibt beides neu, wenn sich die Version der Agent-Doku ändert.
+Formwerk prüft das Projekt beim Öffnen und jede Änderung, bevor es sie anwendet. Eine Änderung muss
+das Projekt gültig lassen: Jede Referenz (`layerRef`, `baseStorey`, `wallRef` …) muss auf etwas
+zeigen, das es gibt, und IDs bleiben stabil und eindeutig. Eine Änderung, nach der das Projekt einen
+Validation Error hat, blockiert Formwerk. Ein Projekt, das schon einen hat, öffnet es trotzdem und
+zeigt den Fehler an.
 ";
 
 const EXAMPLES_INTRODUCTION: &str = "
@@ -202,8 +210,7 @@ const EXAMPLES_INTRODUCTION: &str = "
 
 Zu jedem Befehl, mit dem die KI in Formwerk ein Bauteil ändert, mindestens ein geprüftes Beispiel:
 die Eingabe, die Dateien, die er ändert oder löscht, wie sie vorher waren, und die Dateien, die
-danach neu oder geändert sind. Du änderst die Dateien direkt; die Beispiele zeigen, wie sie
-nachher aussehen müssen.
+danach neu oder geändert sind. Du schickst nur die Eingabe; die Dateien schreibt Formwerk.
 ";
 
 /// The names of the group `group` of [`docs::known_names`].

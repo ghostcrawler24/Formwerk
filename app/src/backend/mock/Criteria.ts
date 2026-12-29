@@ -3,7 +3,7 @@
  * evaluates them, in its words.
  */
 
-import type { Criterion } from "../BackendClient";
+import type { ComponentEntry, Criterion } from "../BackendClient";
 import { PLANE_TOLERANCE } from "../../plan/Plane";
 import { MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 
@@ -117,4 +117,34 @@ export function idProperties(
 ): CriterionProperties {
   const alias = aliases.find(({ earlier, current }) => earlier === entityId || current === entityId);
   return { id: entityId, branchId: alias?.earlier ?? null };
+}
+
+/** The kinds the scenes of the mock have; the others stand only in its Bauteil-Liste. */
+const KINDS_IN_SCENES: readonly string[] = ["wall", "slab", "window", "door"];
+
+/**
+ * The IDs of the components among `listed` of a kind no scene draws, e.g. a Freiform
+ * (`freeform`), that every one of `criteria` hits on the Storey `storey` (`null`: on all). The
+ * list says their type, name and Storey; the mock knows no more of them.
+ */
+export function undrawnHits(
+  criteria: readonly Criterion[],
+  listed: readonly ComponentEntry[],
+  storey: string | null,
+  aliases: Parameters<typeof idProperties>[1],
+): string[] {
+  return listed
+    .filter(({ objectType }) => !KINDS_IN_SCENES.includes(objectType))
+    .filter((entry) => storey === null || entry.storeyId === storey)
+    .filter((entry) => {
+      const properties: CriterionProperties = {
+        ...idProperties(entry.id, aliases),
+        type: entry.objectType,
+        storey: entry.storeyId ?? null,
+        name: entry.name ?? null,
+        renovationStatus: "new",
+      };
+      return criteria.every((criterion) => criterionHolds(criterion, properties));
+    })
+    .map(({ id }) => id);
 }

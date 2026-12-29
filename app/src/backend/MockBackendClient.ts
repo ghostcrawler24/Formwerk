@@ -108,6 +108,7 @@ import {
   criterionHolds,
   criterionProblem,
   idProperties,
+  undrawnHits,
   type CriterionProperties,
 } from "./mock/Criteria";
 import {
@@ -1825,7 +1826,8 @@ export class MockBackendClient implements BackendClient {
                 })
                 .map((opening) => opening.entityId),
             ),
-        );
+        )
+        .concat(undrawnHits(criteria, project.components ?? [], storey, aliases));
     });
   }
 

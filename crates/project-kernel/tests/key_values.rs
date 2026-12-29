@@ -120,11 +120,28 @@ fn lengths_are_rounded_to_the_millimetre() {
 #[test]
 fn the_other_kinds_give_none() {
     let snapshot = load_project(HOSTED_OPENING).expect("fixture should load");
-    // The slab gives its net area and volume (#318, below).
-    for kind in [ComponentKind::Freeform, ComponentKind::GenericObject] {
-        let module = component_module(&kind).expect("a known kind has a module");
-        assert!(module.key_values(&snapshot, &json!({})).is_empty());
-    }
+    // The slab gives its net area and volume (#318, below), the Freeform its size.
+    let module =
+        component_module(&ComponentKind::GenericObject).expect("a known kind has a module");
+    assert!(module.key_values(&snapshot, &json!({})).is_empty());
+}
+
+#[test]
+fn a_freeform_gives_the_size_of_its_box_and_nothing_without_a_readable_one() {
+    let snapshot = load_project("../../fixtures/valid-freeform").expect("fixture should load");
+    let module = component_module(&ComponentKind::Freeform).expect("a known kind has a module");
+    let of_size =
+        |size: Value| module.key_values(&snapshot, &json!({ "parameters": { "size": size } }));
+
+    assert_eq!(
+        key_values(&snapshot, "freeform-001"),
+        json!({ "size": [2.0, 0.5, 0.75] })
+    );
+    assert_eq!(
+        of_size(json!([1.23456, 1.0, 1.0])),
+        [("size", json!([1.235, 1.0, 1.0]))]
+    );
+    assert!(of_size(json!([1.0, 0.0, 1.0])).is_empty());
 }
 
 const WALL_001: &str =

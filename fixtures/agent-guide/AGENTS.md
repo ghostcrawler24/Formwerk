@@ -1,34 +1,42 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 13 -->
+<!-- Version der Agent-Doku: 14 -->
 
 # Formwerk-Projekt für Agents
 
-Dieser Ordner ist ein Projekt von Formwerk, einer CAD- und BIM-Software für Gebäude. Das Projekt
-besteht aus Textdateien (JSON) und ist ein Git-Repository. Du darfst die Dateien lesen und
-ändern.
+Ein Projekt von Formwerk, einer CAD- und BIM-Software für Gebäude, ist ein Ordner mit Textdateien
+(JSON) und zugleich ein Git-Repository. Diese Beschreibung liegt nicht darin: Formwerk erzeugt sie
+und die Schemas selbst, und du liest beides mit `read_project_file`, `AGENTS.md` und
+`schema/object.<Bauteilart>.schema.json` bzw. `schema/project.schema.json`. Eine Datei dieser Namen
+im Projektordner ist nicht von Formwerk oder stammt aus einer früheren Version.
+
+Mit `read_project_file` liest du auch `project.json`, `storeys.json` und die Dateien unter
+`objects/` und `cad/`. Du änderst keine Datei selbst, sondern schlägst Änderungen mit den
+Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien schreibt Formwerk.
 
 ## Aufbau des Ordners
 
 - `project.json`: ID, Name und Projekt-Einstellungen.
 - `storeys.json`: die Geschosse (Storeys) mit Höhenlage und Geschosshöhe.
-- `id-counters.json`: die höchste je vergebene Nummer je ID-Präfix. Eine neue ID zählt von dort
-  weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
+- `id-counters.json`: die höchste je vergebene Nummer einer Main ID je ID-Präfix. Eine neue Main ID
+  zählt von dort weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
 - `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
-- `objects/<ID>/object.json`: ein Bauteil (Block); Subblöcke (Fenster, Türen, Öffnungen) liegen
-  als weitere Dateien in dessen Ordner.
+- `objects/<ID>/object.json`: ein Bauteil (Block), auch eine Freiform (`freeform`) oder ein Objekt
+  (`genericObject`); Subblöcke (Fenster, Türen) liegen als `<ID>.json` im Ordner ihres Hosts.
+- `assets/<ID>/`: eine importierte Datei mit ihrer `asset.json`, auf die ein Objekt verweist.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
   Aufbauten …).
-- `provenance.jsonl`: das Herkunftsprotokoll der Aktionen der KI in Formwerk.
-- `schema/`: JSON-Schemas je Dateiart (`object.<Bauteilart>.schema.json`, `project.schema.json`).
-- `AGENTS.md`: diese Datei.
+- `provenance/ai/`: das Herkunftsprotokoll der KI in Formwerk, eine Datei je Auftrag, der etwas
+  vorgeschlagen hat.
+- `provenance/merge/`: eine Datei je Merge und je Übernahme aus einem Branch, auch mit den
+  Zuordnungen alter zu neuen IDs (siehe *IDs*).
 
 ## Regel: Änderungen müssen gültig bleiben
 
-Formwerk prüft das Projekt beim Öffnen. Eine Änderung muss das Projekt gültig lassen: Die Dateien
-müssen den Schemas entsprechen, jede Referenz (`layerRef`, `baseStorey`, `wallRef` …) muss auf
-etwas zeigen, das es gibt, und IDs bleiben stabil und eindeutig. Ein Projekt mit einem Validation
-Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AGENTS.md` und
-`schema/`: Formwerk schreibt beides neu, wenn sich die Version der Agent-Doku ändert.
+Formwerk prüft das Projekt beim Öffnen und jede Änderung, bevor es sie anwendet. Eine Änderung muss
+das Projekt gültig lassen: Jede Referenz (`layerRef`, `baseStorey`, `wallRef` …) muss auf etwas
+zeigen, das es gibt, und IDs bleiben stabil und eindeutig. Eine Änderung, nach der das Projekt einen
+Validation Error hat, blockiert Formwerk. Ein Projekt, das schon einen hat, öffnet es trotzdem und
+zeigt den Fehler an.
 
 ## IDs
 
@@ -44,11 +52,16 @@ Jede Project Entity hat eine stabile ID in einer von zwei Formen:
 Kommt ein Objekt mit Branch ID zum ersten Mal nach `main` (Merge, *Auswahl in main übernehmen*),
 bekommt es die nächste Main ID: Ordner, `id` und alle Verweise wechseln einmal, die Branch ID
 bleibt im Feld `branchId` direkt nach `id` stehen, und die Zuordnung Branch ID → Main ID steht in
-den Dateien unter `provenance/merge/` (`mainIds`). Danach ändert sich die ID nie mehr. Texte
-(Kommentare, Notizen, Commit-Texte) behalten die alte ID, wie sie geschrieben wurde.
+den Dateien unter `provenance/merge/` (`mainIds`). Danach ändert sich die ID nur noch in zwei
+Fällen: Wurde auf `main` gleichzeitig gearbeitet, rücken die eigenen, noch nicht gepushten Objekte
+nach. Und eine Freiform aus einem älteren Projekt, damals ein Objekt (`genericObject`) mit
+`parameters.kind` `primitive`, stellt Formwerk beim Öffnen auf die Art `freeform` um: Aus
+`generic-001` wird z. B. `freeform-001`, auch das steht in `mainIds`. Texte (Kommentare, Notizen,
+Commit-Texte) behalten die alte ID, wie sie geschrieben wurde.
 
 Die KI in Formwerk nimmt in Befehlen, `read_component` und `select_by_criteria` die Main ID oder
-eine frühere Branch ID und antwortet mit der aktuellen ID. Neue IDs vergibt Formwerk nach den
+eine frühere ID (die Branch ID, bei einer umgestellten Freiform die alte `generic-001`) und
+antwortet mit der aktuellen ID. Neue IDs vergibt Formwerk nach den
 Regeln des aktuellen Branch: Die KI gibt keine ID vor. Erfinde keine ID und schreibe keine um,
 weder `id` noch `branchId` noch einen Verweis.
 
@@ -309,6 +322,22 @@ weder `id` noch `branchId` noch einen Verweis.
 - Die Tür liegt auf einem Layer des Projekts (layerRef).
 - Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, bei der Drehflügeltür hingeSide und die Drehrichtung nach DIN (handing), bei der Schiebetür statt dessen slidingKind (surface oder pocket) und slideTo, die Blattart leafKind (plain, glazedCutout, allGlass oder panelled) exteriorDirection und bei der Drehflügeltür swingDirection, beide Einheitsvektoren im Grundriss von der Wand weg, bei der Bogenwand an der Mitte der Tür. exteriorDirection ist wie beim Fenster die Außenseite der Wand: die Seite, die vom Bereich weg zeigt, den die Achsen der Wände des Geschosses umschließen; sie fehlt, wo beide Seiten oder keine in einem solchen Bereich liegen (Innenwand zwischen zwei Räumen, freistehende Wand). swingDirection zeigt zur Aufschlagseite (swingSide), in die das Blatt aufgeht; bei der Schiebetür fehlt sie, bei der Schiebetür in die Wand (pocket) auch swingSide. swingSide ist left oder right gesehen vom Anfang der Wandachse zum Ende, nicht von der Tür aus: Geht die Tür nach außen auf, ist swingDirection gleich exteriorDirection, geht sie nach innen auf, entgegengesetzt; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen und mit left nach innen auf.
 
+## Bauteilart `freeform` (Freiform)
+
+### Felder
+
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
+- `description` (Beschreibung), im Record `description`: Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
+
+### Regeln
+
+- Die Freiform steht auf einem Base Storey des Projekts (references.baseStorey).
+- Die Freiform liegt auf einem Layer des Projekts (layerRef).
+- Die Freiform ist ein Quader: parameters.size nennt Breite, Tiefe und Höhe in Metern, jede größer als 0.
+- Kein Befehl legt eine Freiform an, verschiebt sie im Grundriss oder ändert ihre Größe; ihr Werkzeug ist noch nicht gebaut.
+
 ## Bauteilart `genericObject`
 
 ### Felder
@@ -320,9 +349,9 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Regeln
 
-- Die Freeform steht auf einem Base Storey des Projekts (references.baseStorey).
-- Die Freeform liegt auf einem Layer des Projekts (layerRef).
-- Eine Freeform aus einem Asset (parameters.kind assetReference) nennt ein bestehendes Asset des Projekts (parameters.assetRef).
+- Das Objekt steht auf einem Base Storey des Projekts (references.baseStorey).
+- Das Objekt liegt auf einem Layer des Projekts (layerRef).
+- Das Objekt ist ein importiertes Mesh (parameters.kind assetReference) und nennt ein bestehendes Asset des Projekts (parameters.assetRef); einen Grundkörper (primitive) kennt es nicht, das ist eine Freiform (freeform).
 
 ## Attributarten
 
@@ -652,8 +681,7 @@ Die Storeys stehen in `storeys.json`, unter `storeys`; geändert werden sie mit 
 
 Zu jedem Befehl, mit dem die KI in Formwerk ein Bauteil ändert, mindestens ein geprüftes Beispiel:
 die Eingabe, die Dateien, die er ändert oder löscht, wie sie vorher waren, und die Dateien, die
-danach neu oder geändert sind. Du änderst die Dateien direkt; die Beispiele zeigen, wie sie
-nachher aussehen müssen.
+danach neu oder geändert sind. Du schickst nur die Eingabe; die Dateien schreibt Formwerk.
 
 ### `adjustWalls`
 
@@ -4340,7 +4368,7 @@ _Avoid_: Branch-Präfix
 Art, wie der Project Kernel im aktuellen Stand neue IDs vergibt: *Main* (Main ID) oder *Branch mit Code* (Branch ID). Der Application Orchestrator setzt es aus dem Git-Branch und seinem Branch Code (`IdScheme`).
 
 **Zuordnungstabelle**:
-Zuordnung Branch ID → Main ID aller Bauteile, die in `main` angekommen sind. Sie ist keine eigene Datei, sondern steht zusammen in den Dateien unter `provenance/merge/`; alte Branch IDs in Texten werden darüber aufgelöst.
+Zuordnung Branch ID → Main ID aller Bauteile, die in `main` angekommen sind. Sie ist keine eigene Datei, sondern steht zusammen in den Dateien unter `provenance/merge/`; alte Branch IDs in Texten werden darüber aufgelöst. Sie nennt auch die neue ID jeder Freiform, die beim Öffnen vom Object zur eigenen Art umgestellt wurde (`generic-001` → `freeform-001`).
 
 **Promotion**:
 Ein Non-Addressable Detail (z. B. eine Wandschicht) zu einer eigenen Project Entity machen.
@@ -4363,11 +4391,11 @@ Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
 **Component Kind (Bauteilart)**:
-Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür) und `genericObject`, das im Code noch die Freeform ist; nach [ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md) heißt die Freeform `freeform`, und `genericObject` bleibt dem Object. Sie kennt ihren Anzeigenamen („Wand“). Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform) und `genericObject` (Object). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (z. B. Parameterliste, Prüfung, Mengen, Typen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
 **Component Module (Bauteilmodul)**:
-Code-Modul einer Component Kind im Project Kernel hinter der Schnittstelle `ComponentModule` (`crates/project-kernel/src/component/`): Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader, Mengen, ID-Präfix, Rolle, Werte für Kriterien, Verbindungen, Spiegeln und Asset-Verweise. Die Registry liefert es zu jeder Art ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)). Nicht das Module (Modul) aus Bauteilen wie in Archicad.
+Code-Modul einer Component Kind im Project Kernel hinter der Schnittstelle `ComponentModule` (`crates/project-kernel/src/component/`): Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader, Mengen, ID-Präfix, Rolle, Regeln und Kennwerte für die KI, Werte für Kriterien, Verbindungen, Spiegeln, Asset-Verweise, Verschneidung, Eingaben des Cache Key und Typen. Pflicht sind Art, ID-Präfix und Regeln. Die Registry liefert es zu jeder Art ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)). Nicht das Module (Modul) aus Bauteilen wie in Archicad.
 _Avoid_: Modul (allein), Werkzeug-Modul
 
 **Component Source**:
@@ -4386,11 +4414,11 @@ _Avoid_: Host Object
 _Avoid_: Child Object
 
 **Freeform (Freiform)**:
-Element ohne Werkzeug, gezeichnet oder per Node Workflow aufgebaut: ein Main Node (3D: Position, Geschoss, Drehung und Standard-Baustoff; 2D: die View) und einfache Nodes. Feld `type` `freeform`, IDs `freeform-001` ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md); im Code heute noch `genericObject`, ältere Projekte werden beim Laden migriert). Parametrische und mitgelieferte Elemente der Library sind Freeforms; ein importiertes Mesh ist ein Object. In 2D ist sie ein Annotation Object der View.
+Element ohne Werkzeug, gezeichnet oder per Node Workflow aufgebaut: ein Main Node (3D: Position, Geschoss, Drehung und Standard-Baustoff; 2D: die View) und einfache Nodes. Feld `type` `freeform`, IDs `freeform-001` ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)). Bis ihr Main Node und ihre Nodes gebaut sind (M11), ist sie ein Quader mit `parameters.size`. Parametrische und mitgelieferte Elemente der Library sind Freeforms; ein importiertes Mesh ist ein Object. In 2D ist sie ein Annotation Object der View.
 _Avoid_: Base, Grundkörper, genericObject (das ist das Object)
 
 **Object (Objekt)**:
-3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form. Liegt wie die Freiform-Vorlagen in der Library. Kann keine Subblocks aufnehmen.
+3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form (`parameters.kind` `assetReference`; ein Grundkörper `primitive` ist ein Validation Error, das ist eine Freeform). Liegt wie die Freiform-Vorlagen in der Library. Kann keine Subblocks aufnehmen.
 _Avoid_: Bibliotheksobjekt (für mitgelieferte parametrische Elemente, das sind Freeforms), Asset (das ist die Datei)
 
 **Library (Bibliothek)**:
@@ -4898,7 +4926,7 @@ Verweis auf den Ursprung einer Änderung.
 _Avoid_: Dependency, Parent Link
 
 **Provenance Log**:
-Protokoll der ändernden Aktionen der KI und der Merges im Projekt, eine Datei je Eintrag unter `provenance/<quelle>/`: `provenance/ai/` je Auftrag in Approval oder Full Access, `provenance/merge/` je Merge und je Übernahme aus einem Branch. Änderungen des Nutzers werden nicht protokolliert; ein älteres `provenance.jsonl` zählt der Kernel nur.
+Protokoll der ändernden Aktionen der KI und der Merges im Projekt, eine Datei je Eintrag unter `provenance/<quelle>/`: `provenance/ai/` je Auftrag in Approval oder Full Access, `provenance/merge/` je Merge und je Übernahme aus einem Branch. Änderungen des Nutzers werden nicht protokolliert; von einem älteren Protokoll in einer einzigen Datei zählt der Kernel nur die Zeilen.
 _Avoid_: Audit Log, History File
 
 **Paritäts-Seam**:

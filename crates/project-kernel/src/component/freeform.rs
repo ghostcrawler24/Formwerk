@@ -3,10 +3,10 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::ComponentModule;
-use super::shape::{box_quantities, number_array3_field};
+use super::shape::{box_quantities, number_array3_field, round_length};
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
 use crate::representation::string_field;
@@ -29,7 +29,16 @@ impl ComponentModule for Freeform {
             "Die Freiform steht auf einem Base Storey des Projekts (references.baseStorey).",
             "Die Freiform liegt auf einem Layer des Projekts (layerRef).",
             "Die Freiform ist ein Quader: parameters.size nennt Breite, Tiefe und Höhe in Metern, jede größer als 0.",
+            "Kein Befehl legt eine Freiform an, verschiebt sie im Grundriss oder ändert ihre Größe; ihr Werkzeug ist noch nicht gebaut.",
         ]
+    }
+
+    /// `size`: width, depth and height of its box.
+    fn key_values(&self, _snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
+        size(json)
+            .map(|size| ("size", json!(size.map(round_length))))
+            .into_iter()
+            .collect()
     }
 
     fn validate(
