@@ -6,7 +6,7 @@
 //! Datei, in der Fenster und Tür sie lesen. Maße (Breite, Höhe) und Höhe gehören nach Spec
 //! zum Fenster, nicht zum Typ: „80/200“ im Namen ist die übliche Größe.
 
-use crate::component::types::StandardType;
+use crate::component::types::{StandardMaterials, StandardType};
 use crate::object_parameters::{ParameterSetting, ParameterValue};
 
 fn number(key: &str, value: f64) -> ParameterSetting {
@@ -58,8 +58,12 @@ fn division_fields(fields: &[[&str; 2]]) -> ParameterSetting {
     }
 }
 
-/// The Window Types of the standard set: name and values, the glazing of `glass`.
-pub(in crate::component) fn window_types(glass: &str) -> Vec<StandardType> {
+/// The Building Material of glazing and glass doors, by its name in the standard set.
+const GLASS: &str = "Glas";
+
+/// The Window Types of the standard set: name and values, the glazing of [`GLASS`].
+pub(in crate::component) fn window_types(materials: &StandardMaterials) -> Vec<StandardType> {
+    let glass = &materials[GLASS];
     let sills = || {
         vec![
             switch("sillExterior", true),
@@ -108,8 +112,9 @@ pub(in crate::component) fn window_types(glass: &str) -> Vec<StandardType> {
     ]
 }
 
-/// The Door Types of the standard set: name and values, the leaf of the glass door of `glass`.
-pub(in crate::component) fn door_types(glass: &str) -> Vec<StandardType> {
+/// The Door Types of the standard set: name and values, the leaf of the glass door of [`GLASS`].
+pub(in crate::component) fn door_types(materials: &StandardMaterials) -> Vec<StandardType> {
+    let glass = &materials[GLASS];
     let door = |leaf: &str, thickness: f64, frame: &str, frame_width: f64| {
         vec![
             text("doorKind", "single"),

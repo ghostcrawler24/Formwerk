@@ -1,0 +1,51 @@
+{
+  "recordSchemaVersion": 1,
+  "entries": [
+    {
+      "id": "line-type-001",
+      "name": "Durchgezogen",
+      "kind": "solid",
+      "scale": "paper"
+    },
+    {
+      "id": "line-type-002",
+      "name": "Gestrichelt",
+      "kind": "dashed",
+      "dashes": [
+        {
+          "dash": 3.0,
+          "gap": 1.5
+        }
+      ],
+      "scale": "paper"
+    },
+    {
+      "id": "line-type-003",
+      "name": "Fein gestrichelt",
+      "kind": "dashed",
+      "dashes": [
+        {
+          "dash": 1.0,
+          "gap": 1.0
+        }
+      ],
+      "scale": "paper"
+    },
+    {
+      "id": "line-type-004",
+      "name": "Strichpunkt",
+      "kind": "dashed",
+      "dashes": [
+        {
+          "dash": 6.0,
+          "gap": 1.5
+        },
+        {
+          "dash": 0.5,
+          "gap": 1.5
+        }
+      ],
+      "scale": "paper"
+    }
+  ]
+}

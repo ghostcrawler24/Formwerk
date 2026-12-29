@@ -29,6 +29,7 @@ mod derived_model;
 mod derived_outputs;
 mod door_creation;
 mod floor_plan_view;
+mod freeform_migration;
 mod general_material;
 mod hatch_orientation;
 mod id_aliases;
@@ -141,7 +142,7 @@ pub use component::slab::typed::{SlabParameters, derive_slab_parameters};
 pub use component::types::{ComponentTypes, ValueOrigin, parameter_origins};
 pub use component::wall::fields::wall_fields;
 pub use component::{ComponentModule, CriteriaValues, component_module};
-pub use component_kind::ComponentKind;
+pub use component_kind::{ComponentKind, ComponentRole};
 pub use connection::{WallConnections, WallEnd, WallEndRef};
 pub use corner_move::CornerMove;
 pub use creation::create_project;
@@ -156,6 +157,10 @@ pub use derived_outputs::{
     QuantitySummary, component_quantities, derive_project_outputs,
 };
 pub use door_creation::NewDoor;
+pub use freeform_migration::{
+    freeform_ids, has_old_freeforms, is_old_freeform, migrate_freeforms,
+    migrate_freeforms_in_folder, with_freeforms_as_in, with_migrated_freeforms,
+};
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use id_aliases::{IdAlias, id_aliases};
 pub use id_migration::migrate_to_branch_ids;

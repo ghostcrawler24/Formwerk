@@ -20,6 +20,7 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import { useLayoutContract } from "../layout/contract";
 import { parameterName, parameterText, stateText } from "./GitWorkingChanges";
+import { LockableButton } from "./LockableButton";
 import type { MergeSelection, MergeStep } from "./MergeSelection";
 import { MERGE_TAB } from "./MergeTab";
 import { useUnits } from "./Units";
@@ -238,14 +239,14 @@ export function MergePanel({
               onSelect={select}
             />
             <div className="merge-actions">
-              <button
+              <LockableButton
                 type="button"
                 className="btn"
                 disabled={busy || merge.step1Done}
                 onClick={() => void answer(() => backend.mergeKeepAll())}
               >
                 Alle behalten
-              </button>
+              </LockableButton>
             </div>
           </>
         ) : null}
@@ -268,14 +269,14 @@ export function MergePanel({
               onSelect={select}
             />
             <div className="merge-actions">
-              <button
+              <LockableButton
                 type="button"
                 className="btn"
                 disabled={busy || !merge.step1Done || merge.step2Done}
                 onClick={() => void answer(() => backend.mergeTakeAllWithoutConflict())}
               >
                 Alle ohne Widerspruch übernehmen
-              </button>
+              </LockableButton>
             </div>
           </>
         ) : null}
@@ -327,14 +328,14 @@ export function MergePanel({
               </ul>
             )}
             <div className="merge-actions">
-              <button
+              <LockableButton
                 type="button"
                 className="btn primary"
                 disabled={busy || !merge.result.canFinish}
                 onClick={() => void finish()}
               >
                 Merge abschließen
-              </button>
+              </LockableButton>
             </div>
           </>
         ) : null}
@@ -400,14 +401,14 @@ function MergeRepairs({
   return (
     <>
       <div className="merge-repairs" role="group" aria-label={`Nachbessern von ${entityId}`}>
-        <button
+        <LockableButton
           type="button"
           className="btn"
           disabled={busy}
           onClick={() => onFix({ kind: "fit" })}
         >
           Einpassen
-        </button>
+        </LockableButton>
         <button
           type="button"
           className="btn"
@@ -416,14 +417,14 @@ function MergeRepairs({
         >
           Verschieben…
         </button>
-        <button
+        <LockableButton
           type="button"
           className="btn"
           disabled={busy}
           onClick={() => onFix({ kind: "omit" })}
         >
           Weglassen
-        </button>
+        </LockableButton>
       </div>
       {distance === null ? null : (
         <form className="merge-move" aria-label={`${entityId} verschieben`} onSubmit={move}>
@@ -438,13 +439,13 @@ function MergeRepairs({
             />
           </label>
           <span className="merge-unit">m</span>
-          <button
+          <LockableButton
             type="submit"
             className="btn"
             disabled={busy || distance.trim() === "" || !Number.isFinite(centre)}
           >
             Verschieben
-          </button>
+          </LockableButton>
         </form>
       )}
     </>
@@ -510,7 +511,7 @@ function MergeEntries({
           {onAnswer === undefined || (entry.status.status !== "open" && entry.status.status !== "decided") ? null : (
             <span className="merge-choices">
               {choices.map(([choice, label]) => (
-                <button
+                <LockableButton
                   key={choice}
                   type="button"
                   className="btn"
@@ -519,7 +520,7 @@ function MergeEntries({
                   onClick={() => onAnswer(entry.key, choice)}
                 >
                   {label}
-                </button>
+                </LockableButton>
               ))}
             </span>
           )}
@@ -590,7 +591,7 @@ function Deletion({ entry, answers }: { entry: MergeEntry; answers: ConflictAnsw
         aria-label={`Gelöscht gegen geändert: ${entry.entityId}`}
       >
         {choices.map(([choice, label]) => (
-          <button
+          <LockableButton
             key={choice}
             type="button"
             className="btn"
@@ -599,7 +600,7 @@ function Deletion({ entry, answers }: { entry: MergeEntry; answers: ConflictAnsw
             onClick={() => answers.answer(entry.key, choice)}
           >
             {label}
-          </button>
+          </LockableButton>
         ))}
       </span>
     </>
@@ -622,7 +623,7 @@ function Conflict({
   const units = useUnits();
   const label = conflictLabel(entry, conflict);
   const choice = (answer: "target" | "incoming", branch: string, state: ParameterState) => (
-    <button
+    <LockableButton
       type="button"
       className="merge-choice"
       aria-pressed={conflict.answer === answer}
@@ -630,7 +631,7 @@ function Conflict({
       onClick={() => answers.answer(`${entry.key}|${conflict.path}`, answer)}
     >
       {`wie ${branch}: ${stateText(state, conflict.kind, units)}`}
-    </button>
+    </LockableButton>
   );
   return (
     <div className="merge-conflict" role="group" aria-label={label}>

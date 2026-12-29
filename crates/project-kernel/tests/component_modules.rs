@@ -6,8 +6,9 @@
 use std::collections::BTreeMap;
 
 use project_kernel::{
-    BoundingBox, ComponentKind, ComponentModule, CriteriaValues, DerivedModel, ParameterSetting,
-    ParameterValue, ProjectRecord, ProjectSnapshot, component_module, load_project,
+    BoundingBox, ComponentKind, ComponentModule, ComponentRole, CriteriaValues, DerivedModel,
+    ParameterSetting, ParameterValue, ProjectRecord, ProjectSnapshot, component_module,
+    load_project,
 };
 use serde_json::{Value, json};
 
@@ -81,6 +82,7 @@ fn the_registry_has_a_module_for_every_known_kind_and_none_for_an_unknown_one() 
         ComponentKind::Slab,
         ComponentKind::Window,
         ComponentKind::Door,
+        ComponentKind::Freeform,
         ComponentKind::GenericObject,
     ] {
         assert_eq!(module(kind.clone()).kind(), kind);
@@ -314,7 +316,7 @@ fn a_door_has_its_bounding_box_in_the_wall_and_its_quantities() {
 
 #[test]
 fn every_known_kind_names_its_checks_across_records_as_short_sentences() {
-    assert_eq!(ComponentKind::KNOWN.len(), 5);
+    assert_eq!(ComponentKind::KNOWN.len(), 6);
     for kind in ComponentKind::KNOWN {
         let rules = module(kind.clone()).rules();
         assert!(!rules.is_empty(), "{kind:?} names no rule");
@@ -346,14 +348,15 @@ fn kinds_where(holds: impl Fn(&dyn ComponentModule) -> bool) -> Vec<ComponentKin
 #[test]
 fn every_kind_names_its_role_its_connections_and_whether_the_list_shows_its_quantities() {
     assert_eq!(
-        kinds_where(|module| module.role() == "subblock"),
+        kinds_where(|module| module.role() == ComponentRole::Subblock),
         [ComponentKind::Window, ComponentKind::Door]
     );
     assert_eq!(
-        kinds_where(|module| module.role() == "block"),
+        kinds_where(|module| module.role() == ComponentRole::Block),
         [
             ComponentKind::Wall,
             ComponentKind::Slab,
+            ComponentKind::Freeform,
             ComponentKind::GenericObject
         ]
     );

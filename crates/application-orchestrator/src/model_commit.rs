@@ -7,7 +7,6 @@ use project_kernel::{ValidationReport, ValidationSeverity};
 use serde::Serialize;
 use version_control::VersionControlError;
 
-use crate::projects::kernel_error;
 use crate::{Orchestrator, OrchestratorError};
 
 /// A Model Commit that was made.
@@ -39,17 +38,13 @@ impl Orchestrator {
         // The commit records the folder as it is now, also after edits by hand since the
         // project was opened, and no state with a Validation Error may reach the history. So
         // every record is read and compared with the open state; only if they are the same
-        // is its validation the one of the folder, else the kernel checks the folder again,
-        // with the ID-Schema of the current branch: a Branch ID on `main` is an error (#544).
-        let report = if self.is_on_disk_read_anew(&project.snapshot) {
-            project.report.clone()
-        } else {
-            let snapshot = self
-                .load_snapshot(folder)
-                .map_err(|error| kernel_error(folder, error))?;
-            self.checked(snapshot).report
-        };
-        if let Some(blocked) = commit_blocked(&report) {
+        // and the ID-Schema of the current branch is still that of the open state is its
+        // validation the one of the folder, else the kernel checks again: a Branch ID on `main`
+        // is an error (#544).
+        let on_disk = self.is_on_disk_read_anew(&project.snapshot);
+        let other = self.state_in_folder(project, on_disk)?;
+        let (snapshot, report) = project.state_or(other.as_deref());
+        if let Some(blocked) = commit_blocked(&self.report_for_commit(snapshot, report)?) {
             return Err(blocked);
         }
         if !self
@@ -61,7 +56,7 @@ impl Orchestrator {
         }
         let commit_id = self
             .version_control
-            .commit(folder, &commit_message(title, description, &report))
+            .commit(folder, &commit_message(title, description, report))
             .map_err(version_control_error)?;
         Ok(ModelCommit { commit_id })
     }

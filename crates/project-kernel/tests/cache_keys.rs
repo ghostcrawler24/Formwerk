@@ -23,8 +23,8 @@ type Records = BTreeMap<String, Value>;
 /// by itself on the upper Storey; `slab-001`, in which the foot of `wall-001` lies, and
 /// `slab-002` by itself; in `wall-001` the window `window-001` with a type, the corner window
 /// `window-002` over the corner into `wall-002` and the pocket door `door-001` with a type,
-/// measured from the top of `slab-001`; a generic object. The entries named `…-009` nothing
-/// refers to.
+/// measured from the top of `slab-001`; a freeform and a generic object of the Asset
+/// `asset-001`. The entries named `…-009` nothing refers to.
 fn records() -> Records {
     let object = |kind: &str, id: &str, storey: &str| {
         json!({
@@ -67,8 +67,9 @@ fn records() -> Records {
         opening
     };
     let mut generic = object("genericObject", "generic-001", "storey-ground");
-    generic["parameters"] =
-        json!({ "kind": "primitive", "primitiveType": "box", "size": [1.0, 1.0, 1.0] });
+    generic["parameters"] = json!({ "kind": "assetReference", "assetRef": "asset-001" });
+    let mut freeform = object("freeform", "freeform-001", "storey-ground");
+    freeform["parameters"] = json!({ "size": [1.0, 1.0, 1.0] });
     let entries = |entries: Value| json!({ "recordSchemaVersion": 1, "entries": entries });
     let surface = |id: &str| {
         json!({
@@ -259,6 +260,16 @@ fn records() -> Records {
                 }),
             ),
         ),
+        (
+            "assets/asset-001/asset.json",
+            json!({
+                "id": "asset-001",
+                "recordSchemaVersion": 1,
+                "type": "importedAsset",
+                "name": "Stuhl"
+            }),
+        ),
+        ("objects/freeform-001/object.json", freeform),
         ("objects/generic-001/object.json", generic),
     ];
     files
@@ -324,7 +335,8 @@ fn a_project_keeps_its_cache_keys() {
     assert_eq!(errors, Vec::<String>::new());
 
     // Taken before the modules named their inputs (#549), but for the bounds and quantities of
-    // slabs, windows and doors: their keys had left out the Storeys and the type.
+    // slabs, windows and doors: their keys had left out the Storeys and the type. Those of the
+    // freeform and the generic object are from when the freeform became a kind of its own (#552).
     assert_eq!(
         cache_keys(&snapshot),
         [
@@ -338,7 +350,8 @@ fn a_project_keeps_its_cache_keys() {
             "window-001:opening-parameters:c20c0455f6b277c9",
             "window-002:opening-parameters:11e46ddbd4268e95",
             "window-002:opening-parameters:6b029fed0f4ac777",
-            "generic-001:object-bounds:d5a8ecd769e90458",
+            "freeform-001:object-bounds:bf794b37792ede1f",
+            "generic-001:object-bounds:bda4f4faf57b739b",
             "slab-001:object-bounds:d5198609e2b0cef7",
             "slab-002:object-bounds:04b68f405987fc17",
             "door-001:object-bounds:25955348a93802b0",
@@ -348,7 +361,8 @@ fn a_project_keeps_its_cache_keys() {
             "wall-002:object-bounds:9e15c65f6a4efd9c",
             "wall-003:object-bounds:39e5001755824f6f",
             "wall-004:object-bounds:36b196bf54d61973",
-            "generic-001:quantity-summary:d5a8ecd769e90458",
+            "freeform-001:quantity-summary:bf794b37792ede1f",
+            "generic-001:quantity-summary:bda4f4faf57b739b",
             "slab-001:quantity-summary:d5198609e2b0cef7",
             "slab-002:quantity-summary:04b68f405987fc17",
             "door-001:quantity-summary:25955348a93802b0",
@@ -489,7 +503,7 @@ fn a_key_follows_what_the_module_of_its_kind_names_and_nothing_else() {
 
         let [typed, output] = &deciding_ids()[id];
 
-        // A generic object has no typed parameters, so no key of them.
+        // A freeform and a generic object have no typed parameters, so no key of them.
         if keys[id][0].is_some() {
             assert_eq!(
                 *typed,

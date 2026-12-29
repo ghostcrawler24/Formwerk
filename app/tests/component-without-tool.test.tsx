@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { issueTextParts } from "../src/backend/mock/Github";
 import { mockSlabMesh } from "../src/backend/mock/Scene";
 import { viewportContent } from "../src/viewport";
 import {
@@ -13,7 +14,7 @@ import {
 import { branchMenu, selectInPanel, withVariante } from "./branchSupport";
 import { clientPoint } from "./planSupport";
 
-// Ein Bauteil, das kein Werkzeug zeichnet (Freiform, `genericObject`), hat keine Einstellungen
+// Ein Bauteil, das kein Werkzeug zeichnet (Freiform, `freeform`), hat keine Einstellungen
 // (#557): Der Einstellungsdialog sagt das, statt die Parameterliste der Wand zu laden, im Projekt
 // wie auf einem anderen Model Branch. Die Pet Palette bietet ihm, was der Kern an jeder Art ändert:
 // Löschen und Auf Geschoss; für Verschieben, Drehen, Spiegeln, Erhöhen und Multiplizieren braucht
@@ -46,7 +47,7 @@ function freeformBackend(): MockBackendClient {
         project,
         components: [
           { id: "wall-001", objectType: "wall", storeyId: "storey-ground" },
-          { id: FREEFORM, objectType: "genericObject", storeyId: "storey-ground" },
+          { id: FREEFORM, objectType: "freeform", storeyId: "storey-ground" },
         ],
       },
     },
@@ -117,9 +118,23 @@ test("the Spritze on it is an error of the core, not the presets of the wall", a
 
   expect(await backend.sprayToolPresets(FREEFORM)).toEqual({
     status: "error",
-    error: { message: "Das Werkzeug „genericObject“ hat keine Einstellungen." },
+    error: { message: "Das Werkzeug „freeform“ hat keine Einstellungen." },
   });
   expect(await backend.sprayToolPresets("wall-001")).toMatchObject({ status: "ok" });
+});
+
+test("the Working Changes and an issue name it like the core", async () => {
+  const backend = freeformBackend();
+  await backend.openProject(FOLDER);
+  await backend.deleteObjects([FREEFORM]);
+
+  expect(await backend.workingChanges()).toMatchObject({
+    data: { entries: [{ entityId: FREEFORM, name: "Freiform", operation: "deleted" }] },
+  });
+  expect(issueTextParts(`Zu #${FREEFORM}`, new Set())).toEqual([
+    { kind: "text", text: "Zu " },
+    { kind: "component", id: FREEFORM, current: null },
+  ]);
 });
 
 const { walls } = mockStoreyScene("storey-ground", [

@@ -17,7 +17,7 @@ Die Stand-Angaben sind in der [Übersicht](../Documentation-README.md#stand-begr
 | Fenster | `window` | Subblock (in Wand) | 1 | Gebaut (M5, Formen und KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [fenster-tuer.md](fenster-tuer.md) |
 | Tür | `door` | Subblock (in Wand) | 1 | Gebaut (M5, Formen und KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [fenster-tuer.md](fenster-tuer.md) |
 | Treppe | – | Block | 1 | Beschlossen, kommt mit M6 | [treppe.md](treppe.md) |
-| Freiform | `freeform` | Block | 2 | Beschlossen, kommt mit M11 (im Code heute `genericObject`, [ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)) | [freiform.md](freiform.md) |
+| Freiform | `freeform` | Block | 2 | Bauteilart mit Quader gebaut (M5.3), Nodes und Werkzeug mit M11 ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)) | [freiform.md](freiform.md) |
 | Dach | – | Block | 2 | Beschlossen, kommt mit M12 | [dach.md](dach.md) |
 | Objekt (importiertes Mesh, Bibliothek) | `genericObject` | Block | 2 | Prototyp; Node *Objekt* mit M11, Werkzeug und Bibliothek mit M12 | [objekt.md](objekt.md) |
 | Zone / Raum | `zone` | Block | 3 | Beschlossen am 21.10.2026, kommt mit M19 | [zone.md](zone.md) |

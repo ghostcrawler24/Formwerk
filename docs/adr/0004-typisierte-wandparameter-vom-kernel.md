@@ -36,3 +36,21 @@ Der Application Orchestrator hält die Anzeige-Meshes im Speicher unter dem Cach
 - Ein neuer Parameter der Wand (ab M3 Reference Side, `layerRef`, Neigung, Bogen) kommt zuerst in `WallParameters`, dann in `WallBody` und die Zuordnung. Die Standarddicke bei `assemblyRef` entfällt, sobald der Kernel Aufbauten auswertet.
 - Lehnt die Engine eine Wand ab, die der Kernel annimmt, liegt das an einer Grenze der Engine oder an einer Prüfung, die dem Kernel fehlt; `GeometryError::InvalidWall` nennt die Abmessung (seit [ADR 0006](0006-geometry-engine-mit-allgemeinen-operationen.md#prüfungen-vor-opencascade) `GeometryError::InvalidSolid` mit dem Mangel der Operation).
 - Offen bleiben in ADR 0002 das Linken für die Weitergabe (M17) und was eine geneigte Achse bedeutet (M3).
+
+## Nachtrag M5.3 (29.12.2026): typisierte Parameter und Cache-Key je Art
+
+Der Text oben beschreibt die Wand. Heute gilt dasselbe für jede Bauteilart, die einen Körper hat:
+
+- **Typisierte Parameter:** `WallParameters`, `SlabParameters` (Decke) und `OpeningParameters` (Fenster und Tür), je mit ID und Cache-Key, zusammen im `DerivedModel`. Freiform und Objekt haben noch keine; für sie leitet der Kernel nur Hüllquader und Mengen ab. Eine neue Art bringt ihren eigenen Typ mit.
+- **Aufbau des Cache-Key:** `<ID>:<Ergebnis>:<Version des Generators>:<Hash>`, mit `wall-parameters`, `slab-parameters`, `opening-parameters`, `object-bounds` (Hüllquader) oder `quantity-summary` (Mengen) als Ergebnis. Der Hash geht über den Text des eigenen Project Record und danach über die **Eingaben** (`CacheInput`), die das Modul der Art nennt ([#549](https://github.com/ghostcrawler24/Formwerk/issues/549), `component/cache_inputs.rs`). Wer einen Schlüssel bildet, fragt nur das Modul ([ADR 0010](0010-modul-pro-bauteilart.md)).
+- **Drei Methoden des Moduls:** `shape_inputs` nennt, wovon die Form eines Bauteils abhängt; das steht auch im Schlüssel jedes Bauteils, das dieser Form folgt. `cache_inputs` nennt alles für den Schlüssel der typisierten Parameter, `output_inputs` alles für den von Hüllquader und Mengen.
+
+| Art | Eingaben der typisierten Parameter, nach dem eigenen Record | Eingaben von Hüllquader und Mengen |
+| --- | --- | --- |
+| Wand | Einträge von Aufbau, Baustoffen und Oberflächen; Base und Top Storey mit Höhenlage; Verschneidungsgruppe und Sichtbarkeit des Layers; verbundene Wände; Decken, mit denen sie sich verschneidet; ihre Öffnungen und Eckfenster, deren zweiter Schenkel in ihr liegt | CAD-Attribute, Storeys |
+| Decke | CAD-Attribute, Storeys und Layer wie bei der Wand; Wände, mit denen sie sich verschneidet, samt deren Form | CAD-Attribute, Storeys |
+| Fenster, Tür | ihr Typ; ihre Wand samt deren Form; Baustoffe der Teile; die Decke darunter, wenn ab ihrer Oberkante gemessen; der Abstand, den eine Wandtasche hält | ihr Typ; ihre Wand und beim Eckfenster die des zweiten Schenkels, je mit CAD-Attributen und Storeys; die Decke darunter |
+| Freiform, Objekt | – | CAD-Attribute |
+
+- **Texte und Reihenfolge der Eingaben gehören zum Schlüssel.** Das Golden `crates/project-kernel/tests/cache_keys.rs` hält die Schlüssel aller Arten fest und prüft je Art, dass sich der Schlüssel genau mit den genannten Records ändert.
+- **Grundlage für den Element-Verweis (M11):** Nimmt ein Node das Ergebnis eines anderen Elements als Eingang ([ADR 0020](0020-grundsaetze-des-node-graphen.md)), gehört dieses Element mit seinem Record und seinen `shape_inputs` zu den Eingaben, so wie heute eine Decke im Schlüssel der Wand.

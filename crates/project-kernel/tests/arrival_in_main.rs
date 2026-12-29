@@ -24,7 +24,7 @@ fn every_entity_with_a_branch_id_gets_its_main_id_and_the_provenance_file_lists_
     let main_ids: Vec<_> = arrival
         .main_ids()
         .iter()
-        .map(|id| (id.branch_id(), id.main_id()))
+        .map(|id| (id.earlier_id(), id.main_id()))
         .collect();
     assert_eq!(
         main_ids,
@@ -48,6 +48,47 @@ fn every_entity_with_a_branch_id_gets_its_main_id_and_the_provenance_file_lists_
     assert!(
         arrive_in_main(after, TIME, "k3f9").is_none(),
         "nothing is left to arrive"
+    );
+}
+
+/// The fields and their order are the file format; no branch and no commit is the source.
+#[test]
+fn the_provenance_file_is_written_byte_for_byte_like_this() {
+    let snapshot = load_project(case("incoming")).unwrap();
+
+    let arrival = arrive_in_main(&snapshot, TIME, "k3f9").unwrap();
+
+    let path = Path::new("provenance/merge/2026-12-29T10-00-00Z-k3f9.json");
+    assert_eq!(
+        arrival.after().record(path).unwrap().text(),
+        r#"{
+  "kind": "arrival",
+  "time": "2026-12-29T10:00:00Z",
+  "target": "main",
+  "source": "",
+  "baseCommit": "",
+  "targetCommit": "",
+  "sourceCommit": "",
+  "mainIds": [
+    {
+      "branchId": "comment~DV-q4r8st",
+      "mainId": "comment-001"
+    },
+    {
+      "branchId": "layer~DV-9n5w2z",
+      "mainId": "layer-002"
+    },
+    {
+      "branchId": "wall~DV-7f3k9q",
+      "mainId": "wall-002"
+    },
+    {
+      "branchId": "window~DV-2m8x4p",
+      "mainId": "window-001"
+    }
+  ]
+}
+"#
     );
 }
 

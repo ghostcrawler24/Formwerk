@@ -10,7 +10,7 @@ use super::{bounding_box, height, inputs, mirrored_in_host, quantities};
 use crate::component::ComponentModule;
 use crate::component::cache_inputs::CacheInput;
 use crate::component::types::{self, ComponentTypes};
-use crate::component_kind::ComponentKind;
+use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::connection::RecordEdits;
 use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{
@@ -52,8 +52,8 @@ impl<O: Opening> ComponentModule for O {
         O::types().component.record_text()
     }
 
-    fn role(&self) -> &'static str {
-        "subblock"
+    fn role(&self) -> ComponentRole {
+        ComponentRole::Subblock
     }
 
     fn rules(&self) -> &'static [&'static str] {

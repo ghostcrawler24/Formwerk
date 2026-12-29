@@ -1,3 +1,4 @@
+import { LockableButton } from "./LockableButton";
 import "./ReadOnlyBand.css";
 
 /**
@@ -17,13 +18,18 @@ export function ReadOnlyBand({
   return (
     <div className="read-only-band" role="note">
       <span className="read-only-band-text">Nur lesbar: {branch}</span>
-      <button type="button" className="btn" onClick={onSwitch}>
+      <LockableButton type="button" className="btn" onClick={onSwitch}>
         Zu {branch} wechseln
-      </button>
+      </LockableButton>
       {takeOver !== undefined && (
-        <button type="button" className="btn" disabled={takeOver.disabled} onClick={takeOver.run}>
+        <LockableButton
+          type="button"
+          className="btn"
+          disabled={takeOver.disabled}
+          onClick={takeOver.run}
+        >
           {takeOver.label}
-        </button>
+        </LockableButton>
       )}
     </div>
   );

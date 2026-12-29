@@ -217,7 +217,7 @@ impl ChangeSet {
         };
         if self.base.is_none() {
             match orchestrator.current_project() {
-                Ok(project) => self.set_base(project.snapshot.clone()),
+                Ok(project) => self.set_base(orchestrator.with_id_scheme(project.snapshot.clone())),
                 Err(error) => return result(error.to_string(), true),
             }
         }

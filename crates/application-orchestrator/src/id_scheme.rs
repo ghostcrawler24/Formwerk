@@ -2,13 +2,16 @@
 //! branch with a Branch Code in `branch-codes.json` they are Branch IDs with that code. The
 //! orchestrator sets it when it loads the open project (opening, after every change and every
 //! switch of branch) and gives it to every change of the kernel; a merge result and the states
-//! of other commits stay without one. The random parts of Branch IDs come from the source
-//! [`Orchestrator::set_id_random`] gives, real ones by default.
+//! of other commits stay without one. Git beside Formwerk may make another branch the current one
+//! without changing a record; [`Orchestrator::rechecked`] notices that. The random parts of
+//! Branch IDs come from the source [`Orchestrator::set_id_random`] gives, real ones by default.
+
+use std::sync::Arc;
 
 use project_kernel::{IdRandom, IdScheme, ProjectSnapshot, branch_code_of};
 
-use crate::Orchestrator;
 use crate::branches::MAIN;
+use crate::{CheckedSnapshot, OpenProject, Orchestrator};
 
 impl Orchestrator {
     /// Gives the random parts of the Branch IDs from `random` from now on: a fixed sequence in
@@ -38,16 +41,47 @@ impl Orchestrator {
         let scheme = self.id_scheme_of(&snapshot);
         snapshot.with_optional_id_scheme(scheme)
     }
+
+    /// The open project `open` as the branch sees it that is the current one now, if its
+    /// ID-Schema is not the one `open` was validated with: after e.g. `git switch main` beside
+    /// Formwerk the records may be the same, but a Branch ID is an error then (#544). Nothing is
+    /// loaded, and only the first call after it validates. `None` as long as the validation of
+    /// `open` holds; whoever shows or relies on it asks here first.
+    pub(crate) fn rechecked(&self, open: &OpenProject) -> Option<Arc<CheckedSnapshot>> {
+        let scheme = self.id_scheme_of(&open.snapshot);
+        if has_id_scheme(&open.snapshot, scheme.as_ref()) {
+            return None;
+        }
+        let mut kept = open.rechecked.borrow_mut();
+        let holds = |kept: &Arc<CheckedSnapshot>| has_id_scheme(&kept.snapshot, scheme.as_ref());
+        if !kept.as_ref().is_some_and(holds) {
+            let snapshot = open.snapshot.clone().with_optional_id_scheme(scheme);
+            let report = self.validated(&snapshot);
+            *kept = Some(Arc::new(CheckedSnapshot { snapshot, report }));
+        }
+        kept.clone()
+    }
 }
 
 /// Whether `one` and `other` give out IDs by the same ID-Schema and are both *Main* or both not,
 /// which decides whether a Branch ID is an error; where random parts come from does not count.
 pub(crate) fn same_id_scheme(one: &ProjectSnapshot, other: &ProjectSnapshot) -> bool {
-    let code = |snapshot: &ProjectSnapshot| match snapshot.id_scheme() {
+    one.is_explicitly_main() == other.is_explicitly_main()
+        && code_of(one.id_scheme()) == code_of(other.id_scheme())
+}
+
+/// Whether `scheme` is the ID-Schema of `snapshot`, compared as [`same_id_scheme`] does.
+fn has_id_scheme(snapshot: &ProjectSnapshot, scheme: Option<&IdScheme>) -> bool {
+    snapshot.is_explicitly_main() == matches!(scheme, Some(IdScheme::Main))
+        && code_of(snapshot.id_scheme()) == scheme.and_then(code_of)
+}
+
+/// The Branch Code of `scheme`; `None` for *Main*.
+fn code_of(scheme: &IdScheme) -> Option<&str> {
+    match scheme {
         IdScheme::Main => None,
-        IdScheme::Branch { code, .. } => Some(code.clone()),
-    };
-    one.is_explicitly_main() == other.is_explicitly_main() && code(one) == code(other)
+        IdScheme::Branch { code, .. } => Some(code),
+    }
 }
 
 /// *Branch mit Code* `scheme` with a source that gives its random parts again when told

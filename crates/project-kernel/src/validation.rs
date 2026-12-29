@@ -15,7 +15,7 @@ use crate::cad_attributes::CadAttributeKind;
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
 use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
-use crate::component_kind::ComponentKind;
+use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::floor_plan_view::{
     validate_storeys_have_views, validate_view_of_documentation, validate_view_type,
 };
@@ -38,7 +38,10 @@ const STOREY_HEIGHT_TOLERANCE: f64 = 1e-9;
 
 /// Project Records every Formwerk project has, in the order their absence is reported.
 pub(crate) const REQUIRED_PROJECT_RECORDS: [&str; 2] = ["project.json", "storeys.json"];
-const OBJECT_ROLES: &[&str] = &["block", "subblock"];
+const OBJECT_ROLES: &[&str] = &[
+    ComponentRole::Block.record_text(),
+    ComponentRole::Subblock.record_text(),
+];
 /// How far apart in plan two connected wall ends may lie (metres): the tolerance of plan
 /// math.
 pub(crate) const CONNECTION_TOLERANCE: f64 = crate::plane::TOLERANCE;
@@ -772,7 +775,7 @@ fn validate_role_compatibility(
         return;
     }
 
-    let expected_role = module.role();
+    let expected_role = module.role().record_text();
     if role != expected_role {
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),
@@ -787,7 +790,7 @@ fn validate_storey_references(
     storey_ids: &BTreeSet<&str>,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    if string_field(json, "role") != Some("block") {
+    if string_field(json, "role") != Some(ComponentRole::Block.record_text()) {
         return;
     }
 
@@ -829,7 +832,7 @@ fn validate_host_relationship(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    if string_field(json, "role") != Some("subblock") {
+    if string_field(json, "role") != Some(ComponentRole::Subblock.record_text()) {
         return;
     }
 
@@ -850,7 +853,7 @@ fn validate_host_relationship(
         return;
     };
 
-    if host.role() != "block" {
+    if host.role() != ComponentRole::Block.record_text() {
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),
             format!("subblock {id} references host {host_ref}, but it is not a Block"),

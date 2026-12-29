@@ -152,7 +152,8 @@ fn select_by_criteria_tool() -> AiTool {
         description: "Wählt die Bauteile aus, auf die alle Kriterien zutreffen (ohne Kriterien: \
                       alle), in der aktiven View des Nutzers und gibt ihre IDs zurück. Bauteile \
                       auf ausgeblendeten oder gesperrten Layern fehlen. Ändert nichts am Projekt. \
-                      Felder: type (Objekttyp, z. B. wall), layer (Layer-ID), assembly \
+                      Felder: type (Bauteilart: wall, slab, window, door, freeform für eine \
+                      Freiform, genericObject für ein Objekt), layer (Layer-ID), assembly \
                       (Assembly-ID, null für keine), buildingMaterial (Building-Material-ID), \
                       storey (ID des Base Storey; bei Fenstern und Türen das der Wand), height \
                       und thickness (Gesamtdicke, beide in Metern), name, renovationStatus \
@@ -229,10 +230,9 @@ pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
         OVERVIEW => orchestrator
             .current_project()
             .map(|project| {
-                (
-                    overview(&project.snapshot, &project.report),
-                    "Übersicht gelesen".to_string(),
-                )
+                let rechecked = orchestrator.rechecked(project);
+                let (snapshot, report) = project.state_or(rechecked.as_deref());
+                (overview(snapshot, report), "Übersicht gelesen".to_string())
             })
             .map_err(|error| error.to_string()),
         READ_COMPONENT => read_component(orchestrator, &current()),

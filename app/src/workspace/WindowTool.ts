@@ -12,6 +12,7 @@ import {
   type OpeningPlace,
   type OpeningToolDescription,
 } from "./OpeningTool";
+import { valueOf } from "./ParameterForm";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
 import { toolMethod, type MethodOption } from "./ToolMethod";
 import type { ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
@@ -52,6 +53,7 @@ export const ONLY_AT_A_CORNER = "Eckfenster nur an eine verknüpfte Ecke setzen"
 /** What the tool shares with the tool *Tür*, see `useOpeningTool`. */
 const WINDOW: OpeningToolDescription = {
   tool: "window",
+  typeKind: "windowType",
   label: "Fenster",
   subject: "das Fenster",
   title: "Startwerte neuer Fenster",
@@ -144,15 +146,20 @@ function useWindowInstance(context: ToolContext): ToolInstance {
    * „Fenster anlegen“ as a corner window at `spot` with its exterior on `side`: the settings of
    * the corner after the presets.
    */
-  const createCorner = (spot: CornerSpot, side: WallSide) => {
-    // A mullion in the middle of the frame of the second leg, from its left to its right edge.
-    const middle = Math.round(((legWidth - 2 * length("installationGap")) / 2) * 1e4) / 1e4;
-    const mullion = [
-      { key: "position", value: middle },
-      { key: "width", value: length("frame.width") },
-    ];
-    return opening.create((backend, parameters) =>
-      backend.createWindow({
+  const createCorner = (spot: CornerSpot, side: WallSide) =>
+    opening.create((backend, parameters) => {
+      // By the values sent: those of the render may lack a type not loaded yet.
+      const sent = (key: string) => {
+        const value = valueOf(parameters, key)?.value;
+        return typeof value === "number" ? value : length(key);
+      };
+      // A mullion in the middle of the frame of the second leg, from its left to its right edge.
+      const middle = Math.round(((legWidth - 2 * sent("installationGap")) / 2) * 1e4) / 1e4;
+      const mullion = [
+        { key: "position", value: middle },
+        { key: "width", value: sent("frame.width") },
+      ];
+      return backend.createWindow({
         hostRef: spot.wall.entityId,
         distance: cornerCentre(spot),
         anchor: "center",
@@ -170,9 +177,8 @@ function useWindowInstance(context: ToolContext): ToolInstance {
               ]
             : []),
         ],
-      }),
-    );
-  };
+      });
+    });
 
   const onPointer = (pointer: ViewportPointer) => {
     if (method === "corner") {

@@ -3,7 +3,7 @@ import type { SceneOpening, SceneSlab, SceneWall } from "../backend/BackendClien
 /**
  * The Component Kinds (Bauteilarten) a tool of the Tool Registry draws, by the name the core
  * has for them (`objectType`, `parameterList`); a kind that no tool draws, e.g. the Freiform
- * (`genericObject`), is none of them. A new kind with a tool adds its name here, and where
+ * (`freeform`), is none of them. A new kind with a tool adds its name here, and where
  * scenes have its components in {@link componentOf}.
  */
 export type DrawnKind = "wall" | "slab" | SceneOpening["kind"];

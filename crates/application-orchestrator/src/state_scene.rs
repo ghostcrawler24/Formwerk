@@ -13,6 +13,7 @@ use project_kernel::{DerivedModel, MergeSide, ProjectSnapshot};
 
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
+use crate::progress::Progress;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
 use crate::{
     AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
@@ -26,6 +27,9 @@ const KEPT_STATES: usize = 8;
 pub(crate) enum StateKey {
     /// The state of a commit, by its ID; it never changes.
     Commit(String),
+    /// The state of a commit from before the migration of the old Freeforms, with the IDs the
+    /// state compared with it knows them by (`compare.rs`, #553).
+    MigratedCommit(String),
     /// The common state of the merge that runs.
     MergeCommon,
     /// A side of the merge that runs, after the answers so far.
@@ -83,10 +87,11 @@ impl KeptStates {
     }
 }
 
-/// How the scenes of states are drawn: by `engine`, with the components of `sources`, each
-/// floor plan with the Pen Set `pen_sets` give it, without the components of `hidden_statuses` (Umbau-Filter) and
-/// what is on a hidden Layer: of the state itself, or with `view` of the state a view shows,
-/// e.g. for the base of the Compare Mode (#386).
+/// How the scenes of a state, also of the open project, are drawn: by `engine`, with the
+/// components of `sources`, each floor plan with the Pen Set `pen_sets` give it, without the
+/// components of `hidden_statuses` (Umbau-Filter) and what is on a hidden Layer: of the state
+/// itself, or with `view` of the state a view shows, e.g. for the base of the Compare Mode
+/// (#386).
 pub(crate) struct StatePainter<'a> {
     pub(crate) engine: &'a dyn GeometryEngine,
     pub(crate) sources: &'a ComponentSources,
@@ -105,7 +110,7 @@ impl StatePainter<'_> {
         key: StateKey,
         snapshot: &ProjectSnapshot,
     ) -> ProjectScenes {
-        let of_commit = matches!(key, StateKey::Commit(_));
+        let of_commit = matches!(key, StateKey::Commit(_) | StateKey::MigratedCommit(_));
         let state = states.of(key);
         let derived = match &state.derived {
             Some(derived) => Arc::clone(derived),
@@ -114,16 +119,9 @@ impl StatePainter<'_> {
         if of_commit {
             state.derived = Some(Arc::clone(&derived));
         }
-        state.meshes.scenes(
-            self.engine,
-            snapshot,
-            &derived,
-            self.view,
-            self.pen_sets,
-            &self.hidden_statuses,
-            self.sources,
-            self.profiler,
-        )
+        state
+            .meshes
+            .scenes(self, snapshot, &derived, Progress::none())
     }
 
     /// The floor plan of the Storey `storey_id` in the state `snapshot`, its display meshes

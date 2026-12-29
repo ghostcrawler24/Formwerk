@@ -76,6 +76,17 @@ function musterhausBackend(
   });
 }
 
+/** Holds back the CAD Attributes of `backend`, with the types, until the function it gives. */
+function holdAttributes(backend: MockBackendClient): () => void {
+  const load = backend.cadAttributes.bind(backend);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(backend, "cadAttributes").mockImplementation(() => held.then(load));
+  return () => release();
+}
+
 /** Opens Musterhaus and its floor plan of the Erdgeschoss, with `tool` on. */
 async function openTool(backend: MockBackendClient, tool: "Fenster" | "Tür"): Promise<HTMLElement> {
   render(<App backend={backend} />);
@@ -252,6 +263,69 @@ test("the preview of a door takes the values of the type: a sliding one runs as 
   });
 });
 
+test("a door clicked before the types are loaded takes the values of its type too: a sliding one runs to the side of the click", async () => {
+  const backend = musterhausBackend({ door: { typeRef: "door-type-001" } });
+  const release = holdAttributes(backend);
+  const create = vi.spyOn(backend, "createDoor");
+  const plan = await openTool(backend, "Tür");
+  // The presets are there with the first hint that names a size.
+  move(plan, 2, 0);
+  await screen.findByText(/^Tür 1\.00 × 2\.10 m/);
+
+  click(plan, 2, 0);
+  click(plan, 2.2, 0.6);
+  release();
+
+  await created(backend);
+  expect(create.mock.calls[0][0].parameters).toContainEqual({ key: "doorKind", value: "sliding" });
+  expect(await valuesOf(backend, "door-001")).toMatchObject({
+    doorKind: "sliding",
+    overlap: 0.15,
+    slideTo: "right",
+  });
+});
+
+test("a window clicked before the types are loaded takes the values of its type too", async () => {
+  const backend = musterhausBackend({
+    window: { typeRef: "window-type-001", "frame.depth": 0.05 },
+  });
+  const release = holdAttributes(backend);
+  const create = vi.spyOn(backend, "createWindow");
+  const plan = await openTool(backend, "Fenster");
+  move(plan, 1.2, 0);
+  await screen.findByText(/^Fenster 1\.00 × 1\.25 m/);
+
+  click(plan, 1.2, 0);
+  click(plan, 1.2, 0.6);
+  release();
+
+  await created(backend);
+  const { parameters } = create.mock.calls[0][0];
+  expect(parameters).toContainEqual({ key: "frame.depth", value: 0.09 });
+  expect(parameters).toContainEqual({ key: "frame.width", value: 0.1 });
+});
+
+test("a corner window clicked before the types are loaded has its mullion as wide as the frame of the type", async () => {
+  const backend = musterhausBackend({ window: { typeRef: "window-type-001", width: 0.8 } });
+  const release = holdAttributes(backend);
+  const plan = await openTool(backend, "Fenster");
+  fireEvent.click(infobox().getByRole("button", { name: "Eckfenster" }));
+  fireEvent.change(await infobox().findByRole("combobox", { name: "Teilung zweiter Schenkel" }), {
+    target: { value: "mullion" },
+  });
+  move(plan, 3.7, 0);
+  await screen.findByText(/^Eckfenster 0\.80 \+ 1\.00/);
+
+  click(plan, 3.7, 0);
+  click(plan, 3.5, -0.6);
+  release();
+
+  await created(backend);
+  expect((await valuesOf(backend, "window-001"))["corner.division.mullions"]).toEqual([
+    expect.arrayContaining([{ key: "width", value: 0.1 }]),
+  ]);
+});
+
 test("„Oberkante fest“ keeps the next window where it is; a new head height moves it, and the tool blocks only what it overlaps then", async () => {
   const backend = musterhausBackend();
   const create = vi.spyOn(backend, "createWindow");
@@ -342,6 +416,47 @@ test("a type of the presets the project lacks leaves the values changeable, and 
   ).toBeInTheDocument();
   expect(await valuesOf(backend, "window-001")).toMatchObject({ typeRef: null, "frame.depth": 0.05 });
 });
+
+// Like `tool_preset_components.rs` of the core (#551).
+test.each([
+  ["window", "frame", "window-type-099", "das Fenster"],
+  ["door", "leaf", "door-type-099", "die Tür"],
+] as const)(
+  "a new %s replaces only the Layer and the type of the presets the project lacks; the Building Material of a part stays, without a notice",
+  async (tool, part, typeRef, subject) => {
+    const backend = musterhausBackend();
+    await openTool(backend, "Fenster");
+    const place = {
+      hostRef: "wall-001",
+      distance: 2,
+      anchor: "center" as const,
+      parameters: [
+        { key: "width", value: 1.1 },
+        { key: `${part}.materialRef`, value: "material-099" },
+        { key: "layerRef", value: "layer-099" },
+        { key: "typeRef", value: typeRef },
+        { key: "renovationStatus", value: "demolish" },
+      ],
+    };
+
+    const result =
+      tool === "window"
+        ? await backend.createWindow({ ...place, exteriorSide: "left" })
+        : await backend.createDoor({ ...place, hingeSide: "left", swingSide: "left" });
+
+    expect(result.status === "ok" && result.data.notice).toBe(
+      `Den Layer „layer-099“ der Voreinstellung gibt es im Projekt nicht; ${subject} liegt auf „Wand“. ` +
+        `Den Typ „${typeRef}“ der Voreinstellung gibt es im Projekt nicht; ${subject} trägt seine Werte selbst.`,
+    );
+    expect(await valuesOf(backend, `${tool}-001`)).toMatchObject({
+      width: 1.1,
+      [`${part}.materialRef`]: "material-099",
+      layerRef: "layer-001",
+      typeRef: null,
+      renovationStatus: "demolish",
+    });
+  },
+);
 
 test("the leaf of a door with the wraparound frame of its type opens from the face of the wall", async () => {
   const backend = musterhausBackend({ door: { typeRef: "door-type-002" } });

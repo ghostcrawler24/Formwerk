@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::items::descendants;
 use super::parts::PartsResult;
-use super::provenance::{IdMove, MainId};
+use super::provenance::{IdMove, MainId, ProvenanceHead, ProvenanceStamp};
 use super::three_way::same;
 use super::{
     MergeAnswer, MergeFix, MergeInfo, MergeItemStatus, MergeOutcome, MergeResult, MergeResultEntry,
@@ -27,9 +27,6 @@ use crate::{
     ChangedRecord, IdForm, IdScheme, ProjectKernelError, ProjectSnapshot, ValidationSeverity,
     is_branch_id,
 };
-
-/// Folder of the Provenance files of the merges, one file per merge.
-pub(super) const MERGE_PROVENANCE_FOLDER: &str = "provenance/merge";
 
 /// The result before its repairs: its 3D Objects and the components with a Validation Error
 /// in it, against which a repair is given and kept.
@@ -339,25 +336,25 @@ pub(super) fn counters_text(
 /// the text of the merge commit. Into `main` (`creation_times`, by Branch ID) every entity of
 /// the result with a Branch ID gets its Main ID, see [`switch_to_main_ids`]. The own Main IDs
 /// of the target that `moved` up when the merge started go into the Provenance file and the
-/// merge commit.
+/// merge commit, as do the `freeforms` that got a new ID then (#553), before the Main IDs.
 pub(super) fn finish(
     target_snapshot: &ProjectSnapshot,
     info: &MergeInfo,
     state: &MergeState,
     creation_times: Option<&BTreeMap<String, i64>>,
+    freeforms: &[MainId],
     moved: &[IdMove],
-    time: &str,
-    short_id: &str,
+    stamp: ProvenanceStamp<'_>,
 ) -> MergeOutcome {
     let result = state
         .result()
         .expect("the caller checked that the merge is done");
     let mut records = result.records.clone();
-    let mut main_ids = Vec::new();
+    let mut main_ids = freeforms.to_vec();
     if let Some(creation_times) = creation_times {
         let merged = target_snapshot.with_changes(&records);
-        let changes;
-        (main_ids, changes) = switch_to_main_ids(&merged, creation_times);
+        let (arrived, changes) = switch_to_main_ids(&merged, creation_times);
+        main_ids.extend(arrived);
         if !changes.is_empty() {
             records = records_between(
                 target_snapshot,
@@ -392,12 +389,7 @@ pub(super) fn finish(
             .collect()
     };
     let provenance = MergeProvenance {
-        time,
-        target: &info.target,
-        source: &info.source,
-        base_commit: &info.base_commit,
-        target_commit: &info.target_commit,
-        source_commit: &info.source_commit,
+        head: ProvenanceHead::new(None, stamp, info),
         main_ids: &main_ids,
         moved,
         answers: ProvenanceAnswers {
@@ -416,13 +408,9 @@ pub(super) fn finish(
                 .collect(),
         },
     };
-    let path = PathBuf::from(format!(
-        "{MERGE_PROVENANCE_FOLDER}/{}-{short_id}.json",
-        time.replace(':', "-")
-    ));
     records.push(ChangedRecord::new(
         target_snapshot,
-        path,
+        stamp.record_path(),
         Some(format_project_record(&provenance)),
     ));
     records.sort_by(|left, right| left.path().cmp(right.path()));
@@ -497,7 +485,7 @@ fn commit_message(
         }))
         .collect();
     for main_id in main_ids {
-        listed.push_str(&renamed_id_line(main_id.branch_id(), main_id.main_id()));
+        listed.push_str(&renamed_id_line(main_id.earlier_id(), main_id.main_id()));
     }
     for moved in moved {
         listed.push_str(&renamed_id_line(moved.from(), moved.to()));
@@ -530,12 +518,8 @@ fn commit_message(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MergeProvenance<'a> {
-    time: &'a str,
-    target: &'a str,
-    source: &'a str,
-    base_commit: &'a str,
-    target_commit: &'a str,
-    source_commit: &'a str,
+    #[serde(flatten)]
+    head: ProvenanceHead<'a>,
     /// The Branch IDs that got their Main ID, into `main`; empty into another branch.
     main_ids: &'a [MainId],
     /// The own Main IDs of the target that moved up to the next free number (Pull on `main`,

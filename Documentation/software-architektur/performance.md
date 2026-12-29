@@ -367,6 +367,19 @@ sequenceDiagram
   Aktion ist ein Wert in `ProgressAction`, ein Text in `ACTION_TEXTS` und ihre Methode in
   `LONG_ACTIONS`, mit dem Beginn der Sperre. Der Balken steht in der Shell und, solange ein Dialog
   offen ist, in diesem, weil er über allem liegt.
+- **Sperre im Panel *Git* (#503, gebaut):** Was der Wächter ablehnt, ist auch dort ausgegraut,
+  mit dem Grund als Tooltip: *Commit*, *Pull*, *Neuer Branch…*, die Branches der Liste, die
+  Einträge der Kontextmenüs von Branch und Commit, die Knöpfe der Git-Dialoge, der Merge und das
+  Band einer View auf einem anderen Branch. Knöpfe sind dafür ein `LockableButton`, Einträge
+  eines `ContextMenu` tragen `changesProject`. Beide sind `aria-disabled` statt `disabled`, damit
+  der Fokus bleibt; Enter in einem Feld löst dann nichts aus. Die Felder bleiben beschreibbar.
+- **Branch-Name mit dem Modell (#503, gebaut):** Nach einem Wechsel fragt jede Komponente das
+  Backend nach ihren Daten, und die Schlange beantwortet das der Reihe nach. Die Frage der Tabs
+  und der Statusleiste nach den Branches stand hinter den Working Changes und dem Verlauf, so
+  lange blieb dort der alte Name. Jetzt fragt der Wächter nach `switchBranch` und
+  `createBranchAt` selbst nach den Branches, bevor er die Antwort weitergibt
+  (`BackendActivity.branchesOf`); alle Stellen lesen sie über `useBranches` (`Branches.ts`) und
+  zeigen den Namen im selben Bild wie das Modell.
 - **Eingaben bleiben (#502, gebaut):** Eine Ablehnung verwirft nichts, was getippt oder begonnen
   ist, auch nicht in den ersten 200 ms. Klick und Enter, die eine Zeichnung oder Edit Action
   beenden würden, hält `Tools.ts` vorher an (`BackendActivity.refusal`). Eine Notiz behält den
@@ -550,6 +563,17 @@ flowchart TD
     Änderungen) und kopierte jeden Record; beides entfällt, wenn nichts fehlt.
   - Klonen öffnet über denselben Weg. Eine Migration lädt zusätzlich die Stände der Branches,
     die sie umstellt.
+  - **Alte Freiformen suchen (#553)** darf ein Projekt ohne sie fast nichts kosten. Die
+    Versionsverwaltung liest dafür mit `files_in_folders` über alle Branches nur die Ordner
+    `objects/generic…` der letzten Commits und jeden gleichen Ordner einmal; Stände lädt das
+    Öffnen erst, wenn dort eine liegt. Gemessen an 400 Bauteilen (davon 10 Objekte) und 20
+    Branches neben `main` (Debug-Profil, andere Läufe daneben, Median aus sechs Runden, in
+    Klammern die Spanne): Die Suche kostet 51 ms (41–67) statt 3,7 s (3,3–6,2) im ersten
+    Entwurf, der jeden Commit mit dem Ordner verglich, und liest 10 statt 210 Dateien. Dazu
+    kommt ein weiteres Auflisten der Branches mit 34 ms (27–54); das ganze Öffnen dauert so
+    0,61 s (0,54–0,87).
+  - Nach einem Wechsel des Branch und einem Pull prüft `reload_after_checkout` nur den Stand, den
+    es ohnehin lädt; die anderen Branches liest es erst, wenn dieser von vorher ist.
   - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; die Messung nach
     M26 folgt in Abschnitt 12): Öffnen im Orchestrator bei 1000 Elementen 1,1–1,8 → 0,5–0,6 s,
     bei 2500 3,1–4,9 → 1,5–2,2 s. Ohne den ersten Lauf nach dem Build: Er lud 8,6 s (1000) und
@@ -601,6 +625,16 @@ flowchart TD
     ID-Schema des aktuellen Branch geprüft. Bekommt ein `main` ohne Commit beim Öffnen Main IDs
     für seine Branch IDs, prüft der Kernel den Stand danach ein zweites Mal; geladen wird auch
     dann nur einmal.
+  - **Branch-Wechsel neben Formwerk:** Macht Git auf der Konsole einen anderen Branch zum
+    aktuellen (`git switch main`, `git merge --ff-only variante`), können die Records im Ordner
+    dieselben bleiben, aber ob eine Branch ID ein Fehler ist, ändert sich. Wer die Prüfung des
+    offenen Stands verwendet (`working_changes`, `model_commit`, Projektzustand, Übersicht der
+    KI), fragt deshalb zuerst `Orchestrator::rechecked`
+    ([id_scheme.rs](../../crates/application-orchestrator/src/id_scheme.rs)): Weicht das
+    ID-Schema des aktuellen Branch ab, prüft der Kernel den offenen Stand damit einmal neu, ohne
+    zu laden; sonst bleibt es bei 0× / 0×. Das Schema bestimmen heißt, `HEAD` und den schon
+    geladenen Record `branch-codes.json` zu lesen: rund 6 ms bei 2513 Records im Debug-Build,
+    unter 1 % der 680 ms, die `working_changes` dort insgesamt braucht.
   - **Oberfläche:** Zwei Aufrufe je Schritt kamen von zwei Teilen des Panels *Git*, der Liste
     *Changes* und dem Verlauf mit seiner Markierung. Beide teilen sich jetzt den laufenden
     Aufruf (`useWorkingChangesLoader` in

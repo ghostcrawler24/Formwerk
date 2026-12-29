@@ -20,15 +20,28 @@ export function mockRenovationFilter(
   return filters.find(({ id }) => id === chosen) ?? filters[0];
 }
 
+/** The Renovation Statuses that the filter of `chosen` hides in `state`. */
+function hiddenStatuses(state: MockProjectState, chosen: string | null): readonly string[] {
+  const filter = mockRenovationFilter(state, chosen);
+  return MOCK_FILTERED_STATUSES.map(([status]) => status).filter(
+    (status) => filter?.values[`${status}.visible`] === false,
+  );
+}
+
+/**
+ * Whether the filter of `chosen` hides a component without the field, e.g. one no scene of the
+ * mock draws.
+ */
+export function hidesNew(state: MockProjectState, chosen: string | null): boolean {
+  return hiddenStatuses(state, chosen).includes("new");
+}
+
 /** The IDs of the walls and slabs of the open project in `state` that the filter of `chosen` hides. */
 export function hiddenByRenovationFilter(
   state: MockProjectState,
   chosen: string | null,
 ): Set<string> {
-  const filter = mockRenovationFilter(state, chosen);
-  const hides: readonly string[] = MOCK_FILTERED_STATUSES.map(([status]) => status).filter(
-    (status) => filter?.values[`${status}.visible`] === false,
-  );
+  const hides = hiddenStatuses(state, chosen);
   if (hides.length === 0) {
     return new Set();
   }

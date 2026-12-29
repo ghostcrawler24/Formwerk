@@ -12,12 +12,13 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::component::slab::outline::{has_old_outline, write_old_outline};
-use crate::component::types::{all_types, standard_entries};
+use crate::component::types::{StandardMaterials, all_types, standard_entries};
 use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
 use crate::line_types::{complete_line_types, standard_line_types};
 use crate::pen_sets::{complete_pen_sets, supplied_pen_set_entries};
 use crate::renovation_filters::supplied_renovation_filter_entries;
+use crate::representation::string_field;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, format_project_record_one_line_from};
 use crate::{ChangedRecord, ProjectSnapshot};
@@ -353,7 +354,7 @@ pub(crate) fn standard_set(
     // „Glas“ (#302, US 71) of the glazing of the Window and Door Types: a Surface 80 %
     // transparent, without texture, and its Building Material, after „Allgemein“ so that no ID
     // moves; only a new project, which gets the types, gets it.
-    let glass = with_types.then(|| {
+    if with_types {
         let surface = ids.next_id(CadAttributeKind::Surface.id_prefix());
         let material_id = ids.next_id(CadAttributeKind::BuildingMaterial.id_prefix());
         surface_entries.push(json!({
@@ -369,8 +370,14 @@ pub(crate) fn standard_set(
             300,
             [1.0, 2500.0, 750.0],
         ));
-        material_id
-    });
+    }
+    let materials: StandardMaterials = material_entries
+        .iter()
+        .filter_map(|entry| {
+            let field = |name| Some(string_field(entry, name)?.to_string());
+            Some((field("name")?, field("id")?))
+        })
+        .collect();
 
     let layer_of = |material: &str, thickness: f64, kind: LayerKind| json!({ "materialRef": material, "thickness": thickness, "kind": kind.value() });
     let assembly_entries = vec![
@@ -406,9 +413,9 @@ pub(crate) fn standard_set(
     .zip(CadAttributeKind::STANDARD)
     .map(|(entries, kind)| (kind, cad_file_text(kind, &entries)))
     .collect::<Vec<_>>();
-    if let Some(glass) = glass {
+    if with_types {
         for types in all_types() {
-            let entries = standard_entries(types, &glass, ids);
+            let entries = standard_entries(types, &materials, ids);
             files.push((types.kind(), cad_file_text(types.kind(), &entries)));
         }
         let kind = CadAttributeKind::RenovationFilter;

@@ -59,6 +59,16 @@ impl SchemaField {
         }
     }
 
+    /// The value of the field in a new record in `snapshot`; `None` for none.
+    fn initial_value(&self, snapshot: &ProjectSnapshot) -> Option<ParameterValue> {
+        match &self.initial {
+            InitialValue::None => None,
+            InitialValue::Value(value) => Some(value.clone()),
+            InitialValue::FromProject(initial) => initial(snapshot, &self.definition),
+            InitialValue::NextCode(kind) => next_code(snapshot, *kind),
+        }
+    }
+
     /// The field at `path` (with dots) instead of the path of its key.
     pub fn at(self, path: &str) -> Self {
         Self {
@@ -211,12 +221,7 @@ impl ParameterSchema {
             .iter()
             .map(|field| ParameterSetting {
                 key: field.definition.key.clone(),
-                value: match &field.initial {
-                    InitialValue::None => None,
-                    InitialValue::Value(value) => Some(value.clone()),
-                    InitialValue::FromProject(initial) => initial(snapshot, &field.definition),
-                    InitialValue::NextCode(kind) => next_code(snapshot, *kind),
-                },
+                value: field.initial_value(snapshot),
             })
             .collect()
     }
@@ -236,10 +241,7 @@ impl ParameterSchema {
                     InitialValue::None if field.definition.condition.is_none() => {
                         field.standard.clone()
                     }
-                    InitialValue::None => None,
-                    InitialValue::Value(value) => Some(value.clone()),
-                    InitialValue::FromProject(initial) => initial(snapshot, &field.definition),
-                    InitialValue::NextCode(kind) => next_code(snapshot, *kind),
+                    _ => field.initial_value(snapshot),
                 },
             })
             .collect()

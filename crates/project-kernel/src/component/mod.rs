@@ -17,6 +17,7 @@ pub(crate) mod cache_inputs;
 pub(crate) mod contour;
 pub(crate) mod description;
 pub(crate) mod door;
+mod freeform;
 mod generic_object;
 pub(crate) mod opening;
 pub(crate) mod placement;
@@ -35,7 +36,7 @@ use serde_json::Value;
 use cache_inputs::{CacheInput, met_inputs, record_inputs};
 use types::ComponentTypes;
 
-use crate::component_kind::ComponentKind;
+use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::polygon::Vertex;
@@ -69,10 +70,10 @@ pub trait ComponentModule: Sync {
     /// not begin with it is the Validation Error `idPrefixMismatch`.
     fn id_prefix(&self) -> &'static str;
 
-    /// The role every component of the kind has in its record: `block`, or `subblock` for a
+    /// The role every component of the kind has in its record: a Block, or a Subblock for a
     /// kind that sits in a host.
-    fn role(&self) -> &'static str {
-        "block"
+    fn role(&self) -> ComponentRole {
+        ComponentRole::Block
     }
 
     /// Its checks across records as short German sentences for the AI and other agents, e.g.
@@ -159,6 +160,12 @@ pub trait ComponentModule: Sync {
     /// kind gets the thickness of the presets; else, and without one, the standard thickness.
     fn keeps_preset_thickness(&self) -> bool {
         false
+    }
+
+    /// What its lines of the Line Type `key` do without one of their own, as the end of a
+    /// notice, e.g. „haben den Linientyp ihres Aufbaus“; `None` if they are solid then.
+    fn without_line_type(&self, _key: &str) -> Option<&'static str> {
+        None
     }
 
     /// The value of the parameter `key` in `json`, the record of a component of the kind;
@@ -285,6 +292,7 @@ pub fn component_module(kind: &ComponentKind) -> Option<&'static dyn ComponentMo
         ComponentKind::Slab => Some(&slab::Slab),
         ComponentKind::Window => Some(&window::Window),
         ComponentKind::Door => Some(&door::Door),
+        ComponentKind::Freeform => Some(&freeform::Freeform),
         ComponentKind::GenericObject => Some(&generic_object::GenericObject),
         ComponentKind::Other(_) => None,
     }

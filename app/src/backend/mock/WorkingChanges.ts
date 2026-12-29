@@ -24,6 +24,7 @@ import type {
 import type { JsonValue } from "../bindings";
 import { mockAttributeParameters, mockRecordPath } from "./Attributes";
 import { commentRecord, commentRecordPath, commentThreads } from "./Comments";
+import { idForm } from "./Ids";
 import { noteRecord, noteRecordPath, notes } from "./Notes";
 import { viewRecord, viewRecordPath, views } from "./Views";
 import { mockEntities, type MockProjectState } from "./MockProject";
@@ -188,7 +189,9 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
         },
       });
     } else {
-      object(slab ? "Decke" : "Bauteil", null, null);
+      // The scene has only the mesh of a component no tool draws; its ID names the kind.
+      const freeform = idForm(entityId)?.prefix === "freeform";
+      object(slab ? "Decke" : freeform ? "Freiform" : "Bauteil", null, null);
     }
   }
   for (const storey of project.storeys) {

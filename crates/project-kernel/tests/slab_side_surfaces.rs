@@ -139,6 +139,7 @@ fn each_kind_names_the_sides_that_can_have_a_surface() {
         ["left", "right", "start", "end", "top", "bottom"]
     );
     assert_eq!(sides(ComponentKind::Slab), ["top", "bottom", "edge"]);
+    assert_eq!(sides(ComponentKind::Freeform), Vec::<&str>::new());
     assert_eq!(sides(ComponentKind::GenericObject), Vec::<&str>::new());
 }
 

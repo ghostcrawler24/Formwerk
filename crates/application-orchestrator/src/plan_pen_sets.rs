@@ -8,6 +8,8 @@ use std::collections::HashMap;
 
 use project_kernel::{CadAttributeKind, ProjectSnapshot};
 
+use crate::progress::Progress;
+use crate::state_scene::StatePainter;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
 /// The Pen Set chosen for the floor plan of each Storey, by the ID of the Storey.
@@ -54,7 +56,7 @@ impl Orchestrator {
             .open_project
             .as_mut()
             .ok_or(OrchestratorError::NoOpenProject)?;
-        let hidden = project_kernel::hidden_renovation_statuses(
+        let hidden_statuses = project_kernel::hidden_renovation_statuses(
             &project.snapshot,
             self.renovation_filter.as_deref(),
         );
@@ -69,14 +71,17 @@ impl Orchestrator {
             }
         }
         project.scenes = self.mesh_cache.scenes(
-            self.geometry_engine.as_ref(),
+            &StatePainter {
+                engine: self.geometry_engine.as_ref(),
+                sources: &self.component_sources,
+                pen_sets: &self.plan_pen_sets,
+                hidden_statuses,
+                view: None,
+                profiler: &self.profiler,
+            },
             &project.snapshot,
             &project.derived,
-            None,
-            &self.plan_pen_sets,
-            &hidden,
-            &self.component_sources,
-            &self.profiler,
+            Progress::none(),
         );
         self.project_state()
     }

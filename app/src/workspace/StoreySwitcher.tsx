@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import type { ProjectStorey, ProjectView, StoreyScene } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
 import { placeOf } from "./CommentBubbles";
+import { useUndrawnComponents } from "./ComponentListSource";
 import type { SelectionTargets } from "./SelectionTarget";
 import "./StoreySwitcher.css";
 
@@ -60,8 +61,8 @@ export function StoreySwitcher({
 /**
  * Lets `targets` show a component of another Storey than the floor plan shown on the floor
  * plan of its Storey (Story 42, {@link SelectionTargets.show}): its Storey is the one whose
- * scene of `scenes` has it, and its floor plan opens like a click in the {@link StoreySwitcher}.
- * It shows nothing itself.
+ * scene of `scenes` has it, or for one no view draws (#554) that of the Bauteil-Liste, and its
+ * floor plan opens like a click in the {@link StoreySwitcher}. It shows nothing itself.
  */
 export function StoreySwitching({
   targets,
@@ -73,14 +74,17 @@ export function StoreySwitching({
   views: readonly ProjectView[] | undefined;
 }): null {
   const { openTab } = useLayoutContract();
+  const undrawn = useUndrawnComponents();
   useEffect(
     () =>
       targets.switchStoreysWith({
         storeyOf: (entityId) =>
-          scenes.find((scene) => placeOf(scene, entityId) !== null)?.storeyId ?? null,
+          scenes.find((scene) => placeOf(scene, entityId) !== null)?.storeyId ??
+          undrawn.get(entityId) ??
+          null,
         showFloorPlan: (storeyId) => openTab(floorPlanId(floorPlanViewId(views, storeyId))),
       }),
-    [targets, scenes, views, openTab],
+    [targets, scenes, views, undrawn, openTab],
   );
   return null;
 }

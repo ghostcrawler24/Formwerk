@@ -29,8 +29,8 @@ use std::io;
 use std::path::PathBuf;
 
 use project_kernel::{
-    CadAttributeKind, ComponentKind, ComponentTypes, ParameterDefinition, ParameterKind,
-    ProjectSnapshot, component_module,
+    CadAttributeKind, ComponentKind, ComponentModule, ComponentTypes, ParameterDefinition,
+    ParameterKind, ProjectSnapshot, component_module,
 };
 use serde_json::{Map, Value};
 
@@ -251,8 +251,9 @@ fn fallback(
                 && !snapshot.storeys().iter().any(|storey| storey.id() == id) =>
         {
             let notice = format!(
-                "{}; {subject} hat kein oberes Geschoss.",
-                missing("Das Geschoss")
+                "{}; {subject} hat kein {}.",
+                missing("Das Geschoss"),
+                in_sentence(&definition.label)
             );
             return Some((Fallback::Value(None), notice));
         }
@@ -318,7 +319,7 @@ fn fallback(
             (None, notice)
         }
         CadAttributeKind::LineType => {
-            let (value, line) = line_type_fallback(snapshot, kind, &definition.key);
+            let (value, line) = line_type_fallback(snapshot, kind, module, definition);
             (value, format!("{}; {line}.", missing("Den Linientyp")))
         }
         // So that the component carries the values of the presets itself (#344).
@@ -336,9 +337,17 @@ fn fallback(
 
 /// The kind `kind` in the middle of a sentence, e.g. „die Wand“, „das Fenster“.
 fn subject(kind: &ComponentKind) -> String {
-    let mut subject = kind.display_name_with_article().to_string();
-    subject[..1].make_ascii_lowercase();
-    subject
+    in_sentence(kind.display_name_with_article())
+}
+
+/// `text`, the start of a message or the label of a field, in the middle of a sentence, e.g.
+/// „oberes Geschoss“ for „Oberes Geschoss“.
+fn in_sentence(text: &str) -> String {
+    let mut rest = text.chars();
+    match rest.next() {
+        Some(first) => first.to_lowercase().chain(rest).collect(),
+        None => String::new(),
+    }
 }
 
 /// Replaces the Assembly at `index` of `parameters` by the thickness `thickness`, without
@@ -364,28 +373,31 @@ fn without_assembly(parameters: &mut Vec<ParameterSetting>, index: usize, thickn
     });
 }
 
-/// The value a new component of the kind `kind` gets for its field `key`, whose Line Type of
-/// the presets the project lacks (#471), and the end of the notice saying so: its contour the
-/// standard value, the first solid Line Type; the layer lines of a wall none, those of its
-/// Assembly.
+/// The value a new component of the kind `kind` gets for its field `definition`, whose Line Type
+/// of the presets the project lacks (#471), and the end of the notice saying so: the standard
+/// value, e.g. for its contour the first solid Line Type, or none, and what the lines the label
+/// names do then ([`ComponentModule::without_line_type`]).
 fn line_type_fallback(
     snapshot: &ProjectSnapshot,
     kind: &ComponentKind,
-    key: &str,
+    module: &dyn ComponentModule,
+    definition: &ParameterDefinition,
 ) -> (Option<ParameterValue>, String) {
+    let key = definition.key.as_str();
     let value = standard_value(snapshot, kind.record_text(), key);
     let name = match &value {
         Some(ParameterValue::Text(id)) => snapshot.cad_attribute_of(CadAttributeKind::LineType, id),
         _ => None,
     }
     .map(|entry| entry.name());
-    let component = kind.display_name_genitive();
-    let line = match (key, name) {
-        ("boundaryLineTypeRef", _) => {
-            format!("die Schichtlinien {component} haben den Linientyp ihres Aufbaus")
-        }
-        (_, Some(name)) => format!("die Kontur {component} hat „{name}“"),
-        (_, None) => format!("die Kontur {component} ist durchgezogen"),
+    // „Linientyp der Kontur“ names the contour.
+    let label = &definition.label;
+    let lines = label.strip_prefix("Linientyp der ").unwrap_or(label);
+    let lines = format!("die {lines} {}", kind.display_name_genitive());
+    let line = match (name, module.without_line_type(key)) {
+        (Some(name), _) => format!("{lines} hat „{name}“"),
+        (None, Some(without)) => format!("{lines} {without}"),
+        (None, None) => format!("{lines} ist durchgezogen"),
     };
     (value, line)
 }

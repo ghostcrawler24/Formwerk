@@ -67,6 +67,29 @@ fn the_text_of_a_file_in_a_commit_is_none_if_the_commit_has_no_such_file() {
     );
 }
 
+#[test]
+fn the_files_in_folders_come_from_every_commit_once() {
+    let (folder, first) = committed_repository();
+    let git = GitVersionControl;
+    let commit = |id: &str, text: &str| {
+        let path = format!("objects/{id}/object.json");
+        fs::create_dir_all(folder.path().join(&path).parent().unwrap()).unwrap();
+        fs::write(folder.path().join(&path), text).unwrap();
+        git.commit_file(folder.path(), id, &path).unwrap()
+    };
+    let wall = commit("wall-001", "wall");
+    let object = commit("generic-001", "old");
+    let changed = commit("generic-001", "new");
+    let files = |commits: &[&String]| {
+        let commits: Vec<String> = commits.iter().map(|commit| commit.to_string()).collect();
+        git.files_in_folders(folder.path(), &commits, "objects", "generic")
+            .unwrap()
+    };
+
+    assert!(files(&[&first, &wall]).is_empty(), "no folder, no Object");
+    assert_eq!(files(&[&object, &changed, &object]), [b"old", b"new"]);
+}
+
 fn committed_repository() -> (TemporaryFolder, String) {
     let folder = TemporaryFolder::new();
     let git = GitVersionControl;

@@ -12,26 +12,22 @@ export function firstSolidLineType(attributes: MockAttributes): string | null {
 }
 
 /**
- * The value a new `component` gets for its field `key`, whose Line Type `id` of the presets
- * `attributes` lack, and the notice in the core's words: its contour the first solid one, the
- * layer lines of a wall none, those of its Assembly.
+ * The value a new component, `component` in the genitive, gets for its field `key`, whose Line
+ * Type of the presets `attributes` lack, and the end of the notice in the core's words: its
+ * contour the first solid one, the layer lines of a wall none, those of its Assembly.
  */
 export function lineTypeFallback(
   attributes: MockAttributes,
-  component: "Wand" | "Decke",
+  component: string,
   key: string,
-  id: string,
-): { value: string | null; notice: string } {
+): { value: string | null; line: string } {
   const contour = key === "cutContourLineTypeRef";
   const value = contour ? firstSolidLineType(attributes) : null;
   const name = attributes.lineType.find((entry) => entry.id === value)?.values.name;
   const line = !contour
-    ? `die Schichtlinien der ${component} haben den Linientyp ihres Aufbaus`
+    ? `die Schichtlinien ${component} haben den Linientyp ihres Aufbaus`
     : value === null
-      ? `die Kontur der ${component} ist durchgezogen`
-      : `die Kontur der ${component} hat „${String(name)}“`;
-  return {
-    value,
-    notice: `Den Linientyp „${id}“ der Voreinstellung gibt es im Projekt nicht; ${line}.`,
-  };
+      ? `die Kontur ${component} ist durchgezogen`
+      : `die Kontur ${component} hat „${String(name)}“`;
+  return { value, line };
 }

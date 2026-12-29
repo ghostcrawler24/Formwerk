@@ -8,6 +8,8 @@
 //! no selection takes them, like those on a hidden Layer (#171), but independently of the
 //! Layers. With Saved Views (M14) the view keeps it.
 
+use crate::progress::Progress;
+use crate::state_scene::StatePainter;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
 impl Orchestrator {
@@ -23,20 +25,23 @@ impl Orchestrator {
             return Err(OrchestratorError::NoOpenProject);
         }
         self.renovation_filter = Some(filter_id.to_string());
-        let hidden = self.hidden_renovation_statuses();
+        let hidden_statuses = self.hidden_renovation_statuses();
         let project = self
             .open_project
             .as_mut()
             .ok_or(OrchestratorError::NoOpenProject)?;
         project.scenes = self.mesh_cache.scenes(
-            self.geometry_engine.as_ref(),
+            &StatePainter {
+                engine: self.geometry_engine.as_ref(),
+                sources: &self.component_sources,
+                pen_sets: &self.plan_pen_sets,
+                hidden_statuses,
+                view: None,
+                profiler: &self.profiler,
+            },
             &project.snapshot,
             &project.derived,
-            None,
-            &self.plan_pen_sets,
-            &hidden,
-            &self.component_sources,
-            &self.profiler,
+            Progress::none(),
         );
         self.project_state()
     }

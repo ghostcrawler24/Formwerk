@@ -329,6 +329,7 @@ fn an_unknown_name_gives_the_list_of_the_known_ones() {
     assert!(list.contains("„chair“"), "{list}");
     for name in [
         "`wall`",
+        "`freeform`",
         "`genericObject`",
         "`layer`",
         "`buildingMaterial`",
@@ -439,6 +440,20 @@ fn describe_type_for_a_command_shows_the_changed_and_deleted_files_as_they_were_
         );
         assert!(!after_part.contains("Dateien vorher"), "{example}");
     }
+}
+
+#[test]
+fn a_kind_has_its_german_name_in_the_heading_if_it_has_one() {
+    let (results, _) = describe(&["freeform", "genericObject"]);
+
+    let headings: Vec<Option<&str>> = results.iter().map(|text| text.lines().next()).collect();
+    assert_eq!(
+        headings,
+        [
+            Some("# Bauteilart `freeform` (Freiform)"),
+            Some("# Bauteilart `genericObject`")
+        ]
+    );
 }
 
 #[test]

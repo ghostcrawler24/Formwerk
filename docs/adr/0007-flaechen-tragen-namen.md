@@ -59,3 +59,19 @@ opencascade-rs liefert für Extrusion und Boolesche Operationen keine History de
 - **Szene und *3D*-View** nutzen die Gruppen noch nicht; `SceneMesh` und `FakeEngine` des Orchestrators bleiben ohne Gruppen, bis #187 die Oberfläche je Gruppe festlegt (`sideSurfaces` der Seite, sonst die des Baustoffs) und die *3D*-View sie als `BufferGeometry.groups` übernimmt. Seit [#187](https://github.com/ghostcrawler24/Formwerk/issues/187) so gebaut: `SceneMesh.groups` (`SceneFaceGroup { name, start, count, surfaceId }`), die *3D*-View mit einem Material je Gruppe, und `FakeEngine` gibt jedem Namen ein Dreieck.
 - **Cache-Key** und typisierte Wandparameter ([ADR 0004](0004-typisierte-wandparameter-vom-kernel.md)) bleiben, wie sie sind: Die Namen folgen aus der Form der Wand.
 - **Kosten:** Die Zuordnung vergleicht jedes Dreieck mit jeder Fläche der Extrusionen; sie zählt im Messbefehl (`examples/measure.rs`) zum Schritt *conversion*.
+
+## Nachtrag M5.3 (29.12.2026): Flächennamen je Art
+
+Alle Namen, die `geometry` heute vergibt. Ein neues Bauteil trägt seine hier ein ([Rezept](../agents/neues-werkzeug.md)).
+
+| Art | Namen | Vergeben in |
+| --- | --- | --- |
+| Wand | `left`, `right`, `start`, `end`, `bottom`, `top`, `boundary-<n>`, `notch` | `wall_body.rs`, `slab_joint.rs` |
+| Wand, an einer Öffnung | `reveal-left`, `reveal-right` (von außen gesehen), `reveal-top`, `reveal-bottom`; `wrap` für den Streifen einer umgeschlagenen Schicht; `pocket` für die Wandtasche einer Schiebetür | `wall_opening.rs`, `wall_pocket.rs` |
+| Decke | `top`, `bottom`, `edge-<n>`, `cutout-<k>-edge-<n>`, `boundary-<n>`, `slope-divider`, `notch` | `slab_body.rs`, `slab_joint.rs` |
+| Fenster | `frame` (Rahmen, auch der Eckpfosten), `mullion`, `transom`, `sash`, `glass`, `sill-interior`, `sill-exterior` | `window_body.rs` |
+| Tür | `door-frame` (Zarge), `leaf` (Türblatt), `leaf-glass`, `handle` | `door_body.rs`, `door_body/sliding.rs` |
+| Freiform, Objekt | keine, sie haben noch keinen Körper | – |
+
+- **Zwei Arten von Namen:** Wand und Decke benennen jede Seite für sich, weil eine Seite eine eigene Oberfläche haben kann. Fenster und Tür benennen das **Teil**; alle seine Flächen heißen gleich, weil es genau einen Baustoff hat ([Fenster und Tür](../../Documentation/zeichenwerkzeuge/fenster-tuer.md#flächennamen)).
+- **Schnittmenge `Intersection` (geplant, M11):** Für sie gilt die Regel von Union und Difference: Jede Fläche des Ergebnisses behält den Namen der Fläche eines Operanden, auf der sie liegt. Fallen Flächen beider Körper zusammen, gewinnt die erste in der Reihenfolge des Baums.
