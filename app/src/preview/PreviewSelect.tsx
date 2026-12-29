@@ -29,13 +29,15 @@ export interface PreviewOption {
  * Enter or Space or a click choose, Escape, the button again, Tab, a pointer elsewhere and
  * scrolling around it fold it in without a change. A choice goes to `onChoose` only if it
  * differs from `value`. The list lies over everything below the button, or above it where the
- * window ends, so that neither a dialog nor the infobox cuts it off.
+ * window ends, so that neither a dialog nor the infobox cuts it off. `disabled`, it shows the
+ * chosen option with its preview, but neither chooses nor folds out (#472).
  */
 export function PreviewSelect({
   label,
   value,
   options,
   invalid = false,
+  disabled = false,
   className,
   onChoose,
 }: {
@@ -43,6 +45,7 @@ export function PreviewSelect({
   value: string;
   options: readonly PreviewOption[];
   invalid?: boolean;
+  disabled?: boolean;
   /** The class of the list to choose from, e.g. `field-input`. */
   className?: string;
   onChoose: (value: string) => void;
@@ -148,6 +151,7 @@ export function PreviewSelect({
         className={className}
         aria-label={label}
         aria-invalid={invalid}
+        disabled={disabled}
         value={value}
         onChange={(event) => onChoose(event.target.value)}
       >
@@ -166,6 +170,7 @@ export function PreviewSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
+        disabled={disabled}
         onClick={() => (open ? fold() : unfold())}
       >
         <PreviewPicture preview={chosen?.preview ?? null} />

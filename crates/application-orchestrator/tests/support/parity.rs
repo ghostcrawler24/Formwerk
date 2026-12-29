@@ -24,9 +24,10 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use application_orchestrator::{
-    ChangeResult, CommentThread, CompareModelScene, CompareScene, ErrorMessage, HistoryCommit,
-    MergeModelScene, MergeScene, MergeScenes, MergeState, ModelBranch, Note, Orchestrator,
-    ProjectState, PullOutcome, connect_remote, fetch_remote, pull_remote, push_remote,
+    CadAttributeKind, ChangeResult, CommentThread, CompareModelScene, CompareScene, ErrorMessage,
+    HistoryCommit, MergeModelScene, MergeScene, MergeScenes, MergeState, ModelBranch, Note,
+    Orchestrator, ProjectState, PullOutcome, connect_remote, fetch_remote, pull_remote,
+    push_remote,
 };
 use git2::{Repository, RepositoryInitOptions};
 use serde::de::DeserializeOwned;
@@ -338,6 +339,37 @@ fn play(
         return orchestrator
             .branch_comment_threads(&arg::<String>(args, 0))
             .map(|threads| comment_threads_view(&threads))
+            .map_err(ErrorMessage::from);
+    }
+    // What the settings dialog of a view on a Model Branch names (#472): the Storeys a wall can
+    // stand on, and the names of the Layer Combinations, the kind a new project has none of, as
+    // the mock starts with other CAD Attributes than the core.
+    if method == "branchParameterList" {
+        return orchestrator
+            .branch_parameter_list(&arg::<String>(args, 0), &arg::<String>(args, 1))
+            .map(|list| {
+                let storeys: Vec<&str> = list
+                    .iter()
+                    .filter(|parameter| parameter.key == "baseStorey")
+                    .flat_map(|parameter| &parameter.options)
+                    .map(|option| option.label.as_str())
+                    .collect();
+                json!({ "baseStorey": storeys })
+            })
+            .map_err(ErrorMessage::from);
+    }
+    if method == "branchCadAttributes" {
+        return orchestrator
+            .branch_cad_attributes(&arg::<String>(args, 0))
+            .map(|lists| {
+                let names: Vec<&str> = lists
+                    .iter()
+                    .filter(|list| list.kind == CadAttributeKind::LayerCombination)
+                    .flat_map(|list| &list.entries)
+                    .map(|entry| entry.name.as_str())
+                    .collect();
+                json!({ "layerCombination": names })
+            })
             .map_err(ErrorMessage::from);
     }
     if method == "switchBranch" {

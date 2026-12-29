@@ -5,7 +5,6 @@
  */
 
 import type { ParameterDefinition, ParameterValue } from "../BackendClient";
-import type { MockAttributes } from "./Attributes";
 
 /** The sides of a kind that can have a Surface of their own, each with its label. */
 type Sides = readonly (readonly [side: string, label: string])[];
@@ -57,11 +56,6 @@ export function sideSurfaceParameters(sides: Sides): ParameterDefinition[] {
     },
     ...sides.map(([side, label]) => surface(`sideSurfaces.${side}`, label, true)),
   ];
-}
-
-/** The Surfaces of `attributes`, as options. */
-export function surfaceOptions(attributes: MockAttributes): { value: string; label: string }[] {
-  return attributes.surface.map(({ id, values }) => ({ value: id, label: String(values.name) }));
 }
 
 /**

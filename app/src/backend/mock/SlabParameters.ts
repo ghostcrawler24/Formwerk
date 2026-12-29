@@ -16,7 +16,6 @@ import type {
 import { roundCoordinate } from "../../plan/WallPlan";
 import type { MockAttributes } from "./Attributes";
 import {
-  isMockUsedWith,
   MOCK_ASSEMBLIES,
   MOCK_LAYERS,
   MOCK_LINE_TYPES,
@@ -29,7 +28,6 @@ import {
   hasSeparateSides,
   MOCK_SLAB_SIDES,
   sideSurfaceParameters,
-  surfaceOptions,
   switchSides,
 } from "./SideSurfaces";
 import { slopeErrors } from "./SlabSlopes";
@@ -88,7 +86,7 @@ export const MOCK_SLAB_PARAMETERS: ParameterDefinition[] = (() => {
       min: { value: 0, inclusive: true },
       condition: onlyWith("referenceSide", "free"),
     }),
-    // The options are the Storeys of the open project (see `slabParameterList`).
+    // The options are the Storeys of the open project (see `toolParameterList`).
     parameter("baseStorey", "Bezugsgeschoss", "storeys", "storey"),
     parameter("baseOffset", "Versatz", "storeys", "length"),
     parameter("function", "Funktion", "general", "choice", {
@@ -165,30 +163,6 @@ export const MOCK_SLAB_PARAMETERS: ParameterDefinition[] = (() => {
     parameter("description", "Beschreibung", "general", "text", { optional: true }),
   ];
 })();
-
-/**
- * The parameter list of the slab with the Hatch Patterns of `attributes` that are used with
- * `cover` as the options of the cover hatch (#320) and with its Surfaces, like the kernel's.
- */
-export function slabParameterList(
-  attributes: MockAttributes,
-  storeys: readonly { value: string; label: string }[] = [],
-): ParameterDefinition[] {
-  return structuredClone(MOCK_SLAB_PARAMETERS).map((parameter) =>
-    parameter.kind === "storey"
-      ? { ...parameter, options: [...storeys] }
-      : parameter.key === "coverHatchRef"
-      ? {
-          ...parameter,
-          options: attributes.hatchPattern
-            .filter((entry) => isMockUsedWith(entry, "cover"))
-            .map((entry) => ({ value: entry.id, label: String(entry.values.name ?? "") })),
-        }
-      : parameter.attributeKind === "surface"
-        ? { ...parameter, options: surfaceOptions(attributes) }
-        : parameter,
-  );
-}
 
 /** The parameters of the Werkzeug-Voreinstellungen of the slab: without the description. */
 export const MOCK_SLAB_PRESET_PARAMETERS: ParameterDefinition[] = MOCK_SLAB_PARAMETERS.filter(

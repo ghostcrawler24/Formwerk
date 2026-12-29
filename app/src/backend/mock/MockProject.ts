@@ -2064,18 +2064,22 @@ export function mockEntities(state: MockProjectState): MockEntities {
       recordPath:
         host === undefined ? `objects/${entityId}/object.json` : `objects/${host}/${entityId}.json`,
       contents: JSON.stringify([
-        project.scenes.map((scene) => [
-          scene.walls.filter((wall) => wall.entityId === entityId),
-          scene.meshes.filter((mesh) => mesh.entityId === entityId),
-          // A slab by its scene data too, e.g. a cut-out the mock's mesh leaves out (#307)
-          // or its slope arrows (#314).
-          (scene.slabs ?? []).filter((slab) => slab.entityId === entityId),
-          // Without its reveal, which follows from its values or those of its type: a change
-          // to the type is no change of the window (#345).
-          (scene.openings ?? [])
-            .filter((opening) => opening.entityId === entityId)
-            .map(({ reveal: _reveal, ...opening }) => opening),
-        ]),
+        project.scenes.flatMap((scene) => {
+          const shown = [
+            scene.walls.filter((wall) => wall.entityId === entityId),
+            scene.meshes.filter((mesh) => mesh.entityId === entityId),
+            // A slab by its scene data too, e.g. a cut-out the mock's mesh leaves out (#307)
+            // or its slope arrows (#314).
+            (scene.slabs ?? []).filter((slab) => slab.entityId === entityId),
+            // Without its reveal, which follows from its values or those of its type: a change
+            // to the type is no change of the window (#345).
+            (scene.openings ?? [])
+              .filter((opening) => opening.entityId === entityId)
+              .map(({ reveal: _reveal, ...opening }) => opening),
+          ];
+          // Only its own Storey: another one more or less is no change of the 3D Object (#472).
+          return shown.every((part) => part.length === 0) ? [] : [[scene.storeyId, shown]];
+        }),
         project.geometryHints.filter((hint) => hint.entityId === entityId),
         parameters.get(entityId) ?? null,
       ]),

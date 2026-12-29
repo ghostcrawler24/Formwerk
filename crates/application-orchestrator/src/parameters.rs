@@ -280,16 +280,7 @@ impl Orchestrator {
         &self,
         tool: &str,
     ) -> Result<Vec<ParameterDefinition>, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
-        let list = project_kernel::parameter_list(tool).ok_or_else(|| {
-            OrchestratorError::NoParameterList {
-                tool: tool.to_string(),
-            }
-        })?;
-        Ok(list
-            .into_iter()
-            .map(|parameter| definition(snapshot, parameter))
-            .collect())
+        parameter_list_of(&self.current_project()?.snapshot, tool)
     }
 
     /// The values of the components `entity_ids` of the open project, per parameter of
@@ -405,6 +396,23 @@ impl Orchestrator {
         result.add_notice(notice);
         Ok(result)
     }
+}
+
+/// The parameter list of the tool `tool` with the CAD Attributes and Storeys of the state
+/// `snapshot`, as [`Orchestrator::parameter_list`] says: the open project, or the state of a
+/// commit for a view on a Model Branch (#472).
+pub(crate) fn parameter_list_of(
+    snapshot: &ProjectSnapshot,
+    tool: &str,
+) -> Result<Vec<ParameterDefinition>, OrchestratorError> {
+    let list =
+        project_kernel::parameter_list(tool).ok_or_else(|| OrchestratorError::NoParameterList {
+            tool: tool.to_string(),
+        })?;
+    Ok(list
+        .into_iter()
+        .map(|parameter| definition(snapshot, parameter))
+        .collect())
 }
 
 /// The values of the components `entity_ids` of the state `snapshot`, merged as

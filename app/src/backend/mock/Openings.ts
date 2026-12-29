@@ -299,7 +299,7 @@ export const MOCK_WINDOW_PARAMETERS: ParameterDefinition[] = (() => {
       attributeKind: "layer",
       options: MOCK_LAYERS,
     }),
-    // The Window Type (#344); the types of the project as options (`withTypeOptions`).
+    // The Window Type (#344); the types of the project as options (`toolParameterList`).
     parameter("typeRef", "Typ", "structure", "cadAttribute", {
       attributeKind: "windowType",
       optional: true,

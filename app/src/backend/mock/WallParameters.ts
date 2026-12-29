@@ -30,7 +30,6 @@ import {
   hasSeparateSides,
   MOCK_WALL_SIDES,
   sideSurfaceParameters,
-  surfaceOptions,
   switchSides,
 } from "./SideSurfaces";
 import { slabContour, slabSurfaces } from "./SlabParameters";
@@ -540,37 +539,6 @@ export function layerOptions(attributes: MockAttributes): { value: string; label
     value: id,
     label: String(values.name),
   }));
-}
-
-/**
- * The parameter list of the wall like the kernel's, with the CAD Attributes `attributes` (its
- * Layers and Surfaces, only the Assemblies for walls, #181) and `storeys` as options.
- */
-export function wallParameterList(
-  attributes: MockAttributes,
-  storeys: readonly { value: string; label: string }[],
-): ParameterDefinition[] {
-  const notForWalls = (id: string) =>
-    attributes.assembly.some((entry) => entry.id === id && !isMockUsedWith(entry, "wall"));
-  const surfaces = surfaceOptions(attributes);
-  return structuredClone(MOCK_WALL_PARAMETERS).map((parameter) => {
-    if (parameter.kind === "storey") {
-      return { ...parameter, options: [...storeys] };
-    }
-    if (parameter.key === "assemblyRef") {
-      return {
-        ...parameter,
-        options: parameter.options.filter(({ value }) => !notForWalls(value)),
-      };
-    }
-    if (parameter.attributeKind === "surface") {
-      return { ...parameter, options: surfaces };
-    }
-    if (parameter.key === "layerRef") {
-      return { ...parameter, options: layerOptions(attributes) };
-    }
-    return parameter;
-  });
 }
 
 /**

@@ -4237,6 +4237,52 @@ fn branch_floor_plan() {
 }
 
 #[test]
+fn branch_names() {
+    check_parity(
+        "branch-namen",
+        "Was der nur lesbare Einstellungsdialog einer View auf einem Branch nennt (#472): eine \
+         Wand, Model Commit; in variante ein Dachgeschoss und eine Layer-Kombination, committet; \
+         zurück auf main. Die Parameterliste und die CAD-Attribute von variante nennen beide, die \
+         von main nicht. Ein unbekannter Branch und ein Werkzeug ohne Parameterliste sind Fehler.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("modelCommit", json!(["Eine Wand", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 },
+                    { "id": null, "name": "Dachgeschoss", "elevation": 3.0, "height": 3.0 }
+                ]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([
+                    [{
+                        "action": "create",
+                        "kind": "layerCombination",
+                        "settings": [
+                            { "key": "name", "value": "Nur Rohbau" },
+                            { "key": "layers", "value": [] }
+                        ]
+                    }],
+                    null
+                ]),
+            ),
+            call("modelCommit", json!(["Dachgeschoss und Kombination", ""])),
+            call("switchBranch", json!(["main"])),
+            call("branchParameterList", json!(["variante", "wall"])),
+            call("branchParameterList", json!(["main", "wall"])),
+            call("branchCadAttributes", json!(["variante"])),
+            call("branchCadAttributes", json!(["main"])),
+            call("branchParameterList", json!(["skizze", "wall"])),
+            call("branchCadAttributes", json!(["skizze"])),
+            call("branchParameterList", json!(["variante", "roof"])),
+        ],
+    );
+}
+
+#[test]
 fn take_over_from_branch() {
     check_parity(
         "uebernehmen",

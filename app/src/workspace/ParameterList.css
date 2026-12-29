@@ -3,6 +3,12 @@
   width: 380px;
 }
 
+/* „Nur lesbar: <branch>“ above the settings on another branch (#472), like its band. */
+.settings-read-only {
+  color: var(--warning);
+  font-weight: 600;
+}
+
 .parameter-list {
   display: flex;
   flex-direction: column;
