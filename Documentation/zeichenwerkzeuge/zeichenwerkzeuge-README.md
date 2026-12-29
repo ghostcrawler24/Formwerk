@@ -23,7 +23,7 @@ Die Stand-Angaben sind in der [Übersicht](../Documentation-README.md#stand-begr
 | Zone / Raum | `zone` | Block | 3 | Beschlossen am 21.10.2026, kommt mit M19 | [zone.md](zone.md) |
 | Durchbruch (bis 23.11.2026 „Öffnung“) | `penetration` | Subblock (in Wand, Decke, Dach) | 3 | Beschlossen am 21.10.2026, kommt mit M20 | [oeffnung.md](oeffnung.md) |
 | Verschneidung (kein Bauteil, Beziehung) | – | – | 3 | Beschlossen am 21.10.2026; Element-Verweis und Schnittmenge mit M11, Werkzeug mit M20 | [verschneidung.md](verschneidung.md) |
-| Stütze, Balken | `column`, `beam` | Block | – | Prototyp, aber **Später** (seit 13.10.2026, bestätigt am 21.10.2026) | [stuetze-balken.md](stuetze-balken.md) |
+| Stütze, Balken | `column`, `beam` | Block | – | **Später** (seit 13.10.2026, bestätigt am 21.10.2026); nicht im Kernel | [stuetze-balken.md](stuetze-balken.md) |
 | Geländer, Dachfenster, Vorhangfassade, Gelände, Haustechnik | – | – | – | Später | [zurueckgestellt.md](zurueckgestellt.md) |
 
 **Priorität 3** (seit 21.10.2026, [Archicad-Kernfunktionen](../archicad-funktionen.md)): im MVP, gebaut nach Priorität 1 und 2. `type` der Zone ist ein Vorschlag, fest wird er im Spec; der Durchbruch heißt `penetration` (beschlossen am 23.11.2026). „Öffnung“ ist der Oberbegriff für Fenster und Tür.

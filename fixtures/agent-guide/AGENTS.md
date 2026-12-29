@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 12 -->
+<!-- Version der Agent-Doku: 13 -->
 
 # Formwerk-Projekt für Agents
 
@@ -143,34 +143,6 @@ weder `id` noch `branchId` noch einen Verweis.
 - Die Decke liegt auf einem Layer des Projekts (layerRef), und ihre Verweise auf Baustoff, Aufbau, Linientyp und Oberflächen nennen bestehende Einträge der CAD-Attribute.
 - Der Konturstift (parameters.cutContourPen, 1 bis 255, ohne: Stift 1) und der Linientyp der Kontur (parameters.cutContourLineTypeRef, ohne: durchgezogen) zeichnen den Umriss und die Aussparungen im Grundriss.
 - Eine Oberfläche (parameters.surface) gilt für alle Seiten der Decke; parameters.sideSurfaces gibt der Oberseite (top), der Unterseite (bottom) und allen Kanten zusammen (edge, Umriss und Aussparungen) je eine eigene, die vorgeht. Eine Seite ohne beides und die Flächen im Innern zeigen den Baustoff ihrer Schicht.
-
-## Bauteilart `column`
-
-### Felder
-
-- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
-- `description` (Beschreibung), im Record `description`: Text; darf leer sein
-
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
-
-### Regeln
-
-- Die Stütze steht auf einem Base Storey des Projekts (references.baseStorey).
-- Die Stütze liegt auf einem Layer des Projekts (layerRef).
-
-## Bauteilart `beam`
-
-### Felder
-
-- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
-- `description` (Beschreibung), im Record `description`: Text; darf leer sein
-
-Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
-
-### Regeln
-
-- Der Unterzug steht auf einem Base Storey des Projekts (references.baseStorey).
-- Der Unterzug liegt auf einem Layer des Projekts (layerRef).
 
 ## Bauteilart `window` (Fenster)
 
@@ -4391,7 +4363,7 @@ Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
 **Component Kind (Bauteilart)**:
-Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `column` (Stütze), `beam` (Balken), `window` (Fenster), `door` (Tür) und `genericObject`, das im Code noch die Freeform ist; nach [ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md) heißt die Freeform `freeform`, und `genericObject` bleibt dem Object. Sie kennt ihren Anzeigenamen („Wand“) und den Layer, auf den neue Bauteile ohne eigenen kommen. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür) und `genericObject`, das im Code noch die Freeform ist; nach [ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md) heißt die Freeform `freeform`, und `genericObject` bleibt dem Object. Sie kennt ihren Anzeigenamen („Wand“) und den Layer, auf den neue Bauteile ohne eigenen kommen. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
 **Component Module (Bauteilmodul)**:

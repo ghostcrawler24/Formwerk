@@ -89,15 +89,7 @@ fn status(fixture: &ProjectFixture, id: &str) -> Option<ParameterValue> {
 
 #[test]
 fn the_main_node_of_every_kind_has_the_renovation_status_once_before_the_description() {
-    for tool in [
-        "wall",
-        "slab",
-        "column",
-        "beam",
-        "window",
-        "door",
-        "genericObject",
-    ] {
+    for tool in ["wall", "slab", "window", "door", "genericObject"] {
         let list = parameter_list(tool).expect("every kind has a parameter list");
         let keys = list
             .iter()

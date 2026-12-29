@@ -267,7 +267,7 @@ pub fn check_tool_setting(
 /// to one component and so is never a preset, picked up by the Pipette or given by the
 /// Spritze, without the Base Storey (#324), since a new component stands on the active
 /// Storey, and without computed values (`read_only`, #333), e.g. the frame size of a window.
-/// `None` for a tool without a list of its own kind, e.g. a column.
+/// `None` for a tool without a list of its own kind, e.g. a freeform.
 pub fn preset_parameter_list(tool: &str) -> Option<Vec<ParameterDefinition>> {
     let mut list = component_module(&ComponentKind::from_record_text(tool))?.parameter_list()?;
     list.retain(|parameter| parameter.key != BASE_STOREY && !parameter.read_only);

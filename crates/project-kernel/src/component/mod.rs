@@ -12,8 +12,6 @@
 //! box arithmetic of bounding boxes and quantities; the description of every kind stands
 //! once in `description.rs`. See ADR 0010.
 
-mod beam;
-mod column;
 pub(crate) mod contour;
 pub(crate) mod description;
 pub(crate) mod door;
@@ -162,8 +160,6 @@ pub fn component_module(kind: &ComponentKind) -> Option<&'static dyn ComponentMo
     match kind {
         ComponentKind::Wall => Some(&wall::Wall),
         ComponentKind::Slab => Some(&slab::Slab),
-        ComponentKind::Column => Some(&column::Column),
-        ComponentKind::Beam => Some(&beam::Beam),
         ComponentKind::Window => Some(&window::Window),
         ComponentKind::Door => Some(&door::Door),
         ComponentKind::GenericObject => Some(&generic_object::GenericObject),

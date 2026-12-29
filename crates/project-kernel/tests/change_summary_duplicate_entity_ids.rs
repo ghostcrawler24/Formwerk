@@ -11,7 +11,7 @@ use project_fixture::ProjectFixture;
 const FIRST_DUPLICATE: &str = r#"{"id":"window-duplicate-001","recordSchemaVersion":1,"type":"window","role":"subblock","name":"First duplicate","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.5}}"#;
 const CHANGED_FIRST_DUPLICATE: &str = r#"{"id":"window-duplicate-001","recordSchemaVersion":1,"type":"window","role":"subblock","name":"Changed first duplicate","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.5}}"#;
 const LAST_DUPLICATE: &str = r#"{"id":"window-duplicate-001","recordSchemaVersion":1,"type":"window","role":"subblock","name":"Last duplicate","layerRef":"layer-001","references":{"hostRef":"wall-001"},"placement":{"coordinateFrame":"host"},"parameters":{"opening":{"centerDistanceAlongHost":2,"width":1,"height":1},"sillHeight":0.5}}"#;
-const CREATED_OBJECT: &str = r#"{"id":"column-created-001","recordSchemaVersion":1,"type":"column","role":"block","name":"Created object","layerRef":"layer-001","references":{"baseStorey":"storey-ground"}}"#;
+const CREATED_OBJECT: &str = r#"{"id":"wall-created-001","recordSchemaVersion":1,"type":"wall","role":"block","name":"Created object","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"axis":[[0,0,0],[4,0,0]]},"parameters":{"height":2.8,"thickness":0.24}}"#;
 const WINNING_VIEW: &str = r#"{"id":"window-duplicate-001","recordSchemaVersion":1,"type":"view","viewType":"plan","name":"Winning view","dependencies":{"objectRefs":["wall-001"]},"display":{"style":"hiddenLine"}}"#;
 
 #[test]
@@ -84,7 +84,7 @@ fn removing_the_indexed_winner_updates_to_the_remaining_duplicate() {
     before_fixture.write("objects/z/window-duplicate-001.json", LAST_DUPLICATE);
     let after_fixture = ProjectFixture::new();
     after_fixture.write("objects/a/window-duplicate-001.json", FIRST_DUPLICATE);
-    after_fixture.write("objects/column-created-001/object.json", CREATED_OBJECT);
+    after_fixture.write("objects/wall-created-001/object.json", CREATED_OBJECT);
 
     let before = load_project(before_fixture.path()).expect("before Project Snapshot should load");
     let after = load_project(after_fixture.path()).expect("after Project Snapshot should load");
@@ -114,15 +114,15 @@ fn removing_the_indexed_winner_updates_to_the_remaining_duplicate() {
     let created = &summary.entries()[1];
     assert_eq!(created.operation(), ChangeOperation::Created);
     assert_eq!(created.entity_kind(), EntityKind::Object3d);
-    assert_eq!(created.entity_id(), "column-created-001");
+    assert_eq!(created.entity_id(), "wall-created-001");
     assert_eq!(created.record_paths().before(), None);
     assert_eq!(
         created.record_paths().after(),
-        Some(Path::new("objects/column-created-001/object.json"))
+        Some(Path::new("objects/wall-created-001/object.json"))
     );
     assert_eq!(created.validation_status(), ValidationStatus::Valid);
     assert!(created.warning_references().is_empty());
-    assert_eq!(created.summary(), "Created 3D Object column-created-001");
+    assert_eq!(created.summary(), "Created 3D Object wall-created-001");
 }
 
 #[test]

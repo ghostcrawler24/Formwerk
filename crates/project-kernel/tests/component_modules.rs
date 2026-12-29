@@ -79,8 +79,6 @@ fn the_registry_has_a_module_for_every_known_kind_and_none_for_an_unknown_one() 
     for kind in [
         ComponentKind::Wall,
         ComponentKind::Slab,
-        ComponentKind::Column,
-        ComponentKind::Beam,
         ComponentKind::Window,
         ComponentKind::Door,
         ComponentKind::GenericObject,
@@ -316,7 +314,7 @@ fn a_door_has_its_bounding_box_in_the_wall_and_its_quantities() {
 
 #[test]
 fn every_known_kind_names_its_checks_across_records_as_short_sentences() {
-    assert_eq!(ComponentKind::KNOWN.len(), 7);
+    assert_eq!(ComponentKind::KNOWN.len(), 5);
     for kind in ComponentKind::KNOWN {
         let rules = module(kind.clone()).rules();
         assert!(!rules.is_empty(), "{kind:?} names no rule");

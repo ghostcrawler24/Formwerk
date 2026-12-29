@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::derivation::number_array2_field;
 use crate::derived_outputs::BoundingBox;
 
-/// `parameters.size` of a slab, column or beam, else `parameters.profileSize`.
+/// `parameters.size` of a slab, else `parameters.profileSize`.
 pub(super) fn profile_size(json: &Value) -> Option<[f64; 2]> {
     let parameters = json.get("parameters")?;
     number_array2_field(parameters, "size")

@@ -263,7 +263,7 @@ fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_diff
         (
             Object3d,
             "objects/shared/object.json",
-            r#"{"id":"shared","recordSchemaVersion":1,"type":"column","role":"block","name":"Shared column","layerRef":"layer-001","references":{"baseStorey":"storey-ground"}}"#,
+            r#"{"id":"shared","recordSchemaVersion":1,"type":"slab","role":"block","name":"Shared slab","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"parameters":{"thickness":0.2}}"#,
         ),
         (
             View,
@@ -363,7 +363,7 @@ fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_diff
             .iter()
             .map(|object| (object.id(), object.object_type()))
             .collect::<Vec<_>>(),
-        [("shared", "column"), ("wall-001", "wall")]
+        [("shared", "slab"), ("wall-001", "wall")]
     );
     assert_eq!(
         snapshot
@@ -399,12 +399,12 @@ fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_diff
     assert_eq!(
         diagnostic_tuples(&report),
         [
-            // The column is named `shared` on purpose, which is no `column-` ID (#356).
+            // The slab is named `shared` on purpose, which is no `slab-` ID (#356).
             (
                 Error,
                 Some(Path::new("objects/shared/object.json")),
                 Some("shared"),
-                "3D Object id shared must begin with column- like every column"
+                "3D Object id shared must begin with slab- like every slab"
             ),
             // It has no hyphen either, which is no Main ID form (#457).
             (

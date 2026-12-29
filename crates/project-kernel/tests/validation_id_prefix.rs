@@ -60,10 +60,5 @@ fn every_component_kind_names_its_prefix_in_its_module() {
         .map(|kind| component_module(kind).unwrap().id_prefix())
         .collect::<Vec<_>>();
 
-    assert_eq!(
-        prefixes,
-        [
-            "wall", "slab", "column", "beam", "window", "door", "generic"
-        ]
-    );
+    assert_eq!(prefixes, ["wall", "slab", "window", "door", "generic"]);
 }

@@ -17,10 +17,6 @@ pub enum ComponentKind {
     Wall,
     /// Decke (`slab`).
     Slab,
-    /// Stütze (`column`).
-    Column,
-    /// Unterzug (`beam`).
-    Beam,
     /// Fenster (`window`), a Subblock of a wall.
     Window,
     /// Tür (`door`), a Subblock of a wall.
@@ -34,11 +30,9 @@ pub enum ComponentKind {
 impl ComponentKind {
     /// Every known kind, the MVP object type set, in the order of the enum: for whoever lists
     /// them, e.g. the documentation for the AI (#286).
-    pub const KNOWN: [ComponentKind; 7] = [
+    pub const KNOWN: [ComponentKind; 5] = [
         Self::Wall,
         Self::Slab,
-        Self::Column,
-        Self::Beam,
         Self::Window,
         Self::Door,
         Self::GenericObject,
@@ -49,8 +43,6 @@ impl ComponentKind {
         match text {
             "wall" => Self::Wall,
             "slab" => Self::Slab,
-            "column" => Self::Column,
-            "beam" => Self::Beam,
             "window" => Self::Window,
             "door" => Self::Door,
             "genericObject" => Self::GenericObject,
@@ -69,8 +61,6 @@ impl ComponentKind {
         match self {
             Self::Wall => "wall",
             Self::Slab => "slab",
-            Self::Column => "column",
-            Self::Beam => "beam",
             Self::Window => "window",
             Self::Door => "door",
             Self::GenericObject => "genericObject",
