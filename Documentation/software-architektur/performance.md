@@ -545,14 +545,15 @@ flowchart TD
 
 ### 3.6 Fang auf Schnittpunkte ohne O(n²) pro Mausbewegung
 
-[DrawingAid.ts:344-358](../../app/src/workspace/DrawingAid.ts#L344-L358) berechnet bei jeder
-Mausbewegung die Schnittpunkte **aller** Wandpaare. Das sind bei 400 Wänden etwa 80 000
-Schnittberechnungen pro Event.
+Gebaut mit M26 (#504). Vorher schnitt `snapToIntersection` bei jeder Mausbewegung **alle**
+Wandpaare (bei 400 Wänden etwa 80 000 Schnittberechnungen pro Event).
 
-- Kurzfristig: Wände vorher auf einen Radius um den Cursor filtern (Bounding Box der
-  verlängerten Achse gegen Fang-Radius).
-- Besser: die Schnittpunkte einmal pro Szene vorberechnen und in einem räumlichen Index
-  (Grid) ablegen; pro Mausbewegung nur die Nachbarzellen fragen (siehe 6.3).
+- [DrawingAid.ts](../../app/src/workspace/DrawingAid.ts) schneidet paarweise nur noch Wände,
+  deren verlängerte Achse den Fangkreis trifft (exakter Abstand Punkt–Gerade, mit 1 µm Reserve
+  für die Rundung am Rand). Gefundene Punkte und Auswahl sind dieselben wie beim Vergleich
+  aller Paare.
+- Bogenwände nehmen am Schnittpunkt-Fang nicht teil, es braucht für sie keinen Kreisabstand.
+- Nichts wird pro Szene vorberechnet. Ein räumlicher Index bleibt Thema von 6.3.
 
 ---
 
