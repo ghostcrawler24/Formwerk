@@ -230,15 +230,16 @@ fn migrating_the_current_branch_reports_up_to_the_total() {
     open(&mut orchestrator, folder.path());
     set_test_author(folder.path());
     orchestrator.model_commit("Zwei Wände", "").unwrap();
-    // Made by Git alone, as before the ID system: without a Branch Code.
+    draw_wall(&mut orchestrator, 9.0);
+    orchestrator.close_project();
+    // Made and made current by Git alone, as before the ID system: without a Branch Code. The
+    // Working Changes come along, so opening asks.
     {
         let repository = Repository::open(folder.path()).unwrap();
         let head = repository.head().unwrap().peel_to_commit().unwrap();
         repository.branch("variante", &head, false).unwrap();
+        repository.set_head("refs/heads/variante").unwrap();
     }
-    orchestrator.switch_branch("variante", None).unwrap();
-    draw_wall(&mut orchestrator, 9.0);
-    orchestrator.close_project();
     let state = orchestrator.open_project(folder.path()).unwrap();
     assert_eq!(state.id_migration_pending.as_deref(), Some("variante"));
     taken(&reports);
