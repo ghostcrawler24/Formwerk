@@ -35,6 +35,7 @@ const DOOR: OpeningToolDescription = {
     "doorFrame.width": 0.05,
     "doorFrame.depth": 0.1,
     overlap: 0.05,
+    activeLeafShare: 0.5,
   },
   byClick: ["hingeSide", "swingSide", "slideTo"],
 };
@@ -63,7 +64,8 @@ export function dinText({ hinge, swing }: Quadrant): string {
  * typed is that gap. The first click sets the place;
  * then the quadrant under the pointer, left or right of the middle of the door and on one
  * side of the wall, gives the hinge side (the edge on that side) and the swing side (that
- * side of the wall): the preview shows the leaf opened into it with its swing arc, the hint
+ * side of the wall): the preview shows the leaf opened into it with its swing arc, of a double door
+ * both, the hint
  * the direction of rotation after DIN. The second click sets it, „Tür anlegen“
  * (`createDoor`) with the Werkzeug-Voreinstellungen of the door (`toolPresets("door")`,
  * loaded whenever it is switched on), whose values the Infobox shows and changes (#556).
@@ -164,6 +166,7 @@ function useDoorInstance(context: ToolContext): ToolInstance {
           border: length("installationGap") + length("doorFrame.width"),
           faces: frameFaces(at.wall),
           quadrant,
+          activeShare: value("doorKind") === "double" ? length("activeLeafShare") : 1,
         });
 
   return {
@@ -189,10 +192,11 @@ function useDoorInstance(context: ToolContext): ToolInstance {
 
 /**
  * The swing symbol of the door `width` wide with its centre `centre` along `wall`, as the
- * kernel draws it in the floor plan: the leaf, as wide as the rough opening less `border`
- * (installation gap and frame) on either side, opened square to the wall from its hinge on
- * the face of the frame (`faces` across the axis) on the swing side, and its swing arc to the
- * closed leaf at the other jamb.
+ * kernel draws it in the floor plan: the leaf opened square to the wall from its hinge at the
+ * jamb of the hinge side, on the face of the frame (`faces` across the axis) on the swing side,
+ * and its swing arc to the closed leaf. The leaf is `activeShare` as wide as the rough opening
+ * less `border` (installation gap and frame) on either side; below 1 the standing leaf of a
+ * double door follows at the other jamb with the rest, opened to the same side.
  */
 function swingSymbol(
   wall: SceneWall,
@@ -202,25 +206,42 @@ function swingSymbol(
     border,
     faces,
     quadrant,
-  }: { width: number; border: number; faces: [number, number]; quadrant: Quadrant },
+    activeShare,
+  }: {
+    width: number;
+    border: number;
+    faces: [number, number];
+    quadrant: Quadrant;
+    activeShare: number;
+  },
 ): PreviewShape[] {
-  const radius = width - 2 * border;
-  const [hinge, closed] =
-    quadrant.hinge === "left" ? [centre - width / 2 + border, 1] : [centre + width / 2 - border, -1];
+  const between = width - 2 * border;
+  // The way from the hinge of the active leaf to its other edge.
+  const closing = quadrant.hinge === "left" ? 1 : -1;
   const [face, opened] = quadrant.swing === "left" ? [faces[1], 1] : [faces[0], -1];
   const point = (along: number, across: number) => {
     const [x, y] = pointBeside(wall, along, across);
     return { x, y };
   };
-  const tip = point(hinge, face + opened * radius);
+  /** The leaf `radius` wide with its hinge at `hinge`, closing the way `closed`. */
+  const leaf = (hinge: number, closed: number, radius: number): PreviewShape[] => {
+    const tip = point(hinge, face + opened * radius);
+    return [
+      { kind: "line", start: point(hinge, face), end: tip },
+      {
+        kind: "line",
+        start: tip,
+        end: point(hinge + closed * radius, face),
+        arcAngle: 90 * closed * opened,
+      },
+    ];
+  };
+  const active = between * activeShare;
   return [
-    { kind: "line", start: point(hinge, face), end: tip },
-    {
-      kind: "line",
-      start: tip,
-      end: point(hinge + closed * radius, face),
-      arcAngle: 90 * closed * opened,
-    },
+    ...leaf(centre - (closing * between) / 2, closing, active),
+    ...(activeShare < 1
+      ? leaf(centre + (closing * between) / 2, -closing, between - active)
+      : []),
   ];
 }
 
