@@ -1,0 +1,145 @@
+name: Release
+
+# Baut die App zum Verteilen (M17). Bisher nur der macOS-Build mit Rauchprobe (#525);
+# veröffentlicht nichts.
+on:
+  workflow_dispatch:
+  # Befristet, bis M17 auf main ist: Von Hand starten lässt sich ein Workflow erst, wenn er auf
+  # dem Standard-Branch liegt. Das letzte Ticket von M17 (#535) entfernt diesen Auslöser.
+  push:
+    branches: ["m17-*"]
+    paths:
+      - .github/workflows/release.yml
+      - .cargo/config.toml
+      - Cargo.lock
+      - app/src-tauri/*.json
+      - app/src-tauri/build.rs
+      - app/src-tauri/Cargo.toml
+      - third_party/opencascade-sys/**
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    strategy:
+      # Scheitert Intel, soll Apple Silicon trotzdem zu Ende bauen, und umgekehrt.
+      fail-fast: false
+      matrix:
+        include:
+          # macos-15, weil GitHub für macos-26 (arm64) zweimal keinen freien Runner hatte (#525).
+          - name: Apple Silicon
+            runner: macos-15
+            target: aarch64-apple-darwin
+          # Nativ auf einem Intel-Runner statt als Cross-Build, damit die Rauchprobe ohne
+          # Rosetta läuft. GitHub stellt die Intel-Runner 2027 ein.
+          - name: Intel
+            runner: macos-26-intel
+            target: x86_64-apple-darwin
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Rust-Toolchain aus rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
+          rustup show active-toolchain
+          cargo --version
+
+      # Wie in ci.yml: OpenCascade nimmt rust-cache nicht mit, es hat unten einen eigenen Cache.
+      - name: Cargo-Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      # Versionen der C++-Werkzeuge für den Schlüssel des OpenCascade-Caches, dazu das SDK:
+      # CMake merkt sich dessen Pfad in CMakeCache.txt.
+      - name: C++-Werkzeuge
+        id: cxx-tools
+        run: |
+          command -v ninja >/dev/null || brew install ninja
+          command -v cmake >/dev/null || brew install cmake
+          clang=$(clang --version | head -1 | sed -E 's/.*\((clang-[^)]*)\).*/\1/')
+          sdk=$(xcrun --show-sdk-version)
+          cmake=$(cmake --version | head -1 | awk '{print $3}')
+          ninja=$(ninja --version)
+          echo "versions=$clang-sdk$sdk-cmake$cmake-ninja$ninja" | tee -a "$GITHUB_OUTPUT"
+
+      # Das Build-Skript von opencascade-sys legt OpenCascade bei einem Build mit --target nach
+      # target/<target>/OCCT. Schlüssel und Fallback nach denselben Regeln wie in ci.yml, dazu
+      # die Tauri-Konfiguration für macOS: Sie nennt die älteste macOS-Version, für die auch
+      # OpenCascade übersetzt wird.
+      - name: OpenCascade-Cache laden
+        id: occt-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: target/${{ matrix.target }}/OCCT
+          key: occt-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml', 'app/src-tauri/tauri.macos.conf.json') }}-${{ steps.cxx-tools.outputs.versions }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: occt-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml', 'app/src-tauri/tauri.macos.conf.json') }}-${{ steps.cxx-tools.outputs.versions }}-
+
+      - name: Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Frontend-Abhängigkeiten
+        working-directory: app
+        run: npm ci
+
+      # Tauri baut das Frontend selbst (beforeBuildCommand). Ohne Zertifikat signiert „-“ die
+      # App ad hoc; ohne jede Signatur startet sie auf Apple Silicon nicht.
+      - name: App bauen
+        working-directory: app
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+        run: npx tauri build --target ${{ matrix.target }} --bundles app -- --locked
+
+      # Auch wenn der Build danach scheiterte: Die Datei output gibt es nur, wenn OpenCascade
+      # vollständig gebaut und installiert ist (siehe ci.yml).
+      - name: OpenCascade-Cache speichern
+        if: ${{ !cancelled() && steps.occt-cache.outputs.cache-hit != 'true' && hashFiles(format('target/{0}/release/build/opencascade-sys-*/output', matrix.target)) != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: target/${{ matrix.target }}/OCCT
+          key: ${{ steps.occt-cache.outputs.cache-primary-key }}
+
+      - name: OpenCascade-Build belegen
+        if: ${{ !cancelled() }}
+        run: |
+          shopt -s nullglob
+          outputs=(target/${{ matrix.target }}/release/build/opencascade-sys-*/output)
+          [ ${#outputs[@]} -gt 0 ] || echo "Das Build-Skript von opencascade-sys lief in diesem Lauf nicht erfolgreich."
+          for out in "${outputs[@]}"; do
+            echo "Kompilierte Quelldateien von OpenCascade: $(grep -cE 'Building C(XX)? object' "$out" || true)"
+            grep -E 'Build files have been written to|Install the project' "$out" || true
+          done
+
+      # Die App hat keinen Aufruf ohne Fenster. Sie gilt als gestartet, wenn ihr Prozess nach
+      # 20 Sekunden noch läuft: Fehlende Bibliotheken, eine falsche Architektur oder ein Fehler
+      # beim Einrichten beenden ihn sofort.
+      - name: Rauchprobe
+        run: |
+          app="target/${{ matrix.target }}/release/bundle/macos/Formwerk.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          binary="$app/Contents/MacOS/formwerk-desktop"
+          file "$binary"
+          otool -L "$binary"
+          "$binary" > smoke.log 2>&1 &
+          pid=$!
+          sleep 20
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "Formwerk läuft nach 20 Sekunden (PID $pid)."
+            kill "$pid"
+          else
+            status=0; wait "$pid" || status=$?
+            echo "::error::Formwerk hat sich beim Start beendet (Status $status)."
+            cat smoke.log
+            exit 1
+          fi
+          cat smoke.log
