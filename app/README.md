@@ -475,7 +475,8 @@ npm run e2e
 Die Tests starten die gebaute Debug-App und bauen sie nicht selbst. Ohne Änderung seit dem letzten Build reichen die beiden Variablen und `npm run e2e`. Die Variablen gelten nur im aktuellen Terminal. Nur eine Demo: `npm run e2e -- e2e/demo-m2.e2e.ts`.
 
 - Die App suchen die Tests unter `target\debug\formwerk-desktop.exe` im Repo, mit `CARGO_TARGET_DIR` in dessen Ordner `debug\`; `FORMWERK_E2E_APP` nennt einen anderen Pfad.
-- tauri-driver lauscht auf Port 4444, msedgedriver auf 4445; beide müssen frei sein.
+- tauri-driver lauscht auf Port 4444, msedgedriver auf 4445. `FORMWERK_E2E_DRIVER_PORT` wählt einen anderen Port für tauri-driver, msedgedriver nimmt dann den nächsten (`e2e/driverPorts.ts`); ein Wert, der kein Port von 1 bis 65534 ist, ist ein Fehler. Beide Ports müssen frei sein: Ein Lauf bricht sonst ab, statt mit dem Treiber eines anderen Laufs zu reden, und beendet nie dessen Prozesse. Das gilt auch für das [Mess-Skript](#zeiten-messen-mit-dem-mess-skript).
+- **Mehrere Läufe auf einem Rechner** gehen mit eigenen Ports nebeneinander; Projekt, nutzerlokale Daten und WebView2-Ordner hat ohnehin jeder Lauf in einem eigenen temporären Ordner. Im [Autopilot](../docs/agents/autopilot.md) rechnet jede Lane ihren Port als `FWT_E2E_PORT_BASE` (Rechner-Datei) + 2 × Lane-Index (a = 0 … d = 3), bei Basis 4444 also a = 4444, b = 4446, c = 4448, d = 4450, und `tools/autopilot/fwlock.sh app …` sperrt je Port (`app-<port>`; auf 4444 zusätzlich `app` wie das frühere Skript). Messungen mit dem Mess-Skript gehören nicht neben andere Läufe, weil diese die Zeiten verfälschen.
 - Während des Laufs (rund 40 s) öffnet sich das Fenster der App und wird ferngesteuert, für jede Demo neu und in der von M2 nach dem Neustart noch einmal; Maus und Tastatur ruhen lassen.
 - Zeilen mit `FORMWERK_E2E_PICKED_FOLDER` und `FORMWERK_E2E_USER_DATA_FOLDER` sind Hinweise der App bei jedem Start, keine Fehler; PowerShell zeigt sie manchmal rot.
 - Grün endet der Lauf mit `Test Files  20 passed (20)`.
@@ -488,7 +489,8 @@ Die Tests starten die gebaute Debug-App und bauen sie nicht selbst. Ohne Änderu
 | `npm error Missing script: "e2e"` | Falscher Ordner: erst `cd` in `app/`. |
 | `The desktop app is missing at …` | Die App ist nicht gebaut, oder `CARGO_TARGET_DIR` zeigt auf einen anderen Ordner als beim Build: bauen oder die Variable wie beim Build setzen. |
 | `tauri-driver could not start …` | tauri-driver fehlt: `cargo install tauri-driver --locked`. |
-| `tauri-driver exited with code …` oder `tauri-driver did not listen on port 4444 …` | msedgedriver nicht gefunden (`MSEDGEDRIVER` nicht gesetzt oder falscher Pfad), passt nicht zur WebView2-Runtime (Version prüfen, siehe [Voraussetzungen](#voraussetzungen)), oder Port 4444/4445 ist belegt, weil Formwerk oder ein alter Lauf noch offen ist. |
+| `tauri-driver exited with code …` oder `tauri-driver did not listen on port 4444 …` | msedgedriver nicht gefunden (`MSEDGEDRIVER` nicht gesetzt oder falscher Pfad) oder passt nicht zur WebView2-Runtime (Version prüfen, siehe [Voraussetzungen](#voraussetzungen)). |
+| `Port 4444 is already in use …` | Ein anderer Lauf oder ein alter Treiber lauscht noch: diesen Lauf abwarten bzw. beenden, oder mit `FORMWERK_E2E_DRIVER_PORT` andere Ports wählen. |
 
 ### Wenn ein Schritt rot ist
 
