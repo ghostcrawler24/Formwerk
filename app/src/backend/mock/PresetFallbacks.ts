@@ -1,5 +1,5 @@
 /*
- * What a new wall or slab gets from the Werkzeug-Voreinstellungen in the mock, as in the core's
+ * What a new wall, slab, window or door gets from the Werkzeug-Voreinstellungen in the mock, as in the core's
  * `tool_presets.rs`: a reference the project lacks falls back, with a notice for the UI, and
  * only the settings that apply with the others stay.
  */
@@ -94,6 +94,52 @@ export function newParameters(
     }
     settings[index] = { key, value };
   }
+  return {
+    settings: applicableSettings(list, settings),
+    notice: notices.length === 0 ? null : notices.join(" "),
+  };
+}
+
+/** How the notices name a new window or door. */
+const OPENINGS = { window: "das Fenster", door: "die Tür" } as const;
+
+/**
+ * The settings of a new window or door of `tool` with the parameter list `list` from
+ * `parameters`, and the notice, like the core's `new_opening_parameters`: a type the project in
+ * `state` lacks to none, so that the opening carries the values of the presets itself (#344), a
+ * Layer it lacks to the first one; only the settings that apply with the others stay.
+ */
+export function newOpeningParameters(
+  tool: keyof typeof OPENINGS,
+  list: readonly ParameterDefinition[],
+  parameters: readonly ParameterSetting[],
+  { attributes }: MockProjectState,
+): { settings: ParameterSetting[]; notice: string | null } {
+  const subject = OPENINGS[tool];
+  const types = tool === "door" ? attributes.doorType : attributes.windowType;
+  const notices: string[] = [];
+  const settings = parameters.map((setting): ParameterSetting => {
+    const { key, value: id } = setting;
+    if (key === "typeRef" && typeof id === "string" && !types.some((type) => type.id === id)) {
+      notices.push(
+        `Den Typ „${id}“ der Voreinstellung gibt es im Projekt nicht; ${subject} trägt seine Werte selbst.`,
+      );
+      return { key, value: null };
+    }
+    const [first] = attributes.layer;
+    if (
+      key === "layerRef" &&
+      typeof id === "string" &&
+      first !== undefined &&
+      !attributes.layer.some((layer) => layer.id === id)
+    ) {
+      notices.push(
+        `Den Layer „${id}“ der Voreinstellung gibt es im Projekt nicht; ${subject} liegt auf „${String(first.values.name)}“.`,
+      );
+      return { key, value: first.id };
+    }
+    return setting;
+  });
   return {
     settings: applicableSettings(list, settings),
     notice: notices.length === 0 ? null : notices.join(" "),

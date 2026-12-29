@@ -248,7 +248,8 @@ test("the infobox has the field „Methode“ with Fenster and Eckfenster; with 
   await chooseMethod("Eckfenster");
 
   await waitFor(() => expect(within(infobox).queryByRole("group", { name: "Ankerpunkt" })).toBeNull());
-  expect(within(infobox).getByRole("textbox", { name: "Breite Schenkel Wand" })).toHaveValue("1.00");
+  // The own leg is as wide as the window: „Breite“ of the presets, once (#556).
+  expect(await within(infobox).findByRole("textbox", { name: "Breite" })).toHaveValue("1.00");
   expect(within(infobox).getByRole("textbox", { name: "Breite Schenkel Partnerwand" })).toHaveValue("1.00");
   expect(within(infobox).getByRole("combobox", { name: "Eckpfosten" })).toHaveValue("post");
   expect(within(infobox).getByRole("combobox", { name: "Teilung zweiter Schenkel" })).toHaveValue("none");

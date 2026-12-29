@@ -620,10 +620,12 @@ export function useTools({
     handleChange,
   });
 
-  // The fields of the infobox for the selected window (#332).
+  // The fields of the infobox for the selected window (#332); „Fenster“ and „Tür“ on show the
+  // next one instead.
   useWindowInfobox({
     selection,
     openings: scene.openings,
+    hidden: current.presets?.tool === "window" || current.presets?.tool === "door",
     onChange: cancelEdit,
     handleChange,
   });

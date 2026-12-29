@@ -49,6 +49,8 @@ export interface ToolPresetsState {
   readonly next: () => LoadedPresets | Promise<LoadedPresets>;
   /** Saves one value, as a field of the infobox does; an error goes to `handleChange`. */
   readonly change: (key: string, value: ParameterValue | null) => Promise<void>;
+  /** Saves several values at once, like {@link ToolPresetsState.change}. */
+  readonly changeAll: (settings: ParameterSetting[]) => Promise<void>;
 }
 
 /**
@@ -103,6 +105,13 @@ export function useToolPresets({
     return saved;
   };
 
+  const changeAll = async (settings: ParameterSetting[]) => {
+    const saved = await savePresets(settings);
+    if (saved.status === "error") {
+      handleChange(saved);
+    }
+  };
+
   const open = () =>
     openDialog({
       tool,
@@ -128,12 +137,8 @@ export function useToolPresets({
     presets: { tool, parameters: loaded?.parameters ?? null, savePresets, open },
     loaded,
     next: () => latest.current ?? loading.current ?? loadPresets(backend, tool),
-    change: async (key, value) => {
-      const saved = await savePresets([{ key, value }]);
-      if (saved.status === "error") {
-        handleChange(saved);
-      }
-    },
+    change: (key, value) => changeAll([{ key, value }]),
+    changeAll,
   };
 }
 
