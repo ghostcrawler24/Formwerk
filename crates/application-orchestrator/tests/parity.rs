@@ -2618,6 +2618,47 @@ fn einstellungen_aendern_bezugsgeschoss() {
     );
 }
 
+/// `component`, a wall or slab as the UI sends it, with `settings` after its parameters.
+fn with_settings(
+    mut component: serde_json::Value,
+    settings: &[serde_json::Value],
+) -> serde_json::Value {
+    component["parameters"]
+        .as_array_mut()
+        .expect("the parameters are a list")
+        .extend(settings.iter().cloned());
+    component
+}
+
+#[test]
+fn linientyp_der_voreinstellung_fehlt() {
+    check_parity(
+        "linientyp-der-voreinstellung-fehlt",
+        "„Wand anlegen“ und „Decke anlegen“ mit einem Linientyp, den es im Projekt nicht gibt \
+         (#471): die Kontur fällt auf den ersten durchgehenden zurück, die Schichtlinien der Wand \
+         auf die ihres Aufbaus, jeweils mit Hinweis.",
+        &[
+            call(
+                "createWall",
+                json!([with_settings(
+                    wall([0.0, 0.0], [4.0, 0.0]),
+                    &[
+                        json!({ "key": "cutContourLineTypeRef", "value": "line-type-099" }),
+                        json!({ "key": "boundaryLineTypeRef", "value": "line-type-098" }),
+                    ],
+                )]),
+            ),
+            call(
+                "createSlab",
+                json!([with_settings(
+                    slab(&[[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]]),
+                    &[json!({ "key": "cutContourLineTypeRef", "value": "line-type-099" })],
+                )]),
+            ),
+        ],
+    );
+}
+
 #[test]
 fn einstellungen_aendern_decke() {
     let rectangle = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]];

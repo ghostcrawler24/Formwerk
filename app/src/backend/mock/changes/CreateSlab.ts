@@ -26,7 +26,7 @@ export { MOCK_SLAB_THICKNESS };
  * elevation of its Storey, its thickness from `slab.parameters` (or the thickness of the mock
  * Assembly), one mesh for its one layer. The kernel's Validation Errors of the outline block
  * it, in its order and wording; the mock's Layers and the fallbacks of the presets but for
- * the Surfaces (#478) are not checked.
+ * the Line Type of the contour (#471) and the Surfaces (#478) are not checked.
  */
 export function createSlab(slab: NewSlab): MockChange {
   return (state, numbers) => {

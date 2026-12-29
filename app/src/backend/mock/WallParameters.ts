@@ -24,6 +24,7 @@ import {
   type MockAttributeEntry,
   type MockAttributes,
 } from "./Attributes";
+import { lineTypeFallback } from "./Contour";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 import {
@@ -214,18 +215,23 @@ export const MOCK_WALL_PRESETS: MockWallParameters = {
   renovationStatus: "new",
 };
 
+/** The keys of the Line Types of a wall: of its contour and of its layer lines. */
+const LINE_TYPE_KEYS = ["cutContourLineTypeRef", "boundaryLineTypeRef"];
+
 /**
- * The values of a new wall from `parameters`, like the core: a Layer missing among `layers`
- * (the Layers of the mock) falls back to the first of them, an Assembly or Building Material
- * the mock lacks falls back too, and `notice` says so in the core's words.
+ * The values of a new wall from `parameters`, like the core: a Layer missing among those of
+ * `attributes` falls back to the first of them, a Line Type as {@link lineTypeFallback} says
+ * (#471), an Assembly or Building Material the mock lacks falls back too, and `notice` says so
+ * in the core's words.
  */
 export function newWallValues(
   parameters: readonly ParameterSetting[],
-  layers: readonly { value: string; label: string }[] = MOCK_LAYERS,
+  attributes: MockAttributes,
 ): {
   values: MockWallParameters;
   notice: string | null;
 } {
+  const layers = layerOptions(attributes);
   const values: MockWallParameters = {};
   for (const { key, value } of parameters) {
     values[key] = value;
@@ -254,6 +260,13 @@ export function newWallValues(
         `Den Baustoff „${String(values[key])}“ der Voreinstellung gibt es im Projekt nicht; die Wand hat keinen Baustoff.`,
       );
       values.materialRef = null;
+    } else if (
+      LINE_TYPE_KEYS.includes(key) &&
+      missing(attributes.lineType.map(({ id }) => ({ value: id })), key)
+    ) {
+      const { value, notice } = lineTypeFallback(attributes, "Wand", key, String(values[key]));
+      notices.push(notice);
+      values[key] = value;
     }
   }
   return { values, notice: notices.length === 0 ? null : notices.join(" ") };

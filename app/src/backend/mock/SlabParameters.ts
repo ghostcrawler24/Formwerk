@@ -21,6 +21,7 @@ import {
   MOCK_LINE_TYPES,
   MOCK_MATERIALS,
 } from "./Attributes";
+import { firstSolidLineType, lineTypeFallback } from "./Contour";
 import type { MockChange, MockProjectState } from "./MockProject";
 import { blockedBy, changedTo, invalid, noChange } from "./MockProject";
 import { MOCK_RENOVATION_STATUS, MOCK_RENOVATION_STATUSES, renovationStatusError } from "./RenovationStatus";
@@ -379,20 +380,30 @@ export function slabReferenceErrors(
 
 /**
  * The values of a new slab from `parameters`; pen and Line Type of the contour they leave out
- * are pen 1 and the first solid Line Type of `attributes`, like the core (#471). A Surface
- * `attributes` lack falls back to none, and `notice` says so in the core's words (#478).
+ * are pen 1 and the first solid Line Type of `attributes`, like the core (#471). A Line Type
+ * `attributes` lack falls back to that one too, a Surface to none (#478), and `notice` says so
+ * in the core's words.
  */
 export function newSlabValues(
   parameters: readonly ParameterSetting[],
   attributes: MockAttributes,
 ): { values: MockSlabParameters; notice: string | null } {
-  const solid = attributes.lineType.find((entry) => entry.values.kind === "solid");
   const values: MockSlabParameters = {
     cutContourPen: 1,
-    cutContourLineTypeRef: solid?.id ?? null,
+    cutContourLineTypeRef: firstSolidLineType(attributes),
   };
   const notices: string[] = [];
   for (const { key, value } of parameters) {
+    if (
+      key === "cutContourLineTypeRef" &&
+      value !== null &&
+      !attributes.lineType.some((entry) => entry.id === value)
+    ) {
+      const fallback = lineTypeFallback(attributes, "Decke", key, String(value));
+      notices.push(fallback.notice);
+      values[key] = fallback.value;
+      continue;
+    }
     const missing =
       SURFACE_KEYS.includes(key) &&
       value !== null &&

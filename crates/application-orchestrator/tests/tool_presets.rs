@@ -270,6 +270,47 @@ fn a_reference_the_project_lacks_falls_back_and_the_result_says_so() {
 }
 
 #[test]
+fn a_line_type_the_project_lacks_falls_back_and_the_wall_is_still_created() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    orchestrator
+        .save_tool_presets(
+            "wall",
+            &[
+                set("structure", text("assembly")),
+                set("assemblyRef", text("assembly-002")),
+                set("cutContourLineTypeRef", text("line-type-099")),
+                set("boundaryLineTypeRef", text("line-type-098")),
+            ],
+        )
+        .unwrap();
+    let presets = orchestrator.tool_presets("wall").unwrap();
+
+    let result = orchestrator.create_wall(&wall_with(presets)).unwrap();
+
+    assert_eq!(
+        result.status,
+        ChangeStatus::Accepted,
+        "{:?}",
+        result.message
+    );
+    assert_eq!(
+        result.notice.as_deref(),
+        Some(
+            "Den Linientyp „line-type-099“ der Voreinstellung gibt es im Projekt nicht; \
+             die Kontur der Wand hat „Durchgezogen“. \
+             Den Linientyp „line-type-098“ der Voreinstellung gibt es im Projekt nicht; \
+             die Schichtlinien der Wand haben den Linientyp ihres Aufbaus."
+        )
+    );
+    let (parameters, _) = wall_record(folder.path(), "wall-001");
+    assert_eq!(parameters["cutContourLineTypeRef"], "line-type-001");
+    assert_eq!(parameters.get("boundaryLineTypeRef"), None);
+}
+
+#[test]
 fn a_preset_offset_raises_the_new_wall_and_a_missing_top_storey_is_left_out() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");

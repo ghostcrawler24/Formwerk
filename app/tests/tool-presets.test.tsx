@@ -268,3 +268,35 @@ test.each(["Fenster", "Tür"] as const)(
     expect(saveToolPresets).not.toHaveBeenCalled();
   },
 );
+
+test("a Line Type of the presets the project lacks still gives a wall and a slab, with the first solid one of the contour and the core's notice (#471)", async () => {
+  const backend = musterhausBackend();
+  await openPlan(backend);
+
+  const wall = await backend.createWall({
+    baseStorey: "storey-ground",
+    start: [0, 1],
+    end: [4, 1],
+    parameters: [
+      { key: "cutContourLineTypeRef", value: "line-type-099" },
+      { key: "boundaryLineTypeRef", value: "line-type-098" },
+    ],
+  });
+  const slab = await backend.createSlab({
+    baseStorey: "storey-ground",
+    outline: [
+      { point: [0, 0], bulge: 0 },
+      { point: [4, 0], bulge: 0 },
+      { point: [4, 3], bulge: 0 },
+    ],
+    parameters: [{ key: "cutContourLineTypeRef", value: "line-type-099" }],
+  });
+
+  expect(wall.status === "ok" && wall.data.notice).toBe(
+    "Den Linientyp „line-type-099“ der Voreinstellung gibt es im Projekt nicht; die Kontur der Wand hat „Durchgezogen“. " +
+      "Den Linientyp „line-type-098“ der Voreinstellung gibt es im Projekt nicht; die Schichtlinien der Wand haben den Linientyp ihres Aufbaus.",
+  );
+  expect(slab.status === "ok" && slab.data.notice).toBe(
+    "Den Linientyp „line-type-099“ der Voreinstellung gibt es im Projekt nicht; die Kontur der Decke hat „Durchgezogen“.",
+  );
+});
