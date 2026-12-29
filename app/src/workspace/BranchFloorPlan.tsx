@@ -420,8 +420,8 @@ function useReadOnlyTools({
  * with exactly one component of `scene` selected, a wall, a slab, a window or a door, the fields
  * of the infobox of its kind (see {@link wallFields}, {@link slabFields}, {@link windowFields})
  * with its values on the branch, loaded anew for every new scene, each read only with the note
- * „Nur lesbar: <branch>“; otherwise nothing. The parameter list of the kind and the options of
- * its choices are those of the open project, without previews: the core has none of a branch.
+ * „Nur lesbar: <branch>“; otherwise nothing. The options of its choices are those of the branch
+ * (`branchParameterList`), so that an entry only there has its name, without previews.
  */
 function useBranchInfobox({
   branch,
@@ -453,7 +453,7 @@ function useBranchInfobox({
     }
     let current = true;
     void Promise.all([
-      backend.parameterList(kind),
+      backend.branchParameterList(branch, kind),
       backend.branchObjectParameters(branch, [entityId]),
     ]).then(([parameters, values]) => {
       if (current) {
