@@ -497,20 +497,18 @@ export function proposeWall(
  * Clicks the `points` of `plan`, px from its middle, one after the other, each exactly at its
  * place. On a busy machine the app needs more than 500 ms for a click; the pointer then rests
  * on that point, the track keeps it, and its lines would catch the next click beside its place
- * (#451). So before each further click Escape clears the kept points, as a user does.
+ * (#451). So before each click Escape clears the kept points, as a user does.
  */
 export async function clickPoints(
   plan: WebdriverIO.Element | ChainablePromiseElement,
   ...points: readonly { readonly x: number; readonly y: number }[]
 ): Promise<void> {
   const origin = await plan;
-  for (const [index, point] of points.entries()) {
-    const place = { x: Math.round(point.x), y: Math.round(point.y) };
-    if (index > 0) {
-      // Away from the last point first: the track would keep it again.
-      await movePointer(origin, place);
-      await clearKeptPoints();
-    }
+  for (const { x, y } of points) {
+    const place = { x: Math.round(x), y: Math.round(y) };
+    // Away from the last point first: the track would keep it again.
+    await movePointer(origin, place);
+    await clearKeptPoints();
     await browser().action("pointer").move({ origin, ...place }).down().up().perform();
   }
 }

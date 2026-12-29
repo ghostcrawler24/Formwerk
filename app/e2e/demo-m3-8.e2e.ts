@@ -172,13 +172,13 @@ test("the demo of M3.8: the new project has no AGENTS.md; two conversations, the
   let firstId = "";
   await step("*Verlauf* lists both conversations; the first can be read, *Zurück zum Chat* leads back", async () => {
     await historyButton().click();
-    const rows = historyRows();
-    await expect.poll(async () => (await rows).length, { timeout: WAIT_TIMEOUT_MS }).toBe(2);
+    await expect.poll(async () => (await historyRows()).length, { timeout: WAIT_TIMEOUT_MS }).toBe(2);
+    const rows = await historyRows();
     // The newest first: the second conversation, then the first.
-    expect(await (await rows)[0]!.getText()).toContain(OVERVIEW_ORDER);
-    expect(await (await rows)[1]!.getText()).toContain(WALL_ORDER);
+    expect(await rows[0]!.getText()).toContain(OVERVIEW_ORDER);
+    expect(await rows[1]!.getText()).toContain(WALL_ORDER);
 
-    await (await rows)[1]!.$('button[aria-label^="Gespräch vom"][aria-label$="lesen"]').click();
+    await rows[1]!.$('button[aria-label^="Gespräch vom"][aria-label$="lesen"]').click();
     await expect
       .poll(() => browser().$('ol[aria-label="Verlauf"]').getText(), { timeout: WAIT_TIMEOUT_MS })
       .toContain(WALL_ORDER);
@@ -194,9 +194,9 @@ test("the demo of M3.8: the new project has no AGENTS.md; two conversations, the
 
   await step("the second conversation is deleted after the question: the user's folder holds just the files of the first", async () => {
     await historyButton().click();
-    const rows = historyRows();
-    await expect.poll(async () => (await rows).length, { timeout: WAIT_TIMEOUT_MS }).toBe(2);
-    await (await rows)[0]!.$('button[aria-label$="löschen"]').click();
+    await expect.poll(async () => (await historyRows()).length, { timeout: WAIT_TIMEOUT_MS }).toBe(2);
+    const rows = await historyRows();
+    await rows[0]!.$('button[aria-label$="löschen"]').click();
     // Asks first, with *Abbrechen* as the way out; nothing is deleted yet.
     const question = browser().$('[role="group"][aria-label="Löschen bestätigen"]');
     await question.waitForDisplayed();
@@ -255,9 +255,9 @@ test("the test runs of the AI: the test project shows them in the Verlauf with �
   await step("*Testläufe* lists the two runs, the newest first, each with its orders and ✓/✗", async () => {
     const filter = browser().$('[role="group"][aria-label="Filter"]');
     await filter.$('button[aria-label="Testläufe"]').click();
-    const runs = browser().$$('ul[aria-label="Testläufe"] > li[aria-label^="Testlauf vom"]');
-    await expect.poll(async () => (await runs).length, { timeout: WAIT_TIMEOUT_MS }).toBe(2);
-    const newest = await (await runs)[0]!.getText();
+    const runs = () => browser().$$('ul[aria-label="Testläufe"] > li[aria-label^="Testlauf vom"]');
+    await expect.poll(async () => (await runs()).length, { timeout: WAIT_TIMEOUT_MS }).toBe(2);
+    const newest = await (await runs())[0]!.getText();
     expect(newest).toContain("Meilenstein M3.8");
     expect(newest).toContain("claude-sonnet-5-5");
     expect(newest).toContain("2 von 3 erreicht");
@@ -267,16 +267,16 @@ test("the test runs of the AI: the test project shows them in the Verlauf with �
     expect(newest).toContain("✓ frage-ganz-rechts");
     expect(newest).toContain("✗ gartenmauer-sockel");
     expect(newest).toContain("zeichnen");
-    const earlier = await (await runs)[1]!.getText();
+    const earlier = await (await runs())[1]!.getText();
     expect(earlier).toContain("0 von 1 erreicht");
     expect(earlier).toContain("✗ wand-parallel-nord");
   });
 
   await step("one order of the newest run is read: its lines with ✓/✗, no field to write in, the earlier results named", async () => {
     // Both runs played the order; the first button is the one of the newest run.
-    const readButtons = browser().$$('button[aria-label^="Testgespräch wand-parallel-nord vom"]');
-    await expect.poll(async () => (await readButtons).length, { timeout: WAIT_TIMEOUT_MS }).toBe(2);
-    await (await readButtons)[0]!.click();
+    const readButtons = () => browser().$$('button[aria-label^="Testgespräch wand-parallel-nord vom"]');
+    await expect.poll(async () => (await readButtons()).length, { timeout: WAIT_TIMEOUT_MS }).toBe(2);
+    await (await readButtons())[0]!.click();
     const lines = browser().$('ol[aria-label="Verlauf"]');
     await expect.poll(() => lines.getText(), { timeout: WAIT_TIMEOUT_MS }).toContain(PREPARED_ORDER);
     expect(await lines.getText()).toContain("✓ Achse von einer Wand bei (8, 8)–(0, 8)");
