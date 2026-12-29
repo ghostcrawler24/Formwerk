@@ -172,6 +172,27 @@ pub(in crate::component) fn value_of(key: &str, json: &Value) -> Option<Paramete
     (field.read)(&field.field, json)
 }
 
+/// The Building Materials of the parts of the window `json`, in the order frame, glazing, sill
+/// inside, sill outside, for its cache key; those of the frame and the glazing not for an empty
+/// window, that of a sill only while it is there.
+pub(super) fn materials(json: &Value) -> Vec<String> {
+    let standard = value_of(WINDOW_KIND, json) != Some(text("empty"));
+    let sills = SILLS
+        .into_iter()
+        .filter(|sill| value_of(sill, json) == Some(ParameterValue::Switch(true)));
+    ["frame", "glazing"]
+        .into_iter()
+        .filter(|_| standard)
+        .chain(sills)
+        .filter_map(
+            |part| match value_of(&format!("{part}.materialRef"), json) {
+                Some(ParameterValue::Text(material)) => Some(material),
+                _ => None,
+            },
+        )
+        .collect()
+}
+
 /// Writes `setting` into the record `json` of a window; a key that is no field is passed
 /// over.
 pub(crate) fn write(json: &mut Value, setting: &ParameterSetting) {

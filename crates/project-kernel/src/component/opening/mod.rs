@@ -10,6 +10,7 @@
 pub(crate) mod corner;
 pub(in crate::component) mod fields;
 pub(crate) mod height;
+pub(in crate::component) mod inputs;
 mod protrusion;
 mod quantities;
 pub(crate) mod reveal;

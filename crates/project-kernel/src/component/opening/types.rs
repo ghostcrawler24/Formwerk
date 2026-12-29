@@ -15,6 +15,7 @@ use std::borrow::Cow;
 use serde_json::{Map, Value, json};
 
 use crate::cad_attributes::CadAttributeKind;
+use crate::component::cache_inputs::CacheInput;
 use crate::component::component_module;
 use crate::component::door::fields::{self as door, HINGE_SIDE, SLIDE_TO, SWING_SIDE};
 use crate::component::window::fields::{self as window, EXTERIOR_SIDE};
@@ -203,12 +204,15 @@ pub(crate) fn assign(
     }
 }
 
-/// The derivation input of the type the window or door `json` names in `snapshot`: the ID
-/// and the JSON of its entry, so that a change to the type changes the cache key of every
-/// window or door of it and of its wall; empty without a type.
-pub(crate) fn type_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
-    type_of(snapshot, json).map_or_else(String::new, |entry| {
-        format!("\n# type {}\n{}", entry.id(), entry.json())
+/// The type the window or door `json` names in `snapshot`: the ID and the JSON of its entry, so
+/// that a change to the type changes the cache key of every window or door of it and of its
+/// wall; `None` without a type.
+pub(crate) fn type_input(snapshot: &ProjectSnapshot, json: &Value) -> Option<CacheInput> {
+    type_of(snapshot, json).map(|entry| {
+        CacheInput::new(
+            entry.id(),
+            format!("\n# type {}\n{}", entry.id(), entry.json()),
+        )
     })
 }
 

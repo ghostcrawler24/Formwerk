@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use super::super::cache_inputs::input_text;
+use super::super::component_module;
 use super::super::contour::CUT_CONTOUR_LINE_TYPE_REF;
 use super::cover_hatch::{CoverHatch, read_cover_hatch};
 use super::cutouts::slab_cutouts;
@@ -14,11 +16,10 @@ use super::reference::slab_reference_offset;
 use super::slopes::{SlabSlope, slab_dividers, typed_slopes};
 use crate::component_kind::ComponentKind;
 use crate::derivation::{
-    DEFAULT_CUT_CONTOUR_PEN, DerivedOutputKind, DerivedOutputMetadata, WallLayer,
-    cad_derivation_input, cut_contour_pen, line_type_reference, met_derivation_input,
-    side_surfaces, storey_derivation_input, total_thickness, wall_layers,
+    DEFAULT_CUT_CONTOUR_PEN, DerivedOutputKind, DerivedOutputMetadata, WallLayer, cut_contour_pen,
+    line_type_reference, side_surfaces, total_thickness, wall_layers,
 };
-use crate::intersection_group::{JoinBodies, layer_derivation_input};
+use crate::intersection_group::JoinBodies;
 use crate::numerical_interpretation::{number_field, round_coordinate};
 use crate::plane::Point;
 use crate::polygon::{Vertex, encloses_point, holds};
@@ -53,6 +54,11 @@ pub(crate) fn slab_parameters(
             let layers = wall_layers(snapshot, json)?;
             let outline = slab_outline(json)?;
             let intersected_walls = join_bodies.partners(position, &ComponentKind::Wall);
+            let inputs = component_module(object.kind())?.cache_inputs(
+                snapshot,
+                json,
+                &join_bodies.all_partners(position),
+            );
             let thicknesses: Vec<f64> = layers.iter().map(WallLayer::thickness).collect();
             let (slopes, flat_areas) = typed_slopes(
                 json,
@@ -81,14 +87,7 @@ pub(crate) fn slab_parameters(
                 metadata: DerivedOutputMetadata::new(
                     object.id(),
                     DerivedOutputKind::SlabParameters,
-                    &format!(
-                        "{}{}{}{}{}",
-                        record.text(),
-                        cad_derivation_input(snapshot, json),
-                        storey_derivation_input(snapshot, json),
-                        layer_derivation_input(snapshot, json),
-                        met_derivation_input(snapshot, &intersected_walls),
-                    ),
+                    &input_text(record.text(), &inputs),
                 ),
                 intersected_walls,
             })

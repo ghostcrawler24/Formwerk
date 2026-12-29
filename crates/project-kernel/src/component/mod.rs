@@ -9,9 +9,11 @@
 //! `component_kind.rs`, whose `match` the compiler holds to it). Window and door share
 //! `opening/`, wall and slab „Dicke oder Aufbau“ (`thickness.rs`) and
 //! pen and Line Type of the contour (`contour.rs`); `shape.rs` holds the
-//! box arithmetic of bounding boxes and quantities; the description of every kind stands
+//! box arithmetic of bounding boxes and quantities, `cache_inputs.rs` what several kinds have
+//! in their cache keys; the description of every kind stands
 //! once in `description.rs`. See ADR 0010.
 
+pub(crate) mod cache_inputs;
 pub(crate) mod contour;
 pub(crate) mod description;
 pub(crate) mod door;
@@ -28,6 +30,8 @@ pub(crate) mod window;
 use std::collections::BTreeMap;
 
 use serde_json::Value;
+
+use cache_inputs::{CacheInput, met_inputs, record_inputs};
 
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
@@ -192,6 +196,44 @@ pub trait ComponentModule: Sync {
     /// other.
     fn join_plan(&self, _snapshot: &ProjectSnapshot, _json: &Value) -> Option<Vec<Vec<Vertex>>> {
         None
+    }
+
+    /// The kinds a component of this kind is cut against where its foot or head lies in one of
+    /// them (#316, `intersection_group.rs`); each is cut against it in turn, without naming
+    /// this kind itself. Both kinds need a [`ComponentModule::join_plan`]. None for a kind
+    /// whose foot and head are cut by no other.
+    fn cut_against(&self) -> &'static [ComponentKind] {
+        &[]
+    }
+
+    /// What the shape of the component `json` depends on beside its own Project Record, in the
+    /// order of the cache key (ADR 0004, #549): what every component that follows its shape
+    /// has in its key with its record, e.g. a slab it is cut against, a wall that hosts it.
+    /// By default the CAD Attributes, Storeys and Layer its record names.
+    fn shape_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+        record_inputs(snapshot, json)
+    }
+
+    /// Everything the cache key of the typed parameters of the component `json` holds after
+    /// its own Project Record, in its order (ADR 0004, #549): the key changes when one of them
+    /// changes and with no other. `partners` are the IDs of the components it is cut against
+    /// ([`crate::JoinBody`]). By default its [`ComponentModule::shape_inputs`] and the
+    /// partners with theirs.
+    fn cache_inputs(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &Value,
+        partners: &[String],
+    ) -> Vec<CacheInput> {
+        let mut inputs = self.shape_inputs(snapshot, json);
+        inputs.extend(met_inputs(snapshot, partners));
+        inputs
+    }
+
+    /// The same for the cache keys of its bounding box and its quantities
+    /// ([`crate::derive_project_outputs`]): by default its CAD Attributes and its host.
+    fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+        cache_inputs::output_inputs(snapshot, json)
     }
 
     /// The quantities of the component `json` by name, e.g. `length` and `volume` of a wall,

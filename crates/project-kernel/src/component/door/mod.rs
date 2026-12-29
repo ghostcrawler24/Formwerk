@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use super::ComponentModule;
+use super::cache_inputs::CacheInput;
 use super::opening::{self, typed, types};
 use super::shape::round_length;
 use crate::component_kind::ComponentKind;
@@ -229,6 +230,20 @@ impl ComponentModule for Door {
             diagnostics.extend(sliding::beyond_wall(snapshot, record, &resolved));
         }
         diagnostics
+    }
+
+    fn shape_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+        opening::inputs::shape_inputs(snapshot, json)
+    }
+
+    fn cache_inputs(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &Value,
+        _partners: &[String],
+    ) -> Vec<CacheInput> {
+        let materials = fields::materials(&types::resolved(snapshot, json));
+        opening::inputs::cache_inputs(snapshot, json, materials)
     }
 
     fn mirror_hosted(&self, json: &Value, host: &Value) -> Option<Value> {

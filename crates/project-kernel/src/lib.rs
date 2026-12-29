@@ -114,6 +114,7 @@ pub use comment_thread::{
     CommentEntry, CommentIssueLink, CommentReply, CommentResolution, CommentThread, NewComment,
     NewCommentEntry,
 };
+pub use component::cache_inputs::CacheInput;
 pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };

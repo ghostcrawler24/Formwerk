@@ -15,6 +15,7 @@
 use serde_json::Value;
 
 use super::fields::{self, OVERLAP, SLIDE_TO};
+use crate::component::cache_inputs::CacheInput;
 use crate::component::opening::typed::SlidingKind;
 use crate::component::opening::{Coverage, types};
 use crate::component::wall::wall_faces;
@@ -146,17 +147,21 @@ pub(in crate::component) fn of(
     ))
 }
 
-/// The derivation input of the pocket of the door `json`: the clearance of the Project
-/// Settings, which its pocket and the body of its wall follow; empty for no pocket door, so
-/// that the cache key of another stays as it was.
-pub(crate) fn derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
-    if PocketLeaf::of(snapshot, json).is_none() {
-        return String::new();
-    }
-    format!(
-        "\n# pocket clearance {}",
-        project_settings(snapshot).pocket_clearance
-    )
+/// The clearance of the Project Settings, which the pocket of the door `json` and the body of
+/// its wall follow, for their cache keys; `None` for no pocket door, so that the key of another
+/// stays as it was.
+pub(in crate::component) fn clearance_input(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+) -> Option<CacheInput> {
+    PocketLeaf::of(snapshot, json)?;
+    Some(CacheInput::of_project_settings(
+        snapshot,
+        format!(
+            "\n# pocket clearance {}",
+            project_settings(snapshot).pocket_clearance
+        ),
+    ))
 }
 
 /// The Validation Errors of the pocket of the door `json` (with the values of its type) in its

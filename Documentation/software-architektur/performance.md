@@ -444,7 +444,8 @@ flowchart TD
   ([ComponentListSource.tsx](../../app/src/workspace/ComponentListSource.tsx)).
 - **Eine neue Bauteilart** bekommt ihr typisiertes Feld im `DerivedModel` und eine Quelle in
   `ComponentSources`. Wird sie mit anderen verschnitten, gibt ihr Modul die Fläche dafür
-  (`ComponentModule::join_plan`), und `JoinBodies::of` nennt das Paar mit seiner Regel.
+  (`ComponentModule::join_plan`), und das der Art, deren Fuß oder Kopf in der anderen liegt,
+  nennt die andere (`cut_against`, [#549](https://github.com/ghostcrawler24/Formwerk/issues/549)).
 - **Die Prüfung** nutzt das Modell nicht: `validate_project` leitet nichts ab, sondern liest die
   Records selbst, weil es auch meldet, was nicht lesbar ist und im Modell fehlt.
 - **Richtwert zu #497** (Release, erzeugte Projekte, ohne OCCT): `component_list` bei 1000

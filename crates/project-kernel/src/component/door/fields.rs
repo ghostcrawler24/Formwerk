@@ -808,6 +808,20 @@ pub(in crate::component) fn material_of(key: &str, json: &Value) -> Option<Strin
     }
 }
 
+/// The Building Materials of the parts of the door `json`, leaf, glazing of its cutout, then
+/// frame, for its cache key.
+pub(super) fn materials(json: &Value) -> Vec<String> {
+    let cutout = value_of(LEAF_KIND, json) == Some(text("glazedCutout"));
+    [
+        material_of("leaf.materialRef", json),
+        material_of("leaf.cutout.glazing", json).filter(|_| cutout),
+        material_of("doorFrame.materialRef", json),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
 /// What the record `json` of a door holds outside the bounds of its fields, as the end of a
 /// message after the door, e.g. `leaf.thickness must be greater than zero`: each number that
 /// stands in the record at the path of a field with bounds, in the order of the fields (the

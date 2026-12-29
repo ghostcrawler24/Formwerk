@@ -1,9 +1,10 @@
 //! Wand (`wall`): its fields as a table (`fields.rs`), „Einstellungen ändern“ and „Wand
-//! anlegen“ (`parameters.rs`), its checks (`validation.rs`) and its bounding box and
-//! quantities (`outputs.rs`). The typed wall parameters for the geometry (ADR 0004) stay in
+//! anlegen“ (`parameters.rs`), its checks (`validation.rs`), its bounding box and quantities
+//! (`outputs.rs`) and the connected walls in its cache key (`inputs.rs`). The typed wall parameters for the geometry (ADR 0004) stay in
 //! `derivation.rs`.
 
 pub(crate) mod fields;
+mod inputs;
 mod outputs;
 mod parameters;
 mod validation;
@@ -12,6 +13,10 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use super::cache_inputs::{
+    CacheInput, cad_inputs, host_inputs, met_inputs, record_inputs, storey_inputs,
+};
+use super::opening::inputs::hosted_inputs;
 use super::thickness::{thickness_criteria, validate_thickness};
 use super::{ComponentModule, CriteriaValues};
 use crate::component_kind::ComponentKind;
@@ -20,6 +25,7 @@ use crate::hatch_orientation::validate_wall_hatch_orientation;
 use crate::numerical_interpretation::resolved_wall_height;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::polygon::Vertex;
+use crate::representation::string_field;
 use crate::side_surfaces::{SurfaceSide, swap_start_and_end};
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
@@ -141,6 +147,42 @@ impl ComponentModule for Wall {
                 .into_iter()
                 .collect(),
         )
+    }
+
+    /// A wall whose foot or head lies in a slab (#316).
+    fn cut_against(&self) -> &'static [ComponentKind] {
+        static CUT_AGAINST: [ComponentKind; 1] = [ComponentKind::Slab];
+        &CUT_AGAINST
+    }
+
+    /// What its record refers to and the walls it is connected to, since its corners shape it.
+    fn shape_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+        let mut inputs = record_inputs(snapshot, json);
+        inputs.extend(inputs::connected_inputs(snapshot, json));
+        inputs
+    }
+
+    /// Its shape, the slabs it is cut against and the openings it hosts (#331).
+    fn cache_inputs(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &Value,
+        partners: &[String],
+    ) -> Vec<CacheInput> {
+        let mut inputs = self.shape_inputs(snapshot, json);
+        inputs.extend(met_inputs(snapshot, partners));
+        if let Some(id) = string_field(json, "id") {
+            inputs.extend(hosted_inputs(snapshot, id));
+        }
+        inputs
+    }
+
+    /// Its z and height follow its Storeys too.
+    fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+        let mut inputs = cad_inputs(snapshot, json);
+        inputs.extend(storey_inputs(snapshot, json));
+        inputs.extend(host_inputs(snapshot, json));
+        inputs
     }
 
     fn quantities(

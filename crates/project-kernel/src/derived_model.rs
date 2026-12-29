@@ -8,8 +8,9 @@
 //!
 //! A further Component Kind with a body of its own gets its typed parameters as one more
 //! [`ById`] here. If its components are cut against others, its module gives the area for that
-//! ([`crate::component::ComponentModule::join_plan`]) and `intersection_group.rs` the rule of
-//! the pair.
+//! ([`crate::component::ComponentModule::join_plan`]) and names the kinds
+//! ([`crate::component::ComponentModule::cut_against`]); the rule stands in
+//! `intersection_group.rs`.
 
 use std::collections::HashMap;
 

@@ -1,22 +1,22 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde_json::Value;
 
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
+use crate::component::cache_inputs::input_text;
+use crate::component::component_module;
 use crate::component::opening::typed::{
-    OpeningParameters, OpeningsByWall, derive_opening_parameters, hosted_derivation_input,
+    OpeningParameters, OpeningsByWall, derive_opening_parameters,
 };
 use crate::component_kind::ComponentKind;
 use crate::connection::{WallConnections, wall_connections};
 use crate::hatch_orientation::{HatchFrame, HatchOrientation, layer_hatch_orientation};
-use crate::intersection_group::{JoinBodies, intersected_connections, layer_derivation_input};
+use crate::intersection_group::{JoinBodies, intersected_connections};
 use crate::numerical_interpretation::{
     number_field, resolved_wall_height, round_coordinate, wall_arc_angle, wall_axis,
-    wall_inclination, wall_reference_side, wall_top_storey,
+    wall_inclination, wall_reference_side,
 };
-use crate::representation::{
-    CadAttribute, ProjectSnapshot, deduplicate_preserving_order, string_field,
-};
+use crate::representation::{CadAttribute, ProjectSnapshot, string_field};
 use crate::side_surfaces::{all_sides_surface_id, side_surface_ids, sides_of};
 
 const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v4";
@@ -67,6 +67,11 @@ pub(crate) fn wall_parameters(
             let connections = wall_connections(json).unwrap_or_default();
             let intersected_connections = intersected_connections(snapshot, json, &connections);
             let intersected_slabs = join_bodies.partners(position, &ComponentKind::Slab);
+            let inputs = component_module(object.kind())?.cache_inputs(
+                snapshot,
+                json,
+                &join_bodies.all_partners(position),
+            );
 
             Some(WallParameters {
                 entity_id: object.id().to_string(),
@@ -86,16 +91,7 @@ pub(crate) fn wall_parameters(
                 metadata: DerivedOutputMetadata::new(
                     object.id(),
                     DerivedOutputKind::WallParameters,
-                    &format!(
-                        "{}{}{}{}{}{}{}",
-                        record.text(),
-                        cad_derivation_input(snapshot, json),
-                        storey_derivation_input(snapshot, json),
-                        layer_derivation_input(snapshot, json),
-                        partner_derivation_input(snapshot, &connections),
-                        met_derivation_input(snapshot, &intersected_slabs),
-                        hosted_derivation_input(snapshot, object.id()),
-                    ),
+                    &input_text(record.text(), &inputs),
                 ),
                 openings: openings.of_wall(object.id()),
                 connections,
@@ -103,58 +99,6 @@ pub(crate) fn wall_parameters(
                 intersected_slabs,
                 side_surfaces: side_surfaces(snapshot, json),
             })
-        })
-        .collect()
-}
-
-/// The derivation input of the walls or slabs `ids` a slab or wall is cut against where they
-/// meet (#316), each in their order: its Project Record's text, its CAD Attribute entries,
-/// its Storeys and its Layer's intersection group and visibility, and for a wall those of the
-/// walls it is connected to, since its corners shape the cut. One that does not exist adds
-/// nothing.
-pub(crate) fn met_derivation_input(snapshot: &ProjectSnapshot, ids: &[String]) -> String {
-    ids.iter()
-        .filter_map(|id| {
-            let object = snapshot.first_object(id)?;
-            let record = snapshot.record(object.record_path())?;
-            let json = record.json()?;
-            let partners = if object.kind() == &ComponentKind::Wall {
-                partner_derivation_input(snapshot, &wall_connections(json).unwrap_or_default())
-            } else {
-                String::new()
-            };
-            Some(format!(
-                "\n# meets {id}\n{}{}{}{}{partners}",
-                record.text(),
-                cad_derivation_input(snapshot, json),
-                storey_derivation_input(snapshot, json),
-                layer_derivation_input(snapshot, json),
-            ))
-        })
-        .collect()
-}
-
-/// The derivation input of the walls `connections` names (L and T), each once in the order of its
-/// ID: its Project Record's text, its CAD Attribute entries and the entries of its Base and
-/// Top Storey, since the shape of a corner depends on both walls, and since #173 the
-/// intersection group and visibility of its Layer, which decide whether the corner is cut. A
-/// partner that does not exist adds nothing.
-fn partner_derivation_input(snapshot: &ProjectSnapshot, connections: &WallConnections) -> String {
-    let partners: BTreeSet<&str> = connections.partner_ids().collect();
-    partners
-        .into_iter()
-        .filter_map(|id| {
-            let object = snapshot.first_object(id)?;
-            let record = snapshot.record(object.record_path())?;
-            let cad = record
-                .json()
-                .map(|json| {
-                    cad_derivation_input(snapshot, json)
-                        + &storey_derivation_input(snapshot, json)
-                        + &layer_derivation_input(snapshot, json)
-                })
-                .unwrap_or_default();
-            Some(format!("\n# partner {id}\n{}{cad}", record.text()))
         })
         .collect()
 }
@@ -815,78 +759,6 @@ fn building_material(snapshot: &ProjectSnapshot, id: &str) -> Option<(Option<Str
 /// The `layers` of an Assembly entry.
 pub(crate) fn assembly_layers(assembly: &CadAttribute) -> Option<&Vec<Value>> {
     assembly.json().get("layers")?.as_array()
-}
-
-/// The Base and Top Storey of the wall `json` with their elevations, as text for its
-/// derivation input: its z and height follow them. Missing Storeys are left out.
-pub(crate) fn storey_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
-    let base_storey = json
-        .get("references")
-        .and_then(|references| string_field(references, "baseStorey"));
-    [("base", base_storey), ("top", wall_top_storey(json))]
-        .into_iter()
-        .filter_map(|(role, id)| {
-            let storey = snapshot.first_storey(id?)?;
-            Some(format!(
-                "
-# {role} storey {} elevation {}",
-                storey.id(),
-                storey.elevation()
-            ))
-        })
-        .collect()
-}
-
-/// The entries of the Assembly, the Building Materials and their Surfaces the 3D Object
-/// `json` references, and the Surfaces of its sides, as text for its derivation input: what
-/// its layers, thickness and sides depend on besides its record. Missing entries are left
-/// out.
-pub(crate) fn cad_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
-    let Some(parameters) = json.get("parameters") else {
-        return String::new();
-    };
-    let mut entries: Vec<&CadAttribute> = Vec::new();
-    let mut materials: Vec<String> = string_field(parameters, "materialRef")
-        .map(str::to_string)
-        .into_iter()
-        .collect();
-    if let Some(assembly) = string_field(parameters, "assemblyRef")
-        .and_then(|id| snapshot.cad_attribute_of(CadAttributeKind::Assembly, id))
-    {
-        entries.push(assembly);
-        materials.extend(
-            assembly_layers(assembly)
-                .into_iter()
-                .flatten()
-                .filter_map(|layer| string_field(layer, "materialRef"))
-                .map(str::to_string),
-        );
-    }
-    for material in deduplicate_preserving_order(materials) {
-        let Some(material) =
-            snapshot.cad_attribute_of(CadAttributeKind::BuildingMaterial, &material)
-        else {
-            continue;
-        };
-        entries.push(material);
-        entries.extend(
-            string_field(material.json(), "surfaceRef")
-                .and_then(|surface| snapshot.cad_attribute_of(CadAttributeKind::Surface, surface)),
-        );
-    }
-    // The Surfaces of the sides (#187) and of all sides (#196): whether they exist decides
-    // what a side shows.
-    entries.extend(
-        side_surface_ids(json)
-            .into_iter()
-            .map(|(_, surface)| surface)
-            .chain(all_sides_surface_id(json))
-            .filter_map(|surface| snapshot.cad_attribute_of(CadAttributeKind::Surface, surface)),
-    );
-    entries
-        .iter()
-        .map(|entry| format!("\n# cad {}\n{}", entry.id(), entry.json()))
-        .collect()
 }
 
 /// The Surface of each side of the wall or slab `json` that the project has, by side (see
