@@ -1,12 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 
-import type { BackendClient, Note, ProjectState } from "../backend/BackendClient";
+import type { Note, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { usePanelToggle } from "../layout/PanelSwitches";
 import { SymbolButton } from "../layout/SymbolButton";
-import { useDraft } from "../layout/useDraft";
 import { parseReferences, useReferenceIndex, type ReferenceIndex } from "./AiReferences";
 import { createdIds, type ChangeHandler } from "./Changes";
+import {
+  draftKey,
+  draftsOf,
+  noteLoaded,
+  savingRefused,
+  startSaving,
+  typeInto,
+  type NoteFields,
+} from "./NoteDrafts";
 import { ReferenceSuggestions, ReferenceText, useReferenceField } from "./References";
 import {
   useCurrentSelectionTarget,
@@ -20,36 +28,6 @@ export const NOTES_PANEL = "notes";
 
 /** The title of the panel „Notizblock“. */
 export const NOTES_TITLE = "Notizblock";
-
-/** What is typed in a field of a note, and the value of the note it was typed over. */
-interface FieldDraft {
-  readonly typed: string;
-  readonly stored: string;
-}
-
-/** What is typed in the editor of a note and not saved. */
-interface NoteDraft {
-  readonly title: FieldDraft;
-  readonly text: FieldDraft;
-}
-
-/**
- * The drafts whose saving is on its way or was refused (#502), by note, for the session:
- * outside the editor, so that they are still there after another note, the panel closed or
- * another project opened.
- */
-const UNSAVED = new WeakMap<BackendClient, Map<string, NoteDraft>>();
-
-function unsavedOf(backend: BackendClient): Map<string, NoteDraft> {
-  const drafts = UNSAVED.get(backend) ?? new Map<string, NoteDraft>();
-  UNSAVED.set(backend, drafts);
-  return drafts;
-}
-
-/** What a field starts with: its `draft`, as long as the note still has the value under it. */
-function startOf(draft: FieldDraft | undefined, stored: string): string {
-  return draft?.stored === stored ? draft.typed : stored;
-}
 
 /**
  * The button *Notizblock* in the head of a view in the Compare Mode (#396), a symbol with its
@@ -74,10 +52,10 @@ export function NotesSwitch() {
 /**
  * The panel „Notizblock“ (#384): the notes of the project as a list and an editor for the
  * title and the text of the one chosen. It loads the notes anew with every new `project`,
- * e.g. after „Notiz anlegen“ or Rückgängig. The editor keeps what is typed in the field and
- * saves it when the field is left, so one change of a note is one Undo Step, not one per
- * letter. „Neue Notiz“ creates a note and chooses it, „Löschen“ removes the chosen one. A
- * `#` reference in the text (#396) is a button that selects its component in the view shown
+ * e.g. after „Notiz anlegen“ or Rückgängig. What is typed is kept as the draft of the note
+ * (see `NoteDrafts.ts`) and saved when the field is left, so one change of a note is one Undo
+ * Step, not one per letter. „Neue Notiz“ creates a note and chooses it, „Löschen“ removes the
+ * chosen one. A `#` reference in the text (#396) is a button that selects its component in the view shown
  * (`targets`), and `@` in the field of the text opens the list of the components.
  */
 export function NotesPanel({
@@ -95,18 +73,50 @@ export function NotesPanel({
   // `null` until loaded; a failed load shows nothing.
   const [notes, setNotes] = useState<readonly Note[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
+  const { folder } = project;
+  const drafts = draftsOf(backend);
+  const [, showDrafts] = useReducer((count: number) => count + 1, 0);
+  // The note typed into whose field is not left yet.
+  const typing = useRef<Note | null>(null);
 
   useEffect(() => {
     let current = true;
     void backend.notes().then((result) => {
       if (current && result.status === "ok") {
+        for (const note of result.data) {
+          noteLoaded(drafts, draftKey(folder, note), note);
+        }
         setNotes(result.data);
       }
     });
     return () => {
       current = false;
     };
-  }, [backend, project]);
+  }, [backend, project, folder, drafts]);
+
+  function type(note: Note, typed: Partial<NoteFields>) {
+    typing.current = note;
+    typeInto(drafts, draftKey(folder, note), note, typed);
+    showDrafts();
+  }
+
+  /** Saves what is typed into `note`, if it differs from the note. */
+  async function save(note: Note) {
+    typing.current = null;
+    const key = draftKey(folder, note);
+    const saving = startSaving(drafts, key);
+    if (saving === null) {
+      return;
+    }
+    const { title, text } = saving.fields;
+    const result = await backend.changeNote(note.id, title, text);
+    if (handleChange(result) === "accepted") {
+      saving.accepted = true;
+    } else {
+      savingRefused(drafts, key, saving);
+      showDrafts();
+    }
+  }
 
   // While the core creates or deletes a note, another click sends nothing.
   const sending = useRef(false);
@@ -129,6 +139,10 @@ export function NotesPanel({
       handleChange(result);
       const [id] = createdIds(result);
       if (id !== undefined) {
+        // The new note takes the place of a field typed into meanwhile, which is never left (#600).
+        if (typing.current !== null) {
+          void save(typing.current);
+        }
         setChosen(id);
       }
     });
@@ -182,11 +196,12 @@ export function NotesPanel({
       {note === null ? null : (
         <NoteEditor
           key={note.id}
-          folder={project.folder}
           note={note}
+          fields={drafts.get(draftKey(folder, note))?.typed ?? note}
           index={index}
           target={target}
-          handleChange={handleChange}
+          onType={(typed) => type(note, typed)}
+          onLeave={() => void save(note)}
         />
       )}
     </div>
@@ -194,59 +209,29 @@ export function NotesPanel({
 }
 
 /**
- * The editor of `note` of the project in `folder`: a field for the title and one for the text,
- * each saved when it is left and only if it differs from the note; the answer of the core goes
- * to `handleChange`. The fields follow the note when it changes from outside, e.g. with
- * Rückgängig. What is not saved, e.g. while a long action runs, stays as typed until a later
- * saving (#502); only an empty title, which no note has, gives way to the stored one. Below the text field the
- * references in it are shown as buttons that select their component in `target`.
+ * The editor of `note`: a field for the title and one for the text, which show `fields`, its
+ * draft or the note itself. Typing goes to `onType`, leaving a field to `onLeave`. Below the
+ * text field the references in it are shown as buttons that select their component in `target`.
  */
 function NoteEditor({
-  folder,
   note,
+  fields: { title, text },
   index,
   target,
-  handleChange,
+  onType,
+  onLeave,
 }: {
-  folder: string;
   note: Note;
+  fields: NoteFields;
   index: ReferenceIndex;
   target: SelectionTarget | null;
-  handleChange: ChangeHandler;
+  onType: (typed: Partial<NoteFields>) => void;
+  onLeave: () => void;
 }) {
-  const backend = useBackend();
-  // Each field follows its stored value, not the other one: leaving the title for the text
-  // must not take the text being typed away.
-  const unsaved = unsavedOf(backend);
-  // With its time: a new note may get the ID of a deleted one.
-  const key = [folder, note.id, note.created].join("\n");
-  const kept = unsaved.get(key);
-  const [title, setTitle] = useDraft(note.title, startOf(kept?.title, note.title));
-  const [text, setText] = useDraft(note.text, startOf(kept?.text, note.text));
   // Only the components after `@` (Story 55), unlike the chat with the AI.
-  const list = useReferenceField(index, text, setText, { componentsOnly: true });
-
-  async function save() {
-    if (title === note.title && text === note.text) {
-      unsaved.delete(key);
-      return;
-    }
-    const empty = title.trim() === "";
-    const draft: NoteDraft = {
-      title: { typed: empty ? note.title : title, stored: note.title },
-      text: { typed: text, stored: note.text },
-    };
-    unsaved.set(key, draft);
-    const result = await backend.changeNote(note.id, title, text);
-    if (handleChange(result) === "accepted") {
-      // A later saving keeps its own draft.
-      if (unsaved.get(key) === draft) {
-        unsaved.delete(key);
-      }
-    } else if (empty) {
-      setTitle((now) => (now === title ? note.title : now));
-    }
-  }
+  const list = useReferenceField(index, text, (typed) => onType({ text: typed }), {
+    componentsOnly: true,
+  });
 
   return (
     <div className="note-editor">
@@ -255,8 +240,8 @@ function NoteEditor({
         <input
           className="field-input"
           value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          onBlur={() => void save()}
+          onChange={(event) => onType({ title: event.target.value })}
+          onBlur={onLeave}
         />
       </label>
       <label className="field">
@@ -276,7 +261,7 @@ function NoteEditor({
           }
           onSelect={(event) => list.onSelect(event.currentTarget.selectionStart)}
           onKeyDown={(event) => void list.onKeyDown(event)}
-          onBlur={() => void save()}
+          onBlur={onLeave}
         />
       </label>
       <ReferenceSuggestions id="note-suggestions" list={list} />
