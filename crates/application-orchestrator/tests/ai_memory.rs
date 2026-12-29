@@ -313,6 +313,47 @@ fn ask_mode_does_not_offer_it() {
 }
 
 #[test]
+fn a_new_project_in_a_folder_of_the_same_name_has_neither_directives_nor_conversations() {
+    let user_data = UserDataFolder::new();
+    let [first, second] = [(); 2].map(|()| ProjectFixture::empty_folder("Haus"));
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.create_project(first.path()).unwrap();
+    let orchestrator = Mutex::new(orchestrator);
+    keep(&orchestrator, WALLS);
+    let conversations = || orchestrator.lock().unwrap().ai_chats().unwrap().len();
+    assert_eq!(conversations(), 1);
+
+    let created = orchestrator.lock().unwrap().create_project(second.path());
+    created.unwrap();
+
+    assert_eq!(texts(&orchestrator)[0], Vec::<String>::new());
+    assert_eq!(conversations(), 0);
+    assert!(!system_text(&orchestrator, AiMode::Approval).contains(WALLS));
+    let opened = orchestrator.lock().unwrap().open_project(first.path());
+    opened.unwrap();
+    assert_eq!(texts(&orchestrator)[0], [WALLS]);
+    assert_eq!(conversations(), 1);
+}
+
+#[test]
+fn a_copy_of_a_project_from_before_the_random_ending_keeps_directives_and_conversations() {
+    let user_data = UserDataFolder::new();
+    // Its ID, `project-ai-tasks`, has no ending.
+    let (orchestrator, _project) = open(&user_data);
+    keep(&orchestrator, WALLS);
+    let copy = support::fixture_project("ai-tasks/project");
+    let before = folder_contents(copy.path());
+
+    let orchestrator = start(&user_data, &copy);
+
+    assert_eq!(texts(&orchestrator)[0], [WALLS]);
+    assert_eq!(orchestrator.lock().unwrap().ai_chats().unwrap().len(), 1);
+    // Opening it only sets up its repository.
+    let after = folder_contents(copy.path());
+    assert!(before.iter().all(|file| after.contains(file)));
+}
+
+#[test]
 fn another_project_does_not_see_it() {
     let user_data = UserDataFolder::new();
     let (orchestrator, _project) = open(&user_data);
