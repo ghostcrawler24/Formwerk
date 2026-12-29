@@ -76,7 +76,7 @@ Die fünf Hauptursachen:
 
 | # | Ursache | Ort |
 |---|---|---|
-| 1 | Tauri-Commands sind synchron und laufen im Haupt-Thread: das Fenster blockiert, solange OCCT rechnet | [commands.rs:85-118](../../app/src-tauri/src/commands.rs#L85-L118) |
+| 1 | Tauri-Commands sind synchron und laufen im Haupt-Thread: das Fenster blockiert, solange OCCT rechnet (behoben mit #501, Abschnitt 3.2) | [commands.rs:85-118](../../app/src-tauri/src/commands.rs#L85-L118) |
 | 2 | Es läuft ein Debug-Build ohne Optimierung (`target/debug/formwerk-desktop.exe`, kein Profil im Workspace) | [Cargo.toml](../../Cargo.toml) |
 | 3 | Jede Aktion liefert den ganzen `ProjectState` mit allen Meshes zurück, als JSON-Zahlenlisten, jedes Mesh doppelt (Geschoss + 3D) | [state.rs:20-60](../../crates/application-orchestrator/src/state.rs#L20-L60), [changes.rs:114-135](../../crates/application-orchestrator/src/changes.rs#L114-L135) |
 | 4 | Das Frontend verwirft bei jedem neuen Zustand alle three.js-Objekte und baut sie neu, inkl. `EdgesGeometry` und Schraffuren | [ModelViewport.ts:489](../../app/src/viewport/ModelViewport.ts#L489), [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) |
@@ -234,16 +234,20 @@ codegen-units = 1
 
 ### 3.2 Schwere Commands aus dem Haupt-Thread nehmen
 
+**Gebaut (#501).** Vorher lief jeder Command im Haupt-Thread: Das Fenster war eingefroren,
+solange der Orchestrator rechnete. Jetzt rechnet **ein Backend-Thread mit einer
+Warteschlange** (FIFO).
+
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 sequenceDiagram
     participant UI as Webview
     participant M as Tauri Main-Thread
-    participant W as Worker-Thread
+    participant W as Backend-Thread
     participant O as Orchestrator
 
     rect rgb(92, 31, 31)
-    Note over UI,O: Heute
+    Note over UI,O: Vorher
     UI->>M: open_project
     M->>O: lock + rechnen (Sekunden)
     Note over M: Fenster eingefroren
@@ -252,25 +256,51 @@ sequenceDiagram
     end
 
     rect rgb(31, 77, 44)
-    Note over UI,O: Ziel
-    UI->>M: open_project
-    M->>W: spawn_blocking
-    M-->>UI: (Main-Thread frei, Fenster bedienbar)
-    UI->>UI: Fortschrittsanzeige
-    W->>O: lock + rechnen
+    Note over UI,O: Seit #501
+    UI->>M: move_objects
+    M->>W: Auftrag 1 einreihen
+    UI->>M: undo
+    M->>W: Auftrag 2 einreihen
+    Note over M: Main-Thread frei, Fenster bedienbar
+    W->>O: Auftrag 1
     O-->>W: State
-    W-->>UI: State
+    W-->>UI: Antwort 1 (JSON)
+    W->>O: Auftrag 2
+    O-->>W: State
+    W-->>UI: Antwort 2 (JSON)
     end
 ```
 
-- Das Makro `backend_command!` in [commands.rs:85-118](../../app/src-tauri/src/commands.rs#L85-L118)
-  erzeugt `async fn`, die die Operation in `tauri::async_runtime::spawn_blocking` ausführen.
-  Dieses Muster nutzt [remote_commands.rs:146-150](../../app/src-tauri/src/remote_commands.rs#L146-L150)
-  schon.
-- Der `Mutex<Orchestrator>` bleibt; Commands warten aufeinander, aber das Fenster friert nicht ein.
-- Das UI braucht einen Lade-Zustand („Projekt wird geöffnet…“) und muss doppelte Klicks
-  während einer laufenden Aktion abfangen.
-- Optional: Fortschritt per Tauri-Event (`emit("scene-progress", n / total)`).
+- **Baustein:** `BackendThread` in
+  [backend_thread.rs](../../crates/application-orchestrator/src/backend_thread.rs) hält den
+  Orchestrator, ohne Tauri testbar. `run(work, answer)` reiht einen Auftrag ein und kehrt
+  sofort zurück; `answer` läuft auf dem Backend-Thread vor dem nächsten Auftrag. Die App
+  verwaltet nur den `BackendThread`, nie den `Mutex<Orchestrator>`: Ein Command kommt nicht
+  anders an den Orchestrator.
+- **Reihenfolge:** Aufträge werden in der Reihenfolge ausgeführt und beantwortet, in der Tauri
+  die Aufrufe annimmt. Dafür sind die Commands *keine* `async fn`: Deren ganzer Aufruf wird
+  eine Aufgabe der async-Laufzeit, und zwei Aufgaben können sich überholen (auch
+  `spawn_blocking` je Command sichert keine Reihenfolge). Stattdessen gibt jeder Command ein
+  `Answer<T>` zurück ([answer.rs](../../app/src-tauri/src/answer.rs)); Tauri reiht den Auftrag
+  damit noch im Aufruf im Haupt-Thread ein, und die Antwort folgt später. Außerhalb liegt, in
+  welcher Reihenfolge die Webview zwei gleichzeitige Aufrufe zustellt und Antworten liest.
+- **Netz und KI:** Diese Commands laufen mit `run_beside` auf einem eigenen Thread und sperren
+  den Orchestrator nur für ihre Schritte. Sie starten, wenn sie in der Schlange an der Reihe
+  sind: Ein Push gleich nach einem Model Commit schickt diesen Commit. Spätere Aufträge warten
+  nicht auf sie.
+- **Absturz:** Bricht ein Auftrag mit einem Panic ab, bekommt sein Aufrufer eine
+  Fehlermeldung, und die nächsten Aufträge laufen weiter.
+- **Schließen:** `BackendThread::finish` nimmt nichts mehr an und wartet, bis alle
+  eingetroffenen Aufträge fertig sind; erst dann endet der Prozess. Das Fenster ist da schon
+  zu. Auf das Netz wartet es nicht, und kein weiterer Schritt eines Netz-Commands beginnt.
+- **Regel für den Lock:** Ein Auftrag hält den Lock des Orchestrators, solange er arbeitet; wer
+  den Lock hat, weiß also, dass gerade nichts geschrieben wird. Wer den Lock hält (oder auf dem
+  Backend-Thread läuft), wartet nie auf den Haupt-Thread: kein `run_on_main_thread` mit
+  Antwort, kein nativer Dialog. Denn der Haupt-Thread wartet selbst auf die Aufträge, beim
+  Schließen und beim Installieren einer neuen Version (M17); sonst stünden beide für immer.
+  Der Ordner-Dialog (`pick_folder`) läuft deshalb außerhalb der Schlange und ohne Lock.
+- **Offen:** Das UI braucht noch einen Lade-Zustand und eine Sperre, solange ein Auftrag läuft
+  (#502), und den Fortschritt beim Öffnen (#503).
 
 ### 3.3 Index statt linearer Suche im Kernel
 
@@ -515,14 +545,15 @@ flowchart TD
 
 ### 3.6 Fang auf Schnittpunkte ohne O(n²) pro Mausbewegung
 
-[DrawingAid.ts:344-358](../../app/src/workspace/DrawingAid.ts#L344-L358) berechnet bei jeder
-Mausbewegung die Schnittpunkte **aller** Wandpaare. Das sind bei 400 Wänden etwa 80 000
-Schnittberechnungen pro Event.
+Gebaut mit M26 (#504). Vorher schnitt `snapToIntersection` bei jeder Mausbewegung **alle**
+Wandpaare (bei 400 Wänden etwa 80 000 Schnittberechnungen pro Event).
 
-- Kurzfristig: Wände vorher auf einen Radius um den Cursor filtern (Bounding Box der
-  verlängerten Achse gegen Fang-Radius).
-- Besser: die Schnittpunkte einmal pro Szene vorberechnen und in einem räumlichen Index
-  (Grid) ablegen; pro Mausbewegung nur die Nachbarzellen fragen (siehe 6.3).
+- [DrawingAid.ts](../../app/src/workspace/DrawingAid.ts) schneidet paarweise nur noch Wände,
+  deren verlängerte Achse den Fangkreis trifft (exakter Abstand Punkt–Gerade, mit 1 µm Reserve
+  für die Rundung am Rand). Gefundene Punkte und Auswahl sind dieselben wie beim Vergleich
+  aller Paare.
+- Bogenwände nehmen am Schnittpunkt-Fang nicht teil, es braucht für sie keinen Kreisabstand.
+- Nichts wird pro Szene vorberechnet. Ein räumlicher Index bleibt Thema von 6.3.
 
 ---
 
@@ -883,7 +914,7 @@ Was den Grundriss heute **komplett** neu baut:
 | Auslöser | Stelle | Neu gebaut |
 |---|---|---|
 | jede Änderung, Undo, Branch-Wechsel | `setScene` [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) | Backend + Frontend, alle Geschosse |
-| **jede Zoom-Stufe, jedes Mausrad-Event** | `#updateCamera` [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213) | alles im Frontend |
+| Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, einmal 150 ms nach dem letzten Ereignis (seit M26) |
 | Vergleichsmodus | `setComparison` | alles im Frontend |
 | Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend |
 | Papiermassstab | `setPaperScale` | alles im Frontend |
@@ -899,8 +930,8 @@ Zoom (`hatchLength`, `dashLength`, `penWidth` in
 Mindestbreite von 1 px ab, bzw. alle Linien im Modus „dünn“ (Kommentar in
 [Viewport.ts:1303-1309](../../app/src/viewport/Viewport.ts#L1303-L1309)).
 
-Trotzdem werden bei jeder Zoom-Stufe alle Schraffuren neu geschnitten, alle Strichlinien neu
-zerlegt, alle Flächen neu trianguliert und alle Materialien neu angelegt. `#zoomAt` ruft
+Trotzdem wurden bis M26 bei jeder Zoom-Stufe alle Schraffuren neu geschnitten, alle Strichlinien neu
+zerlegt, alle Flächen neu trianguliert und alle Materialien neu angelegt. `#zoomAt` rief
 `#updateCamera` direkt pro Mausrad-Event auf, ohne Bündelung pro Frame. Ein Trackpad liefert
 60–120 Events pro Sekunde.
 
@@ -938,9 +969,12 @@ sequenceDiagram
   `max(stiftbreite_mm × papiermassstab / 1000, 1 px / pixelsPerMetre)`. Zoomen setzt dann nur
   noch ein Uniform. Vorbild: `LineSegments2` / `LineMaterial` aus three.js (mit
   `worldUnits`), oder ein eigenes `ShaderMaterial`.
-- **Übergang bis dahin:** `#updateCamera` per `requestAnimationFrame` bündeln. Während des
-  Zoomens nur die Kamera bewegen und den Neuaufbau 150 ms nach dem letzten Event machen. Die
-  Linien sind dann kurz zu dick oder zu dünn, dafür flüssig.
+- **Übergang bis dahin (gebaut mit M26, #505):** Maßstab und Mitte ändern sich mit dem
+  Ereignis, die Kamera (samt Raster, Zeiger und Vorschau) folgt höchstens einmal pro Frame
+  über `requestAnimationFrame`, und den Grundriss baut `#drawPlan` einmal 150 ms nach dem
+  letzten Zoom-Ereignis neu. Die Linien sind bis dahin kurz zu dick oder zu dünn, dafür
+  flüssig. Ein neuer Zustand, ein Stiftset oder ein Wechsel der Darstellung baut sofort und
+  hebt den wartenden Neubau auf.
 
 ### 7.3 Draw Calls, Materialien, Transparenz
 

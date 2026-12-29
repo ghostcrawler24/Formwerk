@@ -8,8 +8,9 @@
 //! The commands in [`commands`] are thin adapters on the orchestrator without knowledge of
 //! projects, most of them one line of a macro that also lists every command
 //! ([`commands::all`]); the folder dialog is the native one of Tauri's dialog plugin
-//! ([`folder_dialog`]). tauri-specta generates the TypeScript bindings of `BackendClient`
-//! from the commands, see [`typescript_bindings`].
+//! ([`folder_dialog`]). The work on the orchestrator runs on the [`BackendThread`], one
+//! command after another and never on the main thread ([`answer`]). tauri-specta generates the
+//! TypeScript bindings of `BackendClient` from the commands, see [`typescript_bindings`].
 //!
 //! The orders to the AI run on threads of their own ([`ai_commands`]) and report their end
 //! as an event; the app adds the AI providers to the orchestrator (Claude through
@@ -25,21 +26,23 @@
 //! [`fake_github`]). `FORMWERK_PROFILE=1` turns on the profile log, in every build
 //! ([`profile_log`]).
 
-use std::sync::{Arc, Mutex};
+use std::mem;
+use std::sync::Arc;
 
 use ai_claude::ClaudeProvider;
 use ai_http::HttpPageFetcher;
 use ai_openai::OpenAiProvider;
 use ai_provider::ScriptedProvider;
-use application_orchestrator::Orchestrator;
+use application_orchestrator::{BackendThread, Orchestrator};
 use geometry_occt::OpenCascadeEngine;
 use remote_github::GithubHost;
 use specta_typescript::Typescript;
-use tauri::Manager;
+use tauri::{AppHandle, Manager, RunEvent};
 use tauri_specta::collect_events;
 use version_control_git::GitVersionControl;
 
 mod ai_commands;
+pub mod answer;
 pub mod commands;
 mod fake_github;
 mod folder_dialog;
@@ -125,15 +128,32 @@ pub fn run() {
                 Ok(fetcher) => orchestrator.set_page_fetcher(Arc::new(fetcher)),
                 Err(error) => eprintln!("Formwerk: links cannot be loaded: {error}"),
             }
-            app.manage(Mutex::new(orchestrator));
+            app.manage(BackendThread::start(orchestrator));
             app.manage(ai_commands::AiOrders::default());
             specta.mount_events(app);
             // For the folder dialog.
             app.manage(overrides);
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("Formwerk could not start");
+        .build(tauri::generate_context!())
+        .expect("Formwerk could not start")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                finish_backend(app);
+            }
+        });
+}
+
+/// Lets the backend finish before the process ends, which happens right after this: the window
+/// is closed already, but every command the UI sent still runs to its end, so no change is
+/// written by half (#501). The orchestrator stays locked for good, so no step of a command
+/// beside the queue, such as a merge commit after a Fetch, begins any more; the network is not
+/// waited for.
+fn finish_backend(app: &AppHandle) {
+    // Missing if the app could not be set up.
+    if let Some(backend) = app.try_state::<BackendThread>() {
+        mem::forget(backend.finish());
+    }
 }
 
 /// The TypeScript bindings of `BackendClient`: the types and commands the UI calls through

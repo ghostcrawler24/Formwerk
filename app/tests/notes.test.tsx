@@ -69,6 +69,30 @@ test("„Neue Notiz“ lists a note and opens its editor; the text is saved when
   await waitFor(() => expect(within(panel).getByRole("textbox", { name: "Text" })).toHaveValue(""));
 });
 
+test("a second click while the core still creates or deletes a note sends nothing more (#501)", async () => {
+  const backend = musterhausBackend();
+  const createNote = vi.spyOn(backend, "createNote");
+  const deleteNote = vi.spyOn(backend, "deleteNote");
+  const panel = await notesPanel(backend);
+  const add = await within(panel).findByRole("button", { name: "Neue Notiz" });
+
+  fireEvent.click(add);
+  fireEvent.click(add);
+
+  await within(panel).findByRole("listitem", { name: "note-001" });
+  expect(createNote).toHaveBeenCalledOnce();
+  const remove = await within(panel).findByRole("button", { name: "Löschen" });
+  fireEvent.click(remove);
+  fireEvent.click(remove);
+  expect(await within(panel).findByText("Keine Notizen.")).toBeVisible();
+  expect(deleteNote).toHaveBeenCalledOnce();
+
+  // Once it is done, the next click counts again.
+  fireEvent.click(add);
+  await within(panel).findByRole("listitem");
+  expect(createNote).toHaveBeenCalledTimes(2);
+});
+
 test("the title is saved when its field is left, and an empty title is refused and shown as it was", async () => {
   const backend = musterhausBackend();
   const panel = await notesPanel(backend);

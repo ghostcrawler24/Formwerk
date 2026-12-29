@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type {
   AiDecision,
@@ -49,30 +49,44 @@ export function AiProposals({
   const backend = useBackend();
   const [notice, setNotice] = useState<string | null>(null);
 
+  // The entries the core still decides about: a second click on one sends nothing.
+  const deciding = useRef(new Set<number>());
+
   function decide(numbers: number[], decision: AiDecision) {
-    done(backend.decideAiEntries(numbers, decision));
+    send(numbers, (open) => backend.decideAiEntries(open, decision));
   }
 
   function answer(number: number, lockAnswer: AiLockAnswer) {
-    done(backend.answerAiLock(number, lockAnswer));
+    send([number], () => backend.answerAiLock(number, lockAnswer));
   }
 
-  function done(decided: ReturnType<typeof backend.decideAiEntries>) {
+  /** Sends `call` for those of the entries `numbers` the core does not decide about already. */
+  function send(
+    numbers: number[],
+    call: (open: number[]) => ReturnType<typeof backend.decideAiEntries>,
+  ) {
+    const open = numbers.filter((number) => !deciding.current.has(number));
+    if (open.length === 0) {
+      return;
+    }
+    open.forEach((number) => deciding.current.add(number));
     setNotice(null);
-    void decided.then((result) => {
-      if (result.status === "error") {
-        setNotice(result.error.message);
-      } else {
-        if (result.data.status === "blocked") {
-          setNotice(result.data.message ?? null);
+    void call(open)
+      .finally(() => open.forEach((number) => deciding.current.delete(number)))
+      .then((result) => {
+        if (result.status === "error") {
+          setNotice(result.error.message);
+        } else {
+          if (result.data.status === "blocked") {
+            setNotice(result.data.message ?? null);
+          }
+          if (result.data.notice != null) {
+            onNotice?.(result.data.notice);
+          }
+          onChanged?.(result.data.state);
         }
-        if (result.data.notice != null) {
-          onNotice?.(result.data.notice);
-        }
-        onChanged?.(result.data.state);
-      }
-      onDecided();
-    });
+        onDecided();
+      });
   }
 
   const open = openSet.entries.filter((entry) => entry.status === "open");

@@ -12,12 +12,13 @@
 use std::process::Command;
 
 use application_orchestrator::{
-    ChangeResult, ErrorMessage, GithubAccount, GithubIssue, GithubIssueComment, GithubRepository,
-    GithubSignIn, GithubSignInStatus, ModelBranch,
+    BackendThread, ChangeResult, ErrorMessage, GithubAccount, GithubIssue, GithubIssueComment,
+    GithubRepository, GithubSignIn, GithubSignInStatus, ModelBranch,
 };
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
-use crate::remote_commands::off_the_lock;
+use crate::answer::{Answer, reply_of_value};
+use crate::remote_commands::{off_the_lock, stopped};
 
 /// The pages a command may open in the browser: GitHub's, nothing else.
 const GITHUB_PAGES: &str = "https://github.com/";
@@ -27,8 +28,8 @@ const GITHUB_PAGES: &str = "https://github.com/";
 /// abgelaufen. Melde dich neu an.“) or GitHub cannot be reached.
 #[tauri::command]
 #[specta::specta]
-pub async fn github_account(app: AppHandle) -> Result<Option<GithubAccount>, ErrorMessage> {
-    off_the_lock(app, application_orchestrator::github_account).await
+pub fn github_account(app: AppHandle) -> Answer<Result<Option<GithubAccount>, ErrorMessage>> {
+    off_the_lock(app, application_orchestrator::github_account)
 }
 
 /// *Mit GitHub anmelden* (#419): starts the sign-in in the browser; the UI opens GitHub's
@@ -36,8 +37,8 @@ pub async fn github_account(app: AppHandle) -> Result<Option<GithubAccount>, Err
 /// if this build has no Client-ID or Client Secret.
 #[tauri::command]
 #[specta::specta]
-pub async fn start_github_sign_in(app: AppHandle) -> Result<GithubSignIn, ErrorMessage> {
-    off_the_lock(app, application_orchestrator::start_github_sign_in).await
+pub fn start_github_sign_in(app: AppHandle) -> Answer<Result<GithubSignIn, ErrorMessage>> {
+    off_the_lock(app, application_orchestrator::start_github_sign_in)
 }
 
 /// Asks once whether the browser came back from GitHub's page: `waiting` (ask again after
@@ -45,16 +46,15 @@ pub async fn start_github_sign_in(app: AppHandle) -> Result<GithubSignIn, ErrorM
 /// `failed` with a `message` (refused, expired, cancelled).
 #[tauri::command]
 #[specta::specta]
-pub async fn github_sign_in_status(app: AppHandle) -> GithubSignInStatus {
-    off_the_lock(app, |orchestrator| {
-        Ok(application_orchestrator::github_sign_in_status(
-            orchestrator,
-        ))
-    })
-    .await
-    .unwrap_or_else(|error| GithubSignInStatus::Failed {
-        message: error.message,
-    })
+pub fn github_sign_in_status(app: AppHandle) -> Answer<GithubSignInStatus> {
+    Answer::beside(
+        &app.state::<BackendThread>(),
+        application_orchestrator::github_sign_in_status,
+        || GithubSignInStatus::Failed {
+            message: stopped().message,
+        },
+        reply_of_value,
+    )
 }
 
 /// *Neu laden* in the tab *Issues* (#411): reads the issues of the project's repository on
@@ -65,22 +65,21 @@ pub async fn github_sign_in_status(app: AppHandle) -> GithubSignInStatus {
 /// reached.
 #[tauri::command]
 #[specta::specta]
-pub async fn github_issues(app: AppHandle) -> Result<Vec<GithubIssue>, ErrorMessage> {
-    off_the_lock(app, application_orchestrator::github_issues).await
+pub fn github_issues(app: AppHandle) -> Answer<Result<Vec<GithubIssue>, ErrorMessage>> {
+    off_the_lock(app, application_orchestrator::github_issues)
 }
 
 /// Reads the comments of the issue `number`, oldest first, cut like its text, and keeps them
 /// with the issues in memory (#411).
 #[tauri::command]
 #[specta::specta]
-pub async fn github_issue_comments(
+pub fn github_issue_comments(
     app: AppHandle,
     number: u32,
-) -> Result<Vec<GithubIssueComment>, ErrorMessage> {
+) -> Answer<Result<Vec<GithubIssueComment>, ErrorMessage>> {
     off_the_lock(app, move |orchestrator| {
         application_orchestrator::github_issue_comments(orchestrator, number)
     })
-    .await
 }
 
 /// *Anlegen* in the dialog *Neues Issue* (#412): opens an issue with `title` and `body` in the
@@ -89,15 +88,14 @@ pub async fn github_issue_comments(
 /// error for an empty title, signed out, and with the message of GitHub if it refuses.
 #[tauri::command]
 #[specta::specta]
-pub async fn create_github_issue(
+pub fn create_github_issue(
     app: AppHandle,
     title: String,
     body: String,
-) -> Result<GithubIssue, ErrorMessage> {
+) -> Answer<Result<GithubIssue, ErrorMessage>> {
     off_the_lock(app, move |orchestrator| {
         application_orchestrator::create_github_issue(orchestrator, &title, &body)
     })
-    .await
 }
 
 /// *Als Issue anlegen* (#414): a new issue in the project's repository on GitHub from the
@@ -106,14 +104,13 @@ pub async fn create_github_issue(
 /// `createGithubIssue`.
 #[tauri::command]
 #[specta::specta]
-pub async fn create_issue_from_comment(
+pub fn create_issue_from_comment(
     app: AppHandle,
     id: String,
-) -> Result<ChangeResult, ErrorMessage> {
+) -> Answer<Result<ChangeResult, ErrorMessage>> {
     off_the_lock(app, move |orchestrator| {
         application_orchestrator::create_issue_from_comment(orchestrator, &id)
     })
-    .await
 }
 
 /// Opens `address`, a page of GitHub (e.g. the page of the sign-in), in the browser of the
@@ -140,8 +137,8 @@ pub fn open_github_page(address: String) -> Result<(), ErrorMessage> {
 /// reached.
 #[tauri::command]
 #[specta::specta]
-pub async fn github_repositories(app: AppHandle) -> Result<Vec<GithubRepository>, ErrorMessage> {
-    off_the_lock(app, application_orchestrator::github_repositories).await
+pub fn github_repositories(app: AppHandle) -> Answer<Result<Vec<GithubRepository>, ErrorMessage>> {
+    off_the_lock(app, application_orchestrator::github_repositories)
 }
 
 /// „Mit GitHub verbinden“ with a new repository (#410): creates the empty repository `name`
@@ -150,11 +147,11 @@ pub async fn github_repositories(app: AppHandle) -> Result<Vec<GithubRepository>
 /// error, and nothing created, if the account has a repository of that name already.
 #[tauri::command]
 #[specta::specta]
-pub async fn connect_new_github_repository(
+pub fn connect_new_github_repository(
     app: AppHandle,
     name: String,
     private_repository: bool,
-) -> Result<Vec<ModelBranch>, ErrorMessage> {
+) -> Answer<Result<Vec<ModelBranch>, ErrorMessage>> {
     off_the_lock(app, move |orchestrator| {
         application_orchestrator::connect_new_github_repository(
             orchestrator,
@@ -162,7 +159,6 @@ pub async fn connect_new_github_repository(
             private_repository,
         )
     })
-    .await
 }
 
 /// The command that opens `address` in the standard browser.

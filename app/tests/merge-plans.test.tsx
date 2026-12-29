@@ -268,7 +268,8 @@ test("zooming and moving one plan zoom and move the others with it", async () =>
 
   const after = view(incoming);
   expect(after.pixelsPerMetre).toBeLessThan(before.pixelsPerMetre);
-  expect(view(target)).toEqual(after);
+  // The others follow with the camera, at the next frame.
+  await waitFor(() => expect(view(target)).toEqual(after));
   expect(view(result)).toEqual(after);
 
   // The middle button moves the view: drag 50 px to the right in the result.
@@ -444,7 +445,8 @@ test("in step 1 and 2 target and incoming stand side by side, then the result is
   fireEvent.keyDown(alone, { key: "Escape" });
   expect(viewNames()).toEqual(["Ergebnis", "main (Ziel)", "variante (hereinkommend)"]);
   expect(shown(plans().result)).toEqual(zoomed);
-  expect(shown(plans().target)).toEqual(zoomed);
+  // The others get the view with the camera of the zoomed one, at the next frame.
+  await waitFor(() => expect(shown(plans().target)).toEqual(zoomed));
   expect(shown(plans().incoming)).toEqual(zoomed);
 });
 
