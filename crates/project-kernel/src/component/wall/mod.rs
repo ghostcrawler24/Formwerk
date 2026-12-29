@@ -106,6 +106,10 @@ impl ComponentModule for Wall {
         Some(fields::standard_values(snapshot))
     }
 
+    fn keeps_preset_thickness(&self) -> bool {
+        true
+    }
+
     fn read(&self, snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
         fields::value_of(snapshot, key, json)
     }

@@ -372,6 +372,18 @@ fn every_kind_names_its_role_its_connections_and_whether_the_list_shows_its_quan
 }
 
 #[test]
+fn a_kind_says_where_a_reference_of_the_presets_falls_back_differently() {
+    assert_eq!(
+        kinds_where(|module| !module.drops_missing_preset_material()),
+        [ComponentKind::Window, ComponentKind::Door]
+    );
+    assert_eq!(
+        kinds_where(|module| module.keeps_preset_thickness()),
+        [ComponentKind::Wall]
+    );
+}
+
+#[test]
 fn every_kind_names_the_sides_with_a_surface_of_their_own_and_their_labels() {
     let sides = |kind: ComponentKind| {
         module(kind)

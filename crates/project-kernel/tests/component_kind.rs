@@ -80,6 +80,28 @@ fn a_kind_names_itself() {
 }
 
 #[test]
+fn a_kind_names_itself_in_the_plural_and_the_genitive_for_a_notice() {
+    let names: Vec<(&str, &str)> = ["wall", "slab", "window", "door", "chair"]
+        .into_iter()
+        .map(|text| {
+            let kind = ComponentKind::from_record_text(text);
+            (kind.display_name_plural(), kind.display_name_genitive())
+        })
+        .collect();
+
+    assert_eq!(
+        names,
+        vec![
+            ("Wände", "der Wand"),
+            ("Decken", "der Decke"),
+            ("Fenster", "des Fensters"),
+            ("Türen", "der Tür"),
+            ("Bauteile", "des Bauteils"),
+        ]
+    );
+}
+
+#[test]
 fn an_unknown_kind_keeps_its_text_and_is_not_one_of_the_known_kinds() {
     let chair = ComponentKind::from_record_text("chair");
 

@@ -101,4 +101,27 @@ impl ComponentKind {
             _ => "Das Bauteil",
         }
     }
+
+    /// [`ComponentKind::display_name`] in the plural, e.g. „Wände“ in „nicht für Wände“.
+    pub fn display_name_plural(&self) -> &'static str {
+        match self {
+            Self::Wall => "Wände",
+            Self::Slab => "Decken",
+            Self::Window => "Fenster",
+            Self::Door => "Türen",
+            _ => "Bauteile",
+        }
+    }
+
+    /// [`ComponentKind::display_name`] in the genitive with its article, e.g. „der Wand“ in
+    /// „die Kontur der Wand“.
+    pub fn display_name_genitive(&self) -> &'static str {
+        match self {
+            Self::Wall => "der Wand",
+            Self::Slab => "der Decke",
+            Self::Window => "des Fensters",
+            Self::Door => "der Tür",
+            _ => "des Bauteils",
+        }
+    }
 }

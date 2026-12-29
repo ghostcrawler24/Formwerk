@@ -1,8 +1,9 @@
 //! The Werkzeug-Voreinstellungen: the start values of a tool's new components, per user, in
 //! the user-local folder beside the recently used projects, so they never land in Git and
-//! outlast a restart. „Wand anlegen“, „Decke anlegen“ and „Fenster anlegen“ take them, and a
-//! reference the open project lacks falls back with a notice instead of blocking the
-//! component ([`new_parameters`], one line per kind).
+//! outlast a restart. „Wand anlegen“, „Decke anlegen“, „Fenster anlegen“ and „Tür anlegen“ take
+//! them, and a reference the open project lacks falls back with a notice instead of blocking
+//! the component ([`new_parameters`], one way for every kind over its parameter list; where a
+//! kind wants something else, its [`project_kernel::ComponentModule`] says so).
 //!
 //! `tool-presets.json` holds one object per tool, with the keys of its parameter list
 //! and `null` for none; the description of a component is never one
@@ -28,7 +29,8 @@ use std::io;
 use std::path::PathBuf;
 
 use project_kernel::{
-    CadAttributeKind, ComponentKind, ComponentTypes, ProjectSnapshot, component_module,
+    CadAttributeKind, ComponentKind, ComponentTypes, ParameterDefinition, ParameterKind,
+    ProjectSnapshot, component_module,
 };
 use serde_json::{Map, Value};
 
@@ -157,323 +159,40 @@ impl Orchestrator {
     }
 }
 
-/// The parameters of a new wall in `snapshot` from `settings`, as „Wand anlegen“ sends them
-/// to the kernel, and the notice for the UI if one of them fell back. A reference the project
-/// lacks is replaced: a Layer by the first Layer, an Assembly by the thickness 0.24 m without
-/// Building Material (one that is not for walls, #181, by the thickness of the presets, else
-/// 0.24 m), a Building Material by none, the Surface of a side by none, the
-/// Building Material's (#187), a Line Type as [`line_type_fallback`] says (#471). Which
-/// settings apply with the others is up to the kernel
+/// The parameters of a new component of the kind `kind` in `snapshot` from `settings`, as its
+/// „anlegen“ and the Spritze send them to the kernel, and the notice for the UI if one of them
+/// fell back: each reference the project lacks as [`fallback`] says, by the parameter list of
+/// the kind. Which settings apply with the others is up to the kernel
 /// ([`project_kernel::applicable_settings`]); the others are left out, so the kernel's
 /// defaults apply.
-pub(crate) fn new_wall_parameters(
-    snapshot: &ProjectSnapshot,
-    settings: &[ParameterSetting],
-) -> (Vec<ParameterSetting>, Option<String>) {
-    let list = project_kernel::parameter_list("wall").expect("the wall has a parameter list");
-    let missing = |kind: CadAttributeKind, id: &str| {
-        !snapshot
-            .cad_attributes()
-            .iter()
-            .any(|entry| entry.kind() == kind && entry.id() == id)
-    };
-    let mut parameters = settings.to_vec();
-    let mut notices = Vec::new();
-    let mut index = 0;
-    while index < parameters.len() {
-        let setting = &parameters[index];
-        let definition = list.iter().find(|parameter| parameter.key == setting.key);
-        // A Storey the project lacks, e.g. the Top Storey of another project: none.
-        if let (Some(definition), Some(ParameterValue::Text(id))) = (definition, &setting.value)
-            && matches!(definition.kind, project_kernel::ParameterKind::Storey)
-            && definition.optional
-            && !snapshot.storeys().iter().any(|storey| storey.id() == id)
-        {
-            notices.push(format!(
-                "Das Geschoss „{id}“ der Voreinstellung gibt es im Projekt nicht; \
-                 die Wand hat kein oberes Geschoss."
-            ));
-            parameters[index].value = None;
-            index += 1;
-            continue;
-        }
-        let kind = list
-            .iter()
-            .find(|parameter| parameter.key == setting.key)
-            .and_then(|parameter| match parameter.kind {
-                project_kernel::ParameterKind::CadAttribute(kind) => Some(kind),
-                _ => None,
-            });
-        let (Some(kind), Some(ParameterValue::Text(id))) = (kind, &setting.value) else {
-            index += 1;
-            continue;
-        };
-        if !missing(kind, id) {
-            // An Assembly that is not for walls (#181): the thickness of the presets.
-            let not_for_walls = kind == CadAttributeKind::Assembly
-                && snapshot.cad_attributes().iter().any(|entry| {
-                    entry.kind() == kind && entry.id() == id && !entry.is_used_with("wall")
-                });
-            if not_for_walls {
-                let thickness = parameters
-                    .iter()
-                    .find(|setting| setting.key == "thickness")
-                    .and_then(|setting| setting.value.clone())
-                    .or_else(|| standard_value(snapshot, "wall", "thickness"));
-                notices.push(format!(
-                    "Der Aufbau „{id}“ der Voreinstellung ist nicht für Wände; \
-                     die Wand hat die Dicke {} m ohne Baustoff.",
-                    metres(thickness.as_ref())
-                ));
-                without_assembly(&mut parameters, index, thickness);
-                index = 0;
-            } else {
-                index += 1;
-            }
-            continue;
-        }
-        let id = id.clone();
-        match kind {
-            CadAttributeKind::Layer => {
-                let first = snapshot
-                    .cad_attributes()
-                    .iter()
-                    .find(|entry| entry.kind() == CadAttributeKind::Layer);
-                if let Some(first) = first {
-                    notices.push(format!(
-                        "Den Layer „{id}“ der Voreinstellung gibt es im Projekt nicht; \
-                         die Wand liegt auf „{}“.",
-                        first.name()
-                    ));
-                    parameters[index].value = Some(ParameterValue::Text(first.id().to_string()));
-                }
-                index += 1;
-            }
-            CadAttributeKind::Assembly => {
-                notices.push(format!(
-                    "Den Aufbau „{id}“ der Voreinstellung gibt es im Projekt nicht; \
-                     die Wand hat die Dicke 0,24 m ohne Baustoff."
-                ));
-                without_assembly(
-                    &mut parameters,
-                    index,
-                    standard_value(snapshot, "wall", "thickness"),
-                );
-                index = 0;
-            }
-            CadAttributeKind::BuildingMaterial => {
-                notices.push(format!(
-                    "Den Baustoff „{id}“ der Voreinstellung gibt es im Projekt nicht; \
-                     die Wand hat keinen Baustoff."
-                ));
-                parameters[index].value = None;
-                index += 1;
-            }
-            CadAttributeKind::Surface => {
-                notices.push(format!(
-                    "Die Oberfläche „{id}“ der Voreinstellung gibt es im Projekt nicht; \
-                     die Seite zeigt die Oberfläche des Baustoffs."
-                ));
-                parameters[index].value = None;
-                index += 1;
-            }
-            CadAttributeKind::LineType => {
-                let (value, notice) =
-                    line_type_fallback(snapshot, "wall", &parameters[index].key, &id);
-                notices.push(notice);
-                parameters[index].value = value;
-                index += 1;
-            }
-            _ => index += 1,
-        }
-    }
-
-    let parameters = project_kernel::applicable_settings(
-        "wall",
-        &parameters
-            .into_iter()
-            .map(project_kernel::ParameterSetting::from)
-            .collect::<Vec<_>>(),
-    )
-    .into_iter()
-    .map(|setting| ParameterSetting {
-        key: setting.key,
-        value: setting.value.map(Into::into),
-    })
-    .collect();
-    let notice = (!notices.is_empty()).then(|| notices.join(" "));
-    (parameters, notice)
-}
-
-/// The parameters of a new slab in `snapshot` from `settings`, as „Decke anlegen“ sends them
-/// to the kernel, and the notice for the UI if one of them fell back (#303), like those of a
-/// wall ([`new_wall_parameters`]): a Layer the project lacks by the first Layer, an Assembly it
-/// lacks, or one that is not for slabs, by the standard thickness of the slab without Building
-/// Material, a Building Material it lacks by none, the Line Type of the contour by the first
-/// solid one (#471), the Surface of a side by none, the Building Material's (#478). Which
-/// settings apply with the others is up to the kernel
-/// ([`project_kernel::applicable_settings`]).
-pub(crate) fn new_slab_parameters(
-    snapshot: &ProjectSnapshot,
-    settings: &[ParameterSetting],
-) -> (Vec<ParameterSetting>, Option<String>) {
-    let list = project_kernel::parameter_list("slab").expect("the slab has a parameter list");
-    let mut parameters = settings.to_vec();
-    let mut notices = Vec::new();
-    let mut index = 0;
-    while index < parameters.len() {
-        let kind = list
-            .iter()
-            .find(|parameter| parameter.key == parameters[index].key)
-            .and_then(|parameter| match parameter.kind {
-                project_kernel::ParameterKind::CadAttribute(kind) => Some(kind),
-                _ => None,
-            });
-        let (Some(kind), Some(ParameterValue::Text(id))) = (kind, &parameters[index].value) else {
-            index += 1;
-            continue;
-        };
-        let id = id.clone();
-        let found = snapshot.cad_attribute_of(kind, &id);
-        match (kind, found) {
-            (CadAttributeKind::Assembly, found)
-                if found.is_none_or(|assembly| !assembly.is_used_with("slab")) =>
-            {
-                let thickness = standard_value(snapshot, "slab", "thickness");
-                let reason = if found.is_none() {
-                    format!("Den Aufbau „{id}“ der Voreinstellung gibt es im Projekt nicht")
-                } else {
-                    format!("Der Aufbau „{id}“ der Voreinstellung ist nicht für Decken")
-                };
-                notices.push(format!(
-                    "{reason}; die Decke hat die Dicke {} m ohne Baustoff.",
-                    metres(thickness.as_ref())
-                ));
-                without_assembly(&mut parameters, index, thickness);
-                index = 0;
-            }
-            (CadAttributeKind::Layer, None) => {
-                let first = snapshot
-                    .cad_attributes()
-                    .iter()
-                    .find(|entry| entry.kind() == CadAttributeKind::Layer);
-                if let Some(first) = first {
-                    notices.push(format!(
-                        "Den Layer „{id}“ der Voreinstellung gibt es im Projekt nicht; die Decke liegt auf „{}“.",
-                        first.name()
-                    ));
-                    parameters[index].value = Some(ParameterValue::Text(first.id().to_string()));
-                }
-                index += 1;
-            }
-            (CadAttributeKind::BuildingMaterial, None) => {
-                notices.push(format!(
-                    "Den Baustoff „{id}“ der Voreinstellung gibt es im Projekt nicht; die Decke hat keinen Baustoff."
-                ));
-                parameters[index].value = None;
-                index += 1;
-            }
-            (CadAttributeKind::Surface, None) => {
-                notices.push(format!(
-                    "Die Oberfläche „{id}“ der Voreinstellung gibt es im Projekt nicht; die Seite zeigt die Oberfläche des Baustoffs."
-                ));
-                parameters[index].value = None;
-                index += 1;
-            }
-            (CadAttributeKind::LineType, None) => {
-                let (value, notice) =
-                    line_type_fallback(snapshot, "slab", &parameters[index].key, &id);
-                notices.push(notice);
-                parameters[index].value = value;
-                index += 1;
-            }
-            _ => index += 1,
-        }
-    }
-    let parameters = project_kernel::applicable_settings(
-        "slab",
-        &parameters
-            .into_iter()
-            .map(project_kernel::ParameterSetting::from)
-            .collect::<Vec<_>>(),
-    )
-    .into_iter()
-    .map(|setting| ParameterSetting {
-        key: setting.key,
-        value: setting.value.map(Into::into),
-    })
-    .collect();
-    let notice = (!notices.is_empty()).then(|| notices.join(" "));
-    (parameters, notice)
-}
-
-/// The parameters of a new component of the tool `tool` (`wall`, `slab`, `window`, `door`) in
-/// `snapshot` from `settings`, as its „anlegen“ and the Spritze send them to the kernel, and
-/// the notice for the UI if one of them fell back: by the rules of that kind. A further kind
-/// with presets adds its line here.
 pub(crate) fn new_parameters(
     snapshot: &ProjectSnapshot,
-    tool: &str,
-    settings: &[ParameterSetting],
-) -> (Vec<ParameterSetting>, Option<String>) {
-    match tool {
-        "slab" => new_slab_parameters(snapshot, settings),
-        "window" => new_opening_parameters(snapshot, ComponentKind::Window, settings),
-        "door" => new_opening_parameters(snapshot, ComponentKind::Door, settings),
-        _ => new_wall_parameters(snapshot, settings),
-    }
-}
-
-/// The parameters of a new window or door (`kind`) in `snapshot` from `settings` (#331): a
-/// Layer the project lacks by the first Layer, a type it lacks by none, so that the window
-/// carries the values of the presets itself (#344), each with the notice saying so. Which
-/// settings apply with the others is up to the kernel ([`project_kernel::applicable_settings`]).
-pub(crate) fn new_opening_parameters(
-    snapshot: &ProjectSnapshot,
-    kind: ComponentKind,
+    kind: &ComponentKind,
     settings: &[ParameterSetting],
 ) -> (Vec<ParameterSetting>, Option<String>) {
     let tool = kind.record_text();
-    // „das Fenster“, „die Tür“ in the middle of the sentence.
-    let mut subject = kind.display_name_with_article().to_string();
-    subject[..1].make_ascii_lowercase();
+    let list = project_kernel::parameter_list(tool).unwrap_or_default();
     let mut parameters = settings.to_vec();
     let mut notices = Vec::new();
-    let layers = || {
-        snapshot
-            .cad_attributes()
+    let mut index = 0;
+    while index < parameters.len() {
+        let fallen_back = list
             .iter()
-            .filter(|entry| entry.kind() == CadAttributeKind::Layer)
-    };
-    let type_kind = component_module(&kind)
-        .and_then(|module| module.types())
-        .map(ComponentTypes::kind);
-    for setting in &mut parameters {
-        let Some(ParameterValue::Text(id)) = &setting.value else {
-            continue;
-        };
-        if setting.key == "typeRef" {
-            let found = snapshot
-                .cad_attributes()
-                .iter()
-                .any(|entry| Some(entry.kind()) == type_kind && entry.id() == id);
-            if !found {
-                notices.push(format!(
-                    "Den Typ „{id}“ der Voreinstellung gibt es im Projekt nicht; {subject} trägt seine Werte selbst."
-                ));
-                setting.value = None;
+            .find(|parameter| parameter.key == parameters[index].key)
+            .and_then(|definition| fallback(snapshot, kind, definition, index, &parameters));
+        match fallen_back {
+            None => index += 1,
+            Some((Fallback::Value(value), notice)) => {
+                notices.push(notice);
+                parameters[index].value = value;
+                index += 1;
             }
-            continue;
-        }
-        if setting.key != "layerRef" || layers().any(|layer| layer.id() == id) {
-            continue;
-        }
-        if let Some(first) = layers().next() {
-            notices.push(format!(
-                "Den Layer „{id}“ der Voreinstellung gibt es im Projekt nicht; {subject} liegt auf „{}“.",
-                first.name()
-            ));
-            setting.value = Some(ParameterValue::Text(first.id().to_string()));
+            Some((Fallback::Thickness(thickness), notice)) => {
+                notices.push(notice);
+                without_assembly(&mut parameters, index, thickness);
+                // Settings before it may be gone; what fell back already is in the project.
+                index = 0;
+            }
         }
     }
     let parameters = project_kernel::applicable_settings(
@@ -493,17 +212,139 @@ pub(crate) fn new_opening_parameters(
     (parameters, notice)
 }
 
+/// What takes the place of a reference of the presets that a new component cannot have.
+enum Fallback {
+    /// Another value of the same parameter, `None` for none.
+    Value(Option<ParameterValue>),
+    /// In place of an Assembly this thickness in metres, without Building Material.
+    Thickness(f64),
+}
+
+/// What the setting at `index` of `parameters`, the parameter `definition` of a new component
+/// of the kind `kind`, falls back to in `snapshot`, and the notice saying so; `None` if it stays
+/// as it is. A reference the project lacks is replaced: a Storey the component may lack, a
+/// Building Material (if the kind drops it, see
+/// [`project_kernel::ComponentModule::drops_missing_preset_material`]), the Surface of a side
+/// and a type by none, a Layer by the first Layer, a Line Type as [`line_type_fallback`] says
+/// (#471), an Assembly by the standard thickness of the kind. An Assembly that is not for the
+/// kind (#181) is replaced too, by the thickness of the presets if the kind keeps it (see
+/// [`project_kernel::ComponentModule::keeps_preset_thickness`]). Every other reference stays for
+/// the kernel to check.
+fn fallback(
+    snapshot: &ProjectSnapshot,
+    kind: &ComponentKind,
+    definition: &ParameterDefinition,
+    index: usize,
+    parameters: &[ParameterSetting],
+) -> Option<(Fallback, String)> {
+    let Some(ParameterValue::Text(id)) = &parameters[index].value else {
+        return None;
+    };
+    let module = component_module(kind)?;
+    let subject = subject(kind);
+    let missing = |what: &str| format!("{what} „{id}“ der Voreinstellung gibt es im Projekt nicht");
+    let attribute = match definition.kind {
+        ParameterKind::CadAttribute(attribute) => attribute,
+        // E.g. the Top Storey of another project.
+        ParameterKind::Storey
+            if definition.optional
+                && !snapshot.storeys().iter().any(|storey| storey.id() == id) =>
+        {
+            let notice = format!(
+                "{}; {subject} hat kein oberes Geschoss.",
+                missing("Das Geschoss")
+            );
+            return Some((Fallback::Value(None), notice));
+        }
+        _ => return None,
+    };
+    let found = snapshot.cad_attribute_of(attribute, id);
+    if attribute == CadAttributeKind::Assembly {
+        let of_presets = || {
+            parameters
+                .iter()
+                .find(|setting| setting.key == "thickness")
+                .and_then(|setting| setting.value.clone())
+        };
+        let (reason, preset) = match (found, &definition.use_with) {
+            (None, _) => (missing("Den Aufbau"), None),
+            (Some(assembly), Some(use_with)) if !assembly.is_used_with(use_with) => (
+                format!(
+                    "Der Aufbau „{id}“ der Voreinstellung ist nicht für {}",
+                    kind.display_name_plural()
+                ),
+                module.keeps_preset_thickness().then(of_presets).flatten(),
+            ),
+            _ => return None,
+        };
+        let thickness =
+            preset.or_else(|| standard_value(snapshot, kind.record_text(), "thickness"));
+        // Without a thickness the Assembly stays, for the kernel to refuse.
+        let Some(ParameterValue::Number(thickness)) = thickness else {
+            return None;
+        };
+        let metres = format!("{thickness:.2}").replace('.', ",");
+        let notice = format!("{reason}; {subject} hat die Dicke {metres} m ohne Baustoff.");
+        return Some((Fallback::Thickness(thickness), notice));
+    }
+    if found.is_some() {
+        return None;
+    }
+    let (value, notice) = match attribute {
+        CadAttributeKind::Layer => {
+            let first = snapshot
+                .cad_attributes()
+                .iter()
+                .find(|entry| entry.kind() == CadAttributeKind::Layer)?;
+            let notice = format!(
+                "{}; {subject} liegt auf „{}“.",
+                missing("Den Layer"),
+                first.name()
+            );
+            (Some(ParameterValue::Text(first.id().to_string())), notice)
+        }
+        CadAttributeKind::BuildingMaterial if module.drops_missing_preset_material() => {
+            let notice = format!(
+                "{}; {subject} hat keinen Baustoff.",
+                missing("Den Baustoff")
+            );
+            (None, notice)
+        }
+        CadAttributeKind::Surface => {
+            let notice = format!(
+                "{}; die Seite zeigt die Oberfläche des Baustoffs.",
+                missing("Die Oberfläche")
+            );
+            (None, notice)
+        }
+        CadAttributeKind::LineType => {
+            let (value, line) = line_type_fallback(snapshot, kind, &definition.key);
+            (value, format!("{}; {line}.", missing("Den Linientyp")))
+        }
+        // So that the component carries the values of the presets itself (#344).
+        of_type if module.types().map(ComponentTypes::kind) == Some(of_type) => {
+            let notice = format!(
+                "{}; {subject} trägt seine Werte selbst.",
+                missing("Den Typ")
+            );
+            (None, notice)
+        }
+        _ => return None,
+    };
+    Some((Fallback::Value(value), notice))
+}
+
+/// The kind `kind` in the middle of a sentence, e.g. „die Wand“, „das Fenster“.
+fn subject(kind: &ComponentKind) -> String {
+    let mut subject = kind.display_name_with_article().to_string();
+    subject[..1].make_ascii_lowercase();
+    subject
+}
+
 /// Replaces the Assembly at `index` of `parameters` by the thickness `thickness`, without
 /// another thickness or a Building Material, and the structure by `thickness`.
-fn without_assembly(
-    parameters: &mut Vec<ParameterSetting>,
-    index: usize,
-    thickness: Option<ParameterValue>,
-) {
-    parameters[index] = ParameterSetting {
-        key: "thickness".to_string(),
-        value: thickness,
-    };
+fn without_assembly(parameters: &mut Vec<ParameterSetting>, index: usize, thickness: f64) {
+    parameters[index] = ParameterSetting::number("thickness", thickness);
     let mut position = 0;
     parameters.retain(|setting| {
         let keep =
@@ -523,40 +364,30 @@ fn without_assembly(
     });
 }
 
-/// `value`, a length in metres, as the notices write it, e.g. `0,30`; `0,24` without one.
-fn metres(value: Option<&ParameterValue>) -> String {
-    match value {
-        Some(ParameterValue::Number(metres)) => format!("{metres:.2}").replace('.', ","),
-        _ => "0,24".to_string(),
-    }
-}
-
-/// The value a new wall or slab (`tool`) gets for its field `key`, whose Line Type `id` of the
-/// presets the project lacks (#471), and the notice saying so: its contour the standard value,
-/// the first solid Line Type; the layer lines of a wall none, those of its Assembly.
+/// The value a new component of the kind `kind` gets for its field `key`, whose Line Type of
+/// the presets the project lacks (#471), and the end of the notice saying so: its contour the
+/// standard value, the first solid Line Type; the layer lines of a wall none, those of its
+/// Assembly.
 fn line_type_fallback(
     snapshot: &ProjectSnapshot,
-    tool: &str,
+    kind: &ComponentKind,
     key: &str,
-    id: &str,
 ) -> (Option<ParameterValue>, String) {
-    let value = standard_value(snapshot, tool, key);
+    let value = standard_value(snapshot, kind.record_text(), key);
     let name = match &value {
         Some(ParameterValue::Text(id)) => snapshot.cad_attribute_of(CadAttributeKind::LineType, id),
         _ => None,
     }
     .map(|entry| entry.name());
-    let component = if tool == "slab" { "Decke" } else { "Wand" };
+    let component = kind.display_name_genitive();
     let line = match (key, name) {
         ("boundaryLineTypeRef", _) => {
-            format!("die Schichtlinien der {component} haben den Linientyp ihres Aufbaus")
+            format!("die Schichtlinien {component} haben den Linientyp ihres Aufbaus")
         }
-        (_, Some(name)) => format!("die Kontur der {component} hat „{name}“"),
-        (_, None) => format!("die Kontur der {component} ist durchgezogen"),
+        (_, Some(name)) => format!("die Kontur {component} hat „{name}“"),
+        (_, None) => format!("die Kontur {component} ist durchgezogen"),
     };
-    let notice =
-        format!("Den Linientyp „{id}“ der Voreinstellung gibt es im Projekt nicht; {line}.");
-    (value, notice)
+    (value, line)
 }
 
 /// The kernel's standard value of the parameter `key` of the tool `tool` in `snapshot`.

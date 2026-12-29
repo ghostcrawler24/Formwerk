@@ -76,6 +76,11 @@ impl<O: Opening> ComponentModule for O {
         Some(O::types().schema().preset_values(snapshot))
     }
 
+    /// Its Building Materials are those of its parts, e.g. frame and glazing.
+    fn drops_missing_preset_material(&self) -> bool {
+        false
+    }
+
     /// The value of the opening, else of its type, else the standard value (#344).
     fn read(&self, snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
         (O::types().fields.read)(key, &types::resolved(snapshot, json))

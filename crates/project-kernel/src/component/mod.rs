@@ -148,6 +148,19 @@ pub trait ComponentModule: Sync {
         None
     }
 
+    /// Whether a new component does without a Building Material of the
+    /// Werkzeug-Voreinstellungen that the project lacks, with a notice. `false` keeps the
+    /// reference as it is saved: for a kind whose Building Materials are those of its parts.
+    fn drops_missing_preset_material(&self) -> bool {
+        true
+    }
+
+    /// Whether a new component whose Assembly of the Werkzeug-Voreinstellungen is not for the
+    /// kind gets the thickness of the presets; else, and without one, the standard thickness.
+    fn keeps_preset_thickness(&self) -> bool {
+        false
+    }
+
     /// The value of the parameter `key` in `json`, the record of a component of the kind;
     /// `None` where the record has none.
     fn read(

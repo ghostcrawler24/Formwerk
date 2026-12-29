@@ -4,7 +4,9 @@
 
 use std::fs;
 
-use application_orchestrator::{ChangeStatus, NewWall, ParameterSetting, ParameterValue};
+use application_orchestrator::{
+    ChangeStatus, NewWall, OrchestratorError, ParameterSetting, ParameterValue,
+};
 use serde_json::{Value, json};
 
 mod support;
@@ -180,4 +182,51 @@ fn the_description_of_a_wall_is_no_preset_and_the_syringe_keeps_that_of_the_wall
     let after = record(folder.path(), "wall-001");
     assert_eq!(after["parameters"]["thickness"], json!(0.175));
     assert_eq!(after["description"], json!("Aussenwand Nord, tragend"));
+}
+
+/// The presets of the wall hold the Renovation Status, which every kind has: a component
+/// without a tool must not take it from them (#551).
+#[test]
+fn the_syringe_on_a_component_without_a_tool_is_an_error_and_changes_nothing() {
+    let user_data = UserDataFolder::new();
+    let folder = fixture_project("valid-generic-object-asset-reference");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(folder.path()).unwrap();
+    orchestrator
+        .save_tool_presets("wall", &[set("renovationStatus", text("demolish"))])
+        .unwrap();
+    let before = record(folder.path(), "generic-chair-001");
+    let undo_before = orchestrator.project_state().unwrap().undo;
+
+    let error = orchestrator
+        .spray_tool_presets("generic-chair-001")
+        .unwrap_err();
+
+    assert_eq!(
+        error,
+        OrchestratorError::NoParameterList {
+            tool: "genericObject".to_string()
+        }
+    );
+    assert_eq!(
+        error.to_string(),
+        "Das Werkzeug „genericObject“ hat keine Einstellungen."
+    );
+    assert_eq!(record(folder.path(), "generic-chair-001"), before);
+    assert_eq!(orchestrator.project_state().unwrap().undo, undo_before);
+}
+
+#[test]
+fn the_syringe_on_an_id_the_project_lacks_is_the_error_of_the_kernel() {
+    let user_data = UserDataFolder::new();
+    let folder = fixture_project("valid-two-storeys");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(folder.path()).unwrap();
+
+    assert_eq!(
+        orchestrator.spray_tool_presets("wall-099"),
+        Err(OrchestratorError::ProjectKernel {
+            message: "invalid change: wall-099 is no 3D Object of the project".to_string()
+        })
+    );
 }
