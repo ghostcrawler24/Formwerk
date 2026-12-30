@@ -361,23 +361,27 @@ Anders als der Profil-Manager von Archicad entsteht ein Profil aus dem einfachen
 - **Wirkung:** Mit dem Set „Umbau“ zeichnet der Grundriss (und jede 2D-Darstellung, die ein Stiftset nutzt) jedes Bauteil in der Farbe seines [Umbau-Status](zeichenwerkzeuge-README.md) statt in den Farben seiner Stifte: **Neu rot (`#ff0000`), Abbruch gelb (`#ffcc00`), Bestand schwarz (`#000000`)**. Das gilt für Kontur, Linien (Schichtlinien, Endlinien, Ansichtslinien) und den Vordergrund der Schraffur (Linien oder Vollfläche). **Strichstärken, Linientypen und der Hintergrund der Schraffur** bleiben die der Stifte und Schraffur-Muster. Ein Bauteil ohne das Feld `renovationStatus` gilt als Neu. 3D bleibt unverändert; der Umbau-Filter (#326) wirkt zusätzlich.
 - **Wie das Set es sagt:** Der Eintrag „Umbau“ in `cad/pen-sets.json` hat neben `name` und den 255 Stiften (dieselben wie „Standard“) das Feld **`colorBy: "renovationStatus"`**. Ein Set ohne das Feld färbt nach seinen Stiften. Das Feld ist ein Kennzeichen des mitgelieferten Sets, **kein Feld des Stift-Editors** (der Kernel kennt es als unbekanntes Feld wie jedes andere, es bleibt beim Bearbeiten erhalten); *Neu aus mitgeliefertem Set* kopiert nur Name und Stifte, ein daraus angelegtes Set färbt also nach seinen Stiften. Warum kein Editor-Feld: Die Wahl „nach Status“ gehört zu diesem einen Set und seiner Farbtabelle, nicht zu jedem Set; ein Feld im Editor (Auswahl *Färbung*) bliebe nachrüstbar.
 - **Kernel:** `colors_by_renovation_status(snapshot, pen_set_id)` (`pen_sets.rs`), `RENOVATION_PLAN_COLORS` und `renovation_plan_status(snapshot, entity_id)` (`component/renovation.rs`; Status ohne Feld oder mit unbekanntem Wert = Neu). Die Daten stehen in `data/supplied-pen-sets.json`.
-- **Szene:** Ist das gewählte Stiftset eines Geschosses so gekennzeichnet, trägt dessen `StoreyScene` `renovationColors` (`SceneRenovationColor { status, color, entityIds }`, immer drei Einträge in der Reihenfolge Neu, Abbruch, Bestand, mit den Bauteilen des Geschosses je Status); für jedes andere Set fehlt das Feld. Der Viewport zeichnet Kontur, Linien und Vordergrund der Schraffur in der Farbe des Status (`ViewportScene.renovationColors`), ein Bauteil in keiner Liste als Neu; `pens` bleibt die Stifttabelle des Sets (Strichstärken).
+- **Szene:** Ist das gewählte Stiftset eines Geschosses so gekennzeichnet, trägt dessen `StoreyScene` je Bauteil seine Farbe in `appearances` (`SceneAppearance { entityId, color }`, seit [#587](https://github.com/ghostcrawler24/Formwerk/issues/587) zusammen mit dem Umbau-Filter, siehe [unten](#umbau-filter)); `pens` bleibt die Stifttabelle des Sets (Strichstärken). Eine Farbe des Umbau-Filters geht der des Sets vor.
 - **CAD-Attribute ergänzen:** Hat ein älteres Projekt kein Stiftset mit dem Kennzeichen, hängt es das mitgelieferte „Umbau“ ans Ende von `cad/pen-sets.json` (nächste ID, z. B. `pen-set-004`). Gefunden wird es am Kennzeichen, nicht am Namen: Ein umbenanntes Set bleibt, es kommt kein zweites dazu.
 
 ## Umbau-Filter
 
-**Gebaut mit [#586](https://github.com/ghostcrawler24/Formwerk/issues/586) (M24).** Ein Umbau-Filter ist ein Eintrag in `cad/renovation-filters.json` (ID-Präfix `renovation-filter`) mit `name` und je Umbau-Status ein Objekt:
+**Gebaut mit [#586](https://github.com/ghostcrawler24/Formwerk/issues/586) und [#587](https://github.com/ghostcrawler24/Formwerk/issues/587) (M24).** Ein Umbau-Filter ist ein Eintrag in `cad/renovation-filters.json` (ID-Präfix `renovation-filter`) mit `name` und je Umbau-Status ein Objekt:
 
 ```json
-{ "id": "renovation-filter-002", "name": "Neu und Bestand",
-  "existing": { "visible": true }, "demolish": { "visible": false }, "new": { "visible": true } }
+{ "id": "renovation-filter-005", "name": "Neu und Bestand · Graustufen",
+  "existing": { "visible": true, "color": "#666666" },
+  "demolish": { "visible": false, "color": "#999999", "lineTypeRef": "line-type-002" },
+  "new": { "visible": true, "color": "#000000" } }
 ```
 
-- **Felder:** `existing.visible`, `demolish.visible`, `new.visible` (Schalter; fehlt das Feld, wird gezeigt). Weiteres zur Darstellung eines Status kommt in dasselbe Objekt (#587).
-- **Mitgeliefert** (`data/renovation-filters.json`): „Alle“, „Neu und Bestand“, „Abbruch und Bestand“. Ein neues Projekt bekommt sie in die Datei. Ein Projekt ohne die Datei hat sie trotzdem (mit den IDs `renovation-filter-001` bis `-003`), ohne dass beim Öffnen etwas geschrieben wird; die erste Änderung eines Umbau-Filters schreibt sie mit.
-- **Prüfung:** mindestens ein Eintrag; je Status, wenn vorhanden, ein Objekt mit `visible` als Schalter.
+- **Felder** je Status (`existing`, `demolish`, `new`): `visible` (Schalter; fehlt das Feld, wird gezeigt), `pen` (Stiftnummer 1–255), `color` (`#rrggbb`), `lineTypeRef` (Linientyp). Ein leeres Feld fehlt in der Datei und ändert nichts am Stiftset.
+- **Wirkung** auf Bauteile des Status, auch Fenster und Türen: `pen` zeichnet Kontur, Linien und Vordergrund der Schraffur mit diesem Stift des gewählten Stiftsets (Farbe und Dicke); `color` färbt dieselben; `lineTypeRef` gilt für alle Linien des Bauteils. Hintergrund der Schraffur, Geometrie und 3D bleiben. Ein Linientyp, den ein Filter nennt, gilt als verwendet und lässt sich nicht löschen.
+- **Reihenfolge der Darstellung** (`scene/appearance.rs` im Orchestrator): Stiftset (auch `colorBy`), Umbau-Filter, später Override-Regeln (#590) und View Override (#591). Eine spätere Stufe gilt Feld für Feld vor einer früheren; nennt sie einen Stift, zählt dessen Farbe statt der früheren.
+- **Mitgeliefert** (`data/renovation-filters.json`): „Alle“, „Neu und Bestand“, „Abbruch und Bestand“ in SIA-Farben (Bestand schwarz, Abbruch gelb, Neu rot), dieselben „· Graustufen“ (Abbruch gestrichelt) und „· Entwurf“ (`renovation-filter-001` bis `-009`). Ein neues Projekt bekommt sie in die Datei; „Alle“ ist der erste, also gilt ohne Wahl SIA. Ein Projekt ohne die Datei hat die ersten drei nur mit `visible` und sieht aus wie vorher; die erste Änderung eines Umbau-Filters schreibt diese drei mit.
+- **Prüfung:** mindestens ein Eintrag; je Status, wenn vorhanden, ein Objekt mit `visible` als Schalter, `pen` als Stiftnummer, `color` als Farbe, `lineTypeRef` auf einen Linientyp des Projekts.
 - **Wahl:** Die Liste „Umbau-Filter“ am Grundriss zeigt die Einträge des Projekts. Die Wahl gilt für die Sitzung; ohne Wahl, oder wenn der gewählte Eintrag fehlt, gilt der erste.
-- **Editor:** *Attribute → Umbau-Filter*.
+- **Editor:** *Attribute → Umbau-Filter*, mit einer Vorschau der Linie je Status.
 
 ## Modellansichtsoptionen
 

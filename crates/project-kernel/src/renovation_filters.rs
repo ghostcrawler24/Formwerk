@@ -1,52 +1,97 @@
 //! The Umbau-Filter (#586): named entries in `cad/renovation-filters.json`, each with one
 //! object per Renovation Status (`existing`, `demolish`, `new`) that says how a component of
-//! that status is shown, today whether at all (`visible`). Formwerk supplies „Alle“, „Neu und
-//! Bestand“ and „Abbruch und Bestand“, as data in `data/renovation-filters.json`: a new
-//! project gets them in its file. A project from before has no file; it has the supplied
-//! entries all the same, with the IDs a new project gives them, and nothing is written until
-//! an Umbau-Filter is changed (see `change_cad_attributes`, which then writes them too).
+//! that status is shown: whether at all (`visible`) and with which pen, colour and Line Type
+//! (`pen`, `color`, `lineTypeRef`, #587; a missing one leaves the Pen Set as it is). Formwerk
+//! supplies „Alle“, „Neu und Bestand“ and „Abbruch und Bestand“ in SIA colours, each also in
+//! shades of grey and as a draft, as data in `data/renovation-filters.json`: a new project gets
+//! them in its file. A project from before has no file; it has the first three all the same,
+//! with the IDs a new project gives them but without a look of their own, so that it is drawn
+//! as before, and nothing is written until an Umbau-Filter is changed (see
+//! `change_cad_attributes`, which then writes them too).
 
 use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
 use crate::component::renovation::STATUSES;
-use crate::{CadAttribute, CadAttributeKind, ProjectSnapshot};
+use crate::{Appearance, CadAttribute, CadAttributeKind, ProjectSnapshot};
 
-/// The supplied Umbau-Filters, each `{ name, existing, demolish, new }`.
+/// The supplied Umbau-Filters, each `{ name, existing, demolish, new }`, a Line Type by its
+/// name in `lineType`.
 const SUPPLIED_RENOVATION_FILTERS: &str = include_str!("../data/renovation-filters.json");
 
 /// The field of the object of a status that says whether its components are shown; missing,
 /// they are.
 pub(crate) const VISIBLE: &str = "visible";
 
+/// The field of the object of a status with the ID of the Line Type of its components (#587).
+pub(crate) const LINE_TYPE: &str = "lineTypeRef";
+
+/// The field of a supplied filter that names a Line Type.
+const SUPPLIED_LINE_TYPE: &str = "lineType";
+
+/// How many of the supplied filters a project without the file has: those of #586.
+const WITHOUT_FILE: usize = 3;
+
 /// The entries of the supplied Umbau-Filters for `cad/renovation-filters.json`, each with the
-/// ID `next_id` gives before its other fields.
+/// ID `next_id` gives before its other fields; a Line Type they name by the ID of the entry of
+/// that name among `line_types`, left out without one.
 pub(crate) fn supplied_renovation_filter_entries(
+    line_types: &[Value],
     mut next_id: impl FnMut() -> String,
 ) -> Vec<Value> {
-    let supplied: Vec<Map<String, Value>> = serde_json::from_str(SUPPLIED_RENOVATION_FILTERS)
-        .expect("the supplied Umbau-Filters are a JSON array of objects");
-    supplied
+    supplied()
         .into_iter()
-        .map(|filter| {
-            let mut entry = Map::new();
-            entry.insert("id".to_string(), Value::from(next_id()));
-            entry.extend(filter);
-            Value::Object(entry)
+        .map(|mut filter| {
+            for (status, _) in STATUSES {
+                let Some(shown) = filter.get_mut(status).and_then(Value::as_object_mut) else {
+                    continue;
+                };
+                let Some(name) = shown.shift_remove(SUPPLIED_LINE_TYPE) else {
+                    continue;
+                };
+                if let Some(id) = line_types
+                    .iter()
+                    .find(|line_type| line_type.get("name") == Some(&name))
+                    .and_then(|line_type| line_type.get("id"))
+                {
+                    shown.insert(LINE_TYPE.to_string(), id.clone());
+                }
+            }
+            with_id(next_id(), filter)
         })
         .collect()
 }
 
-/// The supplied entries as a project without the file has them: with the IDs
-/// `renovation-filter-001` and following, those of a new project.
+fn supplied() -> Vec<Map<String, Value>> {
+    serde_json::from_str(SUPPLIED_RENOVATION_FILTERS)
+        .expect("the supplied Umbau-Filters are a JSON array of objects")
+}
+
+fn with_id(id: String, filter: Map<String, Value>) -> Value {
+    let mut entry = Map::new();
+    entry.insert("id".to_string(), Value::from(id));
+    entry.extend(filter);
+    Value::Object(entry)
+}
+
+/// The supplied entries as a project without the file has them: the first three, only with what
+/// they show, with the IDs `renovation-filter-001` and following, those of a new project.
 pub(crate) fn entries_without_file() -> Vec<Value> {
     let prefix = CadAttributeKind::RenovationFilter.id_prefix();
-    let mut number = 0;
-    supplied_renovation_filter_entries(|| {
-        number += 1;
-        format!("{prefix}-{number:03}")
-    })
+    supplied()
+        .into_iter()
+        .take(WITHOUT_FILE)
+        .enumerate()
+        .map(|(index, mut filter)| {
+            for (status, _) in STATUSES {
+                if let Some(shown) = filter.get_mut(status).and_then(Value::as_object_mut) {
+                    shown.retain(|field, _| field == VISIBLE);
+                }
+            }
+            with_id(format!("{prefix}-{:03}", index + 1), filter)
+        })
+        .collect()
 }
 
 /// The Umbau-Filters of `snapshot` in the order of its file; the supplied ones for a project
@@ -104,5 +149,20 @@ pub fn hidden_renovation_statuses(
                 .and_then(Value::as_bool)
                 == Some(false)
         })
+        .collect()
+}
+
+/// How the Umbau-Filter [`renovation_filter`] gives draws the components of each Renovation
+/// Status (#587); nothing for a status it gives no look.
+pub fn renovation_filter_appearances(
+    snapshot: &ProjectSnapshot,
+    chosen: Option<&str>,
+) -> Vec<(&'static str, Appearance)> {
+    let Some(filter) = renovation_filter(snapshot, chosen) else {
+        return Vec::new();
+    };
+    STATUSES
+        .iter()
+        .filter_map(|(status, _)| Some((*status, Appearance::of(filter.json().get(status)?))))
         .collect()
 }

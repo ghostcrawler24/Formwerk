@@ -6,9 +6,11 @@
 //! keeps it beside the Pen Sets, and the state names it for the UI); without a choice the
 //! first entry applies. Components it hides are left out of every scene, in 2D and in 3D, and
 //! no selection takes them, like those on a hidden Layer (#171), but independently of the
-//! Layers. With Saved Views (M14) the view keeps it.
+//! Layers. With Saved Views (M14) the view keeps it. How it draws the components it keeps
+//! (#587) is in `scene/appearance.rs`.
 
 use crate::progress::Progress;
+use crate::scene::RenovationDisplay;
 use crate::state_scene::StatePainter;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
@@ -25,7 +27,7 @@ impl Orchestrator {
             return Err(OrchestratorError::NoOpenProject);
         }
         self.renovation_filter = Some(filter_id.to_string());
-        let hidden_statuses = self.hidden_renovation_statuses();
+        let renovation = self.renovation_display();
         let options = self.model_view_settings();
         let project = self
             .open_project
@@ -36,7 +38,7 @@ impl Orchestrator {
                 engine: self.geometry_engine.as_ref(),
                 sources: &self.component_sources,
                 pen_sets: &self.plan_pen_sets,
-                hidden_statuses,
+                renovation,
                 options,
                 view: None,
                 profiler: &self.profiler,
@@ -46,6 +48,16 @@ impl Orchestrator {
             Progress::none(),
         );
         self.project_state()
+    }
+
+    /// What the Umbau-Filter of the session does in the open project, see
+    /// [`RenovationDisplay`]; nothing without an open project.
+    pub(crate) fn renovation_display(&self) -> RenovationDisplay {
+        self.open_project
+            .as_ref()
+            .map_or_else(RenovationDisplay::default, |open| {
+                RenovationDisplay::of(&open.snapshot, self.renovation_filter.as_deref())
+            })
     }
 
     /// The Renovation Statuses that the Umbau-Filter of the session hides, as the open

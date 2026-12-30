@@ -269,10 +269,16 @@ fn an_own_filter_hides_and_a_changed_entry_takes_effect_at_once() {
             "Alle",
             "Neu und Bestand",
             "Abbruch und Bestand",
+            "Alle · Graustufen",
+            "Neu und Bestand · Graustufen",
+            "Abbruch und Bestand · Graustufen",
+            "Alle · Entwurf",
+            "Neu und Bestand · Entwurf",
+            "Abbruch und Bestand · Entwurf",
             "Nur Bestand"
         ]
     );
-    let own = created.state.renovation_filters[3].id.clone();
+    let own = created.state.renovation_filters.last().unwrap().id.clone();
 
     let chosen = orchestrator.choose_renovation_filter(&own).unwrap();
     assert_eq!(chosen.renovation_filter, own);

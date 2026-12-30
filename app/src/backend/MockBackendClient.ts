@@ -92,6 +92,7 @@ import { MockAi, type MockAiState } from "./MockAi";
 import { mockComponentList } from "./MockComponents";
 import {
   MOCK_ATTRIBUTES,
+  MOCK_SUPPLIED_RENOVATION_FILTERS,
   MOCK_ATTRIBUTE_KINDS,
   MOCK_SUPPLIED,
   mockStandardAttributeValue,
@@ -491,8 +492,13 @@ export class MockBackendClient implements BackendClient {
     const project = newProject(folder);
     // Not committed yet: the first Model Commit of the user is the first commit.
     this.#folders.set(folder, { project, workingChanges: true });
-    // A new project brings the Window and Door Types of the standard set (#346).
-    return this.#open(project, { ...this.#startAttributes, ...MOCK_STANDARD_TYPES });
+    // A new project brings the Window and Door Types of the standard set (#346) and all
+    // supplied Umbau-Filters (#587).
+    return this.#open(project, {
+      ...this.#startAttributes,
+      ...MOCK_STANDARD_TYPES,
+      renovationFilter: MOCK_SUPPLIED_RENOVATION_FILTERS,
+    });
   }
 
   openProject(folder: string): Promise<Result<ProjectState, ErrorMessage>> {

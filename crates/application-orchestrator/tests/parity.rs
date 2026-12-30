@@ -5381,3 +5381,36 @@ fn modellansichtsoptionen() {
         ],
     );
 }
+
+#[test]
+fn umbau_filter() {
+    let text = |key: &str, value: &str| json!({ "key": key, "value": value });
+    check_parity(
+        "umbau-filter",
+        "Umbau-Filter (#587): zwei Wände, eine davon Abbruch, in SIA-Farben, in Graustufen mit \
+         gestricheltem Abbruch und mit einem eigenen Filter, der nur den Stift des Abbruchs \
+         setzt.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-002"], [text("renovationStatus", "demolish")]]),
+            ),
+            call("chooseRenovationFilter", json!(["renovation-filter-001"])),
+            call("chooseRenovationFilter", json!(["renovation-filter-004"])),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "renovationFilter",
+                    "settings": [
+                        { "key": "name", "value": "Abbruch mit Stift 2" },
+                        { "key": "demolish.pen", "value": 2 },
+                    ],
+                }]]),
+            ),
+            call("chooseRenovationFilter", json!(["renovation-filter-010"])),
+        ],
+    );
+}

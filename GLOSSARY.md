@@ -181,7 +181,7 @@ Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. 
 _Avoid_: Phase
 
 **Renovation Filter (Umbau-Filter)**:
-Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`existing.visible`, `demolish.visible`, `new.visible`; fehlt das Feld, gezeigt). Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“; ein Projekt ohne die Datei hat sie auch so. Der gewählte Filter gilt für die Sitzung, die Saved View speichert ihn, sobald sie ihn hält; was er ausblendet, fehlt in 2D und 3D und wird nicht ausgewählt.
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“ in SIA-Farben, je auch „· Graustufen“ und „· Entwurf“; ein Projekt ohne die Datei hat die ersten drei, ohne Darstellung. Der gewählte Filter gilt für die Sitzung, die Saved View speichert ihn, sobald sie ihn hält; was er ausblendet, fehlt in 2D und 3D und wird nicht ausgewählt.
 _Avoid_: Filter, Phasenfilter
 
 ## CAD Attributes

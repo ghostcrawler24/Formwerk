@@ -406,6 +406,14 @@ fn play(
             .map(|state| state_view(&state))
             .map_err(ErrorMessage::from);
     }
+    // The Umbau-Filter (#587) answers with the state of the project, and of each scene also
+    // with how it draws its components.
+    if method == "chooseRenovationFilter" {
+        return orchestrator
+            .choose_renovation_filter(&arg::<String>(args, 0))
+            .map(|state| looks_view(&state))
+            .map_err(ErrorMessage::from);
+    }
     // The Branch Code (#455): the suggestion with its message and the check as a message or
     // `null`.
     if method == "suggestBranchCode" {
@@ -804,6 +812,25 @@ fn state_view(state: &ProjectState) -> Value {
         .collect();
     view.insert("scenes".to_string(), Value::Array(scenes));
     Value::Object(view)
+}
+
+/// [`state_view`], and of each scene its `appearances` and the IDs of its Line Types (#587).
+fn looks_view(state: &ProjectState) -> Value {
+    let value = serde_json::to_value(state).expect("a project state is JSON");
+    let mut view = state_view(state);
+    let scenes = view["scenes"]
+        .as_array_mut()
+        .expect("the scenes are an array");
+    for (scene, full) in scenes.iter_mut().zip(value["scenes"].as_array().unwrap()) {
+        scene["appearances"] = full.get("appearances").cloned().unwrap_or(json!([]));
+        scene["lineTypes"] = full["lineTypes"]
+            .as_array()
+            .expect("the Line Types are an array")
+            .iter()
+            .map(|line_type| line_type["id"].clone())
+            .collect();
+    }
+    view
 }
 
 /// What the mock must answer of the floor plan of a Storey the same, in a project state or

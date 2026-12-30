@@ -21,6 +21,7 @@ use std::collections::BTreeSet;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::appearance::{COLOR, PEN};
 use crate::cad_attribute_table::pen_number_definition;
 use crate::component::contour::CUT_CONTOUR_LINE_TYPE_REF;
 use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
@@ -30,7 +31,7 @@ use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
 use crate::model_view_options::{ASSEMBLIES, ASSEMBLY_DISPLAYS, HATCHES};
 use crate::object_parameters::ParameterDefinition;
 use crate::parameter_schema::ParameterSchema;
-use crate::renovation_filters::VISIBLE;
+use crate::renovation_filters::{LINE_TYPE, VISIBLE};
 use crate::representation::{cad_entries, string_field};
 use crate::side_surfaces::{ALL_SIDES, SIDE_SURFACES, sides_of};
 use crate::validation::{ValidationDiagnostic, require_schema_version};
@@ -497,7 +498,8 @@ impl<'a> EntryCheck<'a> {
     }
 
     /// An Umbau-Filter (#586): for each Renovation Status an object if it has one, whose
-    /// `visible` is a switch.
+    /// `visible` is a switch, `pen` a pen number, `color` a colour and `lineTypeRef` a Line
+    /// Type, each if it has it (#587).
     fn renovation_filter(&mut self, entry: &Value) {
         for (status, _) in RENOVATION_STATUSES {
             let Some(shown) = entry.get(status) else {
@@ -505,11 +507,25 @@ impl<'a> EntryCheck<'a> {
             };
             if !shown.is_object() {
                 self.error(format_args!("{status} must be an object"));
-            } else if shown
+                continue;
+            }
+            if shown
                 .get(VISIBLE)
                 .is_some_and(|visible| !visible.is_boolean())
             {
                 self.error(format_args!("{status}.{VISIBLE} must be true or false"));
+            }
+            let prefix = format!("{status}.");
+            if shown.get(PEN).is_some_and(|pen| {
+                !is_whole_number(pen, self.definition(&format!("{prefix}{PEN}")))
+            }) {
+                self.error(format_args!("{prefix}{PEN} must be a pen number"));
+            }
+            if shown.get(COLOR).is_some() {
+                self.color(shown, COLOR, &prefix);
+            }
+            if shown.get(LINE_TYPE).is_some() {
+                self.reference(shown, LINE_TYPE, CadAttributeKind::LineType, &prefix);
             }
         }
     }

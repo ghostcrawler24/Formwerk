@@ -117,6 +117,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
               ? pullView(data as PullOutcome)
             : call === "history"
               ? historyView(data as HistoryCommit[])
+              : call === "chooseRenovationFilter"
+                ? looksView(data as ProjectState)
               : call === "switchBranch" || call === "mergeFinish" || call === "chooseModelViewOptions"
                 ? stateView(data as ProjectState)
                 : call === "branchScene"
@@ -329,6 +331,19 @@ test("a mock that offsets a wall 1 cm too far does not answer like the core", as
 
   expect(() => expectParity(actual, golden)).toThrow(/Schritt \d+: offsetWall/);
 });
+
+/** {@link stateView}, and of each scene its `appearances` and the IDs of its Line Types (#587). */
+function looksView(state: ProjectState): unknown {
+  const view = stateView(state) as { scenes: object[] };
+  return {
+    ...view,
+    scenes: view.scenes.map((scene, index) => ({
+      ...scene,
+      appearances: state.scenes[index].appearances ?? [],
+      lineTypes: state.scenes[index].lineTypes.map(({ id }) => id),
+    })),
+  };
+}
 
 /** The answer as the Golden Files hold it, with the data in the view `view`. */
 function answerView<T>(result: Result<T, ErrorMessage>, view: (data: T) => unknown): unknown {

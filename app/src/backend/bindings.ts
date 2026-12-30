@@ -5227,6 +5227,18 @@ name: string;
  */
 url: string }
 /**
+ * How the floor plan draws a component beside what its pieces say (#587).
+ */
+export type SceneAppearance = { 
+/**
+ * ID of the component's 3D Object.
+ */
+entityId: string; 
+/**
+ * Colour as `#rrggbb`.
+ */
+color: string }
+/**
  * The corner of a corner window of the scene (#440), for its tool and its settings: the
  * partner wall, computed from the L corner at `end`, and the second leg in it.
  */
@@ -5626,23 +5638,6 @@ color: string;
  * Width in millimetres on paper; the floor plan draws it at the scale 1:100.
  */
 width: number }
-/**
- * A Renovation Status with the colour the floor plan draws its components in (#327).
- */
-export type SceneRenovationColor = { 
-/**
- * `new`, `demolish` or `existing`.
- */
-status: string; 
-/**
- * Colour as `#rrggbb`.
- */
-color: string; 
-/**
- * IDs of the 3D Objects of the Storey with that status (new also for one without the
- * field), in the order of the plan.
- */
-entityIds: string[] }
 /**
  * The reveal of a [`SceneOpening`] (#343), with the values of `parameters.reveal`.
  */
@@ -6044,13 +6039,14 @@ penSetId?: string | null;
  */
 slabs?: SceneSlab[] | null; 
 /**
- * Only if the Pen Set of the floor plan colours by the Renovation Status (#327, „Umbau“):
- * the colour of each status and the components of the Storey that have it. The floor
- * plan draws the contour, the lines and the foreground of the hatch of a component in
- * that colour instead of in its pens (widths and Line Types stay); a component in none
- * of the lists is new. Optional in TypeScript; left out (`None`) for every other Pen Set.
+ * The colour of each component of the Storey that is not drawn in the colour of its pens:
+ * from a Pen Set that colours by the Renovation Status (#327, „Umbau“) and from the
+ * Umbau-Filter (#587), see `scene/appearance.rs`. The floor plan draws the contour, the
+ * lines and the foreground of the hatch of such a component in that colour (widths and
+ * Line Types stay). Another pen or Line Type of a component stands in its pieces
+ * themselves. Optional in TypeScript; left out (`None`) when there is no such component.
  */
-renovationColors?: SceneRenovationColor[] | null; 
+appearances?: SceneAppearance[] | null; 
 /**
  * The windows and doors of the Storey with typed opening parameters (#331), those
  * whose wall stands on it, in the order of the project's 3D Objects. Their holes stand

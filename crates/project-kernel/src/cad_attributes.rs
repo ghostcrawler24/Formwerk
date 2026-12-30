@@ -221,6 +221,8 @@ pub(crate) fn standard_set(
     let materials = [(); 5].map(|()| ids.next_id("material"));
     let assemblies = [(); 2].map(|()| ids.next_id("assembly"));
     let line_types = standard_line_types(ids);
+    // The supplied Umbau-Filters name Line Types of these.
+    let line_type_entries = line_types.clone();
     let [
         solid_black,
         solid_light,
@@ -426,7 +428,9 @@ pub(crate) fn standard_set(
             files.push((types.kind(), cad_file_text(types.kind(), &entries)));
         }
         let kind = CadAttributeKind::RenovationFilter;
-        let filters = supplied_renovation_filter_entries(|| ids.next_id(kind.id_prefix()));
+        let filters = supplied_renovation_filter_entries(&line_type_entries, || {
+            ids.next_id(kind.id_prefix())
+        });
         files.push((kind, cad_file_text(kind, &filters)));
         let kind = CadAttributeKind::ModelViewOptions;
         let options = supplied_model_view_options_entries(|| ids.next_id(kind.id_prefix()));

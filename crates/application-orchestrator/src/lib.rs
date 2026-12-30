@@ -60,7 +60,7 @@ use crate::history::History;
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::progress::{Progress, ProgressListener};
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
+use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay};
 use crate::state_scene::StatePainter;
 
 mod agent_guide;
@@ -195,10 +195,10 @@ pub use remote::{
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
 pub use scene::{
-    AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneCutPolygon,
-    SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
-    SceneRenovationColor, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall,
-    StoreyScene, WallConnections, WallEnd, WallEndRef,
+    AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneAppearance,
+    SceneCutPolygon, SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline,
+    ScenePen, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall, StoreyScene,
+    WallConnections, WallEnd, WallEndRef,
 };
 pub use scene::{ComponentSource, PlanAttributes, PlanPieces};
 pub use scene::{LineKind, SceneLine};
@@ -433,10 +433,7 @@ impl Orchestrator {
         let id_migration_pending = same.and_then(|open| open.id_migration_pending.clone());
         let arrival = same.map(|open| open.arrival.clone()).unwrap_or_default();
         let derived = self.profiler.derived(&snapshot);
-        let hidden_statuses = project_kernel::hidden_renovation_statuses(
-            &snapshot,
-            self.renovation_filter.as_deref(),
-        );
+        let renovation = RenovationDisplay::of(&snapshot, self.renovation_filter.as_deref());
         let options =
             project_kernel::model_view_settings(&snapshot, self.model_view_options.as_deref());
         OpenProject {
@@ -451,7 +448,7 @@ impl Orchestrator {
                     engine: self.geometry_engine.as_ref(),
                     sources: &self.component_sources,
                     pen_sets: &self.plan_pen_sets,
-                    hidden_statuses,
+                    renovation,
                     options,
                     view: None,
                     profiler: &self.profiler,

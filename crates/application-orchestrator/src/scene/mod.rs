@@ -21,6 +21,7 @@
 //! cache key of the component, for a wall the kernel's, and only a component with a key the
 //! orchestrator does not know yet goes to the engine. `.cache/` on disk comes later.
 
+mod appearance;
 mod mesh_cache;
 mod opening;
 mod plan;
@@ -35,9 +36,11 @@ pub(crate) use source::ComponentSources;
 pub use source::{ComponentSource, PlanPieces};
 pub use types::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, LineKind, LineTypeKind, LineTypeScale,
-    OpeningKind, OutlineKind, Protrusion, SceneCorner, SceneCutPolygon, SceneDash, SceneEmission,
-    SceneFaceGroup, SceneHatchLine, SceneHatchOrientation, SceneHatchPattern, SceneLine,
-    SceneLineType, SceneMesh, SceneOpening, SceneOutline, ScenePen, SceneRenovationColor,
-    SceneReveal, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall, StoreyScene,
+    OpeningKind, OutlineKind, Protrusion, SceneAppearance, SceneCorner, SceneCutPolygon, SceneDash,
+    SceneEmission, SceneFaceGroup, SceneHatchLine, SceneHatchOrientation, SceneHatchPattern,
+    SceneLine, SceneLineType, SceneMesh, SceneOpening, SceneOutline, ScenePen, SceneReveal,
+    SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall, StoreyScene,
     WallConnections, WallEnd, WallEndRef,
 };
+
+pub(crate) use appearance::RenovationDisplay;

@@ -1,20 +1,56 @@
 [
   {
     "name": "Alle",
-    "existing": { "visible": true },
-    "demolish": { "visible": true },
-    "new": { "visible": true }
+    "existing": { "visible": true, "color": "#000000" },
+    "demolish": { "visible": true, "color": "#ffcc00" },
+    "new": { "visible": true, "color": "#ff0000" }
   },
   {
     "name": "Neu und Bestand",
-    "existing": { "visible": true },
-    "demolish": { "visible": false },
-    "new": { "visible": true }
+    "existing": { "visible": true, "color": "#000000" },
+    "demolish": { "visible": false, "color": "#ffcc00" },
+    "new": { "visible": true, "color": "#ff0000" }
   },
   {
     "name": "Abbruch und Bestand",
+    "existing": { "visible": true, "color": "#000000" },
+    "demolish": { "visible": true, "color": "#ffcc00" },
+    "new": { "visible": false, "color": "#ff0000" }
+  },
+  {
+    "name": "Alle · Graustufen",
+    "existing": { "visible": true, "color": "#666666" },
+    "demolish": { "visible": true, "color": "#999999", "lineType": "Gestrichelt" },
+    "new": { "visible": true, "color": "#000000" }
+  },
+  {
+    "name": "Neu und Bestand · Graustufen",
+    "existing": { "visible": true, "color": "#666666" },
+    "demolish": { "visible": false, "color": "#999999", "lineType": "Gestrichelt" },
+    "new": { "visible": true, "color": "#000000" }
+  },
+  {
+    "name": "Abbruch und Bestand · Graustufen",
+    "existing": { "visible": true, "color": "#666666" },
+    "demolish": { "visible": true, "color": "#999999", "lineType": "Gestrichelt" },
+    "new": { "visible": false, "color": "#000000" }
+  },
+  {
+    "name": "Alle · Entwurf",
     "existing": { "visible": true },
-    "demolish": { "visible": true },
-    "new": { "visible": false }
+    "demolish": { "visible": true, "color": "#d97706", "lineType": "Gestrichelt" },
+    "new": { "visible": true, "color": "#dc2626" }
+  },
+  {
+    "name": "Neu und Bestand · Entwurf",
+    "existing": { "visible": true },
+    "demolish": { "visible": false, "color": "#d97706", "lineType": "Gestrichelt" },
+    "new": { "visible": true, "color": "#dc2626" }
+  },
+  {
+    "name": "Abbruch und Bestand · Entwurf",
+    "existing": { "visible": true },
+    "demolish": { "visible": true, "color": "#d97706", "lineType": "Gestrichelt" },
+    "new": { "visible": false, "color": "#dc2626" }
   }
 ]

@@ -1,17 +1,16 @@
 //! The floor plan of a Storey: the pieces its components give at the cut plane, with the
 //! tables of the Hatch Patterns, pens and Line Types they are drawn with.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use project_kernel::{
-    ModelViewSettings, ProjectSnapshot, RENOVATION_PLAN_COLORS, derive_cut_fills,
-    derive_hatch_patterns, derive_line_types, derive_pens, renovation_plan_status,
+    Appearance, ModelViewSettings, ProjectSnapshot, derive_cut_fills, derive_hatch_patterns,
+    derive_line_types, derive_pens,
 };
 
 use super::source::ComponentSource;
 use super::types::{
     SceneCutPolygon, SceneHatchPattern, SceneLine, SceneLineType, SceneOutline, ScenePen,
-    SceneRenovationColor,
 };
 
 /// The floor plan of a Storey's components with the tables it is drawn with.
@@ -22,28 +21,6 @@ pub(super) struct StoreyPlan {
     pub(super) pens: Vec<ScenePen>,
     pub(super) lines: Vec<SceneLine>,
     pub(super) line_types: Vec<SceneLineType>,
-}
-
-/// The colour of each Renovation Status with the components among `components` that have it
-/// (#327), new, demolish and existing in this order, each also with no component; a
-/// component without the field is new.
-pub(super) fn renovation_colors(
-    snapshot: &ProjectSnapshot,
-    components: &[&dyn ComponentSource],
-) -> Vec<SceneRenovationColor> {
-    RENOVATION_PLAN_COLORS
-        .iter()
-        .map(|(status, color)| SceneRenovationColor {
-            status: status.to_string(),
-            color: color.to_string(),
-            entity_ids: components
-                .iter()
-                .map(|component| component.entity_id())
-                .filter(|id| renovation_plan_status(snapshot, id) == *status)
-                .map(str::to_string)
-                .collect(),
-        })
-        .collect()
 }
 
 /// The IDs `used`, each once, in the order of first use.
@@ -87,8 +64,14 @@ impl PlanAttributes {
     }
 
     /// The floor plan of `components` with the cut plane at the height `cut_z`: their
-    /// pieces in their order, and the Hatch Patterns, pens and Line Types the pieces name.
-    pub(super) fn plan(&self, components: &[&dyn ComponentSource], cut_z: f64) -> StoreyPlan {
+    /// pieces in their order, drawn with the pen and Line Type `appearances` give their
+    /// component, and the Hatch Patterns, pens and Line Types the pieces name.
+    pub(super) fn plan(
+        &self,
+        components: &[&dyn ComponentSource],
+        cut_z: f64,
+        appearances: &BTreeMap<String, Appearance>,
+    ) -> StoreyPlan {
         let mut cut_polygons = Vec::new();
         let mut outlines = Vec::new();
         let mut lines = Vec::new();
@@ -102,6 +85,7 @@ impl PlanAttributes {
         if !self.options.hatches {
             cut_polygons.clear();
         }
+        self.draw_with(appearances, &mut cut_polygons, &mut outlines, &mut lines);
 
         let hatch_patterns = first_uses(
             cut_polygons
@@ -139,6 +123,40 @@ impl PlanAttributes {
             pens,
             lines,
             line_types,
+        }
+    }
+
+    /// Gives the pieces the pen and the Line Type of their component's look: the pen to the
+    /// outlines, the lines and the foreground of the hatch, the Line Type, if the project has
+    /// it, to the lines.
+    fn draw_with(
+        &self,
+        appearances: &BTreeMap<String, Appearance>,
+        cut_polygons: &mut [SceneCutPolygon],
+        outlines: &mut [SceneOutline],
+        lines: &mut [SceneLine],
+    ) {
+        let pen = |id: &str| appearances.get(id).and_then(|appearance| appearance.pen);
+        for polygon in cut_polygons {
+            if let Some(pen) = pen(&polygon.entity_id) {
+                polygon.foreground_pen = pen;
+            }
+        }
+        for outline in outlines {
+            if let Some(pen) = pen(&outline.entity_id) {
+                outline.pen = pen;
+            }
+        }
+        for line in lines {
+            let Some(appearance) = appearances.get(&line.entity_id) else {
+                continue;
+            };
+            if let Some(pen) = appearance.pen {
+                line.pen = pen;
+            }
+            if let Some(line_type) = self.line_type(appearance.line_type.as_deref()) {
+                line.line_type = Some(line_type.id().to_string());
+            }
         }
     }
 

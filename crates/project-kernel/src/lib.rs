@@ -3,6 +3,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 mod ai_access;
+mod appearance;
 mod axis_arc;
 mod branch_codes;
 mod cad_attribute_change;
@@ -94,6 +95,7 @@ mod window_creation;
 mod writing;
 
 pub use ai_access::{AiAccess, AiLock, LockedForAi, objects_locked_for_ai};
+pub use appearance::Appearance;
 pub use axis_arc::AxisArc;
 pub use branch_codes::{
     BRANCH_CODES_RECORD, branch_code_of, branch_codes, branch_codes_text_with, parse_branch_codes,
@@ -219,7 +221,10 @@ pub use provenance::{
 pub use record_diff::{ParameterChange, ParameterState};
 pub use record_files::RecordFiles;
 pub use record_replacement::RecordReplacement;
-pub use renovation_filters::{hidden_renovation_statuses, renovation_filter, renovation_filters};
+pub use renovation_filters::{
+    hidden_renovation_statuses, renovation_filter, renovation_filter_appearances,
+    renovation_filters,
+};
 pub use representation::load_other_files;
 pub use representation::{
     AGENT_SCHEMA_FOLDER, AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex,

@@ -23,7 +23,7 @@ impl Orchestrator {
             return Err(OrchestratorError::NoOpenProject);
         }
         self.model_view_options = Some(options_id.to_string());
-        let hidden_statuses = self.hidden_renovation_statuses();
+        let renovation = self.renovation_display();
         let options = self.model_view_settings();
         let project = self
             .open_project
@@ -34,7 +34,7 @@ impl Orchestrator {
                 engine: self.geometry_engine.as_ref(),
                 sources: &self.component_sources,
                 pen_sets: &self.plan_pen_sets,
-                hidden_statuses,
+                renovation,
                 options,
                 view: None,
                 profiler: &self.profiler,

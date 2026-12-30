@@ -37,7 +37,7 @@ use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::progress::Progress;
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
+use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay};
 use crate::state_scene::StatePainter;
 use crate::{
     AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, Orchestrator, OrchestratorError,
@@ -569,14 +569,14 @@ impl OpenSet {
             .checked_snapshot(profiler)
             .expect("the set was just checked")
             .clone();
-        let hidden_statuses = project_kernel::hidden_renovation_statuses(&after, renovation_filter);
+        let renovation = RenovationDisplay::of(&after, renovation_filter);
         let options = project_kernel::model_view_settings(&after, model_view_options);
         let after = self.meshes.scenes(
             &StatePainter {
                 engine,
                 sources,
                 pen_sets,
-                hidden_statuses,
+                renovation,
                 options,
                 view: None,
                 profiler,

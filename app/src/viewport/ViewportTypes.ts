@@ -280,22 +280,19 @@ export interface ViewportScene {
   /** The Line Types the lines name (#178); without them every line is solid. */
   readonly lineTypes?: readonly ViewportLineType[];
   /**
-   * Only with a Pen Set that colours by the Renovation Status (#327, „Umbau“): the colour of
-   * each status with the components that have it. The plan draws the contour, the lines and
-   * the foreground of the hatch of a component in that colour instead of in its pens; widths,
-   * Line Types and backgrounds stay. A component none of them names is new.
+   * The components drawn in a colour of their own, from a Pen Set that colours by the
+   * Renovation Status (#327, „Umbau“) or from the Umbau-Filter (#587): the plan draws the
+   * contour, the lines and the foreground of the hatch of each in that colour instead of in
+   * its pens; widths, Line Types and backgrounds stay.
    */
-  readonly renovationColors?: readonly ViewportRenovationColor[] | null;
+  readonly appearances?: readonly ViewportAppearance[] | null;
 }
 
-/** A Renovation Status with its colour and the components that have it (#327). */
-export interface ViewportRenovationColor {
-  /** `new`, `demolish` or `existing`. */
-  readonly status: string;
+/** A component with the colour it is drawn in instead of that of its pens (#587). */
+export interface ViewportAppearance {
+  readonly entityId: string;
   /** Colour as `#rrggbb`. */
   readonly color: string;
-  /** IDs of the components with that status. */
-  readonly entityIds: readonly string[];
 }
 
 /**

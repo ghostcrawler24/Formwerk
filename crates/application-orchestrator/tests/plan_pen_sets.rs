@@ -5,7 +5,7 @@
 
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, ChangeStatus, NewWall, OrchestratorError, ParameterSetting,
-    ParameterValue, ProjectPenSet, ScenePen, SceneRenovationColor, StoreyEntry, StoreyScene,
+    ParameterValue, ProjectPenSet, SceneAppearance, ScenePen, StoreyEntry, StoreyScene,
 };
 
 mod support;
@@ -246,11 +246,10 @@ fn wall_with_status(y: f64, status: Option<&str>) -> NewWall {
     wall
 }
 
-fn color(status: &str, color: &str, entity_ids: &[&str]) -> SceneRenovationColor {
-    SceneRenovationColor {
-        status: status.to_string(),
+fn color(entity_id: &str, color: &str) -> SceneAppearance {
+    SceneAppearance {
+        entity_id: entity_id.to_string(),
         color: color.to_string(),
-        entity_ids: entity_ids.iter().map(|id| id.to_string()).collect(),
     }
 }
 
@@ -268,28 +267,31 @@ fn the_pen_set_umbau_colours_the_floor_plan_by_the_renovation_status_and_keeps_t
     orchestrator
         .create_wall(&wall_with_status(1.0, Some("demolish")))
         .unwrap();
-    let state = orchestrator
+    orchestrator
         .create_wall(&wall_with_status(2.0, Some("existing")))
-        .unwrap()
-        .state;
-    let standard = state.scenes[0].clone();
+        .unwrap();
+    // A project from before the Umbau-Filters had a look of their own (#587): without their
+    // file only the Pen Set says the colours.
+    std::fs::remove_file(folder.path().join("cad/renovation-filters.json")).unwrap();
+    orchestrator.open_project(folder.path()).unwrap();
+    let standard = orchestrator.project_state().unwrap().scenes[0].clone();
     // The other Pen Sets draw by their pens.
-    assert_eq!(standard.renovation_colors, None);
+    assert_eq!(standard.appearances, None);
     let built = engine.built_walls().len();
 
     let chosen = orchestrator
         .choose_plan_pen_set("storey-ground", Some("pen-set-004"))
         .unwrap();
 
-    // Red new, yellow demolish, black existing, each with the components of that status.
+    // Red new, yellow demolish, black existing, each component by its status.
     let umbau = &chosen.scenes[0];
     assert_eq!(umbau.pen_set_id.as_deref(), Some("pen-set-004"));
     assert_eq!(
-        umbau.renovation_colors,
+        umbau.appearances,
         Some(vec![
-            color("new", "#ff0000", &["wall-001"]),
-            color("demolish", "#ffcc00", &["wall-002"]),
-            color("existing", "#000000", &["wall-003"]),
+            color("wall-001", "#ff0000"),
+            color("wall-002", "#ffcc00"),
+            color("wall-003", "#000000"),
         ])
     );
     // Widths and Line Types stay those of the pens, 3D stays as it is.

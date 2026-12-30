@@ -88,7 +88,7 @@ import type {
   ViewportGrid,
   ViewportGridLine,
   ViewportLine,
-  ViewportRenovationColor,
+  ViewportAppearance,
   ViewportLineWeight,
   ViewportOptions,
   ViewportPlanArea,
@@ -221,10 +221,10 @@ export class Viewport {
   /** The floor plan's cut of the scene; `null` for a scene that shows its meshes. */
   #plan:
     | (Required<
-        Omit<ViewportScene, "meshes" | "walls" | "slabs" | "lines" | "renovationColors">
+        Omit<ViewportScene, "meshes" | "walls" | "slabs" | "lines" | "appearances">
       > & {
         readonly lines: readonly ViewportLine[] | null;
-        readonly renovationColors: readonly ViewportRenovationColor[] | null;
+        readonly appearances: readonly ViewportAppearance[];
       })
     | null = null;
   /** The scale the plan was last drawn at. */
@@ -453,7 +453,7 @@ export class Viewport {
         pens: scene.pens ?? [],
         lines: scene.lines ?? null,
         lineTypes: scene.lineTypes ?? [],
-        renovationColors: scene.renovationColors ?? null,
+        appearances: scene.appearances ?? [],
       });
       this.#drawPlan();
       return;
@@ -1437,13 +1437,9 @@ export class Viewport {
     const patterns = new Map(plan.hatchPatterns.map((pattern) => [pattern.id, pattern]));
     const lineTypes = new Map(plan.lineTypes.map((lineType) => [lineType.id, lineType]));
     const colourOf = (pen: number) => pens.get(pen)?.color ?? this.#penFallbackColour;
-    // With „Umbau“ (#327) the colour of a component is that of its status, new without one.
-    const statusColours = new Map(
-      (plan.renovationColors ?? []).flatMap(({ color, entityIds }) =>
-        entityIds.map((entityId) => [entityId, color] as const),
-      ),
-    );
-    const newColour = plan.renovationColors?.find(({ status }) => status === "new")?.color;
+    // A colour of its own, from „Umbau“ (#327) or from the Umbau-Filter (#587), goes before
+    // that of its pens.
+    const ownColours = new Map(plan.appearances.map(({ entityId, color }) => [entityId, color]));
     // In the Compare Mode (#386) the colour of a component is that of what was done to it.
     const comparison = this.#comparison;
     const compared = new Map(comparison?.marks.map(({ entityId, change }) => [entityId, change]));
@@ -1457,9 +1453,7 @@ export class Viewport {
             ? comparison.colours.added
             : comparison.colours.unchanged;
       }
-      return plan.renovationColors === null
-        ? colourOf(pen)
-        : (statusColours.get(entityId) ?? newColour ?? colourOf(pen));
+      return ownColours.get(entityId) ?? colourOf(pen);
     };
     // One width for every line: that of its pen, with thin lines 1 px.
     const widthOf = (pen: number) =>

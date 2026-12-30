@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
-use crate::scene::ComponentSources;
+use crate::scene::{ComponentSources, RenovationDisplay};
 use crate::state_scene::{KeptStates, SceneMark, StateKey, StateModel, StatePainter, StatePlan};
 use crate::{
     AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
@@ -206,7 +206,7 @@ fn merge_painter<'a>(
         engine,
         sources,
         pen_sets,
-        hidden_statuses: Vec::new(),
+        renovation: RenovationDisplay::default(),
         // A merge shows everything.
         options: Default::default(),
         view: None,

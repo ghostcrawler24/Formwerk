@@ -16,13 +16,14 @@ use serde_json::{Map, Value};
 
 use crate::cad_attribute_table::USE_WITH;
 use crate::cad_attributes::{CadAttributeKind, cad_record_text, lists_use};
+use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
 use crate::component::types::{TYPE_REF, all_types, assign, next_code_among, types_of_attribute};
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
 use crate::model_view_options;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::parameter_schema::ParameterSchema;
-use crate::renovation_filters;
+use crate::renovation_filters::{self, LINE_TYPE};
 use crate::representation::string_field;
 use crate::side_surfaces::side_surface_ids;
 use crate::validation::RECORD_SCHEMA_VERSION;
@@ -123,7 +124,8 @@ pub fn supplied_cad_attribute_values(kind: CadAttributeKind) -> Vec<Vec<Paramete
 /// `parameters.cutContourLineTypeRef`, `parameters.boundaryLineTypeRef`, the Surfaces of
 /// `parameters.sideSurfaces` and `parameters.surface`) and of other entries (a Building Material's `cutHatchRef` and
 /// `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and `endLineTypeRef` of an
-/// Assembly's layers) that reference it, each counted once. An unused entry is missing.
+/// Assembly's layers, the Line Types of an Umbau-Filter) that reference it, each counted once.
+/// An unused entry is missing.
 pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usize> {
     let mut usages = BTreeMap::new();
     let mut count = |references: BTreeSet<&str>| {
@@ -185,6 +187,10 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
                         .collect()
                 })
                 .unwrap_or_default(),
+            CadAttributeKind::RenovationFilter => RENOVATION_STATUSES
+                .iter()
+                .filter_map(|(status, _)| string_field(json.get(status)?, LINE_TYPE))
+                .collect(),
             _ => BTreeSet::new(),
         };
         count(references);

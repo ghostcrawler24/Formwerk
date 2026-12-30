@@ -9,6 +9,7 @@
 use serde_json::Value;
 
 use crate::ProjectSnapshot;
+use crate::appearance::{COLOR, PEN};
 use crate::cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, use_label};
 use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
 use crate::component::types::{read_type_value, type_fields, types_of_attribute, write_type_value};
@@ -22,7 +23,7 @@ use crate::object_parameters::{
 };
 use crate::parameter_schema::{InitialValue, ParameterSchema, SchemaField, copied_value};
 use crate::pen_sets::supplied_pen_sets;
-use crate::renovation_filters::VISIBLE;
+use crate::renovation_filters::{LINE_TYPE, VISIBLE};
 use crate::surface_catalog::surface_catalog;
 
 /// The table of one kind of CAD Attribute.
@@ -747,19 +748,34 @@ fn layer_combination_fields() -> Vec<SchemaField> {
 }
 
 /// The fields of each Renovation Status of an Umbau-Filter, below the object of the status
-/// (`existing.visible`), so that more of how a status is shown joins it there.
+/// (`existing.visible`): whether its components are shown, and the pen, colour and Line Type
+/// they are drawn with, each optional (#587).
 fn renovation_filter_fields() -> Vec<SchemaField> {
     RENOVATION_STATUSES
         .iter()
-        .map(|(status, label)| {
-            SchemaField::new(parameter(
-                &format!("{status}.{VISIBLE}"),
-                &format!("{label} sichtbar"),
-                ParameterKind::Switch,
-            ))
-            // Missing: shown.
-            .standard(switch(true))
-            .initial(value(switch(true)))
+        .flat_map(|(status, label)| {
+            let field = |name: &str| format!("{status}.{name}");
+            [
+                SchemaField::new(parameter(
+                    &field(VISIBLE),
+                    &format!("{label} sichtbar"),
+                    ParameterKind::Switch,
+                ))
+                // Missing: shown.
+                .standard(switch(true))
+                .initial(value(switch(true))),
+                SchemaField::new(optional(pen(&field(PEN), &format!("{label} Stift")))),
+                SchemaField::new(optional(parameter(
+                    &field(COLOR),
+                    &format!("{label} Farbe"),
+                    ParameterKind::Color,
+                ))),
+                SchemaField::new(optional(parameter(
+                    &field(LINE_TYPE),
+                    &format!("{label} Linientyp"),
+                    ParameterKind::CadAttribute(CadAttributeKind::LineType),
+                ))),
+            ]
         })
         .collect()
 }

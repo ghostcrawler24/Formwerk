@@ -407,9 +407,12 @@ export function mockAttributeParameters(
     case "renovationFilter":
       return [
         name,
-        ...MOCK_FILTERED_STATUSES.map(([status, label]) =>
+        ...MOCK_FILTERED_STATUSES.flatMap(([status, label]) => [
           parameter(`${status}.visible`, `${label} sichtbar`, "switch"),
-        ),
+          pen(`${status}.pen`, `${label} Stift`, true),
+          parameter(`${status}.color`, `${label} Farbe`, "color", { optional: true }),
+          { ...reference(`${status}.lineTypeRef`, `${label} Linientyp`, "lineType"), optional: true },
+        ]),
       ];
     case "modelViewOptions":
       return [
@@ -898,8 +901,9 @@ export const MOCK_ATTRIBUTES: MockAttributes = {
   // Like a project without `cad/window-types.json` and `cad/door-types.json` (#344).
   windowType: [],
   doorType: [],
-  // The supplied Umbau-Filters of a new project (#586), read from the kernel's data.
-  renovationFilter: renovationFilters.map((filter, index) => ({
+  // Like a project without `cad/renovation-filters.json`: the first three supplied Umbau-Filters,
+  // which only say what is shown (#587).
+  renovationFilter: renovationFilters.slice(0, 3).map((filter, index) => ({
     id: `renovation-filter-${String(index + 1).padStart(3, "0")}`,
     values: {
       name: filter.name,
@@ -1073,3 +1077,30 @@ function mockLayerCombinationErrors(attributes: MockAttributes): ProjectDiagnost
     });
   });
 }
+
+/** A status of a supplied Umbau-Filter in the kernel's data; the Line Type by its name. */
+interface SuppliedStatus {
+  readonly visible: boolean;
+  readonly color?: string;
+  readonly lineType?: string;
+}
+
+/** The Umbau-Filters of a new project (#586, #587), read from the kernel's data. */
+export const MOCK_SUPPLIED_RENOVATION_FILTERS: MockAttributes["renovationFilter"] =
+  renovationFilters.map((filter, index) => ({
+    id: `renovation-filter-${String(index + 1).padStart(3, "0")}`,
+    values: {
+      name: filter.name,
+      ...Object.fromEntries(
+        MOCK_FILTERED_STATUSES.flatMap(([status]) => {
+          const { visible, color, lineType }: SuppliedStatus = filter[status];
+          const lineTypeRef = MOCK_LINE_TYPES.find(({ label }) => label === lineType)?.value;
+          return [
+            [`${status}.visible`, visible],
+            ...(color === undefined ? [] : [[`${status}.color`, color]]),
+            ...(lineTypeRef === undefined ? [] : [[`${status}.lineTypeRef`, lineTypeRef]]),
+          ];
+        }),
+      ),
+    },
+  }));

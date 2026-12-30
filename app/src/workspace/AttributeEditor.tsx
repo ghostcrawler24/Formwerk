@@ -23,6 +23,7 @@ import {
 import { NewEntryButton } from "./NewEntryButton";
 import { changedSettings, fieldValue, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
+import { RenovationFilterPreview } from "./RenovationFilterPreview";
 import { SURFACE_CATALOG_PANEL } from "./SurfaceCatalogPanel";
 import { lengthSymbol, lengthText, useUnits } from "./Units";
 import "./AttributeEditor.css";
@@ -457,6 +458,9 @@ export function AttributeEditor({
                 )
               }
             />
+          )}
+          {chosen === null || kind !== "renovationFilter" ? null : (
+            <RenovationFilterPreview parameters={parameters} form={chosen.form} />
           )}
           {chosen === null || kind !== "assembly" ? null : (
             <p className="attribute-total">{totalThickness(parameters, chosen.form, units)}</p>

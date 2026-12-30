@@ -1,11 +1,12 @@
 //! The Umbau-Filter as named entries (#586): the entries of `cad/renovation-filters.json`, a
-//! kind of CAD Attribute of „Attribute ändern“, with a `visible` per Renovation Status, the
-//! supplied ones and a project from before without the file, at Seam A (ADR 0001).
+//! kind of CAD Attribute of „Attribute ändern“, with per Renovation Status a `visible` and
+//! how it is drawn (`pen`, `color`, `lineTypeRef`, #587), the supplied ones and a project from before without the file, at Seam A (ADR 0001).
 
 use project_kernel::{
     CadAttributeEdit, CadAttributeKind, ChangeOutcome, ChangeStatus, MergeInfo, MergeSession,
     ParameterSetting, ParameterValue, ProjectChange, ValidationSeverity, apply_change,
-    create_project, hidden_renovation_statuses, load_project, renovation_filters, validate_project,
+    cad_attribute_usages, create_project, hidden_renovation_statuses, load_project,
+    renovation_filters, validate_project,
 };
 use serde_json::{Value, json};
 
@@ -89,6 +90,33 @@ const SUPPLIED: [(&str, &str); 3] = [
     ("renovation-filter-003", "Abbruch und Bestand"),
 ];
 
+/// The filters of a new project: those of a project from before in SIA colours, then each in
+/// shades of grey and as a draft (#587).
+const SUPPLIED_NEW: [&str; 9] = [
+    "Alle",
+    "Neu und Bestand",
+    "Abbruch und Bestand",
+    "Alle · Graustufen",
+    "Neu und Bestand · Graustufen",
+    "Abbruch und Bestand · Graustufen",
+    "Alle · Entwurf",
+    "Neu und Bestand · Entwurf",
+    "Abbruch und Bestand · Entwurf",
+];
+
+fn supplied_new() -> Vec<(String, String)> {
+    SUPPLIED_NEW
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            (
+                format!("renovation-filter-{:03}", index + 1),
+                name.to_string(),
+            )
+        })
+        .collect()
+}
+
 fn hidden(fixture: &ProjectFixture, chosen: Option<&str>) -> Vec<&'static str> {
     hidden_renovation_statuses(&load_project(fixture.path()).unwrap(), chosen)
 }
@@ -97,16 +125,21 @@ fn hidden(fixture: &ProjectFixture, chosen: Option<&str>) -> Vec<&'static str> {
 fn a_new_project_has_the_supplied_filters_in_its_file() {
     let fixture = new_project();
 
-    assert_eq!(filters(&fixture), named(&SUPPLIED));
+    assert_eq!(filters(&fixture), supplied_new());
     assert_eq!(
         json_of(&fixture, FILE)["entries"][1],
         json!({
             "id": "renovation-filter-002",
             "name": "Neu und Bestand",
-            "existing": { "visible": true },
-            "demolish": { "visible": false },
-            "new": { "visible": true }
+            "existing": { "visible": true, "color": "#000000" },
+            "demolish": { "visible": false, "color": "#ffcc00" },
+            "new": { "visible": true, "color": "#ff0000" }
         })
+    );
+    // Demolition dashed in shades of grey, by the Line Type „Gestrichelt“ of the project.
+    assert_eq!(
+        json_of(&fixture, FILE)["entries"][3]["demolish"],
+        json!({ "visible": true, "color": "#999999", "lineTypeRef": "line-type-002" })
     );
     assert!(hidden(&fixture, None).is_empty());
     assert_eq!(
@@ -215,12 +248,12 @@ fn two_branches_with_one_new_filter_each_merge_without_a_conflict() {
         let target = copy(&base);
         change(&target, existing_only("Ziel"));
         let incoming = copy(&base);
-        change(&incoming, existing_only("Variante"));
+        let new_id = change(&incoming, existing_only("Variante")).new_entity_ids()[0].clone();
         // A branch gives its own IDs: not the one `main` gave.
         let path = incoming.path().join(FILE);
         let own = std::fs::read_to_string(&path)
             .unwrap()
-            .replace("renovation-filter-004", "renovation-filter~AB-7f3k9q");
+            .replace(&new_id, "renovation-filter~AB-7f3k9q");
         incoming.write(FILE, own);
         let load = |fixture: &ProjectFixture| load_project(fixture.path()).unwrap();
 
@@ -273,4 +306,85 @@ fn copy(fixture: &ProjectFixture) -> ProjectFixture {
         }
     }
     copy
+}
+
+/// A setting of the field `key` of a status, e.g. `demolish.color`.
+fn text(key: &str, value: &str) -> ParameterSetting {
+    ParameterSetting {
+        key: key.to_string(),
+        value: Some(ParameterValue::Text(value.to_string())),
+    }
+}
+
+#[test]
+fn a_status_takes_a_pen_a_colour_and_a_line_type_and_an_emptied_field_goes() {
+    let fixture = new_project();
+    let change_first = |settings: Vec<ParameterSetting>| {
+        let edit = CadAttributeEdit::Change {
+            id: "renovation-filter-001".to_string(),
+            settings,
+        };
+        assert_eq!(change(&fixture, edit).status(), ChangeStatus::Accepted);
+        json_of(&fixture, FILE)["entries"][0]["demolish"].clone()
+    };
+
+    let set = change_first(vec![
+        ParameterSetting::number("demolish.pen", 2.0),
+        text("demolish.color", "#123456"),
+        text("demolish.lineTypeRef", "line-type-003"),
+    ]);
+    assert_eq!(
+        set,
+        json!({ "visible": true, "color": "#123456", "pen": 2, "lineTypeRef": "line-type-003" })
+    );
+
+    let emptied = change_first(
+        ["demolish.pen", "demolish.color", "demolish.lineTypeRef"]
+            .map(|key| ParameterSetting {
+                key: key.to_string(),
+                value: None,
+            })
+            .to_vec(),
+    );
+    assert_eq!(emptied, json!({ "visible": true }));
+}
+
+#[test]
+fn validation_wants_a_pen_number_a_colour_and_an_existing_line_type() {
+    let fixture = new_project();
+    fixture.write(
+        FILE,
+        json!({ "recordSchemaVersion": 1, "entries": [{
+            "id": "renovation-filter-001", "name": "Kaputt",
+            "existing": { "pen": 256 },
+            "demolish": { "color": "gelb" },
+            "new": { "lineTypeRef": "line-type-099" }
+        }] })
+        .to_string(),
+    );
+
+    let errors: Vec<String> = validate_project(&load_project(fixture.path()).unwrap())
+        .diagnostics_of(ValidationSeverity::Error)
+        .map(|diagnostic| diagnostic.message().to_string())
+        .collect();
+
+    assert_eq!(
+        errors,
+        [
+            "Renovation Filter renovation-filter-001 existing.pen must be a pen number",
+            "Renovation Filter renovation-filter-001 demolish.color must be #rrggbb",
+            "Renovation Filter renovation-filter-001 new.lineTypeRef references missing Line Type line-type-099",
+        ]
+    );
+}
+
+#[test]
+fn a_line_type_that_a_filter_names_counts_as_used() {
+    let fixture = new_project();
+
+    let usages = cad_attribute_usages(&load_project(fixture.path()).unwrap());
+
+    // „Gestrichelt“ by the demolition of the three filters in shades of grey and of the three
+    // drafts.
+    assert_eq!(usages.get("line-type-002"), Some(&6));
 }

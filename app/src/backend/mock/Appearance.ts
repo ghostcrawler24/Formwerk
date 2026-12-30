@@ -1,0 +1,94 @@
+/*
+ * How the floor plan draws each component beside what its pieces say, like the core
+ * (`scene/appearance.rs`): its pen, colour and Line Type, stage by stage in the order Stiftset,
+ * Umbau-Filter; a later stage goes before an earlier one, field by field.
+ */
+
+import type { ParameterValue, StoreyScene } from "../BackendClient";
+import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
+
+/** What a stage says about a component; a missing field leaves what is below. */
+export interface MockAppearance {
+  readonly pen?: number;
+  readonly color?: string;
+  readonly lineType?: string;
+}
+
+/** The colours of the floor plan drawn with „Umbau“ (#327), by status, as in the kernel. */
+const STATUS_COLOURS: Record<string, string> = {
+  new: "#ff0000",
+  demolish: "#ffcc00",
+  existing: "#000000",
+};
+
+/** `lower` with what `upper` says; a pen of `upper` brings its own colour. */
+function over(lower: MockAppearance, upper: MockAppearance): MockAppearance {
+  return {
+    pen: upper.pen ?? lower.pen,
+    color: upper.pen === undefined ? (upper.color ?? lower.color) : upper.color,
+    lineType: upper.lineType ?? lower.lineType,
+  };
+}
+
+/** What the Umbau-Filter with the values `values` says about components of `status`. */
+function filterStage(
+  values: MockAttributeEntry["values"] | undefined,
+  status: string,
+): MockAppearance {
+  const field = (key: string): ParameterValue | null | undefined => values?.[`${status}.${key}`];
+  const pen = field("pen");
+  const color = field("color");
+  const lineType = field("lineTypeRef");
+  return {
+    pen: typeof pen === "number" ? pen : undefined,
+    color: typeof color === "string" ? color : undefined,
+    lineType: typeof lineType === "string" ? lineType : undefined,
+  };
+}
+
+/**
+ * `scene` as the Pen Set with the values `penSet` and the Umbau-Filter with the values `filter`
+ * draw its components `entityIds`, whose Renovation Status `statusOf` gives: another pen or a
+ * Line Type of `lineTypes` in the pieces themselves, another colour in `appearances`. The
+ * geometry stays.
+ */
+export function withAppearances(
+  scene: StoreyScene,
+  entityIds: readonly string[],
+  statusOf: (entityId: string) => string,
+  penSet: MockAttributeEntry["values"],
+  filter: MockAttributeEntry["values"] | undefined,
+  lineTypes: ReadonlySet<string>,
+): StoreyScene {
+  const appearances = new Map(
+    entityIds.map((entityId) => {
+      const status = statusOf(entityId);
+      const stiftset = colorsByRenovationStatus(penSet) ? { color: STATUS_COLOURS[status] } : {};
+      return [entityId, over(stiftset, filterStage(filter, status))];
+    }),
+  );
+  const of = (entityId: string) => appearances.get(entityId);
+  const colours = [...appearances]
+    .flatMap(([entityId, { color }]) => (color === undefined ? [] : [{ entityId, color }]))
+    .sort((a, b) => a.entityId.localeCompare(b.entityId));
+  return {
+    ...scene,
+    cutPolygons: scene.cutPolygons.map((polygon) => ({
+      ...polygon,
+      foregroundPen: of(polygon.entityId)?.pen ?? polygon.foregroundPen,
+    })),
+    outlines: scene.outlines.map((outline) => ({
+      ...outline,
+      pen: of(outline.entityId)?.pen ?? outline.pen,
+    })),
+    lines: scene.lines.map((line) => {
+      const { pen, lineType } = of(line.entityId) ?? {};
+      return {
+        ...line,
+        pen: pen ?? line.pen,
+        ...(lineType !== undefined && lineTypes.has(lineType) ? { lineType } : {}),
+      };
+    }),
+    ...(colours.length === 0 ? {} : { appearances: colours }),
+  };
+}

@@ -22,7 +22,8 @@ import { slopeArrowLines } from "../../plan/SlopeArrow";
 import { footprint, roundCoordinate } from "../../plan/WallPlan";
 import { trianglesOf } from "../../viewport/Triangulation";
 import { withAiAccess } from "../MockComponents";
-import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
+import { withAppearances } from "./Appearance";
+import type { MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { withLegs } from "./Corner";
 import { detachedErrors, openingsOf, withOpenings } from "./Openings";
@@ -43,13 +44,6 @@ import { atPlane } from "./WindowShape";
 import { slabContour, slabLayers, slabParameters, slabSurface } from "./SlabParameters";
 import { slabLayerMeshes, slabsOnLayers } from "./Slabs";
 import { wallParameters, wallsOnLayers } from "./WallParameters";
-
-/** The colours of the floor plan drawn with „Umbau“ (#327), by status, as in the kernel. */
-const MOCK_RENOVATION_PLAN_COLORS = [
-  { status: "new", color: "#ff0000" },
-  { status: "demolish", color: "#ffcc00" },
-  { status: "existing", color: "#000000" },
-];
 
 /**
  * The state of a valid project named `name` in `folder`, with the one Storey of a new
@@ -723,7 +717,9 @@ export function derivedState(
           (slabId) => slabContour(state, slabId),
         ),
       )
-      .map((scene) => withPlanPens(state, planPenSets, withLineTypes(state, scene))),
+      .map((scene) =>
+        withPlanPens(state, planPenSets, renovationFilter, withLineTypes(state, scene)),
+      ),
     allStoreysScene: mockAllStoreysScene(shown),
     ...history,
     penSets: state.attributes.penSet.map(({ id, values }) => ({
@@ -852,11 +848,13 @@ function windowMeshes(state: MockProjectState, scene: StoreyScene): SceneMesh[] 
 /**
  * `scene` drawn with the Pen Set of its floor plan, like the core (#185): the one
  * `planPenSets` chose for its Storey if `state` has it, else the first; its pens are those of
- * that Pen Set which its outlines and lines use.
+ * that Pen Set which its outlines and lines use. Its components are drawn as that Pen Set and
+ * the Umbau-Filter `renovationFilter` say (#587, see `Appearance.ts`).
  */
 function withPlanPens(
   state: MockProjectState,
   planPenSets: ReadonlyMap<string, string>,
+  renovationFilter: string | null,
   scene: StoreyScene,
 ): StoreyScene {
   const penSets = state.attributes.penSet;
@@ -868,9 +866,6 @@ function withPlanPens(
   const pens = Array.isArray(penSet.values.pens) ? penSet.values.pens : [];
   const cell = (pen: ParameterSetting[], key: string) =>
     pen.find((setting) => setting.key === key)?.value;
-  // „Umbau“ draws each component in the colour of its Renovation Status (#327), new without
-  // one, like the core.
-  const byStatus = colorsByRenovationStatus(penSet.values);
   const statusOf = (entityId: string) => {
     const status = state.parameters.get(entityId)?.renovationStatus;
     return status === "demolish" || status === "existing" ? status : "new";
@@ -878,19 +873,19 @@ function withPlanPens(
   const entityIds = [...scene.walls, ...(scene.slabs ?? []), ...openingsOf(scene)].map(
     (component) => component.entityId,
   );
-  const used = new Set([...scene.outlines, ...scene.lines].map(({ pen }) => pen));
+  const drawn = withAppearances(
+    scene,
+    entityIds,
+    statusOf,
+    penSet.values,
+    mockRenovationFilter(state, renovationFilter)?.values,
+    new Set(state.attributes.lineType.map((entry) => entry.id)),
+  );
+  const used = new Set([...drawn.outlines, ...drawn.lines].map(({ pen }) => pen));
   return {
-    ...scene,
+    ...drawn,
+    lineTypes: lineTypesOf(state, drawn.lines),
     penSetId: penSet.id,
-    ...(byStatus
-      ? {
-          renovationColors: MOCK_RENOVATION_PLAN_COLORS.map(({ status, color }) => ({
-            status,
-            color,
-            entityIds: entityIds.filter((entityId) => statusOf(entityId) === status),
-          })),
-        }
-      : {}),
     pens: [...used].sort((a, b) => a - b).flatMap((number) =>
       pens
         .filter((pen) => cell(pen, "number") === number)
@@ -915,6 +910,12 @@ function withLineTypes(state: MockProjectState, scene: StoreyScene): StoreyScene
     const contour = line.kind === "contour" || line.kind === "view";
     return contour && typeof id === "string" && known.has(id) ? { ...line, lineType: id } : line;
   });
+  return { ...scene, lines, lineTypes: lineTypesOf(state, lines) };
+}
+
+/** The Line Types of the open project in `state` that `lines` name, each once, like the core. */
+function lineTypesOf(state: MockProjectState, lines: StoreyScene["lines"]): StoreyScene["lineTypes"] {
+  const known = new Map(state.attributes.lineType.map((entry) => [entry.id, entry.values]));
   const used = [...new Set(lines.flatMap((line) => line.lineType ?? []))];
   const lineTypes = used.map((id) => {
     const values = known.get(id) ?? {};
@@ -928,5 +929,5 @@ function withLineTypes(state: MockProjectState, scene: StoreyScene): StoreyScene
       scale: values.scale === "model" ? ("model" as const) : ("paper" as const),
     };
   });
-  return { ...scene, lines, lineTypes };
+  return lineTypes;
 }

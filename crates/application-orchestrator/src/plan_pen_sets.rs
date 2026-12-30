@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use project_kernel::{CadAttributeKind, ProjectSnapshot};
 
 use crate::progress::Progress;
+use crate::scene::RenovationDisplay;
 use crate::state_scene::StatePainter;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
@@ -56,10 +57,8 @@ impl Orchestrator {
             .open_project
             .as_mut()
             .ok_or(OrchestratorError::NoOpenProject)?;
-        let hidden_statuses = project_kernel::hidden_renovation_statuses(
-            &project.snapshot,
-            self.renovation_filter.as_deref(),
-        );
+        let renovation =
+            RenovationDisplay::of(&project.snapshot, self.renovation_filter.as_deref());
         let options = project_kernel::model_view_settings(
             &project.snapshot,
             self.model_view_options.as_deref(),
@@ -79,7 +78,7 @@ impl Orchestrator {
                 engine: self.geometry_engine.as_ref(),
                 sources: &self.component_sources,
                 pen_sets: &self.plan_pen_sets,
-                hidden_statuses,
+                renovation,
                 options,
                 view: None,
                 profiler: &self.profiler,

@@ -180,11 +180,8 @@ test("an own filter of the editor stands in the choice, hides, and a change of i
 });
 
 test("the mock has the entries the backend supplies to a new project", async () => {
-  const backend = new MockBackendClient({
-    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
-    folders: { [FOLDER]: { project: musterhaus() } },
-  });
-  await openPlan(backend);
+  const backend = new MockBackendClient({ folders: { [FOLDER]: { files: [] } } });
+  await backend.createProject(FOLDER);
 
   const lists = await backend.cadAttributes();
   const list = lists.status === "ok" && lists.data.find(({ kind }) => kind === "renovationFilter");
@@ -192,17 +189,26 @@ test("the mock has the entries the backend supplies to a new project", async () 
   expect(list && list.entries.map(({ id, name }) => [id, name])).toEqual(
     supplied.map(({ name }, index) => [`renovation-filter-00${index + 1}`, name]),
   );
+  // Each supplied field, and nothing for those it leaves empty; „Gestrichelt“ by its ID.
   expect(
     list &&
       list.entries.map(({ values }) =>
-        Object.fromEntries(values.map(({ key, value }) => [key, value])),
+        Object.fromEntries(
+          values.filter(({ value }) => value !== null).map(({ key, value }) => [key, value]),
+        ),
       ),
   ).toEqual(
-    supplied.map(({ name, existing, demolish, new: fresh }) => ({
+    supplied.map(({ name, ...statuses }) => ({
       name,
-      "existing.visible": existing.visible,
-      "demolish.visible": demolish.visible,
-      "new.visible": fresh.visible,
+      ...Object.fromEntries(
+        Object.entries(statuses).flatMap(([status, fields]) =>
+          Object.entries(fields).map(([field, value]) =>
+            field === "lineType"
+              ? [`${status}.lineTypeRef`, "line-type-002"]
+              : [`${status}.${field}`, value],
+          ),
+        ),
+      ),
     })),
   );
 });

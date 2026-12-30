@@ -290,7 +290,7 @@ fn empty_scene(storey_id: &str) -> StoreyScene {
         line_types: Vec::new(),
         pen_set_id: None,
         slabs: None,
-        renovation_colors: None,
+        appearances: None,
         openings: None,
     }
 }
