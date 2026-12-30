@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { AiDirective, AiDirectiveScope } from "../backend/BackendClient";
+import { useLockReason } from "../backend/BackendContext";
 import { SymbolButton } from "../layout/SymbolButton";
 import { chatDay } from "./AiChat";
 import type { AiMemoryStore } from "./AiMemory";
@@ -183,6 +184,8 @@ function DirectiveRow({
 
   const name = `Vorgabe ${quoted(directive.text)}`;
   const inProject = directive.scope === "project";
+  // Another project may be about to open, and the directive would move to that one.
+  const locked = useLockReason();
   return (
     <li
       ref={row}
@@ -222,6 +225,7 @@ function DirectiveRow({
               name={`${name} ${inProject ? "für alle Projekte" : "nur für dieses Projekt"} setzen`}
               size={16}
               className="btn ai-chat-history"
+              impossible={locked}
               onClick={onMove}
             />
             <SymbolButton

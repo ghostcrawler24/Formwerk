@@ -26,6 +26,8 @@
 //! side, the direction after DIN and the swing symbol the condition that it is not. `doorKind`
 //! comes before the sides so that a field is written after the one its condition reads.
 
+use std::sync::LazyLock;
+
 use serde_json::Value;
 
 use super::super::opening::fields::{
@@ -162,17 +164,20 @@ impl DoorField {
 }
 
 /// The fields of the door as a parameter schema, in the order of its parameter list.
-pub(crate) fn door_fields() -> ParameterSchema {
-    ParameterSchema::new(
-        "a door",
-        fields().into_iter().map(|field| field.field).collect(),
-    )
-    .with_empty_objects(EmptyObjects::Keep)
+pub(crate) fn door_fields() -> &'static ParameterSchema {
+    static SCHEMA: LazyLock<ParameterSchema> = LazyLock::new(|| {
+        ParameterSchema::new(
+            "a door",
+            fields().iter().map(|field| field.field.clone()).collect(),
+        )
+        .with_empty_objects(EmptyObjects::Keep)
+    });
+    &SCHEMA
 }
 
-fn field(key: &str) -> Option<DoorField> {
+fn field(key: &str) -> Option<&'static DoorField> {
     fields()
-        .into_iter()
+        .iter()
         .find(|field| field.field.definition.key == key)
 }
 
@@ -229,8 +234,15 @@ pub(crate) fn in_field_order(settings: &[ParameterSetting]) -> Vec<&ParameterSet
     door_fields().in_field_order(settings)
 }
 
-/// The fields of the door, in the order of the dialog.
-fn fields() -> Vec<DoorField> {
+/// The fields of the door, in the order of the dialog. The table is built once: every
+/// value read of a door goes through it (#496).
+fn fields() -> &'static [DoorField] {
+    static FIELDS: LazyLock<Vec<DoorField>> = LazyLock::new(field_table);
+    &FIELDS
+}
+
+/// Builds the table of [`fields`].
+fn field_table() -> Vec<DoorField> {
     let parameter = ParameterDefinition::new;
     let greater_than_zero = Some(ParameterBound {
         value: 0.0,

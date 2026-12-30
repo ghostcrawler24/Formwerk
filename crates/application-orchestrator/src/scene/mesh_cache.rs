@@ -1,20 +1,24 @@
 //! The mesh cache and the scenes built with it: the bodies of each component in memory under
 //! its cache key, and from them the scene of each Storey and of all Storeys together.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
-use geometry::{CUT_PLANE_HEIGHT, GeometryEngine};
+use geometry::CUT_PLANE_HEIGHT;
 use project_kernel::{
-    ProjectSnapshot, colors_by_renovation_status, derive_surfaces, objects_locked_for_ai,
-    objects_on_hidden_layers, objects_on_layers_hidden_in, objects_on_locked_layers,
-    objects_on_wireframe_layers,
+    DerivedModel, ProjectSnapshot, Storey, colors_by_renovation_status, derive_surfaces,
+    objects_locked_for_ai, objects_on_hidden_layers, objects_on_layers_hidden_in,
+    objects_on_locked_layers, objects_on_wireframe_layers,
 };
 
 use super::plan::{PlanAttributes, renovation_colors};
-use super::source::{ComponentSource, ComponentSources};
+use super::source::ComponentSource;
 use super::types::{AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene};
 use crate::plan_pen_sets::PlanPenSets;
-use crate::renovation_filter::RenovationFilter;
+use crate::profile::Stage;
+use crate::progress::Progress;
+use crate::state_scene::StatePainter;
 
 /// The scenes of a loaded project and its geometry hints.
 pub(crate) struct ProjectScenes {
@@ -35,23 +39,32 @@ pub(crate) struct MeshCache {
 }
 
 impl MeshCache {
-    /// The scenes and geometry hints of `snapshot`: the components of the kinds among
-    /// `sources`, the walls first. Only components whose Base Storey is a Storey of the project
-    /// and whose Layer is shown and that the Umbau-Filter `renovation_filter` keeps are built,
-    /// and only those with a new cache key go to the engine; a rejection is kept like a mesh
-    /// until the component changes. Components that no longer exist or have changed leave the
-    /// memory. The floor plan of each Storey is drawn with the Pen Set `pen_sets` give it
-    /// (#185). With `view`, the Layers of that state count for what is hidden instead of
-    /// those of `snapshot`, e.g. for the commit a view compares with (#386).
+    /// The scenes and geometry hints of `snapshot`, whose derived model is `derived`: the
+    /// components of the kinds among `sources`, the walls first. Only components whose Base
+    /// Storey is a Storey of the project and whose Layer is shown and that the Umbau-Filter
+    /// `renovation_filter` keeps are built, and only those with a new cache key go to the
+    /// engine; a rejection is kept like a mesh until the component changes. Components that no
+    /// longer exist or have changed leave the memory. The floor plan of each Storey is drawn
+    /// with the Pen Set `pen_sets` give it (#185). With `view`, the Layers of that state count
+    /// for what is hidden instead of those of `snapshot`, e.g. for the commit a view compares
+    /// with (#386). `profiler` measures what is built by the engine and put together. All these
+    /// come with the painter. The components done are reported to `progress`: from 0 to all
+    /// that are shown.
     pub(crate) fn scenes(
         &mut self,
-        engine: &dyn GeometryEngine,
+        painter: &StatePainter<'_>,
         snapshot: &ProjectSnapshot,
-        view: Option<&ProjectSnapshot>,
-        pen_sets: &PlanPenSets,
-        renovation_filter: RenovationFilter,
-        sources: &ComponentSources,
+        derived: &Arc<DerivedModel>,
+        progress: Progress<'_>,
     ) -> ProjectScenes {
+        let &StatePainter {
+            engine,
+            sources,
+            pen_sets,
+            renovation_filter,
+            view,
+            profiler,
+        } = painter;
         let storeys = snapshot.storeys();
         let on_a_storey =
             |base_storey: &str| storeys.iter().any(|storey| storey.id() == base_storey);
@@ -61,7 +74,7 @@ impl MeshCache {
             None => objects_on_hidden_layers(snapshot),
         };
         hidden.extend(renovation_filter.hidden(snapshot));
-        let all = sources.of(snapshot);
+        let all = sources.of(snapshot, derived);
         let components: Vec<&dyn ComponentSource> = all
             .iter()
             .map(Box::as_ref)
@@ -75,12 +88,31 @@ impl MeshCache {
             .collect();
         self.built
             .retain(|key, _| current_keys.contains(key.as_str()));
-        for component in &components {
-            self.built
-                .entry(component.cache_key().to_string())
-                .or_insert_with(|| component.bodies(engine));
+        progress.report(0, components.len());
+        for (index, component) in components.iter().enumerate() {
+            match self.built.entry(component.cache_key().to_string()) {
+                Entry::Occupied(_) => profiler.cache_hit(),
+                Entry::Vacant(entry) => {
+                    entry.insert(profiler.time(Stage::Occt, || component.bodies(engine)));
+                }
+            }
+            progress.report(index + 1, components.len());
         }
 
+        profiler.time_only(Stage::State, || {
+            self.put_together(snapshot, storeys, &components, pen_sets)
+        })
+    }
+
+    /// The scenes and geometry hints of `snapshot` from the bodies in memory of its
+    /// `components`, which are those shown on its `storeys`.
+    fn put_together(
+        &self,
+        snapshot: &ProjectSnapshot,
+        storeys: &[Storey],
+        components: &[&dyn ComponentSource],
+        pen_sets: &PlanPenSets,
+    ) -> ProjectScenes {
         let built = |component: &dyn ComponentSource| &self.built[component.cache_key()];
         // From the Layers as they are now, not from the cache (#171, #172).
         let wireframe = objects_on_wireframe_layers(snapshot);
@@ -106,7 +138,7 @@ impl MeshCache {
                 .collect()
         };
         let surfaces = derive_surfaces(snapshot);
-        let all_meshes = meshes_of(&components);
+        let all_meshes = meshes_of(components);
         ProjectScenes {
             per_storey: storeys
                 .iter()
@@ -177,7 +209,10 @@ impl MeshCache {
 /// The Surfaces among `surfaces` that `meshes` and their groups name, each once, in the
 /// order of their first mesh.
 fn surfaces_of(meshes: &[SceneMesh], surfaces: &[project_kernel::Surface]) -> Vec<SceneSurface> {
-    let mut used: Vec<&str> = Vec::new();
+    let mut by_id: HashMap<&str, &project_kernel::Surface> = HashMap::new();
+    for surface in surfaces {
+        by_id.entry(surface.id()).or_insert(surface);
+    }
     let named = meshes.iter().flat_map(|mesh| {
         mesh.surface_id.iter().chain(
             mesh.groups
@@ -185,13 +220,9 @@ fn surfaces_of(meshes: &[SceneMesh], surfaces: &[project_kernel::Surface]) -> Ve
                 .filter_map(|group| group.surface_id.as_ref()),
         )
     });
-    for surface in named.map(String::as_str) {
-        if !used.contains(&surface) {
-            used.push(surface);
-        }
-    }
-    used.iter()
-        .filter_map(|id| surfaces.iter().find(|surface| surface.id() == *id))
+    // Taken out of the map with its first mesh, so each comes once.
+    named
+        .filter_map(|id| by_id.remove(id.as_str()))
         .map(SceneSurface::from)
         .collect()
 }

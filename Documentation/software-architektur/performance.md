@@ -1,12 +1,22 @@
 # Performance-Verbesserungen
 
 Stand: 24.11.2026, eingeplant am 26.11.2026 als M26–M30 (siehe unten). Grundlage ist eine
-Code-Analyse, keine Messung. Anlass: Das Projekt `Test-8` (420 Wände, 81 Decken,
+Code-Analyse; die Messwerte vor und nach M26 stehen in [Abschnitt 12](#12-messungen). Anlass: Das Projekt `Test-8` (420 Wände, 81 Decken,
 3 Geschosse, 501 Objekte) friert die App beim Öffnen ein. Ziel: 1000–5000 Elemente öffnen
 und bearbeiten, ohne Absturz und ohne Freeze.
 
-Alle Aufwands- und Wirkungsangaben sind Schätzungen. Vor dem Umsetzen kommt die Messung
-(Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut ist noch nichts davon.**
+Alle Aufwands- und Wirkungsangaben in den Abschnitten 0–11 sind Schätzungen. Vor dem Umsetzen
+kommt die Messung (Abschnitt 1); sie entscheidet die genaue Reihenfolge. **Gebaut sind davon
+das Messen** (Profil, Generator, Mess-Skript)**, der optimierte Build**
+([3.1](#31-optimierter-build))**, der Backend-Thread mit Fortschritt und Sperre**
+([3.2](#32-schwere-commands-aus-dem-haupt-thread-nehmen))**, der Index im Kernel**
+([3.3](#33-index-statt-linearer-suche-im-kernel))**, das `DerivedModel`**
+([3.4](#34-einmal-ableiten-mehrfach-nutzen))**, das einmalige Laden und Prüfen beim Öffnen
+und bei einer Änderung und die Working Changes ohne beides**
+([3.5](#35-doppeltes-laden-und-validieren-streichen))**, der gefilterte Schnittpunkt-Fang**
+([3.6](#36-fang-auf-schnittpunkte-ohne-on-pro-mausbewegung))**, die kleinen Punkte im Backend**
+([6.4](#64-kleinere-punkte)) **und der gebündelte Zoom** ([7.2](#72-hauptproblem-zoomen-baut-alles-neu)).
+Die Abschnitte 0 und 2 beschreiben den Ablauf der Analyse; was M26 daran geändert hat, steht dabei.
 
 **Entschieden am 26.11.2026:** Jeder Punkt von Stufe 0–4 und der 2D-Block ist mit dem Nutzer
 durchgegangen ([Abschnitt 11](#11-entscheidungen-26112026)). Wo Abschnitt 11 vom Text der
@@ -38,6 +48,7 @@ Analyse abweicht, gilt Abschnitt 11.
 9. [Fahrplan](#9-fahrplan)
 10. [Abnahmekriterien](#10-abnahmekriterien)
 11. [Entscheidungen 26.11.2026](#11-entscheidungen-26112026)
+12. [Messungen](#12-messungen)
 
 ---
 
@@ -46,6 +57,10 @@ Analyse abweicht, gilt Abschnitt 11.
 Das Problem ist nicht in erster Linie fehlendes LOD oder Culling im 3D. Die App macht bei
 jedem Schritt **alles komplett neu**: rechnen, kopieren, senden, zeichnen. Und das im
 Fenster-Thread.
+
+So war es bei der Analyse. Seit M26 rechnet ein Backend-Thread statt des Fenster-Threads (3.2),
+das Ableiten läuft einmal pro Stand (3.3, 3.4) und der Grundriss wird beim Zoomen erst danach neu
+gebaut (7.2). Alle Meshes als JSON und der Neuaufbau im Frontend bleiben bis M27.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
@@ -70,11 +85,11 @@ Die fünf Hauptursachen:
 
 | # | Ursache | Ort |
 |---|---|---|
-| 1 | Tauri-Commands sind synchron und laufen im Haupt-Thread: das Fenster blockiert, solange OCCT rechnet | [commands.rs:85-118](../../app/src-tauri/src/commands.rs#L85-L118) |
+| 1 | Tauri-Commands sind synchron und laufen im Haupt-Thread: das Fenster blockiert, solange OCCT rechnet (behoben mit #501, Abschnitt 3.2) | [commands.rs](../../app/src-tauri/src/commands.rs) |
 | 2 | Es läuft ein Debug-Build ohne Optimierung (`target/debug/formwerk-desktop.exe`, kein Profil im Workspace) | [Cargo.toml](../../Cargo.toml) |
 | 3 | Jede Aktion liefert den ganzen `ProjectState` mit allen Meshes zurück, als JSON-Zahlenlisten, jedes Mesh doppelt (Geschoss + 3D) | [state.rs:20-60](../../crates/application-orchestrator/src/state.rs#L20-L60), [changes.rs:114-135](../../crates/application-orchestrator/src/changes.rs#L114-L135) |
 | 4 | Das Frontend verwirft bei jedem neuen Zustand alle three.js-Objekte und baut sie neu, inkl. `EdgesGeometry` und Schraffuren | [ModelViewport.ts:489](../../app/src/viewport/ModelViewport.ts#L489), [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) |
-| 5 | Der Grundriss baut sogar bei **jeder Zoom-Stufe** alles neu (Schraffuren, Strichlinien, Triangulierung, Materialien), mit einem Mesh und Material pro Linie (Kapitel 7) | [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213), [Viewport.ts:1310](../../app/src/viewport/Viewport.ts#L1310) |
+| 5 | Der Grundriss baut sogar bei **jeder Zoom-Stufe** alles neu (Schraffuren, Strichlinien, Triangulierung, Materialien; seit #505 einmal nach dem Zoomen, Abschnitt 7.2), mit einem Mesh und Material pro Linie (Kapitel 7) | [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213), [Viewport.ts:1310](../../app/src/viewport/Viewport.ts#L1310) |
 
 ---
 
@@ -120,18 +135,18 @@ Vorschlag:
 sequenceDiagram
     autonumber
     participant UI as Webview (React)
-    participant T as Tauri Main-Thread
+    participant T as Backend-Thread
     participant O as Orchestrator (Mutex)
     participant K as Project Kernel
     participant G as Geometry + OCCT
 
     UI->>T: open_project(folder)
-    Note over T: synchroner Command:<br/>Fenster blockiert ab hier
+    Note over T: eigener Thread (seit #501):<br/>das Fenster bleibt bedienbar
     T->>O: lock()
-    O->>K: complete_cad_attributes<br/>(load + with_changes + validate)
-    O->>K: load_project (2. Mal)
-    K->>K: validate_project (2. Mal)
-    O->>K: derive_wall_parameters ×3<br/>derive_slab_parameters ×2<br/>derive_opening_parameters ×4
+    O->>K: load_project (einmal)
+    O->>K: complete_loaded_project<br/>(schreibt nur, wenn etwas fehlt)
+    O->>K: validate_project (einmal)
+    O->>K: DerivedModel::of (einmal)
     loop für jede Wand und jede Decke (seriell)
         O->>G: Körper + Booleans + Tessellierung (1 mm)
     end
@@ -144,7 +159,8 @@ sequenceDiagram
     UI->>UI: Grundriss: structuredClone + Schraffuren + Linien-Meshes
     UI->>T: workingChanges()
     T->>O: lock()
-    O->>K: load_project (3. Mal) + validate (3. Mal)
+    O->>K: load_project: Stand des letzten Commits<br/>(nur, wenn HEAD ein anderer ist)
+    O->>K: Vergleich mit dem offenen Stand
     O-->>UI: Änderungen
 ```
 
@@ -160,8 +176,8 @@ flowchart TD
     B --> C[validate_project]
     C --> D[change_summary<br/>lineare Suche pro Objekt]
     D --> E[schreiben]
-    E --> F[reload: load_project + validate]
-    F --> G[derive_* mehrfach<br/>für alle Elemente]
+    E --> F["Stand der Änderung übernehmen<br/>(#499, vorher laden + prüfen)"]
+    F --> G[DerivedModel::of<br/>für alle Elemente]
     G --> H{Cache-Key<br/>bekannt?}
     H -- ja: fast alle --> I[Mesh aus Cache]
     H -- nein: Wand + Partner + Decken --> J[OCCT]
@@ -170,7 +186,7 @@ flowchart TD
     K --> L[alle Meshes klonen<br/>+ ProjectState klonen]
     L --> M[voller JSON-Zustand an UI]
     M --> N[3D + Grundriss<br/>komplett neu]
-    N --> O[workingChanges:<br/>load + validate nochmal]
+    N --> O["workingChanges: Vergleich im Speicher<br/>(#500, vorher laden + prüfen)"]
 
     style I fill:#1f4d2c,stroke:#5cb874,color:#e6f4ea
     style G fill:#5c4214,stroke:#e0a040,color:#fff4e0
@@ -203,7 +219,17 @@ Kleine Änderungen, große Wirkung. Sie ändern keine Schnittstellen.
 
 ### 3.1 Optimierter Build
 
-Den Debug-Build für Rust-Abhängigkeiten und den eigenen Geometrie-Code optimieren:
+**Gebaut (#494), im Dev-Build enger als vorgeschlagen.** Optimiert sind dort `geometry`,
+`project-kernel` und `geometry-occt` und von den Fremd-Crates nur die, durch die sie im Lauf
+arbeiten (OpenCascade-Bindings, `serde_json`, `git2` und deren Helfer). Mit `"*"` für alle
+Fremd-Crates, wie unten vorgeschlagen, rechnete die App gleich schnell, ein kalter Build
+dauerte aber rund 10 Minuten länger. Der Release-Build ist wie vorgeschlagen.
+`crates/geometry/tests/build_profiles.rs` hält die Profile fest. Debug-Assertions und
+Overflow-Prüfungen bleiben im Dev-Build an. OpenCascade baut deshalb nicht neu; Belege, die
+Messung beider Varianten und die Dauer des kalten Builds stehen in
+[`third_party/README.md`](../../third_party/README.md#build-profile-und-kalter-build).
+
+Vorschlag der Analyse: den Debug-Build für Rust-Abhängigkeiten und den eigenen Geometrie-Code optimieren:
 
 ```toml
 # Cargo.toml (Workspace)
@@ -227,16 +253,20 @@ codegen-units = 1
 
 ### 3.2 Schwere Commands aus dem Haupt-Thread nehmen
 
+**Gebaut (#501).** Vorher lief jeder Command im Haupt-Thread: Das Fenster war eingefroren,
+solange der Orchestrator rechnete. Jetzt rechnet **ein Backend-Thread mit einer
+Warteschlange** (FIFO).
+
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 sequenceDiagram
     participant UI as Webview
     participant M as Tauri Main-Thread
-    participant W as Worker-Thread
+    participant W as Backend-Thread
     participant O as Orchestrator
 
     rect rgb(92, 31, 31)
-    Note over UI,O: Heute
+    Note over UI,O: Vorher
     UI->>M: open_project
     M->>O: lock + rechnen (Sekunden)
     Note over M: Fenster eingefroren
@@ -245,57 +275,184 @@ sequenceDiagram
     end
 
     rect rgb(31, 77, 44)
-    Note over UI,O: Ziel
-    UI->>M: open_project
-    M->>W: spawn_blocking
-    M-->>UI: (Main-Thread frei, Fenster bedienbar)
-    UI->>UI: Fortschrittsanzeige
-    W->>O: lock + rechnen
+    Note over UI,O: Seit #501
+    UI->>M: move_objects
+    M->>W: Auftrag 1 einreihen
+    UI->>M: undo
+    M->>W: Auftrag 2 einreihen
+    Note over M: Main-Thread frei, Fenster bedienbar
+    W->>O: Auftrag 1
     O-->>W: State
-    W-->>UI: State
+    W-->>UI: Antwort 1 (JSON)
+    W->>O: Auftrag 2
+    O-->>W: State
+    W-->>UI: Antwort 2 (JSON)
     end
 ```
 
-- Das Makro `backend_command!` in [commands.rs:85-118](../../app/src-tauri/src/commands.rs#L85-L118)
-  erzeugt `async fn`, die die Operation in `tauri::async_runtime::spawn_blocking` ausführen.
-  Dieses Muster nutzt [remote_commands.rs:146-150](../../app/src-tauri/src/remote_commands.rs#L146-L150)
-  schon.
-- Der `Mutex<Orchestrator>` bleibt; Commands warten aufeinander, aber das Fenster friert nicht ein.
-- Das UI braucht einen Lade-Zustand („Projekt wird geöffnet…“) und muss doppelte Klicks
-  während einer laufenden Aktion abfangen.
-- Optional: Fortschritt per Tauri-Event (`emit("scene-progress", n / total)`).
+- **Baustein:** `BackendThread` in
+  [backend_thread.rs](../../crates/application-orchestrator/src/backend_thread.rs) hält den
+  Orchestrator, ohne Tauri testbar. `run(work, answer)` reiht einen Auftrag ein und kehrt
+  sofort zurück; `answer` läuft auf dem Backend-Thread vor dem nächsten Auftrag. Die App
+  verwaltet nur den `BackendThread`, nie den `Mutex<Orchestrator>`: Ein Command kommt nicht
+  anders an den Orchestrator.
+- **Reihenfolge:** Aufträge werden in der Reihenfolge ausgeführt und beantwortet, in der Tauri
+  die Aufrufe annimmt. Dafür sind die Commands *keine* `async fn`: Deren ganzer Aufruf wird
+  eine Aufgabe der async-Laufzeit, und zwei Aufgaben können sich überholen (auch
+  `spawn_blocking` je Command sichert keine Reihenfolge). Stattdessen gibt jeder Command ein
+  `Answer<T>` zurück ([answer.rs](../../app/src-tauri/src/answer.rs)); Tauri reiht den Auftrag
+  damit noch im Aufruf im Haupt-Thread ein, und die Antwort folgt später. Außerhalb liegt, in
+  welcher Reihenfolge die Webview zwei gleichzeitige Aufrufe zustellt und Antworten liest.
+- **Netz und KI:** Diese Commands laufen mit `run_beside` auf einem eigenen Thread und sperren
+  den Orchestrator nur für ihre Schritte. Sie starten, wenn sie in der Schlange an der Reihe
+  sind: Ein Push gleich nach einem Model Commit schickt diesen Commit. Spätere Aufträge warten
+  nicht auf sie.
+- **Absturz:** Bricht ein Auftrag mit einem Panic ab, bekommt sein Aufrufer eine
+  Fehlermeldung, und die nächsten Aufträge laufen weiter.
+- **Schließen:** `BackendThread::finish` nimmt nichts mehr an und wartet, bis alle
+  eingetroffenen Aufträge fertig sind; erst dann endet der Prozess. Das Fenster ist da schon
+  zu. Auf das Netz wartet es nicht, und kein weiterer Schritt eines Netz-Commands beginnt.
+- **Installieren einer neuen Version (M17):** `updates::install_update` wartet auf die
+  Warteschlange, dann auf die Netz-Commands (`OffTheLock`), und beendet die Warteschlange auf
+  dem Haupt-Thread mit `finish`. Scheitert das Installieren, nimmt sie mit `resume` wieder
+  Aufträge an ([ADR 0008](../../docs/adr/0008-netzzugriff-nur-in-den-adapter-crates.md)). In der
+  UI sperrt es nichts, es kommt nur nach allem, was vorher geschickt wurde (`BackendGuard`).
+- **Regel für den Lock:** Ein Auftrag hält den Lock des Orchestrators, solange er arbeitet; wer
+  den Lock hat, weiß also, dass gerade nichts geschrieben wird. Wer den Lock hält (oder auf dem
+  Backend-Thread läuft), wartet nie auf den Haupt-Thread: kein `run_on_main_thread` mit
+  Antwort, kein nativer Dialog. Denn der Haupt-Thread wartet selbst auf die Aufträge, beim
+  Schließen und beim Installieren einer neuen Version (M17); sonst stünden beide für immer.
+  Der Ordner-Dialog (`pick_folder`) läuft deshalb außerhalb der Schlange und ohne Lock.
+- **Fortschritt (#502, gebaut):** Beim Öffnen (auch nach dem Klonen) meldet der Orchestrator
+  „n / total Bauteile“ an einen Listener
+  ([progress.rs](../../crates/application-orchestrator/src/progress.rs),
+  `set_progress_listener`). Gezählt wird in `MeshCache::scenes`, wo jedes Bauteil zur
+  Geometrie-Engine geht; ein Treffer im Cache zählt sofort. Gemeldet wird nur, wenn sich das
+  ganze Prozent ändert, also höchstens 101 Mal. Der Listener läuft unter dem Lock und legt die
+  Meldung nur in einen Channel; ein eigener Thread schickt daraus das Event `backendProgress`
+  (`{ action, done, total }`,
+  [progress_event.rs](../../app/src-tauri/src/progress_event.rs)).
+- **Wie gut der Balken die Zeit trifft** (Release, 29.12.2026, Rechner nebenher belastet, nur
+  das Verhältnis zählt): Nach `total / total` kommen nur noch 0,1–0,2 s. Vor der ersten Meldung
+  liegen Laden, Prüfen und Ableiten; so lange ist der Balken unbestimmt. Das ist kurz, wenn die
+  Dateien im Cache von Windows liegen, sonst nicht:
+
+  | Projekt | Gesamt | davon Laden | davon OCCT |
+  | --- | --- | --- | --- |
+  | 1000 Bauteile, Dateien im Cache | 40,7 s | 0,7 s | 39,4 s |
+  | 2500 Bauteile, Dateien nicht im Cache | 140,8 s | 22,0 s | 116,0 s |
+  | Test-8 (1241), Dateien nicht im Cache | 93,3 s | 18,7 s | 72,1 s |
+
+- **Branch-Wechsel und Merge (#503, gebaut):** Jeder Weg, der den Branch wechselt oder einen
+  Merge abschließt, ist eine lange Aktion mit eigenem Text. Der Balken zählt immer dasselbe, die
+  Bauteile des neuen Stands beim Laden, und steigt je Aktion genau einmal:
+
+  | Weg | Aktion | Zahl | Sperre |
+  | --- | --- | --- | --- |
+  | Branch wechseln, auch auf einen Branch von GitHub | `switchBranch` | ja | ab Beginn |
+  | Neuer Branch, „Branch hier anlegen“ | `createBranch` | ja | ab Beginn |
+  | Branch auf das ID-System umstellen | `migrateBranch` | ja | ab Beginn |
+  | Pull | `pull` | nur beim Vorspulen | ab dem Rechnen |
+  | Branch aktualisieren | `updateBranch` | nein | ab dem Rechnen |
+  | Merge starten | `startMerge` | nein | ab Beginn |
+  | „In main mergen“ starten (mit Fetch) | `startMerge` | nur beim Vorspulen | ab dem Rechnen |
+  | Merge abschließen, auch mit Push | `finishMerge` | ja | ab Beginn |
+  | Aus einem Branch übernehmen | `takeOver` | ja | keine |
+
+  Ein Merge-Start vergleicht nur Stände und lädt keine Bauteile; dort bleibt der Balken
+  unbestimmt. Lehnt GitHub den Push von „In main mergen“ ab, lädt der Orchestrator mehrmals,
+  meldet aber nur das erste Mal; danach pulst der volle Balken, bis der Push durch ist. „Branch
+  hier anlegen“ lädt nur noch einmal, nach dem ersten Commit des Branch. „Merge abbrechen“ und
+  das Ändern eines Kürzels sind keine langen Aktionen, der aktuelle Branch lässt sich nicht
+  löschen, und eine offene Merge-Prüfung sperrt nichts.
+- **Sperre beim Netz (#503, gebaut):** Während des Fetch bleibt das Projekt frei, denn danach
+  prüft der Orchestrator Branch und Working Changes neu und bricht ab, statt etwas zu
+  überschreiben. Hat er den Lock wieder und rechnet, meldet er einmal `0 / 0`; ab da sperrt der
+  Wächter. Der Abschluss mit Push sperrt dagegen ganz: Sein Merge-Commit steht schon in `main`,
+  bevor die Ansicht ihn zeigt, und eine Änderung dazwischen verhindert, dass `main` nach einem
+  abgelehnten Push zurückgesetzt wird. Das Übernehmen ist eine Änderung mit Undo Step; ihre
+  Reihenfolge wahrt die Warteschlange.
+- **Sperre im UI (#502, gebaut):** Ein Wächter
+  ([BackendGuard.ts](../../app/src/backend/BackendGuard.ts)) steht im `BackendProvider`
+  zwischen allen Komponenten und dem `BackendClient`. Er weiß, welche lange Aktion läuft (vom
+  Aufruf bis zur Antwort, auch bei Fehler und Absturz), und lehnt bis dahin jede ändernde
+  Methode mit dem Grund ab, ohne das Backend zu rufen. So führt kein Weg daran vorbei, auch
+  keine Taste. Die Liste der Methoden prüft der Compiler: Eine neue mit `ChangeResult` oder
+  `ProjectState` in der Antwort braucht dort einen Eintrag. Sichtbar wird es nach 200 ms, damit
+  ein kurzes Öffnen nicht flackert: der Balken (`ActionProgress`), ausgegraute Aktionen
+  (`changesProject` im Layout-Vertrag) und Infobox. Lesen, Auswählen, Messen und Navigieren
+  bleiben frei. Eine weitere lange Aktion ist ein Wert in `ProgressAction`, ein Text in
+  `ACTION_TEXTS` und ihre Methode in `LONG_ACTIONS`, mit dem Beginn der Sperre. Der Balken steht
+  in der Shell und, solange ein Dialog offen ist, in diesem, weil er über allem liegt.
+- **Sperre im Panel *Git* (#503, gebaut):** Was der Wächter ablehnt, ist auch dort ausgegraut,
+  mit dem Grund als Tooltip: *Commit*, *Pull*, *Neuer Branch…*, die Branches der Liste, die
+  Einträge der Kontextmenüs von Branch und Commit, die Knöpfe der Git-Dialoge, der Merge und das
+  Band einer View auf einem anderen Branch. Knöpfe sind dafür ein `LockableButton`, Einträge
+  eines `ContextMenu` tragen `changesProject`. Beide sind `aria-disabled` statt `disabled`, damit
+  der Fokus bleibt; Enter in einem Feld löst dann nichts aus. Die Felder bleiben beschreibbar.
+- **Branch-Name mit dem Modell (#503, gebaut):** Nach einem Wechsel fragt jede Komponente das
+  Backend nach ihren Daten, und die Schlange beantwortet das der Reihe nach. Die Frage der Tabs
+  und der Statusleiste nach den Branches stand hinter den Working Changes und dem Verlauf, so
+  lange blieb dort der alte Name. Jetzt fragt der Wächter nach `switchBranch` und
+  `createBranchAt` selbst nach den Branches, bevor er die Antwort weitergibt
+  (`BackendActivity.branchesOf`); alle Stellen lesen sie über `useBranches` (`Branches.ts`) und
+  zeigen den Namen im selben Bild wie das Modell.
+- **Eingaben bleiben (#502, gebaut):** Eine Ablehnung verwirft nichts, was getippt oder begonnen
+  ist, auch nicht in den ersten 200 ms. Klick und Enter, die eine Zeichnung oder Edit Action
+  beenden würden, hält `Tools.ts` vorher an (`BackendActivity.refusal`). Eine Notiz behält den
+  Text als Entwurf für die Sitzung, bis sie gespeichert ist, auch nach einem Projektwechsel.
+- **Reihenfolge im UI (#502, gebaut):** Was erst liest und dann ändert (Wand anlegen) oder
+  mehrmals ändert (mehrere Rückgängig), läuft als ein Schritt (`inOrder`); Späteres wartet
+  dahinter. Überholen sich eine Antwort neben der Schlange (Pull) und eine aus ihr, liest der
+  Wächter den Stand neu. Punkte, Kanten und Gefälle nennt die UI mit ihrer Nummer in der
+  gezeigten Szene; solange eine Änderung läuft, lehnt er solche Aufrufe ab.
 
 ### 3.3 Index statt linearer Suche im Kernel
 
-`ProjectSnapshot::record` sucht linear über alle Records
-([representation.rs:187-192](../../crates/project-kernel/src/representation.rs#L187-L192)).
-Ähnliche Suchen gibt es in `last_object`, `first_storey`, `cad_attribute`,
-`intersection_group.rs` (`object_json`, `LayerJoin::of`), `derivation.rs`
-(`met_derivation_input`, `partner_derivation_input`) und
-`component/wall/validation.rs` (`wall_json`). Pro Wand sind es grob 10–20 solche Suchen,
-dadurch wächst der Aufwand quadratisch.
+**Gebaut (#495).** Vorher ging jede Suche nach Pfad oder ID die ganze Liste durch: pro Wand
+grob 10–20 Mal, dazu je Wand alle Objekte auf der Suche nach ihren Öffnungen. Dadurch wuchs
+der Aufwand quadratisch.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart LR
-    subgraph Heute
+    subgraph Vorher
         A1[Wand i] --> B1[records.iter.find<br/>über alle N]
         B1 --> C1[N × 15 × N<br/>= O N²]
     end
-    subgraph Ziel
+    subgraph Jetzt
         A2[Wand i] --> B2[HashMap.get<br/>O 1]
         B2 --> C2[N × 15<br/>= O N]
     end
 ```
 
-- In `ProjectSnapshot::from_records` einmal aufbauen:
-  `HashMap<PathBuf, usize>` für Records und `HashMap<String, usize>` für Objekte nach ID,
-  ebenso für CAD-Attribute nach ID.
-- **Wirkung bei 5000 Elementen:** von grob 375 Mio. Vergleichen auf 75 000 Lookups.
+- `ProjectSnapshot::from_records` baut einmal den `SnapshotIndex`
+  ([snapshot_index.rs](../../crates/project-kernel/src/snapshot_index.rs)): Positionen in den
+  Listen nach Record-Pfad, Storey-ID, Objekt-ID, Host-ID (`references.hostRef`) und
+  CAD-Attribut-ID, dazu die Project Entity eines Records für die Diagnosen. Bei doppelten IDs
+  hält er alle Positionen. Die Listen bleiben für die Reihenfolge; gespeichert wird nichts.
+- Jeder Snapshot entsteht dort (Laden, Änderung, Merge) und ändert seine Listen danach nicht:
+  Ein veralteter Index ist nicht möglich. Er liegt in einem `Arc`, ein Klon kopiert ihn nicht.
+- **Suchen gehen über den Snapshot**, auch in den Component Modules: `record`, `first_object`,
+  `last_object`, `objects_with_id`, `objects_hosted_by`, `first_storey`, `cad_attribute`,
+  `cad_attribute_of`. Kein `objects().iter().find(…)` nach einer ID.
+- **Decken nach Lage (#507):** Der Index hält je Base Storey seine Decken mit dem Rahmen ihres
+  Umrisses im Grundriss, Bögen eingeschlossen. Die Suche nach der Decke unter einer Öffnung
+  (`slabTop`, [slab_below.rs](../../crates/project-kernel/src/component/opening/slab_below.rs))
+  liest damit nur die Umrisse, in deren Rahmen die Mitte der Öffnung liegt; vorher las jede
+  Öffnung alle Decken ihres Geschosses.
+- **Abweichung von Abschnitt 11** („alle linearen Suchen“): Der Index umfasst zusätzlich Storeys
+  und Hosts. Umgestellt sind die Suchen nach Pfad und ID in den Listen des Snapshots; einzelne
+  Änderungen suchen in einer selbst abgeleiteten Wandliste weiter linear (`reference_side_switch.rs`,
+  `slab_from_walls.rs`), und die Prüfung der Typ-Codes vergleicht über alle CAD-Attribute
+  (`cad_validation.rs`).
+- **Richtwert** (Release, erzeugte Projekte, andere Läufe daneben; die Messung nach M26 steht in
+  Abschnitt 12): `derive_wall_parameters` bei 1000 Elementen 10,0 → 1,2 s, bei 2500
+  165 → 3,6 s; Prüfen bei 2500 6,2 → 1,7 s.
 
 ### 3.4 Einmal ableiten, mehrfach nutzen
 
-Heute leitet jede Bauteil-Quelle die Parameter selbst ab:
+**Gebaut (#496, #497).** Vorher leitete jede Bauteil-Quelle die Parameter selbst ab:
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
@@ -316,56 +473,216 @@ flowchart TD
     style DS2 fill:#5c1f1f,stroke:#e06c6c,color:#fde8e8
 ```
 
-Ziel: eine gemeinsame, abgeleitete Sicht pro Snapshot.
+Jetzt gibt es eine gemeinsame, abgeleitete Sicht pro Snapshot.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart TD
     S[ProjectSnapshot] --> D["DerivedModel::of<br/>1× ableiten"]
-    D --> |Rc / Arc| W[wall_sources]
-    D --> |Rc / Arc| SL[slab_sources]
-    D --> |Rc / Arc| OP[opening_sources]
-    D --> |Rc / Arc| V[Validierung]
+    D --> |Arc| W[wall_sources]
+    D --> |Arc| SL[slab_sources]
+    D --> |Arc| OP[opening_sources]
+    D --> M["geometry: Ecken, Stöße,<br/>Verschneidung, Meshes"]
+    D --> L["component_quantities<br/>1× je Stand"] --> B[Bauteil-Liste]
 ```
 
-- `DerivedModel { walls, slabs, openings, join_bodies }` einmal bauen und an alle
-  Quellen geben ([scene/wall.rs:27-36](../../crates/application-orchestrator/src/scene/wall.rs#L27-L36),
-  [scene/slab.rs:34-35](../../crates/application-orchestrator/src/scene/slab.rs#L34-L35),
-  [scene/opening.rs:37-38](../../crates/application-orchestrator/src/scene/opening.rs#L37-L38)).
-- `JoinBody::of` (Footprint + Bounding Box) nicht in `intersected_slabs` neu rechnen
-  ([intersection_group.rs:172](../../crates/project-kernel/src/intersection_group.rs#L172)).
-- Öffnungen einmal nach Wand-ID gruppieren statt pro Wand zu filtern
-  ([derivation.rs:84-93](../../crates/project-kernel/src/derivation.rs#L84-L93)).
-- **Wirkung:** etwa Faktor 3 auf das Ableiten. Das zählt, weil es bei jeder Änderung läuft,
-  auch wenn alle Meshes im Cache liegen.
+- `DerivedModel::of(&ProjectSnapshot)`
+  ([derived_model.rs](../../crates/project-kernel/src/derived_model.rs)) hält `walls()`,
+  `slabs()` und `openings()` in der Reihenfolge der einzelnen `derive_*`-Funktionen und findet
+  ein Bauteil mit `wall(id)`, `slab(id)` und `opening(id)` über eine Map. Die Öffnungen leitet es einmal ab und gruppiert sie
+  einmal nach Wand. `derive_wall_parameters`, `derive_slab_parameters` und
+  `derive_opening_parameters` bleiben für Aufrufer mit nur einem Bedarf.
+- **Wer es hält:** das offene Projekt neben seinem Snapshot (Pen Set und Umbau-Filter wechseln
+  leitet nicht neu ab), jeder gemerkte Commit (Vergleich und Ansicht eines Branches), und je
+  Vorschau eines AI Change Set und je Seite eines Merges eines beim Zeichnen. Der Snapshot
+  selbst merkt sich nichts.
+- **Im Profil** ist das Bauen des Modells ein Lauf der Stufe `derive`: einer statt sechs beim
+  Öffnen und je Änderung.
+- **Feldtabelle einmal je Bauteilart:** Jeder gelesene Wert eines Fensters oder einer Tür baute
+  vorher die ganze Feldtabelle neu, rund 1 ms je Öffnung und damit fast die ganze Zeit des
+  Ableitens. Die Tabellen von Wand, Decke, Fenster und Tür (`component/*/fields.rs`) entstehen
+  jetzt einmal; das macht auch das Prüfen schneller.
+- **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; die Messung nach
+  M26 steht in Abschnitt 12): Ableiten beim Öffnen bei 1000 Elementen 2,6–3,2 → 0,18 s, bei 2500
+  7,5–7,7 → 0,35 s.
+- **Verschneidung (#497):** Das Modell hält je Bauteil einen `JoinBody` (Layer, Hüllquader,
+  Umriss im Grundriss) mit seinen Partnern (`join_bodies()`,
+  [intersection_group.rs](../../crates/project-kernel/src/intersection_group.rs)). Vorher
+  rechneten Wände und Decken die Körper der jeweils anderen Seite und dazu den eigenen je
+  einmal. Die Partner beider Seiten kommen aus einem Durchgang über die Paare Wand × Decke; der
+  Vergleich verwirft erst nach Layer und Hüllquader und rechnet nur beim Rest mit den Umrissen.
+  Ein räumlicher Index lohnt dafür nicht: Bei 2500 Elementen (846 Wände × 163 Decken) braucht
+  `derive_slab_parameters` samt allen Körpern und Paaren 7 ms.
+- **Meshes (#497):** `wall_meshes`, `slab_meshes`, `WallBody::joined` und die beiden
+  `meeting` in `geometry` nehmen `&DerivedModel` und leiten nichts selbst ab; Partner finden
+  sie über die ID statt mit einer Suche durch alle Wände.
+- **Bauteil-Liste (#497):** `component_list` leitete vorher je Aufruf alle Öffnungen neu ab und
+  lief nach jedem Schritt viermal, weil „Bauteile“, „KI-Chat“, „Kommentare“ und „Notizen“ sie
+  je selbst luden. Jetzt entstehen die Mengen aus dem Modell, einmal je Stand
+  (`component_quantities`), in der eigenen Stufe `quantities` des Profils, und die Oberfläche
+  lädt die Liste je Projektstand einmal für alle
+  ([ComponentListSource.tsx](../../app/src/workspace/ComponentListSource.tsx)).
+- **Eine neue Bauteilart** bekommt ihr typisiertes Feld im `DerivedModel` und eine Quelle in
+  `ComponentSources`. Wird sie mit anderen verschnitten, gibt ihr Modul die Fläche dafür
+  (`ComponentModule::join_plan`), und `JoinBodies::of` nennt das Paar mit seiner Regel.
+- **Die Prüfung** nutzt das Modell nicht: `validate_project` leitet nichts ab, sondern liest die
+  Records selbst, weil es auch meldet, was nicht lesbar ist und im Modell fehlt.
+- **Richtwert zu #497** (Release, erzeugte Projekte, ohne OCCT): `component_list` bei 1000
+  Elementen 81 → 5 ms, bei 2500 333–402 → 14 ms, jede weitere Liste desselben Stands 2 bzw.
+  4 ms. Das Ableiten selbst bleibt etwa gleich (2500: 360 → 339 ms); rund zwei Drittel davon
+  sind die Öffnungen.
 
 ### 3.5 Doppeltes Laden und Validieren streichen
 
 | Ablauf | heute | Ziel |
 |---|---|---|
-| Öffnen | 2× `load_project`, 2× `validate_project` | 1× / 1× |
-| Änderung | 2× laden, 2× validieren | geänderten Snapshot direkt übernehmen, 1× validieren |
-| `workingChanges()` nach jedem Zustand | 3. Laden + Validieren + Commit-Stand parsen | Ergebnis im Orchestrator cachen; Commit-Stand geparst im Speicher halten |
+| Öffnen | gebaut (#498): 1× / 1×; vorher 3× `load_project`, 3× `validate_project` | 1× / 1× |
+| Änderung | gebaut (#499): 1× / 1× (Löschen 1× / 3×); vorher 2× / 2× (2× / 4×) | 1× laden, danach weder laden noch prüfen |
+| `workingChanges()` nach jedem Zustand | gebaut (#500): 0× / 0×; vorher 2× / 2×, je Schritt zweimal gerufen | 0× / 0× |
 
-- Nach `apply_change_from` hat der Kernel den neuen Snapshot schon. `reload()`
-  ([changes.rs:493-500](../../crates/application-orchestrator/src/changes.rs#L493-L500)) muss ihn
-  nicht noch einmal von der Platte lesen.
-- `complete_cad_attributes` beim Öffnen nur ausführen, wenn wirklich etwas fehlt
-  (zuerst prüfen, dann schreiben).
-- [GitWorkingChanges.tsx:71-83](../../app/src/workspace/GitWorkingChanges.tsx#L71-L83) ruft
-  `workingChanges()` bei jeder Zustandsänderung; besser verzögert (debounce) und nur, wenn das
-  Git-Panel sichtbar ist.
+- **Änderung, gebaut (#499).** Vorher lud der Kernel das Projekt für die Änderung, prüfte den
+  Stand danach und schrieb ihn; dann las und prüfte `reload()` denselben Stand noch einmal.
+  - Jetzt lädt [state_on_disk.rs](../../crates/application-orchestrator/src/state_on_disk.rs)
+    den Ordner einmal **vor** dem Anwenden (`load_for_change`), wendet die Änderung darauf an
+    (`apply_to_disk`) und übernimmt Snapshot und `ValidationReport` des Kernels als offenes
+    Projekt (`adopt`). Das gilt für jede Änderung über `Orchestrator::apply`, für Rückgängig und
+    Wiederholen, für die Einträge eines AI Change Set (zusammen einmal laden; jeder Eintrag geht
+    auf den Stand nach dem vorigen) und für den Provenance Log der KI (einmal laden, einmal
+    prüfen).
+  - **Änderungen von Hand im Projektordner** kommen mit diesem einen Laden in den Zustand: Der
+    Kernel baut den Stand danach aus dem geladenen, nicht aus dem im Speicher. Eine von Hand
+    geänderte Datei steht also nach der nächsten Änderung im Zustand, wie vorher. Was jemand
+    zwischen dem Laden und dem Ende des Schreibens an anderen Dateien ändert, kommt erst mit der
+    nächsten Änderung dazu.
+  - Eine blockierte Änderung lässt das offene Projekt, wie es ist, ohne neues Ableiten. Nur wenn
+    der geladene Stand ein anderer ist (von Hand geändert), wird er geprüft und übernommen;
+    ebenso, wenn Rückgängig eine von außen geänderte Datei meldet.
+  - Nach einem Schreibfehler wird der Ordner neu geladen, weil niemand sicher weiß, was darauf
+    steht. Das ID-Schema wird für jeden übernommenen Stand neu bestimmt (`branch-codes.json`).
+  - Weiter geladen wird, wo nicht der Kernel geschrieben hat: Branch-Wechsel, Merge, Pull,
+    Migration der IDs, neues Kürzel (`branch-codes.json`).
+  - Dass der Stand im Speicher der auf der Platte ist (Records mit Text und Reihenfolge,
+    Projektionen, Project Index, ID-Schema, Diagnosen), prüft der Orchestrator der Tests nach
+    **jeder** Änderung in allen Testprogrammen (`set_after_change`, `assert_as_on_disk` in
+    `tests/support`).
+  - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; Median aus zehn
+    Wänden, in Klammern die Spanne): Wand anlegen bei 1000 Elementen 0,9 (0,7–1,7) → 0,5 s
+    (0,4–0,6), bei 2500 2,7 (1,8–4,0) → 1,8 s (1,3–3,4). Im ruhigeren der beiden Durchgänge bei
+    2500 verteilt sich das so: Laden 0,8–1,1 → 0,5–0,6 s, Prüfen 0,5–0,6 → 0,3 s, Ableiten
+    unverändert 0,3–0,4 s, Rest 0,1 s. Größter Posten bleibt das eine Laden: Es liest jede Datei
+    des Ordners (`collect_project_records` in `representation.rs`).
+- **Öffnen, gebaut (#498).** Vorher lud `complete_cad_attributes` das Projekt für das ID-Schema
+  und noch einmal für die Ergänzung und prüfte es davor und danach, auch wenn nichts fehlte;
+  dann lud und prüfte das Öffnen selbst.
+  - Jetzt lädt `open_project`
+    ([projects.rs](../../crates/application-orchestrator/src/projects.rs)) einmal, nach der
+    ID-Migration und dem Entfernen der alten Agent-Doku. Der Kernel stellt mit
+    `complete_loaded_project(&snapshot)` am geladenen Stand fest, ob etwas fehlt. Fehlt nichts,
+    prüft und schreibt er nichts, und der geladene Stand wird einmal geprüft.
+  - Fehlt etwas (Projekte aus M1 bis M3), gelten der Snapshot und der `ValidationReport` aus dem
+    Ergebnis der Ergänzung: 1× laden, 2× prüfen (der ergänzte Stand, dazu der davor für die
+    Regel „nur ein neuer Fehler blockiert“). Lässt sich die Ergänzung nicht schreiben, lädt das
+    Öffnen den Ordner noch einmal, damit der Speicher sicher dem Stand auf der Platte gleicht.
+  - Ein geprüfter Stand heißt im Orchestrator `CheckedSnapshot` (Snapshot mit ID-Schema und
+    seine Prüfung); `load_checked` macht daraus das offene Projekt, ohne zu laden oder zu prüfen.
+  - Auch das Feststellen baute den Snapshot vorher dreimal neu auf (`with_changes` ohne
+    Änderungen) und kopierte jeden Record; beides entfällt, wenn nichts fehlt.
+  - Klonen öffnet über denselben Weg. Eine Migration lädt zusätzlich die Stände der Branches,
+    die sie umstellt.
+  - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; die Messung nach
+    M26 steht in Abschnitt 12): Öffnen im Orchestrator bei 1000 Elementen 1,1–1,8 → 0,5–0,6 s,
+    bei 2500 3,1–4,9 → 1,5–2,2 s. Ohne den ersten Lauf nach dem Build: Er lud 8,6 s (1000) und
+    18,9 s (2500), vermutlich weil die Dateien nicht mehr im Cache von Windows lagen. Dieses
+    erste Lesen von der Platte bleibt auch bei einem einzigen Laden.
+- **Working Changes, gebaut (#500).** Vorher lud `working_changes()` bei jedem Aufruf den Ordner
+  und den Stand des letzten Commits und prüfte den Ordner zweimal (Change Summary und
+  `commitBlocked`).
+  - Jetzt vergleicht es ([working_changes.rs](../../crates/application-orchestrator/src/working_changes.rs))
+    zwei Stände im Speicher: das offene Projekt mit seinem `ValidationReport` und den Stand des
+    letzten Commits (`LastCommit`, höchstens einer). Der Kernel nimmt die Prüfungen als Argument
+    (`summarize_checked_change`).
+  - **Der Commit-Stand hängt an der Commit-ID**, nicht an Aufrufstellen: Jeder Aufruf fragt
+    `head_commit`. Steht dort ein anderer Commit (Model Commit, Branch-Wechsel, Merge, Pull, auch
+    ein `git commit` neben Formwerk), entsteht dessen Stand einmal, beim ersten Aufruf danach.
+    Mit den Szenen eines Commits (`KeptStates`, `commit_snapshot`) teilt er sich den Snapshot.
+    Seine Prüfung entsteht einmal, wenn das erste gelöschte Bauteil sie braucht.
+  - **Der Commit-Stand kommt aus dem Stand des Projektordners** (`commit_state_like`), ohne nach
+    `.cache/commits/` zu schreiben und ohne ihn von dort zu laden. `VersionControl`
+    (`differences_of_commit`) vergleicht die Records im Speicher mit dem Baum des Commits über
+    die Hashes, mit denen Git Dateien und Ordner benennt; ein Ordner mit gleichem Hash hat
+    dieselben Dateien und wird nicht weiter gelesen. Ohne Unterschied sind es genau die Records
+    des Commits, und der Kernel übernimmt sie (`ProjectSnapshot::as_loaded_from`, kein *Laden*).
+    Sonst liest Git nur die Dateien, die anders sind, und der Kernel baut den Stand damit neu
+    (ein *Laden* im Profil).
+  - Weil der Inhalt des Commits entscheidet und nicht, was Formwerk zuletzt getan hat, stimmt der
+    Stand auch bei Records, die `.gitignore` ausschließt, bei Filtern und Zeilenenden
+    (`core.autocrlf`, `.gitattributes`) und bei einer Handänderung vor, während oder nach dem
+    Commit. Der übernommene Stand hat wie ein geladener kein ID-Schema und als `root` den Ordner
+    unter `.cache/commits/`, der dafür nicht existieren muss.
+  - Nach `.cache/commits/` schreibt weiter, wer die Dateien eines Commits oder einen beliebigen
+    anderen Commit aus einem Ordner braucht (`commit_state`): Merge, ID-Migration und die
+    Auflösung alter IDs.
+  - **Änderungen von Hand im Projektordner** erscheinen wie vorher. `RecordFiles`
+    ([record_files.rs](../../crates/project-kernel/src/record_files.rs)) sagt ohne Laden, ob der
+    Ordner noch die Records des offenen Stands enthält: Es geht den Ordner durch und merkt sich
+    je gelesener Datei Größe, Änderungszeit und Hash des Texts. Nur Dateien, bei denen Größe
+    oder Zeit neu ist, liest es und vergleicht den Text mit dem Record; so braucht kein
+    Schreiben von Formwerk etwas zu melden. Eine Datei, deren letzte Änderung beim Hinsehen
+    keine 3 s her ist, merkt es sich nicht, denn eine zweite Änderung könnte dieselbe Zeit
+    tragen. Passt der Ordner nicht, wird er geladen und geprüft wie vorher, bis ihn die nächste
+    Änderung in den Zustand nimmt. Unbemerkt bleibt nur, was Größe **und** Zeit einer Datei
+    lässt, z. B. ein Werkzeug, das die Zeit zurücksetzt.
+  - **Der Model Commit** liest vor dem Commit jede Datei neu und vergleicht sie mit dem offenen
+    Stand; nur wenn alle gleich sind, gilt dessen Prüfung. Sonst lädt und prüft er wie vorher.
+    Eine Handänderung mit Fehler kommt so auch mit gleicher Größe und Zeit nicht in die History.
+  - Eine Branch ID auf `main` (`branchIdOnMain`) ist ein Fehler des offenen Stands und sperrt
+    den Model Commit wie jeder andere (#544); auch ein neu geladener Ordner wird mit dem
+    ID-Schema des aktuellen Branch geprüft. Bekommt ein `main` ohne Commit beim Öffnen Main IDs
+    für seine Branch IDs, prüft der Kernel den Stand danach ein zweites Mal; geladen wird auch
+    dann nur einmal.
+  - **Branch-Wechsel neben Formwerk:** Macht Git auf der Konsole einen anderen Branch zum
+    aktuellen (`git switch main`, `git merge --ff-only variante`), können die Records im Ordner
+    dieselben bleiben, aber ob eine Branch ID ein Fehler ist, ändert sich. Wer die Prüfung des
+    offenen Stands verwendet (`working_changes`, `model_commit`, Projektzustand, Übersicht der
+    KI), fragt deshalb zuerst `Orchestrator::rechecked`
+    ([id_scheme.rs](../../crates/application-orchestrator/src/id_scheme.rs)): Weicht das
+    ID-Schema des aktuellen Branch ab, prüft der Kernel den offenen Stand damit einmal neu, ohne
+    zu laden; sonst bleibt es bei 0× / 0×. Das Schema bestimmen heißt, `HEAD` und den schon
+    geladenen Record `branch-codes.json` zu lesen: rund 6 ms bei 2513 Records im Debug-Build,
+    unter 1 % der 680 ms, die `working_changes` dort insgesamt braucht.
+  - **Abweichung von Abschnitt 11:** Die Working Changes kommen **nicht** mit dem Zustand. Die UI
+    ruft `workingChanges()` weiter selbst auf; das ändert die Schnittstelle und gehört zu M27.
+  - **Oberfläche:** Zwei Aufrufe je Schritt kamen von zwei Teilen des Panels *Git*, der Liste
+    *Changes* und dem Verlauf mit seiner Markierung. Beide teilen sich jetzt den laufenden
+    Aufruf (`useWorkingChangesLoader` in
+    [WorkingChangesSource.ts](../../app/src/workspace/WorkingChangesSource.ts)); eine fertige
+    Antwort wird nicht aufgehoben, damit keine Liste veraltet.
+  - Dass Einträge, Reihenfolge und `commitBlocked` die eines frischen Ladens sind, prüft der
+    Orchestrator der Tests bei **jedem** Aufruf in allen Testprogrammen
+    (`set_after_working_changes`, `assert_fresh_working_changes` in `tests/support`).
+  - Richtwert je Aufruf (Release, generierte Projekte, Median, Rechner unter Last): 1000 Elemente
+    0,9 s → 0,11 s, 2500 Elemente 2,9 s → 0,3 s. Was bleibt, ist fast nur der Gang durch den
+    Ordner (0,08–0,16 s bzw. 0,23–0,37 s); alle Dateien zu lesen kostete dort 0,2–0,3 s bzw.
+    0,6–0,8 s.
+  - Richtwert des **ersten** Aufrufs nach einem neuen Commit (Release, 2500 Elemente, 2513
+    Dateien, Rechner unter Last): nach einem Model Commit 8,3–8,8 → 0,3–0,6 s, nach einem
+    Branch-Wechsel 8,5–9,3 → 0,3–0,4 s, nach dem Öffnen mit einer offenen Änderung 13,9 → 1,3 s;
+    jeder weitere 0,2–0,3 s. Die Zeit kosteten vorher die vielen kleinen Dateien: Ordner anlegen
+    1,7–2,6 s, Dateien schreiben 3,7–4,9 s, Blobs aus Git lesen 1,6–2,3 s, Laden 0,8–1,5 s;
+    Umbenennen nur 0,01 s. Dieselben Bytes in **eine** Datei zu schreiben dauert 0,01 s, es liegt
+    also am Preis je Datei (Dateisystem und Virenscanner, nicht getrennt gemessen).
 
 ### 3.6 Fang auf Schnittpunkte ohne O(n²) pro Mausbewegung
 
-[DrawingAid.ts:344-358](../../app/src/workspace/DrawingAid.ts#L344-L358) berechnet bei jeder
-Mausbewegung die Schnittpunkte **aller** Wandpaare. Das sind bei 400 Wänden etwa 80 000
-Schnittberechnungen pro Event.
+Gebaut mit M26 (#504). Vorher schnitt `snapToIntersection` bei jeder Mausbewegung **alle**
+Wandpaare (bei 400 Wänden etwa 80 000 Schnittberechnungen pro Event).
 
-- Kurzfristig: Wände vorher auf einen Radius um den Cursor filtern (Bounding Box der
-  verlängerten Achse gegen Fang-Radius).
-- Besser: die Schnittpunkte einmal pro Szene vorberechnen und in einem räumlichen Index
-  (Grid) ablegen; pro Mausbewegung nur die Nachbarzellen fragen (siehe 6.3).
+- [DrawingAid.ts](../../app/src/workspace/DrawingAid.ts) schneidet paarweise nur noch Wände,
+  deren verlängerte Achse den Fangkreis trifft (exakter Abstand Punkt–Gerade, mit 1 µm Reserve
+  für die Rundung am Rand). Gefundene Punkte und Auswahl sind dieselben wie beim Vergleich
+  aller Paare.
+- Bogenwände nehmen am Schnittpunkt-Fang nicht teil, es braucht für sie keinen Kreisabstand.
+- Nichts wird pro Szene vorberechnet. Ein räumlicher Index bleibt Thema von 6.3.
 
 ---
 
@@ -538,8 +855,9 @@ flowchart LR
 
 Voraussetzungen:
 
-- `Rc` in `WallSource` / `SlabSource` / `OpeningSource` durch `Arc` ersetzen
-  ([scene/wall.rs:25-37](../../crates/application-orchestrator/src/scene/wall.rs#L25-L37)).
+- `Rc` in `WallSource` / `SlabSource` / `OpeningSource` durch `Arc` ersetzen: **erledigt (#496)**,
+  die Quellen teilen das `DerivedModel` als `Arc`
+  ([scene/wall.rs](../../crates/application-orchestrator/src/scene/wall.rs)).
 - `GeometryEngine: Send + Sync` ([geometry/src/lib.rs:216-220](../../crates/geometry/src/lib.rs#L216-L220)).
   `OpenCascadeEngine` ist eine zustandslose Unit-Struct; jeder Körper baut seine eigene Shape.
 - **Zu prüfen:** Thread-Sicherheit von opencascade-rs / OCCT (`BRepMesh` und Booleans auf
@@ -670,11 +988,13 @@ flowchart LR
 
 ### 6.4 Kleinere Punkte
 
-- `surfaces_of` ([mesh_cache.rs:176-193](../../crates/application-orchestrator/src/scene/mesh_cache.rs#L176-L193)):
-  `Vec::contains` → `HashSet`.
-- `PlanAttributes::plan` ([plan.rs:79-120](../../crates/application-orchestrator/src/scene/plan.rs#L79-L120)):
-  `used_pens.contains` und `find` über Schraffuren → `HashSet`/`HashMap`.
+- `surfaces_of` ([mesh_cache.rs](../../crates/application-orchestrator/src/scene/mesh_cache.rs)):
+  `Vec::contains` → `HashMap`. **Gebaut (#497).**
+- `PlanAttributes::plan` ([plan.rs](../../crates/application-orchestrator/src/scene/plan.rs)):
+  `used_pens.contains` und die schon genannten Schraffuren und Linientypen → `HashSet`,
+  Reihenfolge der ersten Verwendung wie vorher. **Gebaut (#497).**
 - `opening_sources`: `walls.iter().find` pro Öffnung → `HashMap` aus dem `DerivedModel`.
+  **Gebaut (#496).**
 - `HitTest.ts`: `shapeOf(body)` baut Strings mit `positions.join(",")`; durch Entity-ID +
   Cache-Key ersetzen.
 - `setComparison` im 3D nutzt `structuredClone`; prüfen, ob eine Referenz reicht.
@@ -724,7 +1044,7 @@ Was den Grundriss heute **komplett** neu baut:
 | Auslöser | Stelle | Neu gebaut |
 |---|---|---|
 | jede Änderung, Undo, Branch-Wechsel | `setScene` [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) | Backend + Frontend, alle Geschosse |
-| **jede Zoom-Stufe, jedes Mausrad-Event** | `#updateCamera` [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213) | alles im Frontend |
+| Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, einmal 150 ms nach dem letzten Ereignis (seit M26) |
 | Vergleichsmodus | `setComparison` | alles im Frontend |
 | Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend |
 | Papiermassstab | `setPaperScale` | alles im Frontend |
@@ -740,8 +1060,8 @@ Zoom (`hatchLength`, `dashLength`, `penWidth` in
 Mindestbreite von 1 px ab, bzw. alle Linien im Modus „dünn“ (Kommentar in
 [Viewport.ts:1303-1309](../../app/src/viewport/Viewport.ts#L1303-L1309)).
 
-Trotzdem werden bei jeder Zoom-Stufe alle Schraffuren neu geschnitten, alle Strichlinien neu
-zerlegt, alle Flächen neu trianguliert und alle Materialien neu angelegt. `#zoomAt` ruft
+Trotzdem wurden bis M26 bei jeder Zoom-Stufe alle Schraffuren neu geschnitten, alle Strichlinien neu
+zerlegt, alle Flächen neu trianguliert und alle Materialien neu angelegt. `#zoomAt` rief
 `#updateCamera` direkt pro Mausrad-Event auf, ohne Bündelung pro Frame. Ein Trackpad liefert
 60–120 Events pro Sekunde.
 
@@ -779,9 +1099,12 @@ sequenceDiagram
   `max(stiftbreite_mm × papiermassstab / 1000, 1 px / pixelsPerMetre)`. Zoomen setzt dann nur
   noch ein Uniform. Vorbild: `LineSegments2` / `LineMaterial` aus three.js (mit
   `worldUnits`), oder ein eigenes `ShaderMaterial`.
-- **Übergang bis dahin:** `#updateCamera` per `requestAnimationFrame` bündeln. Während des
-  Zoomens nur die Kamera bewegen und den Neuaufbau 150 ms nach dem letzten Event machen. Die
-  Linien sind dann kurz zu dick oder zu dünn, dafür flüssig.
+- **Übergang bis dahin (gebaut mit M26, #505):** Maßstab und Mitte ändern sich mit dem
+  Ereignis, die Kamera (samt Raster, Zeiger und Vorschau) folgt höchstens einmal pro Frame
+  über `requestAnimationFrame`, und den Grundriss baut `#drawPlan` einmal 150 ms nach dem
+  letzten Zoom-Ereignis neu. Die Linien sind bis dahin kurz zu dick oder zu dünn, dafür
+  flüssig. Ein neuer Zustand, ein Stiftset oder ein Wechsel der Darstellung baut sofort und
+  hebt den wartenden Neubau auf.
 
 ### 7.3 Draw Calls, Materialien, Transparenz
 
@@ -915,9 +1238,9 @@ flowchart LR
 - **Geschosse nach Bedarf:** nur das aktive Geschoss und die Unterlage berechnen und senden;
   die anderen im Hintergrund vorberechnen und beim Wechsel aus dem Cache liefern.
 - **Keine 3D-Meshes in der `StoreyScene`** für den Grundriss (siehe auch 4.1: Meshes nur einmal).
-- **Kleinigkeiten** in [plan.rs:79-120](../../crates/application-orchestrator/src/scene/plan.rs#L79-L120):
-  `used_pens` ist ein `Vec` mit `contains` pro Stift → `HashSet`; `hatch_pattern`,
-  `line_type` und `cut_fill` suchen linear → `HashMap`.
+- **Kleinigkeiten** in [plan.rs](../../crates/application-orchestrator/src/scene/plan.rs):
+  `used_pens` ist seit #497 ein `HashSet` (6.4); `hatch_pattern`, `line_type` und `cut_fill`
+  suchen linear → `HashMap`.
 
 ### 7.8 Künftige 2D-Ansichten: Schnitt, Ansicht, Layout (M25, M14)
 
@@ -1161,3 +1484,330 @@ als *Korrektur* markiert.
 | 7.3 Batches | Ein Puffer pro Rolle (Füllung, Schraffur, Pick, Linie) × Geschoss, Farbe/Deckkraft/Stiftbreite pro Vertex, fester Bereich pro Bauteil (`updateRanges`), Overlay-Puffer für Hover und Auswahl. *Korrektur:* **Alles bleibt transparent.** „Nur transparent, was durchscheint“ entfällt, weil three.js erst undurchsichtige, dann transparente Objekte zeichnet und `renderOrder` nur innerhalb jeder Liste sortiert; mit ~5–20 Batches kostet die Sortierung nichts mehr. |
 | Shader | Alle drei Teile mit einem **eigenen `ShaderMaterial`** (nicht `LineMaterial`, weil Breite und Muster dort pro Material statt pro Vertex gelten): (1) Linienbreite aus Stift-mm, Massstab und 1-px-Minimum im Vertex-Shader, Zoom setzt nur ein Uniform; (2) Schraffur im Fragment-Shader aus Winkel, Abstand, Versatz und Ausrichtung (Ursprung + zwei Achsen), exakt im Sinne von #182; (3) Strichlinien über die Lauflänge pro Vertex. Damit wird der Segment-Cache aus 7.4 zum Übergang. PDF/DXF-Export (M15) rechnet echte Segmente im Backend. |
 | 7.8 Konzept | ADR **in M29**, wie im Plan. Verdeckung **zweistufig**: sofort Vorschau mit Verdeckung über den Tiefenpuffer der GPU, exaktes OCCT-HLR (`HLRBRep`) im Hintergrund als Delta, Ergebnis im View-Cache (Cache-Keys der Bauteile + View-Parameter) und Disk-Cache; Export immer exakt. Ein 2D-Renderer für Grundriss, Schnitt, Ansicht und Layout; Layouts zeigen dieselben GPU-Puffer mit Transformation und Ausschnitt; räumlicher Index im Backend für den Sichtbereich. |
+
+---
+
+## 12. Messungen
+
+Gemessen mit dem Mess-Skript (`tools/performance/measure.ts`, Aufruf in [`app/README.md`](../../app/README.md#zeiten-messen-mit-dem-mess-skript)). Je Lauf: Projekt öffnen, Tab *3D* zeigen, im Grundriss eine Wand anlegen.
+
+### Nach M26 (30.12.2026)
+
+- **Rechner und Projekte:** dieselben wie vor M26.
+- **Stand der App:** Commit `f8d0ab24` (alle Tickets von M26 bis auf den Index der Decken, siehe unten).
+- **Läufe:** Median, in Klammern die Spanne; ohne Klammer ein Lauf. Release: `Test-8` und 1000 je 3, 2500 und 5000 je 2. Debug: `Test-8` und 1000 je 2, 2500 und 5000 je 1. Alle ganz gemessen (Öffnen, Tab *3D*, Wand), Zeitlimit 600 s, von keinem erreicht. Die Frage nach der ID-Umstellung bei `Test-8` schloss das Skript mit *Abbrechen*.
+- **Mitläufer:** Bei der Kontrolle vor und nach jedem Block und einmal je Minute lief kein anderer Bau- oder Testlauf. Die ersten Release-Läufe liefen neben fremden Builds; sie sind verworfen und wiederholt.
+
+**Vergleich im Release-Build**, *Gesamt vom Aufruf bis zum Bild*; vor M26 ohne die JSON-Messung des Profils, die es heute nicht mehr gibt:
+
+| Projekt | Öffnen vorher | Öffnen nachher | Wand vorher | Wand nachher | Folgeaufrufe nach der Wand |
+| --- | --- | --- | --- | --- | --- |
+| `Test-8` | 104,9 s | **40,6 s** | 66,9 s | **2,2 s** | 14,4 → 0,5 s |
+| 1000 | 61,1 s | **21,8 s** | 38,4 s | **1,2 s** | 10,3 → 0,3 s |
+| 2500 | 539,2 s | **58,0 s** | nicht gemessen | **3,6 s** | – |
+| 5000 | über 180 s | **126,1 s** | nicht gemessen | **7,7 s** | – |
+
+#### `Test-8` nach M26
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 3 von 3 ganz gemessen | 2 von 2 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 4,2 s (4,2 s – 9,4 s) · 1× | 7,4 s (4,1 s – 10,6 s) · 1× |
+| t1 Prüfen | 117 ms (85 ms – 125 ms) · 1× | 131 ms (109 ms – 152 ms) · 1× |
+| t2 Ableiten | 155 ms (117 ms – 173 ms) · 1× | 185 ms (159 ms – 211 ms) · 1× |
+| t3 OCCT | 33,1 s (29,6 s – 35,4 s) · 1241× | 36,6 s (30,5 s – 42,7 s) · 1241× |
+| t4 `ProjectState` bauen | 32 ms (30 ms – 40 ms) · 1× | 61 ms (51 ms – 71 ms) · 1× |
+| Übriges im Backend | 637 ms (615 ms – 673 ms) | 679 ms (611 ms – 747 ms) |
+| Backend gesamt | 39,9 s (38,3 s – 40,5 s) | 45,0 s (42,1 s – 47,9 s) |
+| t5 + t6 JSON, IPC und Parsen | 205 ms (194 ms – 245 ms) | 795 ms (641 ms – 949 ms) |
+| davon t5 JSON serialisieren | 49 ms (47 ms – 59 ms) · 1× | 637 ms (501 ms – 773 ms) · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 221 ms (202 ms – 223 ms) · 1× | 262 ms (217 ms – 308 ms) · 1× |
+| t8 `setScene` Grundriss | 67 ms (50 ms – 68 ms) · 1× | 62 ms (53 ms – 71 ms) · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 614 ms (456 ms – 654 ms) | 639 ms (515 ms – 764 ms) |
+| Gesamt vom Aufruf bis zum Bild | 40,6 s (39,2 s – 41,5 s) | 46,5 s (43,3 s – 49,7 s) |
+| Folgeaufrufe im Backend danach | 1,1 s (883 ms – 1,1 s) · 48× | 1,1 s (1,0 s – 1,1 s) · 48× |
+| Größe der Antwort | 12,6 MB (12,6 MB – 12,6 MB) | 12,6 MB (12,6 MB – 12,6 MB) |
+| **Wand anlegen** |  |  |
+| t1 Laden | 304 ms (222 ms – 310 ms) · 1× | 284 ms (250 ms – 318 ms) · 1× |
+| t1 Prüfen | 82 ms (79 ms – 82 ms) · 1× | 98 ms (97 ms – 98 ms) · 1× |
+| t2 Ableiten | 116 ms (109 ms – 125 ms) · 1× | 136 ms (135 ms – 137 ms) · 1× |
+| t3 OCCT | 574 ms (463 ms – 690 ms) · 9× | 552 ms (471 ms – 634 ms) · 9× |
+| t4 `ProjectState` bauen | 28 ms (26 ms – 34 ms) · 1× | 54 ms (49 ms – 60 ms) · 1× |
+| Übriges im Backend | 74 ms (68 ms – 78 ms) | 93 ms (82 ms – 105 ms) |
+| Backend gesamt | 1,2 s (967 ms – 1,3 s) | 1,2 s (1,1 s – 1,4 s) |
+| t5 + t6 JSON, IPC und Parsen | 201 ms (192 ms – 228 ms) | 684 ms (676 ms – 693 ms) |
+| davon t5 JSON serialisieren | 49 ms (46 ms – 61 ms) · 1× | 526 ms (505 ms – 547 ms) · 1× |
+| t8 `setScene` Grundriss | 81 ms (65 ms – 83 ms) · 1× | 72 ms (61 ms – 84 ms) · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 662 ms (522 ms – 687 ms) | 671 ms (554 ms – 787 ms) |
+| Gesamt vom Aufruf bis zum Bild | 2,2 s (1,7 s – 2,3 s) | 2,6 s (2,4 s – 2,9 s) |
+| Folgeaufrufe im Backend danach | 547 ms (436 ms – 587 ms) · 31× | 512 ms (456 ms – 568 ms) · 31× |
+| Größe der Antwort | 12,6 MB (12,6 MB – 12,6 MB) | 12,6 MB (12,6 MB – 12,6 MB) |
+
+#### 1000 Elemente (erzeugt) nach M26
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 3 von 3 ganz gemessen | 2 von 2 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 2,8 s (2,7 s – 6,9 s) · 1× | 5,6 s (3,1 s – 8,1 s) · 1× |
+| t1 Prüfen | 68 ms (62 ms – 74 ms) · 1× | 101 ms (98 ms – 104 ms) · 1× |
+| t2 Ableiten | 89 ms (77 ms – 92 ms) · 1× | 117 ms (109 ms – 125 ms) · 1× |
+| t3 OCCT | 18,0 s (17,8 s – 18,3 s) · 1000× | 21,3 s (20,9 s – 21,6 s) · 1000× |
+| t4 `ProjectState` bauen | 27 ms (26 ms – 30 ms) · 1× | 51 ms (51 ms – 51 ms) · 1× |
+| Übriges im Backend | 77 ms (76 ms – 77 ms) | 103 ms (102 ms – 104 ms) |
+| Backend gesamt | 21,1 s (20,9 s – 25,4 s) | 27,2 s (25,1 s – 29,3 s) |
+| t5 + t6 JSON, IPC und Parsen | 157 ms (153 ms – 158 ms) | 661 ms (646 ms – 675 ms) |
+| davon t5 JSON serialisieren | 41 ms (40 ms – 44 ms) · 1× | 534 ms (527 ms – 541 ms) · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 171 ms (171 ms – 174 ms) · 1× | 209 ms (189 ms – 230 ms) · 1× |
+| t8 `setScene` Grundriss | 61 ms (60 ms – 65 ms) · 1× | 69 ms (60 ms – 78 ms) · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 537 ms (496 ms – 538 ms) | 593 ms (573 ms – 614 ms) |
+| Gesamt vom Aufruf bis zum Bild | 21,8 s (21,6 s – 26,2 s) | 28,5 s (26,5 s – 30,6 s) |
+| Folgeaufrufe im Backend danach | 526 ms (460 ms – 579 ms) · 48× | 605 ms (599 ms – 612 ms) · 48× |
+| Größe der Antwort | 9,4 MB (9,4 MB – 9,4 MB) | 9,4 MB (9,4 MB – 9,4 MB) |
+| **Wand anlegen** |  |  |
+| t1 Laden | 220 ms (216 ms – 257 ms) · 1× | 287 ms (281 ms – 294 ms) · 1× |
+| t1 Prüfen | 58 ms (56 ms – 69 ms) · 1× | 98 ms (97 ms – 98 ms) · 1× |
+| t2 Ableiten | 74 ms (73 ms – 76 ms) · 1× | 111 ms (110 ms – 113 ms) · 1× |
+| t3 OCCT | 7,4 ms (7,4 ms – 7,8 ms) · 2× | 11 ms (10 ms – 11 ms) · 2× |
+| t4 `ProjectState` bauen | 23 ms (22 ms – 31 ms) · 1× | 55 ms (53 ms – 57 ms) · 1× |
+| Übriges im Backend | 56 ms (53 ms – 58 ms) | 81 ms (75 ms – 86 ms) |
+| Backend gesamt | 449 ms (431 ms – 484 ms) | 643 ms (631 ms – 655 ms) |
+| t5 + t6 JSON, IPC und Parsen | 137 ms (136 ms – 175 ms) | 612 ms (562 ms – 662 ms) |
+| davon t5 JSON serialisieren | 36 ms (36 ms – 47 ms) · 1× | 497 ms (458 ms – 535 ms) · 1× |
+| t8 `setScene` Grundriss | 59 ms (52 ms – 71 ms) · 1× | 65 ms (58 ms – 72 ms) · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 570 ms (517 ms – 646 ms) | 588 ms (539 ms – 637 ms) |
+| Gesamt vom Aufruf bis zum Bild | 1,2 s (1,2 s – 1,4 s) | 1,9 s (1,8 s – 2,0 s) |
+| Folgeaufrufe im Backend danach | 263 ms (231 ms – 280 ms) · 31× | 282 ms (250 ms – 315 ms) · 31/29× |
+| Größe der Antwort | 9,4 MB (9,4 MB – 9,4 MB) | 9,4 MB (9,4 MB – 9,4 MB) |
+
+#### 2500 Elemente (erzeugt) nach M26
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 2 von 2 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 14,0 s (11,5 s – 16,5 s) · 1× | 17,8 s · 1× |
+| t1 Prüfen | 292 ms (249 ms – 335 ms) · 1× | 289 ms · 1× |
+| t2 Ableiten | 365 ms (305 ms – 425 ms) · 1× | 353 ms · 1× |
+| t3 OCCT | 41,7 s (38,4 s – 45,0 s) · 2500× | 39,9 s · 2500× |
+| t4 `ProjectState` bauen | 71 ms (58 ms – 85 ms) · 1× | 113 ms · 1× |
+| Übriges im Backend | 80 ms (75 ms – 85 ms) | 106 ms |
+| Backend gesamt | 56,6 s (55,6 s – 57,5 s) | 58,6 s |
+| t5 + t6 JSON, IPC und Parsen | 390 ms (344 ms – 436 ms) | 1,3 s |
+| davon t5 JSON serialisieren | 97 ms (85 ms – 109 ms) · 1× | 1,0 s · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 447 ms (371 ms – 523 ms) · 1× | 399 ms · 1× |
+| t8 `setScene` Grundriss | 109 ms (92 ms – 126 ms) · 1× | 110 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 922 ms (712 ms – 1,1 s) | 942 ms |
+| Gesamt vom Aufruf bis zum Bild | 58,0 s (56,8 s – 59,2 s) | 60,9 s |
+| Folgeaufrufe im Backend danach | 869 ms (659 ms – 1,1 s) · 48× | 1,1 s · 48× |
+| Größe der Antwort | 23,6 MB (23,6 MB – 23,6 MB) | 23,6 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 665 ms (496 ms – 835 ms) · 1× | 621 ms · 1× |
+| t1 Prüfen | 293 ms (233 ms – 353 ms) · 1× | 286 ms · 1× |
+| t2 Ableiten | 376 ms (290 ms – 461 ms) · 1× | 342 ms · 1× |
+| t3 OCCT | 467 ms (371 ms – 562 ms) · 24× | 382 ms · 24× |
+| t4 `ProjectState` bauen | 56 ms (56 ms – 57 ms) · 1× | 101 ms · 1× |
+| Übriges im Backend | 107 ms (102 ms – 112 ms) | 140 ms |
+| Backend gesamt | 2,0 s (1,5 s – 2,4 s) | 1,9 s |
+| t5 + t6 JSON, IPC und Parsen | 328 ms (323 ms – 332 ms) | 1,2 s |
+| davon t5 JSON serialisieren | 87 ms (86 ms – 88 ms) · 1× | 963 ms · 1× |
+| t8 `setScene` Grundriss | 166 ms (133 ms – 199 ms) · 1× | 157 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 1,1 s (953 ms – 1,2 s) | 1,1 s |
+| Gesamt vom Aufruf bis zum Bild | 3,6 s (3,0 s – 4,2 s) | 4,3 s |
+| Folgeaufrufe im Backend danach | 354 ms (293 ms – 416 ms) · 31× | 353 ms · 31× |
+| Größe der Antwort | 23,6 MB (23,6 MB – 23,6 MB) | 23,6 MB |
+
+#### 5000 Elemente (erzeugt) nach M26
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 2 von 2 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 31,3 s (28,6 s – 34,1 s) · 1× | 35,0 s · 1× |
+| t1 Prüfen | 1,4 s (1,4 s – 1,4 s) · 1× | 1,9 s · 1× |
+| t2 Ableiten | 1,6 s (1,5 s – 1,6 s) · 1× | 2,0 s · 1× |
+| t3 OCCT | 88,9 s (87,2 s – 90,6 s) · 5000× | 106,5 s · 5000× |
+| t4 `ProjectState` bauen | 145 ms (129 ms – 160 ms) · 1× | 275 ms · 1× |
+| Übriges im Backend | 101 ms (101 ms – 101 ms) | 165 ms |
+| Backend gesamt | 123,5 s (118,9 s – 128,0 s) | 145,9 s |
+| t5 + t6 JSON, IPC und Parsen | 697 ms (695 ms – 700 ms) | 3,1 s |
+| davon t5 JSON serialisieren | 183 ms (182 ms – 183 ms) · 1× | 2,5 s · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 883 ms (830 ms – 936 ms) · 1× | 1,1 s · 1× |
+| t8 `setScene` Grundriss | 197 ms (196 ms – 198 ms) · 1× | 207 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 1,8 s (1,7 s – 1,9 s) | 1,9 s |
+| Gesamt vom Aufruf bis zum Bild | 126,1 s (121,5 s – 130,8 s) | 151,0 s |
+| Folgeaufrufe im Backend danach | 2,1 s (1,9 s – 2,2 s) · 48× | 2,0 s · 48× |
+| Größe der Antwort | 47,5 MB (47,5 MB – 47,5 MB) | 47,5 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 1,3 s (1,1 s – 1,4 s) · 1× | 1,3 s · 1× |
+| t1 Prüfen | 981 ms (890 ms – 1,1 s) · 1× | 1,2 s · 1× |
+| t2 Ableiten | 1,2 s (1,1 s – 1,3 s) · 1× | 1,9 s · 1× |
+| t3 OCCT | 341 ms (316 ms – 366 ms) · 22× | 384 ms · 22× |
+| t4 `ProjectState` bauen | 121 ms (120 ms – 122 ms) · 1× | 233 ms · 1× |
+| Übriges im Backend | 198 ms (186 ms – 209 ms) | 301 ms |
+| Backend gesamt | 4,1 s (3,8 s – 4,4 s) | 5,3 s |
+| t5 + t6 JSON, IPC und Parsen | 863 ms (820 ms – 906 ms) | 2,9 s |
+| davon t5 JSON serialisieren | 177 ms (175 ms – 180 ms) · 1× | 2,1 s · 1× |
+| t8 `setScene` Grundriss | 334 ms (297 ms – 372 ms) · 1× | 376 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 2,4 s (2,2 s – 2,7 s) | 2,7 s |
+| Gesamt vom Aufruf bis zum Bild | 7,7 s (7,1 s – 8,3 s) | 11,2 s |
+| Folgeaufrufe im Backend danach | 596 ms (553 ms – 640 ms) · 31× | 673 ms · 31× |
+| Größe der Antwort | 47,5 MB (47,5 MB – 47,5 MB) | 47,5 MB |
+
+- t5 + t6: Zeit vom Aufruf bis zur gelesenen Antwort ohne *Backend gesamt*. Darin stecken das Serialisieren der Antwort (*davon t5*), die Übertragung, das Parsen und eine Wartezeit in der Schlange des Backends. Vor M26 stand die Zeit der JSON-Messung in einer eigenen Zeile und kam in *Gesamt* dazu; die übrigen Zeilen sind vergleichbar.
+- Die anderen Stufen sind wie vor M26 definiert.
+
+**Was die Zahlen zeigen**
+
+- **Eine Wand anlegen** dauert bei `Test-8` noch ein Dreißigstel der Zeit.
+- **Das Fenster bleibt beim Öffnen bedienbar:** eigener Lauf mit `Test-8` im Release-Build, neben zwei fremden Builds (Öffnen deshalb 80 s). In dieser Zeit wurde das Fenster 38-mal maximiert und wiederhergestellt, im Median in je 0,2 s, höchstens 1,1 s. Es zeichnete rund 10 900 Bilder; zehn Pausen waren länger als 0,1 s, die längste 1,0 s. Der Balken zählte bis zum Ende.
+- **Ableiten (t2)** war der größte Posten und fällt beim Öffnen von 63 s auf 0,2 s (`Test-8`) und von 461 s auf 0,4 s (2500). **Prüfen** fällt von 4,2 auf 0,1 s, weil es einmal statt dreimal läuft und nichts mehr linear sucht.
+- **Beim Öffnen bleiben OCCT und Laden:** im Release-Build zusammen 93 bis 99 % der Zeit im Backend (OCCT 72 bis 85 %, Laden 11 bis 25 %). OCCT wächst ungefähr mit dem Projekt (5-mal so viele Elemente: 4,9-fach), Laden stärker (11-fach). Dafür ist M28 da ([Abschnitt 5](#5-stufe-3-gestaffeltes-laden-parallelität-disk-cache)).
+- **Laden** schwankt stark: Der erste Lauf eines Projekts liest die Dateien von der Platte (`Test-8` 9,4 s), die weiteren aus dem Cache des Betriebssystems (4,2 s).
+- **OCCT ist beim Öffnen nicht schneller geworden**, eher etwas langsamer: 1000 Elemente 16,5 → 18,0 s, `Test-8` 30,8 → 33,1 s, 2500 38,6 → 41,7 s, bei gleich vielen Körpern. Eine Änderung an der Rechnung selbst gab es nicht; die Ursache ist nicht untersucht.
+- **Zeichnen (t9) ist nach der Wand etwas langsamer als vorher:** `Test-8` 512 → 662 ms (522 bis 687 ms), 1000 Elemente 494 → 570 ms (517 bis 646 ms); beim Öffnen von 2500 Elementen 793 → 922 ms (712 ms bis 1,1 s, vorher nur ein Lauf). Auch OCCT nach der Wand liegt bei `Test-8` höher, 474 → 574 ms (463 bis 690 ms). Die Ursache ist nicht untersucht; *Gesamt* sinkt trotzdem auf ein Dreißigstel.
+- **Nach der Wand** braucht bei 5000 Elementen das Backend am längsten (4,1 s von 7,7 s, davon Laden, Prüfen und Ableiten zusammen 3,5 s), dann React und Zeichnen mit 2,4 s und Übertragen und Parsen mit 0,9 s bei 47,5 MB Antwort. Das ist das Thema von M27 (nur Änderungen übertragen).
+- **Debug-Build:** `Test-8` öffnet in 46,5 statt 202,9 s, auch weil die rechnenden Crates dort jetzt optimiert sind ([3.1](#31-optimierter-build)).
+- **Nach der Messung behoben:** Prüfen und Ableiten wuchsen von 2500 auf 5000 Elemente auf das 4- bis 5-Fache, weil jede Tür und jedes Fenster mit `slabTop` die Umrisse aller Decken des Geschosses las. Jetzt sucht der Index nur in der Nähe ([3.3](#33-index-statt-linearer-suche-im-kernel)). Im Kernel allein, im Dev-Build (`opt-level = 2`) und ohne die App gemessen, 5000 Elemente: Prüfen 1,4 → 0,27 s, Ableiten 1,9 → 0,41 s; bei 2500: 0,32 → 0,14 s und 0,39 → 0,20 s. Die Tabellen oben zeigen den Stand davor.
+
+### Vor M26 (29.12.2026)
+
+- **Rechner:** AMD Ryzen 7 4800H, 16 Threads, 15 GB RAM, Windows 11 Pro (10.0.26300, x64).
+- **Stand der App:** Commit `b8cb332b` (mit Profil und Generator, vor jeder Optimierung).
+- **Läufe:** Median, in Klammern die Spanne; ohne Klammer ein Lauf. 1000: Release 3, Debug 1. `Test-8`: Öffnen Release 5, Debug 2; Tab *3D* und Wand Release 2, Debug 1.² 2500 und 5000: je 1 Lauf, nur Öffnen; Zeitlimit 600 s für 2500 Release, sonst 180 s.
+- **Mitläufer:** Bei der Kontrolle vor und nach jedem Block und einmal je Minute lief kein anderer Bau- oder Testlauf.
+
+¹ Wie ausgeliefert optimiert; nur das Crate `formwerk-desktop` hat `debug-assertions`, damit es die Test-Variablen liest (`overflow-checks` aus).
+
+² `Test-8` hat Working Changes auf einem Branch aus der Zeit vor dem ID-System. Die App fragt deshalb nach dem Öffnen, ob sie ihn umstellen soll. Das Skript schließt den Dialog mit *Abbrechen*; der Branch bleibt im alten Format. In den ersten vier Läufen kannte es ihn noch nicht und kam nur bis zum Ende des Öffnens (44 statt 52 Folgeaufrufe, weil die Schritte danach fehlen). Zusätzliche Folgeaufrufe bringt der Dialog nicht. Anders als bei den erzeugten Projekten sind die Working Changes hier nicht leer. Ob die Umstellung anderer Branches in *Übriges im Backend* steckt, trennt das Profil nicht.
+
+#### `Test-8`
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 2 von 5 ganz gemessen; 3× nur Öffnen (Dialog)² | 1 von 2 ganz gemessen; 1× nur Öffnen (Dialog)² |
+| **Öffnen** |  |  |
+| t1 Laden | 4,2 s (4,1 s – 9,9 s) · 3× | 6,2 s (4,6 s – 7,8 s) · 3× |
+| t1 Prüfen | 4,2 s (3,8 s – 4,4 s) · 3× | 11,0 s (10,9 s – 11,0 s) · 3× |
+| t2 Ableiten | 63,0 s (60,3 s – 68,2 s) · 6× | 141,1 s (140,5 s – 141,8 s) · 6× |
+| t3 OCCT | 30,8 s (28,0 s – 31,4 s) · 1241× | 41,0 s (40,6 s – 41,4 s) · 1241× |
+| t4 `ProjectState` bauen | 29 ms (28 ms – 29 ms) · 1× | 101 ms (99 ms – 103 ms) · 1× |
+| Übriges im Backend | 799 ms (775 ms – 977 ms) | 1,2 s (1,1 s – 1,4 s) |
+| Backend gesamt | 104,1 s (102,6 s – 108,8 s) | 200,7 s (197,8 s – 203,5 s) |
+| JSON-Messung des Profils (zusätzlich) | 42 ms (40 ms – 44 ms) · 1× | 787 ms (785 ms – 789 ms) · 1× |
+| t5 + t6 JSON, IPC und Parsen (nicht trennbar) | 189 ms (181 ms – 229 ms) | 927 ms (925 ms – 929 ms) |
+| t7 `setScene` 3D (erst im Tab 3D) | 217 ms (207 ms – 227 ms) · 1× · 2 von 5 Läufen | 207 ms · 1× · 1 von 2 Läufen |
+| t8 `setScene` Grundriss | 58 ms (50 ms – 68 ms) · 1× | 51 ms (51 ms – 51 ms) · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 573 ms (455 ms – 665 ms) | 436 ms (430 ms – 441 ms) |
+| Gesamt vom Aufruf bis zum Bild | 104,9 s (103,3 s – 109,8 s) | 202,9 s (200,0 s – 205,7 s) |
+| Folgeaufrufe im Backend danach | 14,9 s (14,0 s – 15,6 s) · 44/52× | 37,4 s (37,2 s – 37,7 s) · 44/52× |
+| Größe der Antwort | 12,6 MB (12,6 MB – 12,6 MB) | 12,6 MB (12,6 MB – 12,6 MB) |
+| **Wand anlegen** |  |  |
+| t1 Laden | 522 ms (454 ms – 589 ms) · 2× · 2 von 5 Läufen | 655 ms · 2× · 1 von 2 Läufen |
+| t1 Prüfen | 2,7 s (2,6 s – 2,8 s) · 2× · 2 von 5 Läufen | 7,3 s · 2× · 1 von 2 Läufen |
+| t2 Ableiten | 62,1 s (60,5 s – 63,7 s) · 6× · 2 von 5 Läufen | 140,5 s · 6× · 1 von 2 Läufen |
+| t3 OCCT | 474 ms (460 ms – 488 ms) · 9× · 2 von 5 Läufen | 673 ms · 9× · 1 von 2 Läufen |
+| t4 `ProjectState` bauen | 28 ms (27 ms – 28 ms) · 1× · 2 von 5 Läufen | 98 ms · 1× · 1 von 2 Läufen |
+| Übriges im Backend | 226 ms (223 ms – 229 ms) · 2 von 5 Läufen | 481 ms · 1 von 2 Läufen |
+| Backend gesamt | 66,0 s (64,2 s – 67,8 s) · 2 von 5 Läufen | 149,7 s · 1 von 2 Läufen |
+| JSON-Messung des Profils (zusätzlich) | 41 ms (40 ms – 42 ms) · 1× · 2 von 5 Läufen | 789 ms · 1× · 1 von 2 Läufen |
+| t5 + t6 JSON, IPC und Parsen (nicht trennbar) | 210 ms (204 ms – 217 ms) · 2 von 5 Läufen | 962 ms · 1 von 2 Läufen |
+| t8 `setScene` Grundriss | 87 ms (80 ms – 94 ms) · 1× · 2 von 5 Läufen | 79 ms · 1× · 1 von 2 Läufen |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 512 ms (469 ms – 555 ms) · 2 von 5 Läufen | 458 ms · 1 von 2 Läufen |
+| Gesamt vom Aufruf bis zum Bild | 66,9 s (65,0 s – 68,7 s) · 2 von 5 Läufen | 151,9 s · 1 von 2 Läufen |
+| Folgeaufrufe im Backend danach | 14,4 s (13,8 s – 15,0 s) · 35× · 2 von 5 Läufen | 37,4 s · 35× · 1 von 2 Läufen |
+| Größe der Antwort | 12,6 MB (12,6 MB – 12,6 MB) · 2 von 5 Läufen | 12,6 MB · 1 von 2 Läufen |
+
+#### 1000 Elemente (erzeugt)
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 3 von 3 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 6,1 s (5,1 s – 6,1 s) · 3× | 7,0 s · 3× |
+| t1 Prüfen | 2,7 s (2,6 s – 3,4 s) · 3× | 8,2 s · 3× |
+| t2 Ableiten | 34,8 s (34,5 s – 36,0 s) · 6× | 83,1 s · 6× |
+| t3 OCCT | 16,5 s (16,1 s – 16,5 s) · 1000× | 26,5 s · 1000× |
+| t4 `ProjectState` bauen | 25 ms (25 ms – 25 ms) · 1× | 123 ms · 1× |
+| Übriges im Backend | 249 ms (247 ms – 308 ms) | 640 ms |
+| Backend gesamt | 60,3 s (58,6 s – 62,2 s) | 125,6 s |
+| JSON-Messung des Profils (zusätzlich) | 34 ms (32 ms – 35 ms) · 1× | 770 ms · 1× |
+| t5 + t6 JSON, IPC und Parsen (nicht trennbar) | 146 ms (146 ms – 147 ms) | 918 ms |
+| t7 `setScene` 3D (erst im Tab 3D) | 182 ms (176 ms – 225 ms) · 1× | 246 ms · 1× |
+| t8 `setScene` Grundriss | 64 ms (54 ms – 64 ms) · 1× | 65 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 557 ms (540 ms – 559 ms) | 569 ms |
+| Gesamt vom Aufruf bis zum Bild | 61,1 s (59,4 s – 63,0 s) | 127,9 s |
+| Folgeaufrufe im Backend danach | 20,7 s (19,1 s – 21,9 s) · 52× | 40,1 s · 52× |
+| Größe der Antwort | 9,4 MB (9,4 MB – 9,4 MB) | 9,4 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 471 ms (440 ms – 499 ms) · 2× | 699 ms · 2× |
+| t1 Prüfen | 1,8 s (1,8 s – 2,0 s) · 2× | 5,2 s · 2× |
+| t2 Ableiten | 35,1 s (34,9 s – 35,9 s) · 6× | 86,0 s · 6× |
+| t3 OCCT | 7,7 ms (7,3 ms – 10 ms) · 2× | 14 ms · 2× |
+| t4 `ProjectState` bauen | 26 ms (25 ms – 29 ms) · 1× | 128 ms · 1× |
+| Übriges im Backend | 152 ms (150 ms – 181 ms) | 393 ms |
+| Backend gesamt | 37,6 s (37,4 s – 38,7 s) | 92,4 s |
+| JSON-Messung des Profils (zusätzlich) | 32 ms (31 ms – 33 ms) · 1× | 772 ms · 1× |
+| t5 + t6 JSON, IPC und Parsen (nicht trennbar) | 172 ms (160 ms – 173 ms) | 754 ms |
+| t8 `setScene` Grundriss | 76 ms (75 ms – 86 ms) · 1× | 79 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 494 ms (490 ms – 525 ms) | 537 ms |
+| Gesamt vom Aufruf bis zum Bild | 38,4 s (38,1 s – 39,5 s) | 94,5 s |
+| Folgeaufrufe im Backend danach | 10,3 s (10,3 s – 10,6 s) · 35× | 29,3 s · 35× |
+| Größe der Antwort | 9,4 MB (9,4 MB – 9,4 MB) | 9,4 MB |
+
+#### 2500 Elemente (erzeugt)
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 0 von 1 ganz gemessen; 1× Zeitlimit von 600 s in den Folgeaufrufen beim Öffnen | 0 von 1 ganz gemessen; 1× Zeitlimit von 180 s beim Öffnen |
+| **Öffnen** |  |  |
+| t1 Laden | 18,3 s · 3× | fehlt |
+| t1 Prüfen | 18,6 s · 3× | fehlt |
+| t2 Ableiten | 461,5 s · 6× | fehlt |
+| t3 OCCT | 38,6 s · 2500× | fehlt |
+| t4 `ProjectState` bauen | 61 ms · 1× | fehlt |
+| Übriges im Backend | 824 ms | fehlt |
+| Backend gesamt | 537,9 s | fehlt |
+| JSON-Messung des Profils (zusätzlich) | 81 ms · 1× | fehlt |
+| t5 + t6 JSON, IPC und Parsen (nicht trennbar) | 408 ms | fehlt |
+| t7 `setScene` 3D (erst im Tab 3D) | fehlt | fehlt |
+| t8 `setScene` Grundriss | 102 ms · 1× | fehlt |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 793 ms | fehlt |
+| Gesamt vom Aufruf bis zum Bild | 539,3 s | fehlt |
+| Folgeaufrufe im Backend danach | fehlt | fehlt |
+| Größe der Antwort | 23,6 MB | fehlt |
+| **Wand anlegen** (alle Stufen) | fehlt | fehlt |
+
+#### 5000 Elemente (erzeugt)
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 0 von 1 ganz gemessen; 1× Zeitlimit von 180 s beim Öffnen | 0 von 1 ganz gemessen; 1× Zeitlimit von 180 s beim Öffnen |
+| **Öffnen** (alle Stufen) | fehlt | fehlt |
+| **Wand anlegen** (alle Stufen) | fehlt | fehlt |
+
+- „fehlt“: Der Lauf hat dafür keinen Wert hinterlassen. „n×“: so oft lief die Stufe.
+- t5 + t6: Zeit vom Aufruf bis zur gelesenen Antwort ohne *Backend gesamt* und ohne die JSON-Messung. Darin stecken das Serialisieren durch Tauri, die Übertragung und das Parsen. Die JSON-Messung serialisiert die Antwort nur für das Profil ein zweites Mal; sie ist in *Gesamt* enthalten.
+- t7 läuft beim Öffnen nicht, sondern erst, wenn der Tab *3D* gezeigt wird; er zählt nicht zu *Gesamt*.
+- t9: vom Ende des Parsens bis nach dem ersten Bild mit dem Grundriss, ohne `setScene`; das Zeichnen auf der GPU danach ist nicht enthalten.
+- *Folgeaufrufe*: was die Oberfläche danach vom Backend verlangt (z. B. Working Changes); beim Öffnen bis zum Anlegen der Wand.
+
+**Größte Folgeaufrufe**, Summe je Schritt im Release-Build (Debug), Median:
+
+| Projekt | Schritt | `working_changes` (2×) | `component_list` (4×) |
+| --- | --- | --- | --- |
+| `Test-8` | Öffnen | 6,2 s (15,7 s) | 7,9 s (21,1 s) |
+| `Test-8` | Wand anlegen | 5,9 s (15,6 s) | 8,1 s (21,2 s) |
+| 1000 | Öffnen | 14,9 s (23,4 s) | 5,6 s (16,2 s) |
+| 1000 | Wand anlegen | 4,7 s (12,8 s) | 5,5 s (16,0 s) |
+
+**Was die Zahlen zeigen**
+
+- **Ableiten (t2) kostet am meisten:** im Release-Build beim Öffnen 58 % der Zeit im Backend bei 1000 Elementen, 60 % bei `Test-8` und 86 % bei 2500; beim Anlegen einer Wand 93 % (1000) und 94 % (`Test-8`).
+- **Es wächst weit stärker als das Projekt:** Von 1000 auf 2500 Elemente dauert t2 beim Öffnen 13-mal so lang, Prüfen 7-mal, Laden 3-mal, OCCT 2,3-mal.
+- **OCCT (t3) ist beim Öffnen der zweite Posten** (1000: 27 %, `Test-8`: 30 %), bei einer Änderung unter 0,5 s, weil die Meshes aus dem Cache kommen.
+- **Laden und Prüfen (t1)** laufen beim Öffnen je dreimal, bei einer Änderung je zweimal, zusammen 8 bis 15 % des Öffnens bei 1000 und `Test-8`.
+- **Übertragen, Parsen und Zeichnen (t5–t9)** bleiben im Release-Build zusammen unter 1,5 s, auch bei 2500 Elementen und 23,6 MB Antwort.
+- **Nach jedem Schritt** hält die Oberfläche das Backend mit Folgeaufrufen weiter beschäftigt, im Release-Build 10 bis 21 s. Fast alles davon sind `working_changes` und `component_list`. `component_list` leitet die Mengen aller Bauteile bei jedem Aufruf neu ab; diese Zeit steht in keiner Stufe des Profils.
+- **5000 Elemente** öffnen in keinem Build innerhalb von 180 s, 2500 im Debug-Build ebenfalls nicht. Wie lange sie brauchen, ist nicht gemessen.

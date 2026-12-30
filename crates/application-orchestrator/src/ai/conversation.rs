@@ -100,13 +100,9 @@ struct Now<'a> {
 impl Now<'_> {
     /// Whether the project has the entity `id`.
     fn has(&self, id: &str) -> bool {
-        self.snapshot.objects().iter().any(|it| it.id() == id)
-            || self.snapshot.storeys().iter().any(|it| it.id() == id)
-            || self
-                .snapshot
-                .cad_attributes()
-                .iter()
-                .any(|it| it.id() == id)
+        self.snapshot.first_object(id).is_some()
+            || self.snapshot.first_storey(id).is_some()
+            || self.snapshot.cad_attribute(id).is_some()
     }
 }
 

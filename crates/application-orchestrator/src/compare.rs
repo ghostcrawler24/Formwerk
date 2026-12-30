@@ -12,7 +12,7 @@
 
 use std::sync::Arc;
 
-use project_kernel::{EntityKind, ProjectSnapshot, summarize_project_change};
+use project_kernel::{EntityKind, ProjectSnapshot};
 use serde::{Deserialize, Serialize};
 
 use crate::model_commit::version_control_error;
@@ -215,8 +215,8 @@ impl Orchestrator {
             None => &self.current_project()?.snapshot,
         };
         let summary = match &base {
-            Some(base) => summarize_project_change(base, current),
-            None => summarize_project_change(&ProjectSnapshot::empty(&folder), current),
+            Some(base) => self.summary_of(base, current),
+            None => self.summary_of(&ProjectSnapshot::empty(&folder), current),
         };
         let changes: Vec<WorkingChange> =
             summary.entries().iter().map(WorkingChange::from).collect();

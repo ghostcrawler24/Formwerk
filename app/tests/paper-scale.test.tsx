@@ -86,8 +86,12 @@ test("the scale „Maßstab“ in the status bar is 1:100 at the start; 1:50 dra
   expect(atFifty).toHaveLength(atHundred.length);
   atFifty.forEach((width, index) => expect(width * 2).toBeCloseTo(atHundred[index], 9));
 
-  // Closer: the scale stays, and so do the widths in the model.
+  // Closer: the scale stays, and so do the widths in the model, also once the plan is drawn
+  // anew after the zoom.
+  vi.useFakeTimers();
   fireEvent.wheel(plan, { deltaY: -300, ...clientPoint(plan, { x: 2, y: 0 }, PLAN_CENTRE) });
+  vi.advanceTimersByTime(150);
+  vi.useRealTimers();
 
   expect(paperScale()).toHaveDisplayValue("1:50");
   expect(lineWidths(plan)).toEqual(atFifty);

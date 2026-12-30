@@ -131,7 +131,7 @@ impl From<SlopeOperation> for project_kernel::SlopeOperation {
 
 impl Orchestrator {
     /// Does the operation of `edit` on the slopes of its slab through „Änderung anwenden“ of
-    /// the Project Kernel, then reloads the project through the kernel: one Undo Step named
+    /// the Project Kernel, then makes the state after it the open one: one Undo Step named
     /// after the operation, e.g. „Gefälle setzen“, that writes only the slab's record.
     ///
     /// A slope the kernel blocks, e.g. one naming a layer the slab lacks, is a result with

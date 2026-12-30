@@ -34,28 +34,39 @@
 //! #406); `github.rs` the account at GitHub with its sign-in (#409), outside the lock as well, and
 //! `issues.rs` the issues of the project's repository there (#411).
 //!
+//! `backend_thread.rs` holds the thread and the queue the app runs these operations on, one
+//! after another in the order they were sent (#501); `progress.rs` tells how far a long action
+//! has come (#502).
+//!
 //! The module [`ai`] is the AI Orchestrator (M10): orders to an AI provider with the tools
 //! the AI may use; its types stay under `ai::`.
 //!
 //! Data types that the app hands to the UI derive `specta::Type`: the app generates the
 //! TypeScript types of `BackendClient` from them, documentation included.
 
+use std::cell::{OnceCell, RefCell};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use geometry::GeometryEngine;
 use project_kernel::{
-    Clipboard, IdRandom, MergeSession, ProjectSnapshot, ValidationReport, validate_project,
+    Clipboard, DerivedModel, IdRandom, MergeSession, ProjectSnapshot, RecordFiles, ValidationReport,
 };
 use version_control::VersionControl;
 
+use crate::arrival_in_main::Arrival;
 use crate::history::History;
 use crate::plan_pen_sets::PlanPenSets;
+use crate::profile::Profiler;
+use crate::progress::{Progress, ProgressListener};
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
+use crate::state_scene::StatePainter;
 
 mod agent_guide;
 pub mod ai;
 mod ai_access;
+mod arrival_in_main;
+mod backend_thread;
 mod branch_codes;
 mod branch_view;
 mod branches;
@@ -89,6 +100,8 @@ mod opening_type_values;
 mod parameter_names;
 mod parameters;
 mod plan_pen_sets;
+mod profile;
+mod progress;
 mod project_settings;
 mod projects;
 mod recent_projects;
@@ -101,6 +114,7 @@ mod slab_edit;
 mod slab_from_walls;
 mod slab_slope;
 mod state;
+mod state_on_disk;
 mod state_scene;
 mod storey_change;
 mod storey_move;
@@ -117,6 +131,7 @@ mod working_changes;
 
 pub use agent_guide::AGENT_GUIDE_VERSION;
 pub use ai_access::AiAccess;
+pub use backend_thread::{BackendThread, JobAborted};
 pub use branch_codes::BranchCodeSuggestion;
 pub use branches::{BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice};
 pub use cad_attributes::{
@@ -129,6 +144,7 @@ pub use changes::{
 pub use comment_threads::{CommentEntry, CommentIssue, CommentThread};
 pub use compare::{CompareBase, CompareMark, CompareMarkChange, CompareModelScene, CompareScene};
 pub use components::ComponentEntry;
+use components::ListedQuantities;
 pub use criteria::Criterion;
 pub use door_creation::NewDoor;
 pub use error::{ErrorMessage, OrchestratorError};
@@ -162,6 +178,8 @@ pub use parameters::{
     CadAttributeKind, ObjectParameter, ParameterBound, ParameterCondition, ParameterDefinition,
     ParameterGroup, ParameterKind, ParameterOption, ParameterSetting, ParameterValue, TableGrid,
 };
+pub use profile::{ActionProfile, PROFILE_PREFIX, Stage, StageRuns};
+pub use progress::{BackendProgress, ProgressAction};
 pub use project_settings::{
     AngleUnit, AreaUnit, LengthUnit, ProjectSettings, ProjectUnits, VolumeUnit,
 };
@@ -215,7 +233,7 @@ pub struct Orchestrator {
     /// The Component Kinds beside the wall that the scene builds (#266).
     component_sources: ComponentSources,
     /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
-    /// reload after a change replaces.
+    /// change replaces.
     history: History,
     /// The Pen Set chosen for the floor plan of each Storey, for the session (#185); kept
     /// here for the same reason.
@@ -231,9 +249,17 @@ pub struct Orchestrator {
     /// The merge of a Model Branch into the current one that runs, at most one (#363,
     /// `merge.rs`); closing the project aborts it.
     merge: Option<MergeSession>,
+    /// What dates a merge and a take-over (`merge.rs`); `None`: the system time.
+    merge_clock: Option<merge::Clock>,
     /// The states other than the open project drawn last with their display meshes, e.g. the
     /// sides of the merge or a commit (#382, `state_scene.rs`).
     kept_states: state_scene::KeptStates,
+    /// The state of the last commit the Working Changes compare with (#500,
+    /// `working_changes.rs`). Behind a cell, because the Working Changes only read the project.
+    last_commit: RefCell<Option<working_changes::LastCommit>>,
+    /// Tells whether the project folder still holds the open state (#500); behind a cell for
+    /// the same reason.
+    record_files: RefCell<RecordFiles>,
     /// The account at GitHub with the sign-in that runs (#409, `github.rs`).
     github: github::GithubState,
     /// Where the random parts of Branch IDs come from (#456, `id_scheme.rs`).
@@ -242,15 +268,43 @@ pub struct Orchestrator {
     into_main: Option<merge_into_main::IntoMain>,
     /// Called between the merge commit of „In main mergen“ and its Push, in tests.
     before_merge_push: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Told the open state after every change, in tests (#499, `state_on_disk.rs`).
+    after_change: Option<state_on_disk::AfterChange>,
+    /// Told the Working Changes each time they are asked for, in tests (#500).
+    after_working_changes: Option<working_changes::AfterWorkingChanges>,
     /// The merge logs of the commits of `main` read for the aliases of a branch, by commit
     /// (#461, `id_resolution.rs`).
     main_logs: id_resolution::MainLogs,
+    /// Measures the stages of the action that runs (#491, `profile.rs`).
+    profiler: Profiler,
+    /// The profile of the last action.
+    last_profile: Option<ActionProfile>,
+    /// Told how far a long action has come (#502, `progress.rs`).
+    progress_listener: Option<ProgressListener>,
 }
 
-/// The open project as the Project Kernel loaded and validated it, with its scenes.
-struct OpenProject {
+/// A state of the project in its folder with its ID-Schema, and the kernel's validation of
+/// exactly this state (#498, #499): what the project becomes the open one from. It comes from
+/// [`Orchestrator::checked`] for a loaded state; a state after a change has its validation from
+/// the change ([`project_kernel::ChangeCheck`]) and needs no other.
+struct CheckedSnapshot {
     snapshot: ProjectSnapshot,
     report: ValidationReport,
+}
+
+/// The open project as the Project Kernel loaded it, or built it for the last change, and
+/// validated it, with its scenes.
+struct OpenProject {
+    snapshot: ProjectSnapshot,
+    /// The derived model of `snapshot`, for every scene drawn of it (#496).
+    derived: Arc<DerivedModel>,
+    /// The quantities of the Bauteil-Liste, made of `derived` by the first list of this state
+    /// (#497, `components.rs`); a change makes another project with none yet.
+    quantities: OnceCell<ListedQuantities>,
+    report: ValidationReport,
+    /// `snapshot` as another branch sees it that Git beside Formwerk made the current one since
+    /// ([`Orchestrator::rechecked`]). Behind a cell, because reading the project notices it.
+    rechecked: RefCell<Option<Arc<CheckedSnapshot>>>,
     scenes: ProjectScenes,
     /// Why the Agent-Doku (`AGENTS.md`, `schema/`) an earlier Formwerk wrote could not be
     /// removed when the project was opened or loaded after a checkout (#403); the state
@@ -259,8 +313,24 @@ struct OpenProject {
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
     /// because of its Working Changes (#465); the state names it so the UI asks.
     id_migration_pending: Option<String>,
+    /// What became of the Branch IDs in a `main` without a commit when the project was opened
+    /// (#544, `arrival_in_main.rs`).
+    arrival: Arrival,
     /// The IDs the open state also knows under another one (#461, `id_resolution.rs`).
     id_aliases: Vec<project_kernel::IdAlias>,
+}
+
+impl OpenProject {
+    /// The state and the validation that hold: those of `other`, or its own without one.
+    fn state_or<'a>(
+        &'a self,
+        other: Option<&'a CheckedSnapshot>,
+    ) -> (&'a ProjectSnapshot, &'a ValidationReport) {
+        match other {
+            Some(other) => (&other.snapshot, &other.report),
+            None => (&self.snapshot, &self.report),
+        }
+    }
 }
 
 impl Orchestrator {
@@ -285,12 +355,20 @@ impl Orchestrator {
             ai: ai::AiState::default(),
             clipboard: None,
             merge: None,
+            merge_clock: None,
             kept_states: Default::default(),
+            last_commit: Default::default(),
+            record_files: Default::default(),
             github: Default::default(),
             id_random: IdRandom::system(),
             into_main: None,
             before_merge_push: None,
+            after_change: None,
+            after_working_changes: None,
             main_logs: Default::default(),
+            profiler: Profiler::default(),
+            last_profile: None,
+            progress_listener: None,
         }
     }
 
@@ -313,31 +391,61 @@ impl Orchestrator {
             .ok_or(OrchestratorError::NoOpenProject)
     }
 
-    /// The project the kernel loaded, with the ID-Schema of its branch (`id_scheme.rs`),
-    /// validated by the kernel and with the scene of each Storey, its floor plan with the Pen
-    /// Set chosen for it; only components with a new cache key go to the engine.
-    fn load(&mut self, snapshot: ProjectSnapshot) -> OpenProject {
+    /// The state `snapshot` the kernel loaded, with the ID-Schema of its branch
+    /// (`id_scheme.rs`) and validated by the kernel.
+    fn checked(&self, snapshot: ProjectSnapshot) -> CheckedSnapshot {
         let snapshot = self.with_id_scheme(snapshot);
-        // A reload after a change keeps the failure of the project that is open.
+        let report = self.validated(&snapshot);
+        CheckedSnapshot { snapshot, report }
+    }
+
+    /// The project the kernel loaded, [`Self::checked`] and with its scenes
+    /// ([`Self::load_checked`], with `action`).
+    fn load(&mut self, snapshot: ProjectSnapshot, action: Option<ProgressAction>) -> OpenProject {
+        let checked = self.checked(snapshot);
+        self.load_checked(checked, action)
+    }
+
+    /// The project of the state `checked`, with the scene of each Storey, its floor plan with
+    /// the Pen Set chosen for it; only components with a new cache key go to the engine. With
+    /// `action`, the components done are reported as its progress (#502).
+    fn load_checked(
+        &mut self,
+        checked: CheckedSnapshot,
+        action: Option<ProgressAction>,
+    ) -> OpenProject {
+        let CheckedSnapshot { snapshot, report } = checked;
+        // After a change the project keeps the failure of the project that is open.
         let same = self
             .open_project
             .as_ref()
             .filter(|open| open.snapshot.root() == snapshot.root());
         let agent_guide_failure = same.and_then(|open| open.agent_guide_failure.clone());
         let id_migration_pending = same.and_then(|open| open.id_migration_pending.clone());
+        let arrival = same.map(|open| open.arrival.clone()).unwrap_or_default();
+        let derived = self.profiler.derived(&snapshot);
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
+            arrival,
             id_aliases: self.aliases_of(&snapshot),
-            report: validate_project(&snapshot),
+            report,
+            rechecked: RefCell::default(),
             scenes: self.mesh_cache.scenes(
-                self.geometry_engine.as_ref(),
+                &StatePainter {
+                    engine: self.geometry_engine.as_ref(),
+                    sources: &self.component_sources,
+                    pen_sets: &self.plan_pen_sets,
+                    renovation_filter: self.renovation_filter,
+                    view: None,
+                    profiler: &self.profiler,
+                },
                 &snapshot,
-                None,
-                &self.plan_pen_sets,
-                self.renovation_filter,
-                &self.component_sources,
+                &derived,
+                Progress::of(self.progress_listener.as_ref(), action),
             ),
+            derived,
+            quantities: OnceCell::new(),
             snapshot,
         }
     }

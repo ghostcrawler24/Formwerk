@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import type {
   BackendClient,
@@ -13,6 +13,7 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { changeHandler } from "./Changes";
+import { useComponentListLoader, type ComponentListLoader } from "./ComponentListSource";
 import { changedSettings, editedForm, initialForm, type ParameterForm } from "./ParameterForm";
 import { ParameterList } from "./ParameterList";
 import { ProtrusionNote } from "./ProtrusionNote";
@@ -135,6 +136,12 @@ export function ObjectSettingsDialog({
   const backend = useBackend();
   const contract = useLayoutContract();
   const units = useUnits();
+  // The one of the state shown now: a new state must not load the fields anew under the user.
+  const loadComponents = useComponentListLoader();
+  const currentLoadComponents = useRef(loadComponents);
+  useEffect(() => {
+    currentLoadComponents.current = loadComponents;
+  }, [loadComponents]);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [form, setForm] = useState<ParameterForm>({});
   // Why the core did not change the settings, until the next try.
@@ -157,7 +164,7 @@ export function ObjectSettingsDialog({
           ? target.tool
           : branch !== undefined
             ? toolInScene(branch.scene, target.entityIds[0])
-            : await toolOf(backend, target.entityIds);
+            : await toolOf(currentLoadComponents.current, target.entityIds);
       return Promise.all([
         branch !== undefined
           ? backend.branchParameterList(branch.name, tool)
@@ -383,8 +390,11 @@ const OPENING_TOOLS: readonly string[] = ["window", "door"];
  * a slab of the Bauteil-Liste (#305), `window` for a window (#332), `door` for a door (#335),
  * else `wall`.
  */
-async function toolOf(backend: BackendClient, entityIds: readonly string[]): Promise<string> {
-  const components = await backend.componentList();
+async function toolOf(
+  loadComponents: ComponentListLoader,
+  entityIds: readonly string[],
+): Promise<string> {
+  const components = await loadComponents();
   const first =
     components.status === "ok"
       ? components.data.find((component) => component.id === entityIds[0])

@@ -21,32 +21,41 @@
 //!
 //! Dazu bleiben `width`, `height`, `openingArea` und `hostCount`.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde_json::Value;
 
 use super::shape::OpeningShape;
 use super::typed::{DoorParts, LeafKind, OpeningParameters, opening_parameters_of};
-use crate::ProjectSnapshot;
 use crate::component::shape::round_quantity;
 use crate::numerical_interpretation::resolved_wall_height;
 use crate::representation::string_field;
+use crate::{DerivedModel, ProjectSnapshot};
 
-/// Adds the quantities of the opening `json` that need its typed parameters to `quantities`;
-/// none if they are not readable.
+/// Adds the quantities of the opening `json` that need its typed parameters, those `derived`
+/// has, to `quantities`; none if they are not readable.
 pub(super) fn add_typed(
     snapshot: &ProjectSnapshot,
     json: &Value,
+    derived: &DerivedModel,
     quantities: &mut BTreeMap<String, f64>,
 ) {
     let Some(id) = string_field(json, "id") else {
         return;
     };
-    // Only this opening, not every one of the snapshot for each (#302).
-    let Some(opening) = snapshot
-        .first_object(id)
-        .and_then(|object| opening_parameters_of(snapshot, object))
-    else {
+    // A doubled ID (a Validation Error) means its first 3D Object, readable or not, while the
+    // model finds the first readable one.
+    let doubled = snapshot.objects_with_id(id).nth(1).is_some();
+    let opening = if doubled {
+        snapshot
+            .first_object(id)
+            .and_then(|object| opening_parameters_of(snapshot, object))
+            .map(Cow::Owned)
+    } else {
+        derived.opening(id).map(Cow::Borrowed)
+    };
+    let Some(opening) = opening else {
         return;
     };
     let host_height = |host: &str| {
@@ -56,7 +65,7 @@ pub(super) fn add_typed(
             .and_then(|host_json| resolved_wall_height(snapshot, host_json))
     };
     // Both legs of a corner window (#440), each with a reveal at its far end only.
-    let legs: Vec<&OpeningParameters> = std::iter::once(&opening)
+    let legs: Vec<&OpeningParameters> = std::iter::once(opening.as_ref())
         .chain(opening.corner().and_then(|corner| corner.leg()))
         .collect();
     let sides = if legs.len() > 1 { 1.0 } else { 2.0 };

@@ -20,7 +20,7 @@ use git2::Repository;
 
 mod support;
 use support::{
-    ProjectFixture, UserDataFolder, fixture_project, folder_contents,
+    ProjectFixture, RemovalLock, UserDataFolder, fixture_project, folder_contents,
     hide_machine_git_configuration, orchestrator, set_test_author,
 };
 
@@ -200,45 +200,6 @@ fn a_schema_that_cannot_be_removed_is_a_warning_and_the_project_opens() {
         warning.message
     );
     assert_eq!(schema_files(project.path()), ["project.schema.json"]);
-}
-
-/// Keeps a file from being removed while it lives: on Windows an open handle that shares no
-/// deletion, elsewhere its folder without the right to write.
-struct RemovalLock {
-    #[cfg(windows)]
-    _file: fs::File,
-    #[cfg(not(windows))]
-    folder: std::path::PathBuf,
-}
-
-impl RemovalLock {
-    #[cfg(windows)]
-    fn new(file: &Path) -> Self {
-        use std::os::windows::fs::OpenOptionsExt;
-        const FILE_SHARE_READ: u32 = 1;
-        let file = fs::OpenOptions::new()
-            .read(true)
-            .share_mode(FILE_SHARE_READ)
-            .open(file)
-            .unwrap();
-        Self { _file: file }
-    }
-
-    #[cfg(not(windows))]
-    fn new(file: &Path) -> Self {
-        use std::os::unix::fs::PermissionsExt;
-        let folder = file.parent().unwrap().to_path_buf();
-        fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
-        Self { folder }
-    }
-}
-
-#[cfg(not(windows))]
-impl Drop for RemovalLock {
-    fn drop(&mut self) {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&self.folder, fs::Permissions::from_mode(0o755));
-    }
 }
 
 #[test]

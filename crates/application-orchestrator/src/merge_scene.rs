@@ -11,6 +11,7 @@ use project_kernel::{MergeItemKind, MergeSession, MergeSide, ProjectSnapshot};
 use serde::{Deserialize, Serialize};
 
 use crate::plan_pen_sets::PlanPenSets;
+use crate::profile::Profiler;
 use crate::renovation_filter::RenovationFilter;
 use crate::scene::ComponentSources;
 use crate::state_scene::{KeptStates, SceneMark, StateKey, StateModel, StatePainter, StatePlan};
@@ -110,6 +111,7 @@ impl Orchestrator {
             self.geometry_engine.as_ref(),
             &self.component_sources,
             &pen_sets,
+            &self.profiler,
         );
         let states = &mut self.kept_states;
         let storey = |states: &mut KeptStates, key, snapshot: &ProjectSnapshot| {
@@ -152,6 +154,7 @@ impl Orchestrator {
             self.geometry_engine.as_ref(),
             &self.component_sources,
             &pen_sets,
+            &self.profiler,
         );
         let states = &mut self.kept_states;
         let common = painter.all_storeys(states, StateKey::MergeCommon, &session.common_state());
@@ -198,6 +201,7 @@ fn merge_painter<'a>(
     engine: &'a dyn geometry::GeometryEngine,
     sources: &'a ComponentSources,
     pen_sets: &'a PlanPenSets,
+    profiler: &'a Profiler,
 ) -> StatePainter<'a> {
     StatePainter {
         engine,
@@ -205,6 +209,7 @@ fn merge_painter<'a>(
         pen_sets,
         renovation_filter: RenovationFilter::default(),
         view: None,
+        profiler,
     }
 }
 

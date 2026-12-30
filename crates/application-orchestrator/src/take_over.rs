@@ -1,8 +1,8 @@
 //! „Aus Branch übernehmen“ (#389): components chosen in a read-only view of another Model
 //! Branch come into the current branch, as a change of the Project Kernel on the common path
-//! of every change ([`Orchestrator::apply`]): the Undo Step „Aus Branch übernehmen“. The
+//! of every change ([`Orchestrator::apply_with_progress`]): the Undo Step „Aus Branch übernehmen“. The
 //! orchestrator gives the kernel the state of the last commit of that branch and the common
-//! state of both branches, from `.cache/commits/` like the view itself; it checks nothing out.
+//! state of both branches, in memory like the view itself; it checks nothing out.
 
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
@@ -13,7 +13,7 @@ use project_kernel::{MergeInfo, ProjectChange, TakeOver, format_project_record_p
 use crate::branches::MAIN;
 use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
-use crate::{ChangeResult, Orchestrator, OrchestratorError};
+use crate::{ChangeResult, Orchestrator, OrchestratorError, ProgressAction};
 
 impl Orchestrator {
     /// „Auswahl in <aktueller Branch> übernehmen“: the components `entity_ids` of the last
@@ -58,7 +58,7 @@ impl Orchestrator {
             })?;
         let other = self.commit_snapshot(&source_commit)?.as_ref().clone();
         let common = self.commit_snapshot(&base_commit)?.as_ref().clone();
-        let time = rfc3339_utc(SystemTime::now());
+        let time = rfc3339_utc(self.merge_now());
         let mut take_over = TakeOver {
             other,
             common,
@@ -99,13 +99,16 @@ impl Orchestrator {
                     .collect(),
             );
         }
-        self.apply(&ProjectChange::TakeOverFromBranch(Box::new(take_over)))
+        self.apply_with_progress(
+            &ProjectChange::TakeOverFromBranch(Box::new(take_over)),
+            ProgressAction::TakeOver,
+        )
     }
 }
 
 /// Four hex digits drawn anew for each take-over, so that two in the same second have
 /// Provenance files of their own.
-fn short_id(time: &str) -> String {
+pub(crate) fn short_id(time: &str) -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_nanos());

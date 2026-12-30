@@ -14,7 +14,8 @@ import { CommitText } from "./CommitText";
 import { ContextMenu } from "./ContextMenu";
 import { NewBranchDialog, SwitchChangesDialog } from "./GitBranches";
 import { historyLanes, type HistoryRow } from "./HistoryLanes";
-import { onModelCommitted, useOpenModelCommit } from "./ModelCommitDialog";
+import { useOpenModelCommit } from "./ModelCommitDialog";
+import type { WorkingChangesLoader } from "./WorkingChangesSource";
 
 /** The id of the dialog „Branch hier anlegen“ with the layout contract. */
 export const NEW_BRANCH_AT_DIALOG = "new-branch-at";
@@ -74,17 +75,19 @@ type Loaded =
  * ({@link CommitHover}), the keyboard focus on its title at once; `github` is the page of the
  * repository on GitHub, for „Auf GitHub öffnen“ there, `null` without one.
  *
- * The first {@link HISTORY_PAGE_SIZE} commits load with every new `project` (so after every
- * change, switch and new branch) and after every Model Commit; further pages load when the
+ * The first {@link HISTORY_PAGE_SIZE} commits load with every new loader `loadWorkingChanges`,
+ * so after every change, switch, new branch and Model Commit; further pages load when the
  * end of the list comes into view, or with „Weitere Commits laden“.
  */
 export function GitHistory({
   project,
+  loadWorkingChanges,
   onChanged,
   onCompare,
   github,
 }: {
   project: ProjectState;
+  loadWorkingChanges: WorkingChangesLoader;
   onChanged: (state: ProjectState) => void;
   onCompare: (commitId: string) => string | null;
   github: string | null;
@@ -101,9 +104,6 @@ export function GitHistory({
     }
   }, [contract, compared]);
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
-  // Counts the Model Commits made, which load the history anew: a commit changes no project state.
-  const [commits, setCommits] = useState(0);
-  useEffect(() => onModelCommitted(() => setCommits((count) => count + 1)), []);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [menu, setMenu] = useState<{ x: number; y: number; commit: HistoryCommit } | null>(null);
   // Whether a page is on its way, so the end of the list does not ask twice.
@@ -120,7 +120,7 @@ export function GitHistory({
     void Promise.all([
       backend.history(0, HISTORY_PAGE_SIZE),
       backend.branches(),
-      backend.workingChanges(),
+      loadWorkingChanges(),
     ]).then(([history, branches, changes]) => {
       loading.current = false;
       if (!current) {
@@ -141,7 +141,7 @@ export function GitHistory({
     return () => {
       current = false;
     };
-  }, [backend, project, commits]);
+  }, [backend, loadWorkingChanges]);
 
   const loadMore = useCallback(async () => {
     if (loading.current || loaded.kind !== "loaded" || loaded.complete) {
@@ -358,6 +358,7 @@ export function GitHistory({
           items={[
             {
               id: "branch-here",
+              changesProject: true,
               label: "Branch hier anlegen",
               run: () => openBranchAt(menu.commit),
             },

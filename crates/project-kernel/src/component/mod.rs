@@ -35,8 +35,9 @@ use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::plan_area::PlanPart;
+use crate::polygon::Vertex;
 use crate::validation::ValidationDiagnostic;
-use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// What the kernel knows about the 3D Objects of one Component Kind. A kind without a
 /// parameter list, a check or derived values of its own keeps the defaults: none of them.
@@ -142,6 +143,14 @@ pub trait ComponentModule: Sync {
         None
     }
 
+    /// Where the component `json` lies in plan, for whether it is cut against a component of
+    /// another kind (#316, `intersection_group.rs`): its outline as a ring and then its
+    /// cut-outs, empty where they cannot be read. `None` for a kind that is cut against no
+    /// other.
+    fn join_plan(&self, _snapshot: &ProjectSnapshot, _json: &Value) -> Option<Vec<Vec<Vertex>>> {
+        None
+    }
+
     /// Where the body of the component `json` lies in plan (#520), for the criteria
     /// `insideArea` and `touchesArea`: one part or more, none where its values are unreadable.
     /// The rectangle of its bounding box for a kind that does not know better.
@@ -153,8 +162,14 @@ pub trait ComponentModule: Sync {
     }
 
     /// The quantities of the component `json` by name, e.g. `length` and `volume` of a wall,
-    /// rounded to 1e-6, beside the `count` every 3D Object has.
-    fn quantities(&self, _snapshot: &ProjectSnapshot, _json: &Value) -> BTreeMap<String, f64> {
+    /// rounded to 1e-6, beside the `count` every 3D Object has. What needs typed parameters
+    /// takes them from `derived`, the derived model of `snapshot`.
+    fn quantities(
+        &self,
+        _snapshot: &ProjectSnapshot,
+        _json: &Value,
+        _derived: &DerivedModel,
+    ) -> BTreeMap<String, f64> {
         BTreeMap::new()
     }
 }

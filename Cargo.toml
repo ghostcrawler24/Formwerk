@@ -37,3 +37,81 @@ specta = { version = "=2.0.0-rc.22", features = ["derive", "serde_json"] }
 [patch.crates-io]
 opencascade = { path = "third_party/opencascade" }
 opencascade-sys = { path = "third_party/opencascade-sys" }
+
+# Optimiert, wo gerechnet wird: der eigene Kernel und die Geometrie, dann die Fremd-Crates, die
+# sie im Lauf brauchen. Alle Fremd-Crates ("*") wären gleich schnell, ein kalter Build dauerte
+# aber rund 10 min länger. Debug-Assertions und Overflow-Prüfungen bleiben im Dev-Build an.
+# OpenCascade selbst baut davon nicht neu (third_party/README.md). Festgehalten von
+# crates/geometry/tests/build_profiles.rs.
+[profile.dev.package.geometry]
+opt-level = 2
+
+[profile.dev.package.project-kernel]
+opt-level = 2
+
+[profile.dev.package.geometry-occt]
+opt-level = 2
+
+# OpenCascade-Bindings
+[profile.dev.package.opencascade]
+opt-level = 2
+
+[profile.dev.package.opencascade-sys]
+opt-level = 2
+
+[profile.dev.package.cxx]
+opt-level = 2
+
+[profile.dev.package.glam]
+opt-level = 2
+
+# JSON lesen und schreiben
+[profile.dev.package.serde]
+opt-level = 2
+
+[profile.dev.package.serde_core]
+opt-level = 2
+
+[profile.dev.package.serde_json]
+opt-level = 2
+
+[profile.dev.package.indexmap]
+opt-level = 2
+
+[profile.dev.package.hashbrown]
+opt-level = 2
+
+[profile.dev.package.foldhash]
+opt-level = 2
+
+[profile.dev.package.equivalent]
+opt-level = 2
+
+[profile.dev.package.memchr]
+opt-level = 2
+
+[profile.dev.package.itoa]
+opt-level = 2
+
+[profile.dev.package.zmij]
+opt-level = 2
+
+[profile.dev.package.json-patch]
+opt-level = 2
+
+[profile.dev.package.jsonptr]
+opt-level = 2
+
+# Git
+[profile.dev.package.git2]
+opt-level = 2
+
+[profile.dev.package.libgit2-sys]
+opt-level = 2
+
+[profile.dev.package.libz-sys]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

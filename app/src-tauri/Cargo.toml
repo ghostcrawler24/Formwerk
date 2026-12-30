@@ -59,7 +59,8 @@ tauri-plugin-dialog = "=2.8.3"
 tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["native-tls", "system-proxy"] }
 # Das Ereignis am Ende eines KI-Auftrags (ai_commands.rs).
 serde = { version = "1", features = ["derive"] }
-# generate_context! braucht es für die Werte der Plugins in tauri.conf.json.
+# Die Größe der Antwort im Profil (profile_log.rs, #491); auch generate_context! braucht es,
+# für die Werte der Plugins in tauri.conf.json.
 serde_json = "1"
 
 # Die App ohne Fenster (`tauri::test::mock_app`), damit tests/commands.rs die Commands mit

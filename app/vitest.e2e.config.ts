@@ -9,7 +9,7 @@ export default defineConfig({
     include: ["e2e/**/*.e2e.ts"],
     // Zeigt jeden Schritt der Demo, auch wenn alles grün ist.
     reporters: ["verbose"],
-    // Eine App zur Zeit, weil tauri-driver feste Ports hat: die Dateien laufen nacheinander,
+    // Eine App zur Zeit, weil ein Lauf ein Portpaar hat (e2e/driverPorts.ts): die Dateien laufen nacheinander,
     // die Schritte einer Demo nacheinander in einem Test.
     fileParallelism: false,
     // Die Meldung eines Schritts zeigt Erwartetes und Gefundenes ganz, nicht gekürzt.

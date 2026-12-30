@@ -1,6 +1,6 @@
 //! Commands of the AI chat (M10) with logic of their own, written by hand: an order runs on
-//! a thread of its own with [`run_ai_order`], which locks the orchestrator only for its own
-//! steps, so the other commands go on meanwhile; its end comes to the UI as the event
+//! a thread of its own beside the queue with [`run_ai_order_with`], which locks the
+//! orchestrator only for its own steps, so the other commands go on meanwhile; its end comes to the UI as the event
 //! [`AiOrderEnded`]. *Prüfen* (#218) asks the provider like an order, outside the
 //! orchestrator's lock. Like [`crate::commands`], they hold no logic worth testing: that
 //! lies at the orchestrator's seam (ADR 0001, Seam B). The other commands of the AI only
@@ -9,18 +9,18 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::thread;
 
-use application_orchestrator::Orchestrator;
 use application_orchestrator::ai::{
-    AiCancel, AiKeyCheck, AiOrder, AiOrderAttachments, AiOrderEnd, check_ai_key as check_key,
-    run_ai_order_with,
+    AiCancel, AiChatLine, AiKeyCheck, AiOrder, AiOrderAttachments, AiOrderEnd, AiOrderStatus,
+    check_ai_key as check_key, run_ai_order_with,
 };
+use application_orchestrator::{BackendThread, JobAborted};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tauri_specta::Event;
 
 use crate::OffTheLock;
+use crate::answer::{Answer, reply_of_value};
 
 /// The orders that are running, by their ID, each with what cancels it. Kept beside the
 /// orchestrator, not behind its lock, so cancelling never waits for an operation.
@@ -67,22 +67,38 @@ pub fn send_ai_order(
     let order_id = orders.last_id.fetch_add(1, Ordering::SeqCst) + 1;
     let cancel = AiCancel::new();
     orders.running().insert(order_id, cancel.clone());
-    thread::spawn(move || {
-        // Installing an update waits for the order, which also records its cost at its end.
-        let off_the_lock = app.state::<OffTheLock>();
-        let running = off_the_lock.enter();
-        let end = run_ai_order_with(
-            &app.state::<Mutex<Orchestrator>>(),
-            &order,
-            &attachments.unwrap_or_default(),
-            &cancel,
-        );
-        drop(running);
-        app.state::<AiOrders>().running().remove(&order_id);
-        // Without a window to hear it, the end has nowhere to go.
-        let _ = AiOrderEnded { order_id, end }.emit(&app);
-    });
+    let backend = app.state::<BackendThread>().inner().clone();
+    // Installing an update waits for the order, which also records its cost at its end.
+    let registered = app.state::<OffTheLock>().register();
+    // In its turn after the commands sent before it, so it sees the project as they leave it.
+    backend.run_beside(
+        move |orchestrator| {
+            let _running = registered.begin();
+            let attachments = attachments.unwrap_or_default();
+            run_ai_order_with(orchestrator, &order, &attachments, &cancel)
+        },
+        move |end| {
+            let end = end.unwrap_or_else(|JobAborted| aborted());
+            app.state::<AiOrders>().running().remove(&order_id);
+            // Without a window to hear it, the end has nowhere to go.
+            let _ = AiOrderEnded { order_id, end }.emit(&app);
+        },
+    );
     order_id
+}
+
+/// The end of an order that panicked, so the chat does not wait for it forever.
+fn aborted() -> AiOrderEnd {
+    AiOrderEnd {
+        status: AiOrderStatus::Failed,
+        lines: vec![AiChatLine::System {
+            ok: false,
+            text: "Der Auftrag wurde durch einen internen Fehler abgebrochen.".to_string(),
+        }],
+        changed: false,
+        select: Vec::new(),
+        usage: None,
+    }
 }
 
 /// Cancels the order `order_id`: it ends without a further change, as `cancelled`, once the
@@ -100,17 +116,14 @@ pub fn cancel_ai_order(orders: State<'_, AiOrders>, order_id: u32) {
 /// usable meanwhile.
 #[tauri::command]
 #[specta::specta]
-pub async fn check_ai_key(app: AppHandle, provider: String) -> AiKeyCheck {
-    // Async, so the main thread does not wait for the network; the blocking HTTP client
-    // runs on a thread of its own, outside the async runtime.
-    let checking = tauri::async_runtime::spawn_blocking(move || {
-        thread::spawn(move || check_key(&app.state::<Mutex<Orchestrator>>(), &provider)).join()
-    });
-    match checking.await {
-        Ok(Ok(check)) => check,
-        _ => AiKeyCheck {
+pub fn check_ai_key(app: AppHandle, provider: String) -> Answer<AiKeyCheck> {
+    Answer::beside(
+        &app.state::<BackendThread>(),
+        move |orchestrator| check_key(orchestrator, &provider),
+        || AiKeyCheck {
             ok: false,
             message: "Die Prüfung ist fehlgeschlagen.".to_string(),
         },
-    }
+        reply_of_value,
+    )
 }

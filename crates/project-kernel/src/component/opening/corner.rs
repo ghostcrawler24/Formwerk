@@ -479,19 +479,9 @@ pub(super) fn legs_in<'s>(
     else {
         return Vec::new();
     };
-    let partners: Vec<&str> = connections
-        .iter()
-        .map(|(_, end)| end.wall_id.as_str())
-        .collect();
     snapshot
-        .objects()
-        .iter()
+        .objects_hosted_by(connections.iter().map(|(_, end)| end.wall_id.as_str()))
         .filter(|object| object.kind() == &ComponentKind::Window)
-        .filter(|object| {
-            object
-                .host_reference()
-                .is_some_and(|host| partners.contains(&host))
-        })
         .filter_map(|object| {
             let json = snapshot.record(object.record_path())?.json()?;
             let corner = Corner::of(snapshot, json)?;

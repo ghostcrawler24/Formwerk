@@ -235,7 +235,7 @@ fn deleted_by_proposal(
     snapshot: &ProjectSnapshot,
     id: &str,
 ) -> bool {
-    let has_it = |snapshot: &ProjectSnapshot| snapshot.objects().iter().any(|it| it.id() == id);
+    let has_it = |snapshot: &ProjectSnapshot| snapshot.first_object(id).is_some();
     !has_it(snapshot)
         && project
             .orchestrator()
@@ -265,11 +265,7 @@ fn read_component(
     }
     let parameters = object_parameters_of(snapshot, &[id.to_string()])
         .map_err(|error| not_read(error.to_string()))?;
-    let object_type = snapshot
-        .objects()
-        .iter()
-        .find(|object| object.id() == id)
-        .map(|object| object.object_type());
+    let object_type = snapshot.first_object(id).map(|object| object.object_type());
     // The values of the type of a window or door with a type (#434): which come from the type
     // and which it overrides.
     let keys_from = |origin: ValueOrigin| -> Vec<&str> {
@@ -295,9 +291,7 @@ fn read_component(
     }
     // What the overview says of it beyond its parameters, e.g. the top and bottom of a slab.
     let further: Map<String, Value> = snapshot
-        .objects()
-        .iter()
-        .find(|object| object.id() == id)
+        .first_object(id)
         .map(|object| key_values(snapshot, object))
         .unwrap_or_default()
         .into_iter()

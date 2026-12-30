@@ -128,6 +128,23 @@ fn three_copies_get_new_ids_their_own_files_and_the_centres_at_the_spacing() {
 }
 
 #[test]
+fn the_changed_records_have_their_paths_joined_with_slashes_like_loaded_ones() {
+    let fixture = wall_with_a_window("layer-001");
+
+    let outcome = accept(&fixture, &multiply("window-001", 1, 1.5));
+
+    let paths: Vec<String> = outcome
+        .changed_records()
+        .iter()
+        .map(|record| record.path().display().to_string())
+        .collect();
+    assert!(
+        paths.contains(&"objects/wall-001/window-002.json".to_string()),
+        "{paths:?}"
+    );
+}
+
+#[test]
 fn a_copy_off_the_end_of_the_wall_blocks_the_whole_change() {
     let fixture = wall_with_a_window("layer-001");
 

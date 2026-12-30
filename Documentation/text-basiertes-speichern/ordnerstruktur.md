@@ -252,7 +252,7 @@ Gebaut mit [#455](https://github.com/ghostcrawler24/Formwerk/issues/455) ([ADR 0
 
 ## provenance/merge/
 
-Jeder Merge schreibt eine eigene Datei `provenance/merge/<Zeit>-<Kurz-ID>.json` (Zeit ohne `:`, Kurz-ID = die ersten sieben Zeichen des Commits der Quelle), zwei Branches schreiben nie dieselbe; Felder und Antworten siehe [Git-Struktur](../git-struktur/git-struktur-README.md#merge-und-konflikte). Seit [#458](https://github.com/ghostcrawler24/Formwerk/issues/458) ([ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)) hat sie das Feld **`mainIds`**: welche Branch ID beim ersten Ankommen in `main` welche Main ID bekam, in der Reihenfolge der Vergabe; leer bei einem Merge in einen anderen Branch.
+Jeder Merge schreibt eine eigene Datei `provenance/merge/<Zeit>-<Kurz-ID>.json` (Zeit ohne `:`, Kurz-ID = die ersten sieben Zeichen des Commits der Quelle), zwei Branches schreiben nie dieselbe; Felder und Antworten siehe [Git-Struktur](../git-struktur/git-struktur-README.md#merge-und-konflikte). Seit [#458](https://github.com/ghostcrawler24/Formwerk/issues/458) ([ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md)) hat sie das Feld **`mainIds`**: welche Branch ID beim ersten Ankommen in `main` welche Main ID bekam, in der Reihenfolge der Vergabe; leer bei einem Merge in einen anderen Branch. Ohne Merge schreibt sie *Auswahl in main übernehmen* mit `"kind": "takeOver"` und das Ankommen beim Öffnen mit `"kind": "arrival"` ([#544](https://github.com/ghostcrawler24/Formwerk/issues/544)); beim Ankommen sind `source` und die drei Commit-Felder leer.
 
 ```json
 "mainIds": [

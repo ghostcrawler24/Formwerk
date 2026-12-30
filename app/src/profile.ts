@@ -1,0 +1,56 @@
+/**
+ * The measured parts of an action in the webview (#491): each leaves a `performance.measure`
+ * entry with a fixed name, for the profiler of the webview and the measuring script. With
+ * `FORMWERK_PROFILE=1` the desktop app sets {@link Window.__FORMWERK_PROFILE__} before the UI
+ * starts (`app/src-tauri/src/profile_log.rs`); then each entry also goes to the console, as a
+ * line with the prefix of the profile lines of the core.
+ */
+
+/** What each line of the profile starts with, here and in the log of the core. */
+export const PROFILE_PREFIX = "formwerk-profile";
+
+/** The names of the `performance.measure` entries. */
+export const PROFILE_MEASURES = {
+  /**
+   * A command whose answer holds the state of the project, from the call until the parsed
+   * answer is there: the work of the core and the serialization of its answer (both in the
+   * core's own line), the transfer and the parsing.
+   */
+  receiveState: "formwerk-profile:receive-state",
+  /** `setScene` of the 3D view. */
+  setSceneModel: "formwerk-profile:set-scene-3d",
+  /** `setScene` of a floor plan. */
+  setScenePlan: "formwerk-profile:set-scene-plan",
+} as const;
+
+export type ProfileMeasure = (typeof PROFILE_MEASURES)[keyof typeof PROFILE_MEASURES];
+
+declare global {
+  interface Window {
+    /** Set by the desktop app started with `FORMWERK_PROFILE=1`. */
+    __FORMWERK_PROFILE__?: boolean;
+  }
+}
+
+/**
+ * Leaves the entry `name` from `start` (a `performance.now()`) until now; `command` is the
+ * method of the backend it belongs to, if it belongs to one.
+ */
+export function measureSince(name: ProfileMeasure, start: number, command?: string): void {
+  const end = performance.now();
+  performance.measure(name, { start, end, detail: { command } });
+  if (window.__FORMWERK_PROFILE__ === true) {
+    // `command` is left out of the JSON where it is undefined.
+    console.info(`${PROFILE_PREFIX} ${JSON.stringify({ measure: name, command, ms: end - start })}`);
+  }
+}
+
+/** Runs `work` as the entry `name`. */
+export function measured<T>(name: ProfileMeasure, work: () => T): T {
+  const start = performance.now();
+  try {
+    return work();
+  } finally {
+    measureSince(name, start);
+  }
+}

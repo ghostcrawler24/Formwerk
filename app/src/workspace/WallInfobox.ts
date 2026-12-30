@@ -11,6 +11,7 @@ import type {
 import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
 import { roundCoordinate } from "../plan/WallPlan";
+import { useProjectFields } from "./ReadOnlyField";
 import { appearanceFields } from "./AppearanceInfobox";
 import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
@@ -102,7 +103,9 @@ export function useWallInfobox({
           },
           referenceSide: switchReferenceSide,
         });
-  useInfobox(fields);
+  // The presets of the next wall are no change of the project.
+  const projectFields = useProjectFields(fields);
+  useInfobox(wallTool === null ? projectFields : fields);
 }
 
 /**

@@ -14,11 +14,11 @@ use git2::{
     Branch, BranchType, Commit, Cred, Direction, ErrorClass, ErrorCode, FetchOptions, Index,
     IndexAddOption, IndexEntry, IndexTime, ObjectType, Oid, PushOptions, Remote, RemoteCallbacks,
     RemoteConnection, Repository, RepositoryInitOptions, RepositoryOpenFlags, Signature, Sort,
-    Status, StatusOptions, TreeWalkMode, TreeWalkResult,
+    Status, StatusOptions, Tree, TreeWalkMode, TreeWalkResult,
 };
 use version_control::{
-    BranchInfo, ChangedFile, CommitInfo, RemoteAccess, RepositorySetup, Upstream, VersionControl,
-    VersionControlError, parse_commit_message,
+    BranchInfo, ChangedFile, CommitDifference, CommitInfo, RemoteAccess, RepositorySetup, Upstream,
+    VersionControl, VersionControlError, parse_commit_message,
 };
 
 /// Default branch of a new repository, as on GitHub (M9).
@@ -216,6 +216,36 @@ impl VersionControl for GitVersionControl {
             Ok(()) => Err(git_failed(error)),
         })?;
         written
+    }
+
+    fn differences_of_commit(
+        &self,
+        project_folder: &Path,
+        commit_id: &str,
+        files: &[(String, &[u8])],
+        wanted: &dyn Fn(&str) -> bool,
+    ) -> Result<Vec<CommitDifference>, VersionControlError> {
+        let failed = |error: git2::Error| VersionControlError::CommitState {
+            commit_id: commit_id.to_string(),
+            message: error.message().to_string(),
+        };
+        let repository = open_repository(project_folder)?;
+        let mut differences = Vec::new();
+        repository
+            .find_commit(Oid::from_str(commit_id).map_err(failed)?)
+            .and_then(|commit| commit.tree())
+            .and_then(|tree| {
+                GivenFolder::of(files)?.differences_of(
+                    &repository,
+                    &tree,
+                    "",
+                    wanted,
+                    &mut differences,
+                )
+            })
+            .map_err(failed)?;
+        differences.sort_by(|left, right| left.path.cmp(&right.path));
+        Ok(differences)
     }
 
     fn current_branch(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError> {
@@ -1145,6 +1175,131 @@ fn commit_folder(
         .commit(Some("HEAD"), &author, &author, message, &tree, &parents)
         .map_err(failed)?;
     Ok(id.to_string())
+}
+
+/// A folder of the files [`VersionControl::differences_of_commit`] compares a commit with. Git
+/// names every file and every folder by a hash of what is in it, so a folder with the ID of the
+/// one in the commit has the same files, and nothing below it needs to be read.
+#[derive(Default)]
+struct GivenFolder<'files> {
+    /// The ID of each file by its name.
+    files: BTreeMap<&'files str, Oid>,
+    folders: BTreeMap<&'files str, GivenFolder<'files>>,
+}
+
+impl<'files> GivenFolder<'files> {
+    /// The project folder with `files`, by path and bytes.
+    fn of(files: &'files [(String, &[u8])]) -> Result<Self, git2::Error> {
+        let mut root = Self::default();
+        for (path, content) in files {
+            let (parents, name) = path.rsplit_once('/').unwrap_or(("", path));
+            let folder = parents
+                .split('/')
+                .filter(|parent| !parent.is_empty())
+                .fold(&mut root, |folder, parent| {
+                    folder.folders.entry(parent).or_default()
+                });
+            folder
+                .files
+                .insert(name, Oid::hash_object(ObjectType::Blob, content)?);
+        }
+        Ok(root)
+    }
+
+    /// The ID Git gives a folder with exactly these files, none of them executable.
+    fn id(&self) -> Result<Oid, git2::Error> {
+        // Git sorts the entries by name, a folder as if its name ended in `/`.
+        let mut entries: BTreeMap<String, (&str, &str, Oid)> = BTreeMap::new();
+        for (name, id) in &self.files {
+            entries.insert(name.to_string(), ("100644", name, *id));
+        }
+        for (name, folder) in &self.folders {
+            entries.insert(format!("{name}/"), ("40000", name, folder.id()?));
+        }
+        let mut tree = Vec::new();
+        for (mode, name, id) in entries.into_values() {
+            tree.extend_from_slice(format!("{mode} {name}\0").as_bytes());
+            tree.extend_from_slice(id.as_bytes());
+        }
+        Oid::hash_object(ObjectType::Tree, &tree)
+    }
+
+    /// Adds to `differences` how the folder `tree` of a commit differs from this one; `parent`
+    /// is its path, empty or ending in `/`.
+    fn differences_of(
+        &self,
+        repository: &Repository,
+        tree: &Tree<'_>,
+        parent: &str,
+        wanted: &dyn Fn(&str) -> bool,
+        differences: &mut Vec<CommitDifference>,
+    ) -> Result<(), git2::Error> {
+        if self.id()? == tree.id() {
+            return Ok(());
+        }
+        let nothing = GivenFolder::default();
+        for entry in tree.iter() {
+            let name = String::from_utf8_lossy(entry.name_bytes());
+            let path = format!("{parent}{name}");
+            match entry.kind() {
+                Some(ObjectType::Tree) => self
+                    .folders
+                    .get(name.as_ref())
+                    .unwrap_or(&nothing)
+                    .differences_of(
+                        repository,
+                        &repository.find_tree(entry.id())?,
+                        &format!("{path}/"),
+                        wanted,
+                        differences,
+                    )?,
+                Some(ObjectType::Blob) => {
+                    let given = self.files.get(name.as_ref());
+                    if given != Some(&entry.id()) && (given.is_some() || wanted(&path)) {
+                        let content = repository.find_blob(entry.id())?.content().to_vec();
+                        differences.push(CommitDifference {
+                            path,
+                            content: Some(content),
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        let has = |name: &str, kind| {
+            tree.get_name(name)
+                .is_some_and(|entry| entry.kind() == Some(kind))
+        };
+        for name in self.files.keys() {
+            if !has(name, ObjectType::Blob) {
+                differences.push(missing(format!("{parent}{name}")));
+            }
+        }
+        for (name, folder) in &self.folders {
+            if !has(name, ObjectType::Tree) {
+                folder.all_missing(&format!("{parent}{name}/"), differences);
+            }
+        }
+        Ok(())
+    }
+
+    /// Adds every file of this folder, whose path is `parent`, as one the commit does not have.
+    fn all_missing(&self, parent: &str, differences: &mut Vec<CommitDifference>) {
+        for name in self.files.keys() {
+            differences.push(missing(format!("{parent}{name}")));
+        }
+        for (name, folder) in &self.folders {
+            folder.all_missing(&format!("{parent}{name}/"), differences);
+        }
+    }
+}
+
+/// The file `path`, which a commit does not have.
+fn missing(path: String) -> CommitDifference {
+    CommitDifference {
+        path,
+        content: None,
+    }
 }
 
 /// Whether `path` is a file in `folder`.

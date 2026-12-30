@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 
-import type { ModelBranch } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import type { ModelBranch, ProjectState } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
+import { useBranches } from "./Branches";
 import { onBranchDeleted } from "./GitBranches";
 import { onModelCommitted } from "./ModelCommitDialog";
 
@@ -27,27 +27,18 @@ export function useBranchReload(reload: unknown): unknown {
 }
 
 /**
- * The Model Branches of the open project, loaded anew with every `reload` (see
- * {@link useBranchReload}); empty until the core answered. The one query of the workspace for
+ * The Model Branches of the open project (see {@link useBranches}), loaded anew with every new
+ * `project` and every Model Commit; empty until the core answered. The one query of the workspace for
  * its views: which branch is the current one (see {@link currentBranch}), which a view can
  * overlay and which a comparison can take as its base.
  */
-export function useModelBranches(reload: unknown): readonly ModelBranch[] {
-  const backend = useBackend();
-  const [branches, setBranches] = useState<readonly ModelBranch[]>([]);
-  useEffect(() => {
-    let mounted = true;
-    void backend.branches().then((result) => {
-      if (mounted) {
-        setBranches(result.status === "ok" ? result.data : []);
-      }
-    });
-    return () => {
-      mounted = false;
-    };
-  }, [backend, reload]);
-  return branches;
+export function useModelBranches(project: ProjectState): readonly ModelBranch[] {
+  const { loaded } = useBranches(project, useModelCommits());
+  return loaded.kind === "loaded" ? loaded.branches : NO_BRANCHES;
 }
+
+/** The same empty list every render, until the core answered. */
+const NO_BRANCHES: readonly ModelBranch[] = [];
 
 /** The name of the current one of `branches`; `null` without one. */
 export function currentBranch(branches: readonly ModelBranch[]): string | null {

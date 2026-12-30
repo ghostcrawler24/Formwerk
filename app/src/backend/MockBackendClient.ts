@@ -20,6 +20,7 @@ import type {
   AiUsage,
   AvailableUpdate,
   BackendClient,
+  BackendProgress,
   CadAttributeEdit,
   CadAttributeKind,
   CadAttributeList,
@@ -51,6 +52,7 @@ import type {
   ParameterDefinition,
   ParameterSetting,
   ParameterValue,
+  ProgressAction,
   ProjectSettings,
   ProjectState,
   RenovationFilter,
@@ -424,6 +426,8 @@ export class MockBackendClient implements BackendClient {
   readonly #update: MockBackendState["update"];
   /** The Zwischenablage of the open project (#325); `null` while empty. */
   #clipboard: MockClipboard | null = null;
+  /** Who hears the progress of a long action (#502). */
+  readonly #progressListeners = new Set<(progress: BackendProgress) => void>();
 
   constructor(state: MockBackendState = {}) {
     this.#recentProjects = state.recentProjects?.map((project) => ({ ...project })) ?? [];
@@ -501,7 +505,7 @@ export class MockBackendClient implements BackendClient {
       const verb = missing.length === 1 ? "fehlt" : "fehlen";
       return error(`„${folder}“ ist kein Formwerk-Projekt: ${missing.join(" und ")} ${verb}.`);
     }
-    return this.#open(contents.project);
+    return this.#open(contents.project, this.#startAttributes, "openProject");
   }
 
   closeProject(): Promise<void> {
@@ -797,7 +801,7 @@ export class MockBackendClient implements BackendClient {
     if (title.trim() === "") {
       return "Ein Model Commit braucht einen Titel.";
     }
-    const blocked = commitBlocked(state);
+    const blocked = commitBlocked(project.checked);
     if (blocked !== null) {
       return blocked;
     }
@@ -862,6 +866,7 @@ export class MockBackendClient implements BackendClient {
         return failure(branches);
       }
       project.recordBranchCode(this.#nextCommitId(), name, given);
+      this.#reportAll("createBranch", project.answer());
       return project.branches();
     });
   }
@@ -916,6 +921,7 @@ export class MockBackendClient implements BackendClient {
         return state;
       }
       project.recordBranchCode(this.#nextCommitId(), name, given);
+      this.#reportAll("createBranch", state);
       return state;
     });
   }
@@ -935,7 +941,14 @@ export class MockBackendClient implements BackendClient {
     name: string,
     choice: SwitchChoice | null = null,
   ): Promise<Result<ProjectState, ErrorMessage>> {
-    return this.#query((project) => this.#switch(project, name, choice));
+    return this.#query((project) => {
+      const current = project.branches().find((branch) => branch.current)?.name;
+      const state = this.#switch(project, name, choice);
+      if (!(state instanceof Failure) && current !== name) {
+        this.#reportAll("switchBranch", state);
+      }
+      return state;
+    });
   }
 
   /** {@link switchBranch} in `project`. */
@@ -982,7 +995,11 @@ export class MockBackendClient implements BackendClient {
         }
       }
       const state = project.migrateCurrentBranch(this.#nextCommitId());
-      return typeof state === "string" ? failure(state) : state;
+      if (typeof state === "string") {
+        return failure(state);
+      }
+      this.#reportAll("migrateBranch", state);
+      return state;
     });
   }
 
@@ -1034,7 +1051,7 @@ export class MockBackendClient implements BackendClient {
     const project = { ...state.project, folder };
     this.#folders.set(folder, { project, workingChanges: false });
     // Opened first, which makes it the most recent project; the commits give its state then.
-    void this.#open(project, state.attributes);
+    void this.#open(project, state.attributes, "openProject");
     this.#project?.adoptClone(address.trim(), repository, branch);
     return Promise.resolve({ status: "ok", data: this.#project?.answer() ?? project });
   }
@@ -1125,8 +1142,12 @@ export class MockBackendClient implements BackendClient {
       if (typeof pulled === "string") {
         return failure(pulled);
       }
+      if (pulled.kind !== "upToDate") {
+        this.#reportComputing("pull");
+      }
       if (pulled.kind === "fastForwarded") {
         this.#ai.discardSet();
+        this.#reportAll("pull", pulled.project);
       }
       return pulled;
     });
@@ -1143,7 +1164,11 @@ export class MockBackendClient implements BackendClient {
         return failure(refusal);
       }
       const unreachable = project.remote() === null ? null : this.#remoteRefusal(project);
-      return unreachable !== null ? failure(unreachable) : orFailure(project.updateBranch());
+      if (unreachable !== null) {
+        return failure(unreachable);
+      }
+      this.#reportComputing("updateBranch");
+      return orFailure(project.updateBranch());
     });
   }
 
@@ -1281,12 +1306,20 @@ export class MockBackendClient implements BackendClient {
         return failure(unreachable);
       }
       project.fetch();
-      return orFailure(this.#startIntoMain(project, source));
+      this.#reportComputing("startMerge");
+      return orFailure(this.#startIntoMain(project, source, "startMerge"));
     });
   }
 
-  /** After the Fetch: `main` up to `origin/main`, then the merge of `source` into it. */
-  #startIntoMain(project: MockProject, source: string): MergeIntoMain | string {
+  /**
+   * After the Fetch: `main` up to `origin/main`, reported as `action` if there is one, then the
+   * merge of `source` into it.
+   */
+  #startIntoMain(
+    project: MockProject,
+    source: string,
+    action?: ProgressAction,
+  ): MergeIntoMain | string {
     const upstream = project.branches().find((branch) => branch.current)?.upstream;
     if (upstream !== undefined && upstream !== null && upstream.behind > 0) {
       const pulled = project.pull();
@@ -1297,6 +1330,9 @@ export class MockBackendClient implements BackendClient {
         return { kind: "pulling", merge: pulled.merge, moved: pulled.moved };
       }
       this.#ai.discardSet();
+      if (action !== undefined && pulled.kind === "fastForwarded") {
+        this.#reportAll(action, pulled.project);
+      }
     }
     const started = project.mergeStart(source);
     if (typeof started === "string") {
@@ -1337,9 +1373,10 @@ export class MockBackendClient implements BackendClient {
           return failure(finished);
         }
         this.#intoMain = null;
+        this.#reportAll("finishMerge", finished);
         return { kind: "finished", project: finished };
       }
-      for (;;) {
+      for (let tries = 1; ; tries++) {
         const running = project.mergeState();
         // A step open or an error in the result: refused as the merge commit refuses it.
         if (running?.result?.canFinish !== true) {
@@ -1347,6 +1384,11 @@ export class MockBackendClient implements BackendClient {
           return typeof refused === "string"
             ? failure(refused)
             : { kind: "finished", project: refused };
+        }
+        if (tries === 1) {
+          // The core loads the merged project before the first Push and reports it then, and no
+          // later try; the mock has it only after the Push, so it counts the state before.
+          this.#reportAll("finishMerge", project.answer());
         }
         this.#beforeMergePush?.();
         const unreachable = this.#remoteRefusal(project);
@@ -1399,7 +1441,14 @@ export class MockBackendClient implements BackendClient {
    * Change Set lapses.
    */
   mergeFinish(): Promise<Result<ProjectState, ErrorMessage>> {
-    return this.#query((project) => orFailure(this.#finishMerge(project)));
+    return this.#query((project) => {
+      const state = this.#finishMerge(project);
+      if (typeof state === "string") {
+        return failure(state);
+      }
+      this.#reportAll("finishMerge", state);
+      return state;
+    });
   }
 
   /** The merge commit of {@link mergeFinish}; the core's message if it is refused. */
@@ -1666,7 +1715,13 @@ export class MockBackendClient implements BackendClient {
     branch: string,
     entityIds: string[],
   ): Promise<Result<ChangeResult, ErrorMessage>> {
-    return this.#result((project) => project.takeOverFromBranch(branch, entityIds));
+    return this.#result((project) => {
+      const result = project.takeOverFromBranch(branch, entityIds);
+      if (result.status === "ok" && result.data.status === "accepted") {
+        this.#reportAll("takeOver", result.data.state);
+      }
+      return result;
+    });
   }
 
   /** „Einfügen“ (#325) on `storey`, see {@link pasteFromClipboard}. */
@@ -2066,6 +2121,16 @@ export class MockBackendClient implements BackendClient {
     return this.#ai.onEnded(listener);
   }
 
+  onBackendProgress(listener: (progress: BackendProgress) => void): () => void {
+    this.#progressListeners.add(listener);
+    return () => void this.#progressListeners.delete(listener);
+  }
+
+  /** Tells every listener `progress`; tests use it to stop an action halfway. */
+  reportProgress(progress: BackendProgress): void {
+    this.#progressListeners.forEach((listener) => listener(progress));
+  }
+
   /**
    * „AI Access ändern“ (#225), one Undo Step „Für KI sperren“ or „Für KI freigeben“, see
    * {@link changeAiAccess}.
@@ -2395,11 +2460,13 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * Opens `project`: it becomes the open project, without Undo Steps, and the first
-   * recently used one.
+   * recently used one. With `action`, its components are reported as the progress of that
+   * action (#502), as the core does; a project without components reports nothing.
    */
   #open(
     project: ProjectState,
     attributes: MockAttributes = this.#startAttributes,
+    action?: ProgressAction,
   ): Promise<Result<ProjectState, ErrorMessage>> {
     this.#ai.discardSet();
     this.#clipboard = null;
@@ -2417,7 +2484,25 @@ export class MockBackendClient implements BackendClient {
       entry,
       ...this.#recentProjects.filter((other) => other.folder !== project.folder),
     ].slice(0, MAX_RECENT_PROJECTS);
-    return Promise.resolve({ status: "ok", data: this.#project.answer() });
+    const state = this.#project.answer();
+    if (action !== undefined) {
+      this.#reportAll(action, state);
+    }
+    return Promise.resolve({ status: "ok", data: state });
+  }
+
+  /** Reports the components of `state` as the progress of `action`, from 0 to all of them. */
+  #reportAll(action: ProgressAction, state: ProjectState): void {
+    const { meshes } = state.allStoreysScene;
+    const total = new Set(meshes.map((mesh) => mesh.entityId)).size;
+    for (let done = 0; total > 0 && done <= total; done++) {
+      this.reportProgress({ action, done, total });
+    }
+  }
+
+  /** Reports that `action` has what it needs of the network and computes now (#503). */
+  #reportComputing(action: ProgressAction): void {
+    this.reportProgress({ action, done: 0, total: 0 });
   }
 }
 

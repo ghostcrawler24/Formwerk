@@ -30,7 +30,7 @@ use crate::plan_area::PlanPart;
 use crate::project_settings::project_settings;
 use crate::representation::string_field;
 use crate::validation::{ValidationDiagnostic, ValidationSeverity};
-use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// The code of the hint „schmale Tür“ (#347): the clear width of the door is below
 /// `minimumDoorClearWidth` of the Project Settings. A warning of its own kind, which the UI
@@ -240,8 +240,13 @@ impl ComponentModule for Door {
         opening::plan_parts(snapshot, json)
     }
 
-    fn quantities(&self, snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {
-        opening::quantities(snapshot, json)
+    fn quantities(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &Value,
+        derived: &DerivedModel,
+    ) -> BTreeMap<String, f64> {
+        opening::quantities(snapshot, json, derived)
     }
 }
 

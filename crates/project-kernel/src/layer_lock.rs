@@ -98,9 +98,7 @@ pub(crate) fn record_json<'s>(
 fn locked_layer<'s>(snapshot: &'s ProjectSnapshot, object: &Value) -> Option<&'s CadAttribute> {
     let layer = string_field(object, "layerRef")?;
     snapshot
-        .cad_attributes()
-        .iter()
-        .find(|entry| entry.kind() == CadAttributeKind::Layer && entry.id() == layer)
+        .cad_attribute_of(CadAttributeKind::Layer, layer)
         .filter(|layer| layer.json().get("locked").and_then(Value::as_bool) == Some(true))
 }
 

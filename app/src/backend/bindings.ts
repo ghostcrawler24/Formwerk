@@ -2318,7 +2318,7 @@ async checkForUpdate() : Promise<Result<AvailableUpdate | null, ErrorMessage>> {
 /**
  * *Installieren und neu starten* (#530): loads the new version, checks its signature, installs
  * it and restarts Formwerk, so a success answers nothing the UI could still read. It waits
- * for what writes: the write of the project, an exchange with GitHub and an order to the AI.
+ * for what writes: every command sent before, an exchange with GitHub and an order to the AI.
  * An error means the installed version stays: the package is not signed by Formwerk, there is
  * no connection, one of those does not end, or the installing failed.
  */
@@ -2336,9 +2336,11 @@ async installUpdate() : Promise<Result<null, ErrorMessage>> {
 
 
 export const events = __makeEvents__<{
-aiOrderEnded: AiOrderEnded
+aiOrderEnded: AiOrderEnded,
+backendProgress: BackendProgress
 }>({
-aiOrderEnded: "ai-order-ended"
+aiOrderEnded: "ai-order-ended",
+backendProgress: "backend-progress"
 })
 
 /** user-defined constants **/
@@ -3259,6 +3261,14 @@ version: string;
  */
 notes: string | null }
 /**
+ * How far a long action has come (#502): `done` of `total` components, e.g. „120 / 501
+ * Bauteile“. `total` stays the same during an action, `done` never falls and ends at `total`. An
+ * action begins and ends with its command, not with its events: the first one comes once the
+ * project is loaded, and without components there is none. An action that waits for the network
+ * first tells with 0 of 0 that it computes now (#503); its number comes later, or not at all.
+ */
+export type BackendProgress = { action: ProgressAction; done: number; total: number }
+/**
  * The code suggested for a new branch (#455).
  */
 export type BranchCodeSuggestion = { 
@@ -3414,7 +3424,7 @@ message: string | null;
  */
 notice?: string | null; 
 /**
- * State of the open project after the change, reloaded through the kernel; for a
+ * State of the open project after the change, as the kernel wrote it; for a
  * blocked change the state before it.
  */
 state: ProjectState; 
@@ -4287,8 +4297,9 @@ export type ModelCommit = {
  */
 commitId: string }
 /**
- * An own new object of the local `main` that moved up from its Main ID to the next free
- * number on a Pull, e.g. from `wall-016` to `wall-017` (#463).
+ * An object that has another ID now: an own new one of the local `main` that moved up from its
+ * Main ID to the next free number on a Pull, e.g. from `wall-016` to `wall-017` (#463), or one
+ * that got its Main ID for its Branch ID when the project was opened (#544).
  */
 export type MovedId = { from: string; to: string }
 /**
@@ -4826,6 +4837,46 @@ export type ParameterState = { state: "missing" } | { state: "set"; value: JsonV
  */
 export type ParameterValue = number | string | boolean | ParameterSetting[][]
 /**
+ * An action that reports its progress, as the UI knows it.
+ */
+export type ProgressAction = 
+/**
+ * A project is opened, also one that was just cloned.
+ */
+"openProject" | 
+/**
+ * Another Model Branch becomes the current one.
+ */
+"switchBranch" | 
+/**
+ * A new Model Branch is made and becomes the current one, also at a commit of the history.
+ */
+"createBranch" | 
+/**
+ * The current branch from before the ID system is migrated (#465).
+ */
+"migrateBranch" | 
+/**
+ * The commits of the Upstream come into the current branch, or their merge starts.
+ */
+"pull" | 
+/**
+ * „Branch aktualisieren“: the merge of `main` into the current branch starts.
+ */
+"updateBranch" | 
+/**
+ * A merge starts, also „In main mergen“ with its Fetch.
+ */
+"startMerge" | 
+/**
+ * „Merge abschließen“, also with the Push of „In main mergen“.
+ */
+"finishMerge" | 
+/**
+ * Components of another branch come into the current one.
+ */
+"takeOver"
+/**
  * A Validation Error or Warning of the Project Kernel.
  */
 export type ProjectDiagnostic = { 
@@ -4969,6 +5020,13 @@ renovationFilter?: RenovationFilter;
  * it stays until the project is opened again or another branch is checked out.
  */
 idMigrationPending?: string | null; 
+/**
+ * The objects that arrived in `main` when the project was opened (#544, ADR 0019), each
+ * from its Branch ID to the Main ID it got: `main` had no commit yet, e.g. in a copy of
+ * the folder of a branch without its repository. For the notice of the App; it stays
+ * until the project is opened again or loaded after a checkout. Left out when none did.
+ */
+arrivedInMain?: MovedId[]; 
 /**
  * The entities that have a Main ID and had a Branch ID before (#461, ADR 0019), by Branch
  * ID: how to show the current ID for an old one in texts, search and the Infobox. Left

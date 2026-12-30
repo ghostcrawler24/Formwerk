@@ -10,14 +10,14 @@ import type {
   ProjectUnits,
   SceneWall,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useBackendActivity } from "../backend/BackendContext";
 import { useAction } from "../layout/contract";
 import { distance, samePoint } from "../plan/Plane";
 import { axisArc } from "../plan/WallPlan";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ProjectPoint, ViewportPointer } from "../viewport";
 import { activeLayerFallback, newWallLayer } from "./ActiveLayer";
-import type { ChangeHandler } from "./Changes";
+import { refused, type ChangeHandler } from "./Changes";
 import { drawingAid, liveValues, snapRadiusAt, type ConnectedPoint } from "./DrawingAid";
 import type { InputAids } from "./InputAids";
 import { TOOL_PRESETS_DIALOG, useToolPresetsDialog } from "./ObjectSettingsDialog";
@@ -190,6 +190,7 @@ export function useWallTool({
   onMethodChange: (method: WallMethod) => void;
 }): WallTool {
   const backend = useBackend();
+  const activity = useBackendActivity();
   const units = useUnits();
   const rule = wallMethod(method);
   // The points of the walls being drawn, the last one the origin of the next, and the
@@ -406,9 +407,9 @@ export function useWallTool({
     if (chain && last !== null && samePoint(last.point, point.point)) {
       return;
     }
-    const refused = points.length === 0 ? (rule.refusesStart?.(point) ?? null) : null;
-    setRefusal(refused);
-    if (refused !== null) {
+    const startRefusal = points.length === 0 ? (rule.refusesStart?.(point) ?? null) : null;
+    setRefusal(startRefusal);
+    if (startRefusal !== null) {
       return;
     }
     const added = [...points, point];
@@ -438,10 +439,14 @@ export function useWallTool({
     setAidPreview(lastEvent === null ? [] : drawingAid({ pointer: lastEvent, walls, aids }).preview);
     const made = rule.walls(ended, closed, context);
     if (made.walls.length > 0) {
-      void createWallsOf(made);
+      // It reads the presets first: a Rückgängig sent meanwhile comes after the walls.
+      void activity.inOrder((inTurn) => createWallsOf(inTurn, made));
     }
   };
-  const createWallsOf = async ({ walls: made, chain: madeChain }: PlannedWalls) => {
+  const createWallsOf = async (
+    backend: BackendClient,
+    { walls: made, chain: madeChain }: PlannedWalls,
+  ) => {
     const loaded = loadedPresets.current ?? (await (loading.current ?? loadPresets(backend)));
     let layer = newWallLayer(aids, loaded.list);
     let notice: string | null = null;
@@ -473,6 +478,10 @@ export function useWallTool({
   /** Ends a chain of two points or more at its last point; whether it did. */
   const end = (): boolean => {
     if (!active || !chain || points.length < 2) {
+      return false;
+    }
+    // In the first moment of a long action the chain stays (#502); a click never gets here.
+    if (refused(activity.refusal(), handleChange)) {
       return false;
     }
     finish(points, false);
@@ -587,6 +596,7 @@ export const WALL_TOOL = {
   id: "wall",
   action: { id: "wall-tool", label: "Wand", title: "Wand (W)", icon: "wall" },
   shortcut: "W",
+  changesProject: true,
   use: useWallInstance,
 } as const satisfies ToolDescription;
 

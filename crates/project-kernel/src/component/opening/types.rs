@@ -43,7 +43,7 @@ const OWN_GROUPS: [ParameterGroup; 5] = [
 ];
 
 /// The schema of the fields of the window or door `kind`.
-fn schema_of(kind: &ComponentKind) -> ParameterSchema {
+fn schema_of(kind: &ComponentKind) -> &'static ParameterSchema {
     match kind {
         ComponentKind::Door => door::door_fields(),
         _ => window::window_fields(),
@@ -108,10 +108,7 @@ fn type_kind_of(json: &Value) -> Option<(ComponentKind, CadAttributeKind)> {
 pub(crate) fn type_of<'s>(snapshot: &'s ProjectSnapshot, json: &Value) -> Option<&'s CadAttribute> {
     let (_, kind) = type_kind_of(json)?;
     let id = json.get("references")?.get(TYPE_REF)?.as_str()?;
-    snapshot
-        .cad_attributes()
-        .iter()
-        .find(|entry| entry.id() == id && entry.kind() == kind)
+    snapshot.cad_attribute_of(kind, id)
 }
 
 /// The window or door `json` as its values resolve: below `parameters`, what its record lacks
@@ -332,7 +329,7 @@ pub fn parameter_origins(
     Ok(own_fields(&kind)
         .into_iter()
         .map(|field| {
-            let origin = if is_overridden(&schema, &field, json, &of_type) {
+            let origin = if is_overridden(schema, &field, json, &of_type) {
                 ValueOrigin::Override
             } else {
                 ValueOrigin::Type
@@ -398,9 +395,7 @@ pub(crate) fn opening_kind(
     entity_id: &str,
 ) -> Result<(ComponentKind, CadAttributeKind), ProjectKernelError> {
     snapshot
-        .objects()
-        .iter()
-        .find(|object| object.id() == entity_id)
+        .first_object(entity_id)
         .and_then(|object| match object.kind() {
             ComponentKind::Window => Some((ComponentKind::Window, CadAttributeKind::WindowType)),
             ComponentKind::Door => Some((ComponentKind::Door, CadAttributeKind::DoorType)),
@@ -446,7 +441,7 @@ pub(crate) fn overrides(
     json: &Value,
     entry: &Value,
 ) -> bool {
-    is_overridden(&schema_of(kind), field, json, &as_record(entry))
+    is_overridden(schema_of(kind), field, json, &as_record(entry))
 }
 
 /// Auf Typ zurücksetzen (#345): removes the value of `field` from the window or door `json`
@@ -456,7 +451,7 @@ pub(crate) fn overrides(
 pub(crate) fn reset(kind: &ComponentKind, field: &SchemaField, json: &mut Value, entry: &Value) {
     let schema = schema_of(kind);
     let of_type = as_record(entry);
-    if !is_overridden(&schema, field, json, &of_type) {
+    if !is_overridden(schema, field, json, &of_type) {
         return;
     }
     remove_at(json, &field.path);
@@ -468,7 +463,7 @@ pub(crate) fn reset(kind: &ComponentKind, field: &SchemaField, json: &mut Value,
         let switches_on = schema
             .fields()
             .iter()
-            .any(|other| other.path == path && is_switch_object(&schema, other))
+            .any(|other| other.path == path && is_switch_object(schema, other))
             && !value_at(&of_type, path).is_some_and(Value::is_object);
         if !empty || switches_on {
             break;

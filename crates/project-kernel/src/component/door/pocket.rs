@@ -206,9 +206,7 @@ pub(super) fn errors(
 
     // Only the 3D Objects of the same wall, like the overlap of the openings (`opening/mod.rs`).
     let others = snapshot
-        .objects()
-        .iter()
-        .filter(|object| object.host_reference() == Some(host_ref))
+        .objects_hosted_by([host_ref])
         .filter_map(|object| snapshot.record(object.record_path()));
     for other_record in others {
         let Some(other) = other_record.json() else {

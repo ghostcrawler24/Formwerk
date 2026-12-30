@@ -6,7 +6,7 @@
 //! away there once.
 
 use geometry::{CutArea, LayerKind, PlanCut, Solid, WallBody, WallEnd, WallTee};
-use project_kernel::{derive_wall_parameters, load_project};
+use project_kernel::{DerivedModel, load_project};
 use serde_json::json;
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -210,13 +210,12 @@ fn walls_of_a_project_joined_to_an_x_meet_in_the_middle() {
             json!({ "end": [{ "wallRef": "wall-a", "end": "body" }] }),
         );
     }
-    let walls = derive_wall_parameters(&load_project(fixture.path()).unwrap());
+    let derived = DerivedModel::of(&load_project(fixture.path()).unwrap());
     let joined = |id: &str| {
-        let wall = walls
-            .iter()
-            .find(|wall| wall.entity_id() == id)
+        let wall = derived
+            .wall(id)
             .expect("the wall should have typed parameters");
-        WallBody::joined(wall, &walls)
+        WallBody::joined(wall, &derived)
     };
 
     assert_polygons(

@@ -2,18 +2,16 @@
 //! branch with a Branch Code in `branch-codes.json` they are Branch IDs with that code. The
 //! orchestrator sets it when it loads the open project (opening, after every change and every
 //! switch of branch) and gives it to every change of the kernel; a merge result and the states
-//! of other commits stay without one. The random parts of Branch IDs come from the source
-//! [`Orchestrator::set_id_random`] gives, real ones by default.
+//! of other commits stay without one. Git beside Formwerk may make another branch the current one
+//! without changing a record; [`Orchestrator::rechecked`] notices that. The random parts of
+//! Branch IDs come from the source [`Orchestrator::set_id_random`] gives, real ones by default.
 
-use std::path::Path;
+use std::sync::Arc;
 
-use project_kernel::{
-    ChangeOutcome, ChangeSource, IdRandom, IdScheme, ProjectChange, ProjectKernelError,
-    ProjectSnapshot, apply_change_from, apply_change_with_scheme, branch_code_of, load_project,
-};
+use project_kernel::{IdRandom, IdScheme, ProjectSnapshot, branch_code_of};
 
-use crate::Orchestrator;
 use crate::branches::MAIN;
+use crate::{CheckedSnapshot, OpenProject, Orchestrator};
 
 impl Orchestrator {
     /// Gives the random parts of the Branch IDs from `random` from now on: a fixed sequence in
@@ -38,54 +36,51 @@ impl Orchestrator {
         IdScheme::branch(branch_code_of(snapshot, &branch)?, self.id_random.clone())
     }
 
-    /// `snapshot` with its ID-Schema, see [`Self::id_scheme_of`].
+    /// `snapshot` with its ID-Schema and no other it had, see [`Self::id_scheme_of`].
     pub(crate) fn with_id_scheme(&self, snapshot: ProjectSnapshot) -> ProjectSnapshot {
-        match self.id_scheme_of(&snapshot) {
-            Some(scheme) => snapshot.with_id_scheme(scheme),
-            None => snapshot,
-        }
+        let scheme = self.id_scheme_of(&snapshot);
+        snapshot.with_optional_id_scheme(scheme)
     }
 
-    /// Applies `change` with the Herkunft `source` to the project in `folder` as it is on disk
-    /// now, with the ID-Schema of the open state.
-    pub(crate) fn apply_kernel_change(
-        &self,
-        folder: &Path,
-        change: &ProjectChange,
-        source: &ChangeSource,
-    ) -> Result<ChangeOutcome, ProjectKernelError> {
-        self.apply_kernel_change_replaying(folder, change, source, &[])
-    }
-
-    /// Applies `change` as [`Self::apply_kernel_change`] does, but its Branch IDs take the
-    /// random parts `parts` first, in their order: those its check drew, so an entry of an AI
-    /// Change Set creates the IDs its check told the AI and the user (#462).
-    pub(crate) fn apply_kernel_change_replaying(
-        &self,
-        folder: &Path,
-        change: &ProjectChange,
-        source: &ChangeSource,
-        parts: &[String],
-    ) -> Result<ChangeOutcome, ProjectKernelError> {
-        let scheme = match &self.open_project {
-            Some(project) if project.snapshot.root() == folder => {
-                self.id_scheme_of(&project.snapshot)
-            }
-            _ => self.id_scheme_of(&load_project(folder)?),
-        };
-        match scheme {
-            Some(scheme) => {
-                let scheme = match replaying(&scheme) {
-                    Some((scheme, random)) => {
-                        random.replay(parts);
-                        scheme
-                    }
-                    None => scheme,
-                };
-                apply_change_with_scheme(folder, change, source, &scheme)
-            }
-            None => apply_change_from(folder, change, source),
+    /// The open project `open` as the branch sees it that is the current one now, if its
+    /// ID-Schema is not the one `open` was validated with: after e.g. `git switch main` beside
+    /// Formwerk the records may be the same, but a Branch ID is an error then (#544). Nothing is
+    /// loaded, and only the first call after it validates. `None` as long as the validation of
+    /// `open` holds; whoever shows or relies on it asks here first.
+    pub(crate) fn rechecked(&self, open: &OpenProject) -> Option<Arc<CheckedSnapshot>> {
+        let scheme = self.id_scheme_of(&open.snapshot);
+        if has_id_scheme(&open.snapshot, scheme.as_ref()) {
+            return None;
         }
+        let mut kept = open.rechecked.borrow_mut();
+        let holds = |kept: &Arc<CheckedSnapshot>| has_id_scheme(&kept.snapshot, scheme.as_ref());
+        if !kept.as_ref().is_some_and(holds) {
+            let snapshot = open.snapshot.clone().with_optional_id_scheme(scheme);
+            let report = self.validated(&snapshot);
+            *kept = Some(Arc::new(CheckedSnapshot { snapshot, report }));
+        }
+        kept.clone()
+    }
+}
+
+/// Whether `one` and `other` give out IDs by the same ID-Schema and are both *Main* or both not,
+/// which decides whether a Branch ID is an error; where random parts come from does not count.
+pub(crate) fn same_id_scheme(one: &ProjectSnapshot, other: &ProjectSnapshot) -> bool {
+    one.is_explicitly_main() == other.is_explicitly_main()
+        && code_of(one.id_scheme()) == code_of(other.id_scheme())
+}
+
+/// Whether `scheme` is the ID-Schema of `snapshot`, compared as [`same_id_scheme`] does.
+fn has_id_scheme(snapshot: &ProjectSnapshot, scheme: Option<&IdScheme>) -> bool {
+    snapshot.is_explicitly_main() == matches!(scheme, Some(IdScheme::Main))
+        && code_of(snapshot.id_scheme()) == scheme.and_then(code_of)
+}
+
+/// The Branch Code of `scheme`; `None` for *Main*.
+fn code_of(scheme: &IdScheme) -> Option<&str> {
+    match scheme {
+        IdScheme::Main => None,
+        IdScheme::Branch { code, .. } => Some(code),
     }
 }
 

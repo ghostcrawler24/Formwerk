@@ -1,14 +1,14 @@
 //! The check for a new version of Formwerk (#529) and its installing (#530): a thin adapter
-//! on Tauri's updater plugin, without the orchestrator. Besides the adapter crates it is the
-//! only place of Formwerk with network (ADR 0008, addendum). It asks for the `latest.json` of
-//! the newest release, whose address stands in `tauri.conf.json` (`plugins.updater`); only a
-//! package signed for the public key there is installed. Its private half signs the releases
-//! in the release workflow (#534).
+//! on Tauri's updater plugin, which of the orchestrator only knows whether it still works.
+//! Besides the adapter crates it is the only place of Formwerk with network (ADR 0008,
+//! addendum). It asks for the `latest.json` of the newest release, whose address stands in
+//! `tauri.conf.json` (`plugins.updater`); only a package signed for the public key there is
+//! installed. Its private half signs the releases in the release workflow (#534).
 
-use std::sync::{Mutex, PoisonError, mpsc};
+use std::sync::mpsc;
 use std::time::Duration;
 
-use application_orchestrator::ErrorMessage;
+use application_orchestrator::{BackendThread, ErrorMessage};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, Url};
 use tauri_plugin_updater::{Error as PluginError, Update, UpdaterExt};
@@ -123,14 +123,16 @@ pub async fn check_for_update<R: Runtime>(
 
 /// Loads the newer version `source` names, checks its signature and only then hands it with
 /// its bytes to `install`, which replaces the app. The download holds nothing up; `install`
-/// runs once nothing writes any more: no operation of [`OffTheLock`] runs and the lock of
-/// `Mutex<S>`, under which the app writes the project, is held, both managed by `app`.
+/// runs once nothing writes any more and nothing can begin: no operation of [`OffTheLock`]
+/// runs, and the queue of the [`BackendThread`] has ended with everything done that was sent
+/// to it, both managed by `app`.
+///
 /// `install` runs on the main thread: under macOS the plugin asks for administrator rights
-/// there and waits for the answer, and from another thread it would wait for good for a
-/// command that waits there for the lock (#542). Under Windows the plugin ends the process
-/// inside `install`. After a success no operation of
-/// [`OffTheLock`] begins again, as the app restarts; after an error they do.
-pub async fn install_update<S: Send + 'static, R: Runtime>(
+/// there and waits for the answer (#542). The main thread takes the commands of the UI, so
+/// none comes meanwhile. Under Windows the plugin ends the process inside `install`. After a
+/// success both stay closed, as the app restarts, but the orchestrator is free for
+/// [`BackendThread::finish`] at the end of the app; after an error everything goes on.
+pub async fn install_update<R: Runtime>(
     app: &AppHandle<R>,
     source: &UpdateSource,
     install: impl FnOnce(&Update, &[u8]) -> Result<(), PluginError> + Send + 'static,
@@ -139,7 +141,10 @@ pub async fn install_update<S: Send + 'static, R: Runtime>(
     let app = app.clone();
     // Waiting for what writes blocks, so not on a thread of the async runtime.
     tauri::async_runtime::spawn_blocking(move || {
-        // In this order, see `off_the_lock`.
+        let backend = app.state::<BackendThread>().inner().clone();
+        // First the queue, without a limit: what was sent to run beside it can begin then, and
+        // is waited for next.
+        wait_for_the_queue(&backend)?;
         let off_the_lock = app.state::<OffTheLock>();
         let closed = off_the_lock.close().ok_or_else(|| {
             UpdateError::InstallFailed(
@@ -148,13 +153,18 @@ pub async fn install_update<S: Send + 'static, R: Runtime>(
                     .to_string(),
             )
         })?;
+        // Again, for what was sent meanwhile, so that the main thread hardly waits below.
+        wait_for_the_queue(&backend)?;
         let (answer, answered) = mpsc::channel();
-        let main = app.clone();
         app.run_on_main_thread(move || {
-            let saving = main.state::<Mutex<S>>();
-            let _saved = saving.lock().unwrap_or_else(PoisonError::into_inner);
+            let orchestrator = backend.finish();
+            let installed = install(&update, &package);
+            drop(orchestrator);
+            if installed.is_err() {
+                backend.resume();
+            }
             // Fails only if nobody waits any more.
-            let _ = answer.send(install(&update, &package));
+            let _ = answer.send(installed);
         })
         .map_err(|error| UpdateError::InstallFailed(error.to_string()))?;
         answered
@@ -166,6 +176,24 @@ pub async fn install_update<S: Send + 'static, R: Runtime>(
     })
     .await
     .unwrap_or_else(|error| Err(UpdateError::InstallFailed(error.to_string())))
+}
+
+/// Waits until everything sent to `backend` so far is done. An error if it takes nothing any
+/// more, because the app closes.
+fn wait_for_the_queue(backend: &BackendThread) -> Result<(), UpdateError> {
+    let (answer, answered) = mpsc::channel();
+    backend.run(
+        |_| (),
+        move |done| {
+            let _ = answer.send(done);
+        },
+    );
+    match answered.recv() {
+        Ok(Ok(())) => Ok(()),
+        _ => Err(UpdateError::InstallFailed(
+            "Formwerk wird gerade beendet.".to_string(),
+        )),
+    }
 }
 
 /// The newer version `source` names and its package, whose signature was checked.

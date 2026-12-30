@@ -7,7 +7,7 @@
 //! entries that depend on them. An entry is acceptable only once every entry it depends on
 //! is accepted.
 //!
-//! Every reload of the project checks the open entries again on the project as it is now
+//! Every change of the open project checks the open entries again on the project as it is now
 //! ([`Orchestrator::recheck_ai_set`]): an entry a change of the user makes invalid is
 //! blocked, without a new request to the AI. Opening, creating or closing a project and a new
 //! order discard the set. Once no entry is open (each accepted, rejected or blocked), the
@@ -35,8 +35,11 @@ use super::lock_question::AiLockQuestion;
 use super::patch_fields::AiPatch;
 use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries};
 use crate::plan_pen_sets::PlanPenSets;
+use crate::profile::Profiler;
+use crate::progress::Progress;
 use crate::renovation_filter::RenovationFilter;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
+use crate::state_scene::StatePainter;
 use crate::{
     AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, Orchestrator, OrchestratorError,
     StoreyScene,
@@ -265,8 +268,8 @@ impl Orchestrator {
                 }
             }
             AiDecision::Accept => {
-                let snapshot = self.current_project()?.snapshot.clone();
-                open.set.recheck_on(snapshot, &indices);
+                let snapshot = self.with_id_scheme(self.current_project()?.snapshot.clone());
+                open.set.recheck_on(snapshot, &indices, &self.profiler);
                 let applied = self.apply_ai_entries(&mut open.set, &indices, &open.record);
                 let applied = match applied {
                     Ok(applied) => applied.applied,
@@ -397,7 +400,7 @@ impl Orchestrator {
 
     /// Checks the open entries of the open AI Change Set again on the project as it is now
     /// and builds its preview; a set with no open entry left, valid or waiting for an answer
-    /// about a lock (#226), is finished. Every reload of the project calls it.
+    /// about a lock (#226), is finished. Every change of the open project calls it.
     pub(crate) fn recheck_ai_set(&mut self) {
         let Some(mut open) = self.ai.open_set.take() else {
             return;
@@ -408,7 +411,9 @@ impl Orchestrator {
         let undecided: Vec<usize> = (0..open.decisions.len())
             .filter(|&index| open.decisions[index].is_none())
             .collect();
-        open.set.recheck_on(project.snapshot.clone(), &undecided);
+        // With the ID-Schema of the branch that is current now, as applying the entries (#544).
+        let snapshot = self.with_id_scheme(project.snapshot.clone());
+        open.set.recheck_on(snapshot, &undecided, &self.profiler);
         for &index in &undecided {
             let entry = &open.set.entries()[index];
             open.was_open[index] |= entry.is_valid() || entry.is_locked();
@@ -428,6 +433,7 @@ impl Orchestrator {
             &self.component_sources,
             &project.scenes,
             &undecided,
+            &self.profiler,
         );
         self.ai.open_set = Some(open);
     }
@@ -544,6 +550,8 @@ impl OpenSet {
     /// Builds the preview of the valid ones of the entries `undecided`, checked on the
     /// project with the scenes `scenes`, its components those of the walls and of the kinds
     /// among `sources`.
+    // The profiler comes on top of everything the scenes are made of.
+    #[allow(clippy::too_many_arguments)]
     fn build_preview(
         &mut self,
         engine: &dyn GeometryEngine,
@@ -552,16 +560,27 @@ impl OpenSet {
         sources: &ComponentSources,
         scenes: &ProjectScenes,
         undecided: &[usize],
+        profiler: &Profiler,
     ) {
         let mut proposed = proposed(self.set.entries(), undecided);
         let after: ProjectSnapshot = self
             .set
-            .checked_snapshot()
+            .checked_snapshot(profiler)
             .expect("the set was just checked")
             .clone();
-        let after = self
-            .meshes
-            .scenes(engine, &after, None, pen_sets, renovation_filter, sources);
+        let after = self.meshes.scenes(
+            &StatePainter {
+                engine,
+                sources,
+                pen_sets,
+                renovation_filter,
+                view: None,
+                profiler,
+            },
+            &after,
+            &profiler.derived(&after),
+            Progress::none(),
+        );
         mark_hosts(&mut proposed, [&after, scenes]);
         let shown = |id: &str| match proposed.get(id) {
             Some(AiProposed::Deleted) | None => None,

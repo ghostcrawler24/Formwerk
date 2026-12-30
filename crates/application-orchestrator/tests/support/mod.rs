@@ -14,10 +14,16 @@ use std::sync::{Arc, Mutex, Once};
 
 use application_orchestrator::{
     ChangeResult, ChangeStatus, NewWall, Orchestrator, ParameterSetting, ProjectState,
+    WorkingChange, WorkingChanges,
 };
 use geometry::{DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Solid};
-use git2::{ConfigLevel, ErrorCode, Repository};
-use project_kernel::IdRandom;
+use git2::{
+    ConfigLevel, ErrorCode, ObjectType, Repository, TreeEntry, TreeWalkMode, TreeWalkResult,
+};
+use project_kernel::{
+    IdRandom, IdScheme, ProjectRecord, ProjectSnapshot, ValidationReport, ValidationSeverity,
+    branch_code_of, load_project, summarize_project_change, validate_project,
+};
 use version_control_git::GitVersionControl;
 
 #[path = "../../../../tests/support/project_fixture.rs"]
@@ -34,7 +40,10 @@ pub fn orchestrator(user_data: &UserDataFolder) -> Orchestrator {
 
 /// An orchestrator over real Git and `engine` that keeps its user-local data in
 /// `user_data`. The random parts of its Branch IDs are the fixed sequence with seed 1
-/// (`m23ynw`, `02smkj`, `gw3c9t`, `zck2fz`, …), like the mock's.
+/// (`m23ynw`, `02smkj`, `gw3c9t`, `zck2fz`, …), like the mock's. After every change it checks
+/// that the state in memory is the one on disk ([`assert_as_on_disk`], #499), and each time
+/// the Working Changes are asked for, that they are those of the folder and the last commit
+/// loaded anew ([`assert_fresh_working_changes`], #500).
 pub fn orchestrator_with(
     engine: impl GeometryEngine + Send + 'static,
     user_data: &UserDataFolder,
@@ -45,7 +54,118 @@ pub fn orchestrator_with(
         user_data.path(),
     );
     orchestrator.set_id_random(IdRandom::seeded(1));
+    orchestrator.set_after_change(Arc::new(assert_as_on_disk));
+    orchestrator.set_after_working_changes(Arc::new(assert_fresh_working_changes));
     orchestrator
+}
+
+/// The open state `snapshot` with its validation `report` is what a fresh load of its folder
+/// gives (#499): the same records with their texts in the same order, what the kernel reads
+/// from them, the Project Index, the ID-Schema of the branch that is checked out, and the
+/// diagnostics.
+#[track_caller]
+pub fn assert_as_on_disk(snapshot: &ProjectSnapshot, report: &ValidationReport) {
+    let loaded = load_with_id_scheme(snapshot.root());
+
+    let paths = |snapshot: &ProjectSnapshot| {
+        let path = |record: &ProjectRecord| record.relative_path().display().to_string();
+        snapshot.records().iter().map(path).collect::<Vec<_>>()
+    };
+    assert_eq!(paths(snapshot), paths(&loaded), "the records in memory");
+    for (record, on_disk) in snapshot.records().iter().zip(loaded.records()) {
+        let path = record.relative_path().display();
+        assert_eq!(record.text(), on_disk.text(), "the text of {path}");
+    }
+    assert_eq!(projections(snapshot), projections(&loaded));
+    assert_eq!(snapshot.index(), loaded.index(), "the Project Index");
+    assert_eq!(scheme_view(snapshot), scheme_view(&loaded), "the ID-Schema");
+    assert_eq!(report, &validate_project(&loaded), "the diagnostics");
+}
+
+/// The Working Changes `changes` of the project in `folder` are what the kernel gives for the
+/// folder and the commit at `HEAD`, both loaded and validated anew (#500), the folder with the
+/// ID-Schema of its branch (#544): the same entries in the same order, and `commit_blocked` as
+/// long as the folder has Validation Errors.
+#[track_caller]
+pub fn assert_fresh_working_changes(folder: &Path, changes: &WorkingChanges) {
+    let current = load_with_id_scheme(folder);
+    let commit = ProjectFixture::empty_folder("commit");
+    let repository = Repository::open(folder).unwrap();
+    if let Ok(head) = repository.head() {
+        let write = |parent: &str, entry: &TreeEntry<'_>| {
+            if entry.kind() == Some(ObjectType::Blob) {
+                let blob = entry
+                    .to_object(&repository)
+                    .unwrap()
+                    .peel_to_blob()
+                    .unwrap();
+                let path = format!("{parent}{}", entry.name().unwrap());
+                commit.write(&path, blob.content());
+            }
+            TreeWalkResult::Ok
+        };
+        let tree = head.peel_to_tree().unwrap();
+        tree.walk(TreeWalkMode::PreOrder, write).unwrap();
+    }
+    let committed = load_project(commit.path()).expect("the commit should load");
+
+    let entries: Vec<_> = summarize_project_change(&committed, &current)
+        .entries()
+        .iter()
+        .map(WorkingChange::from)
+        .collect();
+    assert_eq!(changes.entries, entries, "the Working Changes");
+    let errors = validate_project(&current)
+        .diagnostics_of(ValidationSeverity::Error)
+        .count();
+    let blocked = (errors > 0)
+        .then(|| format!("Kein Model Commit möglich: Das Projekt hat {errors} Fehler."));
+    assert_eq!(changes.commit_blocked, blocked, "commit_blocked");
+}
+
+/// The lists the kernel reads from the records of `snapshot`, in their order.
+fn projections(snapshot: &ProjectSnapshot) -> [String; 11] {
+    [
+        format!("{:?}", snapshot.project_metadata()),
+        format!("{:?}", snapshot.storeys()),
+        format!("{:?}", snapshot.assets()),
+        format!("{:?}", snapshot.objects()),
+        format!("{:?}", snapshot.views()),
+        format!("{:?}", snapshot.annotation_objects()),
+        format!("{:?}", snapshot.view_overrides()),
+        format!("{:?}", snapshot.provenance_logs()),
+        format!("{:?}", snapshot.cad_attributes()),
+        format!("{:?}", snapshot.comment_threads()),
+        format!("{:?}", snapshot.notes()),
+    ]
+}
+
+/// The project in `folder` loaded anew, with the ID-Schema of the branch that is checked out.
+fn load_with_id_scheme(folder: &Path) -> ProjectSnapshot {
+    let loaded = load_project(folder).expect("the project folder should load");
+    let scheme = id_scheme_on_disk(&loaded);
+    loaded.with_optional_id_scheme(scheme)
+}
+
+/// The ID-Schema of the project `loaded`: *Main* on `main`, *Branch mit Code* in a branch with
+/// a code in its `branch-codes.json`, else none.
+fn id_scheme_on_disk(loaded: &ProjectSnapshot) -> Option<IdScheme> {
+    let repository = Repository::open(loaded.root()).ok()?;
+    let head = repository.find_reference("HEAD").ok()?;
+    let branch = head.symbolic_target()?.strip_prefix("refs/heads/")?;
+    if branch == "main" {
+        return Some(IdScheme::Main);
+    }
+    IdScheme::branch(branch_code_of(loaded, branch)?, IdRandom::system())
+}
+
+/// Whether `snapshot` is explicitly *Main*, and its Branch Code.
+fn scheme_view(snapshot: &ProjectSnapshot) -> (bool, Option<&str>) {
+    let code = match snapshot.id_scheme() {
+        IdScheme::Main => None,
+        IdScheme::Branch { code, .. } => Some(code.as_str()),
+    };
+    (snapshot.is_explicitly_main(), code)
 }
 
 /// Geometry engine without OpenCascade. It turns every solid into a display mesh of one
@@ -237,6 +357,82 @@ pub fn fixture_project(name: &str) -> ProjectFixture {
     let project = ProjectFixture::empty_folder(&folder_name);
     copy(&source, project.path(), &project);
     project
+}
+
+/// A project as M2 wrote it, without `cad/`: a wall for each of `walls`, the text of its
+/// `parameters`, as `wall-001`, `wall-002` … without `layerRef`.
+pub fn project_from_m2(walls: &[&str]) -> ProjectFixture {
+    let folder = ProjectFixture::empty_folder("Altbau");
+    folder.write(
+        "project.json",
+        include_str!("../../../../fixtures/minimal-valid-project/project.json"),
+    );
+    folder.write(
+        "storeys.json",
+        include_str!("../../../../fixtures/minimal-valid-project/storeys.json"),
+    );
+    for (index, parameters) in walls.iter().enumerate() {
+        let (number, y) = (index + 1, index * 3);
+        folder.write(
+            &format!("objects/wall-{number:03}/object.json"),
+            format!(
+                r#"{{
+  "id": "wall-{number:03}",
+  "recordSchemaVersion": 1,
+  "type": "wall",
+  "role": "block",
+  "name": "Wand",
+  "references": {{ "baseStorey": "storey-ground" }},
+  "placement": {{ "coordinateFrame": "project", "axis": [[0.0, {y}.0, 0.0], [4.0, {y}.0, 0.0]] }},
+  "parameters": {parameters}
+}}
+"#
+            ),
+        );
+    }
+    folder
+}
+
+/// The parameters of a valid wall of [`project_from_m2`].
+pub const M2_WALL: &str = r#"{ "height": 2.8, "thickness": 0.24, "referenceSide": "center" }"#;
+
+/// Keeps a file from being removed or replaced while it lives, but not from being read: on Windows an open handle that shares no
+/// deletion, elsewhere its folder without the right to write.
+pub struct RemovalLock {
+    #[cfg(windows)]
+    _file: fs::File,
+    #[cfg(not(windows))]
+    folder: PathBuf,
+}
+
+impl RemovalLock {
+    #[cfg(windows)]
+    pub fn new(file: &Path) -> Self {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(file)
+            .unwrap();
+        Self { _file: file }
+    }
+
+    #[cfg(not(windows))]
+    pub fn new(file: &Path) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = file.parent().unwrap().to_path_buf();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+        Self { folder }
+    }
+}
+
+#[cfg(not(windows))]
+impl Drop for RemovalLock {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&self.folder, fs::Permissions::from_mode(0o755));
+    }
 }
 
 /// Temporary user-local folder like the app data folder of Tauri: it does not exist

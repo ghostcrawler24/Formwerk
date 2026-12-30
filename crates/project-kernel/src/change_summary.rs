@@ -33,7 +33,7 @@ use crate::representation::{
     string_field,
 };
 use crate::validation::{
-    ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
+    ValidationDiagnostic, ValidationReport, ValidationRuns, ValidationSeverity, ValidationStatus,
 };
 
 /// The Change Summary from `before` to `after`, e.g. the Working Changes since the last
@@ -45,20 +45,59 @@ pub fn summarize_project_change(
     before: &ProjectSnapshot,
     after: &ProjectSnapshot,
 ) -> ChangeSummary {
-    let entries = change_summary(before, after, &validate_project(after)).into_entries();
+    summarize_project_change_with_runs(before, after).0
+}
+
+/// [`summarize_project_change`] with the validations it took.
+pub fn summarize_project_change_with_runs(
+    before: &ProjectSnapshot,
+    after: &ProjectSnapshot,
+) -> (ChangeSummary, ValidationRuns) {
+    let mut runs = ValidationRuns::default();
+    let after_report = runs.validate(after);
+    let before_report = OnceCell::new();
+    let summary = folded_summary(before, &before_report, after, &after_report, &mut runs);
+    (summary, runs)
+}
+
+/// [`summarize_project_change`] with the validations already at hand, and the ones it still
+/// took: `after_report` of `after`, and `before_report` of `before`, which is filled the first
+/// time a deleted entry needs it and serves the next Change Summary from `before` (#500).
+pub fn summarize_checked_change(
+    before: &ProjectSnapshot,
+    before_report: &OnceCell<ValidationReport>,
+    after: &ProjectSnapshot,
+    after_report: &ValidationReport,
+) -> (ChangeSummary, ValidationRuns) {
+    let mut runs = ValidationRuns::default();
+    let summary = folded_summary(before, before_report, after, after_report, &mut runs);
+    (summary, runs)
+}
+
+/// The [`change_summary`] with the deleted subblocks in the entries of their hosts.
+fn folded_summary(
+    before: &ProjectSnapshot,
+    before_report: &OnceCell<ValidationReport>,
+    after: &ProjectSnapshot,
+    after_report: &ValidationReport,
+    runs: &mut ValidationRuns,
+) -> ChangeSummary {
+    let entries = change_summary(before, before_report, after, after_report, runs).into_entries();
     ChangeSummary {
         entries: fold_deleted_subblocks(entries),
     }
 }
 
 /// [`summarize_project_change`] with the validation `after_report` of `after` already at
-/// hand, as „Änderung anwenden“ has it; `before` is validated only for a deleted entry.
+/// hand, as „Änderung anwenden“ has it; `before` is validated only for a deleted entry, into
+/// `before_report` as one of `runs`, unless that holds it already.
 pub(crate) fn change_summary(
     before: &ProjectSnapshot,
+    before_report: &OnceCell<ValidationReport>,
     after: &ProjectSnapshot,
     after_report: &ValidationReport,
+    runs: &mut ValidationRuns,
 ) -> ChangeSummary {
-    let before_report = OnceCell::new();
     let mut entity_ids = BTreeSet::new();
 
     for entry in before
@@ -98,10 +137,9 @@ pub(crate) fn change_summary(
             ChangeOperation::Created | ChangeOperation::Updated => {
                 diagnostics_for_entry(after_report, entry)
             }
-            ChangeOperation::Deleted => diagnostics_for_entry(
-                before_report.get_or_init(|| validate_project(before)),
-                entry,
-            ),
+            ChangeOperation::Deleted => {
+                diagnostics_for_entry(before_report.get_or_init(|| runs.validate(before)), entry)
+            }
         };
 
         let component_kind = match operation {
@@ -411,11 +449,7 @@ fn entity_json<'s>(snapshot: &'s ProjectSnapshot, entry: &ProjectIndexEntry) -> 
             .as_array()?
             .iter()
             .find(|storey| string_field(storey, "id") == Some(entry.id())),
-        EntityKind::CadAttribute(_) => snapshot
-            .cad_attributes()
-            .iter()
-            .find(|attribute| attribute.id() == entry.id())
-            .map(CadAttribute::json),
+        EntityKind::CadAttribute(_) => snapshot.cad_attribute(entry.id()).map(CadAttribute::json),
         _ => snapshot.record(entry.record_path())?.json(),
     }
 }

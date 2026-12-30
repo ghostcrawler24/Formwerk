@@ -19,7 +19,7 @@ use geometry::{
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
 use project_kernel::{
-    DerivedProjectOutputs, OpeningShape, ProjectSnapshot, ShapeOutline, WallSide,
+    DerivedModel, DerivedProjectOutputs, OpeningShape, ProjectSnapshot, ShapeOutline, WallSide,
     derive_opening_parameters, derive_project_outputs, derive_wall_parameters, load_project,
 };
 use serde_json::{Value, json};
@@ -43,7 +43,7 @@ fn minimal_valid_project_yields_one_display_mesh_for_wall_001() {
     let snapshot =
         load_project(fixture_path("minimal-valid-project")).expect("fixture should load");
 
-    let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = wall_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
     assert_eq!(meshes.len(), 1);
     let mesh = meshes[0]
@@ -59,7 +59,7 @@ fn wall_001_matches_kernel_bounds_and_volume() {
         load_project(fixture_path("minimal-valid-project")).expect("fixture should load");
     let outputs = derive_project_outputs(&snapshot);
 
-    let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = wall_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
     assert_matches_kernel(mesh_for(&meshes, "wall-001"), &outputs);
 }
@@ -75,7 +75,7 @@ fn a_slab_becomes_its_outline_times_its_thickness_with_named_faces() {
     let snapshot = load_project(fixture.path()).expect("fixture should load");
     let outputs = derive_project_outputs(&snapshot);
 
-    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = slab_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
     assert_eq!(meshes.len(), 1);
     let mesh = mesh_for(&meshes, "slab-001");
@@ -114,7 +114,7 @@ fn a_slab_with_a_cut_out_loses_its_volume_and_names_the_faces_of_the_hole() {
         Some(5.5)
     );
 
-    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = slab_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
     let mesh = mesh_for(&meshes, "slab-001");
     assert_matches_kernel(mesh, &outputs);
@@ -155,7 +155,7 @@ fn a_slab_with_leaning_edges_matches_the_kernel_and_keeps_the_names_of_its_edges
     let snapshot = load_project(fixture.path()).expect("fixture should load");
     let outputs = derive_project_outputs(&snapshot);
 
-    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = slab_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
     let mesh = mesh_for(&meshes, "slab-001");
     assert_matches_kernel(mesh, &outputs);
@@ -250,7 +250,7 @@ fn slabs_with_an_arc_and_as_a_circle_match_the_area_of_their_outline_times_their
         let snapshot = load_project(fixture.path()).expect("fixture should load");
         let outputs = derive_project_outputs(&snapshot);
 
-        let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+        let meshes = slab_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
         let mesh = mesh_for(&meshes, "slab-001");
         assert_matches_kernel_within(mesh, &outputs, contract::CHORD_TOLERANCE, 1e-3);
@@ -302,7 +302,7 @@ fn a_slab_in_slope_matches_the_kernels_bounds_and_volume() {
     let snapshot = load_project(fixture.path()).expect("fixture should load");
     let outputs = derive_project_outputs(&snapshot);
 
-    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = slab_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
     let mesh = mesh_for(&meshes, "slab-001");
     assert_matches_kernel(mesh, &outputs);
@@ -337,7 +337,7 @@ fn a_slab_in_slope_with_a_leaning_edge_matches_the_kernels_bounds_and_volume() {
     let snapshot = load_project(fixture.path()).expect("fixture should load");
     let outputs = derive_project_outputs(&snapshot);
 
-    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = slab_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
     let mesh = mesh_for(&meshes, "slab-001");
     assert_matches_kernel(mesh, &outputs);
@@ -372,7 +372,7 @@ fn a_layer_in_slope_takes_the_layer_above_along_within_the_kernels_bounds() {
     let snapshot = load_project(fixture.path()).expect("fixture should load");
     let outputs = derive_project_outputs(&snapshot);
 
-    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = slab_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
     let meshes: Vec<&DisplayMesh> = meshes
         .iter()
@@ -418,7 +418,7 @@ fn a_layer_in_slope_that_runs_out_to_no_thickness_is_reported_before_open_cascad
     );
     let snapshot = load_project(fixture.path()).expect("fixture should load");
 
-    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = slab_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
     assert_eq!(
         meshes,
@@ -446,7 +446,7 @@ fn a_slab_with_two_slope_areas_and_a_leaning_edge_is_one_closed_body_within_the_
     let snapshot = load_project(fixture.path()).expect("fixture should load");
     let outputs = derive_project_outputs(&snapshot);
 
-    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = slab_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
     let mesh = mesh_for(&meshes, "slab-001");
     assert_closed_and_outward(mesh);
@@ -496,7 +496,7 @@ fn a_slab_with_two_slope_areas_is_one_closed_body_per_layer_within_the_kernels_b
     let snapshot = load_project(fixture.path()).expect("fixture should load");
     let outputs = derive_project_outputs(&snapshot);
 
-    let meshes = slab_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = slab_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
     let meshes: Vec<&DisplayMesh> = meshes
         .iter()
@@ -606,8 +606,8 @@ fn where_a_wall_stands_in_a_slab_the_layer_of_lower_priority_is_cut_by_the_other
         );
         let snapshot = load_project(fixture.path()).expect("fixture should load");
 
-        let walls = wall_meshes(&OpenCascadeEngine, &snapshot);
-        let slabs = slab_meshes(&OpenCascadeEngine, &snapshot);
+        let walls = wall_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
+        let slabs = slab_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
         for (mesh, volume, cut) in [
             (
@@ -644,7 +644,7 @@ fn wall_001_is_closed_and_faces_outward() {
     let snapshot =
         load_project(fixture_path("minimal-valid-project")).expect("fixture should load");
 
-    let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = wall_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
     assert_closed_and_outward(mesh_for(&meshes, "wall-001"));
 }
@@ -653,7 +653,7 @@ fn wall_001_is_closed_and_faces_outward() {
 fn wall_001_converts_to_buffer_geometry_json_with_the_same_vertices_and_triangles() {
     let snapshot =
         load_project(fixture_path("minimal-valid-project")).expect("fixture should load");
-    let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = wall_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
     let mesh = mesh_for(&meshes, "wall-001");
 
     let json = mesh.to_buffer_geometry_json();
@@ -700,7 +700,7 @@ fn oblique_wall_matches_kernel_bounds_and_volume() {
     let snapshot = snapshot_with_wall(&wall);
     let outputs = derive_project_outputs(&snapshot);
 
-    let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+    let meshes = wall_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
     assert_eq!(
         meshes.len(),
@@ -736,7 +736,7 @@ fn walls_beside_their_axis_match_kernel_bounds_and_volume() {
         let snapshot = snapshot_with_wall(&wall);
         let outputs = derive_project_outputs(&snapshot);
 
-        let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+        let meshes = wall_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
         let mesh = mesh_for(&meshes, "wall-beside-axis");
         assert_valid_buffers(mesh);
@@ -767,7 +767,7 @@ fn inclined_walls_match_kernel_bounds_and_volume() {
         let snapshot = snapshot_with_wall(&wall);
         let outputs = derive_project_outputs(&snapshot);
 
-        let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+        let meshes = wall_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
         let mesh = mesh_for(&meshes, "wall-inclined");
         assert_valid_buffers(mesh);
@@ -799,7 +799,7 @@ fn arc_walls_match_kernel_bounds_and_volume_up_to_their_chords() {
         let snapshot = snapshot_with_wall(&wall);
         let outputs = derive_project_outputs(&snapshot);
 
-        let meshes = wall_meshes(&OpenCascadeEngine, &snapshot);
+        let meshes = wall_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot));
 
         let mesh = mesh_for(&meshes, "wall-arc");
         assert_valid_buffers(mesh);
@@ -1723,7 +1723,7 @@ fn corner_project(thickness_002: f64, corner: Option<&str>) -> ProjectFixture {
 /// The volume of all the layers of all the walls of the project of `fixture`.
 fn walls_volume(fixture: &ProjectFixture) -> f64 {
     let snapshot = load_project(fixture.path()).unwrap();
-    wall_meshes(&OpenCascadeEngine, &snapshot)
+    wall_meshes(&OpenCascadeEngine, &DerivedModel::of(&snapshot))
         .iter()
         .map(|mesh| {
             let mesh = mesh
@@ -1839,7 +1839,10 @@ fn a_window_in_an_arc_wall_stays_flat_on_its_chord() {
         "objects/wall-arc/object.json",
         r#"{"id":"wall-arc","recordSchemaVersion":1,"type":"wall","role":"block","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"placement":{"coordinateFrame":"project","axis":[[4.0,0.0,0.0],[0.0,0.0,0.0]],"arcAngle":-180},"parameters":{"height":2.8,"thickness":0.24}}"#,
     );
-    let without = wall_meshes(&OpenCascadeEngine, &load_project(fixture.path()).unwrap());
+    let without = wall_meshes(
+        &OpenCascadeEngine,
+        &DerivedModel::of(&load_project(fixture.path()).unwrap()),
+    );
     let length = std::f64::consts::PI * 2.0;
     fixture.write(
         "objects/wall-arc/window-001.json",
@@ -1849,7 +1852,10 @@ fn a_window_in_an_arc_wall_stays_flat_on_its_chord() {
         ),
     );
 
-    let meshes = wall_meshes(&OpenCascadeEngine, &load_project(fixture.path()).unwrap());
+    let meshes = wall_meshes(
+        &OpenCascadeEngine,
+        &DerivedModel::of(&load_project(fixture.path()).unwrap()),
+    );
 
     let mesh = mesh_for(&meshes, "wall-arc");
     assert_valid_buffers(mesh);
@@ -2642,7 +2648,10 @@ fn snapshot_with_wall(wall: &WallBody) -> ProjectSnapshot {
 
 /// Display meshes of a test project with wall-001 and the given wall.
 fn meshes_with_wall(wall: &WallBody) -> Vec<Result<DisplayMesh, GeometryError>> {
-    wall_meshes(&OpenCascadeEngine, &snapshot_with_wall(wall))
+    wall_meshes(
+        &OpenCascadeEngine,
+        &DerivedModel::of(&snapshot_with_wall(wall)),
+    )
 }
 
 /// Only the given wall fails, its solid invalid for the given defect.

@@ -9,6 +9,7 @@ import type {
   SceneSlab,
   SceneWall,
 } from "../backend/BackendClient";
+import { useBackendActivity, useLockReason } from "../backend/BackendContext";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
 import { useShortcuts, type Shortcuts } from "../shortcuts/useShortcuts";
 import type {
@@ -18,7 +19,7 @@ import type {
   ViewportHotspot,
   ViewportPointer,
 } from "../viewport";
-import type { ChangeHandler } from "./Changes";
+import { refused, type ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { useClipboardActions } from "./Clipboard";
 import { useCommentDialog } from "./CommentDialog";
@@ -260,6 +261,9 @@ export function useTools({
   onChanged: (state: ProjectState) => void;
 }): Tools {
   const contract = useLayoutContract();
+  const activity = useBackendActivity();
+  // Why nothing of the project can be changed now, while a long action runs (#502).
+  const locked = useLockReason();
   // The tool on, and the one laid over it, e.g. „Messen“ over „Wand“ (#164).
   const [tool, setTool] = useState<ToolId>(DEFAULT_TOOL);
   const [over, setOver] = useState<ToolId | null>(null);
@@ -276,9 +280,11 @@ export function useTools({
     [aids, keptPoints, trackWall],
   );
   const shownKeptPoints = useMemo(() => keptPoints.map(({ point }) => point), [keptPoints]);
-  /** The end of a tool: its change to the project, which clears the track. */
+  /** The end of a tool: its change to the project, which clears the track; an error does not. */
   const finished: ChangeHandler = (result) => {
-    setTrack(EMPTY_TRACK);
+    if (result.status === "ok") {
+      setTrack(EMPTY_TRACK);
+    }
     return handleChange(result);
   };
   // What touches the Markierungsbereich, which Strg+A and the searches keep to.
@@ -409,7 +415,7 @@ export function useTools({
         handleChange: finished,
         selection,
         on: tool === description.id,
-        active: shownId === description.id,
+        active: shownId === description.id && !(locked !== null && description.changesProject),
         settingOrigin: userOrigin.active,
         beneath:
           beneath === undefined
@@ -466,6 +472,9 @@ export function useTools({
 
   /** The key of `description`: lays it over the tool on if it may, else switches it on. */
   const choose = (description: ToolDescription) => {
+    if (description.changesProject && refused(activity.refusal(), handleChange)) {
+      return;
+    }
     if (description.liesOver?.includes(tool) === true) {
       // „Benutzerursprung setzen“ ends, as with a tool.
       userOrigin.cancel();
@@ -482,6 +491,7 @@ export function useTools({
     useAction({
       ...description.action,
       group: "tool",
+      changesProject: description.changesProject,
       pressed: shownId === id,
       run: () => (over === id ? endOver() : switchTo(shownId === id ? DEFAULT_TOOL : id)),
       // After the two clicks, which switched it on and off again.
@@ -649,8 +659,8 @@ export function useTools({
   );
 
   // Why a limited command did not start stands over the hint of the tool, not of an Edit Action.
-  const refused = edits.editing === undefined ? limited.hint : null;
-  const hint = userOrigin.hint ?? refused ?? shown.hint;
+  const limitedHint = edits.editing === undefined ? limited.hint : null;
+  const hint = locked ?? userOrigin.hint ?? limitedHint ?? shown.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);
@@ -663,6 +673,14 @@ export function useTools({
     return () => contract.setStatus("live", null);
   }, [contract, live]);
 
+  // From the first moment of a long action on, before `locked` shows it, nothing that would end
+  // what is begun reaches the tool: it stays and goes on afterwards (#502).
+  const draws = REGISTRY[indexOf(shownId)].changesProject === true;
+  const waits = () => refused(activity.refusal(), handleChange);
+  const changing =
+    draws || (REGISTRY[indexOf(shownId)].editsSelection === true && edits.editing !== undefined);
+  const field = shown.field ?? null;
+
   return {
     highlighted,
     selection,
@@ -670,13 +688,26 @@ export function useTools({
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
     preview: userOrigin.active ? userOrigin.preview : shown.preview,
     keptPoints: shownKeptPoints,
-    pointerField: shown.field ?? null,
+    pointerField:
+      field === null || !changing
+        ? field
+        : {
+            ...field,
+            onEnter: () => {
+              if (!waits()) {
+                field.onEnter();
+              }
+            },
+          },
     petPalette,
     segmentPalette: userOrigin.active ? null : (overInstance?.palette ?? current.palette ?? null),
     pointerTool: shown.pointerTool,
     onPointer: (pointer) => {
       if (userOrigin.active) {
         userOrigin.onPointer(pointer);
+        return;
+      }
+      if (pointer.kind === "click" && draws && locked === null && waits()) {
         return;
       }
       trackPointer(pointer);

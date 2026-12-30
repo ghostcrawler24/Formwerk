@@ -15,12 +15,13 @@
 //! the body of both legs, an area in the floor plan for each and its corner in
 //! `SceneOpening::corner`; the partner wall cuts the second leg out of itself.
 
+use std::sync::Arc;
+
 use geometry::{
     DoorBody, GeometryEngine, PlanLine, PlanLineKind, WallBody, WallOpening, WindowBody,
 };
 use project_kernel::{
-    OpeningParameters, OpeningReveal, OpeningShape, ProjectSnapshot, WallParameters,
-    derive_opening_parameters, derive_wall_parameters,
+    DerivedModel, OpeningParameters, OpeningReveal, OpeningShape, WallParameters,
 };
 
 use super::plan::PlanAttributes;
@@ -31,32 +32,29 @@ use super::types::{
 };
 use crate::AiAccess;
 
-/// The windows and doors of `snapshot` whose wall has typed wall parameters, as components
+/// The windows and doors of `derived` whose wall has typed wall parameters, as components
 /// of the scene, in the kernel's order.
-pub(super) fn opening_sources(snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> {
-    let walls = derive_wall_parameters(snapshot);
-    derive_opening_parameters(snapshot)
-        .into_iter()
-        .filter_map(|opening| {
-            let wall = walls
-                .iter()
-                .find(|wall| wall.entity_id() == opening.host_id())?;
+pub(super) fn opening_sources(derived: &Arc<DerivedModel>) -> Vec<Box<dyn ComponentSource>> {
+    derived
+        .openings()
+        .iter()
+        .enumerate()
+        .filter_map(|(index, opening)| {
+            let wall = derived.wall(opening.host_id())?;
             // The area of each leg of a corner window in its wall (#440).
             let leg = opening.corner().and_then(|corner| {
                 let leg = corner.leg()?;
-                let partner = walls
-                    .iter()
-                    .find(|wall| wall.entity_id() == leg.host_id())?;
-                Some(plan_outline(leg, partner))
+                Some(plan_outline(leg, derived.wall(leg.host_id())?))
             });
             Some(Box::new(OpeningSource {
-                outlines: std::iter::once(plan_outline(&opening, wall))
+                outlines: std::iter::once(plan_outline(opening, wall))
                     .chain(leg)
                     .filter(|outline| !outline.is_empty())
                     .collect(),
                 pen: wall.cut_contour_pen(),
                 base_storey: wall.base_storey().to_string(),
-                opening,
+                index,
+                derived: Arc::clone(derived),
             }) as Box<dyn ComponentSource>)
         })
         .collect()
@@ -72,19 +70,26 @@ fn plan_outline(opening: &OpeningParameters, wall: &WallParameters) -> Vec<[f64;
     hole.plan_outline(&WallBody::from(wall))
 }
 
-/// A window or door of the scene, on the Base Storey `base_storey` of its wall, with the areas
-/// `outlines` of its hole in the floor plan (one, or one per leg of a corner window), drawn
-/// with the pen `pen` of the wall's contour.
+/// A window or door of the scene, the one at `index` of the openings of `derived`, on the Base
+/// Storey `base_storey` of its wall, with the areas `outlines` of its hole in the floor plan
+/// (one, or one per leg of a corner window), drawn with the pen `pen` of the wall's contour.
 struct OpeningSource {
-    opening: OpeningParameters,
+    index: usize,
+    derived: Arc<DerivedModel>,
     base_storey: String,
     outlines: Vec<Vec<[f64; 2]>>,
     pen: u32,
 }
 
+impl OpeningSource {
+    fn opening(&self) -> &OpeningParameters {
+        &self.derived.openings()[self.index]
+    }
+}
+
 impl ComponentSource for OpeningSource {
     fn entity_id(&self) -> &str {
-        self.opening.entity_id()
+        self.opening().entity_id()
     }
 
     /// The Base Storey of its wall: a Subblock has none of its own.
@@ -94,26 +99,26 @@ impl ComponentSource for OpeningSource {
 
     /// The kernel's cache key of the opening.
     fn cache_key(&self) -> &str {
-        self.opening.metadata().cache_key()
+        self.opening().metadata().cache_key()
     }
 
     /// The one mesh of a window with its frame, glass and sills (#333), none for an empty
     /// window without sills; of a door with its frame and leaf (#335). The hole is the wall's.
     fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
-        let mesh = if self.opening.window().is_some() {
-            WindowBody::from(&self.opening).display_mesh(engine)
-        } else if self.opening.door().is_some() {
-            DoorBody::from(&self.opening).display_mesh(engine)
+        let mesh = if self.opening().window().is_some() {
+            WindowBody::from(self.opening()).display_mesh(engine)
+        } else if self.opening().door().is_some() {
+            DoorBody::from(self.opening()).display_mesh(engine)
         } else {
             return Ok(Vec::new());
         };
         mesh.map(|mesh| {
-            mesh.map(|mesh| SceneMesh::of_opening(mesh, &self.opening))
+            mesh.map(|mesh| SceneMesh::of_opening(mesh, self.opening()))
                 .into_iter()
                 .collect()
         })
         .map_err(|error| GeometryHint {
-            entity_id: self.opening.entity_id().to_string(),
+            entity_id: self.opening().entity_id().to_string(),
             message: error.to_string(),
         })
     }
@@ -124,23 +129,23 @@ impl ComponentSource for OpeningSource {
     /// each opened leaf and its swing arc, as symbol lines in the pen of its swing symbol
     /// (#336), without one in the same pen.
     fn plan_pieces(&self, cut_z: f64, _attributes: &PlanAttributes) -> PlanPieces {
-        let plan_lines: Vec<PlanLine> = if self.opening.window().is_some() {
-            WindowBody::from(&self.opening).plan_lines(cut_z)
-        } else if self.opening.door().is_some() {
-            DoorBody::from(&self.opening).plan_lines(cut_z)
+        let plan_lines: Vec<PlanLine> = if self.opening().window().is_some() {
+            WindowBody::from(self.opening()).plan_lines(cut_z)
+        } else if self.opening().door().is_some() {
+            DoorBody::from(self.opening()).plan_lines(cut_z)
         } else {
             Vec::new()
         };
         // The symbol of a door in its own pen (#336), else in that of the wall's contour.
         let symbol_pen = self
-            .opening
+            .opening()
             .door()
             .and_then(|door| door.swing_symbol().pen())
             .unwrap_or(self.pen);
         let lines = plan_lines
             .into_iter()
             .map(|line| SceneLine {
-                entity_id: self.opening.entity_id().to_string(),
+                entity_id: self.opening().entity_id().to_string(),
                 pen: match line.kind {
                     PlanLineKind::Symbol => symbol_pen,
                     _ => self.pen,
@@ -161,7 +166,7 @@ impl ComponentSource for OpeningSource {
                 .outlines
                 .iter()
                 .map(|outline| SceneOutline {
-                    entity_id: self.opening.entity_id().to_string(),
+                    entity_id: self.opening().entity_id().to_string(),
                     points: outline.clone(),
                     pen: self.pen,
                     kind: OutlineKind::Cut,
@@ -172,7 +177,7 @@ impl ComponentSource for OpeningSource {
     }
 
     fn scene_opening(&self) -> Option<SceneOpening> {
-        let opening = &self.opening;
+        let opening = self.opening();
         Some(SceneOpening {
             entity_id: opening.entity_id().to_string(),
             host_id: opening.host_id().to_string(),

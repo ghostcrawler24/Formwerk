@@ -7,7 +7,7 @@
 //! And the installing (#530): a package signed with the TEST key of `fixtures/updater` comes to
 //! the step that installs it, one with a wrong or without a signature does not. No test starts
 //! an installer or replaces anything: that step is a closure of the test. The installing
-//! waits for everything that writes, inside and outside the lock of the project.
+//! waits for everything that writes, in the queue of the backend thread and beside it.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -16,13 +16,16 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
+use application_orchestrator::{BackendThread, JobAborted, Orchestrator};
 use formwerk_desktop::updates::{
     AvailableUpdate, UpdateError, UpdateSource, check_for_update, install_update,
 };
 use formwerk_desktop::{Build, OffTheLock, TestOverrides};
+use geometry_occt::OpenCascadeEngine;
 use serde_json::{Value, json};
 use tauri::Manager;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
+use version_control_git::GitVersionControl;
 
 /// The address every release build asks (Entscheid 7c).
 const LATEST_JSON: &str =
@@ -51,9 +54,13 @@ fn app_configured(configuration: Value) -> tauri::App<MockRuntime> {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .build(context)
         .expect("the app should start with the updater configuration");
-    // As the app: what writes the project, inside and outside the lock. The unit stands for
-    // the orchestrator.
-    app.manage(Mutex::new(()));
+    // As the app: what writes the project, in the queue and beside it. No test opens a
+    // project, so nothing comes into the folder.
+    app.manage(BackendThread::start(Orchestrator::new(
+        Box::new(OpenCascadeEngine),
+        Box::new(GitVersionControl),
+        std::env::temp_dir().join("formwerk-desktop-updates"),
+    )));
     app.manage(OffTheLock::with_limit(LIMIT));
     app
 }
@@ -279,7 +286,7 @@ fn install_with(
     source: &UpdateSource,
     step: impl FnOnce(&[u8]) -> Result<(), std::io::Error> + Send + 'static,
 ) -> Result<(), UpdateError> {
-    tauri::async_runtime::block_on(install_update::<(), _>(app.handle(), source, |_, bytes| {
+    tauri::async_runtime::block_on(install_update(app.handle(), source, |_, bytes| {
         step(bytes).map_err(Into::into)
     }))
 }
@@ -310,6 +317,14 @@ fn an_operation_can_begin(app: &tauri::App<MockRuntime>) -> bool {
         let _ = began.send(());
     });
     has_begun.recv_timeout(Duration::from_millis(500)).is_ok()
+}
+
+/// Whether a job of the backend thread runs; `false` if it is refused.
+fn a_job_runs(app: &tauri::App<MockRuntime>) -> bool {
+    let (answer, answered) = mpsc::channel();
+    app.state::<BackendThread>()
+        .run(|_| (), move |done| answer.send(done).unwrap());
+    answered.recv_timeout(Duration::from_secs(5)).unwrap() != Err(JobAborted)
 }
 
 #[test]
@@ -395,6 +410,7 @@ fn an_installing_that_fails_says_why_and_operations_run_again() {
         "Das Update konnte nicht installiert werden: Zugriff verweigert"
     );
     assert!(an_operation_can_begin(&app));
+    assert!(a_job_runs(&app));
 }
 
 #[test]
@@ -406,6 +422,42 @@ fn after_the_installing_no_operation_begins_before_the_restart() {
 
     assert_eq!(answer, Ok(()));
     assert!(!an_operation_can_begin(&app));
+    assert!(!a_job_runs(&app));
+}
+
+/// At its end the app waits for the backend, also at the restart after the installing.
+#[test]
+fn after_the_installing_the_app_can_end() {
+    let app = app_with_key(TEST_PUBLIC_KEY);
+    let source = release(Some(SIGNATURE), PACKAGE);
+    let (answer, _) = install(&app, &source);
+    assert_eq!(answer, Ok(()));
+
+    let backend = app.state::<BackendThread>().inner().clone();
+    let (ended, has_ended) = mpsc::channel();
+    // Not joined, so that a deadlock fails instead of waiting.
+    thread::spawn(move || {
+        drop(backend.finish());
+        ended.send(()).unwrap();
+    });
+
+    assert_eq!(has_ended.recv_timeout(Duration::from_secs(5)), Ok(()));
+}
+
+/// The window is closed while the update still loads.
+#[test]
+fn once_the_app_ends_nothing_is_installed() {
+    let app = app_with_key(TEST_PUBLIC_KEY);
+    let source = release(Some(SIGNATURE), PACKAGE);
+    drop(app.state::<BackendThread>().finish());
+
+    let (answer, installed) = install(&app, &source);
+
+    assert_eq!(
+        answer.unwrap_err().to_string(),
+        "Das Update konnte nicht installiert werden: Formwerk wird gerade beendet."
+    );
+    assert_eq!(installed, None);
 }
 
 /// The app on a thread of its own, which is its main thread and runs its event loop, as in the
@@ -423,34 +475,33 @@ fn running_app_with_key(public_key: &'static str) -> tauri::AppHandle<MockRuntim
 }
 
 /// Under macOS the plugin asks for administrator rights on the main thread and waits for the
-/// answer (#542). There a command may already wait for the lock of the project.
+/// answer (#542). A command may come there meanwhile and want the orchestrator.
 #[test]
 fn the_installing_step_can_wait_for_the_main_thread_while_a_command_wants_the_lock() {
     let app = running_app_with_key(TEST_PUBLIC_KEY);
     let source = release(Some(SIGNATURE), PACKAGE);
     let handle = app.clone();
 
-    let answer =
-        tauri::async_runtime::block_on(install_update::<(), _>(&app, &source, move |_, _| {
-            let commands = handle.clone();
-            // From another thread, as the commands of the UI come into the event loop.
-            thread::spawn(move || {
-                let command = commands.clone();
-                commands.run_on_main_thread(move || {
-                    drop(command.state::<Mutex<()>>().lock().unwrap());
-                })
+    let answer = tauri::async_runtime::block_on(install_update(&app, &source, move |_, _| {
+        let commands = handle.clone();
+        // From another thread, as the commands of the UI come into the event loop.
+        thread::spawn(move || {
+            let command = commands.clone();
+            commands.run_on_main_thread(move || {
+                command.state::<BackendThread>().run(|_| (), |_| {});
             })
-            .join()
-            .unwrap()
+        })
+        .join()
+        .unwrap()
+        .unwrap();
+        let (asked, answered) = mpsc::channel();
+        handle
+            .run_on_main_thread(move || asked.send(()).unwrap())
             .unwrap();
-            let (asked, answered) = mpsc::channel();
-            handle
-                .run_on_main_thread(move || asked.send(()).unwrap())
-                .unwrap();
-            answered
-                .recv_timeout(Duration::from_secs(5))
-                .map_err(|_| std::io::Error::other("the main thread never answered").into())
-        }));
+        answered
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|_| std::io::Error::other("the main thread never answered").into())
+    }));
 
     assert_eq!(answer, Ok(()));
 }
@@ -460,28 +511,61 @@ fn the_installing_waits_for_the_write_that_runs() {
     let app = app_with_key(TEST_PUBLIC_KEY);
     let source = release(Some(SIGNATURE), PACKAGE);
     let written = Arc::new(AtomicBool::new(false));
-    let (locked, is_locked) = mpsc::channel();
-
-    thread::scope(|scope| {
-        let (handle, writing) = (app.handle().clone(), written.clone());
-        scope.spawn(move || {
-            // As a command holds the lock of the orchestrator while it writes the project.
-            let orchestrator = handle.state::<Mutex<()>>();
-            let _writing = orchestrator.lock().unwrap();
-            locked.send(()).unwrap();
+    let backend = app.state::<BackendThread>();
+    let (began, has_begun) = mpsc::channel();
+    // As a command writes the project, and one the UI sent right after it.
+    backend.run(
+        move |_| {
+            began.send(()).unwrap();
             thread::sleep(Duration::from_millis(1500));
+        },
+        |_| {},
+    );
+    let writing = written.clone();
+    backend.run(
+        move |_| {
+            thread::sleep(Duration::from_millis(200));
             writing.store(true, Ordering::SeqCst);
-        });
-        is_locked.recv().unwrap();
-        let written = written.clone();
+        },
+        |_| {},
+    );
+    has_begun.recv().unwrap();
 
-        let answer = install_with(&app, &source, move |_| {
-            assert!(written.load(Ordering::SeqCst), "the write was cut off");
-            Ok(())
-        });
-
-        assert_eq!(answer, Ok(()));
+    let answer = install_with(&app, &source, move |_| {
+        assert!(written.load(Ordering::SeqCst), "the write was cut off");
+        Ok(())
     });
+
+    assert_eq!(answer, Ok(()));
+}
+
+/// A Push sent while a long command still runs begins only after it (`run_beside`).
+#[test]
+fn the_installing_waits_for_an_operation_that_still_stands_in_the_queue() {
+    let app = app_with_key(TEST_PUBLIC_KEY);
+    let source = release(Some(SIGNATURE), PACKAGE);
+    let ended = Arc::new(AtomicBool::new(false));
+    let backend = app.state::<BackendThread>();
+    backend.run(|_| thread::sleep(Duration::from_millis(1500)), |_| {});
+    let registered = app.state::<OffTheLock>().register();
+    let ending = ended.clone();
+    backend.run_beside(
+        move |_| {
+            // Its thread may come to its first step late.
+            thread::sleep(Duration::from_millis(200));
+            let _running = registered.begin();
+            thread::sleep(Duration::from_millis(300));
+            ending.store(true, Ordering::SeqCst);
+        },
+        |_| {},
+    );
+
+    let answer = install_with(&app, &source, move |_| {
+        assert!(ended.load(Ordering::SeqCst), "the operation was cut off");
+        Ok(())
+    });
+
+    assert_eq!(answer, Ok(()));
 }
 
 #[test]

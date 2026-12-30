@@ -19,10 +19,10 @@ use crate::derived_outputs::BoundingBox;
 use crate::hatch_orientation::validate_wall_hatch_orientation;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::plan_area::PlanPart;
+use crate::polygon::Vertex;
 use crate::validation::ValidationDiagnostic;
-use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
-pub(crate) use outputs::plan_footprint;
 pub(in crate::component) use outputs::{plan_piece, wall_faces};
 pub(crate) use parameters::write_new_wall;
 
@@ -115,11 +115,24 @@ impl ComponentModule for Wall {
         outputs::bounding_box(snapshot, json)
     }
 
+    fn join_plan(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<Vec<Vertex>>> {
+        Some(
+            outputs::plan_footprint(snapshot, json)
+                .into_iter()
+                .collect(),
+        )
+    }
+
     fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
         outputs::plan_parts(snapshot, json)
     }
 
-    fn quantities(&self, snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {
+    fn quantities(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &Value,
+        _derived: &DerivedModel,
+    ) -> BTreeMap<String, f64> {
         outputs::quantities(snapshot, json)
     }
 }

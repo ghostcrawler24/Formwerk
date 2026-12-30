@@ -130,7 +130,7 @@ impl From<OutlineOperation> for project_kernel::OutlineOperation {
 
 impl Orchestrator {
     /// Does the operation of `edit` to a ring of its slab through „Änderung anwenden“ of the
-    /// Project Kernel, then reloads the project through the kernel: one Undo Step named after
+    /// Project Kernel, then makes the state after it the open one: one Undo Step named after
     /// the operation („Punkt einfügen“, „Punkt verschieben“, „Punkt löschen“, „Polygon addieren“,
     /// „Polygon abziehen“, „Kante versetzen“, „Alle Kanten versetzen“, „Kante krümmen“,
     /// „Kantenwinkel setzen“) that writes only

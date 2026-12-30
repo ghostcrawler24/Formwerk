@@ -3,8 +3,10 @@
 //! and their pieces of the floor plan at the cut plane. The wall is one (`wall.rs`); a
 //! further kind, like the slab, is an adapter of its own beside it.
 
+use std::sync::Arc;
+
 use geometry::GeometryEngine;
-use project_kernel::ProjectSnapshot;
+use project_kernel::{DerivedModel, ProjectSnapshot};
 
 use super::opening::opening_sources;
 use super::plan::PlanAttributes;
@@ -74,8 +76,9 @@ pub struct PlanPieces {
     pub lines: Vec<SceneLine>,
 }
 
-/// The sources of the components of one kind in a snapshot.
-type SourcesOf = Box<dyn Fn(&ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> + Send>;
+/// The sources of the components of one kind in a snapshot with its derived model.
+type SourcesOf =
+    Box<dyn Fn(&ProjectSnapshot, &Arc<DerivedModel>) -> Vec<Box<dyn ComponentSource>> + Send>;
 
 /// The Component Kinds of the scene: the wall, the slab and the window and door, which it
 /// always knows, then those the orchestrator was given (`Orchestrator::add_component_sources`).
@@ -89,8 +92,8 @@ impl Default for ComponentSources {
         Self {
             kinds: vec![
                 Box::new(wall_sources),
-                Box::new(slab_sources),
-                Box::new(opening_sources),
+                Box::new(|_, derived| slab_sources(derived)),
+                Box::new(|_, derived| opening_sources(derived)),
             ],
         }
     }
@@ -102,11 +105,21 @@ impl ComponentSources {
         &mut self,
         sources: impl Fn(&ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> + Send + 'static,
     ) {
-        self.kinds.push(Box::new(sources));
+        self.kinds
+            .push(Box::new(move |snapshot, _| sources(snapshot)));
     }
 
-    /// The components of `snapshot` of every kind, in the order the kinds were added.
-    pub(super) fn of(&self, snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> {
-        self.kinds.iter().flat_map(|kind| kind(snapshot)).collect()
+    /// The components of `snapshot` of every kind, in the order the kinds were added. All of
+    /// them share `derived`, the derived model of `snapshot`, so nothing is derived twice
+    /// (#496).
+    pub(super) fn of(
+        &self,
+        snapshot: &ProjectSnapshot,
+        derived: &Arc<DerivedModel>,
+    ) -> Vec<Box<dyn ComponentSource>> {
+        self.kinds
+            .iter()
+            .flat_map(|kind| kind(snapshot, derived))
+            .collect()
     }
 }

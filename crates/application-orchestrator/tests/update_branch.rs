@@ -9,6 +9,8 @@
 
 use std::path::Path;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, UNIX_EPOCH};
 
 use application_orchestrator::{
     ChangeOperation, ChangeResult, MergeEntry, MergeState, NewWindow, OpeningAnchor, Orchestrator,
@@ -178,6 +180,12 @@ fn a_wall_merged_from_branch_to_branch_keeps_its_branch_id_until_main_gives_it_i
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    // Both merges of dachvariante name the same source commit: only their times keep the two
+    // Provenance files apart, so the clock runs a second on with each merge (#540).
+    let seconds = AtomicU64::new(1_800_000_000);
+    orchestrator.set_merge_clock(move || {
+        UNIX_EPOCH + Duration::from_secs(seconds.fetch_add(1, Ordering::SeqCst))
+    });
     orchestrator
         .create_branch("dachvariante", Some("DV"))
         .unwrap();

@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use application_orchestrator::{
     DiagnosticSeverity, ErrorMessage, Orchestrator, OrchestratorError, ProjectDiagnostic,
@@ -9,7 +10,10 @@ use application_orchestrator::{
 };
 
 mod support;
-use support::{ProjectFixture, UserDataFolder, orchestrator};
+use project_kernel::{IdScheme, load_project, validate_project};
+use support::{
+    M2_WALL, ProjectFixture, RemovalLock, UserDataFolder, orchestrator, project_from_m2, wall_from,
+};
 
 #[test]
 fn creating_a_project_writes_its_records_sets_up_a_repository_on_main_and_remembers_it() {
@@ -371,6 +375,118 @@ fn opening_a_project_from_m2_with_another_validation_error_still_completes_it() 
     );
 }
 
+/// What opening keeps in memory is what is on disk after it: a second opening, which finds
+/// nothing to complete, gives the same state, and its Validation Errors are those of the folder
+/// in the kernel's order.
+#[test]
+fn a_completed_project_with_errors_is_in_memory_as_it_loads_from_the_folder() {
+    let user_data = UserDataFolder::new();
+    let folder = project_from_m2(&[
+        r#"{ "thickness": 0.24 }"#,
+        M2_WALL,
+        r#"{ "height": 2.8, "thickness": 0.0 }"#,
+        r#"{ "height": 2.8 }"#,
+    ]);
+    let mut first = orchestrator(&user_data);
+
+    let state = first.open_project(folder.path()).unwrap();
+
+    assert!(state.diagnostics.len() >= 3, "{:?}", state.diagnostics);
+    assert_eq!(state.diagnostics, diagnostics_of(folder.path()));
+    let files = project_files(folder.path());
+    let loaded = orchestrator(&user_data)
+        .open_project(folder.path())
+        .unwrap();
+    assert_eq!(state, loaded);
+    assert_eq!(project_files(folder.path()), files);
+}
+
+/// A completion that would add a Validation Error is blocked: nothing is written, and the
+/// project opens as it is, with the errors it has.
+#[test]
+fn a_completion_that_would_add_an_error_leaves_the_project_as_it_is() {
+    let user_data = UserDataFolder::new();
+    let folder = project_from_m2(&[M2_WALL]);
+    // A slab in the old format whose rectangle has no area: as an outline it is an error.
+    folder.write(
+        "objects/slab-001/object.json",
+        r#"{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "references": { "baseStorey": "storey-ground" },
+  "placement": { "coordinateFrame": "project", "origin": [0.0, 0.0, 0.0] },
+  "parameters": { "size": [0.0, 2.0], "thickness": 0.2 }
+}
+"#,
+    );
+    let wall = fs::read(folder.path().join("objects/wall-001/object.json")).unwrap();
+
+    let state = orchestrator(&user_data)
+        .open_project(folder.path())
+        .expect("the project should open without its completion");
+
+    assert!(!folder.path().join("cad").exists());
+    assert_eq!(
+        fs::read(folder.path().join("objects/wall-001/object.json")).unwrap(),
+        wall
+    );
+    assert!(!state.diagnostics.is_empty());
+    assert_eq!(state.diagnostics, diagnostics_of(folder.path()));
+}
+
+/// A record of the completion that cannot be written takes the whole completion back, and the
+/// project opens as it is on disk.
+#[test]
+fn a_completion_that_cannot_be_written_leaves_the_project_as_it_is() {
+    let user_data = UserDataFolder::new();
+    let folder = project_from_m2(&[M2_WALL]);
+    let wall = folder.path().join("objects/wall-001/object.json");
+    let before = fs::read(&wall).unwrap();
+    let lock = RemovalLock::new(&wall);
+
+    let state = orchestrator(&user_data)
+        .open_project(folder.path())
+        .expect("the project should open without its completion");
+    drop(lock);
+
+    assert!(!folder.path().join("cad").exists());
+    assert!(!folder.path().join("id-counters.json").exists());
+    assert_eq!(fs::read(&wall).unwrap(), before);
+    assert!(!state.diagnostics.is_empty(), "the wall lacks its Layer");
+    assert_eq!(state.diagnostics, diagnostics_of(folder.path()));
+
+    // The next opening completes it.
+    let state = orchestrator(&user_data)
+        .open_project(folder.path())
+        .unwrap();
+    assert_eq!(state.diagnostics, []);
+    assert!(folder.path().join("cad/layers.json").is_file());
+}
+
+#[test]
+fn opening_a_project_that_lacks_nothing_writes_no_file_and_makes_no_working_changes() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.create_project(folder.path()).unwrap();
+    support::set_test_author(folder.path());
+    support::assert_accepted(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
+            .unwrap(),
+    );
+    orchestrator.model_commit("Erste Wand", "").unwrap();
+    orchestrator.close_project();
+    let files = project_files(folder.path());
+
+    orchestrator.open_project(folder.path()).unwrap();
+
+    assert_eq!(project_files(folder.path()), files);
+    assert_eq!(orchestrator.working_changes().unwrap().entries, []);
+}
+
 #[test]
 fn a_new_repository_keeps_the_lines_of_an_existing_gitignore_and_adds_the_cache() {
     let user_data = UserDataFolder::new();
@@ -550,6 +666,32 @@ fn the_orchestrator_can_move_to_another_thread() {
     // The app keeps the orchestrator behind a mutex shared between threads.
     fn require_send<T: Send>() {}
     require_send::<Orchestrator>();
+}
+
+/// The diagnostics of the project in `folder` on `main`, as the kernel gives them for the files.
+fn diagnostics_of(folder: &Path) -> Vec<ProjectDiagnostic> {
+    let snapshot = load_project(folder).unwrap().with_id_scheme(IdScheme::Main);
+    validate_project(&snapshot)
+        .diagnostics()
+        .iter()
+        .map(ProjectDiagnostic::from)
+        .collect()
+}
+
+/// Every file of the project in `folder` outside `.git/`, with its bytes and when it was last
+/// written.
+fn project_files(folder: &Path) -> Vec<(String, Vec<u8>, SystemTime)> {
+    support::folder_contents(folder)
+        .into_iter()
+        .filter(|(path, _)| !path.starts_with(".git/"))
+        .map(|(path, bytes)| {
+            let written = fs::metadata(folder.join(&path))
+                .unwrap()
+                .modified()
+                .unwrap();
+            (path, bytes, written)
+        })
+        .collect()
 }
 
 /// `project.json` or `storeys.json` of the minimal valid project.

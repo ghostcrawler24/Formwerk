@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 
 import { useBackend } from "../backend/BackendContext";
 import { useAction, useDialogFor, useLayoutContract, useOpenDialog } from "../layout/contract";
+import { LockableButton } from "./LockableButton";
 
 /** The id of the dialog „Model Commit“ with the layout contract, and of its action. */
 export const MODEL_COMMIT_DIALOG = "model-commit";
@@ -107,6 +108,7 @@ export function useModelCommitAction(notify: (message: string) => void): void {
   });
   useAction({
     id: MODEL_COMMIT_DIALOG,
+    changesProject: true,
     icon: "commit",
     label: "Model Commit",
     title: "Den Stand des Projekts mit einer Nachricht festhalten",
@@ -171,9 +173,9 @@ export function ModelCommitDialog({
         </p>
       )}
       <div className="dialog-buttons">
-        <button type="submit" className="btn primary" disabled={busy}>
+        <LockableButton type="submit" className="btn primary" disabled={busy}>
           Commit
-        </button>
+        </LockableButton>
         <button
           type="button"
           className="btn"

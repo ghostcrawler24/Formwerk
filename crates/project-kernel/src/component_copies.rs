@@ -99,13 +99,7 @@ pub(crate) fn with_hosted<'a>(
     let mut level = vec![block.id()];
     while !level.is_empty() {
         let hosted = snapshot
-            .objects()
-            .iter()
-            .filter(|object| {
-                object
-                    .host_reference()
-                    .is_some_and(|host| level.contains(&host))
-            })
+            .objects_hosted_by(level.iter().copied())
             .filter(|object| !all.iter().any(|known| known.id() == object.id()))
             .collect::<Vec<_>>();
         level = hosted.iter().map(|object| object.id()).collect();

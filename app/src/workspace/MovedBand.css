@@ -1,4 +1,5 @@
-/* The band after a Pull on main in which own objects moved up (#463), with its close button. */
+/* The band after a Pull on main in which own objects moved up (#463), or after an opening
+   in which objects arrived in main (#544), with its close button. */
 .moved-band {
   display: flex;
   align-items: flex-start;

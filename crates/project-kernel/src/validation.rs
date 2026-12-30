@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -38,6 +39,25 @@ const OBJECT_ROLES: &[&str] = &["block", "subblock"];
 /// How far apart in plan two connected wall ends may lie (metres): the tolerance of plan
 /// math.
 pub(crate) const CONNECTION_TOLERANCE: f64 = crate::plane::TOLERANCE;
+
+/// How often an operation of the kernel validated a state ([`validate_project`]) and how long
+/// that took together, for the profile of an action (#491).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ValidationRuns {
+    pub count: u32,
+    pub duration: Duration,
+}
+
+impl ValidationRuns {
+    /// [`validate_project`] of `snapshot` as one more run.
+    pub(crate) fn validate(&mut self, snapshot: &ProjectSnapshot) -> ValidationReport {
+        let start = Instant::now();
+        let report = validate_project(snapshot);
+        self.count += 1;
+        self.duration += start.elapsed();
+        report
+    }
+}
 
 pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     let mut diagnostics = Vec::new();

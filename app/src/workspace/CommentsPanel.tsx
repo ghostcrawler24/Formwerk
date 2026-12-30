@@ -199,7 +199,7 @@ function ThreadItem({
     setBusy(true);
     try {
       const result = await make();
-      if (handleChange(result) !== null && clear) {
+      if (handleChange(result) === "accepted" && clear) {
         setReply("");
       }
     } finally {

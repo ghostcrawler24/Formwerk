@@ -51,7 +51,7 @@ impl From<Transformation> for project_kernel::Transformation {
 
 impl Orchestrator {
     /// Transforms the components `transform.entity_ids` through „Änderung anwenden“ of the
-    /// Project Kernel, then reloads the project through the kernel: „Drehen“ turns their axes
+    /// Project Kernel, then makes the state after it the open one: „Drehen“ turns their axes
     /// about the centre, the arc angle stays, and connections to walls not turned dissolve.
     /// An accepted rotation is the Undo Step „Drehen“; one that changes no file (0°) is none.
     /// „Erhöhen“ changes their base offset and the z of their axes, keeps every connection,

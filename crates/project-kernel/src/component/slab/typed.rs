@@ -18,7 +18,7 @@ use crate::derivation::{
     cad_derivation_input, cut_contour_pen, line_type_reference, met_derivation_input,
     side_surfaces, storey_derivation_input, total_thickness, wall_layers,
 };
-use crate::intersection_group::{intersected_walls, join_bodies, layer_derivation_input};
+use crate::intersection_group::{JoinBodies, layer_derivation_input};
 use crate::numerical_interpretation::{number_field, round_coordinate};
 use crate::plane::Point;
 use crate::polygon::{Vertex, encloses_point, holds};
@@ -30,12 +30,21 @@ use crate::representation::{ProjectSnapshot, Storey, string_field};
 /// with an optional Building Material, or an Assembly whose entries exist). Validity is not
 /// required; a slab with Validation Errors keeps its parameters as long as they are readable.
 pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters> {
-    let walls = join_bodies(snapshot, &ComponentKind::Wall);
+    slab_parameters(snapshot, &JoinBodies::of(snapshot))
+}
+
+/// The slabs of [`derive_slab_parameters`] with the `join_bodies` of `snapshot`, made before
+/// ([`crate::DerivedModel`]).
+pub(crate) fn slab_parameters(
+    snapshot: &ProjectSnapshot,
+    join_bodies: &JoinBodies,
+) -> Vec<SlabParameters> {
     snapshot
         .objects()
         .iter()
-        .filter(|object| object.kind() == &ComponentKind::Slab)
-        .filter_map(|object| {
+        .enumerate()
+        .filter(|(_, object)| object.kind() == &ComponentKind::Slab)
+        .filter_map(|(position, object)| {
             let record = snapshot.record(object.record_path())?;
             let json = record.json()?;
             let base_storey = json
@@ -43,7 +52,7 @@ pub fn derive_slab_parameters(snapshot: &ProjectSnapshot) -> Vec<SlabParameters>
                 .and_then(|references| string_field(references, "baseStorey"))?;
             let layers = wall_layers(snapshot, json)?;
             let outline = slab_outline(json)?;
-            let intersected_walls = intersected_walls(snapshot, json, &walls);
+            let intersected_walls = join_bodies.partners(position, &ComponentKind::Wall);
             let thicknesses: Vec<f64> = layers.iter().map(WallLayer::thickness).collect();
             let (slopes, flat_areas) = typed_slopes(
                 json,

@@ -9,6 +9,7 @@ import {
   type CSSProperties,
 } from "react";
 
+import { ActionProgress } from "../progress/ActionProgress";
 import { ClosedViews, ClosedViewsList } from "./ClosedViews";
 import { Commands, Menus } from "./Commands";
 import { registrationsById, type Place, type Registration } from "./contract";
@@ -278,7 +279,9 @@ export function Shell({
           component={dialog.component}
           onClosed={() => onDialogClosed(dialog.id)}
         />
-      ) : openDialogId === null ? null : (
+      ) : openDialogId === null ? (
+        <ActionProgress floating />
+      ) : (
         <RegisteredDialog
           key={openDialogId}
           id={openDialogId}
@@ -539,7 +542,7 @@ function Tabs({
 /**
  * The open dialog `id` that a component registers itself (`useDialog`), as a
  * {@link ModalDialog}: it follows what the component registers, and while no component
- * registers it nothing is shown.
+ * registers it only the bar of a long action is shown, as without a dialog.
  */
 function RegisteredDialog({
   id,
@@ -551,7 +554,9 @@ function RegisteredDialog({
   onClosed: () => void;
 }) {
   const dialog = useSyncExternalStore(dialogs.subscribe, () => dialogs.dialog(id));
-  return dialog === undefined ? null : (
+  return dialog === undefined ? (
+    <ActionProgress floating />
+  ) : (
     <ModalDialog title={dialog.title} component={dialog.component} onClosed={onClosed} />
   );
 }

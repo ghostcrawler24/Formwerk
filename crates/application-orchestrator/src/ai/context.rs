@@ -245,7 +245,7 @@ pub(crate) fn overview(snapshot: &ProjectSnapshot, report: &ValidationReport) ->
     let hosted = |object: &Object3d| {
         object
             .host_reference()
-            .is_some_and(|host| objects.iter().any(|other| other.id() == host))
+            .is_some_and(|host| snapshot.first_object(host).is_some())
     };
     let components: Vec<Value> = objects
         .iter()

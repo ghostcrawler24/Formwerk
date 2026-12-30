@@ -14,12 +14,12 @@
 //! user saw are the ones the project gets, and a later entry may name them (#462).
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use ai_provider::{AiToolCall, AiToolResult};
 use project_kernel::{
     ChangeOutcome, ChangeSource, IdRandom, LockedForAi, ProjectChange, ProjectSnapshot,
-    ValidationReport, ValidationSeverity, check_change, load_project, validate_project,
+    ValidationReport, ValidationSeverity, check_change, validate_project,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -28,6 +28,7 @@ use super::patch::ProposedPatch;
 use super::patch_fields::{AiPatch, file_title};
 use super::proposal::ProposedChange;
 use super::without_locked::WithoutLocked;
+use crate::profile::{Profiler, Stage};
 use crate::{ChangeOperation, Orchestrator};
 
 /// An entry of an AI Change Set as the chat shows it.
@@ -186,9 +187,9 @@ struct CheckedState {
 }
 
 impl CheckedState {
-    fn of(snapshot: ProjectSnapshot) -> Self {
+    fn of(snapshot: ProjectSnapshot, profiler: &Profiler) -> Self {
         Self {
-            report: validate_project(&snapshot),
+            report: profiler.time(Stage::Validate, || validate_project(&snapshot)),
             snapshot,
         }
     }
@@ -221,14 +222,19 @@ impl ChangeSet {
     /// the valid ones before it (Approval, #223: the open entries on the project as it is
     /// now); the other entries keep their check. Their dependencies stay as the AI proposed
     /// them; an entry valid only now (e.g. allowed once, #226) gets its dependencies then.
-    pub(crate) fn recheck_on(&mut self, base: ProjectSnapshot, which: &[usize]) {
+    pub(crate) fn recheck_on(
+        &mut self,
+        base: ProjectSnapshot,
+        which: &[usize],
+        profiler: &Profiler,
+    ) {
         self.set_base(base);
         self.state = None;
         let allowed = self.allowed_once.clone();
         let was_valid: Vec<bool> = self.entries.iter().map(SetEntry::is_valid).collect();
         for &index in which {
             let proposal = self.entries[index].proposal.clone();
-            let checked = self.check_entry(&proposal, index, &allowed);
+            let checked = self.check_entry(&proposal, index, &allowed, profiler);
             let entry = &mut self.entries[index];
             entry.change = checked.change;
             // One that applies no longer still shows what it was to change.
@@ -248,9 +254,9 @@ impl ChangeSet {
     }
 
     /// The project after the valid entries of the last check, the base without one.
-    pub(crate) fn checked_snapshot(&mut self) -> Option<&ProjectSnapshot> {
+    pub(crate) fn checked_snapshot(&mut self, profiler: &Profiler) -> Option<&ProjectSnapshot> {
         self.base.as_ref()?;
-        Some(&self.state().snapshot)
+        Some(&self.state(profiler).snapshot)
     }
 
     /// The state the next entry is checked on; `None` without a valid entry, when the open
@@ -276,6 +282,7 @@ impl ChangeSet {
         call: &AiToolCall,
         read: fn(&Value) -> Result<Proposal, String>,
     ) -> AiToolResult {
+        let profiler = &orchestrator.profiler;
         let result = |content: String, is_error: bool| AiToolResult {
             call_id: call.id.clone(),
             content,
@@ -292,14 +299,14 @@ impl ChangeSet {
         };
         if self.base.is_none() {
             match orchestrator.current_project() {
-                Ok(project) => self.set_base(project.snapshot.clone()),
+                Ok(project) => self.set_base(orchestrator.with_id_scheme(project.snapshot.clone())),
                 Err(error) => return result(error.to_string(), true),
             }
         }
         let (index, notice) = match replaces {
             None => {
                 let allowed = self.allowed_once.clone();
-                let checked = self.check_entry(&proposal, self.entries.len(), &allowed);
+                let checked = self.check_entry(&proposal, self.entries.len(), &allowed, profiler);
                 let notice = checked.notice;
                 self.entries.push(SetEntry {
                     proposal,
@@ -324,10 +331,10 @@ impl ChangeSet {
                     {
                         entry.proposal = proposal;
                         entry.repaired = true;
-                        self.recheck()
+                        self.recheck(profiler)
                     }
                     Some(entry) if !entry.repaired && entry.is_locked() => {
-                        match self.replace_locked(index, proposal) {
+                        match self.replace_locked(index, proposal, profiler) {
                             Ok(notices) => notices,
                             Err(message) => return result(message, true),
                         }
@@ -347,7 +354,7 @@ impl ChangeSet {
             }
         };
         self.find_dependencies();
-        let offered = self.offered_replacement(index);
+        let offered = self.offered_replacement(index, profiler);
         let entry = &self.entries[index];
         let number = index + 1;
         match &entry.check {
@@ -422,6 +429,7 @@ impl ChangeSet {
         &mut self,
         index: usize,
         proposal: EntryProposal,
+        profiler: &Profiler,
     ) -> Result<Vec<Option<String>>, String> {
         let number = index + 1;
         let Some(allowed) = self.entries[index].without_locked() else {
@@ -451,7 +459,7 @@ impl ChangeSet {
         let names: Vec<String> = allowed
             .omitted
             .iter()
-            .map(|id| label(id, &[&self.state().snapshot]))
+            .map(|id| label(id, &[&self.state(profiler).snapshot]))
             .collect();
         let original = self.entries[index].clone();
         let entry = &mut self.entries[index];
@@ -460,7 +468,7 @@ impl ChangeSet {
             "Ausgelassen, weil für die KI gesperrt: {}",
             names.join(", ")
         ));
-        let notices = self.recheck();
+        let notices = self.recheck(profiler);
         let reason = match &self.entries[index].check {
             EntryCheck::Valid { .. } => return Ok(notices),
             EntryCheck::Invalid { message } | EntryCheck::Locked { message, .. } => message.clone(),
@@ -473,7 +481,7 @@ impl ChangeSet {
     /// The locked components that a replacement of the entry `index`, the last one, may leave
     /// out: only while it is blocked by a lock without an AI Repair Attempt, and the change
     /// without them is valid.
-    fn offered_replacement(&mut self, index: usize) -> Option<Vec<String>> {
+    fn offered_replacement(&mut self, index: usize, profiler: &Profiler) -> Option<Vec<String>> {
         let entry = &self.entries[index];
         if entry.repaired {
             return None;
@@ -484,24 +492,23 @@ impl ChangeSet {
             input: Value::Null,
         };
         let once = self.allowed_once.clone();
-        let checked = self.check_entry(&proposal, index, &once);
+        let checked = self.check_entry(&proposal, index, &once, profiler);
         matches!(checked.check, EntryCheck::Valid { .. }).then_some(allowed.omitted)
     }
 
-    /// The change to apply for the entry `index` to the project in `folder`. An AI Patch is
+    /// The change to apply for the entry `index` to the project `on_disk`. An AI Patch is
     /// applied anew to its file as it is there: its text from the last check would take back
     /// what others changed in the file since. The error is the check result if it does not
     /// apply any more.
     pub(crate) fn change_for(
         &mut self,
         index: usize,
-        folder: &Path,
+        on_disk: &ProjectSnapshot,
     ) -> Result<ProjectChange, EntryCheck> {
         let entry = &mut self.entries[index];
         if let EntryProposal::Patch(patch) = &entry.proposal {
-            let patched = load_project(folder)
-                .map_err(|error| error.to_string())
-                .and_then(|snapshot| patch.on(&snapshot, &self.allowed_once))
+            let patched = patch
+                .on(on_disk, &self.allowed_once)
                 .map_err(|message| EntryCheck::Invalid { message })?;
             if let Some(locked) = patched.locked {
                 return Err(locked);
@@ -592,6 +599,7 @@ impl ChangeSet {
         proposal: &EntryProposal,
         index: usize,
         allowed: &[String],
+        profiler: &Profiler,
     ) -> Checked {
         let parts = self
             .entries
@@ -602,20 +610,20 @@ impl ChangeSet {
         if let Some(random) = &random {
             random.replay(&parts);
         }
-        let state = self.state();
-        let mut checked = check(&state.snapshot, &state.report, proposal, allowed);
+        let state = self.state(profiler);
+        let mut checked = check(&state.snapshot, &state.report, proposal, allowed, profiler);
         checked.random_parts = random.map(|random| random.given()).unwrap_or_default();
         checked
     }
 
     /// The state after the valid entries, the base before the first.
-    fn state(&mut self) -> &CheckedState {
+    fn state(&mut self, profiler: &Profiler) -> &CheckedState {
         if self.state.is_none() {
             let base = self
                 .base
                 .clone()
                 .expect("the base comes with the first entry");
-            self.state = Some(CheckedState::of(base));
+            self.state = Some(CheckedState::of(base, profiler));
         }
         self.state.as_ref().expect("the state was just set")
     }
@@ -623,13 +631,13 @@ impl ChangeSet {
     /// Checks every entry again in order, from the base: after a replacement, the entries
     /// after it are checked on the state the replacement leaves. The notice of each entry
     /// ([`ProposedChange::notice`]), in their order.
-    fn recheck(&mut self) -> Vec<Option<String>> {
+    fn recheck(&mut self, profiler: &Profiler) -> Vec<Option<String>> {
         self.state = None;
         let allowed = self.allowed_once.clone();
         let mut notices = Vec::new();
         for index in 0..self.entries.len() {
             let proposal = self.entries[index].proposal.clone();
-            let checked = self.check_entry(&proposal, index, &allowed);
+            let checked = self.check_entry(&proposal, index, &allowed, profiler);
             let entry = &mut self.entries[index];
             entry.change = checked.change;
             entry.patch = checked.patch;
@@ -808,6 +816,7 @@ fn check(
     report: &ValidationReport,
     proposal: &EntryProposal,
     allowed: &[String],
+    profiler: &Profiler,
 ) -> Checked {
     let not_applied = |change, patch, check, notice| Checked {
         change,
@@ -850,6 +859,7 @@ fn check(
             return not_applied(change, patch, EntryCheck::Invalid { message }, notice);
         }
     };
+    profiler.validated(checked.validations());
     let (outcome, after) = checked.into_parts();
     let Some(after) = after else {
         return not_applied(change, patch, blocked(&outcome), notice);
@@ -942,10 +952,10 @@ pub(super) fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
         _ => format!("{kind} {id}"),
     };
     for snapshot in snapshots {
-        if let Some(object) = snapshot.objects().iter().find(|object| object.id() == id) {
+        if let Some(object) = snapshot.first_object(id) {
             return named(object.kind().display_name(), object.name());
         }
-        if let Some(storey) = snapshot.storeys().iter().find(|storey| storey.id() == id) {
+        if let Some(storey) = snapshot.first_storey(id) {
             return named("Geschoss", Some(storey.name()));
         }
     }

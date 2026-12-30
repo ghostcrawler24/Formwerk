@@ -8,7 +8,7 @@
 //! change something it returns a proposal, which the registry puts into the AI Change Set of
 //! the order (ADR 0012).
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::sync::Arc;
 
 use ai_provider::{AiTool, AiToolCall, AiToolResult};
@@ -19,7 +19,7 @@ use super::change_set::ChangeSet;
 use super::ids::with_record_ids;
 use super::proposal;
 use super::{AiChatLine, AiMode, tools};
-use crate::{Orchestrator, OrchestratorError};
+use crate::{CheckedSnapshot, Orchestrator, OrchestratorError};
 
 /// A tool of the AI with its execution, for [`Orchestrator::add_ai_tool`]. Its kind decides
 /// the modes: [`Self::reading`] every mode, [`Self::proposing`] Approval and Full Access.
@@ -92,6 +92,9 @@ pub struct AiProjectReader<'a> {
     orchestrator: &'a Orchestrator,
     /// The AI Change Set of the order.
     set: &'a ChangeSet,
+    /// The open project as the current branch sees it, once a tool read it
+    /// ([`Orchestrator::rechecked`]).
+    rechecked: OnceCell<Option<Arc<CheckedSnapshot>>>,
     /// Whether the tool read a state with proposals, which its answer then says.
     read_proposals: Cell<bool>,
 }
@@ -125,6 +128,7 @@ impl<'a> AiProjectReader<'a> {
         Self {
             orchestrator,
             set,
+            rechecked: OnceCell::new(),
             read_proposals: Cell::new(false),
         }
     }
@@ -135,15 +139,16 @@ impl<'a> AiProjectReader<'a> {
 
     /// The state to read with its validation. The answer of the tool then says if it holds
     /// proposals.
-    pub(super) fn state(
-        &self,
-    ) -> Result<(&'a ProjectSnapshot, &'a ValidationReport), OrchestratorError> {
+    pub(super) fn state(&self) -> Result<(&ProjectSnapshot, &ValidationReport), OrchestratorError> {
         if let Some(proposed) = self.set.proposed() {
             self.read_proposals.set(true);
             return Ok((proposed.snapshot, proposed.report));
         }
         let project = self.orchestrator.current_project()?;
-        Ok((&project.snapshot, &project.report))
+        let rechecked = self
+            .rechecked
+            .get_or_init(|| self.orchestrator.rechecked(project));
+        Ok(project.state_or(rechecked.as_deref()))
     }
 
     /// The line before an answer that comes from a state with proposals.

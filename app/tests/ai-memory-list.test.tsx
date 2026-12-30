@@ -3,9 +3,10 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { AiChatLine, AiDirective, AiDirectiveScope } from "../src/backend/BackendClient";
+import { ACTION_TEXTS } from "../src/backend/BackendGuard";
 import type { MockAiState } from "../src/backend/MockAi";
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
-import { findToolButton } from "./shellButtons";
+import { chooseFromMenu, findToolButton } from "./shellButtons";
 
 /*
  * Vorgaben im Chat-Panel (#518): der Knopf „Vorgaben“ zeigt statt des Chats, was sich die KI
@@ -15,6 +16,7 @@ import { findToolButton } from "./shellButtons";
  */
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
+const EMPTY = "C:\\Projekte\\Klon";
 const WALLS = "Innenwände immer 12,5 cm";
 const DOORS = "Türen immer 2,10 m hoch";
 const METRES = "Antworte immer mit Maßen in Metern";
@@ -38,7 +40,11 @@ const KEPT: MockAiState = {
 function musterhausBackend(ai: MockAiState): MockBackendClient {
   return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
-    folders: { [FOLDER]: { project: mockProject(FOLDER, "Musterhaus") } },
+    folders: {
+      [FOLDER]: { project: mockProject(FOLDER, "Musterhaus") },
+      [EMPTY]: { files: [] },
+    },
+    folderDialog: () => EMPTY,
     ai,
   });
 }
@@ -208,6 +214,30 @@ test("a directive goes to all projects and back, with the focus on it", async ()
   await waitFor(() => expect(shown("Dieses Projekt")).toEqual([DOORS, WALLS]));
   expect(shown("Alle Projekte")).toEqual([METRES]);
   expect(row(WALLS)).toHaveFocus();
+});
+
+test("while a project opens, a directive cannot change its list: it would go to the new project", async () => {
+  const backend = await listOf(KEPT);
+  const move = vi.spyOn(backend, "moveAiDirective");
+  const name = `Vorgabe „${METRES}“ nur für dieses Projekt setzen`;
+  const button = within(chat()).getByRole("button", { name });
+  vi.spyOn(backend, "cloneProject").mockReturnValue(new Promise(() => {}));
+
+  await chooseFromMenu("Projekt", "Von GitHub öffnen…");
+  const dialog = await screen.findByRole("dialog", { name: "Von GitHub öffnen" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Adresse" }), {
+    target: { value: "https://github.com/erika/musterhaus.git" },
+  });
+  press("Ordner wählen…", dialog);
+  const open = within(dialog).getByRole("button", { name: "Öffnen" });
+  await waitFor(() => expect(open).toBeEnabled());
+  fireEvent.click(open);
+  press("Abbrechen", dialog);
+
+  await waitFor(() => expect(button).toHaveAttribute("aria-disabled", "true"));
+  expect(button.title).toContain(ACTION_TEXTS.openProject.reason);
+  fireEvent.click(button);
+  expect(move).not.toHaveBeenCalled();
 });
 
 test("a memory that cannot be read says why, and a change that needs it is refused", async () => {

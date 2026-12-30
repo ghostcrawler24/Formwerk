@@ -1,8 +1,8 @@
-import type { ChangeResult, ErrorMessage, Result } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import type { BackendClient, ChangeResult, ErrorMessage, Result } from "../backend/BackendClient";
+import { useBackend, useBackendActivity } from "../backend/BackendContext";
 import { useAction } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
-import type { ChangeHandler } from "./Changes";
+import { refused, type ChangeHandler } from "./Changes";
 
 /**
  * Offers Rückgängig and Wiederholen of the open project while the calling component is
@@ -36,8 +36,12 @@ export function useHistoryActions({
   handleChange: ChangeHandler;
 }): void {
   const backend = useBackend();
+  const activity = useBackendActivity();
 
   async function step(change: () => Promise<Result<ChangeResult, ErrorMessage>>) {
+    if (refused(activity.refusal(), handleChange)) {
+      return;
+    }
     onStep();
     handleChange(await change());
   }
@@ -46,13 +50,15 @@ export function useHistoryActions({
   /**
    * Rückgängig `count` times, so that the history ends below the step `count`. Only the
    * last answer goes to `handleChange`; after an error, the state of the last step taken
-   * back goes there first, so the views show what the backend now has.
+   * back goes there first, so the views show what the backend now has. The steps are one in the
+   * order of the user: a change sent meanwhile comes after the last of them.
    */
-  async function undoTimes(count: number) {
+  const undoTimes = (count: number) => activity.inOrder((inTurn) => undoSeveral(inTurn, count));
+  async function undoSeveral(inTurn: BackendClient, count: number) {
     onStep();
     let last: Result<ChangeResult, ErrorMessage> | null = null;
     for (let taken = 0; taken < count; taken += 1) {
-      const result = await backend.undo();
+      const result = await inTurn.undo();
       if (result.status === "error" && last !== null) {
         handleChange(last);
       }
@@ -73,6 +79,7 @@ export function useHistoryActions({
     label: "Rückgängig",
     title: title("Rückgängig", undo, "Strg+Z"),
     disabled: undo === null,
+    changesProject: true,
     itemsLabel: "Rückgängig-Verlauf",
     items: undoSteps.map((name, index) => ({
       id: `undo-${index + 1}`,
@@ -87,6 +94,7 @@ export function useHistoryActions({
     label: "Wiederholen",
     title: title("Wiederholen", redo, "Strg+Shift+Z"),
     disabled: redo === null,
+    changesProject: true,
     run: redoStep,
   });
   useShortcuts({ "Ctrl+Z": undoStep, "Ctrl+Shift+Z": redoStep });

@@ -3,12 +3,10 @@
 //! 0004), as display meshes, cut by the slabs it meets (#316), and as pieces of the floor
 //! plan, and the data of the wall the tools work with.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use geometry::{DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, SlabBody, WallBody};
-use project_kernel::{
-    ProjectSnapshot, SlabParameters, WallParameters, derive_slab_parameters, derive_wall_parameters,
-};
+use project_kernel::{DerivedModel, ProjectSnapshot, WallParameters};
 
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
@@ -18,49 +16,53 @@ use super::types::{
 };
 use crate::AiAccess;
 
-/// The walls of `snapshot` on a Storey of the project as components of the scene, in the
-/// kernel's order: the kind the scene always knows (`ComponentSources`).
-pub(super) fn wall_sources(snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> {
+/// The walls of `derived`, the derived model of `snapshot`, on a Storey of the project as
+/// components of the scene, in the kernel's order: the kind the scene always knows
+/// (`ComponentSources`).
+pub(super) fn wall_sources(
+    snapshot: &ProjectSnapshot,
+    derived: &Arc<DerivedModel>,
+) -> Vec<Box<dyn ComponentSource>> {
     let storeys = snapshot.storeys();
+    let on_a_storey = |wall: &WallParameters| {
+        storeys
+            .iter()
+            .any(|storey| storey.id() == wall.base_storey())
+    };
     // Corners join with every wall on a Storey; whether a hidden partner is cut against
     // is the kernel's intersected connections (#173), not the scene's filter of the Layers.
-    let all_walls: Rc<[WallParameters]> = derive_wall_parameters(snapshot)
-        .into_iter()
-        .filter(|wall| {
-            storeys
-                .iter()
-                .any(|storey| storey.id() == wall.base_storey())
-        })
-        .collect();
-    // The slabs a wall meets cut its layers, whatever their Storey (#316).
-    let slabs: Rc<[SlabParameters]> = derive_slab_parameters(snapshot).into();
-    (0..all_walls.len())
+    // As a rule those are all walls; one on none is a Validation Error.
+    let derived = if derived.walls().iter().all(on_a_storey) {
+        Arc::clone(derived)
+    } else {
+        Arc::new(derived.with_walls(on_a_storey))
+    };
+    (0..derived.walls().len())
         .map(|index| {
             Box::new(WallSource {
                 index,
-                all_walls: Rc::clone(&all_walls),
-                slabs: Rc::clone(&slabs),
+                derived: Arc::clone(&derived),
             }) as Box<dyn ComponentSource>
         })
         .collect()
 }
 
-/// A wall of the scene, the one at `index` of `all_walls`, joined with the others and cut by
-/// the slabs among `slabs` it meets.
+/// A wall of the scene, the one at `index` of the walls of `derived`, joined with the others
+/// and cut by the slabs of `derived` it meets, whatever their Storey (#316).
 struct WallSource {
     index: usize,
-    all_walls: Rc<[WallParameters]>,
-    slabs: Rc<[SlabParameters]>,
+    /// The derived model with the walls on a Storey of the project.
+    derived: Arc<DerivedModel>,
 }
 
 impl WallSource {
     fn wall(&self) -> &WallParameters {
-        &self.all_walls[self.index]
+        &self.derived.walls()[self.index]
     }
 
-    /// The wall, cut at its L corners with the walls among `all_walls`.
+    /// The wall, cut at its L corners with the walls of `derived`.
     fn body(&self) -> WallBody {
-        WallBody::joined(self.wall(), &self.all_walls)
+        WallBody::joined(self.wall(), &self.derived)
     }
 }
 
@@ -82,7 +84,7 @@ impl ComponentSource for WallSource {
     fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
         let wall = self.wall();
         self.body()
-            .display_meshes_meeting(&SlabBody::meeting(wall, &self.slabs), engine)
+            .display_meshes_meeting(&SlabBody::meeting(wall, &self.derived), engine)
             .map(|meshes| {
                 meshes
                     .into_iter()

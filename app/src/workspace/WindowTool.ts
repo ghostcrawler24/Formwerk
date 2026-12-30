@@ -8,7 +8,7 @@ import type {
   SceneWall,
   WallSide,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useBackendActivity } from "../backend/BackendContext";
 import { useOpenDialog, type InfoboxField, type LengthFormat } from "../layout/contract";
 import { cornerNear, type CornerSpot } from "../plan/CornerWindow";
 import { alongAndAcross, facesAcrossAxis, pointBeside, wallLength } from "../plan/WallPlan";
@@ -86,6 +86,7 @@ export const WINDOW_TOOL = {
   id: "window",
   action: { id: "window-tool", label: "Fenster", title: "Fenster (N)", icon: "window" },
   shortcut: "N",
+  changesProject: true,
   use: useWindowInstance,
 } as const satisfies ToolDescription;
 
@@ -108,6 +109,7 @@ function useWindowInstance({
   active,
 }: ToolContext): ToolInstance {
   const backend = useBackend();
+  const activity = useBackendActivity();
   const units = useUnits();
   const [anchor, setAnchor] = useSessionSetting(WINDOW_ANCHOR);
   const [method, setMethod] = useSessionSetting(WINDOW_METHOD);
@@ -220,59 +222,61 @@ function useWindowInstance({
   };
 
   /** „Fenster anlegen“ at `place` with its exterior on `side`. */
-  const create = async (place: WindowPlace, side: WallSide) => {
-    const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
-    handleChange(
-      await backend.createWindow({
-        hostRef: place.wall.entityId,
-        distance: place.distance,
-        anchor,
-        exteriorSide: side,
-        parameters: [...parameters],
-      }),
-    );
-  };
+  const create = (place: WindowPlace, side: WallSide) =>
+    activity.inOrder(async (backend) => {
+      const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
+      handleChange(
+        await backend.createWindow({
+          hostRef: place.wall.entityId,
+          distance: place.distance,
+          anchor,
+          exteriorSide: side,
+          parameters: [...parameters],
+        }),
+      );
+    });
 
   /**
    * „Fenster anlegen“ as a corner window at `spot` with its exterior on `side`: the settings of
    * the corner after the presets, which carry none of their own.
    */
-  const createCorner = async (spot: CornerSpot, side: WallSide) => {
-    const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
-    const gap = presetNumber("installationGap", 0.01);
-    const frame = presetNumber("frame.width", 0.07);
-    // A mullion in the middle of the frame of the second leg, from its left to its right edge.
-    const middle = Math.round(((legWidth - 2 * gap) / 2) * 1e4) / 1e4;
-    handleChange(
-      await backend.createWindow({
-        hostRef: spot.wall.entityId,
-        distance: cornerCentre(spot),
-        anchor: "center",
-        exteriorSide: side,
-        parameters: [
-          ...parameters.filter(({ key }) => key !== "corner" && !key.startsWith("corner.")),
-          { key: "corner", value: true },
-          { key: "corner.end", value: spot.end },
-          { key: "corner.legWidth", value: legWidth },
-          { key: "corner.post", value: post === "post" },
-          ...(division === "mullion"
-            ? [
-                { key: "corner.division", value: true },
-                {
-                  key: "corner.division.mullions",
-                  value: [
-                    [
-                      { key: "position", value: middle },
-                      { key: "width", value: frame },
+  const createCorner = (spot: CornerSpot, side: WallSide) =>
+    activity.inOrder(async (backend) => {
+      const parameters = presets ?? (await (loading.current ?? loadPresets(backend)));
+      const gap = presetNumber("installationGap", 0.01);
+      const frame = presetNumber("frame.width", 0.07);
+      // A mullion in the middle of the frame of the second leg, from its left to its right edge.
+      const middle = Math.round(((legWidth - 2 * gap) / 2) * 1e4) / 1e4;
+      handleChange(
+        await backend.createWindow({
+          hostRef: spot.wall.entityId,
+          distance: cornerCentre(spot),
+          anchor: "center",
+          exteriorSide: side,
+          parameters: [
+            ...parameters.filter(({ key }) => key !== "corner" && !key.startsWith("corner.")),
+            { key: "corner", value: true },
+            { key: "corner.end", value: spot.end },
+            { key: "corner.legWidth", value: legWidth },
+            { key: "corner.post", value: post === "post" },
+            ...(division === "mullion"
+              ? [
+                  { key: "corner.division", value: true },
+                  {
+                    key: "corner.division.mullions",
+                    value: [
+                      [
+                        { key: "position", value: middle },
+                        { key: "width", value: frame },
+                      ],
                     ],
-                  ],
-                },
-              ]
-            : []),
-        ],
-      }),
-    );
-  };
+                  },
+                ]
+              : []),
+          ],
+        }),
+      );
+    });
 
   /** The first click, or Enter in the tracker: the place, unless it overlaps an opening. */
   const place = (at: WindowPlace) => {

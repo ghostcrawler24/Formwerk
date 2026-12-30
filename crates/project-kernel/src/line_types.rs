@@ -45,7 +45,7 @@ pub(crate) fn complete_line_types(
     records: &[ChangedRecord],
 ) -> Option<ChangedRecord> {
     let path = CadAttributeKind::LineType.record_path();
-    if snapshot.with_changes(records).record(path).is_some() {
+    if snapshot.after_changes(records).record(path).is_some() {
         return None;
     }
     let text = cad_file_text(CadAttributeKind::LineType, &standard_line_types(ids));

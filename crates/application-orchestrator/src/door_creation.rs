@@ -34,7 +34,7 @@ pub struct NewDoor {
 
 impl Orchestrator {
     /// Creates the door `door` in the open project through „Änderung anwenden“ of the Project
-    /// Kernel, then reloads the project through the kernel. An accepted door is the Undo Step
+    /// Kernel, then makes the state after it the open one. An accepted door is the Undo Step
     /// „Tür anlegen“; its wall is built again with its hole.
     ///
     /// A Layer the project lacks falls back to the first Layer instead of blocking the door;

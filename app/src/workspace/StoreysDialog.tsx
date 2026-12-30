@@ -45,6 +45,7 @@ export function useStoreysAction(
   });
   useAction({
     id: STOREYS_DIALOG,
+    changesProject: true,
     label: "Geschosse",
     menu: "project",
     title: "Die Geschosse des Projekts verwalten",

@@ -60,7 +60,7 @@ pub struct NewSlab {
 
 impl Orchestrator {
     /// Creates the slab `slab` in the open project through „Änderung anwenden“ of the
-    /// Project Kernel, then reloads the project through the kernel. An accepted slab is the
+    /// Project Kernel, then makes the state after it the open one. An accepted slab is the
     /// Undo Step „Decke anlegen“.
     ///
     /// A reference the project lacks falls back instead of blocking the slab: a Layer to the

@@ -23,7 +23,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ai_provider::TokenUsage;
 use project_kernel::{
     ChangeOperation as KernelOperation, ProjectKernelError, ProvenanceDecision, ProvenanceEntry,
-    ProvenanceMode, ProvenanceResult, ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
+    ProvenanceMode, ProvenanceResult, ProvenanceResultEntry, ProvenanceTokens,
 };
 
 use super::change_set::{AiEntryStatus, EntryCheck, EntryProposal, SetEntry};
@@ -174,7 +174,7 @@ pub(crate) fn log_failure(error: &OrchestratorError) -> String {
 
 impl Orchestrator {
     /// Writes the Provenance Log of the order `record` with its result `entries` into the
-    /// project as a file of its own, and reloads the project so that it shows. Nothing is
+    /// project as a file of its own, and makes the state with it the open one. Nothing is
     /// written for an order without entries.
     pub(crate) fn write_ai_provenance(
         &mut self,
@@ -203,21 +203,24 @@ impl Orchestrator {
                 output: record.tokens.output,
             },
         };
+        let mut disk = self
+            .load_for_change(&folder)
+            .map_err(|error| kernel_error(&folder, error))?;
         let mut attempt = 0;
         loop {
             let stem = file_stem(&time, attempt);
-            match write_ai_provenance(&folder, &stem, &entry) {
-                Ok(_) => break,
+            match disk.write_ai_provenance(&stem, &entry) {
+                Ok(()) => break,
                 // A file of that name exists: draw another.
                 Err(ProjectKernelError::InvalidChange { .. })
                     if attempt + 1 < NAME_ATTEMPTS && exists(&folder, &stem) =>
                 {
                     attempt += 1;
                 }
-                Err(error) => return Err(kernel_error(&folder, error)),
+                Err(error) => return Err(self.change_failed(disk, error)),
             }
         }
-        self.reload(&folder)?;
+        self.adopt(disk)?;
         Ok(())
     }
 }

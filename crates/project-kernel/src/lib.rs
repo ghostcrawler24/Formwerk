@@ -25,6 +25,7 @@ mod creation;
 mod criteria;
 mod deletion;
 mod derivation;
+mod derived_model;
 mod derived_outputs;
 mod door_creation;
 mod general_material;
@@ -58,6 +59,7 @@ pub mod polygon;
 mod project_settings;
 mod provenance;
 mod record_diff;
+mod record_files;
 mod record_folder;
 mod record_replacement;
 mod reference_side_switch;
@@ -70,6 +72,7 @@ mod slab_edit;
 mod slab_from_walls;
 mod slab_polygon;
 mod slab_slope;
+mod snapshot_index;
 mod split_objects;
 mod storey_change;
 mod storey_move;
@@ -100,12 +103,13 @@ pub use cad_attribute_change::{
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
     ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewSlab, NewWall,
-    ProjectChange, apply_change, apply_change_from, apply_change_with_scheme, check_change,
+    ProjectChange, apply_change, apply_change_from, apply_change_to, apply_change_with_scheme,
+    check_change, complete_loaded_project,
 };
 pub use change_description::{ChangeDescription, new_errors};
 pub use change_summary::{
     ChangeEntry, ChangeOperation, ChangeRecordPaths, ChangeSummary, WarningReference,
-    summarize_project_change,
+    summarize_checked_change, summarize_project_change, summarize_project_change_with_runs,
 };
 pub use clipboard::Clipboard;
 pub use comment_thread::{
@@ -145,9 +149,10 @@ pub use derivation::{
     DerivedOutputKind, DerivedOutputMetadata, Emission, ReferenceSide, Surface, WallLayer,
     WallParameters, derive_surfaces, derive_wall_parameters,
 };
+pub use derived_model::DerivedModel;
 pub use derived_outputs::{
     BoundingBox, DerivedProjectOutputs, GeneratedViewGeometry, ObjectBoundingGeometry,
-    QuantitySummary, derive_project_outputs,
+    QuantitySummary, component_quantities, derive_project_outputs,
 };
 pub use door_creation::NewDoor;
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
@@ -158,8 +163,9 @@ pub use id_scheme::{
     BRANCH_ID_ALPHABET, BRANCH_ID_RANDOM_LENGTH, IdForm, IdRandom, IdScheme, is_branch_code,
     is_branch_id,
 };
+pub use intersection_group::JoinBody;
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
-pub use merge::{IdMove, MainId};
+pub use merge::{ArrivalInMain, IdMove, MainId, arrive_in_main};
 pub use merge::{
     MergeAnswer, MergeError, MergeFix, MergeInfo, MergeItem, MergeItemKind, MergeItemStatus,
     MergeLog, MergeLogKind, MergeMark, MergeOutcome, MergePreview, MergeResult, MergeResultEntry,
@@ -195,14 +201,16 @@ pub use project_settings::{
 pub use provenance::{
     InvalidProvenanceLine, ProvenanceDecision, ProvenanceEntry, ProvenanceMode, ProvenancePatch,
     ProvenanceResult, ProvenanceResultEntry, ProvenanceTokens, write_ai_provenance,
+    write_ai_provenance_to,
 };
 pub use record_diff::{ParameterChange, ParameterState};
+pub use record_files::RecordFiles;
 pub use record_replacement::RecordReplacement;
 pub use representation::load_other_files;
 pub use representation::{
     AGENT_SCHEMA_FOLDER, AnnotationObject, Asset, CadAttribute, EntityKind, Object3d, ProjectIndex,
     ProjectIndexEntry, ProjectKernelError, ProjectMetadata, ProjectRecord, ProjectSnapshot,
-    ProvenanceLog, Storey, View, ViewOverride, load_project,
+    ProvenanceLog, Storey, View, ViewOverride, is_project_record, load_project,
 };
 pub use restoration::RecordRestoration;
 pub use slab_cutout::NewSlabCutout;
@@ -212,7 +220,8 @@ pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use validation::{
-    ValidationDiagnostic, ValidationReport, ValidationSeverity, ValidationStatus, validate_project,
+    ValidationDiagnostic, ValidationReport, ValidationRuns, ValidationSeverity, ValidationStatus,
+    validate_project,
 };
 pub use wall_adjust::{WallAdjust, parallel_to_target};
 pub use wall_creation::WallChain;

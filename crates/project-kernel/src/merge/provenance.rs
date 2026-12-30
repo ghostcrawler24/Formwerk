@@ -4,7 +4,8 @@
 //! the log is no part of the model.
 //!
 //! „Aus Branch übernehmen“ (#389) writes a file of the same fields with `"kind":"takeOver"`;
-//! it is read the same way.
+//! it is read the same way. So is the one of `"kind":"arrival"` (`arrival.rs`, #544), which has
+//! no source and no commits.
 //!
 //! All files together are the table of the Main IDs (ADR 0019): `mainIds` lists, per merge
 //! into `main`, which Branch ID got which Main ID; [`current_id`] maps a Branch ID to today's
@@ -16,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::MergeInfo;
 use super::outcome::MERGE_PROVENANCE_FOLDER;
 use crate::ProjectSnapshot;
 use crate::validation::ValidationDiagnostic;
@@ -31,7 +33,8 @@ pub struct MergeLog {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct MergeLogEntry {
-    /// `takeOver` for „Aus Branch übernehmen“; a merge's file has no `kind`.
+    /// `takeOver` for „Aus Branch übernehmen“, `arrival` for an arrival in `main` without a
+    /// merge; a merge's file has no `kind`.
     #[serde(default)]
     kind: MergeLogKind,
     time: String,
@@ -49,6 +52,50 @@ struct MergeLogEntry {
     /// The renumberings of a merge from before the Main ID (M8, #367).
     #[serde(default)]
     renumbered: Vec<Renumbering>,
+}
+
+/// The fields every written Provenance file begins with: of a merge, a take-over and an arrival.
+/// Their order is the one in the file.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ProvenanceHead<'a> {
+    /// Left out in the file of a merge.
+    #[serde(skip_serializing_if = "MergeLogKind::is_merge")]
+    kind: MergeLogKind,
+    time: &'a str,
+    target: &'a str,
+    source: &'a str,
+    base_commit: &'a str,
+    target_commit: &'a str,
+    source_commit: &'a str,
+}
+
+impl<'a> ProvenanceHead<'a> {
+    /// Of the merge or the take-over `info`.
+    pub(super) fn new(kind: MergeLogKind, time: &'a str, info: &'a MergeInfo) -> Self {
+        Self {
+            kind,
+            time,
+            target: &info.target,
+            source: &info.source,
+            base_commit: &info.base_commit,
+            target_commit: &info.target_commit,
+            source_commit: &info.source_commit,
+        }
+    }
+
+    /// Of an arrival in `main`, which has no source and no commits.
+    pub(super) fn arrival(time: &'a str) -> Self {
+        Self {
+            kind: MergeLogKind::Arrival,
+            time,
+            target: "main",
+            source: "",
+            base_commit: "",
+            target_commit: "",
+            source_commit: "",
+        }
+    }
 }
 
 /// A Branch ID and the Main ID it got when its entity arrived in `main`, as `mainIds` of a
@@ -127,7 +174,7 @@ impl Renumbering {
 }
 
 /// What wrote a Provenance file under `provenance/merge/`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MergeLogKind {
     /// A merge of the source into the target.
@@ -135,6 +182,14 @@ pub enum MergeLogKind {
     Merge,
     /// „Aus Branch übernehmen“ (#389): components of the source taken into the target.
     TakeOver,
+    /// The objects of a folder that became the first commit of `main` on opening (#544).
+    Arrival,
+}
+
+impl MergeLogKind {
+    fn is_merge(&self) -> bool {
+        *self == Self::Merge
+    }
 }
 
 impl MergeLog {
@@ -142,7 +197,7 @@ impl MergeLog {
         &self.record_path
     }
 
-    /// A merge or a take-over.
+    /// A merge, a take-over or an arrival.
     pub fn kind(&self) -> MergeLogKind {
         self.entry.kind
     }

@@ -5,13 +5,10 @@
 //! start along its direction, and its head at the far end; a slope divider (#315) as a line
 //! in pen 1 from one end to the other.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use geometry::{GeometryEngine, SlabBody, WallBody};
-use project_kernel::{
-    ProjectSnapshot, SlabParameters, SlabSlope, WallParameters, derive_slab_parameters,
-    derive_wall_parameters,
-};
+use project_kernel::{DerivedModel, SlabParameters, SlabSlope};
 
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
@@ -30,47 +27,52 @@ const SLOPE_ARROW_LENGTH: f64 = 1.0;
 /// they make with the shaft (degrees).
 const SLOPE_ARROW_HEAD: (f64, f64) = (0.2, 25.0);
 
-/// The slabs of `snapshot` as components of the scene, in the kernel's order.
-pub(super) fn slab_sources(snapshot: &ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> {
-    let walls: Rc<[WallParameters]> = derive_wall_parameters(snapshot).into();
-    derive_slab_parameters(snapshot)
-        .into_iter()
-        .map(|slab| {
+/// The slabs of `derived` as components of the scene, in the kernel's order.
+pub(super) fn slab_sources(derived: &Arc<DerivedModel>) -> Vec<Box<dyn ComponentSource>> {
+    (0..derived.slabs().len())
+        .map(|index| {
             Box::new(SlabSource {
-                slab,
-                walls: Rc::clone(&walls),
+                index,
+                derived: Arc::clone(derived),
             }) as Box<dyn ComponentSource>
         })
         .collect()
 }
 
-/// A slab of the scene, cut by the walls among `walls` that meet it.
+/// A slab of the scene, the one at `index` of the slabs of `derived`, cut by the walls that
+/// meet it.
 struct SlabSource {
-    slab: SlabParameters,
-    walls: Rc<[WallParameters]>,
+    index: usize,
+    derived: Arc<DerivedModel>,
+}
+
+impl SlabSource {
+    fn slab(&self) -> &SlabParameters {
+        &self.derived.slabs()[self.index]
+    }
 }
 
 impl ComponentSource for SlabSource {
     fn entity_id(&self) -> &str {
-        self.slab.entity_id()
+        self.slab().entity_id()
     }
 
     fn base_storey(&self) -> &str {
-        self.slab.base_storey()
+        self.slab().base_storey()
     }
 
     /// The kernel's cache key of the slab.
     fn cache_key(&self) -> &str {
-        self.slab.metadata().cache_key()
+        self.slab().metadata().cache_key()
     }
 
     /// One display mesh per layer, from the top down, each with the Surface of its Building
     /// Material and its groups of faces with that of their side, else the layer's (#478), cut
     /// by the walls that meet the slab.
     fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
-        let slab = &self.slab;
+        let slab = self.slab();
         SlabBody::from(slab)
-            .display_meshes_meeting(&WallBody::meeting(slab, &self.walls), engine)
+            .display_meshes_meeting(&WallBody::meeting(slab, &self.derived), engine)
             .map(|meshes| {
                 meshes
                     .into_iter()
@@ -122,7 +124,7 @@ impl ComponentSource for SlabSource {
     /// With a cover hatch whose Hatch Pattern exists, the outline is hatched (#320), without
     /// the cut-outs. No cut fill yet (#305).
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
-        let slab = &self.slab;
+        let slab = self.slab();
         let top = slab.top();
         let bottom = top - slab.thickness();
         let (outline_kind, line_kind) = if top <= cut_z {
@@ -204,7 +206,7 @@ impl ComponentSource for SlabSource {
     }
 
     fn scene_slab(&self) -> Option<SceneSlab> {
-        let slab = &self.slab;
+        let slab = self.slab();
         Some(SceneSlab {
             entity_id: slab.entity_id().to_string(),
             outline: slab.outline().iter().map(Into::into).collect(),

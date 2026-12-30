@@ -80,6 +80,34 @@ fn a_wall_and_its_window_in_a_branch_get_branch_ids_and_main_goes_on_with_main_i
     assert_eq!(wall, "wall-002");
 }
 
+/// The completion of the CAD Attributes on opening gives out IDs after the ID-Schema of the
+/// branch, and the state it leaves in memory is the one of the folder.
+#[test]
+fn what_opening_completes_in_a_branch_gets_branch_ids() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator
+        .create_branch("dachvariante", Some("DV"))
+        .unwrap();
+    orchestrator.close_project();
+    std::fs::remove_file(folder.path().join("cad/line-types.json")).unwrap();
+    let counters = read(&folder, "id-counters.json");
+
+    let state = orchestrator.open_project(folder.path()).unwrap();
+
+    let line_types = read(&folder, "cad/line-types.json");
+    assert!(
+        line_types.contains(r#""id": "line-type~DV-m23ynw""#),
+        "{line_types}"
+    );
+    assert_eq!(read(&folder, "id-counters.json"), counters);
+    let loaded = support::orchestrator(&user_data)
+        .open_project(folder.path())
+        .unwrap();
+    assert_eq!(state, loaded);
+}
+
 #[test]
 fn copies_multiplied_openings_comments_notes_storeys_and_materials_in_a_branch_get_branch_ids() {
     let user_data = UserDataFolder::new();

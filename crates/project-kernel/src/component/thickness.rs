@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::component_kind::ComponentKind;
-use crate::derivation::{assembly_layers, cad_attribute, total_thickness};
+use crate::derivation::{assembly_layers, total_thickness};
 use crate::numerical_interpretation::number_field;
 use crate::object_parameters::{
     ParameterBound, ParameterDefinition, ParameterGroup, ParameterKind,
@@ -58,7 +58,7 @@ pub(super) fn named_cad_attribute(
     kind: CadAttributeKind,
     id: &str,
 ) -> Option<Value> {
-    let entry = cad_attribute(snapshot, kind, id)?;
+    let entry = snapshot.cad_attribute_of(kind, id)?;
     Some(json!({ "id": entry.id(), "name": entry.name() }))
 }
 
@@ -69,8 +69,7 @@ pub(super) fn object_thickness(snapshot: &ProjectSnapshot, json: &Value) -> Opti
     if let Some(thickness) = number_field(parameters, "thickness") {
         return Some(thickness);
     }
-    let assembly = cad_attribute(
-        snapshot,
+    let assembly = snapshot.cad_attribute_of(
         CadAttributeKind::Assembly,
         string_field(parameters, "assemblyRef")?,
     )?;

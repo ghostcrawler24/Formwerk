@@ -6,16 +6,16 @@ import type {
   ParameterChange,
   ParameterKind,
   ParameterState,
-  ProjectState,
   ProjectUnits,
   WorkingChange,
   WorkingChanges,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
 import type { JsonValue } from "../backend/bindings";
-import { onModelCommitted, useModelCommit } from "./ModelCommitDialog";
+import { LockableButton } from "./LockableButton";
+import { useModelCommit } from "./ModelCommitDialog";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { angleText, lengthText, useUnits } from "./Units";
+import type { WorkingChangesLoader } from "./WorkingChangesSource";
 import "./GitPanel.css";
 
 /** The letter and the word of what happened to a component, as VS Code marks a file. */
@@ -50,25 +50,21 @@ type Loaded =
  *
  * A click on a component that is there selects it in the view shown and moves the view to
  * it; a deleted one, a Storey or a CAD Attribute selects nothing. The list loads anew with
- * every new `project`, so after every change, Rückgängig and Wiederholen.
+ * every new loader `load`, so after every change, Rückgängig, Wiederholen and Model Commit.
  */
 export function GitWorkingChanges({
-  project,
+  load,
   targets,
 }: {
-  project: ProjectState;
+  load: WorkingChangesLoader;
   targets: SelectionTargets;
 }) {
-  const backend = useBackend();
   const target = useCurrentSelectionTarget(targets);
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
-  // Counts the Model Commits made, which load the list anew: a commit changes no project state.
-  const [commits, setCommits] = useState(0);
-  useEffect(() => onModelCommitted(() => setCommits((count) => count + 1)), []);
   useEffect(() => {
     // Only the answer for the newest state counts.
     let current = true;
-    void backend.workingChanges().then((result) => {
+    void load().then((result) => {
       if (current) {
         setLoaded(
           result.status === "ok"
@@ -80,7 +76,7 @@ export function GitWorkingChanges({
     return () => {
       current = false;
     };
-  }, [backend, project, commits]);
+  }, [load]);
   const show = (entityId: string) => {
     target?.select([entityId], "replace");
     target?.reveal?.([entityId]);
@@ -106,7 +102,8 @@ export function GitWorkingChanges({
  * The fields „Titel“ and „Beschreibung“ with „Commit“ below them over the whole width: the
  * Model Commit of the dialog (#359) made from the panel, through the same hook
  * ({@link useModelCommit}). While the core says in the Working Changes why no commit can be
- * made (`blocked`, e.g. Validation Errors), the button is disabled with that as its tooltip.
+ * made (`blocked`, e.g. Validation Errors), the button is disabled with that as its tooltip, and
+ * while a long action runs greyed out with its reason (#503); the fields can be written always.
  * After a commit the fields are empty and the confirmation stands under the button; when the
  * core makes none, e.g. without a title, its message stands there and the fields keep what was
  * typed.
@@ -144,14 +141,14 @@ function CommitBox({ blocked }: { blocked: string | null }) {
         value={description}
         onChange={(event) => setDescription(event.target.value)}
       />
-      <button
+      <LockableButton
         type="submit"
         className="btn primary git-commit-button"
         disabled={blocked !== null || busy}
         title={blocked ?? undefined}
       >
         Commit
-      </button>
+      </LockableButton>
       {refusal !== null ? (
         <p className="git-message git-refusal" role="alert">
           {refusal}

@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 
 use project_kernel::{
-    BoundingBox, ComponentKind, ComponentModule, ParameterSetting, ParameterValue, ProjectRecord,
-    ProjectSnapshot, component_module, load_project,
+    BoundingBox, ComponentKind, ComponentModule, DerivedModel, ParameterSetting, ParameterValue,
+    ProjectRecord, ProjectSnapshot, component_module, load_project,
 };
 use serde_json::Value;
 
@@ -171,7 +171,7 @@ fn the_wall_has_its_bounding_box_and_quantities() {
         [[0.0, -0.12, 0.0], [4.0, 0.12, 2.8]]
     );
     assert_eq!(
-        wall.quantities(&snapshot, json),
+        wall.quantities(&snapshot, json, &DerivedModel::of(&snapshot)),
         quantities(&[
             ("grossSideArea", 11.2),
             ("height", 2.8),
@@ -237,7 +237,7 @@ fn a_window_has_its_bounding_box_in_the_wall_and_its_quantities() {
         [[1.5, -0.12, 0.9], [2.5, 0.12, 2.1]]
     );
     assert_eq!(
-        window.quantities(&snapshot, json),
+        window.quantities(&snapshot, json, &DerivedModel::of(&snapshot)),
         quantities(&[
             ("frameHeight", 1.18),
             ("frameShare", 0.272),
@@ -293,7 +293,7 @@ fn a_door_has_its_bounding_box_in_the_wall_and_its_quantities() {
         [[0.25, -0.12, 0.0], [1.15, 0.12, 2.1]]
     );
     assert_eq!(
-        door.quantities(&snapshot, json),
+        door.quantities(&snapshot, json, &DerivedModel::of(&snapshot)),
         quantities(&[
             ("clearHeight", 2.04),
             ("clearWidth", 0.78),

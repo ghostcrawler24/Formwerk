@@ -7,10 +7,10 @@ use serde_json::Value;
 
 use super::ComponentModule;
 use super::shape::{box_quantities, profile_size};
-use crate::ProjectSnapshot;
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
 use crate::numerical_interpretation::number_field;
+use crate::{DerivedModel, ProjectSnapshot};
 
 pub(super) struct Column;
 
@@ -45,7 +45,12 @@ impl ComponentModule for Column {
         })
     }
 
-    fn quantities(&self, snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {
+    fn quantities(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &Value,
+        _derived: &DerivedModel,
+    ) -> BTreeMap<String, f64> {
         self.bounding_box(snapshot, json)
             .map(|bounding_box| box_quantities(&bounding_box))
             .unwrap_or_default()

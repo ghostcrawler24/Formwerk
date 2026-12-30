@@ -1,7 +1,7 @@
 import { useRef } from "react";
 
-import type { CadAttributeEdit, SceneWall } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import type { BackendClient, CadAttributeEdit, SceneWall } from "../backend/BackendClient";
+import { useBackendActivity } from "../backend/BackendContext";
 import type { ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { panelLayers, switchEdits, type PanelLayer } from "./LayerTree";
@@ -72,13 +72,17 @@ export function useLayerEntries({
   walls: readonly SceneWall[];
   handleChange: ChangeHandler;
 }): LayerEntries {
-  const backend = useBackend();
+  const activity = useBackendActivity();
   // While the backend works on an entry.
   const changing = useRef(false);
   const wallOf = (entityId: string | null) =>
     walls.find((wall) => wall.entityId === entityId) ?? null;
 
-  async function change(entityId: string, entry: LayerEntry): Promise<void> {
+  async function change(
+    backend: BackendClient,
+    entityId: string,
+    entry: LayerEntry,
+  ): Promise<void> {
     changing.current = true;
     try {
       const parameters = await backend.objectParameters([entityId]);
@@ -114,7 +118,8 @@ export function useLayerEntries({
         disabled: wall === null,
         run: () => {
           if (wall !== null && !changing.current) {
-            void change(wall.entityId, entry);
+            // It reads the Layers first: what is sent meanwhile comes after its change.
+            void activity.inOrder((inTurn) => change(inTurn, wall.entityId, entry));
           }
         },
       }));

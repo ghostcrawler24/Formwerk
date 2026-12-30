@@ -6,13 +6,14 @@
 use std::path::PathBuf;
 
 use project_kernel::{
-    CadAttributeKind, ValidationDiagnostic, ValidationSeverity, format_project_record_path,
+    CadAttributeKind, ValidationDiagnostic, ValidationReport, ValidationSeverity,
+    format_project_record_path,
 };
 use serde::Serialize;
 
 use crate::history::{Direction, History};
 use crate::renovation_filter::RenovationFilter;
-use crate::{AllStoreysScene, GeometryHint, OpenProject, ProjectUnits, StoreyScene};
+use crate::{AllStoreysScene, GeometryHint, MovedId, OpenProject, ProjectUnits, StoreyScene};
 
 /// State of the open project after every operation.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -61,6 +62,13 @@ pub struct ProjectState {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub id_migration_pending: Option<String>,
+    /// The objects that arrived in `main` when the project was opened (#544, ADR 0019), each
+    /// from its Branch ID to the Main ID it got: `main` had no commit yet, e.g. in a copy of
+    /// the folder of a branch without its repository. For the notice of the App; it stays
+    /// until the project is opened again or loaded after a checkout. Left out when none did.
+    // `default` as for `id_aliases`.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub arrived_in_main: Vec<MovedId>,
     /// The entities that have a Main ID and had a Branch ID before (#461, ADR 0019), by Branch
     /// ID: how to show the current ID for an old one in texts, search and the Infobox. Left
     /// out while there are none.
@@ -141,10 +149,11 @@ pub enum DiagnosticSeverity {
 }
 
 impl ProjectState {
-    /// The state of the open `project` with its `history`, its scenes shown through the
-    /// Umbau-Filter `renovation_filter`.
+    /// The state of the open `project` with the validation `report` that holds on the current
+    /// branch and its `history`, its scenes shown through the Umbau-Filter `renovation_filter`.
     pub(crate) fn of(
         project: &OpenProject,
+        report: &ValidationReport,
         history: &History,
         renovation_filter: RenovationFilter,
     ) -> Self {
@@ -169,22 +178,19 @@ impl ProjectState {
                     height: storey.height(),
                 })
                 .collect(),
-            diagnostics: project
-                .report
+            diagnostics: report
                 .diagnostics()
                 .iter()
                 .map(ProjectDiagnostic::from)
+                .chain(project.agent_guide_failure.iter().map(|message| {
+                    ProjectDiagnostic::warning(message, Some(crate::agent_guide::GUIDE_FILE))
+                }))
                 .chain(
                     project
-                        .agent_guide_failure
+                        .arrival
+                        .failure
                         .iter()
-                        .map(|message| ProjectDiagnostic {
-                            severity: DiagnosticSeverity::Warning,
-                            entity_id: None,
-                            record_path: Some(crate::agent_guide::GUIDE_FILE.to_string()),
-                            message: message.clone(),
-                            code: None,
-                        }),
+                        .map(|message| ProjectDiagnostic::warning(message, None)),
                 )
                 .collect(),
             geometry_hints: project.scenes.geometry_hints.clone(),
@@ -205,6 +211,7 @@ impl ProjectState {
                 .collect(),
             renovation_filter,
             id_migration_pending: project.id_migration_pending.clone(),
+            arrived_in_main: project.arrival.main_ids.clone(),
             id_aliases: project
                 .id_aliases
                 .iter()
@@ -214,6 +221,19 @@ impl ProjectState {
                     pending: alias.pending(),
                 })
                 .collect(),
+        }
+    }
+}
+
+impl ProjectDiagnostic {
+    /// A warning of the orchestrator beside those of the kernel, at the file `record_path`.
+    fn warning(message: &str, record_path: Option<&str>) -> Self {
+        Self {
+            severity: DiagnosticSeverity::Warning,
+            entity_id: None,
+            record_path: record_path.map(str::to_string),
+            message: message.to_string(),
+            code: None,
         }
     }
 }

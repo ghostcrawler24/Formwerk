@@ -64,7 +64,7 @@ pub(super) fn bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<B
 /// slab (#316): of a straight wall the rectangle along its axis between its faces, reaching
 /// across as far as its head leans; of an arc wall the rectangle of its bounding box in plan.
 /// `None` where the bounding box is.
-pub(crate) fn plan_footprint(snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<Vertex>> {
+pub(super) fn plan_footprint(snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<Vertex>> {
     let corners = if wall_axis_arc(json)?.is_some() {
         let BoundingBox { min, max } = bounding_box(snapshot, json)?;
         [

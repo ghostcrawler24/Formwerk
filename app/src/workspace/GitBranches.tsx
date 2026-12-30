@@ -16,11 +16,13 @@ import type {
   ProjectState,
   SwitchChoice,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useBackendActivity, useLockReason } from "../backend/BackendContext";
 import { useDialog, useDialogFor, useLayoutContract } from "../layout/contract";
 import { Icon } from "../layout/icons";
 import { useDismiss } from "../layout/useDismiss";
+import { useBranches } from "./Branches";
 import { ContextMenu } from "./ContextMenu";
+import { LockableButton } from "./LockableButton";
 import { useOpenModelCommit } from "./ModelCommitDialog";
 
 /** The id of the dialog „Neuer Branch“ with the layout contract. */
@@ -78,40 +80,6 @@ export function onBranchDeleted(listener: (name: string) => void): () => void {
   return () => void deletionListeners.delete(listener);
 }
 
-/** What a list of branches shows: nothing yet, the core's message, or the branches. */
-type Loaded =
-  | { readonly kind: "loading" }
-  | { readonly kind: "failed"; readonly message: string }
-  | { readonly kind: "loaded"; readonly branches: readonly ModelBranch[] };
-
-/**
- * The Model Branches of the open project, loaded anew with every new `project` (so after
- * every change and every switch), and `set` to put the answer of „Neuer Branch“ in their
- * place.
- */
-function useBranches(project: ProjectState) {
-  const backend = useBackend();
-  const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
-  useEffect(() => {
-    // Only the answer for the newest state counts.
-    let current = true;
-    void backend.branches().then((result) => {
-      if (current) {
-        setLoaded(
-          result.status === "ok"
-            ? { kind: "loaded", branches: result.data }
-            : { kind: "failed", message: result.error.message },
-        );
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [backend, project]);
-  const set = (branches: readonly ModelBranch[]) => setLoaded({ kind: "loaded", branches });
-  return { loaded, set };
-}
-
 /**
  * The branch button in the head of the history of the panel „Git“ (#360, #376, #427): „⎇ <aktueller Branch> ▾“; a
  * click on it (or {@link openBranchList}) folds out a compact list of the Model Branches like
@@ -144,6 +112,9 @@ function useBranches(project: ProjectState) {
  * Beside the name, the button shows how far the current branch is ahead of its Upstream and
  * behind it (#405, „↑2 ↓1“, as its description), as of the last Fetch or Push; nothing while
  * both are 0 or it has no Upstream.
+ *
+ * While a long action runs, the branches to switch to and what the context menu changes are
+ * greyed out with the reason (#503); the list still shows.
  */
 export function GitBranches({
   project,
@@ -157,6 +128,8 @@ export function GitBranches({
   onOpenView: (branch: string) => string | null;
 }) {
   const backend = useBackend();
+  const activity = useBackendActivity();
+  const locked = useLockReason();
   const contract = useLayoutContract();
   const { loaded, set } = useBranches(project);
   // A new branch changes no file; the state of the project anew lets everything that shows
@@ -165,6 +138,7 @@ export function GitBranches({
     set(branches);
     void backend.projectState().then((result) => {
       if (result.status === "ok") {
+        activity.noteBranches(result.data, branches);
         onChanged(result.data);
       }
     });
@@ -385,6 +359,9 @@ export function GitBranches({
   useDismiss(open, bar, fold, { escape: false });
 
   function choose(branch: ModelBranch) {
+    if (locked !== null && !branch.current) {
+      return;
+    }
     setOpen(false);
     if (branch.current) {
       button.current?.focus();
@@ -424,6 +401,7 @@ export function GitBranches({
       {open && loaded.kind === "loaded" ? (
         <BranchList
           branches={loaded.branches}
+          locked={locked}
           onChoose={choose}
           onMenu={(x, y, branch) => setMenu({ x, y, branch })}
           onFold={() => {
@@ -459,6 +437,7 @@ export function GitBranches({
             },
             {
               id: "merge",
+              changesProject: true,
               label: `In ${current?.name ?? "den aktuellen Branch"} mergen`,
               disabled: menu.branch.current || menu.branch.remoteOnly === true,
               run: () => {
@@ -468,6 +447,7 @@ export function GitBranches({
             },
             {
               id: "update",
+              changesProject: true,
               label: "Branch aktualisieren",
               // The current branch takes `main` in (#459); `main` itself has nothing to take.
               disabled: !menu.branch.current || menu.branch.name === MAIN_BRANCH,
@@ -478,6 +458,7 @@ export function GitBranches({
             },
             {
               id: "delete",
+              changesProject: true,
               label: "Löschen",
               disabled:
                 menu.branch.current ||
@@ -490,6 +471,7 @@ export function GitBranches({
             },
             {
               id: "code",
+              changesProject: true,
               label: "Kürzel ändern…",
               // Only the current branch changes its code, and `main` has none (#455).
               disabled: !menu.branch.current || menu.branch.name === MAIN_BRANCH,
@@ -527,15 +509,18 @@ function syncText(branch: ModelBranch | undefined): string {
  * it, Enter or Space or a click choose (`onChoose`), Escape folds it in (`onFold`), and the
  * context menu of a branch
  * (right click, the menu key or Shift+F10) goes to `onMenu` with the point to open it at.
- * Every key stays in the list, so no shortcut of a view acts on it.
+ * Every key stays in the list, so no shortcut of a view acts on it. With `locked` the branches
+ * to switch to are greyed out, with it as the reason.
  */
 function BranchList({
   branches,
+  locked,
   onChoose,
   onMenu,
   onFold,
 }: {
   branches: readonly ModelBranch[];
+  locked: string | null;
   onChoose: (branch: ModelBranch) => void;
   onMenu: (x: number, y: number, branch: ModelBranch) => void;
   onFold: () => void;
@@ -610,6 +595,8 @@ function BranchList({
           role="option"
           aria-selected={index === active}
           aria-current={branch.current ? "true" : undefined}
+          aria-disabled={locked !== null && !branch.current ? "true" : undefined}
+          title={locked !== null && !branch.current ? locked : undefined}
           className={index === active ? "git-branch-option active" : "git-branch-option"}
           onPointerMove={() => setActive(index)}
           onClick={() => onChoose(branch)}
@@ -708,23 +695,23 @@ export function SwitchChangesDialog({
       <div className="dialog-buttons">
         {confirming ? (
           <>
-            <button
+            <LockableButton
               type="button"
               className="btn primary"
               disabled={busy}
               onClick={() => void discard()}
             >
               Verwerfen
-            </button>
+            </LockableButton>
             <button type="button" className="btn" onClick={() => setConfirming(false)}>
               Zurück
             </button>
           </>
         ) : (
           <>
-            <button type="button" className="btn primary" onClick={onCommit}>
+            <LockableButton type="button" className="btn primary" onClick={onCommit}>
               Erst committen…
-            </button>
+            </LockableButton>
             <button type="button" className="btn" onClick={() => setConfirming(true)}>
               {texts.discard}
             </button>
@@ -765,7 +752,7 @@ function DeleteBranchDialog({
           : `${name} hat ${commits} Commits, die sonst nirgends stehen. Trotzdem löschen?`}
       </p>
       <div className="dialog-buttons">
-        <button
+        <LockableButton
           type="button"
           className="btn primary"
           onClick={() => {
@@ -774,7 +761,7 @@ function DeleteBranchDialog({
           }}
         >
           Löschen
-        </button>
+        </LockableButton>
         <button
           type="button"
           className="btn"
@@ -996,9 +983,9 @@ export function NewBranchDialog({
         </p>
       )}
       <div className="dialog-buttons">
-        <button type="submit" className="btn primary" disabled={!canCreate}>
+        <LockableButton type="submit" className="btn primary" disabled={!canCreate}>
           Anlegen
-        </button>
+        </LockableButton>
         <button
           type="button"
           className="btn"
@@ -1070,9 +1057,9 @@ function ChangeBranchCodeDialog({
         </p>
       )}
       <div className="dialog-buttons">
-        <button type="submit" className="btn primary" disabled={!canChange}>
+        <LockableButton type="submit" className="btn primary" disabled={!canChange}>
           Ändern
-        </button>
+        </LockableButton>
         <button
           type="button"
           className="btn"

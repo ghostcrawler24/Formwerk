@@ -169,7 +169,8 @@
   border-color: var(--accent);
 }
 
-.merge-choice:disabled {
+.merge-choice:disabled,
+.merge-choice[aria-disabled="true"] {
   cursor: default;
   opacity: 0.5;
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type {
   AiDecision,
@@ -8,7 +8,7 @@ import type {
   ChangeOperation,
   ProjectState,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useLockReason } from "../backend/BackendContext";
 import { AiPatchDetails, AiPatchFields } from "./AiPatchFields";
 import type { SelectionTarget } from "./SelectionTarget";
 import "./AiProposals.css";
@@ -50,32 +50,48 @@ export function AiProposals({
   onNotice?: (notice: string) => void;
 }) {
   const backend = useBackend();
+  // Why nothing is decided now, while a long action runs (#502).
+  const locked = useLockReason();
   const [notice, setNotice] = useState<string | null>(null);
 
+  // The entries the core still decides about: a second click on one sends nothing.
+  const deciding = useRef(new Set<number>());
+
   function decide(numbers: number[], decision: AiDecision) {
-    done(backend.decideAiEntries(numbers, decision));
+    send(numbers, (open) => backend.decideAiEntries(open, decision));
   }
 
   function answer(number: number, lockAnswer: AiLockAnswer) {
-    done(backend.answerAiLock(number, lockAnswer));
+    send([number], () => backend.answerAiLock(number, lockAnswer));
   }
 
-  function done(decided: ReturnType<typeof backend.decideAiEntries>) {
+  /** Sends `call` for those of the entries `numbers` the core does not decide about already. */
+  function send(
+    numbers: number[],
+    call: (open: number[]) => ReturnType<typeof backend.decideAiEntries>,
+  ) {
+    const open = numbers.filter((number) => !deciding.current.has(number));
+    if (open.length === 0) {
+      return;
+    }
+    open.forEach((number) => deciding.current.add(number));
     setNotice(null);
-    void decided.then((result) => {
-      if (result.status === "error") {
-        setNotice(result.error.message);
-      } else {
-        if (result.data.status === "blocked") {
-          setNotice(result.data.message ?? null);
+    void call(open)
+      .finally(() => open.forEach((number) => deciding.current.delete(number)))
+      .then((result) => {
+        if (result.status === "error") {
+          setNotice(result.error.message);
+        } else {
+          if (result.data.status === "blocked") {
+            setNotice(result.data.message ?? null);
+          }
+          if (result.data.notice != null) {
+            onNotice?.(result.data.notice);
+          }
+          onChanged?.(result.data.state);
         }
-        if (result.data.notice != null) {
-          onNotice?.(result.data.notice);
-        }
-        onChanged?.(result.data.state);
-      }
-      onDecided();
-    });
+        onDecided();
+      });
   }
 
   const open = openSet.entries.filter((entry) => entry.status === "open");
@@ -113,7 +129,8 @@ export function AiProposals({
                   <button
                     type="button"
                     className="btn"
-                    title="Die KI darf diese Bauteile nur in diesem Auftrag ändern"
+                    disabled={locked !== null}
+                    title={locked ?? "Die KI darf diese Bauteile nur in diesem Auftrag ändern"}
                     onClick={() => answer(entry.number, "allowOnce")}
                   >
                     Einmalig erlauben
@@ -122,7 +139,8 @@ export function AiProposals({
                     <button
                       type="button"
                       className="btn"
-                      title="Die Bauteile sind danach für die KI frei"
+                      disabled={locked !== null}
+                      title={locked ?? "Die Bauteile sind danach für die KI frei"}
                       onClick={() => answer(entry.number, "unlock")}
                     >
                       Sperre aufheben
@@ -133,8 +151,8 @@ export function AiProposals({
                 <button
                   type="button"
                   className="btn"
-                  disabled={!entry.acceptable}
-                  title={acceptTitle(entry, openSet.entries)}
+                  disabled={locked !== null || !entry.acceptable}
+                  title={locked ?? acceptTitle(entry, openSet.entries)}
                   onClick={() => decide([entry.number], "accept")}
                 >
                   Annehmen
@@ -143,6 +161,8 @@ export function AiProposals({
               <button
                 type="button"
                 className="btn"
+                disabled={locked !== null}
+                title={locked ?? undefined}
                 onClick={() => decide([entry.number], "reject")}
               >
                 Ablehnen
@@ -155,7 +175,8 @@ export function AiProposals({
         <button
           type="button"
           className="btn"
-          disabled={open.length === 0}
+          disabled={locked !== null || open.length === 0}
+          title={locked ?? undefined}
           onClick={() =>
             decide(
               open.map((entry) => entry.number),
@@ -168,6 +189,8 @@ export function AiProposals({
         <button
           type="button"
           className="btn"
+          disabled={locked !== null}
+          title={locked ?? undefined}
           onClick={() =>
             decide(
               openSet.entries.map((entry) => entry.number),

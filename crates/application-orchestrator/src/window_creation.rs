@@ -74,7 +74,7 @@ pub struct NewWindow {
 
 impl Orchestrator {
     /// Creates the window `window` in the open project through „Änderung anwenden“ of the
-    /// Project Kernel, then reloads the project through the kernel. An accepted window is the
+    /// Project Kernel, then makes the state after it the open one. An accepted window is the
     /// Undo Step „Fenster anlegen“; its wall is built again with its hole.
     ///
     /// A Layer the project lacks falls back to the first Layer instead of blocking the

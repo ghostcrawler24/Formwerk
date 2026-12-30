@@ -66,10 +66,15 @@
   cursor: pointer;
 }
 
-.git-section-action:hover,
+.git-section-action:hover:not([aria-disabled="true"]),
 .git-section-action:focus-visible {
   background: var(--line);
   color: var(--text);
+}
+
+.git-section-action[aria-disabled="true"]:not(.git-running) {
+  cursor: default;
+  opacity: 0.4;
 }
 
 .git-message {
@@ -331,6 +336,11 @@
   white-space: nowrap;
   color: var(--text);
   cursor: pointer;
+}
+
+.git-branch-option[aria-disabled="true"] {
+  color: var(--dim);
+  cursor: default;
 }
 
 .git-branch-option.active {

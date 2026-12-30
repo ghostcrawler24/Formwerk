@@ -21,8 +21,8 @@ impl Orchestrator {
     /// „Anpassen“: lengthens or shortens each of the straight walls `adjust.wall_ids` of the
     /// open project at its end nearer to the straight wall `adjust.target_wall`, up to the
     /// line through its reference line, through „Änderung anwenden“ of the Project Kernel,
-    /// then reloads the project. The end is connected to the target as a T strictly between
-    /// its ends, as a corner on one of its ends. An accepted change is the Undo Step
+    /// then makes the state after it the open one. The end is connected to the target as a T
+    /// strictly between its ends, as a corner on one of its ends. An accepted change is the Undo Step
     /// „Anpassen“.
     ///
     /// Walls parallel to the target stay as they are; [`ChangeResult::notice`] names them

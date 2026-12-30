@@ -43,12 +43,8 @@ pub(crate) fn rehost_opening(
         center_distance,
     } = rehost;
     let object = snapshot
-        .objects()
-        .iter()
-        .find(|object| {
-            object.id() == entity_id
-                && matches!(object.kind(), ComponentKind::Window | ComponentKind::Door)
-        })
+        .objects_with_id(entity_id)
+        .find(|object| matches!(object.kind(), ComponentKind::Window | ComponentKind::Door))
         .ok_or_else(|| {
             ProjectKernelError::invalid_change(format!(
                 "{entity_id} is no window or door of the project"

@@ -104,6 +104,7 @@ function useAdjustAction({
   };
   useAction({
     id: "adjust-walls",
+    changesProject: true,
     icon: ADJUST_ACTION.icon,
     label: "Anpassen",
     title:

@@ -7,6 +7,7 @@ import type {
   AiSetEntry,
   ProjectState,
 } from "../backend/BackendClient";
+import { useBackendActivity, useLockReason } from "../backend/BackendContext";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
 import { ACCOUNTS_DIALOG, AccountKeyField } from "./AccountsDialog";
@@ -110,6 +111,9 @@ export function AiChatPanel({
   onChanged?: (state: ProjectState) => void;
 }) {
   const contract = useLayoutContract();
+  const activity = useBackendActivity();
+  // Why no order goes out now, while a long action runs.
+  const locked = useLockReason();
   useAction({
     id: AI_CHAT_PANEL,
     icon: "ai-chat",
@@ -160,6 +164,12 @@ export function AiChatPanel({
 
   function send() {
     if (chat.working || text.trim() === "") {
+      return;
+    }
+    // The answer to an order is only its number, so the chat asks itself (#502).
+    const refusal = activity.refusal();
+    if (refusal !== null) {
+      chat.note({ kind: "system", ok: false, text: refusal });
       return;
     }
     quiet();
@@ -313,7 +323,8 @@ export function AiChatPanel({
         <button
           type="button"
           className="btn"
-          disabled={chat.working || text.trim() === ""}
+          disabled={chat.working || locked !== null || text.trim() === ""}
+          title={locked ?? undefined}
           onClick={send}
         >
           Senden

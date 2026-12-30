@@ -14,7 +14,7 @@ use crate::agent_guide::{GUIDE_FILE, SCHEMA_FOLDER};
 use crate::ai::Lapse;
 use crate::branch_codes::branch_code_at;
 use crate::model_commit::version_control_error;
-use crate::{Orchestrator, OrchestratorError, ProjectState};
+use crate::{Orchestrator, OrchestratorError, ProgressAction, ProjectState};
 
 /// Folder of the Provenance Logs in the project folder.
 const PROVENANCE_FOLDER: &str = "provenance/";
@@ -171,6 +171,7 @@ impl Orchestrator {
             .switch_branch(&folder, name)
             .map_err(version_control_error)?;
         self.commit_branch_code(&folder, name, &code, &created_title(name, &code))
+            .and_then(|()| self.load_branch_code(&folder, Some(ProgressAction::CreateBranch)))
             .inspect_err(|_| self.withdraw_new_branch(&folder, previous.as_deref(), name))?;
         self.branches()
     }
@@ -182,7 +183,7 @@ impl Orchestrator {
     /// without one) in a first commit of its own, as with [`Orchestrator::create_branch`].
     /// Nothing is created if the name breaks a rule of Git or exists already or the code does
     /// not fit (the error says which), and nothing stays created if the switch does not take
-    /// place.
+    /// place. The project loads once, after that first commit.
     pub fn create_branch_at(
         &mut self,
         name: &str,
@@ -200,12 +201,15 @@ impl Orchestrator {
         self.version_control
             .create_branch(&folder, name, Some(commit_id))
             .map_err(version_control_error)?;
-        self.switch_branch(name, choice).inspect_err(|_| {
+        self.check_out(&folder, name, choice).inspect_err(|_| {
             let _ = self.version_control.delete_branch(&folder, name);
         })?;
-        self.commit_branch_code(&folder, name, &code, &created_title(name, &code))
-            .inspect_err(|_| self.withdraw_new_branch(&folder, previous.as_deref(), name))?;
-        self.project_state()
+        let committed = self.commit_branch_code(&folder, name, &code, &created_title(name, &code));
+        if committed.is_err() {
+            self.withdraw_new_branch(&folder, previous.as_deref(), name);
+        }
+        let state = self.reload_after_checkout(Some(ProgressAction::CreateBranch));
+        committed.and(state)
     }
 
     /// The history of the open project: the Model Commits of every branch in topological
@@ -254,21 +258,36 @@ impl Orchestrator {
     ) -> Result<ProjectState, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root().to_path_buf();
         self.refuse_switch_while_merging()?;
+        if !self.check_out(&folder, name, choice)? {
+            return self.project_state();
+        }
+        self.reload_after_checkout(Some(ProgressAction::SwitchBranch))
+    }
+
+    /// The switch of [`Self::switch_branch`] to `name` in the project folder `folder`, with
+    /// `choice` for the Working Changes; the project has to load again then. `false`, and nothing
+    /// done, if it is the current branch.
+    fn check_out(
+        &mut self,
+        folder: &Path,
+        name: &str,
+        choice: Option<SwitchChoice>,
+    ) -> Result<bool, OrchestratorError> {
         let branches = self
             .version_control
-            .branches(&folder)
+            .branches(folder)
             .map_err(version_control_error)?;
         let remote_only = match branches.iter().find(|branch| branch.name == name) {
-            None if self.is_remote_only(&folder, name)? => true,
+            None if self.is_remote_only(folder, name)? => true,
             None => {
                 return Err(version_control_error(VersionControlError::BranchMissing {
                     name: name.to_string(),
                 }));
             }
-            Some(branch) if branch.is_current => return self.project_state(),
+            Some(branch) if branch.is_current => return Ok(false),
             Some(_) => false,
         };
-        let changed = self.changed_files_beyond_formwerks_own(&folder)?;
+        let changed = self.changed_files_beyond_formwerks_own(folder)?;
         if !changed.is_empty() {
             match choice {
                 None if changed.iter().all(comes_along) => {}
@@ -282,19 +301,19 @@ impl Orchestrator {
                 Some(SwitchChoice::Commit { title, description }) => {
                     self.model_commit(&title, &description)?;
                 }
-                Some(SwitchChoice::Discard) => self.discard_working_changes(&folder, &changed)?,
+                Some(SwitchChoice::Discard) => self.discard_working_changes(folder, &changed)?,
             }
         }
         self.version_control
-            .switch_branch(&folder, name)
+            .switch_branch(folder, name)
             .map_err(version_control_error)?;
         if remote_only {
             // A branch of the Remote from before is migrated at its first checkout (#465); if
             // that fails, it stays in the old format until the next opening.
-            let _ = self.migrate_branch_from_before(&folder, name);
+            let _ = self.migrate_branch_from_before(folder, name);
         }
         self.leave_ai_state(Lapse::BranchSwitched);
-        self.reload_after_checkout()
+        Ok(true)
     }
 
     /// Whether `name` is a branch that exists only in the Remote (#407).

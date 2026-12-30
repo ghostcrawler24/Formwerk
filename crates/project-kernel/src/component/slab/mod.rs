@@ -37,9 +37,9 @@ use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterV
 use crate::plan_area::PlanPart;
 use crate::side_surfaces::{ALL_SIDES, SIDE_SURFACES, all_sides_surface_id, side_surface_ids};
 use crate::validation::ValidationDiagnostic;
-use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
-use crate::polygon::outer_points;
+use crate::polygon::{Vertex, outer_points};
 use cutouts::{slab_cutouts, validate_cutouts};
 use edge_angle::{ring_at_depth, validate_edge_angles};
 use outline::{OutlinePoint, outline_extent, slab_outline, validate_outline, vertices};
@@ -245,6 +245,17 @@ impl ComponentModule for Slab {
         Some(aabb_from_points(&points))
     }
 
+    /// The outline and then the cut-outs, whose area the slab does not cover.
+    fn join_plan(&self, _snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<Vec<Vertex>>> {
+        let rings = slab_outline(json).map(|outline| {
+            std::iter::once(outline)
+                .chain(slab_cutouts(json).unwrap_or_default())
+                .map(|ring| vertices(&ring))
+                .collect()
+        });
+        Some(rings.unwrap_or_default())
+    }
+
     /// The outline without the cut-outs; how far its edges lean out (#313) does not count.
     fn plan_parts(&self, _snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
         let cutouts = slab_cutouts(json).unwrap_or_default();
@@ -260,7 +271,12 @@ impl ComponentModule for Slab {
     /// The quantities of `quantities.rs` (#318): `areaGross`, `areaNet`, `perimeter`,
     /// `edgeArea`, `volumeNet`, per layer `layer<n>Area` and `layer<n>Volume`, and the older
     /// `area`, `thickness` and `volume`.
-    fn quantities(&self, snapshot: &ProjectSnapshot, json: &Value) -> BTreeMap<String, f64> {
+    fn quantities(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &Value,
+        _derived: &DerivedModel,
+    ) -> BTreeMap<String, f64> {
         quantities::slab_quantities(snapshot, json)
     }
 }

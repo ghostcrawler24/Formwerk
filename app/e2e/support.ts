@@ -205,23 +205,6 @@ export async function movePointer(
   );
 }
 
-/**
- * Clicks `offset` px from the middle of `plan` through the actions of the pointer, so a key
- * held since {@link movePointer} goes with the click (Shift on a click sets the point on the
- * snapped direction).
- */
-export async function clickPointer(
-  plan: WebdriverIO.Element,
-  offset: { x: number; y: number },
-): Promise<void> {
-  await browser()
-    .action("pointer")
-    .move({ origin: plan, x: offset.x, y: offset.y })
-    .down()
-    .up()
-    .perform(true);
-}
-
 /** What a floor plan shows: the point in its middle, in metres, and its scale. */
 export interface PlanFrame {
   readonly x: number;
@@ -248,6 +231,23 @@ export async function readFrame(plan: WebdriverIO.Element): Promise<PlanFrame> {
     y: (left.y + right.y) / 2,
     pixelsPerMetre: (2 * reach) / (right.x - left.x),
   };
+}
+
+/**
+ * Clicks `offset` px from the middle of `plan` through the actions of the pointer, so a key
+ * held since {@link movePointer} goes with the click (Shift on a click sets the point on the
+ * snapped direction).
+ */
+export async function clickPointer(
+  plan: WebdriverIO.Element,
+  offset: { x: number; y: number },
+): Promise<void> {
+  await browser()
+    .action("pointer")
+    .move({ origin: plan, x: offset.x, y: offset.y })
+    .down()
+    .up()
+    .perform(true);
 }
 
 /** Lets go of the key `key`, held since {@link movePointer} with `hold`. */
@@ -347,6 +347,50 @@ export function folderContents(): Record<string, string> {
  */
 export function git(...args: string[]): string {
   return gitIn(bound().projectFolder(), ...args);
+}
+
+/** The panel „Git“ at the left (#376): the branch button, the Working Changes, the history. */
+export function gitPanel(): ChainablePromiseElement {
+  return browser().$("aside.shell-left .git-panel");
+}
+
+/** Waits until the branch button names `name` as the current branch. */
+export async function expectCurrentBranch(
+  name: string,
+  timeout: number = WAIT_TIMEOUT_MS,
+): Promise<void> {
+  await expect
+    .poll(() => gitPanel().$("button.git-branch-button").getAttribute("aria-label"), { timeout })
+    .toBe(`Aktueller Branch: ${name}`);
+}
+
+/**
+ * A Model Commit from the panel „Git“ (#374). Afterwards nothing is left to commit, Git has it
+ * under `title` and the field is empty again.
+ */
+export async function modelCommit(
+  title: string,
+  {
+    description = "",
+    timeout = WAIT_TIMEOUT_MS,
+  }: { readonly description?: string; readonly timeout?: number } = {},
+): Promise<void> {
+  const field = gitPanel().$('input[aria-label="Titel"]');
+  await field.setValue(title);
+  expect(await field.getValue()).toBe(title);
+  if (description !== "") {
+    await gitPanel().$('textarea[aria-label="Beschreibung"]').setValue(description);
+  }
+  // A click on the button while it is disabled would do nothing, without an error.
+  const commit = gitPanel().$("button.git-commit-button");
+  await commit.waitForEnabled({ timeout });
+  await commit.click();
+  await gitPanel()
+    .$(`p[role="status"]=Model Commit „${title}“ erstellt.`)
+    .waitForDisplayed({ timeout });
+  expect(await field.getValue()).toBe("");
+  expect(git("status", "--porcelain")).toBe("");
+  expect(git("log", "-1", "--format=%s").trim()).toBe(title);
 }
 
 /** Runs Git in `folder` like {@link git}, e.g. in a bare repository that stands for GitHub. */

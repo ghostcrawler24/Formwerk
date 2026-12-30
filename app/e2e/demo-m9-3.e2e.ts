@@ -33,7 +33,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
-import type { ChainablePromiseElement } from "webdriverio";
+import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import {
@@ -47,21 +47,25 @@ import {
 } from "./shellButtons";
 import { step } from "./step";
 import {
-  WAIT_TIMEOUT_MS,
   axisOf,
   bindDemo,
   browser,
   chooseTool,
   clickPoints,
+  expectCurrentBranch,
   expectHint,
   expectHistory,
   floorPlan,
   git,
   gitIn,
+  gitPanel,
+  modelCommit,
   movePointer,
   readRecord,
+  release,
   selectAt,
   typeOver,
+  WAIT_TIMEOUT_MS,
 } from "./support";
 
 /** The folder of the project of A; the app names the project after it. */
@@ -544,7 +548,10 @@ async function drawWall(wall: Wall): Promise<string> {
   const view = await viewShowing(plan, [wall.start, wall.end]);
   await clickPoints(plan, offsetOf(view, wall.start), offsetOf(view, wall.end));
   await expect
-    .poll(() => objectFolders().length, { timeout: WAIT_TIMEOUT_MS })
+    // The app writes the folder before the record.
+    .poll(() => objectFolders().filter((id) => existsSync(recordPath(id))).length, {
+      timeout: WAIT_TIMEOUT_MS,
+    })
     .toBe(before.length + 1);
   await expectHistory({ undo: "Wand anlegen", redo: null });
   return onlyNew(objectFolders(), before);
@@ -605,10 +612,15 @@ function offsetOf(view: PlanView, point: PlanPoint): { x: number; y: number } {
   };
 }
 
-/** The project point the status bar shows with the pointer `offset` px from the middle of `plan`. */
+/**
+ * The project point the status bar shows with the pointer `offset` px from the middle of `plan`.
+ * Alt keeps the snap off meanwhile: the middle may be the „Mitte“ of a wall, and resting there
+ * for 500 ms has it kept for the track, whose lines catch the next click beside its place (#451).
+ */
 async function pointerPoint(plan: WebdriverIO.Element, offset: { x: number; y: number }): Promise<PlanPoint> {
-  await movePointer(plan, offset);
+  await movePointer(plan, offset, { hold: Key.Alt });
   const text = await browser().$(".statusbar-coordinates").getText();
+  await release(Key.Alt);
   const match = /^x (-?\d+\.\d+) m · y (-?\d+\.\d+) m$/.exec(text);
   if (match === null) {
     throw new Error(`the status bar shows no coordinates: ${text}`);
@@ -626,6 +638,11 @@ function objectFolders(): string[] {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort();
+}
+
+/** The path of the record of the object `id` in the project folder. */
+function recordPath(id: string): string {
+  return path.join(projectFolder, "objects", id, "object.json");
 }
 
 /** The one entry of `now` that is not in `before`. */
@@ -666,11 +683,6 @@ function comment(id: string): CommentRecord {
   return readRecord<CommentRecord>(path.join("comments", `${id}.json`));
 }
 
-/** The panel „Git“ at the left (#376). */
-function gitPanel(): ChainablePromiseElement {
-  return browser().$("aside.shell-left .git-panel");
-}
-
 /**
  * Clicks the icon `name` („Push“, „Pull“) in the head of the history once it may be used, and
  * waits until the exchange with the Remote has ended without a refusal.
@@ -684,18 +696,6 @@ async function exchange(name: "Push" | "Pull"): Promise<void> {
   await gitPanel().$(`p[role="status"]=${name} läuft…`).waitForExist({ reverse: true });
   const refusal = gitPanel().$('p[role="alert"]');
   expect(await refusal.isExisting(), (await refusal.isExisting()) ? await refusal.getText() : "").toBe(false);
-}
-
-/**
- * A Model Commit from the panel „Git“ (#374): `title` in its field, then „Commit“; the panel
- * confirms it, and nothing is left to commit.
- */
-async function modelCommit(title: string): Promise<void> {
-  await gitPanel().$('input[aria-label="Titel"]').setValue(title);
-  await gitPanel().$("button.git-commit-button").click();
-  await gitPanel().$(`p[role="status"]=Model Commit „${title}“ erstellt.`).waitForDisplayed();
-  expect(git("status", "--porcelain")).toBe("");
-  expect(git("log", "-1", "--format=%s").trim()).toBe(title);
 }
 
 /** The list of the branch button „⎇ <Branch> ▾“ (#376), there while it is folded out. */
@@ -714,15 +714,6 @@ async function openBranchList(): Promise<void> {
     await gitPanel().$("button.git-branch-button").click();
   }
   await branchList().waitForDisplayed();
-}
-
-/** Waits until the branch button names `name` as the current branch. */
-async function expectCurrentBranch(name: string): Promise<void> {
-  await expect
-    .poll(() => gitPanel().$("button.git-branch-button").getAttribute("aria-label"), {
-      timeout: WAIT_TIMEOUT_MS,
-    })
-    .toBe(`Aktueller Branch: ${name}`);
 }
 
 /** A click on the branch `name` in the list switches to it. */
@@ -777,7 +768,15 @@ async function answerAllAndFinish(): Promise<void> {
   if (await keepAll.isEnabled()) {
     await keepAll.click();
   }
-  await expectMerge(async () => !(await keepAll.isExisting()) || !(await keepAll.isEnabled()), "step 1 stays open");
+  // The list may go on to step 2 between two questions to the button, and the second would wait
+  // for a button that does not come back; so the window answers both in one go.
+  const stepOneOpen = () =>
+    browser().execute(() =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>("aside.shell-left .merge-panel button")).some(
+        (button) => button.textContent?.trim() === "Alle behalten" && !button.disabled,
+      ),
+    );
+  await expectMerge(async () => !(await stepOneOpen()), "step 1 stays open");
   await steps.$("button*=Schritt 2").click();
   const takeAll = mergeList().$("button=Alle ohne Widerspruch übernehmen");
   await expectMerge(() => takeAll.isEnabled(), "step 2 cannot be answered");

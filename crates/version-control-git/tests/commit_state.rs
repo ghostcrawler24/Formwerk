@@ -72,6 +72,104 @@ fn the_state_of_a_commit_is_written_to_a_folder_without_touching_the_project_fol
     assert_eq!(git.head_commit(folder.path()).unwrap(), Some(commit));
 }
 
+/// The files of the commit that differ from `files`, each with its bytes in the commit, without
+/// the text files.
+fn differences(
+    folder: &TemporaryFolder,
+    commit: &str,
+    files: &[(&str, &str)],
+) -> Vec<(String, Option<String>)> {
+    let files: Vec<(String, &[u8])> = files
+        .iter()
+        .map(|(path, text)| (path.to_string(), text.as_bytes()))
+        .collect();
+    GitVersionControl
+        .differences_of_commit(folder.path(), commit, &files, &|path| {
+            !path.ends_with(".txt") && path != ".gitignore"
+        })
+        .unwrap()
+        .into_iter()
+        .map(|file| {
+            let text = file.content.map(|bytes| String::from_utf8(bytes).unwrap());
+            (file.path, text)
+        })
+        .collect()
+}
+
+#[test]
+fn a_commit_differs_from_files_where_one_is_changed_new_or_missing() {
+    let folder = TemporaryFolder::new();
+    let git = GitVersionControl;
+    git.ensure_repository(folder.path()).unwrap();
+    set_author(folder.path());
+    // Git sorts a folder as if its name ended in `/`: `a.json` comes before the folder `a`.
+    let files = [
+        ("a.json", "1"),
+        ("a/b.json", "2"),
+        ("a/c/d.json", "3"),
+        ("a0.json", "4"),
+        ("only/text.json", "5"),
+    ];
+    for (path, text) in files
+        .iter()
+        .chain(&[("notiz.txt", "x"), ("only/notiz.txt", "x")])
+    {
+        let path = folder.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    let commit = git.commit(folder.path(), "Stand\n").unwrap();
+    // The project folder does not count.
+    fs::write(folder.path().join("a.json"), "neu").unwrap();
+
+    assert_eq!(differences(&folder, &commit, &files), []);
+
+    let text = |path: &str, text: &str| (path.to_string(), Some(text.to_string()));
+    let missing = |path: &str| (path.to_string(), None);
+    let others = [
+        ("a.json", "1"),
+        ("a/b.json", "geändert"),
+        ("a/x/y.json", "nicht im Commit"),
+        ("a0.json/z.json", "ein Ordner statt der Datei"),
+        ("only/text.json", "5"),
+        ("z.json", "nicht im Commit"),
+    ];
+    assert_eq!(
+        differences(&folder, &commit, &others),
+        [
+            text("a/b.json", "2"),
+            text("a/c/d.json", "3"),
+            missing("a/x/y.json"),
+            text("a0.json", "4"),
+            missing("a0.json/z.json"),
+            missing("z.json"),
+        ]
+    );
+    assert_eq!(differences(&folder, &commit, &[]).len(), files.len());
+}
+
+#[test]
+fn a_commit_has_the_line_ends_git_recorded_not_those_of_the_file() {
+    let folder = TemporaryFolder::new();
+    let git = GitVersionControl;
+    git.ensure_repository(folder.path()).unwrap();
+    set_author(folder.path());
+    let repository = Repository::open(folder.path()).unwrap();
+    let mut config = repository.config().unwrap();
+    config.set_str("core.autocrlf", "true").unwrap();
+    fs::write(folder.path().join("project.json"), "{}\r\n").unwrap();
+    let commit = git.commit(folder.path(), "Stand\n").unwrap();
+
+    assert_eq!(
+        differences(&folder, &commit, &[("project.json", "{}\r\n")]),
+        [("project.json".to_string(), Some("{}\n".to_string()))]
+    );
+    assert_eq!(
+        differences(&folder, &commit, &[("project.json", "{}\n")]),
+        []
+    );
+}
+
 #[test]
 fn an_unknown_commit_is_an_error_that_names_it() {
     let folder = TemporaryFolder::new();

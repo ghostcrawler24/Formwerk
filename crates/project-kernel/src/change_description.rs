@@ -54,7 +54,7 @@ use crate::wall_trim::trim_wall;
 use crate::window_creation::create_window;
 use crate::{
     ChangedRecord, ProjectChange, ProjectKernelError, ProjectSnapshot, ValidationDiagnostic,
-    ValidationReport, ValidationSeverity, validate_project,
+    ValidationReport, ValidationRuns, ValidationSeverity,
 };
 
 /// The description of one change, as [`ProjectChange::describe`] gives it.
@@ -177,11 +177,17 @@ impl<'c> ChangeDescription<'c> {
         (self.check)(snapshot)
     }
 
-    /// Whether the validation `report` of the state after it blocks it on `before`.
-    pub(crate) fn blocks(&self, before: &ProjectSnapshot, report: &ValidationReport) -> bool {
+    /// Whether the validation `report` of the state after it blocks it on `before`, which is
+    /// one of `runs` if it has to be validated for that.
+    pub(crate) fn blocks(
+        &self,
+        before: &ProjectSnapshot,
+        report: &ValidationReport,
+        runs: &mut ValidationRuns,
+    ) -> bool {
         match self.blocking {
             Blocking::AnyError => !report.is_success(),
-            Blocking::NewError => adds_errors(&validate_project(before), report),
+            Blocking::NewError => adds_errors(&runs.validate(before), report),
         }
     }
 }

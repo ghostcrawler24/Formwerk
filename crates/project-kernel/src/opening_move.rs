@@ -39,10 +39,9 @@ pub(crate) fn move_openings(
         center_distance,
     } in moves
     {
-        let is_opening = snapshot.objects().iter().any(|object| {
-            object.id() == entity_id
-                && matches!(object.kind(), ComponentKind::Window | ComponentKind::Door)
-        });
+        let is_opening = snapshot
+            .objects_with_id(entity_id)
+            .any(|object| matches!(object.kind(), ComponentKind::Window | ComponentKind::Door));
         if !is_opening {
             return Err(ProjectKernelError::invalid_change(format!(
                 "{entity_id} is no window or door of the project"

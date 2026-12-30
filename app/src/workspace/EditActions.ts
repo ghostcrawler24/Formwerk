@@ -20,11 +20,13 @@ import type {
   SceneSlab,
   SceneWall,
 } from "../backend/BackendClient";
+import { useBackendActivity } from "../backend/BackendContext";
+import { CHANGE_PENDING } from "../backend/BackendGuard";
 import type { ActionIcon } from "../layout/contract";
 import { useShortcuts, type KeyCombination, type Shortcuts } from "../shortcuts/useShortcuts";
 import type { ViewportHotspot, ViewportPointer } from "../viewport";
 import { ADJUST_ACTION } from "./AdjustAction";
-import type { ChangeHandler } from "./Changes";
+import { refused, type ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { CORNER_ACTION } from "./CornerAction";
 import { INTERSECTION_ACTION } from "./CornerJoin";
@@ -386,6 +388,14 @@ export interface EditActions {
   readonly run: (action: EditActionDescription) => void;
 }
 
+/** The hotspots named by a number in the scene shown. */
+const BY_NUMBER: ReadonlySet<HotspotKind> = new Set<HotspotKind>([
+  "vertex",
+  "edge",
+  "slopeArrow",
+  "slopeDivider",
+]);
+
 /**
  * The frame of the Edit Actions of {@link EDIT_ACTIONS} on `selection` of a view: it calls
  * the `use` of every one on every render, in a fixed order (see {@link USE_ORDER}); at most
@@ -419,7 +429,22 @@ export function useEditActions({
   storeys,
   onChanged,
 }: Omit<EditActionContext, "before" | "startRow" | "multiplyActions">): EditActions {
+  const activity = useBackendActivity();
   const [palette, setPalette] = useState<OpenPalette | null>(null);
+
+  /**
+   * Whether no Edit Action starts now, which `handleCommand` says: while a long action runs
+   * (#502), and at a `hotspot` named by its number in the scene shown (a point, an edge, a slope)
+   * while a change is on its way, as the number may mean another part afterwards.
+   */
+  const refusedNow = (hotspot?: ViewportHotspot) =>
+    refused(
+      activity.refusal() ??
+        (hotspot !== undefined && BY_NUMBER.has(hotspot.kind) && activity.changePending()
+          ? CHANGE_PENDING
+          : null),
+      handleCommand,
+    );
 
   // The instances in the order of the list, whatever the order of the calls.
   const instances: EditActionInstance[] = new Array(EDIT_ACTIONS.length);
@@ -482,7 +507,8 @@ export function useEditActions({
                 if (
                   startable &&
                   selection.ids.size > 0 &&
-                  (action.refusal?.(selection.ids, walls) ?? null) === null
+                  (action.refusal?.(selection.ids, walls) ?? null) === null &&
+                  !refusedNow()
                 ) {
                   startAlone(action);
                 }
@@ -513,7 +539,11 @@ export function useEditActions({
             reason,
             active: index === palette.active,
             choose: () => {
-              if (reason !== null || index === palette.active) {
+              if (
+                reason !== null ||
+                index === palette.active ||
+                refusedNow(palette.click.hotspot)
+              ) {
                 return;
               }
               cancelAll();
@@ -529,6 +559,10 @@ export function useEditActions({
   const edits: ToolEdits = {
     editing,
     onPointer: (pointer) => {
+      // A click of the action on would send its change: it waits, with what it has begun.
+      if (pointer.kind === "click" && editingOn && refusedNow()) {
+        return;
+      }
       // The next click closes the Pet Palette; it opens anew if that click starts an action.
       if (pointer.kind === "click") {
         setPalette(null);
@@ -539,6 +573,9 @@ export function useEditActions({
     },
     cancel,
     startAt: (pointer, hotspot) => {
+      if (refusedNow(hotspot)) {
+        return;
+      }
       const click = { pointer, hotspot };
       const [first] = petPaletteActions(hotspot.kind, selection.ids, walls, EDIT_ACTIONS, {
         hotspot,
@@ -565,8 +602,16 @@ export function useEditActions({
       id: action.id,
       label: action.name,
       disabled: reason !== null,
-      run: () => startAlone(action),
+      run: () => {
+        if (!refusedNow()) {
+          startAlone(action);
+        }
+      },
     })),
-    run: (action) => instanceOf(action).start(null),
+    run: (action) => {
+      if (!refusedNow()) {
+        instanceOf(action).start(null);
+      }
+    },
   };
 }

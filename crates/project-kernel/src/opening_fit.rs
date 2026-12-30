@@ -40,12 +40,8 @@ pub(crate) fn fit_openings(
     let mut edits = RecordEdits::new(snapshot);
     for id in ids {
         let object = snapshot
-            .objects()
-            .iter()
-            .find(|object| {
-                object.id() == id
-                    && matches!(object.kind(), ComponentKind::Window | ComponentKind::Door)
-            })
+            .objects_with_id(id)
+            .find(|object| matches!(object.kind(), ComponentKind::Window | ComponentKind::Door))
             .ok_or_else(|| {
                 ProjectKernelError::invalid_change(format!(
                     "{id} is no window or door of the project"

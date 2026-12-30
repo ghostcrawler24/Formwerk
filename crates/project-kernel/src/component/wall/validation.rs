@@ -39,13 +39,8 @@ pub(super) fn validate_axis_and_height(
     let error = |message: String| {
         ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
     };
-    let storey_elevation = |storey_id: &str| {
-        snapshot
-            .storeys()
-            .iter()
-            .find(|storey| storey.id() == storey_id)
-            .map(Storey::elevation)
-    };
+    let storey_elevation =
+        |storey_id: &str| snapshot.first_storey(storey_id).map(Storey::elevation);
     let height = fields::height();
     let parameters = json.get("parameters");
     let finite_number = |key: &str| {

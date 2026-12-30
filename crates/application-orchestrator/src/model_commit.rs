@@ -1,13 +1,12 @@
 //! Model Commit of the open project: the Project Kernel decides whether the project folder
 //! may be committed and which warnings the message names; version control records the
-//! folder. Creating or opening a project never commits; the user's first Model Commit is
-//! the first commit.
+//! folder. Creating or opening a project does not commit the user's work; the first Model Commit
+//! is the first commit, unless Branch IDs arrive in `main` on opening (`arrival_in_main.rs`).
 
-use project_kernel::{ValidationReport, ValidationSeverity, validate_project_path};
+use project_kernel::{ValidationReport, ValidationSeverity};
 use serde::Serialize;
 use version_control::VersionControlError;
 
-use crate::projects::kernel_error;
 use crate::{Orchestrator, OrchestratorError};
 
 /// A Model Commit that was made.
@@ -37,10 +36,15 @@ impl Orchestrator {
         }
         let folder = project.snapshot.root();
         // The commit records the folder as it is now, also after edits by hand since the
-        // project was opened, so the kernel checks the folder again: no state with a
-        // Validation Error may reach the history.
-        let report = validate_project_path(folder).map_err(|error| kernel_error(folder, error))?;
-        if let Some(blocked) = commit_blocked(&report) {
+        // project was opened, and no state with a Validation Error may reach the history. So
+        // every record is read and compared with the open state; only if they are the same
+        // and the ID-Schema of the current branch is still that of the open state is its
+        // validation the one of the folder, else the kernel checks again: a Branch ID on `main`
+        // is an error (#544).
+        let on_disk = self.is_on_disk_read_anew(&project.snapshot);
+        let other = self.state_in_folder(project, on_disk)?;
+        let (_, report) = project.state_or(other.as_deref());
+        if let Some(blocked) = commit_blocked(report) {
             return Err(blocked);
         }
         if !self
@@ -52,7 +56,7 @@ impl Orchestrator {
         }
         let commit_id = self
             .version_control
-            .commit(folder, &commit_message(title, description, &report))
+            .commit(folder, &commit_message(title, description, report))
             .map_err(version_control_error)?;
         Ok(ModelCommit { commit_id })
     }
@@ -62,7 +66,7 @@ impl Orchestrator {
 /// and the description follow. With Validation Warnings, an empty line and the section
 /// `Warnungen:` follow, one line per warning with the ID of its Project Entity, if the kernel
 /// knows it, and the kernel's message. The text ends with a line break, as with `git commit`.
-fn commit_message(title: &str, description: &str, report: &ValidationReport) -> String {
+pub(crate) fn commit_message(title: &str, description: &str, report: &ValidationReport) -> String {
     let warnings = report
         .diagnostics_of(ValidationSeverity::Warning)
         .map(|warning| match warning.project_entity_id() {

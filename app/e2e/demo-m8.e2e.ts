@@ -32,19 +32,22 @@ import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { chooseLeftTab, methodButton, snapButton, titleBar } from "./shellButtons";
 import { step } from "./step";
 import {
-  WAIT_TIMEOUT_MS,
   axisOf,
   bindDemo,
   browser,
   chooseTool,
   clickPoints,
+  expectCurrentBranch,
   expectHint,
   expectHistory,
   floorPlan,
   git,
+  gitPanel,
+  modelCommit,
   readRecord,
   selectAt,
   typeOver,
+  WAIT_TIMEOUT_MS,
   wallRecord,
 } from "./support";
 
@@ -196,7 +199,7 @@ test("the demo of M8 Teil A: two branches change the height of the same wall, on
     await gitPanel().$("button.git-commit-button").click();
     await gitPanel().$(`p[role="alert"]=${NO_TITLE}`).waitForDisplayed();
     expect(git("rev-list", "--all", "--count").trim()).toBe("0");
-    await modelCommit(FIRST_COMMIT, FIRST_DESCRIPTION);
+    await modelCommit(FIRST_COMMIT, { description: FIRST_DESCRIPTION });
     expect(await gitPanel().$('p[role="alert"]').isExisting()).toBe(false);
     expect(git("log", "--format=%s").trimEnd().split("\n")).toEqual([FIRST_COMMIT]);
     expect(git("log", "-1", "--format=%b")).toContain(FIRST_DESCRIPTION);
@@ -444,11 +447,6 @@ interface MergeLog {
   answers: { step2: { entityId: string; path?: string; decision: string }[] };
 }
 
-/** The panel „Git“ at the left (#376): the branch button, the Working Changes, the history. */
-function gitPanel(): ChainablePromiseElement {
-  return browser().$("aside.shell-left .git-panel");
-}
-
 /** The tabs of the left side by their names, the chosen one with „(gewählt)“. */
 async function leftTabs(): Promise<string[]> {
   return browser()
@@ -491,15 +489,6 @@ async function openBranchList(): Promise<void> {
   await branchList().waitForDisplayed();
 }
 
-/** Waits until the branch button names `name` as the current branch. */
-async function expectCurrentBranch(name: string): Promise<void> {
-  await expect
-    .poll(() => gitPanel().$("button.git-branch-button").getAttribute("aria-label"), {
-      timeout: WAIT_TIMEOUT_MS,
-    })
-    .toBe(`Aktueller Branch: ${name}`);
-}
-
 /**
  * Opens the context menu of the branch `name` in the list of the branch button and chooses
  * `entry`. Right after a Model Commit the branches load anew, and a right click in that moment
@@ -523,23 +512,6 @@ async function chooseFromBranchMenu(name: string, entry: string): Promise<void> 
   );
   await menu.$(`button=${entry}`).click();
   await menu.waitForExist({ reverse: true });
-}
-
-/**
- * A Model Commit from the panel „Git“ (#374): `title` and `description` in its fields, then
- * „Commit“; the panel confirms it, the field „Titel“ is empty again, and nothing is left to
- * commit.
- */
-async function modelCommit(title: string, description = ""): Promise<void> {
-  const titleField = gitPanel().$('input[aria-label="Titel"]');
-  await titleField.setValue(title);
-  if (description !== "") {
-    await gitPanel().$('textarea[aria-label="Beschreibung"]').setValue(description);
-  }
-  await gitPanel().$("button.git-commit-button").click();
-  await gitPanel().$(`p[role="status"]=Model Commit „${title}“ erstellt.`).waitForDisplayed();
-  expect(await titleField.getValue()).toBe("");
-  expect(git("status", "--porcelain")).toBe("");
 }
 
 /** Selects the wall with „Auswahl“ and gives it the height `text` in the infobox. */

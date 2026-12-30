@@ -150,8 +150,7 @@ pub(super) fn not_found(snapshot: &ProjectSnapshot, relative: &Path) -> String {
             .and_then(|name| name.to_str()),
         stem => stem,
     };
-    let Some(object) = id.and_then(|id| snapshot.objects().iter().find(|object| object.id() == id))
-    else {
+    let Some(object) = id.and_then(|id| snapshot.first_object(id)) else {
         return message;
     };
     format!(

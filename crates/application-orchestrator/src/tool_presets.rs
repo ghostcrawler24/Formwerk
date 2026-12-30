@@ -316,12 +316,6 @@ pub(crate) fn new_slab_parameters(
     settings: &[ParameterSetting],
 ) -> (Vec<ParameterSetting>, Option<String>) {
     let list = project_kernel::parameter_list("slab").expect("the slab has a parameter list");
-    let entry = |kind: CadAttributeKind, id: &str| {
-        snapshot
-            .cad_attributes()
-            .iter()
-            .find(|entry| entry.kind() == kind && entry.id() == id)
-    };
     let mut parameters = settings.to_vec();
     let mut notices = Vec::new();
     let mut index = 0;
@@ -338,7 +332,7 @@ pub(crate) fn new_slab_parameters(
             continue;
         };
         let id = id.clone();
-        let found = entry(kind, &id);
+        let found = snapshot.cad_attribute_of(kind, &id);
         match (kind, found) {
             (CadAttributeKind::Assembly, found)
                 if found.is_none_or(|assembly| !assembly.is_used_with("slab")) =>
@@ -546,14 +540,11 @@ fn line_type_fallback(
     id: &str,
 ) -> (Option<ParameterValue>, String) {
     let value = standard_value(snapshot, tool, key);
-    let name = snapshot
-        .cad_attributes()
-        .iter()
-        .find(|entry| {
-            entry.kind() == CadAttributeKind::LineType
-                && value == Some(ParameterValue::Text(entry.id().to_string()))
-        })
-        .map(|entry| entry.name());
+    let name = match &value {
+        Some(ParameterValue::Text(id)) => snapshot.cad_attribute_of(CadAttributeKind::LineType, id),
+        _ => None,
+    }
+    .map(|entry| entry.name());
     let component = if tool == "slab" { "Decke" } else { "Wand" };
     let line = match (key, name) {
         ("boundaryLineTypeRef", _) => {

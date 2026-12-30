@@ -31,7 +31,7 @@ use crate::branch_codes::{
 };
 use crate::branches::{MAIN, branch_tip};
 use crate::model_commit::version_control_error;
-use crate::{Orchestrator, OrchestratorError, ProjectState, SwitchChoice};
+use crate::{Orchestrator, OrchestratorError, ProgressAction, ProjectState, SwitchChoice};
 
 /// Title of the commits of the migration.
 const MIGRATED: &str = "ID-System umgestellt";
@@ -63,7 +63,7 @@ impl Orchestrator {
         }
         self.migrate_branch_from_before(&folder, &name)?;
         self.leave_ai_state(Lapse::BranchSwitched);
-        self.reload_after_checkout()
+        self.reload_after_checkout(Some(ProgressAction::MigrateBranch))
     }
 
     /// Migrates every local branch from before in the repository of `folder` (see the module),

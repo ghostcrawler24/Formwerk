@@ -140,6 +140,104 @@ fn duplicate_objects_retain_every_projection_but_index_the_last_and_report_each_
     );
 }
 
+/// Every rule that looks a 3D Object or a CAD Attribute up by its ID meets duplicate IDs here:
+/// the diagnostics and their order are those of the walk through the lists before the index of
+/// the snapshot (#495).
+#[test]
+fn duplicate_walls_openings_and_cad_attributes_keep_their_diagnostics_in_order() {
+    let fixture = duplicate_host_fixture(LAST_HOST);
+    fixture.write(
+        "cad/layers.json",
+        r#"{"recordSchemaVersion":1,"entries":[{"id":"layer-001","name":"Wand","visible":true},{"id":"layer-001","name":"Decke","visible":true}]}"#,
+    );
+    // `window-001` twice, and `window-002` at the same place in the same wall.
+    fixture.write("objects/b/window-001.json", OPENING);
+    fixture.write(
+        "objects/wall-001/window-002.json",
+        OPENING.replace("window-001", "window-002"),
+    );
+    // Connected to the wall `wall-001`, whose last record is not connected back, and to none.
+    fixture.write(
+        "objects/wall-002/object.json",
+        FIRST_HOST
+            .replace("wall-001", "wall-002")
+            .replace(
+                r#""baseStorey":"storey-ground""#,
+                r#""baseStorey":"storey-ground","connections":{"start":[{"wallRef":"wall-001","end":"start"}],"end":[{"wallRef":"wall-009","end":"start"}]}"#,
+            )
+            .replace(
+                r#""thickness":0.5"#,
+                r#""thickness":0.5,"materialRef":"layer-001""#,
+            ),
+    );
+    let report = validate_project(&load_project(fixture.path()).unwrap());
+    let diagnostics: Vec<_> = diagnostic_tuples(&report)
+        .into_iter()
+        .map(|(_, path, id, message)| (path.and_then(Path::to_str), id, message))
+        .collect();
+    let wall_002 = Some("objects/wall-002/object.json");
+    assert_eq!(
+        diagnostics,
+        [
+            (
+                Some("objects/b/window-001.json"),
+                Some("window-001"),
+                "window opening window-001 does not touch its host wall wall-001"
+            ),
+            (
+                Some("objects/wall-001/window-001.json"),
+                Some("window-001"),
+                "window opening window-001 does not touch its host wall wall-001"
+            ),
+            (
+                Some("objects/wall-001/window-002.json"),
+                Some("window-002"),
+                "window opening window-002 does not touch its host wall wall-001"
+            ),
+            (
+                Some("objects/wall-001/window-002.json"),
+                Some("window-002"),
+                "window opening window-002 overlaps window opening window-001"
+            ),
+            (
+                Some("objects/wall-001/window-002.json"),
+                Some("window-002"),
+                "window opening window-002 overlaps window opening window-001"
+            ),
+            (
+                wall_002,
+                Some("wall-002"),
+                "wall wall-002 parameters.materialRef references missing Building Material layer-001"
+            ),
+            (
+                wall_002,
+                Some("wall-002"),
+                "wall wall-002 is connected at its start to the start of wall wall-001, which is not connected back"
+            ),
+            (
+                wall_002,
+                Some("wall-002"),
+                "wall wall-002 is connected at its end to missing wall wall-009"
+            ),
+            (
+                Some("objects/wall-001/object.json"),
+                Some("wall-001"),
+                "Project Entity ID wall-001 is already used by objects/a/wall-001.json"
+            ),
+            (
+                Some("objects/wall-001/window-001.json"),
+                Some("window-001"),
+                "Project Entity ID window-001 is already used by objects/b/window-001.json"
+            ),
+            (
+                Some("cad/layers.json"),
+                Some("layer-001"),
+                "Project Entity ID layer-001 is already used by cad/layers.json"
+            ),
+        ]
+    );
+}
+
 #[test]
 fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_differently() {
     let fixture = ProjectFixture::new();

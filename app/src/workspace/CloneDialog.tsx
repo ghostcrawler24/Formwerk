@@ -10,6 +10,7 @@ import {
   useGithubAccount,
   type StartedSignIn,
 } from "./GithubAccount";
+import { LockableButton } from "./LockableButton";
 import "./CloneDialog.css";
 
 /** The id of the dialog „Von GitHub öffnen“ with the layout contract, and of its action. */
@@ -31,6 +32,7 @@ export function useCloneAction(onOpened: (project: ProjectState) => void): void 
   });
   useAction({
     id: CLONE_DIALOG,
+    changesProject: true,
     label: "Von GitHub öffnen…",
     menu: "project",
     title: "Ein Projekt von GitHub in einen neuen Ordner klonen und öffnen",
@@ -45,9 +47,9 @@ export function useCloneAction(onOpened: (project: ProjectState) => void): void 
  * instead (#420) and waits for the browser in place; signed in, the list follows. The field „Adresse“ of
  * the repository (a GitHub address or the path of a bare repository), „Ordner wählen…“ for the
  * new or empty folder the project is cloned into, and „Öffnen“, which is greyed out until
- * both are given. The core clones outside its lock, so the dialog says „Klonen läuft…“ and
- * goes on to show the project; once it is open, the dialog closes with `onClose` and the
- * project goes to `onOpened`. When the core opens none (no connection, no Formwerk project in
+ * both are given. The core clones outside its lock, so the dialog says „Klonen läuft…“ (the
+ * bar of the opening comes with every dialog, `ModalDialog`), and goes on to show the project; once it is
+ * open, the dialog closes with `onClose` and the project goes to `onOpened`. When the core opens none (no connection, no Formwerk project in
  * the repository, a folder that is not empty), the dialog stays open and shows its message.
  * „Abbrechen“ closes it with `onClose`, Escape too. It is mounted only while it is open, so it
  * starts empty every time. The start screen shows it as well (Story 14, 15), without the shell.
@@ -159,13 +161,13 @@ export function CloneDialog({
         </p>
       )}
       <div className="dialog-buttons">
-        <button
+        <LockableButton
           type="submit"
           className="btn primary"
           disabled={busy || folder === null || address.trim() === ""}
         >
           Öffnen
-        </button>
+        </LockableButton>
         <button type="button" className="btn" onClick={onClose}>
           Abbrechen
         </button>

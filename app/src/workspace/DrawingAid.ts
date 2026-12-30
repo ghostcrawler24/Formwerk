@@ -340,12 +340,21 @@ function snapToTangent(
  * The point nearest to the point of `target` where the reference lines of two straight walls
  * of `walls` cross, both extended beyond their ends, even where the walls do not touch. It
  * connects nothing. `null` if there is none; parallel lines do not cross, arcs are left out.
+ * Only the walls whose line reaches the snap circle are crossed with each other: a crossing
+ * in the circle lies on both lines, so no other wall can give one.
  */
 function snapToIntersection(
   target: SnapTarget,
   walls: readonly SceneWall[],
 ): ConnectedPoint | null {
-  const lines = walls.filter((wall) => axisArc(wall) === null && wallLength(wall) > 0);
+  // A little further than the radius, for the rounding of a crossing on the circle.
+  const reach = target.radius + SNAP_TOLERANCE;
+  const lines = walls.filter(
+    (wall) =>
+      axisArc(wall) === null &&
+      wallLength(wall) > 0 &&
+      distanceFromAxis(wall, target.point) <= reach,
+  );
   const crossings = lines.flatMap((wall, first) =>
     lines.slice(first + 1).flatMap((other) => {
       const crossing = lineCrossing(wall.axis, other.axis);
@@ -354,6 +363,13 @@ function snapToIntersection(
   );
   const nearest = nearestTo(crossings, target, (crossing) => crossing);
   return nearest === null ? null : unconnected(nearest);
+}
+
+/** The distance of `point` from the line through the axis of the straight `wall`. */
+function distanceFromAxis({ axis: [[x, y], [endX, endY]] }: SceneWall, point: ProjectPoint): number {
+  const length = Math.hypot(endX - x, endY - y);
+  const direction = { x: (endX - x) / length, y: (endY - y) / length };
+  return distanceFromLine({ origin: { x, y }, direction }, point);
 }
 
 /**

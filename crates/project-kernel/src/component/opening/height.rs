@@ -224,10 +224,8 @@ pub(super) fn bottom_above_floor(
             let base_storey = host_json
                 .get("references")
                 .and_then(|references| string_field(references, "baseStorey"));
-            snapshot
-                .storeys()
-                .iter()
-                .find(|storey| Some(storey.id()) == base_storey)
+            base_storey
+                .and_then(|id| snapshot.first_storey(id))
                 .map_or(0.0, |storey| storey.elevation() - floor)
         }
     };

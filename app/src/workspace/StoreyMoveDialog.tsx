@@ -56,6 +56,7 @@ function useStoreyMoveAction({
   };
   useAction({
     id: STOREY_MOVE_DIALOG,
+    changesProject: true,
     icon: STOREY_MOVE_ACTION.icon,
     label: "Auf Geschoss",
     title: "Die Auswahl auf ein Geschoss verschieben oder auf Geschosse kopieren",

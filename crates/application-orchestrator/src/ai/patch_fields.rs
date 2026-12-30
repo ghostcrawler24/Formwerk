@@ -349,15 +349,11 @@ impl FieldName {
                 .find(|option| option.value == text)
                 .map(|option| option.label.clone()),
             project_kernel::ParameterKind::CadAttribute(kind) => snapshot
-                .cad_attributes()
-                .iter()
-                .find(|entry| entry.kind() == *kind && entry.id() == text)
+                .cad_attribute_of(*kind, text)
                 .and_then(|entry| entry.json()["name"].as_str())
                 .map(str::to_string),
             project_kernel::ParameterKind::Storey => snapshot
-                .storeys()
-                .iter()
-                .find(|storey| storey.id() == text)
+                .first_storey(text)
                 .map(|storey| storey.name().to_string()),
             _ => None,
         };
