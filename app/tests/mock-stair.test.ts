@@ -76,6 +76,29 @@ test("a stair is still there after the project is opened again, and its ID is ne
   expect(again.entries.map(({ entityId }) => entityId)).toEqual(["stair-002"]);
 });
 
+test("the list has the quantities of a stair, the volume approximated (#613)", async () => {
+  const backend = await withStair();
+  const listed = async () =>
+    (await data(backend.componentList())).find(({ id }) => id === "stair-001")?.quantities;
+  // Like the core (project-kernel/tests/stair_module.rs), for the same stair.
+  expect(await listed()).toMatchObject({
+    count: 1,
+    riserCount: 16,
+    runLength: 4.2,
+    treadArea: 4.2,
+    landingArea: 0,
+    height: 2.8,
+  });
+  // The core: 1.444931 m³.
+  expect((await listed())?.volume).toBeCloseTo(1.44, 0);
+
+  // Stringers 5 cm thick on both sides leave 90 cm of each tread.
+  await accepted(backend.changeObjectParameters(["stair-001"], [{ key: "construction", value: "stringer" }]));
+  expect((await listed())?.treadArea).toBeCloseTo(3.78, 6);
+  // The core: 0.365056 m³.
+  expect((await listed())?.volume).toBeCloseTo(0.37, 1);
+});
+
 test("the list, the criteria and the CAD Attributes know a stair", async () => {
   const backend = await withStair();
 
@@ -86,6 +109,7 @@ test("the list, the criteria and the CAD Attributes know a stair", async () => {
       name: "Treppe",
       storeyId: "storey-ground",
       aiAccess: "free",
+      quantities: expect.objectContaining({ riserCount: 16 }),
     },
   ]);
   const hits = (field: string, value: string | number) =>

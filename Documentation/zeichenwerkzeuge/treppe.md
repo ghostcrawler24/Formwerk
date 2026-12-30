@@ -199,6 +199,8 @@ Validation Errors sind: weniger als zwei Punkte, zwei gleiche Punkte hintereinan
 
 ## Mengen
 
+Die Bauteil-Liste zeigt je Treppe in der Zeile Steigungen und Volumen, aufgeklappt alle Mengen ([#613](https://github.com/ghostcrawler24/Formwerk/issues/613)):
+
 `riserCount`, `runLength` (ohne Podeste), `treadArea` (Auftritt × Breite aller Trittstufen, ohne Unterschneidung; die Breite ist die Laufbreite, bei einer Wangentreppe ohne die Wangen; gewendelt und bei der Spindel die wahre Fläche der Stufen), `landingArea` (ebenso zwischen den Wangen), `height` und `volume`, das Volumen des [Körpers](#körper) aus Stufen, Podesten, Laufplatte oder Wangen, Säule und Handlauf in m³. Die Höhe `height` ist die Gesamthöhe ohne den Handlauf.
 
 ## Anlegen

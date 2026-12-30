@@ -252,12 +252,13 @@ const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
       "(project-kernel/tests/opening_quantities.rs).",
   },
   {
-    name: "Mengen der Treppe",
+    name: "Volumen der Treppe in der Bauteil-Liste",
     why:
-      "Der Kern gibt in der Bauteil-Liste je Treppe Mengen (Steigungen, Lauflänge, Trittfläche, " +
-      "Podestfläche, Höhe, Volumen, #605, #607); der Mock gibt für Treppen keine `quantities`, " +
-      "weil er ihre Teile nicht zerlegt. Die Bauteil-Liste ist nicht Teil der Parität, die " +
-      "Mengen prüft Seam A (project-kernel/tests/stair_module.rs).",
+      "Der Kern addiert das Volumen der Teile einer Treppe (#605, #607); der Mock zerlegt sie " +
+      "nicht und nähert es aus Trittstufen, Setzstufen, Podesten und Laufplatte oder Wangen an, " +
+      "ohne Handlauf und Säule. Die übrigen Mengen rechnet er wie der Kern (#613). Die " +
+      "Bauteil-Liste ist nicht Teil der Parität, die Mengen prüft Seam A " +
+      "(project-kernel/tests/stair_module.rs).",
   },
   {
     name: "Umschlag-Streifen im Grundriss",

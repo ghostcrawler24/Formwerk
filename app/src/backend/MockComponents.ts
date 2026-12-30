@@ -4,7 +4,7 @@ import type {
   ProjectState,
   SceneSlab,
 } from "./BackendClient";
-import { stairStorey, type MockStair } from "./mock/Stairs";
+import { stairQuantities, stairStorey, type MockStair } from "./mock/Stairs";
 import type { MockListedComponent } from "./mock/Undrawn";
 import { perimeter as ringPerimeter, pieceLength, ringPieces, signedArea } from "../plan/Polygon";
 
@@ -53,6 +53,7 @@ export function mockComponentList(
         objectType: "stair",
         name: "Treppe",
         storeyId: stairStorey(stair),
+        quantities: stairQuantities({ project }, stair),
       })),
   );
   // The core's list does not name the Layer.

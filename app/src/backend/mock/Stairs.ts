@@ -13,6 +13,7 @@ import {
   type StairLayout,
   type StairShape,
 } from "../../plan/StairLayout";
+import { signedArea } from "../../plan/Polygon";
 import { roundCoordinate } from "../../plan/WallPlan";
 import type { MockAttributeEntry, MockAttributes } from "./Attributes";
 import { criterionHolds, idProperties, type CriterionProperties } from "./Criteria";
@@ -75,7 +76,10 @@ export function stairRecordPath(id: string): string {
 }
 
 /** The heights at which `stair` begins and ends, `null` without a Storey of the project there. */
-function extentOf(state: MockProjectState, { values }: MockStair): [number, number] | null {
+function extentOf(
+  state: Pick<MockProjectState, "project">,
+  { values }: MockStair,
+): [number, number] | null {
   const height = (storey: string, offset: string) => {
     const found = state.project.storeys.find(({ id }) => id === values[storey]);
     return found === undefined
@@ -90,7 +94,7 @@ function extentOf(state: MockProjectState, { values }: MockStair): [number, numb
  * What decides the layout of `stair` in the project of `state`; `null` without a Storey at its
  * base or its top.
  */
-export function shapeOf(state: MockProjectState, stair: MockStair): StairShape | null {
+export function shapeOf(state: Pick<MockProjectState, "project">, stair: MockStair): StairShape | null {
   const { walkingLine, values } = stair;
   const extent = extentOf(state, stair);
   if (extent === null) {
@@ -125,11 +129,81 @@ export function shapeOf(state: MockProjectState, stair: MockStair): StairShape |
  * at its base or its top.
  */
 export function layoutOf(
-  state: MockProjectState,
+  state: Pick<MockProjectState, "project">,
   stair: MockStair,
 ): StairLayout | StairLayoutError | null {
   const shape = shapeOf(state, stair);
   return shape === null ? null : stairLayout(shape);
+}
+
+/**
+ * The quantities of `stair` in the Bauteil-Liste (#613), with the keys of the core; `undefined`
+ * for one without a layout. All but `volume` are computed like the core. The mock does not build
+ * the parts of a stair, so its volume is an approximation: treads, riser boards, landings and
+ * either the waist with its steps or the stringers, without handrail and column.
+ */
+export function stairQuantities(
+  state: Pick<MockProjectState, "project">,
+  stair: MockStair,
+): Record<string, number> | undefined {
+  const layout = layoutOf(state, stair);
+  if (layout === null || layout instanceof StairLayoutError) {
+    return undefined;
+  }
+  const { values } = stair;
+  const { flight, riserCount, riserHeight, going, runLength, totalHeight } = layout;
+  const value = (key: string) => Number(values[key] ?? 0);
+  // Between the stringers, to the right and to the left of the Walking Line.
+  const [left, right] = layout.edgeDistances;
+  const stringers = values.construction === "stringer" ? stringerSides(layout, values) : [false, false];
+  const thickness = value("stringer.thickness");
+  const between: [number, number] = [
+    left - (stringers[0] ? thickness : 0),
+    right - (stringers[1] ? thickness : 0),
+  ];
+  const area = (points: readonly (readonly [number, number])[]) =>
+    Math.abs(signedArea(points.map(([x, y]) => ({ point: [x, y], bulge: 0 }))));
+  let treadArea = runLength * (between[0] + between[1]);
+  if (flight !== null) {
+    const sides = [flight.edge(-between[1]), flight.edge(between[0])];
+    treadArea = flight.steps.reduce(
+      (sum, _, step) => sum + area([...sides[0].step(step), ...sides[1].step(step).reverse()]),
+      0,
+    );
+  }
+  const landingArea = layout.landings.reduce((sum, { sides: [rights, lefts] }) => {
+    // A point `offset` to the left of the Walking Line, across the landing from its right side.
+    const beside = (offset: number) =>
+      rights.map(([x, y], index): [number, number] => {
+        const share = (offset + right) / (left + right);
+        return [x + (lefts[index][0] - x) * share, y + (lefts[index][1] - y) * share];
+      });
+    return sum + area([...beside(-between[1]), ...beside(between[0]).reverse()]);
+  }, 0);
+  const width = between[0] + between[1];
+  const slope = Math.hypot(runLength, totalHeight);
+  const carried =
+    values.construction === "stringer"
+      ? stringers.filter(Boolean).length * slope * value("stringer.height") * thickness
+      : (slope * value("waist.thickness") + (riserCount * going * riserHeight) / 2) * (left + right);
+  const boards =
+    values["riser.closed"] === true ? riserCount * riserHeight * value("riser.thickness") * width : 0;
+  const volume =
+    treadArea * value("tread.thickness") +
+    landingArea * value("landing.thickness") +
+    boards +
+    carried;
+  return Object.fromEntries(
+    Object.entries({
+      count: 1,
+      riserCount,
+      runLength,
+      treadArea,
+      landingArea,
+      height: totalHeight,
+      volume,
+    }).map(([key, quantity]) => [key, roundCoordinate(quantity)]),
+  );
 }
 
 /** The values of the stair `id` with the computed ones; `null` if it is no stair. */

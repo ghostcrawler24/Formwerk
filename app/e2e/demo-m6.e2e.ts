@@ -4,7 +4,8 @@
  * inserted in the popup „Geschosse“ → a straight, an L and a U stair drawn in the Erdgeschoss →
  * each shows in the floor plan its break line at the cut height, its Walking Line and its part
  * beyond the break line dashed → the settings dialog of the straight stair: „Laufbreite“ 1.20 m,
- * „Wangentreppe“, „Handlauf“, „Stufennummern“ → the three in 3D → the Pet Palette of the L
+ * „Wangentreppe“, „Handlauf“, „Stufennummern“ → its quantities in the panel „Bauteile“ → the
+ * three in 3D → the Pet Palette of the L
  * stair moves a point of its Walking Line and changes its width → in the Obergeschoss a slab
  * with a cut-out over the straight stair, drawn by hand → a winder stair and a spiral stair (two
  * clicks: Antritt, then centre), both said to be experimental → „Rückgängig“ takes both back and
@@ -254,6 +255,22 @@ test("the demo of M6: a straight, an L and a U stair with break line and numbers
     await browser().$('[role="group"][aria-label="Infobox"]').waitForDisplayed({ reverse: true });
     expect(await planPicture(await floorPlan().getElement()), "the floor plan looks different").not.toBe(pictureBefore);
     await savePicture("2b-grundriss-mit-nummern");
+  });
+
+  await step("the panel „Bauteile“ shows of the stair its risers and its volume, and opens all its quantities", async () => {
+    // Shown from the start in the tab „KI“ of the right side.
+    const panel = browser().$(".component-list");
+    await panel.waitForDisplayed();
+    // The straight stair comes first; all three climb the 3 m in 18 risers.
+    const line = panel.$("button.component-list-quantities");
+    await expect.poll(() => line.getText(), { timeout: WAIT_TIMEOUT_MS }).toMatch(/^Steigungen 18 · Volumen \d+,\d\d m³$/);
+    await line.click();
+    const list = await panel.$(".component-list-quantity-list").getText();
+    for (const label of ["Lauflänge", "Trittfläche", "Podestfläche", "Höhe", "Volumen"]) {
+      expect(list).toContain(label);
+    }
+    await savePicture("2c-mengen");
+    await line.click();
   });
 
   await step("the tab 3D shows the three stairs from floor to floor: the straight one with stringers and handrail, L and U with waist and landing", async () => {
