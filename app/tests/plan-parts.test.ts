@@ -12,11 +12,12 @@ import {
   type ViewportScene,
 } from "../src/viewport";
 import { viewportScene } from "../src/viewport/Viewport";
+import { drawnPieces } from "./planLines";
 import { clientPoint } from "./planSupport";
 
 /*
  * Der Grundriss zeichnet nur geänderte Bauteile neu (#625, Seam C): Ein Bauteil mit demselben Plan
- * Key behält seine Flächen, Schraffuren und Linien. Das Bild ist immer das eines Viewports, der
+ * Key behält seine Flächen und Schraffuren und seinen Bereich im Puffer der Linien (#660). Das Bild ist immer das eines Viewports, der
  * die Szene zum ersten Mal zeichnet, samt der Reihenfolge, in der WebGL zeichnet.
  */
 
@@ -27,6 +28,7 @@ interface Drawn {
   readonly visible: boolean;
   readonly renderOrder: number;
   readonly children: readonly Drawn[];
+  readonly matrix: { readonly elements: readonly number[] };
   readonly geometry?: Geometry;
   readonly material?: Material;
 }
@@ -36,12 +38,16 @@ interface Disposable {
 }
 
 interface Geometry extends Disposable {
-  readonly attributes: { readonly position: { readonly array: ArrayLike<number> } };
+  readonly attributes: {
+    readonly position: { readonly array: ArrayLike<number> };
+    readonly [name: string]: { readonly array: ArrayLike<number> };
+  };
   readonly index: { readonly array: ArrayLike<number> } | null;
 }
 
 interface Material extends Disposable {
-  readonly color: { getHexString(): string };
+  /** Lines have none: their colour is in the attributes. */
+  readonly color?: { getHexString(): string };
   readonly opacity: number;
 }
 
@@ -74,7 +80,7 @@ function openViewport(options: Omit<ViewportOptions, "renderer" | "geometryOf"> 
   return own;
 }
 
-/** The parts of the plan in `host` by component, those not drawn too. */
+/** The parts of the plan in `host` by component but for the lines, those not drawn too. */
 function partsOf(host: Element): { entityId: string; part: Drawn }[] {
   const { objectIds } = viewportContent(host)!;
   const objects = (viewportScene(host) as unknown as Drawn).children.find(
@@ -102,21 +108,43 @@ const geometriesIn = (host: Element, entityId: string) =>
     .map(({ part }) => part.geometry!);
 
 /**
- * The picture of the plan in `host`: what WebGL draws of it, in its order. All parts are
+ * The picture of the fills in `host`: what WebGL draws of them, in its order. All parts are
  * transparent and lie in one plane, so three.js sorts them by `renderOrder`, then by `id`.
  */
-function pictureOf(host: Element) {
+function fillsOf(host: Element) {
   return partsOf(host)
     .filter(({ part }) => part.visible)
     .sort(({ part: a }, { part: b }) => a.renderOrder - b.renderOrder || a.id - b.id)
     .map(({ entityId, part }) => ({
       entityId,
-      colour: part.material!.color.getHexString(),
+      colour: part.material!.color?.getHexString(),
       opacity: part.material!.opacity,
-      corners: Array.from(part.geometry!.attributes.position.array),
+      place: part.matrix.elements,
+      corners: Object.fromEntries(
+        Object.entries(part.geometry!.attributes).map(([name, { array }]) => [
+          name,
+          Array.from(array),
+        ]),
+      ),
       triangles: Array.from(part.geometry!.index?.array ?? []),
     }));
 }
+
+/** The lines `mesh` draws in `host`, their ends to a hundredth of a millimetre. */
+const linesOf = (host: Element, mesh: "lines" | "highlightedLines") =>
+  drawnPieces(host, mesh).map((piece) => ({
+    ...piece,
+    ends: [...piece.from, ...piece.to].map((value) => Math.round(value * 1e5)),
+    from: null,
+    to: null,
+  }));
+
+/** The picture of the whole plan in `host`: its fills and over them the lines of its buffer. */
+const pictureOf = (host: Element) => ({
+  fills: fillsOf(host),
+  lines: linesOf(host, "lines"),
+  highlighted: linesOf(host, "highlightedLines"),
+});
 
 /** Freezes `value` and everything in it: whoever changes it fails. */
 function frozen<T>(value: T): T {
@@ -343,7 +371,7 @@ test("a changed or moved component stays in its place in the order WebGL draws, 
   const [one, two, three] = walls(3);
   viewport.setScene(sceneOf([one, two, three]));
 
-  const order = () => [...new Set(pictureOf(host).map(({ entityId }) => entityId))];
+  const order = () => [...new Set(fillsOf(host).map(({ entityId }) => entityId))];
   viewport.setScene(sceneOf([{ ...one, x: 1 }, two, three]));
   expect(order()).toEqual(["wall-1", "wall-2", "wall-3"]);
 
@@ -384,23 +412,22 @@ test("another status in the colours of „Umbau“ builds only its component", (
   expect(colours).toEqual(["#ff0000", "#ff0000", "#ffcc00", "#ffcc00", "#ff0000", "#ff0000"]);
 });
 
-test("zooming builds only the lines whose width changes, areas never", () => {
+test("zooming builds nothing, also where the width of a line changes", () => {
+  vi.useFakeTimers();
   const { viewport, host } = openViewport();
   viewport.setView({ centre: { x: 0, y: 0 }, pixelsPerMetre: 1000 });
   // At 1:100 the pens of 0.13 and 0.5 mm are 0.013 and 0.05 m: 1 px at 77 and 20 px per metre.
   viewport.setScene(sceneOf([wall("wall-1", { pen: 2, dashed: false })]));
-  const before = geometriesIn(host, "wall-1");
-  vi.useFakeTimers();
-  const zoomTo = (pixelsPerMetre: number) => {
-    viewport.setView({ centre: { x: 0, y: 0 }, pixelsPerMetre });
-    vi.advanceTimersByTime(200);
-    return geometriesIn(host, "wall-1");
-  };
+  const [parts, picture] = [geometriesIn(host, "wall-1"), pictureOf(host)];
+  const widths = () => viewportContent(host)!.plan!.lines.map(({ width }) => width);
+  expect(widths()).toEqual([0.05, 0.013]);
 
-  expect(sameThings(zoomTo(500), before)).toBe(true);
-  // Only the boundary in pen 1 is thinner than a pixel now.
-  const after = zoomTo(50);
-  expect(after.filter((geometry, index) => geometry !== before[index])).toHaveLength(1);
+  viewport.setView({ centre: { x: 0, y: 0 }, pixelsPerMetre: 50 });
+  vi.advanceTimersByTime(200);
+
+  expect(widths()).toEqual([0.05, 0.02]);
+  expect(sameThings(geometriesIn(host, "wall-1"), parts)).toBe(true);
+  expect(pictureOf(host)).toEqual(picture);
 });
 
 test("over many states neither geometries nor materials pile up", () => {

@@ -117,8 +117,6 @@ const MIN_PIXELS_PER_METRE = 0.5;
 const MAX_PIXELS_PER_METRE = 20_000;
 /** The share of width or height the scene fills after {@link Viewport.showAll}. */
 const SHOW_ALL_FILL = 0.8;
-/** How long after the last zoom the floor plan is drawn anew, in ms. */
-const ZOOM_REDRAW_MILLISECONDS = 150;
 /** How opaque the fills of the underlay are: pale beside the scene. */
 const UNDERLAY_OPACITY = 0.3;
 /** How opaque the lines of the underlay are: thin, so a little stronger than its fills. */
@@ -152,7 +150,8 @@ export function viewportContent(element: Element): ViewportContent | undefined {
  * The three.js scene of the viewport in `element` (or `element` itself); `undefined` if there
  * is no viewport in it. For tests of what WebGL draws over what, which `viewportContent`
  * cannot tell: the preview lies in the group named `"preview"`, the reference lines in
- * `"referenceLines"`, a component in the group named by its ID.
+ * `"referenceLines"`, a component in the group named by its ID, the lines of all of them in the
+ * floor plan in `"planLines"`.
  */
 export function viewportScene(element: Element): Scene | undefined {
   for (const [host, viewport] of live) {
@@ -190,6 +189,8 @@ export class Viewport {
   readonly #options: ViewportOptions;
   readonly #canvas: HTMLCanvasElement;
   readonly #renderer: WebGLRenderer | null;
+  /** The pixels of the screen per CSS pixel the renderer draws with, see {@link createRenderer}. */
+  readonly #pixelRatio = window.devicePixelRatio;
   /** The commands whose scene the next frame draws first (#616). */
   #unshown: SentCommand[] = [];
   readonly #scene = new Scene();
@@ -233,8 +234,6 @@ export class Viewport {
   readonly #handleMaterial: PointsMaterial;
   /** The floor plan's cut of the scene; shows nothing for a scene that shows its meshes. */
   readonly #plan: PlanShapes;
-  /** The scale the plan was last drawn at. */
-  #planScale = 0;
   /** How the plan draws its lines, see {@link setLineWeight}. */
   #lineWeight: ViewportLineWeight = "pen";
   /** The paper scale of the plan, 1:n, see {@link setPaperScale}. */
@@ -309,8 +308,6 @@ export class Viewport {
   #frame = 0;
   /** Whether the camera follows a zoom only at the next frame, see {@link #zoomed}. */
   #cameraPending = false;
-  /** The timer that draws the plan anew after zooming, see {@link #zoomed}; 0: none. */
-  #planRedraw = 0;
 
   constructor(host: HTMLElement, options: ViewportOptions) {
     this.#host = host;
@@ -426,6 +423,7 @@ export class Viewport {
       this.#underlay,
       this.#overlays,
       this.#objects,
+      this.#plan.lines,
       this.#proposed.group,
       this.#marks.group,
       this.#comparisonShapes.group,
@@ -792,8 +790,6 @@ export class Viewport {
     this.#pixelsPerMetre = clampScale(
       SHOW_ALL_FILL * Math.min(this.#width / size.x, this.#height / size.y),
     );
-    // No zoom of the user: the plan is drawn at this scale at once.
-    this.#cancelPlanRedraw();
     this.#updateCamera();
   }
 
@@ -835,8 +831,6 @@ export class Viewport {
         SHOW_ALL_FILL * Math.min(this.#width / size.x, this.#height / size.y),
       ),
     );
-    // No zoom of the user: the plan is drawn at this scale at once.
-    this.#cancelPlanRedraw();
     this.centerOn({ x: centre.x, y: centre.y });
   }
 
@@ -848,15 +842,15 @@ export class Viewport {
   /** Counts what it draws and builds, from the first time it is asked for. */
   get drawCount(): DrawCount {
     this.#drawCount ??= new DrawCount(this.#scene, this.#camera, this.#renderer, {
-      storey: this.#objects,
-      grid: this.#gridShapes,
-      underlay: this.#underlay,
-      overlays: this.#overlays,
-      proposed: this.#proposed.group,
-      marks: this.#marks.group,
-      comparison: this.#comparisonShapes.group,
-      referenceLines: this.#referenceShapes,
-      preview: this.#previewShapes,
+      storey: [this.#objects, this.#plan.lines],
+      grid: [this.#gridShapes],
+      underlay: [this.#underlay],
+      overlays: [this.#overlays],
+      proposed: [this.#proposed.group],
+      marks: [this.#marks.group],
+      comparison: [this.#comparisonShapes.group],
+      referenceLines: [this.#referenceShapes],
+      preview: [this.#previewShapes],
     });
     return this.#drawCount;
   }
@@ -923,7 +917,6 @@ export class Viewport {
     this.#listening.abort();
     this.#resizeObserver?.disconnect();
     cancelAnimationFrame(this.#frame);
-    this.#cancelPlanRedraw();
     this.#clearObjects();
     this.#fillMaterial.dispose();
     this.#outlineMaterial.dispose();
@@ -1217,28 +1210,13 @@ export class Viewport {
   }
 
   /**
-   * After the scale changed by zooming: it is reported and asked for at once, the camera
-   * follows at the next frame, and the floor plan is drawn anew once, after the last zoom.
-   * Until then its lines are as wide as at the scale before.
+   * After the scale changed by zooming: it is reported and asked for at once, the camera and with
+   * it the width of the lines follow at the next frame.
    */
   #zoomed(): void {
     this.#reportScale();
-    this.#cancelPlanRedraw();
-    if (this.#plan.shown) {
-      this.#planRedraw = window.setTimeout(() => {
-        this.#planRedraw = 0;
-        if (this.#planScale !== this.#pixelsPerMetre) {
-          this.#drawPlan();
-        }
-      }, ZOOM_REDRAW_MILLISECONDS);
-    }
     this.#cameraPending = true;
     this.#requestFrame();
-  }
-
-  #cancelPlanRedraw(): void {
-    window.clearTimeout(this.#planRedraw);
-    this.#planRedraw = 0;
   }
 
   /** Where the pointer of `event` is in the element, in px from its top left corner. */
@@ -1358,9 +1336,9 @@ export class Viewport {
     camera.updateMatrixWorld();
     // The grid covers the visible area only, so it follows every move.
     this.#drawGrid();
-    if (this.#plan.shown && this.#planRedraw === 0 && this.#planScale !== this.#pixelsPerMetre) {
-      this.#drawPlan();
-    } else if (this.#preview.some((shape) => isScreenBound(shape.kind))) {
+    // The width of its lines is a value of the shader: nothing is built.
+    this.#plan.draw(this.#planStyle());
+    if (this.#preview.some((shape) => isScreenBound(shape.kind))) {
       this.#drawPreview();
     }
     this.#drawKeptPoints();
@@ -1448,21 +1426,25 @@ export class Viewport {
     this.#bodies = [];
   }
 
-  /**
-   * Draws the floor plan at the current zoom, that of `scene` instead of the objects before or
-   * the one shown, see {@link PlanShapes}: only what changed is built. Pens and lengths bound to
-   * paper hold at the paper scale (#193); only the smallest line width (1 px, and every line with
-   * thin lines) depends on the zoom, so it draws again when the zoom changes.
-   */
-  #drawPlan(scene?: PlanScene): void {
-    // Drawn now, at the scale of the moment: a redraw still waiting after a zoom is moot.
-    this.#cancelPlanRedraw();
-    const style: PlanStyle = {
+  /** What the floor plan is drawn with now. */
+  #planStyle(): PlanStyle {
+    return {
       pixelsPerMetre: this.#pixelsPerMetre,
+      pixelRatio: this.#pixelRatio,
       paperScale: this.#paperScale,
       lineWeight: this.#lineWeight,
       comparison: this.#comparison,
     };
+  }
+
+  /**
+   * Draws the floor plan, that of `scene` instead of the objects before or the one shown, see
+   * {@link PlanShapes}: only what changed is built. Pens and lengths bound to paper hold at the
+   * paper scale (#193); only the smallest line width (1 px, and every line with thin lines) depends
+   * on the zoom, which the camera sets, see {@link #updateCamera}.
+   */
+  #drawPlan(scene?: PlanScene): void {
+    const style = this.#planStyle();
     if (scene !== undefined) {
       this.#plan.show(scene, style);
       this.#bodies = this.#plan.bodies;
@@ -1471,7 +1453,6 @@ export class Viewport {
     } else {
       return;
     }
-    this.#planScale = this.#pixelsPerMetre;
     this.#drawReferenceLines();
     // Outlines in the preview follow the new objects.
     this.#drawPreview();

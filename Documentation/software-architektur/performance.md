@@ -89,7 +89,7 @@ Die fünf Hauptursachen:
 | 2 | Es läuft ein Debug-Build ohne Optimierung (`target/debug/formwerk-desktop.exe`, kein Profil im Workspace) | [Cargo.toml](../../Cargo.toml) |
 | 3 | Jede Aktion liefert den ganzen `ProjectState` mit allen Meshes zurück, als JSON-Zahlenlisten, jedes Mesh doppelt (Geschoss + 3D) (behoben mit #623: der Zustand nennt die Meshes nur noch, Abschnitt 4.1) | [state.rs:20-60](../../crates/application-orchestrator/src/state.rs#L20-L60), [changes.rs:114-135](../../crates/application-orchestrator/src/changes.rs#L114-L135) |
 | 4 | Das Frontend verwirft bei jedem neuen Zustand alle three.js-Objekte und baut sie neu, inkl. `EdgesGeometry` und Schraffuren | [ModelViewport.ts:489](../../app/src/viewport/ModelViewport.ts#L489), [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) |
-| 5 | Der Grundriss baut sogar bei **jeder Zoom-Stufe** alles neu (Schraffuren, Strichlinien, Triangulierung, Materialien; seit #505 einmal nach dem Zoomen, Abschnitt 7.2), mit einem Mesh und Material pro Linie (Kapitel 7) | [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213), [Viewport.ts:1310](../../app/src/viewport/Viewport.ts#L1310) |
+| 5 | Der Grundriss baut sogar bei **jeder Zoom-Stufe** alles neu (Schraffuren, Strichlinien, Triangulierung, Materialien; seit #505 einmal nach dem Zoomen; behoben mit #660, Abschnitt 7.2), mit einem Mesh und Material pro Linie (Kapitel 7) | [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213), [Viewport.ts:1310](../../app/src/viewport/Viewport.ts#L1310) |
 
 ---
 
@@ -1274,20 +1274,26 @@ flowchart TD
 ```
 
 Was den Grundriss bis M26 **komplett** neu baute (Spalte *Neu gebaut*) und was seit
-[#625](https://github.com/ghostcrawler24/Formwerk/issues/625) im Frontend noch gebaut wird:
+[#625](https://github.com/ghostcrawler24/Formwerk/issues/625) und
+[#660](https://github.com/ghostcrawler24/Formwerk/issues/660) im Frontend noch gebaut wird:
 
-| Auslöser | Stelle | Neu gebaut (bis M26) | Seit #625 im Frontend |
+| Auslöser | Stelle | Neu gebaut (bis M26) | Seit #625 und #660 im Frontend |
 |---|---|---|---|
 | jede Änderung, Undo, Branch-Wechsel | `setScene` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | Backend + Frontend, alle Geschosse | nur Bauteile mit neuem Plan Key |
-| Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, seit M26 einmal 150 ms nach dem letzten Ereignis | nur Linien, deren Breite sich ändert (dünner als 1 px, oder *Dünne Linien*) |
-| Vergleichsmodus | `setComparison` | alles im Frontend | nichts, nur andere Materialien |
-| Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend | die Linien, deren Breite sich ändert |
-| Papiermassstab | `setPaperScale` | alles im Frontend | Schraffuren und Striche mit Längen auf Papier, Linien mit neuer Breite; keine Flächen |
+| Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, seit M26 einmal 150 ms nach dem letzten Ereignis | nichts, nur Werte des Shaders |
+| Vergleichsmodus | `setComparison` | alles im Frontend | nichts, nur andere Materialien und Farben im Puffer der Linien |
+| Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend | nichts, nur ein Wert des Shaders |
+| Papiermassstab | `setPaperScale` | alles im Frontend | Schraffuren mit Längen auf Papier (bis #661); keine Linien, keine Flächen |
 | Stiftset, Umbau-Filter | Backend-Command → neuer Zustand | Backend + Frontend | Bauteile mit neuem Plan Key |
 
 Pan (Verschieben) baut nichts neu, nur das Raster. Das ist gut.
 
 ### 7.2 Hauptproblem: Zoomen baut alles neu
+
+> **Gebaut** ([#660](https://github.com/ghostcrawler24/Formwerk/issues/660), M29): Zoomen baut und schreibt keine
+> Geometrie mehr. Breite und Striche rechnet der Shader, die Übergangslösung mit 150 ms ist weg.
+> Belegt ist das durch die Zähler in Vitest. **Noch offen:** die Zeiten und der Bildvergleich an
+> `Test-8` im Fenster. Der Rest dieses Abschnitts beschreibt den Stand bis M28.
 
 Schraffurabstände, Strichlängen und Stiftbreiten hängen vom **Papiermassstab** ab, nicht vom
 Zoom (`hatchLength`, `dashLength`, `penWidth` in
@@ -1329,27 +1335,33 @@ sequenceDiagram
 
 **Lösung:**
 
-- **Linienbreite im Shader:** Die Geometrie jeder Linie einmal in Metern bauen. Jeder Vertex
-  trägt Start, Ende, Seite (±1) und Stiftbreite in mm. Der Vertex-Shader rechnet die Breite:
+- **Linienbreite im Shader (gebaut mit #660):** Die Geometrie jeder Linie einmal in Metern bauen. Jeder Vertex
+  trägt Lage, Richtung, Ende und Seite (±1) und Stiftbreite in mm. Der Vertex-Shader rechnet die Breite:
   `max(stiftbreite_mm × papiermassstab / 1000, 1 px / pixelsPerMetre)`. Zoomen setzt dann nur
-  noch ein Uniform. Vorbild: `LineSegments2` / `LineMaterial` aus three.js (mit
-  `worldUnits`), oder ein eigenes `ShaderMaterial`.
-- **Übergang bis dahin (gebaut mit M26, #505):** Maßstab und Mitte ändern sich mit dem
+  noch ein Uniform. Gebaut als eigenes `ShaderMaterial` (`plan2d/LineMaterials.ts`). Auch die
+  Linien der Schraffuren laufen hindurch, ihre Stücke schneidet bis #661 noch JavaScript.
+- **Übergang bis dahin (M26, #505; der verzögerte Neubau entfiel mit #660, das Bündeln der Kamera
+  bleibt):** Maßstab und Mitte ändern sich mit dem
   Ereignis, die Kamera (samt Raster, Zeiger und Vorschau) folgt höchstens einmal pro Frame
   über `requestAnimationFrame`, und den Grundriss baut `#drawPlan` einmal 150 ms nach dem
   letzten Zoom-Ereignis neu. Die Linien sind bis dahin kurz zu dick oder zu dünn, dafür
   flüssig. Ein neuer Zustand, ein Stiftset oder ein Wechsel der Darstellung baut sofort und
-  hebt den wartenden Neubau auf.
+  hebt den wartenden Neubau auf. Seit #660 folgt die Breite der Linien der Kamera im selben Frame.
 
 ### 7.3 Draw Calls, Materialien, Transparenz
 
-Heute bekommt jede Linie ein eigenes Mesh, seit #625 mit einem `MeshBasicMaterial` je Farbe und
+> **Gebaut davon** ([#660](https://github.com/ghostcrawler24/Formwerk/issues/660)): Alle Linien eines
+> Geschosses sind **ein** Puffer und ein Draw Call, die Hervorhebung ist ein zweiter Index darauf.
+> Eine Schraffur kostet einen Draw Call statt zwei. Flächen und Pick-Flächen sind weiter ein Teil je
+> Fläche, mit zwei Draw Calls; sie folgen mit #661 und #663.
+
+Bis #660 bekam jede Linie ein eigenes Mesh, seit #625 mit einem `MeshBasicMaterial` je Farbe und
 Deckkraft statt je Linie (`PlanShapes.ts`), alle mit `transparent: true`. Alle Striche einer Linie
 und alle Linien einer Schraffur sind je ein Mesh. three.js sortiert transparente Objekte in **jedem** Frame; bei Tausenden
 Teilen kostet schon das Sortieren Zeit, dazu kommen Tausende Draw Calls. Dazu zeichnet three.js jedes
 Mesh, dessen Material durchsichtig und zweiseitig ist (`DoubleSide` ohne `forceSinglePass`),
 **zweimal**, erst die Rück-, dann die Vorderseite: Heute kostet jedes Teil des Grundrisses zwei Draw
-Calls. Ein `ShaderMaterial` hat `forceSinglePass` von Haus aus.
+Calls. Die Linien setzen `forceSinglePass`.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
@@ -1397,9 +1409,14 @@ Festgelegt mit [#658](https://github.com/ghostcrawler24/Formwerk/issues/658); ge
   so nicht am Zoom. Der Renderer lässt es weg; für den Abgleich mit `renderer.info.render.calls`
   nennt der Zähler deshalb zusätzlich die Aufrufe aller Quellen im Ausschnitt.
 - **Neu gebaute Geometrien** sind alle, die seit dem letzten Rücksetzen dazugekommen sind, auch
-  wieder verworfene. Zahlen, die in einem Puffer am Ort überschrieben werden, sieht der Zähler nicht.
+  wieder verworfene.
+- **Geschriebene Bereiche** (seit #660) stehen daneben: `written` zählt die Bereiche eines Puffers,
+  die am Ort ganz neu geschrieben wurden, `painted` die, bei denen sich nur Farbe, Stift oder
+  Linientyp geändert hat.
+- **Der Puffer der Linien** ist so groß wie der Grundriss und wird immer gezeichnet, auch wenn gerade
+  keine Linie im Ausschnitt liegt.
 
-Ohne WebGL (Vitest) ist es dieselbe Zählung, nur ohne den Abgleich. Den Stand vor M29 hält
+Ohne WebGL (Vitest) ist es dieselbe Zählung, nur ohne den Abgleich. Den gebauten Stand hält
 `app/tests/plan-draw-count.test.ts` fest.
 
 ### 7.4 Schraffuren
@@ -1439,11 +1456,15 @@ flowchart TD
 
 ### 7.5 Linientypen (Strichlinien)
 
-Heute zerlegt `dashSegments` jede gestrichelte Linie in JavaScript in einzelne Striche, jeder
-Strich ein eigenes Rechteck. Ziel wie bei den Schraffuren: pro Vertex die **Lauflänge entlang
-der Linie** speichern, der Fragment-Shader verwirft die Lücken nach dem Muster (Uniform-Array
-oder Textur pro Linientyp). Dasselbe Prinzip nutzt die Vorschau schon mit `LineDashedMaterial`
-(`#dashedPreviewMaterial`). Ein Wechsel des Linientyps ist dann nur ein Attribut-Update.
+**Gebaut** ([#660](https://github.com/ghostcrawler24/Formwerk/issues/660)): Jeder Vertex trägt die
+**Lauflänge entlang der Linie**, der Fragment-Shader verwirft die Lücken nach dem Muster. Die Muster
+stehen in einer kleinen Textur, eine Zeile je Linientyp, in Längen auf Papier oder im Modell; ein
+anderer Papiermaßstab ändert sie nicht. Bis dahin zerlegte `dashSegments` jede gestrichelte Linie in
+JavaScript in einzelne Rechtecke. Wie dort wird jeder Strich erst auf sein Stück zugeschnitten und
+dann an beiden Enden um die halbe Breite verlängert. Reste bis 0,1 mm gelten als Rundung und werden
+nicht gezeichnet (bisher bis 1 nm), weil die Grafikkarte in float32 rechnet. Die Formel steht zum
+Prüfen auch in TypeScript und wird gegen `dashSegments` gehalten. Dass das Bild an den Enden der
+Striche gleich bleibt, belegt erst der Bildvergleich im Fenster.
 
 ### 7.6 Füllflächen und Pick-Flächen
 
