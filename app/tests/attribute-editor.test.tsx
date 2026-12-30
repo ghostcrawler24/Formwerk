@@ -106,12 +106,9 @@ test("Neu, Duplizieren and changes go to the core as one change on OK", async ()
       ],
     },
   ]);
-  // The action offers its new title in an effect after the dialog has closed.
-  await waitFor(() =>
-    expect(
-      within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
-    ).toHaveAttribute("title", expect.stringContaining("Attribute ändern")),
-  );
+  expect(
+    within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
+  ).toHaveAttribute("title", expect.stringContaining("Attribute ändern"));
 });
 
 test("a new layer can be deleted again, the search filters the list, and Abbrechen sends nothing", async () => {

@@ -1,11 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { toolButton } from "./shellButtons";
-import { type Metres, clientPoint } from "./planSupport";
+import { type Metres, choiceAtPlan, clientPoint } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -178,12 +178,9 @@ test("Projekt-Einstellungen shows info, units and elevation and sends only what 
     { key: "projectInfo.client", value: "Familie Muster" },
     { key: "units.length", value: "cm" },
   ]);
-  // The action offers its new title in an effect after the dialog has closed.
-  await waitFor(() =>
-    expect(
-      within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
-    ).toHaveAttribute("title", expect.stringContaining("Projekt-Einstellungen ändern")),
-  );
+  expect(
+    within(screen.getByRole("banner")).getByRole("button", { name: "Rückgängig" }),
+  ).toHaveAttribute("title", expect.stringContaining("Projekt-Einstellungen ändern"));
 
   choose("Projekt", "Projekt-Einstellungen");
   const again = await projectSettingsDialog();
@@ -289,4 +286,18 @@ test("a sum in Projekt-Einstellungen is rounded to millimetres: „100/3“ as B
   expect(change).toHaveBeenCalledExactlyOnceWith([
     { key: "referenceElevation", value: 33.333 },
   ]);
+});
+
+test("what is typed stays when the project changes meanwhile", async () => {
+  await openPlan(musterhausBackend());
+  choose("Projekt", "Projekt-Einstellungen");
+  const dialog = await projectSettingsDialog();
+  const client = () => within(dialog).getByRole("textbox", { name: "Bauherr" });
+  fireEvent.change(client(), { target: { value: "Familie Muster" } });
+
+  fireEvent.change(choiceAtPlan("Umbau-Filter"), { target: { value: "renovation-filter-002" } });
+  await waitFor(() => expect(choiceAtPlan("Umbau-Filter")).toHaveDisplayValue("Neu und Bestand"));
+  await act(async () => {});
+
+  expect(client()).toHaveValue("Familie Muster");
 });

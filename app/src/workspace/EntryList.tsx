@@ -35,7 +35,9 @@ export function EntryList<Entry extends { readonly key: string | number }>({
     if (!(event.key in moves) || last < 0) {
       return;
     }
+    // Pos1 is a shortcut of the plan too.
     event.preventDefault();
+    event.stopPropagation();
     const next = moves[event.key];
     onSelect(entries[next].key);
     document.getElementById(optionId(next))?.scrollIntoView?.({ block: "nearest" });

@@ -15,7 +15,7 @@ import { useSelectionMethodAction } from "./SelectionTool";
 import { useSpecialSnapAction } from "./SpecialSnapDialog";
 import { useStoreysAction } from "./StoreysDialog";
 import { useThreeDAction } from "./ThreeDView";
-import { useCloseQuestion } from "./UnsavedLostDialog";
+import { useLeaveQuestion } from "./UnsavedLostDialog";
 import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
 
 /**
@@ -34,7 +34,7 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  * Sonderfang hand the new input aids to `onAidsChange`. The dialogs hand a new project state
  * to `onChanged`. „Projekt schließen“ at the end of the menu „Projekt“ hands on to
  * `onCloseProject` (#206), after a question while one of `savedViews` has something unsaved. „Von GitHub öffnen…“ (#407), which clones a project and opens it
- * instead of this one, hands it to `onOpened`. „Saved View speichern“ and „Saved View
+ * instead of this one, after the same question, hands it to `onOpened`. „Saved View speichern“ and „Saved View
  * zurücksetzen“ (#581) are for `savedView`, the one of the tab shown, `null` for another tab. If the core names a branch from before the ID
  * system in `idMigrationPending` (#465), it asks about its Working Changes (see
  * {@link useIdMigrationQuestion}). It shows nothing itself.
@@ -87,7 +87,8 @@ export function ProjectActions({
   useIdMigrationQuestion(idMigrationPending, onChanged);
   useProjectSettingsAction(onChanged);
   useStoreysAction(storeys, onChanged);
-  useCloneAction(onOpened);
+  const askBeforeLeaving = useLeaveQuestion({ savedViews }, onChanged);
+  useCloneAction(onOpened, (open) => void askBeforeLeaving("replace", open));
   useSavedViewActions(savedView, { handleChange, onChanged, notify });
   useAttributeActions(onChanged);
   useThreeDAction();
@@ -129,13 +130,12 @@ export function ProjectActions({
   useSpecialSnapAction(specialSnap, (chosen) =>
     onAidsChange((current) => ({ ...current, specialSnap: chosen })),
   );
-  const askBeforeClosing = useCloseQuestion({ savedViews }, onChanged);
   useAction({
     id: "close-project",
     label: "Projekt schließen",
     title: "Projekt schließen und zur Startseite",
     menu: "project",
-    run: () => void askBeforeClosing(onCloseProject),
+    run: () => void askBeforeLeaving("close", onCloseProject),
   });
   return null;
 }

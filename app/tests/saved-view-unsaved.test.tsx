@@ -277,6 +277,29 @@ test("„Erst speichern“ before „Projekt schließen“ saves every Saved Vie
   expect(save.mock.calls).toEqual([["saved-view-001"], ["saved-view-002"]]);
 });
 
+test("„Von GitHub öffnen…“, which replaces the project, asks as well before its dialog opens", async () => {
+  await openUmbau();
+  await chooseScale("20");
+
+  await chooseFromMenu("Projekt", "Von GitHub öffnen…");
+  const asked = await screen.findByRole("dialog", { name: ASKED });
+  expect(asked).toHaveTextContent(
+    "In der Saved View „Umbau“ ist etwas ungespeichert. Es geht verloren, sobald das andere Projekt geöffnet ist.",
+  );
+  fireEvent.click(within(asked).getByRole("button", { name: "Abbrechen" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  await chooseFromMenu("Projekt", "Von GitHub öffnen…");
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: ASKED })).getByRole("button", {
+      name: "Erst speichern",
+    }),
+  );
+  await screen.findByRole("dialog", { name: "Von GitHub öffnen" });
+  expect(screen.queryByRole("dialog", { name: ASKED })).toBeNull();
+  expect(tab("Umbau")).toHaveAccessibleName("Umbau · main");
+});
+
 test("Strg+S stands in the list of the shortcuts, and no other command there has the same keys", () => {
   const text = readFileSync("../Documentation/ui/ui-README.md", "utf8");
   const start = text.indexOf("| Taste | Aktion | Objekttyp |");

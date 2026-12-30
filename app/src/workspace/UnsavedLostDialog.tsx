@@ -5,8 +5,20 @@ import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { LockableButton } from "./LockableButton";
 
-/** The id of the dialog before „Projekt schließen“ that loses something unsaved of a Saved View. */
-export const CLOSE_UNSAVED_DIALOG = "close-with-unsaved";
+/** The id of the dialog before the project is left with something unsaved in a Saved View. */
+export const LEAVE_UNSAVED_DIALOG = "leave-with-unsaved";
+
+/** How the project is left: closed, or replaced by another one; when that loses what is unsaved. */
+const LEAVING = {
+  close: {
+    lost: "Es geht beim Schließen des Projekts verloren.",
+    discard: "Verwerfen und schließen",
+  },
+  replace: {
+    lost: "Es geht verloren, sobald das andere Projekt geöffnet ist.",
+    discard: "Verwerfen und öffnen",
+  },
+} as const;
 
 /** What the dialog asks about. */
 interface Question {
@@ -49,26 +61,30 @@ function useUnsavedDialog(
 }
 
 /**
- * The question before the project closes while a Saved View has something unsaved, which would be
- * lost. The function returned runs `close`, after the question if there is one. `onChanged` gets the
- * state after „Erst speichern“.
+ * The question before the project is left while a Saved View has something unsaved, which would be
+ * lost. The function returned runs `goOn`, which leaves it as `how` says or lets the user choose the
+ * other project, after the question if there is one. `onChanged` gets the state after „Erst
+ * speichern“.
  */
-export function useCloseQuestion(
+export function useLeaveQuestion(
   project: SavedViews,
   onChanged: (state: ProjectState) => void,
-): (close: () => Promise<void>) => Promise<void> {
-  const ask = useUnsavedDialog(CLOSE_UNSAVED_DIALOG, project, onChanged);
-  return async (close) => {
+): (how: keyof typeof LEAVING, goOn: () => Promise<void> | void) => Promise<void> {
+  const ask = useUnsavedDialog(LEAVE_UNSAVED_DIALOG, project, onChanged);
+  return async (how, goOn) => {
     const lost = (project.savedViews ?? []).filter(({ unsaved }) => unsaved);
     if (lost.length === 0) {
-      return close();
+      return goOn();
     }
     ask({
       lost: lost.map(({ id, name }) => ({ id, name: name || id })),
       text: (names) =>
-        `In ${names.length === 1 ? "der Saved View" : "den Saved Views"} ${names.join(", ")} ist etwas ungespeichert. Es geht beim Schließen des Projekts verloren.`,
-      discard: "Verwerfen und schließen",
-      goOn: () => close().then(() => null),
+        `In ${names.length === 1 ? "der Saved View" : "den Saved Views"} ${names.join(", ")} ist etwas ungespeichert. ${LEAVING[how].lost}`,
+      discard: LEAVING[how].discard,
+      goOn: async () => {
+        await goOn();
+        return null;
+      },
     });
   };
 }
@@ -117,7 +133,7 @@ export function useUnsavedLostQuestion(
 }
 
 /**
- * The dialog of {@link useUnsavedLostQuestion} and {@link useCloseQuestion}: „Erst speichern“ saves
+ * The dialog of {@link useUnsavedLostQuestion} and {@link useLeaveQuestion}: „Erst speichern“ saves
  * each of the Saved Views on the current branch and goes on, where the change then counts as any
  * Working Change; the button `discard` goes on without; „Abbrechen“ and Escape leave everything as
  * it is, also while it still saves: what is saved by then stays saved, and it does not go on. The
