@@ -870,7 +870,7 @@ fn a_part_has_the_box_of_its_host_its_key_values_and_no_quantities() {
     let snapshot = load(&fixture);
     let bounds = |id: &str| {
         let record = snapshot
-            .record(&std::path::PathBuf::from(path_of(id)))
+            .record(std::path::PathBuf::from(path_of(id)))
             .unwrap();
         let object = snapshot.objects().iter().find(|object| object.id() == id);
         let module = component_module(object.unwrap().kind()).unwrap();
