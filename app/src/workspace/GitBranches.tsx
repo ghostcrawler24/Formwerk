@@ -314,13 +314,11 @@ export function GitBranches({
   }
 
   /**
-   * A merge migrates the current branch from before the ID system first (#682), also if it is
-   * refused afterwards: while its question stands, the project loads anew with the new IDs.
+   * A merge migrates a branch from before the ID system first (#682), also if it is refused
+   * afterwards and without a question that stands: the project and what shows a branch load anew
+   * with the new IDs after every answer.
    */
   async function reloadMigrated() {
-    if ((project.idMigrationPending ?? null) === null) {
-      return;
-    }
     const state = await backend.projectState();
     if (state.status === "ok") {
       onChanged(state.data);

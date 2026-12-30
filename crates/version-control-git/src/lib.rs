@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use git2::build::{CheckoutBuilder, RepoBuilder};
 use git2::{
@@ -937,9 +937,15 @@ impl VersionControl for GitVersionControl {
         let tree = repository
             .find_tree(index.write_tree_to(&repository).map_err(failed)?)
             .map_err(failed)?;
+        // For the current branch what is in the folder now, to put it back.
+        let is_current = current_branch(&repository).map_err(failed)?.as_deref() == Some(branch);
+        let before = is_current
+            .then(|| files_in_folder(project_folder, files))
+            .transpose()?;
+        let reference = format!("{BRANCH_REFERENCE}{branch}");
         let id = repository
             .commit(
-                Some(&format!("{BRANCH_REFERENCE}{branch}")),
+                Some(&reference),
                 &author,
                 &author,
                 message,
@@ -947,8 +953,20 @@ impl VersionControl for GitVersionControl {
                 &[&parent],
             )
             .map_err(failed)?;
-        if current_branch(&repository).map_err(failed)?.as_deref() == Some(branch) {
-            write_files_into_folder(&repository, project_folder, files)?;
+        if let Some(before) = before
+            && let Err(error) = write_files_into_folder(&repository, project_folder, files)
+        {
+            // The files first: if the branch stays at the commit then, its files are exactly the
+            // Working Changes, which a migration that broke off is known by.
+            restore_files(project_folder, &before);
+            let _ = repository.reference_matching(
+                &reference,
+                parent.id(),
+                true,
+                id,
+                "commit withdrawn: files not written",
+            );
+            return Err(error);
         }
         Ok(id.to_string())
     }
@@ -1018,6 +1036,62 @@ fn file_entry(path: &str, blob: Oid) -> IndexEntry {
     }
 }
 
+/// The content of each of `files` in the project folder; `None` for one that is not there.
+fn files_in_folder(
+    project_folder: &Path,
+    files: &[(String, Option<String>)],
+) -> Result<Vec<(PathBuf, Option<Vec<u8>>)>, VersionControlError> {
+    files
+        .iter()
+        .map(|(path, _)| {
+            let target = project_folder.join(path);
+            let content = target.is_file().then(|| fs::read(&target)).transpose();
+            content
+                .map(|content| (target, content))
+                .map_err(|error| VersionControlError::Commit {
+                    folder: project_folder.to_path_buf(),
+                    message: error.to_string(),
+                })
+        })
+        .collect()
+}
+
+/// Puts the files back to `before` (see [`files_in_folder`]) after a failure, as far as it goes:
+/// the ones that were not there go first. One that has its content still is not written.
+fn restore_files(project_folder: &Path, before: &[(PathBuf, Option<Vec<u8>>)]) {
+    for (target, _) in before.iter().filter(|(_, content)| content.is_none()) {
+        if target.is_file() {
+            let _ = fs::remove_file(target);
+        }
+        let _ = remove_empty_folders(project_folder, target);
+    }
+    for (target, content) in before {
+        let Some(content) = content else {
+            continue;
+        };
+        if fs::read(target).is_ok_and(|now| now == *content) {
+            continue;
+        }
+        if let Some(folder) = target.parent() {
+            let _ = fs::create_dir_all(folder);
+        }
+        let _ = fs::write(target, content);
+    }
+}
+
+/// Removes the folders in `project_folder` that are empty without the file `target`.
+fn remove_empty_folders(project_folder: &Path, target: &Path) -> io::Result<()> {
+    let mut folder = target.parent();
+    while let Some(current) = folder.filter(|current| *current != project_folder) {
+        if fs::read_dir(current).map_or(true, |mut entries| entries.next().is_some()) {
+            break;
+        }
+        fs::remove_dir(current)?;
+        folder = current.parent();
+    }
+    Ok(())
+}
+
 /// Writes `files` (see [`VersionControl::commit_files_to_branch`]) into the project folder and
 /// its index, the deleted ones first, each with the folders it leaves empty.
 fn write_files_into_folder(
@@ -1036,14 +1110,7 @@ fn write_files_into_folder(
         if target.is_file() {
             fs::remove_file(&target).map_err(io_failed)?;
         }
-        let mut folder = target.parent();
-        while let Some(current) = folder.filter(|current| *current != project_folder) {
-            if fs::read_dir(current).map_or(true, |mut entries| entries.next().is_some()) {
-                break;
-            }
-            fs::remove_dir(current).map_err(io_failed)?;
-            folder = current.parent();
-        }
+        remove_empty_folders(project_folder, &target).map_err(io_failed)?;
         index.remove_path(Path::new(path)).map_err(failed)?;
     }
     for (path, text) in files {

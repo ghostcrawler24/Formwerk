@@ -139,6 +139,36 @@ test("a window whose wall main lacks is not taken over, with the core's message"
   expect(await screen.findByText("Wand wall-003 fehlt in main; übernimm sie mit")).toBeInTheDocument();
 });
 
+test("after a refused take-over the view shows the new IDs of the branch, and the second try sends them (#682)", async () => {
+  const backend = musterhausBackend();
+  const view = await viewOnVariante(backend);
+  const branchScene = backend.branchScene.bind(backend);
+  const takeOver = vi.spyOn(backend, "takeOverFromBranch").mockImplementation(() => {
+    // The core migrated the branch before the kernel refused.
+    vi.spyOn(backend, "branchScene").mockImplementation(async (...of) => {
+      const scene = JSON.stringify(await branchScene(...of));
+      return JSON.parse(scene.replaceAll('"wall-001"', '"wall~VA-m23ynw"'));
+    });
+    return Promise.resolve({ status: "error", error: { message: "Abgelehnt" } });
+  });
+  const button = within(screen.getByRole("note")).getByRole("button", {
+    name: "Auswahl in main übernehmen",
+  });
+  fireEvent.click(view, pointOf(view, ON_WALL_001));
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(viewportContent(view)?.objectIds).toEqual(["wall~VA-m23ynw", "wall-002"]),
+  );
+  expect(button).toBeDisabled();
+
+  fireEvent.click(view, pointOf(view, ON_WALL_001));
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+
+  await waitFor(() => expect(takeOver).toHaveBeenLastCalledWith("variante", ["wall~VA-m23ynw"]));
+});
+
 test("Strg+C in the view copies from variante, Strg+V pastes only in the view of main", async () => {
   const backend = musterhausBackend();
   const copy = vi.spyOn(backend, "branchCopyToClipboard");

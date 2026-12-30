@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
-import { branchMenu, expectCurrentBranch, gitPanel } from "./branchSupport";
+import { expectCurrentBranch, gitPanel } from "./branchSupport";
 import { baseChoice, compareSwitch, headOf, violetSwitch } from "./compareSupport";
 import { findToolButton } from "./shellButtons";
 
@@ -250,19 +250,4 @@ test("Vergleich und Überlagerung bleiben am Grundriss, wenn sein Geschoss beim 
   expect(await baseChoice(plan)).toHaveValue(main.value);
   expect(await violetSwitch(plan)).not.toHaveAttribute("aria-pressed", was);
   expect(overlaid()).toBeChecked();
-});
-
-test("„Branch aktualisieren“ lädt das Projekt neu, solange die Umstellung aussteht (#682)", async () => {
-  const backend = failedBackend();
-  const dialog = await openFailed(backend);
-  fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
-  await waitFor(() => expect(dialog).not.toBeInTheDocument());
-  await expectCurrentBranch("variante");
-  const update = vi.spyOn(backend, "updateBranch");
-  const state = vi.spyOn(backend, "projectState");
-
-  await branchMenu("variante", "Branch aktualisieren");
-
-  await waitFor(() => expect(state).toHaveBeenCalled());
-  expect(update).toHaveBeenCalledOnce();
 });
