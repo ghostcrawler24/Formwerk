@@ -96,6 +96,7 @@ import {
   MOCK_ATTRIBUTES,
   MOCK_SUPPLIED_RENOVATION_FILTERS,
   MOCK_ATTRIBUTE_KINDS,
+  MOCK_NEW_PROJECT_PEN_SETS,
   MOCK_SUPPLIED,
   mockStandardAttributeValue,
   withRowPositions,
@@ -495,12 +496,13 @@ export class MockBackendClient implements BackendClient {
     const project = newProject(folder);
     // Not committed yet: the first Model Commit of the user is the first commit.
     this.#folders.set(folder, { project, workingChanges: true });
-    // A new project brings the Window and Door Types of the standard set (#346) and all
-    // supplied Umbau-Filters (#587).
+    // A new project brings the Window and Door Types of the standard set (#346), all supplied
+    // Umbau-Filters (#587) and all supplied Pen Sets (#583).
     return this.#open(project, {
       ...this.#startAttributes,
       ...MOCK_STANDARD_TYPES,
       renovationFilter: MOCK_SUPPLIED_RENOVATION_FILTERS,
+      penSet: MOCK_NEW_PROJECT_PEN_SETS,
     });
   }
 
@@ -1661,13 +1663,13 @@ export class MockBackendClient implements BackendClient {
     );
   }
 
-  /** Shows a Saved View with other settings for the session (#581). */
+  /** Shows a Saved View, or a floor plan View (#583), with other settings for the session (#581). */
   changeSavedView(
     id: string,
     settings: SavedViewSetting[],
   ): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => {
-      const refusal = project.unsavedSettings.set(project.state.project, id, settings);
+      const refusal = project.viewSessions.set(project.state, id, settings);
       return refusal === null ? project.answer() : failure(refusal);
     });
   }
@@ -1676,17 +1678,33 @@ export class MockBackendClient implements BackendClient {
   saveSavedView(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(
       (state, numbers) =>
-        this.#project?.unsavedSettings.save(id)(state, numbers) ??
+        this.#project?.viewSessions.save(id)(state, numbers) ??
         invalid(`invalid change: ${id} is no Saved View`),
       "Saved View speichern",
       "Die Saved View wurde nicht gespeichert",
     );
   }
 
-  /** „Zurücksetzen“ of a Saved View (#581), also when its tab is closed. */
+  /** „Zurücksetzen“ of a Saved View (#581). */
   resetSavedView(id: string): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => {
-      project.unsavedSettings.reset(id);
+      project.viewSessions.reset(id);
+      return project.answer();
+    });
+  }
+
+  /** Opens a Saved View (#583): the state has a scene of its own for it. */
+  openSavedView(id: string): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      const refusal = project.viewSessions.open(project.state.project, id);
+      return refusal === null ? project.answer() : failure(refusal);
+    });
+  }
+
+  /** Closes a Saved View (#583) and forgets what is unsaved of it. */
+  closeSavedView(id: string): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      project.viewSessions.close(id);
       return project.answer();
     });
   }
@@ -2068,20 +2086,6 @@ export class MockBackendClient implements BackendClient {
   /** „Kante krümmen“, see {@link curveWall}. */
   curveWall(curve: WallCurve): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(curveWall(curve), "Kante krümmen", "Die Kante wurde nicht gekrümmt");
-  }
-
-  /**
-   * Like the core (#185): draws the floor plan of `storeyId` with the Pen Set `penSetId`
-   * (`null`: the first again), for the session only: no Working Change, no Undo Step.
-   */
-  choosePlanPenSet(
-    storeyId: string,
-    penSetId: string | null,
-  ): Promise<Result<ProjectState, ErrorMessage>> {
-    return this.#query((project) => {
-      project.choosePlanPenSet(storeyId, penSetId);
-      return project.answer();
-    });
   }
 
   /**

@@ -77,7 +77,7 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
  * keeps it while the tab is not shown and nothing goes to the backend. Beside it the choice
  * „Stiftset“ lists `penSets` and shows the one `scene` is drawn with; another goes to
- * `onPenSetChange`, and the backend draws the scene with it for the session (#185). Beside it
+ * `onPenSetChange`, and the backend draws the scene of the view with it (#185, #583). Beside it
  * the choice „Umbau-Filter“ shows `renovationFilter` and hands another to
  * `onRenovationFilterChange` (#326), the choice „Modellansichtsoptionen“ `modelViewOptions`
  * with `onModelViewOptionsChange` (#588), and the choice „Override-Regeln“ `overrideRules` with
@@ -451,8 +451,8 @@ function ThinLinesSwitch({ thin, onToggle }: { thin: boolean; onToggle: () => vo
 
 /**
  * The choice „Stiftset“ at the plan (#185): the Pen Sets of the project by name, `chosen`
- * the one the plan is drawn with; another goes to `onChoose`. Until a Saved View keeps it (#583) the
- * choice holds for the session, not in the project.
+ * the one the plan is drawn with; another goes to `onChoose`. A Saved View keeps it (#583); for the
+ * floor plan of a Storey the choice holds for the session, not in the project.
  */
 function PenSetChoice({
   penSets,

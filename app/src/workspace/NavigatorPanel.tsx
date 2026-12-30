@@ -1,15 +1,16 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import { useLockReason } from "../backend/BackendContext";
-import type { ProjectState } from "../backend/BackendClient";
+import type { ProjectState, SavedViewSetting } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
 import { UnsavedMark } from "../layout/UnsavedMark";
-import type { ChangeHandler } from "./Changes";
 import { floorPlanTitle } from "./FloorPlan";
 import { useNewSavedViewDialog, type CapturedView } from "./NewSavedViewDialog";
 import { paperScaleText } from "./PaperScales";
-import { savedViewStorey, savedViewTabId } from "./SavedViews";
+import { SavedViewFields } from "./SavedViewFields";
+import { savedViewOfTab, savedViewStorey, savedViewTabId } from "./SavedViews";
+import { SavedViewHead, type SavedViewAnswers } from "./SavedViewSaving";
 import { floorPlanId, floorPlanViewId } from "./StoreySwitcher";
 import { THREE_D_TITLE, THREE_D_VIEW } from "./ThreeDView";
 import "./NavigatorPanel.css";
@@ -28,29 +29,33 @@ export type Capture = CapturedView | { readonly impossible: string };
  * set in its tab is unsaved (#581). A click selects an entry, a
  * double click or Enter opens its tab in the middle and makes it active; the one shown now
  * (`shownTabId`) is marked. „Saved View anlegen…“ asks for a name and a scale and keeps
- * `capture`, the floor plan shown; the new Saved View is selected, not opened.
+ * `capture`, the floor plan shown; the new Saved View is selected, not opened. Below them stand
+ * the settings of the Saved View selected (#583), open or not: `onSetSavedView` shows it with
+ * another one, unsaved until „Speichern“ beside them, whose answers go to `answers`.
  *
- * The tab of a Saved View is there only while it is open: `onOpenSavedView` registers it and
- * answers with its ID; it is shown once it is there.
+ * The tab of a Saved View is there only while it is open: `onOpenSavedView` opens it and
+ * answers with the ID of its tab, `null` if the core refuses; it is shown once it is there.
  */
 export function NavigatorPanel({
   project,
   shownTabId,
   capture,
   onOpenSavedView,
-  handleChange,
+  onSetSavedView,
+  answers,
 }: {
   project: ProjectState;
   shownTabId: string | null;
   capture: Capture;
-  onOpenSavedView: (savedViewId: string) => string;
-  handleChange: ChangeHandler;
+  onOpenSavedView: (savedViewId: string) => Promise<string | null>;
+  onSetSavedView: (savedViewId: string, setting: SavedViewSetting) => void;
+  answers: SavedViewAnswers;
 }) {
   const contract = useLayoutContract();
   const locked = useLockReason();
   // The entry selected, by the ID of its tab.
   const [selected, setSelected] = useState<string | null>(null);
-  const askForSavedView = useNewSavedViewDialog(handleChange, (id) =>
+  const askForSavedView = useNewSavedViewDialog(answers.handleChange, (id) =>
     setSelected(savedViewTabId(id)),
   );
   // The tab of a Saved View just opened, shown once it is registered.
@@ -69,6 +74,7 @@ export function NavigatorPanel({
   });
   const highestFirst = [...project.storeys].sort((a, b) => b.elevation - a.elevation);
   const savedViews = project.savedViews ?? [];
+  const selectedSavedView = selected === null ? undefined : savedViewOfTab(project, selected);
   const impossible = locked ?? ("impossible" in capture ? capture.impossible : null);
   return (
     <div className="navigator">
@@ -128,13 +134,25 @@ export function NavigatorPanel({
                   scale={scale}
                   unsaved={savedView.unsaved}
                   title={storey === undefined ? null : `${floorPlanTitle(storey)} ${scale}`}
-                  onOpen={() => setOpened(onOpenSavedView(savedView.id))}
+                  onOpen={() => void onOpenSavedView(savedView.id).then(setOpened)}
                 />
               );
             })}
           </ul>
         )}
       </Section>
+      {selectedSavedView === undefined ? null : (
+        <Section
+          title="Einstellungen"
+          action={<SavedViewHead savedView={selectedSavedView} {...answers} />}
+        >
+          <SavedViewFields
+            project={project}
+            savedView={selectedSavedView}
+            onSet={(setting) => onSetSavedView(selectedSavedView.id, setting)}
+          />
+        </Section>
+      )}
     </div>
   );
 }

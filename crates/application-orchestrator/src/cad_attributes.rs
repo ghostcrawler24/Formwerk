@@ -46,7 +46,7 @@ pub struct CadAttributeEntry {
     pub name: String,
     /// The value of each parameter of its kind's list (never `varied`).
     pub values: Vec<ObjectParameter>,
-    /// How many components and other entries use it; it cannot be deleted while above 0.
+    /// How many components, other entries and Saved Views use it; it cannot be deleted while above 0.
     pub usages: u32,
 }
 

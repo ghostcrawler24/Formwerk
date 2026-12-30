@@ -48,8 +48,8 @@ pub struct StoreyScene {
     pub lines: Vec<SceneLine>,
     /// The Line Types the lines name, each once, in the order of first use (#178).
     pub line_types: Vec<SceneLineType>,
-    /// ID of the Pen Set whose pens `pens` are: the one chosen for the floor plan of the
-    /// Storey, else the first of the project (#185); `null` without a Pen Set. Optional in
+    /// ID of the Pen Set whose pens `pens` are: the one the view of the floor plan
+    /// is shown with, else the first of the project (#185); `null` without a Pen Set. Optional in
     /// TypeScript, so that a scene without it is drawn with the first.
     #[specta(optional)]
     pub pen_set_id: Option<String>,
@@ -76,6 +76,15 @@ pub struct StoreyScene {
     /// the core always sends it.
     #[specta(optional)]
     pub openings: Option<Vec<SceneOpening>>,
+}
+
+/// The scene of an open Saved View (#583): the Storey of its View, drawn as it is shown.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewScene {
+    /// ID of the Saved View, e.g. `saved-view-001`.
+    pub view_id: String,
+    pub scene: StoreyScene,
 }
 
 /// Which kind of opening: a window or a door.

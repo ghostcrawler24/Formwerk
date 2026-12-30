@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   CompareModelScene,
@@ -13,6 +13,7 @@ import type {
   ProjectModelViewOptions,
   ProjectOverrideRule,
   ProjectStorey,
+  ProjectSavedView,
   SavedViewSetting,
   StoreyScene,
 } from "../backend/BackendClient";
@@ -79,7 +80,13 @@ import { MARQUEES, touchedBy, withMarquee } from "./Marquee";
 import { ProjectActions } from "./ProjectActions";
 import { EarlierIdInfoboxHost } from "./EarlierIdInfobox";
 import { SavedViewHead } from "./SavedViewSaving";
-import { savedViewOfTab, savedViewStorey, savedViewTabId } from "./SavedViews";
+import {
+  capturedCombinations,
+  penSetSetting,
+  savedViewOfTab,
+  savedViewStorey,
+  savedViewTabId,
+} from "./SavedViews";
 import { useSelectionTargets, type SelectionTargets } from "./SelectionTarget";
 import { SessionSettingsProvider, useSessionSettings } from "./SessionSettings";
 import { Statusbar } from "./Statusbar";
@@ -149,7 +156,8 @@ export function Workspace({
   // state (#581).
   const [paperScales, setPaperScales] = useState<ReadonlyMap<string, number>>(() => new Map());
   // Shows the Saved View `id` with `setting`, unsaved until „Speichern“; every setting of a Saved
-  // View goes this way.
+  // View goes this way, and so do the combinations of a floor plan View, e.g. its Pen Set, which
+  // hold for the session (#583).
   const changeSavedView = useCallback(
     (id: string, setting: SavedViewSetting) =>
       void backend.changeSavedView(id, [setting]).then((result) => {
@@ -391,13 +399,25 @@ export function Workspace({
     },
     [backend, project.storeys, project.views, lastStoreyId, shownKind, seeBranches],
   );
-  // The Saved Views open in a tab of their own (#580), by ID in the order they were opened, for
-  // the session: a project opened again has them in the Navigator only.
-  const [openSavedViews, setOpenSavedViews] = useState<readonly string[]>([]);
-  const openSavedView = useCallback((savedViewId: string): string => {
-    setOpenSavedViews((open) => (open.includes(savedViewId) ? open : [...open, savedViewId]));
-    return savedViewTabId(savedViewId);
-  }, []);
+  // The Saved Views open in a tab of their own (#580), by ID in the order they were opened: those
+  // the backend has a scene for (#583), so that only they cost anything. For the session: a project
+  // opened again has them in the Navigator only.
+  const openSavedViews = useMemo(
+    () => (project.viewScenes ?? []).map(({ viewId }) => viewId),
+    [project.viewScenes],
+  );
+  const openSavedView = useCallback(
+    async (savedViewId: string): Promise<string | null> => {
+      const result = await backend.openSavedView(savedViewId);
+      if (result.status === "error") {
+        showToast(result.error.message);
+        return null;
+      }
+      onChanged(result.data);
+      return savedViewTabId(savedViewId);
+    },
+    [backend, onChanged, showToast],
+  );
   // The floor plan of the current branch shown last, for F2 in 3D: its tab, or once that is
   // gone (a Saved View or a view on a branch closed meanwhile) the floor plan of its Storey.
   const lastFloorPlanTab = useCallback((): string | null => {
@@ -410,7 +430,7 @@ export function Workspace({
       : floorPlanId(floorPlanViewId(project.views, lastStoreyId));
   }, [lastFloorPlan, lastStoreyId, openSavedViews, branchViews, project.views]);
   // What „Saved View anlegen…“ keeps (#580): the floor plan of the current branch shown last with
-  // the scale it is shown at, else that of the Erdgeschoss.
+  // the scale and the combinations it is shown with, else that of the Erdgeschoss.
   const capture = useMemo((): Capture => {
     if (shownBranch !== null) {
       return {
@@ -426,7 +446,12 @@ export function Workspace({
       return { impossible: "Der Grundriss hat in diesem Projekt keine gespeicherte View." };
     }
     const tabId = lastFloorPlanTab() ?? floorPlanId(view.id);
-    return { viewId: view.id, storey, scale: paperScaleOf(project, paperScales, tabId) };
+    return {
+      viewId: view.id,
+      storey,
+      scale: paperScaleOf(project, paperScales, tabId),
+      combinations: capturedCombinations(project, savedViewOfTab(project, tabId), storey.id),
+    };
   }, [project, shownBranch, lastStoreyId, lastFloorPlanTab, paperScales]);
   // The branches each view overlays (#392) by the ID of its tab, in the order they were chosen,
   // kept here while the tab is not shown; not in the project. Closing the tab drops them.
@@ -439,8 +464,7 @@ export function Workspace({
     [seeBranches],
   );
   // Closing the tab of a view drops all that is kept for it: its paper scale, its Compare Mode
-  // and what its head chose for it, its overlaid branches, and a view on a branch or a Saved
-  // View itself.
+  // and what its head chose for it, its overlaid branches, and a view on a branch itself.
   const closeView = useCallback((viewId: string) => {
     const without = <T,>(map: ReadonlyMap<string, T>): ReadonlyMap<string, T> => {
       if (!map.has(viewId)) {
@@ -460,11 +484,6 @@ export function Workspace({
         ? open.filter((branch) => branchThreeDId(branch) !== viewId)
         : open,
     );
-    setOpenSavedViews((open) =>
-      open.some((id) => savedViewTabId(id) === viewId)
-        ? open.filter((id) => savedViewTabId(id) !== viewId)
-        : open,
-    );
     setComparingViews((current) => {
       if (!current.has(viewId)) {
         return current;
@@ -480,16 +499,18 @@ export function Workspace({
   }, []);
   // A Saved View the project no longer has closes its tab for good, e.g. after Rückgängig or a
   // switch of the branch: brought back, it opens at its saved scale.
+  const openBefore = useRef(openSavedViews);
   useEffect(() => {
-    openSavedViews
-      .filter((id) => !project.savedViews?.some((savedView) => savedView.id === id))
+    openBefore.current
+      .filter((id) => !openSavedViews.includes(id))
       .forEach((id) => closeView(savedViewTabId(id)));
-  }, [openSavedViews, project.savedViews, closeView]);
-  // Closed by its ×, a Saved View forgets what is unsaved in it, so that the saved settings count
-  // when it is opened again (#581). Always asked for: a setting just chosen may be on its way.
+    openBefore.current = openSavedViews;
+  }, [openSavedViews, closeView]);
+  // Closed by its ×, a Saved View loses its scene and what is unsaved in it, so that the saved
+  // settings count when it is opened again (#581, #583).
   const closeSavedView = useCallback(
     (tabId: string, id: string) => {
-      void backend.resetSavedView(id).then((result) => {
+      void backend.closeSavedView(id).then((result) => {
         if (result.status === "ok") {
           onChanged(result.data);
         }
@@ -607,19 +628,6 @@ export function Workspace({
     await backend.closeProject();
     onClosed();
   }, [backend, onClosed]);
-  // The Pen Set of a floor plan, which the backend keeps for the session; not in the project
-  // (#185).
-  const choosePenSet = useCallback(
-    (storeyId: string, penSetId: string) =>
-      void backend.choosePlanPenSet(storeyId, penSetId).then((result) => {
-        if (result.status === "ok") {
-          onChanged(result.data);
-        } else {
-          showToast(result.error.message);
-        }
-      }),
-    [backend, onChanged, showToast],
-  );
   // The Umbau-Filter, which the backend keeps for the session too and names in the state;
   // not in the project (#326).
   const renovationFilters = project.renovationFilters ?? NO_RENOVATION_FILTERS;
@@ -691,7 +699,7 @@ export function Workspace({
             setSessionSetting(MARQUEES, (current) => withMarquee(current, lastStoreyId, null));
           }
         },
-        choosePenSet,
+        changeSavedView,
         renovationFilters,
         renovationFilter,
         chooseRenovationFilter,
@@ -759,7 +767,7 @@ export function Workspace({
       setSessionSetting,
       markedInThreeD,
       lastStoreyId,
-      choosePenSet,
+      changeSavedView,
       renovationFilters,
       renovationFilter,
       chooseRenovationFilter,
@@ -841,7 +849,7 @@ export function Workspace({
  * `useSessionSetting`. `markedInThreeD` are the components that touch
  * the Markierungsbereich of the floor plan shown last, the only ones the tab 3D shows
  * (`null` without one); `removeThreeDMarquee` removes it. A floor plan chooses the Pen Set
- * it is drawn with through `choosePenSet` (#185). `paperScales` is the paper scale of each
+ * it is drawn with through `changeSavedView` (#185, #583). `paperScales` is the paper scale of each
  * floor plan by the ID of its tab, which it changes with `setPaperScale` (#193). `merge` is
  * the merge that runs (#363), with its list in the tab
  * „Merge“ of the left panel and its views in the tab „Merge“ in the middle while it runs (#377),
@@ -854,8 +862,8 @@ export function Workspace({
  * like the view of the current branch while it is (Story 22). Every other view shows `current`
  * and names it in the title of its tab, with its colour (Story 18). Closing the tab of any view
  * hands its ID to `closeView`, which drops all that is kept for it (paper scale, Compare Mode,
- * overlays, a view on a branch or a Saved View itself). `openSavedViews` are the Saved Views in a
- * tab of their own (#580), which the panel *Navigator* opens with `openSavedView`; `shownTabId`
+ * overlays, a view on a branch itself). `openSavedViews` are the Saved Views in a
+ * tab of their own (#580), each with its own scene (#583), which the panel *Navigator* opens with `openSavedView`; `shownTabId`
  * is the tab it marks, and `capture` the floor plan its „Saved View anlegen…“ keeps.
  * `viewShown` hears which view is shown, and `shownBranch` is the branch of the view only to
  * look at that is shown (`null` otherwise), whose comments the panel „Kommentare“ lists.
@@ -890,7 +898,7 @@ function workspaceRegistrations({
   markedInThreeD,
   lastStoreyId,
   removeThreeDMarquee,
-  choosePenSet,
+  changeSavedView,
   renovationFilters,
   renovationFilter,
   chooseRenovationFilter,
@@ -961,7 +969,8 @@ function workspaceRegistrations({
   /** The Storey of the floor plan shown last; `null` before one was shown. */
   lastStoreyId: string | null;
   removeThreeDMarquee: () => void;
-  choosePenSet: (storeyId: string, penSetId: string) => void;
+  /** Shows a Saved View or the floor plan View of a Storey with a setting (#581, #583). */
+  changeSavedView: (id: string, setting: SavedViewSetting) => void;
   renovationFilters: readonly ProjectRenovationFilter[];
   renovationFilter: string;
   chooseRenovationFilter: (filterId: string) => void;
@@ -996,9 +1005,12 @@ function workspaceRegistrations({
   current: string | null;
   seenBranches: readonly string[];
   openBranchView: (branch: string) => string | null;
-  /** The Saved Views open in a tab (#580), by ID; `openSavedView` opens one and gives its tab. */
+  /**
+   * The Saved Views open in a tab (#580), by ID; `openSavedView` opens one and gives its tab,
+   * `null` if the core refuses.
+   */
   openSavedViews: readonly string[];
-  openSavedView: (savedViewId: string) => string;
+  openSavedView: (savedViewId: string) => Promise<string | null>;
   /** The ID of the tab shown; `null` without one. */
   shownTabId: string | null;
   /** What „Saved View anlegen…“ keeps now, or why it cannot. */
@@ -1039,12 +1051,13 @@ function workspaceRegistrations({
   const accentOf = (branch: string | null): Pick<Registration, "accent"> =>
     branch === null ? {} : { accent: branchColour(seenBranches, branch) };
   // The floor plan of `storey` on the current branch, to edit, in the tab `viewId`; its drawing
-  // is named `label`, and `headPart` stands at the end of its head.
+  // is named `label`. The tab of `savedView` draws the scene of its own (#583) and has the buttons
+  // of the Saved View at the end of its head.
   const floorPlanOf = (
     storey: ProjectStorey,
     viewId: string,
     label: string,
-    headPart?: ReactNode,
+    savedView?: ProjectSavedView,
   ) => (
     <ShownView id={viewId} kind="floor-plan" storeyId={storey.id} branch={null} onShown={viewShown}>
       <FloorPlanTab>
@@ -1052,7 +1065,11 @@ function workspaceRegistrations({
           label={label}
           storey={storey}
           storeys={project.storeys}
-          scene={sceneOf(project, storey.id)}
+          scene={
+            savedView === undefined
+              ? sceneOf(project, storey.id)
+              : viewSceneOf(project, savedView, storey.id)
+          }
           sceneBelow={sceneBelow(project, storey)}
           cancelInputSignal={cancelInputSignal}
           aids={inputAids}
@@ -1063,7 +1080,12 @@ function workspaceRegistrations({
           onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
           selectionTargets={selectionTargets}
           penSets={project.penSets ?? []}
-          onPenSetChange={(penSetId) => choosePenSet(storey.id, penSetId)}
+          onPenSetChange={(penSetId) =>
+            changeSavedView(
+              savedView?.id ?? floorPlanViewId(project.views, storey.id),
+              penSetSetting(project, savedView?.saved ?? null, penSetId),
+            )
+          }
           renovationFilters={renovationFilters}
           renovationFilter={renovationFilter}
           onRenovationFilterChange={chooseRenovationFilter}
@@ -1082,7 +1104,16 @@ function workspaceRegistrations({
           overlaid={overlaid.get(viewId) ?? NO_BRANCHES}
           seenBranches={seenBranches}
           onOverlaidChange={(branches) => setOverlaidOf(viewId, branches)}
-          headPart={headPart}
+          headPart={
+            savedView === undefined ? undefined : (
+              <SavedViewHead
+                savedView={savedView}
+                handleChange={handleChange}
+                onChanged={onChanged}
+                notify={showToast}
+              />
+            )
+          }
         />
       </FloorPlanTab>
     </ShownView>
@@ -1220,17 +1251,7 @@ function workspaceRegistrations({
           ...accentOf(current),
           unsaved: savedView.unsaved,
           onClose: () => closeSavedView(id, savedView.id),
-          component: floorPlanOf(
-            storey,
-            id,
-            name,
-            <SavedViewHead
-              savedView={savedView}
-              handleChange={handleChange}
-              onChanged={onChanged}
-              notify={showToast}
-            />,
-          ),
+          component: floorPlanOf(storey, id, name, savedView),
         },
       ];
     }),
@@ -1463,7 +1484,8 @@ function workspaceRegistrations({
           shownTabId={shownTabId}
           capture={capture}
           onOpenSavedView={openSavedView}
-          handleChange={handleChange}
+          onSetSavedView={changeSavedView}
+          answers={{ handleChange, onChanged, notify: showToast }}
         />
       ),
     },
@@ -1565,6 +1587,18 @@ function sceneBelow(project: ProjectState, storey: ProjectStorey): StoreyScene |
       null,
     );
   return below === null ? null : sceneOf(project, below.id);
+}
+
+/** The scene of the open Saved View `savedView`, of the Storey `storeyId` (#583). */
+function viewSceneOf(
+  project: ProjectState,
+  savedView: ProjectSavedView,
+  storeyId: string,
+): StoreyScene {
+  return (
+    project.viewScenes?.find(({ viewId }) => viewId === savedView.id)?.scene ??
+    sceneOf(project, storeyId)
+  );
 }
 
 /** The scene of the Storey `storeyId`; empty if the project state has none for it. */

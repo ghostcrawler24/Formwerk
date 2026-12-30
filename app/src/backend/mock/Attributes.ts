@@ -689,6 +689,15 @@ export const MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS = {
   colorBy: "renovationStatus",
 } as const;
 
+/** The Pen Sets of a new project, like the core: all supplied ones, „Umbau“ with its marker. */
+export const MOCK_NEW_PROJECT_PEN_SETS: readonly MockAttributeEntry[] = MOCK_SUPPLIED_PEN_SETS.map(
+  ({ name, values }, index) => ({
+    id: `pen-set-${String(index + 1).padStart(3, "0")}`,
+    values:
+      name === "Umbau" ? { ...values, ...MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS } : values,
+  }),
+);
+
 /**
  * Whether the Pen Set with the values `values` colours the floor plan by the Renovation
  * Status (#327): it has the marker {@link MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS}.

@@ -34,8 +34,8 @@ fn a_created_saved_view_has_the_same_values_after_the_project_is_opened_again() 
         id: "saved-view-001".to_string(),
         name: "Umbau 1:50".to_string(),
         view_id: Some("view-001".to_string()),
-        saved: SavedViewSettings { scale: 50.0 },
-        shown: SavedViewSettings { scale: 50.0 },
+        saved: as_saved(50.0),
+        shown: as_saved(50.0),
         unsaved: false,
     }];
     assert_eq!(created.state.saved_views, expected);
@@ -293,6 +293,14 @@ fn settings(state: &ProjectState) -> (f64, f64, bool) {
     )
 }
 
+/// The settings of a Saved View with a scale and otherwise the standards.
+fn as_saved(scale: f64) -> SavedViewSettings {
+    SavedViewSettings {
+        scale,
+        combinations: Vec::new(),
+    }
+}
+
 fn scale(value: f64) -> SavedViewSetting {
     SavedViewSetting::Scale { value }
 }
@@ -329,6 +337,7 @@ fn saved_view(view_id: &str, name: &str, scale: f64) -> NewSavedView {
         view_id: view_id.to_string(),
         name: name.to_string(),
         scale,
+        combinations: Vec::new(),
     }
 }
 

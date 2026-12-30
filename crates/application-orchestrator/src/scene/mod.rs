@@ -5,7 +5,8 @@
 //! (axis, thickness, reference side, connections). For the floor plan it holds the walls'
 //! cut at the cut plane and its lines by kind, with the tables of the Hatch Patterns and
 //! pens it is drawn with. For the 3D view, the scene of all Storeys holds the meshes of every
-//! Storey together. Components on a hidden Layer are left out of every scene. The meshes of
+//! Storey together. Each open Saved View has a scene of
+//! its Storey of its own (#583). Components on a hidden Layer are left out of every scene. The meshes of
 //! components on a Layer shown as wireframe say so; the 3D view draws only their edges.
 //! Those on a locked Layer stay, their walls and meshes marked `locked` (#171). Walls and
 //! meshes carry the AI Access of their 3D Object (#225).
@@ -40,7 +41,7 @@ pub use types::{
     OpeningKind, OutlineKind, Protrusion, SceneAppearance, SceneCorner, SceneCutPolygon, SceneDash,
     SceneEmission, SceneFaceGroup, SceneHatchLine, SceneHatchOrientation, SceneHatchPattern,
     SceneLine, SceneLineType, SceneMesh, SceneOpening, SceneOutline, ScenePen, SceneReveal,
-    SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall, StoreyScene,
+    SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall, StoreyScene, ViewScene,
     WallConnections, WallEnd, WallEndRef,
 };
 

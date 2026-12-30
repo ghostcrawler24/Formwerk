@@ -28,9 +28,9 @@
 //! Access ändern“, on the path of `changes.rs`). `scene/` builds the scene of each Storey and
 //! of all Storeys together whenever a project is loaded, with the display meshes in
 //! memory, from the components each Component Kind gives it ([`ComponentSource`]);
-//! `history.rs` keeps the Undo Steps of the open project, `plan_pen_sets.rs` the
-//! Pen Set chosen for each floor plan, `renovation_filter.rs` the Umbau-Filter,
-//! `override_rules.rs` the Override-Regeln switched on,
+//! `history.rs` keeps the Undo Steps of the open project, `plan_views.rs` what
+//! each floor plan is drawn with, one scene per open Saved View, `renovation_filter.rs` the
+//! Umbau-Filter, `override_rules.rs` the Override-Regeln switched on,
 //! `clipboard.rs` the Zwischenablage and „Einfügen“. `remote.rs` holds the Remote of the
 //! project with Push, Fetch and Pull, which run outside the lock like an AI order (#405,
 //! #406); `github.rs` the account at GitHub with its sign-in (#409), outside the lock as well, and
@@ -58,10 +58,9 @@ use version_control::VersionControl;
 
 use crate::arrival_in_main::Arrival;
 use crate::history::History;
-use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::progress::{Progress, ProgressListener};
-use crate::saved_views::UnsavedSettings;
+use crate::saved_views::ViewSessions;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay, RuleDisplay};
 use crate::state_scene::StatePainter;
 
@@ -105,7 +104,7 @@ mod opening_type_values;
 mod override_rules;
 mod parameter_names;
 mod parameters;
-mod plan_pen_sets;
+mod plan_views;
 mod profile;
 mod progress;
 mod project_settings;
@@ -196,9 +195,12 @@ pub use remote::{
     MovedId, ProjectRemote, PullOutcome, RemotePage, clone_project, connect_remote, fetch_remote,
     pull_remote, push_remote, update_branch,
 };
-pub use saved_views::{NewSavedView, ProjectSavedView, SavedViewSetting, SavedViewSettings};
+pub use saved_views::{
+    NewSavedView, ProjectSavedView, SavedViewSetting, SavedViewSettings, ViewCombination,
+};
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
+pub use scene::ViewScene;
 pub use scene::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneAppearance,
     SceneCutPolygon, SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline,
@@ -244,9 +246,6 @@ pub struct Orchestrator {
     /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
     /// change replaces.
     history: History,
-    /// The Pen Set chosen for the floor plan of each Storey, for the session (#185); kept
-    /// here for the same reason.
-    plan_pen_sets: PlanPenSets,
     /// The Umbau-Filter of the session (#326, `renovation_filter.rs`); kept here for the same
     /// reason.
     renovation_filter: Option<String>,
@@ -254,8 +253,9 @@ pub struct Orchestrator {
     model_view_options: Option<String>,
     /// The Override-Regeln of the session in their order (#590, `override_rules.rs`), likewise.
     override_rules: Vec<String>,
-    /// What was set of the Saved Views and is not saved (#581, `saved_views.rs`), likewise.
-    unsaved_settings: UnsavedSettings,
+    /// The open Saved Views (#583), and what was set of a view and is not saved, e.g. its Pen
+    /// Set (#581, `saved_views.rs`), likewise.
+    view_sessions: ViewSessions,
     /// The AI providers (M10); orders run outside the lock, see [`ai::run_ai_order`].
     ai: ai::AiState,
     /// The Zwischenablage of the open project (#325, `clipboard.rs`); kept here for the same
@@ -367,11 +367,10 @@ impl Orchestrator {
             mesh_cache: MeshCache::default(),
             component_sources: ComponentSources::default(),
             history: History::default(),
-            plan_pen_sets: PlanPenSets::default(),
             renovation_filter: None,
             model_view_options: None,
             override_rules: Vec::new(),
-            unsaved_settings: UnsavedSettings::default(),
+            view_sessions: ViewSessions::default(),
             ai: ai::AiState::default(),
             clipboard: None,
             merge: None,
@@ -426,8 +425,8 @@ impl Orchestrator {
         self.load_checked(checked, action)
     }
 
-    /// The project of the state `checked`, with the scene of each Storey, its floor plan with
-    /// the Pen Set chosen for it, and what is unsaved of its Saved Views settled with it; only
+    /// The project of the state `checked`, with the scene of each Storey, its floor plan as
+    /// its View is shown, and of each open Saved View, the views settled with it; only
     /// components with a new cache key go to the engine. With `action`, the components done are
     /// reported as its progress (#502).
     fn load_checked(
@@ -436,7 +435,7 @@ impl Orchestrator {
         action: Option<ProgressAction>,
     ) -> OpenProject {
         let CheckedSnapshot { snapshot, report } = checked;
-        self.unsaved_settings.settle(&snapshot);
+        self.view_sessions.settle(&snapshot);
         // After a change the project keeps the failure of the project that is open.
         let same = self
             .open_project
@@ -462,7 +461,7 @@ impl Orchestrator {
                 &StatePainter {
                     engine: self.geometry_engine.as_ref(),
                     sources: &self.component_sources,
-                    pen_sets: &self.plan_pen_sets,
+                    views: self.view_sessions.plans(&snapshot),
                     renovation,
                     rules,
                     options,

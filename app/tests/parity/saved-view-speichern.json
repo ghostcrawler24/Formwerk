@@ -116,10 +116,12 @@
                 "name": "Umbau",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "unsaved": false
               }
@@ -260,10 +262,12 @@
               "name": "Umbau",
               "viewId": "view-001",
               "saved": {
-                "scale": 50.0
+                "scale": 50.0,
+                "combinations": []
               },
               "shown": {
-                "scale": 20.0
+                "scale": 20.0,
+                "combinations": []
               },
               "unsaved": true
             }
@@ -342,10 +346,12 @@
               "name": "Umbau",
               "viewId": "view-001",
               "saved": {
-                "scale": 50.0
+                "scale": 50.0,
+                "combinations": []
               },
               "shown": {
-                "scale": 50.0
+                "scale": 50.0,
+                "combinations": []
               },
               "unsaved": false
             }
@@ -414,10 +420,12 @@
               "name": "Umbau",
               "viewId": "view-001",
               "saved": {
-                "scale": 50.0
+                "scale": 50.0,
+                "combinations": []
               },
               "shown": {
-                "scale": 10.0
+                "scale": 10.0,
+                "combinations": []
               },
               "unsaved": true
             }
@@ -480,10 +488,12 @@
               "name": "Umbau",
               "viewId": "view-001",
               "saved": {
-                "scale": 50.0
+                "scale": 50.0,
+                "combinations": []
               },
               "shown": {
-                "scale": 50.0
+                "scale": 50.0,
+                "combinations": []
               },
               "unsaved": false
             }
@@ -552,10 +562,12 @@
               "name": "Umbau",
               "viewId": "view-001",
               "saved": {
-                "scale": 50.0
+                "scale": 50.0,
+                "combinations": []
               },
               "shown": {
-                "scale": 20.0
+                "scale": 20.0,
+                "combinations": []
               },
               "unsaved": true
             }
@@ -630,10 +642,12 @@
                 "name": "Umbau",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 20.0
+                  "scale": 20.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 20.0
+                  "scale": 20.0,
+                  "combinations": []
                 },
                 "unsaved": false
               }
@@ -737,10 +751,12 @@
               "name": "Umbau",
               "viewId": "view-001",
               "saved": {
-                "scale": 20.0
+                "scale": 20.0,
+                "combinations": []
               },
               "shown": {
-                "scale": 10.0
+                "scale": 10.0,
+                "combinations": []
               },
               "unsaved": true
             }
@@ -812,10 +828,12 @@
                 "name": "Umbau",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 10.0
+                  "scale": 10.0,
+                  "combinations": []
                 },
                 "unsaved": true
               }
@@ -891,10 +909,12 @@
                 "name": "Umbau",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 10.0
+                  "scale": 10.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 10.0
+                  "scale": 10.0,
+                  "combinations": []
                 },
                 "unsaved": false
               }

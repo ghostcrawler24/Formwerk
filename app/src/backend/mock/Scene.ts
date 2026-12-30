@@ -38,6 +38,7 @@ import {
 } from "./OpeningSettings";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
+import { savedViewWarnings, type MockPlans } from "./SavedViews";
 import { floorPlanView, viewWarnings } from "./Views";
 import { overrideRuleWarnings } from "./OverrideRuleChecks";
 import { ruleLooks, type MockRuleDisplay } from "./OverrideRules";
@@ -654,8 +655,8 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
 /**
  * A copy of the project of `state`, the state of the open project, for an answer: with the
  * names of its next Undo Steps `history`, the floor plan of each Storey (see
- * {@link withMockPlan}) drawn with the Pen Set `planPenSets` chose for it, and the scene of
- * all Storeys made from its Storeys' scenes. Walls on a hidden Layer are left out of every
+ * {@link withMockPlan}) and of each open Saved View (#583) drawn as `plans` say, and the scene
+ * of all Storeys made from its Storeys' scenes. Walls on a hidden Layer are left out of every
  * scene, like in the core, and so are slabs, windows and doors; the mock keeps them in the
  * state, so that they come back when the Layer is shown again (the hole of a window stays in
  * the plan of its wall). The meshes of walls on a Layer shown as wireframe are wireframe. The
@@ -668,7 +669,7 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  */
 export function derivedState(
   state: MockProjectState,
-  planPenSets: ReadonlyMap<string, string>,
+  plans: MockPlans,
   renovationFilter: string | null,
   rules: MockRuleDisplay,
   history: Pick<ProjectState, "undo" | "undoSteps" | "redo">,
@@ -704,26 +705,35 @@ export function derivedState(
       }),
     );
   const modelScenes = scenesOf(inModel);
+  const planned = scenesOf(inPlan)
+    .map((scene, index) =>
+      withMockPlan(
+        scene,
+        withOpenings(copy.scenes[index]).openings ?? [],
+        (wallId) => Number(state.parameters.get(wallId)?.baseOffset ?? 0),
+        (slabId) => slabContour(state, slabId),
+      ),
+    )
+    .map((scene, index) =>
+      withOpeningLines(state, scene, copy.scenes[index].walls, modelViewOptions),
+    )
+    .map((scene) => withLineTypes(state, scene));
   return {
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
     // Settings, like the kernel validates them anew after every change.
-    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state), ...slideBeyondWallHints(state), ...pocketErrors(state), ...viewWarnings(copy), ...overrideRuleWarnings(state.attributes)],
-    scenes: scenesOf(inPlan)
-      .map((scene, index) =>
-        withMockPlan(
-          scene,
-          withOpenings(copy.scenes[index]).openings ?? [],
-          (wallId) => Number(state.parameters.get(wallId)?.baseOffset ?? 0),
-          (slabId) => slabContour(state, slabId),
-        ),
-      )
-      .map((scene, index) =>
-        withOpeningLines(state, scene, copy.scenes[index].walls, modelViewOptions),
-      )
-      .map((scene) =>
-        withPlanPens(state, planPenSets, renovationFilter, looks, withLineTypes(state, scene)),
-      ),
+    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state), ...slideBeyondWallHints(state), ...pocketErrors(state), ...viewWarnings(copy), ...overrideRuleWarnings(state.attributes), ...savedViewWarnings(state)],
+    scenes: planned.map((scene) =>
+      withPlanPens(state, plans.storeys.get(scene.storeyId) ?? null, renovationFilter, looks, scene),
+    ),
+    viewScenes: plans.open.flatMap(({ viewId, storeyId, penSetId }) =>
+      planned
+        .filter((scene) => scene.storeyId === storeyId)
+        .map((scene) => ({
+          viewId,
+          scene: withPlanPens(state, penSetId, renovationFilter, looks, structuredClone(scene)),
+        })),
+    ),
     allStoreysScene: withPlanHidden(mockAllStoreysScene(modelScenes), modelScenes, inPlan),
     ...history,
     penSets: state.attributes.penSet.map(({ id, values }) => ({
@@ -909,22 +919,21 @@ function windowMeshes(state: MockProjectState, scene: StoreyScene): SceneMesh[] 
 }
 
 /**
- * `scene` drawn with the Pen Set of its floor plan, like the core (#185): the one
- * `planPenSets` chose for its Storey if `state` has it, else the first; its pens are those of
+ * `scene` drawn with the Pen Set of its floor plan, like the core (#185): `penSetId` if `state`
+ * has it, else the first; its pens are those of
  * that Pen Set which its outlines and lines use. Its components are drawn as that Pen Set and
  * the Umbau-Filter `renovationFilter` say (#587, see `Appearance.ts`), and as the Override-Regeln
  * say of them, `looks` (#590).
  */
 function withPlanPens(
   state: MockProjectState,
-  planPenSets: ReadonlyMap<string, string>,
+  penSetId: string | null,
   renovationFilter: string | null,
   looks: ReadonlyMap<string, MockAppearance>,
   scene: StoreyScene,
 ): StoreyScene {
   const penSets = state.attributes.penSet;
-  const chosen = planPenSets.get(scene.storeyId);
-  const penSet = penSets.find((entry) => entry.id === chosen) ?? penSets[0];
+  const penSet = penSets.find((entry) => entry.id === penSetId) ?? penSets[0];
   if (penSet === undefined) {
     return { ...scene, pens: [], penSetId: null };
   }

@@ -3,24 +3,30 @@
  * the orchestrator: each a Project Record of its own, `saved-views/<id>.json`, with the prefix
  * and counter `saved-view`. The mock keeps them in the project state like the Views, so
  * Rückgängig and the branches take them along, always as saved; what is set and not saved (#581)
- * is in {@link MockUnsavedSettings}, which the answers of the mock show.
+ * and which are open (#583)
+ * is in {@link MockViewSessions}, which the answers of the mock show.
  */
 
 import type {
+  CadAttributeKind,
   NewSavedView,
+  ProjectDiagnostic,
   ProjectSavedView,
   ProjectState,
   ProjectStorey,
   SavedViewSetting,
   SavedViewSettings,
+  ViewCombination,
 } from "../BackendClient";
 import type { JsonValue } from "../bindings";
+import { MOCK_ATTRIBUTE_KINDS } from "./Attributes";
 import {
   changedTo,
   highestNumber,
   invalid,
   numberedId,
   type MockChange,
+  type MockProjectState,
 } from "./MockProject";
 import { views } from "./Views";
 
@@ -30,19 +36,62 @@ export const SAVED_VIEW_PREFIX = "saved-view";
 /** The scale of a Saved View whose record has none, like the kernel. */
 const STANDARD_SCALE = 100;
 
+/**
+ * The fields of a record that name a combination, with its kind, like the kernel's table; a
+ * further combination is a row here.
+ */
+const COMBINATIONS: readonly (readonly [field: string, kind: CadAttributeKind])[] = [
+  ["penSetRef", "penSet"],
+  ["layerCombinationRef", "layerCombination"],
+];
+
+/** What the floor plans of an answer are drawn with (#583), like `PlanViews` of the core. */
+export interface MockPlans {
+  /** The Pen Set named for the floor plan of a Storey, by the ID of the Storey. */
+  readonly storeys: ReadonlyMap<string, string>;
+  /** The open Saved Views, in the order they were opened. */
+  readonly open: readonly {
+    readonly viewId: string;
+    readonly storeyId: string;
+    readonly penSetId: string | null;
+  }[];
+}
+
+/** Every floor plan with the standards and no Saved View open, e.g. for a merge. */
+export const STANDARD_PLANS: MockPlans = { storeys: new Map(), open: [] };
+
+/** The label of `kind` in the kernel's messages, e.g. „Pen Set“. */
+function labelOf(kind: CadAttributeKind): string {
+  return MOCK_ATTRIBUTE_KINDS.find((entry) => entry.kind === kind)?.label ?? kind;
+}
+
+/** The ID of the combination of `kind` in `settings`; `null` for the standard. */
+function combinationOf(settings: SavedViewSettings, kind: CadAttributeKind): string | null {
+  return settings.combinations.find((combination) => combination.kind === kind)?.id ?? null;
+}
+
 /** The Saved Views of `project`, by ID. */
 export function savedViews(project: ProjectState): readonly ProjectSavedView[] {
   return project.savedViews ?? [];
 }
 
-/** A Saved View at 1:`scale` as the project has it, with nothing unsaved. */
+/** A Saved View at 1:`scale` with `combinations` as the project has it, with nothing unsaved. */
 export function mockSavedView(
   id: string,
   name: string,
   viewId: string | null,
   scale: number,
+  combinations: ViewCombination[] = [],
 ): ProjectSavedView {
-  return { id, name, viewId, saved: { scale }, shown: { scale }, unsaved: false };
+  return asSaved({ id, name, viewId }, { scale, combinations });
+}
+
+/** The Saved View `view` with the settings `saved` and nothing unsaved. */
+function asSaved(
+  { id, name, viewId }: Pick<ProjectSavedView, "id" | "name" | "viewId">,
+  saved: SavedViewSettings,
+): ProjectSavedView {
+  return { id, name, viewId, saved, shown: structuredClone(saved), unsaved: false };
 }
 
 /** Path of the record of the Saved View `id`, as the kernel writes it. */
@@ -52,7 +101,11 @@ export function savedViewRecordPath(id: string): string {
 
 /** The Saved View `savedView` as the kernel compares its record. */
 export function savedViewRecord({ name, viewId, saved }: ProjectSavedView): JsonValue {
-  return { name, viewRef: viewId, scale: saved.scale };
+  const references = COMBINATIONS.flatMap(([field, kind]) => {
+    const id = combinationOf(saved, kind);
+    return id === null ? [] : [[field, id] as const];
+  });
+  return { name, viewRef: viewId, scale: saved.scale, ...Object.fromEntries(references) };
 }
 
 /**
@@ -60,12 +113,16 @@ export function savedViewRecord({ name, viewId, saved }: ProjectSavedView): Json
  * merge makes it.
  */
 export function savedViewOf(id: string, record: JsonValue): ProjectSavedView {
-  const { name, viewRef, scale } = record as {
+  const { name, viewRef, scale, ...references } = record as {
     name?: string;
     viewRef?: string | null;
     scale?: number;
-  };
-  return mockSavedView(id, name ?? "", viewRef ?? null, scale ?? STANDARD_SCALE);
+  } & Record<string, unknown>;
+  const combinations = COMBINATIONS.flatMap(([field, kind]) => {
+    const named = references[field];
+    return typeof named === "string" ? [{ kind, id: named }] : [];
+  });
+  return mockSavedView(id, name ?? "", viewRef ?? null, scale ?? STANDARD_SCALE, combinations);
 }
 
 /** The Saved Views of `project` once its Storeys are `storeys`: one goes with its View. */
@@ -86,11 +143,16 @@ export function savedViewsAfter(
 }
 
 /**
- * „Saved View anlegen“ like the core: a new Saved View of a View with a name and a scale, the
- * next ID of the counter `saved-view`. A name of only spaces, an ID that is no View and a scale
- * that is not above 0 are an invalid change, in the kernel's words.
+ * „Saved View anlegen“ like the core: a new Saved View of a View with a name, a scale and
+ * combinations, the next ID of the counter `saved-view`. A name of only spaces, an ID that is no
+ * View and a setting it cannot have are an invalid change, in the kernel's words.
  */
-export function createSavedView({ viewId, name, scale }: NewSavedView): MockChange {
+export function createSavedView({
+  viewId,
+  name,
+  scale,
+  combinations = [],
+}: NewSavedView): MockChange {
   return (state, numbers) => {
     const { project } = state;
     if (name.trim() === "") {
@@ -99,7 +161,11 @@ export function createSavedView({ viewId, name, scale }: NewSavedView): MockChan
     if (!views(project).some(({ id }) => id === viewId)) {
       return invalid(`invalid change: ${viewId} is no View`);
     }
-    const refusal = settingRefusal({ setting: "scale", value: scale });
+    const settings: SavedViewSetting[] = [
+      { setting: "scale", value: scale },
+      ...combinations.map(({ kind, id }) => ({ setting: "combination" as const, kind, id })),
+    ];
+    const refusal = settingsRefusal(state, settings);
     if (refusal !== null) {
       return invalid(refusal);
     }
@@ -110,7 +176,10 @@ export function createSavedView({ viewId, name, scale }: NewSavedView): MockChan
         SAVED_VIEW_PREFIX,
         numbers[SAVED_VIEW_PREFIX] ?? 0,
       ) + 1;
-    const created = mockSavedView(numberedId(SAVED_VIEW_PREFIX, number), name, viewId, scale);
+    const created = asSaved(
+      { id: numberedId(SAVED_VIEW_PREFIX, number), name, viewId },
+      settings.reduce(withSetting, standardSettings()),
+    );
     return changedTo(
       { ...state, project: { ...project, savedViews: [...all, created] } },
       { numbers: { [SAVED_VIEW_PREFIX]: number } },
@@ -118,21 +187,88 @@ export function createSavedView({ viewId, name, scale }: NewSavedView): MockChan
   };
 }
 
-/** `settings` with `setting` in its place. */
+/** What a View without a Saved View is shown with, in the kernel's standards. */
+function standardSettings(): SavedViewSettings {
+  return { scale: STANDARD_SCALE, combinations: [] };
+}
+
+/** What `setting` sets: two settings with the same key set the same. */
+function keyOf(setting: SavedViewSetting): string {
+  return setting.setting === "combination" ? setting.kind : setting.setting;
+}
+
+/** The value of `setting`, and of what it sets in `settings`. */
+function valueOf(setting: SavedViewSetting): number | string | null {
+  return setting.setting === "combination" ? setting.id : setting.value;
+}
+function valueIn(settings: SavedViewSettings, setting: SavedViewSetting): number | string | null {
+  return setting.setting === "combination"
+    ? combinationOf(settings, setting.kind)
+    : settings[setting.setting];
+}
+
+/** `settings` with `setting` in its place; the combinations in the order of the table. */
 function withSetting(settings: SavedViewSettings, setting: SavedViewSetting): SavedViewSettings {
-  return { ...settings, [setting.setting]: setting.value };
+  if (setting.setting !== "combination") {
+    return { ...settings, [setting.setting]: setting.value };
+  }
+  return {
+    ...settings,
+    combinations: COMBINATIONS.flatMap(([, kind]) => {
+      const id = kind === setting.kind ? setting.id : combinationOf(settings, kind);
+      return id === null ? [] : [{ kind, id }];
+    }),
+  };
 }
 
-/** Whether `setting` is another value than `savedView` has saved. */
-function isNew({ saved }: ProjectSavedView, { setting, value }: SavedViewSetting): boolean {
-  return saved[setting] !== value;
+/** Whether `setting` is another value than `saved` has. */
+function isNew(saved: SavedViewSettings, setting: SavedViewSetting): boolean {
+  return valueIn(saved, setting) !== valueOf(setting);
 }
 
-/** Why no Saved View can have `setting`, in the kernel's words; `null` if one can. */
-function settingRefusal({ value }: SavedViewSetting): string | null {
-  return Number.isFinite(value) && value > 0
+/** Why no Saved View of `state` can have `setting`, in the kernel's words; `null` if one can. */
+function settingRefusal(state: MockProjectState, setting: SavedViewSetting): string | null {
+  if (setting.setting === "scale") {
+    return Number.isFinite(setting.value) && setting.value > 0
+      ? null
+      : "invalid change: the scale of a Saved View must be a number above 0";
+  }
+  const { kind, id } = setting;
+  if (!COMBINATIONS.some(([, named]) => named === kind)) {
+    return `invalid change: a Saved View names no ${labelOf(kind)}`;
+  }
+  return id === null || state.attributes[kind].some((entry) => entry.id === id)
     ? null
-    : "invalid change: the scale of a Saved View must be a number above 0";
+    : `invalid change: ${id} is no ${labelOf(kind)}`;
+}
+
+/** The first refusal of `settings`; `null` if a Saved View can have them all. */
+function settingsRefusal(
+  state: MockProjectState,
+  settings: readonly SavedViewSetting[],
+): string | null {
+  for (const setting of settings) {
+    const refusal = settingRefusal(state, setting);
+    if (refusal !== null) {
+      return refusal;
+    }
+  }
+  return null;
+}
+
+/** The warnings of the Saved Views of `state` that name a combination it lacks, like the kernel. */
+export function savedViewWarnings({ project, attributes }: MockProjectState): ProjectDiagnostic[] {
+  return savedViews(project).flatMap(({ id, saved }) =>
+    saved.combinations
+      .filter(({ kind, id: named }) => !attributes[kind].some((entry) => entry.id === named))
+      .map(({ kind, id: named }) => ({
+        severity: "warning" as const,
+        entityId: null,
+        recordPath: savedViewRecordPath(id),
+        message: `Saved View ${id} references missing ${labelOf(kind)} ${named}; the standard counts`,
+        code: "combinationMissing",
+      })),
+  );
 }
 
 /**
@@ -146,11 +282,10 @@ function saveSavedView(id: string, settings: readonly SavedViewSetting[]): MockC
     if (savedView === undefined) {
       return invalid(`invalid change: ${id} is no Saved View`);
     }
-    if (!settings.some((setting) => isNew(savedView, setting))) {
+    if (!settings.some((setting) => isNew(savedView.saved, setting))) {
       return invalid(`invalid change: nothing of ${id} is unsaved`);
     }
-    const { scale } = settings.reduce(withSetting, savedView.saved);
-    const changed = mockSavedView(id, savedView.name, savedView.viewId, scale);
+    const changed = asSaved(savedView, settings.reduce(withSetting, savedView.saved));
     return changedTo({
       ...state,
       project: {
@@ -162,71 +297,149 @@ function saveSavedView(id: string, settings: readonly SavedViewSetting[]): MockC
 }
 
 /**
- * What was set of the Saved Views and is not saved (#581), by ID, like `UnsavedSettings` of the
- * orchestrator: at most one value per setting, each another than the saved one.
+ * The views of the open project in the session, like `ViewSessions` of the orchestrator: which
+ * Saved Views are open (#583), and what was set of a view and is not saved (#581), by its ID: at
+ * most one value per setting, each another than the saved one. A floor plan View has the
+ * standards and takes combinations.
  */
-export class MockUnsavedSettings {
-  readonly #byId = new Map<string, readonly SavedViewSetting[]>();
+export class MockViewSessions {
+  readonly #unsaved = new Map<string, readonly SavedViewSetting[]>();
+  #open: readonly string[] = [];
 
   /**
-   * Shows the Saved View `id` of `project` with `settings`, all or, with one it cannot have,
-   * none; the core's message then.
+   * Shows the view `id` of `state` with `settings`, all or, with one it cannot have, none; the
+   * core's message then.
    */
-  set(project: ProjectState, id: string, settings: readonly SavedViewSetting[]): string | null {
+  set(state: MockProjectState, id: string, settings: readonly SavedViewSetting[]): string | null {
+    const isSavedView = savedViews(state.project).some((savedView) => savedView.id === id);
+    const hasScale = settings.some(({ setting }) => setting === "scale");
+    if (savedSettings(state.project, id) === null || (hasScale && !isSavedView)) {
+      return `invalid change: ${id} is no Saved View`;
+    }
+    const refusal = settingsRefusal(state, settings);
+    if (refusal !== null) {
+      return refusal;
+    }
+    const others = this.#unsavedOf(id).filter(
+      (other) => !settings.some((given) => keyOf(given) === keyOf(other)),
+    );
+    this.#unsaved.set(id, [...others, ...settings]);
+    return null;
+  }
+
+  /** „Zurücksetzen“ of the view `id`. */
+  reset(id: string): void {
+    this.#unsaved.delete(id);
+  }
+
+  /** Opens the Saved View `id` of `project`; the core's message for one it cannot open. */
+  open(project: ProjectState, id: string): string | null {
     const savedView = savedViews(project).find((savedView) => savedView.id === id);
     if (savedView === undefined) {
       return `invalid change: ${id} is no Saved View`;
     }
-    const refusal = settings.map(settingRefusal).find((refusal) => refusal !== null);
-    if (refusal !== undefined) {
-      return refusal;
+    if (storeyOf(project, savedView) === null) {
+      return `Den Grundriss der Saved View „${id}“ gibt es nicht.`;
     }
-    const others = (this.#byId.get(id) ?? []).filter(
-      ({ setting }) => !settings.some((given) => given.setting === setting),
-    );
-    this.#byId.set(id, [...others, ...settings]);
+    if (!this.#open.includes(id)) {
+      this.#open = [...this.#open, id];
+    }
     return null;
   }
 
-  /** „Zurücksetzen“ of the Saved View `id`. */
-  reset(id: string): void {
-    this.#byId.delete(id);
+  /** Closes the Saved View `id` and forgets what is unsaved of it. */
+  close(id: string): void {
+    this.reset(id);
+    this.#open = this.#open.filter((open) => open !== id);
   }
 
   /** „Saved View speichern“ of the Saved View `id` with what is unsaved of it. */
   save(id: string): MockChange {
-    return saveSavedView(id, this.#byId.get(id) ?? []);
+    return saveSavedView(id, this.#unsavedOf(id));
   }
 
   /**
-   * `project` with its Saved Views as they are shown, after it forgot what was set of one the
-   * project no longer has and every value that is the saved one now.
+   * Goes over to `state`: forgets what was set of a view it no longer has, every value that is
+   * the saved one now or that it cannot have any more, and closes a Saved View whose floor plan
+   * is gone.
    */
-  shownIn(project: ProjectState): ProjectState {
-    const all = savedViews(project);
-    for (const id of [...this.#byId.keys()]) {
-      const savedView = all.find((savedView) => savedView.id === id);
-      const settings =
-        savedView === undefined
+  settle(state: MockProjectState): void {
+    const { project } = state;
+    for (const [id, settings] of [...this.#unsaved]) {
+      const saved = savedSettings(project, id);
+      const left =
+        saved === null
           ? []
-          : (this.#byId.get(id) ?? []).filter((setting) => isNew(savedView, setting));
-      if (settings.length === 0) {
-        this.#byId.delete(id);
+          : settings.filter(
+              (setting) => settingRefusal(state, setting) === null && isNew(saved, setting),
+            );
+      if (left.length === 0) {
+        this.#unsaved.delete(id);
       } else {
-        this.#byId.set(id, settings);
+        this.#unsaved.set(id, left);
       }
     }
-    if (this.#byId.size === 0) {
+    this.#open = this.#open.filter((id) =>
+      savedViews(project).some(
+        (savedView) => savedView.id === id && storeyOf(project, savedView) !== null,
+      ),
+    );
+  }
+
+  /** What the floor plans of `project` are drawn with. */
+  plans(project: ProjectState): MockPlans {
+    const storeys = new Map<string, string>();
+    for (const { id, storeyId } of views(project)) {
+      const penSetId = combinationOf(this.#shown(id, standardSettings()), "penSet");
+      if (storeyId !== null && penSetId !== null && !storeys.has(storeyId)) {
+        storeys.set(storeyId, penSetId);
+      }
+    }
+    const open = this.#open.flatMap((viewId) => {
+      const savedView = savedViews(project).find(({ id }) => id === viewId);
+      const storeyId = savedView === undefined ? null : storeyOf(project, savedView);
+      return savedView === undefined || storeyId === null
+        ? []
+        : [{ viewId, storeyId, penSetId: combinationOf(this.#shown(viewId, savedView.saved), "penSet") }];
+    });
+    return { storeys, open };
+  }
+
+  /** `project` with its Saved Views as they are shown. */
+  shownIn(project: ProjectState): ProjectState {
+    if (project.savedViews === undefined) {
       return project;
     }
     return {
       ...project,
-      savedViews: all.map((savedView) => {
-        const settings = this.#byId.get(savedView.id);
-        return settings === undefined
+      savedViews: project.savedViews.map((savedView) =>
+        this.#unsavedOf(savedView.id).length === 0
           ? savedView
-          : { ...savedView, shown: settings.reduce(withSetting, savedView.saved), unsaved: true };
-      }),
+          : { ...savedView, shown: this.#shown(savedView.id, savedView.saved), unsaved: true },
+      ),
     };
   }
+
+  #unsavedOf(id: string): readonly SavedViewSetting[] {
+    return this.#unsaved.get(id) ?? [];
+  }
+
+  /** What the view `id` with the settings `saved` is shown with. */
+  #shown(id: string, saved: SavedViewSettings): SavedViewSettings {
+    return this.#unsavedOf(id).reduce(withSetting, saved);
+  }
+}
+
+/** What the view `id` of `project` has saved, a floor plan View the standards; `null` without it. */
+function savedSettings(project: ProjectState, id: string): SavedViewSettings | null {
+  if (views(project).some((view) => view.id === id && view.storeyId !== null)) {
+    return standardSettings();
+  }
+  return savedViews(project).find((savedView) => savedView.id === id)?.saved ?? null;
+}
+
+/** The Storey of `project` whose floor plan `savedView` shows; `null` if one of them is missing. */
+function storeyOf(project: ProjectState, { viewId }: ProjectSavedView): string | null {
+  const storeyId = views(project).find(({ id }) => id === viewId)?.storeyId;
+  return project.storeys.find(({ id }) => id === storeyId)?.id ?? null;
 }

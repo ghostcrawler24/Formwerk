@@ -22,7 +22,7 @@ export interface SavedViewAnswers {
 /**
  * „Ändern heißt speichern“ (#581): saves and resets everything unsaved of `savedView`, whatever
  * its settings are; `null` for a tab that shows none. `impossible` says why there is nothing to
- * do. The one place for the head of its tab and for the commands.
+ * do. The one place for the head of its tab, the Navigator and the commands.
  */
 function useSaving(
   savedView: ProjectSavedView | null,
@@ -54,7 +54,8 @@ function useSaving(
 }
 
 /**
- * The part of the head of a tab ({@link ViewHead}) that belongs to its Saved View: the buttons
+ * The part of the head of a tab ({@link ViewHead}) that belongs to its Saved View, also beside
+ * its settings in the Navigator (#583): the buttons
  * „Saved View speichern“ and „Saved View zurücksetzen“, greyed out while nothing is unsaved,
  * and „Ungespeichert“ while something is.
  */

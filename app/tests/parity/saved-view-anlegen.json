@@ -292,10 +292,12 @@
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "unsaved": false
               }
@@ -393,10 +395,12 @@
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "unsaved": false
               },
@@ -405,10 +409,12 @@
                 "name": "Detail",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 12.5
+                  "scale": 12.5,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 12.5
+                  "scale": 12.5,
+                  "combinations": []
                 },
                 "unsaved": false
               }
@@ -530,10 +536,12 @@
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "unsaved": false
               }
@@ -625,10 +633,12 @@
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "unsaved": false
               },
@@ -637,10 +647,12 @@
                 "name": "Detail",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 12.5
+                  "scale": 12.5,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 12.5
+                  "scale": 12.5,
+                  "combinations": []
                 },
                 "unsaved": false
               }
@@ -731,10 +743,12 @@
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "unsaved": false
               }
@@ -832,10 +846,12 @@
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "unsaved": false
               },
@@ -844,10 +860,12 @@
                 "name": "Oben",
                 "viewId": "view-002",
                 "saved": {
-                  "scale": 200.0
+                  "scale": 200.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 200.0
+                  "scale": 200.0,
+                  "combinations": []
                 },
                 "unsaved": false
               }
@@ -942,10 +960,12 @@
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "unsaved": false
               }
@@ -1047,10 +1067,12 @@
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
                 "saved": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 50.0
+                  "scale": 50.0,
+                  "combinations": []
                 },
                 "unsaved": false
               },
@@ -1059,10 +1081,12 @@
                 "name": "Oben",
                 "viewId": "view-002",
                 "saved": {
-                  "scale": 200.0
+                  "scale": 200.0,
+                  "combinations": []
                 },
                 "shown": {
-                  "scale": 200.0
+                  "scale": 200.0,
+                  "combinations": []
                 },
                 "unsaved": false
               }

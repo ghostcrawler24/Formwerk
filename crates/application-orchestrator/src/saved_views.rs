@@ -1,21 +1,26 @@
 //! The Saved Views of the open project: „Saved View anlegen“ (#580) and „Ändern heißt speichern“
 //! (#581). What the user sets of an open Saved View holds for the session only
-//! ([`UnsavedSettings`]): no file, no Working Change, no Undo Step. „Speichern“ writes it on the
+//! ([`ViewSessions`]): no file, no Working Change, no Undo Step. „Speichern“ writes it on the
 //! common path of every change ([`Orchestrator::apply`] in `changes.rs`) as one Undo Step,
 //! „Zurücksetzen“ forgets it.
 //!
 //! This is the one place for every setting of a Saved View: each is a
 //! [`project_kernel::SavedViewSetting`], and the state gives what is saved, what is shown and
-//! whether they differ ([`ProjectSavedView`]). A further setting needs its variant in the kernel
-//! and in [`SavedViewSetting`] here, and whoever draws with it reads [`UnsavedSettings::shown`].
+//! whether they differ ([`ProjectSavedView`]). A floor plan View takes combinations too, e.g.
+//! the Pen Set (#583): it has the standards, and what is chosen for it holds for the session
+//! and cannot be saved. An open Saved View has a scene of its own; what a view is drawn with is
+//! in `plan_views.rs`.
 
 use std::collections::HashMap;
 
-use project_kernel::{ProjectChange, ProjectSnapshot, SavedView, SavedViewEdit, saved_view_of};
+use project_kernel::{
+    ProjectChange, ProjectKernelError, ProjectSnapshot, SavedView, SavedViewEdit, saved_view_of,
+};
 use serde::{Deserialize, Serialize};
 
+use crate::plan_views::{OpenView, PlanDisplay, PlanViews};
 use crate::projects::kernel_error;
-use crate::{ChangeResult, Orchestrator, OrchestratorError, ProjectState};
+use crate::{CadAttributeKind, ChangeResult, Orchestrator, OrchestratorError, ProjectState};
 
 /// Input of „Saved View anlegen“, as the UI sends it.
 #[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
@@ -27,6 +32,21 @@ pub struct NewSavedView {
     pub name: String,
     /// The denominator of its scale, 50 for 1:50.
     pub scale: f64,
+    /// The combinations it is shown with, e.g. the Pen Set of the plan shown (#583); left out,
+    /// the standards.
+    #[serde(default)]
+    #[specta(optional)]
+    pub combinations: Vec<ViewCombination>,
+}
+
+/// The combination of a kind a view is shown with, e.g. its Pen Set (#583).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewCombination {
+    /// Its kind, e.g. `penSet`.
+    pub kind: CadAttributeKind,
+    /// The ID of the entry, e.g. `pen-set-002`.
+    pub id: String,
 }
 
 impl From<&NewSavedView> for project_kernel::NewSavedView {
@@ -35,6 +55,13 @@ impl From<&NewSavedView> for project_kernel::NewSavedView {
             view_id: saved_view.view_id.clone(),
             name: saved_view.name.clone(),
             scale: saved_view.scale,
+            settings: saved_view
+                .combinations
+                .iter()
+                .map(|ViewCombination { kind, id }| {
+                    project_kernel::SavedViewSetting::Combination((*kind).into(), Some(id.clone()))
+                })
+                .collect(),
         }
     }
 }
@@ -63,12 +90,23 @@ pub struct ProjectSavedView {
 pub struct SavedViewSettings {
     /// The denominator of the scale, 50 for 1:50; 100 if the record has none that counts.
     pub scale: f64,
+    /// The combination of each kind it names, e.g. its Pen Set (#583); for a kind left out, and
+    /// for an entry the project lacks, the standard counts.
+    pub combinations: Vec<ViewCombination>,
 }
 
 impl From<project_kernel::SavedViewSettings> for SavedViewSettings {
     fn from(settings: project_kernel::SavedViewSettings) -> Self {
         Self {
             scale: settings.scale,
+            combinations: settings
+                .combinations
+                .into_iter()
+                .map(|(kind, id)| ViewCombination {
+                    kind: kind.into(),
+                    id,
+                })
+                .collect(),
         }
     }
 }
@@ -79,33 +117,46 @@ impl From<project_kernel::SavedViewSettings> for SavedViewSettings {
 pub enum SavedViewSetting {
     /// The denominator of the scale, 50 for 1:50; above 0.
     Scale { value: f64 },
+    /// The combination of a kind by its ID, e.g. the Pen Set (#583); `null` for the standard.
+    Combination {
+        kind: CadAttributeKind,
+        id: Option<String>,
+    },
 }
 
 impl From<&SavedViewSetting> for project_kernel::SavedViewSetting {
     fn from(setting: &SavedViewSetting) -> Self {
         match setting {
             SavedViewSetting::Scale { value } => Self::Scale(*value),
+            SavedViewSetting::Combination { kind, id } => {
+                Self::Combination((*kind).into(), id.clone())
+            }
         }
     }
 }
 
-/// What was set of the Saved Views and is not saved, by the ID of the Saved View: at most one
-/// value per setting, each another than the saved one. Per setting, so that a change of the
-/// project from elsewhere, e.g. Rückgängig, a Pull or a switch of the branch, still shows in the
-/// settings the user did not touch, and „Speichern“ writes only those the user did.
+/// The views of the open project in the session: which Saved Views are open, and what was set of
+/// a view and is not saved, by the ID of the view. At most one value per setting, each another
+/// than the saved one. Per setting, so that a change of the project from elsewhere, e.g.
+/// Rückgängig, a Pull or a switch of the branch, still shows in the settings the user did not
+/// touch, and „Speichern“ writes only those the user did.
 #[derive(Debug, Default)]
-pub(crate) struct UnsavedSettings {
-    by_saved_view: HashMap<String, Vec<project_kernel::SavedViewSetting>>,
+pub(crate) struct ViewSessions {
+    unsaved: HashMap<String, Vec<project_kernel::SavedViewSetting>>,
+    /// The Saved Views open in a tab, in the order they were opened.
+    open: Vec<String>,
 }
 
-impl UnsavedSettings {
-    /// What `saved_view` is shown with: its settings with what was set.
-    pub(crate) fn shown(&self, saved_view: &SavedView) -> project_kernel::SavedViewSettings {
-        self.of(saved_view.id())
+impl ViewSessions {
+    /// What the view `id` with the settings `saved` is shown with: those with what was set.
+    fn shown(
+        &self,
+        id: &str,
+        saved: project_kernel::SavedViewSettings,
+    ) -> project_kernel::SavedViewSettings {
+        self.unsaved_of(id)
             .iter()
-            .fold(saved_view.settings(), |settings, setting| {
-                settings.with(setting)
-            })
+            .fold(saved, |settings, setting| settings.with(setting))
     }
 
     /// The Saved Views of `snapshot` for the state of the project.
@@ -118,61 +169,122 @@ impl UnsavedSettings {
                 name: saved_view.name().to_string(),
                 view_id: saved_view.view_reference().map(String::from),
                 saved: saved_view.settings().into(),
-                shown: self.shown(saved_view).into(),
-                unsaved: !self.of(saved_view.id()).is_empty(),
+                shown: self.shown(saved_view.id(), saved_view.settings()).into(),
+                unsaved: !self.unsaved_of(saved_view.id()).is_empty(),
             })
             .collect()
     }
 
-    /// Goes over to the state `snapshot` of the project: forgets what was set of a Saved View it
-    /// has no more, and every value that is the saved one now, e.g. after „Speichern“.
+    /// The floor plans of `snapshot` to draw: of each Storey as its View is shown, and of each
+    /// open Saved View.
+    pub(crate) fn plans(&self, snapshot: &ProjectSnapshot) -> PlanViews {
+        let mut storeys = HashMap::new();
+        for view in snapshot.views() {
+            if let Some(storey) = view.storey_reference() {
+                let shown = self.shown(view.id(), Default::default());
+                // The first View of a Storey counts, as for its tab.
+                storeys
+                    .entry(storey.to_string())
+                    .or_insert_with(|| PlanDisplay::of(&shown));
+            }
+        }
+        let open = self
+            .open
+            .iter()
+            .filter_map(|id| {
+                let saved_view = saved_view_of(snapshot, id).ok()?;
+                Some(OpenView {
+                    id: id.clone(),
+                    storey_id: storey_of(snapshot, saved_view)?.to_string(),
+                    display: PlanDisplay::of(&self.shown(id, saved_view.settings())),
+                })
+            })
+            .collect();
+        PlanViews { storeys, open }
+    }
+
+    /// Goes over to the state `snapshot` of the project: forgets a view it has no more, and
+    /// every value that is the saved one now, e.g. after „Speichern“, or that it cannot have any
+    /// more, e.g. a Pen Set that is gone. A Saved View whose floor plan is gone is closed.
     pub(crate) fn settle(&mut self, snapshot: &ProjectSnapshot) {
-        self.by_saved_view.retain(|id, settings| {
-            let Ok(saved_view) = saved_view_of(snapshot, id) else {
+        self.unsaved.retain(|id, settings| {
+            let Ok(saved) = saved_settings(snapshot, id) else {
                 return false;
             };
-            settings.retain(|setting| is_new(saved_view, setting));
+            settings
+                .retain(|setting| setting.check(snapshot).is_ok() && saved.with(setting) != saved);
             !settings.is_empty()
+        });
+        self.open.retain(|id| {
+            saved_view_of(snapshot, id)
+                .is_ok_and(|saved_view| storey_of(snapshot, saved_view).is_some())
         });
     }
 
-    /// Forgets everything set, e.g. when a project is opened.
+    /// Closes every view and forgets everything set, e.g. when a project is opened.
     pub(crate) fn clear(&mut self) {
-        self.by_saved_view.clear();
+        *self = Self::default();
     }
 
-    fn of(&self, id: &str) -> &[project_kernel::SavedViewSetting] {
-        self.by_saved_view.get(id).map_or(&[], Vec::as_slice)
+    fn unsaved_of(&self, id: &str) -> &[project_kernel::SavedViewSetting] {
+        self.unsaved.get(id).map_or(&[], Vec::as_slice)
     }
 
-    /// Sets `setting` of `saved_view` in place of the value set before; the saved value sets
-    /// nothing.
-    fn set(&mut self, saved_view: &SavedView, setting: project_kernel::SavedViewSetting) {
-        let settings = self
-            .by_saved_view
-            .entry(saved_view.id().to_string())
-            .or_default();
+    /// Sets `setting` of the view `id` with the settings `saved` in place of the value set
+    /// before; the saved value sets nothing.
+    fn set(
+        &mut self,
+        id: &str,
+        saved: &project_kernel::SavedViewSettings,
+        setting: project_kernel::SavedViewSetting,
+    ) {
+        let settings = self.unsaved.entry(id.to_string()).or_default();
         settings.retain(|other| !other.sets_same(&setting));
-        if is_new(saved_view, &setting) {
+        if saved.with(&setting) != *saved {
             settings.push(setting);
         }
         if settings.is_empty() {
-            self.by_saved_view.remove(saved_view.id());
+            self.unsaved.remove(id);
         }
     }
 }
 
-/// Whether `setting` is another value than `saved_view` has saved.
-fn is_new(saved_view: &SavedView, setting: &project_kernel::SavedViewSetting) -> bool {
-    let saved = saved_view.settings();
-    saved.with(setting) != saved
+/// What the view `id` of `snapshot` has saved: a Saved View its settings, a floor plan View the
+/// standards. An ID that is neither is an invalid change.
+fn saved_settings(
+    snapshot: &ProjectSnapshot,
+    id: &str,
+) -> Result<project_kernel::SavedViewSettings, ProjectKernelError> {
+    let is_floor_plan = snapshot
+        .views()
+        .iter()
+        .any(|view| view.id() == id && view.storey_reference().is_some());
+    if is_floor_plan {
+        return Ok(Default::default());
+    }
+    saved_view_of(snapshot, id).map(SavedView::settings)
+}
+
+/// The Storey of `snapshot` whose floor plan `saved_view` shows, through its View; `None` if the
+/// project lacks one of them.
+fn storey_of<'s>(snapshot: &'s ProjectSnapshot, saved_view: &SavedView) -> Option<&'s str> {
+    let view = snapshot
+        .views()
+        .iter()
+        .find(|view| Some(view.id()) == saved_view.view_reference())?;
+    snapshot
+        .storeys()
+        .iter()
+        .map(|storey| storey.id())
+        .find(|id| Some(*id) == view.storey_reference())
 }
 
 impl Orchestrator {
-    /// „Saved View anlegen“: a new Saved View of a View of the project, with a name and a
-    /// scale. Accepted, it is the Undo Step „Saved View anlegen“. An error means there is no
-    /// open project, the kernel refuses the change (an empty name, an ID that is no View, a
-    /// scale that is not above 0) or the project folder could not be read or written.
+    /// „Saved View anlegen“: a new Saved View of a View of the project, with a name, a scale
+    /// and the combinations of the plan shown. Accepted, it is the Undo Step „Saved View
+    /// anlegen“. An error means there is no open project, the kernel refuses the change (an empty
+    /// name, an ID that is no View, a scale that is not above 0, an unknown combination) or the
+    /// project folder could not be read or written.
     pub fn create_saved_view(
         &mut self,
         saved_view: &NewSavedView,
@@ -180,34 +292,72 @@ impl Orchestrator {
         self.apply(&ProjectChange::CreateSavedView(saved_view.into()))
     }
 
+    /// Opens the Saved View `id` (#583): the state has a scene of its own for it
+    /// ([`ProjectState::view_scenes`]), drawn as it is shown, until [`Self::close_saved_view`],
+    /// or until the project no longer has it or its floor plan. No component is built for it.
+    /// Nothing is written. An error means there is no open project, `id` is no Saved View or its
+    /// floor plan is missing.
+    pub fn open_saved_view(&mut self, id: &str) -> Result<ProjectState, OrchestratorError> {
+        let snapshot = &self.current_project()?.snapshot;
+        let refused = |error| kernel_error(snapshot.root(), error);
+        let saved_view = saved_view_of(snapshot, id).map_err(refused)?;
+        if storey_of(snapshot, saved_view).is_none() {
+            return Err(OrchestratorError::ViewMissing { id: id.to_string() });
+        }
+        if self.view_sessions.open.iter().any(|open| open == id) {
+            return self.project_state();
+        }
+        self.view_sessions.open.push(id.to_string());
+        self.redraw()
+    }
+
+    /// Closes the Saved View `id`: its scene goes, and what is unsaved of it is forgotten, so
+    /// that opened again it is as saved (#581). An ID that is not open, also one that is gone,
+    /// is no error. An error means there is no open project.
+    pub fn close_saved_view(&mut self, id: &str) -> Result<ProjectState, OrchestratorError> {
+        self.view_sessions.unsaved.remove(id);
+        self.view_sessions.open.retain(|open| open != id);
+        if let Some(project) = &mut self.open_project {
+            project.scenes.per_view.retain(|scene| scene.view_id != id);
+        }
+        self.project_state()
+    }
+
     /// Shows the Saved View `id` with `settings` instead of the saved ones (#581), all or, with
     /// one it cannot have, none; the saved value again takes the one set back. It holds for the
-    /// session through every other change of the project, until [`Self::save_saved_view`] or
-    /// [`Self::reset_saved_view`], or until the project no longer has the Saved View; nothing is
-    /// written, so there is neither a Working Change nor an Undo Step. An error means there is no
-    /// open project, `id` is no Saved View or a value is one it cannot have.
+    /// session through every other change of the project, until [`Self::save_saved_view`],
+    /// [`Self::reset_saved_view`] or [`Self::close_saved_view`], or until the project no longer
+    /// has the Saved View; nothing is written, so there is neither a Working Change nor an Undo
+    /// Step, and no component is built. `id` may also be a floor plan View (#583), which takes
+    /// combinations, e.g. the Pen Set, in place of the standards until the project is closed;
+    /// its scale is up to its tab. An error means there is no open project, `id` is neither or a
+    /// value is one it cannot have.
     pub fn change_saved_view(
         &mut self,
         id: &str,
         settings: &[SavedViewSetting],
     ) -> Result<ProjectState, OrchestratorError> {
-        let project = self
-            .open_project
-            .as_ref()
-            .ok_or(OrchestratorError::NoOpenProject)?;
-        let refused = |error| kernel_error(project.snapshot.root(), error);
-        let saved_view = saved_view_of(&project.snapshot, id).map_err(refused)?;
+        let snapshot = &self.current_project()?.snapshot;
+        let refused = |error| kernel_error(snapshot.root(), error);
+        let saved = saved_settings(snapshot, id).map_err(refused)?;
         let settings = settings
             .iter()
             .map(project_kernel::SavedViewSetting::from)
             .collect::<Vec<_>>();
+        let has_scale = settings
+            .iter()
+            .any(|setting| matches!(setting, project_kernel::SavedViewSetting::Scale(_)));
+        if has_scale {
+            // Only a Saved View has a scale.
+            saved_view_of(snapshot, id).map_err(refused)?;
+        }
         for setting in &settings {
-            setting.check().map_err(refused)?;
+            setting.check(snapshot).map_err(refused)?;
         }
         for setting in settings {
-            self.unsaved_settings.set(saved_view, setting);
+            self.view_sessions.set(id, &saved, setting);
         }
-        self.project_state()
+        self.redraw()
     }
 
     /// „Saved View speichern“ (#581): writes what was set of the Saved View `id` into its record,
@@ -218,15 +368,17 @@ impl Orchestrator {
     pub fn save_saved_view(&mut self, id: &str) -> Result<ChangeResult, OrchestratorError> {
         self.apply(&ProjectChange::ChangeSavedView(SavedViewEdit {
             id: id.to_string(),
-            settings: self.unsaved_settings.of(id).to_vec(),
+            settings: self.view_sessions.unsaved_of(id).to_vec(),
         }))
     }
 
-    /// „Zurücksetzen“ (#581), also when the tab of the Saved View `id` is closed: it is shown as
-    /// it is saved. An ID without anything unsaved, also one that is gone, changes nothing. An
-    /// error means there is no open project.
+    /// „Zurücksetzen“ (#581): the Saved View `id` is shown as it is saved, a floor plan View
+    /// with the standards. An ID without anything unsaved, also one that is gone, changes
+    /// nothing. An error means there is no open project.
     pub fn reset_saved_view(&mut self, id: &str) -> Result<ProjectState, OrchestratorError> {
-        self.unsaved_settings.by_saved_view.remove(id);
-        self.project_state()
+        match self.view_sessions.unsaved.remove(id) {
+            Some(_) => self.redraw(),
+            None => self.project_state(),
+        }
     }
 }

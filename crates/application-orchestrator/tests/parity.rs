@@ -5618,3 +5618,52 @@ fn saved_view_speichern() {
         ],
     );
 }
+
+/// The mock keeps the open Saved Views and what each is drawn with like the backend (#583).
+#[test]
+fn the_mock_draws_each_open_saved_view_with_its_own_pen_set() {
+    let set = |id: &str, pen_set: Value| {
+        call(
+            "changeSavedView",
+            json!([id, [{ "setting": "combination", "kind": "penSet", "id": pen_set }]]),
+        )
+    };
+    let create = |name: &str, combinations: Value| {
+        call(
+            "createSavedView",
+            json!([{ "viewId": "view-001", "name": name, "scale": 50.0, "combinations": combinations }]),
+        )
+    };
+    let open = |id: &str| call("openSavedView", json!([id]));
+    let close = |id: &str| call("closeSavedView", json!([id]));
+    check_parity(
+        "saved-view-stiftset",
+        "Stiftset in der Saved View (#583): eine Saved View mit dem Stiftset des Grundrisses, eine mit unbekanntem abgelehnt, eine ohne; Öffnen gibt jeder ihre Szene, eine unbekannte nicht; ein Stiftset gilt nur in seiner Saved View und ist ungespeichert, ein unbekanntes und eine Art, die eine Saved View nicht hat, sind abgelehnt; am Grundriss lässt es sich wählen, aber weder Maßstab noch Speichern; Speichern, Rückgängig, zurück auf den Standard; Schließen verwirft Ungespeichertes.",
+        &[
+            create("Umbau", json!([{ "kind": "penSet", "id": "pen-set-002" }])),
+            create("Fremd", json!([{ "kind": "penSet", "id": "pen-set-999" }])),
+            create("Übersicht", json!([])),
+            open("saved-view-009"),
+            open("saved-view-002"),
+            open("saved-view-001"),
+            set("saved-view-002", json!("pen-set-003")),
+            set("saved-view-002", json!("pen-set-999")),
+            call(
+                "changeSavedView",
+                json!(["saved-view-002", [{ "setting": "combination", "kind": "layer", "id": "layer-001" }]]),
+            ),
+            set("view-001", json!("pen-set-004")),
+            call(
+                "changeSavedView",
+                json!(["view-001", [{ "setting": "scale", "value": 50.0 }]]),
+            ),
+            call("saveSavedView", json!(["view-001"])),
+            call("saveSavedView", json!(["saved-view-002"])),
+            call("undo", json!([])),
+            set("saved-view-001", Value::Null),
+            close("saved-view-001"),
+            close("saved-view-009"),
+            open("saved-view-001"),
+        ],
+    );
+}

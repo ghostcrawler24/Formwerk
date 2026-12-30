@@ -18,6 +18,7 @@ import type {
 import { storeyMissingOnBranch } from "./Branches";
 import type { MockProjectState } from "./MockProject";
 import type { MockRuleDisplay } from "./OverrideRules";
+import type { MockPlans } from "./SavedViews";
 import { derivedState } from "./Scene";
 import { workingChanges } from "./WorkingChanges";
 
@@ -66,12 +67,12 @@ export function compareScene(
   storeyId: string,
   subject: { readonly state: MockProjectState; readonly branch: string | null },
   committed: { readonly id: string; readonly state: MockProjectState } | null,
-  planPenSets: ReadonlyMap<string, string>,
+  plans: MockPlans,
   renovationFilter: string | null,
   rules: MockRuleDisplay,
 ): CompareScene | string {
   const sceneOf = (state: MockProjectState): StoreyScene | undefined =>
-    derivedState(state, planPenSets, renovationFilter, rules, NO_HISTORY).scenes.find(
+    derivedState(state, plans, renovationFilter, rules, NO_HISTORY).scenes.find(
       (scene) => scene.storeyId === storeyId,
     );
   const scene = sceneOf(subject.state);
@@ -109,12 +110,12 @@ export function compareScene(
 export function compareModelScene(
   current: MockProjectState,
   committed: { readonly id: string; readonly state: MockProjectState } | null,
-  planPenSets: ReadonlyMap<string, string>,
+  plans: MockPlans,
   renovationFilter: string | null,
   rules: MockRuleDisplay,
 ): CompareModelScene {
   const modelOf = (state: MockProjectState) =>
-    derivedState(state, planPenSets, renovationFilter, rules, NO_HISTORY).allStoreysScene;
+    derivedState(state, plans, renovationFilter, rules, NO_HISTORY).allStoreysScene;
   const scene = modelOf(current);
   const base = committed === null ? undefined : modelOf(withLayersOf(committed.state, current));
   const changes = workingChanges(committed?.state ?? null, current).entries;

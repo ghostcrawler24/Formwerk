@@ -1062,8 +1062,8 @@ async deleteNote(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
  * „Saved View anlegen“ (#580): a new Saved View `saved-views/saved-view-<n>.json` of the
  * View `saved_view.viewId`, with a name and a scale; it is in `ProjectState.savedViews`
  * then. One Undo Step „Saved View anlegen“ and a Working Change. An error without an open
- * project, for an empty name, for an ID that is no View and for a scale that is not above
- * 0 („invalid change: …“).
+ * project, for an empty name, for an ID that is no View, for a scale that is not above 0
+ * and for a combination the project lacks („invalid change: …“).
  */
 async createSavedView(savedView: NewSavedView) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
@@ -1078,7 +1078,8 @@ async createSavedView(savedView: NewSavedView) : Promise<Result<ChangeResult, Er
  * session only: neither a Working Change nor an Undo Step. `ProjectState.savedViews` names
  * what is saved, what is shown and whether they differ; the saved value again takes the one
  * set back. An error without an open project, for an ID that is no Saved View and for a
- * value it cannot have („invalid change: …“); then nothing is set.
+ * value it cannot have („invalid change: …“); then nothing is set. `id` may also be a floor
+ * plan View (#583), which takes combinations, e.g. the Pen Set, until the project is closed.
  */
 async changeSavedView(id: string, settings: SavedViewSetting[]) : Promise<Result<ProjectState, ErrorMessage>> {
     try {
@@ -1102,12 +1103,38 @@ async saveSavedView(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
 }
 },
 /**
- * „Zurücksetzen“ (#581), also when its tab is closed: shows the Saved View `id` as it is
+ * „Zurücksetzen“ (#581): shows the Saved View `id` as it is
  * saved. An ID with nothing unsaved changes nothing. An error without an open project.
  */
 async resetSavedView(id: string) : Promise<Result<ProjectState, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("reset_saved_view", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Opens the Saved View `id` (#583): `ProjectState.viewScenes` has a scene of its own for
+ * it, drawn as it is shown, until it is closed. Nothing is written and no component built.
+ * An error without an open project, for an ID that is no Saved View and without its floor
+ * plan.
+ */
+async openSavedView(id: string) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("open_saved_view", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Closes the Saved View `id`: its scene and what is unsaved of it go. An ID that is not
+ * open changes nothing. An error without an open project.
+ */
+async closeSavedView(id: string) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("close_saved_view", { id }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1722,23 +1749,6 @@ async adjustWalls(wallAdjust: WallAdjust) : Promise<Result<ChangeResult, ErrorMe
 async multiplyObjects(transform: ObjectTransform) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("multiply_objects", { transform }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
- * Draws the floor plan of the Storey `storey_id` with the Pen Set `pen_set_id`, with
- * `null` with the first one again (#185): the state of the project, whose scene of that
- * Storey holds the pens of that Pen Set and its ID (`penSetId`); a Pen Set the project
- * does not have draws with the first. The choice holds for the session through every
- * change, until the project is opened again; nothing is written, so there is neither a
- * Working Change nor an Undo Step, and no wall goes to the engine. An error without an
- * open project.
- */
-async choosePlanPenSet(storeyId: string, penSetId: string | null) : Promise<Result<ProjectState, ErrorMessage>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("choose_plan_pen_set", { storeyId, penSetId }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -3436,7 +3446,7 @@ export type CadAttributeEntry = { id: string; name: string;
  */
 values: ObjectParameter[]; 
 /**
- * How many components and other entries use it; it cannot be deleted while above 0.
+ * How many components, other entries and Saved Views use it; it cannot be deleted while above 0.
  */
 usages: number }
 /**
@@ -4500,7 +4510,12 @@ name: string;
 /**
  * The denominator of its scale, 50 for 1:50.
  */
-scale: number }
+scale: number; 
+/**
+ * The combinations it is shown with, e.g. the Pen Set of the plan shown (#583); left out,
+ * the standards.
+ */
+combinations?: ViewCombination[] }
 /**
  * Input of „Decke anlegen“, as the UI sends it; lengths in metres.
  */
@@ -5194,9 +5209,16 @@ diagnostics: ProjectDiagnostic[];
  */
 geometryHints: GeometryHint[]; 
 /**
- * The scene of each Storey, in the order of `storeys`.
+ * The scene of each Storey, in the order of `storeys`, its floor plan as the View of the
+ * Storey is shown.
  */
 scenes: StoreyScene[]; 
+/**
+ * The scene of each Saved View open in a tab (#583), in the order they were opened: the
+ * Storey of its View, drawn as the Saved View is shown. So this is also the list of the
+ * open ones. Optional in TypeScript like `saved_views`.
+ */
+viewScenes?: ViewScene[]; 
 /**
  * The scene of all Storeys together, for the 3D view.
  */
@@ -5395,7 +5417,11 @@ export type SavedViewSetting =
 /**
  * The denominator of the scale, 50 for 1:50; above 0.
  */
-{ setting: "scale"; value: number }
+{ setting: "scale"; value: number } | 
+/**
+ * The combination of a kind by its ID, e.g. the Pen Set (#583); `null` for the standard.
+ */
+{ setting: "combination"; kind: CadAttributeKind; id: string | null }
 /**
  * What a Saved View shows its View with (#581).
  */
@@ -5403,7 +5429,12 @@ export type SavedViewSettings = {
 /**
  * The denominator of the scale, 50 for 1:50; 100 if the record has none that counts.
  */
-scale: number }
+scale: number; 
+/**
+ * The combination of each kind it names, e.g. its Pen Set (#583); for a kind left out, and
+ * for an entry the project lacks, the standard counts.
+ */
+combinations: ViewCombination[] }
 /**
  * How the floor plan draws a component beside what its pieces say (#587).
  */
@@ -6209,8 +6240,8 @@ lines: SceneLine[];
  */
 lineTypes: SceneLineType[]; 
 /**
- * ID of the Pen Set whose pens `pens` are: the one chosen for the floor plan of the
- * Storey, else the first of the project (#185); `null` without a Pen Set. Optional in
+ * ID of the Pen Set whose pens `pens` are: the one the view of the floor plan
+ * is shown with, else the first of the project (#185); `null` without a Pen Set. Optional in
  * TypeScript, so that a scene without it is drawn with the first.
  */
 penSetId?: string | null; 
@@ -6308,6 +6339,26 @@ export type Transformation =
  * its own file, which overrides the type („überschrieben“).
  */
 export type ValueOrigin = "type" | "override"
+/**
+ * The combination of a kind a view is shown with, e.g. its Pen Set (#583).
+ */
+export type ViewCombination = { 
+/**
+ * Its kind, e.g. `penSet`.
+ */
+kind: CadAttributeKind; 
+/**
+ * The ID of the entry, e.g. `pen-set-002`.
+ */
+id: string }
+/**
+ * The scene of an open Saved View (#583): the Storey of its View, drawn as it is shown.
+ */
+export type ViewScene = { 
+/**
+ * ID of the Saved View, e.g. `saved-view-001`.
+ */
+viewId: string; scene: StoreyScene }
 /**
  * The unit of volumes: cubic metres.
  */

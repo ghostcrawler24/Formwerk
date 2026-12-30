@@ -677,6 +677,7 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
                 view_id: "view-001".to_string(),
                 name: "Umbau 1:50".to_string(),
                 scale: 50.0,
+                settings: Vec::new(),
             }),
             "Saved View anlegen",
             "Die Saved View wurde nicht angelegt",

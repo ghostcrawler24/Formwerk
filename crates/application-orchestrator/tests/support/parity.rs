@@ -270,13 +270,14 @@ fn play(
             .map(|state| opening_lines_view(&state))
             .map_err(ErrorMessage::from);
     }
-    // Setting and resetting a Saved View (#581) likewise.
-    if method == "changeSavedView" || method == "resetSavedView" {
+    // Setting, resetting, opening and closing a Saved View (#581, #583) likewise.
+    if let "changeSavedView" | "resetSavedView" | "openSavedView" | "closeSavedView" = method {
         let id = arg::<String>(args, 0);
-        return if method == "changeSavedView" {
-            orchestrator.change_saved_view(&id, &arg::<Vec<_>>(args, 1))
-        } else {
-            orchestrator.reset_saved_view(&id)
+        return match method {
+            "changeSavedView" => orchestrator.change_saved_view(&id, &arg::<Vec<_>>(args, 1)),
+            "resetSavedView" => orchestrator.reset_saved_view(&id),
+            "openSavedView" => orchestrator.open_saved_view(&id),
+            _ => orchestrator.close_saved_view(&id),
         }
         .map(|state| state_view(&state))
         .map_err(ErrorMessage::from);
@@ -835,6 +836,15 @@ fn state_view(state: &ProjectState) -> Value {
     // The Saved Views only where there are some, so the files from before stay (#580).
     if !state.saved_views.is_empty() {
         view.insert("savedViews".to_string(), value["savedViews"].clone());
+    }
+    // The scenes of the open ones with their Pen Set, likewise (#583).
+    if !state.view_scenes.is_empty() {
+        let scenes = each(&value["viewScenes"], |view| {
+            let mut scene = scene_view(&view["scene"]);
+            scene["penSetId"] = view["scene"]["penSetId"].clone();
+            json!({ "viewId": view["viewId"], "scene": scene })
+        });
+        view.insert("viewScenes".to_string(), scenes);
     }
     Value::Object(view)
 }

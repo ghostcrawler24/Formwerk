@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import { useBackend } from "../backend/BackendContext";
-import type { ProjectStorey } from "../backend/BackendClient";
+import type { ProjectStorey, ViewCombination } from "../backend/BackendClient";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { createdIds, type ChangeHandler } from "./Changes";
 import { floorPlanTitle } from "./FloorPlan";
@@ -11,11 +11,15 @@ import { paperScaleOptions, paperScaleText } from "./PaperScales";
 /** The id of the dialog „Saved View anlegen“ (#580) with the layout contract. */
 export const NEW_SAVED_VIEW_DIALOG = "new-saved-view";
 
-/** What a new Saved View keeps: the floor plan shown, the View `viewId` of `storey`, 1:`scale`. */
+/**
+ * What a new Saved View keeps: the floor plan shown, the View `viewId` of `storey`, 1:`scale`, and
+ * the combinations it is shown with, e.g. its Pen Set (#583).
+ */
 export interface CapturedView {
   readonly viewId: string;
   readonly storey: ProjectStorey;
   readonly scale: number;
+  readonly combinations: readonly ViewCombination[];
 }
 
 /**
@@ -57,7 +61,7 @@ function NewSavedViewDialog({
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
-  const { viewId, storey } = captured;
+  const { viewId, storey, combinations } = captured;
   const [scale, setScale] = useState(captured.scale);
   // `null` until it is typed.
   const [typedName, setTypedName] = useState<string | null>(null);
@@ -76,7 +80,12 @@ function NewSavedViewDialog({
     setBusy(true);
     setRefusal(null);
     try {
-      const result = await backend.createSavedView({ viewId, name: name.trim(), scale });
+      const result = await backend.createSavedView({
+        viewId,
+        name: name.trim(),
+        scale,
+        combinations: [...combinations],
+      });
       if (result.status === "error") {
         setRefusal(result.error.message);
         return;
@@ -95,7 +104,7 @@ function NewSavedViewDialog({
 
   return (
     <form className="dialog-form" onSubmit={(event) => void create(event)}>
-      <p className="dialog-note">{`Hält den ${floorPlanTitle(storey)} mit Name und Maßstab fest.`}</p>
+      <p className="dialog-note">{`Hält den ${floorPlanTitle(storey)} mit Name, Maßstab und Stiftset fest.`}</p>
       <label className="field">
         <span className="field-label">Name</span>
         <input

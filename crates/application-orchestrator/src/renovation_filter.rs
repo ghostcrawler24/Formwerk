@@ -1,10 +1,9 @@
 //! The Umbau-Filter of the floor plan (#326): which components, by their Renovation Status
 //! (#319), the scenes show. The filters are named entries of the project in
 //! `cad/renovation-filters.json` (#586, see `renovation_filters.rs` of the kernel). Which one
-//! applies holds, like the Pen Set, for the session and not in the project: choosing writes
-//! nothing, is no Undo Step and ends when a project is opened or closed (the orchestrator
-//! keeps it beside the Pen Sets, and the state names it for the UI); without a choice the
-//! first entry applies. Components it hides are left out of every scene, in 2D and in 3D, and
+//! applies holds for the session and not in the project: choosing writes nothing, is no Undo
+//! Step and ends when a project is opened or closed (the state names it for the UI); without a
+//! choice the first entry applies. Components it hides are left out of every scene, in 2D and in 3D, and
 //! no selection takes them, like those on a hidden Layer (#171), but independently of the
 //! Layers. With Saved Views (M14) the view keeps it. How it draws the components it keeps
 //! (#587) is in `scene/appearance.rs`.

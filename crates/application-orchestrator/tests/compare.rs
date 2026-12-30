@@ -17,7 +17,7 @@ use application_orchestrator::{
 mod support;
 use support::{
     FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
-    set_test_author, wall_from,
+    pen_set, set_test_author, wall_from,
 };
 
 /// The supplied Umbau-Filter „Abbruch und Bestand“.
@@ -289,7 +289,7 @@ fn the_pen_set_of_the_view_holds_for_what_comes_from_the_commit() {
         .unwrap();
 
     let state = orchestrator
-        .choose_plan_pen_set("storey-ground", Some("pen-set-003"))
+        .change_saved_view("view-001", &[pen_set("pen-set-003")])
         .unwrap();
     let draft = orchestrator
         .compare_scene("storey-ground", &CompareBase::LastCommit, None)

@@ -121,7 +121,7 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
                 ? looksView(data as ProjectState)
               : call === "chooseModelViewOptions"
                 ? openingLinesView(data as ProjectState)
-              : call === "switchBranch" || call === "mergeFinish" || call === "changeSavedView" || call === "resetSavedView"
+              : call === "switchBranch" || call === "mergeFinish" || call === "changeSavedView" || call === "resetSavedView" || call === "openSavedView" || call === "closeSavedView"
                 ? stateView(data as ProjectState)
                 : call === "branchScene"
                   ? sceneView(data as StoreyScene)
@@ -592,6 +592,15 @@ function stateView(state: ProjectState): unknown {
     scenes: state.scenes.map(sceneView),
     // The Saved Views only where there are some, as in the Golden Files (#580).
     ...((state.savedViews ?? []).length > 0 ? { savedViews: state.savedViews } : {}),
+    // The scenes of the open ones with their Pen Set, likewise (#583).
+    ...((state.viewScenes ?? []).length > 0
+      ? {
+          viewScenes: (state.viewScenes ?? []).map(({ viewId, scene }) => ({
+            viewId,
+            scene: { ...(sceneView(scene) as object), penSetId: scene.penSetId },
+          })),
+        }
+      : {}),
   };
 }
 

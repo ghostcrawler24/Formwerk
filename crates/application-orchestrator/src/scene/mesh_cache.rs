@@ -14,8 +14,11 @@ use project_kernel::{
 use super::appearance::{component_appearances, scene_appearances};
 use super::plan::PlanAttributes;
 use super::source::ComponentSource;
-use super::types::{AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene};
+use super::types::{
+    AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene, ViewScene,
+};
 use super::visibility::ShownComponents;
+use crate::plan_views::{OpenView, PlanDisplay};
 use crate::profile::Stage;
 use crate::progress::Progress;
 use crate::state_scene::StatePainter;
@@ -24,6 +27,8 @@ use crate::state_scene::StatePainter;
 pub(crate) struct ProjectScenes {
     /// One scene per Storey, in the order of the project's Storeys.
     pub(crate) per_storey: Vec<StoreyScene>,
+    /// One scene per open Saved View (#583), in the order they were opened.
+    pub(crate) per_view: Vec<ViewScene>,
     /// The scene of all Storeys together, for the 3D view.
     pub(crate) all_storeys: AllStoreysScene,
     /// The components the engine rejected, in the order of the project's walls and then of
@@ -45,9 +50,10 @@ impl MeshCache {
     /// `renovation` keeps are built, and those an Override-Regel of `rules` shows in the plan all
     /// the same (#590, see [`ShownComponents`]), and only those with a new cache key go to the
     /// engine; a rejection is kept like a mesh until the component changes. Components that no
-    /// longer exist or have changed leave the memory. The floor plan of each Storey is drawn
-    /// with the Pen Set `pen_sets` give it (#185) and as `renovation` draws each status (#587)
-    /// and `rules` what their criteria hit.
+    /// longer exist or have changed leave the memory. The floor plan of each Storey, and
+    /// of each open Saved View (#583), is drawn as the `views` of the painter say, e.g. with its
+    /// Pen Set (#185), as `renovation` draws each status (#587) and as `rules` say of what their
+    /// criteria hit; all with the same bodies.
     /// With `view`, the Layers of that state count
     /// for what is hidden instead of those of `snapshot`, e.g. for the commit a view compares
     /// with (#386). The floor plans are drawn with `options` (#588). `profiler` measures what is
@@ -147,6 +153,7 @@ impl MeshCache {
                 .collect()
         };
         let surfaces = derive_surfaces(snapshot);
+        let views = &painter.views;
         let in_model: Vec<&dyn ComponentSource> = components
             .iter()
             .copied()
@@ -167,53 +174,59 @@ impl MeshCache {
                 .copied()
                 .filter(|component| !shown.in_plan(component.entity_id()))
         };
+        // The scene of a Storey, its floor plan drawn with `display`.
+        let scene_of = |storey: &Storey, display: &PlanDisplay| {
+            let of_storey = on_storey(storey.id());
+            let meshes = meshes_of(&of_storey);
+            let walls = of_storey
+                .iter()
+                .filter_map(|component| component.scene_wall())
+                .map(|wall| wall.with_lock(&locked).with_ai_access(&locked_for_ai))
+                .collect();
+            let slabs = of_storey.iter().copied().filter_map(slab_of).collect();
+            let openings = of_storey.iter().copied().filter_map(opening_of).collect();
+            let drawn: Vec<&dyn ComponentSource> = of_storey
+                .into_iter()
+                .filter(|component| built(*component).is_ok())
+                .collect();
+            let pen_set_id = display.pen_set(snapshot);
+            let appearances =
+                component_appearances(snapshot, pen_set_id, &painter.renovation, looks, &drawn);
+            let plan = PlanAttributes::of(snapshot, pen_set_id)
+                .with_options(painter.options.clone())
+                .plan(&drawn, storey.elevation() + CUT_PLANE_HEIGHT, &appearances);
+            StoreyScene {
+                pen_set_id: pen_set_id.map(str::to_string),
+                cut_polygons: plan.cut_polygons,
+                outlines: plan.outlines,
+                hatch_patterns: plan.hatch_patterns,
+                pens: plan.pens,
+                lines: plan.lines,
+                line_types: plan.line_types,
+                storey_id: storey.id().to_string(),
+                surfaces: surfaces_of(&meshes, &surfaces),
+                walls,
+                slabs: Some(slabs),
+                openings: Some(openings),
+                appearances: scene_appearances(&appearances),
+                meshes,
+            }
+        };
+        let view_scene = |view: &OpenView| {
+            let storey = storeys
+                .iter()
+                .find(|storey| storey.id() == view.storey_id)?;
+            Some(ViewScene {
+                view_id: view.id.clone(),
+                scene: scene_of(storey, &view.display),
+            })
+        };
         ProjectScenes {
             per_storey: storeys
                 .iter()
-                .map(|storey| {
-                    let of_storey = on_storey(storey.id());
-                    let meshes = meshes_of(&of_storey);
-                    let walls = of_storey
-                        .iter()
-                        .filter_map(|component| component.scene_wall())
-                        .map(|wall| wall.with_lock(&locked).with_ai_access(&locked_for_ai))
-                        .collect();
-                    let slabs = of_storey.iter().copied().filter_map(slab_of).collect();
-                    let openings = of_storey.iter().copied().filter_map(opening_of).collect();
-                    let drawn: Vec<&dyn ComponentSource> = of_storey
-                        .into_iter()
-                        .filter(|component| built(*component).is_ok())
-                        .collect();
-                    // With the pens of the Pen Set of the Storey's floor plan (#185).
-                    let pen_set_id = painter.pen_sets.of(snapshot, storey.id());
-                    let appearances = component_appearances(
-                        snapshot,
-                        pen_set_id,
-                        &painter.renovation,
-                        looks,
-                        &drawn,
-                    );
-                    let plan = PlanAttributes::of(snapshot, pen_set_id)
-                        .with_options(painter.options.clone())
-                        .plan(&drawn, storey.elevation() + CUT_PLANE_HEIGHT, &appearances);
-                    StoreyScene {
-                        pen_set_id: pen_set_id.map(str::to_string),
-                        cut_polygons: plan.cut_polygons,
-                        outlines: plan.outlines,
-                        hatch_patterns: plan.hatch_patterns,
-                        pens: plan.pens,
-                        lines: plan.lines,
-                        line_types: plan.line_types,
-                        storey_id: storey.id().to_string(),
-                        surfaces: surfaces_of(&meshes, &surfaces),
-                        walls,
-                        slabs: Some(slabs),
-                        openings: Some(openings),
-                        appearances: scene_appearances(&appearances),
-                        meshes,
-                    }
-                })
+                .map(|storey| scene_of(storey, &views.of_storey(storey.id())))
                 .collect(),
+            per_view: views.open.iter().filter_map(view_scene).collect(),
             all_storeys: AllStoreysScene {
                 surfaces: surfaces_of(&all_meshes, &surfaces),
                 plan_hidden_slabs: only_in_model().filter_map(slab_of).collect(),

@@ -547,6 +547,12 @@ export function attributeUsages(state: MockProjectState): Map<string, string[]> 
       }
     }
   }
+  // The combinations the Saved Views name (#583), of every kind.
+  for (const { id: savedViewId, saved } of state.project.savedViews ?? []) {
+    for (const { id } of saved.combinations) {
+      usages.set(id, [...(usages.get(id) ?? []), savedViewId]);
+    }
+  }
   return usages;
 }
 

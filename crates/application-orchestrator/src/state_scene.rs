@@ -11,13 +11,12 @@ use std::sync::Arc;
 use geometry::GeometryEngine;
 use project_kernel::{DerivedModel, MergeSide, ProjectSnapshot};
 
-use crate::plan_pen_sets::PlanPenSets;
+use crate::plan_views::PlanViews;
 use crate::profile::Profiler;
 use crate::progress::Progress;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay, RuleDisplay};
 use crate::{
-    AllStoreysScene, OpenProject, Orchestrator, OrchestratorError, ProjectState, SceneMesh,
-    SceneOutline, StoreyScene,
+    AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
 };
 
 /// How many states stay in memory; the one drawn longest ago is forgotten first.
@@ -89,15 +88,15 @@ impl KeptStates {
 }
 
 /// How the scenes of a state, also of the open project, are drawn: by `engine`, with the
-/// components of `sources`, each floor plan with the Pen Set `pen_sets` give it, without what
-/// `renovation` (Umbau-Filter) hides, drawn as it and then `rules` say, and what is on a hidden
-/// Layer: of the
+/// components of `sources`, each floor plan as `views` say, without what `renovation`
+/// (Umbau-Filter) hides, drawn as it and then `rules` say, and what is on a hidden Layer: of the
 /// state itself, or with `view` of the state a view shows, e.g. for the base of the Compare
 /// Mode (#386).
 pub(crate) struct StatePainter<'a> {
     pub(crate) engine: &'a dyn GeometryEngine,
     pub(crate) sources: &'a ComponentSources,
-    pub(crate) pen_sets: &'a PlanPenSets,
+    /// What each floor plan is drawn with, and the open Saved Views (#583).
+    pub(crate) views: PlanViews,
     pub(crate) renovation: RenovationDisplay,
     /// The Override-Regeln (#590).
     pub(crate) rules: RuleDisplay,
@@ -258,46 +257,10 @@ impl<M: SceneMark> StateModel<M> {
 }
 
 impl Orchestrator {
-    /// The state of the open project with its scenes drawn anew, after another choice for the
-    /// session of what they are drawn with: the Pen Set, the Umbau-Filter, the
-    /// Modellansichtsoptionen or the Override-Regeln. Nothing is written.
-    pub(crate) fn redraw(&mut self) -> Result<ProjectState, OrchestratorError> {
-        let mut project = self
-            .open_project
-            .take()
-            .ok_or(OrchestratorError::NoOpenProject)?;
-        project.scenes = self.drawn(&project);
-        self.open_project = Some(project);
-        self.project_state()
-    }
-
-    /// The scenes of `project` drawn with what the session chose.
-    pub(crate) fn drawn(&mut self, project: &OpenProject) -> ProjectScenes {
-        let snapshot = &project.snapshot;
-        self.mesh_cache.scenes(
-            &StatePainter {
-                engine: self.geometry_engine.as_ref(),
-                sources: &self.component_sources,
-                pen_sets: &self.plan_pen_sets,
-                renovation: RenovationDisplay::of(snapshot, self.renovation_filter.as_deref()),
-                rules: RuleDisplay::of(snapshot, &self.override_rules, &project.id_aliases),
-                options: project_kernel::model_view_settings(
-                    snapshot,
-                    self.model_view_options.as_deref(),
-                ),
-                view: None,
-                profiler: &self.profiler,
-            },
-            snapshot,
-            &project.derived,
-            Progress::none(),
-        )
-    }
-
     /// The floor plan of the Storey `storey_id` in the commit `commit_id` of the open project,
     /// from its state in memory, without a checkout: the project folder and the
-    /// open project stay as they are. Drawn like the floor plans of the open project, with the
-    /// Pen Set chosen for the Storey and the Umbau-Filter of the session; `None` if its state
+    /// open project stay as they are. Drawn like the floor plans of the open project, as the
+    /// View of the Storey is shown and with the Umbau-Filter of the session; `None` if its state
     /// has no such Storey.
     pub(crate) fn commit_storey(
         &mut self,
@@ -346,16 +309,18 @@ impl Orchestrator {
         Ok(snapshot)
     }
 
-    /// The painter that draws like the floor plans of the open project, with the Pen Sets
-    /// chosen and the Umbau-Filter of the session, and the states kept.
+    /// The painter that draws like the floor plans of the open project, as the
+    /// Views of the Storeys are shown and with the Umbau-Filter of the session, and the states
+    /// kept.
     pub(crate) fn session_painter(&mut self) -> (StatePainter<'_>, &mut KeptStates) {
         let renovation = self.renovation_display();
         let rules = self.rule_display();
         let options = self.model_view_settings();
+        let views = self.storey_views();
         let painter = StatePainter {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,
-            pen_sets: &self.plan_pen_sets,
+            views,
             renovation,
             rules,
             options,
@@ -376,10 +341,11 @@ impl Orchestrator {
         let renovation = self.renovation_display();
         let rules = self.rule_display();
         let options = self.model_view_settings();
+        let views = self.storey_views();
         let painter = StatePainter {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,
-            pen_sets: &self.plan_pen_sets,
+            views,
             renovation,
             rules,
             options,

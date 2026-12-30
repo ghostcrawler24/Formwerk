@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Once};
 
 use application_orchestrator::{
-    ChangeResult, ChangeStatus, NewWall, Orchestrator, ParameterSetting, ProjectState,
-    WorkingChange, WorkingChanges,
+    CadAttributeKind, ChangeResult, ChangeStatus, NewWall, Orchestrator, ParameterSetting,
+    ProjectState, SavedViewSetting, WorkingChange, WorkingChanges,
 };
 use geometry::{DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Solid};
 use git2::{
@@ -635,4 +635,12 @@ pub fn walls_on(state: &ProjectState, storey_id: &str) -> Vec<String> {
         .iter()
         .map(|wall| wall.entity_id.clone())
         .collect()
+}
+
+/// The setting that draws a view with the Pen Set `id` (#583).
+pub fn pen_set(id: &str) -> SavedViewSetting {
+    SavedViewSetting::Combination {
+        kind: CadAttributeKind::PenSet,
+        id: Some(id.to_string()),
+    }
 }

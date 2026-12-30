@@ -10,7 +10,7 @@
 use project_kernel::{MergeItemKind, MergeSession, MergeSide, ProjectSnapshot};
 use serde::{Deserialize, Serialize};
 
-use crate::plan_pen_sets::PlanPenSets;
+use crate::plan_views::PlanViews;
 use crate::profile::Profiler;
 use crate::scene::{ComponentSources, RenovationDisplay, RuleDisplay};
 use crate::state_scene::{KeptStates, SceneMark, StateKey, StateModel, StatePainter, StatePlan};
@@ -105,11 +105,9 @@ impl Orchestrator {
         {
             return Err(error(&format!("Einen Storey „{storey_id}“ gibt es nicht.")));
         }
-        let pen_sets = PlanPenSets::default();
         let painter = merge_painter(
             self.geometry_engine.as_ref(),
             &self.component_sources,
-            &pen_sets,
             &self.profiler,
         );
         let states = &mut self.kept_states;
@@ -148,11 +146,9 @@ impl Orchestrator {
         let Some((snapshot, marks)) = preview(session, side) else {
             return Ok(None);
         };
-        let pen_sets = PlanPenSets::default();
         let painter = merge_painter(
             self.geometry_engine.as_ref(),
             &self.component_sources,
-            &pen_sets,
             &self.profiler,
         );
         let states = &mut self.kept_states;
@@ -194,18 +190,17 @@ fn preview(session: &MergeSession, side: MergeSide) -> Option<(ProjectSnapshot, 
     Some((preview.snapshot().clone(), marks))
 }
 
-/// The painter of the scenes of a merge: with the Pen Set the project gives each floor plan
-/// (`pen_sets` chose none), without Umbau-Filter and Override-Regeln.
+/// The painter of the scenes of a merge: each floor plan with the standards, e.g. the first
+/// Pen Set, without Umbau-Filter and Override-Regeln.
 fn merge_painter<'a>(
     engine: &'a dyn geometry::GeometryEngine,
     sources: &'a ComponentSources,
-    pen_sets: &'a PlanPenSets,
     profiler: &'a Profiler,
 ) -> StatePainter<'a> {
     StatePainter {
         engine,
         sources,
-        pen_sets,
+        views: PlanViews::default(),
         renovation: RenovationDisplay::default(),
         rules: RuleDisplay::default(),
         // A merge shows everything.

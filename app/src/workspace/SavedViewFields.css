@@ -1,0 +1,22 @@
+/* Die Einstellungen der gewählten Saved View im Navigator (#583): je Zeile Name und Auswahl. */
+.saved-view-fields {
+  display: grid;
+  gap: 4px;
+  padding: 2px 12px;
+}
+
+.saved-view-field {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.saved-view-field-label {
+  color: var(--dim);
+}
+
+.saved-view-field .field-input {
+  width: 100%;
+  min-width: 0;
+}

@@ -48,7 +48,7 @@ test("the layer editor lists the layers with how often each is used and greys ou
 
   const wand = within(dialog).getByRole("option", { name: /Wand/ });
   expect(wand).toHaveAttribute("aria-selected", "true");
-  expect(within(wand).getByTitle("Verwendet von 2 Bauteilen oder Attributen")).toHaveTextContent(
+  expect(within(wand).getByTitle("Verwendet von 2 Bauteilen, Attributen oder Saved Views")).toHaveTextContent(
     "2",
   );
   expect(within(dialog).getByRole("button", { name: "Löschen" })).toBeDisabled();

@@ -201,13 +201,14 @@ const STATES: Record<AnswersWith<ProjectState>, "locked" | "free"> = {
   openProject: "locked",
   cloneProject: "locked",
   projectState: "free",
-  choosePlanPenSet: "locked",
   chooseRenovationFilter: "locked",
   chooseModelViewOptions: "locked",
   chooseOverrideRules: "locked",
   changeSavedView: "locked",
-  // Closing the tab of a Saved View forgets what is unsaved in it, whatever runs (#581).
+  // „Zurücksetzen“ and the tabs of the Saved Views work whatever runs (#581, #583).
   resetSavedView: "free",
+  openSavedView: "free",
+  closeSavedView: "free",
   createBranchAt: "locked",
   switchBranch: "locked",
   migrateCurrentBranch: "locked",

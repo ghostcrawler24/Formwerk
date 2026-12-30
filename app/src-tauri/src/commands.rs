@@ -647,8 +647,8 @@ backend_commands! {
     /// „Saved View anlegen“ (#580): a new Saved View `saved-views/saved-view-<n>.json` of the
     /// View `saved_view.viewId`, with a name and a scale; it is in `ProjectState.savedViews`
     /// then. One Undo Step „Saved View anlegen“ and a Working Change. An error without an open
-    /// project, for an empty name, for an ID that is no View and for a scale that is not above
-    /// 0 („invalid change: …“).
+    /// project, for an empty name, for an ID that is no View, for a scale that is not above 0
+    /// and for a combination the project lacks („invalid change: …“).
     fn create_saved_view(saved_view: NewSavedView) -> Result<ChangeResult, ErrorMessage>
         => create_saved_view(&saved_view);
 
@@ -656,7 +656,8 @@ backend_commands! {
     /// session only: neither a Working Change nor an Undo Step. `ProjectState.savedViews` names
     /// what is saved, what is shown and whether they differ; the saved value again takes the one
     /// set back. An error without an open project, for an ID that is no Saved View and for a
-    /// value it cannot have („invalid change: …“); then nothing is set.
+    /// value it cannot have („invalid change: …“); then nothing is set. `id` may also be a floor
+    /// plan View (#583), which takes combinations, e.g. the Pen Set, until the project is closed.
     fn change_saved_view(id: String, settings: Vec<SavedViewSetting>)
         -> Result<ProjectState, ErrorMessage>
         => change_saved_view(&id, &settings);
@@ -666,10 +667,21 @@ backend_commands! {
     /// without an open project, for an ID that is no Saved View and with nothing unsaved.
     fn save_saved_view(id: String) -> Result<ChangeResult, ErrorMessage> => save_saved_view(&id);
 
-    /// „Zurücksetzen“ (#581), also when its tab is closed: shows the Saved View `id` as it is
+    /// „Zurücksetzen“ (#581): shows the Saved View `id` as it is
     /// saved. An ID with nothing unsaved changes nothing. An error without an open project.
     fn reset_saved_view(id: String) -> Result<ProjectState, ErrorMessage>
         => reset_saved_view(&id);
+
+    /// Opens the Saved View `id` (#583): `ProjectState.viewScenes` has a scene of its own for
+    /// it, drawn as it is shown, until it is closed. Nothing is written and no component built.
+    /// An error without an open project, for an ID that is no Saved View and without its floor
+    /// plan.
+    fn open_saved_view(id: String) -> Result<ProjectState, ErrorMessage> => open_saved_view(&id);
+
+    /// Closes the Saved View `id`: its scene and what is unsaved of it go. An ID that is not
+    /// open changes nothing. An error without an open project.
+    fn close_saved_view(id: String) -> Result<ProjectState, ErrorMessage>
+        => close_saved_view(&id);
 
     /// „Auswahl in <aktueller Branch> übernehmen“ (#389): the components `entity_ids` of the
     /// last commit of the Model Branch `branch` come into the current branch, by the rules of
@@ -1060,17 +1072,6 @@ backend_commands! {
     /// `transform_objects`, and nothing is written.
     fn multiply_objects(transform: ObjectTransform) -> Result<ChangeResult, ErrorMessage>
         => multiply_objects(&transform);
-
-    /// Draws the floor plan of the Storey `storey_id` with the Pen Set `pen_set_id`, with
-    /// `null` with the first one again (#185): the state of the project, whose scene of that
-    /// Storey holds the pens of that Pen Set and its ID (`penSetId`); a Pen Set the project
-    /// does not have draws with the first. The choice holds for the session through every
-    /// change, until the project is opened again; nothing is written, so there is neither a
-    /// Working Change nor an Undo Step, and no wall goes to the engine. An error without an
-    /// open project.
-    fn choose_plan_pen_set(storey_id: String, pen_set_id: Option<String>)
-        -> Result<ProjectState, ErrorMessage>
-        => choose_plan_pen_set(&storey_id, pen_set_id.as_deref());
 
     /// The Umbau-Filter of the floor plan (#326): chooses the Umbau-Filter `filter_id` of the
     /// project (#586; an ID it does not have stands for its first entry), which hides components

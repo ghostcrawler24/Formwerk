@@ -36,6 +36,7 @@ import {
   withSlabValues,
   type MockSlabParameters,
 } from "../SlabParameters";
+import { savedViews } from "../SavedViews";
 import { slopeErrors } from "../SlabSlopes";
 import {
   attributeUsages,
@@ -139,10 +140,12 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     }
 
     const usages = attributeUsages(state);
-    // The slabs and the Override-Regeln (#590) have errors of their own, see below.
+    // The slabs and the Override-Regeln (#590) have errors of their own, see below; a Saved View
+    // whose combination goes only warns (#583).
     const isRule = (id: string) => before.overrideRule.some((rule) => rule.id === id);
+    const isSavedView = (id: string) => savedViews(state.project).some((view) => view.id === id);
     const errors: ProjectDiagnostic[] = deleted.flatMap((id) =>
-      (usages.get(id) ?? []).filter((entityId) => !isSlab(state, entityId) && !isRule(entityId)).map((entityId) => ({
+      (usages.get(id) ?? []).filter((entityId) => !isSlab(state, entityId) && !isRule(entityId) && !isSavedView(entityId)).map((entityId) => ({
         severity: "error" as const,
         entityId,
         recordPath: `objects/${entityId}/object.json`,

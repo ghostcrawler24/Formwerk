@@ -14,7 +14,8 @@
 //! standard counts. A reference to a combination the project lacks is only a warning, and the
 //! standard counts too ([`SavedView::combination`]). The merge takes a Saved View per field
 //! like a Note. What a user sets of it, one [`SavedViewSetting`] each, stays in the session until
-//! „Saved View speichern“ writes it (#581). It goes with its View when the Storey is deleted (`floor_plan_view.rs`).
+//! „Saved View speichern“ writes it (#581). It goes with its View when the Storey is deleted
+//! (`floor_plan_view.rs`).
 
 use std::path::{Path, PathBuf};
 
@@ -34,7 +35,8 @@ const DISPLAY_STYLES: [&str; 2] = [HIDDEN_LINE, "wireframe"];
 /// The scale of a View without a Saved View, 1:100.
 const STANDARD_SCALE: f64 = 100.0;
 
-/// The fields that name one combination each, with the kind of entry under `cad/`.
+/// The fields that name one combination each, with the kind of entry under `cad/`. A kind here
+/// can be read, checked, set and saved ([`SavedViewSetting::Combination`]).
 const COMBINATIONS: [(&str, CadAttributeKind); 2] = [
     ("penSetRef", CadAttributeKind::PenSet),
     ("layerCombinationRef", CadAttributeKind::LayerCombination),
@@ -49,6 +51,9 @@ pub struct NewSavedView {
     pub name: String,
     /// The denominator of its scale, 50 for 1:50; above 0.
     pub scale: f64,
+    /// What else it is shown with, e.g. the Pen Set of the plan shown (#583); the standard
+    /// counts for the others.
+    pub settings: Vec<SavedViewSetting>,
 }
 
 /// What a Saved View shows its View with, as far as it can be set (#581): each field has its
@@ -57,36 +62,81 @@ pub struct NewSavedView {
 pub struct SavedViewSettings {
     /// The denominator of the scale, 50 for 1:50.
     pub scale: f64,
+    /// The combination of each kind it names, e.g. its Pen Set (#583), by its ID, whether the
+    /// project has it or not; for a kind left out the standard counts.
+    pub combinations: Vec<(CadAttributeKind, String)>,
+}
+
+impl Default for SavedViewSettings {
+    /// The standard, as a View without a Saved View has it.
+    fn default() -> Self {
+        Self {
+            scale: STANDARD_SCALE,
+            combinations: Vec::new(),
+        }
+    }
 }
 
 impl SavedViewSettings {
+    /// The ID of the combination of `kind` named, e.g. of the Pen Set; `None` for the standard.
+    pub fn combination(&self, kind: CadAttributeKind) -> Option<&str> {
+        reference(&self.combinations, kind)
+    }
+
     /// These settings with `setting` in its place.
     pub fn with(&self, setting: &SavedViewSetting) -> Self {
         let mut settings = self.clone();
         match setting {
             SavedViewSetting::Scale(scale) => settings.scale = *scale,
+            SavedViewSetting::Combination(kind, id) => {
+                let named = settings
+                    .combinations
+                    .iter()
+                    .position(|(named, _)| named == kind);
+                match (named, id) {
+                    (Some(index), Some(id)) => settings.combinations[index].1.clone_from(id),
+                    (Some(index), None) => {
+                        settings.combinations.remove(index);
+                    }
+                    (None, Some(id)) => {
+                        settings.combinations.push((*kind, id.clone()));
+                        settings
+                            .combinations
+                            .sort_by_key(|(kind, _)| place_of_kind(*kind));
+                    }
+                    (None, None) => {}
+                }
+            }
         }
         settings
     }
 }
 
-/// One setting of a Saved View with a new value (#581). A further one, e.g. the Pen Set, is a
-/// field of [`SavedViewSettings`] and a variant here with its value, its check and its field of
-/// the record; choosing, „ungespeichert“, saving and resetting come with it.
+/// One setting of a Saved View with a new value (#581). A further combination, e.g. the
+/// Umbau-Filter, is only a row of [`COMBINATIONS`]; any other setting is a field of
+/// [`SavedViewSettings`] and a variant here with its value, its check and its field of the
+/// record. Choosing, „ungespeichert“, saving and resetting come with it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SavedViewSetting {
     /// The denominator of the scale, 50 for 1:50; above 0.
     Scale(f64),
+    /// The combination of a kind by its ID, e.g. the Pen Set (#583); `None` for the standard.
+    Combination(CadAttributeKind, Option<String>),
 }
 
 impl SavedViewSetting {
     /// Whether `other` sets the same as this one, with whatever value.
     pub fn sets_same(&self, other: &Self) -> bool {
-        std::mem::discriminant(self) == std::mem::discriminant(other)
+        match (self, other) {
+            (Self::Scale(_), Self::Scale(_)) => true,
+            (Self::Combination(kind, _), Self::Combination(other, _)) => kind == other,
+            _ => false,
+        }
     }
 
-    /// Whether a Saved View can have this value; otherwise an invalid change with the reason.
-    pub fn check(&self) -> Result<(), ProjectKernelError> {
+    /// Whether a Saved View of `snapshot` can have this value; otherwise an invalid change with
+    /// the reason.
+    pub fn check(&self, snapshot: &ProjectSnapshot) -> Result<(), ProjectKernelError> {
         match self {
             Self::Scale(scale) if !(scale.is_finite() && *scale > 0.0) => {
                 Err(ProjectKernelError::invalid_change(
@@ -94,15 +144,54 @@ impl SavedViewSetting {
                 ))
             }
             Self::Scale(_) => Ok(()),
+            Self::Combination(kind, _) if combination_field(*kind).is_none() => {
+                Err(ProjectKernelError::invalid_change(format!(
+                    "a Saved View names no {}",
+                    kind.label()
+                )))
+            }
+            Self::Combination(kind, Some(id)) if snapshot.cad_attribute_of(*kind, id).is_none() => {
+                Err(ProjectKernelError::invalid_change(format!(
+                    "{id} is no {}",
+                    kind.label()
+                )))
+            }
+            Self::Combination(..) => Ok(()),
         }
     }
 
     /// Writes the value into the `fields` of the record.
     fn write(&self, fields: &mut Map<String, Value>) {
-        match self {
-            Self::Scale(scale) => fields.insert("scale".to_string(), scale_number(*scale)),
+        let (field, value) = match self {
+            Self::Scale(scale) => ("scale", Some(scale_number(*scale))),
+            Self::Combination(kind, id) => match combination_field(*kind) {
+                Some(field) => (field, id.clone().map(Value::from)),
+                None => return,
+            },
+        };
+        match value {
+            Some(value) => fields.insert(field.to_string(), value),
+            None => fields.remove(field),
         };
     }
+}
+
+/// The place of `kind` in [`COMBINATIONS`], the order in which a Saved View has them.
+fn place_of_kind(kind: CadAttributeKind) -> Option<usize> {
+    COMBINATIONS.iter().position(|(_, named)| *named == kind)
+}
+
+/// The field of the record that names the combination of `kind`; `None` for a kind that is none.
+fn combination_field(kind: CadAttributeKind) -> Option<&'static str> {
+    place_of_kind(kind).map(|place| COMBINATIONS[place].0)
+}
+
+/// The ID of the combination of `kind` among `combinations`.
+fn reference(combinations: &[(CadAttributeKind, String)], kind: CadAttributeKind) -> Option<&str> {
+    combinations
+        .iter()
+        .find(|(named, _)| *named == kind)
+        .map(|(_, id)| id.as_str())
 }
 
 /// Input of „Saved View speichern“ (#581).
@@ -160,7 +249,10 @@ impl SavedView {
 
     /// What it shows its View with, as it is saved.
     pub fn settings(&self) -> SavedViewSettings {
-        SavedViewSettings { scale: self.scale }
+        SavedViewSettings {
+            scale: self.scale,
+            combinations: self.combinations.clone(),
+        }
     }
 
     /// The part of the View it shows; `None` for the whole View.
@@ -171,10 +263,7 @@ impl SavedView {
     /// The ID of the combination of `kind` it names, e.g. its Pen Set, whether the project
     /// has it or not.
     pub fn combination_reference(&self, kind: CadAttributeKind) -> Option<&str> {
-        self.combinations
-            .iter()
-            .find(|(named, _)| *named == kind)
-            .map(|(_, id)| id.as_str())
+        reference(&self.combinations, kind)
     }
 
     /// The combination of `kind` it is shown with; `None` for the standard, if it names none
@@ -224,7 +313,7 @@ pub(crate) fn parse_saved_views(records: &[ProjectRecord]) -> Vec<SavedView> {
 }
 
 /// „Saved View anlegen“ on a project state: the new ID and the new record. An error without a
-/// name, for a View the project lacks and for a scale that is not a number above 0.
+/// name, for a View the project lacks and for a setting it cannot have, e.g. a scale of 0.
 pub(crate) fn create_saved_view(
     snapshot: &ProjectSnapshot,
     saved_view: &NewSavedView,
@@ -240,15 +329,15 @@ pub(crate) fn create_saved_view(
             saved_view.view_id
         )));
     }
-    SavedViewSetting::Scale(saved_view.scale).check()?;
-    let (id, records) = SAVED_VIEWS.create(
-        snapshot,
-        json!({
-            "name": saved_view.name,
-            "viewRef": saved_view.view_id,
-            "scale": scale_number(saved_view.scale),
-        }),
-    );
+    let mut fields = Map::new();
+    fields.insert("name".to_string(), json!(saved_view.name));
+    fields.insert("viewRef".to_string(), json!(saved_view.view_id));
+    let scale = SavedViewSetting::Scale(saved_view.scale);
+    for setting in std::iter::once(&scale).chain(&saved_view.settings) {
+        setting.check(snapshot)?;
+        setting.write(&mut fields);
+    }
+    let (id, records) = SAVED_VIEWS.create(snapshot, Value::Object(fields));
     Ok((vec![id], records))
 }
 
@@ -260,7 +349,9 @@ pub(crate) fn change_saved_view(
     edit: &SavedViewEdit,
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     let saved = saved_view_of(snapshot, &edit.id)?.settings();
-    edit.settings.iter().try_for_each(SavedViewSetting::check)?;
+    for setting in &edit.settings {
+        setting.check(snapshot)?;
+    }
     let settings = edit
         .settings
         .iter()

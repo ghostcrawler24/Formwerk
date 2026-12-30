@@ -12,8 +12,10 @@ use project_kernel::{
 use serde::Serialize;
 
 use crate::history::{Direction, History};
-use crate::saved_views::{ProjectSavedView, UnsavedSettings};
-use crate::{AllStoreysScene, GeometryHint, MovedId, OpenProject, ProjectUnits, StoreyScene};
+use crate::saved_views::{ProjectSavedView, ViewSessions};
+use crate::{
+    AllStoreysScene, GeometryHint, MovedId, OpenProject, ProjectUnits, StoreyScene, ViewScene,
+};
 
 /// State of the open project after every operation.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -32,8 +34,14 @@ pub struct ProjectState {
     pub diagnostics: Vec<ProjectDiagnostic>,
     /// Geometry hints: the walls the geometry engine rejected, next to the diagnostics.
     pub geometry_hints: Vec<GeometryHint>,
-    /// The scene of each Storey, in the order of `storeys`.
+    /// The scene of each Storey, in the order of `storeys`, its floor plan as the View of the
+    /// Storey is shown.
     pub scenes: Vec<StoreyScene>,
+    /// The scene of each Saved View open in a tab (#583), in the order they were opened: the
+    /// Storey of its View, drawn as the Saved View is shown. So this is also the list of the
+    /// open ones. Optional in TypeScript like `saved_views`.
+    #[specta(optional)]
+    pub view_scenes: Vec<ViewScene>,
     /// The scene of all Storeys together, for the 3D view.
     pub all_storeys_scene: AllStoreysScene,
     /// Name of the Undo Step that Rückgängig takes back next, e.g. „Wand anlegen“; `null`
@@ -226,7 +234,7 @@ impl ProjectState {
     /// The state of the open `project` with the validation `report` that holds on the current
     /// branch and its `history`, its scenes shown through the Umbau-Filter `renovation_filter`,
     /// the Modellansichtsoptionen `model_view_options` and the Override-Regeln `override_rules`
-    /// chosen for the session, and its Saved Views with the `unsaved_settings` of the session.
+    /// chosen for the session, and its Saved Views as the `view_sessions` show them.
     pub(crate) fn of(
         project: &OpenProject,
         report: &ValidationReport,
@@ -234,7 +242,7 @@ impl ProjectState {
         renovation_filter: Option<&str>,
         model_view_options: Option<&str>,
         override_rules: &[String],
-        unsaved_settings: &UnsavedSettings,
+        view_sessions: &ViewSessions,
     ) -> Self {
         Self {
             folder: project.snapshot.root().to_path_buf(),
@@ -274,6 +282,7 @@ impl ProjectState {
                 .collect(),
             geometry_hints: project.scenes.geometry_hints.clone(),
             scenes: project.scenes.per_storey.clone(),
+            view_scenes: project.scenes.per_view.clone(),
             all_storeys_scene: project.scenes.all_storeys.clone(),
             undo: history.next_name(Direction::Undo).map(String::from),
             undo_steps: history.names(Direction::Undo),
@@ -353,7 +362,7 @@ impl ProjectState {
                     storey_id: view.storey_reference().map(String::from),
                 })
                 .collect(),
-            saved_views: unsaved_settings.listed(&project.snapshot),
+            saved_views: view_sessions.listed(&project.snapshot),
         }
     }
 }

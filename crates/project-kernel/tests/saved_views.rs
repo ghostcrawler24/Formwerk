@@ -10,9 +10,9 @@ use std::path::PathBuf;
 use project_kernel::{
     CadAttributeKind, ChangeOperation, ChangeStatus, EntityKind, MergeInfo, MergePart,
     MergeSession, NewSavedView, ParameterState, ProjectChange, ProjectSnapshot, SavedViewEdit,
-    SavedViewSetting, StoreyEntry, ValidationSeverity, ViewRegion, apply_change, create_project,
-    derive_project_outputs, load_project, summarize_project_change, validate_project,
-    write_merge_outcome,
+    SavedViewSetting, StoreyEntry, ValidationSeverity, ViewRegion, apply_change,
+    cad_attribute_usages, create_project, derive_project_outputs, load_project,
+    summarize_project_change, validate_project, write_merge_outcome,
 };
 use serde_json::{Value, json};
 
@@ -613,6 +613,72 @@ fn saving_an_unknown_saved_view_a_scale_of_0_or_nothing_new_is_an_invalid_change
     assert_eq!(files(&fixture), before);
 }
 
+#[test]
+fn a_combination_is_set_and_taken_away_again_by_its_field_and_a_new_saved_view_takes_one_along() {
+    let fixture = new_project();
+    let pen_set = |id: Option<&str>| {
+        SavedViewSetting::Combination(CadAttributeKind::PenSet, id.map(str::to_string))
+    };
+    let created = ProjectChange::CreateSavedView(NewSavedView {
+        view_id: "view-001".to_string(),
+        name: "Umbau".to_string(),
+        scale: 50.0,
+        settings: vec![pen_set(Some("pen-set-002"))],
+    });
+    assert_eq!(
+        apply_change(fixture.path(), &created).unwrap().status(),
+        ChangeStatus::Accepted
+    );
+    assert_eq!(json_of(&fixture, SAVED_VIEW)["penSetRef"], "pen-set-002");
+    let edit = |settings: Vec<SavedViewSetting>| {
+        ProjectChange::ChangeSavedView(SavedViewEdit {
+            id: "saved-view-001".to_string(),
+            settings,
+        })
+    };
+
+    // Everything set goes into the file at once.
+    apply_change(
+        fixture.path(),
+        &edit(vec![
+            SavedViewSetting::Scale(20.0),
+            pen_set(Some("pen-set-004")),
+        ]),
+    )
+    .unwrap();
+    let record = json_of(&fixture, SAVED_VIEW);
+    assert_eq!(record["scale"], 20);
+    assert_eq!(record["penSetRef"], "pen-set-004");
+    assert_eq!(
+        load(&fixture).saved_views()[0]
+            .settings()
+            .combination(CadAttributeKind::PenSet),
+        Some("pen-set-004")
+    );
+
+    // Without one the standard counts: the field goes.
+    apply_change(fixture.path(), &edit(vec![pen_set(None)])).unwrap();
+    assert_eq!(json_of(&fixture, SAVED_VIEW).get("penSetRef"), None);
+
+    for (setting, reason) in [
+        (
+            pen_set(Some("pen-set-999")),
+            "pen-set-999 is no Pen Set".to_string(),
+        ),
+        (
+            pen_set(Some("layer-001")),
+            "layer-001 is no Pen Set".to_string(),
+        ),
+        (
+            SavedViewSetting::Combination(CadAttributeKind::Layer, Some("layer-001".to_string())),
+            format!("a Saved View names no {}", CadAttributeKind::Layer.label()),
+        ),
+    ] {
+        let error = apply_change(fixture.path(), &edit(vec![setting])).unwrap_err();
+        assert_eq!(error.to_string(), format!("invalid change: {reason}"));
+    }
+}
+
 fn save(id: &str, scale: f64) -> ProjectChange {
     ProjectChange::ChangeSavedView(SavedViewEdit {
         id: id.to_string(),
@@ -625,10 +691,33 @@ fn create(view_id: &str, name: &str, scale: f64) -> ProjectChange {
         view_id: view_id.to_string(),
         name: name.to_string(),
         scale,
+        settings: Vec::new(),
     })
 }
 
 const NONE: [&str; 0] = [];
+
+/// So an entry a Saved View names cannot be deleted in the editor of the attributes (#583).
+#[test]
+fn the_combinations_of_the_saved_views_count_as_uses_of_every_kind() {
+    let fixture = new_project();
+    for id in ["saved-view-001", "saved-view-002"] {
+        write_saved_view(&fixture, id, "Umbau", "penSetRef", json!("pen-set-002"));
+    }
+    write_saved_view(
+        &fixture,
+        "saved-view-003",
+        "Möbel",
+        "layerCombinationRef",
+        json!("layer-combination-001"),
+    );
+
+    let usages = cad_attribute_usages(&load(&fixture));
+
+    assert_eq!(usages.get("pen-set-001"), None);
+    assert_eq!(usages.get("pen-set-002"), Some(&2));
+    assert_eq!(usages.get("layer-combination-001"), Some(&1));
+}
 
 fn new_project() -> ProjectFixture {
     let fixture = ProjectFixture::empty_folder("Musterhaus");

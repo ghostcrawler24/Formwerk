@@ -357,7 +357,7 @@ export function AttributeEditor({
                 {draft.usages > 0 ? (
                   <span
                     className="attribute-usages"
-                    title={`Verwendet von ${draft.usages} Bauteilen oder Attributen`}
+                    title={`Verwendet von ${draft.usages} Bauteilen, Attributen oder Saved Views`}
                   >
                     {draft.usages}
                   </span>
@@ -545,13 +545,13 @@ function totalThickness(
 }
 
 /**
- * Why `draft` cannot be deleted, as the tooltip of the greyed out „Löschen“: a component or
- * entry uses it, or it is the last Pen Set of the project (#184); `null` if it can.
+ * Why `draft` cannot be deleted, as the tooltip of the greyed out „Löschen“: a component,
+ * an entry or a Saved View uses it, or it is the last Pen Set of the project (#184); `null` if it can.
  */
 function whyKept(kind: CadAttributeKind, draft: Draft, drafts: readonly Draft[]): string | null {
   // A used Window or Door Type can go: its windows and doors keep its values (#346).
   if (draft.usages > 0 && !isOpeningType(kind)) {
-    return `Wird von ${draft.usages} Bauteilen oder Attributen verwendet`;
+    return `Wird von ${draft.usages} Bauteilen, Attributen oder Saved Views verwendet`;
   }
   if (kind === "penSet" && drafts.length === 1) {
     return "Ein Projekt braucht mindestens ein Stiftset";

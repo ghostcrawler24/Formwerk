@@ -50,7 +50,7 @@ import { commentRecordPath, commentThreads } from "./Comments";
 import { branchCodeProblem, suggestBranchCode } from "./BranchCodes";
 import { compareModelScene, compareScene } from "./Compare";
 import { noteRecordPath, notes } from "./Notes";
-import { MockUnsavedSettings, savedViewRecordPath, savedViews } from "./SavedViews";
+import { MockViewSessions, savedViewRecordPath, savedViews, type MockPlans } from "./SavedViews";
 import {
   MockMerge,
   NOT_DONE,
@@ -430,14 +430,12 @@ export class MockProject {
   /** The Undo Steps, the latest last; like the core, they last as long as the project is open. */
   #undoSteps: MockUndoStep[] = [];
   #redoSteps: MockUndoStep[] = [];
-  /** The Pen Set chosen for the floor plan of each Storey, by its ID, for the session (#185). */
-  readonly #planPenSets = new Map<string, string>();
   #renovationFilter: string | null = null;
   #modelViewOptions: string | null = null;
   /** The Override-Regeln that draw, in their order (#590). */
   #overrideRules: readonly string[] = [];
-  /** What was set of the Saved Views and is not saved, for the session (#581). */
-  readonly unsavedSettings = new MockUnsavedSettings();
+  /** The open Saved Views and what was set of a view and is not saved, for the session (#581, #583). */
+  readonly viewSessions = new MockViewSessions();
 
   constructor(
     folder: string,
@@ -553,7 +551,7 @@ export class MockProject {
       storeyId,
       { state: subject, branch },
       committed,
-      this.#planPenSets,
+      this.#storeyPlans(),
       this.#renovationFilter,
       this.ruleDisplay,
     );
@@ -575,7 +573,7 @@ export class MockProject {
     return compareModelScene(
       subject,
       committed,
-      this.#planPenSets,
+      this.#storeyPlans(),
       this.#renovationFilter,
       this.ruleDisplay,
     );
@@ -1398,8 +1396,8 @@ export class MockProject {
 
   /**
    * The floor plan of the Storey `storeyId` on the branch `name` (#385), like
-   * `Orchestrator::branch_scene`: of the state of its last commit, drawn with the Pen Set of the
-   * session and its Umbau-Filter, without a checkout; the core's message as for
+   * `Orchestrator::branch_scene`: of the state of its last commit, drawn as the View of the
+   * Storey is shown and with the Umbau-Filter of the session, without a checkout; the core's message as for
    * {@link branchState} and for a Storey the state lacks.
    */
   branchScene(name: string, storeyId: string): StoreyScene | string {
@@ -1410,7 +1408,7 @@ export class MockProject {
     // With the Modellansichtsoptionen of the session as the open project has them (#588).
     const scene = derivedState(
       state,
-      this.#planPenSets,
+      this.#storeyPlans(),
       this.#renovationFilter,
       this.ruleDisplay,
       NO_HISTORY,
@@ -1526,7 +1524,7 @@ export class MockProject {
     if (typeof state === "string") {
       return state;
     }
-    return derivedState(state, this.#planPenSets, this.#renovationFilter, this.ruleDisplay, {
+    return derivedState(state, this.#storeyPlans(), this.#renovationFilter, this.ruleDisplay, {
       undo: null,
       undoSteps: [],
       redo: null,
@@ -1766,7 +1764,7 @@ export class MockProject {
               : reportAfter(
                   derivedState(
                     outcome.after,
-                    this.#planPenSets,
+                    this.#storeyPlans(),
                     this.#renovationFilter,
                     this.ruleDisplay,
                     NO_HISTORY,
@@ -1880,16 +1878,9 @@ export class MockProject {
     return this.#step("redo");
   }
 
-  /**
-   * Draws the floor plan of `storeyId` with the Pen Set `penSetId` (`null`: the first again),
-   * for the session only: no Working Change, no Undo Step (#185).
-   */
-  choosePlanPenSet(storeyId: string, penSetId: string | null): void {
-    if (penSetId === null) {
-      this.#planPenSets.delete(storeyId);
-    } else {
-      this.#planPenSets.set(storeyId, penSetId);
-    }
+  /** What the floor plan of each Storey is drawn with, for the same Storeys in another state. */
+  #storeyPlans(): MockPlans {
+    return { ...this.viewSessions.plans(this.#state.project), open: [] };
   }
 
   /** The Umbau-Filter of the session (#326), which the scenes and selections follow. */
@@ -1927,10 +1918,12 @@ export class MockProject {
    * the scenes derived from it (see `derivedState`).
    */
   answer(): ProjectState {
+    this.viewSessions.settle(this.#state);
+    const plans = this.viewSessions.plans(this.#state.project);
     const options = mockModelViewOptions(this.#state, this.#modelViewOptions);
     const state = derivedState(
       this.#state,
-      this.#planPenSets,
+      plans,
       this.#renovationFilter,
       this.ruleDisplay,
       {
@@ -1955,7 +1948,7 @@ export class MockProject {
     if (idAliases.length > 0) {
       state.idAliases = idAliases;
     }
-    return this.unsavedSettings.shownIn(state);
+    return this.viewSessions.shownIn(state);
   }
 
   /**

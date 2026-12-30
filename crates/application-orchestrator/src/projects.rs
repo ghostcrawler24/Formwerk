@@ -92,11 +92,10 @@ impl Orchestrator {
         self.kept_states.clear();
         self.forget_compared_states();
         self.history.clear();
-        self.plan_pen_sets.clear();
         self.renovation_filter = None;
         self.model_view_options = None;
         self.override_rules.clear();
-        self.unsaved_settings.clear();
+        self.view_sessions.clear();
         self.clipboard = None;
     }
 

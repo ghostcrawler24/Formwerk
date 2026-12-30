@@ -10,7 +10,9 @@ use application_orchestrator::{
 use serde_json::{Value, json};
 
 mod support;
-use support::{FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with};
+use support::{
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with, pen_set,
+};
 
 /// The supplied Umbau-Filters „Alle“ and „Alle · Graustufen“.
 const ALL: &str = "renovation-filter-001";
@@ -279,7 +281,7 @@ fn an_old_project_keeps_its_look_with_colour_by_and_a_filter_colour_goes_before_
     let standard = orchestrator.project_state().unwrap();
     assert_eq!(standard.scenes[0].appearances, None);
     let umbau = orchestrator
-        .choose_plan_pen_set("storey-ground", Some(PEN_SET_CONVERSION))
+        .change_saved_view("view-001", &[pen_set(PEN_SET_CONVERSION)])
         .unwrap();
     assert_eq!(
         umbau.scenes[0].appearances,

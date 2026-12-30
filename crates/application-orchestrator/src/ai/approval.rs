@@ -34,7 +34,7 @@ use super::chat::SetOutcome;
 use super::lock_question::AiLockQuestion;
 use super::patch_fields::AiPatch;
 use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries};
-use crate::plan_pen_sets::PlanPenSets;
+use crate::plan_views::PlanViews;
 use crate::profile::Profiler;
 use crate::progress::Progress;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay, RuleDisplay};
@@ -427,7 +427,7 @@ impl Orchestrator {
         }
         open.build_preview(
             self.geometry_engine.as_ref(),
-            &self.plan_pen_sets,
+            self.view_sessions.plans(&project.snapshot).without_open(),
             self.renovation_filter.as_deref(),
             self.model_view_options.as_deref(),
             (&self.override_rules, &project.id_aliases),
@@ -556,7 +556,7 @@ impl OpenSet {
     fn build_preview(
         &mut self,
         engine: &dyn GeometryEngine,
-        pen_sets: &PlanPenSets,
+        views: PlanViews,
         renovation_filter: Option<&str>,
         model_view_options: Option<&str>,
         (override_rules, id_aliases): (&[String], &[project_kernel::IdAlias]),
@@ -578,7 +578,7 @@ impl OpenSet {
             &StatePainter {
                 engine,
                 sources,
-                pen_sets,
+                views,
                 renovation,
                 rules,
                 options,
