@@ -22,7 +22,7 @@ import { TauriAppWindow } from "./window/TauriAppWindow";
  * with a few example projects, without Rust and OpenCascade. There the folder dialog asks
  * for a path; `C:\Projekte\Neu` is an empty folder for a new project, and the folder of
  * the last recently used project is gone. Musterhaus has Working Changes for a Model Commit, two
- * Storeys with their Views, a Saved View and two Override-Regeln;
+ * Storeys with their Views, three Saved Views and two Override-Regeln;
  * Garage has an error, a warning and a geometry hint for the panel „Prüfung“.
  */
 function backendClient(): BackendClient {
@@ -42,7 +42,11 @@ function backendClient(): BackendClient {
     name,
     storeyId: id,
   }));
-  musterhaus.savedViews = [mockSavedView("saved-view-001", "Umbau 1:50", "view-001", 50)];
+  musterhaus.savedViews = [
+    mockSavedView("saved-view-001", "Umbau 1:50", "view-001", 50),
+    mockSavedView("saved-view-002", "Abbruchplan Erdgeschoss mit allen Einbauten", "view-001", 50),
+    mockSavedView("saved-view-003", "Möblierung", "view-001", 100),
+  ];
   const corners = [
     { x: 0, y: 0 },
     { x: 10, y: 0 },

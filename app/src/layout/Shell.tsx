@@ -19,11 +19,11 @@ import { Infobox } from "./Infobox";
 import { ModalDialog } from "./ModalDialog";
 import { LayoutContractProvider, type ShellNavigation } from "./LayoutContractProvider";
 import { PanelSwitches, PanelVisibilityProvider, usePanelVisibility } from "./PanelSwitches";
+import { TabStrip } from "./TabStrip";
 import { TitleBar } from "./TitleBar";
 import { Separator } from "./Separator";
 import { useStoredSize } from "./storedSize";
 import { Toolbar } from "./Toolbar";
-import { UnsavedMark } from "./UnsavedMark";
 import { UpdateBar } from "./UpdateBar";
 import "./Shell.css";
 
@@ -53,7 +53,7 @@ interface ActiveTab {
  * one to its right active, without one the one to its left; without open tabs the middle
  * says „Keine View geöffnet.“ with the closed tabs listed below it. A registration that
  * comes is open; one that goes is forgotten, closed or not. A tab with an `accent` shows a mark
- * of that colour before its title (#385).
+ * of that colour before its title (#385). More tabs than fit scroll in their row (`TabStrip`).
  *
  * In the title bar (#235) a toggle for each side (like VS Code) hides and shows the left and
  * the right panel, and a switch for every panel hides and shows that one (`PanelSwitches`,
@@ -530,53 +530,14 @@ function Tabs({
   return (
     <>
       <div className="shell-tabbar">
-        <div className="shell-tabs" role="tablist">
-          {tabs.map((tab) => (
-            <div
-              key={tab.id}
-              className={tab === active ? "shell-tab-item shell-tab-item--active" : "shell-tab-item"}
-              role="presentation"
-            >
-              <button
-                type="button"
-                id={tabId(tab)}
-                className="shell-tab"
-                role="tab"
-                aria-selected={tab === active}
-                aria-controls={tab === active ? panelId : undefined}
-                onClick={() => onSelect(tab.id)}
-              >
-                {tab.accent === undefined ? null : (
-                  <span
-                    className="shell-tab-accent"
-                    aria-hidden="true"
-                    style={{ "--tab-accent": tab.accent } as CSSProperties}
-                  />
-                )}
-                {tab.title}
-                {tab.unsaved === true ? (
-                  <>
-                    {" "}
-                    <UnsavedMark />
-                  </>
-                ) : null}
-              </button>
-              <button
-                type="button"
-                className="shell-tab-close"
-                aria-label={`${tab.title} schließen`}
-                title={
-                  tab.unsaved === true
-                    ? `${tab.title} schließen: Ungespeichertes wird verworfen`
-                    : `${tab.title} schließen`
-                }
-                onClick={() => onClose(tab.id)}
-              >
-                ×
-              </button>
-            </div>
-          ))}
-        </div>
+        <TabStrip
+          tabs={tabs}
+          active={active}
+          tabId={tabId}
+          panelId={panelId}
+          onSelect={onSelect}
+          onClose={onClose}
+        />
         <ClosedViews closed={closed} onOpen={onReopen} />
       </div>
       <div

@@ -329,6 +329,30 @@ test("no dialog and no popup scrolls sideways: the dialogs of the menus and butt
     await browser().$(".view-display-popup").waitForExist({ reverse: true });
   });
 
+  await step("with five tabs the active one is wholly in sight, without a scroll bar in their row (#598)", async () => {
+    const navigator = browser().$("aside.shell-left .navigator");
+    const savedViews =
+      'aside.shell-left .navigator ul[aria-label="Saved Views"] button.navigator-entry';
+    for (const name of ["Abbruchplan Erdgeschoss mit allen Einbauten", "Elektroplan Erdgeschoss"]) {
+      await navigator.$('button[aria-label="Saved View anlegen…"]').click();
+      const dialog = browser().$("dialog[open]");
+      await dialog.$("input").setValue(name);
+      await dialog.$("button=Anlegen").click();
+      await dialog.waitForExist({ reverse: true });
+    }
+    await expect.poll(() => browser().$$(savedViews).length).toBe(3);
+    for (const index of [1, 2, 0]) {
+      await browser().$$(savedViews)[index].doubleClick();
+      // Marked once its tab is the one shown.
+      await expect
+        .poll(() => browser().$$(savedViews)[index].getAttribute("aria-current"))
+        .toBe("true");
+      await expectActiveTabInSight();
+    }
+    expect(await browser().$$("button.shell-tab").length).toBe(5);
+    seen.push("tabs");
+  });
+
   await step("every dialog registered in the sources is measured or named as not measured", async () => {
     const registered = registeredDialogs();
     expect(registered.length).toBeGreaterThanOrEqual(20);
@@ -467,4 +491,21 @@ async function expectBarOfPlanFree(): Promise<void> {
   });
   misfits += wrong.length;
   expect.soft(wrong, "the bar of the plan").toEqual([]);
+}
+
+/** Checks that the active tab is wholly in sight in its row, and that the row has no scroll bar. */
+async function expectActiveTabInSight(): Promise<void> {
+  const measured = await browser().execute(() => {
+    const row = document.querySelector<HTMLElement>(".shell-tabs")!;
+    const tab = row.querySelector(".shell-tab-item--active")!;
+    const outer = row.getBoundingClientRect();
+    const box = tab.getBoundingClientRect();
+    return {
+      title: tab.textContent,
+      inSight: box.left >= outer.left - 1 && box.right <= outer.right + 1,
+      scrollBar: row.offsetHeight - row.clientHeight,
+    };
+  });
+  misfits += measured.inSight && measured.scrollBar === 0 ? 0 : 1;
+  expect.soft(measured, "the active tab").toMatchObject({ inSight: true, scrollBar: 0 });
 }
