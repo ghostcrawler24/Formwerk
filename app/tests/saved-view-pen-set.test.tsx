@@ -113,6 +113,25 @@ test("the settings of the selected Saved View stand below the Navigator, also of
   expect(within(navigator).queryByRole("region", { name: "Einstellungen" })).toBeNull();
 });
 
+test("the settings follow the tab: the Saved View whose tab comes to the front is selected, and a floor plan takes them away", async () => {
+  const { navigator } = await openMusterhaus();
+  await open(navigator, "Übersicht");
+  await open(navigator, "Umbau");
+  fireEvent.change(field(navigator, "Stiftset"), { target: { value: "pen-set-003" } });
+  await waitFor(() => expect(field(navigator, "Stiftset")).toHaveDisplayValue("Entwurf"));
+
+  await show("Übersicht");
+
+  expect(entry(navigator, "Übersicht")).toHaveAttribute("aria-pressed", "true");
+  expect(entry(navigator, "Umbau")).toHaveAttribute("aria-pressed", "false");
+  expect(field(navigator, "Stiftset")).toHaveDisplayValue("Standard");
+
+  await show("Umbau");
+  expect(field(navigator, "Stiftset")).toHaveDisplayValue("Entwurf");
+  await show("Grundriss Erdgeschoss");
+  expect(within(navigator).queryByRole("region", { name: "Einstellungen" })).toBeNull();
+});
+
 test("two open Saved Views of the same Storey and its floor plan are drawn with their own Pen Sets, and nothing is written", async () => {
   const { backend, navigator } = await openMusterhaus();
   await backend.modelCommit("Start", "");

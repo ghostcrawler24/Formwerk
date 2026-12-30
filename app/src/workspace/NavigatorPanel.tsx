@@ -34,7 +34,8 @@ export type Capture = CapturedView | { readonly impossible: string };
  * the Saved Views of `project` by ID, each with its saved scale and a mark while something
  * set in its tab is unsaved (#581). A click selects an entry, a
  * double click or Enter opens its tab in the middle and makes it active; the one shown now
- * (`shownTabId`) is marked. „Saved View anlegen…“ asks for a name and a scale and keeps
+ * (`shownTabId`) is marked, and selected as its tab comes to the front, so that the settings below are
+ * those of the plan shown. „Saved View anlegen…“ asks for a name and a scale and keeps
  * `capture`, the floor plan shown; the new Saved View is selected, not opened. The context menu of
  * an entry opens it, and renames, duplicates and deletes a Saved View (#582, see
  * {@link useSavedViewItems}). Below them stand
@@ -86,6 +87,9 @@ export function NavigatorPanel({
   if (idNow(lastShown) !== shownTabId) {
     setLastShown(shownTabId);
     setChosen(shownTabId);
+    if (shownTabId !== null) {
+      setSelected(shownTabId);
+    }
   } else {
     if (lastShown !== shownTabId) {
       setLastShown(shownTabId);
@@ -94,9 +98,15 @@ export function NavigatorPanel({
       setChosen(idNow(chosen));
     }
   }
+  // Only what changes: React keeps an update with the value that is there and applies it again
+  // with a later one, which would bring back the ID a merge has moved since (#579).
   const select = (tabId: string) => {
-    setSelected(tabId);
-    setChosen(tabId);
+    if (tabId !== selected) {
+      setSelected(tabId);
+    }
+    if (tabId !== chosen) {
+      setChosen(tabId);
+    }
   };
   const askForSavedView = useNewSavedViewDialog(answers.handleChange, (id) =>
     select(savedViewTabId(id)),
