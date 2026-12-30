@@ -3,8 +3,8 @@
 //! open state lists, for each entity with a Branch ID of its own history, the Main ID and
 //! whether the records of the open branch have it yet (`ProjectState::id_aliases`). The merge
 //! logs of `main` give the Main IDs a branch that is not updated yet does not have in its own
-//! records; they come from the state of the last commit of `main` (and of `origin/main`) in
-//! `.cache/commits/`, read once per commit.
+//! records; they come from the state of the last commit of `main` (and of `origin/main`), made in
+//! memory once per commit.
 
 use std::collections::BTreeMap;
 
@@ -87,7 +87,7 @@ impl Orchestrator {
         for commit in tips.into_iter().flatten() {
             if !self.main_logs.contains_key(&commit) {
                 let read = self
-                    .commit_state(&folder, &commit)
+                    .commit_state_like(&folder, &commit, snapshot)
                     .map(|state| read_merge_logs(&state))
                     .unwrap_or_default();
                 self.main_logs.insert(commit.clone(), read);

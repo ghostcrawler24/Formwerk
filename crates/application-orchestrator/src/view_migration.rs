@@ -172,17 +172,6 @@ impl Orchestrator {
         Ok(pending)
     }
 
-    /// The project state of the commit `commit_id`, made in memory: opening a project writes no
-    /// commit to its folder. In a repository Formwerk did not set up, `.gitignore` need not
-    /// exclude `.cache/`, and it would show as Working Changes.
-    fn commit_records(
-        &self,
-        folder: &Path,
-        commit_id: &str,
-    ) -> Result<ProjectSnapshot, OrchestratorError> {
-        self.commit_state_like(folder, commit_id, &ProjectSnapshot::empty(folder))
-    }
-
     /// The state of `main` in the Remote, if there is no local one.
     fn main_in_remote(&self, folder: &Path) -> Result<Option<ProjectSnapshot>, OrchestratorError> {
         self.version_control

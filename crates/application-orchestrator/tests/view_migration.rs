@@ -252,6 +252,49 @@ fn a_project_that_needs_every_migration_is_done_after_one_opening() {
     assert_eq!([tip(&folder, "main"), tip(&folder, "variante")], tips);
 }
 
+/// In a repository Formwerk did not set up, `.gitignore` need not name `.cache/`: no migration
+/// leaves a file there that would show as a Working Change, nor does opening or switching to a
+/// branch with Branch IDs, whose old IDs are looked up in `main`.
+#[test]
+fn no_migration_leaves_a_file_where_gitignore_does_not_name_the_cache() {
+    let folder = fixture_as_it_is("old-freeform");
+    repository(&folder);
+    std::fs::remove_file(folder.path().join(".gitignore")).unwrap();
+    commit_by_git(&folder, "Ohne .gitignore");
+    old_branch_with(&folder, "variante", |folder| {
+        add_storey(folder, "storey-007");
+    });
+    let user_data = UserDataFolder::new();
+    let mut orchestrator = support::orchestrator(&user_data);
+
+    open(&mut orchestrator, &folder);
+
+    for branch in ["main", "variante"] {
+        assert_eq!(
+            titles(&folder, branch)[..3],
+            [
+                "Grundriss-Views anlegen",
+                "Freiform umgestellt",
+                "ID-System umgestellt"
+            ],
+            "{branch}"
+        );
+    }
+    assert_eq!(git_status(&folder), NONE);
+
+    let state = orchestrator.switch_branch("variante", None).unwrap();
+
+    assert!(
+        state
+            .storeys
+            .iter()
+            .any(|storey| storey.id.starts_with("storey~")),
+        "the branch has Branch IDs"
+    );
+    assert_eq!(git_status(&folder), NONE);
+    assert!(!folder.path().join(".cache").exists());
+}
+
 #[test]
 fn a_folder_without_a_commit_is_migrated_in_place() {
     hide_machine_git_configuration();

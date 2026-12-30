@@ -325,10 +325,10 @@ impl Orchestrator {
             .version_control
             .merge_base(folder, main_tip, &tip)
             .map_err(version_control_error)?
-            .map(|common| self.commit_state(folder, &common))
+            .map(|common| self.commit_records(folder, &common))
             .transpose()?;
-        let branch = self.commit_state(folder, &tip)?;
-        let main = self.commit_state(folder, main_tip)?;
+        let branch = self.commit_records(folder, &tip)?;
+        let main = self.commit_records(folder, main_tip)?;
         let scheme = IdScheme::branch(code, self.id_random.clone())
             .ok_or_else(|| branch_code_error(invalid_code(code)))?;
         let (renamed, records) = migrate_to_branch_ids(&branch, common.as_ref(), &main, scheme);

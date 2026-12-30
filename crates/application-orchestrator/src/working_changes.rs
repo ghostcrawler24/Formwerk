@@ -313,6 +313,17 @@ impl Orchestrator {
         })
     }
 
+    /// [`Self::commit_state_like`] without a state like it, for the migrations: opening a project
+    /// writes no commit to its folder (#579). In a repository Formwerk did not set up,
+    /// `.gitignore` need not exclude `.cache/`, and it would show as Working Changes.
+    pub(crate) fn commit_records(
+        &self,
+        folder: &Path,
+        commit_id: &str,
+    ) -> Result<ProjectSnapshot, OrchestratorError> {
+        self.commit_state_like(folder, commit_id, &ProjectSnapshot::empty(folder))
+    }
+
     /// The project state of the commit `commit_id`, written once to [`COMMITS_FOLDER`] and
     /// loaded from there, e.g. the common state of a merge (#363), which also needs the files
     /// that are no Project Records.

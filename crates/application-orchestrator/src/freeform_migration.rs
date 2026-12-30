@@ -72,14 +72,14 @@ impl Orchestrator {
         for (name, tip) in &tips {
             branches.push(BranchState {
                 name: name.clone(),
-                snapshot: self.commit_state(folder, tip)?,
+                snapshot: self.commit_records(folder, tip)?,
             });
             let upstream = version_control
                 .upstream_commit(folder, name)
                 .map_err(version_control_error)?
                 .filter(|upstream| upstream != tip);
             if let Some(upstream) = upstream {
-                upstreams.push(self.commit_state(folder, &upstream)?);
+                upstreams.push(self.commit_records(folder, &upstream)?);
             }
         }
         let states: Vec<&ProjectSnapshot> = branches

@@ -640,8 +640,10 @@ flowchart TD
     Commit. Der übernommene Stand hat wie ein geladener kein ID-Schema und als `root` den Ordner
     unter `.cache/commits/`, der dafür nicht existieren muss.
   - Nach `.cache/commits/` schreibt weiter, wer die Dateien eines Commits oder einen beliebigen
-    anderen Commit aus einem Ordner braucht (`commit_state`): Merge, ID-Migration und die
-    Auflösung alter IDs.
+    anderen Commit aus einem Ordner braucht (`commit_state`): der Merge. Die Umstellungen beim
+    Öffnen und die Auflösung alter IDs lesen ihre Commits im Speicher
+    ([#579](https://github.com/ghostcrawler24/Formwerk/issues/579)); sonst erschienen sie in einem
+    Repository, dessen `.gitignore` `.cache/` nicht ausschließt, als Working Changes.
   - **Änderungen von Hand im Projektordner** erscheinen wie vorher. `RecordFiles`
     ([record_files.rs](../../crates/project-kernel/src/record_files.rs)) sagt ohne Laden, ob der
     Ordner noch die Records des offenen Stands enthält: Es geht den Ordner durch und merkt sich
