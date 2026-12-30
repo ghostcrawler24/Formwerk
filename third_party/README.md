@@ -20,9 +20,11 @@ Quelle: [bschwind/opencascade-rs](https://github.com/bschwind/opencascade-rs). `
 
 **Formwerk-Änderung, schon gebautes OpenCascade:** Ist beim Bauen `FORMWERK_OCCT_ROOT` gesetzt, überspringt `opencascade-sys/build.rs` den Build von `occt-sys` und sucht OpenCascade dort (als `DEP_OCCT_ROOT`). So braucht ein neuer Target-Ordner, etwa einer pro Worktree, nicht noch einmal die rund 50 Minuten für OpenCascade. Die Variable zeigt auf einen Installationsordner von OpenCascade 7.8 (`include`, `lib`, `cmake`), z. B. den Ordner `<target>/OCCT` eines früheren Builds ohne `build/`. Ohne die Variable baut alles wie upstream, so auch CI.
 
-**Lizenz:** LGPL-2.1, Text in [`LICENSE-opencascade-rs`](LICENSE-opencascade-rs). Die Änderungen sind der Patch oben. Was das für ein weitergegebenes Formwerk bedeutet, hält [ADR 0002](../docs/adr/0002-opencascade-binding-und-build.md) fest.
+**Formwerk-Änderung, Modellkanten:** `Mesher::crease_edges` (`opencascade/src/mesh.rs`) gibt die Kanten des triangulierten Körpers als Segmente zurück, ohne die Kanten, an denen sich beide Flächen überall in weniger als dem angegebenen Winkel treffen ([#617](https://github.com/ghostcrawler24/Formwerk/issues/617)). opencascade-rs bindet das Polygon einer Kante auf der Triangulierung (`Poly_PolygonOnTriangulation`) nicht; die Funktion dafür, `BRepMesh_crease_edges`, steht in `opencascade-sys/include/b_rep_mesh.hxx` mit ihrer Signatur in `src/b_rep_mesh.rs`. Sie fängt Ausnahmen von OpenCascade ab und gibt sie als Fehler weiter. Weil damit Code in den Headern steht, baut `build.rs` die Brücke auch neu, wenn sich nur `include/` ändert. OpenCascade selbst wird dadurch nicht neu gebaut.
 
-**Zurück zu crates.io:** Sobald ein Release von opencascade-rs den Patch enthält, die beiden Ordner und die Einträge in `[patch.crates-io]` löschen und die Version in `crates/geometry-occt` anheben.
+**Lizenz:** LGPL-2.1, Text in [`LICENSE-opencascade-rs`](LICENSE-opencascade-rs). Die Änderungen sind der Patch und die Formwerk-Änderungen oben. Was das für ein weitergegebenes Formwerk bedeutet, hält [ADR 0002](../docs/adr/0002-opencascade-binding-und-build.md) fest.
+
+**Zurück zu crates.io:** Sobald ein Release von opencascade-rs den Patch und einen Weg zu den Modellkanten enthält, die beiden Ordner und die Einträge in `[patch.crates-io]` löschen und die Version in `crates/geometry-occt` anheben.
 
 ## Build-Profile und kalter Build
 

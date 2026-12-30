@@ -15,5 +15,11 @@ mod inner {
         ) -> UniquePtr<BRepMesh_IncrementalMesh>;
         fn Shape(self: &BRepMesh_IncrementalMesh) -> &TopoDS_Shape;
         fn IsDone(self: &BRepMesh_IncrementalMesh) -> bool;
+
+        // Formwerk: see include/b_rep_mesh.hxx.
+        fn BRepMesh_crease_edges(
+            shape: &TopoDS_Shape,
+            crease_angle: f64,
+        ) -> Result<UniquePtr<CxxVector<f64>>>;
     }
 }

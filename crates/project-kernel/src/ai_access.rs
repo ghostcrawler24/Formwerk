@@ -19,6 +19,7 @@
 //! A promoted detail (`part`, ADR 0022) is part of its window or door: the locks of its host
 //! hold for it, and it is the host that is named, asked for and allowed once.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -33,6 +34,7 @@ use crate::layer_lock::{
 };
 use crate::representation::{EntityKind, object_json, string_field};
 use crate::validation::ValidationDiagnostic;
+use crate::writing::format_project_record;
 use crate::{ChangeEntry, ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// The field of AI Access in the record of a 3D Object.
@@ -92,6 +94,20 @@ pub fn objects_locked_for_ai(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
         .filter(|json| is_locked(json) || attribute_holder(snapshot, json).is_some_and(is_locked))
         .filter_map(|json| string_field(json, "id").map(str::to_string))
         .collect()
+}
+
+/// The text of `record` as an input of a wall, a slab or an opening (their cache keys): without
+/// the AI Access, which shapes no component, as „AI Access ändern“ writes the record when it
+/// frees it. So neither locking nor freeing a component the kernel wrote builds it anew (#618).
+pub(crate) fn text_without_ai_access(record: &ProjectRecord) -> Cow<'_, str> {
+    match record.json().and_then(Value::as_object) {
+        Some(json) if json.contains_key(FIELD) => {
+            let mut json = json.clone();
+            json.shift_remove(FIELD);
+            Cow::Owned(format_project_record(&json))
+        }
+        _ => Cow::Borrowed(record.text()),
+    }
 }
 
 /// „AI Access ändern“: the records of the 3D Objects `entity_ids` with `access`, a 3D Object

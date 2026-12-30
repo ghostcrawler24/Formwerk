@@ -74,6 +74,24 @@ pub struct StoreyScene {
     /// the core always sends it.
     #[specta(optional)]
     pub openings: Option<Vec<SceneOpening>>,
+    /// The Plan Key of each component the floor plan shows (#624), in the order it draws them,
+    /// also of one without pieces, e.g. a wall above the cut plane. Optional in TypeScript, so
+    /// that a scene without it is drawn anew each time; the core always sends it.
+    #[specta(optional)]
+    pub plan_keys: Option<Vec<ScenePlanKey>>,
+}
+
+/// The Plan Key of a component in the floor plan of a Storey (#624).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ScenePlanKey {
+    /// ID of the component's 3D Object.
+    pub entity_id: String,
+    /// The same key means the same floor plan of the component, in every scene: its cut
+    /// polygons, outlines and lines, the Hatch Patterns, pens and Line Types they name, and
+    /// its colour by the Renovation Status. It changes with any of them and with nothing else;
+    /// no two components share one.
+    pub plan_key: String,
 }
 
 /// Which kind of opening: a window or a door.
@@ -771,6 +789,11 @@ impl SceneWall {
 pub struct SceneMesh {
     /// ID of the 3D Object (a Project Entity ID).
     pub entity_id: String,
+    /// The Mesh Key (#618): names the geometry, `positions` to `indices` and `groups`, for
+    /// this 3D Object and layer. The same key is the same geometry, in every scene; what the
+    /// Layer or the AI Access say now (`wireframe`, `locked`, `aiAccess`) and `proposed`
+    /// leave it as it is.
+    pub mesh_key: String,
     /// Vertex positions as consecutive x, y, z.
     pub positions: Vec<f32>,
     /// Unit normal per vertex as consecutive x, y, z.
@@ -806,7 +829,7 @@ pub struct SceneMesh {
 }
 
 /// The triangles of a [`SceneMesh`] on the faces of one name, with their Surface.
-#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneFaceGroup {
     /// Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,
@@ -832,33 +855,6 @@ pub struct GeometryHint {
     pub entity_id: String,
     /// Message of the engine (English in M1).
     pub message: String,
-}
-
-impl SceneMesh {
-    /// This mesh, locked if the ID of its 3D Object is among `locked`.
-    pub(super) fn with_lock(self, locked: &BTreeSet<String>) -> Self {
-        Self {
-            locked: locked.contains(&self.entity_id),
-            ..self
-        }
-    }
-
-    /// This mesh, locked for the AI if the ID of its 3D Object is among `locked_for_ai`.
-    pub(super) fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
-        Self {
-            ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
-            ..self
-        }
-    }
-
-    /// A copy of the mesh, kept in memory under its component's cache key, as the scene
-    /// shows it now: wireframe if its 3D Object is one of `wireframe_objects`.
-    pub(super) fn as_shown(&self, wireframe_objects: &BTreeSet<String>) -> Self {
-        Self {
-            wireframe: wireframe_objects.contains(&self.entity_id),
-            ..self.clone()
-        }
-    }
 }
 
 impl From<&project_kernel::LineType> for SceneLineType {

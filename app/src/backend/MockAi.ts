@@ -722,6 +722,7 @@ export class MockAi {
       cutPolygons: keep(preview.cutPolygons),
       outlines: keep(preview.outlines),
       lines: keep(preview.lines),
+      planKeys: keep(preview.planKeys ?? []),
     });
     this.#openSet = {
       ...set,

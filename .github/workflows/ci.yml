@@ -103,7 +103,7 @@ jobs:
           key: ${{ steps.occt-cache.outputs.cache-primary-key }}
 
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
 
       # Beleg im Log, ob dieser Lauf OpenCascade kompiliert hat. Das Build-Skript von
       # opencascade-sys läuft in der CI jedes Mal (Path-Crate, frischer Checkout), seine Ausgabe

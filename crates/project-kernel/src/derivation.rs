@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::ai_access::text_without_ai_access;
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
-use crate::component::cache_inputs::input_text;
+use crate::component::cache_inputs::{CacheInput, input_text};
 use crate::component::component_module;
 use crate::component::opening::typed::{
     OpeningParameters, OpeningsByWall, derive_opening_parameters,
@@ -16,7 +18,7 @@ use crate::numerical_interpretation::{
     number_field, resolved_wall_height, round_coordinate, wall_arc_angle, wall_axis,
     wall_inclination, wall_reference_side,
 };
-use crate::representation::{CadAttribute, ProjectSnapshot, string_field};
+use crate::representation::{CadAttribute, ProjectRecord, ProjectSnapshot, string_field};
 use crate::side_surfaces::{all_sides_surface_id, side_surface_ids, sides_of};
 
 const DERIVED_OUTPUT_GENERATOR_VERSION: &str = "project-kernel-derived-outputs-v4";
@@ -53,54 +55,64 @@ pub(crate) fn wall_parameters(
         .enumerate()
         .filter(|(_, object)| object.kind() == &ComponentKind::Wall)
         .filter_map(|(position, object)| {
-            let record = snapshot.record(object.record_path())?;
-            let json = record.json()?;
-            let base_storey = json
-                .get("references")
-                .and_then(|references| string_field(references, "baseStorey"))?;
-
-            let layers = wall_layers(snapshot, json)?;
-            let reference_side = wall_reference_side(json)?;
-            let reference_offset = reference_side.offset_from_left_face(
-                &layers.iter().map(WallLayer::thickness).collect::<Vec<_>>(),
-            )?;
-            let connections = wall_connections(json).unwrap_or_default();
-            let intersected_connections = intersected_connections(snapshot, json, &connections);
-            let intersected_slabs = join_bodies.partners(position, &ComponentKind::Slab);
-            let inputs = component_module(object.kind())?.cache_inputs(
-                snapshot,
-                json,
-                &join_bodies.all_partners(position),
-            );
-
-            Some(WallParameters {
-                entity_id: object.id().to_string(),
-                base_storey: base_storey.to_string(),
-                axis: wall_axis(json)?,
-                arc_angle: wall_arc_angle(json)?,
-                thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
-                layers,
-                height: resolved_wall_height(snapshot, json)?,
-                reference_side,
-                reference_offset,
-                inclination: wall_inclination(json)?,
-                cut_contour_pen: json
-                    .get("parameters")
-                    .map_or(DEFAULT_CUT_CONTOUR_PEN, cut_contour_pen),
-                cut_contour_line_type: line_type_reference(json, "cutContourLineTypeRef"),
-                metadata: DerivedOutputMetadata::new(
-                    object.id(),
-                    DerivedOutputKind::WallParameters,
-                    &input_text(record.text(), &inputs),
-                ),
-                openings: openings.of_wall(object.id()),
-                connections,
-                intersected_connections,
-                intersected_slabs,
-                side_surfaces: side_surfaces(snapshot, json),
-            })
+            let (record, json) = snapshot.object_record(object)?;
+            let partners = join_bodies.all_partners(position);
+            let inputs = component_module(object.kind())?.cache_inputs(snapshot, json, &partners);
+            let slabs = join_bodies.partners(position, &ComponentKind::Slab);
+            wall_with_inputs(snapshot, record, json, openings, slabs, &inputs)
         })
         .collect()
+}
+
+/// The [`derive_wall_parameters`] of the wall with the Project Record `record`, whose JSON is
+/// `json`; `None` for one whose values are not readable. It is cut against
+/// `intersected_slabs`, and `inputs` are those of its cache key.
+pub(crate) fn wall_with_inputs(
+    snapshot: &ProjectSnapshot,
+    record: &ProjectRecord,
+    json: &Value,
+    openings: &OpeningsByWall,
+    intersected_slabs: Vec<String>,
+    inputs: &[CacheInput],
+) -> Option<WallParameters> {
+    let id = string_field(json, "id")?;
+    let base_storey = json
+        .get("references")
+        .and_then(|references| string_field(references, "baseStorey"))?;
+
+    let layers = wall_layers(snapshot, json)?;
+    let reference_side = wall_reference_side(json)?;
+    let reference_offset = reference_side
+        .offset_from_left_face(&layers.iter().map(WallLayer::thickness).collect::<Vec<_>>())?;
+    let connections = wall_connections(json).unwrap_or_default();
+    let intersected_connections = intersected_connections(snapshot, json, &connections);
+
+    Some(WallParameters(Arc::new(WallValues {
+        entity_id: id.to_string(),
+        base_storey: base_storey.to_string(),
+        axis: wall_axis(json)?,
+        arc_angle: wall_arc_angle(json)?,
+        thickness: total_thickness(layers.iter().map(WallLayer::thickness)),
+        layers,
+        height: resolved_wall_height(snapshot, json)?,
+        reference_side,
+        reference_offset,
+        inclination: wall_inclination(json)?,
+        cut_contour_pen: json
+            .get("parameters")
+            .map_or(DEFAULT_CUT_CONTOUR_PEN, cut_contour_pen),
+        cut_contour_line_type: line_type_reference(json, "cutContourLineTypeRef"),
+        metadata: DerivedOutputMetadata::new(
+            id,
+            DerivedOutputKind::WallParameters,
+            &input_text(&text_without_ai_access(record), inputs),
+        ),
+        openings: openings.of_wall(id),
+        connections,
+        intersected_connections,
+        intersected_slabs,
+        side_surfaces: side_surfaces(snapshot, json),
+    })))
 }
 
 /// Parameters of a straight wall as the kernel interprets its Project Record and the
@@ -116,8 +128,14 @@ pub(crate) fn wall_parameters(
 /// the same of every slab the wall meets ([`WallParameters::intersected_slabs`]), and not of
 /// any other slab. Since #331 it holds the Project Record of every window and door the wall
 /// hosts ([`WallParameters::openings`]), and nothing of them for a wall without one.
+/// Shares its values with its clones, so that the model after a change takes over what it does
+/// not derive again without copying it (#631).
 #[derive(Debug, Clone, PartialEq)]
-pub struct WallParameters {
+pub struct WallParameters(Arc<WallValues>);
+
+/// The values of [`WallParameters`].
+#[derive(Debug, Clone, PartialEq)]
+struct WallValues {
     entity_id: String,
     base_storey: String,
     axis: [[f64; 3]; 2],
@@ -165,17 +183,17 @@ fn pen_field(json: &Value, key: &str) -> Option<u32> {
 
 impl WallParameters {
     pub fn entity_id(&self) -> &str {
-        &self.entity_id
+        &self.0.entity_id
     }
 
     /// ID of the Storey of the wall's Base Storey Reference.
     pub fn base_storey(&self) -> &str {
-        &self.base_storey
+        &self.0.base_storey
     }
 
     /// Start and end point of the axis in project coordinates (metres).
     pub fn axis(&self) -> [[f64; 3]; 2] {
-        self.axis
+        self.0.axis
     }
 
     /// Central angle of the arc the axis runs on between its two points, in degrees
@@ -183,12 +201,12 @@ impl WallParameters {
     /// point, negative to the right; 0 for a straight wall, also without the field. Its
     /// magnitude is less than 360. See [`crate::AxisArc`].
     pub fn arc_angle(&self) -> f64 {
-        self.arc_angle
+        self.0.arc_angle
     }
 
     /// Total thickness across the axis (metres): the sum of its layers' thicknesses.
     pub fn thickness(&self) -> f64 {
-        self.thickness
+        self.0.thickness
     }
 
     /// The wall's layers from its left face to its right one, seen from the axis' start to
@@ -196,20 +214,20 @@ impl WallParameters {
     /// `parameters.thickness` one core layer of that thickness with the Building Material
     /// `parameters.materialRef`, if it has one. At least one layer.
     pub fn layers(&self) -> &[WallLayer] {
-        &self.layers
+        &self.0.layers
     }
 
     /// Height above the axis (metres): `parameters.height`, or with a Top Storey Reference
     /// the elevation of that Storey plus `parameters.topOffset` (missing = 0) minus the z of
     /// the axis, rounded to 1e-9 m.
     pub fn height(&self) -> f64 {
-        self.height
+        self.0.height
     }
 
     /// The Reference Side as the record names it; `center` for a wall without
     /// `parameters.referenceSide`. Where the axis lies is [`Self::reference_offset`].
     pub fn reference_side(&self) -> ReferenceSide {
-        self.reference_side
+        self.0.reference_side
     }
 
     /// Where the axis, the reference line, lies in the wall: its distance from the left face
@@ -217,7 +235,7 @@ impl WallParameters {
     /// its end point. The Reference Side is resolved here; the geometry and the scene use
     /// only this number.
     pub fn reference_offset(&self) -> f64 {
-        self.reference_offset
+        self.0.reference_offset
     }
 
     /// Lean across the axis in degrees from the vertical (`parameters.inclination`),
@@ -225,20 +243,20 @@ impl WallParameters {
     /// 0 for a wall without one. The amount is less than 90; the top edge stays horizontal
     /// and the height is measured vertically.
     pub fn inclination(&self) -> f64 {
-        self.inclination
+        self.0.inclination
     }
 
     /// The wall ends each end of the axis is connected to (Verknüpfung); none if
     /// `references.connections` is unreadable, which is a Validation Error.
     pub fn connections(&self) -> &WallConnections {
-        &self.connections
+        &self.0.connections
     }
 
     /// Number of the pen of the outline of the wall's cut areas in plan
     /// (`parameters.cutContourPen`); pen 1 without one or for a value that is no whole
     /// number.
     pub fn cut_contour_pen(&self) -> u32 {
-        self.cut_contour_pen
+        self.0.cut_contour_pen
     }
 
     /// ID of the Line Type of the contour, also of the view lines
@@ -246,11 +264,11 @@ impl WallParameters {
     /// the record names it, also of a Line Type that does not exist, which is a Validation
     /// Error.
     pub fn cut_contour_line_type(&self) -> Option<&str> {
-        self.cut_contour_line_type.as_deref()
+        self.0.cut_contour_line_type.as_deref()
     }
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {
-        &self.metadata
+        &self.0.metadata
     }
 
     /// The connections among [`Self::connections`] whose corner or joint is cut: those to a
@@ -258,7 +276,7 @@ impl WallParameters {
     /// above 0 (#173). The geometry joins the wall only at these; at any other connection
     /// its end stays square.
     pub fn intersected_connections(&self) -> &WallConnections {
-        &self.intersected_connections
+        &self.0.intersected_connections
     }
 
     /// IDs of the slabs the wall is cut against, in the order of the snapshot's 3D Objects
@@ -266,14 +284,14 @@ impl WallParameters {
     /// or head from the slab's bottom to its top, and whose Layer intersects with the wall's
     /// like that of a connected wall (#173). Nothing of it is stored.
     pub fn intersected_slabs(&self) -> &[String] {
-        &self.intersected_slabs
+        &self.0.intersected_slabs
     }
 
     /// The windows and doors the wall hosts whose values are readable, in the order of the
     /// snapshot's 3D Objects (#331, see [`crate::derive_opening_parameters`]), also those
     /// that reach beyond the wall: the geometry cuts their holes out of its layers.
     pub fn openings(&self) -> &[OpeningParameters] {
-        &self.openings
+        &self.0.openings
     }
 
     /// ID of the Surface `parameters.sideSurfaces` gives the side `side` of the wall (#187),
@@ -284,7 +302,7 @@ impl WallParameters {
     /// exist, and for every other face: they show the Surface of their layer
     /// ([`WallLayer::surface`]).
     pub fn side_surface(&self, side: &str) -> Option<&str> {
-        self.side_surfaces.get(side).map(String::as_str)
+        self.0.side_surfaces.get(side).map(String::as_str)
     }
 
     /// Where the hatch of the cut areas of the layer `layer` (counted from 0 at the left
@@ -292,9 +310,10 @@ impl WallParameters {
     /// start of the axis along it (for an arc along its chord), else at the project origin
     /// (#182, #195). Global for a layer the wall does not have.
     pub fn hatch_frame(&self, layer: usize) -> HatchFrame {
-        let [start, end] = self.axis;
+        let [start, end] = self.0.axis;
         HatchFrame::of(
-            self.layers
+            self.0
+                .layers
                 .get(layer)
                 .map(WallLayer::hatch_orientation)
                 .unwrap_or_default(),

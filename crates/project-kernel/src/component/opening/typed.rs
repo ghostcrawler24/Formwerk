@@ -10,6 +10,7 @@
 //! partner wall ([`OpeningCorner`], `corner.rs`).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde_json::Value;
 
@@ -21,8 +22,9 @@ use super::height::bottom_above_floor;
 use super::protrusion::protrudes;
 use super::reveal::OpeningReveal;
 use super::shape::{OpeningShape, ShapeOutline, arch_rise};
+use crate::ai_access::text_without_ai_access;
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
-use crate::component::cache_inputs::input_text;
+use crate::component::cache_inputs::{CacheInput, input_text};
 use crate::component::component_module;
 use crate::component::door::fields as door_fields;
 use crate::component::door::{pocket, sliding};
@@ -38,7 +40,9 @@ use crate::numerical_interpretation::{
     round_coordinate, wall_axis, wall_axis_arc, wall_axis_length,
 };
 use crate::object_parameters::ParameterValue;
-use crate::representation::{Object3d, ProjectSnapshot, object_host_reference, string_field};
+use crate::representation::{
+    Object3d, ProjectRecord, ProjectSnapshot, object_host_reference, string_field,
+};
 
 /// Which kind of opening: a window or a door, both hosted by a wall.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,45 +133,67 @@ pub(crate) fn opening_parameters_of(
     snapshot: &ProjectSnapshot,
     object: &Object3d,
 ) -> Option<OpeningParameters> {
+    opening_with_inputs(snapshot, object).0
+}
+
+/// The [`opening_parameters_of`] `object` with the inputs of their cache keys, also of those
+/// that are not readable: what they depend on ([`crate::DerivedModel::after`]).
+pub(crate) fn opening_with_inputs(
+    snapshot: &ProjectSnapshot,
+    object: &Object3d,
+) -> (Option<OpeningParameters>, Vec<CacheInput>) {
     let kind = match object.kind() {
         ComponentKind::Window => OpeningKind::Window,
         ComponentKind::Door => OpeningKind::Door,
-        _ => return None,
+        _ => return (None, Vec::new()),
     };
-    let record = snapshot.record(object.record_path())?;
-    let own = record.json()?;
+    let (Some(module), Some(own)) = (
+        component_module(object.kind()),
+        snapshot
+            .record(object.record_path())
+            .and_then(ProjectRecord::json),
+    ) else {
+        return (None, Vec::new());
+    };
     // The values of its type where the window or door has none of its own (#344).
     let resolved = resolved(snapshot, own);
     let json = resolved.as_ref();
+    let mut inputs = module.cache_inputs(snapshot, json, &[]);
     let corner = match kind {
         OpeningKind::Window => Corner::of(snapshot, json),
         OpeningKind::Door => None,
     };
-    let Some(corner) = corner else {
-        return parameters_in_wall(snapshot, object, kind, json, None);
-    };
+    let own_leg = corner.as_ref().map(Corner::own_leg);
+    let mut opening = parameters_in_wall(snapshot, object, kind, json, own_leg, &inputs);
     // A corner window (#440): its own leg in its wall, the second leg in the partner wall,
     // each with its frame ending at the corner.
-    let mut opening = parameters_in_wall(snapshot, object, kind, json, Some(corner.own_leg()))?;
-    let leg = corner.leg_json(snapshot, json).and_then(|leg| {
-        parameters_in_wall(snapshot, object, kind, &leg, Some(corner.second_leg()))
-    });
-    if let Some(leg) = leg {
-        opening.corner = Some(corner.openings(&opening, leg));
+    if let Some((corner, leg)) = corner.and_then(|corner| {
+        let leg = corner.leg_json(snapshot, json)?;
+        Some((corner, leg))
+    }) {
+        let of_leg = module.cache_inputs(snapshot, &leg, &[]);
+        let second_leg = Some(corner.second_leg());
+        let leg = parameters_in_wall(snapshot, object, kind, &leg, second_leg, &of_leg);
+        if let (Some(opening), Some(leg)) = (&mut opening, leg) {
+            let corner = corner.openings(opening, leg);
+            opening.set_corner(corner);
+        }
+        inputs.extend(of_leg);
     }
-    Some(opening)
+    (opening, inputs)
 }
 
 /// The typed opening parameters of the 3D Object `object` of the kind `kind`, from its values
 /// `json` resolved with its type (for a corner window one of its legs);
 /// `corner` gives how the leg meets the corner, so that its frame ends there
-/// ([`corner::parts_json`]).
+/// ([`corner::parts_json`]); `inputs` are those of its cache key.
 fn parameters_in_wall(
     snapshot: &ProjectSnapshot,
     object: &Object3d,
     kind: OpeningKind,
     json: &Value,
     corner: Option<LegAtCorner>,
+    inputs: &[CacheInput],
 ) -> Option<OpeningParameters> {
     let record = snapshot.record(object.record_path())?;
     if string_field(json, "role") != Some(ComponentRole::Subblock.record_text()) {
@@ -251,8 +277,7 @@ fn parameters_in_wall(
         [0.0, width],
         [bottom, round_coordinate(bottom + height)],
     );
-    let inputs = component_module(object.kind())?.cache_inputs(snapshot, json, &[]);
-    Some(OpeningParameters {
+    Some(OpeningParameters(Arc::new(OpeningValues {
         entity_id: object.id().to_string(),
         host_id: host_id.to_string(),
         kind,
@@ -273,14 +298,14 @@ fn parameters_in_wall(
         metadata: DerivedOutputMetadata::new(
             object.id(),
             DerivedOutputKind::OpeningParameters,
-            &input_text(record.text(), &inputs),
+            &input_text(&text_without_ai_access(record), inputs),
         ),
         reveal: OpeningReveal::of(json),
         corner: None,
         shape,
         arch_rise,
         outline,
-    })
+    })))
 }
 
 /// The field of the height of the bottom edge of an opening of the kind `kind`:
@@ -337,8 +362,14 @@ fn ends_in_plan(host_json: &Value, center_distance: f64, width: f64) -> Option<[
 /// Project Record, CAD entries, Storeys and Layer of its host wall (its body sits in the
 /// wall): it changes whenever one of them changes. Measured from the top of the slab below it
 /// (`slabTop`, #348), it also holds the same of that slab, and of no other slab.
+/// Shares its values with its clones, so that the model after a change takes over what it does
+/// not derive again without copying it (#631).
 #[derive(Debug, Clone, PartialEq)]
-pub struct OpeningParameters {
+pub struct OpeningParameters(Arc<OpeningValues>);
+
+/// The values of [`OpeningParameters`].
+#[derive(Debug, Clone, PartialEq)]
+struct OpeningValues {
     entity_id: String,
     host_id: String,
     kind: OpeningKind,
@@ -366,75 +397,75 @@ pub struct OpeningParameters {
 
 impl OpeningParameters {
     pub fn entity_id(&self) -> &str {
-        &self.entity_id
+        &self.0.entity_id
     }
 
     /// ID of the wall that hosts the opening (`references.hostRef`).
     pub fn host_id(&self) -> &str {
-        &self.host_id
+        &self.0.host_id
     }
 
     pub fn kind(&self) -> OpeningKind {
-        self.kind
+        self.0.kind
     }
 
     /// Distance of the centre of the opening along the axis of its wall from its start
     /// (metres), on an arc along the arc.
     pub fn center_distance(&self) -> f64 {
-        self.center_distance
+        self.0.center_distance
     }
 
     /// Width of the rough opening (Rohbaumaß, metres).
     pub fn width(&self) -> f64 {
-        self.width
+        self.0.width
     }
 
     /// Height of the rough opening (Rohbaumaß, metres).
     pub fn height(&self) -> f64 {
-        self.height
+        self.0.height
     }
 
     /// Height of the bottom of the opening above the floor of its wall, the z of its axis
     /// (metres).
     pub fn bottom(&self) -> f64 {
-        self.bottom
+        self.0.bottom
     }
 
     /// Height of the top of the opening above the floor of its wall (metres), rounded to
     /// 1e-9 m.
     pub fn top(&self) -> f64 {
-        round_coordinate(self.bottom + self.height)
+        round_coordinate(self.0.bottom + self.0.height)
     }
 
     /// The side of the wall that faces outside, for a window (`parameters.exteriorSide`);
     /// `None` for a door.
     pub fn exterior_side(&self) -> Option<WallSide> {
-        self.exterior_side
+        self.0.exterior_side
     }
 
     /// The z of the floor of its wall, the z of the axis, in project coordinates (metres):
     /// what [`Self::bottom`] and [`Self::top`] are measured from.
     pub fn floor(&self) -> f64 {
-        self.floor
+        self.0.floor
     }
 
     /// The installation gap (Einbaufuge, `parameters.installationGap`, metres): by how much
     /// the frame sits inside the rough opening on every side (#333).
     pub fn installation_gap(&self) -> f64 {
-        self.installation_gap
+        self.0.installation_gap
     }
 
     /// The frame size (Rahmenmaß), width and height: the rough opening less the installation
     /// gap on every side, rounded to 1e-9 m (#333). Computed, never stored.
     pub fn frame_size(&self) -> [f64; 2] {
-        self.frame_size
+        self.0.frame_size
     }
 
     /// Where the long faces of its wall lie at the opening, across the axis towards its left
     /// (metres, like `faces_across_axis` of the wall): the exterior face first, then the
     /// interior one; a door counts its left face as exterior.
     pub fn wall_faces(&self) -> [f64; 2] {
-        self.wall_faces
+        self.0.wall_faces
     }
 
     /// Where the frame sits in the depth of the wall by its installation position
@@ -445,18 +476,18 @@ impl OpeningParameters {
     /// from the middle of the wall the offset towards the interior; a wall without core layer
     /// counts its exterior face as the outside of the core.
     pub fn inset_faces(&self) -> [f64; 2] {
-        self.inset_faces
+        self.0.inset_faces
     }
 
     /// The parts of a window, its frame, glazing and sills (#333); `None` for a door.
     pub fn window(&self) -> Option<&WindowParts> {
-        self.window.as_ref()
+        self.0.window.as_ref()
     }
 
     /// The parts of a door, its sides, leaf and frame, and its clear size (#335); `None` for a
     /// window.
     pub fn door(&self) -> Option<&DoorParts> {
-        self.door.as_ref()
+        self.0.door.as_ref()
     }
 
     /// The two ends of the opening on the axis of its wall in plan (`[x, y]`, metres), the
@@ -464,65 +495,66 @@ impl OpeningParameters {
     /// wall they lie on the arc, the centre halfway between them along it, and the opening
     /// stays flat between them, on their chord.
     pub fn ends(&self) -> [[f64; 2]; 2] {
-        self.ends
+        self.0.ends
     }
 
     /// The directions in which the rough opening reaches beyond its wall, in the order top,
     /// bottom, start, end; empty while it lies whole in it (ADR 0018). Derived, never stored,
     /// and no Validation Error or Warning: what the settings dialog of the opening notes.
     pub fn protrudes(&self) -> &[Protrusion] {
-        &self.protrudes
+        &self.0.protrudes
     }
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {
-        &self.metadata
+        &self.0.metadata
     }
 
     /// Die Laibung (#343): straight without `parameters.reveal`.
     pub fn reveal(&self) -> &OpeningReveal {
-        &self.reveal
+        &self.0.reveal
     }
 
     /// The corner of a corner window (#440): on its own leg, in its wall, with the second leg
     /// in the partner wall, and on that leg; `None` for any other window and a door, and for a
     /// corner window without its L corner (a Validation Error).
     pub fn corner(&self) -> Option<&OpeningCorner> {
-        self.corner.as_ref()
+        self.0.corner.as_ref()
     }
 
     pub(super) fn set_corner(&mut self, corner: OpeningCorner) {
-        self.corner = Some(corner);
+        Arc::make_mut(&mut self.0).corner = Some(corner);
     }
 
     /// The shape of a window (`parameters.shape`, #439); a door is a rectangle.
     pub fn shape(&self) -> OpeningShape {
-        self.shape
+        self.0.shape
     }
 
     /// How far the arch of an arched window rises above its springline (metres, #439):
     /// `archRise` of a segmental arch, half the width of a round arch; 0 for a rectangle, half
     /// the height for a circle.
     pub fn arch_rise(&self) -> f64 {
-        self.arch_rise
+        self.0.arch_rise
     }
 
     /// The outline of the rough opening in its wall (#439): along the chord from the end
     /// nearer the start of the axis, from 0 to the width, up from the floor of the wall, from
     /// the bottom of the opening to its top, the crown of an arch.
     pub fn outline(&self) -> ShapeOutline {
-        self.outline
+        self.0.outline
     }
 
     /// The outline of the glass of a window inside its frame (#439), in the frame size like
     /// the fields of its division: across from the left of the frame seen from outside, up
     /// from its bottom; the frame size itself for an empty window. `None` for a door.
     pub fn glass_outline(&self) -> Option<ShapeOutline> {
-        let window = self.window.as_ref()?;
-        let gap = self.installation_gap;
+        let window = self.0.window.as_ref()?;
+        let gap = self.0.installation_gap;
         let frame = self
+            .0
             .outline
             .inset([gap; 4])
-            .moved(-gap, -(self.bottom + gap));
+            .moved(-gap, -(self.0.bottom + gap));
         Some(match window.frame() {
             Some(widths) => frame.inset(widths.widths()),
             None => frame,

@@ -4,7 +4,8 @@
 //!
 //! The queue is first in, first out: [`BackendThread::run`] puts a job at its end before it
 //! returns, so whoever sends two jobs one after another gets them done, and answered, in this
-//! order. What waits for the network runs beside it ([`BackendThread::run_beside`]).
+//! order. What waits for the network runs beside it ([`BackendThread::run_beside`]), and the
+//! Mesh-Store is read without it ([`BackendThread::mesh_store`]).
 //!
 //! **The rule of the lock.** A job holds the lock of the orchestrator all the time it works, so
 //! whoever has the lock knows that no change is written meanwhile. And neither a job, its
@@ -18,7 +19,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 
-use crate::Orchestrator;
+use crate::{MeshStore, Orchestrator};
 
 /// A job in the queue, with its answer.
 type Job = Box<dyn FnOnce(&Arc<Mutex<Orchestrator>>) + Send>;
@@ -34,6 +35,8 @@ pub struct JobAborted;
 #[derive(Clone)]
 pub struct BackendThread {
     orchestrator: Arc<Mutex<Orchestrator>>,
+    /// The Mesh-Store of the orchestrator, read beside the queue.
+    mesh_store: MeshStore,
     /// The end of the queue; `None` once it takes no more jobs.
     jobs: Arc<Mutex<Option<Sender<Job>>>>,
     /// The thread, until [`Self::finish`] has waited for it.
@@ -45,6 +48,7 @@ impl BackendThread {
     /// queue is empty.
     pub fn start(orchestrator: Orchestrator) -> Self {
         let backend = Self {
+            mesh_store: orchestrator.mesh_store(),
             orchestrator: Arc::new(Mutex::new(orchestrator)),
             jobs: Arc::default(),
             thread: Arc::default(),
@@ -103,6 +107,13 @@ impl BackendThread {
             let orchestrator = orchestrator.clone();
             thread::spawn(move || answer(caught(|| work(&orchestrator))));
         });
+    }
+
+    /// The Mesh-Store of the orchestrator (#618), to be read at once: it has a lock of its own,
+    /// held only for the step that reads or fills it, and so waits for no job. A state that was
+    /// answered has its meshes there.
+    pub fn mesh_store(&self) -> &MeshStore {
+        &self.mesh_store
     }
 
     /// Ends the queue: takes no more jobs, waits until each sent before is done and answered,

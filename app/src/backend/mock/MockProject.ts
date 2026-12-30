@@ -63,6 +63,7 @@ import {
   withTakenOver,
   takeOver,
 } from "./Merge";
+import { MockMeshes } from "./Meshes";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { detachedErrors } from "./Openings";
 import { pocketErrors } from "./Pockets";
@@ -135,6 +136,8 @@ export interface MockProjectState {
   readonly attributes: MockAttributes;
   /** The components locked for the AI (#225), by „AI Access ändern“. */
   readonly lockedForAi: ReadonlySet<string>;
+  /** The geometry of every mesh a scene of the open project named (#620). */
+  readonly meshes: MockMeshes;
   /** The Bauteil-Liste the folder gives (see {@link MockFolder}), without what was deleted. */
   readonly components?: readonly MockListedComponent[];
   /** The Comment Threads (#383), by ID; left out, none. */
@@ -431,6 +434,7 @@ export class MockProject {
       projectInfo: NO_PROJECT_INFO,
       attributes,
       lockedForAi: mockLockedForAi(contents.components),
+      meshes: new MockMeshes(),
       ...(contents.components === undefined ? {} : { components: contents.components }),
     };
     this.#committed = contents.workingChanges === true ? null : this.#state;

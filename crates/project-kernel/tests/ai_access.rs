@@ -9,7 +9,8 @@
 use project_kernel::{
     AiAccess, AiLock, ChangeOutcome, ChangeSource, ChangeStatus, CornerMove, LockedForAi, NewWall,
     ParameterSetting, ProjectChange, ValidationSeverity, WallEnd, WallEndRef, apply_change,
-    apply_change_from, check_change, load_project, objects_locked_for_ai, validate_project,
+    apply_change_from, check_change, derive_opening_parameters, derive_wall_parameters,
+    load_project, objects_locked_for_ai, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -344,4 +345,38 @@ fn the_user_switches_ai_access_also_on_a_locked_layer() {
         &change_ai_access(&["wall-001"], AiAccess::Locked),
         &ChangeSource::User,
     );
+}
+
+/// The cache keys of the wall and of its window and door.
+fn cache_keys(fixture: &ProjectFixture) -> Vec<String> {
+    let snapshot = load_project(fixture.path()).unwrap();
+    let walls = derive_wall_parameters(&snapshot);
+    let openings = derive_opening_parameters(&snapshot);
+    walls
+        .iter()
+        .map(|wall| wall.metadata())
+        .chain(openings.iter().map(|opening| opening.metadata()))
+        .map(|metadata| metadata.cache_key().to_string())
+        .collect()
+}
+
+/// #618: AI Access shapes no component, so its cache key stays and nothing is built anew.
+#[test]
+fn ai_access_leaves_the_cache_keys_of_a_component_its_host_and_its_openings_as_they_are() {
+    let fixture = wall_with_openings();
+    let all = ["wall-001", "window-001", "door-001"];
+    let lock = change_ai_access(&all, AiAccess::Locked);
+    let free = change_ai_access(&all, AiAccess::Free);
+    // The records as the kernel writes them; the ones of the fixture have another format, and a
+    // new format alone gives a new key (ADR 0004).
+    accept(&fixture, &lock, &ChangeSource::User);
+    let locked = cache_keys(&fixture);
+    assert_eq!(locked.len(), 3);
+
+    accept(&fixture, &free, &ChangeSource::User);
+    assert_eq!(cache_keys(&fixture), locked, "all free");
+
+    let window = change_ai_access(&["window-001"], AiAccess::Locked);
+    accept(&fixture, &window, &ChangeSource::User);
+    assert_eq!(cache_keys(&fixture), locked, "the window locked");
 }

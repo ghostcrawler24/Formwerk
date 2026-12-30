@@ -38,6 +38,7 @@ fn the_scene_of_a_storey_holds_the_meshes_of_its_walls_and_none_of_another_store
         state.scenes[0].meshes[0],
         SceneMesh {
             entity_id: "wall-001".to_string(),
+            mesh_key: state.scenes[0].meshes[0].mesh_key.clone(),
             positions: vec![0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 4.0, 0.0, 2.8],
             normals: vec![0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0],
             indices: [0, 1, 2].repeat(6),

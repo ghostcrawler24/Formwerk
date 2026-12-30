@@ -13,6 +13,7 @@ mod cad_validation;
 mod change_application;
 mod change_description;
 mod change_summary;
+mod changed_entities;
 mod clipboard;
 mod comment_thread;
 mod component;
@@ -29,6 +30,7 @@ mod derivation;
 mod derived_model;
 mod derived_outputs;
 mod door_creation;
+mod file_stamp;
 mod freeform_migration;
 mod general_material;
 mod hatch_orientation;
@@ -158,7 +160,7 @@ pub use derivation::{
     DerivedOutputKind, DerivedOutputMetadata, Emission, ReferenceSide, Surface, WallLayer,
     WallParameters, derive_surfaces, derive_wall_parameters,
 };
-pub use derived_model::DerivedModel;
+pub use derived_model::{DerivedAgain, DerivedModel};
 pub use derived_outputs::{
     BoundingBox, DerivedProjectOutputs, GeneratedViewGeometry, ObjectBoundingGeometry,
     QuantitySummary, component_quantities, derive_project_outputs,
@@ -219,7 +221,7 @@ pub use provenance::{
     write_ai_provenance_to,
 };
 pub use record_diff::{ParameterChange, ParameterState};
-pub use record_files::RecordFiles;
+pub use record_files::{LoadedRecords, RecordFiles};
 pub use record_replacement::RecordReplacement;
 pub use representation::load_other_files;
 pub use representation::{

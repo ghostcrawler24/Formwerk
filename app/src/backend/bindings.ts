@@ -5401,6 +5401,13 @@ export type SceneMesh = {
  */
 entityId: string; 
 /**
+ * The Mesh Key (#618): names the geometry, `positions` to `indices` and `groups`, for
+ * this 3D Object and layer. The same key is the same geometry, in every scene; what the
+ * Layer or the AI Access say now (`wireframe`, `locked`, `aiAccess`) and `proposed`
+ * leave it as it is.
+ */
+meshKey: string; 
+/**
  * Vertex positions as consecutive x, y, z.
  */
 positions: number[]; 
@@ -5566,6 +5573,21 @@ color: string;
  * Width in millimetres on paper; the floor plan draws it at the scale 1:100.
  */
 width: number }
+/**
+ * The Plan Key of a component in the floor plan of a Storey (#624).
+ */
+export type ScenePlanKey = { 
+/**
+ * ID of the component's 3D Object.
+ */
+entityId: string; 
+/**
+ * The same key means the same floor plan of the component, in every scene: its cut
+ * polygons, outlines and lines, the Hatch Patterns, pens and Line Types they name, and
+ * its colour by the Renovation Status. It changes with any of them and with nothing else;
+ * no two components share one.
+ */
+planKey: string }
 /**
  * A Renovation Status with the colour the floor plan draws its components in (#327).
  */
@@ -5998,7 +6020,13 @@ renovationColors?: SceneRenovationColor[] | null;
  * is missing here. Optional in TypeScript, so that a scene without it has no openings;
  * the core always sends it.
  */
-openings?: SceneOpening[] | null }
+openings?: SceneOpening[] | null; 
+/**
+ * The Plan Key of each component the floor plan shows (#624), in the order it draws them,
+ * also of one without pieces, e.g. a wall above the cut plane. Optional in TypeScript, so
+ * that a scene without it is drawn anew each time; the core always sends it.
+ */
+planKeys?: ScenePlanKey[] | null }
 /**
  * An entry Formwerk supplies, from which a new entry can start.
  */

@@ -8,12 +8,12 @@ use std::sync::Arc;
 use geometry::GeometryEngine;
 use project_kernel::{DerivedModel, ProjectSnapshot};
 
+use super::mesh_store::ComponentMesh;
 use super::opening::opening_sources;
 use super::plan::PlanAttributes;
 use super::slab::slab_sources;
 use super::types::{
-    GeometryHint, SceneCutPolygon, SceneLine, SceneMesh, SceneOpening, SceneOutline, SceneSlab,
-    SceneWall,
+    GeometryHint, SceneCutPolygon, SceneLine, SceneOpening, SceneOutline, SceneSlab, SceneWall,
 };
 use super::wall::wall_sources;
 
@@ -31,17 +31,19 @@ pub trait ComponentSource {
     fn base_storey(&self) -> &str;
 
     /// The key under which the scene keeps the component's bodies in memory: it changes
-    /// whenever the bodies do, and only a component with a key the scene does not know yet
-    /// is built (ADR 0004).
+    /// whenever the bodies or the pieces of the floor plan do, and only a component with a key
+    /// the scene does not know yet is built (ADR 0004). What the pieces take from the CAD
+    /// Attributes they are drawn with need not be in it.
     fn cache_key(&self) -> &str;
 
-    /// The display meshes of the component, built by `engine`, with the Surfaces of their
-    /// faces; or the geometry hint if the component cannot be built. A component with a
-    /// hint has no pieces in the floor plan.
-    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint>;
+    /// The display meshes of the component, one per layer in their order, built by `engine`,
+    /// with the Surfaces of their faces; or the geometry hint if the component cannot be built.
+    /// A component with a hint has no pieces in the floor plan.
+    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<ComponentMesh>, GeometryHint>;
 
     /// The pieces of the floor plan of the component with the cut plane at the height
-    /// `cut_z`, drawn with the CAD Attributes `attributes`.
+    /// `cut_z`, drawn with the CAD Attributes `attributes`. The scene keeps them (#624): the
+    /// same cache key, height and answers of `attributes` give the same pieces.
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces;
 
     /// The data the tools and the hotspots of the viewport work with, for a wall

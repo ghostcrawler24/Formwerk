@@ -8,6 +8,7 @@ import type {
   ProjectState,
   Result,
 } from "./BackendClient";
+import { MeshStore } from "./MeshStore";
 
 /**
  * How long a long action runs before the UI shows it (bar, greyed out tools). A short one, e.g.
@@ -247,6 +248,7 @@ const BY_PLACE: ReadonlySet<Method> = new Set<Method>(["editSlabOutline", "editS
 const BESIDE: ReadonlySet<Method> = new Set<Method>([
   "cloneProject",
   "pullRemote",
+  "mergeIntoMainStart",
   "mergeIntoMainFinish",
   "createIssueFromComment",
 ]);
@@ -257,7 +259,8 @@ const BESIDE: ReadonlySet<Method> = new Set<Method>([
  * that work would be lost. It is not locked while a long action runs and locks nothing itself:
  * the backend installs only once everything sent to it is done, also an opening or a clone, and
  * until then, e.g. while the version loads, the project stays usable and every change is saved.
- * `appVersion` and `checkForUpdate` have nothing to wait for.
+ * `appVersion` and `checkForUpdate` have nothing to wait for. Nor has `meshes` (#619): the core
+ * reads the meshes beside its queue, and the {@link MeshStore} asks it directly (#620).
  */
 const IN_ORDER_TOO: ReadonlySet<Method> = new Set<Method>(["installUpdate"]);
 
@@ -321,6 +324,7 @@ type AnyAnswer = Result<unknown, ErrorMessage>;
  * - What is sent goes in the order of the user, also behind {@link BackendActivity.inOrder}.
  * - A change that names a part by its place waits for no other change; it is refused.
  * - An answer never brings back an older state (see {@link #newest}).
+ * - An answer with a state comes once the meshes of the state are there (see {@link MeshStore}).
  */
 export class BackendGuard implements BackendActivity {
   readonly #backend: BackendClient;
@@ -336,6 +340,8 @@ export class BackendGuard implements BackendActivity {
   /** The Model Branches that came with a state. */
   readonly #branches = new WeakMap<ProjectState, readonly ModelBranch[]>();
 
+  /** The geometry of the meshes of the project. */
+  readonly meshStore: MeshStore;
   /** The backend for the components. */
   readonly client: BackendClient;
   /** The backend for the work of {@link inOrder}, which had its turn already. */
@@ -343,6 +349,7 @@ export class BackendGuard implements BackendActivity {
 
   constructor(backend: BackendClient) {
     this.#backend = backend;
+    this.meshStore = new MeshStore((keys) => backend.meshes(keys));
     this.client = this.#through((name, input) => this.#call(name, input));
     this.#inTurn = this.#through((name, input) => this.#send(name, input));
   }
@@ -465,6 +472,9 @@ export class BackendGuard implements BackendActivity {
     if (BESIDE.has(name) || name in CHANGES || name in STATES) {
       return this.#newest(name, send as () => Promise<AnyAnswer>);
     }
+    if (name === "closeProject") {
+      return (send as () => Promise<void>)().then(() => this.meshStore.release());
+    }
     return send();
   }
 
@@ -473,6 +483,9 @@ export class BackendGuard implements BackendActivity {
    * in its order, but what waits for the network answers beside it (Pull, „In main mergen“): if
    * answers of both came while the other was on its way, nobody knows whose state is older, so
    * the state is read anew. That reading stands in the queue, behind all that was sent before.
+   *
+   * The answer waits for the meshes of its state (#620), so whoever gets it can show the state at
+   * once and drop its preview; if a newer state comes meanwhile, the answer has that one.
    */
   async #newest(name: Method, send: () => Promise<AnyAnswer>): Promise<AnyAnswer> {
     const [own, other] = BESIDE.has(name)
@@ -483,16 +496,17 @@ export class BackendGuard implements BackendActivity {
     this.#changing += changes ? 1 : 0;
     try {
       const answer = await send();
-      const place = placeOfState(answer);
-      if (place === null) {
+      const held = stateIn(answer);
+      if (held === null) {
         return answer;
       }
       this.#states[own] += 1;
-      if (this.#states[other] === before) {
+      const state = this.#states[other] === before ? held.state : await this.#stateNow();
+      if (state === null) {
         return answer;
       }
-      const state = await this.#stateNow();
-      return state === null ? answer : place(state);
+      const ready = await this.meshStore.ready(state);
+      return ready === held.state ? answer : held.replacedBy(ready);
     } finally {
       this.#changing -= changes ? 1 : 0;
     }
@@ -585,21 +599,33 @@ function reasonOf(running: Running | undefined): string | null {
   return running === undefined ? null : ACTION_TEXTS[running.state.action].reason;
 }
 
+/** The state of the project in an answer, and the same answer with another state in its place. */
+interface StateInAnswer {
+  readonly state: ProjectState;
+  readonly replacedBy: (state: ProjectState) => AnyAnswer;
+}
+
 /**
- * How to put another state in the place of the one `answer` holds: alone, as `state` of a
- * {@link ChangeResult}, or as `project`, e.g. of a Pull; `null` for an answer without one.
+ * The state `answer` holds: alone, as `state` of a {@link ChangeResult}, or as `project`, e.g. of
+ * a Pull; `null` for an answer without one.
  */
-function placeOfState(answer: AnyAnswer): ((state: ProjectState) => AnyAnswer) | null {
+function stateIn(answer: AnyAnswer): StateInAnswer | null {
   if (answer?.status !== "ok" || typeof answer.data !== "object" || answer.data === null) {
     return null;
   }
-  const { data } = answer;
+  const data = answer.data as Record<string, unknown>;
   if ("scenes" in data) {
-    return (state) => ({ status: "ok", data: state });
+    return {
+      state: answer.data as ProjectState,
+      replacedBy: (state) => ({ status: "ok", data: state }),
+    };
   }
   for (const field of ["state", "project"]) {
     if (field in data) {
-      return (state) => ({ status: "ok", data: { ...data, [field]: state } });
+      return {
+        state: data[field] as ProjectState,
+        replacedBy: (state) => ({ status: "ok", data: { ...data, [field]: state } }),
+      };
     }
   }
   return null;

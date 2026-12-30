@@ -1,5 +1,6 @@
 //! The mesh cache and the scenes built with it: the bodies of each component in memory under
-//! its cache key, and from them the scene of each Storey and of all Storeys together.
+//! its cache key, beside them the pieces of its floor plan (`plan_cache.rs`), and from them the
+//! scene of each Storey and of all Storeys together.
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -12,9 +13,12 @@ use project_kernel::{
     objects_on_locked_layers, objects_on_wireframe_layers,
 };
 
+use super::mesh_store::{KeptMesh, SceneGeometry};
 use super::plan::{PlanAttributes, renovation_colors};
+use super::plan_cache::PlanCache;
 use super::source::ComponentSource;
 use super::types::{AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene};
+use crate::AiAccess;
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Stage;
 use crate::progress::Progress;
@@ -29,13 +33,16 @@ pub(crate) struct ProjectScenes {
     /// The components the engine rejected, in the order of the project's walls and then of
     /// the other components.
     pub(crate) geometry_hints: Vec<GeometryHint>,
+    /// The geometry of their meshes, for the Mesh-Store once they go out.
+    pub(crate) geometry: Arc<SceneGeometry>,
 }
 
 /// The bodies of each component in memory, or the hint why they could not be built, under
-/// the component's cache key.
+/// the component's cache key, and the pieces of the floor plan of each (#624).
 #[derive(Default)]
 pub(crate) struct MeshCache {
-    built: HashMap<String, Result<Vec<SceneMesh>, GeometryHint>>,
+    built: HashMap<String, Result<Vec<KeptMesh>, GeometryHint>>,
+    plans: PlanCache,
 }
 
 impl MeshCache {
@@ -63,6 +70,7 @@ impl MeshCache {
             pen_sets,
             renovation_filter,
             view,
+            mesh_store,
             profiler,
         } = painter;
         let storeys = snapshot.storeys();
@@ -88,12 +96,21 @@ impl MeshCache {
             .collect();
         self.built
             .retain(|key, _| current_keys.contains(key.as_str()));
+        let geometry_version = engine.geometry_version();
         progress.report(0, components.len());
         for (index, component) in components.iter().enumerate() {
             match self.built.entry(component.cache_key().to_string()) {
                 Entry::Occupied(_) => profiler.cache_hit(),
                 Entry::Vacant(entry) => {
-                    entry.insert(profiler.time(Stage::Occt, || component.bodies(engine)));
+                    let built = profiler.time(Stage::Occt, || component.bodies(engine));
+                    entry.insert(built.map(|meshes| {
+                        KeptMesh::of_component(
+                            meshes,
+                            component.cache_key(),
+                            geometry_version,
+                            mesh_store,
+                        )
+                    }));
                 }
             }
             progress.report(index + 1, components.len());
@@ -105,15 +122,19 @@ impl MeshCache {
     }
 
     /// The scenes and geometry hints of `snapshot` from the bodies in memory of its
-    /// `components`, which are those shown on its `storeys`.
+    /// `components`, which are those shown on its `storeys`. The pieces of their floor plans
+    /// are kept for the next state, those no component has any more leave the memory.
     fn put_together(
-        &self,
+        &mut self,
         snapshot: &ProjectSnapshot,
         storeys: &[Storey],
         components: &[&dyn ComponentSource],
         pen_sets: &PlanPenSets,
     ) -> ProjectScenes {
-        let built = |component: &dyn ComponentSource| &self.built[component.cache_key()];
+        let bodies = &self.built;
+        let built = |component: &dyn ComponentSource| &bodies[component.cache_key()];
+        let plans = &mut self.plans;
+        plans.begin_state();
         // From the Layers as they are now, not from the cache (#171, #172).
         let wireframe = objects_on_wireframe_layers(snapshot);
         let locked = objects_on_locked_layers(snapshot);
@@ -128,18 +149,23 @@ impl MeshCache {
         let meshes_of = |components: &[&dyn ComponentSource]| -> Vec<SceneMesh> {
             components
                 .iter()
-                .filter_map(|component| built(*component).as_ref().ok())
-                .flatten()
-                .map(|mesh| {
-                    mesh.as_shown(&wireframe)
-                        .with_lock(&locked)
-                        .with_ai_access(&locked_for_ai)
+                .filter_map(|component| {
+                    let meshes = built(*component).as_ref().ok()?;
+                    Some((component.entity_id(), meshes))
+                })
+                .flat_map(|(id, meshes)| {
+                    let wireframe = wireframe.contains(id);
+                    let locked = locked.contains(id);
+                    let ai_access = AiAccess::locked_if(locked_for_ai.contains(id));
+                    meshes
+                        .iter()
+                        .map(move |mesh| mesh.as_shown(id, wireframe, locked, ai_access))
                 })
                 .collect()
         };
         let surfaces = derive_surfaces(snapshot);
         let all_meshes = meshes_of(components);
-        ProjectScenes {
+        let scenes = ProjectScenes {
             per_storey: storeys
                 .iter()
                 .map(|storey| {
@@ -166,11 +192,15 @@ impl MeshCache {
                         .collect();
                     // With the pens of the Pen Set of the Storey's floor plan (#185).
                     let pen_set_id = pen_sets.of(snapshot, storey.id());
-                    let plan = PlanAttributes::of(snapshot, pen_set_id)
-                        .plan(&shown, storey.elevation() + CUT_PLANE_HEIGHT);
                     // „Umbau“ draws by the Renovation Status of the components (#327).
                     let renovation_colors = colors_by_renovation_status(snapshot, pen_set_id)
                         .then(|| renovation_colors(snapshot, &shown));
+                    let plan = PlanAttributes::of(snapshot, pen_set_id).plan(
+                        &shown,
+                        storey.elevation() + CUT_PLANE_HEIGHT,
+                        renovation_colors.as_deref(),
+                        plans,
+                    );
                     StoreyScene {
                         pen_set_id: pen_set_id.map(str::to_string),
                         cut_polygons: plan.cut_polygons,
@@ -185,6 +215,7 @@ impl MeshCache {
                         slabs: Some(slabs),
                         openings: Some(openings),
                         renovation_colors,
+                        plan_keys: Some(plan.plan_keys),
                         meshes,
                     }
                 })
@@ -197,12 +228,21 @@ impl MeshCache {
                 .iter()
                 .filter_map(|component| built(*component).as_ref().err().cloned())
                 .collect(),
-        }
+            geometry: Arc::new(SceneGeometry::of(
+                components
+                    .iter()
+                    .filter_map(|component| built(*component).as_ref().ok())
+                    .flatten(),
+            )),
+        };
+        plans.end_state();
+        scenes
     }
 
     /// Forgets every component, e.g. when the project is closed.
     pub(crate) fn clear(&mut self) {
         self.built.clear();
+        self.plans.clear();
     }
 }
 

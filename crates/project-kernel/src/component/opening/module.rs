@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::details::{edit_values, lost_part, promoted_detail_stays};
-use super::{bounding_box, height, inputs, mirrored_in_host, plan_parts, quantities};
+use super::{bounding_box, height, inputs, mirrored_in_host, plan_parts, quantities, slab_below};
 use crate::component::ComponentModule;
-use crate::component::cache_inputs::CacheInput;
+use crate::component::cache_inputs::{CacheInput, hosted_ids};
 use crate::component::types::{self, ComponentTypes};
 use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::connection::RecordEdits;
@@ -18,6 +18,7 @@ use crate::object_parameters::{
     ParameterDefinition, ParameterSetting, ParameterValue, check_condition, component,
 };
 use crate::plan_area::PlanPart;
+use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -170,6 +171,17 @@ impl<O: Opening> ComponentModule for O {
     ) -> Vec<CacheInput> {
         let materials = O::part_materials(&types::resolved(snapshot, json));
         inputs::cache_inputs(snapshot, json, materials)
+    }
+
+    /// What in it changes its shape, e.g. its promoted details, and the slab its height is
+    /// measured from.
+    fn searched_components(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<Vec<String>> {
+        let mut found = hosted_ids(snapshot, string_field(json, "id")?);
+        if let Some(slab) = slab_below::searched_slab(snapshot, &types::resolved(snapshot, json)) {
+            found.push(String::new());
+            found.extend(slab);
+        }
+        Some(found)
     }
 
     fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {

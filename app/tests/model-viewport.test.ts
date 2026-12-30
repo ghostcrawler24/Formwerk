@@ -291,15 +291,15 @@ test("a supplied texture the view does not know renders without texture", () => 
   expect(modelViewportContent(host)!.layers[0]!.material?.texture).toBeNull();
 });
 
-test("box mapping projects each vertex along the main axis of its normal, in repetitions of the texture size", () => {
+test("box mapping projects each vertex along the main axis of its normal, in metres", () => {
   // A vertex on a face looking up, one looking along -x and one along +y, at (1, 0.5, 2).
   const positions = [1, 0.5, 2, 1, 0.5, 2, 1, 0.5, 2];
   const normals = [0, 0, 1, -1, 0, 0, 0.2, 0.9, 0.1];
 
-  const uvs = boxMappingUvs(positions, normals, [0.5, 0.25]);
+  const uvs = boxMappingUvs(positions, normals);
 
-  // Up: x and y; along x: y and z; along y: x and z; each divided by width and height.
-  expect(Array.from(uvs)).toEqual([2, 2, 1, 8, 2, 8]);
+  // Up: x and y; along x: y and z; along y: x and z.
+  expect(Array.from(uvs)).toEqual([1, 0.5, 0.5, 2, 1, 2]);
 });
 
 test("each supplied texture the Project Kernel knows renders with its picture", () => {

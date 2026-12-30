@@ -185,3 +185,75 @@ test("the change has its own rows, from the line of its command", () => {
   expect(cells(changing!, "Gesamt")).toEqual(["100 ms"]);
   expect(cells(changing!, "Folgeaufrufe")).toEqual(["80 ms · 2×"]);
 });
+
+/**
+ * Eine Verschiebung: `move_objects` mit `ms` im Kern, gesendet bei `start`, gelesen 30 ms nach
+ * dem Kern, gezeichnet `drawn` ms nach dem Senden.
+ */
+function move(start: number, ms: number, drawn: number) {
+  return {
+    shownAt: start + drawn + 1,
+    quietAt: start + drawn + 500,
+    measures: [
+      { name: "formwerk-profile:receive-state", command: "moveObjects", start, ms: ms + 30 },
+      { name: "formwerk-profile:set-scene-plan", start: start + ms + 40, ms: 10 },
+      { name: "formwerk-profile:command-to-frame", command: "moveObjects", start, ms: drawn },
+    ],
+  };
+}
+
+const moveLine = (ms: number, bytes: number) =>
+  `formwerk-profile {"action":"move_objects","ms":${ms},"stages":[],"answerBytes":${bytes}}`;
+const UNDO_LINE = 'formwerk-profile {"action":"undo","ms":900.0,"stages":[],"answerBytes":9}';
+const MESHES_LINE = 'formwerk-profile {"action":"meshes","ms":5.0,"stages":[],"answerBytes":4000}';
+
+test("each move is measured from its command to the frame, as mean and range over all of them", () => {
+  const log = [
+    OPEN_LINE,
+    moveLine(100, 2_000_000),
+    FOLLOW_LINE,
+    UNDO_LINE,
+    FOLLOW_LINE,
+    moveLine(200, 2_000_000),
+    FOLLOW_LINE,
+    MESHES_LINE,
+    UNDO_LINE,
+  ].join("\n");
+  const moves = [move(1000, 100, 200), move(5000, 200, 500)];
+  const table = measurementTable([run({ log, phases: { open: OPENED, moves } })]);
+  const [, moving] = table.split("| **Wand verschieben**");
+
+  // Mittel, nicht Median, über alle Verschiebungen.
+  expect(cells(moving!, "Senden bis gezeichnet")).toEqual(["350 ms (200 ms – 500 ms) · 2 Verschiebungen"]);
+  expect(cells(moving!, "Backend gesamt")).toEqual(["150 ms (100 ms – 200 ms) · 2 Verschiebungen"]);
+  expect(cells(moving!, "t5 + t6")).toEqual(["30 ms (30 ms – 30 ms) · 2 Verschiebungen"]);
+  expect(cells(moving!, "t8")).toEqual(["10 ms (10 ms – 10 ms) · 1× · 2 Verschiebungen"]);
+  // Was nach dem Rückgängig kommt, gehört nicht dazu.
+  expect(cells(moving!, "Folgeaufrufe im Backend danach")).toEqual([
+    "43 ms (40 ms – 45 ms) · 1/2× · 2 Verschiebungen",
+  ]);
+  expect(cells(moving!, "Größe der Antwort (Zustand)")).toEqual([
+    "2,0 MB (2,0 MB – 2,0 MB) · 2 Verschiebungen",
+  ]);
+  expect(cells(moving!, "Größe der Antworten von `meshes()`")).toEqual([
+    "4,0 kB (4,0 kB – 4,0 kB) · 1× · 1 Verschiebungen",
+  ]);
+});
+
+test("without `meshes` its size is missing, and without moves the whole part", () => {
+  const log = [OPEN_LINE, moveLine(100, 3000), FOLLOW_LINE].join("\n");
+  const table = measurementTable([run({ log, phases: { open: OPENED, moves: [move(1000, 100, 200)] } })]);
+
+  expect(cells(table, "Größe der Antworten von `meshes()`")).toEqual(["fehlt"]);
+  expect(cells(measurementTable([run()]), "**Wand verschieben** (alle Stufen)")).toEqual(["fehlt"]);
+});
+
+test("moves and their Rückgängig do not count to the follow-ups of drawing the wall", () => {
+  const change = 'formwerk-profile {"action":"create_wall","ms":70.0,"stages":[],"answerBytes":3000}';
+  const log = [OPEN_LINE, change, FOLLOW_LINE, UNDO_LINE, moveLine(100, 3000), FOLLOW_LINE].join("\n");
+  const changed = { shownAt: 9100, quietAt: 9200, measures: [] };
+  const table = measurementTable([run({ log, phases: { open: OPENED, change: changed } })]);
+  const [, changing] = table.split("| **Wand anlegen**");
+
+  expect(cells(changing!, "Folgeaufrufe")).toEqual(["40 ms · 1×"]);
+});

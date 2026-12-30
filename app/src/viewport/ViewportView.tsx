@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from "react";
 import { DEFAULT_PAPER_SCALE } from "./PlanGeometry";
 import type { ViewportComparison } from "./Comparison";
 import type { ViewportMarks } from "./Marks";
+import type { ModelGeometry } from "./MeshTable";
 import type { ViewportProposal } from "./Proposed";
 import { Viewport } from "./Viewport";
 import type {
@@ -26,6 +27,8 @@ export interface ViewportViewProps {
   /** Names the view for screen readers, e.g. „Grundriss Erdgeschoss“. */
   label: string;
   scene: ViewportScene;
+  /** See {@link ViewportOptions.geometryOf}; without it, the meshes carry their numbers. */
+  geometryOf?: (meshKey: string) => ModelGeometry | undefined;
   /**
    * Shown pale under the scene, e.g. the scene of the Storey below, which nothing can hit
    * (see {@link Viewport.setUnderlay}); without it, none.
@@ -132,6 +135,7 @@ const NO_KEPT_POINTS: readonly ProjectPoint[] = [];
 export function ViewportView({
   label,
   scene,
+  geometryOf,
   underlay = null,
   overlays = NO_OVERLAYS,
   preview = NO_PREVIEW,
@@ -165,6 +169,7 @@ export function ViewportView({
   const shownAllSignal = useRef(showAllSignal);
   // The latest handlers, so that new functions on every render reach the same viewport.
   const handlers = useRef({
+    geometryOf,
     onPick,
     onDoublePick,
     onContextPick,
@@ -177,6 +182,7 @@ export function ViewportView({
   });
   useLayoutEffect(() => {
     handlers.current = {
+      geometryOf,
       onPick,
       onDoublePick,
       onContextPick,
@@ -195,6 +201,7 @@ export function ViewportView({
       return;
     }
     const created = new Viewport(element, {
+      geometryOf: (meshKey) => handlers.current.geometryOf?.(meshKey),
       onPick: (entityId, pointer, hotspots, entityIds) =>
         handlers.current.onPick?.(entityId, pointer, hotspots, entityIds),
       onDoublePick: (entityId) => handlers.current.onDoublePick?.(entityId),

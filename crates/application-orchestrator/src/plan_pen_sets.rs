@@ -73,6 +73,7 @@ impl Orchestrator {
                 pen_sets: &self.plan_pen_sets,
                 renovation_filter: self.renovation_filter,
                 view: None,
+                mesh_store: &self.mesh_store,
                 profiler: &self.profiler,
             },
             &project.snapshot,

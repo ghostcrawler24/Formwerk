@@ -6,7 +6,9 @@
  * Surface: the supplied texture by box mapping in the texture size, tinted by the colour,
  * with roughness, metalness and transparency, its emission and, with `textureAlpha`, the
  * transparent pixels of the texture cut out, lit by the sun, which casts shadows on the
- * model and on the ground below it. A component on a Layer shown as wireframe („3D als
+ * model and on the ground below it. A new scene builds only the geometry of meshes it did not
+ * show yet, by their Mesh Keys ({@link MeshTable}, #621); the edges are the model edges of the
+ * data. A component on a Layer shown as wireframe („3D als
  * Drahtmodell“) shows only its edges, in both display modes. Like the floor plan
  * ({@link Viewport}) it is part of the viewport module, the only one that uses three.js,
  * and it talks to the rest of the UI in plain data.
@@ -27,19 +29,18 @@
 import {
   ACESFilmicToneMapping,
   Box3,
-  BufferGeometry,
   Color,
   DataTexture,
   DirectionalLight,
-  EdgesGeometry,
-  Float32BufferAttribute,
   Group,
   HemisphereLight,
   LineBasicMaterial,
   LineSegments,
+  type Material,
   Mesh,
   MeshLambertMaterial,
   MeshStandardMaterial,
+  type Object3D,
   PCFSoftShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
@@ -51,13 +52,18 @@ import {
   Scene,
   Sphere,
   type Texture,
-  Uint32BufferAttribute,
   Vector2,
   Vector3,
   type WebGLRenderer,
 } from "three";
 
-import { measured, PROFILE_MEASURES } from "../profile";
+import {
+  frameRendered,
+  measured,
+  PROFILE_MEASURES,
+  takeUnshown,
+  type SentCommand,
+} from "../profile";
 import {
   BUILTIN_TEXTURE_PIXELS,
   builtinTextureName,
@@ -71,11 +77,14 @@ import {
   type ViewportMark,
   type ViewportMarks,
 } from "./Marks";
-import type {
-  ViewportCompareColours,
-  ViewportComparisonContent,
-  ViewportModelComparison,
+import {
+  comparisonColouring,
+  type ComparisonColouring,
+  type ViewportCompareColours,
+  type ViewportComparisonContent,
+  type ViewportModelComparison,
 } from "./Comparison";
+import { type BuiltMesh, type KeyedMesh, MeshTable, type ModelGeometry } from "./MeshTable";
 import { createRenderer } from "./Viewport";
 import {
   ProposedShapes,
@@ -84,44 +93,28 @@ import {
 } from "./Proposed";
 import { PointerLayer } from "./PointerLayer";
 import type {
-  ViewportMesh,
   ViewportPointerShape,
   ViewportPointerStyle,
 } from "./ViewportTypes";
 
 /**
- * A display mesh of the 3D view: a {@link ViewportMesh} with the layer it shows and the ID
- * of its Surface. A `SceneMesh` of `BackendClient` is one.
+ * A display mesh of the 3D view: a {@link KeyedMesh} with the layer it shows and the ID of its
+ * Surface. Its geometry comes from {@link ModelViewportOptions.geometryOf} by its Mesh Key,
+ * where that has it, and otherwise from its own numbers. A `SceneMesh` of `BackendClient` is one.
  */
-export interface ModelMesh extends ViewportMesh {
+export interface ModelMesh extends KeyedMesh {
   /** Index of the layer of the component; left out: 0. */
   readonly layerIndex?: number;
-  /** ID of the Surface the layer shows (see {@link ModelScene.surfaces}); `null`: none. */
+  /**
+   * ID of the Surface the layer shows (see {@link ModelScene.surfaces}); `null`: none. Faces in
+   * groups show those of their groups (#187).
+   */
   readonly surfaceId?: string | null;
   /**
    * Whether the component lies on a Layer shown as wireframe („3D als Drahtmodell“): then
    * only its edges are drawn, in both display modes; left out: no.
    */
   readonly wireframe?: boolean;
-  /**
-   * The triangles by the faces they lie on, each group with the Surface it shows (#187);
-   * left out or empty: the whole mesh shows `surfaceId`.
-   */
-  readonly groups?: readonly ModelFaceGroup[];
-}
-
-/**
- * The triangles of a {@link ModelMesh} on the faces of one name (e.g. `left`, `top`): a
- * range of its indices with its Surface. A `SceneFaceGroup` of `BackendClient` is one.
- */
-export interface ModelFaceGroup {
-  readonly name: string;
-  /** Position of the first index in `indices`. */
-  readonly start: number;
-  /** Number of indices, three per triangle. */
-  readonly count: number;
-  /** ID of the Surface the faces show; `null`: none. */
-  readonly surfaceId?: string | null;
 }
 
 /**
@@ -208,6 +201,11 @@ export interface ModelViewportOptions {
   /** As {@link ViewportOptions.renderer}: `"none"` draws nothing, e.g. in jsdom. */
   readonly renderer?: "webgl" | "none";
   /**
+   * The geometry under a Mesh Key with its model edges, e.g. from the mesh store of the UI
+   * (#620); `undefined`: it has none. Asked once when the view first shows a mesh with the key.
+   */
+  readonly geometryOf?: (meshKey: string) => ModelGeometry | undefined;
+  /**
    * A click with the primary button that is no drag: the ID of the component it hits, the
    * nearest to the camera, or `null` beside every component; and whether Shift was held.
    */
@@ -277,6 +275,21 @@ export interface ModelViewportContent {
       readonly material?: ModelMaterialContent;
     }[];
   }[];
+  /**
+   * What the view holds of three.js for the scene (#621), with the meshes of the marks, the
+   * comparison and the proposal (#622).
+   */
+  readonly resources: {
+    /** How many meshes it has built geometry for so far, from the start of the view. */
+    readonly built: number;
+    /** The geometry it holds, each once, with the segments of its edges as it draws them. */
+    readonly geometries: readonly {
+      readonly meshKey: string;
+      readonly edges: readonly number[];
+    }[];
+    /** How many materials it holds for the Surfaces of the scene, in both display modes. */
+    readonly materials: number;
+  };
   /** Where the camera stands and the point it looks at, in project coordinates (metres). */
   readonly camera: {
     readonly position: readonly [number, number, number];
@@ -337,29 +350,26 @@ export class ModelViewport {
   readonly #options: ModelViewportOptions;
   readonly #canvas: HTMLCanvasElement;
   readonly #renderer: WebGLRenderer | null;
+  /** The commands whose scene the next frame draws first (#616). */
+  #unshown: SentCommand[] = [];
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 1000);
   readonly #raycaster = new Raycaster();
   /** One group per component, named by its ID. */
   readonly #objects = new Group();
   /**
-   * The shaded meshes, which a click can hit, with the layer and the Surface of each, its
-   * edges, whether it is a wireframe, and the Surface of each of its groups of faces.
+   * The geometry of the shown meshes by their Mesh Keys: those of the scene, of the marks, of the
+   * comparison and of the proposal (#622).
    */
-  #fills: {
-    mesh: Mesh;
-    layerIndex: number;
-    surface: ResolvedSurface;
-    edges: LineSegments;
-    wireframe: boolean;
-    groups: { name: string; surface: ResolvedSurface }[];
-  }[] = [];
-  /** One material per colour of a Surface, when simply shaded. */
+  readonly #meshes: MeshTable;
+  /** The shown meshes, in the order of the scene. */
+  #fills: Fill[] = [];
+  /** One material per colour of the Surfaces of the scene, when simply shaded. */
   readonly #materials = new Map<string, MeshLambertMaterial>();
-  /** One PBR material per Surface, when fully rendered. */
-  readonly #pbrMaterials = new Map<ResolvedSurface, MeshStandardMaterial>();
+  /** One PBR material per Surface of the scene, by {@link ResolvedSurface.key}, when rendered. */
+  readonly #pbrMaterials = new Map<string, MeshStandardMaterial>();
   /** The pictures of the supplied textures, by name, made when first needed. */
-  readonly #textures = new Map<string, Texture>();
+  readonly #pictures = new Map<string, Texture>();
   #displayMode: ModelDisplayMode = "shaded";
   readonly #hemisphere = new HemisphereLight(0xffffff, 0x8a8a8a, 2);
   readonly #headlight = new DirectionalLight(0xffffff, 1.2);
@@ -378,8 +388,10 @@ export class ModelViewport {
   readonly #markMaterials = new MarkMaterials(modelMarkMaterials);
   /** What the marks show deleted, from the common state; never hit by a click. */
   readonly #deleted = new Group();
+  /** The Mesh Keys of {@link #deleted}. */
+  readonly #deletedKeys = new Set<string>();
   /** The Compare Mode (#390), see {@link setComparison}, and its materials. */
-  #comparison: ViewportModelComparison | null = null;
+  #comparison: ComparisonColouring | null = null;
   readonly #comparisonMaterials = new MarkMaterials(comparisonMaterials);
 
   /** The point the camera looks at and where it stands around it. */
@@ -411,6 +423,7 @@ export class ModelViewport {
   constructor(host: HTMLElement, options: ModelViewportOptions = {}) {
     this.#host = host;
     this.#options = options;
+    this.#meshes = new MeshTable((meshKey) => options.geometryOf?.(meshKey));
     this.#canvas = document.createElement("canvas");
     this.#canvas.className = "viewport-canvas";
     host.append(this.#canvas);
@@ -447,6 +460,7 @@ export class ModelViewport {
     this.#scene.add(this.#hemisphere, this.#camera, this.#objects, this.#sun, this.#sun.target);
     this.#scene.add(this.#ground);
     this.#proposed = new ProposedShapes(
+      this.#meshes,
       colour("--accent", "#0a84ff").getStyle(),
       colour("--dim", "#86868b").getStyle(),
     );
@@ -465,58 +479,85 @@ export class ModelViewport {
   /**
    * Shows `scene` instead of the previous one: one object per component ID, each mesh in
    * the colour of its Surface, each group of faces of a mesh in that of its own (#187). The
-   * camera and the highlighted IDs stay as they are.
+   * camera and the highlighted IDs stay as they are, and so does the geometry of every mesh
+   * whose Mesh Key the previous scene had: only new ones are built, those gone are freed (#621).
    */
   setScene(scene: ModelScene): void {
     measured(PROFILE_MEASURES.setSceneModel, () => this.#showScene(scene));
+    if (this.#renderer !== null) {
+      this.#unshown.push(...takeUnshown());
+    }
   }
 
   #showScene(scene: ModelScene): void {
-    this.#clearObjects();
     const surfaces = new Map(
       scene.surfaces.map((surface) => [surface.id, resolveSurface(surface)] as const),
     );
-    const byId = new Map<string, Group>();
-    for (const mesh of scene.meshes) {
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-      geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-      geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-      const surface = surfaces.get(mesh.surfaceId ?? "") ?? DEFAULT_SURFACE;
-      const groups = (mesh.groups ?? []).map(({ name, start, count, surfaceId }, index) => {
-        geometry.addGroup(start, count, index);
-        return { name, start, count, surface: surfaces.get(surfaceId ?? "") ?? DEFAULT_SURFACE };
-      });
-      geometry.setAttribute(
-        "uv",
-        new Float32BufferAttribute(faceUvs(mesh, surface.textureSize, groups), 2),
-      );
-      const fill = new Mesh(geometry);
-      fill.castShadow = true;
-      fill.receiveShadow = true;
-      const edges = new LineSegments(new EdgesGeometry(geometry), this.#edgeMaterial);
-
-      let object = byId.get(mesh.entityId);
-      if (object === undefined) {
-        object = new Group();
-        object.name = mesh.entityId;
-        byId.set(mesh.entityId, object);
-        this.#objects.add(object);
-      }
-      object.add(fill, edges);
-      this.#fills.push({
-        mesh: fill,
-        layerIndex: mesh.layerIndex ?? 0,
-        surface,
-        edges,
-        wireframe: mesh.wireframe ?? false,
-        groups,
-      });
+    const surfaceOf = (id: string | null | undefined) => surfaces.get(id ?? "") ?? DEFAULT_SURFACE;
+    // What the previous scene shows of each mesh of a component, to show it again.
+    const before = new Map<string, Fill[]>();
+    for (const fill of this.#fills) {
+      const name = `${fill.entityId} ${fill.meshKey}`;
+      before.set(name, [...(before.get(name) ?? []), fill]);
     }
+    const parts = new Map<string, Object3D[]>();
+    this.#fills = scene.meshes.map((mesh) => {
+      const { entityId, meshKey } = mesh;
+      const built = this.#meshes.get(mesh);
+      const shapes = before.get(`${entityId} ${meshKey}`)?.shift() ?? this.#shapesOf(built);
+      const siblings = parts.get(entityId) ?? [];
+      siblings.push(shapes.mesh, shapes.edges);
+      parts.set(entityId, siblings);
+      return {
+        mesh: shapes.mesh,
+        edges: shapes.edges,
+        entityId,
+        meshKey,
+        layerIndex: mesh.layerIndex ?? 0,
+        surface: surfaceOf(mesh.surfaceId),
+        wireframe: mesh.wireframe ?? false,
+        groups: built.groups.map(({ name, surfaceId }) => ({
+          name,
+          surface: surfaceOf(surfaceId),
+        })),
+      };
+    });
+    const objects = new Map(this.#objects.children.map((object) => [object.name, object]));
+    arrange(
+      this.#objects,
+      [...parts].map(([entityId, children]) => {
+        const object = objects.get(entityId) ?? new Group();
+        object.name = entityId;
+        arrange(object, children);
+        return object;
+      }),
+    );
+    this.#keepMeshes();
     this.#applyMaterials();
+    this.#freeMaterials();
     this.#applyLights();
     this.#scene.updateMatrixWorld();
     this.#requestRender();
+  }
+
+  /** Frees the geometry nothing shown uses any more. */
+  #keepMeshes(): void {
+    this.#meshes.keep(
+      new Set([
+        ...this.#fills.map(({ meshKey }) => meshKey),
+        ...this.#deletedKeys,
+        ...this.#proposed.meshKeys,
+      ]),
+    );
+  }
+
+  /** The faces and the edges of `built` as objects to add to a component. */
+  #shapesOf(built: BuiltMesh): Pick<Fill, "mesh" | "edges"> {
+    // Any shared material, until #applyMaterials gives it its own.
+    const mesh = new Mesh(built.faces, this.#highlightMaterial);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return { mesh, edges: new LineSegments(built.edges, this.#edgeMaterial) };
   }
 
   /**
@@ -556,6 +597,7 @@ export class ModelViewport {
    */
   setProposed(proposal: ViewportProposal | null): void {
     this.#proposed.set(proposal);
+    this.#keepMeshes();
     this.#requestRender();
   }
 
@@ -582,14 +624,9 @@ export class ModelViewport {
       if (mark === undefined) {
         continue;
       }
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-      geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-      geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-      const shape = new Mesh(geometry, this.#materialOfMark(mark));
-      shape.name = mesh.entityId;
-      this.#deleted.add(shape);
+      this.#addDeleted(mesh, this.#materialOfMark(mark));
     }
+    this.#keepMeshes();
     this.#deleted.updateMatrixWorld();
     this.#applyMaterials();
     this.#requestRender();
@@ -607,7 +644,7 @@ export class ModelViewport {
     if (comparison === null && this.#comparison === null) {
       return;
     }
-    this.#comparison = comparison === null ? null : structuredClone(comparison);
+    this.#comparison = comparisonColouring(comparison);
     this.#clearDeleted();
     if (comparison === null) {
       this.#comparisonMaterials.dispose();
@@ -626,16 +663,11 @@ export class ModelViewport {
         if (!fromBase.has(mesh.entityId)) {
           continue;
         }
-        const geometry = new BufferGeometry();
-        geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-        geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-        geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-        const shape = new Mesh(geometry, deleted);
-        shape.name = mesh.entityId;
-        this.#deleted.add(shape);
+        this.#addDeleted(mesh, deleted);
       }
       this.#deleted.updateMatrixWorld();
     }
+    this.#keepMeshes();
     this.#applyMaterials();
     this.#requestRender();
   }
@@ -750,8 +782,8 @@ export class ModelViewport {
               fromBase: [...new Set(this.#deleted.children.map((shape) => shape.name))],
               baseColour: this.#comparison.colours.deleted,
             },
-      layers: this.#fills.map(({ mesh, layerIndex, surface, edges, groups }) => ({
-        entityId: mesh.parent?.name ?? "",
+      layers: this.#fills.map(({ mesh, entityId, layerIndex, surface, edges, groups }) => ({
+        entityId,
         layerIndex,
         color: surface.color,
         // In the Compare Mode (#390) the colour the layer is drawn in, unless highlighted.
@@ -771,6 +803,14 @@ export class ModelViewport {
             }
           : {}),
       })),
+      resources: {
+        built: this.#meshes.built,
+        geometries: [...this.#meshes.meshes].map(([meshKey, { edges }]) => ({
+          meshKey,
+          edges: Array.from(edges.getAttribute("position").array),
+        })),
+        materials: this.#materials.size + this.#pbrMaterials.size,
+      },
       camera: { position: vector(this.#camera.position), target: vector(this.#target) },
       pointer: this.#pointer.shape(),
     };
@@ -789,10 +829,7 @@ export class ModelViewport {
     this.#edgeMaterial.dispose();
     this.#markMaterials.dispose();
     this.#proposed.dispose();
-    for (const texture of this.#textures.values()) {
-      texture.dispose();
-    }
-    this.#textures.clear();
+    this.#pictures.clear();
     this.#ground.geometry.dispose();
     this.#ground.material.dispose();
     this.#sun.shadow.dispose();
@@ -1011,6 +1048,7 @@ export class ModelViewport {
     this.#frame = requestAnimationFrame(() => {
       this.#frame = 0;
       renderer.render(this.#scene, this.#camera);
+      frameRendered(this.#unshown.splice(0));
     });
   }
 
@@ -1037,8 +1075,7 @@ export class ModelViewport {
     const changes = new Map(
       (this.#comparison?.marks ?? []).map((mark) => [mark.entityId, mark.change]),
     );
-    for (const { mesh, surface, edges, wireframe, groups } of this.#fills) {
-      const id = mesh.parent?.name ?? "";
+    for (const { mesh, entityId: id, surface, edges, wireframe, groups } of this.#fills) {
       const mark = marks.get(id);
       mesh.material = this.#highlighted.has(id)
         ? this.#highlightMaterial
@@ -1076,8 +1113,11 @@ export class ModelViewport {
     this.#headlight.intensity = rendered ? 0.3 : 1.2;
     this.#sun.visible = rendered;
     this.#ground.visible = false;
+    if (!rendered) {
+      return;
+    }
     const box = new Box3().setFromObject(this.#objects);
-    if (!rendered || box.isEmpty()) {
+    if (box.isEmpty()) {
       return;
     }
     const sphere = box.getBoundingSphere(new Sphere());
@@ -1100,16 +1140,13 @@ export class ModelViewport {
 
   /** The PBR material of `surface`, made once per Surface of the scene. */
   #pbrMaterial(surface: ResolvedSurface): MeshStandardMaterial {
-    let material = this.#pbrMaterials.get(surface);
+    let material = this.#pbrMaterials.get(surface.key);
     if (material === undefined) {
       const transparent = surface.transparency > 0;
       const emission = surface.emission;
       material = new MeshStandardMaterial({
         color: new Color(surface.color),
-        map:
-          surface.texture === null
-            ? null
-            : this.#texture(surface.texture, surface.textureAlpha),
+        map: surface.texture === null ? null : this.#texture(surface.texture, surface),
         roughness: surface.roughness,
         metalness: surface.metalness,
         transparent,
@@ -1122,18 +1159,29 @@ export class ModelViewport {
           ? {}
           : { emissive: new Color(emission.color), emissiveIntensity: emission.strength }),
       });
-      this.#pbrMaterials.set(surface, material);
+      this.#pbrMaterials.set(surface.key, material);
     }
     return material;
   }
 
   /**
-   * The picture of the supplied texture `name`, repeated across the faces; with `alpha` its
-   * transparent pixels stay transparent, without it every pixel is opaque.
+   * The supplied texture `name` for one material, which frees it: the picture, repeated across
+   * the faces in the texture size. The texture coordinates are in metres (see {@link
+   * boxMappingUvs}), so the size is up to the texture and not to the geometry.
    */
-  #texture(name: string, alpha: boolean): Texture {
+  #texture(name: string, { textureAlpha, textureSize: [width, height] }: ResolvedSurface): Texture {
+    const texture = this.#picture(name, textureAlpha).clone();
+    texture.repeat.set(1 / width, 1 / height);
+    return texture;
+  }
+
+  /**
+   * The picture of the supplied texture `name`; with `alpha` its transparent pixels stay
+   * transparent, without it every pixel is opaque.
+   */
+  #picture(name: string, alpha: boolean): Texture {
     const key = alpha ? `${name} alpha` : name;
-    let texture = this.#textures.get(key);
+    let texture = this.#pictures.get(key);
     if (texture === undefined) {
       const pixels = builtinTexturePixels(name);
       if (pixels !== undefined && !alpha) {
@@ -1153,7 +1201,7 @@ export class ModelViewport {
       data.generateMipmaps = true;
       data.needsUpdate = true;
       texture = data;
-      this.#textures.set(key, texture);
+      this.#pictures.set(key, texture);
     }
     return texture;
   }
@@ -1169,33 +1217,84 @@ export class ModelViewport {
 
   /** Removes the deleted components drawn from the marks or the Compare Mode. */
   #clearDeleted(): void {
-    for (const shape of this.#deleted.children) {
-      if (shape instanceof Mesh) {
-        shape.geometry.dispose();
+    this.#deleted.clear();
+    this.#deletedKeys.clear();
+  }
+
+  /** Draws `mesh` in `material` with what the marks or the Compare Mode show deleted. */
+  #addDeleted(mesh: KeyedMesh, material: Material): void {
+    const shape = new Mesh(this.#meshes.get(mesh).faces, material);
+    shape.name = mesh.entityId;
+    this.#deleted.add(shape);
+    this.#deletedKeys.add(mesh.meshKey);
+  }
+
+  /** Frees the materials of Surfaces no mesh of the scene shows any more. */
+  #freeMaterials(): void {
+    const shown = this.#fills.flatMap(({ surface, groups }) => [
+      surface,
+      ...groups.map((group) => group.surface),
+    ]);
+    const colours = new Set(shown.map(({ color }) => color));
+    for (const [colour, material] of this.#materials) {
+      if (!colours.has(colour)) {
+        material.dispose();
+        this.#materials.delete(colour);
       }
     }
-    this.#deleted.clear();
+    const surfaces = new Set(shown.map(({ key }) => key));
+    for (const [key, material] of this.#pbrMaterials) {
+      if (!surfaces.has(key)) {
+        material.map?.dispose();
+        material.dispose();
+        this.#pbrMaterials.delete(key);
+      }
+    }
   }
 
   #clearObjects(): void {
-    for (const object of this.#objects.children) {
-      for (const part of object.children) {
-        if (part instanceof Mesh || part instanceof LineSegments) {
-          part.geometry.dispose();
-        }
-      }
-    }
     this.#objects.clear();
     this.#fills = [];
-    for (const material of this.#materials.values()) {
-      material.dispose();
-    }
-    this.#materials.clear();
-    for (const material of this.#pbrMaterials.values()) {
-      material.dispose();
-    }
-    this.#pbrMaterials.clear();
+    this.#meshes.keep(new Set());
+    this.#freeMaterials();
   }
+}
+
+/**
+ * A mesh the view shows: its faces, which a click can hit, and its edges, with the layer and the
+ * Surface, whether it is a wireframe, and the Surface of each of its groups of faces.
+ */
+interface Fill {
+  readonly mesh: Mesh;
+  readonly edges: LineSegments;
+  readonly entityId: string;
+  readonly meshKey: string;
+  readonly layerIndex: number;
+  readonly surface: ResolvedSurface;
+  readonly wireframe: boolean;
+  readonly groups: readonly { readonly name: string; readonly surface: ResolvedSurface }[];
+}
+
+/** Makes `children` the children of `parent`, in their order; those it has already stay in it. */
+function arrange(parent: Object3D, children: readonly Object3D[]): void {
+  if (
+    children.length === parent.children.length &&
+    children.every((child, index) => child === parent.children[index])
+  ) {
+    return;
+  }
+  const places = new Map(children.map((child, index) => [child, index]));
+  for (const child of [...parent.children]) {
+    if (!places.has(child)) {
+      parent.remove(child);
+    }
+  }
+  for (const child of children) {
+    if (child.parent !== parent) {
+      parent.add(child);
+    }
+  }
+  parent.children.sort((one, other) => places.get(one)! - places.get(other)!);
 }
 
 /** A material in `colour` for a component of the scene. */
@@ -1242,6 +1341,8 @@ function comparisonMaterials(colours: ViewportCompareColours) {
 
 /** A Surface with every value filled in and the texture as the name of a known picture. */
 interface ResolvedSurface {
+  /** The same for two Surfaces that look the same: what one PBR material is made for. */
+  readonly key: string;
   readonly color: string;
   readonly texture: string | null;
   readonly textureSize: readonly [number, number];
@@ -1260,7 +1361,7 @@ const SUN_DIRECTION = new Vector3(-0.6, -0.8, 1.6).normalize();
 function resolveSurface(surface: ModelSurface): ResolvedSurface {
   const texture = builtinTextureName(surface.texture);
   const emission = surface.emission ?? null;
-  return {
+  const resolved = {
     color: surface.color,
     texture,
     textureSize: surface.textureSize ?? [1, 1],
@@ -1273,6 +1374,7 @@ function resolveSurface(surface: ModelSurface): ResolvedSurface {
         ? null
         : { color: emission.color, strength: emission.strength },
   };
+  return { ...resolved, key: JSON.stringify(resolved) };
 }
 
 /** The Surface of a layer that names none. */
@@ -1289,60 +1391,6 @@ function materialContent(surface: ResolvedSurface): ModelMaterialContent {
     emission: surface.emission,
     textureAlpha: surface.textureAlpha,
   };
-}
-
-/**
- * The texture coordinates of `mesh` by box mapping (see {@link boxMappingUvs}) in the
- * texture size `size` of its Surface, those of the vertices of each of `groups` in the size
- * of the group's Surface. Every face has its own vertices, so a vertex lies in one group.
- */
-function faceUvs(
-  mesh: ModelMesh,
-  size: readonly [number, number],
-  groups: readonly { start: number; count: number; surface: ResolvedSurface }[],
-): Float32Array {
-  const uvs = boxMappingUvs(mesh.positions, mesh.normals, size);
-  for (const { start, count, surface } of groups) {
-    const [width, height] = surface.textureSize;
-    if (width === size[0] && height === size[1]) {
-      continue;
-    }
-    const own = boxMappingUvs(mesh.positions, mesh.normals, surface.textureSize);
-    for (const vertex of mesh.indices.slice(start, start + count)) {
-      uvs[vertex * 2] = own[vertex * 2] ?? 0;
-      uvs[vertex * 2 + 1] = own[vertex * 2 + 1] ?? 0;
-    }
-  }
-  return uvs;
-}
-
-/**
- * Texture coordinates by box mapping: each vertex is projected along the main axis of its
- * normal onto the plane of the other two (x and y for a face looking up or down, y and z
- * along x, x and z along y) and divided by the width and height of `textureSize` (metres),
- * so that one repetition of the texture covers that much of the face. Two numbers per
- * vertex of `positions` and `normals` (three each).
- */
-export function boxMappingUvs(
-  positions: ArrayLike<number>,
-  normals: ArrayLike<number>,
-  textureSize: readonly [number, number],
-): Float32Array {
-  const [width, height] = textureSize;
-  const count = Math.floor(positions.length / 3);
-  const uvs = new Float32Array(count * 2);
-  for (let vertex = 0; vertex < count; vertex += 1) {
-    const x = positions[vertex * 3] ?? 0;
-    const y = positions[vertex * 3 + 1] ?? 0;
-    const z = positions[vertex * 3 + 2] ?? 0;
-    const nx = Math.abs(normals[vertex * 3] ?? 0);
-    const ny = Math.abs(normals[vertex * 3 + 1] ?? 0);
-    const nz = Math.abs(normals[vertex * 3 + 2] ?? 0);
-    const [u, v] = nz >= nx && nz >= ny ? [x, y] : nx >= ny ? [y, z] : [x, z];
-    uvs[vertex * 2] = u / width;
-    uvs[vertex * 2 + 1] = v / height;
-  }
-  return uvs;
 }
 
 function clampDistance(distance: number): number {

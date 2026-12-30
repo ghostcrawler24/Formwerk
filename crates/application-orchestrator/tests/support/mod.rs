@@ -21,9 +21,9 @@ use git2::{
     ConfigLevel, ErrorCode, ObjectType, Repository, TreeEntry, TreeWalkMode, TreeWalkResult,
 };
 use project_kernel::{
-    IdRandom, IdScheme, ProjectRecord, ProjectSnapshot, ValidationReport, ValidationSeverity,
-    branch_code_of, has_old_freeforms, load_project, summarize_project_change, validate_project,
-    with_migrated_freeforms,
+    DerivedModel, IdRandom, IdScheme, ProjectRecord, ProjectSnapshot, ValidationReport,
+    ValidationSeverity, branch_code_of, has_old_freeforms, load_project, summarize_project_change,
+    validate_project, with_migrated_freeforms,
 };
 use version_control_git::GitVersionControl;
 
@@ -62,10 +62,14 @@ pub fn orchestrator_with(
 
 /// The open state `snapshot` with its validation `report` is what a fresh load of its folder
 /// gives (#499): the same records with their texts in the same order, what the kernel reads
-/// from them, the Project Index, the ID-Schema of the branch that is checked out, and the
-/// diagnostics.
+/// from them, the Project Index, the ID-Schema of the branch that is checked out, the
+/// diagnostics, and the derived model `derived` of the state before and the change (#631).
 #[track_caller]
-pub fn assert_as_on_disk(snapshot: &ProjectSnapshot, report: &ValidationReport) {
+pub fn assert_as_on_disk(
+    snapshot: &ProjectSnapshot,
+    report: &ValidationReport,
+    derived: &DerivedModel,
+) {
     let loaded = load_with_id_scheme(snapshot.root());
 
     let paths = |snapshot: &ProjectSnapshot| {
@@ -81,6 +85,7 @@ pub fn assert_as_on_disk(snapshot: &ProjectSnapshot, report: &ValidationReport) 
     assert_eq!(snapshot.index(), loaded.index(), "the Project Index");
     assert_eq!(scheme_view(snapshot), scheme_view(&loaded), "the ID-Schema");
     assert_eq!(report, &validate_project(&loaded), "the diagnostics");
+    assert!(derived == &DerivedModel::of(&loaded), "the derived model");
 }
 
 /// The Working Changes `changes` of the project in `folder` are what the kernel gives for the
@@ -318,7 +323,17 @@ impl GeometryEngine for FakeEngine {
                 .collect(),
             indices: [0, 1, 2].repeat(groups.len()),
             groups,
+            // The three sides of the triangle.
+            edges: [start, end, end, top, top, start]
+                .concat()
+                .iter()
+                .map(|&value| value as f32)
+                .collect(),
         })
+    }
+
+    fn geometry_version(&self) -> u32 {
+        1
     }
 }
 

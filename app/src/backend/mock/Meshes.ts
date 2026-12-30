@@ -1,0 +1,147 @@
+/**
+ * The mesh store of the mock (#620). Like the core it answers `meshes(keys)` with the geometry of
+ * every mesh its scenes named by a Mesh Key, in the binary format of the core; `derivedState` puts
+ * in the meshes of the project, of a comparison, a branch and a merge, `aiOpenSet` those of the
+ * preview of the AI. The mock builds no solids, so the model edges come from
+ * the mesh, by the angle between its faces.
+ */
+
+import type { FoundMeshes, MeshGeometry, SceneMesh } from "../BackendClient";
+
+export class MockMeshes {
+  readonly #meshes = new Map<string, SceneMesh>();
+
+  /** Keeps the geometry of `mesh` under its Mesh Key; returns `mesh`. */
+  hold(mesh: SceneMesh): SceneMesh {
+    if (!this.#meshes.has(mesh.meshKey)) {
+      this.#meshes.set(mesh.meshKey, mesh);
+    }
+    return mesh;
+  }
+
+  /** The answer of the core to `meshes(keys)`, see {@link meshBytes}. */
+  bytes(keys: readonly string[]): ArrayBuffer {
+    const meshes = new Map<string, MeshGeometry>();
+    const missing = new Set<string>();
+    for (const key of keys) {
+      const mesh = this.#meshes.get(key);
+      if (mesh === undefined) {
+        missing.add(key);
+      } else if (!meshes.has(key)) {
+        meshes.set(key, geometryOf(mesh));
+      }
+    }
+    return meshBytes({ meshes, missing: [...missing] });
+  }
+}
+
+function geometryOf({ positions, normals, indices, groups }: SceneMesh): MeshGeometry {
+  return {
+    positions: Float32Array.from(positions),
+    normals: Float32Array.from(normals),
+    indices: Uint32Array.from(indices),
+    groups,
+    edges: Float32Array.from(edgesOf(positions, indices)),
+  };
+}
+
+/**
+ * `found` in the binary format of display meshes (#619), as the core writes it in
+ * `crates/application-orchestrator/src/scene/mesh_bytes.rs`; `MeshBytes.ts` reads it.
+ */
+export function meshBytes({ meshes, missing }: FoundMeshes): ArrayBuffer {
+  let count = 0;
+  const section = ({ length }: { length: number }) => {
+    const offset = count;
+    count += length;
+    return { offset, length };
+  };
+  const header = new TextEncoder().encode(
+    JSON.stringify({
+      meshes: [...meshes].map(([meshKey, { groups, positions, normals, indices, edges }]) => ({
+        meshKey,
+        groups,
+        positions: section(positions),
+        normals: section(normals),
+        indices: section(indices),
+        edges: section(edges),
+      })),
+      missing,
+    }),
+  );
+  // Identifier, version and length of the header, then the numbers from a multiple of 4 on.
+  const beforeHeader = 12;
+  const firstNumber = Math.ceil((beforeHeader + header.length) / 4) * 4;
+  const buffer = new ArrayBuffer(firstNumber + count * 4);
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+  bytes.set(new TextEncoder().encode("FWMB"));
+  view.setUint32(4, 1, true);
+  view.setUint32(8, header.length, true);
+  bytes.set(header, beforeHeader);
+  let place = firstNumber;
+  for (const { positions, normals, indices, edges } of meshes.values()) {
+    for (const numbers of [positions, normals, indices, edges]) {
+      bytes.set(new Uint8Array(numbers.buffer, numbers.byteOffset, numbers.byteLength), place);
+      place += numbers.byteLength;
+    }
+  }
+  return buffer;
+}
+
+type Vector = readonly [number, number, number];
+
+/** The cosine of the angle between two faces up to which their common edge is none: 1°. */
+const FLAT = Math.cos(Math.PI / 180);
+
+/**
+ * The edges of a mesh as the 3D view found them with `EdgesGeometry` of three.js: every side of a
+ * triangle that no other shares, and those between two triangles with more than 1° between them.
+ * Corners at the same place (to 0.1 mm) count as one, since each face has its own.
+ */
+function edgesOf(positions: readonly number[], indices: readonly number[]): number[] {
+  const edges: number[] = [];
+  const cornerAt = (index: number): Vector => [
+    positions[index * 3],
+    positions[index * 3 + 1],
+    positions[index * 3 + 2],
+  ];
+  const nameOf = (corner: Vector) => corner.map((value) => Math.round(value * 1e4)).join(",");
+  /** The sides met once so far, by the names of their corners, with the normal of the triangle. */
+  const open = new Map<string, { from: Vector; to: Vector; normal: Vector }>();
+  for (let first = 0; first < indices.length; first += 3) {
+    const corners = [0, 1, 2].map((corner) => cornerAt(indices[first + corner]));
+    const names = corners.map(nameOf);
+    if (new Set(names).size < 3) {
+      continue;
+    }
+    const normal = normalOf(corners);
+    for (let side = 0; side < 3; side++) {
+      const next = (side + 1) % 3;
+      const [from, to] = [corners[side], corners[next]];
+      const other = open.get(`${names[next]}|${names[side]}`);
+      if (other === undefined) {
+        open.set(`${names[side]}|${names[next]}`, { from, to, normal });
+        continue;
+      }
+      open.delete(`${names[next]}|${names[side]}`);
+      const cosine = normal.reduce((sum, value, axis) => sum + value * other.normal[axis], 0);
+      if (cosine <= FLAT) {
+        edges.push(...from, ...to);
+      }
+    }
+  }
+  for (const { from, to } of open.values()) {
+    edges.push(...from, ...to);
+  }
+  return edges;
+}
+
+/** The unit normal of the triangle `corners`. */
+function normalOf([a, b, c]: readonly Vector[]): Vector {
+  const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const [x, y, z] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+  const length = Math.hypot(x, y, z) || 1;
+  return [x / length, y / length, z / length];
+}

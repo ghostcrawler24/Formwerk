@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::renovation_filter::RenovationFilter;
-use crate::scene::ComponentSources;
+use crate::scene::{ComponentSources, MeshStore};
 use crate::state_scene::{KeptStates, SceneMark, StateKey, StateModel, StatePainter, StatePlan};
 use crate::{
     AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
@@ -111,6 +111,7 @@ impl Orchestrator {
             self.geometry_engine.as_ref(),
             &self.component_sources,
             &pen_sets,
+            &self.mesh_store,
             &self.profiler,
         );
         let states = &mut self.kept_states;
@@ -154,6 +155,7 @@ impl Orchestrator {
             self.geometry_engine.as_ref(),
             &self.component_sources,
             &pen_sets,
+            &self.mesh_store,
             &self.profiler,
         );
         let states = &mut self.kept_states;
@@ -201,6 +203,7 @@ fn merge_painter<'a>(
     engine: &'a dyn geometry::GeometryEngine,
     sources: &'a ComponentSources,
     pen_sets: &'a PlanPenSets,
+    mesh_store: &'a MeshStore,
     profiler: &'a Profiler,
 ) -> StatePainter<'a> {
     StatePainter {
@@ -209,6 +212,7 @@ fn merge_painter<'a>(
         pen_sets,
         renovation_filter: RenovationFilter::default(),
         view: None,
+        mesh_store,
         profiler,
     }
 }

@@ -35,6 +35,7 @@ import type {
   CornerMove,
   Criterion,
   ErrorMessage,
+  FoundMeshes,
   ModelCommit,
   MoveIntoBlock,
   NewSlab,
@@ -129,6 +130,8 @@ import {
   type MockIdNumbers,
   type MockProjectState,
 } from "./mock/MockProject";
+import { meshesFromBytes } from "./MeshBytes";
+import { MockMeshes } from "./mock/Meshes";
 import { branchMissing } from "./mock/Branches";
 import { MockIdRandom } from "./mock/Ids";
 import { emptyRemote, REMOTE_UNREACHABLE, type MockRemote } from "./mock/Remote";
@@ -450,6 +453,11 @@ export class MockBackendClient implements BackendClient {
 
   recentProjects(): Promise<RecentProject[]> {
     return Promise.resolve(this.#recentProjects.map((project) => ({ ...project })));
+  }
+
+  // Through the binary format of the core, so its reader is part of every UI test (#620).
+  async meshes(keys: readonly string[]): Promise<FoundMeshes> {
+    return meshesFromBytes((this.#project?.state.meshes ?? new MockMeshes()).bytes(keys));
   }
 
   // No build behind the mock, so no number that would have to follow the crate's.
@@ -2320,9 +2328,20 @@ export class MockBackendClient implements BackendClient {
     this.#github.openIssue(address, issue);
   }
 
-  /** The open AI Change Set (#223): see {@link MockAi}. */
+  /**
+   * The open AI Change Set (#223): see {@link MockAi}. From then on `meshes` also answers with the
+   * geometry of its preview (#622).
+   */
   aiOpenSet(): Promise<AiOpenSet | null> {
-    return Promise.resolve(this.#ai.openSet());
+    const openSet = this.#ai.openSet();
+    const project = this.#project;
+    if (openSet !== null && project !== null) {
+      const { scenes, allStoreysScene } = openSet.preview;
+      for (const { meshes } of [allStoreysScene, ...scenes]) {
+        meshes.forEach((mesh) => project.state.meshes.hold(mesh));
+      }
+    }
+    return Promise.resolve(openSet);
   }
 
   /**

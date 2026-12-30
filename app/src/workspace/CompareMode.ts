@@ -9,7 +9,8 @@ import type {
   ProjectState,
   Result,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useWithMeshes } from "../backend/BackendContext";
+import { keysOfMeshes } from "../backend/MeshStore";
 import type { ViewportCompareColours } from "../viewport";
 import { useModelCommits } from "./BranchFollow";
 import { DEFAULT_WORK_ENVIRONMENT } from "./WorkEnvironment";
@@ -159,9 +160,12 @@ function compareModel(
  * render), by the key of its request: anew with every new `project` (every change, Rückgängig
  * and Wiederholen) and after every Model Commit, which changes the base but no project state.
  * Without a request it asks the core nothing; a request the core refuses is missing, and until
- * it answers, so is every one.
+ * it answers and the meshes of the bases are there (#622), so is every one.
  */
-function useCompared<Request extends Compared & { readonly key: string }, Scene>(
+function useCompared<
+  Request extends Compared & { readonly key: string },
+  Scene extends Pick<CompareModelScene, "baseMeshes">,
+>(
   project: ProjectState,
   requests: readonly Request[],
   compare: (backend: BackendClient, request: Request) => Promise<Result<Scene, ErrorMessage>>,
@@ -196,5 +200,15 @@ function useCompared<Request extends Compared & { readonly key: string }, Scene>
       current = false;
     };
   }, [backend, project, requests, commits, compare]);
-  return comparisons;
+  return useWithMeshes(comparisons, baseMeshKeys, NO_COMPARISONS);
+}
+
+/** Before the first answer: the same map for every view. */
+const NO_COMPARISONS: ReadonlyMap<string, never> = new Map<string, never>();
+
+/** The Mesh Keys of what `comparisons` draw from their bases. */
+function baseMeshKeys(
+  comparisons: ReadonlyMap<string, Pick<CompareModelScene, "baseMeshes">>,
+): ReadonlySet<string> {
+  return keysOfMeshes(...[...comparisons.values()].map(({ baseMeshes }) => baseMeshes));
 }

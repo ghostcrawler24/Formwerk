@@ -46,7 +46,13 @@ import {
 } from "three";
 
 import { axisArc, referenceLinePoints } from "../plan/WallPlan";
-import { measured, PROFILE_MEASURES } from "../profile";
+import {
+  frameRendered,
+  measured,
+  PROFILE_MEASURES,
+  takeUnshown,
+  type SentCommand,
+} from "../profile";
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
 import {
   dashLength,
@@ -77,8 +83,14 @@ import {
   shapeOf,
   type PreviewContext,
 } from "./PreviewDrawers";
-import { ComparisonShapes, type ViewportComparison } from "./Comparison";
+import {
+  comparisonColouring,
+  type ComparisonColouring,
+  ComparisonShapes,
+  type ViewportComparison,
+} from "./Comparison";
 import { MarkShapes, type ViewportMarks } from "./Marks";
+import { MeshTable } from "./MeshTable";
 import { ProposedShapes, type ViewportProposal } from "./Proposed";
 import type {
   PreviewShape,
@@ -179,6 +191,8 @@ export class Viewport {
   readonly #options: ViewportOptions;
   readonly #canvas: HTMLCanvasElement;
   readonly #renderer: WebGLRenderer | null;
+  /** The commands whose scene the next frame draws first (#616). */
+  #unshown: SentCommand[] = [];
   readonly #scene = new Scene();
   readonly #camera = new OrthographicCamera();
   /** One group per component, named by its ID. */
@@ -255,14 +269,16 @@ export class Viewport {
   readonly #overlays = new Group();
   readonly #underlayFillMaterial: MeshBasicMaterial;
   readonly #underlayLineMaterial: LineBasicMaterial;
+  /** The geometry of the marks, of the comparison and of the proposal by Mesh Key (#622). */
+  readonly #meshes: MeshTable;
   /** The preview of an open AI Change Set (#223), see {@link setProposed}. */
   readonly #proposed: ProposedShapes;
   /** The marks of the floor plan of a merge (#368), see {@link setMarks}. */
   readonly #marks: MarkShapes;
   /** The Compare Mode (#386), see {@link setComparison}; `null`: off. */
-  #comparison: ViewportComparison | null = null;
+  #comparison: ComparisonColouring | null = null;
   /** What the Compare Mode draws from its base, over the scene. */
-  readonly #comparisonShapes = new ComparisonShapes();
+  readonly #comparisonShapes: ComparisonShapes;
   /** The area a click hits in the plan: invisible, or tinted when highlighted. */
   readonly #pickMaterial: MeshBasicMaterial;
   readonly #highlightPickMaterial: MeshBasicMaterial;
@@ -403,11 +419,14 @@ export class Viewport {
       opacity: UNDERLAY_LINE_OPACITY,
       depthWrite: false,
     });
+    this.#meshes = new MeshTable((meshKey) => options.geometryOf?.(meshKey));
     this.#proposed = new ProposedShapes(
+      this.#meshes,
       colour("--accent", "#0a84ff").getStyle(),
       colour("--dim", "#86868b").getStyle(),
     );
-    this.#marks = new MarkShapes();
+    this.#marks = new MarkShapes(this.#meshes);
+    this.#comparisonShapes = new ComparisonShapes(this.#meshes);
     this.#previewShapes.name = "preview";
     this.#referenceShapes.name = "referenceLines";
     this.#scene.add(
@@ -440,6 +459,9 @@ export class Viewport {
    */
   setScene(scene: ViewportScene): void {
     measured(PROFILE_MEASURES.setScenePlan, () => this.#showScene(scene));
+    if (this.#renderer !== null) {
+      this.#unshown.push(...takeUnshown());
+    }
   }
 
   #showScene(scene: ViewportScene): void {
@@ -624,6 +646,7 @@ export class Viewport {
    */
   setProposed(proposal: ViewportProposal | null): void {
     this.#proposed.set(proposal);
+    this.#keepMeshes();
     this.#requestRender();
   }
 
@@ -635,6 +658,7 @@ export class Viewport {
    */
   setMarks(marks: ViewportMarks | null): void {
     this.#marks.set(marks);
+    this.#keepMeshes();
     this.#requestRender();
   }
 
@@ -650,10 +674,22 @@ export class Viewport {
     if (comparison === null && this.#comparison === null) {
       return;
     }
-    this.#comparison = comparison === null ? null : structuredClone(comparison);
+    this.#comparison = comparisonColouring(comparison);
     this.#comparisonShapes.set(comparison);
+    this.#keepMeshes();
     this.#drawPlan();
     this.#requestRender();
+  }
+
+  /** Frees the geometry neither the proposal nor the marks nor the comparison use any more. */
+  #keepMeshes(): void {
+    this.#meshes.keep(
+      new Set([
+        ...this.#proposed.meshKeys,
+        ...this.#marks.meshKeys,
+        ...this.#comparisonShapes.meshKeys,
+      ]),
+    );
   }
 
   /**
@@ -900,6 +936,7 @@ export class Viewport {
     this.#proposed.dispose();
     this.#marks.dispose();
     this.#comparisonShapes.dispose();
+    this.#meshes.keep(new Set());
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
     this.#pickMaterial.dispose();
@@ -1373,6 +1410,7 @@ export class Viewport {
       }
       this.#frame = 0;
       this.#renderer?.render(this.#scene, this.#camera);
+      frameRendered(this.#unshown.splice(0));
     });
   }
 
