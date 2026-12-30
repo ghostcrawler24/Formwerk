@@ -23,6 +23,7 @@ use serde_json::Value;
 
 use crate::cad_attribute_table::pen_number_definition;
 use crate::component::contour::CUT_CONTOUR_LINE_TYPE_REF;
+use crate::component::opening::details::{material_references, type_material_references};
 use crate::component::types::{all_types, types_of_attribute, value_errors};
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
@@ -106,7 +107,8 @@ pub(crate) fn validate_cad_records(
 /// which every 3D Object has, and `parameters.materialRef`, `parameters.assemblyRef`,
 /// `parameters.cutContourPen`, `parameters.boundaryPen` (#180), the Line Types
 /// (`parameters.cutContourLineTypeRef`, #178, `parameters.boundaryLineTypeRef`, #180) and
-/// `parameters.surface` (#196) and `parameters.sideSurfaces` where they are given.
+/// `parameters.surface` (#196), `parameters.sideSurfaces` and the Building Materials of the
+/// details of a window or door (#638) where they are given.
 pub(crate) fn validate_object_cad_references(
     record: &ProjectRecord,
     json: &Value,
@@ -146,6 +148,16 @@ pub(crate) fn validate_object_cad_references(
         if !resolves(snapshot, target, kind) {
             diagnostics.push(error(format!(
                 "{object_type} {id} parameters.{field} references missing {} {target}",
+                kind.label()
+            )));
+        }
+    }
+    // The Building Materials of the frame, the leaf etc. of a window or door (#638).
+    for (key, target) in material_references(json) {
+        let kind = CadAttributeKind::BuildingMaterial;
+        if !resolves(snapshot, target, kind) {
+            diagnostics.push(error(format!(
+                "{object_type} {id} parameters.{key} references missing {} {target}",
                 kind.label()
             )));
         }
@@ -881,6 +893,15 @@ impl<'a> EntryCheck<'a> {
         let types = types_of_attribute(kind).expect("a component registers each kind of type");
         for message in value_errors(types, entry) {
             self.error(message);
+        }
+        for (key, target) in type_material_references(types, entry) {
+            let kind = CadAttributeKind::BuildingMaterial;
+            if !resolves(self.snapshot, target, kind) {
+                self.error(format_args!(
+                    "values.{key} references missing {} {target}",
+                    kind.label()
+                ));
+            }
         }
     }
 

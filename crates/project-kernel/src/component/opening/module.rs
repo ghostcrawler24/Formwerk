@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use super::details::edit_values;
 use super::{bounding_box, height, inputs, mirrored_in_host, plan_parts, quantities};
 use crate::component::ComponentModule;
 use crate::component::cache_inputs::CacheInput;
@@ -14,7 +15,7 @@ use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::connection::RecordEdits;
 use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{
-    ParameterDefinition, ParameterSetting, ParameterValue, check_condition, component, values_of,
+    ParameterDefinition, ParameterSetting, ParameterValue, check_condition, component,
 };
 use crate::plan_area::PlanPart;
 use crate::validation::ValidationDiagnostic;
@@ -84,17 +85,12 @@ impl<O: Opening> ComponentModule for O {
         Some(O::types().schema().preset_values(snapshot))
     }
 
-    /// Its Building Materials are those of its parts, e.g. frame and glazing.
-    fn drops_missing_preset_material(&self) -> bool {
-        false
-    }
-
     /// The value of the opening, else of its type, else the standard value (#344).
     fn read(&self, snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
         (O::types().fields.read)(key, &types::resolved(snapshot, json))
     }
 
-    /// The settings written into the records of the openings at the paths of their fields,
+    /// The settings written into the openings at the paths of their fields ([`edit_values`]),
     /// the type as „Typ zuweisen“ (see [`types::assign`]); a setting whose condition does not
     /// hold afterwards is an invalid change.
     fn write(
@@ -106,23 +102,29 @@ impl<O: Opening> ComponentModule for O {
         let mut edits = RecordEdits::new(snapshot);
         for id in entity_ids {
             let (_, list, _) = component(snapshot, id)?;
-            let json = edits
-                .object_mut(id)
-                .expect("a component with a readable record can be edited");
-            height::keep_fixed_edge(json, settings);
-            for setting in O::types().schema().in_field_order(settings) {
-                if setting.key == types::TYPE_REF {
-                    types::assign(snapshot, O::types(), json, setting.value.as_ref());
-                } else {
-                    // What the opening holds and the condition of a field by the values with
-                    // its type (#344, #345), e.g. the sill of the type whose thickness the
-                    // window overrides, the share of the active leaf of a door whose type is
-                    // double.
-                    let reads = types::resolved(snapshot, json).into_owned();
-                    (O::types().fields.write)(json, setting, &reads);
+            let values = edit_values(&mut edits, id, |json| {
+                height::keep_fixed_edge(json, settings);
+                for setting in O::types().schema().in_field_order(settings) {
+                    if setting.key == types::TYPE_REF {
+                        types::assign(snapshot, O::types(), json, setting.value.as_ref());
+                    } else {
+                        // What the opening holds and the condition of a field by the values
+                        // with its type (#344, #345), e.g. the sill of the type whose thickness
+                        // the window overrides, the share of the active leaf of a door whose
+                        // type is double.
+                        let reads = types::with_type(snapshot, json).into_owned();
+                        (O::types().fields.write)(json, setting, &reads);
+                    }
                 }
-            }
-            let values = values_of(self, snapshot, &list, json);
+                let reads = types::with_type(snapshot, json);
+                list.iter()
+                    .map(|parameter| ParameterSetting {
+                        key: parameter.key.clone(),
+                        value: (O::types().fields.read)(&parameter.key, &reads),
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .expect("a component with a readable record can be edited");
             for setting in settings.iter().filter(|setting| setting.value.is_some()) {
                 check_condition(&list, &values, id, &setting.key)?;
             }

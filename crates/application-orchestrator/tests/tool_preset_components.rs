@@ -280,12 +280,24 @@ fn an_assembly_of_the_presets_that_cannot_be_used_leaves_a_thickness_without_mat
 }
 
 /// Layer and type fall back as the page of the tool says (fenster-tuer.md, Voreinstellung); the
-/// Building Material of a part is not replaced.
+/// Building Material of a part falls back to none, since it must exist (#638).
 #[test]
-fn a_new_window_and_a_new_door_take_the_presets_and_replace_only_layer_and_type() {
-    for (tool, part, type_id, name) in [
-        ("window", "frame", "window-type-099", "das Fenster"),
-        ("door", "leaf", "door-type-099", "die Tür"),
+fn a_new_window_and_a_new_door_take_the_presets_and_replace_material_layer_and_type() {
+    for (tool, part, type_id, name, without) in [
+        (
+            "window",
+            "frame",
+            "window-type-099",
+            "das Fenster",
+            "„Baustoff Rahmen“ des Fensters bleibt leer.",
+        ),
+        (
+            "door",
+            "leaf",
+            "door-type-099",
+            "die Tür",
+            "„Baustoff Türblatt“ der Tür bleibt leer.",
+        ),
     ] {
         let (opening, notice) = component_from_presets(
             tool,
@@ -303,7 +315,8 @@ fn a_new_window_and_a_new_door_take_the_presets_and_replace_only_layer_and_type(
         assert_eq!(opening["references"], json!({ "hostRef": "wall-001" }));
         let parameters = &opening["parameters"];
         assert_eq!(parameters["opening"]["width"], json!(1.1));
-        assert_eq!(parameters[part]["materialRef"], "material-099");
+        assert_eq!(parameters[part].get("materialRef"), None);
+        let material = format!("{}; {without}", missing("Den Baustoff", "material-099"));
         let layer = format!(
             "{}; {name} liegt auf „Wand“.",
             missing("Den Layer", "layer-099")
@@ -312,7 +325,7 @@ fn a_new_window_and_a_new_door_take_the_presets_and_replace_only_layer_and_type(
             "{}; {name} trägt seine Werte selbst.",
             missing("Den Typ", type_id)
         );
-        assert_eq!(notice, Some(format!("{layer} {of_type}")));
+        assert_eq!(notice, Some(format!("{material} {layer} {of_type}")));
     }
 }
 

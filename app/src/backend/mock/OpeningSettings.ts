@@ -32,7 +32,14 @@ import {
   withWindowValue,
   type MockWindowParameters,
 } from "./Openings";
-import { typeKeys, typeKindOf, typeRefError, typeValues, TYPE_REF } from "./OpeningTypes";
+import {
+  partMaterialErrors,
+  typeKeys,
+  typeKindOf,
+  typeRefError,
+  typeValues,
+  TYPE_REF,
+} from "./OpeningTypes";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./RenovationStatus";
 import { revealErrors, revealValues, sceneReveal } from "./Reveal";
 import { sceneShape } from "./WindowShape";
@@ -478,6 +485,7 @@ export function changeOpenings(entityIds: string[], settings: ParameterSetting[]
       if (missingType !== null) {
         errors.push(missingType);
       }
+      errors.push(...partMaterialErrors(state.attributes, opening, after.get(id) ?? {}));
     }
     if (errors.length > 0) {
       return blockedBy(errors, { ...state, project: { ...state.project, scenes }, parameters: after });

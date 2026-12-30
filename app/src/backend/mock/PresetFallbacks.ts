@@ -31,8 +31,6 @@ interface PresetKind {
     readonly thickness: number;
     readonly keepsThickness: boolean;
   };
-  /** Whether a Building Material the project lacks falls back to none; else it stays. */
-  readonly dropsMissingMaterial: boolean;
   /** The kind of its types, for one that has them. */
   readonly typeKind?: CadAttributeKind;
 }
@@ -42,24 +40,20 @@ const KINDS = {
     subject: "die Wand",
     genitive: "der Wand",
     assembly: { use: "wall", plural: "Wände", thickness: 0.24, keepsThickness: true },
-    dropsMissingMaterial: true,
   },
   slab: {
     subject: "die Decke",
     genitive: "der Decke",
     assembly: { use: "slab", plural: "Decken", thickness: 0.25, keepsThickness: false },
-    dropsMissingMaterial: true,
   },
   window: {
     subject: "das Fenster",
     genitive: "des Fensters",
-    dropsMissingMaterial: false,
     typeKind: "windowType",
   },
   door: {
     subject: "die Tür",
     genitive: "der Tür",
-    dropsMissingMaterial: false,
     typeKind: "doorType",
   },
 } as const satisfies Record<string, PresetKind>;
@@ -69,10 +63,9 @@ const KINDS = {
  * and the notice in the core's words if one of them fell back, because the project in `state`
  * lacks what it names: a Top Storey to none, a Layer to the first one, an Assembly to the
  * standard thickness without Building Material (one that is not for walls to the thickness of
- * `parameters`), a Building Material of a wall or slab and the Surface of a side to none, a
- * Line Type as {@link lineTypeFallback} says, a type to none, so that the opening carries the
- * values of the presets itself (#344). The Building Material of a part of a window or door
- * stays as it is, without a notice.
+ * `parameters`), a Building Material, also that of a part of a window or door (#638), and the
+ * Surface of a side to none, a Line Type as {@link lineTypeFallback} says, a type to none, so
+ * that the opening carries the values of the presets itself (#344).
  */
 export function newParameters(
   tool: keyof typeof KINDS,
@@ -80,7 +73,7 @@ export function newParameters(
   parameters: readonly ParameterSetting[],
   { attributes, project }: MockProjectState,
 ): { settings: ParameterSetting[]; notice: string | null } {
-  const { subject, genitive, assembly, dropsMissingMaterial, typeKind }: PresetKind = KINDS[tool];
+  const { subject, genitive, assembly, typeKind }: PresetKind = KINDS[tool];
   let settings = parameters.map((setting) => ({ ...setting }));
   const notices: string[] = [];
   for (let index = 0; index < settings.length; index += 1) {
@@ -136,8 +129,13 @@ export function newParameters(
       }
       notices.push(`${missing("Den Layer")}; ${subject} liegt auf „${String(first.values.name)}“.`);
       value = first.id;
-    } else if (kind === "buildingMaterial" && dropsMissingMaterial) {
-      notices.push(`${missing("Den Baustoff")}; ${subject} hat keinen Baustoff.`);
+    } else if (kind === "buildingMaterial") {
+      // Of a part the label says whose it is, e.g. „Baustoff Rahmen“ (#638).
+      const without =
+        key === "materialRef"
+          ? `${subject} hat keinen Baustoff`
+          : `„${definition.label}“ ${genitive} bleibt leer`;
+      notices.push(`${missing("Den Baustoff")}; ${without}.`);
     } else if (kind === "surface") {
       notices.push(`${missing("Die Oberfläche")}; die Seite zeigt die Oberfläche des Baustoffs.`);
     } else if (kind === "lineType") {

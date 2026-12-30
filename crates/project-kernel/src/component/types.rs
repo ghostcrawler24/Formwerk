@@ -24,6 +24,7 @@ use serde_json::{Map, Value, json};
 use super::ComponentModule;
 use super::cache_inputs::CacheInput;
 use super::component_module;
+use super::opening::details::own_values;
 use crate::cad_attributes::CadAttributeKind;
 use crate::component_kind::ComponentKind;
 use crate::id_counters::IdAssignment;
@@ -158,7 +159,7 @@ pub(crate) fn type_keys(types: &ComponentTypes) -> Vec<String> {
 }
 
 /// The types the component `json` may name one of; `None` for a kind without types.
-fn types_of_record(json: &Value) -> Option<&'static ComponentTypes> {
+pub(crate) fn types_of_record(json: &Value) -> Option<&'static ComponentTypes> {
     types_of_kind(&ComponentKind::from_record_text(
         json.get("type")?.as_str()?,
     ))
@@ -174,7 +175,18 @@ pub(crate) fn type_of<'s>(snapshot: &'s ProjectSnapshot, json: &Value) -> Option
 /// of the values of its type filled in from the type, object by object, so that the value of
 /// the component wins over the value of the type and the standard value of a field reads where
 /// both lack it. The record itself without a type (or with one `snapshot` lacks).
+///
+/// Only for a component as `snapshot` has it; one under edit resolves by [`with_type`].
 pub(crate) fn resolved<'j>(snapshot: &ProjectSnapshot, json: &'j Value) -> Cow<'j, Value> {
+    match own_values(snapshot, json) {
+        Cow::Borrowed(own) => with_type(snapshot, own),
+        Cow::Owned(own) => Cow::Owned(with_type(snapshot, &own).into_owned()),
+    }
+}
+
+/// The component `json`, which has all its own values, e.g. one under edit, with those of its
+/// type (see [`resolved`]).
+pub(crate) fn with_type<'j>(snapshot: &ProjectSnapshot, json: &'j Value) -> Cow<'j, Value> {
     let (Some(types), Some(entry)) = (types_of_record(json), type_of(snapshot, json)) else {
         return Cow::Borrowed(json);
     };
@@ -218,7 +230,7 @@ fn fill(object: &mut Map<String, Value>, key: &str, value: &Value) {
     }
 }
 
-/// Gives the component `json` of `types` in `snapshot` the type `value` (Typ zuweisen):
+/// Gives the component `json` of `types`, under edit, the type `value` (Typ zuweisen):
 /// with a type it names the type in `references.typeRef` and loses every value of a type, so
 /// that it takes them all from the type; without one it keeps the values it resolved to with
 /// its former type, in its own record, and loses `typeRef`.
@@ -240,7 +252,7 @@ pub(crate) fn assign(
             }
         }
         _ => {
-            *json = resolved(snapshot, json).into_owned();
+            *json = with_type(snapshot, json).into_owned();
             if let Some(references) = json.get_mut("references").and_then(Value::as_object_mut) {
                 references.shift_remove(TYPE_REF);
             }
@@ -376,12 +388,13 @@ pub fn parameter_origins(
     let (Some(types), Some(entry)) = (module.types(), type_of(snapshot, json)) else {
         return Ok(Vec::new());
     };
+    let own = own_values(snapshot, json);
     let of_type = as_record(entry.json());
     let schema = types.schema();
     Ok(own_fields(types)
         .into_iter()
         .map(|field| {
-            let origin = if is_overridden(schema, &field, json, &of_type) {
+            let origin = if is_overridden(schema, &field, &own, &of_type) {
                 ValueOrigin::Override
             } else {
                 ValueOrigin::Type

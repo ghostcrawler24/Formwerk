@@ -381,10 +381,6 @@ fn every_kind_names_its_roles_its_connections_and_whether_the_list_shows_its_qua
 #[test]
 fn a_kind_says_where_a_reference_of_the_presets_falls_back_differently() {
     assert_eq!(
-        kinds_where(|module| !module.drops_missing_preset_material()),
-        [ComponentKind::Window, ComponentKind::Door]
-    );
-    assert_eq!(
         kinds_where(|module| module.keeps_preset_thickness()),
         [ComponentKind::Wall]
     );

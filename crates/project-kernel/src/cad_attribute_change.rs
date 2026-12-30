@@ -16,6 +16,9 @@ use serde_json::{Map, Value};
 
 use crate::cad_attribute_table::USE_WITH;
 use crate::cad_attributes::{CadAttributeKind, cad_record_text, lists_use};
+use crate::component::opening::details::{
+    edit_values, material_references, type_material_references,
+};
 use crate::component::types::{TYPE_REF, all_types, assign, next_code_among, types_of_attribute};
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
@@ -119,9 +122,11 @@ pub fn supplied_cad_attribute_values(kind: CadAttributeKind) -> Vec<Vec<Paramete
 /// Objects (`layerRef`, the type of a window or door `references.typeRef` (#344),
 /// `parameters.materialRef`, `parameters.assemblyRef`,
 /// `parameters.cutContourLineTypeRef`, `parameters.boundaryLineTypeRef`, the Surfaces of
-/// `parameters.sideSurfaces` and `parameters.surface`) and of other entries (a Building Material's `cutHatchRef` and
-/// `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and `endLineTypeRef` of an
-/// Assembly's layers) that reference it, each counted once. An unused entry is missing.
+/// `parameters.sideSurfaces` and `parameters.surface`, the Building Materials of the details of
+/// a window or door, e.g. `parameters.frame.materialRef`) and of other entries (a Building
+/// Material's `cutHatchRef` and `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and
+/// `endLineTypeRef` of an Assembly's layers, the Building Materials of a type) that
+/// reference it, each counted once. An unused entry is missing.
 pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usize> {
     let mut usages = BTreeMap::new();
     let mut count = |references: BTreeSet<&str>| {
@@ -156,6 +161,11 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
                     .into_iter()
                     .map(|(_, surface)| surface),
             )
+            .chain(
+                material_references(json)
+                    .into_iter()
+                    .map(|(_, material)| material),
+            )
             .collect(),
         );
     }
@@ -183,7 +193,13 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
                         .collect()
                 })
                 .unwrap_or_default(),
-            _ => BTreeSet::new(),
+            // The Building Materials of the frame, the leaf etc. of a Window or Door Type (#638).
+            kind => types_of_attribute(kind)
+                .map(|types| type_material_references(types, json))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(_, material)| material)
+                .collect(),
         };
         count(references);
     }
@@ -389,9 +405,7 @@ fn give_type_values_to_components(
         .map(|object| object.id().to_string())
         .collect();
     for id in users {
-        if let Some(json) = components.object_mut(&id) {
-            assign(snapshot, types, json, None);
-        }
+        edit_values(components, &id, |json| assign(snapshot, types, json, None));
     }
 }
 
