@@ -856,6 +856,11 @@ flowchart TD
 - `EdgesGeometry` nur für neue/geänderte Entities rechnen. Noch besser: die Kanten im Backend
   aus den OCCT-Kanten liefern; die kennt OCCT ohnehin. Die Geometry Engine liefert sie seit
   [#617](https://github.com/ghostcrawler24/Formwerk/issues/617) am Anzeige-Mesh (`DisplayMesh.edges`).
+  **Gebaut** ([#621](https://github.com/ghostcrawler24/Formwerk/issues/621)), mit dem Mesh Key
+  statt eines Deltas: `setScene` vergleicht gegen eine Tabelle `meshKey` → Flächen und Kanten,
+  baut nur neue Keys und gibt weggefallene frei
+  ([Viewport](rendering-export.md#viewport-als-abgeschlossene-komponente)). Vergleich, Merge und
+  Vorschau der KI zeichnen noch aus den eigenen Zahlen ihrer Meshes (#622).
 - `Viewport.setScene` ([Viewport.ts:429-451](../../app/src/viewport/Viewport.ts#L429-L451)):
   `structuredClone` streichen (die Daten gehören nach dem Empfang ohnehin dem Viewport),
   Schraffuren und Linien-Meshes pro Entity cachen.

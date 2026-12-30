@@ -7,6 +7,7 @@ import type {
   ProjectState,
   StoreyScene,
 } from "../backend/BackendClient";
+import { useMeshStore } from "../backend/BackendContext";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
@@ -118,6 +119,7 @@ export function ThreeDView({
   branches: readonly ModelBranch[];
 }) {
   const contract = useLayoutContract();
+  const meshStore = useMeshStore();
   const shown = useMemo(
     (): AllStoreysScene =>
       marked === null
@@ -186,6 +188,7 @@ export function ThreeDView({
         <ModelViewportView
           label={label}
           scene={shown}
+          geometryOf={(meshKey) => meshStore.geometry(meshKey)}
           highlighted={selection.ids}
           proposed={proposal}
           reveal={revealed}
