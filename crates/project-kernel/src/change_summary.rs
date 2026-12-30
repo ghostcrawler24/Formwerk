@@ -54,7 +54,7 @@ pub fn summarize_project_change_with_runs(
     after: &ProjectSnapshot,
 ) -> (ChangeSummary, ValidationRuns) {
     let mut runs = ValidationRuns::default();
-    let after_report = runs.validate(after);
+    let after_report = runs.validate(after, None);
     let before_report = OnceCell::new();
     let summary = folded_summary(before, &before_report, after, &after_report, &mut runs);
     (summary, runs)
@@ -138,7 +138,9 @@ pub(crate) fn change_summary(
                 diagnostics_for_entry(after_report, entry)
             }
             ChangeOperation::Deleted => {
-                diagnostics_for_entry(before_report.get_or_init(|| runs.validate(before)), entry)
+                let before_report =
+                    before_report.get_or_init(|| runs.validate(before, Some(after_report)));
+                diagnostics_for_entry(before_report, entry)
             }
         };
 

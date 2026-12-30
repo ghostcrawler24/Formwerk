@@ -630,7 +630,18 @@ pub fn apply_change_to(
     change: &ProjectChange,
     source: &ChangeSource,
 ) -> Result<ChangeCheck, ProjectKernelError> {
-    let check = check_change(snapshot, change, source)?;
+    apply_change_with_report(snapshot, None, change, source)
+}
+
+/// [`apply_change_to`] with the validation `known` of `snapshot` or of an earlier state of the
+/// project, as [`check_change_with_report`] takes it.
+pub fn apply_change_with_report(
+    snapshot: &ProjectSnapshot,
+    known: Option<&ValidationReport>,
+    change: &ProjectChange,
+    source: &ChangeSource,
+) -> Result<ChangeCheck, ProjectKernelError> {
+    let check = check_change_with_report(snapshot, known, change, source)?;
     write_accepted(snapshot, &check)?;
     Ok(check)
 }
@@ -649,7 +660,7 @@ pub fn complete_loaded_project(
     if work.changed_records.is_empty() {
         return Ok(None);
     }
-    let check = check_work(snapshot, &description, work, &ChangeSource::User);
+    let check = check_work(snapshot, None, &description, work, &ChangeSource::User);
     write_accepted(snapshot, &check)?;
     Ok(Some(check))
 }
@@ -728,15 +739,29 @@ pub fn check_change(
     change: &ProjectChange,
     source: &ChangeSource,
 ) -> Result<ChangeCheck, ProjectKernelError> {
+    check_change_with_report(snapshot, None, change, source)
+}
+
+/// [`check_change`], with the same outcome, for a caller that has a validation `known` of
+/// `snapshot` or of an earlier state of the project: only the 3D Objects whose checks depend on
+/// what is another since are checked again ([`ValidationReport::after`], #632).
+pub fn check_change_with_report(
+    snapshot: &ProjectSnapshot,
+    known: Option<&ValidationReport>,
+    change: &ProjectChange,
+    source: &ChangeSource,
+) -> Result<ChangeCheck, ProjectKernelError> {
     let description = change.describe();
     let work = description.check(snapshot)?;
-    Ok(check_work(snapshot, &description, work, source))
+    Ok(check_work(snapshot, known, &description, work, source))
 }
 
 /// Checks what the change `description` makes of `snapshot`, its `work`: the validation of the
-/// state after it, whether it is blocked, the locks and its Change Entries.
+/// state after it, from the validation `known` of an earlier state if there is one, whether it
+/// is blocked, the locks and its Change Entries.
 fn check_work(
     snapshot: &ProjectSnapshot,
+    known: Option<&ValidationReport>,
     description: &ChangeDescription<'_>,
     work: ChangeWork,
     source: &ChangeSource,
@@ -748,7 +773,7 @@ fn check_work(
 
     let after = snapshot.with_changes(&changed_records);
     let mut validations = ValidationRuns::default();
-    let report = validations.validate(&after);
+    let report = validations.validate(&after, known);
     if description.blocks(snapshot, &report, &mut validations) {
         return ChangeCheck::blocked(report, validations);
     }

@@ -135,6 +135,8 @@ Der Schlüssel hält alles, wovon das Ergebnis abhängt ([ADR 0004](../adr/0004-
 - `searched_components`: die IDs der Bauteile darunter, die kein Record nennt, sondern eine Suche findet (z. B. die Öffnungen einer Wand, die Decke unter einer Tür); sonst bemerkt `DerivedModel::after` nach einer Änderung kein neues Suchergebnis. **Test:** `crates/project-kernel/tests/derived_after_change.rs`;
 - `output_inputs`: was Hüllquader und Mengen bestimmt. Die Vorgabe kennt nur die CAD-Attribute und den Host, die der Record nennt; lesen `bounding_box` oder `quantities` auch das Geschoss, den Typ oder andere Bauteile, überschreibe sie (Vorbild `crates/project-kernel/src/component/wall/mod.rs`), sonst bleibt nach deren Änderung ein alter Wert im Cache.
 
+Für die Prüfungen der Art (`validate`) gibst du nichts an: Der Kernel zeichnet auf, wonach sie den `ProjectSnapshot` fragen, und prüft nach einer Änderung nur Betroffene neu (`crates/project-kernel/src/snapshot_reads.rs`). Darum lesen sie nur über den `ProjectSnapshot` und fragen gezielt (`last_object`, `objects_hosted_by`, `first_storey`, `cad_attribute_of`): Eine Prüfung, die eine ganze Liste wie `objects()` liest, läuft nach jeder Änderung. Braucht die Art eine neue Suche, bekommt sie einen `LookUp` und ihren Fall in `ChangedReads::between`. **Test:** ein Fall je Suche ohne Verweis in `crates/project-kernel/tests/validation_after_change.rs`.
+
 **Test:** `crates/project-kernel/tests/cache_keys.rs`, das Golden aller Schlüssel. Ergänze ein Bauteil der Art; die Schlüssel der übrigen Arten bleiben gleich. Texte und Reihenfolge der Eingaben gehören zum Schlüssel.
 
 ## Erlaubte Stellen außerhalb des Moduls

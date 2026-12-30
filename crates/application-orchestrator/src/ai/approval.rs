@@ -272,8 +272,10 @@ impl Orchestrator {
                 }
             }
             AiDecision::Accept => {
-                let snapshot = self.with_id_scheme(self.current_project()?.snapshot.clone());
-                open.set.recheck_on(snapshot, &indices, &self.profiler);
+                let project = self.current_project()?;
+                let snapshot = self.with_id_scheme(project.snapshot.clone());
+                open.set
+                    .recheck_on(snapshot, &project.report, &indices, &self.profiler);
                 let applied = self.apply_ai_entries(&mut open.set, &indices, &open.record);
                 let applied = match applied {
                     Ok(applied) => applied.applied,
@@ -418,7 +420,8 @@ impl Orchestrator {
             .collect();
         // With the ID-Schema of the branch that is current now, as applying the entries (#544).
         let snapshot = self.with_id_scheme(project.snapshot.clone());
-        open.set.recheck_on(snapshot, &undecided, &self.profiler);
+        open.set
+            .recheck_on(snapshot, &project.report, &undecided, &self.profiler);
         for &index in &undecided {
             let entry = &open.set.entries()[index];
             open.was_open[index] |= entry.is_valid() || entry.is_locked();

@@ -13,6 +13,7 @@ mod change_application;
 mod change_description;
 mod change_summary;
 mod changed_entities;
+mod checked_objects;
 mod clipboard;
 mod comment_thread;
 mod component;
@@ -76,6 +77,7 @@ mod slab_from_walls;
 mod slab_polygon;
 mod slab_slope;
 mod snapshot_index;
+mod snapshot_reads;
 mod split_objects;
 mod storey_change;
 mod storey_move;
@@ -106,8 +108,8 @@ pub use cad_attribute_change::{
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
 pub use change_application::{
     ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewSlab, NewWall,
-    ProjectChange, apply_change, apply_change_from, apply_change_to, apply_change_with_scheme,
-    check_change, complete_loaded_project,
+    ProjectChange, apply_change, apply_change_from, apply_change_to, apply_change_with_report,
+    apply_change_with_scheme, check_change, check_change_with_report, complete_loaded_project,
 };
 pub use change_description::{ChangeDescription, new_errors};
 pub use change_summary::{

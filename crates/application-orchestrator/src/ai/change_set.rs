@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use ai_provider::{AiToolCall, AiToolResult};
 use project_kernel::{
     ChangeOutcome, ChangeSource, IdRandom, LockedForAi, ProjectChange, ProjectSnapshot,
-    ValidationReport, ValidationSeverity, check_change, validate_project,
+    ValidationReport, ValidationSeverity, check_change_with_report,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -85,11 +85,18 @@ pub struct AiEntryChange {
     pub operation: ChangeOperation,
 }
 
+/// The project a set is checked on.
+struct Base {
+    snapshot: ProjectSnapshot,
+    /// The validation of the open project it is, maybe with another ID-Schema.
+    known: ValidationReport,
+}
+
 /// An AI Change Set: its entries in the order the AI proposed them.
 #[derive(Default)]
 pub(crate) struct ChangeSet {
     /// The project when the first entry came, on which the set is checked.
-    base: Option<ProjectSnapshot>,
+    base: Option<Base>,
     entries: Vec<SetEntry>,
     /// The state after the valid entries, on which the next entry is checked.
     state: Option<CheckedState>,
@@ -187,9 +194,11 @@ struct CheckedState {
 }
 
 impl CheckedState {
-    fn of(snapshot: ProjectSnapshot, profiler: &Profiler) -> Self {
+    /// The state `snapshot`, validated from the validation `known` of another state of the
+    /// project (#632).
+    fn of(snapshot: ProjectSnapshot, known: &ValidationReport, profiler: &Profiler) -> Self {
         Self {
-            report: profiler.time(Stage::Validate, || validate_project(&snapshot)),
+            report: profiler.time(Stage::Validate, || known.after(&snapshot)),
             snapshot,
         }
     }
@@ -218,17 +227,18 @@ impl ChangeSet {
         self.entries.iter().filter(|entry| entry.repaired).count() as u32
     }
 
-    /// Checks the entries `which` again in their order on `base`, each on the state after
-    /// the valid ones before it (Approval, #223: the open entries on the project as it is
+    /// Checks the entries `which` again in their order on `base`, the open project with the
+    /// validation `known`, each on the state after the valid ones before it (Approval, #223: the open entries on the project as it is
     /// now); the other entries keep their check. Their dependencies stay as the AI proposed
     /// them; an entry valid only now (e.g. allowed once, #226) gets its dependencies then.
     pub(crate) fn recheck_on(
         &mut self,
         base: ProjectSnapshot,
+        known: &ValidationReport,
         which: &[usize],
         profiler: &Profiler,
     ) {
-        self.set_base(base);
+        self.set_base(base, known);
         self.state = None;
         let allowed = self.allowed_once.clone();
         let was_valid: Vec<bool> = self.entries.iter().map(SetEntry::is_valid).collect();
@@ -299,7 +309,10 @@ impl ChangeSet {
         };
         if self.base.is_none() {
             match orchestrator.current_project() {
-                Ok(project) => self.set_base(orchestrator.with_id_scheme(project.snapshot.clone())),
+                Ok(project) => self.set_base(
+                    orchestrator.with_id_scheme(project.snapshot.clone()),
+                    &project.report,
+                ),
                 Err(error) => return result(error.to_string(), true),
             }
         }
@@ -577,19 +590,19 @@ impl ChangeSet {
             .collect()
     }
 
-    /// Makes `base` the project the set is checked on; in a branch its new IDs come from a
+    /// Makes `base`, the open project with the validation `known`, the project the set is
+    /// checked on; in a branch its new IDs come from a
     /// source that gives each entry its random parts again.
-    fn set_base(&mut self, base: ProjectSnapshot) {
-        match crate::id_scheme::replaying(base.id_scheme()) {
-            Some((scheme, random)) => {
-                self.base = Some(base.with_id_scheme(scheme));
-                self.random = Some(random);
-            }
-            None => {
-                self.base = Some(base);
-                self.random = None;
-            }
-        }
+    fn set_base(&mut self, base: ProjectSnapshot, known: &ValidationReport) {
+        let (snapshot, random) = match crate::id_scheme::replaying(base.id_scheme()) {
+            Some((scheme, random)) => (base.with_id_scheme(scheme), Some(random)),
+            None => (base, None),
+        };
+        self.base = Some(Base {
+            snapshot,
+            known: known.clone(),
+        });
+        self.random = random;
     }
 
     /// Checks `proposal` as the entry `index` (the next one for a new entry) on the state
@@ -621,9 +634,10 @@ impl ChangeSet {
         if self.state.is_none() {
             let base = self
                 .base
-                .clone()
+                .as_ref()
                 .expect("the base comes with the first entry");
-            self.state = Some(CheckedState::of(base, profiler));
+            let state = CheckedState::of(base.snapshot.clone(), &base.known, profiler);
+            self.state = Some(state);
         }
         self.state.as_ref().expect("the state was just set")
     }
@@ -852,7 +866,7 @@ fn check(
     let source = ChangeSource::Ai {
         allowed_once: allowed.to_vec(),
     };
-    let checked = match check_change(snapshot, &change, &source) {
+    let checked = match check_change_with_report(snapshot, Some(report), &change, &source) {
         Ok(checked) => checked,
         Err(error) => {
             let message = error.to_string();

@@ -572,6 +572,51 @@ flowchart TD
     neu gemessen.
 - **Die Prüfung** nutzt das Modell nicht: `validate_project` leitet nichts ab, sondern liest die
   Records selbst, weil es auch meldet, was nicht lesbar ist und im Modell fehlt.
+- **Nach einer Änderung nur Betroffenes prüfen, gebaut (#632).** `ValidationReport::after(nachher)`
+  macht den Bericht eines Stands aus dem eines früheren. Das Ergebnis ist dasselbe wie
+  `validate_project(nachher)`, auch in der Reihenfolge; neu geprüft werden nur 3D Objects, für die
+  sich etwas geändert hat.
+  - **Wovon eine Prüfung abhängt, wird aufgezeichnet, nicht aufgezählt**
+    ([snapshot_reads.rs](../../crates/project-kernel/src/snapshot_reads.rs)): Während ein 3D Object
+    geprüft wird, merkt sich der `ProjectSnapshot`, wonach es fragt: ein Record, ein Geschoss, ein
+    CAD-Attribut oder 3D Objects mit einer ID, die Öffnungen eines Host, die Decken eines
+    Geschosses, die Assets, das ID-Schema. Auch eine Suche ohne Treffer zählt. Der Cache-Key
+    reicht dafür nicht: Die Prüfung liest auch Geschwister in der Wand, Eckfenster aus der
+    Nachbarwand und bei doppelter ID das letzte 3D Object.
+  - **Geändert** ist, was die Records mit anderem Text vorher und nachher beantworten
+    (`ChangedReads`). Eine Prüfung gilt weiter, wenn nichts davon in ihren Fragen steht. Fragt sie
+    nach einer ganzen Liste, läuft sie nach jeder Änderung.
+  - **Je Bauteil oder Paar** läuft alles in `check_object` (`validation.rs`): Felder, Verweise,
+    Host, Verbindungen, Überschneidungen und Wandtaschen, Prüfungen der Art
+    (`ComponentModule::validate`).
+  - **Projektweit** laufen weiter ganz: Pflicht-Records, lesbares JSON, Projekt, Geschosse, Zähler,
+    Kürzel, CAD-Attribute, Assets, Form der IDs, Ansichten, Kommentare, Notizen, Dokumentation,
+    doppelte IDs, Provenance und Merge Logs.
+  - **Wer es nutzt:** jede Änderung am offenen Projekt, auch Rückgängig und Wiederholen, die
+    Einträge eines AI Change Set und der Stand vor einer Änderung, wo er zum Vergleich geprüft wird
+    (Löschen, „Records ersetzen“). Ganz geprüft wird beim Öffnen, nach Branch-Wechsel, Pull und
+    Merge, nach einem Schreibfehler und für Stände von Commits.
+  - **Test:** `crates/project-kernel/tests/validation_after_change.rs` vergleicht nach jedem
+    Schritt zufälliger Folgen (alle Fixtures, auch fehlerhafte, doppelte IDs, kaputte Records) mit
+    der vollen Prüfung und hat je Suche ohne Verweis einen eigenen Fall; der Orchestrator der Tests
+    vergleicht den Bericht nach jeder Änderung.
+  - **Zeiten** (Release, Median aus 9, erzeugte Projekte; daneben liefen Builds anderer Tickets,
+    vorher und nachher in getrennten Läufen). Höhe einer Wand geändert:
+
+    | Bauteile | Prüfen vorher | Prüfen nachher | neu geprüft |
+    |---|---|---|---|
+    | 1000 | 34 ms | 3,7 ms | 5 |
+    | 2500 | 84 ms | 6,0 ms | 5 |
+    | 5000 | 191 ms | 7,4 ms | 6 |
+
+    Eine Änderung an allen Baustoffen betrifft bei 5000 fast alles (4674 Bauteile) und dauert mit
+    137 ms so lange wie ganz prüfen (144 ms im selben Lauf). Ganz prüfen dauert mit dem
+    Aufzeichnen in zwei Läufen 144 und 201 ms, vorher ohne 191 ms: Ein Aufschlag geht in der
+    Streuung unter.
+  - **Was projektweit bleibt,** kostet bei 5000 zusammen rund 6 ms, keine Regel mehr als 2 ms
+    (doppelte Branch-IDs 1,8, doppelte IDs 1,2, Form der IDs 1,2). Ein eigener Weg je Regel lohnt
+    dafür nicht. Nur die Form der IDs brauchte vorher 8 ms, weil sie den Pfad jedes 3D Object mit
+    allen anderen Dateien verglich; jetzt überspringt sie 3D Objects.
 - **Richtwert zu #497** (Release, erzeugte Projekte, ohne OCCT): `component_list` bei 1000
   Elementen 81 → 5 ms, bei 2500 333–402 → 14 ms, jede weitere Liste desselben Stands 2 bzw.
   4 ms. Das Ableiten selbst bleibt etwa gleich (2500: 360 → 339 ms); rund zwei Drittel davon

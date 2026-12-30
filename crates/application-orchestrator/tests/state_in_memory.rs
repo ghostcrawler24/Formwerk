@@ -4,12 +4,13 @@
 //! orchestrator of [`support`] checks in every test program ([`support::assert_as_on_disk`]);
 //! here are the cases made for it: long sequences, a branch, edits by hand, a write that
 //! fails. Before a change only the files that changed are read (#630): that they are few, and
-//! all of them where nobody knows what changed, the cases at the end tell.
+//! all of them where nobody knows what changed, the cases at the end tell; so too that only
+//! what a change concerns is checked again (#632).
 
 use std::fs;
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::sleep;
 use std::time::Duration;
 
@@ -477,4 +478,40 @@ fn after_a_write_that_fails_and_a_switch_of_the_branch_every_file_is_read() {
         orchestrator.switch_branch("main", None).unwrap();
     });
     assert!(switch >= record_count(&folder), "{switch}");
+}
+
+/// The validation goes on from that of the open project (#632): only the walls a change concerns
+/// are checked again, those changed by hand too, and all of them where nobody knows what changed.
+#[test]
+fn a_change_checks_only_the_components_it_concerns_again() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project(&user_data, &folder);
+    let second = draw_wall(&mut orchestrator, 3.0);
+    draw_wall(&mut orchestrator, 6.0);
+    orchestrator.open_project(folder.path()).unwrap();
+    let last = Arc::new(Mutex::new(Vec::new()));
+    let checked = last.clone();
+    orchestrator.set_after_change(Arc::new(move |snapshot, report, derived| {
+        assert_as_on_disk(snapshot, report, derived);
+        *checked.lock().unwrap() = report.checked_objects().map(Path::to_path_buf).collect();
+    }));
+    let checked = || last.lock().unwrap().clone();
+    let record = |id: &str| PathBuf::from(format!("objects/{id}/object.json"));
+
+    set_height(&mut orchestrator, 3.0);
+    assert_eq!(checked(), [record("wall-001")]);
+    assert_accepted(&orchestrator.undo().unwrap());
+    assert_eq!(checked(), [record("wall-001")]);
+
+    rename_by_hand(&folder, "Nordwand");
+    let new = draw_wall(&mut orchestrator, 9.0);
+    assert_eq!(checked(), [record("wall-001"), record(&new)]);
+
+    let lock = RemovalLock::new(&folder.path().join(record(&second)));
+    orchestrator
+        .delete_objects(&["wall-001".to_string(), second])
+        .expect_err("the record of the second wall cannot be removed");
+    drop(lock);
+    assert_eq!(checked().len(), 4);
 }

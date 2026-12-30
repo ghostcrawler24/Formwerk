@@ -357,6 +357,17 @@ impl Orchestrator {
             .time(Stage::Validate, || validate_project(snapshot))
     }
 
+    /// [`Self::validated`] with the validation `known` of another state of the project: the same
+    /// report, for which only what is another since is checked again (#632).
+    pub(crate) fn validated_after(
+        &self,
+        known: &ValidationReport,
+        snapshot: &ProjectSnapshot,
+    ) -> ValidationReport {
+        self.profiler
+            .time(Stage::Validate, || known.after(snapshot))
+    }
+
     /// The Change Summary of the kernel from `before` to `after`, with its runs of
     /// [`Stage::Validate`].
     pub(crate) fn summary_of(
