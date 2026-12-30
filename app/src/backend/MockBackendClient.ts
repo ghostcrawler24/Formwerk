@@ -102,6 +102,7 @@ import {
   type MockAttributeEntry,
   type MockAttributes,
 } from "./mock/Attributes";
+import { attributeUsages } from "./mock/AttributeUsages";
 import {
   MOCK_STANDARD_TYPES,
   typeUsages,
@@ -151,7 +152,6 @@ import {
   MOCK_WALL_PARAMETERS,
   MOCK_WALL_PRESET_PARAMETERS,
   MOCK_WALL_PRESETS,
-  attributeUsages,
   wallParameters,
   wallsOnLayers,
   type MockWallParameters,
