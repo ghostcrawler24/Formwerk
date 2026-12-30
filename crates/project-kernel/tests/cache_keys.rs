@@ -506,3 +506,65 @@ fn a_changed_bounding_box_or_quantity_has_another_key() {
         }
     }
 }
+
+/// An X of two T joints (#209): `wall-011` and `wall-012` end from either side on the body of
+/// `wall-010`, `wall-013` ends on it five metres further on.
+fn with_crossing(records: &Records) -> Records {
+    let mut records = records.clone();
+    let mut wall = |id: &str, axis: Value, connections: Value| {
+        let mut wall = records["objects/wall-003/object.json"].clone();
+        wall["id"] = json!(id);
+        wall["placement"]["axis"] = axis;
+        wall["references"]["connections"] = connections;
+        records.insert(format!("objects/{id}/object.json"), wall);
+    };
+    let on_body = || json!({ "end": [{ "wallRef": "wall-010", "end": "body" }] });
+    wall(
+        "wall-010",
+        json!([[0.0, 50.0, 0.0], [10.0, 50.0, 0.0]]),
+        json!({ "body": [
+            { "wallRef": "wall-011", "end": "end" },
+            { "wallRef": "wall-012", "end": "end" },
+            { "wallRef": "wall-013", "end": "end" }
+        ] }),
+    );
+    for (id, x, y) in [
+        ("wall-011", 3.0, 53.0),
+        ("wall-012", 3.0, 47.0),
+        ("wall-013", 8.0, 47.0),
+    ] {
+        wall(id, json!([[x, y, 0.0], [x, 50.0, 0.0]]), on_body());
+    }
+    records
+}
+
+#[test]
+fn the_key_of_a_wall_follows_the_wall_it_crosses_in_the_body_of_a_third() {
+    let records = with_crossing(&records());
+    let before = keys_by_id(&load(&records));
+
+    let after = keys_by_id(&load(&with_changed(&records, "wall-012")));
+
+    let changed: Vec<&str> = before
+        .keys()
+        .filter(|id| before[*id][0] != after[*id][0])
+        .map(String::as_str)
+        .collect();
+    assert_eq!(changed, ["wall-010", "wall-011", "wall-012"]);
+}
+
+#[test]
+fn the_key_of_the_wall_of_a_second_leg_follows_the_slab_the_window_is_measured_from() {
+    let mut records = records();
+    let window = records.get_mut("objects/wall-001/window-002.json").unwrap();
+    window["parameters"]["heightReference"] = json!("slabTop");
+    // Away from the corner, so that it lies below the window but not under `wall-002`.
+    let slab = records.get_mut("objects/slab-001/object.json").unwrap();
+    slab["placement"]["outline"][1]["point"] = json!([5.7, -1.0]);
+    slab["placement"]["outline"][2]["point"] = json!([5.7, 1.0]);
+    let before = keys_by_id(&load(&records));
+
+    let after = keys_by_id(&load(&with_changed(&records, "slab-001")));
+
+    assert_ne!(before["wall-002"][0], after["wall-002"][0]);
+}

@@ -615,6 +615,8 @@ impl OpenSet {
                         preview.cut_polygons.extend(gone.cut_polygons);
                         preview.outlines.extend(gone.outlines);
                         preview.lines.extend(gone.lines);
+                        let gone_keys = gone.plan_keys.into_iter().flatten();
+                        preview.plan_keys.get_or_insert_default().extend(gone_keys);
                     }
                     preview
                 })
@@ -704,6 +706,9 @@ fn only(scene: &StoreyScene, mark: &dyn Fn(&str) -> Option<AiProposed>) -> Store
         .outlines
         .retain(|outline| mark(&outline.entity_id).is_some());
     scene.lines.retain(|line| mark(&line.entity_id).is_some());
+    if let Some(keys) = &mut scene.plan_keys {
+        keys.retain(|key| mark(&key.entity_id).is_some());
+    }
     scene
 }
 

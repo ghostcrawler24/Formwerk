@@ -1071,7 +1071,8 @@ flowchart TD
   merken ([scene/wall.rs:62-64](../../crates/application-orchestrator/src/scene/wall.rs#L62-L64),
   [scene/wall.rs:104-128](../../crates/application-orchestrator/src/scene/wall.rs#L104-L128)).
 - `plan_pieces` wie die Meshes unter dem Cache-Key cachen, statt bei jeder Änderung für alle
-  Wände neu zu rechnen.
+  Wände neu zu rechnen. **Gebaut ([#624](https://github.com/ghostcrawler24/Formwerk/issues/624))**, siehe
+  [7.7](#77-backend-grundriss-nur-für-das-was-man-sieht).
 
 ---
 
@@ -1359,6 +1360,14 @@ oder Textur pro Linientyp). Dasselbe Prinzip nutzt die Vorschau schon mit `LineD
   Sie erst bauen, wenn eine Vorschau sie braucht.
 
 ### 7.7 Backend: Grundriss nur für das, was man sieht
+
+**Gebaut davon ([#624](https://github.com/ghostcrawler24/Formwerk/issues/624)): gemerkte Teile und Plan Key.** Der
+Orchestrator merkt sich die Teile jedes Bauteils unter Cache-Key und Schnitthöhe und rechnet sie
+nur neu, wenn sich davon oder von den CAD-Attributen, nach denen das Bauteil fragt, etwas ändert;
+ein anderes Stiftset rechnet nichts neu. Jede Szene nennt je Bauteil einen `planKey`, der genau
+dann ein anderer ist, wenn der Grundriss des Bauteils anders aussieht
+([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md#plan-key-und-gemerkter-grundriss)).
+Der Absatz unten beschreibt den Stand davor.
 
 Heute berechnet `MeshCache::scenes` bei jedem Neuaufbau den Grundriss **aller** Geschosse
 ([mesh_cache.rs:111-150](../../crates/application-orchestrator/src/scene/mesh_cache.rs#L111-L150)),

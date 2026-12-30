@@ -17,7 +17,8 @@
 //! `source.rs` (the interface), `mesh_cache.rs` (the bodies in memory and the scenes built
 //! with them), `mesh_store.rs` (the geometry of the scenes that went out, by Mesh Key),
 //! `mesh_bytes.rs` (the binary format in which that geometry goes to the UI),
-//! `plan.rs` (the floor plan of a Storey from the pieces of its components).
+//! `plan.rs` (the floor plan of a Storey from the pieces of its components), `plan_cache.rs`
+//! (those pieces in memory, and the Plan Key of each component).
 //!
 //! Only changed components are built again (ADR 0004): the meshes stay in memory under the
 //! cache key of the component, for a wall the kernel's, and only a component with a key the
@@ -28,6 +29,7 @@ mod mesh_cache;
 mod mesh_store;
 mod opening;
 mod plan;
+mod plan_cache;
 mod slab;
 mod source;
 mod types;
@@ -44,7 +46,7 @@ pub use types::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, LineKind, LineTypeKind, LineTypeScale,
     OpeningKind, OutlineKind, Protrusion, SceneCorner, SceneCutPolygon, SceneDash, SceneEmission,
     SceneFaceGroup, SceneHatchLine, SceneHatchOrientation, SceneHatchPattern, SceneLine,
-    SceneLineType, SceneMesh, SceneOpening, SceneOutline, ScenePen, SceneRenovationColor,
-    SceneReveal, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall, StoreyScene,
-    WallConnections, WallEnd, WallEndRef,
+    SceneLineType, SceneMesh, SceneOpening, SceneOutline, ScenePen, ScenePlanKey,
+    SceneRenovationColor, SceneReveal, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface,
+    SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };

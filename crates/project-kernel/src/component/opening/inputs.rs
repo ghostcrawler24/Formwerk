@@ -90,8 +90,8 @@ fn position_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> 
 /// of each Project Record of a Subblock whose `references.hostRef` names the wall, readable or
 /// not, with its [`ComponentModule::shape_inputs`](crate::component::ComponentModule::shape_inputs);
 /// then each corner window whose second leg the wall cuts out of itself, being its partner
-/// wall (#440), with its type. Nothing for a wall without openings, so that its cache key
-/// stays as it was.
+/// wall (#440), with the same: the leg lies as high as the window, also over a slab below it.
+/// Nothing for a wall without openings, so that its cache key stays as it was.
 pub(in crate::component) fn hosted_inputs(
     snapshot: &ProjectSnapshot,
     wall_id: &str,
@@ -129,7 +129,7 @@ pub(in crate::component) fn hosted_inputs(
                 text_without_ai_access(record)
             ),
         ));
-        inputs.extend(type_input(snapshot, json));
+        inputs.extend(shape_inputs(snapshot, json));
     }
     inputs
 }

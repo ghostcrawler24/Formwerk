@@ -74,6 +74,24 @@ pub struct StoreyScene {
     /// the core always sends it.
     #[specta(optional)]
     pub openings: Option<Vec<SceneOpening>>,
+    /// The Plan Key of each component the floor plan shows (#624), in the order it draws them,
+    /// also of one without pieces, e.g. a wall above the cut plane. Optional in TypeScript, so
+    /// that a scene without it is drawn anew each time; the core always sends it.
+    #[specta(optional)]
+    pub plan_keys: Option<Vec<ScenePlanKey>>,
+}
+
+/// The Plan Key of a component in the floor plan of a Storey (#624).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ScenePlanKey {
+    /// ID of the component's 3D Object.
+    pub entity_id: String,
+    /// The same key means the same floor plan of the component, in every scene: its cut
+    /// polygons, outlines and lines, the Hatch Patterns, pens and Line Types they name, and
+    /// its colour by the Renovation Status. It changes with any of them and with nothing else;
+    /// no two components share one.
+    pub plan_key: String,
 }
 
 /// Which kind of opening: a window or a door.

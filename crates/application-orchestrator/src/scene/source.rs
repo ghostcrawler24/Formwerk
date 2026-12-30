@@ -31,8 +31,9 @@ pub trait ComponentSource {
     fn base_storey(&self) -> &str;
 
     /// The key under which the scene keeps the component's bodies in memory: it changes
-    /// whenever the bodies do, and only a component with a key the scene does not know yet
-    /// is built (ADR 0004).
+    /// whenever the bodies or the pieces of the floor plan do, and only a component with a key
+    /// the scene does not know yet is built (ADR 0004). What the pieces take from the CAD
+    /// Attributes they are drawn with need not be in it.
     fn cache_key(&self) -> &str;
 
     /// The display meshes of the component, one per layer in their order, built by `engine`,
@@ -41,7 +42,8 @@ pub trait ComponentSource {
     fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<ComponentMesh>, GeometryHint>;
 
     /// The pieces of the floor plan of the component with the cut plane at the height
-    /// `cut_z`, drawn with the CAD Attributes `attributes`.
+    /// `cut_z`, drawn with the CAD Attributes `attributes`. The scene keeps them (#624): the
+    /// same cache key, height and answers of `attributes` give the same pieces.
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces;
 
     /// The data the tools and the hotspots of the viewport work with, for a wall

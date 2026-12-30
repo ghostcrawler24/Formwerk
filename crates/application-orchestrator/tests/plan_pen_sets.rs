@@ -88,7 +88,7 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
         .choose_plan_pen_set("storey-ground", Some("pen-set-003"))
         .unwrap();
 
-    // Pen 1 of „Entwurf“; nothing else of the scene changes.
+    // Pen 1 of „Entwurf“; nothing else of the scene changes but the Plan Key of the wall (#624).
     let draft = &chosen.scenes[0];
     assert_eq!(draft.pen_set_id.as_deref(), Some("pen-set-003"));
     assert_eq!(
@@ -99,6 +99,7 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
         StoreyScene {
             pens: standard.pens.clone(),
             pen_set_id: standard.pen_set_id.clone(),
+            plan_keys: standard.plan_keys.clone(),
             ..draft.clone()
         },
         standard

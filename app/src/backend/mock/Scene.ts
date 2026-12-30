@@ -97,7 +97,15 @@ export function mockAllStoreysScene(scenes: readonly StoreyScene[]): AllStoreysS
  */
 function withMeshKey<Mesh extends Omit<SceneMesh, "meshKey">>(mesh: Mesh): Mesh & { meshKey: string } {
   const { entityId, layerIndex, positions, normals, indices, groups } = mesh;
-  const content = JSON.stringify([entityId, layerIndex, positions, normals, indices, groups]);
+  return {
+    ...mesh,
+    meshKey: keyOf([entityId, layerIndex, positions, normals, indices, groups]),
+  };
+}
+
+/** The key of `parts`: equal parts have the same one, others another one. */
+function keyOf(parts: readonly unknown[]): string {
+  const content = JSON.stringify(parts);
   // FNV-1a from four starting values: 128 bits as hex, like the key of the core.
   const hashes = [0x811c9dc5, 0x050c5d1f, 0x9e3779b9, 0x7f4a7c15];
   for (let index = 0; index < content.length; index++) {
@@ -106,10 +114,45 @@ function withMeshKey<Mesh extends Omit<SceneMesh, "meshKey">>(mesh: Mesh): Mesh 
       hashes[part] = Math.imul(hashes[part] ^ code, 0x01000193);
     }
   }
-  return {
-    ...mesh,
-    meshKey: hashes.map((hash) => (hash >>> 0).toString(16).padStart(8, "0")).join(""),
-  };
+  return hashes.map((hash) => (hash >>> 0).toString(16).padStart(8, "0")).join("");
+}
+
+/**
+ * `scene` with the Plan Key (#624) of each component it shows, made of its component, the pieces
+ * of its floor plan, the Hatch Patterns, pens and Line Types they name and its colour by the
+ * Renovation Status, so that like in the core the same key means the same floor plan in every
+ * scene.
+ */
+function withPlanKeys(scene: StoreyScene): StoreyScene {
+  const components = [...scene.walls, ...(scene.slabs ?? []), ...openingsOf(scene)];
+  const planKeys = components.map(({ entityId }) => {
+    const ownOf = <T extends { entityId: string }>(pieces: readonly T[]) =>
+      pieces.filter((piece) => piece.entityId === entityId);
+    const cutPolygons = ownOf(scene.cutPolygons);
+    const outlines = ownOf(scene.outlines);
+    const lines = ownOf(scene.lines);
+    const pens = new Set([
+      ...cutPolygons.flatMap(({ foregroundPen, backgroundPen }) => [foregroundPen, backgroundPen]),
+      ...[...outlines, ...lines].map(({ pen }) => pen),
+    ]);
+    return {
+      entityId,
+      planKey: keyOf([
+        entityId,
+        cutPolygons,
+        outlines,
+        lines,
+        scene.hatchPatterns.filter(({ id }) =>
+          cutPolygons.some(({ hatchPatternId }) => hatchPatternId === id),
+        ),
+        scene.pens.filter(({ number }) => pens.has(number)),
+        scene.lineTypes.filter(({ id }) => lines.some(({ lineType }) => lineType === id)),
+        scene.renovationColors?.find(({ entityIds }) => entityIds.includes(entityId))?.color ??
+          null,
+      ]),
+    };
+  });
+  return { ...scene, planKeys };
 }
 
 /** The Surfaces `meshes` and their groups name, each once, in the order of first use. */
@@ -748,7 +791,9 @@ export function derivedState(
           (slabId) => slabContour(state, slabId),
         ),
       )
-      .map((scene) => withPlanPens(state, planPenSets, withLineTypes(state, scene))),
+      .map((scene) =>
+        withPlanKeys(withPlanPens(state, planPenSets, withLineTypes(state, scene))),
+      ),
     allStoreysScene: mockAllStoreysScene(shown),
     ...history,
     penSets: state.attributes.penSet.map(({ id, values }) => ({

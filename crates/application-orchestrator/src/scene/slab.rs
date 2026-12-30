@@ -173,7 +173,7 @@ impl ComponentSource for SlabSource {
         );
         let cut_polygons = slab
             .cover_hatch()
-            .filter(|cover| attributes.hatch_pattern(cover.hatch_pattern()).is_some())
+            .filter(|cover| attributes.has_hatch_pattern(cover.hatch_pattern()))
             .map(|cover| {
                 let frame = cover.frame();
                 SceneCutPolygon {

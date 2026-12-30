@@ -195,8 +195,8 @@ pub use scene::SceneHatchOrientation;
 pub use scene::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneCutPolygon,
     SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
-    SceneRenovationColor, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall,
-    StoreyScene, WallConnections, WallEnd, WallEndRef,
+    ScenePlanKey, SceneRenovationColor, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface,
+    SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
 pub use scene::{ComponentMesh, ComponentSource, PlanAttributes, PlanPieces};
 pub use scene::{FoundMeshes, MeshBytesError, MeshGeometry, MeshStore};

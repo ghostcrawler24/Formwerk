@@ -60,6 +60,7 @@ export type {
   SceneMesh,
   SceneOutline,
   SceneOpening,
+  ScenePlanKey,
   SceneReveal,
   SceneSlab,
   SceneSlope,

@@ -31,6 +31,16 @@ Seit [#618](https://github.com/ghostcrawler24/Formwerk/issues/618) (Spec [#487](
 - **Unbekannter Schlüssel:** kein Fehler. Der Store nennt ihn als fehlend; sein Zustand ist dann älter als die gehaltenen.
 - **In der Oberfläche** ([#620](https://github.com/ghostcrawler24/Formwerk/issues/620)): Ein eigener Mesh-Store (`app/src/backend/MeshStore.ts`) holt nur die Schlüssel, die ihm fehlen, und hält neben den Meshes des gezeigten Zustands die zuletzt benutzten, zusammen bis 512 MB. Ein Zustand erreicht die Ansichten erst mit allen seinen Meshes. Vergleich, andere Branches, Merge und Vorschau der KI holen aus demselben Store und halten ihre Meshes, solange sie sie zeigen ([#622](https://github.com/ghostcrawler24/Formwerk/issues/622)).
 
+## Plan Key und gemerkter Grundriss
+
+Seit [#624](https://github.com/ghostcrawler24/Formwerk/issues/624) nennt jede Szene den Grundriss jedes gezeigten Bauteils mit einem **Plan Key** (`StoreyScene.planKeys`, je `entityId` und `planKey`), damit die Oberfläche nur neu aufbaut, was sich geändert hat, und der Orchestrator merkt sich die Teile (`crates/application-orchestrator/src/scene/plan_cache.rs`).
+
+- **Zwei Schlüssel, zwei Fragen.** *Muss neu gerechnet werden?* entscheiden Cache-Key des Bauteils, Höhe der Schnittebene und die Antworten der CAD-Attribute, nach denen das Bauteil gefragt hat (Schnittfüllung eines Baustoffs, ob es eine Schraffur gibt, ein Linientyp). `PlanAttributes` schreibt diese Fragen mit; ein anderes Stiftset oder ein unbenutzter Linientyp rechnet deshalb nichts neu. *Ist die Zeichnung eine andere?* sagt der Plan Key.
+- **Plan Key:** blake3 über ID, Schnittflächen, Umrisse und Linien des Bauteils, die Einträge der Schraffuren, Stifte und Linientypen, die sie nennen, und die Umbau-Farbe, wenn das Stiftset nach Renovation Status färbt; davon 128 Bit als Hex. Er ist ein Hash des Inhalts, nicht der Eingaben. Ein Hash aus Cache-Key, Schnitthöhe, Stiftset und Farbe wäre zu grob: Eine Decke bekommt einen neuen Cache-Key, wenn eine Wand in ihr wandert, und ein Fenster, wenn sich die Nachbarwand seiner Wand ändert, obwohl beide im Grundriss gleich bleiben.
+- **Nicht im Plan Key** steht, was die Oberfläche selbst dazutut: Vergleichsfarben, *Dünne Linien*, Papiermaßstab, Auswahl. Auch die Reihenfolge der Bauteile steht nicht darin, nur in der Liste.
+- **Freigabe:** Teile, die der neue Stand nicht mehr braucht, fallen mit ihm aus dem Speicher. Projekt, andere Stände (Commit, Merge) und Vorschau der KI merken sich je ihre eigenen.
+- **Folge für den Cache-Key:** Er muss auch alles enthalten, was den Grundriss eines Bauteils formt. Bis #624 fiel eine Lücke nur in 3D auf, weil der Grundriss immer neu gerechnet wurde. Zwei hat #624 geschlossen: Stoßen zwei Wände in derselben dritten aneinander (X aus zwei T, [#209](https://github.com/ghostcrawler24/Formwerk/issues/209)), steht jede im Schlüssel der anderen, und die Wand des zweiten Schenkels eines Eckfensters folgt der Decke, ab der das Fenster gemessen wird.
+
 ## Considered Options
 
 - **Die Geometrie liest die Records weiter selbst** (P1, `wall_record.rs`): kein neuer Typ im Kernel. Aber zwei Stellen legen dieselbe Wand aus, samt einer Kopie der Standarddicke; ändert M3 die Auslegung (Reference Side, Aufbauten), laufen Hüllquader des Kernels und Mesh der Engine auseinander.
@@ -57,7 +67,7 @@ Der Text oben beschreibt die Wand. Heute gilt dasselbe für jede Bauteilart, die
 
 | Art | Eingaben der typisierten Parameter, nach dem eigenen Record | Eingaben von Hüllquader und Mengen |
 | --- | --- | --- |
-| Wand | Einträge von Aufbau, Baustoffen und Oberflächen; Base und Top Storey mit Höhenlage; Verschneidungsgruppe und Sichtbarkeit des Layers; verbundene Wände; Decken, mit denen sie sich verschneidet; ihre Öffnungen und Eckfenster, deren zweiter Schenkel in ihr liegt | CAD-Attribute, Storeys |
+| Wand | Einträge von Aufbau, Baustoffen und Oberflächen; Base und Top Storey mit Höhenlage; Verschneidungsgruppe und Sichtbarkeit des Layers; verbundene Wände; Wände, die nahe bei ihr in dieselbe Wand stoßen (#624); Decken, mit denen sie sich verschneidet; ihre Öffnungen und Eckfenster, deren zweiter Schenkel in ihr liegt, samt deren Typ und Decke darunter | CAD-Attribute, Storeys |
 | Decke | CAD-Attribute, Storeys und Layer wie bei der Wand; Wände, mit denen sie sich verschneidet, samt deren Form | CAD-Attribute, Storeys |
 | Fenster, Tür | ihr Typ; ihre Wand samt deren Form; Baustoffe der Teile; die Decke darunter, wenn ab ihrer Oberkante gemessen; der Abstand, den eine Wandtasche hält | ihr Typ; ihre Wand und beim Eckfenster die des zweiten Schenkels, je mit CAD-Attributen und Storeys; die Decke darunter |
 | Freiform, Objekt | – | CAD-Attribute |
