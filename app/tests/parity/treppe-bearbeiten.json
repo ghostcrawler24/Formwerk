@@ -1,5 +1,5 @@
 {
-  "about": "Eine Treppe bearbeiten (#604): Verschieben, Drehen, Spiegeln (links und rechts tauschen), Erhöhen (nur der Versatz unten), Kopieren, Auf Geschoss kopieren und verschieben (ohne Geschoss für oben gesperrt), zusammen mit einer Wand verschieben, Einstellungen ändern (Breite, Schrittmaß, Auftritt, oberes Geschoss; berechnete und wirkungslose Angaben und ein Wert außerhalb der Grenzen), Geschosse ändern, Kopieren und Einfügen, Löschen mit einer Wand, Rückgängig und Wiederholen.",
+  "about": "Eine Treppe bearbeiten (#604): Verschieben, Drehen, Spiegeln (links und rechts tauschen), Erhöhen (nur der Versatz unten), Kopieren, Auf Geschoss kopieren und verschieben (ohne Geschoss für oben gesperrt), zusammen mit einer Wand verschieben, Einstellungen ändern (Breite, Schrittmaß, Auftritt, oberes Geschoss; berechnete und wirkungslose Angaben, ein Wert außerhalb der Grenzen und zu dicke Wangen), Geschosse ändern, Kopieren und Einfügen, Löschen mit einer Wand, Rückgängig und Wiederholen.",
   "folder": "treppe-bearbeiten",
   "start": {
     "status": "ok",
@@ -7519,6 +7519,1016 @@
         "status": "error",
         "error": {
           "message": "invalid change: stringer.height does not apply to stair-001 with construction solid"
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "stair-001"
+        ],
+        [
+          {
+            "key": "construction",
+            "value": "stringer"
+          },
+          {
+            "key": "stringer.side",
+            "value": "left"
+          },
+          {
+            "key": "stringer.thickness",
+            "value": 1.3
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "stair-001",
+              "recordPath": "objects/stair-001/object.json",
+              "message": "stair stair-001 parameters.stringer.thickness must be less than the width of 1.3 m"
+            }
+          ],
+          "message": "Die Einstellungen wurden nicht geändert: stair stair-001 parameters.stringer.thickness must be less than the width of 1.3 m.",
+          "entries": [],
+          "state": {
+            "name": "treppe-bearbeiten",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Verschieben",
+              "Wand anlegen",
+              "Auf Geschoss verschieben",
+              "Auf Geschoss kopieren",
+              "Kopieren",
+              "Erhöhen",
+              "Spiegeln",
+              "Drehen",
+              "Verschieben",
+              "Treppe anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        10.0
+                      ],
+                      [
+                        4.0,
+                        10.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        9.88
+                      ],
+                      [
+                        4.0,
+                        9.88
+                      ],
+                      [
+                        4.0,
+                        10.12
+                      ],
+                      [
+                        0.0,
+                        10.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        -2.8,
+                        2.0
+                      ],
+                      [
+                        -1.5,
+                        2.0
+                      ],
+                      [
+                        -1.5,
+                        5.38
+                      ],
+                      [
+                        -2.8,
+                        5.38
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        -1.5,
+                        6.0
+                      ],
+                      [
+                        1.88,
+                        6.0
+                      ],
+                      [
+                        1.88,
+                        7.3
+                      ],
+                      [
+                        -1.5,
+                        7.3
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        -2.8,
+                        5.38
+                      ],
+                      [
+                        -1.5,
+                        5.38
+                      ],
+                      [
+                        -1.5,
+                        6.0
+                      ],
+                      [
+                        -1.5,
+                        7.3
+                      ],
+                      [
+                        -2.8,
+                        7.3
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-003",
+                    "points": [
+                      [
+                        9.5,
+                        1.0
+                      ],
+                      [
+                        10.5,
+                        1.0
+                      ],
+                      [
+                        10.5,
+                        5.0
+                      ],
+                      [
+                        9.5,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-003",
+                    "points": [
+                      [
+                        10.5,
+                        5.0
+                      ],
+                      [
+                        14.5,
+                        5.0
+                      ],
+                      [
+                        14.5,
+                        6.0
+                      ],
+                      [
+                        10.5,
+                        6.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-003",
+                    "points": [
+                      [
+                        9.5,
+                        5.0
+                      ],
+                      [
+                        10.5,
+                        5.0
+                      ],
+                      [
+                        10.5,
+                        6.0
+                      ],
+                      [
+                        9.5,
+                        6.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        -1.5,
+                        2.0
+                      ],
+                      [
+                        -1.5,
+                        6.0
+                      ],
+                      [
+                        2.5,
+                        6.0
+                      ]
+                    ]
+                  },
+                  {
+                    "entityId": "stair-003",
+                    "walkingLine": [
+                      [
+                        10.5,
+                        1.0
+                      ],
+                      [
+                        10.5,
+                        5.0
+                      ],
+                      [
+                        14.5,
+                        5.0
+                      ]
+                    ]
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "stair-002",
+                    "points": [
+                      [
+                        3.5,
+                        1.0
+                      ],
+                      [
+                        4.5,
+                        1.0
+                      ],
+                      [
+                        4.5,
+                        5.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-002",
+                    "points": [
+                      [
+                        4.5,
+                        5.0
+                      ],
+                      [
+                        8.5,
+                        5.0
+                      ],
+                      [
+                        8.5,
+                        6.0
+                      ],
+                      [
+                        4.5,
+                        6.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-002",
+                    "points": [
+                      [
+                        3.5,
+                        5.0
+                      ],
+                      [
+                        4.5,
+                        5.0
+                      ],
+                      [
+                        4.5,
+                        6.0
+                      ],
+                      [
+                        3.5,
+                        6.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-004",
+                    "points": [
+                      [
+                        -2.5,
+                        1.0
+                      ],
+                      [
+                        -1.5,
+                        1.0
+                      ],
+                      [
+                        -1.5,
+                        5.0
+                      ],
+                      [
+                        -2.5,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-004",
+                    "points": [
+                      [
+                        -1.5,
+                        5.0
+                      ],
+                      [
+                        2.5,
+                        5.0
+                      ],
+                      [
+                        2.5,
+                        6.0
+                      ],
+                      [
+                        -1.5,
+                        6.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-004",
+                    "points": [
+                      [
+                        -2.5,
+                        5.0
+                      ],
+                      [
+                        -1.5,
+                        5.0
+                      ],
+                      [
+                        -1.5,
+                        6.0
+                      ],
+                      [
+                        -2.5,
+                        6.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-002",
+                    "walkingLine": [
+                      [
+                        4.5,
+                        1.0
+                      ],
+                      [
+                        4.5,
+                        5.0
+                      ],
+                      [
+                        8.5,
+                        5.0
+                      ]
+                    ]
+                  },
+                  {
+                    "entityId": "stair-004",
+                    "walkingLine": [
+                      [
+                        -1.5,
+                        1.0
+                      ],
+                      [
+                        -1.5,
+                        5.0
+                      ],
+                      [
+                        2.5,
+                        5.0
+                      ]
+                    ]
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "stair-001"
+        ],
+        [
+          {
+            "key": "construction",
+            "value": "stringer"
+          },
+          {
+            "key": "stringer.thickness",
+            "value": 0.65
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "stair-001",
+              "recordPath": "objects/stair-001/object.json",
+              "message": "stair stair-001 parameters.stringer.thickness must be less than the half width of 0.65 m"
+            }
+          ],
+          "message": "Die Einstellungen wurden nicht geändert: stair stair-001 parameters.stringer.thickness must be less than the half width of 0.65 m.",
+          "entries": [],
+          "state": {
+            "name": "treppe-bearbeiten",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Einstellungen ändern",
+              "Verschieben",
+              "Wand anlegen",
+              "Auf Geschoss verschieben",
+              "Auf Geschoss kopieren",
+              "Kopieren",
+              "Erhöhen",
+              "Spiegeln",
+              "Drehen",
+              "Verschieben",
+              "Treppe anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        10.0
+                      ],
+                      [
+                        4.0,
+                        10.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        9.88
+                      ],
+                      [
+                        4.0,
+                        9.88
+                      ],
+                      [
+                        4.0,
+                        10.12
+                      ],
+                      [
+                        0.0,
+                        10.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        -2.8,
+                        2.0
+                      ],
+                      [
+                        -1.5,
+                        2.0
+                      ],
+                      [
+                        -1.5,
+                        5.38
+                      ],
+                      [
+                        -2.8,
+                        5.38
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        -1.5,
+                        6.0
+                      ],
+                      [
+                        1.88,
+                        6.0
+                      ],
+                      [
+                        1.88,
+                        7.3
+                      ],
+                      [
+                        -1.5,
+                        7.3
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        -2.8,
+                        5.38
+                      ],
+                      [
+                        -1.5,
+                        5.38
+                      ],
+                      [
+                        -1.5,
+                        6.0
+                      ],
+                      [
+                        -1.5,
+                        7.3
+                      ],
+                      [
+                        -2.8,
+                        7.3
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-003",
+                    "points": [
+                      [
+                        9.5,
+                        1.0
+                      ],
+                      [
+                        10.5,
+                        1.0
+                      ],
+                      [
+                        10.5,
+                        5.0
+                      ],
+                      [
+                        9.5,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-003",
+                    "points": [
+                      [
+                        10.5,
+                        5.0
+                      ],
+                      [
+                        14.5,
+                        5.0
+                      ],
+                      [
+                        14.5,
+                        6.0
+                      ],
+                      [
+                        10.5,
+                        6.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-003",
+                    "points": [
+                      [
+                        9.5,
+                        5.0
+                      ],
+                      [
+                        10.5,
+                        5.0
+                      ],
+                      [
+                        10.5,
+                        6.0
+                      ],
+                      [
+                        9.5,
+                        6.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        -1.5,
+                        2.0
+                      ],
+                      [
+                        -1.5,
+                        6.0
+                      ],
+                      [
+                        2.5,
+                        6.0
+                      ]
+                    ]
+                  },
+                  {
+                    "entityId": "stair-003",
+                    "walkingLine": [
+                      [
+                        10.5,
+                        1.0
+                      ],
+                      [
+                        10.5,
+                        5.0
+                      ],
+                      [
+                        14.5,
+                        5.0
+                      ]
+                    ]
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "stair-002",
+                    "points": [
+                      [
+                        3.5,
+                        1.0
+                      ],
+                      [
+                        4.5,
+                        1.0
+                      ],
+                      [
+                        4.5,
+                        5.0
+                      ],
+                      [
+                        3.5,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-002",
+                    "points": [
+                      [
+                        4.5,
+                        5.0
+                      ],
+                      [
+                        8.5,
+                        5.0
+                      ],
+                      [
+                        8.5,
+                        6.0
+                      ],
+                      [
+                        4.5,
+                        6.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-002",
+                    "points": [
+                      [
+                        3.5,
+                        5.0
+                      ],
+                      [
+                        4.5,
+                        5.0
+                      ],
+                      [
+                        4.5,
+                        6.0
+                      ],
+                      [
+                        3.5,
+                        6.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-004",
+                    "points": [
+                      [
+                        -2.5,
+                        1.0
+                      ],
+                      [
+                        -1.5,
+                        1.0
+                      ],
+                      [
+                        -1.5,
+                        5.0
+                      ],
+                      [
+                        -2.5,
+                        5.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-004",
+                    "points": [
+                      [
+                        -1.5,
+                        5.0
+                      ],
+                      [
+                        2.5,
+                        5.0
+                      ],
+                      [
+                        2.5,
+                        6.0
+                      ],
+                      [
+                        -1.5,
+                        6.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "stair-004",
+                    "points": [
+                      [
+                        -2.5,
+                        5.0
+                      ],
+                      [
+                        -1.5,
+                        5.0
+                      ],
+                      [
+                        -1.5,
+                        6.0
+                      ],
+                      [
+                        -2.5,
+                        6.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-002",
+                    "walkingLine": [
+                      [
+                        4.5,
+                        1.0
+                      ],
+                      [
+                        4.5,
+                        5.0
+                      ],
+                      [
+                        8.5,
+                        5.0
+                      ]
+                    ]
+                  },
+                  {
+                    "entityId": "stair-004",
+                    "walkingLine": [
+                      [
+                        -1.5,
+                        1.0
+                      ],
+                      [
+                        -1.5,
+                        5.0
+                      ],
+                      [
+                        2.5,
+                        5.0
+                      ]
+                    ]
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
         }
       }
     },

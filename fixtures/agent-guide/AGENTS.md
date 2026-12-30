@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 16 -->
+<!-- Version der Agent-Doku: 18 -->
 
 # Formwerk-Projekt für Agents
 
@@ -415,6 +415,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Jedes Stück der Lauflinie braucht Platz für die Podeste an seinen Enden, die Lauflinie läuft nicht auf sich selbst zurück, und neben den Podesten bleibt Länge für die Stufen.
 - Die Form (form) ist landing (Podest an jedem Knick); winder (gewendelt) und spiral (Spindel) sind experimentell und noch nicht gebaut, eine solche Treppe ist ein Fehler.
 - Die Konstruktionsart (construction) ist solid mit Laufplatte (waist) oder stringer mit Wangen (stringer); die Werte von waist gelten nur bei solid, die von stringer nur bei stringer, riser.thickness nur mit riser.closed und die übrigen von handrail nur mit handrail.enabled.
+- Wangen (stringer) liegen innerhalb der Laufbreite, links, rechts oder beidseitig (stringer.side, aufwärts gesehen); Stufen und Podeste liegen zwischen ihnen. stringer.height misst quer zur Neigung, stringer.thickness quer zum Lauf: eine Wange ist dünner als width, zwei zusammen auch.
 - Dicken und Höhen von waist, stringer, tread, riser, landing und handrail sind größer als 0, tread.nosing (Unterschneidung) und handrail.wallOffset mindestens 0; tread.thickness ist kleiner als die Steigungshöhe (riserHeight), riser.thickness einer geschlossenen Setzstufe kleiner als der Auftritt (going).
 - Die Treppe liegt auf einem Layer des Projekts (layerRef), und die Baustoffe ihrer Teile (materialRef von tread, landing, waist, stringer und handrail) nennen bestehende Einträge; Profile gibt es im Projekt noch nicht, handrail.profileRef bleibt darum leer (Standardprofil).
 - Die Übersicht nennt bei der Treppe baseStorey und topStorey (mit baseOffset und topOffset, wenn nicht 0), walkingLine, walkingLineSide, form, construction, width und berechnet totalHeight, riserCount, riserHeight, going, runLength (Lauflänge ohne Podeste) und landings (Anzahl Podeste); die Länge der gezeichneten Lauflinie ist ohne goingOverride runLength plus die Podeste.
@@ -4288,117 +4289,6 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
-### `changeObjectParameters`
-
-#### Beispiel
-
-Eingabe von `propose_change`, so schickt sie die KI:
-
-```json
-{
-  "change": {
-    "type": "changeObjectParameters",
-    "entityIds": ["slab-001"],
-    "settings": [
-      { "key": "sideSurfaces.top", "value": "surface-wood" },
-      { "key": "sideSurfaces.bottom", "value": "surface-plaster" },
-      { "key": "cutContourPen", "value": 3 }
-    ]
-  }
-}
-```
-
-Dateien vorher (geänderte und gelöschte, vollständig):
-
-`objects/slab-001/object.json`
-
-```json
-{
-  "id": "slab-001",
-  "recordSchemaVersion": 1,
-  "type": "slab",
-  "role": "block",
-  "name": "Decke",
-  "layerRef": "layer-001",
-  "references": {
-    "baseStorey": "storey-ground"
-  },
-  "placement": {
-    "coordinateFrame": "project",
-    "outline": [
-      { "point": [0.12, 0.12], "bulge": 0.0 },
-      { "point": [7.88, 0.12], "bulge": 0.0 },
-      { "point": [7.88, 5.88], "bulge": 0.0 },
-      { "point": [0.12, 5.88], "bulge": 0.0 }
-    ]
-  },
-  "parameters": {
-    "thickness": 0.2,
-    "baseOffset": 3.0
-  }
-}
-```
-
-Dateien nachher (neue und geänderte, vollständig):
-
-`objects/slab-001/object.json`
-
-```json
-{
-  "id": "slab-001",
-  "recordSchemaVersion": 1,
-  "type": "slab",
-  "role": "block",
-  "name": "Decke",
-  "layerRef": "layer-001",
-  "references": {
-    "baseStorey": "storey-ground"
-  },
-  "placement": {
-    "coordinateFrame": "project",
-    "outline": [
-      {
-        "point": [
-          0.12,
-          0.12
-        ],
-        "bulge": 0.0
-      },
-      {
-        "point": [
-          7.88,
-          0.12
-        ],
-        "bulge": 0.0
-      },
-      {
-        "point": [
-          7.88,
-          5.88
-        ],
-        "bulge": 0.0
-      },
-      {
-        "point": [
-          0.12,
-          5.88
-        ],
-        "bulge": 0.0
-      }
-    ]
-  },
-  "parameters": {
-    "thickness": 0.2,
-    "baseOffset": 3.0,
-    "sideSurfaces": {
-      "top": "surface-wood",
-      "bottom": "surface-plaster"
-    },
-    "cutContourPen": 3
-  }
-}
-```
-
 ### `createStair`
 
 #### Beispiel
@@ -4524,6 +4414,117 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
+### `changeObjectParameters`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "changeObjectParameters",
+    "entityIds": ["slab-001"],
+    "settings": [
+      { "key": "sideSurfaces.top", "value": "surface-wood" },
+      { "key": "sideSurfaces.bottom", "value": "surface-plaster" },
+      { "key": "cutContourPen", "value": 3 }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      { "point": [0.12, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 0.12], "bulge": 0.0 },
+      { "point": [7.88, 5.88], "bulge": 0.0 },
+      { "point": [0.12, 5.88], "bulge": 0.0 }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/slab-001/object.json`
+
+```json
+{
+  "id": "slab-001",
+  "recordSchemaVersion": 1,
+  "type": "slab",
+  "role": "block",
+  "name": "Decke",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "outline": [
+      {
+        "point": [
+          0.12,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          0.12
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          7.88,
+          5.88
+        ],
+        "bulge": 0.0
+      },
+      {
+        "point": [
+          0.12,
+          5.88
+        ],
+        "bulge": 0.0
+      }
+    ]
+  },
+  "parameters": {
+    "thickness": 0.2,
+    "baseOffset": 3.0,
+    "sideSurfaces": {
+      "top": "surface-wood",
+      "bottom": "surface-plaster"
+    },
+    "cutContourPen": 3
+  }
+}
+```
+
 ## Begriffe
 
 **Project Entity**:
@@ -4619,12 +4620,16 @@ Katalog der Freiform-Vorlagen und Objects mit Kategorien, Schlagworten, Vorschau
 _Avoid_: Objektbibliothek, GDL
 
 **Stair (Treppe)**:
-Block, der von seinem Base Storey zu einem höheren Top Storey führt, je mit Versatz. Feld `type` `stair`, IDs `stair-001`. Gezeichnet wird ihre Walking Line; Anzahl und Höhe der Steigungen (Riser), Auftritt (Going), Läufe und Podeste (Landing, eines an jedem Knick) berechnet der Kernel daraus und aus den Geschosshöhen und speichert sie nie. Massiv mit Laufplatte oder mit Wangen ([Treppe](Documentation/zeichenwerkzeuge/treppe.md), Kernel gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603), Anlegen mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604)).
+Block, der von seinem Base Storey zu einem höheren Top Storey führt, je mit Versatz. Feld `type` `stair`, IDs `stair-001`. Gezeichnet wird ihre Walking Line; Anzahl und Höhe der Steigungen (Riser), Auftritt (Going), Läufe und Podeste (Landing, eines an jedem Knick) berechnet der Kernel daraus und aus den Geschosshöhen und speichert sie nie. Massiv mit Laufplatte oder mit Wangen (Stringer) innerhalb der Laufbreite ([Treppe](Documentation/zeichenwerkzeuge/treppe.md), Kernel gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603), Anlegen mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604)).
 _Avoid_: Staircase, Treppenhaus (das ist der Raum)
 
 **Walking Line (Lauflinie)**:
 Polylinie einer Stair vom Antritt unten zum Austritt oben, Feld `placement.walkingLine`, Punkte `[x, y]` in Metern. Sie liegt in der Mitte des Laufs oder an seiner linken oder rechten Kante (`walkingLineSide`, aufwärts gesehen).
 _Avoid_: Achse, Reference Line
+
+**Break Line (Bruchlinie)**:
+Linie quer über eine Stair im Grundriss, wo sie die Schnitthöhe erreicht: davor ist die Treppe durchgezogen, darüber gestrichelt ([Treppe](Documentation/zeichenwerkzeuge/treppe.md#grundriss)).
+_Avoid_: Schnittlinie
 
 **Object Component**:
 Inneres Detail eines Bauteils ohne eigene ID: Wandschicht, Rahmen, Glas, Loch.
