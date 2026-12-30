@@ -28,6 +28,7 @@ use project_kernel::{
 };
 use serde_json::Value;
 
+use crate::branch_codes::branch_code_at;
 use crate::branches::{MAIN, branch_tip, comes_along};
 use crate::model_commit::version_control_error;
 use crate::{CheckedSnapshot, Orchestrator, OrchestratorError};
@@ -68,13 +69,47 @@ impl Orchestrator {
             .filter(|(name, _)| !waiting_for_ids.contains(name))
             .collect();
         let mut old = Vec::new();
-        for (name, tip) in &tips {
-            if self.lacks_views(folder, tip)? {
-                old.push(name.clone());
+        for (name, tip) in self.unknown_tips(folder, &tips.iter().cloned().collect()) {
+            if self.lacks_views(folder, &tip)? {
+                old.push(name);
             }
         }
         if old.is_empty() {
             return Ok(None);
+        }
+        let has_main = tips.iter().any(|(name, _)| name == MAIN);
+        let remote_main = if has_main {
+            None
+        } else {
+            self.main_in_remote(folder)?
+        };
+        if remote_main.is_some() {
+            // Without the local `main` a branch from before has no Branch Code yet and waits for it.
+            let mut with_code = Vec::new();
+            for (name, tip) in tips {
+                if branch_code_at(version_control, folder, Some(&tip), &name)?.is_some() {
+                    with_code.push((name, tip));
+                }
+            }
+            tips = with_code;
+            old.retain(|name| tips.iter().any(|(tip_of, _)| tip_of == name));
+        }
+        let mut pending = None;
+        if let Some(current) = version_control
+            .current_branch(folder)
+            .map_err(version_control_error)?
+            .filter(|current| old.contains(current))
+            && self.has_blocking_working_changes(folder)?
+        {
+            if current == MAIN {
+                return Ok(Some(current));
+            }
+            old.retain(|name| *name != current);
+            pending = Some(current);
+        }
+        // While only the current branch waits, no state is loaded.
+        if old.is_empty() {
+            return Ok(pending);
         }
 
         // `main` first, then by name: the order in which the IDs are given out and committed.
@@ -97,31 +132,8 @@ impl Orchestrator {
                 snapshot,
             });
         }
-        let has_main = tips.iter().any(|(name, _)| name == MAIN);
-        let remote_main = if has_main {
-            None
-        } else {
-            self.main_in_remote(folder)?
-        };
         if let Some(main) = remote_main {
-            // Without the local `main` a branch from before has no Branch Code yet and waits for it.
-            branches.retain(|branch| branch.code.is_some());
-            upstreams.retain(|(code, _)| code.is_some());
-            upstreams.insert(0, (None, main));
-        }
-        old.retain(|name| branches.iter().any(|branch| branch.name == *name));
-        let mut pending = None;
-        if let Some(current) = version_control
-            .current_branch(folder)
-            .map_err(version_control_error)?
-            .filter(|current| old.contains(current))
-            && self.has_blocking_working_changes(folder)?
-        {
-            if current == MAIN {
-                return Ok(Some(current));
-            }
-            old.retain(|name| *name != current);
-            pending = Some(current);
+            upstreams.insert(0, (None, self.commit_records(folder, &main)?));
         }
         // Without a Branch Code it is `main` or its Upstream, or a repository without `main`.
         let states = || {
@@ -172,16 +184,15 @@ impl Orchestrator {
         Ok(pending)
     }
 
-    /// The state of `main` in the Remote, if there is no local one.
-    fn main_in_remote(&self, folder: &Path) -> Result<Option<ProjectSnapshot>, OrchestratorError> {
-        self.version_control
+    /// The last commit of `main` in the Remote, if there is no local one.
+    fn main_in_remote(&self, folder: &Path) -> Result<Option<String>, OrchestratorError> {
+        Ok(self
+            .version_control
             .remote_only_branches(folder)
             .map_err(version_control_error)?
             .into_iter()
             .find(|branch| branch.name == MAIN)
-            .and_then(|branch| branch.commit_id)
-            .map(|commit| self.commit_records(folder, &commit))
-            .transpose()
+            .and_then(|branch| branch.commit_id))
     }
 
     /// Whether the commit `commit_id` is from before the Views. Most are not, so it reads only the

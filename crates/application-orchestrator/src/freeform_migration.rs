@@ -59,11 +59,24 @@ impl Orchestrator {
             .into_iter()
             .filter_map(|branch| Some((branch.name, branch.commit_id?)))
             .collect();
-        if !self.have_old_freeforms(folder, &tips)? {
+        let unknown = self.unknown_tips(folder, &tips.iter().cloned().collect());
+        if !self.have_old_freeforms(folder, &unknown)? {
             return Ok(None);
         }
         let waiting_for_ids = self.branches_from_before(folder)?;
         tips.retain(|(name, _)| !waiting_for_ids.contains(name));
+        let current = version_control
+            .current_branch(folder)
+            .map_err(version_control_error)?;
+        let waits = match &current {
+            Some(_) => self.has_blocking_working_changes(folder)?,
+            None => false,
+        };
+        if let Some(current) = current.as_ref().filter(|_| waits)
+            && self.only_waits(folder, &tips, &unknown, current)?
+        {
+            return Ok(Some(current.clone()));
+        }
 
         // `main` first, then by name: the order in which the numbers are given out.
         tips.sort_by(|(left, _), (right, _)| (left != MAIN, left).cmp(&(right != MAIN, right)));
@@ -96,13 +109,9 @@ impl Orchestrator {
                     || (branch.name == MAIN && lacks_a_number(&branch.snapshot, &ids))
             })
             .collect();
-        let current = version_control
-            .current_branch(folder)
-            .map_err(version_control_error)?;
         let mut pending = None;
-        if let Some(current) = current
+        if let Some(current) = current.filter(|_| waits)
             && to_migrate.iter().any(|branch| branch.name == current)
-            && self.has_blocking_working_changes(folder)?
         {
             if current == MAIN {
                 return Ok(Some(current));
@@ -136,6 +145,37 @@ impl Orchestrator {
                 .map_err(version_control_error)?;
         }
         Ok(pending)
+    }
+
+    /// Whether of the branches with the last commits `tips` only `current`, which waits for the
+    /// question, has an old Freeform, and `main` lists the numbers of those already, so that there
+    /// is nothing to do: it loads only the states of these two. `unknown` are the last commits that
+    /// may have one.
+    fn only_waits(
+        &self,
+        folder: &Path,
+        tips: &[(String, String)],
+        unknown: &[(String, String)],
+        current: &str,
+    ) -> Result<bool, OrchestratorError> {
+        let (of_current, others): (Vec<_>, Vec<_>) = tips
+            .iter()
+            .filter(|tip| unknown.contains(tip))
+            .cloned()
+            .partition(|(name, _)| name == current);
+        if current == MAIN
+            || self.have_old_freeforms(folder, &others)?
+            || !self.have_old_freeforms(folder, &of_current)?
+        {
+            return Ok(false);
+        }
+        let Some((_, main)) = tips.iter().find(|(name, _)| name == MAIN) else {
+            return Ok(true);
+        };
+        let main = self.commit_records(folder, main)?;
+        let waiting = self.commit_records(folder, &of_current[0].1)?;
+        let ids = freeform_ids(&[&main, &waiting]);
+        Ok(!lacks_a_number(&main, &ids))
     }
 
     /// Whether a last commit of `tips` has an old Freeform. Most projects have none, so it loads

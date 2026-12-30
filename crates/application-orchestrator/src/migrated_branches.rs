@@ -16,8 +16,9 @@
 //! }
 //! ```
 //!
-//! Only an opening that found nothing to do writes it, not the one that migrated: so the next
-//! opening still finishes what broke off. Like the branches of the views, the file is a
+//! What an opening migrates it does not write, only what lacked nothing before: so the next
+//! opening still finishes what broke off. A branch that waits for the question is not in it, and
+//! keeps no other branch out of it. Like the branches of the views, the file is a
 //! convenience: one that cannot be read or written costs only the look at every branch.
 
 use std::collections::BTreeMap;
@@ -71,25 +72,38 @@ impl Orchestrator {
             .collect()
     }
 
-    /// Whether the last commits `tips` lack nothing the migrations give. A branch without a
+    /// Those of the last commits `tips` that lack nothing the migrations give. A branch without a
     /// Branch Code does, also while there is no `main` to migrate it with.
-    pub(crate) fn are_migrated(
+    pub(crate) fn migrated_tips(
         &self,
         folder: &Path,
         tips: &[(String, String)],
-    ) -> Result<bool, OrchestratorError> {
+    ) -> Result<BranchTips, OrchestratorError> {
+        let version_control = self.version_control.as_ref();
+        let mut migrated = Vec::new();
         for (name, tip) in tips {
-            let version_control = self.version_control.as_ref();
-            if (name != MAIN && branch_code_at(version_control, folder, Some(tip), name)?.is_none())
-                || self.lacks_views(folder, tip)?
-            {
-                return Ok(false);
+            let has_code =
+                name == MAIN || branch_code_at(version_control, folder, Some(tip), name)?.is_some();
+            if has_code && !self.lacks_views(folder, tip)? {
+                migrated.push((name.clone(), tip.clone()));
             }
         }
-        Ok(!self.have_old_freeforms(folder, tips)?)
+        // All at once first: the branches share most of their Objects.
+        if !self.have_old_freeforms(folder, &migrated)? {
+            return Ok(migrated.into_iter().collect());
+        }
+        let mut without_freeforms = BranchTips::new();
+        for (name, tip) in migrated {
+            let tip = [(name, tip)];
+            if !self.have_old_freeforms(folder, &tip)? {
+                without_freeforms.extend(tip);
+            }
+        }
+        Ok(without_freeforms)
     }
 
-    /// Keeps that the branches of `folder` with the last commits `tips` lack nothing, all it has.
+    /// Keeps that the branches of `folder` with the last commits `tips` lack nothing, in place of
+    /// what it had for `folder`.
     pub(crate) fn remember_migrated_branches(&self, folder: &Path, tips: BranchTips) {
         let mut file = self.migrated_branches_file();
         file.migrated_branches.insert(folder.to_path_buf(), tips);

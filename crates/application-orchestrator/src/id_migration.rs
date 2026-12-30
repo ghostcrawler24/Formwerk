@@ -85,7 +85,8 @@ impl Orchestrator {
     /// leaves the project as it is; the next opening or checkout tries again.
     ///
     /// A branch an earlier opening found in the new format is not read again
-    /// (`migrated_branches.rs`): a project whose branches all are costs only the list of them.
+    /// (`migrated_branches.rs`), also while the current one waits: a project whose branches all
+    /// are costs only the list of them.
     pub(crate) fn migrate_from_before(&self, folder: &Path) -> Option<String> {
         let tips = self.branch_tips(folder).unwrap_or_default();
         let unknown = self.unknown_tips(folder, &tips);
@@ -94,9 +95,19 @@ impl Orchestrator {
         }
         // One that fails leaves the Working Changes as they are.
         let finished = self.finish_interrupted_migration(folder);
-        if finished.is_ok() && self.are_migrated(folder, &unknown).unwrap_or(false) {
-            self.remember_migrated_branches(folder, tips);
-            return None;
+        if finished.is_ok() {
+            let migrated = self.migrated_tips(folder, &unknown).unwrap_or_default();
+            let is_old = |name: &String| {
+                !migrated.contains_key(name) && unknown.iter().any(|(old, _)| old == name)
+            };
+            if !migrated.is_empty() {
+                let mut tips = tips;
+                tips.retain(|name, _| !is_old(name));
+                self.remember_migrated_branches(folder, tips);
+            }
+            if migrated.len() == unknown.len() {
+                return None;
+            }
         }
         let pending = self.migrate_id_system(folder).unwrap_or_default();
         let freeforms_pending = self.migrate_freeforms(folder).unwrap_or_default();

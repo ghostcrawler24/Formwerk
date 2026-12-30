@@ -594,6 +594,46 @@ fn a_branch_found_in_the_new_format_is_not_read_again() {
     assert_eq!(message_on(&folder, "variante"), MESSAGE);
 }
 
+/// While the current branch waits for the question, the others are not read again either.
+#[test]
+fn a_branch_that_waits_keeps_no_other_from_being_known() {
+    let folder = old_project();
+    for name in ["fertig", "variante"] {
+        branch_with(&folder, name, |_| {});
+    }
+    let old = tip(&folder, "fertig");
+    checkout(&folder, "variante");
+    change_record(&folder, "project.json", |json| json["name"] = json!("Neu"));
+    let user_data = UserDataFolder::new();
+    let mut orchestrator = support::orchestrator(&user_data);
+    for _ in 0..2 {
+        let state = open(&mut orchestrator, &folder);
+        assert_eq!(state.id_migration_pending.as_deref(), Some("variante"));
+        orchestrator.close_project();
+    }
+
+    let file = user_data.path().join("migrated-branches.json");
+    let kept = std::fs::read_to_string(&file).unwrap();
+    let migrated = tip(&folder, "fertig");
+    assert_ne!(migrated, old);
+    assert!(kept.contains(&migrated), "{kept}");
+    assert!(kept.contains(&tip(&folder, "main")), "{kept}");
+    assert!(!kept.contains(&tip(&folder, "variante")), "{kept}");
+
+    // Only a look at it would migrate it.
+    std::fs::write(&file, kept.replace(&migrated, &old)).unwrap();
+    move_branch(&folder, "fertig", &old);
+    let state = open(&mut orchestrator, &folder);
+    assert_eq!(state.id_migration_pending.as_deref(), Some("variante"));
+    assert_eq!(tip(&folder, "fertig"), old, "not read");
+
+    let state = orchestrator
+        .migrate_current_branch(Some(SwitchChoice::Discard))
+        .unwrap();
+    assert_migrated(&state, &orchestrator);
+    assert_eq!(views_on(&folder, "main"), views_on(&folder, "variante"));
+}
+
 /// What the views show goes by the new IDs: the scene of the Saved View made of the old
 /// `display`, the Pen Set chosen while the question waited, and a View Override.
 #[test]

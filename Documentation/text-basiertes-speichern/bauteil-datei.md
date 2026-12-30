@@ -80,7 +80,7 @@ Hat der aktuelle Branch Working Changes, wartet er wie oben auf die Frage (*Erst
 - **Ohne Commit** schreibt das Öffnen die Views direkt in den Ordner, nach „CAD-Attribute ergänzen“.
 - **Merge und Vergleich:** Ein Stand von vorher (z. B. der gemeinsame Stand zweier umgestellter Branches) wird im Speicher so gelesen, wie ihn die Umstellung hinterließe. Haben zwei Rechner demselben Geschoss zwei Views gegeben, behält es im Merge die von `main`, mit den Annotationen, Overrides und Saved Views der anderen.
 - **Nutzerlokal:** Ein Eintrag in `view-branches.json` unter der ID des Geschosses geht auf die ID seiner View über, ebenso was in der Sitzung für den Grundriss gewählt ist (z. B. das Stiftset). Dasselbe gilt, wenn eine View oder Saved View in einem Merge eine andere ID bekommt.
-- **Suche:** `migrated-branches.json` im nutzerlokalen Ordner hält je Projektordner den letzten Commit jedes Branch, dem beim Öffnen nichts fehlte. Das nächste Öffnen liest für alle drei Umstellungen nur Branches mit einem anderen letzten Commit; hat sich keiner geändert, genügt die Liste der Branches. Fehlt die Datei, liest es alle.
+- **Suche:** `migrated-branches.json` im nutzerlokalen Ordner hält je Projektordner den letzten Commit jedes Branch, dem beim Öffnen nichts fehlte. Das nächste Öffnen liest für alle drei Umstellungen nur Branches mit einem anderen letzten Commit; hat sich keiner geändert, genügt die Liste der Branches. Wartet der aktuelle Branch auf die Frage, liest es nur ihn wieder. Fehlt die Datei, liest es alle.
 
 **Grenze:** Hat ein Branch keine `cad/line-types.json` (Projekte von vor [#178](https://github.com/ghostcrawler24/Formwerk/issues/178)), bekommen seine Umbau-Filter keinen Linientyp.
 
