@@ -249,6 +249,8 @@ describe.skipIf(OUT === "")("the floor plans of Test-8", () => {
     if (readdirSync(pictures).length > 0) {
       throw new Error(`${pictures} ist nicht leer: für jede Bildreihe einen eigenen Ordner nehmen.`);
     }
+    const pixelRatio = await screenPixelRatio();
+    console.log(`  ${pixelRatio} pixels of the screen per CSS pixel`);
     for (const [index, storey] of (await storeyNames()).entries()) {
       for (const section of ["ganz", "nah", "sehr nah"] as const) {
         await step(`„${storey}“, ${section}`, async () => {
@@ -276,10 +278,15 @@ describe.skipIf(OUT === "")("the floor plans of Test-8", () => {
                   `1-${scale}`,
                   thin ? "duenn" : "stift",
                 ].join("_");
-                writeFileSync(
-                  path.join(pictures, `${name}.png`),
-                  Buffer.from(await settledPicture(), "base64"),
-                );
+                const picture = await settledPicture();
+                const now = await screenPixelRatio();
+                if (now !== pixelRatio) {
+                  throw new Error(
+                    `Die Skalierung des Bildschirms wechselte von ${pixelRatio} zu ${now}: ` +
+                      "Die Bilder sind nicht vergleichbar, den Lauf wiederholen.",
+                  );
+                }
+                writeFileSync(path.join(pictures, `${name}.png`), Buffer.from(picture, "base64"));
               }
             }
           }
@@ -291,6 +298,11 @@ describe.skipIf(OUT === "")("the floor plans of Test-8", () => {
     passed += 1;
   }, PART_TIMEOUT_MS);
 });
+
+/** Pixels of the screen per CSS pixel, which changes with the display and its scaling. */
+function screenPixelRatio(): Promise<number> {
+  return browser().execute(() => window.devicePixelRatio);
+}
 
 /** The viewport of the floor plan shown; only the tab shown has one. */
 const PLAN = '.floor-plan-view [role="img"][aria-label^="Grundriss"]';
