@@ -89,13 +89,20 @@ pub struct ProjectState {
     #[specta(optional)]
     pub layer_combinations: Vec<ProjectCadAttribute>,
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
-    /// because it has Working Changes (#465): the UI asks as before a switch (*Erst
-    /// committen…*, *Verwerfen*, *Abbrechen*) and answers with
+    /// because it has Working Changes (#465) or it failed (`idMigrationFailure`): the UI asks as
+    /// before a switch (*Erst committen…*, *Verwerfen*, *Abbrechen*) and answers with
     /// [`crate::Orchestrator::migrate_current_branch`]. Left out otherwise; after *Abbrechen*
     /// it stays until the project is opened again or another branch is checked out.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub id_migration_pending: Option<String>,
+    /// Why the migration of `idMigrationPending` failed (#678), e.g. because the Git
+    /// configuration names no author: the UI says so instead of asking about Working Changes, and
+    /// tries again with [`crate::Orchestrator::migrate_current_branch`] without a choice. Left out
+    /// while it waits for the Working Changes alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub id_migration_failure: Option<String>,
     /// The objects that arrived in `main` when the project was opened (#544, ADR 0019), each
     /// from its Branch ID to the Main ID it got: `main` had no commit yet, e.g. in a copy of
     /// the folder of a branch without its repository. For the notice of the App; it stays
@@ -317,7 +324,14 @@ impl ProjectState {
                 .collect(),
             override_rules: listed(CadAttributeKind::OverrideRule),
             layer_combinations: listed(CadAttributeKind::LayerCombination),
-            id_migration_pending: project.id_migration_pending.clone(),
+            id_migration_pending: project
+                .id_migration_pending
+                .as_ref()
+                .map(|pending| pending.branch.clone()),
+            id_migration_failure: project
+                .id_migration_pending
+                .as_ref()
+                .and_then(|pending| pending.failure.clone()),
             arrived_in_main: project.arrival.main_ids.clone(),
             moved_ids: project.moved_ids.clone(),
             id_aliases: project

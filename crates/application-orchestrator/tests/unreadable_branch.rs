@@ -167,6 +167,38 @@ fn a_branch_from_before_is_migrated_after_a_switch_although_it_cannot_be_read() 
     assert!(wall.starts_with("wall~"), "{wall}");
 }
 
+/// Nobody knows whether the branch from before has Working Changes: the project opens, the question
+/// stands with this reason, and trying again migrates the branch.
+#[test]
+fn a_branch_from_before_whose_changes_cannot_be_read_waits_with_the_reason() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let git = UnreadableBranch::new();
+    let mut orchestrator = in_branch(&user_data, &folder, &git);
+    orchestrator.switch_branch("main", None).unwrap();
+    orchestrator.close_project();
+    branch_from_before(&folder, "skizze");
+    set_head(&folder, "skizze");
+    let before = heads(folder.path());
+
+    git.changes_fail(true);
+    let state = orchestrator.open_project(folder.path()).unwrap();
+
+    assert_eq!(state.id_migration_pending.as_deref(), Some("skizze"));
+    let failure = state.id_migration_failure.unwrap();
+    assert!(failure.contains("Working Changes"), "{failure}");
+    assert!(failure.contains(UNREADABLE), "{failure}");
+    assert_eq!(heads(folder.path()), before);
+
+    git.changes_fail(false);
+    let state = orchestrator.migrate_current_branch(None).unwrap();
+
+    assert_eq!(state.id_migration_pending, None);
+    assert_eq!(state.id_migration_failure, None);
+    let skizze = "refs/heads/skizze";
+    assert_ne!(heads(folder.path())[skizze], before[skizze]);
+}
+
 /// The wall is written when the branch cannot be read any more: the change counts, and the open
 /// state keeps its ID-Schema ([`support::assert_as_on_disk`]).
 #[test]

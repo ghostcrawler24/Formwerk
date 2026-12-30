@@ -13,6 +13,7 @@ use version_control::{
 use crate::agent_guide::{GUIDE_FILE, SCHEMA_FOLDER};
 use crate::ai::Lapse;
 use crate::branch_codes::branch_code_at;
+use crate::id_migration::PendingMigration;
 use crate::model_commit::version_control_error;
 use crate::{Orchestrator, OrchestratorError, ProgressAction, ProjectState};
 
@@ -184,19 +185,38 @@ impl Orchestrator {
         coded
             .and_then(|()| self.load_branch_code(&folder, Some(ProgressAction::CreateBranch)))
             .inspect_err(|_| self.withdraw_new_branch(&folder, previous.as_deref(), name))?;
-        if from_before {
-            if let Some(project) = &mut self.open_project {
-                project.id_migration_pending = Some(name.to_string());
-            }
-        } else if self.current_project()?.id_migration_pending.is_some() {
+        let project = self.current_project()?;
+        let asked = project.id_migration_pending.clone();
+        let failed = asked.as_ref().and_then(|asked| asked.failure.clone());
+        let question = |failure: Option<String>| {
+            Some(PendingMigration {
+                branch: name.to_string(),
+                failure,
+            })
+        };
+        let pending = if from_before {
+            question(failed)
+        } else if asked.is_some() {
             // The Working Changes came along: the question is about the new branch now, also if
-            // version control cannot say whether they still wait.
+            // version control cannot say whether they still wait or the migration failed (#678).
             let waits = self
-                .freeforms_waiting_in_working_changes(&self.current_project()?.snapshot)
-                || self.views_waiting(&folder, name).unwrap_or(true);
-            if let Some(project) = &mut self.open_project {
-                project.id_migration_pending = waits.then(|| name.to_string());
+                .freeforms_waiting_in_working_changes(&project.snapshot)
+                .and_then(|waits| Ok(waits || self.views_waiting(&folder, name)?));
+            match waits {
+                Ok(true) => question(None),
+                Ok(false)
+                    if failed.is_some() && self.is_from_before(&project.snapshot, Some(name)) =>
+                {
+                    question(failed)
+                }
+                Ok(false) => None,
+                Err(error) => question(Some(error.to_string())),
             }
+        } else {
+            None
+        };
+        if let Some(project) = &mut self.open_project {
+            project.id_migration_pending = pending;
         }
         self.branches()
     }

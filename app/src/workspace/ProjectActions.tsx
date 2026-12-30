@@ -36,7 +36,8 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  * `onCloseProject` (#206), after a question while one of `savedViews` has something unsaved. „Von GitHub öffnen…“ (#407), which clones a project and opens it
  * instead of this one, after the same question, hands it to `onOpened`. „Saved View speichern“ and „Saved View
  * zurücksetzen“ (#581) are for `savedView`, the one of the tab shown, `null` for another tab. If the core names a branch from before the ID
- * system in `idMigrationPending` (#465), it asks about its Working Changes (see
+ * system in `idMigrationPending` (#465), it asks about its Working Changes or, with
+ * `idMigrationFailure` (#678), says why the migration failed (see
  * {@link useIdMigrationQuestion}). It shows nothing itself.
  */
 export function ProjectActions({
@@ -53,6 +54,7 @@ export function ProjectActions({
   onCloseProject,
   onOpened,
   idMigrationPending,
+  idMigrationFailure,
   savedView,
   savedViews,
 }: {
@@ -69,6 +71,7 @@ export function ProjectActions({
   onCloseProject: () => Promise<void>;
   onOpened: (project: ProjectState) => void;
   idMigrationPending?: string | null;
+  idMigrationFailure?: string | null;
   savedView: ProjectSavedView | null;
   savedViews: readonly ProjectSavedView[];
 }): null {
@@ -84,7 +87,7 @@ export function ProjectActions({
     }));
   useHistoryActions({ undo, undoSteps, redo, onStep: onHistoryStep, handleChange });
   useModelCommitAction(notify);
-  useIdMigrationQuestion(idMigrationPending, onChanged);
+  useIdMigrationQuestion(idMigrationPending, idMigrationFailure, onChanged);
   useProjectSettingsAction(onChanged);
   useStoreysAction(storeys, onChanged);
   const askBeforeLeaving = useLeaveQuestion({ savedViews }, onChanged);

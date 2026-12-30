@@ -212,13 +212,13 @@ impl Orchestrator {
     }
 
     /// Whether only the Working Changes of the current branch have an old Freeform: it waits for the
-    /// question as well. `snapshot` is the project folder being opened. If version control cannot
-    /// tell the Working Changes, it waits (#678): the answer looks again.
-    pub(crate) fn freeforms_waiting_in_working_changes(&self, snapshot: &ProjectSnapshot) -> bool {
-        has_old_freeforms(snapshot)
-            && self
-                .has_blocking_working_changes(snapshot.root())
-                .unwrap_or(true)
+    /// question as well. `snapshot` is the project folder being opened. An error if version control
+    /// cannot tell the Working Changes (#678).
+    pub(crate) fn freeforms_waiting_in_working_changes(
+        &self,
+        snapshot: &ProjectSnapshot,
+    ) -> Result<bool, OrchestratorError> {
+        Ok(has_old_freeforms(snapshot) && self.has_blocking_working_changes(snapshot.root())?)
     }
 
     /// The Validation Report that says whether `snapshot`, whose own report is `report`, may be

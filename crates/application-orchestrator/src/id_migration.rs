@@ -45,6 +45,26 @@ use crate::{Orchestrator, OrchestratorError, ProgressAction, ProjectState, Switc
 /// Title of the commits of the migration.
 const MIGRATED: &str = "ID-System umgestellt";
 
+/// The question about the current branch from before, as long as its migration waits (#465, #553,
+/// #579).
+#[derive(Clone)]
+pub(crate) struct PendingMigration {
+    /// The current branch.
+    pub(crate) branch: String,
+    /// Why the migration failed (#678), e.g. without an author in the Git configuration; `None`
+    /// while it waits for the Working Changes alone.
+    pub(crate) failure: Option<String>,
+}
+
+/// What [`Orchestrator::migrate_from_before`] did not migrate.
+#[derive(Default)]
+pub(crate) struct NotMigrated {
+    /// Whether the current branch waits because of its Working Changes.
+    waits: bool,
+    /// The first failure, of whichever branch.
+    failure: Option<OrchestratorError>,
+}
+
 impl Orchestrator {
     /// The answer to the question about the Working Changes of the current branch from before,
     /// also with an old Freeform (#553) or without Views (#579; see
@@ -52,7 +72,9 @@ impl Orchestrator {
     /// `Discard` puts the folder back to the last commit (new Provenance Logs stay), as before a
     /// switch; then the branch is migrated, first to the ID system, then its Freeforms and its
     /// Views, and the project loads again. Without `choice`, Working Changes block it (the error of
-    /// a blocked switch). A branch that is no longer from before changes nothing.
+    /// a blocked switch), unless the migration failed before (#678): then it is tried again as on
+    /// opening, and the state has the question that is left. A branch that is no longer from before
+    /// changes nothing.
     pub fn migrate_current_branch(
         &mut self,
         choice: Option<SwitchChoice>,
@@ -66,6 +88,15 @@ impl Orchestrator {
         else {
             return self.project_state();
         };
+        let failed = self
+            .current_project()?
+            .id_migration_pending
+            .as_ref()
+            .is_some_and(|pending| pending.failure.is_some());
+        if failed && choice.is_none() {
+            self.leave_ai_state(Lapse::BranchSwitched);
+            return self.reload_after_checkout(Some(&name), Some(ProgressAction::MigrateBranch));
+        }
         if self.settle_working_changes(&folder, choice)? {
             return Err(version_control_error(
                 version_control::VersionControlError::WorkingChangesBlockSwitch { branch: name },
@@ -82,21 +113,26 @@ impl Orchestrator {
     /// the ID system, so that what exists only in one has its Branch ID as a Freeform too and its
     /// Storeys give it to their Views, then the Freeforms (#553), then the Views (#579). `current`
     /// is the current branch, which the caller knows, so that no migration reads it again and
-    /// fails there without a word (#678). Returns it if its Working Changes wait for the question.
-    /// A migration that fails leaves the project as it is; the next opening or checkout tries again.
+    /// fails there without a word (#678). A migration that fails leaves the project as it is, and
+    /// the next opening or checkout tries again; [`Self::pending_migration`] makes the question of
+    /// what is returned.
     ///
     /// A branch an earlier opening found in the new format is not read again
     /// (`migrated_branches.rs`), also while the current one waits: a project whose branches all
     /// are costs only the list of them.
-    pub(crate) fn migrate_from_before(
-        &self,
-        folder: &Path,
-        current: Option<&str>,
-    ) -> Option<String> {
-        let tips = self.branch_tips(folder).unwrap_or_default();
+    pub(crate) fn migrate_from_before(&self, folder: &Path, current: Option<&str>) -> NotMigrated {
+        let tips = match self.branch_tips(folder) {
+            Ok(tips) => tips,
+            Err(error) => {
+                return NotMigrated {
+                    waits: false,
+                    failure: Some(error),
+                };
+            }
+        };
         let unknown = self.unknown_tips(folder, &tips);
         if unknown.is_empty() {
-            return None;
+            return NotMigrated::default();
         }
         // One that fails leaves the Working Changes as they are.
         let finished = self.finish_interrupted_migration(folder);
@@ -111,13 +147,53 @@ impl Orchestrator {
                 self.remember_migrated_branches(folder, tips);
             }
             if migrated.len() == unknown.len() {
-                return None;
+                return NotMigrated::default();
             }
         }
-        let pending = self.migrate_id_system(folder, current).unwrap_or_default();
-        let freeforms_pending = self.migrate_freeforms(folder, current).unwrap_or_default();
-        let views_pending = self.migrate_views(folder, current).unwrap_or_default();
-        pending.or(freeforms_pending).or(views_pending)
+        let mut left = NotMigrated {
+            waits: false,
+            failure: finished.err(),
+        };
+        // Each one also after one that failed.
+        for migration in [
+            Self::migrate_id_system,
+            Self::migrate_freeforms,
+            Self::migrate_views,
+        ] {
+            match migration(self, folder, current) {
+                Ok(pending) => left.waits |= pending.is_some(),
+                Err(error) => left.failure = left.failure.or(Some(error)),
+            }
+        }
+        left
+    }
+
+    /// The question about `branch`, the current one, whose state in the project folder is
+    /// `snapshot`, after the migration left `left`: none if nothing is from before any more. A
+    /// failure comes before the Working Changes, because committing or discarding them would not
+    /// help (#678); one of another branch alone is none of the current one.
+    pub(crate) fn pending_migration(
+        &self,
+        left: NotMigrated,
+        branch: Option<&str>,
+        snapshot: &ProjectSnapshot,
+    ) -> Option<PendingMigration> {
+        let branch = branch?;
+        let failure = left
+            .failure
+            .filter(|_| self.is_from_before(snapshot, Some(branch)));
+        let failure = match failure {
+            None if !left.waits => match self.freeforms_waiting_in_working_changes(snapshot) {
+                Ok(false) => return None,
+                Ok(true) => None,
+                Err(error) => Some(error),
+            },
+            failure => failure,
+        };
+        Some(PendingMigration {
+            branch: branch.to_string(),
+            failure: failure.map(|error| error.to_string()),
+        })
     }
 
     /// Whether `snapshot`, the project folder after a checkout of `branch`, may be from before: it

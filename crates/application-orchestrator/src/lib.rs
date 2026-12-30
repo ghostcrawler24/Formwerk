@@ -59,6 +59,7 @@ use version_control::VersionControl;
 
 use crate::arrival_in_main::Arrival;
 use crate::history::History;
+use crate::id_migration::PendingMigration;
 use crate::profile::Profiler;
 use crate::progress::{Progress, ProgressListener};
 use crate::saved_views::ViewSessions;
@@ -331,10 +332,11 @@ struct OpenProject {
     /// shows it as a Warning.
     agent_guide_failure: Option<String>,
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
-    /// because of its Working Changes (#465); the state names it so the UI asks. The migration of
+    /// because of its Working Changes (#465) or a failure (#678); the state names both so the UI
+    /// asks. The migration of
     /// the old Freeforms and of the Views waits for the same question (#553, #579), so the name,
     /// which the UI knows, says less than it holds.
-    id_migration_pending: Option<String>,
+    id_migration_pending: Option<PendingMigration>,
     /// What became of the Branch IDs in a `main` without a commit when the project was opened
     /// (#544, `arrival_in_main.rs`).
     arrival: Arrival,

@@ -1189,6 +1189,7 @@ function workspaceRegistrations({
             onCloseProject={closeProject}
             onOpened={onOpened}
             idMigrationPending={project.idMigrationPending}
+            idMigrationFailure={project.idMigrationFailure}
             savedView={
               shownTabId === null ? null : (savedViewOfTab(project, shownTabId) ?? null)
             }

@@ -23,6 +23,7 @@ type Fails = Box<dyn FnMut() -> bool + Send>;
 #[derive(Clone)]
 pub struct UnreadableBranch {
     fails: Arc<Mutex<Fails>>,
+    changes_fail: Arc<AtomicBool>,
 }
 
 impl UnreadableBranch {
@@ -30,6 +31,7 @@ impl UnreadableBranch {
     pub fn new() -> Self {
         Self {
             fails: Arc::new(Mutex::new(Box::new(|| false))),
+            changes_fail: Arc::default(),
         }
     }
 
@@ -61,6 +63,11 @@ impl UnreadableBranch {
         failed
     }
 
+    /// Whether the Working Changes cannot be read from now on, while the branch can.
+    pub fn changes_fail(&self, fail: bool) {
+        self.changes_fail.store(fail, Ordering::Relaxed);
+    }
+
     /// The branch can be read again.
     pub fn is_readable_again(&self) {
         self.fails_when(|| false);
@@ -87,10 +94,22 @@ impl VersionControl for UnreadableBranch {
         GitVersionControl.current_branch(project_folder)
     }
 
+    fn changed_files(
+        &self,
+        project_folder: &Path,
+    ) -> Result<Vec<ChangedFile>, VersionControlError> {
+        if self.changes_fail.load(Ordering::Relaxed) {
+            return Err(VersionControlError::WorkingChanges {
+                folder: project_folder.to_path_buf(),
+                message: UNREADABLE.to_string(),
+            });
+        }
+        GitVersionControl.changed_files(project_folder)
+    }
+
     passed_on! {
         fn ensure_repository(project_folder: &Path) -> Result<RepositorySetup, VersionControlError>;
         fn has_working_changes(project_folder: &Path) -> Result<bool, VersionControlError>;
-        fn changed_files(project_folder: &Path) -> Result<Vec<ChangedFile>, VersionControlError>;
         fn commit(project_folder: &Path, message: &str) -> Result<String, VersionControlError>;
         fn commit_file(project_folder: &Path, message: &str, path: &str) -> Result<String, VersionControlError>;
         fn file_at_commit(project_folder: &Path, commit_id: &str, path: &str) -> Result<Option<String>, VersionControlError>;

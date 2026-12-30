@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use project_kernel::{ProjectKernelError, ProjectSnapshot, complete_loaded_project};
 
 use crate::arrival_in_main::Arrival;
+use crate::id_migration::PendingMigration;
 use crate::{
     CheckedSnapshot, Orchestrator, OrchestratorError, ProgressAction, ProjectState, agent_guide,
 };
@@ -63,7 +64,7 @@ impl Orchestrator {
         // Once and before anything is written or committed (#678).
         let branch = self.branch_for_ids(&folder)?;
         let branch = branch.as_deref();
-        let pending = self.migrate_from_before(&folder, branch);
+        let left = self.migrate_from_before(&folder, branch);
         let failure = agent_guide::remove(&folder).err();
         let snapshot = self
             .load_snapshot(&folder)
@@ -76,11 +77,7 @@ impl Orchestrator {
             .map_err(|error| kernel_error(&folder, error))?;
         let checked = self.migrate_views_without_commit(checked);
         let (checked, arrival) = self.arrive_in_main(checked);
-        let pending = pending.or_else(|| {
-            branch
-                .filter(|_| self.freeforms_waiting_in_working_changes(&checked.snapshot))
-                .map(str::to_string)
-        });
+        let pending = self.pending_migration(left, branch, &checked.snapshot);
         Ok(self.open(checked, failure, pending, arrival))
     }
 
@@ -126,13 +123,13 @@ impl Orchestrator {
     /// Makes the loaded and validated project the open one, with its scenes and
     /// without Undo Steps, and the most recently used. `agent_guide_failure` is why the
     /// Agent-Doku could not be removed, if it could not (see [`agent_guide`]);
-    /// `id_migration_pending` the current branch whose migration waits for the question
+    /// `id_migration_pending` the question about the current branch whose migration waits
     /// (#465, #553, #579); `arrival` what became of Branch IDs in a `main` without a commit (#544).
     fn open(
         &mut self,
         checked: CheckedSnapshot,
         agent_guide_failure: Option<String>,
-        id_migration_pending: Option<String>,
+        id_migration_pending: Option<PendingMigration>,
         arrival: Arrival,
     ) -> ProjectState {
         self.leave_project();
@@ -175,15 +172,11 @@ impl Orchestrator {
         let mut snapshot = load(self)?;
         let mut pending = None;
         if self.is_from_before(&snapshot, branch) {
-            pending = self.migrate_from_before(&folder, branch);
+            let left = self.migrate_from_before(&folder, branch);
             // The look for Working Changes puts files Formwerk wrote itself back.
             failure = agent_guide::remove(&folder).err();
             snapshot = load(self)?;
-            pending = pending.or_else(|| {
-                branch
-                    .filter(|_| self.freeforms_waiting_in_working_changes(&snapshot))
-                    .map(str::to_string)
-            });
+            pending = self.pending_migration(left, branch, &snapshot);
         }
         self.history.clear();
         let scheme = self.id_scheme_in(branch, &snapshot);
