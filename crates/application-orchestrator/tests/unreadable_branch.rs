@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use ai_provider::{AiMessage, ScriptedProvider};
@@ -70,6 +71,100 @@ fn a_project_whose_branch_cannot_be_read_does_not_open_and_opens_afterwards() {
         line_types.contains(r#""id": "line-type~DV-m23ynw""#),
         "{line_types}"
     );
+}
+
+/// Whichever reading of the branch fails while the project opens, the first, the last or one in
+/// between: it does not open and nothing is written or committed, or it opens as always. Here a
+/// migration of `skizze` and the completion of the Line Types would write.
+#[test]
+fn an_opening_is_whole_or_writes_nothing_whichever_reading_fails() {
+    for_each_reading(|git, failing| {
+        let user_data = UserDataFolder::new();
+        let folder = ProjectFixture::empty_folder("Musterhaus");
+        let mut orchestrator = in_branch(&user_data, &folder, git);
+        orchestrator.close_project();
+        branch_from_before(&folder, "skizze");
+        std::fs::remove_file(folder.path().join("cad/line-types.json")).unwrap();
+        let before = (files(folder.path()), heads(folder.path()));
+
+        let failed = git.fails_at(failing);
+        match orchestrator.open_project(folder.path()) {
+            Err(error) => {
+                assert_unreadable(&error);
+                assert_eq!((files(folder.path()), heads(folder.path())), before);
+            }
+            Ok(state) => {
+                assert_eq!(state.id_migration_pending, None);
+                assert_ne!(heads(folder.path()), before.1, "`skizze` is migrated");
+                let path = folder.path().join("cad/line-types.json");
+                let line_types = std::fs::read_to_string(path).unwrap();
+                assert!(line_types.contains("line-type~DV-"), "{line_types}");
+            }
+        }
+        failed.load(Ordering::Relaxed)
+    });
+}
+
+/// The question about the Working Changes of a branch from before the ID system is asked, or the
+/// project does not open: without the question the branch would give out Main IDs.
+#[test]
+fn an_opening_does_not_lose_the_question_whichever_reading_fails() {
+    for_each_reading(|git, failing| {
+        let user_data = UserDataFolder::new();
+        let folder = ProjectFixture::empty_folder("Musterhaus");
+        let mut orchestrator = in_branch(&user_data, &folder, git);
+        orchestrator.switch_branch("main", None).unwrap();
+        orchestrator.close_project();
+        branch_from_before(&folder, "skizze");
+        set_head(&folder, "skizze");
+        let project = folder.path().join("project.json");
+        let text = std::fs::read_to_string(&project).unwrap();
+        std::fs::write(&project, text.replacen("Musterhaus", "Neubau", 1)).unwrap();
+        let before = (files(folder.path()), heads(folder.path()));
+
+        let failed = git.fails_at(failing);
+        match orchestrator.open_project(folder.path()) {
+            Err(error) => {
+                assert_unreadable(&error);
+                assert_eq!((files(folder.path()), heads(folder.path())), before);
+            }
+            Ok(state) => assert_eq!(state.id_migration_pending.as_deref(), Some("skizze")),
+        }
+        failed.load(Ordering::Relaxed)
+    });
+}
+
+/// The switch knows the branch it goes to: one from before the ID system is migrated and gives out
+/// Branch IDs, also if nothing can read the branch right after the checkout.
+#[test]
+fn a_branch_from_before_is_migrated_after_a_switch_although_it_cannot_be_read() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let git = UnreadableBranch::new();
+    let mut orchestrator = in_branch(&user_data, &folder, &git);
+    orchestrator.switch_branch("main", None).unwrap();
+    branch_from_before(&folder, "skizze");
+    let before = heads(folder.path());
+
+    let head = folder.path().join(".git/HEAD");
+    git.fails_when(move || {
+        std::fs::read_to_string(&head)
+            .unwrap()
+            .contains("refs/heads/skizze")
+    });
+    let state = orchestrator.switch_branch("skizze", None).unwrap();
+    git.is_readable_again();
+
+    assert_eq!(state.id_migration_pending, None);
+    let after = heads(folder.path());
+    assert_eq!(after["HEAD"], "refs/heads/skizze");
+    assert_ne!(after["refs/heads/skizze"], before["refs/heads/skizze"]);
+    let wall = created(
+        &orchestrator
+            .create_wall(&wall_from([0.0, 6.0], [4.0, 6.0]))
+            .unwrap(),
+    );
+    assert!(wall.starts_with("wall~"), "{wall}");
 }
 
 /// The wall is written when the branch cannot be read any more: the change counts, and the open
@@ -222,7 +317,7 @@ fn assert_unreadable(error: &OrchestratorError) {
     let OrchestratorError::VersionControl { message } = error else {
         panic!("an error of the version control, is {error:?}");
     };
-    for part in ["Der Branch in „", UNREADABLE, "noch einmal"] {
+    for part in ["Der Branch in „", UNREADABLE, "noch einmal", "neu öffnen"] {
         assert!(message.contains(part), "{part}: {message}");
     }
 }
@@ -232,6 +327,52 @@ fn names_branch_id_on_main(state: &ProjectState) -> bool {
         .diagnostics
         .iter()
         .any(|diagnostic| diagnostic.code.as_deref() == Some("branchIdOnMain"))
+}
+
+/// Calls `opening` with a version control and the number of the reading that has to fail, from the
+/// first on, until it says that there was no such reading any more.
+fn for_each_reading(opening: impl Fn(&UnreadableBranch, usize) -> bool) {
+    for failing in 0.. {
+        if !opening(&UnreadableBranch::new(), failing) {
+            assert!(failing > 1, "the branch is read more than once");
+            return;
+        }
+    }
+}
+
+/// What HEAD names and the last commit of each local branch of the project in `folder`.
+fn heads(folder: &Path) -> BTreeMap<String, String> {
+    let repository = git2::Repository::open(folder).unwrap();
+    let mut heads: BTreeMap<String, String> = repository
+        .references_glob("refs/heads/*")
+        .unwrap()
+        .map(|reference| {
+            let reference = reference.unwrap();
+            let tip = reference.target().unwrap().to_string();
+            (reference.name().unwrap().to_string(), tip)
+        })
+        .collect();
+    let head = repository.find_reference("HEAD").unwrap();
+    let head = head.symbolic_target().unwrap().to_string();
+    heads.insert("HEAD".to_string(), head);
+    heads
+}
+
+/// Makes the branch `name` at the last commit of `main`, by Git alone: without a Branch Code, as
+/// before the ID system.
+fn branch_from_before(folder: &ProjectFixture, name: &str) {
+    let repository = git2::Repository::open(folder.path()).unwrap();
+    let main = repository.refname_to_id("refs/heads/main").unwrap();
+    let main = repository.find_commit(main).unwrap();
+    repository.branch(name, &main, false).unwrap();
+}
+
+/// Makes `name` the current branch, by Git alone; the files stay.
+fn set_head(folder: &ProjectFixture, name: &str) {
+    git2::Repository::open(folder.path())
+        .unwrap()
+        .set_head(&format!("refs/heads/{name}"))
+        .unwrap();
 }
 
 /// Every file of the project in `folder` with its content, without those of Git.

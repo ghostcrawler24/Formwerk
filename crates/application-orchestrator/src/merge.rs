@@ -480,7 +480,7 @@ impl Orchestrator {
         let moved = self.moved_ids();
         self.merge = None;
         self.move_views(&moved);
-        let mut state = self.reload_after_checkout(action)?;
+        let mut state = self.reload_after_checkout(Some(&info.target), action)?;
         if let Some(project) = &mut self.open_project {
             project.moved_ids.clone_from(&moved);
         }

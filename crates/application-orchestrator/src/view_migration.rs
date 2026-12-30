@@ -57,8 +57,12 @@ struct BranchState {
 
 impl Orchestrator {
     /// Migrates the Views of every local branch in the repository of `folder` (see the module), but
-    /// the current one if it has Working Changes; returns its name then.
-    pub(crate) fn migrate_views(&self, folder: &Path) -> Result<Option<String>, OrchestratorError> {
+    /// `current`, the current one, if it has Working Changes; returns its name then.
+    pub(crate) fn migrate_views(
+        &self,
+        folder: &Path,
+        current: Option<&str>,
+    ) -> Result<Option<String>, OrchestratorError> {
         let version_control = self.version_control.as_ref();
         let waiting_for_ids = self.branches_from_before(folder)?;
         let mut tips: Vec<(String, String)> = version_control
@@ -95,17 +99,14 @@ impl Orchestrator {
             old.retain(|name| tips.iter().any(|(tip_of, _)| tip_of == name));
         }
         let mut pending = None;
-        if let Some(current) = version_control
-            .current_branch(folder)
-            .map_err(version_control_error)?
-            .filter(|current| old.contains(current))
+        if let Some(current) = current.filter(|current| old.iter().any(|name| name == current))
             && self.has_blocking_working_changes(folder)?
         {
             if current == MAIN {
-                return Ok(Some(current));
+                return Ok(Some(current.to_string()));
             }
-            old.retain(|name| *name != current);
-            pending = Some(current);
+            old.retain(|name| name != current);
+            pending = Some(current.to_string());
         }
         // While only the current branch waits, no state is loaded.
         if old.is_empty() {
@@ -248,22 +249,18 @@ impl Orchestrator {
         ))
     }
 
-    /// The current branch of `folder` if its last commit is from before the Views and it has
-    /// Working Changes: it waits for the question. An error if version control cannot say whether
-    /// it waits (#678).
-    pub(crate) fn views_waiting(&self, folder: &Path) -> Result<Option<String>, OrchestratorError> {
-        let version_control = self.version_control.as_ref();
-        let current = version_control
-            .current_branch(folder)
-            .map_err(version_control_error)?;
-        let Some(current) = current else {
-            return Ok(None);
+    /// Whether the last commit of `current`, the current branch of `folder`, is from before the
+    /// Views and it has Working Changes: it waits for the question. An error if version control
+    /// cannot say whether it waits (#678).
+    pub(crate) fn views_waiting(
+        &self,
+        folder: &Path,
+        current: &str,
+    ) -> Result<bool, OrchestratorError> {
+        let Some(tip) = branch_tip(self.version_control.as_ref(), folder, current)? else {
+            return Ok(false);
         };
-        let Some(tip) = branch_tip(version_control, folder, &current)? else {
-            return Ok(None);
-        };
-        let waits = self.lacks_views(folder, &tip)? && self.has_blocking_working_changes(folder)?;
-        Ok(waits.then_some(current))
+        Ok(self.lacks_views(folder, &tip)? && self.has_blocking_working_changes(folder)?)
     }
 
     /// `checked`, the project folder being opened, with its Views in place if it has no commit

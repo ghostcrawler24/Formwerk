@@ -2,6 +2,7 @@
 //! lock of a file in `.git` makes it fail.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use version_control::{
@@ -41,6 +42,23 @@ impl UnreadableBranch {
     pub fn fails_once(&self) {
         let mut next = true;
         self.fails_when(move || std::mem::take(&mut next));
+    }
+
+    /// Only the reading `number` from now on fails, counted from 0. Says afterwards whether there
+    /// was one.
+    pub fn fails_at(&self, number: usize) -> Arc<AtomicBool> {
+        let failed = Arc::new(AtomicBool::new(false));
+        let says = failed.clone();
+        let mut readings = 0;
+        self.fails_when(move || {
+            let fails = readings == number;
+            readings += 1;
+            if fails {
+                says.store(true, Ordering::Relaxed);
+            }
+            fails
+        });
+        failed
     }
 
     /// The branch can be read again.

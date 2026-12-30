@@ -10,6 +10,7 @@
 //! knows which IDs apply (#678): a change, opening and the AI stop with the error before they
 //! write. What is written already or only checked keeps the ID-Schema it has.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use project_kernel::{IdRandom, IdScheme, ProjectKernelError, ProjectSnapshot, branch_code_of};
@@ -35,16 +36,32 @@ impl Orchestrator {
         &self,
         snapshot: &ProjectSnapshot,
     ) -> Result<Option<IdScheme>, OrchestratorError> {
-        let branch = self
-            .version_control
-            .current_branch(snapshot.root())
-            .map_err(branch_unreadable)?;
-        Ok(branch.and_then(|branch| {
-            if branch == MAIN {
-                return Some(IdScheme::Main);
-            }
-            IdScheme::branch(branch_code_of(snapshot, &branch)?, self.id_random.clone())
-        }))
+        let branch = self.branch_for_ids(snapshot.root())?;
+        Ok(self.id_scheme_in(branch.as_deref(), snapshot))
+    }
+
+    /// The current branch of `folder`, on which its IDs depend: `None` without one, an error if it
+    /// cannot be read.
+    pub(crate) fn branch_for_ids(
+        &self,
+        folder: &Path,
+    ) -> Result<Option<String>, OrchestratorError> {
+        self.version_control
+            .current_branch(folder)
+            .map_err(branch_unreadable)
+    }
+
+    /// [`Self::id_scheme_of`] where it is known that `branch` is the current one.
+    pub(crate) fn id_scheme_in(
+        &self,
+        branch: Option<&str>,
+        snapshot: &ProjectSnapshot,
+    ) -> Option<IdScheme> {
+        let branch = branch?;
+        if branch == MAIN {
+            return Some(IdScheme::Main);
+        }
+        IdScheme::branch(branch_code_of(snapshot, branch)?, self.id_random.clone())
     }
 
     /// `snapshot` with its ID-Schema and no other it had, see [`Self::id_scheme_of`].
@@ -109,7 +126,7 @@ fn branch_unreadable(error: VersionControlError) -> OrchestratorError {
     match version_control_error(error) {
         OrchestratorError::VersionControl { message } => OrchestratorError::VersionControl {
             message: format!(
-                "{message}. Ohne den Branch steht nicht fest, welche IDs gelten. Bitte noch einmal versuchen."
+                "{message}. Ohne den Branch steht nicht fest, welche IDs gelten. Bitte noch einmal versuchen; hilft das nicht, das Projekt neu öffnen."
             ),
         },
         error => error,

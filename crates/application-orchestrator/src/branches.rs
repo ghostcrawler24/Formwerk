@@ -191,15 +191,11 @@ impl Orchestrator {
         } else if self.current_project()?.id_migration_pending.is_some() {
             // The Working Changes came along: the question is about the new branch now, also if
             // version control cannot say whether they still wait.
-            let pending = self
+            let waits = self
                 .freeforms_waiting_in_working_changes(&self.current_project()?.snapshot)
-                .and_then(|waiting| match waiting {
-                    Some(waiting) => Ok(Some(waiting)),
-                    None => self.views_waiting(&folder),
-                })
-                .unwrap_or_else(|_| Some(name.to_string()));
+                || self.views_waiting(&folder, name).unwrap_or(true);
             if let Some(project) = &mut self.open_project {
-                project.id_migration_pending = pending;
+                project.id_migration_pending = waits.then(|| name.to_string());
             }
         }
         self.branches()
@@ -238,10 +234,14 @@ impl Orchestrator {
         let coded = self
             .commit_branch_code(&folder, name, &code, &created_title(name, &code))
             .and_then(|()| self.migrate_new_branch(&folder, name, &code, commit_id));
-        if coded.is_err() {
-            self.withdraw_new_branch(&folder, previous.as_deref(), name);
-        }
-        let state = self.reload_after_checkout(Some(ProgressAction::CreateBranch));
+        let current = match &coded {
+            Ok(()) => Some(name),
+            Err(_) => {
+                self.withdraw_new_branch(&folder, previous.as_deref(), name);
+                previous.as_deref()
+            }
+        };
+        let state = self.reload_after_checkout(current, Some(ProgressAction::CreateBranch));
         coded.and(state)
     }
 
@@ -294,7 +294,7 @@ impl Orchestrator {
         if !self.check_out(&folder, name, choice)? {
             return self.project_state();
         }
-        self.reload_after_checkout(Some(ProgressAction::SwitchBranch))
+        self.reload_after_checkout(Some(name), Some(ProgressAction::SwitchBranch))
     }
 
     /// The switch of [`Self::switch_branch`] to `name` in the project folder `folder`, with

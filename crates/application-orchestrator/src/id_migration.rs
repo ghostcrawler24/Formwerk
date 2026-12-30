@@ -72,22 +72,27 @@ impl Orchestrator {
             ));
         }
         self.migrate_branch_from_before(&folder, &name)?;
-        self.migrate_freeforms(&folder)?;
-        self.migrate_views(&folder)?;
+        self.migrate_freeforms(&folder, Some(&name))?;
+        self.migrate_views(&folder, Some(&name))?;
         self.leave_ai_state(Lapse::BranchSwitched);
-        self.reload_after_checkout(Some(ProgressAction::MigrateBranch))
+        self.reload_after_checkout(Some(&name), Some(ProgressAction::MigrateBranch))
     }
 
     /// Migrates what is from before in the repository of `folder`, in this order: the branches to
     /// the ID system, so that what exists only in one has its Branch ID as a Freeform too and its
-    /// Storeys give it to their Views, then the Freeforms (#553), then the Views (#579). Returns
-    /// the current branch if its Working Changes wait for the question. A migration that fails
-    /// leaves the project as it is; the next opening or checkout tries again.
+    /// Storeys give it to their Views, then the Freeforms (#553), then the Views (#579). `current`
+    /// is the current branch, which the caller knows, so that no migration reads it again and
+    /// fails there without a word (#678). Returns it if its Working Changes wait for the question.
+    /// A migration that fails leaves the project as it is; the next opening or checkout tries again.
     ///
     /// A branch an earlier opening found in the new format is not read again
     /// (`migrated_branches.rs`), also while the current one waits: a project whose branches all
     /// are costs only the list of them.
-    pub(crate) fn migrate_from_before(&self, folder: &Path) -> Option<String> {
+    pub(crate) fn migrate_from_before(
+        &self,
+        folder: &Path,
+        current: Option<&str>,
+    ) -> Option<String> {
         let tips = self.branch_tips(folder).unwrap_or_default();
         let unknown = self.unknown_tips(folder, &tips);
         if unknown.is_empty() {
@@ -109,42 +114,35 @@ impl Orchestrator {
                 return None;
             }
         }
-        let pending = self.migrate_id_system(folder).unwrap_or_default();
-        let freeforms_pending = self.migrate_freeforms(folder).unwrap_or_default();
-        let views_pending = self.migrate_views(folder).unwrap_or_default();
+        let pending = self.migrate_id_system(folder, current).unwrap_or_default();
+        let freeforms_pending = self.migrate_freeforms(folder, current).unwrap_or_default();
+        let views_pending = self.migrate_views(folder, current).unwrap_or_default();
         pending.or(freeforms_pending).or(views_pending)
     }
 
-    /// Whether `snapshot`, the project folder after a checkout, may be from before: it has an old
-    /// Freeform or lacks Views or supplied entries (#579), or its branch besides `main` has no
-    /// Branch Code or cannot be read (#678): the migration looks itself.
-    pub(crate) fn is_from_before(&self, snapshot: &ProjectSnapshot) -> bool {
+    /// Whether `snapshot`, the project folder after a checkout of `branch`, may be from before: it
+    /// has an old Freeform or lacks Views or supplied entries (#579), or the branch besides `main`
+    /// has no Branch Code.
+    pub(crate) fn is_from_before(&self, snapshot: &ProjectSnapshot, branch: Option<&str>) -> bool {
         has_old_freeforms(snapshot)
             || needs_view_migration(snapshot)
-            || match self.version_control.current_branch(snapshot.root()) {
-                Ok(Some(name)) => name != MAIN && branch_code_of(snapshot, &name).is_none(),
-                Ok(None) => false,
-                Err(_) => true,
-            }
+            || branch.is_some_and(|name| name != MAIN && branch_code_of(snapshot, name).is_none())
     }
 
     /// Migrates every local branch from before in the repository of `folder` (see the module),
-    /// but the current one if it has Working Changes; returns its name then.
+    /// but `current`, the current one, if it has Working Changes; returns its name then.
     pub(crate) fn migrate_id_system(
         &self,
         folder: &Path,
+        current: Option<&str>,
     ) -> Result<Option<String>, OrchestratorError> {
         let mut old = self.branches_from_before(folder)?;
-        let current = self
-            .version_control
-            .current_branch(folder)
-            .map_err(version_control_error)?;
         let mut pending = None;
-        if let Some(current) = current.filter(|current| old.contains(current))
+        if let Some(current) = current.filter(|current| old.iter().any(|name| name == current))
             && self.has_blocking_working_changes(folder)?
         {
-            old.retain(|name| *name != current);
-            pending = Some(current);
+            old.retain(|name| name != current);
+            pending = Some(current.to_string());
         }
         self.migrate_branches(folder, &old, pending.as_deref())?;
         Ok(pending)

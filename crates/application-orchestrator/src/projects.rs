@@ -60,13 +60,15 @@ impl Orchestrator {
         }
 
         self.ensure_repository(&folder)?;
-        let pending = self.migrate_from_before(&folder);
+        // Once and before anything is written or committed (#678).
+        let branch = self.branch_for_ids(&folder)?;
+        let branch = branch.as_deref();
+        let pending = self.migrate_from_before(&folder, branch);
         let failure = agent_guide::remove(&folder).err();
         let snapshot = self
             .load_snapshot(&folder)
             .map_err(|error| kernel_error(&folder, error))?;
-        // Before the first record is written (#678).
-        let scheme = self.id_scheme_of(&snapshot)?;
+        let scheme = self.id_scheme_in(branch, &snapshot);
         let checked = self
             .migrate_freeforms_without_commit(snapshot)
             .map(|snapshot| snapshot.with_optional_id_scheme(scheme))
@@ -74,10 +76,11 @@ impl Orchestrator {
             .map_err(|error| kernel_error(&folder, error))?;
         let checked = self.migrate_views_without_commit(checked);
         let (checked, arrival) = self.arrive_in_main(checked);
-        let pending = match pending {
-            Some(pending) => Some(pending),
-            None => self.freeforms_waiting_in_working_changes(&checked.snapshot)?,
-        };
+        let pending = pending.or_else(|| {
+            branch
+                .filter(|_| self.freeforms_waiting_in_working_changes(&checked.snapshot))
+                .map(str::to_string)
+        });
         Ok(self.open(checked, failure, pending, arrival))
     }
 
@@ -144,10 +147,11 @@ impl Orchestrator {
         state
     }
 
-    /// Loads the open project again after version control wrote another state of it into
-    /// the project folder (a switch of Model Branch, later the end of a merge), as opening
-    /// it does: validated by the kernel, with its scenes and without Undo Steps. Unlike
-    /// opening, the Zwischenablage and the choices of the session (Pen Sets, Umbau-Filter, what is
+    /// Loads the open project again after version control wrote another state of it into the
+    /// project folder (a switch of Model Branch, later the end of a merge), as opening it does.
+    /// The caller knows `branch`, the current one, so it is not read again: the migration, the
+    /// question and the ID-Schema do not depend on whether it can be (#678). It is validated by the
+    /// kernel, with its scenes and without Undo Steps. Unlike opening, the Zwischenablage and the choices of the session (Pen Sets, Umbau-Filter, what is
     /// unsaved of the Saved Views the other state has too) stay, and no missing CAD Attributes
     /// are written. As on opening, the Agent-Doku an earlier Formwerk wrote goes, also when the
     /// other state has it committed (#403), and a state from before the ID system, with an old
@@ -158,6 +162,7 @@ impl Orchestrator {
     /// (#503), once and after the migration; `None` if that action reported them already.
     pub(crate) fn reload_after_checkout(
         &mut self,
+        branch: Option<&str>,
         action: Option<ProgressAction>,
     ) -> Result<ProjectState, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root().to_path_buf();
@@ -169,20 +174,20 @@ impl Orchestrator {
         let mut failure = agent_guide::remove(&folder).err();
         let mut snapshot = load(self)?;
         let mut pending = None;
-        if self.is_from_before(&snapshot) {
-            pending = self.migrate_from_before(&folder);
+        if self.is_from_before(&snapshot, branch) {
+            pending = self.migrate_from_before(&folder, branch);
             // The look for Working Changes puts files Formwerk wrote itself back.
             failure = agent_guide::remove(&folder).err();
             snapshot = load(self)?;
-            // The folder shows the other state already, so this is no error of the checkout; the
-            // next opening asks the question.
             pending = pending.or_else(|| {
-                self.freeforms_waiting_in_working_changes(&snapshot)
-                    .unwrap_or_default()
+                branch
+                    .filter(|_| self.freeforms_waiting_in_working_changes(&snapshot))
+                    .map(str::to_string)
             });
         }
         self.history.clear();
-        let mut project = self.load(snapshot, action);
+        let scheme = self.id_scheme_in(branch, &snapshot);
+        let mut project = self.load(snapshot.with_optional_id_scheme(scheme), action);
         project.agent_guide_failure = failure;
         project.id_migration_pending = pending;
         project.arrival = Arrival::default();
