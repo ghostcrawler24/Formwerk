@@ -7,6 +7,8 @@
 //! beside the queue (#619).
 
 use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -14,7 +16,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 use application_orchestrator::{BackendThread, FoundMeshes, Orchestrator};
-use formwerk_desktop::commands;
+use formwerk_desktop::{TestOverrides, commands};
 use geometry_occt::OpenCascadeEngine;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse, InvokeResponseBody};
@@ -71,7 +73,19 @@ type Answer = Result<Value, Value>;
 
 impl TestApp {
     fn new(folders: &Folders) -> Self {
+        Self::with(folders, TestOverrides::default())
+    }
+
+    fn with(folders: &Folders, overrides: TestOverrides) -> Self {
+        let mut context = mock_context(noop_assets());
+        let configuration: Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        context.config_mut().plugins.0.insert(
+            "updater".to_string(),
+            configuration["plugins"]["updater"].clone(),
+        );
         let app = mock_builder()
+            .plugin(tauri_plugin_updater::Builder::new().build())
             .invoke_handler(commands::with_meshes(tauri::generate_handler![
                 commands::recent_projects,
                 commands::create_project,
@@ -79,14 +93,16 @@ impl TestApp {
                 commands::close_project,
                 commands::change_cad_attributes,
                 commands::create_wall,
+                commands::check_for_update,
             ]))
-            .build(mock_context(noop_assets()))
+            .build(context)
             .expect("the app should be built");
         app.manage(BackendThread::start(Orchestrator::new(
             Box::new(OpenCascadeEngine),
             Box::new(GitVersionControl),
             folders.user_data(),
         )));
+        app.manage(overrides);
         let window = WebviewWindowBuilder::new(&app, "main", Default::default())
             .build()
             .expect("the window should be built");
@@ -227,6 +243,42 @@ fn commands_run_and_answer_in_the_order_they_are_called_and_the_caller_waits_for
     let (command, after_closing) = next(&answers);
     assert_eq!(command, "project_state");
     assert!(after_closing.is_err());
+}
+
+/// Opening a large project keeps the backend thread busy for long (#614). A debug build asks
+/// only the source of the test variable, here a server that answers its one request.
+#[test]
+fn the_check_for_an_update_answers_while_the_backend_is_busy() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0u8; 4096]);
+        // No version newer than any: nothing to offer.
+        stream
+            .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+            .unwrap();
+    });
+    let folders = Folders::new();
+    let app = TestApp::with(
+        &folders,
+        TestOverrides {
+            update_source: Some(format!("http://{address}/latest.json")),
+            ..TestOverrides::default()
+        },
+    );
+    let (answered, answers) = channel();
+
+    let release = app.hold_the_backend();
+    app.send("recent_projects", json!({}), &answered);
+    app.send("check_for_update", json!({}), &answered);
+
+    assert_eq!(
+        next(&answers),
+        ("check_for_update".to_string(), Ok(Value::Null))
+    );
+    drop(release);
+    assert_eq!(next(&answers).0, "recent_projects");
 }
 
 #[test]
