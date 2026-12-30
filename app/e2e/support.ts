@@ -349,6 +349,50 @@ export function git(...args: string[]): string {
   return gitIn(bound().projectFolder(), ...args);
 }
 
+/** The panel „Git“ at the left (#376): the branch button, the Working Changes, the history. */
+export function gitPanel(): ChainablePromiseElement {
+  return browser().$("aside.shell-left .git-panel");
+}
+
+/** Waits until the branch button names `name` as the current branch. */
+export async function expectCurrentBranch(
+  name: string,
+  timeout: number = WAIT_TIMEOUT_MS,
+): Promise<void> {
+  await expect
+    .poll(() => gitPanel().$("button.git-branch-button").getAttribute("aria-label"), { timeout })
+    .toBe(`Aktueller Branch: ${name}`);
+}
+
+/**
+ * A Model Commit from the panel „Git“ (#374). Afterwards nothing is left to commit, Git has it
+ * under `title` and the field is empty again.
+ */
+export async function modelCommit(
+  title: string,
+  {
+    description = "",
+    timeout = WAIT_TIMEOUT_MS,
+  }: { readonly description?: string; readonly timeout?: number } = {},
+): Promise<void> {
+  const field = gitPanel().$('input[aria-label="Titel"]');
+  await field.setValue(title);
+  expect(await field.getValue()).toBe(title);
+  if (description !== "") {
+    await gitPanel().$('textarea[aria-label="Beschreibung"]').setValue(description);
+  }
+  // A click on the button while it is disabled would do nothing, without an error.
+  const commit = gitPanel().$("button.git-commit-button");
+  await commit.waitForEnabled({ timeout });
+  await commit.click();
+  await gitPanel()
+    .$(`p[role="status"]=Model Commit „${title}“ erstellt.`)
+    .waitForDisplayed({ timeout });
+  expect(await field.getValue()).toBe("");
+  expect(git("status", "--porcelain")).toBe("");
+  expect(git("log", "-1", "--format=%s").trim()).toBe(title);
+}
+
 /** Runs Git in `folder` like {@link git}, e.g. in a bare repository that stands for GitHub. */
 export function gitIn(folder: string, ...args: string[]): string {
   const result = spawnSync("git", ["-C", folder, ...args], {

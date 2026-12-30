@@ -32,18 +32,21 @@ import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { chooseLeftTab, methodButton, panelSwitch, snapButton, titleBar } from "./shellButtons";
 import { step } from "./step";
 import {
-  WAIT_TIMEOUT_MS,
   axisOf,
   bindDemo,
   browser,
   chooseTool,
   clickPoints,
+  expectCurrentBranch,
   expectHint,
   expectHistory,
   git,
+  gitPanel,
+  modelCommit,
   readRecord,
   selectAt,
   tabTitles,
+  WAIT_TIMEOUT_MS,
 } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
@@ -192,7 +195,10 @@ test("the demo of M8 Teil B: a view on variante next to main, the Compare Mode o
     await clickPoints(plan, NEW_WALL.start, NEW_WALL.end);
     await expectHistory({ undo: "Wand anlegen", redo: null });
     // Drawn in `variante`, the wall has a Branch ID with the Branch Code of `variante`.
-    await expect.poll(newWallFolders, { timeout: WAIT_TIMEOUT_MS }).toHaveLength(1);
+    // The app writes the folder before the record.
+    await expect
+      .poll(() => newWallFolders().filter((id) => existsSync(recordPath(id))), { timeout: WAIT_TIMEOUT_MS })
+      .toHaveLength(1);
     [newWallBranchId] = newWallFolders();
     expect(axisOf(newWallBranchId)).toEqual([
       [-2, 1],
@@ -402,11 +408,6 @@ function viewPlan(): ChainablePromiseElement {
   return browser().$(`[role="img"][aria-label="Grundriss Erdgeschoss · ${VARIANT}"]`);
 }
 
-/** The panel „Git“ at the left (#376): the branch button, the Working Changes, the history. */
-function gitPanel(): ChainablePromiseElement {
-  return browser().$("aside.shell-left .git-panel");
-}
-
 /** The list of the branch button „⎇ <Branch> ▾“ (#376), there while it is folded out. */
 function branchList(): ChainablePromiseElement {
   return gitPanel().$('ul[role="listbox"][aria-label="Branches"]');
@@ -428,15 +429,6 @@ async function openBranchList(): Promise<void> {
     await gitPanel().$("button.git-branch-button").click();
   }
   await branchList().waitForDisplayed();
-}
-
-/** Waits until the branch button names `name` as the current branch. */
-async function expectCurrentBranch(name: string): Promise<void> {
-  await expect
-    .poll(() => gitPanel().$("button.git-branch-button").getAttribute("aria-label"), {
-      timeout: WAIT_TIMEOUT_MS,
-    })
-    .toBe(`Aktueller Branch: ${name}`);
 }
 
 /**
@@ -462,19 +454,6 @@ async function chooseFromBranchMenu(name: string, entry: string): Promise<void> 
   );
   await menu.$(`button=${entry}`).click();
   await menu.waitForExist({ reverse: true });
-}
-
-/**
- * A Model Commit from the panel „Git“ (#374): `title` in its field, then „Commit“; the panel
- * confirms it, the field is empty again, and nothing is left to commit.
- */
-async function modelCommit(title: string): Promise<void> {
-  const titleField = gitPanel().$('input[aria-label="Titel"]');
-  await titleField.setValue(title);
-  await gitPanel().$("button.git-commit-button").click();
-  await gitPanel().$(`p[role="status"]=Model Commit „${title}“ erstellt.`).waitForDisplayed();
-  expect(await titleField.getValue()).toBe("");
-  expect(git("status", "--porcelain")).toBe("");
 }
 
 /** What the core gives the viewport to colour in the Compare Mode of the view on `variante`. */
