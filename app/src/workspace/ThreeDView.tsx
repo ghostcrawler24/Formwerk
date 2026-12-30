@@ -20,7 +20,9 @@ import type { ChangeHandler } from "./Changes";
 import { useClipboardActions } from "./Clipboard";
 import { markedOf, useMarqueeSubjects } from "./Marquee";
 import { CompareHead } from "./CompareHead";
-import { useUndrawnIds } from "./ComponentListSource";
+import { useBlockMoveActions } from "./BlockMoveActions";
+import { useNestableComponents, useUndrawnIds } from "./ComponentListSource";
+import { useHostPick } from "./HostPick";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
@@ -71,6 +73,9 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * ({@link CompareHead}, #390, #394): while `compare` is on, which the caller keeps for the tab,
  * the model is drawn in `compareColors` by its comparison of the Working Changes with the base
  * the head chose among `branches` and the commits, as the floor plans are.
+ *
+ * Of the Edit Actions only „In Block aufnehmen“ and „Aus Block lösen“ (#642) are here, among the
+ * commands of the topbar; while a host is being chosen, a click names it (see {@link useHostPick}).
  *
  * Over the view it draws the pointer of the floor plan (#276), `pointerStyle`, the one the
  * working environment chose.
@@ -170,8 +175,12 @@ export function ThreeDView({
       }
     },
   });
+  // „In Block aufnehmen“ and „Aus Block lösen“ (#642) for what no view draws.
+  const nestable = useNestableComponents();
+  const hostPick = useHostPick();
+  useBlockMoveActions({ ids: selection.ids, nestable, before: hostPick.cancel, handleChange });
   const viewportComparison = useViewportComparison(compare, compareColors);
-  const hint = limited.hint ?? selection.hint;
+  const hint = hostPick.hint ?? limited.hint ?? selection.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);
@@ -192,8 +201,13 @@ export function ThreeDView({
           comparison={viewportComparison}
           displayMode={displayMode}
           pointerStyle={pointerStyle}
-          onPick={(entityId, { shift }) => selection.click(entityId, shift)}
+          onPick={(entityId, { shift }) =>
+            hostPick.on ? hostPick.pick(entityId) : selection.click(entityId, shift)
+          }
           onOpen={(entityId) => {
+            if (hostPick.on) {
+              return;
+            }
             if (selection.ids.has(entityId)) {
               openSettings([...selection.ids]);
             } else if (selection.selectable([entityId]).length > 0) {

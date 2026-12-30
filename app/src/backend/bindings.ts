@@ -2295,6 +2295,25 @@ async deleteAiDirective(scope: AiDirectiveScope, id: string) : Promise<Result<nu
 }
 },
 /**
+ * „In Block aufnehmen“ (`change.hostRef` names the host) and „Aus Block lösen“ (`null`) of
+ * the Freiformen and Objekte `change.entityIds`: each gets its role, its host and the Storey
+ * that goes with it, and its file moves with those of all that sits in it, into the folder
+ * of the new topmost Block or into one of its own. Accepted, it is one Undo Step with the
+ * title of the action. With a component or the host on a locked Layer it is `blocked`,
+ * nothing is written, and `message` reads „Die Bauteile wurden nicht aufgenommen: …“ or „Die
+ * Bauteile wurden nicht gelöst: …“. A host that is the component itself or sits in it is an
+ * error with a message for the user; another ID, an unknown host and taking out what sits
+ * in none are an error with the kernel's text.
+ */
+async moveIntoBlock(change: MoveIntoBlock) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("move_into_block", { change }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The version of Formwerk, e.g. „0.1.0“: that of the app's crate, the only place that names
  * it.
  */
@@ -4298,6 +4317,19 @@ export type ModelCommit = {
  * ID of the commit; for Git the SHA-1 in hexadecimal, as `git log` shows it.
  */
 commitId: string }
+/**
+ * The Freiformen and Objekte to take into a component or out of theirs, as the UI sends them.
+ */
+export type MoveIntoBlock = { 
+/**
+ * IDs of the Freiformen and Objekte. One that sits in another of them goes with it.
+ */
+entityIds: string[]; 
+/**
+ * ID of the component of any kind they sit in from now on; `null` takes each out of its
+ * host, so that it stands alone.
+ */
+hostRef: string | null }
 /**
  * An object that has another ID now: an own new one of the local `main` that moved up from its
  * Main ID to the next free number on a Pull, e.g. from `wall-016` to `wall-017` (#463), or one

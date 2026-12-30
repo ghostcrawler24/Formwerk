@@ -1211,10 +1211,13 @@ pub(crate) fn require_directory(path: &Path) -> Result<(), ProjectKernelError> {
 /// Path of the Storey collection, relative to the project folder.
 pub(crate) const STOREYS_RECORD: &str = "storeys.json";
 
+/// The file name of the record of a Block in its folder.
+pub(crate) const BLOCK_RECORD: &str = "object.json";
+
 /// Path of the record of the Block `block_id`, relative to the project folder:
 /// `objects/<block_id>/object.json`.
 pub(crate) fn block_record_path(block_id: &str) -> PathBuf {
-    block_folder_path(block_id, "object.json")
+    block_folder_path(block_id, BLOCK_RECORD)
 }
 
 /// Path of the file `file_name` in the folder of the Block `block_id`, relative to the
@@ -1222,6 +1225,15 @@ pub(crate) fn block_record_path(block_id: &str) -> PathBuf {
 /// which lie flat beside the record of the Block.
 pub(crate) fn block_folder_path(block_id: &str, file_name: &str) -> PathBuf {
     PathBuf::from(format!("objects/{block_id}/{file_name}"))
+}
+
+/// The file name of the Subblock `id`, whose record lies or lay at `path`: it keeps its own, but
+/// `<id>.json` for a component that was a Block, whose record is an `object.json`.
+pub(crate) fn subblock_file_name(id: &str, path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| name != BLOCK_RECORD)
+        .unwrap_or_else(|| format!("{id}.json"))
 }
 
 /// Storey height of the top Storey without a `height`, and of the ground Storey of a new

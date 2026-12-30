@@ -64,6 +64,7 @@ import {
   IssuesPanel,
   useRemoteOnGithub,
 } from "./IssuesPanel";
+import { HostPickProvider } from "./HostPick";
 import { IssueDialogHost } from "./IssueDialog";
 import { MERGE_PANEL, MERGE_PANEL_TAB, MergePanel } from "./MergePanel";
 import { useMergeSelection, type MergeSelection } from "./MergeSelection";
@@ -622,7 +623,9 @@ export function Workspace({
     <UnitsProvider units={project.units}>
       <SessionSettingsProvider settings={sessionSettings}>
         <ComponentListProvider project={project}>
-          <Shell registrations={registrations} title={project.name} />
+          <HostPickProvider handleChange={handleChange} cancelInputSignal={cancelInputSignal}>
+            <Shell registrations={registrations} title={project.name} />
+          </HostPickProvider>
         </ComponentListProvider>
       </SessionSettingsProvider>
       {toast}

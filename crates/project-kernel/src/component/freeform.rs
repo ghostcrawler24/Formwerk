@@ -34,7 +34,7 @@ impl ComponentModule for Freeform {
 
     fn rules(&self) -> &'static [&'static str] {
         &[
-            "Die Freiform steht als Block (role block) auf einem Base Storey des Projekts (references.baseStorey).",
+            "Die Freiform steht als Block (role block) auf einem Base Storey des Projekts (references.baseStorey) und nennt keinen Host (sonst blockWithHost).",
             "Die Freiform sitzt als Subblock (role subblock) in einem Bauteil beliebiger Art (references.hostRef), ohne eigenen Base Storey; die Datei liegt im Ordner ihres obersten Blocks (sonst subblockOutsideBlockFolder), und die Hosts bilden keine Schleife (sonst hostCycle).",
             "Die Freiform liegt auf einem Layer des Projekts (layerRef).",
             "Die Freiform ist ein Quader: parameters.size nennt Breite, Tiefe und Höhe in Metern, jede größer als 0.",

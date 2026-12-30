@@ -87,7 +87,7 @@ _Avoid_: Host Object
 _Avoid_: Child Object
 
 **hostRef**:
-Feld `references.hostRef` eines Subblocks mit der ID seines Hosts, eines Bauteils beliebiger Art. Von Host zu Host führt es zum obersten Block (Host-Kette). Eine Schleife ist der Validation Error `hostCycle`, eine Datei außerhalb des Ordners des obersten Blocks `subblockOutsideBlockFolder` ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
+Feld `references.hostRef` eines Subblocks mit der ID seines Hosts, eines Bauteils beliebiger Art. Von Host zu Host führt es zum obersten Block (Host-Kette). Eine Schleife ist der Validation Error `hostCycle`, eine Datei außerhalb des Ordners des obersten Blocks `subblockOutsideBlockFolder`, ein Block mit `hostRef` `blockWithHost`. „In Block aufnehmen“ setzt es bei Freiform und Objekt, „Aus Block lösen“ entfernt es ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
 _Avoid_: Parent, parentRef
 
 **Freeform (Freiform)**:

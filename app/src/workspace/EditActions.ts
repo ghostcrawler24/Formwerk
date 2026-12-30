@@ -27,7 +27,15 @@ import { useShortcuts, type KeyCombination, type Shortcuts } from "../shortcuts/
 import type { ViewportHotspot, ViewportPointer } from "../viewport";
 import { ADJUST_ACTION } from "./AdjustAction";
 import { refused, type ChangeHandler } from "./Changes";
-import { componentOf, isOpeningKind, type DrawnKind } from "./ComponentKinds";
+import { RELEASE_FROM_BLOCK_ACTION, TAKE_INTO_BLOCK_ACTION } from "./BlockMoveActions";
+import {
+  componentOf,
+  isOpeningKind,
+  isUndrawnKind,
+  type DrawnKind,
+  type UndrawnKind,
+} from "./ComponentKinds";
+import type { NestableComponents } from "./ComponentListSource";
 import type { ContextMenuItem } from "./ContextMenu";
 import { CORNER_ACTION } from "./CornerAction";
 import { INTERSECTION_ACTION } from "./CornerJoin";
@@ -35,6 +43,7 @@ import { CURVE_ACTION } from "./CurveAction";
 import { DELETE_ACTION } from "./Deletion";
 import { EDGE_ANGLE_ACTION } from "./EdgeAngleAction";
 import { EDGE_CURVE_ACTION, EDGE_OFFSET_ACTION, EDGE_OFFSET_ALL_ACTION } from "./EdgeActions";
+import { useHostPick } from "./HostPick";
 import type { HotspotKind } from "./HotspotActions";
 import type { InputAids } from "./InputAids";
 import { MIRROR_ACTION } from "./MirrorAction";
@@ -129,6 +138,9 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   FIT_ACTION,
   // #345: a new type of the values of a window or door.
   SAVE_AS_TYPE_ACTION,
+  // #642: of Freiformen and Objekte, which no tool draws.
+  TAKE_INTO_BLOCK_ACTION,
+  RELEASE_FROM_BLOCK_ACTION,
 ];
 
 /**
@@ -156,9 +168,11 @@ export interface EditActionDescription {
    * The Component Kinds it works on. One for windows and doors only (#337) the Pet Palette offers
    * on a selection of openings alone, and only if it is for each of them (#342), e.g.
    * „Aufschlag wechseln“ for doors; there it offers nothing else. Beside other components the
-   * others stay, refused with their {@link refusal} where they do not fit.
+   * others stay, refused with their {@link refusal} where they do not fit. One for kinds no tool
+   * draws (#642) is offered at the body and in the context menu of every selection with such a
+   * component, and works on those of it, whatever else is selected.
    */
-  readonly kinds: readonly DrawnKind[];
+  readonly kinds: readonly (DrawnKind | UndrawnKind)[];
   /**
    * Whether it also works on a component no tool draws, e.g. a Freiform (`freeform`): the
    * kernel makes its change to every kind, without an axis or an outline in plan. On such
@@ -199,6 +213,8 @@ export interface RefusalPlace {
   readonly slabs: readonly SceneSlab[];
   /** The windows and doors of the view (#337), which decide what the Pet Palette offers. */
   readonly openings?: readonly SceneOpening[];
+  /** The Freiformen and Objekte of the project (#642), which decide likewise. */
+  readonly nestable?: NestableComponents;
 }
 
 /** A click on a hotspot of the selection, from which an Edit Action starts. */
@@ -236,6 +252,8 @@ export interface EditActionContext {
   readonly slabs?: readonly SceneSlab[];
   /** The windows and doors of the Storey of the view (#337), e.g. which of the selection move along. */
   readonly openings?: readonly SceneOpening[];
+  /** The Freiformen and Objekte of the project (#642), of which no scene has a part. */
+  readonly nestable?: NestableComponents;
   /** The input aids (Eingabehilfen) with the track of the view, for the drawing aid. */
   readonly aids: InputAids;
   /** Takes the answer of the backend to its change, the end of a tool, which clears the track. */
@@ -325,6 +343,32 @@ function isForOpenings(action: EditActionDescription): boolean {
   return action.kinds.every(isOpeningKind);
 }
 
+/** Whether `action` is only for kinds no tool draws (#642). */
+function isForUndrawn(action: EditActionDescription): boolean {
+  return action.kinds.length > 0 && action.kinds.every(isUndrawnKind);
+}
+
+/**
+ * Those of `actions` only for kinds no tool draws, of which `selection` has a component at
+ * `place`; they work on these alone, so nothing else of the selection refuses them.
+ */
+function forUndrawn(
+  actions: readonly EditActionDescription[],
+  selection: ReadonlySet<string>,
+  walls: readonly SceneWall[],
+  place: RefusalPlace | undefined,
+): readonly OfferedEditAction[] {
+  const kinds = [...selection].flatMap((id) => place?.nestable?.get(id)?.kind ?? []);
+  return offered(
+    actions.filter(
+      (action) => isForUndrawn(action) && kinds.some((kind) => action.kinds.includes(kind)),
+    ),
+    selection,
+    walls,
+    place,
+  );
+}
+
 /** Whether `action` is for components of each of `kinds`. */
 function isForAll(action: EditActionDescription, kinds: ReadonlySet<DrawnKind>): boolean {
   return [...kinds].every((kind) => action.kinds.includes(kind));
@@ -343,18 +387,23 @@ export function petPaletteActions(
   actions: readonly EditActionDescription[] = EDIT_ACTIONS,
   place?: RefusalPlace,
 ): readonly OfferedEditAction[] {
+  const own = kind === "body" ? forUndrawn(actions, selection, walls, place) : [];
+  const others = actions.filter((action) => !isForUndrawn(action));
   const undrawn = withoutTool(selection, walls, place);
   if (undrawn === "all") {
-    return offered(
-      actions.filter((action) => kind === "body" && action.withoutTool === true),
-      selection,
-      walls,
-      place,
-    );
+    return [
+      ...offered(
+        others.filter((action) => kind === "body" && action.withoutTool === true),
+        selection,
+        walls,
+        place,
+      ),
+      ...own,
+    ];
   }
   const openings = selectedOpenings(selection, place);
-  return offered(
-    actions.filter(
+  const drawn = offered(
+    others.filter(
       (action) =>
         action.hotspots.includes(kind) &&
         (openings.only ? isForAll(action, openings.kinds) : !isForOpenings(action)),
@@ -369,6 +418,7 @@ export function petPaletteActions(
         ? "Nicht möglich mit einem Bauteil ohne Zeichenwerkzeug in der Auswahl."
         : null,
   );
+  return [...drawn, ...own];
 }
 
 /**
@@ -385,17 +435,21 @@ export function contextMenuActions(
   // The actions for openings (#347) are offered on a selection of openings only.
   const openings = selectedOpenings(selection, place);
   const undrawn = withoutTool(selection, walls, place) === "all";
-  return offered(
-    actions.filter(
-      (action) =>
-        action.contextMenu === true &&
-        (!undrawn || action.withoutTool === true) &&
-        (!isForOpenings(action) || (openings.only && isForAll(action, openings.kinds))),
+  const inMenu = actions.filter((action) => action.contextMenu === true);
+  return [
+    ...offered(
+      inMenu.filter(
+        (action) =>
+          !isForUndrawn(action) &&
+          (!undrawn || action.withoutTool === true) &&
+          (!isForOpenings(action) || (openings.only && isForAll(action, openings.kinds))),
+      ),
+      selection,
+      walls,
+      place,
     ),
-    selection,
-    walls,
-    place,
-  );
+    ...forUndrawn(inMenu, selection, walls, place),
+  ];
 }
 
 /**
@@ -478,6 +532,7 @@ export function useEditActions({
   walls,
   slabs = NO_SLABS,
   openings = NO_OPENINGS,
+  nestable,
   aids,
   handleChange,
   handleCommand,
@@ -487,6 +542,7 @@ export function useEditActions({
   onChanged,
 }: Omit<EditActionContext, "before" | "startRow" | "multiplyActions">): EditActions {
   const activity = useBackendActivity();
+  const hostPick = useHostPick();
   const [palette, setPalette] = useState<OpenPalette | null>(null);
 
   /**
@@ -510,12 +566,16 @@ export function useEditActions({
     walls,
     slabs,
     openings,
+    nestable,
     aids,
     handleChange,
     handleCommand,
     startable,
     subjects,
-    before: () => cancel(),
+    before: () => {
+      hostPick.cancel();
+      cancel();
+    },
     startRow: (multiplication, entityIds, from) =>
       instances[
         EDIT_ACTIONS.findIndex((action) => action.multiply === multiplication.action)
@@ -549,13 +609,14 @@ export function useEditActions({
 
   /** Starts `action` without a click, after cancelling the one on. */
   const startAlone = (action: EditActionDescription) => {
+    hostPick.cancel();
     cancel();
     instanceOf(action).start(null);
   };
 
   // What the keys start transforms the selection, which the kernel refuses for a component
   // without an axis or an outline.
-  const body: RefusalPlace = { hotspot: { kind: "body", entityId: "" }, slabs, openings };
+  const body: RefusalPlace = { hotspot: { kind: "body", entityId: "" }, slabs, openings, nestable };
   const transformable = withoutTool(selection.ids, walls, body) === "none";
   const keys: Shortcuts = Object.fromEntries(
     EDIT_ACTIONS.flatMap((action) =>
@@ -592,6 +653,7 @@ export function useEditActions({
           hotspot: palette.click.hotspot,
           slabs,
           openings,
+          nestable,
         }).map(
           ({ action, reason }, index): PetPaletteEntry => ({
             name: action.name,
@@ -608,6 +670,7 @@ export function useEditActions({
               ) {
                 return;
               }
+              hostPick.cancel();
               cancelAll();
               // An action done at once, like „Schnittpunkt“, closes the palette on starting.
               setPalette({ ...palette, active: index });
@@ -643,6 +706,7 @@ export function useEditActions({
         hotspot,
         slabs,
         openings,
+        nestable,
       });
       const started =
         first !== undefined &&

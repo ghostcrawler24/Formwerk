@@ -67,6 +67,7 @@ pub mod ai;
 mod ai_access;
 mod arrival_in_main;
 mod backend_thread;
+mod block_move;
 mod branch_codes;
 mod branch_view;
 mod branches;
@@ -133,6 +134,7 @@ mod working_changes;
 pub use agent_guide::AGENT_GUIDE_VERSION;
 pub use ai_access::AiAccess;
 pub use backend_thread::{BackendThread, JobAborted};
+pub use block_move::MoveIntoBlock;
 pub use branch_codes::BranchCodeSuggestion;
 pub use branches::{BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice};
 pub use cad_attributes::{

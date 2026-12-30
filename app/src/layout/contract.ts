@@ -402,7 +402,10 @@ export type ActionIcon =
   | "ai-directives"
   | "edit"
   | "all-projects"
-  | "this-project";
+  | "this-project"
+  // „In Block aufnehmen“ and „Aus Block lösen“ (#642).
+  | "take-into-block"
+  | "release-from-block";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

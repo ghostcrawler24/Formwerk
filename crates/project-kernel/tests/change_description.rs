@@ -11,8 +11,8 @@ use project_kernel::{
     WallTrim, load_project,
 };
 use project_kernel::{
-    CommentIssueLink, CommentReply, CommentResolution, MergeInfo, NewComment, NewCommentEntry,
-    NewNote, NoteEdit, OpeningTypeSave, OpeningTypeValue, TakeOver,
+    CommentIssueLink, CommentReply, CommentResolution, MergeInfo, MoveIntoBlock, NewComment,
+    NewCommentEntry, NewNote, NoteEdit, OpeningTypeSave, OpeningTypeValue, TakeOver,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -110,6 +110,24 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             "Attribute ändern",
             "Die Attribute wurden nicht geändert",
             true,
+        ),
+        (
+            ProjectChange::MoveIntoBlock(MoveIntoBlock {
+                entity_ids: vec!["freeform-001".to_string()],
+                host_ref: Some("wall-001".to_string()),
+            }),
+            "In Block aufnehmen",
+            "Die Bauteile wurden nicht aufgenommen",
+            false,
+        ),
+        (
+            ProjectChange::MoveIntoBlock(MoveIntoBlock {
+                entity_ids: vec!["freeform-001".to_string()],
+                host_ref: None,
+            }),
+            "Aus Block lösen",
+            "Die Bauteile wurden nicht gelöst",
+            false,
         ),
         (
             // Only of Window and Door Types, for the AI (#434): the locks apply.
@@ -746,10 +764,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::TakeOverFromBranch(_) => 45,
         ProjectChange::LinkCommentToIssue(_) => 46,
         ProjectChange::ChangeOpeningTypes(_) => 47,
+        ProjectChange::MoveIntoBlock(_) => 48,
     }
 }
 
-const VARIANTS: usize = 48;
+const VARIANTS: usize = 49;
 
 #[test]
 fn every_variant_is_described() {

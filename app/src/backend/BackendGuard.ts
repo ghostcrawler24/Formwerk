@@ -185,6 +185,7 @@ const CHANGES: Record<AnswersWith<ChangeResult>, true> = {
   multiplyObjects: true,
   changeAiAccess: true,
   createIssueFromComment: true,
+  moveIntoBlock: true,
   decideAiEntries: true,
   answerAiLock: true,
 };

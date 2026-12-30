@@ -8,8 +8,8 @@ use project_kernel::{ComponentKind, ProjectSnapshot};
 
 use crate::tool_presets::new_parameters;
 use crate::{
-    CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
-    NewWindow, ObjectTransform, OpeningFlip, OpeningFlipKind, OpeningMove, OpeningRehost,
+    CadAttributeEdit, CornerMove, MoveIntoBlock, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout,
+    NewWall, NewWindow, ObjectTransform, OpeningFlip, OpeningFlipKind, OpeningMove, OpeningRehost,
     OpeningTypeSave, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust,
     WallCurve, WallSplit, WallTrim,
 };
@@ -270,6 +270,15 @@ impl From<&OpeningFlip> for project_kernel::OpeningFlip {
                 OpeningFlipKind::Hinge => project_kernel::OpeningFlipKind::Hinge,
                 OpeningFlipKind::Swing => project_kernel::OpeningFlipKind::Swing,
             },
+        }
+    }
+}
+
+impl From<&MoveIntoBlock> for project_kernel::MoveIntoBlock {
+    fn from(change: &MoveIntoBlock) -> Self {
+        Self {
+            entity_ids: change.entity_ids.clone(),
+            host_ref: change.host_ref.clone(),
         }
     }
 }

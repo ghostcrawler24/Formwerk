@@ -2110,14 +2110,13 @@ export function mockEntities(state: MockProjectState): MockEntities {
       ]),
     });
   }
-  // A component no scene draws, by its entry in the Bauteil-Liste (#554).
+  // A component no scene draws, by its entry in the Bauteil-Liste (#554), with its mesh if the
+  // scene has one: the entry says in which component it sits (#642).
   for (const entry of undrawnAmong(state.components)) {
-    if (!entities.has(entry.id)) {
-      entities.set(entry.id, {
-        recordPath: objectRecordPath(state, entry.id),
-        contents: JSON.stringify(entry),
-      });
-    }
+    entities.set(entry.id, {
+      recordPath: objectRecordPath(state, entry.id),
+      contents: JSON.stringify([entry, entities.get(entry.id)?.contents ?? null]),
+    });
   }
   for (const storey of project.storeys) {
     entities.set(storey.id, { recordPath: "storeys.json", contents: JSON.stringify(storey) });

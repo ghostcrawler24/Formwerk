@@ -3,7 +3,8 @@
 //! one Undo Step, and Rückgängig brings every file and the Bauteil-Liste back.
 
 use application_orchestrator::{
-    MultiplyOpening, ObjectTransform, OpeningRehost, Orchestrator, Transformation, WallSplit,
+    MoveIntoBlock, MultiplyOpening, ObjectTransform, OpeningRehost, Orchestrator, Transformation,
+    WallSplit,
 };
 
 mod support;
@@ -154,4 +155,84 @@ fn each_action_takes_the_chain_along_in_one_undo_step() {
         assert_eq!(object_files(&folder), files, "{step}");
         assert_eq!(hosts(&mut orchestrator), before, "{step}");
     }
+}
+
+/// Moves `entity_id` into `host_ref`, out of its host without one; the change is accepted as the
+/// Undo Step `step`.
+fn move_into_block(
+    orchestrator: &mut Orchestrator,
+    entity_id: &str,
+    host_ref: Option<&str>,
+    step: &str,
+) {
+    let done = orchestrator
+        .move_into_block(&MoveIntoBlock {
+            entity_ids: vec![entity_id.to_string()],
+            host_ref: host_ref.map(str::to_string),
+        })
+        .unwrap();
+    assert_accepted(&done);
+    assert_eq!(done.state.undo.as_deref(), Some(step));
+}
+
+#[test]
+fn a_freeform_comes_out_of_its_window_and_goes_into_another_wall() {
+    let user_data = UserDataFolder::new();
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    let folder = project(&mut orchestrator);
+    let (files, before) = (object_files(&folder), hosts(&mut orchestrator));
+    let host = |id: &str, host: &str| (id.to_string(), host.to_string());
+
+    move_into_block(&mut orchestrator, "freeform-001", None, "Aus Block lösen");
+
+    let list = orchestrator.component_list().unwrap();
+    let released = list
+        .iter()
+        .find(|entry| entry.id == "freeform-001")
+        .unwrap();
+    assert_eq!(released.host_id, None);
+    let wall = list.iter().find(|entry| entry.id == "wall-001").unwrap();
+    assert_eq!(released.storey_id, wall.storey_id);
+    assert!(
+        folder
+            .path()
+            .join("objects/freeform-001/object.json")
+            .exists()
+    );
+    assert!(
+        folder
+            .path()
+            .join("objects/freeform-001/freeform-002.json")
+            .exists()
+    );
+
+    move_into_block(
+        &mut orchestrator,
+        "freeform-001",
+        Some("wall-002"),
+        "In Block aufnehmen",
+    );
+
+    assert_eq!(
+        hosts(&mut orchestrator),
+        [
+            host("freeform-001", "wall-002"),
+            host("freeform-002", "freeform-001"),
+            host("window-001", "wall-001"),
+        ]
+    );
+    let summary = orchestrator.working_changes().unwrap();
+    assert!(
+        summary
+            .entries
+            .iter()
+            .any(|entry| entry.entity_id == "freeform-001"),
+        "{summary:?}"
+    );
+
+    orchestrator.undo().unwrap();
+    orchestrator.undo().unwrap();
+
+    assert_eq!(object_files(&folder), files);
+    assert_eq!(hosts(&mut orchestrator), before);
 }

@@ -6,7 +6,7 @@
 use serde_json::json;
 
 mod support;
-use support::parity::{call, check_parity};
+use support::parity::{call, check_parity, check_parity_with_freeforms};
 
 /// A wall of the wall tool on the ground Storey from `start` to `end`, connected to nothing,
 /// as the UI sends it.
@@ -5342,6 +5342,88 @@ fn oberflaeche_aller_seiten_neben_einer_seite() {
             call("sprayToolPresets", json!(["slab-002"])),
             call("objectParameters", json!([["wall-002"]])),
             call("objectParameters", json!([["slab-002"]])),
+        ],
+    );
+}
+
+#[test]
+fn freeforms_go_into_a_block_and_out_of_it() {
+    let into = |ids: &[&str], host: serde_json::Value| {
+        call(
+            "moveIntoBlock",
+            json!([{ "entityIds": ids, "hostRef": host }]),
+        )
+    };
+    let list = || call("componentList", json!([]));
+    let freeform = |id: &str, place: &str, at: &str| {
+        let layer = "layer-001";
+        json!({ "id": id, "objectType": "freeform", "layerRef": layer, place: at })
+    };
+    check_parity_with_freeforms(
+        "in-block-aufnehmen",
+        "„In Block aufnehmen“ und „Aus Block lösen“ (#642): Freiformen gehen mit allem, was in \
+         ihnen sitzt, in eine Wand und in eine andere Freiform und wieder heraus auf das Geschoss \
+         des obersten Blocks, je in einem Undo Step. Derselbe Host ist keine Änderung; das \
+         Bauteil selbst, sein Nachfahre und ein unbekannter Host sind Fehler, ein Host auf einem \
+         gesperrten Layer blockiert.",
+        &[
+            freeform("freeform-001", "storeyId", "storey-ground"),
+            freeform("freeform-002", "hostId", "freeform-001"),
+            freeform("freeform-003", "storeyId", "storey-ground"),
+        ],
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            into(&["freeform-001", "freeform-002"], json!("wall-001")),
+            list(),
+            call("workingChanges", json!([])),
+            into(&["freeform-001"], json!("wall-001")),
+            into(&["freeform-003"], json!("freeform-002")),
+            list(),
+            into(&["freeform-001"], json!("freeform-003")),
+            into(&["freeform-003"], json!("freeform-003")),
+            into(&["freeform-003"], json!("wall-009")),
+            into(&["wall-001"], serde_json::Value::Null),
+            into(
+                &["freeform-002", "freeform-003", "freeform-001"],
+                serde_json::Value::Null,
+            ),
+            list(),
+            into(&["freeform-001"], serde_json::Value::Null),
+            call("undo", json!([])),
+            call("undo", json!([])),
+            list(),
+            call("redo", json!([])),
+            into(&["freeform-003"], serde_json::Value::Null),
+            // The wall goes onto a Layer of its own, so that its lock is one of the host alone.
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "layer",
+                    "settings": [
+                        { "key": "name", "value": "Tragwerk" },
+                        { "key": "visible", "value": true },
+                    ],
+                }]]),
+            ),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001"], [{ "key": "layerRef", "value": "layer-002" }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([
+                    [{
+                        "action": "change",
+                        "id": "layer-002",
+                        "settings": [{ "key": "locked", "value": true }],
+                    }],
+                    "Layer sperren",
+                ]),
+            ),
+            into(&["freeform-003"], json!("wall-001")),
+            into(&["freeform-001"], serde_json::Value::Null),
+            list(),
         ],
     );
 }

@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::ai_access::{AiAccess, change_ai_access};
+use crate::block_move::move_into_block;
 use crate::cad_attribute_change::{change_cad_attributes, change_opening_types};
 use crate::cad_attributes::complete_cad_attributes;
 use crate::clipboard::paste;
@@ -63,6 +64,7 @@ pub struct ChangeDescription<'c> {
     proposal_title: Option<&'static str>,
     failure: &'static str,
     exempt_from_locks: bool,
+    receiving_host: Option<&'c str>,
     blocking: Blocking,
     check: Box<Check<'c>>,
 }
@@ -119,9 +121,17 @@ impl<'c> ChangeDescription<'c> {
             proposal_title: None,
             failure,
             exempt_from_locks: false,
+            receiving_host: None,
             blocking: Blocking::AnyError,
             check: Box::new(move |snapshot| check(snapshot).map(Into::into)),
         }
+    }
+
+    /// The same, but it puts components into the 3D Object `host`, if given: the locks hold for
+    /// that one too, though its record stays (#642).
+    fn into_host(mut self, host: Option<&'c str>) -> Self {
+        self.receiving_host = host;
+        self
     }
 
     /// The same, but the locks leave it alone: it changes no 3D Object in the model.
@@ -166,6 +176,11 @@ impl<'c> ChangeDescription<'c> {
     /// Kommentar anlegen, which change no 3D Object in the model.
     pub fn exempt_from_locks(&self) -> bool {
         self.exempt_from_locks
+    }
+
+    /// The 3D Object it puts components into (see [`ChangeDescription::into_host`]).
+    pub(crate) fn receiving_host(&self) -> Option<&str> {
+        self.receiving_host
     }
 
     /// Its check on the project state `snapshot`: its new IDs and changed records. An `Err`
@@ -531,6 +546,20 @@ impl ProjectChange {
                 "Die Attribute wurden nicht geändert",
                 move |snapshot| change_opening_types(snapshot, edits),
             ),
+            Self::MoveIntoBlock(change) => {
+                let (title, failure) = match change.host_ref {
+                    Some(_) => (
+                        "In Block aufnehmen",
+                        "Die Bauteile wurden nicht aufgenommen",
+                    ),
+                    None => ("Aus Block lösen", "Die Bauteile wurden nicht gelöst"),
+                };
+                ChangeDescription::new(title, failure, move |snapshot| {
+                    move_into_block(snapshot, change)
+                })
+                .into_host(change.host_ref.as_deref())
+                .blocked_by_new_errors()
+            }
         }
     }
 }

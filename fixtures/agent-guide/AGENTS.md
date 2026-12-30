@@ -334,7 +334,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Regeln
 
-- Die Freiform steht als Block (role block) auf einem Base Storey des Projekts (references.baseStorey).
+- Die Freiform steht als Block (role block) auf einem Base Storey des Projekts (references.baseStorey) und nennt keinen Host (sonst blockWithHost).
 - Die Freiform sitzt als Subblock (role subblock) in einem Bauteil beliebiger Art (references.hostRef), ohne eigenen Base Storey; die Datei liegt im Ordner ihres obersten Blocks (sonst subblockOutsideBlockFolder), und die Hosts bilden keine Schleife (sonst hostCycle).
 - Die Freiform liegt auf einem Layer des Projekts (layerRef).
 - Die Freiform ist ein Quader: parameters.size nennt Breite, Tiefe und Höhe in Metern, jede größer als 0.
@@ -351,7 +351,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Regeln
 
-- Das Objekt steht als Block (role block) auf einem Base Storey des Projekts (references.baseStorey).
+- Das Objekt steht als Block (role block) auf einem Base Storey des Projekts (references.baseStorey) und nennt keinen Host (sonst blockWithHost).
 - Das Objekt sitzt als Subblock (role subblock) in einem Bauteil beliebiger Art (references.hostRef), ohne eigenen Base Storey; die Datei liegt im Ordner seines obersten Blocks (sonst subblockOutsideBlockFolder), und die Hosts bilden keine Schleife (sonst hostCycle).
 - Das Objekt liegt auf einem Layer des Projekts (layerRef).
 - Das Objekt ist ein importiertes Mesh (parameters.kind assetReference) und nennt ein bestehendes Asset des Projekts (parameters.assetRef); einen Grundkörper (primitive) kennt es nicht, das ist eine Freiform (freeform).
@@ -4417,7 +4417,7 @@ _Avoid_: Host Object
 _Avoid_: Child Object
 
 **hostRef**:
-Feld `references.hostRef` eines Subblocks mit der ID seines Hosts, eines Bauteils beliebiger Art. Von Host zu Host führt es zum obersten Block (Host-Kette). Eine Schleife ist der Validation Error `hostCycle`, eine Datei außerhalb des Ordners des obersten Blocks `subblockOutsideBlockFolder` ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
+Feld `references.hostRef` eines Subblocks mit der ID seines Hosts, eines Bauteils beliebiger Art. Von Host zu Host führt es zum obersten Block (Host-Kette). Eine Schleife ist der Validation Error `hostCycle`, eine Datei außerhalb des Ordners des obersten Blocks `subblockOutsideBlockFolder`, ein Block mit `hostRef` `blockWithHost`. „In Block aufnehmen“ setzt es bei Freiform und Objekt, „Aus Block lösen“ entfernt es ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
 _Avoid_: Parent, parentRef
 
 **Freeform (Freiform)**:

@@ -6,6 +6,7 @@ import type {
   ChangeResult,
   CommentThread,
   CompareModelScene,
+  ComponentEntry,
   CompareScene,
   Note,
   ObjectParameter,
@@ -24,7 +25,8 @@ import type {
   SceneWall,
   StoreyScene,
 } from "../src/backend/BackendClient";
-import { MockBackendClient } from "../src/backend/MockBackendClient";
+import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import type { MockListedComponent } from "../src/backend/mock/Undrawn";
 
 /*
  * Paritäts-Seam (ADR 0001): Tests an Seam B (`crates/application-orchestrator/tests/parity.rs`)
@@ -42,6 +44,8 @@ import { MockBackendClient } from "../src/backend/MockBackendClient";
 interface GoldenFile {
   about: string;
   folder: string;
+  /** Freiformen the project holds from the start (#642), which no call creates. */
+  components?: MockListedComponent[];
   start: unknown;
   steps: GoldenStep[];
 }
@@ -71,7 +75,13 @@ type Played = (...args: unknown[]) => Promise<Result<unknown, ErrorMessage>>;
  * the project, in the view of the Golden Files.
  */
 async function played(golden: GoldenFile, backend: MockBackendClient): Promise<GoldenFile> {
-  const start = answerView(await backend.createProject(`/parity/${golden.folder}`), stateView);
+  const folder = `/parity/${golden.folder}`;
+  const start = answerView(
+    await (golden.components === undefined
+      ? backend.createProject(folder)
+      : backend.openProject(folder)),
+    stateView,
+  );
   const steps: GoldenStep[] = [];
   for (const { call, args } of golden.steps) {
     const called = (backend as unknown as Record<string, Played>)[call].bind(backend);
@@ -95,6 +105,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
     const view = (data: unknown) =>
       call === "modelCommit"
         ? null
+        : call === "componentList"
+          ? freeformsView(data as ComponentEntry[])
         : call === "notes"
           ? notesView(data as Note[])
           : call === "commentThreads" || call === "branchCommentThreads"
@@ -144,9 +156,17 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
   return { ...golden, start, steps };
 }
 
-/** A mock with one empty folder for the project of `golden`. */
-function mockFor(golden: GoldenFile): MockBackendClient {
-  return new MockBackendClient({ folders: { [`/parity/${golden.folder}`]: { files: [] } } });
+/** A mock with one folder for the project of `golden`, empty but for its Freiformen (#642). */
+function mockFor({ folder: name, components }: GoldenFile): MockBackendClient {
+  const folder = `/parity/${name}`;
+  return new MockBackendClient({
+    folders: {
+      [folder]:
+        components === undefined
+          ? { files: [] }
+          : { project: mockProject(folder, name), components },
+    },
+  });
 }
 
 /**
@@ -329,6 +349,17 @@ test("a mock that offsets a wall 1 cm too far does not answer like the core", as
 
   expect(() => expectParity(actual, golden)).toThrow(/Schritt \d+: offsetWall/);
 });
+
+/**
+ * Where the Freiformen of the Bauteil-Liste are (#642), by ID: the core lists them by their files,
+ * whose folder changes, the mock as its folder gives them.
+ */
+function freeformsView(entries: ComponentEntry[]): unknown {
+  return entries
+    .filter(({ objectType }) => objectType === "freeform")
+    .map(({ id, hostId = null, storeyId = null }) => ({ id, hostId, storeyId }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
 
 /** The answer as the Golden Files hold it, with the data in the view `view`. */
 function answerView<T>(result: Result<T, ErrorMessage>, view: (data: T) => unknown): unknown {

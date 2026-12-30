@@ -23,12 +23,13 @@ import { refused, type ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { useClipboardActions } from "./Clipboard";
 import { useCommentDialog } from "./CommentDialog";
-import { useUndrawnIds } from "./ComponentListSource";
+import { useNestableComponents, useUndrawnIds } from "./ComponentListSource";
 import { useOpenIssueDialog } from "./IssueDialog";
 import { useContextPick } from "./ContextPick";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
 import { useEditActions } from "./EditActions";
 import { type EyedropperAction, useEyedropper } from "./Eyedropper";
+import { useHostPick } from "./HostPick";
 import type { InputAids } from "./InputAids";
 import { useLayerEntries } from "./LayerEntries";
 import { markedOf, touchedBy, useMarquee, useMarqueeSubjects } from "./Marquee";
@@ -278,6 +279,9 @@ export function useTools({
   const [selectionMethod] = useSessionSetting(SELECTION_METHOD);
   // What the project has on the Storey without a drawing, e.g. a Freiform (#554).
   const undrawn = useUndrawnIds(storeyId);
+  const nestable = useNestableComponents();
+  // While on, the clicks name the host of „In Block aufnehmen“ (#642) and reach no tool.
+  const hostPick = useHostPick();
   const selection = useSelection(scene, selectionMethod, undrawn);
   const [marquee] = useMarquee(storeyId);
   // The track of this tab; the tools get it with the input aids.
@@ -320,6 +324,7 @@ export function useTools({
     walls: scene.walls,
     slabs: scene.slabs ?? undefined,
     openings: scene.openings ?? undefined,
+    nestable,
     aids: tracked,
     handleChange: finished,
     handleCommand: handleChange,
@@ -459,6 +464,7 @@ export function useTools({
    * with any choice, also of „Auswahl“ while it is on.
    */
   const switchTo = (next: ToolId) => {
+    hostPick.cancel();
     cancelEdit();
     userOrigin.cancel();
     clearTrack();
@@ -613,7 +619,12 @@ export function useTools({
     handleChange,
   });
   const contextPick = useContextPick({
-    cancels: [userOrigin.cancel, endOver, ...instances.map((instance) => instance.cancel)],
+    cancels: [
+      userOrigin.cancel,
+      hostPick.cancel,
+      endOver,
+      ...instances.map((instance) => instance.cancel),
+    ],
     clearTrack,
     selecting: editable,
     selection,
@@ -669,7 +680,7 @@ export function useTools({
 
   // Why a limited command did not start stands over the hint of the tool, not of an Edit Action.
   const limitedHint = edits.editing === undefined ? limited.hint : null;
-  const hint = locked ?? userOrigin.hint ?? limitedHint ?? shown.hint;
+  const hint = locked ?? userOrigin.hint ?? hostPick.hint ?? limitedHint ?? shown.hint;
   useEffect(() => {
     contract.setStatus("hint", hint);
     return () => contract.setStatus("hint", null);
@@ -694,7 +705,7 @@ export function useTools({
     selection,
     within,
     // While „Benutzerursprung setzen“ is on, the pointer and its click go to it alone.
-    preview: userOrigin.active ? userOrigin.preview : shown.preview,
+    preview: userOrigin.active ? userOrigin.preview : hostPick.on ? [] : shown.preview,
     keptPoints: shownKeptPoints,
     pointerField:
       field === null || !changing
@@ -715,6 +726,9 @@ export function useTools({
         userOrigin.onPointer(pointer);
         return;
       }
+      if (hostPick.on) {
+        return;
+      }
       if (pointer.kind === "click" && draws && locked === null && waits()) {
         return;
       }
@@ -725,13 +739,20 @@ export function useTools({
       }
     },
     onPick: (entityId, pointer, hotspots) => {
-      if (userOrigin.active || shownLocked) {
+      if (userOrigin.active) {
+        return;
+      }
+      if (hostPick.on) {
+        hostPick.pick(entityId);
+        return;
+      }
+      if (shownLocked) {
         return;
       }
       shown.onPick?.(entityId, pointer, hotspots);
     },
     onDoublePick: (entityId) => {
-      if (!shownLocked) {
+      if (!shownLocked && !hostPick.on) {
         shown.onDoublePick?.(entityId);
       }
     },
@@ -742,7 +763,11 @@ export function useTools({
       }
     },
     onLeave: () => setTrack(trackLeft),
-    onDrag: (drag) => shown.onDrag?.(drag),
+    onDrag: (drag) => {
+      if (!hostPick.on) {
+        shown.onDrag?.(drag);
+      }
+    },
     onContextPick: contextPick.onContextPick,
     contextMenu: contextPick.contextMenu,
   };

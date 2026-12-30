@@ -8,6 +8,7 @@ import type {
   Result,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { isUndrawnKind, type UndrawnKind } from "./ComponentKinds";
 
 /**
  * Gives the Bauteil-Liste (`componentList`) of the open project as `project` has it: asked of
@@ -28,6 +29,21 @@ export type UndrawnComponents = ReadonlyMap<string, string | null>;
 
 /** No such component, the same map on every render. */
 const NONE_UNDRAWN: UndrawnComponents = new Map();
+
+/**
+ * The Freiformen and Objekte of the open project by ID, which may stand alone or sit in another
+ * component (#642), each with its host, `null` without one. Unlike {@link UndrawnComponents} it
+ * knows nothing of Layers and scenes: a selection only takes what it may.
+ */
+export type NestableComponents = ReadonlyMap<
+  string,
+  { readonly kind: UndrawnKind; readonly hostId: string | null }
+>;
+
+/** No such component, the same map on every render. */
+const NONE_NESTABLE: NestableComponents = new Map();
+
+const NestableComponentsContext = createContext<NestableComponents>(NONE_NESTABLE);
 
 const UndrawnComponentsContext = createContext<UndrawnComponents>(NONE_UNDRAWN);
 
@@ -59,10 +75,25 @@ export function ComponentListProvider({
       current = false;
     };
   }, [backend, project, load]);
+  const [nestable, setNestable] = useState(NONE_NESTABLE);
+  useEffect(() => {
+    let current = true;
+    void load().then((listed) => {
+      if (current && listed.status === "ok") {
+        const found = nestableAmong(listed.data);
+        setNestable((last) => (last.size === 0 && found.size === 0 ? last : found));
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [load]);
   return (
     <ComponentListContext.Provider value={load}>
       <UndrawnComponentsContext.Provider value={undrawn}>
-        {children}
+        <NestableComponentsContext.Provider value={nestable}>
+          {children}
+        </NestableComponentsContext.Provider>
       </UndrawnComponentsContext.Provider>
     </ComponentListContext.Provider>
   );
@@ -71,6 +102,20 @@ export function ComponentListProvider({
 /** The {@link UndrawnComponents} of the open project; none outside a {@link ComponentListProvider}. */
 export function useUndrawnComponents(): UndrawnComponents {
   return useContext(UndrawnComponentsContext);
+}
+
+/** The {@link NestableComponents} of the open project; none outside a {@link ComponentListProvider}. */
+export function useNestableComponents(): NestableComponents {
+  return useContext(NestableComponentsContext);
+}
+
+/** The {@link NestableComponents} among `listed`. */
+function nestableAmong(listed: readonly ComponentEntry[]): NestableComponents {
+  return new Map(
+    listed.flatMap(({ id, objectType, hostId }) =>
+      isUndrawnKind(objectType) ? [[id, { kind: objectType, hostId: hostId ?? null }]] : [],
+    ),
+  );
 }
 
 /**

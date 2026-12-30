@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 
 import type { ComponentEntry, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { AI_CHAT_PANEL } from "./AiChatPanel";
-import { useComponentListLoader } from "./ComponentListSource";
+import { useBlockMoveMenu } from "./BlockMoveActions";
+import { useComponentListLoader, useNestableComponents } from "./ComponentListSource";
+import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
+import { useHostPick } from "./HostPick";
 import { componentLabel, groupComponents, type ComponentRow } from "./ComponentOrder";
 import type { ChangeHandler } from "./Changes";
 import { shownId } from "./IdAliases";
@@ -56,12 +59,15 @@ export function placedNextToChat(
  * parameters. Without a selection they stand by Storey, each Subblock (window, door)
  * indented under its host; with one, the components selected in the view shown (read from
  * `targets`) stand at the top with their Subblocks, under „Auswahl“. A click on a row selects
- * that component in the view shown instead of its selection.
+ * that component in the view shown instead of its selection; while a host is being chosen for
+ * „In Block aufnehmen“ (#642), it names that host. A right click on a Freiform or an Objekt,
+ * which no view draws, opens a menu with „In Block aufnehmen“ and „Aus Block lösen“ for the
+ * whole selection if the row is in it, else for this one, which it selects.
  *
  * The Schloss of each row („Für KI gesperrt: <Name> (<ID>)“, or „Für KI gesperrt: <ID>“
  * without a name; pressed while locked) switches the AI
  * Access of its component (#225), as the Undo Step „Für KI sperren“ or „Für KI freigeben“,
- * whose answer goes to `handleChange`. It is the only change the panel makes.
+ * whose answer goes to `handleChange`, like that of the menu.
  *
  * The button „Unter dem Chat“ puts the list below the KI-Chat instead of above it, for the
  * session (`placement`).
@@ -88,12 +94,34 @@ export function ComponentListPanel({
     () => groupComponents(entries, project.storeys, selected ?? NOTHING),
     [entries, project.storeys, selected],
   );
-  const select = (entityId: string) => target?.select([entityId], "replace");
+  const hostPick = useHostPick();
+  const select = (entityId: string) =>
+    hostPick.on ? hostPick.pick(entityId) : target?.select([entityId], "replace");
+  const menuOf = useBlockMoveMenu(useNestableComponents(), handleChange);
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const openMenu = (entityId: string, event: MouseEvent) => {
+    const inSelection = selected?.has(entityId) === true;
+    if (hostPick.on || menuOf(new Set([entityId])).length === 0) {
+      return;
+    }
+    event.preventDefault();
+    if (!inSelection) {
+      target?.select([entityId], "replace");
+    }
+    const items = menuOf(inSelection ? selected : new Set([entityId]));
+    setMenu({ x: event.clientX, y: event.clientY, items });
+  };
   const lock = (entry: ComponentEntry) =>
     void backend
       .changeAiAccess([entry.id], entry.aiAccess === "locked" ? "free" : "locked")
       .then(handleChange);
-  const actions = { selected: selected ?? NOTHING, select, lock, aliases: project.idAliases };
+  const actions = {
+    selected: selected ?? NOTHING,
+    select,
+    openMenu,
+    lock,
+    aliases: project.idAliases,
+  };
 
   return (
     <div className="component-list">
@@ -115,19 +143,28 @@ export function ComponentListPanel({
           </ul>
         </section>
       ))}
+      {menu !== null && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
     </div>
   );
+}
+
+/** The context menu of a row, at the pointer. */
+interface OpenMenu {
+  readonly x: number;
+  readonly y: number;
+  readonly items: readonly ContextMenuItem[];
 }
 
 const NOTHING: ReadonlySet<string> = new Set();
 
 /**
- * What every row needs: the selected IDs, selecting a component, switching its Schloss and the
- * `idAliases` of the project state, by which a row shows the Main ID (#461).
+ * What every row needs: the selected IDs, selecting a component, the menu of one, its Schloss
+ * and the `idAliases` of the project state, by which a row shows the Main ID (#461).
  */
 interface RowActions {
   readonly selected: ReadonlySet<string>;
   readonly select: (entityId: string) => void;
+  readonly openMenu: (entityId: string, event: MouseEvent) => void;
   readonly lock: (entry: ComponentEntry) => void;
   readonly aliases: ProjectState["idAliases"];
 }
@@ -171,6 +208,7 @@ function ComponentButton({ entry, actions }: { entry: ComponentEntry; actions: R
           aria-pressed={actions.selected.has(entry.id)}
           title={id.tooltip === null ? title : `${title} · ${id.tooltip}`}
           onClick={() => actions.select(entry.id)}
+          onContextMenu={(event) => actions.openMenu(entry.id, event)}
         >
           {name}
         </button>

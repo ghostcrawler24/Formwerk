@@ -9,7 +9,9 @@
 //! Building Material a locked wall uses, changes no 3D Object), AI Access ändern (#225); and
 //! not blocked is a 3D Object whose
 //! record changes in nothing but `references.connections`: a wall connected to a locked one
-//! can be deleted or moved away, and the connection of the locked wall dissolves. For a
+//! can be deleted or moved away, and the connection of the locked wall dissolves. Blocked too
+//! is „In Block aufnehmen“ (#642) into a host on a locked Layer, though the record of the host
+//! stays: what sits in it is part of it (ADR 0022). For a
 //! change of the AI the check is that of `ai_access.rs`, which lets what the user allowed
 //! once through.
 
@@ -21,7 +23,7 @@ use crate::change_description::ChangeDescription;
 use crate::component_kind::ComponentKind;
 use crate::representation::{EntityKind, string_field};
 use crate::validation::ValidationDiagnostic;
-use crate::{CadAttribute, CadAttributeKind, ChangeEntry, ProjectSnapshot};
+use crate::{CadAttribute, CadAttributeKind, ChangeEntry, Object3d, ProjectSnapshot};
 
 /// The error that blocks the change with the description `change` from the project `before`
 /// to `after`, whose Change Entries are `entries`: about the first 3D Object among them
@@ -55,6 +57,31 @@ pub(crate) fn locked_object_error(
                 message,
             ))
         })
+        .or_else(|| {
+            let host = receiving_host(change, before, entries)?;
+            let message = locked_layer_message_of(before, host.id(), host_json(before, host)?)?;
+            Some(ValidationDiagnostic::entity_error_at(
+                host.record_path(),
+                host.id(),
+                message,
+            ))
+        })
+}
+
+/// The 3D Object of `before` that `change` puts components into, if its Change Entries
+/// `entries` say that it changes anything.
+pub(crate) fn receiving_host<'s>(
+    change: &ChangeDescription,
+    before: &'s ProjectSnapshot,
+    entries: &[ChangeEntry],
+) -> Option<&'s Object3d> {
+    let host = change.receiving_host().filter(|_| !entries.is_empty())?;
+    before.first_object(host)
+}
+
+/// The JSON of the record of the 3D Object `host`.
+pub(crate) fn host_json<'s>(snapshot: &'s ProjectSnapshot, host: &Object3d) -> Option<&'s Value> {
+    record_json(snapshot, Some(host.record_path()))
 }
 
 /// The message about the 3D Object of the Change Entry `entry` from `before` to `after` if
@@ -72,12 +99,24 @@ pub(crate) fn locked_layer_message(
         .and_then(|json| locked_layer(before, json))
         .or_else(|| new.and_then(|json| locked_layer(after, json)))?;
     let object = new.or(old)?;
-    Some(format!(
-        "{} {} liegt auf dem gesperrten Layer „{}“",
+    Some(on_locked_layer(entry.entity_id(), object, layer))
+}
+
+/// The same message about the 3D Object `id` with the record `object` in `snapshot`.
+pub(crate) fn locked_layer_message_of(
+    snapshot: &ProjectSnapshot,
+    id: &str,
+    object: &Value,
+) -> Option<String> {
+    Some(on_locked_layer(id, object, locked_layer(snapshot, object)?))
+}
+
+fn on_locked_layer(id: &str, object: &Value, layer: &CadAttribute) -> String {
+    format!(
+        "{} {id} liegt auf dem gesperrten Layer „{}“",
         article_and_type(object),
-        entry.entity_id(),
         layer.name()
-    ))
+    )
 }
 
 /// Whether a 3D Object whose record is `old` before and `new` after a change keeps it but

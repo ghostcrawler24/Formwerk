@@ -189,7 +189,10 @@ fn a_circle_of_blocks_is_an_error_too() {
     assert_eq!(
         codes,
         [
+            // As Blocks they must not name a host in the first place (#642).
+            ("freeform-001".into(), Some("blockWithHost".into())),
             ("freeform-001".into(), Some("hostCycle".into())),
+            ("freeform-002".into(), Some("blockWithHost".into())),
             ("freeform-002".into(), Some("hostCycle".into())),
         ]
     );

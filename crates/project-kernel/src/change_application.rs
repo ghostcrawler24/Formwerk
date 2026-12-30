@@ -399,6 +399,16 @@ pub enum ProjectChange {
     /// change of a type touches no 3D Object, deleting a type gives its values to the windows
     /// and doors that name it, and a locked one of them blocks it.
     ChangeOpeningTypes(Vec<CadAttributeEdit>),
+    /// „In Block aufnehmen“ and „Aus Block lösen“ (#642): Freiformen and Objekte go into another
+    /// component of any kind or out of theirs (see [`crate::MoveIntoBlock`]), each with all that
+    /// sits in it at any depth: role, `references.hostRef`, Storey and the folder of the files.
+    /// No component, one of another kind, an unknown host and taking out what sits in none are
+    /// an invalid change; a host that is the component itself or sits in it, and a chain without
+    /// a topmost Block are refused with a message for the user ([`ProjectKernelError::Refused`]).
+    /// The host keeps its record, but the locks hold for it as if it changed: nothing goes into
+    /// one on a locked Layer, and the AI puts nothing into one locked for it. Only an error it
+    /// would add blocks it, so that it mends a Block that names a host.
+    MoveIntoBlock(crate::MoveIntoBlock),
 }
 
 /// Input of „Wand anlegen“, in metres.

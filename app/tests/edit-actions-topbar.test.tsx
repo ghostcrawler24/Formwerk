@@ -33,5 +33,7 @@ test("the actions of the Edit Actions stand in the topbar in their old order", a
     "Schnittpunkt",
     "Auf Geschoss",
     "Bezugsseite",
+    "In Block aufnehmen",
+    "Aus Block lösen",
   ]);
 });

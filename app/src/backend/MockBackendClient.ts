@@ -36,6 +36,7 @@ import type {
   Criterion,
   ErrorMessage,
   ModelCommit,
+  MoveIntoBlock,
   NewSlab,
   NewSlabCutout,
   NewWall,
@@ -189,6 +190,7 @@ import { fitOpenings } from "./mock/changes/FitOpenings";
 import { flipOpenings } from "./mock/changes/FlipOpenings";
 import { moveOpenings } from "./mock/changes/MoveOpenings";
 import { multiplyOpening } from "./mock/changes/MultiplyOpening";
+import { moveIntoBlock } from "./mock/changes/MoveIntoBlock";
 import { rehostOpening } from "./mock/changes/RehostOpening";
 import { resetToType, saveAsType, takeIntoType, valueOrigins } from "./mock/changes/OpeningTypeValues";
 import {
@@ -2003,6 +2005,17 @@ export class MockBackendClient implements BackendClient {
       "Öffnung in andere Wand verschieben",
       "Die Öffnung wurde nicht in die andere Wand verschoben",
     );
+  }
+
+  /** „In Block aufnehmen“ and „Aus Block lösen“ (#642), see {@link moveIntoBlock}. */
+  moveIntoBlock(change: MoveIntoBlock): Promise<Result<ChangeResult, ErrorMessage>> {
+    return change.hostRef === null
+      ? this.#apply(moveIntoBlock(change), "Aus Block lösen", "Die Bauteile wurden nicht gelöst")
+      : this.#apply(
+          moveIntoBlock(change),
+          "In Block aufnehmen",
+          "Die Bauteile wurden nicht aufgenommen",
+        );
   }
 
   /** „Links/rechts spiegeln“ and „Aufschlag wechseln“ (#342), see {@link flipOpenings}. */

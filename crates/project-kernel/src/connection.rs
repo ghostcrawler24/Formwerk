@@ -38,7 +38,7 @@ use crate::component::slab::outline::write_old_outline;
 use crate::component_kind::ComponentKind;
 use crate::host_chain::with_hosted;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_arc_angle, wall_axis};
-use crate::representation::block_folder_path;
+use crate::representation::{block_folder_path, block_record_path, subblock_file_name};
 use crate::validation::CONNECTION_TOLERANCE;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectSnapshot};
@@ -349,7 +349,7 @@ pub(crate) struct RecordEdits<'a> {
 struct EditedRecord {
     entity_id: String,
     path: PathBuf,
-    /// Where the record was before [`RecordEdits::move_into_folder_of`] moved it.
+    /// Where the record was before [`RecordEdits::move_chain`] moved it.
     moved_from: Option<PathBuf>,
     json: Value,
 }
@@ -376,17 +376,40 @@ impl<'a> RecordEdits<'a> {
 
     /// Puts the record of the Subblock `object` and those of all that sits in it, at any depth,
     /// into the folder of the Block `block_id`, where every Subblock of a Block lies flat
-    /// (ADR 0022), each under its file name; their old files are deleted. Nothing in the records
-    /// changes: `references.hostRef` of `object` is up to the caller. A record in that folder
-    /// already is left alone. The one way a change takes a chain of hosts to another Block.
+    /// (ADR 0022), each under its file name, one that was a Block itself (`object.json`) under
+    /// its ID; their old files are deleted. Nothing in the records changes: `role` and
+    /// `references` of `object` are up to the caller. A record in that folder already is left
+    /// alone. The one way a change takes a chain of hosts to another Block.
     pub(crate) fn move_into_folder_of(&mut self, object: &Object3d, block_id: &str) {
+        self.move_chain(object, |object| {
+            block_folder_path(
+                block_id,
+                &subblock_file_name(object.id(), object.record_path()),
+            )
+        });
+    }
+
+    /// Like [`RecordEdits::move_into_folder_of`], but `object` becomes the Block (#642): its
+    /// record is the `object.json` of its own folder, with all that sits in it beside it.
+    pub(crate) fn move_into_own_folder(&mut self, object: &Object3d) {
+        let block_id = object.id();
+        self.move_chain(object, |object| {
+            if object.id() == block_id {
+                block_record_path(block_id)
+            } else {
+                block_folder_path(
+                    block_id,
+                    &subblock_file_name(object.id(), object.record_path()),
+                )
+            }
+        });
+    }
+
+    /// Moves the records of `object` and of all that sits in it to the path `path_of` gives.
+    fn move_chain(&mut self, object: &Object3d, path_of: impl Fn(&Object3d) -> PathBuf) {
         for object in with_hosted(self.snapshot, object) {
             let old_path = object.record_path();
-            let file_name = old_path.file_name().map_or_else(
-                || format!("{}.json", object.id()),
-                |name| name.to_string_lossy().into_owned(),
-            );
-            let path = block_folder_path(block_id, &file_name);
+            let path = path_of(object);
             if path == old_path || self.object_mut(object.id()).is_none() {
                 continue;
             }

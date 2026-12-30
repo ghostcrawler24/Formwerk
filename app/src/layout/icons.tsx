@@ -475,4 +475,15 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
     </>
   ),
   "this-project": <path d="M2.5 14.5v-11H7l1.5 2h7v9z" strokeLinejoin="round" />,
+  // A small box with an arrow into an open one (In Block aufnehmen, #642).
+  "take-into-block": (
+    <path
+      d="M10 5.5H2.5v10h10V8M4.8 13.2h4M15.5 2.5 7.5 10.5M7.5 6.8v3.7h3.7"
+      strokeLinejoin="round"
+    />
+  ),
+  // The same with the arrow out of it (Aus Block lösen, #642).
+  "release-from-block": (
+    <path d="M10 5.5H2.5v10h10V8M4.8 13.2h4M7.5 10.5l8-8M11.8 2.5h3.7v3.7" strokeLinejoin="round" />
+  ),
 };

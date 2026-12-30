@@ -8,8 +8,19 @@ import type { SceneOpening, SceneSlab, SceneWall } from "../backend/BackendClien
  */
 export type DrawnKind = "wall" | "slab" | SceneOpening["kind"];
 
+/**
+ * The Component Kinds no tool draws, by the name the core has for them: Freiform and Objekt,
+ * which may stand alone or sit in another component (#642, ADR 0022).
+ */
+export type UndrawnKind = "freeform" | "genericObject";
+
+/** Whether `kind`, the `objectType` of a component, is one no tool draws. */
+export function isUndrawnKind(kind: string): kind is UndrawnKind {
+  return kind === "freeform" || kind === "genericObject";
+}
+
 /** Whether `kind` is an opening of a wall, whose Edit Actions are its own (#337). */
-export function isOpeningKind(kind: DrawnKind): kind is SceneOpening["kind"] {
+export function isOpeningKind(kind: DrawnKind | UndrawnKind): kind is SceneOpening["kind"] {
   return kind === "window" || kind === "door";
 }
 

@@ -3,7 +3,7 @@
 //! of the merge commit; into `main` with the switch to the Main IDs (#458, ADR 0019).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -16,11 +16,13 @@ use super::{
     MergeAnswer, MergeFix, MergeInfo, MergeItemStatus, MergeOutcome, MergeResult, MergeResultEntry,
     MergeResultOperation, MergeState, Records, Side, kind_of,
 };
+use crate::component_kind::ComponentRole;
 use crate::id_counters::{ID_COUNTERS_RECORD, IdAssignment};
 use crate::id_rewrite::{OldId, rename_ids, renamed_id_line};
 use crate::opening_fit::fit_openings;
 use crate::opening_move::{OpeningMove, move_openings};
 use crate::record_diff::parameter_changes;
+use crate::representation::{BLOCK_RECORD, block_record_path, subblock_file_name};
 use crate::validation::{RECORD_SCHEMA_VERSION, validate_project};
 use crate::writing::format_project_record;
 use crate::{
@@ -312,21 +314,31 @@ pub(super) fn object_records(
 }
 
 /// `result` with the path of each Subblock in the folder of its topmost Block, but for one that
-/// lies where the target has it, below the same Block.
+/// lies where the target has it, below the same Block. The file name follows the role (#642):
+/// one that a side took into a Block or out of one is no longer the `object.json` of its own
+/// folder, or is it now, wherever the other side had it.
 fn in_folders_of_their_blocks(target: &Records, result: &Records) -> Records {
     let mut placed = result.clone();
+    let blocks = placed.iter_mut().filter(|(_, record)| {
+        record.host().is_none()
+            && record.json["role"] == ComponentRole::Block.record_text()
+            && record.path.file_name() != Some(BLOCK_RECORD.as_ref())
+    });
+    for (id, record) in blocks {
+        record.path = block_record_path(id);
+    }
+    let folders: BTreeMap<String, Option<PathBuf>> = placed
+        .iter()
+        .map(|(id, record)| (id.clone(), record.path.parent().map(Path::to_path_buf)))
+        .collect();
     for (id, record) in &mut placed {
         let Some(block) = topmost_block(result, id).filter(|block| block != id) else {
             continue;
         };
         let stays = target.get(id).is_some_and(|old| old.path == record.path)
             && topmost_block(target, id) == Some(block);
-        let folder = result[block].path.parent();
-        if !stays
-            && record.path.parent() != folder
-            && let (Some(folder), Some(file_name)) = (folder, record.path.file_name())
-        {
-            record.path = folder.join(file_name);
+        if !stays && let Some(folder) = &folders[block] {
+            record.path = folder.join(subblock_file_name(id, &record.path));
         }
     }
     placed

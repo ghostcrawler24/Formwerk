@@ -47,6 +47,9 @@ const HOST_CYCLE: &str = "hostCycle";
 /// The code of the Validation Error „Datei im falschen Ordner“ (ADR 0022): the record of a
 /// Subblock lies outside the folder of its topmost Block.
 const SUBBLOCK_OUTSIDE_BLOCK_FOLDER: &str = "subblockOutsideBlockFolder";
+/// The code of the Validation Error „Block mit Host“ (ADR 0022, #642): a 3D Object with the
+/// role Block names a host, though only a Subblock sits in one.
+const BLOCK_WITH_HOST: &str = "blockWithHost";
 /// How far apart in plan two connected wall ends may lie (metres): the tolerance of plan
 /// math.
 pub(crate) const CONNECTION_TOLERANCE: f64 = crate::plane::TOLERANCE;
@@ -839,11 +842,26 @@ fn validate_host_relationship(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    if string_field(json, "role") != Some(ComponentRole::Subblock.record_text()) {
+    let id = string_field(json, "id").unwrap_or("<unknown>");
+    let role = string_field(json, "role");
+    if role == Some(ComponentRole::Block.record_text())
+        && let Some(host_ref) = object_host_reference(json)
+    {
+        diagnostics.push(
+            ValidationDiagnostic::error(
+                Some(record.relative_path().to_path_buf()),
+                format!(
+                    "block object {id} must not declare references.hostRef: what sits in \
+                     {host_ref} is a subblock"
+                ),
+            )
+            .with_code(BLOCK_WITH_HOST),
+        );
+    }
+    if role != Some(ComponentRole::Subblock.record_text()) {
         return;
     }
 
-    let id = string_field(json, "id").unwrap_or("<unknown>");
     let Some(host_ref) = object_host_reference(json) else {
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),

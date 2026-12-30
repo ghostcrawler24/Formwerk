@@ -23,7 +23,8 @@ use serde_json::Value;
 use crate::change_description::ChangeDescription;
 use crate::connection::RecordEdits;
 use crate::layer_lock::{
-    article_and_type, locked_layer_message, only_connections_change, record_json,
+    article_and_type, host_json, locked_layer_message, locked_layer_message_of,
+    only_connections_change, receiving_host, record_json,
 };
 use crate::representation::{EntityKind, string_field};
 use crate::validation::ValidationDiagnostic;
@@ -132,8 +133,9 @@ pub(crate) fn change_ai_access(
 
 /// For a change of the AI: every 3D Object among the Change Entries `entries` of the change
 /// with the description `change` from `before` to `after` that is locked for the AI and not
-/// among `allowed_once`, with the error that names it, in the order of the entries. Empty
-/// for a change the locks leave alone (see the module).
+/// among `allowed_once`, with the error that names it, in the order of the entries, and last
+/// the host the change puts components into (#642), if that one is locked. Empty for a change
+/// the locks leave alone (see the module).
 pub(crate) fn locked_for_ai(
     change: &ChangeDescription,
     before: &ProjectSnapshot,
@@ -144,10 +146,22 @@ pub(crate) fn locked_for_ai(
     if change.exempt_from_locks() {
         return Vec::new();
     }
+    let is_allowed = |entity_id: &str| allowed_once.iter().any(|id| id == entity_id);
+    let host = receiving_host(change, before, entries)
+        .filter(|host| !is_allowed(host.id()))
+        .and_then(|host| {
+            let json = host_json(before, host)?;
+            let layer = locked_layer_message_of(before, host.id(), json);
+            let (lock, message) = lock_of(host.id(), json, layer, is_locked(json))?;
+            Some((
+                LockedForAi::new(host.id(), lock),
+                ValidationDiagnostic::entity_error_at(host.record_path(), host.id(), message),
+            ))
+        });
     entries
         .iter()
         .filter(|entry| entry.entity_kind() == EntityKind::Object3d)
-        .filter(|entry| !allowed_once.iter().any(|id| id == entry.entity_id()))
+        .filter(|entry| !is_allowed(entry.entity_id()))
         .filter_map(|entry| {
             let paths = entry.record_paths();
             let old = record_json(before, paths.before());
@@ -157,25 +171,32 @@ pub(crate) fn locked_for_ai(
             if only_connections_change(old, new) {
                 return None;
             }
-            let (lock, message) = if let Some(message) = locked_layer_message(before, after, entry)
-            {
-                (AiLock::Layer, message)
-            } else if old.is_some_and(is_locked) || new.is_some_and(is_locked) {
-                let message = format!(
-                    "{} {} ist für die KI gesperrt",
-                    article_and_type(object),
-                    entry.entity_id()
-                );
-                (AiLock::AiAccess, message)
-            } else {
-                return None;
-            };
+            let layer = locked_layer_message(before, after, entry);
+            let ai_access = old.is_some_and(is_locked) || new.is_some_and(is_locked);
+            let (lock, message) = lock_of(entry.entity_id(), object, layer, ai_access)?;
             Some((
                 LockedForAi::new(entry.entity_id(), lock),
                 ValidationDiagnostic::entity_error_at(path, entry.entity_id(), message),
             ))
         })
+        .chain(host)
         .collect()
+}
+
+/// What locks the 3D Object `id` with the record `object` for the AI, with the message that
+/// says so: `layer`, the message about its locked Layer, before its own AI Access, which is
+/// locked if `ai_access`; `None` if neither does.
+fn lock_of(
+    id: &str,
+    object: &Value,
+    layer: Option<String>,
+    ai_access: bool,
+) -> Option<(AiLock, String)> {
+    let by_layer = layer.map(|message| (AiLock::Layer, message));
+    by_layer.or_else(|| {
+        let message = format!("{} {id} ist für die KI gesperrt", article_and_type(object));
+        ai_access.then_some((AiLock::AiAccess, message))
+    })
 }
 
 /// The error for a record of a 3D Object whose `aiAccess` is neither `free` nor `locked`.

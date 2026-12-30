@@ -4,6 +4,7 @@ use std::path::Path;
 
 mod ai_access;
 mod axis_arc;
+mod block_move;
 mod branch_codes;
 mod cad_attribute_change;
 mod cad_attribute_table;
@@ -92,6 +93,7 @@ mod writing;
 
 pub use ai_access::{AiAccess, AiLock, LockedForAi, objects_locked_for_ai};
 pub use axis_arc::AxisArc;
+pub use block_move::MoveIntoBlock;
 pub use branch_codes::{
     BRANCH_CODES_RECORD, branch_code_of, branch_codes, branch_codes_text_with, parse_branch_codes,
     suggest_branch_code,

@@ -17,8 +17,8 @@ import { clientPoint } from "./planSupport";
 // Ein Bauteil, das kein Werkzeug zeichnet (Freiform, `freeform`), hat keine Einstellungen
 // (#557): Der Einstellungsdialog sagt das, statt die Parameterliste der Wand zu laden, im Projekt
 // wie auf einem anderen Model Branch. Die Pet Palette bietet ihm, was der Kern an jeder Art ändert:
-// Löschen und Auf Geschoss; für Verschieben, Drehen, Spiegeln, Erhöhen und Multiplizieren braucht
-// er eine Achse oder einen Umriss.
+// Löschen und Auf Geschoss, einer Freiform dazu In Block aufnehmen und Aus Block lösen (#642); für
+// Verschieben, Drehen, Spiegeln, Erhöhen und Multiplizieren braucht er eine Achse oder einen Umriss.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 const FREEFORM = "freeform-001";
@@ -195,8 +195,12 @@ test("a click on it opens the Pet Palette and starts nothing, nor does the key o
   expect(entries.map((entry) => entry.getAttribute("aria-label"))).toEqual([
     "Löschen",
     "Auf Geschoss",
+    "In Block aufnehmen",
+    "Aus Block lösen",
   ]);
-  expect(entries.map((entry) => entry.getAttribute("aria-pressed"))).toEqual(["false", "false"]);
+  expect(entries.map((entry) => entry.getAttribute("aria-pressed"))).toEqual(
+    entries.map(() => "false"),
+  );
   expect(deleteObjects).not.toHaveBeenCalled();
   expect(screen.queryByRole("dialog")).toBeNull();
 
