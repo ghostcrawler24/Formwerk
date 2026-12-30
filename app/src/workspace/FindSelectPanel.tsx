@@ -11,6 +11,7 @@ import type {
   ProjectUnits,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { LongSelect } from "../preview";
 import { createdIds, type ChangeHandler } from "./Changes";
 import { valueOf } from "./ParameterForm";
 import type { SelectionUpdate } from "./Selection";
@@ -198,7 +199,8 @@ interface Choices {
  * Aufbau and Baustoff are chosen from the entries of the project (`cadAttributes`, loaded
  * anew with every new `project`, so they follow „Attribute ändern“), with „keiner“ for
  * none; those of Geschoss from its Storeys; Höhe and Dicke are typed in the length unit of
- * the project, Name as a text.
+ * the project, Name as a text. The walls for „Wand“ are a {@link LongSelect} (#626): there can
+ * be thousands, and only the visible ones are in the DOM.
  *
  * „Auswählen“, „Hinzufügen“ and „Abziehen“ send the criteria to „nach Kriterien
  * auswählen“ (`selectByCriteria`), which the core evaluates, for the Storey of the view
@@ -517,6 +519,14 @@ function CriterionEditor({
           />
           {value.kind === "length" ? <span>{lengthSymbol(units)}</span> : null}
         </span>
+      ) : value.kind === "host" ? (
+        <LongSelect
+          className="field-input"
+          label="Wert"
+          value={row.value}
+          options={optionsOf(value, choices)}
+          onChoose={(chosen) => onChange((current) => ({ ...current, value: chosen }))}
+        />
       ) : (
         <select
           className="field-input"

@@ -1,11 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type ReactNode,
+} from "react";
 
 import type { ComponentEntry, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { AI_CHAT_PANEL } from "./AiChatPanel";
 import { useComponentListLoader } from "./ComponentListSource";
-import { componentLabel, groupComponents, type ComponentRow } from "./ComponentOrder";
+import { componentLabel, groupComponents, type ComponentGroup } from "./ComponentOrder";
 import type { ChangeHandler } from "./Changes";
 import { shownId } from "./IdAliases";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
@@ -63,6 +73,11 @@ export function placedNextToChat(
  * Access of its component (#225), as the Undo Step „Für KI sperren“ or „Für KI freigeben“,
  * whose answer goes to `handleChange`. It is the only change the panel makes.
  *
+ * Only the visible rows are in the DOM (#626), with the row that has the focus and the rows
+ * beside it, and for each row the heading of its group and, for a Subblock, its host; each
+ * row says its position in its list. A selection that does not come from a click in the list
+ * scrolls the group „Auswahl“ into view.
+ *
  * The button „Unter dem Chat“ puts the list below the KI-Chat instead of above it, for the
  * session (`placement`).
  *
@@ -88,15 +103,161 @@ export function ComponentListPanel({
     () => groupComponents(entries, project.storeys, selected ?? NOTHING),
     [entries, project.storeys, selected],
   );
-  const select = (entityId: string) => target?.select([entityId], "replace");
+  const rows = useMemo(() => listRows(groups), [groups]);
+
+  // The row with the focus, by its key.
+  const [focused, setFocused] = useState<string | null>(null);
+  // The components whose quantities are open: kept here, a row scrolled away is gone.
+  const [open, setOpen] = useState<ReadonlySet<string>>(NOTHING);
+  const scroller = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  // Where the list begins below the button: the virtualizer counts from the top of the scroller.
+  const [listTop, setListTop] = useState(0);
+  useLayoutEffect(() => {
+    // jsdom lays nothing out.
+    setListTop(list.current?.offsetTop ?? 0);
+  });
+
+  const withContext = useCallback(
+    (range: Range) => {
+      const shown = new Set(defaultRangeExtractor(range));
+      const at = focused === null ? -1 : rows.findIndex((row) => row.key === focused);
+      if (at >= 0) {
+        for (const index of [at - 1, at, at + 1]) {
+          if (index >= 0 && index < rows.length) {
+            shown.add(index);
+          }
+        }
+      }
+      for (const index of [...shown]) {
+        const row = rows[index];
+        if (row?.kind === "component") {
+          shown.add(row.heading);
+          if (row.host !== null) {
+            shown.add(row.host);
+          }
+        }
+      }
+      return [...shown].sort((a, b) => a - b);
+    },
+    [rows, focused],
+  );
+  const estimate = (index: number) =>
+    rows[index]?.kind === "heading" ? HEADING_HEIGHT : ROW_HEIGHT;
+  const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
+    count: rows.length,
+    getScrollElement: () => scroller.current,
+    getItemKey: (index) => rows[index].key,
+    estimateSize: estimate,
+    // Where nothing is laid out (jsdom, a hidden panel), a row keeps its estimated height.
+    measureElement: (element, entry, instance) =>
+      Math.round(entry?.borderBoxSize?.[0]?.blockSize ?? element.offsetHeight) ||
+      estimate(instance.indexFromElement(element)),
+    overscan: 5,
+    scrollMargin: listTop,
+    rangeExtractor: withContext,
+    useFlushSync: false,
+  });
+
+  // A selection made in the model brings its rows, at the top of the list, into view.
+  const fromList = useRef<string | null>(null);
+  const followed = useRef("");
+  const selection = [...(selected ?? NOTHING)].sort().join(" ");
+  useEffect(() => {
+    if (selection === followed.current) {
+      return;
+    }
+    // The list may not have the selected components yet.
+    if (selection !== "" && groups[0]?.key !== "selection") {
+      return;
+    }
+    followed.current = selection;
+    if (selection !== "" && selection !== fromList.current) {
+      virtualizer.scrollToIndex(0);
+    }
+    fromList.current = null;
+  }, [selection, groups, virtualizer]);
+
+  const select = (entityId: string) => {
+    fromList.current = entityId;
+    target?.select([entityId], "replace");
+  };
   const lock = (entry: ComponentEntry) =>
     void backend
       .changeAiAccess([entry.id], entry.aiAccess === "locked" ? "free" : "locked")
       .then(handleChange);
-  const actions = { selected: selected ?? NOTHING, select, lock, aliases: project.idAliases };
+  const toggle = (entityId: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (!next.delete(entityId)) {
+        next.add(entityId);
+      }
+      return next;
+    });
+  const actions: RowActions = {
+    selected: selected ?? NOTHING,
+    select,
+    lock,
+    aliases: project.idAliases,
+    open,
+    toggle,
+  };
+
+  const onFocus = (event: FocusEvent) => {
+    const index = (event.target as HTMLElement).closest("[data-index]")?.getAttribute("data-index");
+    setFocused(index == null ? null : (rows[Number(index)]?.key ?? null));
+  };
+  const onBlur = (event: FocusEvent) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      setFocused(null);
+    }
+  };
+
+  // The rows that are in the DOM, again in their groups and under their hosts. Each stands as
+  // far below the one before it as the rows left out between them are high.
+  const sections: { group: ComponentGroup; above: number; items: ShownItem[] }[] = [];
+  let end = listTop;
+  for (const { index, start, end: itemEnd } of virtualizer.getVirtualItems()) {
+    const row = rows[index];
+    const above = Math.max(start - end, 0);
+    end = itemEnd;
+    if (row.kind === "heading") {
+      sections.push({ group: row.group, above, items: [] });
+    } else if (row.host === null) {
+      sections.at(-1)?.items.push({ row, index, above, subblocks: [] });
+    } else {
+      sections.at(-1)?.items.at(-1)?.subblocks.push({ row, index, above, subblocks: [] });
+    }
+  }
+  const below = Math.max(listTop + virtualizer.getTotalSize() - end, 0);
+
+  const measured = (index: number, content: ReactNode) => (
+    <div ref={virtualizer.measureElement} data-index={index} className="component-list-measured">
+      {content}
+    </div>
+  );
+  const renderItem = ({ row, index, above, subblocks }: ShownItem): ReactNode => (
+    <li
+      key={row.entry.id}
+      className="component-list-item"
+      style={{ paddingTop: above }}
+      aria-posinset={row.position}
+      aria-setsize={row.count}
+    >
+      {measured(
+        index,
+        <ComponentButton entry={row.entry} actions={actions} />,
+      )}
+      {subblocks.length > 0 && (
+        <ul className="component-list-rows component-list-subblocks">
+          {subblocks.map(renderItem)}
+        </ul>
+      )}
+    </li>
+  );
 
   return (
-    <div className="component-list">
+    <div ref={scroller} className="component-list" onFocus={onFocus} onBlur={onBlur}>
       <button
         type="button"
         className="btn component-list-placement"
@@ -105,49 +266,97 @@ export function ComponentListPanel({
       >
         Unter dem Chat
       </button>
-      {groups.map((group) => (
-        <section key={group.key} className="component-list-group">
-          <h3 className="component-list-heading">{group.title}</h3>
-          <ul className="component-list-rows">
-            {group.rows.map((row) => (
-              <ComponentItem key={row.entry.id} row={row} actions={actions} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      <div ref={list} style={{ paddingBottom: below }}>
+        {sections.map(({ group, above, items }) => (
+          <section key={group.key} className="component-list-group" style={{ paddingTop: above }}>
+            {measured(
+              rows.findIndex((row) => row.kind === "heading" && row.group === group),
+              <h3 className="component-list-heading">{group.title}</h3>,
+            )}
+            <ul className="component-list-rows">{items.map(renderItem)}</ul>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
 
 const NOTHING: ReadonlySet<string> = new Set();
 
+/** The estimated heights of a row and of the heading of a group, in px, until measured. */
+const ROW_HEIGHT = 26;
+const HEADING_HEIGHT = 24;
+
 /**
- * What every row needs: the selected IDs, selecting a component, switching its Schloss and the
- * `idAliases` of the project state, by which a row shows the Main ID (#461).
+ * A line of the list as it scrolls: the heading of a group, or a component with the index of
+ * that heading and, for a Subblock, of its host, and its position in the `count` of its list.
+ */
+type ListRow =
+  | { readonly kind: "heading"; readonly key: string; readonly group: ComponentGroup }
+  | ComponentLine;
+
+interface ComponentLine {
+  readonly kind: "component";
+  readonly key: string;
+  readonly entry: ComponentEntry;
+  readonly heading: number;
+  readonly host: number | null;
+  readonly position: number;
+  readonly count: number;
+}
+
+/** A component in the DOM, with those of its Subblocks that are. */
+interface ShownItem {
+  readonly row: ComponentLine;
+  readonly index: number;
+  /** The height of the rows left out above it, in px. */
+  readonly above: number;
+  readonly subblocks: ShownItem[];
+}
+
+/** The lines of `groups` in the order they are shown: each Subblock after its host. */
+function listRows(groups: readonly ComponentGroup[]): ListRow[] {
+  const rows: ListRow[] = [];
+  for (const group of groups) {
+    const heading = rows.length;
+    rows.push({ kind: "heading", key: group.key, group });
+    group.rows.forEach(({ entry, subblocks }, at) => {
+      const host = rows.length;
+      const line = (
+        component: ComponentEntry,
+        under: number | null,
+        position: number,
+        count: number,
+      ): ComponentLine => ({
+        kind: "component",
+        key: `${group.key}/${component.id}`,
+        entry: component,
+        heading,
+        host: under,
+        position,
+        count,
+      });
+      rows.push(line(entry, null, at + 1, group.rows.length));
+      subblocks.forEach((subblock, n) => {
+        rows.push(line(subblock, host, n + 1, subblocks.length));
+      });
+    });
+  }
+  return rows;
+}
+
+/**
+ * What every row needs: the selected IDs, selecting a component, switching its Schloss, the
+ * `idAliases` of the project state, by which a row shows the Main ID (#461), and which
+ * quantities are open.
  */
 interface RowActions {
   readonly selected: ReadonlySet<string>;
   readonly select: (entityId: string) => void;
   readonly lock: (entry: ComponentEntry) => void;
   readonly aliases: ProjectState["idAliases"];
-}
-
-/** A component with the list of its Subblocks, indented under it. */
-function ComponentItem({ row, actions }: { row: ComponentRow; actions: RowActions }) {
-  return (
-    <li className="component-list-item">
-      <ComponentButton entry={row.entry} actions={actions} />
-      {row.subblocks.length > 0 && (
-        <ul className="component-list-rows component-list-subblocks">
-          {row.subblocks.map((subblock) => (
-            <li key={subblock.id} className="component-list-item">
-              <ComponentButton entry={subblock} actions={actions} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </li>
-  );
+  readonly open: ReadonlySet<string>;
+  readonly toggle: (entityId: string) => void;
 }
 
 /**
@@ -188,7 +397,11 @@ function ComponentButton({ entry, actions }: { entry: ComponentEntry; actions: R
           </svg>
         </button>
       </div>
-      <ComponentQuantities entry={entry} />
+      <ComponentQuantities
+        entry={entry}
+        open={actions.open.has(entry.id)}
+        toggle={() => actions.toggle(entry.id)}
+      />
     </>
   );
 }
@@ -209,11 +422,18 @@ const SLAB_QUANTITIES: readonly (readonly [key: string, label: string, unit: str
  * volume of each layer (`layer<n>Area`, `layer<n>Volume`, from the top). Nothing for a
  * component without.
  */
-function ComponentQuantities({ entry }: { entry: ComponentEntry }) {
-  const [open, setOpen] = useState(false);
+function ComponentQuantities({
+  entry,
+  open,
+  toggle,
+}: {
+  entry: ComponentEntry;
+  open: boolean;
+  toggle: () => void;
+}) {
   const quantities = entry.quantities;
   if (quantities !== undefined && quantities !== null && quantities.roughArea !== undefined) {
-    return <OpeningQuantities entry={entry} quantities={quantities} open={open} setOpen={setOpen} />;
+    return <OpeningQuantities entry={entry} quantities={quantities} open={open} toggle={toggle} />;
   }
   const area = quantities?.areaNet;
   const volume = quantities?.volumeNet;
@@ -243,7 +463,7 @@ function ComponentQuantities({ entry }: { entry: ComponentEntry }) {
         className="component-list-quantities"
         title={`${entry.id}: Fläche netto, Volumen`}
         aria-expanded={open}
-        onClick={() => setOpen((shown) => !shown)}
+        onClick={toggle}
       >
         Fläche netto {formatQuantity(area)} m² · Volumen {formatQuantity(volume)} m³
       </button>
@@ -271,12 +491,12 @@ function OpeningQuantities({
   entry,
   quantities,
   open,
-  setOpen,
+  toggle,
 }: {
   entry: ComponentEntry;
   quantities: Partial<Record<string, number>>;
   open: boolean;
-  setOpen: (open: (shown: boolean) => boolean) => void;
+  toggle: () => void;
 }) {
   const size = (width: string, height: string): string | undefined => {
     const [w, h] = [quantities[width], quantities[height]];
@@ -311,7 +531,7 @@ function OpeningQuantities({
         className="component-list-quantities"
         title={`${entry.id}: Rohbaufläche, Glasfläche`}
         aria-expanded={open}
-        onClick={() => setOpen((shown) => !shown)}
+        onClick={toggle}
       >
         Rohbaufläche {area("roughArea")} · Glasfläche {area("glassArea") ?? "–"}
       </button>
