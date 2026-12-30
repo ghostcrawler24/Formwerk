@@ -11,6 +11,8 @@
 
 use serde_json::{Map, Value};
 
+use crate::cad_attributes::CadAttributeKind;
+use crate::component::types::next_code;
 use crate::object_parameters::{
     ParameterDefinition, ParameterGroup, ParameterKind, ParameterSetting, ParameterValue, ROW,
     check_setting, json_rows, json_value,
@@ -27,6 +29,8 @@ pub enum InitialValue {
     /// Taken from the project when the record is made, e.g. the first Surface; the function
     /// gets the definition of the field, e.g. for the filter of a reference.
     FromProject(fn(&ProjectSnapshot, &ParameterDefinition) -> Option<ParameterValue>),
+    /// The next free code (Kürzel) of a type of this kind (`component/types.rs`).
+    NextCode(CadAttributeKind),
 }
 
 /// One field of a [`ParameterSchema`].
@@ -52,6 +56,16 @@ impl SchemaField {
             standard: None,
             initial: InitialValue::None,
             nullable: false,
+        }
+    }
+
+    /// The value of the field in a new record in `snapshot`; `None` for none.
+    fn initial_value(&self, snapshot: &ProjectSnapshot) -> Option<ParameterValue> {
+        match &self.initial {
+            InitialValue::None => None,
+            InitialValue::Value(value) => Some(value.clone()),
+            InitialValue::FromProject(initial) => initial(snapshot, &self.definition),
+            InitialValue::NextCode(kind) => next_code(snapshot, *kind),
         }
     }
 
@@ -207,11 +221,7 @@ impl ParameterSchema {
             .iter()
             .map(|field| ParameterSetting {
                 key: field.definition.key.clone(),
-                value: match &field.initial {
-                    InitialValue::None => None,
-                    InitialValue::Value(value) => Some(value.clone()),
-                    InitialValue::FromProject(initial) => initial(snapshot, &field.definition),
-                },
+                value: field.initial_value(snapshot),
             })
             .collect()
     }
@@ -231,9 +241,7 @@ impl ParameterSchema {
                     InitialValue::None if field.definition.condition.is_none() => {
                         field.standard.clone()
                     }
-                    InitialValue::None => None,
-                    InitialValue::Value(value) => Some(value.clone()),
-                    InitialValue::FromProject(initial) => initial(snapshot, &field.definition),
+                    _ => field.initial_value(snapshot),
                 },
             })
             .collect()

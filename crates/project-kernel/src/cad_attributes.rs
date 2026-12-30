@@ -11,16 +11,19 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::component::opening::standard_types::standard_types;
 use crate::component::slab::outline::{has_old_outline, write_old_outline};
-use crate::component_kind::ComponentKind;
+use crate::component::types::{StandardMaterials, all_types, standard_entries};
 use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
 use crate::line_types::{complete_line_types, standard_line_types};
 use crate::pen_sets::{complete_pen_sets, supplied_pen_set_entries};
+use crate::representation::string_field;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, format_project_record_one_line_from};
 use crate::{ChangedRecord, ProjectSnapshot};
+
+/// Name of the one Layer of the standard set, on which new 3D Objects of every kind go.
+const STANDARD_LAYER_NAME: &str = "Wand";
 
 /// The names of the supplied textures a Surface may name as `builtin:<name>`. The UI
 /// brings one picture for each; a Surface naming another is a Validation Error. The
@@ -55,7 +58,7 @@ pub enum CadAttributeKind {
     /// standard set either.
     LayerCombination,
     /// Fenstertyp (#344), in `cad/window-types.json`: a code, a name and the values that
-    /// the windows naming it in `references.typeRef` lack (see `component/opening/types.rs`).
+    /// the windows naming it in `references.typeRef` lack (see `component/types.rs`).
     WindowType,
     /// Türtyp (#344), in `cad/door-types.json`, like the Window Type for doors.
     DoorType,
@@ -217,9 +220,7 @@ pub(crate) fn standard_set(
     ] = &hatches;
     let [concrete, masonry, insulation, plaster, timber] = &materials;
 
-    let layers = vec![
-        json!({ "id": layer, "name": ComponentKind::Wall.default_layer_name(), "visible": true }),
-    ];
+    let layers = vec![json!({ "id": layer, "name": STANDARD_LAYER_NAME, "visible": true })];
 
     let solid = |id: &str, name: &str, pen: u32| {
         json!({
@@ -349,7 +350,7 @@ pub(crate) fn standard_set(
     // „Glas“ (#302, US 71) of the glazing of the Window and Door Types: a Surface 80 %
     // transparent, without texture, and its Building Material, after „Allgemein“ so that no ID
     // moves; only a new project, which gets the types, gets it.
-    let glass = with_types.then(|| {
+    if with_types {
         let surface = ids.next_id(CadAttributeKind::Surface.id_prefix());
         let material_id = ids.next_id(CadAttributeKind::BuildingMaterial.id_prefix());
         surface_entries.push(json!({
@@ -365,8 +366,14 @@ pub(crate) fn standard_set(
             300,
             [1.0, 2500.0, 750.0],
         ));
-        material_id
-    });
+    }
+    let materials: StandardMaterials = material_entries
+        .iter()
+        .filter_map(|entry| {
+            let field = |name| Some(string_field(entry, name)?.to_string());
+            Some((field("name")?, field("id")?))
+        })
+        .collect();
 
     let layer_of = |material: &str, thickness: f64, kind: LayerKind| json!({ "materialRef": material, "thickness": thickness, "kind": kind.value() });
     let assembly_entries = vec![
@@ -402,13 +409,10 @@ pub(crate) fn standard_set(
     .zip(CadAttributeKind::STANDARD)
     .map(|(entries, kind)| (kind, cad_file_text(kind, &entries)))
     .collect::<Vec<_>>();
-    if let Some(glass) = glass {
-        for (kind, component) in [
-            (CadAttributeKind::WindowType, ComponentKind::Window),
-            (CadAttributeKind::DoorType, ComponentKind::Door),
-        ] {
-            let entries = standard_types(&component, kind.id_prefix(), &glass, ids);
-            files.push((kind, cad_file_text(kind, &entries)));
+    if with_types {
+        for types in all_types() {
+            let entries = standard_entries(types, &materials, ids);
+            files.push((types.kind(), cad_file_text(types.kind(), &entries)));
         }
     }
     files
@@ -427,7 +431,7 @@ pub(crate) fn standard_set_records(
         .collect()
 }
 
-/// ID of the Layer for new walls and for 3D Objects without one: the Layer named „Wand“,
+/// ID of the Layer for new 3D Objects and for those without one: [`STANDARD_LAYER_NAME`],
 /// else the first Layer; `None` if the project has no Layer.
 pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
     let layers = || {
@@ -437,7 +441,7 @@ pub fn wall_layer(snapshot: &ProjectSnapshot) -> Option<String> {
             .filter(|entry| entry.kind() == CadAttributeKind::Layer)
     };
     layers()
-        .find(|layer| layer.name() == ComponentKind::Wall.default_layer_name())
+        .find(|layer| layer.name() == STANDARD_LAYER_NAME)
         .or_else(|| layers().next())
         .map(|layer| layer.id().to_string())
 }

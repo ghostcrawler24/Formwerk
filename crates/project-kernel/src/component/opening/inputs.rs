@@ -1,0 +1,131 @@
+//! What the cache key of an opening holds beside its own Project Record (#549, see
+//! `cache_inputs.rs`), and what the openings of a wall give to the key of the wall, whose body
+//! has their holes.
+
+use serde_json::Value;
+
+use super::corner::{corner_partner, legs_in};
+use super::slab_below::slab_below_inputs;
+use crate::ProjectSnapshot;
+use crate::component::cache_inputs::{
+    CacheInput, cad_inputs, material_inputs, met_inputs, storey_inputs,
+};
+use crate::component::component_module;
+use crate::component::door::pocket;
+use crate::component::types::type_input;
+use crate::component_kind::ComponentRole;
+use crate::representation::object_host_reference;
+
+/// What the hole of the opening `json` depends on beside its record and its wall: its type
+/// (#344), the slab below one measured from its top (#348) and the clearance of the pocket of
+/// a pocket door (#443).
+pub(in crate::component) fn shape_inputs(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+) -> Vec<CacheInput> {
+    let mut inputs: Vec<CacheInput> = type_input(snapshot, json).into_iter().collect();
+    inputs.extend(position_inputs(snapshot, json));
+    inputs
+}
+
+/// The inputs of the typed parameters of the opening `json`: its type, its host wall, the
+/// Building Materials `materials` of its parts, then the rest of [`shape_inputs`].
+pub(in crate::component) fn cache_inputs(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+    materials: Vec<String>,
+) -> Vec<CacheInput> {
+    let host: Vec<String> = object_host_reference(json)
+        .map(str::to_string)
+        .into_iter()
+        .collect();
+    let mut inputs: Vec<CacheInput> = type_input(snapshot, json).into_iter().collect();
+    inputs.extend(met_inputs(snapshot, &host));
+    inputs.extend(material_inputs(snapshot, materials));
+    inputs.extend(position_inputs(snapshot, json));
+    inputs
+}
+
+/// The inputs of the bounding box and the quantities of the opening `json`: its type, whose
+/// parts give the glass and the reveal; its wall, and of a corner window (#440) the wall of its
+/// second leg, each with its CAD Attributes and its Storeys, which give thickness and height;
+/// and the slab below one measured from its top (#348).
+pub(in crate::component) fn output_inputs(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+) -> Vec<CacheInput> {
+    let mut inputs: Vec<CacheInput> = type_input(snapshot, json).into_iter().collect();
+    let walls = [
+        ("host", object_host_reference(json).map(str::to_string)),
+        ("second leg in", corner_partner(snapshot, json)),
+    ];
+    for (role, id) in walls {
+        let Some((wall, record)) = id
+            .and_then(|id| snapshot.first_object(&id))
+            .and_then(|wall| Some((wall, snapshot.record(wall.record_path())?)))
+        else {
+            continue;
+        };
+        inputs.push(CacheInput::new(
+            wall.id(),
+            format!("\n# {role}\n{}", record.text()),
+        ));
+        if let Some(wall_json) = record.json() {
+            inputs.extend(cad_inputs(snapshot, wall_json));
+            inputs.extend(storey_inputs(snapshot, wall_json));
+        }
+    }
+    inputs.extend(slab_below_inputs(snapshot, json));
+    inputs
+}
+
+fn position_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+    let mut inputs = slab_below_inputs(snapshot, json);
+    inputs.extend(pocket::clearance_input(snapshot, json));
+    inputs
+}
+
+/// The components the wall `wall_id` hosts, in the order of the snapshot's 3D Objects: the text
+/// of each Project Record of a Subblock whose `references.hostRef` names the wall, readable or
+/// not, with its [`ComponentModule::shape_inputs`](crate::component::ComponentModule::shape_inputs);
+/// then each corner window whose second leg the wall cuts out of itself, being its partner
+/// wall (#440), with its type. Nothing for a wall without openings, so that its cache key
+/// stays as it was.
+pub(in crate::component) fn hosted_inputs(
+    snapshot: &ProjectSnapshot,
+    wall_id: &str,
+) -> Vec<CacheInput> {
+    let mut inputs = Vec::new();
+    for object in snapshot.objects_hosted_by([wall_id]) {
+        let Some(module) = component_module(object.kind())
+            .filter(|module| module.role() == ComponentRole::Subblock)
+        else {
+            continue;
+        };
+        let Some((record, json)) = snapshot
+            .record(object.record_path())
+            .and_then(|record| Some((record, record.json()?)))
+        else {
+            continue;
+        };
+        inputs.push(CacheInput::new(
+            object.id(),
+            format!("\n# hosts {}\n{}", object.id(), record.text()),
+        ));
+        inputs.extend(module.shape_inputs(snapshot, json));
+    }
+    for (object, _) in legs_in(snapshot, wall_id) {
+        let Some((record, json)) = snapshot
+            .record(object.record_path())
+            .and_then(|record| Some((record, record.json()?)))
+        else {
+            continue;
+        };
+        inputs.push(CacheInput::new(
+            object.id(),
+            format!("\n# leg of {}\n{}", object.id(), record.text()),
+        ));
+        inputs.extend(type_input(snapshot, json));
+    }
+    inputs
+}

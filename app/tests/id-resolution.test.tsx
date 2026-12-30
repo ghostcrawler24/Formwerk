@@ -182,6 +182,7 @@ test("the infobox of a wall that got its Main ID has the row „Früher“, in t
   await selectAt(ON_NEW_WALL);
   const row = await within(infobox()).findByRole("group", { name: "Früher" });
   expect(row).toHaveTextContent("wall~DA-m23ynw");
+  expect(within(row).getByText("wall~DA-m23ynw")).toHaveAttribute("title", "Branch ID von wall-002");
   await selectAt(ON_WALL_001);
   await waitFor(() =>
     expect(within(infobox()).queryByRole("group", { name: "Früher" })).toBeNull(),

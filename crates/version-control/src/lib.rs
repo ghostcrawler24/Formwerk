@@ -59,6 +59,19 @@ pub trait VersionControl {
         path: &str,
     ) -> Result<Option<String>, VersionControlError>;
 
+    /// The content of every file that lies directly in a folder of `parent` whose name begins
+    /// with `name_prefix`, in the last state of any of the commits `commit_ids`, each content
+    /// once, without a checkout (#553): with `objects` and `generic`, the records of the Objects.
+    /// Of the other folders only the names in `parent` are read, so asking for something no
+    /// commit has costs little, also in a large project with many branches.
+    fn files_in_folders(
+        &self,
+        project_folder: &Path,
+        commit_ids: &[String],
+        parent: &str,
+        name_prefix: &str,
+    ) -> Result<Vec<Vec<u8>>, VersionControlError>;
+
     /// The name of the author from the configuration of version control (for Git
     /// `user.name`), as [`VersionControl::commit`] would record it, e.g. for an entry of a
     /// Comment Thread (#383); `None` if it is missing or empty.

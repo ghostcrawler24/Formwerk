@@ -337,7 +337,7 @@ fn each_field_of_a_criterion_belongs_to_every_component_or_to_a_kind() {
         "touchesArea",
     ];
     assert_eq!(criterion_fields([]), common);
-    assert_eq!(criterion_fields([&ComponentKind::Beam]), common);
+    assert_eq!(criterion_fields([&ComponentKind::Freeform]), common);
     assert_eq!(
         criterion_fields([&ComponentKind::Wall]),
         [

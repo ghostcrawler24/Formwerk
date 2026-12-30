@@ -11,6 +11,7 @@ export const REFERENCE_SIDE_ACTION: EditActionDescription = {
   name: "Bezugsseite",
   icon: "reference-side",
   shortcut: null,
+  kinds: ["wall"],
   hotspots: [],
   contextMenu: true,
   refusal: (selection, walls) =>

@@ -2,15 +2,11 @@
 //! F01–F03 und drei Türtypen T01–T03 als Daten. Ein Typ ist ein Name mit den Werten, die ein
 //! Fenster bzw. eine Tür von ihm übernimmt; die Werte stehen als Einstellungen mit den
 //! Schlüsseln der Feldtabelle da und gehen durch dieselbe Schreibfunktion wie ein Wert, den
-//! ein Nutzer im Editor einträgt (`types::write_type_value`), so liegen sie in der Form in der
+//! ein Nutzer im Editor einträgt (`types::standard_entries`), so liegen sie in der Form in der
 //! Datei, in der Fenster und Tür sie lesen. Maße (Breite, Höhe) und Höhe gehören nach Spec
 //! zum Fenster, nicht zum Typ: „80/200“ im Namen ist die übliche Größe.
 
-use serde_json::{Value, json};
-
-use super::types::write_type_value;
-use crate::component_kind::ComponentKind;
-use crate::id_counters::IdAssignment;
+use crate::component::types::{StandardMaterials, StandardType};
 use crate::object_parameters::{ParameterSetting, ParameterValue};
 
 fn number(key: &str, value: f64) -> ParameterSetting {
@@ -62,8 +58,12 @@ fn division_fields(fields: &[[&str; 2]]) -> ParameterSetting {
     }
 }
 
-/// The Window Types of the standard set: name and values, the glazing of `glass`.
-fn window_types(glass: &str) -> [(&'static str, Vec<ParameterSetting>); 3] {
+/// The Building Material of glazing and glass doors, by its name in the standard set.
+const GLASS: &str = "Glas";
+
+/// The Window Types of the standard set: name and values, the glazing of [`GLASS`].
+pub(in crate::component) fn window_types(materials: &StandardMaterials) -> Vec<StandardType> {
+    let glass = &materials[GLASS];
     let sills = || {
         vec![
             switch("sillExterior", true),
@@ -80,7 +80,7 @@ fn window_types(glass: &str) -> [(&'static str, Vec<ParameterSetting>); 3] {
             text("glazing.materialRef", glass),
         ]
     };
-    [
+    vec![
         (
             "Holz-Metall 1-flüglig",
             [
@@ -112,8 +112,9 @@ fn window_types(glass: &str) -> [(&'static str, Vec<ParameterSetting>); 3] {
     ]
 }
 
-/// The Door Types of the standard set: name and values, the leaf of the glass door of `glass`.
-fn door_types(glass: &str) -> [(&'static str, Vec<ParameterSetting>); 3] {
+/// The Door Types of the standard set: name and values, the leaf of the glass door of [`GLASS`].
+pub(in crate::component) fn door_types(materials: &StandardMaterials) -> Vec<StandardType> {
+    let glass = &materials[GLASS];
     let door = |leaf: &str, thickness: f64, frame: &str, frame_width: f64| {
         vec![
             text("doorKind", "single"),
@@ -125,7 +126,7 @@ fn door_types(glass: &str) -> [(&'static str, Vec<ParameterSetting>); 3] {
             switch("handle", true),
         ]
     };
-    [
+    vec![
         ("Innentür 80/200", door("plain", 0.04, "wraparound", 0.05)),
         (
             "Wohnungseingang 90/210",
@@ -140,35 +141,4 @@ fn door_types(glass: &str) -> [(&'static str, Vec<ParameterSetting>); 3] {
             .concat(),
         ),
     ]
-}
-
-/// The entries of the standard set for the window or door `kind`, with IDs of `prefix` from
-/// `ids` and the codes `F01`–`F03` or `T01`–`T03`; their glass is the Building Material
-/// `glass`.
-pub(crate) fn standard_types(
-    kind: &ComponentKind,
-    prefix: &str,
-    glass: &str,
-    ids: &mut IdAssignment<'_>,
-) -> Vec<Value> {
-    let (letter, types) = match kind {
-        ComponentKind::Door => ('T', door_types(glass)),
-        _ => ('F', window_types(glass)),
-    };
-    types
-        .into_iter()
-        .enumerate()
-        .map(|(index, (name, settings))| {
-            let mut entry = json!({
-                "id": ids.next_id(prefix),
-                "code": format!("{letter}{:02}", index + 1),
-                "name": name,
-                "values": {}
-            });
-            for setting in &settings {
-                write_type_value(kind, &mut entry, setting);
-            }
-            entry
-        })
-        .collect()
 }

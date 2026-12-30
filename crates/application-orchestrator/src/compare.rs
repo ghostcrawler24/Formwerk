@@ -8,11 +8,12 @@
 //! there is hidden in the commit too, also on a Layer hidden only in the Working Changes.
 //! The 3D view (#390) marks the same way over all Storeys. The base can also be the last
 //! commit of another branch or a commit of the history, and a view on another branch compares
-//! the last commit of that branch instead of the open project (#394).
+//! the last commit of that branch instead of the open project (#394). A commit from before the
+//! migration of the old Freeforms (#553) is compared with the IDs they have since.
 
 use std::sync::Arc;
 
-use project_kernel::{EntityKind, ProjectSnapshot};
+use project_kernel::{EntityKind, ProjectSnapshot, with_freeforms_as_in};
 use serde::{Deserialize, Serialize};
 
 use crate::model_commit::version_control_error;
@@ -94,7 +95,8 @@ struct Compared {
     /// The last commit of the branch of the view and its state; `None` for the open project.
     subject: Option<(String, Arc<ProjectSnapshot>)>,
     base_commit_id: Option<String>,
-    base: Option<Arc<ProjectSnapshot>>,
+    /// The state of that commit, and what it is kept under for drawing.
+    base: Option<(StateKey, Arc<ProjectSnapshot>)>,
     changes: Vec<WorkingChange>,
     marks: Vec<CompareMark>,
 }
@@ -126,16 +128,16 @@ impl Orchestrator {
             storey_id: storey_id.to_string(),
             branch: branch.map(str::to_string),
         })?;
-        let base_scene = match (&compared.base_commit_id, &compared.base) {
-            (Some(commit_id), Some(base)) => {
+        let base_scene = match &compared.base {
+            Some((key, base)) => {
                 let view = compared
                     .subject
                     .as_ref()
                     .map(|(_, subject)| subject.as_ref());
                 let (painter, states) = self.base_painter(view);
-                painter.storey(states, StateKey::Commit(commit_id.clone()), base, storey_id)
+                painter.storey(states, key.clone(), base, storey_id)
             }
-            _ => None,
+            None => None,
         }
         // A Storey the commit does not have has nothing in it.
         .unwrap_or_else(|| empty_scene(storey_id));
@@ -165,16 +167,16 @@ impl Orchestrator {
             Some((commit_id, _)) => self.commit_model_scene(commit_id)?,
             None => self.current_project()?.scenes.all_storeys.clone(),
         };
-        let base_scene = match (&compared.base_commit_id, &compared.base) {
-            (Some(commit_id), Some(base)) => {
+        let base_scene = match &compared.base {
+            Some((key, base)) => {
                 let view = compared
                     .subject
                     .as_ref()
                     .map(|(_, subject)| subject.as_ref());
                 let (painter, states) = self.base_painter(view);
-                painter.all_storeys(states, StateKey::Commit(commit_id.clone()), base)
+                painter.all_storeys(states, key.clone(), base)
             }
-            _ => AllStoreysScene::default(),
+            None => AllStoreysScene::default(),
         };
         let model = StateModel::marked(scene, &base_scene, compared.marks);
         Ok(CompareModelScene {
@@ -203,7 +205,10 @@ impl Orchestrator {
             CompareBase::Commit { id } => Some(id.clone()),
         };
         let base = match &base_commit_id {
-            Some(commit_id) => Some(self.commit_snapshot(commit_id)?),
+            Some(commit_id) => Some((
+                StateKey::Commit(commit_id.clone()),
+                self.commit_snapshot(commit_id)?,
+            )),
             None => None,
         };
         let subject = match branch {
@@ -214,8 +219,18 @@ impl Orchestrator {
             Some((_, snapshot)) => snapshot.as_ref(),
             None => &self.current_project()?.snapshot,
         };
+        let base =
+            base.map(
+                |(key, base)| match (with_freeforms_as_in(&base, current), &base_commit_id) {
+                    (Some(migrated), Some(commit_id)) => (
+                        StateKey::MigratedCommit(commit_id.clone()),
+                        Arc::new(migrated),
+                    ),
+                    _ => (key, base),
+                },
+            );
         let summary = match &base {
-            Some(base) => self.summary_of(base, current),
+            Some((_, base)) => self.summary_of(base, current),
             None => self.summary_of(&ProjectSnapshot::empty(&folder), current),
         };
         let changes: Vec<WorkingChange> =

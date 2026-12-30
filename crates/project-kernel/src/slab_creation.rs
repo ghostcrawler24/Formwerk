@@ -7,7 +7,7 @@ use crate::cad_attributes::wall_layer;
 use crate::component::renovation::{self, RENOVATION_STATUS};
 use crate::component::slab::outline::OutlinePoint;
 use crate::component::slab::write_new_slab;
-use crate::component_kind::ComponentKind;
+use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::id_counters::IdAssignment;
 use crate::object_parameters::{ParameterValue, check_setting};
 use crate::representation::block_record_path;
@@ -30,7 +30,7 @@ pub(crate) fn create_slab(
         id: &id,
         record_schema_version: RECORD_SCHEMA_VERSION,
         record_type: "slab",
-        role: "block",
+        role: ComponentRole::Block.record_text(),
         name: ComponentKind::Slab.display_name(),
         layer_ref: wall_layer(snapshot),
         references: SlabReferencesJson {

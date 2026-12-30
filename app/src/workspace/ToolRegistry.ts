@@ -8,9 +8,6 @@
  */
 
 import type {
-  ErrorMessage,
-  ParameterSetting,
-  Result,
   SceneMesh,
   SceneOpening,
   SceneSlab,
@@ -20,6 +17,7 @@ import type { ActionIcon, InfoboxField } from "../layout/contract";
 import type { KeyCombination } from "../shortcuts/useShortcuts";
 import type { PreviewShape, ViewportDrag, ViewportHotspot, ViewportPointer } from "../viewport";
 import type { ChangeHandler } from "./Changes";
+import type { DrawnKind } from "./ComponentKinds";
 import type { Eyedropper, EyedropperAction } from "./Eyedropper";
 import type { InputAids } from "./InputAids";
 import { MARQUEE_TOOL } from "./Marquee";
@@ -28,7 +26,9 @@ import type { PointerField } from "./PointerField";
 import { SELECTION_TOOL } from "./SelectionTool";
 import { SLAB_TOOL } from "./SlabTool";
 import type { SelectableScene, Selection } from "./Selection";
-import { WALL_TOOL, type WallTool, type WallSegment } from "./WallTool";
+import type { ToolMethod } from "./ToolMethod";
+import type { ToolPresets } from "./ToolPresets";
+import { WALL_TOOL, type WallSegment } from "./WallTool";
 import { WINDOW_TOOL } from "./WindowTool";
 import { DOOR_TOOL } from "./DoorTool";
 
@@ -53,6 +53,43 @@ export type ToolId = (typeof TOOLS)[number]["id"];
 export const DEFAULT_TOOL: ToolId = TOOLS[0].id;
 
 /**
+ * The tool that draws components of the Component Kind `kind`, as the core names it (e.g. the
+ * `objectType` of the Bauteil-Liste); `undefined` for a kind no tool draws, e.g. the Freiform
+ * (`freeform`), which therefore has no settings, no Pipette and no Spritze.
+ */
+export function toolOfKind(kind: string): DrawingTool | undefined {
+  return DRAWING_TOOLS.find((tool) => tool.draws.kind === kind);
+}
+
+/** A tool that draws components. */
+export type DrawingTool = ToolDescription & { readonly draws: DrawnComponent };
+
+/** Those of {@link TOOLS} that draw components, in their order. */
+export const DRAWING_TOOLS: readonly DrawingTool[] = (TOOLS as readonly ToolDescription[]).filter(
+  (tool): tool is DrawingTool => tool.draws !== undefined,
+);
+
+/** What a tool says of the components it draws, without being on or rendered. */
+export interface DrawnComponent {
+  /** Their Component Kind, which also names the presets and the parameter list of the tool. */
+  readonly kind: DrawnKind;
+  /** The page of the tool, a file in `Documentation/zeichenwerkzeuge/`, e.g. `wand.md`. */
+  readonly page: string;
+  /** Its article and name, as messages name one like the kernel, e.g. „Die Wand“. */
+  readonly named: string;
+  /**
+   * The kinds whose fields of the selected component the infobox leaves out while the tool is
+   * on, since it shows the same ones for the next component; missing for none.
+   */
+  readonly hidesInfoboxOf?: readonly DrawnKind[];
+  /**
+   * What the settings dialog shows of a single one besides its parameter list, read from its
+   * scene: the angles of its edges (#322), or where it reaches beyond its wall (ADR 0018).
+   */
+  readonly settingsExtra?: "edgeAngles" | "protrusions";
+}
+
+/**
  * A tool of the Tool Registry: its ID, its action in the toolbar (name, symbol and title),
  * its key, and `use`, a hook that gives its {@link ToolInstance} with `context` for every
  * render, on or not.
@@ -69,6 +106,12 @@ export interface ToolDescription {
   /** The key that switches it on; `null` without one. */
   readonly shortcut: KeyCombination | null;
   /**
+   * The components it draws; missing for a tool that draws none, e.g. „Messen“. One that draws
+   * changes the project: while a long action runs (#502), it cannot be switched on, and the one on
+   * takes no clicks and keys; what it has begun goes on afterwards.
+   */
+  readonly draws?: DrawnComponent;
+  /**
    * The tools whose {@link shortcut} lays it over them instead of switching them off, e.g.
    * „Messen“ over „Wand“ with M (#164): the one beneath keeps its state, its palette and its
    * Live-Anzeige, but takes no clicks and keys until the one over it goes back (Escape, its
@@ -81,11 +124,6 @@ export interface ToolDescription {
    * (see `EditActions.ts`) start only under it, and a right click opens the context menu.
    */
   readonly editsSelection?: boolean;
-  /**
-   * Whether it draws components. While a long action runs (#502), it cannot be switched on, and
-   * the one on takes no clicks and keys; what it has begun goes on afterwards.
-   */
-  readonly changesProject?: boolean;
   readonly use: (context: ToolContext) => ToolInstance;
 }
 
@@ -112,7 +150,12 @@ export interface EditAction {
  * (infobox, palette, the pointer), the clicks, drags and Escape it takes while it is on.
  */
 export interface ToolInstance extends EditAction {
-  /** Its fields of the infobox while it is on, before those of the selection. */
+  /**
+   * Its methods: while the tool is on, also beneath one laid over it, the infobox shows them as
+   * the field „Methode“, first of all fields. Missing for a tool that draws no component.
+   */
+  readonly method?: ToolMethod;
+  /** Its fields of the infobox while it is on, after „Methode“ and before those of the selection. */
   readonly infobox: readonly InfoboxField[];
   /** The palette „Segment“ of a Polywand being drawn (#202); `null` or missing without one. */
   readonly palette?: SegmentChoice | null;
@@ -143,47 +186,16 @@ export interface ToolInstance extends EditAction {
   /** What switching the tool on does first, e.g. „Wand“ clears the selection. */
   readonly start?: () => void;
   /**
-   * The Werkzeug-Voreinstellungen of the next component the tool draws: the infobox shows
-   * their fields instead of those of the selection while the tool is on, Strg+T without a
-   * selection and a double click on its action open them, and the Pipette takes values into
-   * them. Only „Wand“ has them in M3.
+   * The Werkzeug-Voreinstellungen of the next component the tool draws (see `useToolPresets`):
+   * Strg+T without a selection and a double click on its action open them, and the Pipette on a
+   * component of that tool takes its values into them. Missing for a tool that draws none.
    */
   readonly presets?: ToolPresets;
-  /**
-   * The Werkzeug-Voreinstellungen of a tool of a component other than the wall, by the name
-   * of its tool: *Decke* (#305), *Fenster* (#331). Strg+T without a selection and a double
-   * click on its action open them, and the Pipette of that kind takes values into them. Apart
-   * from {@link ToolInstance.presets}, which the infobox of the wall and the Pipette of walls
-   * hang on.
-   */
-  readonly componentPresets?: ComponentToolPresets;
   /**
    * Takes a length in metres measured by a tool laid over it (see
    * {@link ToolDescription.liesOver}); `null` or missing while it takes none.
    */
   readonly takeLength?: ((metres: number) => void) | null;
-}
-
-/** The Werkzeug-Voreinstellungen of a tool (see {@link ToolInstance.presets}). */
-export interface ToolPresets
-  extends Pick<WallTool, "presets" | "savePresets" | "method" | "chooseMethod" | "activeLayer"> {
-  /** Opens the dialog „Werkzeug-Voreinstellungen“ for them. */
-  readonly open: () => void;
-}
-
-/**
- * The Werkzeug-Voreinstellungen of the tool of a component other than the wall (see
- * {@link ToolInstance.componentPresets}).
- */
-export interface ComponentToolPresets {
-  /** The tool whose presets they are, as `toolPresets` names it, e.g. `slab` or `window`. */
-  readonly tool: string;
-  /** The presets as saved, `null` until loaded. */
-  readonly parameters: readonly ParameterSetting[] | null;
-  /** Saves `settings` into the presets and loads them anew (no change to the project). */
-  readonly savePresets: (settings: ParameterSetting[]) => Promise<Result<null, ErrorMessage>>;
-  /** Opens the dialog „Werkzeug-Voreinstellungen“ for them. */
-  readonly open: () => void;
 }
 
 /** The Segmentart of the next piece of a Polywand, and how to choose another (#202). */
@@ -196,6 +208,8 @@ export interface SegmentChoice {
 export interface ToolContext {
   /** The Storey of the view. */
   readonly storeyId: string;
+  /** Its elevation in metres; missing for a Storey the project does not list. */
+  readonly elevation?: number;
   /**
    * What the view shows of it: the display meshes, the walls, the slabs (#307) and the
    * windows and doors (#331).
@@ -212,9 +226,12 @@ export interface ToolContext {
   readonly handleChange: ChangeHandler;
   /** The selection of the view. */
   readonly selection: Selection;
-  /** Whether the tool is on, also beneath one laid over it. */
+  /** Whether the tool is on, also beneath one laid over it and while a long action locks it. */
   readonly on: boolean;
-  /** Whether the tool is on and nothing lies over it: it takes the clicks and keys. */
+  /**
+   * Whether the tool is on, nothing lies over it and no long action locks it (#502, see
+   * {@link ToolDescription.draws}): it takes the clicks and keys.
+   */
   readonly active: boolean;
   /** Whether „Benutzerursprung setzen“ takes the clicks now, before every tool. */
   readonly settingOrigin: boolean;

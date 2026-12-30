@@ -8,12 +8,13 @@ import { findToolButton } from "./shellButtons";
 
 // Migration beim Öffnen (#465): Ist der aktuelle Branch noch im alten ID-System und hat Working
 // Changes, stellt das Öffnen ihn nicht um, sondern fragt wie vor einem Branch-Wechsel: Erst
-// committen…, Verwerfen und umstellen, Abbrechen. Bei Abbrechen bleibt er im alten Format; nach
-// Verwerfen steht der Commit „ID-System umgestellt“ im Verlauf.
+// committen…, Verwerfen und umstellen, Abbrechen. Die Frage nennt nur „das neue Format“, denn sie
+// gilt auch für eine Freiform aus der Zeit vor M5.3 (#553). Bei Abbrechen bleibt er im alten
+// Format; nach Verwerfen steht der Commit „ID-System umgestellt“ im Verlauf.
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 const QUESTION =
-  "Der Branch „variante“ ist noch im alten ID-System und wird jetzt umgestellt. Die Änderungen im Projekt lassen sich vorher committen oder verwerfen.";
+  "Der Branch „variante“ wird auf das neue Format umgestellt. Die Änderungen im Projekt lassen sich vorher committen oder verwerfen.";
 
 afterEach(() => {
   vi.restoreAllMocks();

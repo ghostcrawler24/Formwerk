@@ -26,6 +26,7 @@ export const OFFSET_ACTION: EditActionDescription = {
   name: "Versetzen",
   icon: "offset",
   shortcut: null,
+  kinds: ["wall"],
   hotspots: ["body"],
   refusal: (selection, walls) =>
     selection.size !== 1

@@ -20,9 +20,9 @@ import {
 } from "../Doors";
 import { inRecordOrder, openingEnds, openingsOf, overlapErrors } from "../Openings";
 import { typeRefError, typeValues, withoutTypeValues } from "../OpeningTypes";
-import { referenceAboveFloor } from "../SlabBelow";
+import { newParameters } from "../PresetFallbacks";
 import { sceneReveal } from "../Reveal";
-import { openingCentre, openingHost, openingParameterError } from "./CreateOpening";
+import { openingBottom, openingCentre, openingHost, openingParameterError } from "./CreateOpening";
 
 /**
  * „Tür anlegen“ (#335) like the core, as „Fenster anlegen“ (`CreateWindow.ts`): the next door
@@ -32,7 +32,8 @@ import { openingCentre, openingHost, openingParameterError } from "./CreateOpeni
  * width after a left anchor point, at a centre one or half its width before a right one,
  * rounded to 1e-9 m. A host that is no wall, an unknown key and a computed value are the
  * kernel's errors; an overlap with another opening of the wall and a value outside its bounds
- * block it in the kernel's wording.
+ * block it in the kernel's wording; what the presets name and the project lacks falls back, with
+ * the core's notice (see `newParameters`).
  */
 export function createDoor(door: NewDoor): MockChange {
   return (state, numbers) => {
@@ -42,14 +43,20 @@ export function createDoor(door: NewDoor): MockChange {
       return invalid(host);
     }
     const { scene, wall } = host;
-    const error = openingParameterError("door", door.parameters, MOCK_DOOR_PARAMETERS);
+    const { settings, notice } = newParameters(
+      "door",
+      MOCK_DOOR_PARAMETERS,
+      door.parameters,
+      state,
+    );
+    const error = openingParameterError("door", settings, MOCK_DOOR_PARAMETERS);
     if (error !== null) {
       return invalid(error);
     }
     // The presets with those of the door in their place, written in the order of the fields
     // like the core: a value applying only with another (#336) after it, and only if it applies.
     const merged: MockDoorParameters = { ...MOCK_DOOR_PRESETS };
-    for (const { key, value } of door.parameters) {
+    for (const { key, value } of settings) {
       merged[key] = value;
     }
     // The sides of the tool win over those of the parameters; a sliding door (#442) has no hinge,
@@ -77,10 +84,7 @@ export function createDoor(door: NewDoor): MockChange {
     const width = Number(values.width);
     const centre = openingCentre(door.anchor, door.distance, width);
     // From the top of the slab below it, the standard of a new door (#348).
-    const bottom = roundCoordinate(
-      Number(values.thresholdHeight) +
-        referenceAboveFloor(state, scene, wall, centre, values.heightReference),
-    );
+    const bottom = openingBottom(state, scene, wall, centre, values, "thresholdHeight");
     const added: SceneOpening = {
       entityId,
       hostId: wall.entityId,
@@ -123,7 +127,7 @@ export function createDoor(door: NewDoor): MockChange {
         project: { ...project, scenes },
         parameters: new Map(state.parameters).set(entityId, values),
       },
-      { numbers: { door: doorNumber } },
+      { numbers: { door: doorNumber }, notice },
     );
   };
 }

@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type {
   BackendClient,
@@ -20,9 +20,22 @@ export type ComponentListLoader = () => Promise<Result<ComponentEntry[], ErrorMe
 const ComponentListContext = createContext<ComponentListLoader | null>(null);
 
 /**
+ * The components of the open project that no view draws, by ID, each with its Storey (`null`
+ * without one): e.g. a Freiform or an imported Objekt, of which no scene has a part (#554). One
+ * on a hidden or locked Layer (#171) or hidden by the Umbau-Filter (#326) is not among them.
+ */
+export type UndrawnComponents = ReadonlyMap<string, string | null>;
+
+/** No such component, the same map on every render. */
+const NONE_UNDRAWN: UndrawnComponents = new Map();
+
+const UndrawnComponentsContext = createContext<UndrawnComponents>(NONE_UNDRAWN);
+
+/**
  * Gives the components inside one {@link ComponentListLoader} per state of the open project,
  * which they share (#497): the panels „Bauteile“, „KI-Chat“, „Kommentare“ and „Notizen“ all
- * need the list after every change, and the core is asked once.
+ * need the list after every change, and the core is asked once. The views get from it what they
+ * do not draw ({@link useUndrawnComponents}).
  */
 export function ComponentListProvider({
   project,
@@ -33,7 +46,43 @@ export function ComponentListProvider({
 }) {
   const backend = useBackend();
   const load = useMemo(() => loaderFor(backend, project), [backend, project]);
-  return <ComponentListContext.Provider value={load}>{children}</ComponentListContext.Provider>;
+  // Those of the last state stay until the list of the new one is there.
+  const [undrawn, setUndrawn] = useState(NONE_UNDRAWN);
+  useEffect(() => {
+    let current = true;
+    void undrawnOf(backend, project, load).then((found) => {
+      if (current && found !== null) {
+        setUndrawn((last) => (sameComponents(last, found) ? last : found));
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, project, load]);
+  return (
+    <ComponentListContext.Provider value={load}>
+      <UndrawnComponentsContext.Provider value={undrawn}>
+        {children}
+      </UndrawnComponentsContext.Provider>
+    </ComponentListContext.Provider>
+  );
+}
+
+/** The {@link UndrawnComponents} of the open project; none outside a {@link ComponentListProvider}. */
+export function useUndrawnComponents(): UndrawnComponents {
+  return useContext(UndrawnComponentsContext);
+}
+
+/**
+ * The IDs of the {@link UndrawnComponents} on the Storey `storeyId`, for the selection of its
+ * floor plan; `null` for those of every Storey, as in 3D. The same list until they change.
+ */
+export function useUndrawnIds(storeyId: string | null): readonly string[] {
+  const undrawn = useUndrawnComponents();
+  return useMemo(
+    () => [...undrawn].filter(([, on]) => storeyId === null || on === storeyId).map(([id]) => id),
+    [undrawn, storeyId],
+  );
 }
 
 /** The loader of the Bauteil-Liste for the current state of the open project. */
@@ -43,6 +92,58 @@ export function useComponentListLoader(): ComponentListLoader {
     throw new Error("useComponentListLoader needs a ComponentListProvider around the component");
   }
   return load;
+}
+
+/**
+ * The {@link UndrawnComponents} of `project`: those of its Bauteil-Liste of which no scene has a
+ * part and which a selection may take. The list says nothing of Layers, so where it has any such
+ * component, the core says which it would select (`selectByCriteria` without a criterion); most
+ * projects have none, and nothing more is asked. `null` if the core does not answer.
+ */
+async function undrawnOf(
+  backend: BackendClient,
+  project: ProjectState,
+  load: ComponentListLoader,
+): Promise<UndrawnComponents | null> {
+  const listed = await load();
+  if (listed.status === "error") {
+    return null;
+  }
+  const drawn = new Set(
+    [
+      ...project.allStoreysScene.meshes,
+      ...project.scenes.flatMap((scene) => [
+        ...scene.meshes,
+        ...scene.walls,
+        ...(scene.slabs ?? []),
+        ...(scene.openings ?? []),
+      ]),
+    ].map((part) => part.entityId),
+  );
+  const undrawn = listed.data.filter(({ id }) => !drawn.has(id));
+  if (undrawn.length === 0) {
+    return NONE_UNDRAWN;
+  }
+  const selectable = await backend.selectByCriteria([], null);
+  if (selectable.status === "error") {
+    return null;
+  }
+  const allowed = new Set(selectable.data);
+  const entries = new Map(listed.data.map((entry) => [entry.id, entry]));
+  // A Subblock stands on the Storey of its host.
+  const storeyOf = (entry: ComponentEntry): string | null =>
+    entry.storeyId ?? (entry.hostId == null ? null : (entries.get(entry.hostId)?.storeyId ?? null));
+  return new Map(
+    undrawn.filter(({ id }) => allowed.has(id)).map((entry) => [entry.id, storeyOf(entry)]),
+  );
+}
+
+/** Whether `left` and `right` have the same components on the same Storeys. */
+function sameComponents(left: UndrawnComponents, right: UndrawnComponents): boolean {
+  return (
+    left.size === right.size &&
+    [...left].every(([id, storeyId]) => right.has(id) && right.get(id) === storeyId)
+  );
 }
 
 /** The loader for the state `_project`, which only tells it from that of another state. */

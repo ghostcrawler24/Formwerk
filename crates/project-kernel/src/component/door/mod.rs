@@ -13,24 +13,19 @@ mod panels;
 pub(crate) mod pocket;
 pub(in crate::component) mod sliding;
 
-use std::collections::BTreeMap;
-
 use serde_json::{Value, json};
 
-use super::ComponentModule;
-use super::opening::{self, typed, types};
+use super::opening::module::Opening;
+use super::opening::{self, typed};
 use super::shape::round_length;
+use super::types::{self, ComponentTypes, FieldTable};
+use crate::cad_attributes::CadAttributeKind;
 use crate::component_kind::ComponentKind;
-use crate::connection::RecordEdits;
-use crate::derived_outputs::BoundingBox;
-use crate::object_parameters::{
-    ParameterDefinition, ParameterSetting, ParameterValue, check_condition, component, values_of,
-};
-use crate::plan_area::PlanPart;
+use crate::object_parameters::ParameterValue;
 use crate::project_settings::project_settings;
 use crate::representation::string_field;
 use crate::validation::{ValidationDiagnostic, ValidationSeverity};
-use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+use crate::{ProjectRecord, ProjectSnapshot};
 
 /// The code of the hint „schmale Tür“ (#347): the clear width of the door is below
 /// `minimumDoorClearWidth` of the Project Settings. A warning of its own kind, which the UI
@@ -41,18 +36,31 @@ const NARROW_DOOR: &str = "narrowDoor";
 /// exactly the minimum is wide enough, also after rounding.
 const NARROW_TOLERANCE: f64 = 1e-9;
 
+/// The Door Types (#344).
+pub(crate) static TYPES: ComponentTypes = ComponentTypes {
+    component: ComponentKind::Door,
+    kind: CadAttributeKind::DoorType,
+    code_pattern: "T{nn}",
+    fields: FieldTable {
+        schema: fields::door_fields,
+        record_path: fields::record_path,
+        read: fields::value_of,
+        write: fields::write,
+        bound_errors: fields::bound_errors,
+    },
+    own_groups: &opening::OWN_GROUPS,
+    own_keys: &[fields::HINGE_SIDE, fields::SWING_SIDE, fields::SLIDE_TO],
+    standard: opening::standard_types::door_types,
+};
+
 pub(super) struct Door;
 
-impl ComponentModule for Door {
-    fn kind(&self) -> ComponentKind {
-        ComponentKind::Door
+impl Opening for Door {
+    fn types() -> &'static ComponentTypes {
+        &TYPES
     }
 
-    fn id_prefix(&self) -> &'static str {
-        "door"
-    }
-
-    fn rules(&self) -> &'static [&'static str] {
+    fn opening_rules() -> &'static [&'static str] {
         &[
             "Die Tür ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).",
             "Die Öffnung darf über Länge und Höhe ihrer Wand hinausragen; das ist weder Fehler noch Warnung, nur der abgeleitete Wert protrudes (Richtungen top, bottom, start, end) und nichts, das zu reparieren ist. Ein Validation Error (Code subblockDetached), der jede Änderung blockiert, nach der er auftritt, ist nur eine Öffnung, deren Rohbaumaß (Länge entlang der Achse, Höhe über der Wandunterkante) keinen Punkt mit der Wand gemeinsam hat; Berühren an einer Kante oder Ecke genügt.",
@@ -74,61 +82,12 @@ impl ComponentModule for Door {
         ]
     }
 
-    fn criteria(&self) -> &'static [&'static str] {
+    fn opening_criteria() -> &'static [&'static str] {
         &["doorType", "typeRef", "host"]
     }
 
-    fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
-        Some(fields::door_fields().parameter_list())
-    }
-
-    fn record_path(&self, key: &str) -> Option<String> {
-        fields::record_path(key)
-    }
-
-    fn standard_values(&self, snapshot: &ProjectSnapshot) -> Option<Vec<ParameterSetting>> {
-        Some(fields::standard_values(snapshot))
-    }
-
-    /// The value of the door, else of its type, else the standard value (#344).
-    fn read(&self, snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
-        fields::value_of(key, &types::resolved(snapshot, json))
-    }
-
-    /// The settings written into the records of the doors at the paths of their fields, the
-    /// type as „Typ zuweisen“ (see [`types::assign`]); a setting whose condition does not
-    /// hold afterwards is an invalid change.
-    fn write(
-        &self,
-        snapshot: &ProjectSnapshot,
-        entity_ids: &[String],
-        settings: &[ParameterSetting],
-    ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
-        let mut edits = RecordEdits::new(snapshot);
-        for id in entity_ids {
-            let (_, list, _) = component(snapshot, id)?;
-            let json = edits
-                .object_mut(id)
-                .expect("a component with a readable record can be edited");
-            opening::height::keep_fixed_edge(json, settings);
-            for setting in fields::in_field_order(settings) {
-                if setting.key == types::TYPE_REF {
-                    types::assign(snapshot, &self.kind(), json, setting.value.as_ref());
-                } else {
-                    // The condition of a field by the values with the type (#344), e.g. the
-                    // share of the active leaf of a door whose type is double.
-                    let reads = types::resolved(snapshot, json).into_owned();
-                    fields::write_reading(json, setting, &reads);
-                }
-            }
-            let values = values_of(self, snapshot, &list, json);
-            for setting in settings.iter().filter(|setting| setting.value.is_some()) {
-                check_condition(&list, &values, id, &setting.key)?;
-            }
-        }
-        let mut records = edits.into_changed_records();
-        records.retain(|record| record.before() != record.after());
-        Ok(records)
+    fn part_materials(resolved: &Value) -> Vec<String> {
+        fields::materials(resolved)
     }
 
     /// The Kennwerte of an opening and those of the door (#434): `thresholdHeight`,
@@ -139,7 +98,7 @@ impl ComponentModule for Door {
     /// the wall (`pocket`) opens to neither side of it: no `swingSide`. `exteriorDirection` is
     /// the exterior side of its wall, as with a window, but found from the walls round it
     /// (#449): a door has no exterior side of its own.
-    fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
+    fn opening_key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
         let mut values = opening::key_values(snapshot, json);
         let resolved = types::resolved(snapshot, json);
         if let Some(ParameterValue::Number(height)) = fields::value_of("thresholdHeight", &resolved)
@@ -193,16 +152,20 @@ impl ComponentModule for Door {
         values
     }
 
-    fn validate(
-        &self,
+    fn check(
         snapshot: &ProjectSnapshot,
         record: &ProjectRecord,
         json: &Value,
     ) -> Vec<ValidationDiagnostic> {
         // The values as they resolve with the type (#344), e.g. its leaf and its reveal.
         let resolved = types::resolved(snapshot, json);
-        let mut diagnostics =
-            opening::validate(snapshot, record, &resolved, &self.kind(), "thresholdHeight");
+        let mut diagnostics = opening::validate(
+            snapshot,
+            record,
+            &resolved,
+            &TYPES.component,
+            "thresholdHeight",
+        );
         let id = string_field(json, "id").unwrap_or("<unknown>");
         let error = |message: String| {
             ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
@@ -230,23 +193,6 @@ impl ComponentModule for Door {
             diagnostics.extend(sliding::beyond_wall(snapshot, record, &resolved));
         }
         diagnostics
-    }
-
-    fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
-        opening::bounding_box(snapshot, json)
-    }
-
-    fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
-        opening::plan_parts(snapshot, json)
-    }
-
-    fn quantities(
-        &self,
-        snapshot: &ProjectSnapshot,
-        json: &Value,
-        derived: &DerivedModel,
-    ) -> BTreeMap<String, f64> {
-        opening::quantities(snapshot, json, derived)
     }
 }
 

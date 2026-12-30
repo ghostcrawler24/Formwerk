@@ -71,12 +71,17 @@ import {
 } from "./BuiltinTextures";
 import {
   markColours,
+  type MarkColours,
+  MarkMaterials,
   type ViewportDrawnMark,
   type ViewportMark,
-  type ViewportMarkChange,
   type ViewportMarks,
 } from "./Marks";
-import type { ViewportComparisonContent, ViewportModelComparison } from "./Comparison";
+import type {
+  ViewportCompareColours,
+  ViewportComparisonContent,
+  ViewportModelComparison,
+} from "./Comparison";
 import { createRenderer } from "./Viewport";
 import {
   ProposedShapes,
@@ -377,24 +382,13 @@ export class ModelViewport {
   #highlighted: ReadonlySet<string> = new Set();
   /** The marks of a state of a merge (#379), see {@link setMarks}. */
   #marks: ViewportMark[] = [];
-  /**
-   * The materials of the marks in their colours: created, updated, confirmed; deleted ones
-   * pale. `null` without marks.
-   */
-  #markMaterials: {
-    shown: Record<Exclude<ViewportMarkChange, "deleted"> | "confirmed", MeshLambertMaterial>;
-    deleted: Record<"deleted" | "confirmed", MeshLambertMaterial>;
-  } | null = null;
+  /** The materials of the marks in their colours; none without marks. */
+  readonly #markMaterials = new MarkMaterials(modelMarkMaterials);
   /** What the marks show deleted, from the common state; never hit by a click. */
   readonly #deleted = new Group();
   /** The Compare Mode (#390), see {@link setComparison}, and its materials. */
   #comparison: ViewportModelComparison | null = null;
-  #comparisonMaterials: {
-    unchanged: MeshLambertMaterial;
-    added: MeshLambertMaterial;
-    changed: MeshLambertMaterial;
-    deleted: MeshLambertMaterial;
-  } | null = null;
+  readonly #comparisonMaterials = new MarkMaterials(comparisonMaterials);
 
   /** The point the camera looks at and where it stands around it. */
   #target = new Vector3(0, 0, 0);
@@ -586,25 +580,10 @@ export class ModelViewport {
   setMarks(marks: ViewportMarks | null): void {
     this.#marks = marks === null ? [] : marks.marks.map((mark) => ({ ...mark }));
     this.#clearDeleted();
-    this.#disposeMarkMaterials();
-    if (marks !== null) {
-      const colours = markColours(marks.colours);
-      const marked = (colour: string) => new MeshLambertMaterial({ color: new Color(colour) });
-      const pale = (colour: string) =>
-        new MeshLambertMaterial({
-          color: new Color(colour),
-          transparent: true,
-          opacity: 0.3,
-          depthWrite: false,
-        });
-      this.#markMaterials = {
-        shown: {
-          created: marked(colours.created),
-          updated: marked(colours.updated),
-          confirmed: marked(colours.confirmed),
-        },
-        deleted: { deleted: pale(colours.deleted), confirmed: pale(colours.confirmed) },
-      };
+    if (marks === null) {
+      this.#markMaterials.dispose();
+    } else {
+      this.#markMaterials.set(markColours(marks.colours));
     }
     const deleted = new Map(
       this.#marks.filter(({ change }) => change === "deleted").map((mark) => [mark.entityId, mark]),
@@ -640,22 +619,11 @@ export class ModelViewport {
       return;
     }
     this.#comparison = comparison === null ? null : structuredClone(comparison);
-    this.#disposeComparisonMaterials();
     this.#clearDeleted();
-    if (comparison !== null) {
-      const plain = (colour: string) => new MeshLambertMaterial({ color: new Color(colour) });
-      const materials = {
-        unchanged: plain(comparison.colours.unchanged),
-        added: plain(comparison.colours.added),
-        changed: plain(comparison.colours.changed),
-        deleted: new MeshLambertMaterial({
-          color: new Color(comparison.colours.deleted),
-          transparent: true,
-          opacity: 0.3,
-          depthWrite: false,
-        }),
-      };
-      this.#comparisonMaterials = materials;
+    if (comparison === null) {
+      this.#comparisonMaterials.dispose();
+    } else {
+      const { deleted } = this.#comparisonMaterials.set(comparison.colours).fromBase;
       // Only overlaid has a changed component its old state from the base (#394).
       const fromBase = new Set(
         comparison.marks
@@ -673,7 +641,7 @@ export class ModelViewport {
         geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
         geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
         geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-        const shape = new Mesh(geometry, materials.deleted);
+        const shape = new Mesh(geometry, deleted);
         shape.name = mesh.entityId;
         this.#deleted.add(shape);
       }
@@ -798,7 +766,7 @@ export class ModelViewport {
         layerIndex,
         color: surface.color,
         // In the Compare Mode (#390) the colour the layer is drawn in, unless highlighted.
-        ...(this.#comparisonMaterials !== null && mesh.material instanceof MeshLambertMaterial
+        ...(this.#comparisonMaterials.groups !== null && mesh.material instanceof MeshLambertMaterial
           ? { compared: `#${mesh.material.color.getHexString()}` }
           : {}),
         ...(rendered ? { material: materialContent(surface) } : {}),
@@ -827,10 +795,10 @@ export class ModelViewport {
     cancelAnimationFrame(this.#frame);
     this.#clearObjects();
     this.#clearDeleted();
-    this.#disposeComparisonMaterials();
+    this.#comparisonMaterials.dispose();
     this.#highlightMaterial.dispose();
     this.#edgeMaterial.dispose();
-    this.#disposeMarkMaterials();
+    this.#markMaterials.dispose();
     this.#proposed.dispose();
     for (const texture of this.#textures.values()) {
       texture.dispose();
@@ -1060,24 +1028,10 @@ export class ModelViewport {
 
   /** The material `mark` is drawn in; only with marks. */
   #materialOfMark({ change, confirmed }: ViewportMark): MeshLambertMaterial {
-    const materials = this.#markMaterials!;
+    const materials = this.#markMaterials.groups!;
     return change === "deleted"
       ? materials.deleted[confirmed ? "confirmed" : "deleted"]
       : materials.shown[confirmed ? "confirmed" : change];
-  }
-
-  #disposeMarkMaterials(): void {
-    const materials = this.#markMaterials;
-    if (materials === null) {
-      return;
-    }
-    for (const material of [
-      ...Object.values(materials.shown),
-      ...Object.values(materials.deleted),
-    ]) {
-      material.dispose();
-    }
-    this.#markMaterials = null;
   }
 
   /**
@@ -1091,7 +1045,7 @@ export class ModelViewport {
     const materialOf = (surface: ResolvedSurface) =>
       rendered ? this.#pbrMaterial(surface) : this.#material(surface.color);
     const marks = new Map(this.#marks.map((mark) => [mark.entityId, mark]));
-    const comparison = this.#comparisonMaterials;
+    const comparison = this.#comparisonMaterials.groups?.shown ?? null;
     const changes = new Map(
       (this.#comparison?.marks ?? []).map((mark) => [mark.entityId, mark.change]),
     );
@@ -1225,14 +1179,6 @@ export class ModelViewport {
     return material;
   }
 
-  /** Frees the materials of the Compare Mode. */
-  #disposeComparisonMaterials(): void {
-    for (const material of Object.values(this.#comparisonMaterials ?? {})) {
-      material.dispose();
-    }
-    this.#comparisonMaterials = null;
-  }
-
   /** Removes the deleted components drawn from the marks or the Compare Mode. */
   #clearDeleted(): void {
     for (const shape of this.#deleted.children) {
@@ -1262,6 +1208,48 @@ export class ModelViewport {
     }
     this.#pbrMaterials.clear();
   }
+}
+
+/** A material in `colour` for a component of the scene. */
+function plainMaterial(colour: string): MeshLambertMaterial {
+  return new MeshLambertMaterial({ color: new Color(colour) });
+}
+
+/** A translucent material in `colour` for a component of another state than the scene's. */
+function paleMaterial(colour: string): MeshLambertMaterial {
+  return new MeshLambertMaterial({
+    color: new Color(colour),
+    transparent: true,
+    opacity: 0.3,
+    depthWrite: false,
+  });
+}
+
+/** The materials of the marks of a merge in `colours`; deleted components are pale. */
+function modelMarkMaterials(colours: MarkColours) {
+  return {
+    shown: {
+      created: plainMaterial(colours.created),
+      updated: plainMaterial(colours.updated),
+      confirmed: plainMaterial(colours.confirmed),
+    },
+    deleted: {
+      deleted: paleMaterial(colours.deleted),
+      confirmed: paleMaterial(colours.confirmed),
+    },
+  };
+}
+
+/** The materials of the Compare Mode in `colours`; what comes from the base is pale. */
+function comparisonMaterials(colours: ViewportCompareColours) {
+  return {
+    shown: {
+      unchanged: plainMaterial(colours.unchanged),
+      added: plainMaterial(colours.added),
+      changed: plainMaterial(colours.changed),
+    },
+    fromBase: { deleted: paleMaterial(colours.deleted) },
+  };
 }
 
 /** A Surface with every value filled in and the texture as the name of a known picture. */

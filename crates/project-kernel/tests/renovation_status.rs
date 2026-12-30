@@ -1,7 +1,7 @@
 //! The Renovation Status of a component (`renovationStatus`, #319) at Seam A (ADR 0001):
-//! `existing`, `demolish` or `new` in the frame of the record of every 3D Object, a parameter
-//! of the Main Node of every Component Kind and of the Werkzeug-Voreinstellungen, and a
-//! criterion of the selection. Without the field a component is new.
+//! `existing`, `demolish` or `new` in the frame of the record of every 3D Object, a field of
+//! the element in the parameter list of every Component Kind and in the
+//! Werkzeug-Voreinstellungen, and a criterion of the selection. Without the field a component is new.
 
 use project_kernel::{
     ChangeStatus, Criterion, NewWall, ParameterGroup, ParameterKind, ParameterSetting,
@@ -88,14 +88,13 @@ fn status(fixture: &ProjectFixture, id: &str) -> Option<ParameterValue> {
 }
 
 #[test]
-fn the_main_node_of_every_kind_has_the_renovation_status_once_before_the_description() {
+fn the_parameter_list_of_every_kind_has_the_renovation_status_once_before_the_description() {
     for tool in [
         "wall",
         "slab",
-        "column",
-        "beam",
         "window",
         "door",
+        "freeform",
         "genericObject",
     ] {
         let list = parameter_list(tool).expect("every kind has a parameter list");

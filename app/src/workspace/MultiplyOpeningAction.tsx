@@ -21,8 +21,8 @@ export const MULTIPLY_OPENING_ACTION: EditActionDescription = {
   name: "Öffnung multiplizieren",
   icon: "multiply",
   shortcut: null,
+  kinds: ["window", "door"],
   hotspots: ["body"],
-  forOpenings: true,
   refusal: (selection) =>
     selection.size === 1 ? null : "Nur eine Öffnung auf einmal lässt sich multiplizieren.",
   use: useMultiplyOpeningAction,

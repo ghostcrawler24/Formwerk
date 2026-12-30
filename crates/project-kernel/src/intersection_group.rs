@@ -173,8 +173,11 @@ impl JoinBodies {
                 })
                 .collect(),
         };
-        // The pairs of kinds that are cut against each other.
-        bodies.join(&ComponentKind::Wall, &ComponentKind::Slab, meets);
+        for kind in &ComponentKind::KNOWN {
+            for other in component_module(kind).map_or(&[][..], |module| module.cut_against()) {
+                bodies.join(kind, other, meets);
+            }
+        }
         bodies
     }
 
@@ -225,6 +228,16 @@ impl JoinBodies {
         self.bodies.iter().flatten()
     }
 
+    /// The IDs of all components the 3D Object at `position` in the snapshot is cut against,
+    /// of whatever kind; none without a body.
+    pub(crate) fn all_partners(&self, position: usize) -> Vec<String> {
+        self.bodies[position]
+            .iter()
+            .flat_map(|body| &body.partners)
+            .map(|(_, id)| id.clone())
+            .collect()
+    }
+
     /// The [`JoinBody::partners`] of the kind `kind` of the 3D Object at `position` in the
     /// snapshot; none without a body.
     pub(crate) fn partners(&self, position: usize, kind: &ComponentKind) -> Vec<String> {
@@ -236,7 +249,9 @@ impl JoinBodies {
     }
 }
 
-/// Whether `wall` and `slab` are cut against each other: their Layers intersect, their
+/// Whether `wall` and `slab`, or another two components whose kinds are cut against each other
+/// ([`ComponentModule::cut_against`](crate::component::ComponentModule::cut_against)), the one
+/// with a foot and a head first, are cut against each other: their Layers intersect, their
 /// bounding boxes overlap by more than [`TOLERANCE`] in every direction, the wall's foot or
 /// head lies from the slab's bottom to its top, and the footprint of the wall shares more than
 /// [`AREA_TOLERANCE`] with the outline of the slab less its cut-outs (where both can be read).

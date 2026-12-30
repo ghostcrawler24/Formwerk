@@ -28,6 +28,9 @@ const KEPT_STATES: usize = 8;
 pub(crate) enum StateKey {
     /// The state of a commit, by its ID; it never changes.
     Commit(String),
+    /// The state of a commit from before the migration of the old Freeforms, with the IDs the
+    /// state compared with it knows them by (`compare.rs`, #553).
+    MigratedCommit(String),
     /// The common state of the merge that runs.
     MergeCommon,
     /// A side of the merge that runs, after the answers so far.
@@ -107,7 +110,7 @@ impl StatePainter<'_> {
         key: StateKey,
         snapshot: &ProjectSnapshot,
     ) -> ProjectScenes {
-        let of_commit = matches!(key, StateKey::Commit(_));
+        let of_commit = matches!(key, StateKey::Commit(_) | StateKey::MigratedCommit(_));
         let state = states.of(key);
         let derived = match &state.derived {
             Some(derived) => Arc::clone(derived),

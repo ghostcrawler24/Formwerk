@@ -23,6 +23,7 @@ import { refused, type ChangeHandler } from "./Changes";
 import type { ContextMenuItem } from "./ContextMenu";
 import { useClipboardActions } from "./Clipboard";
 import { useCommentDialog } from "./CommentDialog";
+import { useUndrawnIds } from "./ComponentListSource";
 import { useOpenIssueDialog } from "./IssueDialog";
 import { useContextPick } from "./ContextPick";
 import { drawingAid, snapRadiusAt, snapsToPoints } from "./DrawingAid";
@@ -32,7 +33,7 @@ import type { InputAids } from "./InputAids";
 import { useLayerEntries } from "./LayerEntries";
 import { markedOf, touchedBy, useMarquee, useMarqueeSubjects } from "./Marquee";
 import type { PetPaletteEntry } from "./PetPalette";
-import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
+import { useObjectSettingsDialog, useToolPresetsDialog } from "./ObjectSettingsDialog";
 import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
 import { useSelectSame } from "./SelectSame";
 import {
@@ -51,6 +52,7 @@ import {
   type ToolId,
   type ToolInstance,
 } from "./ToolRegistry";
+import { methodField } from "./ToolMethod";
 import type { PointerField } from "./PointerField";
 import {
   EMPTY_TRACK,
@@ -211,10 +213,11 @@ export interface Tools {
  * all of that and then does nothing else; otherwise, with a tool that edits the selection on
  * a component, it opens the context menu (see {@link useContextPick}).
  *
- * The infobox shows the fields of the tool on, then, with exactly one wall selected, its
- * thickness, height and Reference Side, and a change there cancels a begun Edit Action first;
- * with a tool on that has Werkzeug-Voreinstellungen, those of the next wall instead (see
- * {@link useWallInfobox}). Strg+T opens the settings of the selection, without one the
+ * The infobox shows the field „Methode“ of the tool on (see {@link ToolInstance.method}), its
+ * other fields, e.g. the values of the next wall, and those of a tool laid over it; then, with
+ * exactly one component selected, its values, e.g. thickness, height and Reference Side of a
+ * wall (see {@link useWallInfobox}, not with „Wand“ on, which shows the next wall instead), and a
+ * change there cancels a begun Edit Action first. Strg+T opens the settings of the selection, without one the
  * Werkzeug-Voreinstellungen of the tool on, if it has some; with „Auswahl“ on there is nothing
  * to open, as in 3D.
  *
@@ -252,7 +255,7 @@ export function useTools({
   /** Takes a new user origin (Benutzerursprung), `null` for the project zero point. */
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
   handleChange: ChangeHandler;
-  /** The Storeys of the project, for the popup „Auf Geschoss“. */
+  /** The Storeys of the project, for the popup „Auf Geschoss“ and the elevation of this one. */
   storeys: readonly ProjectStorey[];
   /**
    * Takes the project state of the dialogs the tools open, e.g. the settings dialog, which
@@ -268,9 +271,14 @@ export function useTools({
   const [tool, setTool] = useState<ToolId>(DEFAULT_TOOL);
   const [over, setOver] = useState<ToolId | null>(null);
   const shownId = over ?? tool;
+  // Whether the tool that would take the clicks draws, and so takes none now.
+  const draws = REGISTRY[indexOf(shownId)].draws !== undefined;
+  const shownLocked = locked !== null && draws;
   const editable = REGISTRY[indexOf(tool)].editsSelection === true;
   const [selectionMethod] = useSessionSetting(SELECTION_METHOD);
-  const selection = useSelection(scene, selectionMethod);
+  // What the project has on the Storey without a drawing, e.g. a Freiform (#554).
+  const undrawn = useUndrawnIds(storeyId);
+  const selection = useSelection(scene, selectionMethod, undrawn);
   const [marquee] = useMarquee(storeyId);
   // The track of this tab; the tools get it with the input aids.
   const [track, setTrack] = useState<TrackState>(EMPTY_TRACK);
@@ -364,6 +372,8 @@ export function useTools({
   };
   /** Opens the settings dialog for the components `entityIds`, e.g. walls, slabs, windows. */
   const openSettings = useObjectSettingsDialog(onChanged);
+  // The dialog „Werkzeug-Voreinstellungen“, which each tool opens for its own.
+  useToolPresetsDialog();
   /** Opens the dialog „Kommentar“ for the components `entityIds` (#383). */
   const openComment = useCommentDialog(handleChange);
   /** Opens the dialog „Neues Issue“ for the components `entityIds` (#412). */
@@ -373,32 +383,20 @@ export function useTools({
   // values into the Werkzeug-Voreinstellungen of the tool that has them and switches it on.
   const latestInstances = useRef<readonly ToolInstance[]>([]);
   const latestSwitchTo = useRef<(next: ToolId) => void>(() => {});
-  const pipetteTarget = () =>
-    latestInstances.current.findIndex((instance) => instance.presets !== undefined);
-  // The tool with the presets of the slab, window (#332) or another kind, by its `tool`.
-  const componentTarget = (tool: string) =>
-    latestInstances.current.findIndex((instance) => instance.componentPresets?.tool === tool);
   const eyedropper = useEyedropper({
     walls: scene.walls,
     slabs: scene.slabs ?? [],
     openings: scene.openings ?? [],
-    saveComponentPresets: (tool, settings) => {
-      const presets = latestInstances.current[componentTarget(tool)]?.componentPresets;
+    savePresets: (kind, settings) => {
+      const presets = latestInstances.current.find(({ presets }) => presets?.tool === kind)?.presets;
       return presets === undefined
-        ? Promise.resolve({ status: "ok", data: null })
+        ? Promise.resolve({
+            status: "error",
+            error: { message: `Das Werkzeug „${kind}“ hat keine Einstellungen.` },
+          })
         : presets.savePresets(settings);
     },
-    savePresets: (settings) => {
-      const presets = latestInstances.current[pipetteTarget()]?.presets;
-      if (presets === undefined) {
-        return Promise.resolve({ status: "ok", data: null });
-      }
-      return presets.savePresets(settings);
-    },
-    onPicked: (tool) =>
-      latestSwitchTo.current(
-        REGISTRY[tool === "wall" ? pipetteTarget() : componentTarget(tool)].id as ToolId,
-      ),
+    onPicked: (tool) => latestSwitchTo.current(tool.id as ToolId),
     handleChange,
   });
   // The component under the pointer, as the last move reported it (#199).
@@ -410,12 +408,13 @@ export function useTools({
     instances.push(
       description.use({
         storeyId,
+        elevation: storeys.find(({ id }) => id === storeyId)?.elevation,
         scene,
         aids: tracked,
         handleChange: finished,
         selection,
         on: tool === description.id,
-        active: shownId === description.id && !(locked !== null && description.changesProject),
+        active: shownId === description.id && !shownLocked,
         settingOrigin: userOrigin.active,
         beneath:
           beneath === undefined
@@ -438,7 +437,12 @@ export function useTools({
   const current = instances[indexOf(tool)];
   const overInstance = over === null ? null : instances[indexOf(over)];
   const shown = overInstance ?? current;
-  useInfobox(shown.infobox);
+  // Those of the tool on stay beneath the one laid over it, e.g. of „Wand“ under „Messen“.
+  useInfobox([
+    ...(current.method === undefined ? [] : [methodField(current.method)]),
+    ...current.infobox,
+    ...(overInstance?.infobox ?? []),
+  ]);
 
   /** Ends the tool laid over another, back to that one as it was. Whether one lay over it. */
   const endOver = () => {
@@ -472,7 +476,7 @@ export function useTools({
 
   /** The key of `description`: lays it over the tool on if it may, else switches it on. */
   const choose = (description: ToolDescription) => {
-    if (description.changesProject && refused(activity.refusal(), handleChange)) {
+    if (description.draws !== undefined && refused(activity.refusal(), handleChange)) {
       return;
     }
     if (description.liesOver?.includes(tool) === true) {
@@ -487,11 +491,11 @@ export function useTools({
   // The list never changes, so the actions are offered in the same order on every render.
   for (const [index, description] of REGISTRY.entries()) {
     const id = description.id as ToolId;
-    const presets = instances[index].presets ?? instances[index].componentPresets;
+    const presets = instances[index].presets;
     useAction({
       ...description.action,
       group: "tool",
-      changesProject: description.changesProject,
+      changesProject: description.draws !== undefined,
       pressed: shownId === id,
       run: () => (over === id ? endOver() : switchTo(shownId === id ? DEFAULT_TOOL : id)),
       // After the two clicks, which switched it on and off again.
@@ -569,14 +573,14 @@ export function useTools({
       closePetPalette();
       escapeSteps.some((step) => step());
     },
-    // The settings of the selection; without one the presets of the active tool, which
-    // only the wall tool has in M3: with „Auswahl“ on there is nothing to open, as in 3D.
+    // The settings of the selection; without one the presets of the active tool, which only a
+    // tool that draws a component has: with „Auswahl“ on there is nothing to open, as in 3D.
     "Ctrl+T": () => {
       cancelEdit();
       if (selection.ids.size > 0) {
         openSettings([...selection.ids]);
       } else {
-        (current.presets ?? current.componentPresets)?.open();
+        current.presets?.open();
       }
     },
   });
@@ -603,6 +607,7 @@ export function useTools({
     storeyId,
     scenes: [{ ...scene, storeyId }],
     selection,
+    undrawn,
     subjects: limited.subjects,
     before: () => switchTo(DEFAULT_TOOL),
     handleChange,
@@ -622,11 +627,13 @@ export function useTools({
     layers,
   });
 
-  // The fields of the infobox for the selected wall, or with „Wand“ on for the next wall.
+  // The kinds the tool on shows the next one of instead of the selected.
+  const hidden = REGISTRY[indexOf(tool)].draws?.hidesInfoboxOf ?? [];
+  // The fields of the infobox for the selected wall; „Wand“ on shows the next wall instead.
   useWallInfobox({
     selection,
     walls: scene.walls,
-    wallTool: current.presets ?? null,
+    hidden: hidden.includes("wall"),
     onChange: cancelEdit,
     switchReferenceSide: () => runEditAction(REFERENCE_SIDE_ACTION),
     handleChange,
@@ -640,10 +647,12 @@ export function useTools({
     handleChange,
   });
 
-  // The fields of the infobox for the selected window (#332).
+  // The fields of the infobox for the selected window (#332); „Fenster“ and „Tür“ on show the
+  // next one instead.
   useWindowInfobox({
     selection,
     openings: scene.openings,
+    hidden: hidden.includes("window"),
     onChange: cancelEdit,
     handleChange,
   });
@@ -675,7 +684,6 @@ export function useTools({
 
   // From the first moment of a long action on, before `locked` shows it, nothing that would end
   // what is begun reaches the tool: it stays and goes on afterwards (#502).
-  const draws = REGISTRY[indexOf(shownId)].changesProject === true;
   const waits = () => refused(activity.refusal(), handleChange);
   const changing =
     draws || (REGISTRY[indexOf(shownId)].editsSelection === true && edits.editing !== undefined);
@@ -712,15 +720,21 @@ export function useTools({
       }
       trackPointer(pointer);
       eyedropper.onPointer(pointer);
-      shown.onPointer(pointer);
+      if (!shownLocked) {
+        shown.onPointer(pointer);
+      }
     },
     onPick: (entityId, pointer, hotspots) => {
-      if (userOrigin.active) {
+      if (userOrigin.active || shownLocked) {
         return;
       }
       shown.onPick?.(entityId, pointer, hotspots);
     },
-    onDoublePick: (entityId) => shown.onDoublePick?.(entityId),
+    onDoublePick: (entityId) => {
+      if (!shownLocked) {
+        shown.onDoublePick?.(entityId);
+      }
+    },
     onHover: (entityIds) => {
       setHoveredId(entityIds[0] ?? null);
       for (const instance of instances) {

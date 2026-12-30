@@ -15,7 +15,7 @@ use crate::cad_attributes::CadAttributeKind;
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
 use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
-use crate::component_kind::ComponentKind;
+use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::id_scheme::{has_id_prefix, is_branch_code, is_branch_id, marks_branch_id};
 use crate::merge::{is_merge_log_path, merge_log_warnings};
@@ -35,7 +35,10 @@ const STOREY_HEIGHT_TOLERANCE: f64 = 1e-9;
 
 /// Project Records every Formwerk project has, in the order their absence is reported.
 pub(crate) const REQUIRED_PROJECT_RECORDS: [&str; 2] = ["project.json", "storeys.json"];
-const OBJECT_ROLES: &[&str] = &["block", "subblock"];
+const OBJECT_ROLES: &[&str] = &[
+    ComponentRole::Block.record_text(),
+    ComponentRole::Subblock.record_text(),
+];
 /// How far apart in plan two connected wall ends may lie (metres): the tolerance of plan
 /// math.
 pub(crate) const CONNECTION_TOLERANCE: f64 = crate::plane::TOLERANCE;
@@ -761,17 +764,15 @@ fn validate_role_compatibility(
         return;
     };
 
-    let kind = ComponentKind::from_record_text(object_type);
-    if !kind.is_known() || !OBJECT_ROLES.contains(&role) {
+    // An unknown kind is reported by [`validate_object_type`] already.
+    let Some(module) = component_module(&ComponentKind::from_record_text(object_type)) else {
+        return;
+    };
+    if !OBJECT_ROLES.contains(&role) {
         return;
     }
 
-    let expected_role = if kind.is_hosted_opening() {
-        "subblock"
-    } else {
-        "block"
-    };
-
+    let expected_role = module.role().record_text();
     if role != expected_role {
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),
@@ -786,7 +787,7 @@ fn validate_storey_references(
     storey_ids: &BTreeSet<&str>,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    if string_field(json, "role") != Some("block") {
+    if string_field(json, "role") != Some(ComponentRole::Block.record_text()) {
         return;
     }
 
@@ -828,7 +829,7 @@ fn validate_host_relationship(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    if string_field(json, "role") != Some("subblock") {
+    if string_field(json, "role") != Some(ComponentRole::Subblock.record_text()) {
         return;
     }
 
@@ -849,7 +850,7 @@ fn validate_host_relationship(
         return;
     };
 
-    if host.role() != "block" {
+    if host.role() != ComponentRole::Block.record_text() {
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),
             format!("subblock {id} references host {host_ref}, but it is not a Block"),

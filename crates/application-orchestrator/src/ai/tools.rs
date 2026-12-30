@@ -153,7 +153,8 @@ fn select_by_criteria_tool() -> AiTool {
                       nur, was es im Projekt gibt; Treffer, die nur vorgeschlagen sind, \
                       nennt die Antwort unter proposed. Bauteile \
                       auf ausgeblendeten oder gesperrten Layern fehlen. Ändert nichts am Projekt. \
-                      Felder: type (Objekttyp, z. B. wall), layer (Layer-ID), assembly \
+                      Felder: type (Bauteilart: wall, slab, window, door, freeform für eine \
+                      Freiform, genericObject für ein Objekt), layer (Layer-ID), assembly \
                       (Assembly-ID, null für keine), buildingMaterial (Building-Material-ID), \
                       storey (ID des Base Storey; bei Fenstern und Türen das der Wand), height \
                       und thickness (Gesamtdicke, beide in Metern), name, renovationStatus \

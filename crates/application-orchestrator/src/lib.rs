@@ -80,6 +80,7 @@ mod components;
 mod criteria;
 mod door_creation;
 mod error;
+mod freeform_migration;
 mod github;
 mod history;
 mod id_migration;
@@ -311,7 +312,9 @@ struct OpenProject {
     /// shows it as a Warning.
     agent_guide_failure: Option<String>,
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
-    /// because of its Working Changes (#465); the state names it so the UI asks.
+    /// because of its Working Changes (#465); the state names it so the UI asks. The migration of
+    /// the old Freeforms waits for the same question (#553), so the name, which the UI knows,
+    /// says less than it holds.
     id_migration_pending: Option<String>,
     /// What became of the Branch IDs in a `main` without a commit when the project was opened
     /// (#544, `arrival_in_main.rs`).

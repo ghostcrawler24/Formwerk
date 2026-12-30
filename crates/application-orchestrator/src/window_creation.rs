@@ -67,7 +67,7 @@ pub struct NewWindow {
     pub anchor: OpeningAnchor,
     /// The side of the wall that faces outside, from the second click.
     pub exterior_side: WallSide,
-    /// The parameters of the window's Main Node, by the keys of its parameter list, e.g. the
+    /// The settings of the window, by the keys of its parameter list, e.g. the
     /// Werkzeug-Voreinstellungen: width, height, sill height, Layer.
     pub parameters: Vec<ParameterSetting>,
 }

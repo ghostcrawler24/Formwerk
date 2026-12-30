@@ -53,7 +53,7 @@ pub struct NewSlab {
     pub base_storey: String,
     /// The outline in plan, a closed ring of points, the last one joined back to the first.
     pub outline: Vec<OutlinePoint>,
-    /// The parameters of the slab's Main Node, by the keys of its parameter list, e.g. the
+    /// The settings of the slab, by the keys of its parameter list, e.g. the
     /// Werkzeug-Voreinstellungen: thickness or Assembly, Layer.
     pub parameters: Vec<ParameterSetting>,
 }

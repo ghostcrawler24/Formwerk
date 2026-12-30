@@ -6,7 +6,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use project_kernel::{ComponentKind, ProjectSnapshot, component_quantities, objects_locked_for_ai};
+use project_kernel::{
+    ComponentKind, ProjectSnapshot, component_module, component_quantities, objects_locked_for_ai,
+};
 use serde::Serialize;
 
 use crate::{AiAccess, Orchestrator, OrchestratorError, Stage};
@@ -43,14 +45,13 @@ pub struct ComponentEntry {
     pub quantities: Option<BTreeMap<String, f64>>,
 }
 
-/// The kinds whose quantities the list shows ([`ComponentEntry::quantities`]).
-const KINDS_WITH_QUANTITIES: [ComponentKind; 3] = [
-    ComponentKind::Slab,
-    ComponentKind::Window,
-    ComponentKind::Door,
-];
+/// Whether the list shows the quantities of `kind` ([`ComponentEntry::quantities`]), as its
+/// module says.
+fn lists_quantities(kind: &ComponentKind) -> bool {
+    component_module(kind).is_some_and(|module| module.lists_quantities())
+}
 
-/// The quantities of the components of [`KINDS_WITH_QUANTITIES`] by their ID.
+/// The quantities of the components whose kind [`lists_quantities`] by their ID.
 pub(crate) type ListedQuantities = HashMap<String, BTreeMap<String, f64>>;
 
 impl Orchestrator {
@@ -61,7 +62,11 @@ impl Orchestrator {
         let project = self.current_project()?;
         let quantities = project.quantities.get_or_init(|| {
             self.profiler.time(Stage::Quantities, || {
-                component_quantities(&project.snapshot, &project.derived, &KINDS_WITH_QUANTITIES)
+                let kinds = ComponentKind::KNOWN
+                    .into_iter()
+                    .filter(lists_quantities)
+                    .collect::<Vec<_>>();
+                component_quantities(&project.snapshot, &project.derived, &kinds)
             })
         });
         Ok(self
@@ -83,8 +88,7 @@ fn entries(snapshot: &ProjectSnapshot, quantities: &ListedQuantities) -> Vec<Com
             storey_id: object.storey_references().first().cloned(),
             host_id: object.host_reference().map(str::to_string),
             ai_access: AiAccess::locked_if(locked.contains(object.id())),
-            quantities: KINDS_WITH_QUANTITIES
-                .contains(object.kind())
+            quantities: lists_quantities(object.kind())
                 .then(|| quantities.get(object.id()).cloned())
                 .flatten(),
         })

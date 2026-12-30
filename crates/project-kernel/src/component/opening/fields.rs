@@ -9,8 +9,7 @@ use std::sync::LazyLock;
 
 use serde_json::Value;
 
-use super::types::TYPE_REF;
-use crate::cad_attributes::CadAttributeKind;
+use super::super::types::{ComponentTypes, TYPE_REF};
 use crate::object_parameters::{
     ParameterBound, ParameterDefinition, ParameterGroup, ParameterKind, ParameterOption,
     ParameterValue,
@@ -162,18 +161,17 @@ pub(in crate::component) fn installation_fields() -> [SchemaField; 3] {
 /// The table of [`installation_fields`], built once for reading them (#496).
 static INSTALLATION_FIELDS: LazyLock<[SchemaField; 3]> = LazyLock::new(installation_fields);
 
-/// The type of the opening (#344), `references.typeRef`: a Window Type of a window (`kind`
-/// [`CadAttributeKind::WindowType`]), a Door Type of a door, which it may lack (group
-/// Aufbau, like the Assembly of a wall). Writing it is „Typ zuweisen“ (see
-/// `opening/types.rs`).
-pub(in crate::component) fn type_field(kind: CadAttributeKind) -> SchemaField {
+/// The type of the opening (#344), `references.typeRef`, one of `types`: a Window Type of a
+/// window, a Door Type of a door, which it may lack (group Aufbau, like the Assembly of a
+/// wall). Writing it is „Typ zuweisen“ (see `component/types.rs`).
+pub(in crate::component) fn type_field(types: &ComponentTypes) -> SchemaField {
     SchemaField::new(ParameterDefinition {
         optional: true,
         ..ParameterDefinition::new(
             TYPE_REF,
             "Typ",
             ParameterGroup::Structure,
-            ParameterKind::CadAttribute(kind),
+            ParameterKind::CadAttribute(types.kind),
         )
     })
     .at(&format!("references.{TYPE_REF}"))

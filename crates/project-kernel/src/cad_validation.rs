@@ -23,8 +23,7 @@ use serde_json::Value;
 
 use crate::cad_attribute_table::pen_number_definition;
 use crate::component::contour::CUT_CONTOUR_LINE_TYPE_REF;
-use crate::component::opening::types::value_errors;
-use crate::component_kind::ComponentKind;
+use crate::component::types::{all_types, types_of_attribute, value_errors};
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
 use crate::object_parameters::ParameterDefinition;
@@ -197,7 +196,7 @@ pub(crate) fn validate_object_cad_references(
     }
     if let Some(sides) = parameters.get(SIDE_SURFACES) {
         let subject = format!("{object_type} {id}");
-        let names: Vec<&str> = sides_of(json).iter().map(|(side, _)| *side).collect();
+        let names: Vec<&str> = sides_of(json).iter().map(|side| side.name).collect();
         for message in side_surface_errors(&subject, object_type, &names, sides, snapshot) {
             diagnostics.push(error(message));
         }
@@ -854,9 +853,7 @@ impl<'a> EntryCheck<'a> {
                 (!exists).then(|| format!("Storey {id}"))
             }
             CriterionReference::OpeningType(id) => {
-                let resolves = [CadAttributeKind::WindowType, CadAttributeKind::DoorType]
-                    .into_iter()
-                    .any(|kind| resolves(self.snapshot, id, kind));
+                let resolves = all_types().any(|types| resolves(self.snapshot, id, types.kind()));
                 (!resolves).then(|| format!("Window or Door Type {id}"))
             }
         }
@@ -881,11 +878,8 @@ impl<'a> EntryCheck<'a> {
                 }
             }
         }
-        let component = match kind {
-            CadAttributeKind::DoorType => ComponentKind::Door,
-            _ => ComponentKind::Window,
-        };
-        for message in value_errors(&component, kind.label(), entry) {
+        let types = types_of_attribute(kind).expect("a component registers each kind of type");
+        for message in value_errors(types, entry) {
             self.error(message);
         }
     }

@@ -31,6 +31,7 @@ export const EDGE_OFFSET_ACTION: EditActionDescription = {
   name: "Kante versetzen",
   icon: "offset",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["edge"],
   use: useEdgeOffsetAction,
 };
@@ -56,6 +57,7 @@ export const EDGE_OFFSET_ALL_ACTION: EditActionDescription = {
   name: "Alle Kanten versetzen",
   icon: "offset-all",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["edge"],
   use: useEdgeOffsetAllAction,
 };
@@ -89,6 +91,7 @@ export const EDGE_CURVE_ACTION: EditActionDescription = {
   name: "Kante krümmen",
   icon: "curve",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["edge"],
   use: useEdgeCurveAction,
 };

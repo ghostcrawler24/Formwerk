@@ -80,7 +80,7 @@ pub enum ProjectChange {
     /// in one of them through `references.hostRef`, at any depth.
     DeleteObjects(Vec<String>),
     /// „Einstellungen ändern“: the components `entity_ids` (at least one) get the values of
-    /// `settings` for those parameters of their Main Node's parameter list (see
+    /// `settings` for those parameters of their parameter list (see
     /// [`crate::parameter_list`]) and keep every other field, unknown ones and their order
     /// included. A new Reference Side keeps the body where it is: the axis moves across to
     /// the new reference line, as with „Bezugsseite umschalten“. A thickness or an Assembly
@@ -408,7 +408,7 @@ pub struct NewWall {
     pub start: [f64; 2],
     /// End point of the axis in plan, `[x, y]`.
     pub end: [f64; 2],
-    /// The parameters of the wall's Main Node, by the keys of its parameter list (see
+    /// The settings of the wall, by the keys of its parameter list (see
     /// [`crate::parameter_list`]), written in this order, e.g. `height` and `thickness`, or
     /// `structure` `assembly` with `assemblyRef`. Without `referenceSide` the axis is the
     /// centre line; without `layerRef` the wall goes on the Layer „Wand“, else on the first.
@@ -431,7 +431,7 @@ pub struct NewSlab {
     /// The outline in plan, a closed ring of points in the project's frame, the last one
     /// joined back to the first (`placement.outline`, ADR 0013).
     pub outline: Vec<OutlinePoint>,
-    /// The parameters of the slab's Main Node, by the keys of its parameter list (see
+    /// The settings of the slab, by the keys of its parameter list (see
     /// [`crate::parameter_list`]), written in this order, e.g. `thickness`, or `structure`
     /// `assembly` with `assemblyRef`. Without `layerRef` the slab goes on the Layer „Wand“,
     /// else on the first.

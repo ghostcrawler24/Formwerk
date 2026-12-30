@@ -24,6 +24,8 @@ export const STOREY_MOVE_ACTION: EditActionDescription = {
   name: "Auf Geschoss",
   icon: "move-storey",
   shortcut: null,
+  kinds: ["wall", "slab"],
+  withoutTool: true,
   hotspots: [],
   refusal: (selection) => (selection.size === 0 ? "Nichts ausgewählt." : null),
   topbarOrder: 5,

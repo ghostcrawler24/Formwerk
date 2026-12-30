@@ -7,13 +7,12 @@
 use serde_json::{Value, json};
 
 use crate::cad_attributes::wall_layer;
-use crate::component::opening::types::{TYPE_REF, assign};
 use crate::component::renovation::{self, RENOVATION_STATUS};
-use crate::component_kind::ComponentKind;
+use crate::component::types::{ComponentTypes, TYPE_REF, assign};
+use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::round_coordinate;
 use crate::object_parameters::{ParameterSetting, ParameterValue, check_setting};
-use crate::parameter_schema::ParameterSchema;
 use crate::representation::block_folder_path;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::format_project_record;
@@ -30,13 +29,9 @@ pub enum OpeningAnchor {
 
 /// A new window or door, as „Fenster anlegen“ and „Tür anlegen“ give it, in metres.
 pub(crate) struct NewOpening<'a> {
-    /// `Window` or `Door`: the type of the record and the prefix of its ID.
-    pub(crate) kind: ComponentKind,
-    /// The fields of the kind.
-    pub(crate) schema: &'static ParameterSchema,
-    /// Writes a setting into the record of the kind (`window::fields::write`,
-    /// `door::fields::write`).
-    pub(crate) write: fn(&mut Value, &ParameterSetting),
+    /// The types of its kind, window or door, which name the kind (the type of the record and
+    /// the prefix of its ID) and its field table.
+    pub(crate) types: &'static ComponentTypes,
     /// ID of the wall that hosts the opening.
     pub(crate) host_ref: &'a str,
     /// Distance of the anchor point along the axis of the wall from its start, on an arc
@@ -44,7 +39,7 @@ pub(crate) struct NewOpening<'a> {
     pub(crate) distance: f64,
     /// Which point of the opening `distance` gives.
     pub(crate) anchor: OpeningAnchor,
-    /// The parameters of its Main Node, by the keys of its parameter list.
+    /// Its settings, by the keys of its parameter list.
     pub(crate) parameters: &'a [ParameterSetting],
     /// The sides from the tool (exterior side; hinge and swing side), which win over those of
     /// the parameters.
@@ -74,7 +69,7 @@ pub(crate) fn create_opening(
     snapshot: &ProjectSnapshot,
     opening: NewOpening<'_>,
 ) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
-    let kind = opening.kind.record_text();
+    let kind = opening.types.component.record_text();
     let host = opening.host_ref;
     if snapshot
         .first_object(host)
@@ -84,7 +79,7 @@ pub(crate) fn create_opening(
             "{kind} host {host} is no wall of the project"
         )));
     }
-    let schema = opening.schema;
+    let schema = opening.types.schema();
     let (status, parameters): (Vec<_>, Vec<_>) = opening
         .parameters
         .iter()
@@ -99,8 +94,8 @@ pub(crate) fn create_opening(
         "id": id,
         "recordSchemaVersion": RECORD_SCHEMA_VERSION,
         "type": kind,
-        "role": "subblock",
-        "name": opening.kind.display_name(),
+        "role": ComponentRole::Subblock.record_text(),
+        "name": opening.types.component.display_name(),
     });
     if let Some(layer) = wall_layer(snapshot) {
         json["layerRef"] = json!(layer);
@@ -117,12 +112,12 @@ pub(crate) fn create_opening(
         }
     }
     for setting in schema.in_field_order(&settings) {
-        (opening.write)(&mut json, setting);
+        opening.types.write(&mut json, setting);
     }
     // With a type of the presets the opening takes its values from it (#344), whatever the
     // presets hold besides.
     if let Some(setting) = parameters.iter().rfind(|setting| setting.key == TYPE_REF) {
-        assign(snapshot, &opening.kind, &mut json, setting.value.as_ref());
+        assign(snapshot, opening.types, &mut json, setting.value.as_ref());
     }
     let width = json
         .pointer("/parameters/opening/width")

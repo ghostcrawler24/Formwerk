@@ -317,6 +317,72 @@ fn the_guide_and_the_schema_of_the_slab_name_the_sides_top_bottom_and_edge() {
     assert_eq!(parameters["cutContourPen"]["type"], "integer", "{schema:#}");
 }
 
+/// The guide against ADR 0017 (#554): it is no file of the project, the AI reads it from the
+/// program and changes no file itself.
+#[test]
+fn the_guide_says_that_it_comes_from_the_program_and_that_the_ai_writes_no_file() {
+    let guide = generated("AGENTS.md");
+
+    let introduction = guide.split("\n## IDs\n").next().unwrap();
+    for text in [
+        "Diese Beschreibung liegt nicht darin",
+        "`read_project_file`",
+        "Du änderst keine Datei selbst",
+    ] {
+        assert!(introduction.contains(text), "{text}: {introduction}");
+    }
+    for text in [
+        "Dieser Ordner ist",
+        "Formwerk schreibt beides neu",
+        "Du änderst die Dateien direkt",
+    ] {
+        assert!(!guide.contains(text), "{text}");
+    }
+}
+
+/// The Provenance Log has a file per order and per merge; its old single file (#554) is in no
+/// part of the guide, the glossary included.
+#[test]
+fn the_guide_names_the_folders_of_the_provenance_and_not_the_old_file() {
+    let guide = generated("AGENTS.md");
+
+    assert!(guide.contains("- `provenance/ai/`: "));
+    assert!(guide.contains("- `provenance/merge/`: "));
+    let old: Vec<&str> = guide
+        .lines()
+        .filter(|line| line.contains("provenance.jsonl"))
+        .collect();
+    assert_eq!(old, Vec::<&str>::new());
+}
+
+/// Freiform and Objekt are two kinds (#554, ADR 0020), each with a section and a schema of its
+/// own; the section „IDs“ says that an old Freiform got another ID (#553).
+#[test]
+fn the_guide_describes_freeform_and_object_apart() {
+    let guide = generated("AGENTS.md");
+    let section = |heading: &str| {
+        let (_, text) = guide
+            .split_once(&format!("\n## {heading}\n"))
+            .unwrap_or_else(|| panic!("no section {heading}"));
+        text.split("\n## ").next().unwrap()
+    };
+
+    let freeform = section("Bauteilart `freeform` (Freiform)");
+    assert!(freeform.contains("parameters.size"), "{freeform}");
+    assert!(!freeform.contains("assetRef"), "{freeform}");
+    let object = section("Bauteilart `genericObject`");
+    assert!(object.contains("parameters.assetRef"), "{object}");
+    assert!(!object.contains("Freeform"), "{object}");
+    let ids = section("IDs");
+    assert!(ids.contains("`generic-001`"), "{ids}");
+    assert!(ids.contains("`freeform-001`"), "{ids}");
+    for kind in ["freeform", "genericObject"] {
+        let schema: serde_json::Value =
+            serde_json::from_str(&generated(&format!("schema/object.{kind}.schema.json"))).unwrap();
+        assert_eq!(schema["properties"]["type"]["const"], kind);
+    }
+}
+
 #[test]
 fn the_guide_equals_the_golden_file() {
     let guide = generated("AGENTS.md");
@@ -388,7 +454,7 @@ fn the_guide_of_version_6_names_the_new_shapes_and_a_second_opening_does_not_cha
     assert_eq!(second.status, AiOrderStatus::Answered, "{:?}", second.lines);
     let guide = read_guide(1);
     assert!(
-        guide.contains("<!-- Version der Agent-Doku: 15 -->"),
+        guide.contains("<!-- Version der Agent-Doku: 16 -->"),
         "{:?}",
         guide.lines().take(3).collect::<Vec<_>>()
     );

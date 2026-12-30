@@ -14,8 +14,8 @@ export const FIT_ACTION: EditActionDescription = {
   name: "In Wand einpassen",
   icon: "fit-to-wall",
   shortcut: null,
+  kinds: ["window", "door"],
   hotspots: ["body"],
-  forOpenings: true,
   contextMenu: true,
   refusal: (selection, _walls, place) =>
     (place?.openings ?? []).some(

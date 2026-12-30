@@ -263,7 +263,7 @@ fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_diff
         (
             Object3d,
             "objects/shared/object.json",
-            r#"{"id":"shared","recordSchemaVersion":1,"type":"column","role":"block","name":"Shared column","layerRef":"layer-001","references":{"baseStorey":"storey-ground"}}"#,
+            r#"{"id":"shared","recordSchemaVersion":1,"type":"slab","role":"block","name":"Shared slab","layerRef":"layer-001","references":{"baseStorey":"storey-ground"},"parameters":{"thickness":0.2}}"#,
         ),
         (
             View,
@@ -363,7 +363,7 @@ fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_diff
             .iter()
             .map(|object| (object.id(), object.object_type()))
             .collect::<Vec<_>>(),
-        [("shared", "column"), ("wall-001", "wall")]
+        [("shared", "slab"), ("wall-001", "wall")]
     );
     assert_eq!(
         snapshot
@@ -399,12 +399,12 @@ fn cross_kind_duplicates_follow_kind_precedence_even_when_record_paths_sort_diff
     assert_eq!(
         diagnostic_tuples(&report),
         [
-            // The column is named `shared` on purpose, which is no `column-` ID (#356).
+            // The slab is named `shared` on purpose, which is no `slab-` ID (#356).
             (
                 Error,
                 Some(Path::new("objects/shared/object.json")),
                 Some("shared"),
-                "3D Object id shared must begin with column- like every column"
+                "3D Object id shared must begin with slab- like every slab"
             ),
             // It has no hyphen either, which is no Main ID form (#457).
             (
@@ -694,6 +694,7 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
     // Golden metadata captured from the unchanged public derivation API for
     // these exact fixture bytes. In particular, the opening and View hashes
     // include the first host record, despite the last host winning validation.
+    // The hash of the window also holds the Storey of that host (#549).
     use DerivedOutputKind::{GeneratedViewGeometry, ObjectBoundingGeometry, QuantitySummary};
     assert_eq!(
         outputs
@@ -719,9 +720,9 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
             (
                 "window-001",
                 ObjectBoundingGeometry,
-                "67e7a6235412ef78",
+                "4c78a82f5a276207",
                 "project-kernel-derived-outputs-v4",
-                "window-001:object-bounds:project-kernel-derived-outputs-v4:67e7a6235412ef78"
+                "window-001:object-bounds:project-kernel-derived-outputs-v4:4c78a82f5a276207"
             ),
         ]
     );
@@ -749,9 +750,9 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
             (
                 "window-001",
                 QuantitySummary,
-                "67e7a6235412ef78",
+                "4c78a82f5a276207",
                 "project-kernel-derived-outputs-v4",
-                "window-001:quantity-summary:project-kernel-derived-outputs-v4:67e7a6235412ef78"
+                "window-001:quantity-summary:project-kernel-derived-outputs-v4:4c78a82f5a276207"
             ),
         ]
     );

@@ -39,14 +39,22 @@ export interface OpeningSnapResult {
   readonly reference: OpeningReference;
 }
 
+/** The bottom and the top edge of an opening above the floor of its wall. */
+export interface OpeningEdges {
+  readonly bottom: number;
+  readonly top: number;
+}
+
 /** What {@link snapOpening} is given. */
 export interface OpeningSnapInput {
   /** The centre of the opening along the wall, where the pointer is. */
   readonly centre: number;
   readonly width: number;
-  /** The bottom and top edge over the base of the wall; a flush only counts at another height. */
-  readonly bottom: number;
-  readonly top: number;
+  /**
+   * Its edges with its centre at `centre`; a flush only counts at another height than the
+   * neighbour's, and not where the edges are not known (`null`).
+   */
+  readonly edgesAt: (centre: number) => OpeningEdges | null;
   readonly wallLength: number;
   /** The other openings of the wall; not the one being moved. */
   readonly neighbours: readonly SceneOpening[];
@@ -81,8 +89,7 @@ export function snapOpening(input: OpeningSnapInput): OpeningSnapResult {
 
 function candidates({
   width,
-  bottom,
-  top,
+  edgesAt,
   wallLength,
   neighbours,
 }: OpeningSnapInput): Candidate[] {
@@ -138,11 +145,12 @@ function candidates({
   // A flush: an edge of the opening on the line of an edge of a neighbour at another height
   // (at the same height that is no flush but an overlap).
   sorted.forEach((opening, index) => {
-    if (opening.bottom < top - 1e-9 && bottom < opening.top - 1e-9) {
-      return;
-    }
     const { left, right } = edges[index];
     for (const centre of [left + half, right - half]) {
+      const own = edgesAt(centre);
+      if (own === null || sameHeight(own, opening)) {
+        continue;
+      }
       found.push({
         centre,
         snap: { kind: "openingFlush", text: `Flucht mit ${opening.entityId}`, along: centre },
@@ -151,6 +159,11 @@ function candidates({
     }
   });
   return found;
+}
+
+/** Whether two openings with the edges `a` and `b` have a height in common, by more than 1e-9 m. */
+export function sameHeight(a: OpeningEdges, b: OpeningEdges): boolean {
+  return a.bottom < b.top - 1e-9 && b.bottom < a.top - 1e-9;
 }
 
 /**

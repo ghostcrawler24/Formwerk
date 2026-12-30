@@ -57,11 +57,16 @@ Jede Project Entity hat eine stabile ID in einer von zwei Formen:
 Kommt ein Objekt mit Branch ID zum ersten Mal nach `main` (Merge, *Auswahl in main übernehmen*),
 bekommt es die nächste Main ID: Ordner, `id` und alle Verweise wechseln einmal, die Branch ID
 bleibt im Feld `branchId` direkt nach `id` stehen, und die Zuordnung Branch ID → Main ID steht in
-den Dateien unter `provenance/merge/` (`mainIds`). Danach ändert sich die ID nie mehr. Texte
-(Kommentare, Notizen, Commit-Texte) behalten die alte ID, wie sie geschrieben wurde.
+den Dateien unter `provenance/merge/` (`mainIds`). Danach ändert sich die ID nur noch in zwei
+Fällen: Wurde auf `main` gleichzeitig gearbeitet, rücken die eigenen, noch nicht gepushten Objekte
+nach. Und eine Freiform aus einem älteren Projekt, damals ein Objekt (`genericObject`) mit
+`parameters.kind` `primitive`, stellt Formwerk beim Öffnen auf die Art `freeform` um: Aus
+`generic-001` wird z. B. `freeform-001`, auch das steht in `mainIds`. Texte (Kommentare, Notizen,
+Commit-Texte) behalten die alte ID, wie sie geschrieben wurde.
 
 Die KI in Formwerk nimmt in Befehlen, `read_component` und `select_by_criteria` die Main ID oder
-eine frühere Branch ID und antwortet mit der aktuellen ID. Neue IDs vergibt Formwerk nach den
+eine frühere ID (die Branch ID, bei einer umgestellten Freiform die alte `generic-001`) und
+antwortet mit der aktuellen ID. Neue IDs vergibt Formwerk nach den
 Regeln des aktuellen Branch: Die KI gibt keine ID vor. Erfinde keine ID und schreibe keine um,
 weder `id` noch `branchId` noch einen Verweis.
 ";
@@ -181,13 +186,13 @@ fn unknown(name: &str) -> String {
     text
 }
 
-/// A Component Kind: its fields from the parameter list of its Main Node, as read_component
+/// A Component Kind: its fields from its parameter list, as read_component
 /// reads them (with the description, which every kind has), each with the path of its value
 /// in the record and the standard value of a new component in `snapshot`, and its rules.
 fn component(kind: &ComponentKind, snapshot: Option<&ProjectSnapshot>) -> String {
-    let mut text = match kind.display_name() {
-        "Bauteil" => format!("# Bauteilart `{}`\n\n", kind.record_text()),
-        name => format!("# Bauteilart `{}` ({name})\n\n", kind.record_text()),
+    let mut text = match kind.own_name() {
+        None => format!("# Bauteilart `{}`\n\n", kind.record_text()),
+        Some(name) => format!("# Bauteilart `{}` ({name})\n\n", kind.record_text()),
     };
     let (Some(module), Some(list)) = (component_module(kind), parameter_list(kind.record_text()))
     else {
