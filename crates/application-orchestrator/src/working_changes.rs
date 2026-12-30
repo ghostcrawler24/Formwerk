@@ -119,7 +119,7 @@ pub enum ChangedEntityKind {
 
 /// One changed parameter: its path below the record, joined with `.` (e.g.
 /// `parameters.height`), with its value before and after.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ParameterChange {
     pub path: String,

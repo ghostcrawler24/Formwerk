@@ -34,6 +34,8 @@ Lage der Lauflinie, Laufbreite, Geschosse, Steigung und Konstruktionsart (massiv
 
 Im Grundriss zeigt eine ausgewählte Treppe Hotspots an den Punkten ihrer Lauflinie. Klicke einen Punkt an und dann seine neue Lage, oder wähle in der Pet Palette *Knick löschen*. Ein Klick auf die Lauflinie dazwischen fügt einen Knick mit Podest ein. Ein Klick auf eine Laufkante ändert die Breite, auch getippt; die Lauflinie bleibt dabei liegen. Der Hinweis unten nennt Steigungen und Auftritt oder sagt, warum dort keine Treppe möglich ist.
 
+Im Tab **KI** geht das auch auf Zuruf, z. B. „mach sie 1,20 m breit“, „Steigung höchstens 17 cm“ oder „mach eine L-Treppe daraus“. In *Approval* zeigt die Vorschau die neue Treppe, bis du annimmst; *Rückgängig* nimmt alles in einem Schritt zurück. Die KI findet Treppen auch und nennt Steigung und Auftritt, in *Ask* ohne etwas zu ändern. Eine für die KI gesperrte Treppe ändert sie nur mit deiner Erlaubnis.
+
 ### Wendeltreppe, gewendelte Stufen und Spindeltreppe
 <!-- Stichwörter: Wendelstufen, Keilstufen, Spindel, Säule, Drehsinn, Drehwinkel, rund, Form -->
 Beide Formen sind experimentell. Wähle sie im Feld *Form* der Infobox oder des Einstellungsdialogs (Strg+T), vor dem Zeichnen oder an der ausgewählten Treppe.
@@ -249,10 +251,14 @@ Gebaut mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) im Kern
 
 ## KI
 
-Gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603), mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) auch zum Anlegen.
+Gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603), mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) auch zum Anlegen und mit [#612](https://github.com/ghostcrawler24/Formwerk/issues/612) mit Testauftrag.
 
 - **Anlegen:** `createStair` mit derselben Eingabe wie oben; Beispiel [`fixtures/ai-examples/createStair/`](../../fixtures/ai-examples/createStair/input.json).
 - **Ändern:** `changeObjectParameters` ändert alle Felder der Tabelle, `editWalkingLine` die Lauflinie (Beispiel [`fixtures/ai-examples/editWalkingLine/`](../../fixtures/ai-examples/editWalkingLine/input.json)); `moveObjects`, `transformObjects`, `moveToStoreys` und `deleteObjects` wirken wie unter [Bearbeiten](#bearbeiten).
+- **Auf Zuruf:** „Mach sie 1,20 m breit“ ist `changeObjectParameters` mit `width`; die Steigung ändern dort `targetRiser`, `stepRule`, `riserCountOverride` oder `goingOverride`. Eine gerade Treppe wird zur L-Treppe mit zwei Einträgen `editWalkingLine`: `insertPoint` setzt den Knick auf die Linie, `movePoint` führt den Austritt um die Ecke.
+- **Vorschau und Rückgängig:** In *Approval* bleibt das Projekt bis zum Annehmen unverändert, Vorschau und `read_component` der KI zeigen die neue Treppe. Die Liste der Vorschläge nennt je Eintrag die Treppe und darunter die geänderten Felder mit altem und neuem Wert, z. B. „Laufbreite: 1.00 m → 1.20 m“ oder die Punkte der „Lauflinie“, ebenso die Zusammenfassung im Chat ([Vorschläge](../ui/ui-README.md)). Berechnete Werte wie die Steigungshöhe stehen dort nicht. Ein AI Change Set ist ein Undo-Schritt. AI Access und gesperrte Layer gelten wie bei jedem Bauteil.
+- **Steigungsverhältnis:** `riserHeight` und `going` sind berechnet; die KI liest sie in der Übersicht und mit `read_component`, `describe_type Steigungsverhältnis` erklärt den Begriff.
+- **Testauftrag** `treppe-eg-og` (Meilenstein `M6`, `fixtures/ai-tasks/tasks.json`): eine gerade Treppe EG → OG, 1,10 m breit, dann 1,20 m. Geprüft werden eine Treppe, ihre Geschosse, `width` 1.2 und `riserHeight` zwischen 0,15 und 0,19 m.
 - **Erkennen:** Die Übersicht nennt Geschosse mit Versatz, Lauflinie, Lage, Form (bei einer Spindel mit Drehsinn und Drehwinkel), Konstruktionsart, Laufbreite, Gesamthöhe, Steigungsverhältnis (`riserCount`, `riserHeight`, `going`), Lauflänge und Anzahl Podeste. `select_by_criteria` findet Treppen mit `type` `stair`, auch nach `height` (Gesamthöhe), `buildingMaterial` (Baustoffe der Teile, die sie hat) und der Lage im Grundriss (`insideArea`, `touchesArea`: ihre Läufe mit Unterschneidung, ihre Podeste, gewendelten Stufen und die Säule, das Treppenauge zählt nicht).
 - **Verständnis:** `describe_type stair` und der Agent Guide nennen Felder und Regeln.
 - **Im Panel:** *Suchen & Auswählen* bietet beim Kriterium *Typ* auch „Treppe“ an.

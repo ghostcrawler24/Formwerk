@@ -88,6 +88,10 @@ fn the_selection_names_the_tasks_of_a_milestone_or_exactly_the_given_ids() {
     let by_m9_3 = select(tasks(), Some("M9.3"), None).unwrap();
     assert_eq!(ids(&by_m9_3.tasks), ["wand-im-branch-hoeher"]);
 
+    // M6 (spec #574, #612): a stair up to the upper Storey, then wider.
+    let by_m6 = select(tasks(), Some("M6"), None).unwrap();
+    assert_eq!(ids(&by_m6.tasks), ["treppe-eg-og"]);
+
     // And M5.2 (spec #470, #480): a slab with Surfaces of its own on top and below.
     let by_m5_2 = select(tasks(), Some("M5.2"), None).unwrap();
     assert_eq!(ids(&by_m5_2.tasks), ["decke-oberflaechen"]);
@@ -141,10 +145,11 @@ fn every_expectation_holds_after_its_solution_and_not_on_the_project_before() {
 }
 
 #[test]
-fn the_orders_test_only_what_the_app_has_now_so_walls_windows_doors_and_slabs() {
-    // Windows and doors are there since M5, slabs since M4 (docs/plan.md), so an order may name
-    // them; the project the orders start from holds walls only, and an order names only what
-    // the app has now (rule in docs/agents/workflow.md), nothing of what comes later.
+fn the_orders_test_only_what_the_app_has_now_so_no_roof_yet() {
+    // Windows and doors are there since M5, slabs since M4, stairs since M6 (docs/plan.md), so
+    // an order may name them; the project the orders start from holds walls only, and an order
+    // names only what the app has now (rule in docs/agents/workflow.md), nothing of what comes
+    // later.
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ai-tasks");
     let snapshot = project_kernel::load_project(fixture.join("project")).unwrap();
     let kinds: Vec<(&str, &ComponentKind)> = snapshot
@@ -157,7 +162,7 @@ fn the_orders_test_only_what_the_app_has_now_so_walls_windows_doors_and_slabs() 
         "{kinds:?}"
     );
     let catalog = std::fs::read_to_string(fixture.join("tasks.json")).unwrap();
-    for word in ["staircase", "Treppe", "roof", "Dach"] {
+    for word in ["roof", "Dach"] {
         assert!(!catalog.contains(word), "tasks.json names {word}");
     }
 }
@@ -703,4 +708,76 @@ fn the_budget_counts_the_higher_price_of_a_long_request() {
         budget.spent_usd()
     );
     assert!((outcomes[0].cost_usd - 0.1025).abs() < 1e-9);
+}
+
+#[test]
+fn the_check_ranges_of_holds_where_every_component_hit_has_its_numbers_between_the_bounds() {
+    // The Gartenmauer is 17.5 cm thick and 1.20 m high; the bounds belong to the range.
+    let garden_wall = |ranges: Value| {
+        json!({
+            "rangesOf": [{ "field": "id", "operator": "is", "value": "wall-006" }],
+            "ranges": ranges,
+        })
+    };
+    assert!(holds_before(garden_wall(
+        json!({ "thickness": [0.175, 0.2], "height": [1.0, 1.2] })
+    )));
+    assert!(!holds_before(garden_wall(
+        json!({ "thickness": [0.175, 0.2], "height": [1.3, 2.0] })
+    )));
+    // A parameter without a number, and a key the parameter list of a wall lacks.
+    assert!(!holds_before(garden_wall(
+        json!({ "sideSurfaces.top": [0.0, 1.0] })
+    )));
+    assert!(!holds_before(garden_wall(
+        json!({ "riserHeight": [0.0, 1.0] })
+    )));
+    // There must be a component.
+    assert!(!holds_before(json!({
+        "rangesOf": [{ "field": "type", "operator": "is", "value": "slab" }],
+        "ranges": { "thickness": [0.0, 1.0] },
+    })));
+}
+
+/// The order `treppe-eg-og` (#612) asks for more than a stair: without the second change of the
+/// width, with a riser outside 15 to 19 cm or with a second stair it is not reached.
+#[test]
+fn the_order_with_the_stair_is_not_reached_with_other_values() {
+    let tasks = tasks();
+    let task = tasks
+        .iter()
+        .find(|task| task.id == "treppe-eg-og")
+        .expect("the order of M6");
+    let calls = |script: &mut Value| {
+        script[0]["toolCalls"]
+            .as_array_mut()
+            .expect("the calls of the first round")
+            .clone()
+    };
+    let with_calls = |change: &dyn Fn(&mut Vec<Value>)| {
+        let mut script = task.solution.clone();
+        let mut calls = calls(&mut script);
+        change(&mut calls);
+        script[0]["toolCalls"] = Value::Array(calls);
+        script
+    };
+    let rise = |key: &str, value: f64| {
+        json!({ "name": "propose_change", "arguments": { "change": {
+            "type": "changeObjectParameters",
+            "entityIds": ["stair-001"],
+            "settings": [{ "key": key, "value": value }]
+        } } })
+    };
+
+    let not_wider = with_calls(&|calls| {
+        calls.truncate(1);
+    });
+    let steep = with_calls(&|calls| calls.push(rise("riserCountOverride", 13.0)));
+    let flat = with_calls(&|calls| calls.push(rise("riserCountOverride", 20.0)));
+    let twice = with_calls(&|calls| calls.push(calls[0].clone()));
+
+    for script in [not_wider, steep, flat, twice] {
+        let outcome = scripted(task, &script);
+        assert!(!outcome.success, "{script}: {outcome:#?}");
+    }
 }
