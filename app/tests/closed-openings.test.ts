@@ -88,7 +88,7 @@ const draw = (backend: MockBackendClient, id: string, filter: string): Promise<P
   );
 
 /** The components whose cut area holds the point (`x`, `y`) of the plan, each area a rectangle. */
-function at(scene: StoreyScene | undefined, x: number, y = 0): string[] {
+function at(scene: StoreyScene | null | undefined, x: number, y = 0): string[] {
   return (scene?.outlines ?? [])
     .filter(({ points }) => {
       const xs = points.map(([px]) => px);
@@ -120,7 +120,7 @@ test("each open view closes the holes its own filter hides, and what shows throu
   await draw(backend, "saved-view-002", NEW_AND_EXISTING);
   const state = await draw(backend, "saved-view-003", DEMOLITION_AND_EXISTING);
 
-  const both = (scene: StoreyScene | undefined) => [at(scene, 1), at(scene, 2.5)];
+  const both = (scene: StoreyScene | null | undefined) => [at(scene, 1), at(scene, 2.5)];
   const [demolition, next, above] = state.viewScenes ?? [];
   expect(both(demolition.scene)).toEqual([["wall-001"], ["window-002"]]);
   expect(both(next.scene)).toEqual([["window-001"], ["wall-001"]]);
@@ -140,7 +140,14 @@ test("a hidden Layer and a View Override leave the hole; the filter closes it on
 
   const created = await accepted(
     backend.changeCadAttributes([
-      { action: "create", kind: "layer", settings: [{ key: "name", value: "Fenster" }] },
+      {
+        action: "create",
+        kind: "layer",
+        settings: [
+          { key: "name", value: "Fenster" },
+          { key: "visible", value: true },
+        ],
+      },
     ]),
   );
   const layer = created.entries[0].entityId;

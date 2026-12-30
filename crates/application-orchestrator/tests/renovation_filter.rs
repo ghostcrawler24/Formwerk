@@ -556,7 +556,11 @@ fn a_window_hidden_by_its_layer_a_rule_or_a_view_override_leaves_its_hole() {
     add_window(&mut orchestrator, 2.0, Some("new"));
     let window = ["window-001".to_string()];
     let create = |kind, settings| CadAttributeEdit::Create { kind, settings };
-    let layer = vec![text("name", "Fenster")];
+    let visible = |on| ParameterSetting {
+        key: "visible".to_string(),
+        value: Some(ParameterValue::Switch(on)),
+    };
+    let layer = vec![text("name", "Fenster"), visible(true)];
     let criteria = ParameterSetting {
         key: "criteria".to_string(),
         value: Some(ParameterValue::Rows(vec![vec![
@@ -612,10 +616,7 @@ fn a_window_hidden_by_its_layer_a_rule_or_a_view_override_leaves_its_hole() {
     // By its Layer; the filter closes the hole on a hidden Layer too.
     let hide_layer = CadAttributeEdit::Change {
         id: "layer-002".to_string(),
-        settings: vec![ParameterSetting {
-            key: "visible".to_string(),
-            value: Some(ParameterValue::Switch(false)),
-        }],
+        settings: vec![visible(false)],
     };
     assert_accepted(&orchestrator.change_cad_attributes(&[hide_layer]).unwrap());
     let all = draw(&mut orchestrator, "view-001", ALL);
