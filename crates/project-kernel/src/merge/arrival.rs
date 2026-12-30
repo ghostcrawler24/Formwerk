@@ -14,7 +14,6 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 
-use super::MergeInfo;
 use super::outcome::{MERGE_PROVENANCE_FOLDER, records_between, switch_to_main_ids};
 use super::provenance::{MainId, ProvenanceHead};
 use crate::writing::{format_project_record, write_changed_records};
@@ -41,13 +40,6 @@ pub fn arrive_in_main(
     if main_ids.is_empty() {
         return None;
     }
-    let info = MergeInfo {
-        target: "main".to_string(),
-        source: String::new(),
-        base_commit: String::new(),
-        target_commit: String::new(),
-        source_commit: String::new(),
-    };
     records.push(ChangedRecord::new(
         snapshot,
         PathBuf::from(format!(
@@ -55,7 +47,7 @@ pub fn arrive_in_main(
             time.replace(':', "-")
         )),
         Some(format_project_record(&ArrivalProvenance {
-            head: ProvenanceHead::new(Some("arrival"), time, &info),
+            head: ProvenanceHead::arrival(time),
             main_ids: &main_ids,
         })),
     ));

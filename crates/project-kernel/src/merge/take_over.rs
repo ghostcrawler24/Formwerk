@@ -243,7 +243,7 @@ pub(crate) fn take_over_from_branch(
                     time.replace(':', "-")
                 )),
                 Some(format_project_record(&TakeOverProvenance {
-                    head: ProvenanceHead::new(Some("takeOver"), time, info),
+                    head: ProvenanceHead::new(MergeLogKind::TakeOver, time, info),
                     entity_ids: &entity_ids,
                     main_ids: &main_ids,
                 })),

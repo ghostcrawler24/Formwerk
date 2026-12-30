@@ -59,9 +59,9 @@ struct MergeLogEntry {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ProvenanceHead<'a> {
-    /// The word of [`MergeLogKind`]; left out in the file of a merge.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    kind: Option<&'static str>,
+    /// Left out in the file of a merge.
+    #[serde(skip_serializing_if = "MergeLogKind::is_merge")]
+    kind: MergeLogKind,
     time: &'a str,
     target: &'a str,
     source: &'a str,
@@ -71,7 +71,8 @@ pub(super) struct ProvenanceHead<'a> {
 }
 
 impl<'a> ProvenanceHead<'a> {
-    pub(super) fn new(kind: Option<&'static str>, time: &'a str, info: &'a MergeInfo) -> Self {
+    /// Of the merge or the take-over `info`.
+    pub(super) fn new(kind: MergeLogKind, time: &'a str, info: &'a MergeInfo) -> Self {
         Self {
             kind,
             time,
@@ -80,6 +81,19 @@ impl<'a> ProvenanceHead<'a> {
             base_commit: &info.base_commit,
             target_commit: &info.target_commit,
             source_commit: &info.source_commit,
+        }
+    }
+
+    /// Of an arrival in `main`, which has no source and no commits.
+    pub(super) fn arrival(time: &'a str) -> Self {
+        Self {
+            kind: MergeLogKind::Arrival,
+            time,
+            target: "main",
+            source: "",
+            base_commit: "",
+            target_commit: "",
+            source_commit: "",
         }
     }
 }
@@ -160,7 +174,7 @@ impl Renumbering {
 }
 
 /// What wrote a Provenance file under `provenance/merge/`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MergeLogKind {
     /// A merge of the source into the target.
@@ -170,6 +184,12 @@ pub enum MergeLogKind {
     TakeOver,
     /// The objects of a folder that became the first commit of `main` on opening (#544).
     Arrival,
+}
+
+impl MergeLogKind {
+    fn is_merge(&self) -> bool {
+        *self == Self::Merge
+    }
 }
 
 impl MergeLog {

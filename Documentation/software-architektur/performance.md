@@ -1660,14 +1660,16 @@ Gemessen mit dem Mess-Skript (`tools/performance/measure.ts`, Aufruf in [`app/RE
 
 **Was die Zahlen zeigen**
 
-- **Eine Wand anlegen** dauert bei `Test-8` noch ein Dreißigstel der Zeit und läuft im Backend, das Fenster bleibt dabei bedienbar.
+- **Eine Wand anlegen** dauert bei `Test-8` noch ein Dreißigstel der Zeit.
+- **Das Fenster bleibt beim Öffnen bedienbar:** eigener Lauf mit `Test-8` im Release-Build, neben zwei fremden Builds (Öffnen deshalb 80 s). In dieser Zeit wurde das Fenster 38-mal maximiert und wiederhergestellt, im Median in je 0,2 s, höchstens 1,1 s. Es zeichnete rund 10 900 Bilder; zehn Pausen waren länger als 0,1 s, die längste 1,0 s. Der Balken zählte bis zum Ende.
 - **Ableiten (t2)** war der größte Posten und fällt beim Öffnen von 63 s auf 0,2 s (`Test-8`) und von 461 s auf 0,4 s (2500). **Prüfen** fällt von 4,2 auf 0,1 s, weil es einmal statt dreimal läuft und nichts mehr linear sucht.
-- **Beim Öffnen bleiben OCCT und Laden:** im Release-Build zusammen 93 bis 99 % der Zeit im Backend (OCCT 72 bis 85 %, Laden 11 bis 25 %). Beide wachsen ungefähr mit dem Projekt. Dafür ist M28 da ([Abschnitt 5](#5-stufe-3-gestaffeltes-laden-parallelität-disk-cache)).
+- **Beim Öffnen bleiben OCCT und Laden:** im Release-Build zusammen 93 bis 99 % der Zeit im Backend (OCCT 72 bis 85 %, Laden 11 bis 25 %). OCCT wächst ungefähr mit dem Projekt (5-mal so viele Elemente: 4,9-fach), Laden stärker (11-fach). Dafür ist M28 da ([Abschnitt 5](#5-stufe-3-gestaffeltes-laden-parallelität-disk-cache)).
 - **Laden** schwankt stark: Der erste Lauf eines Projekts liest die Dateien von der Platte (`Test-8` 9,4 s), die weiteren aus dem Cache des Betriebssystems (4,2 s).
 - **OCCT ist beim Öffnen nicht schneller geworden**, eher etwas langsamer: 1000 Elemente 16,5 → 18,0 s, `Test-8` 30,8 → 33,1 s, 2500 38,6 → 41,7 s, bei gleich vielen Körpern. Eine Änderung an der Rechnung selbst gab es nicht; die Ursache ist nicht untersucht.
-- **Nach der Wand** bestimmen bei 5000 Elementen Zeichnen und Backend die Zeit: React und Zeichnen 2,4 s, Übertragen und Parsen 0,9 s bei 47,5 MB Antwort. Das ist das Thema von M27 (nur Änderungen übertragen).
+- **Zeichnen (t9) ist nach der Wand etwas langsamer als vorher:** `Test-8` 512 → 662 ms (522 bis 687 ms), 1000 Elemente 494 → 570 ms (517 bis 646 ms); beim Öffnen von 2500 Elementen 793 → 922 ms (712 ms bis 1,1 s, vorher nur ein Lauf). Auch OCCT nach der Wand liegt bei `Test-8` höher, 474 → 574 ms (463 bis 690 ms). Die Ursache ist nicht untersucht; *Gesamt* sinkt trotzdem auf ein Dreißigstel.
+- **Nach der Wand** braucht bei 5000 Elementen das Backend am längsten (4,1 s von 7,7 s, davon Laden, Prüfen und Ableiten zusammen 3,5 s), dann React und Zeichnen mit 2,4 s und Übertragen und Parsen mit 0,9 s bei 47,5 MB Antwort. Das ist das Thema von M27 (nur Änderungen übertragen).
 - **Debug-Build:** `Test-8` öffnet in 46,5 statt 202,9 s, auch weil die rechnenden Crates dort jetzt optimiert sind ([3.1](#31-optimierter-build)).
-- **Nach der Messung behoben:** Prüfen und Ableiten wuchsen von 2500 auf 5000 Elemente auf das 4- bis 5-Fache, weil jede Tür und jedes Fenster mit `slabTop` die Umrisse aller Decken des Geschosses las. Jetzt sucht der Index nur in der Nähe ([3.3](#33-index-statt-linearer-suche-im-kernel)). Im Kernel allein, 5000 Elemente: Prüfen 1,4 → 0,27 s, Ableiten 1,9 → 0,41 s; bei 2500: 0,32 → 0,14 s und 0,39 → 0,20 s. Die Tabellen oben zeigen den Stand davor.
+- **Nach der Messung behoben:** Prüfen und Ableiten wuchsen von 2500 auf 5000 Elemente auf das 4- bis 5-Fache, weil jede Tür und jedes Fenster mit `slabTop` die Umrisse aller Decken des Geschosses las. Jetzt sucht der Index nur in der Nähe ([3.3](#33-index-statt-linearer-suche-im-kernel)). Im Kernel allein, im Dev-Build (`opt-level = 2`) und ohne die App gemessen, 5000 Elemente: Prüfen 1,4 → 0,27 s, Ableiten 1,9 → 0,41 s; bei 2500: 0,32 → 0,14 s und 0,39 → 0,20 s. Die Tabellen oben zeigen den Stand davor.
 
 ### Vor M26 (29.12.2026)
 

@@ -37,26 +37,29 @@ import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { chooseFromMenu, chooseLeftTab, methodButton, panelSwitch, snapButton, titleBar } from "./shellButtons";
 import { step } from "./step";
 import {
-  WAIT_TIMEOUT_MS,
   axisOf,
   bindDemo,
   browser,
   chooseTool,
   clickPointer,
   clickPoints,
+  expectCurrentBranch,
   expectHint,
   expectHistory,
   git,
+  gitPanel,
+  modelCommit,
   movePointer,
+  type PlanFrame,
   projectState,
   readFrame,
   readRecord,
   release,
   selectAt,
   typeOver,
+  WAIT_TIMEOUT_MS,
   wallFile,
   wallRecord,
-  type PlanFrame,
 } from "./support";
 
 /** The folder of the new project; the app names the project after it. */
@@ -711,11 +714,6 @@ function mergePlan(label: string): ChainablePromiseElement {
   return mergeViews().$(`[role="img"][aria-label="${label}"]`);
 }
 
-/** The panel „Git“ at the left (#376): the branch button, the Working Changes, the history. */
-function gitPanel(): ChainablePromiseElement {
-  return browser().$("aside.shell-left .git-panel");
-}
-
 /** The entry `name` of the list of the branch button. */
 function branchOption(name: string): ChainablePromiseElement {
   return gitPanel().$('ul[role="listbox"][aria-label="Branches"]').$(`li.git-branch-option*=${name}`);
@@ -728,13 +726,6 @@ async function openBranchList(): Promise<void> {
     await gitPanel().$("button.git-branch-button").click();
   }
   await list.waitForDisplayed();
-}
-
-/** Waits until the branch button names `name` as the current branch. */
-async function expectCurrentBranch(name: string): Promise<void> {
-  await expect
-    .poll(() => gitPanel().$("button.git-branch-button").getAttribute("aria-label"), { timeout: WAIT_TIMEOUT_MS })
-    .toBe(`Aktueller Branch: ${name}`);
 }
 
 /**
@@ -760,19 +751,6 @@ async function chooseFromBranchMenu(name: string, entry: string): Promise<void> 
   );
   await menu.$(`button=${entry}`).click();
   await menu.waitForExist({ reverse: true });
-}
-
-/** A Model Commit from the panel „Git“ (#374); nothing is left to commit afterwards. */
-async function modelCommit(title: string): Promise<void> {
-  const field = gitPanel().$('input[aria-label="Titel"]');
-  await field.setValue(title);
-  expect(await field.getValue()).toBe(title);
-  // A click on the button while it is disabled would do nothing, without an error.
-  const commit = gitPanel().$("button.git-commit-button");
-  await commit.waitForEnabled();
-  await commit.click();
-  await gitPanel().$(`p[role="status"]=Model Commit „${title}“ erstellt.`).waitForDisplayed();
-  expect(git("status", "--porcelain")).toBe("");
 }
 
 /** The walls with a Branch ID in the project folder; the app writes the folder before the record. */

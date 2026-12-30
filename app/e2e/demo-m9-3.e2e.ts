@@ -47,22 +47,25 @@ import {
 } from "./shellButtons";
 import { step } from "./step";
 import {
-  WAIT_TIMEOUT_MS,
   axisOf,
   bindDemo,
   browser,
   chooseTool,
   clickPoints,
+  expectCurrentBranch,
   expectHint,
   expectHistory,
   floorPlan,
   git,
   gitIn,
+  gitPanel,
+  modelCommit,
   movePointer,
   readRecord,
   release,
   selectAt,
   typeOver,
+  WAIT_TIMEOUT_MS,
 } from "./support";
 
 /** The folder of the project of A; the app names the project after it. */
@@ -672,11 +675,6 @@ function comment(id: string): CommentRecord {
   return readRecord<CommentRecord>(path.join("comments", `${id}.json`));
 }
 
-/** The panel „Git“ at the left (#376). */
-function gitPanel(): ChainablePromiseElement {
-  return browser().$("aside.shell-left .git-panel");
-}
-
 /**
  * Clicks the icon `name` („Push“, „Pull“) in the head of the history once it may be used, and
  * waits until the exchange with the Remote has ended without a refusal.
@@ -690,18 +688,6 @@ async function exchange(name: "Push" | "Pull"): Promise<void> {
   await gitPanel().$(`p[role="status"]=${name} läuft…`).waitForExist({ reverse: true });
   const refusal = gitPanel().$('p[role="alert"]');
   expect(await refusal.isExisting(), (await refusal.isExisting()) ? await refusal.getText() : "").toBe(false);
-}
-
-/**
- * A Model Commit from the panel „Git“ (#374): `title` in its field, then „Commit“; the panel
- * confirms it, and nothing is left to commit.
- */
-async function modelCommit(title: string): Promise<void> {
-  await gitPanel().$('input[aria-label="Titel"]').setValue(title);
-  await gitPanel().$("button.git-commit-button").click();
-  await gitPanel().$(`p[role="status"]=Model Commit „${title}“ erstellt.`).waitForDisplayed();
-  expect(git("status", "--porcelain")).toBe("");
-  expect(git("log", "-1", "--format=%s").trim()).toBe(title);
 }
 
 /** The list of the branch button „⎇ <Branch> ▾“ (#376), there while it is folded out. */
@@ -720,15 +706,6 @@ async function openBranchList(): Promise<void> {
     await gitPanel().$("button.git-branch-button").click();
   }
   await branchList().waitForDisplayed();
-}
-
-/** Waits until the branch button names `name` as the current branch. */
-async function expectCurrentBranch(name: string): Promise<void> {
-  await expect
-    .poll(() => gitPanel().$("button.git-branch-button").getAttribute("aria-label"), {
-      timeout: WAIT_TIMEOUT_MS,
-    })
-    .toBe(`Aktueller Branch: ${name}`);
 }
 
 /** A click on the branch `name` in the list switches to it. */
