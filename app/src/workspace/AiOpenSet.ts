@@ -1,7 +1,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 import type { AiChatLine, AiOpenSet, AiPreview, BackendClient } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useMeshStore } from "../backend/BackendContext";
+import { keysOfMeshes, type MeshHold, type MeshStore } from "../backend/MeshStore";
 
 /**
  * The open AI Change Set of the project (Approval Mode, #223) as the workspace shows it: the
@@ -11,6 +12,13 @@ import { useBackend } from "../backend/BackendContext";
  */
 interface AiOpenSetStore {
   current: AiOpenSet | null;
+  /**
+   * What the views draw of it: its preview once the mesh store has its meshes, until then the one
+   * before (#622).
+   */
+  preview: AiPreview | null;
+  /** Keeps the meshes of {@link preview} in the mesh store. */
+  hold: MeshHold | null;
   readonly listeners: Set<() => void>;
   /** The number of the last reload, so that an older answer does not win. */
   loading: number;
@@ -21,22 +29,44 @@ const stores = new WeakMap<BackendClient, AiOpenSetStore>();
 function storeOf(backend: BackendClient): AiOpenSetStore {
   let store = stores.get(backend);
   if (store === undefined) {
-    store = { current: null, listeners: new Set(), loading: 0 };
+    store = { current: null, preview: null, hold: null, listeners: new Set(), loading: 0 };
     stores.set(backend, store);
   }
   return store;
 }
 
-/** Reads the open set of `backend` anew and tells every reader. */
-function reload(backend: BackendClient): void {
+/**
+ * Reads the open set of `backend` anew and tells every reader; its preview once `meshStore` has
+ * the meshes, none if they cannot be had.
+ */
+async function reload(backend: BackendClient, meshStore: MeshStore): Promise<void> {
   const store = storeOf(backend);
   const loading = ++store.loading;
-  void backend.aiOpenSet().then((openSet) => {
-    if (loading === store.loading) {
-      store.current = openSet;
-      store.listeners.forEach((listener) => listener());
-    }
-  });
+  const newest = () => loading === store.loading;
+  const show = (preview: AiPreview | null, hold: MeshHold | null) => {
+    store.hold?.release();
+    store.hold = hold;
+    store.preview = preview;
+    store.listeners.forEach((listener) => listener());
+  };
+  const openSet = await backend.aiOpenSet();
+  if (!newest()) {
+    return;
+  }
+  store.current = openSet;
+  if (openSet === null) {
+    show(null, null);
+    return;
+  }
+  store.listeners.forEach((listener) => listener());
+  const { scenes, allStoreysScene } = openSet.preview;
+  const meshKeys = keysOfMeshes(allStoreysScene.meshes, ...scenes.map(({ meshes }) => meshes));
+  const hold = await meshStore.load(meshKeys, newest);
+  if (newest()) {
+    show(hold === null ? null : openSet.preview, hold);
+  } else {
+    hold?.release();
+  }
 }
 
 /** The open AI Change Set and a way to read it anew. */
@@ -51,21 +81,27 @@ export interface AiOpenSetState {
 export function useAiOpenSet(): AiOpenSetState {
   const backend = useBackend();
   const store = storeOf(backend);
-  const subscribe = useCallback(
+  const openSet = useSyncExternalStore(useSubscribe(store), () => store.current);
+  const meshStore = useMeshStore();
+  const read = useCallback(() => void reload(backend, meshStore), [backend, meshStore]);
+  return { openSet, reload: read };
+}
+
+/** The preview of the open AI Change Set for the views, with all its meshes; `null` without one. */
+export function useAiPreview(): AiPreview | null {
+  const store = storeOf(useBackend());
+  return useSyncExternalStore(useSubscribe(store), () => store.preview);
+}
+
+/** How a component listens to `store`, the same function as long as the store is the same. */
+function useSubscribe(store: AiOpenSetStore): (listener: () => void) => () => void {
+  return useCallback(
     (listener: () => void) => {
       store.listeners.add(listener);
       return () => void store.listeners.delete(listener);
     },
     [store],
   );
-  const openSet = useSyncExternalStore(subscribe, () => store.current);
-  const read = useCallback(() => reload(backend), [backend]);
-  return { openSet, reload: read };
-}
-
-/** The preview of the open AI Change Set for the views; `null` without one. */
-export function useAiPreview(): AiPreview | null {
-  return useAiOpenSet().openSet?.preview ?? null;
 }
 
 /**

@@ -2,8 +2,6 @@ import {
   BufferGeometry,
   Color,
   DoubleSide,
-  EdgesGeometry,
-  Float32BufferAttribute,
   Group,
   LineBasicMaterial,
   LineDashedMaterial,
@@ -11,11 +9,11 @@ import {
   type Material,
   Mesh,
   MeshBasicMaterial,
-  Uint32BufferAttribute,
   Vector3,
 } from "three";
 
 import type { ViewportCompareColours } from "./Comparison";
+import type { KeyedMesh, MeshTable } from "./MeshTable";
 import { edges } from "./PlanGeometry";
 
 /** What a state of a merge did to a component since the common state (#368). */
@@ -37,12 +35,7 @@ export interface ViewportMarks {
   /** The diff palette of the working environment, that of the Compare Mode (#474). */
   readonly colours: ViewportCompareColours;
   readonly marks: readonly ViewportMark[];
-  readonly meshes: readonly {
-    readonly entityId: string;
-    readonly positions: readonly number[];
-    readonly normals: readonly number[];
-    readonly indices: readonly number[];
-  }[];
+  readonly meshes: readonly KeyedMesh[];
   /** The outlines of a floor plan, drawn instead of the meshes where there are some. */
   readonly outlines?: readonly {
     readonly entityId: string;
@@ -161,16 +154,24 @@ const MARK_ORDER = 2;
  * The marks of the floor plan of a merge in a view (#368, ADR 0016), apart from its scene:
  * created, updated and deleted components each in its colour of the diff palette, deleted ones
  * dashed, each in that of unchanged once an answer confirmed it. The floor plan draws their outlines, filled pale, a deleted one only
- * dashed; nothing of it can be clicked.
+ * dashed; the fills and the edges of a mesh without outlines come from the {@link MeshTable} of
+ * the view (#622). Nothing of it can be clicked.
  */
 export class MarkShapes {
   /** Add it to the scene of the view. */
   readonly group = new Group();
+  readonly #meshes: MeshTable;
+  /** The Mesh Keys of the meshes it draws from {@link #meshes}. */
+  readonly #meshKeys = new Set<string>();
+  /** The geometry of the outlines it draws, which is its own. */
+  #outlines: BufferGeometry[] = [];
   #marks: ViewportMark[] = [];
   /** The materials in the colours of the marks shown; none without marks. */
   readonly #materials = new MarkMaterials(materialsOf);
 
-  constructor() {
+  /** With `meshes`, the geometry of the view. */
+  constructor(meshes: MeshTable) {
+    this.#meshes = meshes;
     this.group.renderOrder = MARK_ORDER;
   }
 
@@ -205,11 +206,12 @@ export class MarkShapes {
       segments.renderOrder = MARK_ORDER;
       return segments;
     };
-    const fillOf = (mark: ViewportMark, geometry: BufferGeometry) => {
-      if (mark.change === "deleted") {
-        return null;
-      }
-      const shape = new Mesh(geometry, materials.fills[mark.confirmed ? "confirmed" : mark.change]);
+    const fillOf = (
+      { confirmed }: ViewportMark,
+      change: Exclude<ViewportMarkChange, "deleted">,
+      geometry: BufferGeometry,
+    ) => {
+      const shape = new Mesh(geometry, materials.fills[confirmed ? "confirmed" : change]);
       shape.renderOrder = MARK_ORDER;
       return shape;
     };
@@ -222,25 +224,24 @@ export class MarkShapes {
       const geometry = new BufferGeometry().setFromPoints(
         edges(outline.points).flatMap((segment) => segment.map(([x, y]) => new Vector3(x, y, 0))),
       );
+      this.#outlines.push(geometry);
       objectOf(mark.entityId).add(lineOf(mark, geometry));
     }
     for (const mesh of marks.meshes) {
       const mark = byId.get(mesh.entityId);
-      if (mark === undefined) {
+      // A component with outlines is drawn by them; the others by the edges of their meshes.
+      const edged = !outlined.has(mesh.entityId);
+      if (mark === undefined || (mark.change === "deleted" && !edged)) {
         continue;
       }
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-      geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-      geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
+      const built = this.#meshes.get(mesh);
+      this.#meshKeys.add(mesh.meshKey);
       const object = objectOf(mark.entityId);
-      const fill = fillOf(mark, geometry);
-      if (fill !== null) {
-        object.add(fill);
+      if (mark.change !== "deleted") {
+        object.add(fillOf(mark, mark.change, built.faces));
       }
-      // A component with outlines is drawn by them; the others by the edges of their meshes.
-      if (!outlined.has(mark.entityId)) {
-        object.add(lineOf(mark, new EdgesGeometry(geometry)));
+      if (edged) {
+        object.add(lineOf(mark, built.edges));
       }
     }
     this.group.updateMatrixWorld();
@@ -260,15 +261,16 @@ export class MarkShapes {
     });
   }
 
+  /** The Mesh Keys of what it draws from the {@link MeshTable}, which must keep them. */
+  get meshKeys(): ReadonlySet<string> {
+    return this.#meshKeys;
+  }
+
   /** Removes what it draws. */
   clear(): void {
-    for (const object of this.group.children) {
-      for (const part of object.children) {
-        if (part instanceof Mesh || part instanceof LineSegments) {
-          part.geometry.dispose();
-        }
-      }
-    }
+    this.#outlines.forEach((geometry) => geometry.dispose());
+    this.#outlines = [];
+    this.#meshKeys.clear();
     this.group.clear();
   }
 

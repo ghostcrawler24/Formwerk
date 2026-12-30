@@ -14,6 +14,7 @@ import {
   headOf,
   openThreeD,
 } from "./compareSupport";
+import { knowMeshes } from "./meshSupport";
 import { clientPoint, type Metres } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
@@ -134,6 +135,7 @@ function comparison(): CompareModelScene {
 test("added and the new state of changed components are blue, what the commit had is drawn from it in orange", async () => {
   const backend = musterhausBackend();
   await openPlan(backend);
+  knowMeshes(backend, comparison().baseMeshes);
   vi.spyOn(backend, "compareModelScene").mockResolvedValue({ status: "ok", data: comparison() });
   const view = await openThreeD();
 
@@ -153,6 +155,7 @@ test("added and the new state of changed components are blue, what the commit ha
 test("a row of „Änderungen“ selects its component in the 3D view and the row of a selected one is marked", async () => {
   const backend = musterhausBackend();
   await openPlan(backend);
+  knowMeshes(backend, comparison().baseMeshes);
   vi.spyOn(backend, "compareModelScene").mockResolvedValue({ status: "ok", data: comparison() });
   const view = await openThreeD();
   fireEvent.click(compareSwitch(view));

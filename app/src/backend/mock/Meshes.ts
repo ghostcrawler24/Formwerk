@@ -1,7 +1,8 @@
 /**
  * The mesh store of the mock (#620). Like the core it answers `meshes(keys)` with the geometry of
- * every mesh its scenes named by a Mesh Key, in the binary format of the core; `derivedState` is
- * the one place that puts the meshes in. The mock builds no solids, so the model edges come from
+ * every mesh its scenes named by a Mesh Key, in the binary format of the core; `derivedState` puts
+ * in the meshes of the project, of a comparison, a branch and a merge, `aiOpenSet` those of the
+ * preview of the AI. The mock builds no solids, so the model edges come from
  * the mesh, by the angle between its faces.
  */
 

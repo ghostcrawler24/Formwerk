@@ -8,6 +8,7 @@ import type { PlanWall, WallEnd } from "../plan/WallPlan";
 import type { HatchOrientation, PlanGrid, PlanSegment } from "./PlanGeometry";
 import type { ViewportComparisonContent } from "./Comparison";
 import type { ViewportDrawnMark } from "./Marks";
+import type { ModelGeometry } from "./MeshTable";
 import type { ViewportProposedComponent } from "./Proposed";
 import type { SnapKind } from "./SnapSymbols";
 
@@ -572,6 +573,11 @@ export interface ViewportOptions {
    * browser has WebGL 2.
    */
   readonly renderer?: "webgl" | "none";
+  /**
+   * The geometry under a Mesh Key with its model edges, for the meshes of the marks, of the
+   * comparison and of the proposal (#622), as {@link ModelViewportOptions.geometryOf}.
+   */
+  readonly geometryOf?: (meshKey: string) => ModelGeometry | undefined;
   /**
    * A click with the primary button: the ID of the component whose body it hits (the first
    * body among the hotspots), `null` beside every component, the click as `onPointer` got it

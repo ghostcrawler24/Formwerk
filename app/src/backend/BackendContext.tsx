@@ -3,6 +3,8 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -14,7 +16,7 @@ import {
   type BackendActivity,
   type RunningAction,
 } from "./BackendGuard";
-import type { MeshStore } from "./MeshStore";
+import type { MeshHold, MeshStore } from "./MeshStore";
 
 const BackendContext = createContext<BackendGuard | null>(null);
 
@@ -42,6 +44,46 @@ export function useBackend(): BackendClient {
 /** The geometry of the display meshes by their Mesh Keys (#620). */
 export function useMeshStore(): MeshStore {
   return useGuard().meshStore;
+}
+
+/**
+ * `value`, what a view shows beside the state of the project (a comparison, another branch, a
+ * merge), once the mesh store has the meshes `meshKeysOf` names of it, which it holds as long as
+ * the view shows them (#622). Until then the value before, at first `empty`, so that a view never
+ * draws a part; also if they cannot be had, which the user reads (see {@link MeshStore.load}).
+ * `value` must stay the same object as long as nothing changes, and `meshKeysOf` the same function.
+ */
+export function useWithMeshes<Value>(
+  value: Value,
+  meshKeysOf: (value: Value) => Iterable<string>,
+  empty: Value,
+): Value {
+  const meshStore = useMeshStore();
+  const [shown, setShown] = useState<{ readonly value: Value }>({ value: empty });
+  const held = useRef<MeshHold | null>(null);
+  useEffect(() => {
+    let current = true;
+    void meshStore.load(meshKeysOf(value), () => current).then((hold) => {
+      if (!current) {
+        hold?.release();
+      } else if (hold !== null) {
+        held.current?.release();
+        held.current = hold;
+        setShown({ value });
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [meshStore, value, meshKeysOf]);
+  useEffect(
+    () => () => {
+      held.current?.release();
+      held.current = null;
+    },
+    [meshStore],
+  );
+  return shown.value;
 }
 
 function useGuard(): BackendGuard {

@@ -1,11 +1,19 @@
 import { showLater, takeUnshown, type SentCommand } from "../profile";
-import type { FoundMeshes, MeshGeometry, ProjectState } from "./BackendClient";
+import type { FoundMeshes, MeshGeometry, ProjectState, SceneMesh } from "./BackendClient";
 
 /** How many bytes of geometry the store holds at most, unless the state shown needs more. */
 export const MESH_LIMIT_BYTES = 512 * 1024 * 1024;
 
 /** What the user reads when the geometry of a state cannot be fetched, before the reason. */
 const NOT_DRAWN = "Der neue Stand des Modells lässt sich nicht zeichnen.";
+/** The same for a view beside the project, e.g. a comparison ({@link MeshStore.load}). */
+const VIEW_NOT_DRAWN = "Eine Ansicht lässt sich nicht zeichnen.";
+
+/** Meshes that stay in the store for what a view shows beside the project ({@link MeshStore.load}). */
+export interface MeshHold {
+  /** The view does not show them any more; a second time it does nothing. */
+  release(): void;
+}
 
 /** A mesh the store holds, and how many bytes its numbers take. */
 interface Held {
@@ -34,8 +42,12 @@ interface Arrival {
  *   either, a newer state is on its way. Both leave the state without its meshes
  *   ({@link holds} says no), so the last good picture stays, and the next state asks again.
  *
- * It holds the meshes of the state shown, and those no longer used up to a limit for all, the
- * longest unused given back first.
+ * A view that shows something else than the state of the project (a comparison, another branch,
+ * the sides of a merge, the preview of the AI) asks for its meshes with {@link load} and holds
+ * them as long as it shows them (#622).
+ *
+ * It holds the meshes of the state shown and of these views, and those no longer used up to a
+ * limit for all, the longest unused given back first.
  */
 export class MeshStore {
   readonly #fetchMeshes: (keys: readonly string[]) => Promise<FoundMeshes>;
@@ -49,6 +61,8 @@ export class MeshStore {
   /** The last state with all its meshes; `null` without an open project. */
   #shown: { readonly folder: string; readonly keys: ReadonlySet<string> } | null = null;
   #newest: Arrival | null = null;
+  /** The Mesh Keys the views beside the project show or wait for ({@link load}). */
+  readonly #holds = new Set<ReadonlySet<string>>();
   readonly #failureListeners = new Set<(message: string) => void>();
 
   constructor(
@@ -93,17 +107,50 @@ export class MeshStore {
     }
   }
 
-  /** The project was closed: none of its meshes is in use any more. */
+  /**
+   * Fetches in one call the meshes `meshKeys` that are not there yet, for a view that shows
+   * something beside the state of the project. Once all are there it answers with the hold that
+   * keeps them until the view releases it; `null` if they cannot be had, which
+   * {@link onFailure} tells, or, without a word, once the view does not want them any more
+   * (`wanted`), as it shows something newer.
+   */
+  async load(
+    meshKeys: Iterable<string>,
+    wanted: () => boolean = () => true,
+  ): Promise<MeshHold | null> {
+    const keys: ReadonlySet<string> = new Set(meshKeys);
+    this.#holds.add(keys);
+    let failure = "";
+    try {
+      if (await this.#load(keys, () => wanted() && this.#holds.has(keys))) {
+        return { release: () => this.#letGo(keys) };
+      }
+    } catch (error) {
+      failure = messageOf(error);
+    }
+    // After the project was closed, nobody waits for them any more.
+    if (this.#holds.has(keys)) {
+      this.#letGo(keys);
+      if (wanted()) {
+        this.#tell(VIEW_NOT_DRAWN, failure);
+      }
+    }
+    return null;
+  }
+
+  /** The project was closed: none of its meshes is in use any more, in no view. */
   release(): void {
-    this.#retire(new Set());
+    const keys = [this.#shown?.keys ?? [], ...this.#holds].flatMap((held) => [...held]);
     this.#shown = null;
     this.#newest = null;
+    this.#holds.clear();
+    this.#retire(keys);
     this.#giveBack();
   }
 
   /**
-   * Calls `listener` with the message for the user whenever the newest state cannot be shown;
-   * the result stops it.
+   * Calls `listener` with the message for the user whenever the newest state, or what a view shows
+   * beside it, cannot be drawn; the result stops it.
    */
   onFailure(listener: (message: string) => void): () => void {
     this.#failureListeners.add(listener);
@@ -114,7 +161,7 @@ export class MeshStore {
     let failure: string | null = null;
     let complete = false;
     try {
-      complete = await this.#load(arrival);
+      complete = await this.#load(arrival.keys, () => this.#newest === arrival);
     } catch (error) {
       failure = messageOf(error);
     }
@@ -124,29 +171,35 @@ export class MeshStore {
     const commands = arrival.commands.splice(0);
     const { folder } = arrival.state;
     if (complete) {
-      this.#retire(arrival.keys);
+      const before = this.#shown?.keys ?? [];
       this.#shown = { folder, keys: arrival.keys };
+      this.#retire(before);
       showLater(commands);
     } else if (failure !== null || this.#shown?.folder !== folder) {
       // Without a picture of the project there is nothing that could stay.
-      const message = [NOT_DRAWN, failure].filter(Boolean).join(" ");
-      this.#failureListeners.forEach((listener) => listener(message));
+      this.#tell(NOT_DRAWN, failure ?? "");
     }
   }
 
+  /** Tells the user `what`, and `reason` if there is one. */
+  #tell(what: string, reason: string): void {
+    const message = [what, reason].filter(Boolean).join(" ");
+    this.#failureListeners.forEach((listener) => listener(message));
+  }
+
   /**
-   * Fetches the meshes of `arrival` that are not there; whether all are there afterwards. It asks
-   * for each once at most, and not for one that is already on its way for another state, unless
-   * that call brought it not.
+   * Fetches the meshes `keys` that are not there; whether all are there afterwards. It asks for
+   * each once at most, and not for one that is already on its way for another state or view,
+   * unless that call brought it not. It gives up once they are no longer `wanted`.
    */
-  async #load(arrival: Arrival): Promise<boolean> {
+  async #load(keys: ReadonlySet<string>, wanted: () => boolean): Promise<boolean> {
     const asked = new Set<string>();
     for (;;) {
-      const missing = [...arrival.keys].filter((key) => !this.#meshes.has(key));
+      const missing = [...keys].filter((key) => !this.#meshes.has(key));
       if (missing.length === 0) {
         return true;
       }
-      if (this.#newest !== arrival || missing.some((key) => asked.has(key))) {
+      if (!wanted() || missing.some((key) => asked.has(key))) {
         return false;
       }
       const others = new Set(missing.flatMap((key) => this.#onTheWay.get(key) ?? []));
@@ -195,15 +248,32 @@ export class MeshStore {
     this.#bytes += bytes;
   }
 
-  /** The meshes of the state shown that are not among `next` go out of use now. */
-  #retire(next: ReadonlySet<string>): void {
-    for (const key of this.#shown?.keys ?? []) {
+  /** A view does not show the meshes `keys` it held any more. */
+  #letGo(keys: ReadonlySet<string>): void {
+    if (this.#holds.delete(keys)) {
+      this.#retire(keys);
+      this.#giveBack();
+    }
+  }
+
+  /** Those of the meshes `keys`, in use until now, that nothing uses any more go out of use now. */
+  #retire(keys: Iterable<string>): void {
+    for (const key of keys) {
       const held = this.#meshes.get(key);
-      if (held !== undefined && !next.has(key)) {
+      if (held !== undefined && !this.#inUse(key)) {
         this.#meshes.delete(key);
         this.#meshes.set(key, held);
       }
     }
+  }
+
+  /** Whether the state shown, the newest one or a view beside them has the mesh `key`. */
+  #inUse(key: string): boolean {
+    return (
+      this.#shown?.keys.has(key) === true ||
+      this.#newest?.keys.has(key) === true ||
+      [...this.#holds].some((held) => held.has(key))
+    );
   }
 
   /** Gives back meshes out of use, the longest unused first, until the limit holds. */
@@ -212,7 +282,7 @@ export class MeshStore {
       return;
     }
     for (const [key, { bytes }] of this.#meshes) {
-      if (this.#shown?.keys.has(key) !== true && this.#newest?.keys.has(key) !== true) {
+      if (!this.#inUse(key)) {
         this.#meshes.delete(key);
         this.#bytes -= bytes;
         if (this.#bytes <= this.#limit) {
@@ -225,8 +295,13 @@ export class MeshStore {
 
 /** The Mesh Keys of every scene of `state`, each once. */
 function meshKeysOf(state: ProjectState): ReadonlySet<string> {
+  return keysOfMeshes(state.allStoreysScene.meshes, ...state.scenes.map(({ meshes }) => meshes));
+}
+
+/** The Mesh Keys of the meshes in `lists`, each once. */
+export function keysOfMeshes(...lists: readonly (readonly SceneMesh[])[]): ReadonlySet<string> {
   const keys = new Set<string>();
-  for (const { meshes } of [state.allStoreysScene, ...state.scenes]) {
+  for (const meshes of lists) {
     for (const { meshKey } of meshes) {
       keys.add(meshKey);
     }

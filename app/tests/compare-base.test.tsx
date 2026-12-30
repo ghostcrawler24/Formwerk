@@ -17,6 +17,7 @@ import {
   openThreeD,
   violetSwitch,
 } from "./compareSupport";
+import { knowMeshes } from "./meshSupport";
 import { findToolButton } from "./shellButtons";
 
 /*
@@ -340,6 +341,7 @@ test("the 3D view chooses its base and „Geändert violett“ as the floor plan
 
   await within(headOf(view)).findByText("Working Changes gegen Branch variante");
 
+  knowMeshes(backend, changedModel().baseMeshes);
   compareModelScene.mockResolvedValue({ status: "ok", data: changedModel() });
   fireEvent.change(await baseChoice(view), { target: { value: "lastCommit" } });
   await waitFor(() => expect(modelViewportContent(view)?.comparison?.fromBase).toEqual(["wall-001"]));

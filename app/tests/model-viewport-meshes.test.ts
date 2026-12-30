@@ -358,3 +358,59 @@ test("after any sequence of states it shows the same as a view that starts with 
     expect(byKey(resources)).toEqual(byKey(anew));
   }
 });
+
+test("comparison, marks and proposal share the geometry of the scene by Mesh Key, draw the model edges and free what they alone had (#622)", async () => {
+  const now = walls(3);
+  // The base has wall-002 elsewhere, and wall-009, which is gone.
+  const old = walls(3, { "wall-002": 2 })[1]!;
+  const gone = mockWallMesh("wall-009", { x: 0, y: 9 }, { x: 4, y: 9 });
+  const { viewport, content } = openViewport({ geometryOf: storeOf(...now, old, gone) });
+  viewport.setScene(sceneOf(now));
+  const colours = { unchanged: "#111111", deleted: "#222222", added: "#333333", changed: "#444444" };
+  const held = () => content().resources.geometries.map(({ meshKey }) => meshKey).sort();
+  // Only the keys count: the numbers come from the store.
+  const reference = (mesh: ModelMesh) => ({ ...mesh, positions: [], normals: [], indices: [] });
+
+  viewport.setComparison({
+    colours,
+    changedAsOverlay: true,
+    marks: [
+      { entityId: "wall-002", change: "changed" },
+      { entityId: "wall-009", change: "deleted" },
+    ],
+    baseMeshes: [reference(old), reference(gone)],
+  });
+
+  expect(content().comparison?.fromBase).toEqual(["wall-002", "wall-009"]);
+  expect(content().resources.built).toBe(5);
+  expect(held()).toEqual(keysOf([...now, old, gone]));
+  // A new scene keeps them.
+  viewport.setScene(sceneOf([...now]));
+  expect(held()).toEqual(keysOf([...now, old, gone]));
+  viewport.setComparison(null);
+  expect(held()).toEqual(keysOf(now));
+
+  viewport.setMarks({
+    colours,
+    marks: [{ entityId: "wall-009", change: "deleted", confirmed: false }],
+    meshes: [...now, reference(gone)],
+  });
+  expect(content().deletedIds).toEqual(["wall-009"]);
+  expect(held()).toEqual(keysOf([...now, gone]));
+  viewport.setMarks(null);
+
+  // The proposal moves wall-002 and deletes wall-001, whose mesh the scene has.
+  const built = content().resources.built;
+  viewport.setProposed({
+    meshes: [
+      { ...reference(old), proposed: "updated" },
+      { ...reference(now[0]!), proposed: "deleted" },
+    ],
+  });
+  expect(content().resources.built).toBe(built + 1);
+  const lines = (await frame()).filter(({ entityId }) => entityId === "wall-001").map(({ part }) => part);
+  // The faces, the edges and the edges of the proposal, each edge the one segment of the store.
+  expect(lines.map(({ geometry }) => geometry!.attributes.position!.array.length)).toEqual([72, 6, 6]);
+  viewport.setProposed(null);
+  expect(held()).toEqual(keysOf(now));
+});

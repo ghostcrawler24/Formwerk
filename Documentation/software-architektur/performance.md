@@ -740,7 +740,8 @@ Orchestrator hält sie für die zuletzt gelieferten Zustände, lesbar ohne den B
 Holen lässt sie sich mit `meshes(keys)` ([4.2](#42-binär-statt-json)); bis auf Weiteres reist sie
 noch im Zustand mit. Der Mesh-Store der UI (#620, `app/src/backend/MeshStore.ts`) holt je Zustand
 in einem Aufruf nur die fehlenden Keys und gibt den Zustand erst weiter, wenn alle da sind; er hält
-die Meshes des gezeigten Zustands und nicht mehr benutzte, zusammen bis 512 MB
+die Meshes des gezeigten Zustands und nicht mehr benutzte, zusammen bis 512 MB. Vergleich, 3D-View
+eines anderen Branches, Merge und Vorschau der KI holen ihre Meshes seit #622 aus demselben Store
 ([Meshes holen](../../app/README.md#meshes-holen)).
 
 ```mermaid
@@ -860,7 +861,8 @@ flowchart TD
   statt eines Deltas: `setScene` vergleicht gegen eine Tabelle `meshKey` → Flächen und Kanten,
   baut nur neue Keys und gibt weggefallene frei
   ([Viewport](rendering-export.md#viewport-als-abgeschlossene-komponente)). Vergleich, Merge und
-  Vorschau der KI zeichnen noch aus den eigenen Zahlen ihrer Meshes (#622).
+  Vorschau der KI zeichnen aus derselben Tabelle
+  ([#622](https://github.com/ghostcrawler24/Formwerk/issues/622)).
 - `Viewport.setScene` ([Viewport.ts:429-451](../../app/src/viewport/Viewport.ts#L429-L451)):
   `structuredClone` streichen (die Daten gehören nach dem Empfang ohnehin dem Viewport),
   Schraffuren und Linien-Meshes pro Entity cachen.
@@ -1110,7 +1112,8 @@ flowchart LR
   **Gebaut (#496).**
 - `HitTest.ts`: `shapeOf(body)` baut Strings mit `positions.join(",")`; durch Entity-ID +
   Cache-Key ersetzen.
-- `setComparison` im 3D nutzt `structuredClone`; prüfen, ob eine Referenz reicht.
+- `setComparison` im 3D nutzt `structuredClone`; prüfen, ob eine Referenz reicht. **Gebaut
+  (#622):** kopiert werden nur noch Farben und Marken, nicht die Meshes der Basis.
 
 ---
 

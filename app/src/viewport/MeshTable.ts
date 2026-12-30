@@ -97,9 +97,8 @@ export class MeshTable {
 }
 
 /**
- * Builds `geometry`, or without it the numbers `mesh` carries itself, as the scenes of another
- * branch or of a merge do; these have no model edges, so they come from the angles between the
- * faces.
+ * Builds `geometry`, or without it the numbers `mesh` carries itself; these have no model edges,
+ * so they come from the angles between the faces.
  */
 function build(mesh: KeyedMesh, geometry: ModelGeometry | undefined): BuiltMesh {
   const positions = geometry?.positions ?? Float32Array.from(mesh.positions);

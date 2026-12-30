@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 
 import type { AllStoreysScene, CompareModelScene, ModelBranch } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useMeshStore, useWithMeshes } from "../backend/BackendContext";
+import { keysOfMeshes } from "../backend/MeshStore";
 import { useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
@@ -24,7 +25,8 @@ import "./BranchThreeDView.css";
 /**
  * The 3D view on the Model Branch `branch` (#393), only to look at: the core draws it from the
  * state of the last commit of the branch, without a checkout (`branchModelScene`), anew with
- * every `reload` and with every Model Commit. As the floor plan on a branch (see
+ * every `reload` and with every Model Commit, and shown once the mesh store has its meshes
+ * (#622). As the floor plan on a branch (see
  * `BranchFloorPlan`) it has the band „Nur lesbar: <branch>“ with the button „Zu <branch>
  * wechseln“ in its head (once switched, the 3D view of the current branch is shown), stays on
  * its branch (shown as the 3D view of the current branch while its branch is current) and is
@@ -57,6 +59,7 @@ export function BranchThreeDView({
   compare: ViewCompare<CompareModelScene & Compared>;
 }) {
   const backend = useBackend();
+  const meshStore = useMeshStore();
   const contract = useLayoutContract();
   const loadAgain = useBranchReload(reload);
   useReturnWhenDeleted(branch, THREE_D_VIEW);
@@ -80,7 +83,7 @@ export function BranchThreeDView({
       current = false;
     };
   }, [backend, branch, loadAgain]);
-  const scene = loaded ?? EMPTY_SCENE;
+  const scene = useWithMeshes(loaded ?? EMPTY_SCENE, meshKeysOf, EMPTY_SCENE);
   const selection = useSelection(scene);
   useShortcuts({ Escape: () => void selection.clear() });
   useEffect(() => {
@@ -108,6 +111,7 @@ export function BranchThreeDView({
         <ModelViewportView
           label={branchThreeDTitle(branch)}
           scene={scene}
+          geometryOf={(meshKey) => meshStore.geometry(meshKey)}
           highlighted={selection.ids}
           comparison={viewportComparison}
           pointerStyle={pointerStyle}
@@ -125,3 +129,8 @@ export function BranchThreeDView({
 
 /** The 3D view without anything, until the core sent it. */
 const EMPTY_SCENE: AllStoreysScene = { meshes: [], surfaces: [] };
+
+/** The Mesh Keys of `scene`. */
+function meshKeysOf(scene: AllStoreysScene): ReadonlySet<string> {
+  return keysOfMeshes(scene.meshes);
+}

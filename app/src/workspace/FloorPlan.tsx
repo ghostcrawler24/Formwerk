@@ -9,6 +9,7 @@ import type {
   ProjectStorey,
   StoreyScene,
 } from "../backend/BackendClient";
+import { useMeshStore } from "../backend/BackendContext";
 import { useLayoutContract, useStatusChoice } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
@@ -170,6 +171,7 @@ export function FloorPlan({
   onOverlaidChange: (overlaid: readonly string[]) => void;
 }) {
   const contract = useLayoutContract();
+  const meshStore = useMeshStore();
   const [marquee, setMarquee] = useMarquee(storey.id);
   // The preview of an open AI Change Set (#223) on this Storey, drawn over the plan.
   const proposal = useAiPreview()?.scenes.find((scene) => scene.storeyId === storey.id) ?? null;
@@ -288,6 +290,7 @@ export function FloorPlan({
         <ViewportView
           label={label ?? floorPlanTitle(storey)}
           scene={scene}
+          geometryOf={(meshKey) => meshStore.geometry(meshKey)}
           underlay={sceneBelow}
           overlays={overlays}
           preview={preview}

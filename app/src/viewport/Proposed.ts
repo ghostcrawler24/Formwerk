@@ -2,18 +2,16 @@ import {
   BufferGeometry,
   Color,
   DoubleSide,
-  EdgesGeometry,
-  Float32BufferAttribute,
   Group,
   LineBasicMaterial,
   LineDashedMaterial,
   LineSegments,
   Mesh,
   MeshBasicMaterial,
-  Uint32BufferAttribute,
   Vector3,
 } from "three";
 
+import type { KeyedMesh, MeshTable } from "./MeshTable";
 import { edges } from "./PlanGeometry";
 
 /** What the entries of an open AI Change Set do to a component (#223). */
@@ -26,13 +24,7 @@ export type ViewportProposed = "created" | "updated" | "deleted";
  * `BackendClient` is one.
  */
 export interface ViewportProposal {
-  readonly meshes: readonly {
-    readonly entityId: string;
-    readonly positions: readonly number[];
-    readonly normals: readonly number[];
-    readonly indices: readonly number[];
-    readonly proposed?: ViewportProposed | null;
-  }[];
+  readonly meshes: readonly (KeyedMesh & { readonly proposed?: ViewportProposed | null })[];
   /** The walls of a floor plan, which name the mark of each component first. */
   readonly walls?: readonly {
     readonly entityId: string;
@@ -57,18 +49,28 @@ const PROPOSED_ORDER = 2;
 /**
  * The preview of an open AI Change Set in a view (#223), apart from its scene: created and
  * changed components in the colour of the highlight, deleted ones dashed and pale. The
- * floor plan draws their outlines, the 3D view their meshes; nothing of it can be clicked.
+ * floor plan draws their outlines, the 3D view their meshes with the model edges, from the
+ * {@link MeshTable} of the view (#622); nothing of it can be clicked.
  */
 export class ProposedShapes {
   /** Add it to the scene of the view. */
   readonly group = new Group();
+  readonly #meshes: MeshTable;
+  /** The Mesh Keys of the meshes it draws from {@link #meshes}. */
+  readonly #meshKeys = new Set<string>();
+  /** The geometry of the outlines it draws, which is its own. */
+  #outlines: BufferGeometry[] = [];
   #components: ViewportProposedComponent[] = [];
   readonly #lineMaterial: LineBasicMaterial;
   readonly #deletedMaterial: LineDashedMaterial;
   readonly #fillMaterial: MeshBasicMaterial;
 
-  /** With `accent`, the colour of the highlight, and `dim` for deleted components. */
-  constructor(accent: string, dim: string) {
+  /**
+   * With `meshes`, the geometry of the view, `accent`, the colour of the highlight, and `dim` for
+   * deleted components.
+   */
+  constructor(meshes: MeshTable, accent: string, dim: string) {
+    this.#meshes = meshes;
     this.#lineMaterial = new LineBasicMaterial({
       color: new Color(accent),
       depthTest: false,
@@ -131,6 +133,7 @@ export class ProposedShapes {
             segment.map(([x, y]) => new Vector3(x, y, 0)),
           ),
         );
+        this.#outlines.push(geometry);
         objectOf(outline.entityId).add(line(outline.entityId, geometry));
       }
     } else {
@@ -138,17 +141,15 @@ export class ProposedShapes {
         if (!mark.has(mesh.entityId)) {
           continue;
         }
-        const geometry = new BufferGeometry();
-        geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-        geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-        geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
+        const built = this.#meshes.get(mesh);
+        this.#meshKeys.add(mesh.meshKey);
         const object = objectOf(mesh.entityId);
         if (mark.get(mesh.entityId) !== "deleted") {
-          const fill = new Mesh(geometry, this.#fillMaterial);
+          const fill = new Mesh(built.faces, this.#fillMaterial);
           fill.renderOrder = PROPOSED_ORDER;
           object.add(fill);
         }
-        object.add(line(mesh.entityId, new EdgesGeometry(geometry)));
+        object.add(line(mesh.entityId, built.edges));
       }
     }
     this.group.updateMatrixWorld();
@@ -159,15 +160,16 @@ export class ProposedShapes {
     return this.#components.map((part) => ({ ...part }));
   }
 
+  /** The Mesh Keys of what it draws from the {@link MeshTable}, which must keep them. */
+  get meshKeys(): ReadonlySet<string> {
+    return this.#meshKeys;
+  }
+
   /** Removes what it draws. */
   clear(): void {
-    for (const object of this.group.children) {
-      for (const part of object.children) {
-        if (part instanceof Mesh || part instanceof LineSegments) {
-          part.geometry.dispose();
-        }
-      }
-    }
+    this.#outlines.forEach((geometry) => geometry.dispose());
+    this.#outlines = [];
+    this.#meshKeys.clear();
     this.group.clear();
   }
 

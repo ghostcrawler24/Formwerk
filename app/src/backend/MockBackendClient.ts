@@ -2311,9 +2311,20 @@ export class MockBackendClient implements BackendClient {
     this.#github.openIssue(address, issue);
   }
 
-  /** The open AI Change Set (#223): see {@link MockAi}. */
+  /**
+   * The open AI Change Set (#223): see {@link MockAi}. From then on `meshes` also answers with the
+   * geometry of its preview (#622).
+   */
   aiOpenSet(): Promise<AiOpenSet | null> {
-    return Promise.resolve(this.#ai.openSet());
+    const openSet = this.#ai.openSet();
+    const project = this.#project;
+    if (openSet !== null && project !== null) {
+      const { scenes, allStoreysScene } = openSet.preview;
+      for (const { meshes } of [allStoreysScene, ...scenes]) {
+        meshes.forEach((mesh) => project.state.meshes.hold(mesh));
+      }
+    }
+    return Promise.resolve(openSet);
   }
 
   /**

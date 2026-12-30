@@ -29,15 +29,14 @@
 import {
   ACESFilmicToneMapping,
   Box3,
-  BufferGeometry,
   Color,
   DataTexture,
   DirectionalLight,
-  Float32BufferAttribute,
   Group,
   HemisphereLight,
   LineBasicMaterial,
   LineSegments,
+  type Material,
   Mesh,
   MeshLambertMaterial,
   MeshStandardMaterial,
@@ -53,7 +52,6 @@ import {
   Scene,
   Sphere,
   type Texture,
-  Uint32BufferAttribute,
   Vector2,
   Vector3,
   type WebGLRenderer,
@@ -79,10 +77,12 @@ import {
   type ViewportMark,
   type ViewportMarks,
 } from "./Marks";
-import type {
-  ViewportCompareColours,
-  ViewportComparisonContent,
-  ViewportModelComparison,
+import {
+  comparisonColouring,
+  type ComparisonColouring,
+  type ViewportCompareColours,
+  type ViewportComparisonContent,
+  type ViewportModelComparison,
 } from "./Comparison";
 import { type BuiltMesh, type KeyedMesh, MeshTable, type ModelGeometry } from "./MeshTable";
 import { createRenderer } from "./Viewport";
@@ -275,7 +275,10 @@ export interface ModelViewportContent {
       readonly material?: ModelMaterialContent;
     }[];
   }[];
-  /** What the view holds of three.js for the scene (#621). */
+  /**
+   * What the view holds of three.js for the scene (#621), with the meshes of the marks, the
+   * comparison and the proposal (#622).
+   */
   readonly resources: {
     /** How many meshes it has built geometry for so far, from the start of the view. */
     readonly built: number;
@@ -354,7 +357,10 @@ export class ModelViewport {
   readonly #raycaster = new Raycaster();
   /** One group per component, named by its ID. */
   readonly #objects = new Group();
-  /** The geometry of the shown meshes by their Mesh Keys. */
+  /**
+   * The geometry of the shown meshes by their Mesh Keys: those of the scene, of the marks, of the
+   * comparison and of the proposal (#622).
+   */
   readonly #meshes: MeshTable;
   /** The shown meshes, in the order of the scene. */
   #fills: Fill[] = [];
@@ -382,8 +388,10 @@ export class ModelViewport {
   readonly #markMaterials = new MarkMaterials(modelMarkMaterials);
   /** What the marks show deleted, from the common state; never hit by a click. */
   readonly #deleted = new Group();
+  /** The Mesh Keys of {@link #deleted}. */
+  readonly #deletedKeys = new Set<string>();
   /** The Compare Mode (#390), see {@link setComparison}, and its materials. */
-  #comparison: ViewportModelComparison | null = null;
+  #comparison: ComparisonColouring | null = null;
   readonly #comparisonMaterials = new MarkMaterials(comparisonMaterials);
 
   /** The point the camera looks at and where it stands around it. */
@@ -452,6 +460,7 @@ export class ModelViewport {
     this.#scene.add(this.#hemisphere, this.#camera, this.#objects, this.#sun, this.#sun.target);
     this.#scene.add(this.#ground);
     this.#proposed = new ProposedShapes(
+      this.#meshes,
       colour("--accent", "#0a84ff").getStyle(),
       colour("--dim", "#86868b").getStyle(),
     );
@@ -523,12 +532,23 @@ export class ModelViewport {
         return object;
       }),
     );
-    this.#meshes.keep(new Set(this.#fills.map(({ meshKey }) => meshKey)));
+    this.#keepMeshes();
     this.#applyMaterials();
     this.#freeMaterials();
     this.#applyLights();
     this.#scene.updateMatrixWorld();
     this.#requestRender();
+  }
+
+  /** Frees the geometry nothing shown uses any more. */
+  #keepMeshes(): void {
+    this.#meshes.keep(
+      new Set([
+        ...this.#fills.map(({ meshKey }) => meshKey),
+        ...this.#deletedKeys,
+        ...this.#proposed.meshKeys,
+      ]),
+    );
   }
 
   /** The faces and the edges of `built` as objects to add to a component. */
@@ -577,6 +597,7 @@ export class ModelViewport {
    */
   setProposed(proposal: ViewportProposal | null): void {
     this.#proposed.set(proposal);
+    this.#keepMeshes();
     this.#requestRender();
   }
 
@@ -603,14 +624,9 @@ export class ModelViewport {
       if (mark === undefined) {
         continue;
       }
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-      geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-      geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-      const shape = new Mesh(geometry, this.#materialOfMark(mark));
-      shape.name = mesh.entityId;
-      this.#deleted.add(shape);
+      this.#addDeleted(mesh, this.#materialOfMark(mark));
     }
+    this.#keepMeshes();
     this.#deleted.updateMatrixWorld();
     this.#applyMaterials();
     this.#requestRender();
@@ -628,7 +644,7 @@ export class ModelViewport {
     if (comparison === null && this.#comparison === null) {
       return;
     }
-    this.#comparison = comparison === null ? null : structuredClone(comparison);
+    this.#comparison = comparisonColouring(comparison);
     this.#clearDeleted();
     if (comparison === null) {
       this.#comparisonMaterials.dispose();
@@ -647,16 +663,11 @@ export class ModelViewport {
         if (!fromBase.has(mesh.entityId)) {
           continue;
         }
-        const geometry = new BufferGeometry();
-        geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-        geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-        geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
-        const shape = new Mesh(geometry, deleted);
-        shape.name = mesh.entityId;
-        this.#deleted.add(shape);
+        this.#addDeleted(mesh, deleted);
       }
       this.#deleted.updateMatrixWorld();
     }
+    this.#keepMeshes();
     this.#applyMaterials();
     this.#requestRender();
   }
@@ -1206,12 +1217,16 @@ export class ModelViewport {
 
   /** Removes the deleted components drawn from the marks or the Compare Mode. */
   #clearDeleted(): void {
-    for (const shape of this.#deleted.children) {
-      if (shape instanceof Mesh) {
-        shape.geometry.dispose();
-      }
-    }
     this.#deleted.clear();
+    this.#deletedKeys.clear();
+  }
+
+  /** Draws `mesh` in `material` with what the marks or the Compare Mode show deleted. */
+  #addDeleted(mesh: KeyedMesh, material: Material): void {
+    const shape = new Mesh(this.#meshes.get(mesh).faces, material);
+    shape.name = mesh.entityId;
+    this.#deleted.add(shape);
+    this.#deletedKeys.add(mesh.meshKey);
   }
 
   /** Frees the materials of Surfaces no mesh of the scene shows any more. */

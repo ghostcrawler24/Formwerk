@@ -12,9 +12,10 @@ use application_orchestrator::ai::{
     AiCancel, AiDecision, AiMode, AiOrder, AiOrderStatus, AiProposed, run_ai_order,
 };
 use application_orchestrator::{
-    AiAccess, CadAttributeEdit, CadAttributeKind, ChangeOperation, CompareBase, MergeSceneSide,
-    MeshStore, NewSlab, NewWall, Orchestrator, OutlinePoint, ParameterSetting, ParameterValue,
-    ProjectState, RenovationFilter, SceneMesh, WallConnections, WallEnd, WallEndRef,
+    AiAccess, CadAttributeEdit, CadAttributeKind, ChangeOperation, CompareBase, MergeAnswer,
+    MergeSceneSide, MeshStore, NewSlab, NewWall, Orchestrator, OutlinePoint, ParameterSetting,
+    ParameterValue, ProjectState, RenovationFilter, SceneMesh, WallConnections, WallEnd,
+    WallEndRef,
 };
 use geometry::{DisplayMesh, GeometryEngine, GeometryError, Solid};
 
@@ -406,7 +407,9 @@ fn project_comparison_and_branch_give_the_same_key_and_there_and_back_the_same_k
         orchestrator.branch_model_scene("main").unwrap();
     }
     assert_found(&store, &model.base_meshes);
+    assert_found(&store, &plan.base_meshes);
     assert_found(&store, &branch_model.meshes);
+    assert_found(&store, &branch_plan.meshes);
     assert_found(&store, &last[1].all_storeys_scene.meshes);
     assert_found(&store, &last[2].all_storeys_scene.meshes);
 }
@@ -507,6 +510,24 @@ fn the_store_has_every_mesh_of_every_side_of_a_merge() {
     let expected = BTreeMap::from([(deleted.clone(), common[&deleted].clone())]);
     assert_eq!(keys_of(&plans.incoming.deleted_meshes), expected);
     assert_eq!(keys_of(&of_incoming.deleted_meshes), expected);
+
+    // An answer draws the target anew, without what it changed. What a view shows until then, in
+    // the floor plan and in 3D, it can still fetch (#622).
+    orchestrator
+        .merge_answer("chg:wall-001", MergeAnswer::Revert)
+        .unwrap();
+    let answered = orchestrator.merge_scene("storey-ground").unwrap();
+    assert_eq!(
+        changed(&target, &keys_of(&answered.target.scene.meshes)),
+        ids(&["wall-001"])
+    );
+    for side in [MergeSceneSide::Target, MergeSceneSide::Incoming] {
+        orchestrator.merge_model_scene(side).unwrap();
+    }
+    assert_found(&store, &answered.target.scene.meshes);
+    assert_found(&store, &plans.target.scene.meshes);
+    assert_found(&store, &plans.incoming.scene.meshes);
+    assert_found(&store, &plans.incoming.deleted_meshes);
     assert_found(&store, &of_target.scene.meshes);
     assert_found(&store, &of_incoming.scene.meshes);
     assert_found(&store, &of_incoming.deleted_meshes);
@@ -578,4 +599,11 @@ fn the_preview_of_the_ai_has_the_keys_of_the_project_and_its_meshes_are_in_the_s
         .unwrap();
     assert_accepted(&accepted);
     assert_eq!(keys(&accepted.state), proposed);
+
+    // However often the project changes before a view fetches them, the preview keeps its meshes
+    // (#622).
+    for height in [3.1, 3.2, 3.3] {
+        heighten(&mut orchestrator, "wall-001", height);
+    }
+    assert_found(&store, meshes);
 }
