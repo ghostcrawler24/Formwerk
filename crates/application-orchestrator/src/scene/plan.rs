@@ -12,12 +12,15 @@ use project_kernel::{
 };
 use serde::Serialize;
 
+use super::mesh_store::MeshStore;
 use super::plan_cache::PlanCache;
+use super::plan_geometry::PlanGeometry;
 use super::source::{ComponentSource, PlanPieces};
 use super::types::{
     SceneCutPolygon, SceneHatchPattern, SceneLine, SceneLineType, SceneOutline, ScenePen,
     ScenePlanKey, SceneRenovationColor,
 };
+use crate::profile::Profiler;
 
 /// The floor plan of a Storey's components with the tables it is drawn with.
 pub(super) struct StoreyPlan {
@@ -28,6 +31,8 @@ pub(super) struct StoreyPlan {
     pub(super) lines: Vec<SceneLine>,
     pub(super) line_types: Vec<SceneLineType>,
     pub(super) plan_keys: Vec<ScenePlanKey>,
+    /// The triangles of each component, by its Plan-Geometrie-Schlüssel (#662).
+    pub(super) geometry: Vec<(String, Arc<PlanGeometry>)>,
 }
 
 /// The colour of each Renovation Status with the components among `components` that have it
@@ -102,18 +107,22 @@ impl PlanAttributes {
     /// The floor plan of `components` with the cut plane at the height `cut_z`: their
     /// pieces in their order, kept in `cache` or made now, the Hatch Patterns, pens and Line
     /// Types the pieces name, and the Plan Key of each component. `renovation_colors` are the
-    /// colours by the Renovation Status, if the Pen Set draws with them.
+    /// colours by the Renovation Status, if the Pen Set draws with them. Triangles that `known`
+    /// holds are not cut again (`profiler` counts those that are).
     pub(super) fn plan(
         &self,
         components: &[&dyn ComponentSource],
         cut_z: f64,
         renovation_colors: Option<&[SceneRenovationColor]>,
         cache: &mut PlanCache,
+        known: &MeshStore,
+        profiler: &Profiler,
     ) -> StoreyPlan {
         let mut cut_polygons = Vec::new();
         let mut outlines = Vec::new();
         let mut lines = Vec::new();
         let mut plan_keys = Vec::new();
+        let mut geometry = Vec::new();
         // The colour of each component by its Renovation Status, if there are any.
         let colors: HashMap<&str, &str> = renovation_colors
             .unwrap_or_default()
@@ -124,13 +133,15 @@ impl PlanAttributes {
             })
             .collect();
         for component in components {
-            let kept = cache.plan_of(*component, cut_z, self);
+            let kept = cache.plan_of(*component, cut_z, self, known, profiler);
             let entity_id = component.entity_id();
             let color = colors.get(entity_id).copied();
             plan_keys.push(ScenePlanKey {
                 entity_id: entity_id.to_string(),
                 plan_key: kept.plan_key(&self.tables_of(kept.pieces()), color),
+                geometry_key: Some(kept.geometry_key().to_string()),
             });
+            geometry.push((kept.geometry_key().to_string(), Arc::clone(kept.geometry())));
             let PlanPieces {
                 cut_polygons: polygons,
                 outlines: contours,
@@ -159,6 +170,7 @@ impl PlanAttributes {
             lines: pieces.lines,
             line_types,
             plan_keys,
+            geometry,
         }
     }
 

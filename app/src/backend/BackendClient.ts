@@ -148,7 +148,13 @@ export type { AiLockAnswer, AiLockQuestion } from "./bindings";
 export type { BackendProgress, ProgressAction } from "./bindings";
 export type { AiDirective, AiDirectiveList, AiDirectiveScope, AiMemory } from "./bindings";
 export type { AiOrderUsage, AiPrice, AiPriceList, AiRates, AiUsage, AiUsageRow } from "./bindings";
-export type { FoundMeshes, MeshFaceGroup, MeshGeometry } from "./MeshBytes";
+export type {
+  FoundMeshes,
+  MeshFaceGroup,
+  MeshGeometry,
+  PlanGeometry,
+  PlanPolygon,
+} from "./MeshBytes";
 
 /** The commands generated from Rust, each with the documentation of its Tauri command. */
 type Commands = typeof commands;
@@ -180,8 +186,9 @@ export interface BackendClient extends Omit<Commands, "changeCadAttributes" | "s
   ): ReturnType<Commands["sendAiOrder"]>;
 
   /**
-   * The geometry of the display meshes `keys` (`SceneMesh.meshKey`, #619), as the core sends it
-   * in binary form. A key it does not hold any more, e.g. of a state long replaced, is no error
+   * The geometry of the display meshes `keys` (`SceneMesh.meshKey`, #619) and the triangles of the
+   * floor plans among them (`ScenePlanKey.geometryKey`, #662), as the core sends them in binary
+   * form. A key it does not hold any more, e.g. of a state long replaced, is no error
    * but stands in `missing`. It answers at once, also while a long action runs, and needs no
    * order among the other calls. Bytes that cannot be read reject the promise.
    */

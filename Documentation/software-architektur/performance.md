@@ -901,7 +901,7 @@ Formatversion 1, alles Little Endian, ohne Lücke hintereinander:
 | Länge des Headers | u32 | in Byte, ohne das Auffüllen |
 | Header | wie angegeben | JSON in UTF-8 |
 | Auffüllen | 0–3 Byte | Nullen bis zum nächsten Vielfachen von 4 Byte ab dem Anfang |
-| Zahlen | je 4 Byte | je Mesh in der Reihenfolge des Headers: Positionen (f32), Normalen (f32), Indizes (u32), Kanten (f32) |
+| Zahlen | je 4 Byte | je Mesh in der Reihenfolge des Headers: Positionen (f32), Normalen (f32), Indizes (u32), Kanten (f32); danach je Grundriss: Positionen (f32), Indizes (u32) |
 
 ```json
 {
@@ -925,12 +925,36 @@ Formatversion 1, alles Little Endian, ohne Lücke hintereinander:
   drei, `edges` je Segment sechs (x, y, z beider Enden). `groups` sind die Flächen mit Namen und
   Oberfläche ([ADR 0007](../../docs/adr/0007-flaechen-tragen-namen.md)), `start` und `count`
   zählen Indizes des Mesh.
-- `missing` nennt die angefragten Mesh Keys, die der Mesh-Store nicht hält.
+- `missing` nennt die angefragten Schlüssel, die der Mesh-Store nicht hält.
+- `plans` ist die Schicht-Art „Plan“ ([#662](https://github.com/ghostcrawler24/Formwerk/issues/662)): die Dreiecke des Grundrisses je Bauteil unter
+  seinem Plan-Geometrie-Schlüssel, hier eine Wand von 4 m mit einer Schnittfläche:
+
+  ```json
+  "plans": [
+    {
+      "geometryKey": "a7…",
+      "anchor": [2600000.0, 1200000.12],
+      "fills": [{ "firstVertex": 0, "vertexCount": 4, "start": 0, "count": 6 }],
+      "outlines": [{ "firstVertex": 4, "vertexCount": 4, "start": 6, "count": 6 }],
+      "positions": { "offset": 252, "length": 16 },
+      "indices": { "offset": 268, "length": 12 }
+    }
+  ]
+  ```
+
+  Je Ecke stehen zwei Zahlen (x, y), gezählt ab `anchor`, dem ersten Punkt des Umrisses in
+  Projektkoordinaten (f64): So bleiben sie als f32 auch weit vom Ursprung genau. `fills` und
+  `outlines` sind die Polygone des Bauteils in der Reihenfolge von `cutPolygons` und `outlines` der
+  Szene, mit ihren Ecken (`firstVertex`, `vertexCount`: die Punkte des Polygons in ihrer Reihenfolge)
+  und Indizes (`start`, `count`). Dreiecke laufen gegen den Uhrzeigersinn.
+- Ohne Grundrisse fehlt `plans`; die Bytes von Körpern sind dieselben wie vor #662, die
+  Formatversion bleibt darum 1. Ein Leser von davor lehnt Daten mit Grundrissen als zu lang ab.
 - Jeder Abschnitt beginnt auf einem Vielfachen von 4 Byte, damit `Float32Array` und `Uint32Array`
   ohne Kopie darauf zeigen.
 - Beide Leser (`mesh_bytes.rs` im Orchestrator, `app/src/backend/MeshBytes.ts`) lehnen eine fremde
   Kennung, eine andere Version, abgeschnittene Daten und Längen, die nicht zusammenpassen, mit einer
-  Meldung ab. Wer das Format ändert, erhöht die Formatversion.
+  Meldung ab. Wer das Format so ändert, dass ein älterer Leser die Daten falsch läse, erhöht die
+  Formatversion.
 
 ### 4.3 Inkrementelle Szene im Frontend
 
@@ -1451,6 +1475,23 @@ oder Textur pro Linientyp). Dasselbe Prinzip nutzt die Vorschau schon mit `LineD
   `ShapeGeometry` (earcut) neu trianguliert. Die Dreiecke hängen nur vom Polygon ab: einmal
   pro Entity rechnen, am besten gleich im Backend, und mit dem Cache-Key cachen. **Gebaut davon**
   ([#625](https://github.com/ghostcrawler24/Formwerk/issues/625)): einmal je Bauteil im Frontend, gemerkt unter dem Plan Key.
+- **Gebaut im Backend ([#662](https://github.com/ghostcrawler24/Formwerk/issues/662)):** `geometry::triangulated` zerlegt Schnittflächen und
+  Umrisse, der Orchestrator merkt sich die Dreiecke je Bauteil unter dem **Plan-Geometrie-Schlüssel**
+  ([ADR 0024](../../docs/adr/0024-2d-renderer-und-view-cache.md#schlüssel-und-caches)). Im Schlüssel
+  steht nur die Form; ein anderes Stiftset, Muster oder ein Filter zerlegt nichts neu, ein Vergleich
+  oder Branch nur Formen, die kein Zustand im Mesh-Store hat. Wie viele Bauteile eine Aktion zerlegt
+  hat, steht im Profil (`triangulated` an der Stufe `state`).
+  - Jede Szene nennt den Schlüssel als `planKeys[].geometryKey`, ein Vergleich dazu
+    `basePlanKeys`, eine Merge-Ansicht `deletedPlanKeys`. Die Dreiecke holt `meshes(keys)` im
+    [Binärformat](#das-binärformat) aus demselben Mesh-Store wie die Meshes.
+  - Füllung und Umriss sind verschiedene Polygone: Die Füllung einer Decke lässt die Aussparungen
+    frei, ihr Umriss (für den Klick) nicht.
+  - Verfahren: Ohren abschneiden (Ear Clipping) mit exakten Vorzeichen, damit Ringe mit Brücken zu
+    den Aussparungen, doppelte Punkte und Kanten aufeinander ohne Sonderfall gehen. Eigener Code ohne
+    Abhängigkeit. Die Zeit wächst mit dem Quadrat der Punkte: rund 0,1 ms bei 50 Punkten, 7 ms bei
+    1000 (Release, Rechner unter Last).
+  - Der Grundriss zeichnet bis zur Umstellung auf den gemeinsamen Renderer (M29) noch mit den
+    Dreiecken aus dem Frontend.
 - Pro Umriss wird eine unsichtbare Hairline (`LineSegments`) nur für die Vorschau gebaut.
   Sie erst bauen, wenn eine Vorschau sie braucht.
 

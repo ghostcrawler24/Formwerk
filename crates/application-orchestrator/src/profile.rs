@@ -82,6 +82,7 @@ pub struct ActionProfile {
     /// By [`Stage::ALL`].
     stages: [StageRuns; Stage::ALL.len()],
     cache_hits: u32,
+    triangulated: u32,
     files_read: usize,
     derived_components: usize,
     answer_bytes: Option<usize>,
@@ -94,6 +95,7 @@ impl ActionProfile {
             duration: Duration::ZERO,
             stages: Default::default(),
             cache_hits: 0,
+            triangulated: 0,
             files_read: 0,
             derived_components: 0,
             answer_bytes: None,
@@ -132,6 +134,12 @@ impl ActionProfile {
     /// How many components were not in the mesh cache: the runs of [`Stage::Occt`].
     pub fn cache_misses(&self) -> u32 {
         self.stage(Stage::Occt).count
+    }
+
+    /// How many components had the polygons of their floor plan cut into triangles, because nobody
+    /// had them for this form (#662).
+    pub fn triangulated(&self) -> u32 {
+        self.triangulated
     }
 
     /// How many files of Project Records the runs of [`Stage::Load`] read: before a change only
@@ -178,6 +186,7 @@ impl ActionProfile {
                         components: (stage == Stage::Derive).then_some(self.derived_components()),
                         cache_hits: of_cache(self.cache_hits()),
                         cache_misses: of_cache(self.cache_misses()),
+                        triangulated: (stage == Stage::State).then_some(self.triangulated()),
                     }
                 })
                 .collect(),
@@ -217,6 +226,8 @@ struct LogStage {
     cache_hits: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cache_misses: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    triangulated: Option<u32>,
 }
 
 /// `duration` in milliseconds, to the microsecond.
@@ -275,6 +286,13 @@ impl Profiler {
     pub(crate) fn cache_hit(&self) {
         if let Some(profile) = self.running.borrow_mut().as_mut() {
             profile.cache_hits += 1;
+        }
+    }
+
+    /// The floor plan of a component was cut into triangles.
+    pub(crate) fn triangulated(&self) {
+        if let Some(profile) = self.running.borrow_mut().as_mut() {
+            profile.triangulated += 1;
         }
     }
 

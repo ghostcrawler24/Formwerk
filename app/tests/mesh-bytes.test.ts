@@ -3,7 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
-import { meshesFromBytes } from "../src/backend/MeshBytes";
+import { meshesFromBytes, trianglesOfPolygon } from "../src/backend/MeshBytes";
+import { areaOf } from "./planGeometrySupport";
 
 /*
  * Das Binärformat der Anzeige-Meshes (#619): Der Rust-Test
@@ -11,11 +12,13 @@ import { meshesFromBytes } from "../src/backend/MeshBytes";
  * ein kleines Projekt als Golden File (Paritäts-Seam, ADR 0001); hier liest sie der Leser der UI.
  * Das Projekt hat eine Wand von (0, 0) nach (4, 0), 2,80 m hoch, und eine Decke. Die Fake-Engine
  * baut je Bauteil ein Dreieck: bei der Wand Anfang und Ende der Achse und darüber das Ende oben.
+ * `plan-meshes.bin` hat dazu die Dreiecke der Grundrisse (#662); die Decke hat darin eine Aussparung
+ * von 1 m × 1 m und eine Schraffur.
  */
 
 /** The Golden File as the webview gets an answer: an `ArrayBuffer` of its own. */
-function goldenFile(): ArrayBuffer {
-  const file = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "parity/meshes.bin"));
+function goldenFile(name = "meshes.bin"): ArrayBuffer {
+  const file = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "parity", name));
   return Uint8Array.from(file).buffer;
 }
 
@@ -59,6 +62,73 @@ test("the reader gives the meshes the core wrote, by their Mesh Keys", () => {
   expect([slab.positions.length, slab.normals.length, slab.edges.length]).toEqual([9, 9, 18]);
   expect(slab.groups.map(({ name }) => name)).toEqual(expect.arrayContaining(["top", "bottom"]));
   expect(slab.indices.length).toBe(slab.groups.length * 3);
+});
+
+test("the reader gives the floor plans the core wrote, by their Plan-Geometrie-Schlüssel", () => {
+  const bytes = goldenFile("plan-meshes.bin");
+  const { meshes, plans, missing } = meshesFromBytes(bytes);
+
+  expect(missing).toEqual([]);
+  expect(meshes.size).toBe(1);
+  expect(plans.size).toBe(2);
+  const [wall, slab] = [...plans.values()];
+  const areas = [wall, slab].map((plan) => ({
+    fills: plan.fills.map((polygon) => areaOf(trianglesOfPolygon(plan, polygon))),
+    outlines: plan.outlines.map((polygon) => areaOf(trianglesOfPolygon(plan, polygon))),
+  }));
+  // The wall is 4 m long and 0.24 m thick, the slab 4 × 2 m.
+  expect(areas[0].fills).toEqual([expect.closeTo(0.96, 5)]);
+  expect(areas[0].outlines).toEqual([expect.closeTo(0.96, 5)]);
+  expect(areas[1].fills).toEqual([expect.closeTo(7, 5)]);
+  expect(areas[1].outlines).toEqual([expect.closeTo(8, 5)]);
+  // The positions count from the first corner of the outline.
+  for (const plan of [wall, slab]) {
+    const [outline] = plan.outlines;
+    expect([...trianglesOfPolygon(plan, outline).positions.slice(0, 2)]).toEqual([0, 0]);
+    expect([plan.positions.buffer, plan.indices.buffer]).toEqual([bytes, bytes]);
+  }
+  expect(slab.anchor).toEqual([0, 1]);
+});
+
+test("floor plans that end too early are refused", () => {
+  const bytes = goldenFile("plan-meshes.bin");
+  for (let length = 0; length < bytes.byteLength; length += 7) {
+    expect(() => meshesFromBytes(bytes.slice(0, length)), `the first ${length} bytes`).toThrow(
+      "Die Mesh-Daten sind unvollständig.",
+    );
+  }
+});
+
+test("lengths of a floor plan that do not fit together are refused", () => {
+  const plan = {
+    geometryKey: "d4",
+    anchor: [2600000.25, -1.5],
+    fills: [{ firstVertex: 0, vertexCount: 3, start: 0, count: 3 }],
+    outlines: [{ firstVertex: 3, vertexCount: 3, start: 3, count: 3 }],
+    positions: { offset: 0, length: 12 },
+    indices: { offset: 12, length: 6 },
+  };
+  const read = (change: object) => () =>
+    meshesFromBytes(
+      bytesOf(
+        JSON.stringify({ meshes: [], missing: [], plans: [{ ...plan, ...change }] }),
+        Array.from({ length: 18 }, () => 0),
+      ),
+    );
+  const damaged = /^Die Mesh-Daten sind beschädigt/;
+  expect(read({})().plans.get("d4")).toMatchObject({ anchor: plan.anchor, fills: plan.fills });
+
+  expect(read({ anchor: undefined })).toThrow(damaged);
+  expect(read({ positions: undefined })).toThrow(damaged);
+  expect(read({ positions: { offset: 0, length: 11 }, indices: { offset: 11, length: 7 } })).toThrow(
+    damaged,
+  );
+  expect(read({ positions: { offset: 0, length: 14 }, indices: { offset: 14, length: 4 } })).toThrow(
+    damaged,
+  );
+  expect(read({ fills: [{ firstVertex: 4, vertexCount: 3, start: 0, count: 3 }] })).toThrow(damaged);
+  expect(read({ fills: [{ firstVertex: 0, vertexCount: 3, start: 6, count: 3 }] })).toThrow(damaged);
+  expect(read({ fills: [{ firstVertex: 0, vertexCount: 3, start: 0, count: 2 }] })).toThrow(damaged);
 });
 
 test("the numbers lie in the bytes themselves, not in a copy", () => {

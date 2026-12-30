@@ -494,7 +494,7 @@ Speicher der Geometrie der zuletzt gelieferten Szenen unter ihrem Mesh Key, eine
 _Avoid_: Mesh-Cache (rechnet und behält die Meshes eines Zustands)
 
 **Plan Geometry Key (Plan-Geometrie-Schlüssel)**:
-Schlüssel der Form eines Bauteils in einer 2D-Ansicht: Hash aus seiner ID, seinen Schnittflächen, Umrissen und Linien und der Ausrichtung seiner Schraffur. Stifte, Muster, Linientypen, Farben und Sichtbarkeit ändern ihn nicht. Kommt mit M29 und löst den Plan Key ab ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#schlüssel-und-caches)).
+Schlüssel der Form eines Bauteils in einer 2D-Ansicht: Hash aus seiner ID, seinen Schnittflächen, Umrissen und Linien und der Ausrichtung seiner Schraffur. Stifte, Muster, Linientypen, Farben und Sichtbarkeit ändern ihn nicht. Unter ihm liegen die Dreiecke im Mesh-Store. Im Lauf von M29 löst er den Plan Key ab ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#schlüssel-und-caches)).
 _Avoid_: Plan Key (enthält auch das Aussehen), Mesh Key (gilt für 3D)
 
 **Plan Role (Rolle)**:

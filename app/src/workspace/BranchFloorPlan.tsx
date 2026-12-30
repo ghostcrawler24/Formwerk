@@ -8,7 +8,8 @@ import type {
   ProjectStorey,
   StoreyScene,
 } from "../backend/BackendClient";
-import { useBackend, useMeshStore } from "../backend/BackendContext";
+import { useBackend, useMeshStore, useWithMeshes } from "../backend/BackendContext";
+import { keysOfPlans } from "../backend/MeshStore";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
@@ -142,7 +143,7 @@ export function BranchFloorPlan({
     };
   }, [backend, branch, storey.id, loadAgain]);
   const empty = useMemo(() => emptyScene(storey.id), [storey.id]);
-  const scene = loaded ?? empty;
+  const scene = useWithMeshes(loaded ?? empty, planKeysOf, empty);
 
   const overlays = useOverlays({ storeyId: storey.id, overlaid, seen: seenBranches });
   // Only to look at: nothing in the dialog changes the project.
@@ -510,6 +511,11 @@ function useBranchInfobox({
  */
 export function currentOnly(branches: readonly ModelBranch[]): readonly ModelBranch[] {
   return branches.filter((branch) => branch.current);
+}
+
+/** The Plan-Geometrie-Schlüssel of `scene`, whose floor plan draws no meshes. */
+function planKeysOf(scene: StoreyScene): ReadonlySet<string> {
+  return keysOfPlans(scene.planKeys);
 }
 
 /** The floor plan of the Storey `storeyId` without anything, until the core sent it. */

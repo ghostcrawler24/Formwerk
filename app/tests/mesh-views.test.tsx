@@ -12,7 +12,12 @@ import type {
 import { MeshStore } from "../src/backend/MeshStore";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { modelViewportContent, viewportContent } from "../src/viewport";
-import { branchMenu, twoWallsBackend, varianteHigherWithoutWall002 } from "./branchSupport";
+import {
+  branchMenu,
+  twoWallsBackend,
+  varianteHigherWithoutWall002,
+  withVariante,
+} from "./branchSupport";
 import { baseChoice, compareSwitch, openThreeD } from "./compareSupport";
 import { findToolButton } from "./shellButtons";
 
@@ -172,6 +177,34 @@ test("the views of a merge, in the floor plan and in 3D, ask only for the meshes
   expect(meshes).toHaveBeenCalledOnce();
 });
 
+test("the floor plan on another branch asks for the triangles the project does not have, before it is drawn (#662)", async () => {
+  const backend = twoWallsBackend();
+  await withVariante(backend, "Verschoben", async () => {
+    expect((await backend.moveObjects(["wall-001"], [0, -1])).status).toBe("ok");
+  });
+  const scene = await backend.branchScene("variante", "storey-ground");
+  if (scene.status !== "ok") {
+    throw new Error(scene.error.message);
+  }
+  const moved = scene.data.planKeys!.find(({ entityId }) => entityId === "wall-001")!;
+  const real = backend.meshes.bind(backend);
+  let answer = () => {};
+  const meshes = vi
+    .spyOn(backend, "meshes")
+    .mockImplementationOnce(
+      (keys) => new Promise<FoundMeshes>((resolve) => (answer = () => resolve(real(keys)))),
+    );
+
+  await branchMenu("variante", "View auf Branch öffnen");
+
+  const plan = await screen.findByRole("img", { name: "Grundriss Erdgeschoss · variante" });
+  await waitFor(() => expect(asked(meshes)).toEqual([[moved.geometryKey]]));
+  await settle();
+  expect(viewportContent(plan)?.objectIds).toEqual([]);
+  answer();
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]));
+});
+
 /** The open set of an order that creates wall-004, moves wall-002 and deletes wall-003. */
 function openSet(): AiOpenSet {
   const scene = mockStoreyScene("storey-ground", [
@@ -284,13 +317,13 @@ test("a view whose meshes the backend does not know gets no hold and the user is
   store.onFailure((message) => told.push(message));
 
   const unknown = store.load(["a"]);
-  answer({ meshes: new Map(), missing: ["a"] });
+  answer({ meshes: new Map(), plans: new Map(), missing: ["a"] });
   expect(await unknown).toBeNull();
   expect(told).toEqual(["Eine Ansicht lässt sich nicht zeichnen."]);
 
   const closed = store.load(["a"]);
   store.release();
-  answer({ meshes: new Map(), missing: ["a"] });
+  answer({ meshes: new Map(), plans: new Map(), missing: ["a"] });
   expect(await closed).toBeNull();
   expect(told).toHaveLength(1);
 });

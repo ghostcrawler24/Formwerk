@@ -9,7 +9,7 @@ import type {
   Result,
 } from "../backend/BackendClient";
 import { useBackend, useWithMeshes } from "../backend/BackendContext";
-import { keysOfMeshes } from "../backend/MeshStore";
+import { keysOfMeshes, keysOfPlans } from "../backend/MeshStore";
 import { useProjectEffect } from "../project/ProjectContext";
 import type { ViewportCompareColours } from "../viewport";
 import { useModelCommits } from "./BranchFollow";
@@ -197,15 +197,22 @@ function useCompared<
       current = false;
     };
   }, [backend, requests, commits, compare]);
-  return useWithMeshes(comparisons, baseMeshKeys, NO_COMPARISONS);
+  return useWithMeshes(comparisons, baseKeys, NO_COMPARISONS);
 }
 
 /** Before the first answer: the same map for every view. */
 const NO_COMPARISONS: ReadonlyMap<string, never> = new Map<string, never>();
 
-/** The Mesh Keys of what `comparisons` draw from their bases. */
-function baseMeshKeys(
-  comparisons: ReadonlyMap<string, Pick<CompareModelScene, "baseMeshes">>,
-): ReadonlySet<string> {
-  return keysOfMeshes(...[...comparisons.values()].map(({ baseMeshes }) => baseMeshes));
+/** The keys of the meshes and floor plans `comparisons` draw from their bases. */
+function baseKeys(
+  comparisons: ReadonlyMap<
+    string,
+    Pick<CompareModelScene, "baseMeshes"> & Partial<Pick<CompareScene, "basePlanKeys">>
+  >,
+): Iterable<string> {
+  const scenes = [...comparisons.values()];
+  return [
+    ...keysOfMeshes(...scenes.map(({ baseMeshes }) => baseMeshes)),
+    ...keysOfPlans(...scenes.map(({ basePlanKeys }) => basePlanKeys)),
+  ];
 }
