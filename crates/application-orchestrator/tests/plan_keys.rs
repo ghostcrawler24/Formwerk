@@ -915,5 +915,9 @@ fn the_key_of_a_stair_follows_its_walking_line_and_the_storey_it_leads_to() {
         "stair-001",
         &[number("waist.thickness", 0.2)],
     );
-    follow(&thicker, &[], "a thicker waist, which the plan does not show");
+    follow(
+        &thicker,
+        &[],
+        "a thicker waist, which the plan does not show",
+    );
 }
