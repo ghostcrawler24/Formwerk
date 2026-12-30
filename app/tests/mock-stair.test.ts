@@ -279,7 +279,8 @@ test("a stair only names its mesh, and the mesh store has the geometry with its 
   expect(before).not.toHaveProperty("positions");
   const [geometry] = await geometriesOf(backend, [before]);
   expect(geometry.edges.length).toBeGreaterThan(0);
-  expect(Math.max(...heightsOf(geometry))).toBeCloseTo(2.8, 6);
+  // The upper Storey is the last of the 16 risers, so the top tread lies one below it.
+  expect(Math.max(...heightsOf(geometry))).toBeCloseTo(15 * 0.175, 6);
 
   await accepted(backend.changeAiAccess(["stair-001"], "locked"));
   expect((await mesh()).meshKey).toBe(before.meshKey);
@@ -472,7 +473,13 @@ test("mirroring a spiral stair that does not say how it turns writes the other w
       .filter(({ key }) => key !== "spiral.turn")
       .map(({ key, value }) => [key, value]),
   );
-  const project = await data(first.openProject(FOLDER));
+  // The mock lays the stair out itself; an answer only names the meshes (#623).
+  const answered = await data(first.openProject(FOLDER));
+  const project = {
+    ...answered,
+    scenes: answered.scenes.map((scene) => ({ ...scene, meshes: [] })),
+    allStoreysScene: { ...answered.allStoreysScene, meshes: [] },
+  };
   const stair = {
     id: "stair-002",
     walkingLine: [

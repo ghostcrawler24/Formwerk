@@ -423,7 +423,7 @@ impl Computers {
                         if let Ok(MergeIntoMain::Finished { project }) =
                             merge_into_main_finish(&self.mine)
                         {
-                            return (format!("{source} merged into main"), Some(project));
+                            return (format!("{source} merged into main"), Some(*project));
                         }
                     }
                     self.mine().merge_abort();
@@ -446,7 +446,7 @@ impl Computers {
                 let pushed = push_remote(&self.other).is_ok();
                 let step = format!("a Pull (pushed: {pushed})");
                 match pull_remote(&self.mine, discard) {
-                    Ok(PullOutcome::FastForwarded { project }) => (step, Some(project)),
+                    Ok(PullOutcome::FastForwarded { project }) => (step, Some(*project)),
                     Ok(PullOutcome::Merging { .. }) => (step, self.finish_merge()),
                     _ => (step, None),
                 }

@@ -269,7 +269,7 @@ fn pull_without_own_commits_fast_forwards_and_loads_the_new_state_as_after_a_swi
     assert_eq!(walls_on(&project, &storey), ["wall-001", "wall-002"]);
     assert_eq!(project.undo_steps, Vec::<String>::new());
     let orchestrator = orchestrator.lock().unwrap();
-    assert_eq!(orchestrator.project_state().unwrap(), project);
+    assert_eq!(orchestrator.project_state().unwrap(), *project);
     assert_eq!(
         orchestrator.branches().unwrap(),
         [branch_with_upstream("main", &theirs, "origin/main", 0, 0)]
