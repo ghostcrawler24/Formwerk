@@ -218,7 +218,7 @@ fn a_storey_and_its_floor_plan_view_come_and_go_in_one_undo_step() {
     let file = folder.path().join("views/view-002/view.json");
 
     let created = orchestrator.create_project(folder.path()).unwrap();
-    assert_eq!(created.views, [ground_view.clone()]);
+    assert_eq!(created.views, std::slice::from_ref(&ground_view));
 
     let added = orchestrator
         .change_storeys(&[ground(), storey(None, "Obergeschoss", 3.0, 3.0)])
@@ -227,7 +227,7 @@ fn a_storey_and_its_floor_plan_view_come_and_go_in_one_undo_step() {
     assert_eq!(added.state.views, [ground_view.clone(), upper_view.clone()]);
     assert_eq!(added.state.undo_steps, ["Geschosse ändern"]);
     let undone = undo(&mut orchestrator);
-    assert_eq!(undone.views, [ground_view.clone()]);
+    assert_eq!(undone.views, std::slice::from_ref(&ground_view));
     assert_eq!(undone.storeys.len(), 1);
     assert!(!file.exists());
     orchestrator.redo().unwrap();
@@ -239,7 +239,7 @@ fn a_storey_and_its_floor_plan_view_come_and_go_in_one_undo_step() {
     orchestrator.open_project(folder.path()).unwrap();
     let deleted = orchestrator.change_storeys(&[ground()]).unwrap();
     assert_accepted(&deleted);
-    assert_eq!(deleted.state.views, [ground_view.clone()]);
+    assert_eq!(deleted.state.views, std::slice::from_ref(&ground_view));
     assert_eq!(deleted.state.diagnostics, []);
     assert!(!folder.path().join("views/view-002").exists());
     assert_eq!(deleted.state.undo_steps, ["Geschosse ändern"]);
