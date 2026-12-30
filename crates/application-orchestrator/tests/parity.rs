@@ -5446,8 +5446,8 @@ fn treppe_anlegen() {
         "„Treppe anlegen“ (#604): gerade, mit einem Podest an der Ecke, um zwei Ecken (die Podeste \
          zu kurz auseinander werden eines) nach der Schrittmaßregel, jede mit ihren berechneten \
          Werten; dann blockiert: ein Punkt, gleiches und fehlendes oberes Geschoss, ein Lauf ohne \
-         Platz für sein Podest, eine Lauflinie zurück auf sich selbst, eine Form, die es noch \
-         nicht gibt; ungültig: unbekannt, berechnet, ohne Wirkung, null als Breite. Dann \
+         Platz für sein Podest, eine Lauflinie zurück auf sich selbst, eine Spindel ohne \
+         Platz für ihre Säule; ungültig: unbekannt, berechnet, ohne Wirkung, null als Breite. Dann \
          Rückgängig und Wiederholen.",
         &[
             three_storeys(),
@@ -5486,7 +5486,7 @@ fn treppe_anlegen() {
             ),
             stair(
                 "storey-001",
-                &STRAIGHT_STAIR,
+                &[[1.0, 2.0], [1.0, 2.5]],
                 json!([{ "key": "form", "value": "spiral" }]),
             ),
             stair(
@@ -5650,6 +5650,69 @@ fn treppe_bearbeiten() {
             call("deleteObjects", json!([["stair-001", "wall-001"]])),
             call("undo", json!([])),
             call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn treppe_gewendelt_und_spindel() {
+    let form = |value: &str| change_stair(json!([{ "key": "form", "value": value }]));
+    check_parity(
+        "treppe-gewendelt-und-spindel",
+        "Gewendelte Stufen und Spindeltreppe (#611): eine L-Treppe mit Podest wird gewendelt, mit \
+         ihren berechneten Werten, und als Spindel gesperrt, bis ihr Knick gelöscht ist; dann \
+         Drehsinn und Drehwinkel, Spiegeln tauscht den Drehsinn. Gesperrt: ein Stück ohne Platz \
+         für die Stufen, zu wenige Steigungen, ein Handlauf an der Säule; ungültig: der Drehwinkel \
+         einer Treppe, die keine Spindel ist, und ein unbekannter Drehsinn.",
+        &[
+            three_storeys(),
+            stair(
+                "storey-001",
+                &[[0.0, 0.0], [2.5, 0.0], [2.5, 2.5]],
+                json!([]),
+            ),
+            change_stair(json!([{ "key": "spiral.angle", "value": 270.0 }])),
+            form("winder"),
+            stair_values(1),
+            form("spiral"),
+            edit_walking_line("stair-001", json!({ "kind": "deletePoint", "index": 1 })),
+            form("spiral"),
+            stair_values(1),
+            change_stair(json!([{ "key": "spiral.turn", "value": "up" }])),
+            change_stair(json!([
+                { "key": "spiral.turn", "value": "right" },
+                { "key": "spiral.angle", "value": 270.0 }
+            ])),
+            stair_values(1),
+            change_stair(json!([{ "key": "riserCountOverride", "value": 2.0 }])),
+            change_stair(json!([
+                { "key": "handrail.enabled", "value": true },
+                { "key": "handrail.wallOffset", "value": 0.0 }
+            ])),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["stair-001"],
+                    "transformation": { "kind": "mirror", "axis": [[0.0, 0.0], [0.0, 1.0]] },
+                    "copies": 0,
+                }]),
+            ),
+            stair_values(1),
+            stair(
+                "storey-001",
+                &[[0.0, 5.0], [0.7, 5.0], [0.7, 9.0]],
+                json!([{ "key": "form", "value": "winder" }]),
+            ),
+            stair(
+                "storey-001",
+                &[[8.0, 5.0], [8.0, 5.7]],
+                json!([
+                    { "key": "form", "value": "spiral" },
+                    { "key": "construction", "value": "stringer" },
+                    { "key": "plan.numbers", "value": true }
+                ]),
+            ),
+            stair_values(2),
         ],
     );
 }

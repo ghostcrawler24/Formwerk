@@ -65,6 +65,8 @@ function whileIs(key: string, value: ParameterValue): Partial<ParameterDefinitio
 
 const SOLID = whileIs("construction", "solid");
 const STRINGER = whileIs("construction", "stringer");
+const LANDING = whileIs("form", "landing");
+const SPIRAL = whileIs("form", "spiral");
 const HANDRAIL = whileIs("handrail.enabled", true);
 
 /** The Building Material of a part of the stair, which it may lack. */
@@ -99,6 +101,14 @@ export const MOCK_STAIR_PARAMETERS: ParameterDefinition[] = [
     ],
   }),
   parameter("width", "Laufbreite", "geometry", "length", POSITIVE),
+  parameter("spiral.turn", "Drehsinn", "geometry", "choice", {
+    options: [
+      { value: "left", label: "Links herum" },
+      { value: "right", label: "Rechts herum" },
+    ],
+    ...SPIRAL,
+  }),
+  parameter("spiral.angle", "Drehwinkel", "geometry", "angle", { ...POSITIVE, ...SPIRAL }),
   parameter("baseStorey", "Bezugsgeschoss", "storeys", "storey"),
   parameter("baseOffset", "Versatz", "storeys", "length"),
   parameter("topStorey", "Oberes Geschoss", "storeys", "storey"),
@@ -163,9 +173,13 @@ export const MOCK_STAIR_PARAMETERS: ParameterDefinition[] = [
     ...whileIs("riser.closed", true),
   }),
   // Without one the width of the stair.
-  parameter("landing.length", "Podestlänge", "landing", "length", { optional: true, ...POSITIVE }),
-  parameter("landing.thickness", "Dicke Podest", "landing", "length", POSITIVE),
-  material("landing.materialRef", "Baustoff Podest", "landing"),
+  parameter("landing.length", "Podestlänge", "landing", "length", {
+    optional: true,
+    ...POSITIVE,
+    ...LANDING,
+  }),
+  parameter("landing.thickness", "Dicke Podest", "landing", "length", { ...POSITIVE, ...LANDING }),
+  material("landing.materialRef", "Baustoff Podest", "landing", LANDING),
   parameter("handrail.enabled", "Handlauf", "handrail", "switch"),
   parameter("handrail.side", "Seite Handlauf", "handrail", "choice", {
     options: SIDES,
@@ -227,6 +241,8 @@ export function standardStairValues(
     form: "landing",
     walkingLineSide: "center",
     width: 1,
+    "spiral.turn": "left",
+    "spiral.angle": 360,
     baseStorey: null,
     baseOffset: 0,
     topStorey: null,
@@ -285,6 +301,7 @@ export function stairSettingError(setting: ParameterSetting): string | null {
   }
   switch (found.kind) {
     case "length":
+    case "angle":
       return typeof value === "number" ? null : `invalid change: ${key} takes a number`;
     case "integer":
     case "pen":

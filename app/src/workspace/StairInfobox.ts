@@ -9,14 +9,14 @@ import type {
   SceneStair,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useInfobox, type InfoboxField } from "../layout/contract";
+import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
 import { appearanceFields } from "./AppearanceInfobox";
 import { useCadAttributeLists } from "./AttributePreviews";
 import type { ChangeHandler } from "./Changes";
 import { valueOf } from "./ParameterForm";
 import { useProjectFields } from "./ReadOnlyField";
 import type { Selection } from "./Selection";
-import { lengthSymbol, lengthText, useUnits } from "./Units";
+import { angleText, lengthSymbol, lengthText, parseNumber, useUnits } from "./Units";
 import { infoboxLengthFormat } from "./WallInfobox";
 
 /** The parameter list of the stair and the values of one stair or of the presets. */
@@ -36,8 +36,11 @@ export interface StairFieldChanges {
 
 /** The lengths and choices the infobox shows, in its order; the settings dialog has them all. */
 const FIELDS: readonly { readonly key: string; readonly signed?: boolean }[] = [
+  { key: "form" },
   { key: "walkingLineSide" },
   { key: "width" },
+  { key: "spiral.turn" },
+  { key: "spiral.angle" },
   { key: "baseStorey" },
   { key: "baseOffset", signed: true },
   { key: "topStorey" },
@@ -51,8 +54,9 @@ const FIELDS: readonly { readonly key: string; readonly signed?: boolean }[] = [
 const LAST_FIELDS: readonly { readonly key: string }[] = [{ key: "construction" }];
 
 /**
- * The fields of the infobox for the stair `source`, in their order: „Lage der Lauflinie“,
- * „Laufbreite“, the Storeys with their offsets, „Steigung nach“ with its length, the computed
+ * The fields of the infobox for the stair `source`, in their order: „Form“, „Lage der
+ * Lauflinie“, „Laufbreite“, of a spiral stair „Drehsinn“ and „Drehwinkel“, the Storeys with
+ * their offsets, „Steigung nach“ with its length, the computed
  * values („Steigungen“ as number and height, „Auftritt“, „Gesamthöhe“, „Lauflänge“; only for a
  * stair of the project, and only to read: the settings dialog overrides number and going),
  * „Konstruktionsart“, „Konturstift“, „Layer“ and „Umbau-Status“. A field whose condition does not
@@ -80,7 +84,7 @@ export function stairFields(
     }
     const id = `stair-${key}`;
     const { label } = parameter;
-    if (parameter.kind === "length") {
+    if (parameter.kind === "length" || parameter.kind === "angle") {
       return typeof current !== "number"
         ? []
         : [
@@ -89,7 +93,7 @@ export function stairFields(
               id,
               label,
               value: current,
-              format,
+              format: parameter.kind === "length" ? format : angleFormat(units),
               signed,
               onCommit: (metres) => change.parameter(key, metres),
             },
@@ -122,6 +126,11 @@ export function stairFields(
     ),
     ...[{ key: "layerRef" }, { key: "renovationStatus" }].flatMap(field),
   ];
+}
+
+/** An angle in a field of the infobox, typed like a length: in degrees. */
+function angleFormat(units: ProjectUnits): LengthFormat {
+  return { symbol: "°", text: (degrees) => angleText(degrees, units), parse: parseNumber };
 }
 
 /** The computed values of the stair with the values `value`, none for one without them. */

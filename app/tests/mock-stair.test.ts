@@ -270,3 +270,196 @@ test("„Lauflinie bearbeiten“ changes only the line, each operation one Undo 
   expect(blocked.message).toMatch(/^Der Punkt der Lauflinie wurde nicht verschoben: /);
   expect(line(blocked)).toEqual([[1, 2], [3.5, 5]]);
 });
+
+test("winders are drawn step by step, with break line, Walking Line and handrail round the turn (#611)", async () => {
+  const backend = await withStair();
+  await accepted(
+    backend.createStair({
+      ...STAIR,
+      walkingLine: [
+        [0, 6],
+        [2.5, 6],
+        [2.5, 8.5],
+      ],
+      parameters: [
+        { key: "form", value: "winder" },
+        { key: "handrail.enabled", value: true },
+        { key: "plan.numbers", value: true },
+      ],
+    }),
+  );
+  const scene = (await data(backend.openProject(FOLDER))).scenes[0];
+  const own = <T extends { entityId: string }>(all: readonly T[]) =>
+    all.filter(({ entityId }) => entityId === "stair-002");
+
+  // A click hits every one of the 15 steps.
+  expect(own(scene.outlines)).toHaveLength(15);
+  const lines = own(scene.lines);
+  // The cut plane at 1.1 m lies on the sixth step: 2 sides, 2 rails and 6 risers before it.
+  const views = lines.filter(({ kind }) => kind === "view");
+  expect(views).toHaveLength(2 + 2 + 6);
+  const [breakLine] = lines.filter(({ kind }) => kind === "contour");
+  // 6 corners, and one at the Walking Line and at either rail.
+  expect(breakLine.points).toHaveLength(9);
+  expect(breakLine.points[0]).toEqual(views[0].points.at(-1));
+  expect(breakLine.points.at(-1)).toEqual(views[1].points.at(-1));
+  for (const line of views.slice(2, 4)) {
+    expect(breakLine.points).toContainEqual(line.points.at(-1));
+  }
+  // Beyond it the right side goes round the outer corner.
+  const hidden = lines.filter(({ lineType }) => lineType === "builtin:hidden");
+  expect(hidden[0].points.slice(1)).toEqual([
+    [3, 5.5],
+    [3, 8.5],
+  ]);
+
+  expect(await valueOf(backend, "stair-002", "going")).toBe(0.333333333);
+  const blocked = await data(
+    backend.changeObjectParameters(["stair-002"], [{ key: "landing.thickness", value: 0.3 }]),
+  ).catch((error: Error) => error.message);
+  expect(JSON.stringify(blocked)).toContain("landing.thickness");
+});
+
+test("winders without room are refused with what they need (#611)", async () => {
+  const backend = await withStair();
+  const line: [number, number][] = [
+    [0, 6],
+    [0.7, 6],
+    [0.7, 10],
+  ];
+
+  const result = await data(
+    backend.createStair({
+      ...STAIR,
+      walkingLine: line,
+      parameters: [{ key: "form", value: "winder" }],
+    }),
+  );
+
+  expect(result.status).toBe("blocked");
+  expect(result.message).toContain(
+    "stair stair-002 placement.walkingLine must be at least 0.735 m long after point 1 for the winders at its turns",
+  );
+});
+
+/** The outcome of a new spiral stair with `parameters`: its message, `null` if accepted. */
+async function spiralWith(
+  backend: MockBackendClient,
+  parameters: Record<string, string | number | boolean>,
+): Promise<string | null> {
+  const settings = Object.entries({ form: "spiral", ...parameters });
+  const { message, status } = await data(
+    backend.createStair({
+      ...STAIR,
+      // The Antritt and the centre.
+      walkingLine: [
+        [3, 6],
+        [3, 6.7],
+      ],
+      parameters: settings.map(([key, value]) => ({ key, value })),
+    }),
+  );
+  return status === "accepted" ? null : (message ?? "");
+}
+
+test("a spiral stair is drawn round its column, and mirroring turns it the other way (#611)", async () => {
+  const backend = await withStair();
+  expect(await spiralWith(backend, {})).toBeNull();
+  const scene = (await data(backend.openProject(FOLDER))).scenes[0];
+
+  const own = scene.outlines.filter(({ entityId }) => entityId === "stair-002");
+  // 15 steps and the column.
+  expect(own).toHaveLength(16);
+  const ring = own[15].points;
+  const drawn = scene.lines.filter(({ points }) => points.length === ring.length + 1);
+  expect(drawn.map(({ points }) => points)).toContainEqual([...ring, ring[0]]);
+  const mesh = scene.meshes.find(({ entityId }) => entityId === "stair-002");
+  expect(mesh?.groups.map(({ name }) => name)).toContain("column");
+
+  await accepted(
+    backend.transformObjects({
+      entityIds: ["stair-002"],
+      transformation: {
+        kind: "mirror",
+        axis: [
+          [0, 0],
+          [0, 1],
+        ],
+      },
+      copies: 0,
+    }),
+  );
+  expect(await valueOf(backend, "stair-002", "spiral.turn")).toBe("right");
+});
+
+test("mirroring a spiral stair that does not say how it turns writes the other way (#611)", async () => {
+  const first = await withStair();
+  expect(await spiralWith(first, {})).toBeNull();
+  const values = Object.fromEntries(
+    (await data(first.objectParameters(["stair-002"])))
+      .filter(({ key }) => key !== "spiral.turn")
+      .map(({ key, value }) => [key, value]),
+  );
+  const project = await data(first.openProject(FOLDER));
+  const stair = {
+    id: "stair-002",
+    walkingLine: [
+      [3, 6],
+      [3, 6.7],
+    ],
+    values,
+  } as const;
+  const backend = new MockBackendClient({ folders: { [FOLDER]: { project, stairs: [stair] } } });
+  await data(backend.openProject(FOLDER));
+
+  await accepted(
+    backend.transformObjects({
+      entityIds: ["stair-002"],
+      transformation: {
+        kind: "mirror",
+        axis: [
+          [0, 0],
+          [0, 1],
+        ],
+      },
+      copies: 0,
+    }),
+  );
+
+  expect(await valueOf(backend, "stair-002", "spiral.turn")).toBe("right");
+});
+
+test("a spiral stair keeps clear of its column and of its own next turn (#611)", async () => {
+  const backend = await withStair();
+
+  const rail = { "handrail.enabled": true };
+  expect(await spiralWith(backend, { ...rail, "handrail.wallOffset": 0 })).toContain(
+    "parameters.handrail.wallOffset must be at least 0.01 m to clear the column",
+  );
+  expect(
+    await spiralWith(backend, { ...rail, "handrail.wallOffset": 0, "handrail.side": "right" }),
+  ).toBeNull();
+  // A riser of 0.175 m every 80 degrees: 0.788 m a turn.
+  expect(await spiralWith(backend, { "spiral.angle": 1200 })).toBeNull();
+  expect(await spiralWith(backend, { ...rail, "spiral.angle": 1200 })).toContain(
+    "parameters.spiral.angle leaves 0.788 m of height for a full turn, but the stair itself takes up 1.473 m",
+  );
+  expect(await spiralWith(backend, { ...rail, "spiral.angle": 540 })).toBeNull();
+});
+
+test("a stair with a turn is no spiral stair until the turn is gone (#611)", async () => {
+  const backend = await withStair();
+  const edit = (operation: WalkingLineOperation) =>
+    backend.editWalkingLine({ stairId: "stair-001", operation });
+  await accepted(edit({ kind: "insertPoint", segment: 0, point: [3.5, 4] }));
+
+  const form = [{ key: "form", value: "spiral" }];
+  const blocked = await data(backend.changeObjectParameters(["stair-001"], form));
+  expect(blocked.status).toBe("blocked");
+  expect(blocked.message).toContain(
+    "must have exactly two points, the Antritt and the centre, but has 3: remove its turns first",
+  );
+
+  await accepted(edit({ kind: "deletePoint", index: 1 }));
+  await accepted(backend.changeObjectParameters(["stair-001"], form));
+});

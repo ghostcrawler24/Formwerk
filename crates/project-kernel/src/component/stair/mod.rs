@@ -1,17 +1,21 @@
 //! Treppe (`stair`, #603): drawn by its Walking Line (Lauflinie, `placement.walkingLine`) from
 //! its Base Storey up to its Top Storey, each with an offset. Everything else is a table of
 //! fields (`fields.rs`); how the Walking Line splits into runs, landings and steps stands in one
-//! place (`layout.rs`), from which the check (`validation.rs`), the Kennwerte, the quantities and
-//! the typed parameters for body and plan (`typed.rs`, like the wall's of ADR 0004) read. The
-//! parts of its body with their volume follow from these (`parts.rs`, `band.rs`,
-//! `handrail.rs`). A stair has no types and stores no height.
+//! place (`layout.rs`, with winders `flight.rs`, round a column `spiral.rs`), from which the
+//! check (`validation.rs`), the Kennwerte, the quantities and the typed parameters for body and
+//! plan (`typed.rs`, like the wall's of ADR 0004) read. The parts of its body with their volume
+//! follow from these (`parts.rs`, `flight_parts.rs`, `band.rs`, `handrail.rs`). A stair has no
+//! types and stores no height.
 
 mod band;
 mod fields;
+pub(crate) mod flight;
+pub(crate) mod flight_parts;
 pub(crate) mod handrail;
 pub(crate) mod layout;
 mod parameters;
 pub(crate) mod parts;
+pub(crate) mod spiral;
 pub(crate) mod typed;
 mod validation;
 
@@ -37,9 +41,10 @@ use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 pub(crate) use fields::stair_fields;
-use handrail::Handrail;
+use flight::StairFlight;
+use layout::StairForm;
 use parts::StairPart;
-use typed::{extent, stair_layout, walking_line};
+use typed::{extent, stair_layout, stair_parameters, walking_line};
 
 pub(super) struct Stair;
 
@@ -62,7 +67,8 @@ impl ComponentModule for Stair {
             "Der Auftritt (going) ist die Länge der Läufe ohne Podeste (runLength) durch die Anzahl Trittstufen, für alle Stufen gleich; goingOverride (größer als 0, bei stepRule kleiner als stepRule) gewinnt, und der letzte Lauf endet dann, wo seine Stufen enden, vor oder nach dem gezeichneten Austritt.",
             "An jedem Knick der Lauflinie liegt ein Podest; es ist an seiner Außenkante landing.length lang (ohne: so lang wie die Laufbreite) und reicht mindestens bis zur Innenecke. Ein Lauf zwischen zwei Podesten hat mindestens drei Steigungen; ist dafür kein Platz, sind beide ein Podest (Halbpodest der U-Treppe).",
             "Jedes Stück der Lauflinie braucht Platz für die Podeste an seinen Enden, die Lauflinie läuft nicht auf sich selbst zurück, und neben den Podesten bleibt Länge für die Stufen.",
-            "Die Form (form) ist landing (Podest an jedem Knick); winder (gewendelt) und spiral (Spindel) sind experimentell und noch nicht gebaut, eine solche Treppe ist ein Fehler.",
+            "Die Form (form) ist landing (Podest an jedem Knick) oder winder (gewendelt, experimentell): statt des Podests liegen am Knick Keilstufen, die Treppe hat dann kein Podest und landing keine Wirkung. Der Auftritt gilt auf der Lauflinie, über den Knick hinweg gemessen; an der Innenseite bleiben jeder Keilstufe 0.1 m. Dafür verziehen sich so viele Stufen vor und nach dem Knick wie nötig; reicht ein Stück der Lauflinie nicht, ist das ein Fehler, ebenso ein Auftritt bis 0.1 m.",
+            "form spiral ist eine Spindeltreppe (experimentell): walkingLine hat dann genau zwei Punkte, den Antritt und die Mitte der Säule, nicht den Austritt; ihr Abstand ist der Radius der Lauflinie. spiral.turn ist der Drehsinn aufwärts gesehen (left: die Säule liegt links, Standard; right), spiral.angle der Drehwinkel vom Antritt bis zum Austritt in Grad (Standard 360); goingOverride gewinnt gegen ihn. Die Säule füllt, was die Laufbreite innen übrig lässt, mindestens 0.05 m Radius: bei walkingLineSide center ist der Radius also mindestens width / 2 + 0.05. Sie reicht von der unteren bis zur oberen Höhe und hat den Baustoff der Laufplatte, bei stringer den der Wange; eine Wange liegt nur außen. Über eine volle Drehung hinaus muss die Höhe reichen, dass die Treppe sich nicht selbst berührt.",
             "Die Konstruktionsart (construction) ist solid mit Laufplatte (waist) oder stringer mit Wangen (stringer); die Werte von waist gelten nur bei solid, die von stringer nur bei stringer, riser.thickness nur mit riser.closed und die übrigen von handrail nur mit handrail.enabled.",
             "Wangen (stringer) liegen innerhalb der Laufbreite, links, rechts oder beidseitig (stringer.side, aufwärts gesehen); Stufen und Podeste liegen zwischen ihnen. stringer.height misst quer zur Neigung, stringer.thickness quer zum Lauf: eine Wange ist dünner als width, zwei zusammen auch.",
             "Dicken und Höhen von waist, stringer, tread, riser, landing und handrail sind größer als 0, tread.nosing (Unterschneidung) und handrail.wallOffset mindestens 0; tread.thickness ist kleiner als die Steigungshöhe (riserHeight), riser.thickness einer geschlossenen Setzstufe kleiner als der Auftritt (going).",
@@ -121,6 +127,10 @@ impl ComponentModule for Stair {
                 values.push((key, json!(choice)));
             }
         }
+        if let Some(spiral) = spiral::of_form(typed::form(json)) {
+            values.push((fields::SPIRAL_TURN, json!(spiral.turn.record_text())));
+            values.push((fields::SPIRAL_ANGLE, json!(round_length(spiral.angle))));
+        }
         values.push((
             fields::WIDTH,
             json!(round_length(fields::length_of(fields::WIDTH, json))),
@@ -160,12 +170,16 @@ impl ComponentModule for Stair {
     }
 
     /// The Walking Line keeps its order from the Antritt to the Austritt, so what is on its left
-    /// is on its right afterwards: the side of the Walking Line, the stringer and the handrail.
+    /// is on its right afterwards: the side of the Walking Line, the stringer and the handrail,
+    /// and the way a spiral stair turns, also one that does not say it and so turns to the left.
     fn mirror(&self, json: &mut Value) {
+        let turns_unsaid = matches!(typed::form(json), StairForm::Spiral(_))
+            && json.pointer("/parameters/spiral/turn").is_none();
         for key in [
             fields::WALKING_LINE_SIDE,
             fields::STRINGER_SIDE,
             fields::HANDRAIL_SIDE,
+            fields::SPIRAL_TURN,
         ] {
             let pointer = format!("/parameters/{}", key.replace('.', "/"));
             if let Some(side) = json.pointer_mut(&pointer) {
@@ -175,6 +189,15 @@ impl ComponentModule for Stair {
                     _ => {}
                 }
             }
+        }
+        if turns_unsaid
+            && let Some(spiral) = json
+                .get_mut("parameters")
+                .and_then(Value::as_object_mut)
+                .map(|parameters| parameters.entry("spiral").or_insert_with(|| json!({})))
+                .and_then(Value::as_object_mut)
+        {
+            spiral.insert("turn".to_string(), json!("right"));
         }
     }
 
@@ -204,45 +227,39 @@ impl ComponentModule for Stair {
         validation::validate_stair(snapshot, record, json)
     }
 
-    /// Its runs and landings in plan with the nosing of every tread, from its base to its top or
-    /// to that of its handrail, which stays inside them in plan.
+    /// The box round the parts of its body (`parts.rs`), so that it is that of its mesh: with open
+    /// risers on a waist it ends at the last tread, with a handrail above the upper floor.
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
-        let layout = stair_layout(snapshot, json).ok()?;
-        let nosing = fields::length_of("tread.nosing", json);
-        let noses = layout.runs().iter().flat_map(|run| {
-            let back = scale(run.direction(), nosing);
-            let fronts = run.steps().iter().flat_map(|step| {
-                let [right, _, _, left] = *step.outline();
-                [right, left]
-            });
-            fronts.map(move |front| sub(front, back).map(round_coordinate))
-        });
-        let steps = layout.steps().flat_map(|step| *step.outline());
-        let landings = layout
-            .landings()
+        let id = string_field(json, "id")?;
+        let points: Vec<[f64; 3]> = stair_parameters(snapshot, id, json, "")?
+            .parts()
             .iter()
-            .flat_map(|landing| landing.outline().iter().copied());
-        let top = Handrail::of(&layout, json)
-            .map(|handrail| handrail.rails())
-            .unwrap_or_default()
-            .iter()
-            .map(|rail| round_coordinate(rail.top()))
-            .fold(layout.top(), f64::max);
-        let points: Vec<[f64; 3]> = steps
-            .chain(noses)
-            .chain(landings)
-            .flat_map(|[x, y]| [[x, y, layout.base()], [x, y, top]])
+            .flat_map(StairPart::extent)
+            .map(|point| point.map(round_coordinate))
             .collect();
-        Some(aabb_from_points(&points))
+        (!points.is_empty()).then(|| aabb_from_points(&points))
     }
 
-    /// Each run with the nosing of its first tread and each landing (#520); the eye between the
-    /// runs of a U-shaped stair is no part of it.
+    /// Each run with the nosing of its first tread and each landing, of a wound flight each step
+    /// and the column (#520); the eye between the runs of a U-shaped stair is no part of it.
     fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
         let Ok(layout) = stair_layout(snapshot, json) else {
             return Vec::new();
         };
         let nosing = fields::length_of("tread.nosing", json);
+        let wound = layout.flight().into_iter().flat_map(|flight| {
+            let nose = flight.noses(nosing).first().copied();
+            flight.steps().iter().enumerate().map(move |(index, step)| {
+                let outline = step.outline().to_vec();
+                match nose {
+                    // The nose before the lower edge, from the left to the right.
+                    Some([right, left]) if index == 0 && nosing > 0.0 => {
+                        outline.into_iter().chain([left, right]).collect()
+                    }
+                    _ => outline,
+                }
+            })
+        });
         let runs = layout.runs().iter().filter_map(|run| {
             let [right, _, _, left] = *run.steps().first()?.outline();
             let [_, right_end, left_end, _] = *run.steps().last()?.outline();
@@ -253,8 +270,11 @@ impl ComponentModule for Stair {
             .landings()
             .iter()
             .map(|landing| landing.outline().to_vec());
+        let column = layout.flight().and_then(StairFlight::column);
         runs.chain(landings)
-            .map(|outline| {
+            .chain(wound)
+            .chain(column.map(|column| column.outline))
+            .map(|outline: Vec<[f64; 2]>| {
                 let corners = outline
                     .into_iter()
                     .map(|point| Vertex { point, bulge: 0.0 });
@@ -278,10 +298,9 @@ impl ComponentModule for Stair {
         inputs
     }
 
-    /// `riserCount`, `runLength` (without the landings), `treadArea` (the going of every tread
-    /// times its breadth, the width less the stringers, without the nosing), `landingArea`
-    /// (between the stringers as well), `height` (the total height) and `volume`, that of all its
-    /// parts (`parts.rs`); none for a stair whose layout cannot be made.
+    /// `riserCount`, `runLength` (without the landings), `treadArea` (that of every tread between
+    /// the stringers, without the nosing), `landingArea` (between the stringers as well), `height`
+    /// (the total height) and `volume`, that of all its parts (`parts.rs`); none for a stair whose layout cannot be made.
     fn quantities(
         &self,
         _snapshot: &ProjectSnapshot,
@@ -305,10 +324,14 @@ impl ComponentModule for Stair {
                 signed_area(&ring)
             })
             .sum();
+        let tread_area = match layout.flight() {
+            Some(flight) => flight.area_between(between),
+            None => layout.run_length() * (between[0] + between[1]),
+        };
         [
             ("riserCount", f64::from(layout.riser_count())),
             ("runLength", layout.run_length()),
-            ("treadArea", layout.run_length() * (between[0] + between[1])),
+            ("treadArea", tread_area),
             ("landingArea", landing_area),
             ("height", layout.height()),
             ("volume", stair.parts().iter().map(StairPart::volume).sum()),

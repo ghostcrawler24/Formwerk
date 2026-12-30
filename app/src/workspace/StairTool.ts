@@ -33,7 +33,8 @@ import { lengthText, lengthWithSymbol, useUnits } from "./Units";
 /**
  * The methods of the tool *Treppe* (#609): „Einzeln“ draws the Walking Line as a polyline from
  * the Antritt to the Austritt, each turn of it a landing; „Rechteck“ makes a straight stair of two
- * opposite corners (see {@link stairOfRectangle}).
+ * opposite corners (see {@link stairOfRectangle}). A spiral stair (#611) has the same two clicks
+ * with either: the Antritt and the centre.
  */
 export type StairMethod = "single" | "rectangle";
 
@@ -52,7 +53,7 @@ const STAIR_METHODS: readonly (MethodOption<StairMethod> & { readonly icon: Acti
  * (`createStair`), with the Werkzeug-Voreinstellungen of the stair (`toolPresets("stair")`).
  * „Einzeln“ sets the Walking Line point by point; a double click or Enter ends it at its last
  * point, Backspace takes back the last point, Escape the whole line. „Rechteck“ ends with its
- * second click. The points snap like those of the wall tool.
+ * second click, and so does a spiral stair. The points snap like those of the wall tool.
  *
  * The preview shows the runs, steps and landings the kernel would make of the line up to the
  * pointer, with its arrow; the hint names number and height of the risers and the going, or why
@@ -106,7 +107,10 @@ function useStairInstance(context: ToolContext): ToolInstance {
   const [live, setLive] = useState<string | null>(null);
   const last = points.at(-1) ?? null;
   const drawing = last !== null;
-  const rectangle = method === "rectangle";
+  const spiral = settingOf(presets, "form") === "spiral";
+  const rectangle = method === "rectangle" && !spiral;
+  // The second click ends the stair.
+  const twoClicks = rectangle || spiral;
 
   const typing = usePointerField({
     active,
@@ -186,7 +190,7 @@ function useStairInstance(context: ToolContext): ToolInstance {
       return;
     }
     setPointer(point);
-    if (rectangle && drawing) {
+    if (twoClicks && drawing) {
       finish([...points, point]);
       return;
     }
@@ -195,7 +199,7 @@ function useStairInstance(context: ToolContext): ToolInstance {
 
   const end = (): boolean => {
     // In the first moment of a long action the line stays (#502); a click never gets here.
-    if (!active || rectangle || points.length < 2 || refused(activity.refusal(), handleChange)) {
+    if (!active || twoClicks || points.length < 2 || refused(activity.refusal(), handleChange)) {
       return false;
     }
     if (finish(points)) {
@@ -233,7 +237,7 @@ function useStairInstance(context: ToolContext): ToolInstance {
 
   // Only while a line is drawn, so that Enter goes to a focused button otherwise.
   useShortcuts(
-    active && !rectangle && drawing
+    active && !twoClicks && drawing
       ? {
           Enter: () => {
             end();
@@ -261,11 +265,17 @@ function useStairInstance(context: ToolContext): ToolInstance {
       ? null
       : stepsText(layout, units);
   const problem = layout instanceof StairLayoutError ? noStairText(layout, units) : null;
+  const turn =
+    settingOf(presets, "form") === "winder"
+      ? "an einem Knick liegen gewendelte Stufen (experimentell)"
+      : "ein Knick ergibt ein Podest";
   const step = rectangle
     ? "Gegenüberliegende Ecke klicken, Escape bricht ab."
-    : points.length < 2
-      ? "Nächsten Punkt klicken; ein Knick ergibt ein Podest, Escape bricht ab."
-      : "Nächsten Punkt klicken; Doppelklick oder Enter beendet, Backspace nimmt den letzten Punkt zurück, Escape bricht ab.";
+    : spiral
+      ? "Mitte der Spindeltreppe (experimentell) klicken, Escape bricht ab."
+      : points.length < 2
+        ? `Nächsten Punkt klicken; ${turn}, Escape bricht ab.`
+        : "Nächsten Punkt klicken; Doppelklick oder Enter beendet, Backspace nimmt den letzten Punkt zurück, Escape bricht ab.";
   const hint = !active
     ? null
     : base !== undefined && top === undefined
@@ -414,6 +424,10 @@ function layoutWith(
   const kind = settingOf(presets, "riserMode") === "stepRule" ? "stepRule" : "targetRiser";
   return stairLayout({
     form: String(settingOf(presets, "form") ?? "landing"),
+    spiral: {
+      turn: String(settingOf(presets, "spiral.turn") ?? "left"),
+      angle: number("spiral.angle") ?? 360,
+    },
     walkingLine: stair.walkingLine,
     walkingLineSide: String(settingOf(presets, "walkingLineSide") ?? "center"),
     width: stair.width ?? number("width") ?? 0,

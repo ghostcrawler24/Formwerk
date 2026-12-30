@@ -123,6 +123,7 @@ fn the_scene_of_its_base_storey_has_the_stair_with_its_walking_line() {
             // What decides its layout, for the preview of the Pet Palette (#610).
             "shape": {
                 "form": "landing",
+                "spiral": null,
                 "walkingLineSide": "center",
                 "width": 1.0,
                 "base": 0.0,

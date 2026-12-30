@@ -324,6 +324,49 @@ test("the infobox of a selected stair shows and changes its values, computed one
   );
 });
 
+test("the infobox turns the landing of a stair into winders, marked as experimental (#611)", async () => {
+  const backend = stairBackend();
+  const plan = await openStairTool(backend);
+  const form = within(infobox()).getByRole("combobox", { name: "Form" });
+  expect(within(form).getAllByRole("option").map((option) => option.textContent)).toEqual([
+    "Mit Podest",
+    "Gewendelt (experimentell)",
+    "Spindel (experimentell)",
+  ]);
+  click(plan, -4, -2);
+  click(plan, 0, -2);
+  click(plan, 0, 2);
+  press("Enter");
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["stair-001"]));
+  press("Escape");
+  await selectInPanel("Treppe");
+  await waitFor(() => expect(infobox()).toHaveTextContent(/Lauflänge\s*7.000 m/));
+
+  fireEvent.change(await within(infobox()).findByRole("combobox", { name: "Form" }), {
+    target: { value: "winder" },
+  });
+
+  await waitFor(() => expect(infobox()).toHaveTextContent(/Lauflänge\s*8.000 m/));
+  expect(infobox()).toHaveTextContent(/Auftritt\s*0.471 m/);
+});
+
+test("the tool draws winders with their steps in the preview, and says so in the hint (#611)", async () => {
+  const backend = stairBackend();
+  const plan = await openStairTool(backend);
+  fireEvent.change(within(infobox()).getByRole("combobox", { name: "Form" }), {
+    target: { value: "winder" },
+  });
+  click(plan, -4, -2);
+  move(plan, 0, -2);
+  await screen.findByText(/an einem Knick liegen gewendelte Stufen \(experimentell\)/);
+  click(plan, 0, -2);
+  move(plan, 0, 2);
+  // 3 m in 18 risers: 17 steps.
+  await waitFor(() => expect(preview(plan, "polygon")).toHaveLength(17));
+  move(plan, 0, -1.6);
+  await screen.findByText(/Für die gewendelten Stufen muss das Stück der Lauflinie mindestens/);
+});
+
 test("the settings dialog overrides number and going of the risers, and an empty field takes it back", async () => {
   const backend = stairBackend();
   const plan = await openStairTool(backend);
@@ -399,4 +442,44 @@ test("Alt+click on a stair takes its values into the presets and turns the tool 
     expect(await findToolButton("Treppe")).toHaveAttribute("aria-pressed", "true"),
   );
   await screen.findByText(/Laufbreite 1.40 m/);
+});
+
+test("a spiral stair takes two clicks, the Antritt and the centre, with its own fields (#611)", async () => {
+  const backend = stairBackend();
+  const createStair = vi.spyOn(backend, "createStair");
+  const plan = await openStairTool(backend);
+  const fields = within(infobox());
+  expect(fields.queryByRole("textbox", { name: /Drehwinkel/ })).toBeNull();
+  fireEvent.change(fields.getByRole("combobox", { name: "Form" }), { target: { value: "spiral" } });
+
+  const angle = await fields.findByRole("textbox", { name: /Drehwinkel/ });
+  fireEvent.change(angle, { target: { value: "270" } });
+  fireEvent.keyDown(angle, { key: "Enter" });
+  await waitFor(async () =>
+    expect(await backend.toolPresets("stair")).toMatchObject({
+      data: expect.arrayContaining([{ key: "spiral.angle", value: 270 }]),
+    }),
+  );
+  await screen.findByText(/Antritt klicken\./);
+
+  click(plan, 0, -1);
+  move(plan, 0, -0.6);
+  await screen.findByText(/für Laufbreite und Säule mindestens 0.550 m sein/);
+  await screen.findByText(/Mitte der Spindeltreppe \(experimentell\) klicken/);
+  move(plan, 0, 0);
+  // 17 steps and the column.
+  await waitFor(() => expect(preview(plan, "polygon")).toHaveLength(18));
+  click(plan, 0, 0);
+
+  await waitFor(() => expect(createStair).toHaveBeenCalledOnce());
+  expect(createStair.mock.calls[0][0]).toMatchObject({
+    walkingLine: [
+      [0, -1],
+      [0, 0],
+    ],
+    parameters: expect.arrayContaining([
+      { key: "form", value: "spiral" },
+      { key: "spiral.angle", value: 270 },
+    ]),
+  });
 });

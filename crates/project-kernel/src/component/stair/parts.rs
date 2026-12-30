@@ -2,8 +2,10 @@
 //! that touch but never overlap, so that its body is their union and its volume their sum. The
 //! geometry builds its solid from them, the quantities add them up; neither works out a second
 //! time where a step ends. A part is the section of a run seen from its side, as deep as the run
-//! is wide ([`StairSection`]), a level plate ([`StairLevel`]), or a rail of the handrail
-//! ([`StairRail`]), which touches none of the others.
+//! is wide ([`StairSection`]), a level plate ([`StairLevel`]), a facet of the waist of a wound
+//! flight ([`StairWedge`]), or a rail of the handrail ([`StairRail`]), which touches none of the
+//! others. What follows here holds for straight runs; the parts of a flight with winders or round a
+//! column (#611) stand in `flight_parts.rs`.
 //!
 //! **Steps.** The front of a riser lies on its line of the layout, the riser board behind it. A
 //! tread reaches from its nosing back under the next riser board. The last riser, onto the upper
@@ -25,10 +27,11 @@
 //! `handrail.rs`.
 
 use super::band::Band;
+use super::flight_parts::{StairWedge, flight_parts};
 use super::handrail::StairRail;
 use super::layout::{StairLanding, StairRun};
 use super::typed::{StairConstruction, StairParameters, StairPlate, StairStringer};
-use crate::plane::{Point, cross, dot, sub};
+use crate::plane::{Point, add, cross, dot, scale, sub};
 use crate::polygon::{Vertex, signed_area};
 
 /// Lengths up to this are none (metres): the smallest a geometry engine builds, with room to
@@ -54,6 +57,8 @@ pub enum StairFace {
     StringerRight,
     /// Any face of the handrail.
     Handrail,
+    /// Any face of the column of a spiral stair.
+    Column,
 }
 
 /// A part of a stair.
@@ -61,6 +66,7 @@ pub enum StairFace {
 pub enum StairPart {
     Section(StairSection),
     Level(StairLevel),
+    Wedge(StairWedge),
     Rail(StairRail),
 }
 
@@ -92,11 +98,45 @@ pub struct StairLevel {
 }
 
 impl StairPart {
+    /// Points in project coordinates whose bounding box is that of the part.
+    pub(super) fn extent(&self) -> Vec<[f64; 3]> {
+        match self {
+            Self::Section(section) => {
+                let [dx, dy] = section.direction;
+                section
+                    .corners
+                    .iter()
+                    .flat_map(|&([along, height], _)| {
+                        section.across.map(|across| {
+                            let aside = scale([-dy, dx], across);
+                            let [x, y] = add(add(section.origin, scale([dx, dy], along)), aside);
+                            [x, y, height]
+                        })
+                    })
+                    .collect()
+            }
+            Self::Level(level) => level
+                .outline
+                .iter()
+                .flat_map(|&([x, y], _)| level.heights.map(|height| [x, y, height]))
+                .collect(),
+            Self::Wedge(wedge) => wedge
+                .corners
+                .iter()
+                .flat_map(|&([x, y], height, _)| {
+                    [[x, y, height.max(wedge.floor)], [x, y, wedge.top]]
+                })
+                .collect(),
+            Self::Rail(rail) => rail.extent(),
+        }
+    }
+
     /// Its volume (cubic metres).
     pub fn volume(&self) -> f64 {
         let (ring, [from, to]) = match self {
             Self::Section(section) => (&section.corners, section.across),
             Self::Level(level) => (&level.outline, level.heights),
+            Self::Wedge(wedge) => return wedge.volume(),
             Self::Rail(rail) => return rail.volume(),
         };
         let ring: Vec<Vertex> = ring
@@ -110,15 +150,24 @@ impl StairPart {
 /// The parts of `stair`: treads and riser boards of its runs, its landings, then the waist of
 /// each run if it has one, or its stringers, and its handrail.
 pub(super) fn parts(stair: &StairParameters) -> Vec<StairPart> {
+    let mut parts = match stair.layout().flight() {
+        Some(flight) => flight_parts(stair, flight),
+        None => run_parts(stair),
+    };
+    if let Some(handrail) = stair.rails() {
+        parts.extend(handrail.rails().into_iter().map(StairPart::Rail));
+    }
+    parts
+}
+
+/// The parts of a `stair` of straight runs, but for its handrail.
+fn run_parts(stair: &StairParameters) -> Vec<StairPart> {
     let runs = runs(stair);
     let mut parts: Vec<StairPart> = runs.iter().flat_map(Run::steps).collect();
     parts.extend(runs.iter().flat_map(Run::landing_after));
     parts.extend(runs.iter().filter_map(Run::waist));
     if let StairConstruction::Stringer(stringer) = stair.construction() {
         parts.extend(stringers(stair, stringer));
-    }
-    if let Some(handrail) = stair.rails() {
-        parts.extend(handrail.rails().into_iter().map(StairPart::Rail));
     }
     parts
 }

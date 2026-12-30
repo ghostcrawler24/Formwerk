@@ -513,9 +513,9 @@ fn a_setting_that_does_not_apply_or_is_computed_is_refused() {
             "stair stair-001 must have a Top Storey above its Base Storey",
         ),
         (
-            "form",
-            text("winder"),
-            "parameters.form winder cannot be built yet",
+            "spiral.angle",
+            number(270.0),
+            "spiral.angle does not apply to stair-001 with form landing",
         ),
     ] {
         let error = refused(key, value);
@@ -593,4 +593,192 @@ fn a_building_material_of_a_part_counts_as_used_once_per_stair() {
     );
     let usages = cad_attribute_usages(&load(&fixture));
     assert_eq!(usages.get("material-001"), Some(&1));
+}
+
+/// The project of `valid-stair` with its stair along `line` and the parameters `parameters`.
+fn stair_with(line: Value, parameters: Value) -> ProjectFixture {
+    stair_project(2.8, |stair| {
+        stair["placement"]["walkingLine"] = line;
+        for (key, value) in parameters.as_object().unwrap() {
+            stair["parameters"][key] = value.clone();
+        }
+    })
+}
+
+/// The quantities `names` of `stair-001` in `fixture`.
+fn quantities_of<const N: usize>(fixture: &ProjectFixture, names: [&str; N]) -> [f64; N] {
+    let outputs = derive_project_outputs(&load(fixture));
+    names.map(|name| outputs.quantity_summaries()[0].quantity(name).unwrap())
+}
+
+const QUANTITIES: [&str; 5] = [
+    "riserCount",
+    "runLength",
+    "treadArea",
+    "landingArea",
+    "volume",
+];
+
+#[test]
+fn a_stair_with_winders_has_no_landing_and_the_volume_worked_out_by_hand() {
+    let bare = json!({
+        "form": "winder", "construction": "stringer",
+        "tread": { "nosing": 0.0 }, "riser": { "closed": false }
+    });
+    let fixture = stair_with(json!([[0.0, 0.0], [2.5, 0.0], [2.5, 2.5]]), bare);
+
+    // 15 treads between the stringers cover 0.9 × 5 m, 0.04 m thick: 0.18 m³. A stringer is
+    // 0.3 × √(1 + 0.525²) = 0.338831 m high upright, its upper edge 0.061915 m above the front
+    // edges of the steps, cut off at both floors. Along its inner side the right one is 5.9 m long,
+    // the left one 4 m, each 0.05 m thick; round the corner either has a square of 0.05 m more.
+    // Added up from these lines alone, step by step along either inner side: 0.099278 m³ and
+    // 0.067089 m³ of stringers, 0.000847 m³ and 0.001202 m³ at the corner.
+    assert_eq!(
+        quantities_of(&fixture, QUANTITIES),
+        [16.0, 5.0, 4.5, 0.0, 0.348416]
+    );
+    let bounds = derive_project_outputs(&load(&fixture));
+    let bounds = bounds.bounding_geometry()[0].bounding_box();
+    assert_eq!(
+        (*bounds.min(), *bounds.max()),
+        ([0.0, -0.5, 0.0], [3.0, 2.5, 2.8])
+    );
+}
+
+#[test]
+fn the_box_is_that_of_the_body_and_not_of_the_storeys() {
+    let bounds = |line: Value, parameters: Value| {
+        let outputs = derive_project_outputs(&load(&stair_with(line, parameters)));
+        let bounds = outputs.bounding_geometry()[0].bounding_box();
+        (*bounds.min(), *bounds.max())
+    };
+    // Without a board at the last riser a solid stair ends at its last tread, 0.175 m below.
+    let straight = json!([[1.0, 2.0], [5.2, 2.0]]);
+    assert_eq!(
+        bounds(straight, json!({ "riser": { "closed": false } })),
+        ([0.97, 1.5, 0.0], [5.2, 2.5, 2.625])
+    );
+    // It begins with the landing: the inner rail has no room for its mitre before the corner and
+    // begins there, inside the stair.
+    let (min, max) = bounds(
+        json!([[0.0, 0.0], [0.5, 0.0], [0.5, 4.7]]),
+        json!({ "tread": { "nosing": 0.0 }, "handrail": { "enabled": true, "wallOffset": 0.0 } }),
+    );
+    assert_eq!((min, [max[0], max[1]]), ([0.0, -0.5, 0.0], [1.0, 4.7]));
+}
+
+#[test]
+fn the_winders_together_are_the_corner_they_fill_times_the_thickness_of_a_tread() {
+    let fixture = stair_with(
+        json!([[0.0, 0.0], [2.5, 0.0], [2.5, 2.5]]),
+        json!({
+            "form": "winder", "construction": "stringer",
+            "tread": { "nosing": 0.0 }, "riser": { "closed": false }
+        }),
+    );
+    let snapshot = load(&fixture);
+    let model = DerivedModel::of(&snapshot);
+    let treads: Vec<f64> = model.stairs()[0]
+        .parts()
+        .iter()
+        .filter(|part| matches!(part, StairPart::Level(level) if level.top == StairFace::Tread))
+        .map(StairPart::volume)
+        .collect();
+
+    // The five winders lie between x = 5 / 3 and the same place after the corner. Between the
+    // stringers that corner is 2.95 - 5 / 3 m by 0.9 m and, beside it, 0.9 m by
+    // 5 / 6 - 0.45 m: together 1.5 m². Every other tread is 0.9 m by 1 / 3 m.
+    assert_eq!(treads.len(), 15);
+    let winders: f64 = treads[5..10].iter().sum();
+    assert!((winders - 1.5 * 0.04).abs() < 1e-6, "{winders}");
+    for tread in treads[..5].iter().chain(&treads[10..]) {
+        assert!((tread - 0.3 * 0.04).abs() < 1e-6, "{tread}");
+    }
+}
+
+#[test]
+fn a_spiral_stair_has_a_column_and_the_volume_worked_out_by_hand() {
+    let line = json!([[0.0, 0.0], [0.0, 0.7]]);
+    // The stringer would stand at the column, which carries the steps there: none is left. The
+    // treads are 12 × sin 15° × (1.2² - 0.2²) m² × 0.04 m, the column 12 × sin 15° × 0.2² × 2.8 m.
+    let open = stair_with(
+        line.clone(),
+        json!({
+            "form": "spiral", "construction": "stringer", "stringer": { "side": "left" },
+            "tread": { "nosing": 0.0 }, "riser": { "closed": false }
+        }),
+    );
+    assert_eq!(
+        quantities_of(&open, QUANTITIES),
+        [16.0, 4.39823, 4.34816, 0.0, 0.521779]
+    );
+    // 24 treads, each on one side of the 24-sided column, with a waist 0.18 × √(1 + 0.611155²) m
+    // high upright: 1.162615 m³ of waist, 0.173926 m³ of treads and 0.347853 m³ of column. The
+    // underside of a step is two triangles, cut from its lower outer to its upper inner corner.
+    let volume = |turn: &str| {
+        let solid = stair_with(
+            line.clone(),
+            json!({
+                "form": "spiral", "spiral": { "turn": turn }, "riserCountOverride": 25,
+                "tread": { "nosing": 0.0 }, "riser": { "closed": false }
+            }),
+        );
+        quantities_of(&solid, ["volume"])
+    };
+    assert_eq!(volume("left"), [1.684394]);
+    assert_eq!(
+        volume("right"),
+        volume("left"),
+        "mirrored it is the same stair"
+    );
+}
+
+#[test]
+fn a_spiral_stair_is_written_with_turn_and_angle_and_mirroring_turns_it_the_other_way() {
+    let fixture = stair_with(json!([[0.0, 0.0], [0.0, 0.7]]), json!({}));
+    let mut json = change(
+        &fixture,
+        vec![
+            setting("form", text("spiral")),
+            setting("spiral.angle", number(270.0)),
+        ],
+    )
+    .expect("the change is valid");
+    assert_eq!(json["parameters"]["spiral"], json!({ "angle": 270.0 }));
+    let snapshot = load(&fixture);
+    assert_eq!(value(&snapshot, "spiral.turn"), text("left"));
+    // Three quarters round: the box is that of the steps.
+    let outputs = derive_project_outputs(&snapshot);
+    let bounds = outputs.bounding_geometry()[0].bounding_box();
+    assert_eq!((bounds.min()[1], bounds.max()[1]), (-0.5, 1.9));
+
+    let kind = project_kernel::ComponentKind::from_record_text("stair");
+    let module = component_module(&kind).unwrap();
+    json["parameters"]["spiral"]["turn"] = json!("left");
+    module.mirror(&mut json);
+    assert_eq!(json["parameters"]["spiral"]["turn"], json!("right"));
+}
+
+/// A record that does not say how its spiral turns turns to the left, so mirrored it has to say
+/// that it turns to the right; any other stair stays without a turn.
+#[test]
+fn mirroring_a_spiral_stair_that_does_not_say_how_it_turns_writes_the_other_way() {
+    let kind = project_kernel::ComponentKind::from_record_text("stair");
+    let module = component_module(&kind).unwrap();
+    let mirrored = |parameters: Value| {
+        let mut stair = json!({ "type": "stair", "parameters": parameters });
+        module.mirror(&mut stair);
+        stair["parameters"].clone()
+    };
+
+    assert_eq!(
+        mirrored(json!({ "form": "spiral" })),
+        json!({ "form": "spiral", "spiral": { "turn": "right" } })
+    );
+    assert_eq!(
+        mirrored(json!({ "form": "spiral", "spiral": { "angle": 270.0 } })),
+        json!({ "form": "spiral", "spiral": { "angle": 270.0, "turn": "right" } })
+    );
+    let landing = json!({ "form": "landing" });
+    assert_eq!(mirrored(landing.clone()), landing);
 }

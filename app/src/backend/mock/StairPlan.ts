@@ -4,10 +4,13 @@
  * break line (Bruchlinie) where it reaches the cut plane, the Walking Line with its dot and its
  * arrow, the axis of its handrail (#608) and the numbers of its steps. The stair is a band of straight pieces from the Antritt to
  * the Austritt, one per run and one per piece of the Walking Line on a landing; its height grows
- * evenly from riser to riser, so there is one place where it reaches the cut plane.
+ * evenly from riser to riser, so there is one place where it reaches the cut plane. A stair with
+ * winders or round a column (#611) has the lines of its flight instead, its break line lies on the step that reaches
+ * the cut plane.
  */
 
 import { arrowHead } from "../../plan/SlopeArrow";
+import type { FlightEdge, StairFlight } from "../../plan/StairFlight";
 import type { StairLayout } from "../../plan/StairLayout";
 
 type Point = [number, number];
@@ -81,6 +84,9 @@ export function stairPlan(
     cutZ,
   }: { width: number; numbers: boolean; handrails: readonly number[]; cutZ: number },
 ): MockStairPlan {
+  if (layout.flight !== null) {
+    return flightPlan(layout, layout.flight, { width, numbers, handrails, cutZ });
+  }
   const band = bandOf(layout);
   const [left, right] = layout.edgeDistances;
   // Where the Walking Line lies across the band.
@@ -110,12 +116,129 @@ export function stairPlan(
       cut === "above" || cut === "below"
         ? null
         : cut.line.map((corner) => placed(band.pieces[cut.piece], corner)),
-    dot: Array.from({ length: DOT_CORNERS }, (_, corner): Point => {
-      const angle = (2 * Math.PI * corner) / DOT_CORNERS;
-      return [antritt[0] + DOT_RADIUS * Math.cos(angle), antritt[1] + DOT_RADIUS * Math.sin(angle)];
-    }),
+    dot: dotAt(antritt),
     numbers: numbers ? digitsOf(band, layout, width, middle) : [],
   };
+}
+
+/** The lines of the stair `layout` with the wound flight `flight`. */
+function flightPlan(
+  layout: StairLayout,
+  flight: StairFlight,
+  {
+    width,
+    numbers,
+    handrails,
+    cutZ,
+  }: { width: number; numbers: boolean; handrails: readonly number[]; cutZ: number },
+): MockStairPlan {
+  const [left, right] = layout.edgeDistances;
+  const { steps } = flight;
+  const isAbove = layout.top <= cutZ + SAME;
+  const isBelow = !isAbove && layout.base >= cutZ - SAME;
+  // The step on which it reaches the cut plane, and how far along it.
+  const below = steps.filter(({ elevation }) => elevation <= cutZ + SAME).length;
+  const step = Math.max(below - 1, 0);
+  const from = steps[step].elevation;
+  const to = steps[below]?.elevation ?? layout.top;
+  const share = below === 0 ? 0 : Math.min(Math.max((cutZ - from) / (to - from), 0), 1);
+  // Where the break line crosses the line `edge` at `offset`.
+  const breakAt = (edge: FlightEdge, offset: number): number => {
+    if (isAbove) {
+      return edge.place(steps.length - 1, 1);
+    }
+    if (isBelow) {
+      return edge.place(0, 0);
+    }
+    const place =
+      edge.place(step, share) + BREAK_REACH * breakReach((offset + right) / (left + right));
+    return Math.min(Math.max(place, edge.place(step, 0)), edge.place(step, 1));
+  };
+  const visible: Polyline[] = [];
+  const hidden: Polyline[] = [];
+  const walkingLine: Polyline[] = [];
+  const splitAt = (offset: number, before: Polyline[]) => {
+    const edge = flight.edge(offset);
+    const [begin, at, end] = [
+      edge.place(0, 0),
+      breakAt(edge, offset),
+      edge.place(steps.length - 1, 1),
+    ];
+    if (at - begin > SAME) {
+      before.push(edge.between(begin, at));
+    }
+    if (end - at > SAME) {
+      hidden.push(edge.between(at, end));
+    }
+  };
+  for (const offset of [-right, left, ...handrails]) {
+    splitAt(offset, visible);
+  }
+  const sides = [flight.edge(-right), flight.edge(left)];
+  for (let riser = 0; riser <= steps.length; riser += 1) {
+    const isVisible = isAbove || (!isBelow && riser <= step);
+    (isVisible ? visible : hidden).push(sides.map((side) => side.riser(riser)));
+  }
+  // The column of a spiral stair stands from the base to the top.
+  const { column } = flight;
+  if (column !== null) {
+    (isBelow ? hidden : visible).push([...column.outline, column.outline[0]]);
+  }
+  splitAt(0, walkingLine);
+  const line = flight.walkingLine;
+  walkingLine.push(arrowHead(line[line.length - 1], flight.endDirection));
+  // With a corner at every line it crosses, so that it ends there where it is drawn.
+  const offsets = [
+    ...BREAK_CORNERS.map(([across]) => across * (left + right) - right),
+    ...handrails,
+    0,
+  ]
+    .sort((a, b) => a - b)
+    .filter((offset, index, all) => index === 0 || offset - all[index - 1] > SAME);
+  return {
+    visible,
+    walkingLine,
+    hidden,
+    breakLine:
+      isAbove || isBelow
+        ? null
+        : offsets.map((offset) => {
+            const edge = flight.edge(offset);
+            return edge.point(breakAt(edge, offset));
+          }),
+    dot: dotAt(line[0]),
+    numbers: numbers ? flightDigits(layout, flight, width) : [],
+  };
+}
+
+/** How far the break line lies at `across` from its place, in {@link BREAK_REACH}. */
+function breakReach(across: number): number {
+  const corner = BREAK_CORNERS.findIndex(([to], index) => index > 0 && across <= to);
+  if (corner < 0) {
+    return 1;
+  }
+  const [[from, before], [to, after]] = [BREAK_CORNERS[corner - 1], BREAK_CORNERS[corner]];
+  return before + ((after - before) * (across - from)) / (to - from);
+}
+
+/** The dot round the Antritt `antritt`. */
+function dotAt([x, y]: Point): Polyline {
+  return Array.from({ length: DOT_CORNERS }, (_, corner): Point => {
+    const angle = (2 * Math.PI * corner) / DOT_CORNERS;
+    return [x + DOT_RADIUS * Math.cos(angle), y + DOT_RADIUS * Math.sin(angle)];
+  });
+}
+
+/** The digits of the numbers of the steps of `flight` (see {@link digitsOf}). */
+function flightDigits(layout: StairLayout, flight: StairFlight, width: number): Polyline[] {
+  const [left, right] = layout.edgeDistances;
+  const [across, room] = besideWalkingLine(width, right / (left + right));
+  const edge = flight.edge(across * (left + right) - right);
+  const goings = flight.steps.map((_, step) => edge.going(step));
+  const height = numberHeight(Math.min(layout.going, ...goings), room, flight.steps.length);
+  return flight.steps.flatMap(({ number }, step) =>
+    digitLines(number, edge.point(edge.place(step, 0.5)), height),
+  );
 }
 
 /** A straight piece of the stair in plan: its right and its left side, seen upwards. */
@@ -238,27 +361,46 @@ function digitsOf(
   width: number,
   middle: number,
 ): Polyline[] {
-  // Beside a line in the middle the numbers lie in the right half.
-  const onAnEdge = middle <= SAME || middle >= 1 - SAME;
-  const [across, room] = onAnEdge ? [0.5, width] : [middle / 2, middle * width];
-  const widthOf = (digits: number) => digits * DIGIT_WIDTH + (digits - 1) * DIGIT_GAP;
-  const longest = String(levels[levels.length - 1]?.number ?? 1).length;
-  const height = Math.min(
-    NUMBER_HEIGHT,
-    0.7 * going,
-    (0.85 * Math.min(going, room)) / widthOf(longest),
-  );
+  const [across, room] = besideWalkingLine(width, middle);
+  const height = numberHeight(going, room, levels[levels.length - 1]?.number ?? 1);
   return levels.flatMap(({ number, parts }) => {
     const [piece, [from, to]] = parts[0];
-    const centre = pointOn(pieces[piece], (from + to) / 2, across);
-    const digits = [...String(number)];
-    const start = centre[0] - (widthOf(digits.length) * height) / 2;
-    return digits.map((digit, place) => {
-      const left = start + place * (DIGIT_WIDTH + DIGIT_GAP) * height;
-      return DIGITS[Number(digit)].map(
-        ([x, y]): Point => [left + x * height, centre[1] + (y - 0.5) * height],
-      );
-    });
+    return digitLines(number, pointOn(pieces[piece], (from + to) / 2, across), height);
+  });
+}
+
+/**
+ * Where the numbers of a stair `width` wide lie across it, and how much room they have there; its
+ * Walking Line lies at `middle`. Beside a line in the middle that is the right half.
+ */
+function besideWalkingLine(width: number, middle: number): readonly [number, number] {
+  const onAnEdge = middle <= SAME || middle >= 1 - SAME;
+  return onAnEdge ? [0.5, width] : [middle / 2, middle * width];
+}
+
+/** The width of a number of `digits` digits, for a height of 1. */
+function widthOf(digits: number): number {
+  return digits * DIGIT_WIDTH + (digits - 1) * DIGIT_GAP;
+}
+
+/** The height of the numbers up to `longest` on steps with a going of `going` and `room` across. */
+function numberHeight(going: number, room: number, longest: number): number {
+  return Math.min(
+    NUMBER_HEIGHT,
+    0.7 * going,
+    (0.7 * Math.min(going, room)) / widthOf(String(longest).length),
+  );
+}
+
+/** The digits of `number`, `height` high, with their middle at `centre`. */
+function digitLines(number: number, centre: Point, height: number): Polyline[] {
+  const digits = [...String(number)];
+  const start = centre[0] - (widthOf(digits.length) * height) / 2;
+  return digits.map((digit, place) => {
+    const left = start + place * (DIGIT_WIDTH + DIGIT_GAP) * height;
+    return DIGITS[Number(digit)].map(
+      ([x, y]): Point => [left + x * height, centre[1] + (y - 0.5) * height],
+    );
   });
 }
 

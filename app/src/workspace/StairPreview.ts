@@ -8,6 +8,7 @@ import { arrowHead } from "../plan/SlopeArrow";
 import {
   StairLayoutError,
   builtWalkingLine,
+  endDirection,
   stairOutlines,
   type StairLayout,
 } from "../plan/StairLayout";
@@ -16,8 +17,8 @@ import { risersText, stepText } from "./StairInfobox";
 
 /**
  * The preview of the stair along `drawnLine`: with its layout the outlines of its runs and
- * landings, its risers and its Walking Line as built with the arrow at the Austritt; without one
- * the Walking Line alone.
+ * landings, or of its wound steps and its column, its risers and its Walking Line as built with
+ * the arrow at the Austritt; without one the drawn line alone.
  */
 export function stairPreview(
   drawnLine: readonly (readonly [number, number])[],
@@ -43,12 +44,7 @@ export function stairPreview(
       steps.slice(1).flatMap(({ outline }) => lines([outline[0], outline[3]])),
     ),
     ...lines(walkingLine),
-    ...lines(
-      arrowHead(
-        walkingLine[walkingLine.length - 1],
-        layout.runs[layout.runs.length - 1].direction,
-      ),
-    ),
+    ...lines(arrowHead(walkingLine[walkingLine.length - 1], endDirection(layout))),
   ];
 }
 
@@ -65,8 +61,6 @@ export function noStairText(error: StairLayoutError, units: ProjectUnits): strin
 /** Why no stair is possible, in words for the one who draws; the kernel's own are for the record. */
 export function noStairReason({ reason, needed }: StairLayoutError, units: ProjectUnits): string {
   switch (reason) {
-    case "form":
-      return "Diese Form lässt sich noch nicht bauen, nur „Mit Podest“";
     case "walkingLine":
     case "samePoint":
       return "Die Lauflinie braucht zwei verschiedene Punkte";
@@ -88,5 +82,21 @@ export function noStairReason({ reason, needed }: StairLayoutError, units: Proje
       return "Der Auftritt muss kleiner sein als das Schrittmaß";
     case "noRoomForTreads":
       return "Die Lauflinie ist zu kurz für die Stufen";
+    case "winderGoing":
+      return `Der Auftritt muss für gewendelte Stufen größer sein als ${stepText(needed ?? 0, units)}; die Lauflinie verlängern oder weniger Steigungen wählen`;
+    case "winderRoom":
+      return `Für die gewendelten Stufen muss das Stück der Lauflinie mindestens ${stepText(needed ?? 0, units)} lang sein`;
+    case "windersCross":
+      return "Die Lauflinie knickt für gewendelte Stufen zu eng";
+    case "spiralPoints":
+      return "Eine Spindeltreppe hat nur Antritt und Mitte; zuerst die Knicke der Lauflinie löschen";
+    case "spiralRadius":
+      return `Von der Mitte bis zum Antritt müssen es für Laufbreite und Säule mindestens ${stepText(needed ?? 0, units)} sein`;
+    case "spiralSteps":
+      return `Für diesen Drehwinkel braucht sie mindestens ${needed ?? 0} Steigungen`;
+    case "spiralGoing":
+      return `Der Auftritt muss kleiner sein als eine halbe Drehung, ${stepText(needed ?? 0, units)}`;
+    case "spiralAngle":
+      return `Der Drehwinkel muss für diese Stufen mindestens ${needed ?? 0}° sein`;
   }
 }

@@ -3,7 +3,8 @@
 //! hand from the drawings in the comments.
 
 use project_kernel::{
-    StairForm, StairLayout, StairLayoutError, StairRise, StairShape, WalkingLineSide,
+    SpiralTurn, StairForm, StairLayout, StairLayoutError, StairRise, StairShape, StairSpiral,
+    WalkingLineSide,
 };
 
 /// A stair 1 m wide and 2.8 m high along `walking_line` with a target riser of 0.175 m, which
@@ -379,10 +380,6 @@ fn what_cannot_be_built_says_why() {
         }),
         StairLayoutError::GoingBeyondStepRule
     );
-    assert_eq!(
-        of(|shape| shape.form = StairForm::Spiral),
-        StairLayoutError::Form(StairForm::Spiral)
-    );
     // The landing needs 0.5 m of the first piece.
     assert_eq!(
         error(shape(&[[0.0, 0.0], [0.4, 0.0], [0.4, 3.0]])),
@@ -414,5 +411,208 @@ fn a_low_stair_has_as_many_risers_as_its_landing_needs() {
     assert_eq!(
         StairLayout::of(&two),
         Err(StairLayoutError::TooFewRisers(3))
+    );
+}
+
+/// The shape of a stair with winders along `walking_line` ([`shape`]).
+fn wound(walking_line: &[[f64; 2]]) -> StairShape {
+    StairShape {
+        form: StairForm::Winder,
+        ..shape(walking_line)
+    }
+}
+
+/// The going of each step along the line `offset` to the left of the Walking Line, in tenths of
+/// a millimetre.
+fn goings(layout: &StairLayout, offset: f64) -> Vec<i64> {
+    let edge = layout.flight().expect("a wound flight").edge(offset);
+    (0..edge.steps())
+        .map(|step| (edge.going(step) * 10_000.0).round() as i64)
+        .collect()
+}
+
+/// The area of all steps of a wound flight.
+fn step_area(layout: &StairLayout) -> f64 {
+    let steps = layout.flight().expect("a wound flight").steps();
+    steps
+        .iter()
+        .map(|step| {
+            let ring = step.outline();
+            (0..ring.len())
+                .map(|corner| {
+                    let ([ax, ay], [bx, by]) = (ring[corner], ring[(corner + 1) % ring.len()]);
+                    (ax * by - bx * ay) / 2.0
+                })
+                .sum::<f64>()
+        })
+        .sum()
+}
+
+#[test]
+fn winders_take_the_corner_instead_of_a_landing_with_one_going_on_the_walking_line() {
+    let layout = layout(&wound(&[[0.0, 0.0], [2.5, 0.0], [2.5, 2.5]]));
+
+    // 15 treads on the whole 5 m, round the corner.
+    assert_eq!(ratio(&layout), (16, 0.175, 0.333333333, 5.0));
+    assert!(layout.runs().is_empty() && layout.landings().is_empty());
+    let steps = layout.flight().unwrap().steps();
+    assert_eq!(steps.len(), 15);
+    assert_eq!((steps[14].number(), steps[14].elevation()), (15, 2.625));
+    assert_eq!(goings(&layout, 0.0), [3333; 15]);
+    // On the inner side the five steps round the corner share what is left there: three keep
+    // 0.1 m, the two beside them the rest.
+    let inner = goings(&layout, 0.5);
+    assert_eq!(inner[..5], [3333; 5]);
+    assert_eq!(inner[5..10], [1833, 1000, 1000, 1000, 1833]);
+    assert_eq!(inner[10..], [3333; 5]);
+    // The step in the corner is alike on both sides of its diagonal.
+    assert_eq!(
+        steps[7].outline(),
+        [
+            [2.716666667, -0.5],
+            [3.0, -0.5],
+            [3.0, -0.216666667],
+            [2.0, 0.55],
+            [2.0, 0.5],
+            [1.95, 0.5]
+        ]
+    );
+    assert!((step_area(&layout) - 5.0).abs() < 1e-6);
+    assert_eq!(layout.walking_line(), [[0.0, 0.0], [2.5, 0.0], [2.5, 2.5]]);
+}
+
+#[test]
+fn the_winders_of_a_u_are_one_fan_also_where_its_two_parts_touch() {
+    for (between, whole) in [(1.0, 6.0), (1.2, 6.2), (3.0, 8.0)] {
+        for side in [1.0, -1.0] {
+            let across = side * between;
+            let layout = layout(&wound(&[
+                [0.0, 0.0],
+                [2.5, 0.0],
+                [2.5, across],
+                [0.0, across],
+            ]));
+
+            // 1 m wide everywhere, so its steps cover as much as its Walking Line is long.
+            let area = step_area(&layout);
+            assert!((area - whole).abs() < 1e-6, "{across}: {area}");
+            assert_eq!(goings(&layout, side * 0.5).iter().min(), Some(&1000));
+        }
+    }
+}
+
+#[test]
+fn without_a_turn_winders_are_the_same_straight_stair() {
+    let line = [[1.0, 2.0], [5.2, 2.0]];
+    assert_eq!(layout(&wound(&line)), layout(&shape(&line)));
+}
+
+#[test]
+fn without_room_for_its_winders_there_is_no_stair() {
+    let error =
+        |line: &[[f64; 2]]| StairLayout::of(&wound(line)).expect_err("no layout with winders");
+    assert_eq!(
+        error(&[[0.0, 0.0], [0.7, 0.0], [0.7, 4.0]]),
+        StairLayoutError::WinderRoom {
+            point: 1,
+            needed: 0.735
+        }
+    );
+    // 1.4 m for 15 treads.
+    assert_eq!(
+        error(&[[0.0, 0.0], [0.7, 0.0], [0.7, 0.7]]),
+        StairLayoutError::WinderGoing(0.093333333)
+    );
+    // The two parts would overlap.
+    assert_eq!(
+        error(&[[0.0, 0.0], [3.0, 0.0], [3.0, 0.8], [0.0, 0.8]]),
+        StairLayoutError::WinderRoom {
+            point: 2,
+            needed: 1.0
+        }
+    );
+}
+
+/// The shape of a spiral stair whose Antritt is the origin, with its centre 0.7 m further up in
+/// plan, which leaves a column of 0.2 m, and `angle` degrees round it.
+fn spiral(turn: SpiralTurn, angle: f64) -> StairShape {
+    StairShape {
+        form: StairForm::Spiral(StairSpiral { turn, angle }),
+        ..shape(&[[0.0, 0.0], [0.0, 0.7]])
+    }
+}
+
+/// Where a stair ends.
+fn austritt(shape: &StairShape) -> [f64; 2] {
+    *layout(shape).walking_line().last().unwrap()
+}
+
+#[test]
+fn a_spiral_stair_climbs_round_its_column_with_the_going_on_its_walking_line() {
+    let layout = layout(&spiral(SpiralTurn::Left, 360.0));
+
+    // The arc 2 π × 0.7 m on 15 treads.
+    assert_eq!(ratio(&layout), (16, 0.175, 0.293215314, 4.398229715));
+    assert!(layout.runs().is_empty() && layout.landings().is_empty());
+    let flight = layout.flight().unwrap();
+    assert_eq!(flight.steps().len(), 15);
+    // Between two polygons with 24 corners: 12 × sin 15° × (1.2² - 0.2²) m².
+    assert!((step_area(&layout) - 4.34816).abs() < 1e-6);
+    let column = flight.column().expect("the column");
+    assert!((column.radius - 0.2).abs() < 1e-9);
+    assert_eq!((column.outline.len(), column.outline[0]), (24, [0.0, 0.5]));
+    // Once round, with a corner every 15 degrees.
+    let line = layout.walking_line();
+    assert_eq!((line.len(), line[6], line[24]), (25, [0.7, 0.7], [0.0; 2]));
+}
+
+#[test]
+fn turn_and_angle_say_where_a_spiral_stair_ends_and_a_going_of_its_own_wins() {
+    assert_eq!(austritt(&spiral(SpiralTurn::Left, 90.0)), [0.7, 0.7]);
+    assert_eq!(austritt(&spiral(SpiralTurn::Right, 90.0)), [-0.7, 0.7]);
+    assert_eq!(austritt(&spiral(SpiralTurn::Left, 450.0)), [0.7, 0.7]);
+    // 15 treads a sixtieth of a turn each: a quarter.
+    let shape = StairShape {
+        going: Some(std::f64::consts::TAU * 0.7 / 60.0),
+        ..spiral(SpiralTurn::Left, 360.0)
+    };
+    assert_eq!(austritt(&shape), [0.7, 0.7]);
+}
+
+#[test]
+fn a_spiral_stair_that_cannot_be_built_says_what_it_needs() {
+    let error = |change: &dyn Fn(&mut StairShape)| {
+        let mut shape = spiral(SpiralTurn::Left, 360.0);
+        change(&mut shape);
+        StairLayout::of(&shape).expect_err("no layout")
+    };
+    let angle = |angle: f64| StairLayout::of(&spiral(SpiralTurn::Left, angle)).expect_err("none");
+    assert_eq!(
+        error(&|shape| shape.walking_line.push([1.0, 1.0])),
+        StairLayoutError::SpiralPoints(3)
+    );
+    // Half the width and the least column of 0.05 m.
+    assert_eq!(
+        error(&|shape| shape.walking_line[1] = [0.0, 0.5]),
+        StairLayoutError::SpiralRadius(0.55)
+    );
+    assert_eq!(
+        error(&|shape| shape.walking_line[1] = [0.0, 0.0]),
+        StairLayoutError::SamePoint(2)
+    );
+    // Two treads would be half a turn each.
+    assert_eq!(
+        error(&|shape| shape.riser_count = Some(3)),
+        StairLayoutError::SpiralSteps(4)
+    );
+    assert_eq!(
+        error(&|shape| shape.going = Some(2.2)),
+        StairLayoutError::SpiralGoing(2.199)
+    );
+    // 5 mm at the column for each of 15 treads: 0.075 / 0.2 in radians.
+    assert_eq!(angle(20.0), StairLayoutError::SpiralAngle(21.5));
+    assert_eq!(
+        angle(0.0),
+        StairLayoutError::NotPositive("parameters.spiral.angle")
     );
 }

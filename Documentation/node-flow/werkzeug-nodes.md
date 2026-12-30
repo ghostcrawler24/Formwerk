@@ -93,7 +93,7 @@ Längen in m, Winkel in °; die Anzeige ist frei einstellbar (siehe [Einheiten](
 Felder, Standardwerte und Aufteilung der Lauflinie: [Treppe › Feldtabelle](../zeichenwerkzeuge/treppe.md#feldtabelle), gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603); das Zeichenwerkzeug mit [#609](https://github.com/ghostcrawler24/Formwerk/issues/609).
 
 - **Haupt-Node:**
-  - Lauflinie: Polylinie; Treppenform gerade, L oder U mit Podest, experimentell gewendelt und Spindel
+  - Lauflinie: Polylinie; Treppenform gerade, L oder U mit Podest, experimentell gewendelt und Spindel (gebaut mit [#611](https://github.com/ghostcrawler24/Formwerk/issues/611)); bei der Spindel zwei Punkte, Antritt und Mitte, dazu Drehsinn und Drehwinkel
   - Lage der Lauflinie: Mitte, links oder rechts
   - Laufbreite
   - Bezugsgeschoss und oberes Geschoss, je mit Versatz; Gesamthöhe wird berechnet

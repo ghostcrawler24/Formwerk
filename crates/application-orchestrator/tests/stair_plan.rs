@@ -473,3 +473,94 @@ fn a_merge_marks_a_changed_and_a_deleted_stair_as_one_component() {
     assert_eq!(scenes.incoming.deleted_meshes.len(), 1);
     assert_eq!(scenes.incoming.deleted_outlines.len(), 1);
 }
+
+/// The lines of `scene` from one corner to another, as the risers of a wound stair.
+fn straight_lines(scene: &StoreyScene, is_dashed: bool) -> usize {
+    scene
+        .lines
+        .iter()
+        .filter(|line| line.points.len() == 2 && dashed(line) == is_dashed)
+        .count()
+}
+
+#[test]
+fn a_stair_with_winders_has_a_line_for_each_riser_and_its_break_line_on_a_step() {
+    let scene = plan(
+        json!([[0.0, 0.0], [2.5, 0.0], [2.5, 2.5]]),
+        json!({ "form": "winder", "plan": { "numbers": true } }),
+    );
+
+    // The sixth step lies from 5/3 to 2 m; its middle is reached 2/7 of a going further.
+    let place = 5.0 / 3.0 + 2.0 / 7.0 / 3.0;
+    let [line] = break_lines(&scene).try_into().expect("one break line");
+    assert!(near(line[0][1], -0.5) && near(line[line.len() - 1][1], 0.5));
+    // The Walking Line is solid up to it, then goes on dashed round the corner to the Austritt.
+    let on_line = |point: &[f64; 2]| near(point[1], 0.0) && (point[0] - place).abs() < 0.14;
+    let beyond = scene
+        .lines
+        .iter()
+        .find(|line| dashed(line) && on_line(&line.points[0]) && line.points.len() == 3)
+        .expect("the Walking Line beyond the break line");
+    assert_near(&beyond.points[1..], &[[2.5, 0.0], [2.5, 2.5]]);
+    // Six risers before it and ten beyond.
+    assert_eq!(straight_lines(&scene, true), 10);
+    let digits = 9 + 2 * 6;
+    let symbols = scene.lines.iter().filter(|line| {
+        line.kind == LineKind::Symbol && line.points.len() >= 2 && line.line_type.is_none()
+    });
+    // The Walking Line, the head of its arrow and the digits.
+    assert_eq!(symbols.count(), 2 + digits);
+}
+
+#[test]
+fn a_spiral_stair_shows_its_column_and_turns_as_it_climbs() {
+    let scene = plan(json!([[0.0, 0.0], [0.0, 0.7]]), json!({ "form": "spiral" }));
+
+    // The column is a closed ring of 24 corners, solid as it stands on the floor.
+    let rings: Vec<&SceneLine> = scene
+        .lines
+        .iter()
+        .filter(|line| line.points.len() == 25 && line.points[0] == line.points[24])
+        .collect();
+    let [ring] = rings.as_slice() else {
+        panic!("one column: {rings:?}");
+    };
+    assert!(!dashed(ring));
+    // Its sides are straight, so between two corners it is a little closer.
+    let is_on_column = |[x, y]: &[f64; 2]| (0.198..0.200_001).contains(&x.hypot(y - 0.7));
+    assert!(ring.points.iter().all(is_on_column));
+    // Every riser points to the centre: from the column to the outer side.
+    let risers = scene
+        .lines
+        .iter()
+        .filter(|line| line.points.len() == 2 && line.points.iter().any(is_on_column));
+    assert!(risers.count() >= 16);
+    let [line] = break_lines(&scene).try_into().expect("one break line");
+    // At 1.1 m it is 5 and 2/7 steps of 24 degrees round, on the upper right.
+    assert!(line.iter().all(|[x, _]| *x > 0.0), "{line:?}");
+    // The arrow at the Austritt, once round, points like the first step: along x.
+    let head = scene
+        .lines
+        .iter()
+        .find(|line| line.points.len() == 3 && line.points[1] == [0.0, 0.0])
+        .expect("the arrow head");
+    assert!(head.points[0][0] < 0.0 && near(head.points[0][0], head.points[2][0]));
+}
+
+#[test]
+fn a_spiral_stair_below_or_above_the_cut_plane_is_all_solid_or_all_dashed() {
+    let line = json!([[0.0, 0.0], [0.0, 0.7]]);
+    let low = plan(line.clone(), json!({ "form": "spiral", "topOffset": -1.7 }));
+    assert_eq!(break_lines(&low), Vec::<Points>::new());
+    assert!(low.lines.iter().all(|line| !dashed(line)));
+
+    let high = plan(line, json!({ "form": "spiral", "baseOffset": 1.2 }));
+    assert_eq!(break_lines(&high), Vec::<Points>::new());
+    // Only the arrow head stays solid, as on every stair.
+    let solid = high.lines.iter().filter(|line| !dashed(line));
+    assert!(
+        solid
+            .map(|line| line.points.len())
+            .all(|corners| corners == 3)
+    );
+}

@@ -1974,6 +1974,7 @@ function hitStair({ entityId, walkingLine, shape }: ViewportStair): HitStair {
     entityId,
     walkingLine: structuredClone(walkingLine),
     edges: layout instanceof StairLayoutError ? [] : stairEdges(layout),
+    bends: shape.form !== "spiral",
   };
 }
 

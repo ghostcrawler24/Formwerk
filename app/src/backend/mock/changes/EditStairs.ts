@@ -45,7 +45,12 @@ import {
 } from "../Stairs";
 
 /** The parameters whose side „Spiegeln“ swaps. */
-const SIDES: readonly string[] = ["walkingLineSide", "stringer.side", "handrail.side"];
+const MIRRORED_KEYS: readonly string[] = [
+  "walkingLineSide",
+  "stringer.side",
+  "handrail.side",
+  "spiral.turn",
+];
 
 /** The stairs `ids`, or the kernel's error for the first that is none. */
 function listed(state: MockProjectState, ids: readonly string[]): MockStair[] | MockOutcome {
@@ -127,18 +132,26 @@ function transformedStair(stair: MockStair, transformation: Transformation): Moc
     const offset = Number(stair.values.baseOffset ?? 0) + transformation.difference;
     return { ...stair, values: { ...stair.values, baseOffset: roundCoordinate(offset) } };
   }
-  const swapped = (side: ParameterValue | null | undefined) =>
-    side === "left" ? "right" : side === "right" ? "left" : (side ?? null);
   return {
     ...stair,
     walkingLine: stair.walkingLine.map(([x, y]) => transformedPoint(transformation, x, y)),
-    values:
-      transformation.kind === "mirror"
-        ? {
-            ...stair.values,
-            ...Object.fromEntries(SIDES.map((key) => [key, swapped(stair.values[key])])),
-          }
-        : stair.values,
+    values: transformation.kind === "mirror" ? mirroredValues(stair.values) : stair.values,
+  };
+}
+
+/**
+ * `values` with left and right swapped. A spiral stair that does not say how it turns turns to
+ * the left, so mirrored it says that it turns to the right.
+ */
+function mirroredValues(values: MockStairValues): MockStairValues {
+  const given = values.form === "spiral" ? { "spiral.turn": "left", ...values } : values;
+  const swapped = (side: ParameterValue | null) =>
+    side === "left" ? "right" : side === "right" ? "left" : side;
+  return {
+    ...values,
+    ...Object.fromEntries(
+      MIRRORED_KEYS.flatMap((key) => (key in given ? [[key, swapped(given[key])]] : [])),
+    ),
   };
 }
 

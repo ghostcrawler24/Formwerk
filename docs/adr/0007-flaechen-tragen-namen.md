@@ -71,7 +71,7 @@ Alle Namen, die `geometry` heute vergibt. Ein neues Bauteil trägt seine hier ei
 | Decke | `top`, `bottom`, `edge-<n>`, `cutout-<k>-edge-<n>`, `boundary-<n>`, `slope-divider`, `notch` | `slab_body.rs`, `slab_joint.rs` |
 | Fenster | `frame` (Rahmen, auch der Eckpfosten), `mullion`, `transom`, `sash`, `glass`, `sill-interior`, `sill-exterior` | `window_body.rs` |
 | Tür | `door-frame` (Zarge), `leaf` (Türblatt), `leaf-glass`, `handle` | `door_body.rs`, `door_body/sliding.rs` |
-| Treppe | `tread`, `riser`, `landing-top`, `landing-bottom`, `landing-edge`, `soffit` (Unterseite der Laufplatte), `waist` (ihre Seiten und Enden), `stringer-left`, `stringer-right` (die Wangen, aufwärts gesehen), `handrail` | `stair_body.rs`, `stair_handrail.rs` |
+| Treppe | `tread`, `riser`, `landing-top`, `landing-bottom`, `landing-edge`, `soffit` (Unterseite der Laufplatte), `waist` (ihre Seiten und Enden), `stringer-left`, `stringer-right` (die Wangen, aufwärts gesehen), `handrail`, `column` (die Säule der Spindeltreppe) | `stair_body.rs`, `stair_handrail.rs` |
 | Freiform, Objekt | keine, sie haben noch keinen Körper | – |
 
 - **Zwei Arten von Namen:** Wand und Decke benennen jede Seite für sich, weil eine Seite eine eigene Oberfläche haben kann. Fenster und Tür benennen das **Teil**; alle seine Flächen heißen gleich, weil es genau einen Baustoff hat ([Fenster und Tür](../../Documentation/zeichenwerkzeuge/fenster-tuer.md#flächennamen)). Die Treppe benennt ihre Teile und trennt, was man einzeln anspricht: Steigung, Ober- und Unterseite ([Treppe](../../Documentation/zeichenwerkzeuge/treppe.md#flächennamen)).

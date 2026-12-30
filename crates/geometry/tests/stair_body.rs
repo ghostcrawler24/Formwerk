@@ -630,3 +630,50 @@ fn a_stair_without_a_handrail_has_no_face_of_one() {
 
     assert_eq!(names(&mesh), ["riser", "tread", "waist", "soffit"]);
 }
+
+#[test]
+fn winders_have_a_tread_for_each_riser_but_the_last_and_no_landing() {
+    let mesh = mesh(
+        &[[0.0, 0.0], [2.5, 0.0], [2.5, 2.5]],
+        json!({ "form": "winder" }),
+    );
+
+    let mut faces = names(&mesh);
+    faces.sort_unstable();
+    assert_eq!(faces, ["riser", "soffit", "tread", "waist"]);
+    let expected: Vec<f64> = (1..=15)
+        .map(|step| round(0.175 * f64::from(step)))
+        .collect();
+    assert_eq!(levels(&mesh, "tread"), expected);
+    let tread = bounds(&mesh, "tread");
+    // The nosing of the first tread before the Antritt.
+    assert_eq!(tread, [[-0.03, -0.5, 0.0], [3.0, 2.5, 2.8]]);
+}
+
+#[test]
+fn a_spiral_stair_stands_round_its_column_from_floor_to_floor() {
+    let mesh = mesh(&[[0.0, 0.0], [0.0, 0.7]], json!({ "form": "spiral" }));
+
+    assert_eq!(bounds(&mesh, "column"), [[-0.2, 0.5, 0.0], [0.2, 0.9, 2.8]]);
+    assert_eq!(levels(&mesh, "tread").len(), 15);
+    // The steps reach 1.2 m from the centre.
+    let tread = bounds(&mesh, "tread");
+    assert_eq!((tread[0][0], tread[1][0]), (-1.2, 1.2));
+    assert_eq!((tread[0][1], tread[1][1]), (-0.5, 1.9));
+}
+
+#[test]
+fn a_spiral_stair_has_a_stringer_on_its_outer_side_only() {
+    for (turn, outer) in [("left", "stringer-right"), ("right", "stringer-left")] {
+        let mut parameters = stringers(json!({}));
+        parameters["form"] = json!("spiral");
+        parameters["spiral"] = json!({ "turn": turn });
+        let mesh = mesh(&[[0.0, 0.0], [0.0, 0.7]], parameters);
+
+        let sides: Vec<&str> = names(&mesh)
+            .into_iter()
+            .filter(|name| name.starts_with("stringer"))
+            .collect();
+        assert_eq!(sides, [outer]);
+    }
+}

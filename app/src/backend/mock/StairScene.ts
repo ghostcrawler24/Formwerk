@@ -1,7 +1,8 @@
 /*
  * The stairs of the mock in its scenes (#609): the data and the mesh of each on its Base Storey,
  * and its floor plan with the areas a click hits, as the core draws them (`scene/stair.rs`). The
- * mesh is simpler than the body of the core: a block per step and per landing, without waist,
+ * mesh is simpler than the body of the core: a block per step, per landing and for the
+ * column of a spiral stair, without waist,
  * stringers and handrail, its faces named and coloured like those of the core.
  */
 
@@ -59,7 +60,7 @@ export function stairParts(
     stairs: found.map(({ stair: { id }, shape: { walkingLine, ...shape } }) => ({
       entityId: id,
       walkingLine: walkingLine.map(([x, y]) => [x, y]),
-      shape,
+      shape: { ...shape, spiral: shape.spiral ?? null },
     })),
     meshes: found.map(({ stair, layout }) => stairMesh(state, stair, layout)),
   };
@@ -67,6 +68,7 @@ export function stairParts(
 
 /** The faces of a block of the mesh, by the names of {@link mockSlabMesh}, as the core has them. */
 const STEP_FACES = { top: "tread", edge: "riser", bottom: "soffit" };
+const COLUMN_FACES = { top: "column", edge: "column", bottom: "column" };
 const LANDING_FACES = { top: "landing-top", edge: "landing-edge", bottom: "landing-bottom" };
 
 /** The mesh of `stair`: its blocks as one, each group of faces with the Surface of its part. */
@@ -86,9 +88,10 @@ function stairMesh(
     tread: surfaceOf("tread"),
     riser: surfaceOf(values["riser.closed"] === true ? "tread" : "waist"),
     soffit: surfaceOf("waist"),
+    column: surfaceOf(values.construction === "stringer" ? "stringer" : "waist"),
   };
   const blocks = [
-    ...layout.runs.flatMap(({ steps }) =>
+    ...[...layout.runs, ...(layout.flight === null ? [] : [layout.flight])].flatMap(({ steps }) =>
       steps.map(({ outline, elevation }) => ({
         faces: STEP_FACES,
         mesh: mockSlabMesh(id, outline, elevation, layout.riserHeight),
@@ -99,6 +102,11 @@ function stairMesh(
       mesh: mockSlabMesh(id, outline, elevation, Number(values["landing.thickness"] ?? 0.2)),
     })),
   ];
+  const column = layout.flight?.column ?? null;
+  if (column !== null) {
+    const height = layout.top - layout.base;
+    blocks.push({ faces: COLUMN_FACES, mesh: mockSlabMesh(id, column.outline, layout.top, height) });
+  }
   const positions: number[] = [];
   const normals: number[] = [];
   const byFace = new Map<string, number[]>();
@@ -135,7 +143,8 @@ function stairMesh(
  * `scene` with the floor plan of its stairs after everything else, as the core draws them, all in
  * the contour pen of the stair: sides, risers and handrail before the break line in its Line Type,
  * the break line, what lies beyond it dashed, Walking Line, arrow and numbers solid, the dot at the Antritt
- * filled. The outlines are the areas of all its runs and landings, whatever the cut plane.
+ * filled. The outlines are the areas of all its runs and landings, or of its wound steps and
+ * its column, whatever the cut plane.
  */
 export function withStairPlans(state: MockProjectState, scene: StoreyScene): StoreyScene {
   const shown = new Set((scene.stairs ?? []).map(({ entityId }) => entityId));

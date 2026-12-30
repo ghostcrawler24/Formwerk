@@ -141,12 +141,15 @@ pub use component::slab::cover_hatch::{CoverHatch, CoverHatchOrientation};
 pub use component::slab::outline::{OutlinePoint, vertices as outline_vertices};
 pub use component::slab::slopes::SlabSlope;
 pub use component::slab::typed::{SlabParameters, derive_slab_parameters};
+pub use component::stair::flight::{FlightEdge, StairFlight, WoundStep};
+pub use component::stair::flight_parts::StairWedge;
 pub use component::stair::handrail::StairRail;
 pub use component::stair::layout::{
     StairForm, StairLanding, StairLayout, StairLayoutError, StairRise, StairRun, StairShape,
     StairStep, WalkingLineSide,
 };
 pub use component::stair::parts::{StairFace, StairLevel, StairPart, StairSection};
+pub use component::stair::spiral::{SpiralTurn, StairColumn, StairSpiral};
 pub use component::stair::typed::{
     StairConstruction, StairHandrail, StairMaterial, StairParameters, StairPlate, StairSides,
     StairStringer, StairTread, derive_stair_parameters,

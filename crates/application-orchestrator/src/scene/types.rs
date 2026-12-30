@@ -341,6 +341,8 @@ impl SceneSlab {
 pub struct SceneStairShape {
     /// Its form (`parameters.form`), e.g. `landing`.
     pub form: String,
+    /// How a spiral stair turns, `null` of any other form (#611).
+    pub spiral: Option<SceneStairSpiral>,
     /// Where the Walking Line lies in the run, seen upwards: `center`, `left` or `right`.
     pub walking_line_side: String,
     /// The width of its runs and landings.
@@ -355,6 +357,16 @@ pub struct SceneStairShape {
     pub riser_count: Option<u32>,
     /// Its going where it overrides the computed one, else `null`.
     pub going: Option<f64>,
+}
+
+/// How a spiral stair turns round its column (`parameters.spiral`).
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneStairSpiral {
+    /// Its way seen upwards: `left` or `right`.
+    pub turn: String,
+    /// From the first to the last riser, in degrees.
+    pub angle: f64,
 }
 
 /// What the number of risers of a stair follows from: a target riser or the step rule, with its
@@ -373,7 +385,8 @@ pub struct SceneStair {
     /// ID of the stair's 3D Object.
     pub entity_id: String,
     /// The Walking Line in plan as drawn (`placement.walkingLine`), `[x, y]` in metres: from the
-    /// Antritt at the bottom to the Austritt at the top.
+    /// Antritt at the bottom to the Austritt at the top; of a spiral stair the Antritt and the
+    /// centre.
     pub walking_line: Vec<[f64; 2]>,
     /// What decides its layout beside the Walking Line, for the preview while the Pet Palette
     /// changes the line or the width (#610).

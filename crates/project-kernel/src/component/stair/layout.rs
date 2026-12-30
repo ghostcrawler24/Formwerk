@@ -19,9 +19,18 @@
 //!
 //! With a going of its own ([`StairShape::going`]) the last run ends where its treads end, before
 //! or after the drawn end of the Walking Line.
+//!
+//! **Winders.** With [`StairForm::Winder`] the turns get winders instead of landings (#611): the
+//! whole stair is one flight of `n - 1` treads round its turns (`flight.rs`), and the length of a
+//! run is that of the Walking Line. Without a turn it is the same straight run as any other.
+//!
+//! **Spiral.** With [`StairForm::Spiral`] the Walking Line has two points, the Antritt and the
+//! centre; the stair is one flight round its column (`spiral.rs`).
 
 use std::fmt;
 
+use super::flight::{LEAST_NARROW_GOING, StairFlight};
+use super::spiral::{Round, StairSpiral, of_form};
 use crate::numerical_interpretation::round_coordinate;
 use crate::plane::{Point, TOLERANCE, add, cross, distance, dot, scale, sub};
 
@@ -36,14 +45,14 @@ const STRAIGHT: f64 = 1e-6;
 const MIDDLE_TREADS: u32 = 2;
 
 /// The form of a stair (`parameters.form`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum StairForm {
     /// Straight runs with a landing at every turn of the Walking Line.
     Landing,
-    /// Winders (gewendelte Stufen) at the turns; not built yet.
+    /// Winders (gewendelte Stufen) at every turn of the Walking Line.
     Winder,
-    /// A spiral stair (Spindeltreppe); not built yet.
-    Spiral,
+    /// A spiral stair (Spindeltreppe) round a column.
+    Spiral(StairSpiral),
 }
 
 impl StairForm {
@@ -52,7 +61,7 @@ impl StairForm {
         match self {
             Self::Landing => "landing",
             Self::Winder => "winder",
-            Self::Spiral => "spiral",
+            Self::Spiral(_) => "spiral",
         }
     }
 }
@@ -79,7 +88,7 @@ impl WalkingLineSide {
     }
 
     /// How far a stair of `width` reaches to the left and to the right of its Walking Line.
-    fn edge_distances(self, width: f64) -> [f64; 2] {
+    pub(super) fn edge_distances(self, width: f64) -> [f64; 2] {
         match self {
             Self::Center => [width / 2.0; 2],
             Self::Left => [0.0, width],
@@ -102,7 +111,8 @@ pub enum StairRise {
 #[derive(Debug, Clone, PartialEq)]
 pub struct StairShape {
     pub form: StairForm,
-    /// The Walking Line in plan from the Antritt up to the Austritt.
+    /// The Walking Line in plan from the Antritt up to the Austritt; of a spiral stair the
+    /// Antritt and the centre.
     pub walking_line: Vec<Point>,
     pub walking_line_side: WalkingLineSide,
     /// The width of the runs and landings.
@@ -123,8 +133,6 @@ pub struct StairShape {
 /// Why a [`StairShape`] has no layout; as text the end of a message after the stair.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum StairLayoutError {
-    /// A form Formwerk cannot build yet.
-    Form(StairForm),
     /// Fewer than two points, or a coordinate that is not finite.
     WalkingLine,
     /// The point with this number (from 1) lies on the one before.
@@ -148,16 +156,29 @@ pub enum StairLayoutError {
     GoingBeyondStepRule,
     /// The landings leave no length for a tread.
     NoRoomForTreads,
+    /// The going, which is no more than winders keep along the inner side of the stair.
+    WinderGoing(f64),
+    /// The piece of the Walking Line that begins at the point `point` has no room for the winders
+    /// at its ends, which need `needed` metres.
+    WinderRoom { point: usize, needed: f64 },
+    /// The Walking Line winds back beside itself: a winder has no room.
+    WindersCross,
+    /// The Walking Line of a spiral stair has this many points instead of two.
+    SpiralPoints(usize),
+    /// The Walking Line of a spiral stair is shorter than its width and its column need, in
+    /// metres.
+    SpiralRadius(f64),
+    /// A step of a spiral stair takes half a turn or more: the risers it needs at least.
+    SpiralSteps(u32),
+    /// The going of its own of a spiral stair takes half a turn or more, this many metres.
+    SpiralGoing(f64),
+    /// A spiral stair turns by less than its steps need, in degrees.
+    SpiralAngle(f64),
 }
 
 impl fmt::Display for StairLayoutError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Form(form) => write!(
-                formatter,
-                "parameters.form {} cannot be built yet, only landing",
-                form.record_text()
-            ),
             Self::WalkingLine => write!(
                 formatter,
                 "placement.walkingLine must have at least two points [x, y]"
@@ -196,6 +217,38 @@ impl fmt::Display for StairLayoutError {
                 formatter,
                 "placement.walkingLine has no length left for a tread beside its landings"
             ),
+            Self::WinderGoing(going) => write!(
+                formatter,
+                "must have a going of more than {LEAST_NARROW_GOING} m, which its winders keep on their narrow side, but has {going} m"
+            ),
+            Self::WinderRoom { point, needed } => write!(
+                formatter,
+                "placement.walkingLine must be at least {needed} m long after point {point} for the winders at its turns"
+            ),
+            Self::WindersCross => write!(
+                formatter,
+                "placement.walkingLine turns so sharply that its winders have no room"
+            ),
+            Self::SpiralPoints(points) => write!(
+                formatter,
+                "placement.walkingLine of a spiral stair must have exactly two points, the Antritt and the centre, but has {points}: remove its turns first"
+            ),
+            Self::SpiralRadius(needed) => write!(
+                formatter,
+                "placement.walkingLine must be at least {needed} m long from the Antritt to the centre, for the width of the spiral stair and its column"
+            ),
+            Self::SpiralSteps(needed) => write!(
+                formatter,
+                "must have at least {needed} risers to turn that far: every step of a spiral stair takes less than half a turn"
+            ),
+            Self::SpiralGoing(limit) => write!(
+                formatter,
+                "parameters.goingOverride must be less than half a turn of the spiral stair, {limit} m"
+            ),
+            Self::SpiralAngle(needed) => write!(
+                formatter,
+                "must turn by at least {needed} degrees, so that its steps have a going at the column"
+            ),
         }
     }
 }
@@ -210,6 +263,7 @@ pub struct StairLayout {
     edge_distances: [f64; 2],
     runs: Vec<StairRun>,
     landings: Vec<StairLanding>,
+    flight: Option<StairFlight>,
 }
 
 /// A straight run (Lauf): its risers one going apart, a step between each two.
@@ -246,16 +300,13 @@ pub struct StairLanding {
 impl StairLayout {
     /// Splits the stair `shape`; an error where it cannot be built.
     pub fn of(shape: &StairShape) -> Result<Self, StairLayoutError> {
-        if shape.form != StairForm::Landing {
-            return Err(StairLayoutError::Form(shape.form));
-        }
         let line = Line::of(shape)?;
         let height = round_coordinate(shape.top - shape.base);
         if height.is_nan() || height <= 0.0 {
             return Err(StairLayoutError::Height(height));
         }
         let (riser_count, arrangement) = riser_count(&line, shape, height)?;
-        Ok(line.lay_out(shape, riser_count, &arrangement))
+        line.lay_out(shape, riser_count, &arrangement)
     }
 
     /// The height above the project zero of the floor the stair begins on.
@@ -288,9 +339,10 @@ impl StairLayout {
         round_coordinate(self.going)
     }
 
-    /// The length of all runs together (Lauflänge), without the landings.
+    /// The length of all runs together (Lauflänge), without the landings; of a wound flight that
+    /// along its Walking Line.
     pub fn run_length(&self) -> f64 {
-        let treads = self.steps().count();
+        let treads = self.riser_count as usize - 1 - self.landings.len();
         round_coordinate(self.going * treads as f64)
     }
 
@@ -300,7 +352,7 @@ impl StairLayout {
     }
 
     /// The runs from the bottom to the top, one more than [`Self::landings`]: landing `i` lies
-    /// between run `i` and run `i + 1`.
+    /// between run `i` and run `i + 1`. None for a wound stair, which has a [`Self::flight`].
     pub fn runs(&self) -> &[StairRun] {
         &self.runs
     }
@@ -310,7 +362,14 @@ impl StairLayout {
         &self.landings
     }
 
-    /// The steps of all runs from the bottom to the top.
+    /// The one flight of a stair with winders or of a spiral stair, instead of runs and
+    /// landings.
+    pub fn flight(&self) -> Option<&StairFlight> {
+        self.flight.as_ref()
+    }
+
+    /// The steps of all runs from the bottom to the top; those of a wound stair has its
+    /// [`Self::flight`].
     pub fn steps(&self) -> impl Iterator<Item = &StairStep> {
         self.runs.iter().flat_map(|run| &run.steps)
     }
@@ -318,6 +377,9 @@ impl StairLayout {
     /// The Walking Line as it is built: from the first riser over the turns to the last one,
     /// which with a going of its own is not the drawn end.
     pub fn walking_line(&self) -> Vec<Point> {
+        if let Some(flight) = &self.flight {
+            return flight.walking_line();
+        }
         let first = self.runs.first().map(|run| run.start);
         let turns = self.landings.iter().flat_map(|landing| {
             let turns = landing.path.len().saturating_sub(2);
@@ -443,15 +505,21 @@ impl StairLanding {
 }
 
 /// The Walking Line of a stair as its straight pieces and the turns between them.
-struct Line {
-    points: Vec<Point>,
-    directions: Vec<Point>,
-    lengths: Vec<f64>,
+pub(super) struct Line {
+    pub points: Vec<Point>,
+    /// The number each point has as drawn, from 1.
+    pub numbers: Vec<usize>,
+    pub directions: Vec<Point>,
+    pub lengths: Vec<f64>,
     /// The tangent of half the angle of each turn, positive to the left.
-    turns: Vec<f64>,
+    pub turns: Vec<f64>,
     /// How far each landing reaches back from its turn along both pieces.
-    setbacks: Vec<f64>,
-    edge_distances: [f64; 2],
+    pub setbacks: Vec<f64>,
+    pub edge_distances: [f64; 2],
+    /// Whether the stair is one flight, its turns with winders instead of landings.
+    pub wound: bool,
+    /// The circle of a spiral stair, whose arc is the one piece of the line.
+    pub round: Option<Round>,
 }
 
 /// How the treads of a stair with a certain number of risers lie.
@@ -555,7 +623,11 @@ impl Line {
         {
             return Err(StairLayoutError::NotPositive("parameters.landing.length"));
         }
+        if let Some(spiral) = of_form(shape.form) {
+            return Round::line(shape, spiral);
+        }
         let mut points = vec![drawn[0]];
+        let mut numbers = vec![1];
         let mut directions = Vec::<Point>::new();
         let mut turns = Vec::new();
         for (index, &point) in drawn.iter().enumerate().skip(1) {
@@ -574,6 +646,7 @@ impl Line {
                     // The piece goes on: its end moves here.
                     let last = points.len() - 1;
                     points[last] = point;
+                    numbers[last] = index + 1;
                     let start = points[last - 1];
                     let whole = sub(point, start);
                     *directions.last_mut().expect("a piece goes on") =
@@ -584,15 +657,18 @@ impl Line {
             }
             directions.push(direction);
             points.push(point);
+            numbers.push(index + 1);
         }
+        let wound = shape.form == StairForm::Winder && !turns.is_empty();
         let edge_distances = shape.walking_line_side.edge_distances(shape.width);
         let sharpest = turns
             .iter()
             .fold(0.0, |most: f64, turn: &f64| most.max(turn.abs()));
         let needed = shape.width * sharpest;
-        if shape
-            .landing_length
-            .is_some_and(|length| length < needed - TOLERANCE)
+        if !wound
+            && shape
+                .landing_length
+                .is_some_and(|length| length < needed - TOLERANCE)
         {
             return Err(StairLayoutError::LandingTooShort(
                 (needed * 1_000.0).ceil() / 1_000.0,
@@ -613,18 +689,29 @@ impl Line {
                 .map(|ends| distance(ends[0], ends[1]))
                 .collect(),
             points,
+            numbers,
             directions,
             turns,
             setbacks,
             edge_distances,
+            wound,
+            round: None,
         };
         // Between two turns both edges of the stair run on in the direction of the piece.
         for (index, pair) in line.turns.windows(2).enumerate() {
             let turned = pair[0] + pair[1];
             let length = line.lengths[index + 1];
             if length - left * turned < -TOLERANCE || length + right * turned < -TOLERANCE {
-                return Err(line.piece_too_short(index + 1, drawn));
+                return Err(if wound {
+                    line.winder_room(index + 1, (left * turned).max(-right * turned))
+                } else {
+                    line.piece_too_short(index + 1)
+                });
             }
+        }
+        if wound {
+            // What the winders need stands in `flight.rs`.
+            return Ok(line);
         }
         for end in [0, line.lengths.len() - 1] {
             let beside = if end == 0 {
@@ -633,17 +720,23 @@ impl Line {
                 line.setbacks.last()
             };
             if line.lengths[end] - beside.copied().unwrap_or(0.0) < -TOLERANCE {
-                return Err(line.piece_too_short(end, drawn));
+                return Err(line.piece_too_short(end));
             }
         }
         Ok(line)
     }
 
     /// The piece `piece` is too short; named by the number of its first point as drawn.
-    fn piece_too_short(&self, piece: usize, drawn: &[Point]) -> StairLayoutError {
-        let from = self.points[piece];
-        let number = drawn.iter().position(|&point| point == from).unwrap_or(0) + 1;
-        StairLayoutError::PieceTooShort(number)
+    fn piece_too_short(&self, piece: usize) -> StairLayoutError {
+        StairLayoutError::PieceTooShort(self.numbers[piece])
+    }
+
+    /// The piece `piece` is shorter than the `needed` metres of the winders at its ends.
+    pub fn winder_room(&self, piece: usize, needed: f64) -> StairLayoutError {
+        StairLayoutError::WinderRoom {
+            point: self.numbers[piece],
+            needed: (needed * 1_000.0).ceil() / 1_000.0,
+        }
     }
 
     /// The piece the run `run` lies on, and how far from its beginning and its end the landings
@@ -661,6 +754,21 @@ impl Line {
 
     /// How the treads of `risers` risers lie, with the going `going` or the largest that fits.
     fn arrange(&self, risers: u32, going: Option<f64>) -> Result<Arrangement, StairLayoutError> {
+        if self.wound {
+            let treads = risers.checked_sub(1).filter(|&treads| treads > 0);
+            let treads = treads.ok_or(StairLayoutError::TooFewRisers(2))?;
+            let given = going;
+            let going =
+                given.unwrap_or_else(|| self.lengths.iter().sum::<f64>() / f64::from(treads));
+            if let Some(round) = &self.round {
+                round.check(self.edge_distances, treads, going, given.is_some())?;
+            }
+            return Ok(Arrangement {
+                landings: Vec::new(),
+                treads: vec![treads],
+                going,
+            });
+        }
         let mut landings: Vec<[usize; 2]> = (0..self.turns.len()).map(|turn| [turn; 2]).collect();
         loop {
             let rooms: Vec<f64> = (0..=landings.len())
@@ -713,7 +821,7 @@ impl Line {
         shape: &StairShape,
         riser_count: u32,
         arrangement: &Arrangement,
-    ) -> StairLayout {
+    ) -> Result<StairLayout, StairLayoutError> {
         let Arrangement {
             landings: turns,
             treads,
@@ -724,6 +832,23 @@ impl Line {
             let share = f64::from(riser) / f64::from(riser_count);
             round_coordinate(shape.base + (shape.top - shape.base) * share)
         };
+        if self.wound {
+            let treads = treads.iter().sum();
+            let flight = match &self.round {
+                Some(round) => round.flight(self.edge_distances, treads, *going, elevation)?,
+                None => StairFlight::winders(self, treads, *going, elevation)?,
+            };
+            return Ok(StairLayout {
+                base: shape.base,
+                top: shape.top,
+                riser_count,
+                going: *going,
+                edge_distances: self.edge_distances,
+                runs: Vec::new(),
+                landings: Vec::new(),
+                flight: Some(flight),
+            });
+        }
         // Where each run begins and ends along its piece.
         let extents: Vec<(usize, f64, f64)> = treads
             .iter()
@@ -789,7 +914,7 @@ impl Line {
             }
             first_riser += risers;
         }
-        StairLayout {
+        Ok(StairLayout {
             base: shape.base,
             top: shape.top,
             riser_count,
@@ -797,7 +922,8 @@ impl Line {
             edge_distances: self.edge_distances,
             runs,
             landings,
-        }
+            flight: None,
+        })
     }
 
     /// The point `along` from the beginning of the piece `piece`, `offset` to its left.

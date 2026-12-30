@@ -22,6 +22,10 @@ pub(crate) fn rail_solid(rail: &StairRail, name: &str) -> Solid {
         let along = minus(ends[1], ends[0]);
         let length = dot(along, along).sqrt();
         let direction = along.map(|part| part / length);
+        if index == 0 && direction[0].hypot(direction[1]) < 1e-6 {
+            // The rail begins upright, along that axis.
+            x_axis = [1.0, 0.0, 0.0];
+        }
         if index > 0 {
             let mitre = cuts[index];
             x_axis = minus(x_axis, scaled(mitre, 2.0 * dot(x_axis, mitre)));

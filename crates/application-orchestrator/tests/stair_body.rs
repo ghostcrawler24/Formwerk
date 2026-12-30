@@ -196,3 +196,40 @@ fn a_stair_the_engine_cannot_build_is_a_hint_and_has_no_mesh() {
     assert_eq!(hinted, ["stair-001"]);
     assert!(scene(&state, "storey-ground").meshes.is_empty());
 }
+
+#[test]
+fn a_spiral_stair_shows_its_column_with_the_surface_of_what_carries_its_steps() {
+    let line = json!([[0.0, 0.0], [0.0, 0.7]]);
+    let shown = |more: Value| {
+        let mut parameters = json!({ "form": "spiral" });
+        for (key, value) in more.as_object().unwrap() {
+            parameters[key] = value.clone();
+        }
+        let state = state(line.clone(), parameters);
+        assert_eq!(state.geometry_hints, []);
+        let ground = scene(&state, "storey-ground");
+        let groups = surfaces(&ground.meshes[0]);
+        let groups = groups
+            .into_iter()
+            .map(|(name, surface)| (name.to_string(), surface.map(str::to_string)));
+        // 15 steps and the column, which a click hits as well.
+        assert_eq!(ground.outlines.len(), 16);
+        assert_eq!(ground.outlines[15].points.len(), 24);
+        groups.collect::<Vec<_>>()
+    };
+    let of = |name: &str, surface: &str| (name.to_string(), Some(surface.to_string()));
+
+    let solid = shown(json!({}));
+    assert!(solid.contains(&of("column", "surface-002")), "{solid:?}");
+    // Its stringer stands on the outer side only.
+    let stringer = shown(json!({
+        "construction": "stringer",
+        "stringer": { "materialRef": "material-003" }
+    }));
+    assert!(
+        stringer.contains(&of("column", "surface-003")),
+        "{stringer:?}"
+    );
+    assert!(stringer.contains(&of("stringer-right", "surface-003")));
+    assert!(stringer.iter().all(|(name, _)| name != "stringer-left"));
+}

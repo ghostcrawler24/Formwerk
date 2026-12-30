@@ -34,6 +34,8 @@ use crate::storey_move::{BASE_STOREY, TOP_STOREY};
 pub(super) const FORM: &str = "form";
 pub(super) const WALKING_LINE_SIDE: &str = "walkingLineSide";
 pub(super) const WIDTH: &str = "width";
+pub(super) const SPIRAL_TURN: &str = "spiral.turn";
+pub(super) const SPIRAL_ANGLE: &str = "spiral.angle";
 pub(super) const BASE_OFFSET: &str = "baseOffset";
 pub(super) const TOP_OFFSET: &str = "topOffset";
 pub(super) const RISER_MODE: &str = "riserMode";
@@ -52,6 +54,8 @@ pub(super) const PLAN_NUMBERS: &str = "plan.numbers";
 
 /// Clear width of a new stair (metres): usual inside a dwelling.
 const STANDARD_WIDTH: f64 = 1.0;
+/// How far a new spiral stair turns (degrees): once round its column.
+const STANDARD_SPIRAL_ANGLE: f64 = 360.0;
 /// The highest riser of a new stair (metres), a comfortable one inside a dwelling.
 const STANDARD_TARGET_RISER: f64 = 0.175;
 /// Two risers and one going (metres), the length of a pace.
@@ -344,6 +348,8 @@ fn field_table() -> Vec<StairField> {
     };
     let solid = |field: SchemaField| while_is(field, CONSTRUCTION, text("solid"));
     let stringer = |field: SchemaField| while_is(field, CONSTRUCTION, text("stringer"));
+    let landing = |field: SchemaField| while_is(field, FORM, text("landing"));
+    let spiral = |field: SchemaField| while_is(field, FORM, text("spiral"));
     let handrail = |field: SchemaField| while_is(field, HANDRAIL, ParameterValue::Switch(true));
     let record = |field: SchemaField| StairField {
         field,
@@ -389,6 +395,25 @@ fn field_table() -> Vec<StairField> {
             ParameterGroup::Geometry,
             STANDARD_WIDTH,
         ),
+        // Seen upwards.
+        spiral(choice(
+            SPIRAL_TURN,
+            "Drehsinn",
+            ParameterGroup::Geometry,
+            &[("left", "Links herum"), ("right", "Rechts herum")],
+        )),
+        spiral(with_standard(
+            ParameterDefinition {
+                min: from_zero(false),
+                ..parameter(
+                    SPIRAL_ANGLE,
+                    "Drehwinkel",
+                    ParameterGroup::Geometry,
+                    ParameterKind::Angle,
+                )
+            },
+            number(STANDARD_SPIRAL_ANGLE),
+        )),
         storey(BASE_STOREY, "Bezugsgeschoss"),
         offset(BASE_OFFSET, "Versatz"),
         storey(TOP_STOREY, "Oberes Geschoss"),
@@ -553,7 +578,7 @@ fn field_table() -> Vec<StairField> {
                 ParameterValue::Switch(true),
             ),
             // Without one the width of the stair.
-            at(ParameterDefinition {
+            landing(at(ParameterDefinition {
                 optional: true,
                 min: from_zero(false),
                 ..parameter(
@@ -562,18 +587,18 @@ fn field_table() -> Vec<StairField> {
                     ParameterGroup::Landing,
                     ParameterKind::Length,
                 )
-            }),
-            length(
+            })),
+            landing(length(
                 "landing.thickness",
                 "Dicke Podest",
                 ParameterGroup::Landing,
                 STANDARD_LANDING_THICKNESS,
-            ),
-            material(
+            )),
+            landing(material(
                 "landing.materialRef",
                 "Baustoff Podest",
                 ParameterGroup::Landing,
-            ),
+            )),
             switch(HANDRAIL, "Handlauf", ParameterGroup::Handrail, false),
             handrail(choice(
                 HANDRAIL_SIDE,

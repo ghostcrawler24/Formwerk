@@ -5,14 +5,21 @@
  */
 
 import { PLANE_TOLERANCE } from "./Plane";
+import { StairFlight, winderRoom } from "./StairFlight";
+import { StairLayoutError } from "./StairLayoutError";
+import { checkSpiral, spiralLine, type Round, type StairSpiral } from "./StairSpiral";
 import { roundCoordinate } from "./WallPlan";
+
+export { StairLayoutError, type NoStairReason } from "./StairLayoutError";
 
 type Point = [number, number];
 
 /** What decides the layout of a stair, like the kernel's `StairShape`; lengths in metres. */
 export interface StairShape {
   readonly form: string;
-  /** From the Antritt at the bottom to the Austritt at the top. */
+  /** How a spiral stair turns; not read for any other form. */
+  readonly spiral?: StairSpiral | null;
+  /** From the Antritt at the bottom to the Austritt at the top; of a spiral stair to the centre. */
   readonly walkingLine: readonly (readonly [number, number])[];
   /** Where it lies in its run, seen upwards: `center`, or `left` or `right` as its edge. */
   readonly walkingLineSide: string;
@@ -39,13 +46,21 @@ export interface StairLayout {
   readonly riserHeight: number;
   /** The Auftritt of each tread. */
   readonly going: number;
-  /** The length of all runs together, without the landings. */
+  /** The length of all runs together, without the landings; of a wound flight along the line. */
   readonly runLength: number;
   /** How far the stair reaches to the left and to the right of its Walking Line. */
   readonly edgeDistances: readonly [number, number];
-  /** From the bottom to the top, one more than `landings`: landing `i` follows run `i`. */
+  /**
+   * From the bottom to the top, one more than `landings`: landing `i` follows run `i`. None of a
+   * wound stair, which has a `flight`.
+   */
   readonly runs: readonly StairRun[];
   readonly landings: readonly StairLanding[];
+  /**
+   * The one flight of a stair with winders or of a spiral stair (#611), `null` of one with runs
+   * and landings.
+   */
+  readonly flight: StairFlight | null;
 }
 
 /** A straight run (Lauf). */
@@ -81,33 +96,6 @@ export interface StairLanding {
   readonly outline: readonly Point[];
 }
 
-/** Why a {@link StairShape} has no layout, by the names of the kernel's `StairLayoutError`. */
-export type NoStairReason =
-  | "form"
-  | "walkingLine"
-  | "samePoint"
-  | "reversal"
-  | "height"
-  | "notPositive"
-  | "landingTooShort"
-  | "pieceTooShort"
-  | "tooFewRisers"
-  | "tooManyRisers"
-  | "goingBeyondStepRule"
-  | "noRoomForTreads";
-
-/** No layout: the reason, and as message the end of the kernel's message after the stair. */
-export class StairLayoutError extends Error {
-  constructor(
-    readonly reason: NoStairReason,
-    message: string,
-    /** What the stair needs at least, for `landingTooShort` (metres) and `tooFewRisers`. */
-    readonly needed: number | null = null,
-  ) {
-    super(message);
-  }
-}
-
 /** More risers than any stair has, as in the kernel. */
 const MAX_RISERS = 500;
 
@@ -140,9 +128,14 @@ export function runOutline({ steps }: StairRun): [Point, Point, Point, Point] | 
     : [first.outline[0], last.outline[1], last.outline[2], first.outline[3]];
 }
 
-/** The outlines of the runs and then of the landings of `layout`, as the floor plan has them. */
+/**
+ * The outlines of the runs and then of the landings of `layout`, of a wound flight those of its
+ * steps and then of its column, as the floor plan has them.
+ */
 export function stairOutlines(layout: StairLayout): (readonly Point[])[] {
   return [
+    ...(layout.flight?.steps.map(({ outline }) => outline) ?? []),
+    ...(layout.flight?.column ? [layout.flight.column.outline] : []),
     ...layout.runs.map(runOutline).filter((outline) => outline !== null),
     ...layout.landings.map(({ outline }) => outline),
   ];
@@ -152,12 +145,20 @@ export function stairOutlines(layout: StairLayout): (readonly Point[])[] {
  * The Walking Line as it is built: from the first riser over the turns to the last one, which
  * with a going of its own is not the drawn end.
  */
-export function builtWalkingLine({ runs, landings }: StairLayout): Point[] {
+export function builtWalkingLine({ runs, landings, flight }: StairLayout): Point[] {
+  if (flight !== null) {
+    return flight.walkingLine;
+  }
   return [
     runs[0].start,
     ...landings.flatMap(({ path }) => path.slice(1, -1)),
     runs[runs.length - 1].end,
   ];
+}
+
+/** The direction upwards at the Austritt of `layout`, of length 1. */
+export function endDirection({ runs, flight }: StairLayout): Point {
+  return flight?.endDirection ?? runs[runs.length - 1].direction;
 }
 
 /** A straight piece of an edge of a stair. */
@@ -174,8 +175,21 @@ export interface StairEdge {
  * The edges of the runs and landings of `layout` beside its Walking Line, from the bottom to the
  * top; none on a side where the Walking Line is the edge (`walkingLineSide`).
  */
-export function stairEdges({ edgeDistances, runs, landings }: StairLayout): StairEdge[] {
+export function stairEdges({ edgeDistances, runs, landings, flight }: StairLayout): StairEdge[] {
   const [left, right] = edgeDistances;
+  if (flight !== null) {
+    const edges = (side: "left" | "right", distanceTo: number): StairEdge[] => {
+      const outer = side === "left" ? 1 : -1;
+      const points = distanceTo > 0 ? flight.edge(outer * distanceTo).whole() : [];
+      return points.slice(1).map((to, index) => {
+        const from = points[index];
+        const length = distance(from, to);
+        const [dx, dy] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
+        return { side, from, to, outwards: [-outer * dy, outer * dx] };
+      });
+    };
+    return [...edges("right", right), ...edges("left", left)];
+  }
   const along = (
     [dx, dy]: Point,
     onRight: [Point, Point],
@@ -214,9 +228,6 @@ export function stairEdges({ edgeDistances, runs, landings }: StairLayout): Stai
 }
 
 function layoutOf(shape: StairShape): StairLayout {
-  if (shape.form !== "landing") {
-    throw new StairLayoutError("form", `parameters.form ${shape.form} cannot be built yet, only landing`);
-  }
   const line = lineOf(shape);
   const height = roundCoordinate(shape.top - shape.base);
   if (!(height > 0)) {
@@ -226,8 +237,10 @@ function layoutOf(shape: StairShape): StairLayout {
 }
 
 /** The Walking Line as its straight pieces and the turns between them. */
-interface Line {
+export interface Line {
   readonly points: readonly Point[];
+  /** The number each point has as drawn, from 1. */
+  readonly numbers: readonly number[];
   readonly directions: readonly Point[];
   readonly lengths: readonly number[];
   /** The tangent of half the angle of each turn, positive to the left. */
@@ -235,6 +248,10 @@ interface Line {
   /** How far the landing at each turn reaches back along both pieces. */
   readonly setbacks: readonly number[];
   readonly edgeDistances: readonly [number, number];
+  /** Whether the stair is one flight, its turns with winders instead of landings. */
+  readonly wound: boolean;
+  /** The circle of a spiral stair, whose arc is the one piece of the line, else `null`. */
+  readonly round: Round | null;
 }
 
 function lineOf(shape: StairShape): Line {
@@ -246,7 +263,18 @@ function lineOf(shape: StairShape): Line {
   if (shape.landingLength !== null) {
     positive(shape.landingLength, "parameters.landing.length");
   }
+  const { width, landingLength } = shape;
+  const edgeDistances: [number, number] =
+    shape.walkingLineSide === "left"
+      ? [0, width]
+      : shape.walkingLineSide === "right"
+        ? [width, 0]
+        : [width / 2, width / 2];
+  if (shape.form === "spiral") {
+    return spiralLine(shape, shape.spiral ?? { turn: "left", angle: 360 }, edgeDistances);
+  }
   const points: Point[] = [drawn[0]];
+  const numbers = [1];
   const directions: Point[] = [];
   const turns: number[] = [];
   const directed = (from: Point, to: Point): Point => {
@@ -275,6 +303,7 @@ function lineOf(shape: StairShape): Line {
         }
         // The piece goes on: its end moves here.
         points[points.length - 1] = point;
+        numbers[numbers.length - 1] = index + 1;
         directions[directions.length - 1] = directed(points[points.length - 2], point);
         continue;
       }
@@ -282,18 +311,12 @@ function lineOf(shape: StairShape): Line {
     }
     directions.push(direction);
     points.push(point);
+    numbers.push(index + 1);
   }
-
-  const { width, landingLength } = shape;
-  const edgeDistances: [number, number] =
-    shape.walkingLineSide === "left"
-      ? [0, width]
-      : shape.walkingLineSide === "right"
-        ? [width, 0]
-        : [width / 2, width / 2];
+  const wound = shape.form === "winder" && turns.length > 0;
   const [left, right] = edgeDistances;
   const needed = width * Math.max(0, ...turns.map(Math.abs));
-  if (landingLength !== null && landingLength < needed - PLANE_TOLERANCE) {
+  if (!wound && landingLength !== null && landingLength < needed - PLANE_TOLERANCE) {
     const atLeast = Math.ceil(needed * 1000) / 1000;
     throw new StairLayoutError(
       "landingTooShort",
@@ -307,21 +330,35 @@ function lineOf(shape: StairShape): Line {
     return Math.max((landingLength ?? width) - outer, inner);
   });
   const lengths = points.slice(1).map((point, index) => distance(points[index], point));
-  const tooShort = (piece: number) => {
-    const from = points[piece];
-    const number = drawn.findIndex(([x, y]) => x === from[0] && y === from[1]) + 1;
-    return new StairLayoutError(
+  const tooShort = (piece: number) =>
+    new StairLayoutError(
       "pieceTooShort",
-      `placement.walkingLine is too short after point ${Math.max(number, 1)} for the landings of its width`,
+      `placement.walkingLine is too short after point ${numbers[piece]} for the landings of its width`,
     );
-  };
   // Between two turns both edges of the stair run on in the direction of the piece.
   for (let index = 0; index + 1 < turns.length; index += 1) {
     const turned = turns[index] + turns[index + 1];
     const length = lengths[index + 1];
     if (length - left * turned < -PLANE_TOLERANCE || length + right * turned < -PLANE_TOLERANCE) {
-      throw tooShort(index + 1);
+      throw wound
+        ? winderRoom(numbers[index + 1], Math.max(left * turned, -right * turned))
+        : tooShort(index + 1);
     }
+  }
+  const line = {
+    points,
+    numbers,
+    directions,
+    lengths,
+    turns,
+    setbacks,
+    edgeDistances,
+    wound,
+    round: null,
+  };
+  if (wound) {
+    // What the winders need stands in `StairFlight.ts`.
+    return line;
   }
   const last = lengths.length - 1;
   if (lengths[0] - (setbacks[0] ?? 0) < -PLANE_TOLERANCE) {
@@ -330,7 +367,7 @@ function lineOf(shape: StairShape): Line {
   if (lengths[last] - (setbacks.at(-1) ?? 0) < -PLANE_TOLERANCE) {
     throw tooShort(last);
   }
-  return { points, directions, lengths, turns, setbacks, edgeDistances };
+  return line;
 }
 
 /** How the treads of a stair with a certain number of risers lie. */
@@ -445,6 +482,23 @@ function laidOut(
   const [left, right] = line.edgeDistances;
   const elevation = (riser: number) =>
     roundCoordinate(shape.base + (shape.top - shape.base) * (riser / risers));
+  const laid = {
+    base: shape.base,
+    top: shape.top,
+    totalHeight: height,
+    riserCount: risers,
+    riserHeight: roundCoordinate((shape.top - shape.base) / risers),
+    going: roundCoordinate(going),
+    runLength: roundCoordinate(going * treads.reduce((sum, count) => sum + count, 0)),
+    edgeDistances: line.edgeDistances,
+  };
+  if (line.wound) {
+    const flight =
+      line.round === null
+        ? StairFlight.winders(line, treads[0], going, elevation)
+        : StairFlight.spiral(line.round, line.edgeDistances, treads[0], going, elevation);
+    return { ...laid, runs: [], landings: [], flight };
+  }
   // Where each run begins and ends along its piece.
   const extents = treads.map((count, run) => {
     const { piece, before } = roomOf(line, turns, run);
@@ -487,18 +541,7 @@ function laidOut(
     }
     firstRiser = number + 1;
   });
-  return {
-    base: shape.base,
-    top: shape.top,
-    totalHeight: height,
-    riserCount: risers,
-    riserHeight: roundCoordinate((shape.top - shape.base) / risers),
-    going: roundCoordinate(going),
-    runLength: roundCoordinate(going * treads.reduce((sum, count) => sum + count, 0)),
-    edgeDistances: line.edgeDistances,
-    runs,
-    landings,
-  };
+  return { ...laid, runs, landings, flight: null };
 }
 
 /** The point `along` from the beginning of the piece `piece`, `offset` to its left. */
@@ -517,7 +560,7 @@ function corner(line: Line, turn: number, offset: number): Point {
 }
 
 /** `points` as a ring without a corner on the one before it. */
-function ring(points: readonly Point[]): Point[] {
+export function ring(points: readonly Point[]): Point[] {
   const corners: Point[] = [];
   for (const point of points) {
     const last = corners.at(-1);
@@ -533,6 +576,17 @@ function ring(points: readonly Point[]): Point[] {
 
 /** How the treads of `risers` risers lie, with the going `given` or the largest that fits. */
 function arranged(line: Line, risers: number, given: number | null): Arrangement {
+  if (line.wound) {
+    if (risers < 2) {
+      throw tooFewRisers(2);
+    }
+    const whole = line.lengths.reduce((sum, length) => sum + length, 0);
+    const going = given ?? whole / (risers - 1);
+    if (line.round !== null) {
+      checkSpiral(line.round, line.edgeDistances, risers - 1, going, given !== null);
+    }
+    return { landings: [], treads: [risers - 1], going };
+  }
   const landings = line.setbacks.map((_, turn): [number, number] => [turn, turn]);
   for (;;) {
     const rooms = Array.from({ length: landings.length + 1 }, (_, run) => {
@@ -554,11 +608,7 @@ function arranged(line: Line, risers: number, given: number | null): Arrangement
     if (risers < needed) {
       const run = shortest(() => true);
       if (run === null) {
-        throw new StairLayoutError(
-          "tooFewRisers",
-          `parameters.riserCountOverride must be at least ${needed} with its landings`,
-          needed,
-        );
+        throw tooFewRisers(needed);
       }
       oneLanding = run;
     } else {
@@ -619,6 +669,14 @@ function distributed(count: number, rooms: readonly number[], going: number | nu
 
 function distance([fromX, fromY]: Point, [toX, toY]: Point): number {
   return Math.hypot(toX - fromX, toY - fromY);
+}
+
+function tooFewRisers(needed: number): StairLayoutError {
+  return new StairLayoutError(
+    "tooFewRisers",
+    `parameters.riserCountOverride must be at least ${needed} with its landings`,
+    needed,
+  );
 }
 
 /** How many risers `error` says the landings need at least; `null` for any other error. */

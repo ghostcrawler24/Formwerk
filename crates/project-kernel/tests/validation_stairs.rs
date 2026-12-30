@@ -162,8 +162,8 @@ fn a_value_outside_its_bounds_or_of_another_kind_is_an_error() {
         ),
         (
             "form",
-            json!("spiral"),
-            "parameters.form spiral cannot be built yet, only landing",
+            json!("wendel"),
+            "parameters.form must be one of landing, winder, spiral",
         ),
     ] {
         assert_eq!(with(key, value), [format!("stair stair-001 {message}")]);
@@ -324,4 +324,73 @@ fn a_walking_line_without_room_for_its_landings_is_an_error() {
             "stair stair-001 parameters.landing.length must be at least 1 m for the turns of its Walking Line"
         ]
     );
+}
+
+#[test]
+fn a_walking_line_without_room_for_its_winders_is_an_error() {
+    let with_line = |line: Value| {
+        errors(|stair| {
+            stair["placement"]["walkingLine"] = line;
+            stair["parameters"]["form"] = json!("winder");
+        })
+    };
+    assert!(with_line(json!([[0.0, 0.0], [2.5, 0.0], [2.5, 2.5]])).is_empty());
+    assert_eq!(
+        with_line(json!([[0.0, 0.0], [0.7, 0.0], [0.7, 4.0]])),
+        [
+            "stair stair-001 placement.walkingLine must be at least 0.735 m long after point 1 for the winders at its turns"
+        ]
+    );
+    assert_eq!(
+        with_line(json!([[0.0, 0.0], [0.7, 0.0], [0.7, 0.7]])),
+        [
+            "stair stair-001 must have a going of more than 0.1 m, which its winders keep on their narrow side, but has 0.093333333 m"
+        ]
+    );
+}
+
+#[test]
+fn a_spiral_stair_that_cannot_be_built_is_an_error() {
+    let with_spiral = |line: Value, parameters: Value| {
+        errors(|stair| {
+            stair["placement"]["walkingLine"] = line;
+            stair["parameters"] = parameters;
+            stair["parameters"]["form"] = json!("spiral");
+        })
+    };
+    let round = || json!([[0.0, 0.0], [0.0, 0.7]]);
+    let first = |errors: Vec<String>, start: &str| {
+        let [error] = errors.as_slice() else {
+            panic!("one error: {errors:?}");
+        };
+        let start = format!("stair stair-001 {start}");
+        assert!(error.starts_with(&start), "{error} is not {start}");
+    };
+    assert!(with_spiral(round(), json!({})).is_empty());
+    first(
+        with_spiral(json!([[0.0, 0.0], [3.0, 0.0], [3.0, 3.0]]), json!({})),
+        "placement.walkingLine of a spiral stair must have exactly two points",
+    );
+    first(
+        with_spiral(round(), json!({ "spiral": { "angle": 0.0 } })),
+        "parameters.spiral.angle must be greater than zero",
+    );
+    // The handrail on the left stands beside the column.
+    let rail = |side: &str, offset: f64, angle: f64| {
+        json!({
+            "handrail": { "enabled": true, "side": side, "wallOffset": offset },
+            "spiral": { "angle": angle }
+        })
+    };
+    first(
+        with_spiral(round(), rail("left", 0.0, 360.0)),
+        "parameters.handrail.wallOffset must be at least 0.01 m to clear the column",
+    );
+    assert!(with_spiral(round(), rail("right", 0.0, 360.0)).is_empty());
+    // A riser of 0.175 m every 80 degrees: 0.788 m a turn, less than the handrail needs.
+    first(
+        with_spiral(round(), rail("both", 0.05, 1200.0)),
+        "parameters.spiral.angle leaves 0.788 m of height for a full turn, but the stair itself takes up 1.473 m",
+    );
+    assert!(with_spiral(round(), rail("both", 0.05, 540.0)).is_empty());
 }

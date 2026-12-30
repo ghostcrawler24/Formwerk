@@ -153,6 +153,7 @@ fn creating_a_stair_writes_one_record_with_its_walking_line_and_id_counters() {
                 "form": "landing",
                 "walkingLineSide": "center",
                 "width": 1.2,
+                "spiral": { "turn": "left", "angle": 360.0 },
                 "baseOffset": 0.0,
                 "topOffset": 0.0,
                 "riserMode": "targetRiser",

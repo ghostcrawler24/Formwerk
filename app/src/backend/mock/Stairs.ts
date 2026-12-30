@@ -22,7 +22,7 @@ import {
   type MockChange,
   type MockProjectState,
 } from "./MockProject";
-import { handrailErrors } from "./StairHandrail";
+import { handrailErrors, stringerSides, turnErrors } from "./StairHandrail";
 import {
   stairApplies,
   stairMaterials,
@@ -101,6 +101,10 @@ export function shapeOf(state: MockProjectState, stair: MockStair): StairShape |
   const stepRule = values.riserMode === "stepRule";
   return {
     form: String(values.form),
+    spiral:
+      values.form === "spiral"
+        ? { turn: String(values["spiral.turn"]), angle: Number(values["spiral.angle"]) }
+        : null,
     walkingLine,
     walkingLineSide: String(values.walkingLineSide),
     width: Number(values.width),
@@ -274,7 +278,11 @@ export function stairErrors(
       if (layout instanceof StairLayoutError) {
         own.push(layout.message);
       } else if (layout !== null) {
-        own.push(...stepErrors(layout, values), ...handrailErrors(layout, values));
+        own.push(
+          ...stepErrors(layout, values),
+          ...handrailErrors(layout, values),
+          ...turnErrors(layout, values),
+        );
       }
       return [...general, ...own.map((message) => `stair ${id} ${message}`)].map(
         (message): ProjectDiagnostic => ({
@@ -296,8 +304,8 @@ function stepErrors(layout: StairLayout, values: MockStairValues): string[] {
   const reaches = (key: string, limit: number) =>
     Number(values[key] ?? 0) >= limit - PLANE_TOLERANCE;
   const width = Number(values.width);
-  const [room, stringerLimit] =
-    values["stringer.side"] === "both" ? ["half width", width / 2] : ["width", width];
+  const [left, right] = stringerSides(layout, values);
+  const [room, stringerLimit] = left && right ? ["half width", width / 2] : ["width", width];
   return [
     ...(reaches("tread.thickness", layout.riserHeight)
       ? [`parameters.tread.thickness must be less than the riser height of ${layout.riserHeight} m`]
@@ -305,7 +313,7 @@ function stepErrors(layout: StairLayout, values: MockStairValues): string[] {
     ...(values["riser.closed"] === true && reaches("riser.thickness", layout.going)
       ? [`parameters.riser.thickness must be less than the going of ${layout.going} m`]
       : []),
-    ...(values.construction === "stringer" && reaches("stringer.thickness", stringerLimit)
+    ...(values.construction === "stringer" && (left || right) && reaches("stringer.thickness", stringerLimit)
       ? [`parameters.stringer.thickness must be less than the ${room} of ${stringerLimit} m`]
       : []),
   ];

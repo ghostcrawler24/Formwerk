@@ -3244,3 +3244,85 @@ fn fixture_path(name: &str) -> PathBuf {
         .join("../../fixtures")
         .join(name)
 }
+
+#[test]
+fn stairs_with_winders_are_closed_bodies_with_the_volume_of_the_kernel() {
+    let l = |side: f64| json!([[0.0, 0.0], [2.5, 0.0], [2.5, side * 2.5]]);
+    let u = |side: f64, across: f64| {
+        json!([
+            [0.0, 0.0],
+            [2.5, 0.0],
+            [2.5, side * across],
+            [0.0, side * across]
+        ])
+    };
+    let blunt = json!([[0.0, 0.0], [2.5, 0.0], [4.5, 1.2]]);
+    for line in [
+        l(1.0),
+        l(-1.0),
+        u(1.0, 1.0),
+        u(1.0, 1.2),
+        u(-1.0, 3.0),
+        blunt,
+    ] {
+        for (construction, closed) in [
+            ("solid", true),
+            ("solid", false),
+            ("stringer", true),
+            ("stringer", false),
+        ] {
+            let parameters = json!({
+                "form": "winder", "construction": construction, "riser": { "closed": closed }
+            });
+            let (mesh, outputs) = stair_mesh(line.clone(), parameters.clone());
+            assert_matches_kernel(&mesh, &outputs);
+            assert!(!group_names(&mesh).contains(&"landing-top"));
+            handrail_mesh(&line, parameters, json!({}));
+        }
+    }
+    // With the Walking Line on either side.
+    for lies in ["left", "right"] {
+        for side in [1.0, -1.0] {
+            stair_mesh(
+                l(side),
+                json!({ "form": "winder", "walkingLineSide": lies }),
+            );
+        }
+    }
+}
+
+#[test]
+fn a_spiral_stair_has_the_volume_worked_out_by_hand() {
+    // Waist 1.162615 m³, treads 0.173926 m³, column 0.347853 m³ (see `stair_module.rs` of the
+    // kernel).
+    for turn in ["left", "right"] {
+        let (mesh, outputs) = stair_mesh(
+            json!([[0.0, 0.0], [0.0, 0.7]]),
+            json!({
+                "form": "spiral", "spiral": { "turn": turn }, "riserCountOverride": 25,
+                "tread": { "nosing": 0.0 }, "riser": { "closed": false }
+            }),
+        );
+        assert_volume(signed_volume(&mesh), 1.684394, "the stair");
+        assert_matches_kernel(&mesh, &outputs);
+        assert!(group_names(&mesh).contains(&"column"));
+    }
+}
+
+#[test]
+fn spiral_stairs_are_closed_bodies_for_either_turn_and_any_angle() {
+    let line = json!([[0.3, 0.1], [0.3, 0.8]]);
+    for turn in ["left", "right"] {
+        for angle in [100.0, 270.0, 360.0, 450.0] {
+            for construction in ["solid", "stringer"] {
+                let parameters = json!({
+                    "form": "spiral", "spiral": { "turn": turn, "angle": angle },
+                    "construction": construction
+                });
+                let (mesh, outputs) = stair_mesh(line.clone(), parameters.clone());
+                assert_matches_kernel(&mesh, &outputs);
+                handrail_mesh(&line, parameters, json!({}));
+            }
+        }
+    }
+}

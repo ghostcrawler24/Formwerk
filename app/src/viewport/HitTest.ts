@@ -78,6 +78,11 @@ export interface HitStair {
   readonly entityId: string;
   readonly walkingLine: readonly (readonly [number, number])[];
   readonly edges: readonly StairEdge[];
+  /**
+   * Whether its Walking Line can get a turn: that of a spiral stair (#611), from the Antritt to
+   * the centre, cannot, and a click on it hits nothing.
+   */
+  readonly bends?: boolean;
 }
 
 /** The shapes of a scene the hit test looks at. */
@@ -381,7 +386,10 @@ function walkingLinesAt(
   strip: number,
 ): ViewportHotspot[] {
   const found: [number, ViewportHotspot][] = [];
-  for (const { entityId, walkingLine } of stairs) {
+  for (const { entityId, walkingLine, bends = true } of stairs) {
+    if (!bends) {
+      continue;
+    }
     for (const [segment, to] of walkingLine.slice(1).entries()) {
       const [from, end] = [walkingLine[segment], to].map(([x, y]): [number, number] => [x, y]);
       const on = closestOnPiece({ from, to: end, arc: null }, point);

@@ -1,13 +1,15 @@
 //! The stair as a component of the scene (Bauteil-Quelle, #605), on its Base Storey: one body
 //! from the Project Kernel's typed stair parameters (`geometry::StairBody`), each group of its
 //! faces with the Surface of the Building Material of its part, and in the floor plan its lines
-//! (`stair_plan.rs`, #606) and the areas of its runs and landings, which a click hits.
+//! (`stair_plan.rs`, #606) and the areas of its runs and landings, or of its wound steps and its
+//! column (#611), which a click hits.
 
 use std::sync::Arc;
 
 use geometry::{GeometryEngine, StairBody};
 use project_kernel::{
-    DerivedModel, StairConstruction, StairMaterial, StairParameters, StairRise, StairShape,
+    DerivedModel, StairConstruction, StairFlight, StairForm, StairMaterial, StairParameters,
+    StairRise, StairShape,
 };
 
 use super::plan::{HIDDEN_LINE_TYPE, PlanAttributes, SOLID_FILL};
@@ -16,6 +18,7 @@ use super::stair_plan::StairPlan;
 use super::types::{
     GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
     SceneLine, SceneMesh, SceneOutline, SceneStair, SceneStairRise, SceneStairShape,
+    SceneStairSpiral,
 };
 use crate::AiAccess;
 
@@ -122,6 +125,11 @@ impl ComponentSource for StairSource {
             .landings()
             .iter()
             .map(|landing| landing.outline().to_vec());
+        let wound = layout
+            .flight()
+            .into_iter()
+            .flat_map(|flight| flight.steps().iter().map(|step| step.outline().to_vec()));
+        let column = layout.flight().and_then(StairFlight::column);
         PlanPieces {
             cut_polygons: vec![SceneCutPolygon {
                 entity_id: stair.entity_id().to_string(),
@@ -138,6 +146,8 @@ impl ComponentSource for StairSource {
             }],
             outlines: runs
                 .chain(landings)
+                .chain(wound)
+                .chain(column.map(|column| column.outline))
                 .map(|points| SceneOutline {
                     entity_id: stair.entity_id().to_string(),
                     points,
@@ -164,6 +174,13 @@ impl From<&StairShape> for SceneStairShape {
     fn from(shape: &StairShape) -> Self {
         Self {
             form: shape.form.record_text().to_string(),
+            spiral: match shape.form {
+                StairForm::Spiral(spiral) => Some(SceneStairSpiral {
+                    turn: spiral.turn.record_text().to_string(),
+                    angle: spiral.angle,
+                }),
+                StairForm::Landing | StairForm::Winder => None,
+            },
             walking_line_side: shape.walking_line_side.record_text().to_string(),
             width: shape.width,
             base: shape.base,
@@ -194,6 +211,8 @@ fn material_of<'s>(stair: &'s StairParameters, name: &str) -> Option<&'s StairMa
         "riser" => waist.or(Some(&stair.landing().material)),
         "waist" | "soffit" => waist,
         "stringer-left" | "stringer-right" => stringer,
+        // What carries the steps on the other side.
+        "column" => waist.or(stringer),
         "handrail" => stair.handrail().map(|handrail| &handrail.material),
         "landing-top" | "landing-bottom" | "landing-edge" => Some(&stair.landing().material),
         _ => None,

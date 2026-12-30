@@ -8,6 +8,10 @@
 //! to rise one going before the first nosing of that run. Where the side is too short for that,
 //! e.g. at the inner edge of a turn, it rises upright at the last turn up to the line of the run.
 //!
+//! **Winders** (#611). Along a wound flight it lies above the front edge of every step and leans
+//! from one to the next, round the turns too. Corners by which it would move less than
+//! [`STRAIGHTENED`] are left out.
+//!
 //! **Mitres.** Its axis is a line of straight pieces; where two meet, both are cut in the plane
 //! that halves their angle ([`StairRail::cuts`]), in which two round rails always fit each other.
 //! A piece too short for the mitres at its ends becomes one corner, which moves the rail by less
@@ -18,20 +22,27 @@
 
 use std::f64::consts::PI;
 
-use serde_json::Value;
-
-use super::fields::{HANDRAIL, HANDRAIL_SIDE, is_on, length_of};
+use super::flight::StairFlight;
 use super::layout::{StairLanding, StairLayout};
 use super::parts::{NO_LENGTH, Slope, StairFace};
-use super::typed::{StairSides, sides};
-use crate::plane::{add, distance, scale};
+use super::typed::StairSides;
+use crate::plane::{add, cross, distance, scale};
 
 /// The diameter of the standard profile (metres), the usual tube of a handrail.
 pub(super) const HANDRAIL_DIAMETER: f64 = 0.042;
 
+/// How far a rail stays inside the edge of the stair at least (metres): too little to see. On the
+/// edge itself it would touch the side of the other run of a U-shaped stair without an eye in a
+/// line only, and the stair be no closed body.
+const CLEAR_OF_EDGE: f64 = 0.0001;
+
 /// What a piece keeps at least of its length beside its mitres (metres), so that they do not
 /// even touch.
 const LEAST_REST: f64 = 0.001;
+
+/// How far the axis along winders may lie beside its true corners (metres): too little to see, and
+/// as few pieces as the flight allows.
+const STRAIGHTENED: f64 = 0.002;
 
 /// A point or a vector in project coordinates (metres).
 type Place = [f64; 3];
@@ -65,13 +76,29 @@ impl StairRail {
         cuts(&self.path)
     }
 
-    /// The height of its highest point, at its upper end, above the project zero.
-    pub(super) fn top(&self) -> f64 {
-        let [.., from, to] = self.path.as_slice() else {
-            return f64::NEG_INFINITY;
-        };
-        let rise = (to[2] - from[2]) / (to[0] - from[0]).hypot(to[1] - from[1]);
-        to[2] + self.radius * rise.hypot(1.0)
+    /// Points whose bounding box is that of the rail: of the ellipse of each cut the least and the
+    /// largest coordinates.
+    pub(super) fn extent(&self) -> Vec<Place> {
+        let cuts = self.cuts();
+        self.path
+            .iter()
+            .enumerate()
+            .flat_map(|(index, &corner)| {
+                let before = index.saturating_sub(1).min(self.path.len() - 2);
+                let direction = unit(minus(self.path[before + 1], self.path[before]));
+                let cut = cuts[index];
+                let reach = [0, 1, 2].map(|axis| {
+                    // How far a point of the jacket reaches along the axis when it moves along the
+                    // rail onto the cut, as a vector across the rail.
+                    let share = direction[axis] / dot(direction, cut);
+                    let along = cut.map(|part| -part * share);
+                    let whole = [0, 1, 2].map(|part| along[part] + f64::from(part == axis));
+                    let off = dot(whole, direction);
+                    self.radius * size(minus(whole, direction.map(|part| part * off)))
+                });
+                [-1.0, 1.0].map(|side| [0, 1, 2].map(|axis| corner[axis] + side * reach[axis]))
+            })
+            .collect()
     }
 }
 
@@ -86,18 +113,7 @@ pub(super) struct Handrail<'s> {
     pub wall_offset: f64,
 }
 
-impl<'s> Handrail<'s> {
-    /// That of the stair `json` with the layout `layout`; `None` without one.
-    pub fn of(layout: &'s StairLayout, json: &Value) -> Option<Self> {
-        is_on(HANDRAIL, json).then(|| Self {
-            layout,
-            nosing: length_of("tread.nosing", json),
-            sides: sides(HANDRAIL_SIDE, json),
-            height: length_of("handrail.height", json),
-            wall_offset: length_of("handrail.wallOffset", json),
-        })
-    }
-
+impl Handrail<'_> {
     /// How far to the left of the Walking Line the axis of each of its rails lies, the left one
     /// first.
     pub fn across(&self) -> Vec<f64> {
@@ -115,7 +131,12 @@ impl<'s> Handrail<'s> {
     /// Its rails, the left one first.
     pub fn rails(&self) -> Vec<StairRail> {
         let radius = HANDRAIL_DIAMETER / 2.0;
-        self.across()
+        let clear = Self {
+            wall_offset: self.wall_offset.max(CLEAR_OF_EDGE),
+            ..*self
+        };
+        clear
+            .across()
             .into_iter()
             .map(|across| StairRail {
                 path: without_short_pieces(self.path(across, radius), radius),
@@ -129,6 +150,9 @@ impl<'s> Handrail<'s> {
     fn path(&self, across: f64, radius: f64) -> Vec<Place> {
         let layout = self.layout;
         let riser = (layout.top() - layout.base()) / f64::from(layout.riser_count());
+        if let Some(flight) = layout.flight() {
+            return self.path_of_flight(flight, across, riser, radius);
+        }
         let level = |landing: &StairLanding| landing.elevation() + self.height - radius;
         let mut path = Vec::new();
         for (index, run) in layout.runs().iter().enumerate() {
@@ -193,11 +217,96 @@ impl<'s> Handrail<'s> {
         }
         path
     }
+
+    /// [`Self::path`] along the wound flight `flight`.
+    fn path_of_flight(
+        &self,
+        flight: &StairFlight,
+        across: f64,
+        riser: f64,
+        radius: f64,
+    ) -> Vec<Place> {
+        let layout = self.layout;
+        let edge = flight.edge(across);
+        let steps = edge.steps();
+        // As the height is measured to the upper edge, the axis lies below it by the radius
+        // across the slope.
+        let first =
+            layout.base() + riser + self.height - radius * (riser / layout.going()).hypot(1.0);
+        // The front edges of the nosings, the last one of the upper floor.
+        let mut places: Vec<(f64, f64)> = (0..=steps)
+            .map(|step| (edge.before(step, self.nosing), first + riser * step as f64))
+            .collect();
+        let [.., (from, low), (to, high)] = places[..] else {
+            return Vec::new();
+        };
+        let austritt = edge.crossings()[steps];
+        let end = high + (austritt - to) * (high - low) / (to - from);
+        for (corner, _) in edge.turns() {
+            let after = places.partition_point(|&(place, _)| place <= corner);
+            if after > 0 && after < places.len() {
+                let ((from, low), (to, high)) = (places[after - 1], places[after]);
+                let height = low + (high - low) * (corner - from) / (to - from);
+                places.insert(after, (corner, height));
+            }
+        }
+        // On to the Austritt, over a turn between it and the last nosing too.
+        let turns = edge.corners(to, austritt);
+        let rest = turns
+            .into_iter()
+            .chain([austritt])
+            .map(|place| (place, high + (end - high) * (place - to) / (austritt - to)));
+        if austritt - to > NO_LENGTH {
+            places.extend(rest);
+        }
+        let path = places
+            .into_iter()
+            .map(|(place, height)| {
+                let [x, y] = edge.point(place);
+                [x, y, height]
+            })
+            .collect::<Vec<Place>>();
+        straightened(&path)
+    }
+}
+
+/// `path` without the corners it passes within [`STRAIGHTENED`]: between its ends the farthest
+/// one stays, and so on on either side of it.
+fn straightened(path: &[Place]) -> Vec<Place> {
+    let (Some(&first), Some(&last)) = (path.first(), path.last()) else {
+        return Vec::new();
+    };
+    let whole = minus(last, first);
+    let length = size(whole);
+    let away = |point: Place| {
+        let offset = minus(point, first);
+        if length <= NO_LENGTH {
+            return size(offset);
+        }
+        let along = (dot(offset, whole) / (length * length)).clamp(0.0, 1.0);
+        size(minus(offset, whole.map(|part| part * along)))
+    };
+    let farthest = path
+        .iter()
+        .enumerate()
+        .map(|(index, &point)| (index, away(point)))
+        .max_by(|a, b| a.1.total_cmp(&b.1));
+    match farthest {
+        Some((index, distance)) if distance > STRAIGHTENED => {
+            let mut before = straightened(&path[..=index]);
+            before.pop();
+            before.extend(straightened(&path[index..]));
+            before
+        }
+        _ if path.len() > 1 => vec![first, last],
+        _ => vec![first],
+    }
 }
 
 /// `path` with every piece as long as the cuts at its ends need for a rail of `radius`, so that
-/// they do not meet inside it: one that is shorter becomes a corner in its middle, or at the end
-/// of the rail the end itself. A piece between two turns that together lead back keeps its length
+/// they do not meet inside it: one that is shorter becomes a corner in its middle. At the end of
+/// the rail the end itself stays, but where the rail turns there in plan the corner, as it would
+/// otherwise reach beyond the end of the stair by its radius. A piece between two turns that together lead back keeps its length
 /// where its mitres just touch: as one corner the rail would run back into itself.
 fn without_short_pieces(mut path: Vec<Place>, radius: f64) -> Vec<Place> {
     while path.len() > 2 {
@@ -233,9 +342,11 @@ fn without_short_pieces(mut path: Vec<Place>, radius: f64) -> Vec<Place> {
             break;
         };
         if index == 0 {
-            path.remove(1);
+            let turns = turns_in_plan([path[0], path[1], path[2]]);
+            path.remove(usize::from(!turns));
         } else if index + 2 == path.len() {
-            path.remove(index);
+            let turns = turns_in_plan([path[index + 1], path[index], path[index - 1]]);
+            path.remove(index + usize::from(turns));
         } else {
             let to = path.remove(index + 1);
             let from = path[index];
@@ -243,6 +354,16 @@ fn without_short_pieces(mut path: Vec<Place>, radius: f64) -> Vec<Place> {
         }
     }
     path
+}
+
+/// Whether a rail from the end `end` leaves the corner `corner` towards `next` in another
+/// direction in plan, or upright.
+fn turns_in_plan([end, corner, next]: [Place; 3]) -> bool {
+    let [first, second] = [minus(corner, end), minus(next, corner)].map(|[x, y, _]| [x, y]);
+    let [first_length, second_length] = [first, second].map(|[x, y]| x.hypot(y));
+    first_length > NO_LENGTH
+        && (second_length <= NO_LENGTH
+            || cross(first, second).abs() > 1e-6 * first_length * second_length)
 }
 
 /// See [`StairRail::cuts`].

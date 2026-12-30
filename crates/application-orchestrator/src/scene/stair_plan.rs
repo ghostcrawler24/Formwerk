@@ -7,8 +7,12 @@
 //! one per piece of the Walking Line on a landing. Its height grows evenly from riser to riser,
 //! over a landing too, so there is one place where it reaches the cut plane; all lines before the
 //! break line are solid, those beyond it dashed.
+//!
+//! A stair with winders or round a column (#611) has steps of different shapes instead of pieces.
+//! Its lines are those the kernel gives along its flight ([`FlightEdge`]), its break line lies on
+//! the step that reaches the cut plane.
 
-use project_kernel::{StairLayout, StairParameters};
+use project_kernel::{FlightEdge, StairFlight, StairLayout, StairParameters};
 
 use super::slab::arrow_head;
 
@@ -156,6 +160,9 @@ impl StairPlan {
     /// The lines of `stair` with the cut plane at the height `cut_z`.
     pub(super) fn of(stair: &StairParameters, cut_z: f64) -> Self {
         let layout = stair.layout();
+        if let Some(flight) = layout.flight() {
+            return Self::of_flight(stair, flight, cut_z);
+        }
         let band = Band::of(layout);
         let (Some(first), Some(last)) = (band.pieces.first(), band.pieces.last()) else {
             return Self::default();
@@ -191,21 +198,190 @@ impl StairPlan {
             let piece = &band.pieces[*piece];
             plan.break_line = Some(line.iter().map(|&corner| piece.placed(corner)).collect());
         }
-        let antritt = first.point(0.0, middle);
-        plan.dot = (0..DOT_CORNERS)
-            .map(|corner| {
-                let angle = std::f64::consts::TAU * f64::from(corner) / f64::from(DOT_CORNERS);
-                [
-                    antritt[0] + DOT_RADIUS * angle.cos(),
-                    antritt[1] + DOT_RADIUS * angle.sin(),
-                ]
-            })
-            .collect();
+        plan.dot = dot_at(first.point(0.0, middle));
         if stair.plan_numbers() {
             plan.numbers = band.numbers(layout, stair.width(), middle);
         }
         plan
     }
+
+    /// The lines of `stair` with the wound flight `flight`.
+    fn of_flight(stair: &StairParameters, flight: &StairFlight, cut_z: f64) -> Self {
+        let layout = stair.layout();
+        let [left, right] = layout.edge_distances();
+        let axes = stair.handrail_axes();
+        let steps = flight.steps();
+        // The step on which it reaches the cut plane, and how far along it.
+        let cut = if layout.top() <= cut_z + SAME {
+            None
+        } else {
+            let below = steps
+                .iter()
+                .take_while(|step| step.elevation() <= cut_z + SAME)
+                .count();
+            Some(below.checked_sub(1).map_or((0, 0.0), |step| {
+                let from = steps[step].elevation();
+                let to = steps
+                    .get(below)
+                    .map_or(layout.top(), |step| step.elevation());
+                (step, ((cut_z - from) / (to - from)).clamp(0.0, 1.0))
+            }))
+        };
+        let is_below = layout.base() >= cut_z - SAME;
+        // Where the break line crosses the line `edge` at `offset`.
+        let break_at = |edge: &FlightEdge, offset: f64| match cut {
+            None => edge.place(steps.len() - 1, 1.0),
+            Some(_) if is_below => edge.place(0, 0.0),
+            Some((step, share)) => {
+                let place = edge.place(step, share)
+                    + BREAK_REACH * break_reach((offset + right) / (left + right));
+                place.clamp(edge.place(step, 0.0), edge.place(step, 1.0))
+            }
+        };
+
+        let mut plan = Self::default();
+        let split = |offset: f64, visible: &mut Vec<Polyline>, hidden: &mut Vec<Polyline>| {
+            let edge = flight.edge(offset);
+            let at = break_at(&edge, offset);
+            let [begin, end] = [edge.place(0, 0.0), edge.place(steps.len() - 1, 1.0)];
+            if at - begin > SAME {
+                visible.push(edge.between(begin, at));
+            }
+            if end - at > SAME {
+                hidden.push(edge.between(at, end));
+            }
+        };
+        for &offset in [-right, left].iter().chain(&axes) {
+            split(offset, &mut plan.visible, &mut plan.hidden);
+        }
+        let sides = [flight.edge(-right), flight.edge(left)];
+        for riser in 0..=steps.len() {
+            let line = sides.iter().map(|side| side.riser(riser)).collect();
+            let is_visible = match cut {
+                None => true,
+                Some((step, _)) => !is_below && riser <= step,
+            };
+            if is_visible {
+                plan.visible.push(line);
+            } else {
+                plan.hidden.push(line);
+            }
+        }
+        // The column of a spiral stair stands from the base to the top.
+        if let Some(column) = flight.column() {
+            let first = column.outline.first().copied();
+            let ring = column.outline.into_iter().chain(first).collect();
+            if is_below {
+                plan.hidden.push(ring);
+            } else {
+                plan.visible.push(ring);
+            }
+        }
+        split(0.0, &mut plan.walking_line, &mut plan.hidden);
+        let line = flight.walking_line();
+        if let [antritt, .., austritt] = line[..] {
+            plan.dot = dot_at(antritt);
+            plan.walking_line
+                .push(arrow_head(austritt, flight.end_direction()));
+        }
+        if cut.is_some() && !is_below {
+            // With a corner at every line it crosses, so that it ends there where it is drawn.
+            let mut offsets: Vec<f64> = BREAK_CORNERS
+                .iter()
+                .map(|[across, _]| across * (left + right) - right)
+                .chain(axes)
+                .chain([0.0])
+                .collect();
+            offsets.sort_by(f64::total_cmp);
+            offsets.dedup_by(|a, b| (*a - *b).abs() <= SAME);
+            let corners = offsets.into_iter().map(|offset| {
+                let edge = flight.edge(offset);
+                edge.point(break_at(&edge, offset))
+            });
+            plan.break_line = Some(corners.collect());
+        }
+        if stair.plan_numbers() {
+            let (across, room) = beside_walking_line(stair.width(), right / (left + right));
+            let edge = flight.edge(across * (left + right) - right);
+            let going = (0..steps.len())
+                .map(|step| edge.going(step))
+                .fold(layout.going(), f64::min);
+            let longest = steps.last().map_or(1, |step| step.number());
+            let height = number_height(going, room, longest);
+            plan.numbers = steps
+                .iter()
+                .enumerate()
+                .flat_map(|(index, step)| {
+                    digits(step.number(), edge.point(edge.place(index, 0.5)), height)
+                })
+                .collect();
+        }
+        plan
+    }
+}
+
+/// How far the break line lies at `across` from its place, in [`BREAK_REACH`].
+fn break_reach(across: f64) -> f64 {
+    BREAK_CORNERS
+        .windows(2)
+        .find(|corners| across <= corners[1][0])
+        .map_or(1.0, |corners| {
+            let [[from, before], [to, after]] = [corners[0], corners[1]];
+            before + (after - before) * (across - from) / (to - from)
+        })
+}
+
+/// The dot round the Antritt `antritt`.
+fn dot_at(antritt: Point) -> Polyline {
+    (0..DOT_CORNERS)
+        .map(|corner| {
+            let angle = std::f64::consts::TAU * f64::from(corner) / f64::from(DOT_CORNERS);
+            [
+                antritt[0] + DOT_RADIUS * angle.cos(),
+                antritt[1] + DOT_RADIUS * angle.sin(),
+            ]
+        })
+        .collect()
+}
+
+/// Where the numbers of a stair `width` wide lie across it, and how much room they have there;
+/// its Walking Line lies at `middle`. Beside a line in the middle that is the right half.
+fn beside_walking_line(width: f64, middle: f64) -> (f64, f64) {
+    if middle <= SAME || middle >= 1.0 - SAME {
+        (0.5, width)
+    } else {
+        (middle / 2.0, middle * width)
+    }
+}
+
+/// The width of a number of `digits` digits, for a height of 1.
+fn width_of(digits: usize) -> f64 {
+    digits as f64 * DIGIT_WIDTH + digits.saturating_sub(1) as f64 * DIGIT_GAP
+}
+
+/// The height of the numbers up to `longest` on steps with a going of `going` and `room` across.
+fn number_height(going: f64, room: f64, longest: u32) -> f64 {
+    let longest = longest.to_string().len();
+    NUMBER_HEIGHT
+        .min(0.7 * going)
+        .min(0.7 * going.min(room) / width_of(longest))
+}
+
+/// The digits of `number`, `height` high, with their middle at `centre`.
+fn digits(number: u32, centre: Point, height: f64) -> Vec<Polyline> {
+    let number = number.to_string();
+    let start = centre[0] - width_of(number.len()) * height / 2.0;
+    number
+        .bytes()
+        .enumerate()
+        .map(|(place, digit)| {
+            let left = start + place as f64 * (DIGIT_WIDTH + DIGIT_GAP) * height;
+            DIGITS[usize::from(digit - b'0')]
+                .iter()
+                .map(|[x, y]| [left + x * height, centre[1] + (y - 0.5) * height])
+                .collect()
+        })
+        .collect()
 }
 
 /// A straight piece of the stair in plan: its right and its left side, seen upwards, each from
@@ -406,44 +582,17 @@ impl Band {
     /// The digits of the number of each level, upright in the plan and all of one height, in the
     /// middle of the level beside the Walking Line, which lies at `middle` across the band.
     fn numbers(&self, layout: &StairLayout, width: f64, middle: f64) -> Vec<Polyline> {
-        // Beside a line in the middle the numbers lie in the right half.
-        let on_an_edge = middle <= SAME || middle >= 1.0 - SAME;
-        let (across, room) = if on_an_edge {
-            (0.5, width)
-        } else {
-            (middle / 2.0, middle * width)
-        };
-        let width_of = |digits: usize| {
-            digits as f64 * DIGIT_WIDTH + digits.saturating_sub(1) as f64 * DIGIT_GAP
-        };
-        let longest = self
-            .levels
-            .last()
-            .map_or(1, |level| level.number.to_string().len());
-        let height = NUMBER_HEIGHT
-            .min(0.7 * layout.going())
-            .min(0.7 * layout.going().min(room) / width_of(longest));
+        let (across, room) = beside_walking_line(width, middle);
+        let longest = self.levels.last().map_or(1, |level| level.number);
+        let height = number_height(layout.going(), room, longest);
         self.levels
             .iter()
             .filter_map(|level| {
                 let &(piece, [from, to]) = level.parts.first()?;
                 let centre = self.pieces[piece].point((from + to) / 2.0, across);
-                Some((level.number.to_string(), centre))
+                Some(digits(level.number, centre, height))
             })
-            .flat_map(|(number, centre)| {
-                let start = centre[0] - width_of(number.len()) * height / 2.0;
-                number
-                    .bytes()
-                    .enumerate()
-                    .map(|(place, digit)| {
-                        let left = start + place as f64 * (DIGIT_WIDTH + DIGIT_GAP) * height;
-                        DIGITS[usize::from(digit - b'0')]
-                            .iter()
-                            .map(|[x, y]| [left + x * height, centre[1] + (y - 0.5) * height])
-                            .collect()
-                    })
-                    .collect::<Vec<Polyline>>()
-            })
+            .flatten()
             .collect()
     }
 }
