@@ -283,11 +283,20 @@ fn the_pen_set_umbau_colours_the_floor_plan_by_the_renovation_status_and_keeps_t
     orchestrator
         .create_wall(&wall_with_status(2.0, Some("existing")))
         .unwrap();
-    // A project from before the Umbau-Filters had a look of their own (#587): without their
-    // file only the Pen Set says the colours.
-    std::fs::remove_file(folder.path().join("cad/renovation-filters.json")).unwrap();
-    orchestrator.open_project(folder.path()).unwrap();
-    let standard = orchestrator.project_state().unwrap().scenes[0].clone();
+    // „Alle“ without its colours (#587), so that only the Pen Set says them.
+    let without_colours = orchestrator
+        .change_cad_attributes(&[CadAttributeEdit::Change {
+            id: "renovation-filter-001".to_string(),
+            settings: ["existing.color", "demolish.color", "new.color"]
+                .map(|key| ParameterSetting {
+                    key: key.to_string(),
+                    value: None,
+                })
+                .to_vec(),
+        }])
+        .unwrap();
+    assert_eq!(without_colours.status, ChangeStatus::Accepted);
+    let standard = without_colours.state.scenes[0].clone();
     // The other Pen Sets draw by their pens.
     assert_eq!(standard.appearances, None);
     let built = engine.built_walls().len();

@@ -239,16 +239,16 @@ pub struct SavedViewSettings {
     /// The Override-Regeln that draw it, by their IDs in their order (#593), whether the project
     /// has them or not; of two that say something different the later one wins. Left out for
     /// none.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
     #[specta(optional)]
     pub override_rules: Vec<String>,
     /// Its own values (#594), at most once per kind, which is neither in `combinations` nor in
     /// `overrideRules` then. Left out for none.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
     #[specta(optional)]
     pub own: Vec<OwnSettings>,
     /// The style it is drawn in (#593); left out for the standard, `hiddenLine`.
-    #[serde(skip_serializing_if = "DisplayStyle::is_standard")]
+    #[serde(skip_serializing_if = "DisplayStyle::is_standard", default)]
     #[specta(optional)]
     pub display_style: DisplayStyle,
 }

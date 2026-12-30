@@ -1331,6 +1331,27 @@
                   "exteriorSide": "left"
                 }
               ],
+              "appearances": [
+                {
+                  "entityId": "door-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "door-002",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "wall-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "window-001",
+                  "color": "#ff0000"
+                }
+              ],
+              "lineTypes": [
+                "line-type-001"
+              ],
               "openingLines": [
                 {
                   "entityId": "door-001",
@@ -1665,27 +1686,6 @@
                     }
                   ]
                 }
-              ],
-              "appearances": [
-                {
-                  "entityId": "door-001",
-                  "color": "#ff0000"
-                },
-                {
-                  "entityId": "door-002",
-                  "color": "#ff0000"
-                },
-                {
-                  "entityId": "wall-001",
-                  "color": "#ff0000"
-                },
-                {
-                  "entityId": "window-001",
-                  "color": "#ff0000"
-                }
-              ],
-              "lineTypes": [
-                "line-type-001"
               ]
             }
           ]
@@ -2016,6 +2016,27 @@
                   "exteriorSide": "left"
                 }
               ],
+              "appearances": [
+                {
+                  "entityId": "door-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "door-002",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "wall-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "window-001",
+                  "color": "#ff0000"
+                }
+              ],
+              "lineTypes": [
+                "line-type-001"
+              ],
               "openingLines": [
                 {
                   "entityId": "door-001",
@@ -2462,27 +2483,6 @@
                     }
                   ]
                 }
-              ],
-              "appearances": [
-                {
-                  "entityId": "door-001",
-                  "color": "#ff0000"
-                },
-                {
-                  "entityId": "door-002",
-                  "color": "#ff0000"
-                },
-                {
-                  "entityId": "wall-001",
-                  "color": "#ff0000"
-                },
-                {
-                  "entityId": "window-001",
-                  "color": "#ff0000"
-                }
-              ],
-              "lineTypes": [
-                "line-type-001"
               ]
             }
           ]
@@ -3172,6 +3172,27 @@
                   "exteriorSide": "left"
                 }
               ],
+              "appearances": [
+                {
+                  "entityId": "door-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "door-002",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "wall-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "window-001",
+                  "color": "#ff0000"
+                }
+              ],
+              "lineTypes": [
+                "line-type-001"
+              ],
               "openingLines": [
                 {
                   "entityId": "door-001",
@@ -3568,27 +3589,6 @@
                     }
                   ]
                 }
-              ],
-              "appearances": [
-                {
-                  "entityId": "door-001",
-                  "color": "#ff0000"
-                },
-                {
-                  "entityId": "door-002",
-                  "color": "#ff0000"
-                },
-                {
-                  "entityId": "wall-001",
-                  "color": "#ff0000"
-                },
-                {
-                  "entityId": "window-001",
-                  "color": "#ff0000"
-                }
-              ],
-              "lineTypes": [
-                "line-type-001"
               ]
             }
           ]

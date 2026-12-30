@@ -116,7 +116,7 @@ pub struct AiPreview {
     pub scenes: Vec<StoreyScene>,
     /// One scene per open Saved View (#593), in the order they were opened, each without the
     /// Storey below; left out without one.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
     #[specta(optional)]
     pub view_scenes: Vec<ViewScene>,
     /// The meshes of all Storeys together, for the 3D view.

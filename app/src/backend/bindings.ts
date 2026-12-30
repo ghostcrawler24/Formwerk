@@ -5440,11 +5440,13 @@ renovationFilter?: string;
  */
 renovationFilters?: ProjectRenovationFilter[]; 
 /**
- * The project's Modellansichtsoptionen, like `renovation_filters`.
+ * The project's Modellansichtsoptionen, like `renovation_filters`; a floor plan has those of
+ * its view (#593), without any the first.
  */
 modelViewOptions?: ProjectModelViewOptions[]; 
 /**
- * The project's Override-Regeln in the order of `cad/override-rules.json`.
+ * The project's Override-Regeln in the order of `cad/override-rules.json`; a floor plan is
+ * drawn with those of its view (#593).
  */
 overrideRules?: ProjectOverrideRule[]; 
 /**
@@ -5523,7 +5525,7 @@ height: number;
  * the migration waits (#579): the ID of the Storey stands for that of its View until then.
  * Otherwise as [`ProjectView::shown`].
  */
-shown?: SavedViewSettings }
+shown?: SavedViewSettings | null }
 /**
  * The units lengths, areas, volumes and angles are entered and shown in, each with its
  * decimals. Stored is always m, m², m³ and degrees.

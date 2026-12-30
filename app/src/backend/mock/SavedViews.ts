@@ -730,7 +730,7 @@ function missingWarnings(
     .filter(({ kind, id: named }) => !hasEntry(attributes, kind, named))
     .map(({ kind, id: named, effect }) => ({
       severity: "warning" as const,
-      entityId: null,
+      entityId: id,
       recordPath: savedViewRecordPath(id),
       message: `Saved View ${id} references missing ${labelOf(kind)} ${named}; ${effect}`,
       code: "combinationMissing",

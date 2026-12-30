@@ -524,6 +524,12 @@ fn play(
         }
         "duplicateSavedView" => orchestrator.duplicate_saved_view(&arg::<String>(args, 0)),
         "deleteSavedView" => orchestrator.delete_saved_view(&arg::<String>(args, 0)),
+        "useOwnSettings" => orchestrator.use_own_settings(&arg::<String>(args, 0), arg(args, 1)),
+        "saveAsCombination" => orchestrator.save_as_combination(
+            &arg::<String>(args, 0),
+            arg(args, 1),
+            &arg::<Vec<String>>(args, 2),
+        ),
         "setViewOverride" => orchestrator.set_view_override(
             &arg::<String>(args, 0),
             &arg::<Vec<String>>(args, 1),
