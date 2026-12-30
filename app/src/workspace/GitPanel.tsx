@@ -143,7 +143,7 @@ export function GitPanel({
     return room > 0 ? room - ABOVE_HISTORY_MIN_HEIGHT : Infinity;
   };
   const remote = useRemote(project);
-  const current = useCurrentBranch(project);
+  const current = useCurrentBranch();
   const loadWorkingChanges = useWorkingChangesLoader(project);
   // The call to the Remote that runs, and why the last one was refused.
   const [running, setRunning] = useState<Exchange | null>(null);
@@ -321,7 +321,6 @@ export function GitPanel({
             Verlauf
           </button>
           <GitBranches
-            project={project}
             onChanged={onChanged}
             onMergeStarted={(merge, movedUp) => {
               if (movedUp !== undefined) {
@@ -419,11 +418,11 @@ function useRemote(project: ProjectState): ProjectRemote | null | undefined {
 }
 
 /**
- * The current Model Branch (#406) of `project`, for the Upstream Pull needs; `undefined` while
+ * The current Model Branch (#406), for the Upstream Pull needs; `undefined` while
  * it loads, `null` if it cannot be read.
  */
-function useCurrentBranch(project: ProjectState): ModelBranch | null | undefined {
-  const { loaded } = useBranches(project);
+function useCurrentBranch(): ModelBranch | null | undefined {
+  const { loaded } = useBranches();
   switch (loaded.kind) {
     case "loading":
       return undefined;

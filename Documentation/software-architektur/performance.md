@@ -946,6 +946,25 @@ flowchart TD
 - Listen mit vielen Zeilen ([ComponentListPanel.tsx](../../app/src/workspace/ComponentListPanel.tsx),
   Find/Select) virtualisieren: nur sichtbare Zeilen im DOM.
 
+**Gebaut ([#627](https://github.com/ghostcrawler24/Formwerk/issues/627)): der Projekt-Store**
+(`app/src/project/`, Schnittstelle in [app/README.md](../../app/README.md#projekt-store)), mit
+`useSyncExternalStore`, ohne neue Abhängigkeit. Er hält den ganzen Zustand, nicht nur die Szene:
+Ansichten und Panels lesen aus derselben Quelle und zeigen so nie verschiedene Stände. Grundriss
+und 3D-View lesen ihre Szene selbst; der Rahmen (`Workspace`) rendert nach einer Änderung an
+Bauteilen nicht. Die Panels stellt #628 um.
+
+Weil jeder Zustand neu aus JSON kommt, ersetzt der Store gleich gebliebene Teile durch die Objekte
+von vorher. Schnittflächen, Umrisse und Linien nimmt er dabei nach dem Plan Key. Gemessen am
+30.12.2026 mit einem erzeugten Zustand (5000 Wände, je drei Meshes, drei Schnittflächen, ein Umriss
+und zehn Linien; 16,5 MB JSON; Vitest unter Node, Median aus sieben Läufen, neben anderer Last):
+
+| | mit Plan Keys | alles verglichen |
+|---|---|---|
+| eine Wand geändert | 58 ms | 255 ms |
+| nichts geändert | 65 ms | 239 ms |
+
+Zum Vergleich: `JSON.parse` desselben Zustands brauchte 191 bis 212 ms.
+
 **Umgesetzt (#626)** mit `@tanstack/react-virtual` 3.15.5 und dessen `@tanstack/virtual-core` 3.22.3
 (beide MIT, ohne weitere Abhängigkeiten):
 

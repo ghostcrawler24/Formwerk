@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import type {
   CadAttributeKind,
@@ -7,22 +7,22 @@ import type {
   ParameterValue,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useProjectEffect } from "../project/ProjectContext";
 import type { AttributePreview, PreviewHatch, PreviewOption } from "../preview";
 
 /**
  * The CAD Attributes of the open project for the previews (#186), loaded with
- * `cadAttributes` while `active` and anew whenever `reload` is another value (e.g. a new
- * scene); `null` until loaded and while not `active`. With `branch` those of that Model Branch
+ * `cadAttributes` while `active` and anew with every new state of the project;
+ * `null` until loaded and while not `active`. With `branch` those of that Model Branch
  * instead (`branchCadAttributes`, #472).
  */
 export function useCadAttributeLists(
   active: boolean,
-  reload?: unknown,
   branch?: string,
 ): readonly CadAttributeList[] | null {
   const backend = useBackend();
   const [loaded, setLoaded] = useState<readonly CadAttributeList[] | null>(null);
-  useEffect(() => {
+  useProjectEffect(() => {
     if (!active) {
       return;
     }
@@ -37,7 +37,7 @@ export function useCadAttributeLists(
     return () => {
       current = false;
     };
-  }, [backend, active, reload, branch]);
+  }, [backend, active, branch]);
   return active ? loaded : null;
 }
 

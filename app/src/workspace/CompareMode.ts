@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type {
   BackendClient,
@@ -6,11 +6,11 @@ import type {
   CompareModelScene,
   CompareScene,
   ErrorMessage,
-  ProjectState,
   Result,
 } from "../backend/BackendClient";
 import { useBackend, useWithMeshes } from "../backend/BackendContext";
 import { keysOfMeshes } from "../backend/MeshStore";
+import { useProjectEffect } from "../project/ProjectContext";
 import type { ViewportCompareColours } from "../viewport";
 import { useModelCommits } from "./BranchFollow";
 import { DEFAULT_WORK_ENVIRONMENT } from "./WorkEnvironment";
@@ -116,10 +116,9 @@ export interface CompareRequest extends Compared {
  * compare, e.g. of a Storey just deleted, is missing.
  */
 export function useComparisons(
-  project: ProjectState,
   requests: readonly CompareRequest[],
 ): ReadonlyMap<string, CompareScene & Compared> {
-  return useCompared(project, requests, compareFloorPlan);
+  return useCompared(requests, compareFloorPlan);
 }
 
 function compareFloorPlan(
@@ -142,10 +141,9 @@ export interface ModelCompareRequest extends Compared {
  * base (#394) for all Storeys, by the key of its request; see {@link useCompared}.
  */
 export function useModelComparisons(
-  project: ProjectState,
   requests: readonly ModelCompareRequest[],
 ): ReadonlyMap<string, CompareModelScene & Compared> {
-  return useCompared(project, requests, compareModel);
+  return useCompared(requests, compareModel);
 }
 
 function compareModel(
@@ -157,7 +155,7 @@ function compareModel(
 
 /**
  * The answers of the core to `requests`, each asked with `compare` (the same function on every
- * render), by the key of its request: anew with every new `project` (every change, Rückgängig
+ * render), by the key of its request: anew with every new state (every change, Rückgängig
  * and Wiederholen) and after every Model Commit, which changes the base but no project state.
  * Without a request it asks the core nothing; a request the core refuses is missing, and until
  * it answers and the meshes of the bases are there (#622), so is every one.
@@ -166,7 +164,6 @@ function useCompared<
   Request extends Compared & { readonly key: string },
   Scene extends Pick<CompareModelScene, "baseMeshes">,
 >(
-  project: ProjectState,
   requests: readonly Request[],
   compare: (backend: BackendClient, request: Request) => Promise<Result<Scene, ErrorMessage>>,
 ): ReadonlyMap<string, Scene & Compared> {
@@ -175,7 +172,7 @@ function useCompared<
     () => new Map(),
   );
   const commits = useModelCommits();
-  useEffect(() => {
+  useProjectEffect(() => {
     if (requests.length === 0) {
       setComparisons((was) => (was.size === 0 ? was : new Map()));
       return;
@@ -199,7 +196,7 @@ function useCompared<
     return () => {
       current = false;
     };
-  }, [backend, project, requests, commits, compare]);
+  }, [backend, requests, commits, compare]);
   return useWithMeshes(comparisons, baseMeshKeys, NO_COMPARISONS);
 }
 

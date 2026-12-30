@@ -72,9 +72,9 @@ export function CommentsPanel({
   const [threads, setThreads] = useState<readonly CommentThread[] | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [onlySelection, setOnlySelection] = useState(false);
-  const onGithub = useRemoteOnGithub(project);
+  const onGithub = useRemoteOnGithub();
 
-  const loadAgain = useBranchReload(project);
+  const loadAgain = useBranchReload();
   useEffect(() => {
     let current = true;
     const load = branch === null ? backend.commentThreads() : backend.branchCommentThreads(branch);

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 
-import type { ModelBranch, ProjectState } from "../backend/BackendClient";
+import type { ModelBranch } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
+import { useProject, wholeProject } from "../project/ProjectContext";
 import { useBranches } from "./Branches";
 import { onBranchDeleted } from "./GitBranches";
 import { onModelCommitted } from "./ModelCommitDialog";
@@ -18,22 +19,23 @@ export function useModelCommits(): number {
 
 /**
  * What a view only to look at on a Model Branch loads anew with (#393): a token that changes
- * with every new `reload` (a new state of the project, which every switch, change and merge
+ * with every new state of the project (which every switch, change and merge
  * brings) and with every Model Commit (see {@link useModelCommits}).
  */
-export function useBranchReload(reload: unknown): unknown {
+export function useBranchReload(): unknown {
+  const reload = useProject(wholeProject);
   const commits = useModelCommits();
   return useMemo(() => ({ reload, commits }), [reload, commits]);
 }
 
 /**
  * The Model Branches of the open project (see {@link useBranches}), loaded anew with every new
- * `project` and every Model Commit; empty until the core answered. The one query of the workspace for
+ * state and every Model Commit; empty until the core answered. The one query of the workspace for
  * its views: which branch is the current one (see {@link currentBranch}), which a view can
  * overlay and which a comparison can take as its base.
  */
-export function useModelBranches(project: ProjectState): readonly ModelBranch[] {
-  const { loaded } = useBranches(project, useModelCommits());
+export function useModelBranches(): readonly ModelBranch[] {
+  const { loaded } = useBranches(useModelCommits());
   return loaded.kind === "loaded" ? loaded.branches : NO_BRANCHES;
 }
 

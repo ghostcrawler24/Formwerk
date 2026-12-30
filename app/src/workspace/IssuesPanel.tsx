@@ -8,6 +8,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useLayoutContract } from "../layout/contract";
+import { useProjectEffect } from "../project/ProjectContext";
 import { SymbolButton } from "../layout/SymbolButton";
 import { SignInAgain, useOnGithubAccountChange, useStartGithubSignIn } from "./GithubAccount";
 import { useOpenIssueDialog } from "./IssueDialog";
@@ -294,12 +295,12 @@ export function IssuesPanel({
 
 /**
  * Whether the Remote of the open project lies on GitHub (#411), loaded anew with every new
- * `project` (as after „Mit Remote verbinden“); `false` while it loads or if it cannot be read.
+ * state (as after „Mit Remote verbinden“); `false` while it loads or if it cannot be read.
  */
-export function useRemoteOnGithub(project: ProjectState): boolean {
+export function useRemoteOnGithub(): boolean {
   const backend = useBackend();
   const [onGithub, setOnGithub] = useState(false);
-  useEffect(() => {
+  useProjectEffect(() => {
     // Only the answer for the newest state counts.
     let current = true;
     void backend.remoteOnGithub().then((result) => {
@@ -310,7 +311,7 @@ export function useRemoteOnGithub(project: ProjectState): boolean {
     return () => {
       current = false;
     };
-  }, [backend, project]);
+  }, [backend]);
   return onGithub;
 }
 

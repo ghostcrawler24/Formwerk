@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type {
   CommentThread,
@@ -10,6 +10,7 @@ import type {
   StoreyScene,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useProject, useProjectEffect } from "../project/ProjectContext";
 import type { ProjectPoint, ViewportCamera } from "../viewport";
 import "./CommentBubbles.css";
 
@@ -17,25 +18,24 @@ import "./CommentBubbles.css";
  * The speech bubbles of the open Comment Threads in the floor plan of `storey` (#388): one
  * at the middle of the first component of a thread that the project still has, if that
  * stands on this Storey; a resolved thread has none. `camera` is what the plan shows, so the
- * bubbles follow every zoom and move; a new `project` loads the threads anew and the bubble
- * follows its component to the new scene. A click goes to `onShow` with the ID of the thread.
+ * bubbles follow every zoom and move; a new state of the project loads the threads anew and the
+ * bubble follows its component to the new scene. A click goes to `onShow` with the ID of the thread.
  * The layer lets every click through but the bubbles'.
  */
 export function CommentBubbles({
-  project,
   storey,
   camera,
   onShow,
 }: {
-  project: ProjectState;
   storey: ProjectStorey;
   /** What the plan shows now; `null` before it has reported. */
   camera: ViewportCamera | null;
   onShow: (threadId: string) => void;
 }) {
   const backend = useBackend();
+  const scenes = useProject(scenesOf);
   const [threads, setThreads] = useState<readonly CommentThread[]>([]);
-  useEffect(() => {
+  useProjectEffect(() => {
     let current = true;
     void backend.commentThreads().then((result) => {
       if (current && result.status === "ok") {
@@ -45,11 +45,11 @@ export function CommentBubbles({
     return () => {
       current = false;
     };
-  }, [backend, project]);
+  }, [backend]);
 
   const bubbles = useMemo(
-    () => bubblesOf(threads, project.scenes, storey.id),
-    [threads, project.scenes, storey.id],
+    () => bubblesOf(threads, scenes, storey.id),
+    [threads, scenes, storey.id],
   );
   if (camera === null) {
     return null;
@@ -83,6 +83,8 @@ export function CommentBubbles({
     </div>
   );
 }
+
+const scenesOf = (project: ProjectState): readonly StoreyScene[] => project.scenes;
 
 /**
  * The bubbles on the Storey `storeyId`: of each open thread the first component in

@@ -20,7 +20,8 @@ export const PROFILE_MEASURES = {
   /**
    * From sending a command until the first frame a view draws with the scene of its answer
    * (#616): `performance.now()` at the call, and the animation frame after the one that
-   * rendered the scene.
+   * rendered the scene. An answer that leaves the scene of the view shown as it is ends at the
+   * next frame (#627).
    */
   commandToFrame: "formwerk-profile:command-to-frame",
   /** `setScene` of the 3D view. */

@@ -7,10 +7,10 @@ import type {
   RenovationFilter,
   ProjectState,
   ProjectStorey,
-  StoreyScene,
 } from "../backend/BackendClient";
 import { useMeshStore } from "../backend/BackendContext";
 import { useLayoutContract, useStatusChoice } from "../layout/contract";
+import { useProject } from "../project/ProjectContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
   ViewportView,
@@ -28,6 +28,7 @@ import { CompareHead } from "./CompareHead";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { ContextMenu } from "./ContextMenu";
 import type { InputAids } from "./InputAids";
+import { useCancelInputSignal, type InputCancelling } from "./InputCancelling";
 import { marqueeOutline, useMarquee } from "./Marquee";
 import { OverlayChoice, overlayBranches, useOverlays } from "./Overlays";
 import { PetPalette } from "./PetPalette";
@@ -36,6 +37,7 @@ import { usePointerState } from "./PointerState";
 import { SegmentPalette } from "./SegmentPalette";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { branchColour } from "./BranchViews";
+import { sceneBelow, sceneOf } from "./StoreyScenes";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import { ViewHead } from "./ViewHead";
@@ -47,13 +49,13 @@ export function floorPlanTitle(storey: ProjectStorey): string {
 }
 
 /**
- * The floor plan of a Storey: its walls from above, as the display meshes of `scene`,
- * which comes with the project state from the backend, over the floor plan of the Storey
- * below in pale (`sceneBelow`, „Durchscheinen“), which nothing can select or snap to. It
+ * The floor plan of a Storey: its walls from above, as the display meshes of its scene,
+ * which it reads from the project store (#627), over the floor plan of the Storey
+ * below in pale („Durchscheinen“), which nothing can select or snap to. It
  * is no Project Record. It holds
  * the tools for its Storey (see {@link useTools}): „Auswahl“, whose selection it shows
  * highlighted, „Wand“ and the changes on the selection, whose answers from the backend go
- * to `handleChange`. Each new value of `cancelInputSignal` (with each Rückgängig and
+ * to `handleChange`. Each signal of `inputCancelling` (with each Rückgängig and
  * Wiederholen) drops what the tools have begun. The status bar shows the pointer in
  * project coordinates from the user origin of `aids` (Benutzerursprung, the project zero
  * point without one), in the length unit of the project; the user origin shows in the plan
@@ -65,10 +67,10 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * lines in `lineWeight`; the switch „Dünne Linien“ beside „Alles zeigen“ hands the other one
  * to `onLineWeightChange`. The line weight belongs to the tab, not to the project, so the caller
  * keeps it while the tab is not shown and nothing goes to the backend. Beside it the choice
- * „Stiftset“ lists `penSets` and shows the one `scene` is drawn with; another goes to
- * `onPenSetChange`, and the backend draws the scene with it for the session (#185). Beside it
- * the choice „Umbau-Filter“ shows `renovationFilter` and hands another to
- * `onRenovationFilterChange` (#326). Its tools hand the
+ * „Stiftset“ lists the Pen Sets of the project and shows the one the scene is drawn with;
+ * another goes to `onPenSetChange`, and the backend draws the scene with it for the session
+ * (#185). Beside it the choice „Umbau-Filter“ shows the one of the project state and hands
+ * another to `onRenovationFilterChange` (#326). Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
@@ -102,9 +104,7 @@ export function FloorPlan({
   label,
   storey,
   storeys,
-  scene,
-  sceneBelow = null,
-  cancelInputSignal,
+  inputCancelling,
   aids,
   onUserOriginChange,
   handleChange,
@@ -112,14 +112,11 @@ export function FloorPlan({
   lineWeight,
   onLineWeightChange,
   selectionTargets,
-  penSets,
   onPenSetChange,
-  renovationFilter,
   onRenovationFilterChange,
   paperScale,
   onPaperScaleChange,
   compare,
-  project,
   onShowThread,
   branches,
   overlaid,
@@ -130,10 +127,7 @@ export function FloorPlan({
   label?: string;
   storey: ProjectStorey;
   storeys: readonly ProjectStorey[];
-  scene: StoreyScene;
-  /** The scene of the Storey below, shown pale under `scene`; `null` or left out: none. */
-  sceneBelow?: StoreyScene | null;
-  cancelInputSignal: number;
+  inputCancelling: InputCancelling;
   aids: InputAids;
   onUserOriginChange: (userOrigin: ProjectPoint | null) => void;
   handleChange: ChangeHandler;
@@ -141,21 +135,18 @@ export function FloorPlan({
   lineWeight: ViewportLineWeight;
   onLineWeightChange: (lineWeight: ViewportLineWeight) => void;
   selectionTargets: SelectionTargets;
-  /** The Pen Sets of the project, to choose the one the plan is drawn with (#185). */
-  penSets: readonly ProjectPenSet[];
-  /** Takes the Pen Set chosen for the plan; the scene drawn with it comes back as `scene`. */
+  /** Takes the Pen Set chosen for the plan (#185); the scene drawn with it comes with the state. */
   onPenSetChange: (penSetId: string) => void;
-  /** The Umbau-Filter of the session, which hides components in the plan and in 3D (#326). */
-  renovationFilter: RenovationFilter;
-  /** Takes the Umbau-Filter chosen; the scenes without the hidden components come back. */
+  /**
+   * Takes the Umbau-Filter chosen for the plan and 3D (#326); the scenes without the hidden
+   * components come back.
+   */
   onRenovationFilterChange: (filter: RenovationFilter) => void;
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
   onPaperScaleChange: (paperScale: number) => void;
   /** The Compare Mode of the plan (#386), which the caller keeps for the tab. */
   compare: ViewCompare<CompareScene & Compared>;
-  /** The open project, whose Comment Threads the plan shows as bubbles (#388). */
-  project: ProjectState;
   /** Takes the ID of the thread whose bubble was clicked; the panel Kommentare is shown. */
   onShowThread: (threadId: string) => void;
   /** The Model Branches of the project, to overlay (#392) and compare with (#394). */
@@ -172,6 +163,11 @@ export function FloorPlan({
 }) {
   const contract = useLayoutContract();
   const meshStore = useMeshStore();
+  const scene = useProject((project) => sceneOf(project, storey.id));
+  const underlay = useProject((project) => sceneBelow(project, storey));
+  const penSets = useProject(penSetsOf);
+  const renovationFilter = useProject(renovationFilterOf);
+  const cancelInputSignal = useCancelInputSignal(inputCancelling);
   const [marquee, setMarquee] = useMarquee(storey.id);
   // The preview of an open AI Change Set (#223) on this Storey, drawn over the plan.
   const proposal = useAiPreview()?.scenes.find((scene) => scene.storeyId === storey.id) ?? null;
@@ -258,7 +254,6 @@ export function FloorPlan({
     storeyId: storey.id,
     overlaid,
     seen: seenBranches,
-    reload: scene,
   });
   // Where the last right click was on the screen, and where the context menu is open.
   const rightClick = useRef({ x: 0, y: 0 });
@@ -291,7 +286,7 @@ export function FloorPlan({
           label={label ?? floorPlanTitle(storey)}
           scene={scene}
           geometryOf={(meshKey) => meshStore.geometry(meshKey)}
-          underlay={sceneBelow}
+          underlay={underlay}
           overlays={overlays}
           preview={preview}
           keptPoints={tools.keptPoints}
@@ -321,7 +316,6 @@ export function FloorPlan({
           onView={setCamera}
         />
         <CommentBubbles
-          project={project}
           storey={storey}
           camera={camera}
           onShow={(threadId) => {
@@ -367,6 +361,11 @@ export function FloorPlan({
     </div>
   );
 }
+
+const NO_PEN_SETS: readonly ProjectPenSet[] = [];
+const penSetsOf = (project: ProjectState) => project.penSets ?? NO_PEN_SETS;
+/** The Umbau-Filter of the session, which hides components in the plan and in 3D (#326). */
+const renovationFilterOf = (project: ProjectState) => project.renovationFilter ?? "all";
 
 /** The paper scales „Maßstab“ offers, 1:n by n, as in Archicad (#193). */
 const PAPER_SCALES: readonly number[] = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];

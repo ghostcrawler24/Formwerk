@@ -80,7 +80,7 @@ function useSlabInstance(context: ToolContext): ToolInstance {
   const list = toolPresets.loaded?.list ?? [];
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   // For the previews of the fields of the infobox.
-  const attributes = useCadAttributeLists(on, scene);
+  const attributes = useCadAttributeLists(on);
 
   /**
    * Creates the slab whose outline the drawing made; ready for the next one.

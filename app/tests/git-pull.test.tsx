@@ -7,6 +7,9 @@ import { viewportContent } from "../src/viewport";
 import { findBranchButton, gitPanel } from "./branchSupport";
 import { findToolButton } from "./shellButtons";
 
+/** The band in the panel Git, behind the tab „Merge“, which comes to the front with it. */
+const BEHIND_MERGE = { name: "Neue Nummern", hidden: true };
+
 // Pull (#406): das Icon Pull in der Kopfzeile des Verlaufs holt die Commits des Upstream in
 // den aktuellen Branch. Ohne eigene neue Commits spult es vor und zeigt den neuen Stand wie
 // nach einem Branch-Wechsel; mit abweichenden Ständen startet der Merge pro Bauteil mit
@@ -181,7 +184,7 @@ test("Pull auf main: die eigene neue Wand rückt nach, das Hinweisband nennt es 
 
   fireEvent.click(historyAction("Pull"));
 
-  const band = await within(gitPanel()).findByRole("note", { name: "Neue Nummern" });
+  const band = await within(gitPanel()).findByRole("note", BEHIND_MERGE);
   expect(band).toHaveTextContent(
     "Auf main wurde gleichzeitig gearbeitet. Deine noch nicht gepushten Objekte haben neue Nummern: wall-002 → wall-003.",
   );
@@ -226,7 +229,7 @@ test("Das Hinweisband nennt fünf Objekte und kürzt den Rest mit „und N weite
 
   fireEvent.click(historyAction("Pull"));
 
-  expect(await within(gitPanel()).findByRole("note", { name: "Neue Nummern" })).toHaveTextContent(
+  expect(await within(gitPanel()).findByRole("note", BEHIND_MERGE)).toHaveTextContent(
     "Auf main wurde gleichzeitig gearbeitet. Deine noch nicht gepushten Objekte haben neue Nummern: " +
       "wall-002 → wall-008, wall-003 → wall-009, wall-004 → wall-010, wall-005 → wall-011, " +
       "wall-006 → wall-012 und 1 weitere.",

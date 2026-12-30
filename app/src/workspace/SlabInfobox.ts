@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type {
   CadAttributeList,
@@ -9,6 +9,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
+import { useProjectEffect } from "../project/ProjectContext";
 import { useProjectFields } from "./ReadOnlyField";
 import { appearanceFields } from "./AppearanceInfobox";
 import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
@@ -196,10 +197,9 @@ export function slabFields(
   return fields;
 }
 
-/** The parameter list of the slab and the values of the slab `slabId`, loaded anew with `slabs`. */
+/** The parameter list of the slab and the values of `slabId`, loaded anew with every state. */
 function useSlabParameters(
   slabId: string | null,
-  slabs: readonly SceneSlab[] | null | undefined,
 ): { parameters: readonly ParameterDefinition[]; values: readonly ObjectParameter[] } | null {
   const backend = useBackend();
   const [loaded, setLoaded] = useState<{
@@ -207,7 +207,7 @@ function useSlabParameters(
     parameters: ParameterDefinition[];
     values: ObjectParameter[];
   } | null>(null);
-  useEffect(() => {
+  useProjectEffect(() => {
     if (slabId === null) {
       return;
     }
@@ -226,14 +226,14 @@ function useSlabParameters(
     return () => {
       current = false;
     };
-  }, [backend, slabId, slabs]);
+  }, [backend, slabId]);
   return loaded !== null && loaded.slabId === slabId ? loaded : null;
 }
 
 /**
  * The fields of the infobox for the selected slab (#305): with exactly one component selected
  * and that one a slab of `slabs`, the fields of {@link slabFields} for it, in the units of the
- * project, loaded anew with every new scene; a change goes to the core as
+ * project, loaded anew with every new state; a change goes to the core as
  * `changeObjectParameters` (the Undo Step „Einstellungen ändern“), after `onChange`, and the
  * answer to `handleChange`. Otherwise nothing. The fields of the tool *Decke* for the next
  * slab come from the tool itself.
@@ -254,8 +254,8 @@ export function useSlabInfobox({
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [selectedId] = selection.ids.size === 1 ? selection.ids : [];
   const slab = slabs?.find((candidate) => candidate.entityId === selectedId);
-  const loaded = useSlabParameters(slab === undefined ? null : slab.entityId, slabs);
-  const attributes = useCadAttributeLists(slab !== undefined, slabs);
+  const loaded = useSlabParameters(slab === undefined ? null : slab.entityId);
+  const attributes = useCadAttributeLists(slab !== undefined);
   const fields =
     slab === undefined || loaded === null
       ? []

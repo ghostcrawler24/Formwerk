@@ -8,6 +8,7 @@ import type {
   Result,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useProject, wholeProject } from "../project/ProjectContext";
 
 /**
  * Gives the Bauteil-Liste (`componentList`) of the open project as `project` has it: asked of
@@ -37,14 +38,9 @@ const UndrawnComponentsContext = createContext<UndrawnComponents>(NONE_UNDRAWN);
  * need the list after every change, and the core is asked once. The views get from it what they
  * do not draw ({@link useUndrawnComponents}).
  */
-export function ComponentListProvider({
-  project,
-  children,
-}: {
-  project: ProjectState;
-  children: ReactNode;
-}) {
+export function ComponentListProvider({ children }: { children: ReactNode }) {
   const backend = useBackend();
+  const project = useProject(wholeProject);
   const load = useMemo(() => loaderFor(backend, project), [backend, project]);
   // Those of the last state stay until the list of the new one is there.
   const [undrawn, setUndrawn] = useState(NONE_UNDRAWN);

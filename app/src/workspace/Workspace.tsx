@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type {
   CompareModelScene,
@@ -11,12 +11,12 @@ import type {
   ProjectState,
   RenovationFilter,
   ProjectStorey,
-  StoreyScene,
 } from "../backend/BackendClient";
 import { DEFAULT_PAPER_SCALE, type ModelDisplayMode, type ViewportLineWeight } from "../viewport";
-import { useBackend, useMeshStore } from "../backend/BackendContext";
+import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { Shell } from "../layout/Shell";
+import { useProject, useProjectEffect, wholeProject } from "../project/ProjectContext";
 import { useToast } from "../toast/useToast";
 import { AI_CHAT_PANEL, AI_CHAT_TITLE, AiChatPanel } from "./AiChatPanel";
 import { BranchFloorPlan } from "./BranchFloorPlan";
@@ -69,8 +69,9 @@ import { MERGE_PANEL, MERGE_PANEL_TAB, MergePanel } from "./MergePanel";
 import { useMergeSelection, type MergeSelection } from "./MergeSelection";
 import { MERGE_TAB, MergeTab, mergeTabTitle } from "./MergeTab";
 import { DEFAULT_INPUT_AIDS, type InputAids } from "./InputAids";
+import { InputCancelling } from "./InputCancelling";
 import { LAYERS_PANEL, LAYERS_TITLE, LayersPanel } from "./LayersPanel";
-import { MARQUEES, touchedBy, withMarquee } from "./Marquee";
+import { MARQUEES, withMarquee, type Marquee } from "./Marquee";
 import { ProjectActions } from "./ProjectActions";
 import { EarlierIdInfoboxHost } from "./EarlierIdInfobox";
 import { useSelectionTargets, type SelectionTargets } from "./SelectionTarget";
@@ -90,36 +91,51 @@ import { ValidationPanel, shownDiagnostics } from "./ValidationPanel";
 /** For a view without overlaid branches: the same empty list every render. */
 const NO_BRANCHES: readonly string[] = [];
 
+/** What the frame of the workspace itself shows of the project; all of it changes rarely. */
+const storeysOf = (project: ProjectState): readonly ProjectStorey[] => project.storeys;
+const unitsOf = (project: ProjectState) => project.units;
+const nameOf = (project: ProjectState): string => project.name;
+
 /**
- * The open project: registers its components with the layout contract and leaves their
- * arrangement to the shell. A component that changes the project, like the wall tool,
- * hands the answer of the backend to one {@link ChangeHandler}: the new state goes to
- * `onChanged`, the message of a blocked change or an error appears as a toast, like other
- * short messages of the components (the confirmation of a Model Commit). „Projekt
- * schließen“ closes the project in the backend and then hands on to `onClosed`; „Von GitHub
+ * Shows `children` of the state of the open project, with every new one: for the panels that take
+ * the whole state, so that they follow it although the workspace around them does not render. A
+ * panel that reads its part with `useProject` needs it no more (#628).
+ */
+function WithProject({ children }: { children: (project: ProjectState) => ReactNode }) {
+  return children(useProject(wholeProject));
+}
+
+/**
+ * The open project, whose state it finds in the project store: registers its components with the
+ * layout contract and leaves their arrangement to the shell. It renders anew with the name, the
+ * units and the Storeys of the project, the branches and what the session keeps here, but not
+ * with every state (#627): the views and panels read what they show from the store themselves.
+ * A component that changes the project, like the wall tool, hands the answer of the backend to
+ * one {@link ChangeHandler}: the new state goes to `onChanged`, the message of a blocked change
+ * or an error appears as a toast, like other short messages of the components (the confirmation
+ * of a Model Commit). „Projekt schließen“ closes the project in the backend and then hands on to `onClosed`; „Von GitHub
  * öffnen…“ (#407) hands the project it cloned to `onOpened`, which replaces this one. Every
  * component gets the units of the Project Settings through `UnitsProvider`, and the settings
  * of the tools for the session of the project through `SessionSettingsProvider` (see
  * `useSessionSetting`), e.g. the Konstruktionsmethode of the wall tool. Each
- * Rückgängig and Wiederholen gives a new `cancelInputSignal`, so that the floor plan drops
+ * Rückgängig and Wiederholen tells the `inputCancelling`, so that the floor plan drops
  * an input it has begun.
  */
 export function Workspace({
-  project,
   onChanged,
   onClosed,
   onOpened,
 }: {
-  project: ProjectState;
   onChanged: (state: ProjectState) => void;
   onClosed: () => void;
   onOpened: (project: ProjectState) => void;
 }) {
   const backend = useBackend();
-  const meshStore = useMeshStore();
+  const storeys = useProject(storeysOf);
+  const units = useProject(unitsOf);
+  const name = useProject(nameOf);
   const { toast, showToast } = useToast();
-  const [cancelInputSignal, setCancelInputSignal] = useState(0);
-  const cancelInput = useCallback(() => setCancelInputSignal((signal) => signal + 1), []);
+  const [inputCancelling] = useState(() => new InputCancelling());
   const handleChange = useMemo(() => changeHandler(onChanged, showToast), [onChanged, showToast]);
   // The display mode of the tab 3D, kept here while the tab is not shown; not in the project.
   const [threeDMode, setThreeDMode] = useState<ModelDisplayMode>("shaded");
@@ -152,7 +168,7 @@ export function Workspace({
   // The selection of the view shown, for the panel „Suchen & Auswählen“.
   const selectionTargets = useSelectionTargets();
   // Whether the Remote lies on GitHub: only then the tab „Issues“ (#411).
-  const remoteOnGithub = useRemoteOnGithub(project);
+  const remoteOnGithub = useRemoteOnGithub();
   // The dialog „Neues Issue“ (#412); each issue made lets the tab „Issues“ show the new list.
   const [issuesCreated, setIssuesCreated] = useState(0);
   const onIssueCreated = useCallback(() => setIssuesCreated((count) => count + 1), []);
@@ -180,10 +196,10 @@ export function Workspace({
   // notice of the change; its tab closes then. The state of the project when the merge
   // started changed nothing.
   const merging = merge !== null;
-  const projectWhileMerging = useRef(project);
-  useEffect(() => {
-    const changed = projectWhileMerging.current !== project;
-    projectWhileMerging.current = project;
+  const seenMerging = useRef(false);
+  useProjectEffect(() => {
+    const changed = seenMerging.current;
+    seenMerging.current = merging;
     if (!merging || !changed) {
       return;
     }
@@ -196,7 +212,7 @@ export function Workspace({
     return () => {
       current = false;
     };
-  }, [backend, project, merging]);
+  }, [backend, merging]);
   // The views in the Compare Mode (#386, #390, #394) by the ID of their tab, each switched for
   // its tab and the session, not in the project; their comparisons, anew after every change.
   const [comparing, setComparingViews] = useState<ReadonlySet<string>>(() => new Set());
@@ -273,29 +289,10 @@ export function Workspace({
   }, []);
   const lastFloorPlanId = lastFloorPlan?.id ?? null;
   const lastFloorPlanTab = useCallback(() => lastFloorPlanId, [lastFloorPlanId]);
-  // The Storey of that floor plan and what touches its Markierungsbereich, which 3D shows:
-  // with „einfach“ the components of that Storey, with „alle Geschosse“ those of every one.
+  // The Storey of that floor plan and its Markierungsbereich, which 3D shows.
   const lastStoreyId =
-    project.storeys.find((storey) => storey.id === lastFloorPlan?.storeyId)?.id ?? null;
+    storeys.find((storey) => storey.id === lastFloorPlan?.storeyId)?.id ?? null;
   const lastMarquee = lastStoreyId === null ? null : (marquees.get(lastStoreyId) ?? null);
-  const markedInThreeD = useMemo(
-    () =>
-      lastStoreyId === null || lastMarquee === null
-        ? null
-        : touchedBy(
-            lastMarquee.points,
-            {
-              meshes: (lastMarquee.scope === "single"
-                ? sceneOf(project, lastStoreyId)
-                : project.allStoreysScene
-              ).meshes,
-              // What has no mesh does not show in 3D, wherever its outline lies.
-              outlines: [],
-            },
-            (meshKey) => meshStore.geometry(meshKey),
-          ),
-    [project, lastStoreyId, lastMarquee, meshStore],
-  );
   const [seenBranches, setSeenBranches] = useState<readonly string[]>([]);
   // A branch that appears in a view for the first time gets the next colour.
   const seeBranches = useCallback(
@@ -310,7 +307,7 @@ export function Workspace({
   );
   // The Model Branches, for every view: which is the current one, which a view overlays (#392)
   // and compares with (#394); anew with every new state and every Model Commit.
-  const branches = useModelBranches(project);
+  const branches = useModelBranches();
   // The current branch, which every view not fixed on another one shows, with its colour.
   const currentName = currentBranch(branches);
   useEffect(() => {
@@ -331,7 +328,7 @@ export function Workspace({
         seeBranches([branch]);
         return branchThreeDId(branch);
       }
-      const storeyId = viewStorey(project.storeys, lastStoreyId);
+      const storeyId = viewStorey(storeys, lastStoreyId);
       if (storeyId === null) {
         return null;
       }
@@ -342,7 +339,7 @@ export function Workspace({
       seeBranches([branch]);
       return branchViewId(view);
     },
-    [project.storeys, lastStoreyId, shownKind, seeBranches],
+    [storeys, lastStoreyId, shownKind, seeBranches],
   );
   // The branches each view overlays (#392) by the ID of its tab, in the order they were chosen,
   // kept here while the tab is not shown; not in the project. Closing the tab drops them.
@@ -393,7 +390,7 @@ export function Workspace({
   const compareRequests = useMemo(
     (): CompareRequest[] =>
       [
-        ...project.storeys.map((storey) => ({
+        ...storeys.map((storey) => ({
           key: floorPlanId(storey.id),
           storeyId: storey.id,
           branch: null,
@@ -406,9 +403,9 @@ export function Workspace({
       ]
         .filter(({ key }) => comparing.has(key))
         .map((request) => ({ ...request, base: compareBases.get(request.key) ?? LAST_COMMIT })),
-    [comparing, branchViews, compareBases, project.storeys, currentName],
+    [comparing, branchViews, compareBases, storeys, currentName],
   );
-  const comparisons = useComparisons(project, compareRequests);
+  const comparisons = useComparisons(compareRequests);
   // Those of the 3D view and of the 3D views on branches (#393), by the ID of their tab.
   const modelRequests = useMemo(
     (): ModelCompareRequest[] =>
@@ -423,7 +420,7 @@ export function Workspace({
         .map((request) => ({ ...request, base: compareBases.get(request.key) ?? LAST_COMMIT })),
     [branchThreeDs, comparing, compareBases, currentName],
   );
-  const modelComparisons = useModelComparisons(project, modelRequests);
+  const modelComparisons = useModelComparisons(modelRequests);
   // The comparison of the view shown for the panel „Änderungen“, else of the first view that
   // compares.
   const shownViewId = shownView?.id ?? null;
@@ -441,7 +438,7 @@ export function Workspace({
   // that of the Erdgeschoss) compares with the commit; answers with the ID of its tab.
   const compareWithCommit = useCallback(
     (commitId: string): string | null => {
-      const storeyId = viewStorey(project.storeys, lastStoreyId);
+      const storeyId = viewStorey(storeys, lastStoreyId);
       if (storeyId === null) {
         return null;
       }
@@ -450,7 +447,7 @@ export function Workspace({
       setComparing(viewId, true);
       return viewId;
     },
-    [project.storeys, lastStoreyId, setComparing],
+    [storeys, lastStoreyId, setComparing],
   );
   // The views on a branch that is deleted go back to the current branch, with a note (#393);
   // the one shown opens the view of the current branch itself.
@@ -490,7 +487,6 @@ export function Workspace({
   );
   // The Umbau-Filter, which the backend keeps for the session too and names in the state;
   // not in the project (#326).
-  const renovationFilter = project.renovationFilter ?? "all";
   const chooseRenovationFilter = useCallback(
     (filter: RenovationFilter) =>
       void backend.chooseRenovationFilter(filter).then((result) => {
@@ -505,14 +501,13 @@ export function Workspace({
   const placeableRegistrations = useMemo(
     () =>
       workspaceRegistrations({
-        project,
+        storeys,
         onChanged,
         handleChange,
         closeProject: () => void closeProject(),
         onOpened,
         showToast,
-        cancelInputSignal,
-        cancelInput,
+        inputCancelling,
         lastFloorPlan: lastFloorPlanTab,
         viewShown,
         shownBranch,
@@ -523,7 +518,7 @@ export function Workspace({
         inputAids,
         setInputAids,
         selectionTargets,
-        markedInThreeD,
+        lastMarquee,
         lastStoreyId,
         removeThreeDMarquee: () => {
           if (lastStoreyId !== null) {
@@ -531,7 +526,6 @@ export function Workspace({
           }
         },
         choosePenSet,
-        renovationFilter,
         chooseRenovationFilter,
         paperScales,
         setPaperScale,
@@ -566,14 +560,13 @@ export function Workspace({
         compareWithCommit,
       }),
     [
-      project,
+      storeys,
       onChanged,
       handleChange,
       closeProject,
       onOpened,
       showToast,
-      cancelInputSignal,
-      cancelInput,
+      inputCancelling,
       lastFloorPlanTab,
       viewShown,
       shownBranch,
@@ -583,10 +576,9 @@ export function Workspace({
       inputAids,
       selectionTargets,
       setSessionSetting,
-      markedInThreeD,
+      lastMarquee,
       lastStoreyId,
       choosePenSet,
-      renovationFilter,
       chooseRenovationFilter,
       paperScales,
       setPaperScale,
@@ -624,10 +616,10 @@ export function Workspace({
     [placeableRegistrations, componentsBelowChat],
   );
   return (
-    <UnitsProvider units={project.units}>
+    <UnitsProvider units={units}>
       <SessionSettingsProvider settings={sessionSettings}>
-        <ComponentListProvider project={project}>
-          <Shell registrations={registrations} title={project.name} />
+        <ComponentListProvider>
+          <Shell registrations={registrations} title={name} />
         </ComponentListProvider>
       </SessionSettingsProvider>
       {toast}
@@ -638,11 +630,12 @@ export function Workspace({
 /**
  * Every component of the open project, with its preferred place. A new panel or tab gets its
  * entry here; a dialog does not, it registers itself with the component that opens it
- * (`useDialog`, #251) and keeps what it is opened for. Each gets what it needs of the
- * project as props,
+ * (`useDialog`, #251) and keeps what it is opened for. A view reads what it shows of the
+ * project from the project store, a panel gets the whole state through {@link WithProject};
+ * only the `storeys`, which make the tabs, come from the workspace. Each gets
  * `handleChange` (or `onChanged`, if it shows the messages itself) if it changes the
- * project, and `showToast` for a short message. Each new `cancelInputSignal` tells the
- * floor plans to drop a begun input; `cancelInput` gives the next one. `lastFloorPlan` gives
+ * project, and `showToast` for a short message. `inputCancelling` tells the
+ * floor plans to drop a begun input. `lastFloorPlan` gives
  * the floor plan shown last, to which F2 in 3D goes back. `threeDMode` is the display mode
  * of the tab 3D, which it changes with `setThreeDMode`; `lineWeights` the line weight of
  * each floor plan by Storey ID, which it changes with `setLineWeight`; `inputAids` the input
@@ -651,9 +644,9 @@ export function Workspace({
  * and whose active Layer the panel „Ebenen“ (#177) change with `setInputAids`. The view shown
  * hands its selection to the panel *Suchen & Auswählen* through `selectionTargets`. The
  * settings of the tools for the session do not come through here, but with
- * `useSessionSetting`. `markedInThreeD` are the components that touch
- * the Markierungsbereich of the floor plan shown last, the only ones the tab 3D shows
- * (`null` without one); `removeThreeDMarquee` removes it. A floor plan chooses the Pen Set
+ * `useSessionSetting`. `lastMarquee` is
+ * the Markierungsbereich of the floor plan shown last (`null` without one), and the tab 3D shows
+ * only what touches it; `removeThreeDMarquee` removes it. A floor plan chooses the Pen Set
  * it is drawn with through `choosePenSet` (#185). `paperScales` is the paper scale of each
  * floor plan by the ID of its tab, which it changes with `setPaperScale` (#193). `merge` is
  * the merge that runs (#363), with its list in the tab
@@ -680,14 +673,13 @@ export function Workspace({
  * `remoteOnGithub` says whether the Remote lies on GitHub, with the tab „Issues“ (#411).
  */
 function workspaceRegistrations({
-  project,
+  storeys,
   onChanged,
   handleChange,
   closeProject,
   onOpened,
   showToast,
-  cancelInputSignal,
-  cancelInput,
+  inputCancelling,
   lastFloorPlan,
   viewShown,
   shownBranch,
@@ -698,11 +690,10 @@ function workspaceRegistrations({
   inputAids,
   setInputAids,
   selectionTargets,
-  markedInThreeD,
+  lastMarquee,
   lastStoreyId,
   removeThreeDMarquee,
   choosePenSet,
-  renovationFilter,
   chooseRenovationFilter,
   paperScales,
   setPaperScale,
@@ -736,14 +727,13 @@ function workspaceRegistrations({
   setCompareSettings,
   compareWithCommit,
 }: {
-  project: ProjectState;
+  storeys: readonly ProjectStorey[];
   onChanged: (state: ProjectState) => void;
   handleChange: ChangeHandler;
   closeProject: () => void;
   onOpened: (project: ProjectState) => void;
   showToast: (message: string) => void;
-  cancelInputSignal: number;
-  cancelInput: () => void;
+  inputCancelling: InputCancelling;
   /** The ID of the tab of the floor plan shown last, to which F2 in 3D goes back. */
   lastFloorPlan: () => string | null;
   viewShown: ShownHandler;
@@ -755,12 +745,11 @@ function workspaceRegistrations({
   inputAids: InputAids;
   setInputAids: (update: (aids: InputAids) => InputAids) => void;
   selectionTargets: SelectionTargets;
-  markedInThreeD: ReadonlySet<string> | null;
+  lastMarquee: Marquee | null;
   /** The Storey of the floor plan shown last; `null` before one was shown. */
   lastStoreyId: string | null;
   removeThreeDMarquee: () => void;
   choosePenSet: (storeyId: string, penSetId: string) => void;
-  renovationFilter: RenovationFilter;
   chooseRenovationFilter: (filter: RenovationFilter) => void;
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (viewId: string, paperScale: number) => void;
@@ -825,10 +814,8 @@ function workspaceRegistrations({
         <FloorPlan
           label={label}
           storey={storey}
-          storeys={project.storeys}
-          scene={sceneOf(project, storey.id)}
-          sceneBelow={sceneBelow(project, storey)}
-          cancelInputSignal={cancelInputSignal}
+          storeys={storeys}
+          inputCancelling={inputCancelling}
           aids={inputAids}
           onUserOriginChange={(userOrigin) => setInputAids((aids) => ({ ...aids, userOrigin }))}
           handleChange={handleChange}
@@ -836,14 +823,11 @@ function workspaceRegistrations({
           lineWeight={lineWeights.get(storey.id) ?? "pen"}
           onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
           selectionTargets={selectionTargets}
-          penSets={project.penSets ?? []}
           onPenSetChange={(penSetId) => choosePenSet(storey.id, penSetId)}
-          renovationFilter={renovationFilter}
           onRenovationFilterChange={chooseRenovationFilter}
           paperScale={paperScales.get(viewId) ?? DEFAULT_PAPER_SCALE}
           onPaperScaleChange={(paperScale) => setPaperScale(viewId, paperScale)}
           compare={compareOf(viewId, comparisons)}
-          project={project}
           onShowThread={showThread}
           branches={branches}
           overlaid={overlaid.get(viewId) ?? NO_BRANCHES}
@@ -858,17 +842,16 @@ function workspaceRegistrations({
     <ShownView id={viewId} kind="3d" storeyId={null} branch={null} onShown={viewShown}>
       <ThreeDView
         label={label}
-        scene={project.allStoreysScene}
         lastFloorPlan={lastFloorPlan}
         displayMode={threeDMode}
         onDisplayModeChange={setThreeDMode}
         pointerStyle={inputAids.environment.pointer.style}
         onChanged={onChanged}
         handleChange={handleChange}
-        pasteStoreyId={lastStoreyId ?? project.storeys[0]?.id ?? null}
-        storeyScenes={project.scenes}
+        pasteStoreyId={lastStoreyId ?? storeys[0]?.id ?? null}
         selectionTargets={selectionTargets}
-        marked={markedInThreeD}
+        marquee={lastMarquee}
+        marqueeStoreyId={lastStoreyId}
         onRemoveMarquee={removeThreeDMarquee}
         compareColors={inputAids.environment.compareColors}
         compare={compareOf(viewId, modelComparisons)}
@@ -882,27 +865,31 @@ function workspaceRegistrations({
       title: "Topbar",
       place: "topbar",
       component: (
-        <>
-          <ProjectActions
-            undo={project.undo}
-            undoSteps={project.undoSteps}
-            redo={project.redo}
-            onHistoryStep={cancelInput}
-            handleChange={handleChange}
-            onChanged={onChanged}
-            notify={showToast}
-            storeys={project.storeys}
-            aids={inputAids}
-            onAidsChange={setInputAids}
-            onCloseProject={closeProject}
-            onOpened={onOpened}
-            idMigrationPending={project.idMigrationPending}
-          />
-          <StoreySwitching targets={selectionTargets} scenes={project.scenes} />
-        </>
+        <WithProject>
+          {(project) => (
+            <>
+              <ProjectActions
+                undo={project.undo}
+                undoSteps={project.undoSteps}
+                redo={project.redo}
+                onHistoryStep={inputCancelling.cancel}
+                handleChange={handleChange}
+                onChanged={onChanged}
+                notify={showToast}
+                storeys={project.storeys}
+                aids={inputAids}
+                onAidsChange={setInputAids}
+                onCloseProject={closeProject}
+                onOpened={onOpened}
+                idMigrationPending={project.idMigrationPending}
+              />
+              <StoreySwitching targets={selectionTargets} scenes={project.scenes} />
+            </>
+          )}
+        </WithProject>
       ),
     },
-    ...project.storeys.map(
+    ...storeys.map(
       (storey): Registration => ({
         id: floorPlanId(storey.id),
         // With the current branch and its colour (Story 18), once the core named it.
@@ -916,7 +903,7 @@ function workspaceRegistrations({
     // The views fixed on a Model Branch (#385), each a tab of its own until it is closed: only to
     // look at, but like the floor plan while their branch is the current one (#393, Story 22).
     ...branchViews.flatMap((view): Registration[] => {
-      const storey = project.storeys.find((candidate) => candidate.id === view.storeyId);
+      const storey = storeys.find((candidate) => candidate.id === view.storeyId);
       if (storey === undefined) {
         return [];
       }
@@ -944,7 +931,6 @@ function workspaceRegistrations({
                   storey={storey}
                   branch={view.branch}
                   aids={inputAids}
-                  reload={project}
                   handleChange={handleChange}
                   selectionTargets={selectionTargets}
                   branches={branches}
@@ -971,7 +957,7 @@ function workspaceRegistrations({
             component: (
               <MergeTab
                 merge={merge}
-                storeys={project.storeys}
+                storeys={storeys}
                 storeyId={lastStoreyId}
                 selection={mergeSelection}
                 compareColors={inputAids.environment.compareColors}
@@ -1005,7 +991,6 @@ function workspaceRegistrations({
               <BranchThreeDView
                 branch={branch}
                 branches={branches}
-                reload={project}
                 pointerStyle={inputAids.environment.pointer.style}
                 compareColors={inputAids.environment.compareColors}
                 compare={compareOf(id, modelComparisons)}
@@ -1034,12 +1019,16 @@ function workspaceRegistrations({
       place: "right",
       icon: "validation",
       component: (
-        <ValidationPanel
-          diagnostics={shownDiagnostics(project.diagnostics, inputAids.environment.hints)}
-          geometryHints={project.geometryHints}
-          targets={selectionTargets}
-          handleChange={handleChange}
-        />
+        <WithProject>
+          {(project) => (
+            <ValidationPanel
+              diagnostics={shownDiagnostics(project.diagnostics, inputAids.environment.hints)}
+              geometryHints={project.geometryHints}
+              targets={selectionTargets}
+              handleChange={handleChange}
+            />
+          )}
+        </WithProject>
       ),
     },
     {
@@ -1049,19 +1038,24 @@ function workspaceRegistrations({
       // From the project state, so the counters stay whether the panel „Prüfung“ is shown
       // or not; like the panel without the hints the working environment leaves out (#314).
       component: (
-        <Statusbar
-          counters={countersText(
-            shownDiagnostics(project.diagnostics, inputAids.environment.hints),
+        <WithProject>
+          {(project) => (
+            <Statusbar
+              counters={countersText(
+                shownDiagnostics(project.diagnostics, inputAids.environment.hints),
+              )}
+              branch={
+                <>
+                  <CurrentBranchButton panel={GIT_PANEL} />
+                  <IssueDialogHost project={project} onCreated={onIssueCreated} />
+                  {/* The row „Früher“ of the infobox for the selected entity that changed its ID
+                      (#461). */}
+                  <EarlierIdInfoboxHost targets={selectionTargets} aliases={project.idAliases} />
+                </>
+              }
+            />
           )}
-          branch={
-            <>
-              <CurrentBranchButton project={project} panel={GIT_PANEL} />
-              <IssueDialogHost project={project} onCreated={onIssueCreated} />
-              {/* The row „Früher“ of the infobox for the selected entity that changed its ID (#461). */}
-              <EarlierIdInfoboxHost targets={selectionTargets} aliases={project.idAliases} />
-            </>
-          }
-        />
+        </WithProject>
       ),
     },
     {
@@ -1070,11 +1064,15 @@ function workspaceRegistrations({
       place: "right",
       icon: "find-select",
       component: (
-        <FindSelectPanel
-          project={project}
-          targets={selectionTargets}
-          handleChange={handleChange}
-        />
+        <WithProject>
+          {(project) => (
+            <FindSelectPanel
+              project={project}
+              targets={selectionTargets}
+              handleChange={handleChange}
+            />
+          )}
+        </WithProject>
       ),
     },
     {
@@ -1084,13 +1082,17 @@ function workspaceRegistrations({
       place: "right",
       icon: "comments",
       component: (
-        <CommentsPanel
-          project={project}
-          targets={selectionTargets}
-          handleChange={handleChange}
-          shown={shownThread}
-          branch={shownBranch}
-        />
+        <WithProject>
+          {(project) => (
+            <CommentsPanel
+              project={project}
+              targets={selectionTargets}
+              handleChange={handleChange}
+              shown={shownThread}
+              branch={shownBranch}
+            />
+          )}
+        </WithProject>
       ),
     },
     {
@@ -1100,7 +1102,11 @@ function workspaceRegistrations({
       place: "right",
       icon: "notes",
       component: (
-        <NotesPanel project={project} targets={selectionTargets} handleChange={handleChange} />
+        <WithProject>
+          {(project) => (
+            <NotesPanel project={project} targets={selectionTargets} handleChange={handleChange} />
+          )}
+        </WithProject>
       ),
     },
     {
@@ -1111,15 +1117,19 @@ function workspaceRegistrations({
       // The tab „Git“ (#357); the Ebenen stand under „Panels“.
       tab: GIT_TAB,
       component: (
-        <GitPanel
-          project={project}
-          targets={selectionTargets}
-          onChanged={onChanged}
-          onMergeStarted={setMerge}
-          onOpenView={openBranchView}
-          onCompare={compareWithCommit}
-          movedInMerge={movedInMerge}
-        />
+        <WithProject>
+          {(project) => (
+            <GitPanel
+              project={project}
+              targets={selectionTargets}
+              onChanged={onChanged}
+              onMergeStarted={setMerge}
+              onOpenView={openBranchView}
+              onCompare={compareWithCommit}
+              movedInMerge={movedInMerge}
+            />
+          )}
+        </WithProject>
       ),
     },
     // The issues of the repository on GitHub in a tab „Issues“ beside „Git“ (#411).
@@ -1132,12 +1142,16 @@ function workspaceRegistrations({
             icon: "git",
             tab: ISSUES_TAB,
             component: (
-              <IssuesPanel
-                project={project}
-                targets={selectionTargets}
-                onNotice={showToast}
-                created={issuesCreated}
-              />
+              <WithProject>
+                {(project) => (
+                  <IssuesPanel
+                    project={project}
+                    targets={selectionTargets}
+                    onNotice={showToast}
+                    created={issuesCreated}
+                  />
+                )}
+              </WithProject>
             ),
           } satisfies Registration,
         ]
@@ -1181,18 +1195,22 @@ function workspaceRegistrations({
       place: "left",
       icon: "layers",
       component: (
-        <LayersPanel
-          project={project}
-          handleChange={handleChange}
-          activeLayer={
-            inputAids.environment.layers.newOnActiveLayer
-              ? {
-                  chosen: inputAids.activeLayer,
-                  choose: (activeLayer) => setInputAids((aids) => ({ ...aids, activeLayer })),
-                }
-              : null
-          }
-        />
+        <WithProject>
+          {(project) => (
+            <LayersPanel
+              project={project}
+              handleChange={handleChange}
+              activeLayer={
+                inputAids.environment.layers.newOnActiveLayer
+                  ? {
+                      chosen: inputAids.activeLayer,
+                      choose: (activeLayer) => setInputAids((aids) => ({ ...aids, activeLayer })),
+                    }
+                  : null
+              }
+            />
+          )}
+        </WithProject>
       ),
     },
     {
@@ -1200,7 +1218,11 @@ function workspaceRegistrations({
       title: SURFACE_CATALOG_TITLE,
       place: "right",
       icon: "surface-catalog",
-      component: <SurfaceCatalogPanel project={project} handleChange={handleChange} />,
+      component: (
+        <WithProject>
+          {(project) => <SurfaceCatalogPanel project={project} handleChange={handleChange} />}
+        </WithProject>
+      ),
     },
     {
       id: COMPONENT_LIST_PANEL,
@@ -1211,12 +1233,16 @@ function workspaceRegistrations({
       tab: AI_TAB,
       with: AI_CHAT_PANEL,
       component: (
-        <ComponentListPanel
-          project={project}
-          targets={selectionTargets}
-          placement={componentListPlacement}
-          handleChange={handleChange}
-        />
+        <WithProject>
+          {(project) => (
+            <ComponentListPanel
+              project={project}
+              targets={selectionTargets}
+              placement={componentListPlacement}
+              handleChange={handleChange}
+            />
+          )}
+        </WithProject>
       ),
     },
     {
@@ -1226,7 +1252,11 @@ function workspaceRegistrations({
       icon: "ai-chat",
       tab: AI_TAB,
       component: (
-        <AiChatPanel project={project} targets={selectionTargets} onChanged={onChanged} />
+        <WithProject>
+          {(project) => (
+            <AiChatPanel project={project} targets={selectionTargets} onChanged={onChanged} />
+          )}
+        </WithProject>
       ),
     },
   ];
@@ -1244,37 +1274,4 @@ function countersText(diagnostics: readonly ProjectDiagnostic[]): string {
   const errors = diagnostics.filter((diagnostic) => diagnostic.severity === "error").length;
   const warnings = diagnostics.length - errors;
   return `${errors} Fehler · ${warnings} ${warnings === 1 ? "Warnung" : "Warnungen"}`;
-}
-
-/**
- * The scene of the Storey directly below `storey` by elevation, whatever the order in the
- * file; `null` for the lowest.
- */
-function sceneBelow(project: ProjectState, storey: ProjectStorey): StoreyScene | null {
-  const below = project.storeys
-    .filter((other) => other.elevation < storey.elevation)
-    .reduce<ProjectStorey | null>(
-      (highest, other) =>
-        highest === null || other.elevation > highest.elevation ? other : highest,
-      null,
-    );
-  return below === null ? null : sceneOf(project, below.id);
-}
-
-/** The scene of the Storey `storeyId`; empty if the project state has none for it. */
-function sceneOf(project: ProjectState, storeyId: string): StoreyScene {
-  return (
-    project.scenes.find((scene) => scene.storeyId === storeyId) ?? {
-      storeyId,
-      meshes: [],
-      walls: [],
-      surfaces: [],
-      cutPolygons: [],
-      outlines: [],
-      hatchPatterns: [],
-      pens: [],
-      lines: [],
-      lineTypes: [],
-    }
-  );
 }
