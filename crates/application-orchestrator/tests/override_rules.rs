@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 mod support;
 use support::{
     FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, folder_contents,
-    orchestrator_with,
+    orchestrator_with, wall_from,
 };
 
 /// The supplied Umbau-Filter „Abbruch und Bestand“, which hides what is new.
@@ -458,15 +458,22 @@ fn the_choice_holds_through_a_change_and_ends_with_the_project() {
     );
     assert_eq!(rules_of(&state), [rule.as_str()]);
 
-    let undone = orchestrator.undo().unwrap();
-    assert_eq!(rules_of(&undone.state), [""; 0]);
-    let redone = orchestrator.redo().unwrap();
-    assert_eq!(rules_of(&redone.state), [rule]);
-    assert!(
-        looks(&redone.state)
-            .iter()
-            .all(|(_, _, fill)| fill.is_some())
-    );
+    let created = orchestrator.create_wall(&wall_from([0.0, 6.0], [4.0, 6.0]));
+    let undone = orchestrator.undo();
+    let redone = orchestrator.redo();
+    for result in [created, undone, redone] {
+        let state = result.unwrap().state;
+        assert_eq!(rules_of(&state), [rule.as_str()]);
+        assert!(looks(&state).iter().all(|(_, _, fill)| fill.is_some()));
+    }
+
+    // A rule that is gone is switched off, and stays so when it comes back.
+    orchestrator.undo().unwrap();
+    let without_rule = orchestrator.undo().unwrap().state;
+    assert_eq!(rules_of(&without_rule), [""; 0]);
+    let with_rule = orchestrator.redo().unwrap().state;
+    assert_eq!(rules_of(&with_rule), [""; 0]);
+    assert_eq!(rules_of(&choose(&mut orchestrator, &[&rule])), [rule]);
 
     orchestrator.close_project();
     let reopened = orchestrator.open_project(folder.path()).unwrap();
