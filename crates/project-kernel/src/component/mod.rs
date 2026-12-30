@@ -71,10 +71,10 @@ pub trait ComponentModule: Sync {
     /// not begin with it is the Validation Error `idPrefixMismatch`.
     fn id_prefix(&self) -> &'static str;
 
-    /// The role every component of the kind has in its record: a Block, or a Subblock for a
-    /// kind that sits in a host.
-    fn role(&self) -> ComponentRole {
-        ComponentRole::Block
+    /// The roles a component of the kind may have; which one it has says its record. Only a
+    /// Block, only a Subblock for a kind that always sits in a host, or both (ADR 0022).
+    fn roles(&self) -> &'static [ComponentRole] {
+        &[ComponentRole::Block]
     }
 
     /// Its checks across records as short German sentences for the AI and other agents, e.g.

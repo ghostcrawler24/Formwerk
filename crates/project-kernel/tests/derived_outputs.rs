@@ -529,7 +529,7 @@ fn hosted_openings_use_sill_height_before_falling_back_to_threshold_height() {
     for (id, object_type, offsets, expected_z, validation_succeeds) in cases {
         let fixture = ProjectFixture::new();
         fixture.write(
-            &format!("objects/{id}/object.json"),
+            &format!("objects/wall-001/{id}.json"),
             format!(
                 r#"{{"id":"{id}","recordSchemaVersion":1,"type":"{object_type}","role":"subblock","layerRef":"layer-001","references":{{"hostRef":"wall-001"}},"placement":{{"coordinateFrame":"host"}},"parameters":{{"opening":{{"centerDistanceAlongHost":2,"width":1,"height":1}},{offsets}}}}}"#
             ),

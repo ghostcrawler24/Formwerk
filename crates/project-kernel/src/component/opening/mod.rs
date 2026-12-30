@@ -162,10 +162,6 @@ pub(super) fn validate(
     let Some(host) = snapshot.last_object(host_ref) else {
         return diagnostics;
     };
-    if host.role() != ComponentRole::Block.record_text() {
-        return diagnostics;
-    }
-
     if host.kind() != &ComponentKind::Wall {
         diagnostics.push(error(format!(
             "{object_type} subblock {id} requires a wall host, got {} host {host_ref}",
@@ -383,7 +379,7 @@ fn overlap_errors(
                 continue;
             };
             let other_kind = ComponentKind::of_record(other);
-            if !other_kind.is_subblock()
+            if !other_kind.is_opening()
                 || string_field(other, "role") != Some(ComponentRole::Subblock.record_text())
                 || object_host_reference(other) != Some(wall_id)
                 || other_record.relative_path() == record.relative_path()

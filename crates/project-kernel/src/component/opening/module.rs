@@ -56,8 +56,8 @@ impl<O: Opening> ComponentModule for O {
         O::types().component.record_text()
     }
 
-    fn role(&self) -> ComponentRole {
-        ComponentRole::Subblock
+    fn roles(&self) -> &'static [ComponentRole] {
+        &[ComponentRole::Subblock]
     }
 
     fn rules(&self) -> &'static [&'static str] {

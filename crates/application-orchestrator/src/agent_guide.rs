@@ -31,7 +31,7 @@ use crate::ai::examples;
 
 /// The version of the Agent-Doku, a whole number, named in the head of `AGENTS.md`. Raise it
 /// with every change of what `AGENTS.md` or `schema/` say.
-pub const AGENT_GUIDE_VERSION: u32 = 16;
+pub const AGENT_GUIDE_VERSION: u32 = 17;
 
 /// The path of the guide below the project folder, as the AI reads it and earlier versions
 /// wrote it.
@@ -188,7 +188,8 @@ Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien sch
   zählt von dort weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
 - `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
 - `objects/<ID>/object.json`: ein Bauteil (Block), auch eine Freiform (`freeform`) oder ein Objekt
-  (`genericObject`); Subblöcke (Fenster, Türen) liegen als `<ID>.json` im Ordner ihres Hosts.
+  (`genericObject`); Subblöcke (Fenster, Türen und was darin sitzt) liegen als
+  `<ID>.json` im Ordner ihres obersten Blocks.
 - `assets/<ID>/`: eine importierte Datei mit ihrer `asset.json`, auf die ein Objekt verweist.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
   Aufbauten …).

@@ -6,7 +6,7 @@
 //! the copies of the same round; every other one is left out, so no copy is connected to an
 //! original.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde_json::Value;
@@ -15,6 +15,7 @@ use crate::Object3d;
 use crate::ProjectSnapshot;
 use crate::component::slab::outline::write_old_outline;
 use crate::connection::rename_connections;
+use crate::host_chain::{HostChain, with_hosted};
 use crate::id_counters::{IdAssignment, id_prefix};
 use crate::representation::{block_folder_path, block_record_path};
 
@@ -70,7 +71,7 @@ pub(crate) fn copy_round<'a>(
                 if let Some(host_ref) = json.pointer_mut("/references/hostRef") {
                     *host_ref = Value::from(renamed.get(host).copied().unwrap_or(host));
                 }
-                let block = block_of(snapshot, object);
+                let block = HostChain::of(snapshot, object).top().unwrap_or(object).id();
                 let block = renamed.get(block).copied().unwrap_or(block);
                 block_folder_path(block, &format!("{id}.json"))
             }
@@ -87,40 +88,4 @@ pub(crate) fn copy_round<'a>(
         });
     }
     round
-}
-
-/// `block` and every 3D Object that sits in it through `references.hostRef`, at any depth,
-/// level by level in the order of the snapshot.
-pub(crate) fn with_hosted<'a>(
-    snapshot: &'a ProjectSnapshot,
-    block: &'a Object3d,
-) -> Vec<&'a Object3d> {
-    let mut all = vec![block];
-    let mut level = vec![block.id()];
-    while !level.is_empty() {
-        let hosted = snapshot
-            .objects_hosted_by(level.iter().copied())
-            .filter(|object| !all.iter().any(|known| known.id() == object.id()))
-            .collect::<Vec<_>>();
-        level = hosted.iter().map(|object| object.id()).collect();
-        all.extend(hosted);
-    }
-    all
-}
-
-/// ID of the Block whose folder holds the Subblock `object`: its host, or that host's
-/// Block, up to a 3D Object without host.
-fn block_of<'a>(snapshot: &'a ProjectSnapshot, object: &'a Object3d) -> &'a str {
-    let mut current = object;
-    let mut seen = BTreeSet::new();
-    while let Some(host) = current.host_reference() {
-        if !seen.insert(current.id()) {
-            break;
-        }
-        match snapshot.first_object(host) {
-            Some(next) => current = next,
-            None => return host,
-        }
-    }
-    current.id()
 }

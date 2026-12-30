@@ -8,7 +8,6 @@
 
 use serde_json::Value;
 
-use crate::component::component_module;
 use crate::representation::string_field;
 
 /// The kind of a 3D Object; the known ones are the MVP object type set.
@@ -98,9 +97,10 @@ impl ComponentKind {
         !matches!(self, Self::Other(_))
     }
 
-    /// Whether a component of the kind sits in a host, as its module says, e.g. a window.
-    pub(crate) fn is_subblock(&self) -> bool {
-        component_module(self).is_some_and(|module| module.role() == ComponentRole::Subblock)
+    /// Whether a component of the kind is an opening, which cuts its hole out of its wall: a
+    /// window or a door. No other Subblock of a wall does.
+    pub(crate) fn is_opening(&self) -> bool {
+        matches!(self, Self::Window | Self::Door)
     }
 
     /// What the UI and the chat call an object of this kind, e.g. „Wand“; `None` for a kind

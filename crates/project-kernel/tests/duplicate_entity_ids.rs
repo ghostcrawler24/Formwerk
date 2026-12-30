@@ -182,6 +182,11 @@ fn duplicate_walls_openings_and_cad_attributes_keep_their_diagnostics_in_order()
             (
                 Some("objects/b/window-001.json"),
                 Some("window-001"),
+                "subblock window-001 must lie in the folder of its topmost Block wall-001: objects/wall-001/window-001.json, not objects/b/window-001.json"
+            ),
+            (
+                Some("objects/b/window-001.json"),
+                Some("window-001"),
                 "window opening window-001 does not touch its host wall wall-001"
             ),
             (
@@ -769,7 +774,7 @@ fn hosted_bounds_use_first_duplicate_geometry_while_validation_uses_last_duplica
 }
 
 #[test]
-fn last_duplicate_role_controls_host_validation_without_stopping_first_host_derivation() {
+fn role_of_the_last_duplicate_is_an_error_without_stopping_first_host_derivation() {
     let fixture = duplicate_host_fixture(LAST_HOST);
     let before = derive_project_outputs(&load_project(fixture.path()).unwrap());
     fixture.write(
@@ -811,7 +816,7 @@ fn last_duplicate_role_controls_host_validation_without_stopping_first_host_deri
                 Error,
                 Some(Path::new("objects/wall-001/window-001.json")),
                 Some("window-001"),
-                "subblock window-001 references host wall-001, but it is not a Block"
+                "window opening window-001 does not touch its host wall wall-001"
             ),
             (
                 Error,

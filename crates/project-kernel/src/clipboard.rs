@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use crate::component_copies::with_hosted;
+use crate::host_chain::with_hosted;
 use crate::storey_move::{StoreyOrder, components, copy_to_storeys};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 

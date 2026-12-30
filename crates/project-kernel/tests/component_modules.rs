@@ -346,19 +346,18 @@ fn kinds_where(holds: impl Fn(&dyn ComponentModule) -> bool) -> Vec<ComponentKin
 }
 
 #[test]
-fn every_kind_names_its_role_its_connections_and_whether_the_list_shows_its_quantities() {
+fn every_kind_names_its_roles_its_connections_and_whether_the_list_shows_its_quantities() {
     assert_eq!(
-        kinds_where(|module| module.role() == ComponentRole::Subblock),
+        kinds_where(|module| module.roles() == [ComponentRole::Subblock]),
         [ComponentKind::Window, ComponentKind::Door]
     );
     assert_eq!(
-        kinds_where(|module| module.role() == ComponentRole::Block),
-        [
-            ComponentKind::Wall,
-            ComponentKind::Slab,
-            ComponentKind::Freeform,
-            ComponentKind::GenericObject
-        ]
+        kinds_where(|module| module.roles() == [ComponentRole::Block]),
+        [ComponentKind::Wall, ComponentKind::Slab]
+    );
+    assert_eq!(
+        kinds_where(|module| { module.roles() == [ComponentRole::Block, ComponentRole::Subblock] }),
+        [ComponentKind::Freeform, ComponentKind::GenericObject]
     );
     assert_eq!(
         kinds_where(|module| module.has_connections()),

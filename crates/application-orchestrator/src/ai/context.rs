@@ -3,10 +3,12 @@
 //! with the user, the model and the order (the AI Directives, the conversation so far, the
 //! compact overview of the model the AI always gets, the details of the references).
 
+use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::Arc;
 
 use project_kernel::{
-    Object3d, ProjectSnapshot, ValidationReport, ValidationSeverity, component_module,
+    HostChain, Object3d, ProjectSnapshot, ValidationReport, ValidationSeverity, component_module,
     object_description,
 };
 use serde_json::{Map, Value, json};
@@ -227,7 +229,8 @@ fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
 /// Component Kind) of each, but not all parameters. A 3D Object that the Validation Report
 /// has messages for carries them as `findings` (`severity`, `code` if it has one, `message`),
 /// as the panel Prüfung shows them, but without the filters of the user's workspace; a
-/// component without a message has no such field.
+/// component without a message has no such field. Every 3D Object is in it once, also where
+/// hosts run in a circle: one of the circle then stands at the top, the others under it.
 pub(crate) fn overview(snapshot: &ProjectSnapshot, report: &ValidationReport) -> String {
     let storeys: Vec<Value> = snapshot
         .storeys()
@@ -247,11 +250,17 @@ pub(crate) fn overview(snapshot: &ProjectSnapshot, report: &ValidationReport) ->
             .host_reference()
             .is_some_and(|host| snapshot.first_object(host).is_some())
     };
-    let components: Vec<Value> = objects
-        .iter()
-        .filter(|object| !hosted(object))
-        .map(|object| component(snapshot, report, object, objects))
-        .collect();
+    // The trees of the 3D Objects without a host, then what these do not reach: the circles of
+    // hosts, each with what hangs on it.
+    let in_circle = |object: &&Object3d| HostChain::of(snapshot, object).sits_in_itself();
+    let mut shown = BTreeSet::new();
+    let mut components = Vec::new();
+    let roots = objects.iter().filter(|object| !hosted(object));
+    for object in roots.chain(objects.iter().filter(in_circle)).chain(objects) {
+        if !shown.contains(object.record_path()) {
+            components.push(component(snapshot, report, object, &mut shown));
+        }
+    }
     json!({ "storeys": storeys, "components": components }).to_string()
 }
 
@@ -268,13 +277,15 @@ pub(crate) fn key_values(snapshot: &ProjectSnapshot, object: &Object3d) -> Map<S
         .collect()
 }
 
-/// `object` in the overview, with the Subblocks among `objects` hosted by it.
-fn component(
-    snapshot: &ProjectSnapshot,
+/// `object` in the overview, with the Subblocks hosted by it that are not `shown` yet; it and
+/// these are `shown` then, by the paths of their records.
+fn component<'a>(
+    snapshot: &'a ProjectSnapshot,
     report: &ValidationReport,
-    object: &Object3d,
-    objects: &[Object3d],
+    object: &'a Object3d,
+    shown: &mut BTreeSet<&'a Path>,
 ) -> Value {
+    shown.insert(object.record_path());
     let mut entry = Map::new();
     entry.insert("id".to_string(), json!(object.id()));
     entry.insert("type".to_string(), json!(object.object_type()));
@@ -315,11 +326,12 @@ fn component(
     if !object.storey_references().is_empty() {
         entry.insert("storeys".to_string(), json!(object.storey_references()));
     }
-    let subblocks: Vec<Value> = objects
-        .iter()
-        .filter(|other| other.host_reference() == Some(object.id()))
-        .map(|other| component(snapshot, report, other, objects))
-        .collect();
+    let mut subblocks = Vec::new();
+    for other in snapshot.objects_hosted_by([object.id()]) {
+        if !shown.contains(other.record_path()) {
+            subblocks.push(component(snapshot, report, other, shown));
+        }
+    }
     if !subblocks.is_empty() {
         entry.insert("subblocks".to_string(), Value::Array(subblocks));
     }

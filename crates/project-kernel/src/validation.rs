@@ -16,6 +16,7 @@ use crate::cad_validation::{validate_cad_records, validate_object_cad_references
 use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
 use crate::component_kind::{ComponentKind, ComponentRole};
+use crate::host_chain::HostChain;
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::id_scheme::{has_id_prefix, is_branch_code, is_branch_id, marks_branch_id};
 use crate::merge::{is_merge_log_path, merge_log_warnings};
@@ -25,9 +26,10 @@ use crate::project_settings::validate_project_settings;
 use crate::provenance::provenance_warnings;
 use crate::record_folder::RECORD_FOLDERS;
 use crate::representation::{
-    STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
+    STOREYS_RECORD, block_folder_path, documentation_object_reference, object_host_reference,
+    string_field,
 };
-use crate::{Object3d, ProjectRecord, ProjectSnapshot, Storey};
+use crate::{Object3d, ProjectRecord, ProjectSnapshot, Storey, format_project_record_path};
 
 pub(crate) const RECORD_SCHEMA_VERSION: i64 = 1;
 /// How far a Storey height may be from the distance to the next Storey, in metres.
@@ -39,6 +41,12 @@ const OBJECT_ROLES: &[&str] = &[
     ComponentRole::Block.record_text(),
     ComponentRole::Subblock.record_text(),
 ];
+/// The code of the Validation Error „Schleife in der Host-Kette“ (ADR 0022): a 3D Object sits
+/// in itself through `references.hostRef`, so that no Block carries it.
+const HOST_CYCLE: &str = "hostCycle";
+/// The code of the Validation Error „Datei im falschen Ordner“ (ADR 0022): the record of a
+/// Subblock lies outside the folder of its topmost Block.
+const SUBBLOCK_OUTSIDE_BLOCK_FOLDER: &str = "subblockOutsideBlockFolder";
 /// How far apart in plan two connected wall ends may lie (metres): the tolerance of plan
 /// math.
 pub(crate) const CONNECTION_TOLERANCE: f64 = crate::plane::TOLERANCE;
@@ -539,6 +547,7 @@ fn validate_object_records(
         validate_role_compatibility(record, json, diagnostics);
         validate_storey_references(record, json, &storey_ids, diagnostics);
         validate_host_relationship(record, json, snapshot, diagnostics);
+        validate_host_chain(record, json, snapshot, diagnostics);
         // The description, of every kind alike (#283).
         diagnostics.extend(crate::component::description::validate(record, json));
         // The Renovation Status, of every kind alike (#319).
@@ -772,11 +781,12 @@ fn validate_role_compatibility(
         return;
     }
 
-    let expected_role = module.role().record_text();
-    if role != expected_role {
+    let roles = module.roles().iter().map(|role| role.record_text());
+    if !roles.clone().any(|allowed| allowed == role) {
+        let allowed = roles.collect::<Vec<_>>().join(" or ");
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),
-            format!("{object_type} objects must use role {expected_role}"),
+            format!("{object_type} objects must use role {allowed}"),
         ));
     }
 }
@@ -842,19 +852,80 @@ fn validate_host_relationship(
         return;
     };
 
-    let Some(host) = snapshot.last_object(host_ref) else {
+    if snapshot.last_object(host_ref).is_none() {
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),
             format!("subblock {id} references missing host Block {host_ref}"),
         ));
+    }
+}
+
+/// The way from a 3D Object over its hosts to its topmost Block (ADR 0022): it must not lead
+/// back to the object, whatever its role, and the record of a Subblock lies in the folder of
+/// that Block, however deep it sits. A missing host is reported by
+/// [`validate_host_relationship`] at the 3D Object that names it, and a circle at each of its
+/// members, so what only hangs on one of them has no error of its own.
+fn validate_host_chain(
+    record: &ProjectRecord,
+    json: &Value,
+    snapshot: &ProjectSnapshot,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let path = record.relative_path();
+    let Some(object) = string_field(json, "id").and_then(|id| {
+        snapshot
+            .objects_with_id(id)
+            .find(|object| object.record_path() == path)
+    }) else {
         return;
     };
+    let id = object.id();
+    let chain = HostChain::of(snapshot, object);
 
-    if host.role() != ComponentRole::Block.record_text() {
-        diagnostics.push(ValidationDiagnostic::error(
-            Some(record.relative_path().to_path_buf()),
-            format!("subblock {id} references host {host_ref}, but it is not a Block"),
-        ));
+    if chain.sits_in_itself() {
+        let round = std::iter::once(object)
+            .chain(chain.hosts().iter().copied())
+            .map(|member| format!("{} -> ", member.id()))
+            .collect::<String>();
+        diagnostics.push(
+            ValidationDiagnostic::error(
+                Some(path.to_path_buf()),
+                format!(
+                    "{} {id} sits in itself through references.hostRef: {round}{id}",
+                    object.role()
+                ),
+            )
+            .with_code(HOST_CYCLE),
+        );
+    }
+
+    if object.role() != ComponentRole::Subblock.record_text() || object.host_reference().is_none() {
+        return;
+    }
+    let Some(block) = chain
+        .top()
+        .filter(|top| top.role() == ComponentRole::Block.record_text())
+    else {
+        return;
+    };
+    // Of a Block with a duplicate ID, an error of its own, the folder of either record.
+    let in_its_folder = snapshot
+        .objects_with_id(block.id())
+        .any(|block| block.record_path().parent() == path.parent());
+    if !in_its_folder {
+        let expected = block_folder_path(block.id(), &format!("{id}.json"));
+        diagnostics.push(
+            ValidationDiagnostic::error(
+                Some(path.to_path_buf()),
+                format!(
+                    "subblock {id} must lie in the folder of its topmost Block {}: {}, not {}",
+                    block.id(),
+                    format_project_record_path(&expected),
+                    format_project_record_path(path)
+                ),
+            )
+            .with_code(SUBBLOCK_OUTSIDE_BLOCK_FOLDER),
+        );
     }
 }
 

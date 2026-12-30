@@ -85,9 +85,9 @@ fn position_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> 
     inputs
 }
 
-/// The components the wall `wall_id` hosts, in the order of the snapshot's 3D Objects: the text
-/// of each Project Record of a Subblock whose `references.hostRef` names the wall, readable or
-/// not, with its [`ComponentModule::shape_inputs`](crate::component::ComponentModule::shape_inputs);
+/// The openings the wall `wall_id` hosts, in the order of the snapshot's 3D Objects: the text
+/// of each Project Record of a window or door whose `references.hostRef` names the wall,
+/// readable or not, with its [`ComponentModule::shape_inputs`](crate::component::ComponentModule::shape_inputs);
 /// then each corner window whose second leg the wall cuts out of itself, being its partner
 /// wall (#440), with its type. Nothing for a wall without openings, so that its cache key
 /// stays as it was.
@@ -97,9 +97,10 @@ pub(in crate::component) fn hosted_inputs(
 ) -> Vec<CacheInput> {
     let mut inputs = Vec::new();
     for object in snapshot.objects_hosted_by([wall_id]) {
-        let Some(module) = component_module(object.kind())
-            .filter(|module| module.role() == ComponentRole::Subblock)
-        else {
+        if !object.kind().is_opening() || object.role() != ComponentRole::Subblock.record_text() {
+            continue;
+        }
+        let Some(module) = component_module(object.kind()) else {
             continue;
         };
         let Some((record, json)) = snapshot

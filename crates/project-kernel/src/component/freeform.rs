@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::ComponentModule;
 use super::shape::{box_quantities, number_array3_field, round_length};
-use crate::component_kind::ComponentKind;
+use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::derived_outputs::BoundingBox;
 use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
@@ -24,9 +24,14 @@ impl ComponentModule for Freeform {
         "freeform"
     }
 
+    fn roles(&self) -> &'static [ComponentRole] {
+        &[ComponentRole::Block, ComponentRole::Subblock]
+    }
+
     fn rules(&self) -> &'static [&'static str] {
         &[
-            "Die Freiform steht auf einem Base Storey des Projekts (references.baseStorey).",
+            "Die Freiform steht als Block (role block) auf einem Base Storey des Projekts (references.baseStorey).",
+            "Die Freiform sitzt als Subblock (role subblock) in einem Bauteil beliebiger Art (references.hostRef), ohne eigenen Base Storey; die Datei liegt im Ordner ihres obersten Blocks (sonst subblockOutsideBlockFolder), und die Hosts bilden keine Schleife (sonst hostCycle).",
             "Die Freiform liegt auf einem Layer des Projekts (layerRef).",
             "Die Freiform ist ein Quader: parameters.size nennt Breite, Tiefe und Höhe in Metern, jede größer als 0.",
             "Kein Befehl legt eine Freiform an, verschiebt sie im Grundriss oder ändert ihre Größe; ihr Werkzeug ist noch nicht gebaut.",

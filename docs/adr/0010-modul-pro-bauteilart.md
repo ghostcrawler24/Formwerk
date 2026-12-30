@@ -38,7 +38,7 @@ Mit M5.3 ([#486](https://github.com/ghostcrawler24/Formwerk/issues/486)) stimmt 
 
 | Bereich | Methoden | Vorher in |
 | --- | --- | --- |
-| Rolle, Kriterien, Verbindungen, Assets, Spiegeln, Bauteil-Liste ([#548](https://github.com/ghostcrawler24/Formwerk/issues/548)) | `role`, `criteria_values`, `has_connections`, `asset_references`, `mirror`, `mirror_hosted`, `lists_quantities` | `representation.rs`, `criteria.rs`, `connection.rs` u. a. |
+| Rolle, Kriterien, Verbindungen, Assets, Spiegeln, Bauteil-Liste ([#548](https://github.com/ghostcrawler24/Formwerk/issues/548)) | `role` (seit [#637](https://github.com/ghostcrawler24/Formwerk/issues/637) `roles`: die erlaubten Rollen, [ADR 0022](0022-verschachtelung-und-promotion.md)), `criteria_values`, `has_connections`, `asset_references`, `mirror`, `mirror_hosted`, `lists_quantities` | `representation.rs`, `criteria.rs`, `connection.rs` u. a. |
 | Verschneidung ([#549](https://github.com/ghostcrawler24/Formwerk/issues/549)) | `cut_against` neben `join_plan` | `intersection_group.rs` |
 | Cache-Key ([#549](https://github.com/ghostcrawler24/Formwerk/issues/549), [ADR 0004](0004-typisierte-wandparameter-vom-kernel.md#nachtrag-m53-29122026-typisierte-parameter-und-cache-key-je-art)) | `shape_inputs`, `cache_inputs`, `output_inputs` | `derivation.rs`, `derived_outputs.rs` |
 | Typen ([#550](https://github.com/ghostcrawler24/Formwerk/issues/550), [ADR 0015](0015-typen-mit-ueberschreibung.md)) | `types` | `component/opening/types.rs` |

@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 16 -->
+<!-- Version der Agent-Doku: 17 -->
 
 # Formwerk-Projekt für Agents
 
@@ -21,7 +21,8 @@ Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien sch
   zählt von dort weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
 - `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
 - `objects/<ID>/object.json`: ein Bauteil (Block), auch eine Freiform (`freeform`) oder ein Objekt
-  (`genericObject`); Subblöcke (Fenster, Türen) liegen als `<ID>.json` im Ordner ihres Hosts.
+  (`genericObject`); Subblöcke (Fenster, Türen und was darin sitzt) liegen als
+  `<ID>.json` im Ordner ihres obersten Blocks.
 - `assets/<ID>/`: eine importierte Datei mit ihrer `asset.json`, auf die ein Objekt verweist.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
   Aufbauten …).
@@ -333,7 +334,8 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Regeln
 
-- Die Freiform steht auf einem Base Storey des Projekts (references.baseStorey).
+- Die Freiform steht als Block (role block) auf einem Base Storey des Projekts (references.baseStorey).
+- Die Freiform sitzt als Subblock (role subblock) in einem Bauteil beliebiger Art (references.hostRef), ohne eigenen Base Storey; die Datei liegt im Ordner ihres obersten Blocks (sonst subblockOutsideBlockFolder), und die Hosts bilden keine Schleife (sonst hostCycle).
 - Die Freiform liegt auf einem Layer des Projekts (layerRef).
 - Die Freiform ist ein Quader: parameters.size nennt Breite, Tiefe und Höhe in Metern, jede größer als 0.
 - Kein Befehl legt eine Freiform an, verschiebt sie im Grundriss oder ändert ihre Größe; ihr Werkzeug ist noch nicht gebaut.
@@ -349,7 +351,8 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Regeln
 
-- Das Objekt steht auf einem Base Storey des Projekts (references.baseStorey).
+- Das Objekt steht als Block (role block) auf einem Base Storey des Projekts (references.baseStorey).
+- Das Objekt sitzt als Subblock (role subblock) in einem Bauteil beliebiger Art (references.hostRef), ohne eigenen Base Storey; die Datei liegt im Ordner seines obersten Blocks (sonst subblockOutsideBlockFolder), und die Hosts bilden keine Schleife (sonst hostCycle).
 - Das Objekt liegt auf einem Layer des Projekts (layerRef).
 - Das Objekt ist ein importiertes Mesh (parameters.kind assetReference) und nennt ein bestehendes Asset des Projekts (parameters.assetRef); einen Grundkörper (primitive) kennt es nicht, das ist eine Freiform (freeform).
 
@@ -4406,19 +4409,23 @@ Freier Text eines 3D Object im Feld `description` seines Project Record, direkt 
 _Avoid_: Kommentar, Notiz
 
 **Block**:
-3D Object, das allein steht, z. B. eine Wand.
+3D Object, das allein auf einem Storey steht, z. B. eine Wand (`role` `block`). Sein Ordner `objects/<ID>/` enthält auch die Dateien aller Subblocks, die auf irgendeiner Ebene in ihm sitzen ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
 _Avoid_: Host Object
 
 **Subblock**:
-3D Object, das nur in seinem Host existiert, z. B. ein Fenster. Kann selbst Subblocks haben, ohne Tiefenbegrenzung. Darf aus seinem Host herausragen (kein Fehler, keine Warnung), muss ihn aber immer berühren ([ADR 0018](docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)).
+3D Object, das nur in seinem Host existiert, z. B. ein Fenster (`role` `subblock`). Fenster und Tür sind immer Subblock, Freiform und Objekt dürfen Block oder Subblock sein. Kann selbst Subblocks haben, ohne Tiefenbegrenzung; seine Datei liegt immer im Ordner des obersten Blocks ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)). Darf aus seinem Host herausragen (kein Fehler, keine Warnung), muss ihn aber immer berühren ([ADR 0018](docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)).
 _Avoid_: Child Object
+
+**hostRef**:
+Feld `references.hostRef` eines Subblocks mit der ID seines Hosts, eines Bauteils beliebiger Art. Von Host zu Host führt es zum obersten Block (Host-Kette). Eine Schleife ist der Validation Error `hostCycle`, eine Datei außerhalb des Ordners des obersten Blocks `subblockOutsideBlockFolder` ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
+_Avoid_: Parent, parentRef
 
 **Freeform (Freiform)**:
 Element ohne Werkzeug, gezeichnet oder per Node Workflow aufgebaut: ein Main Node (3D: Position, Geschoss, Drehung und Standard-Baustoff; 2D: die View) und einfache Nodes. Feld `type` `freeform`, IDs `freeform-001` ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)). Bis ihr Main Node und ihre Nodes gebaut sind (M11), ist sie ein Quader mit `parameters.size`. Parametrische und mitgelieferte Elemente der Library sind Freeforms; ein importiertes Mesh ist ein Object. In 2D ist sie ein Annotation Object der View.
 _Avoid_: Base, Grundkörper, genericObject (das ist das Object)
 
 **Object (Objekt)**:
-3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form (`parameters.kind` `assetReference`; ein Grundkörper `primitive` ist ein Validation Error, das ist eine Freeform). Liegt wie die Freiform-Vorlagen in der Library. Kann keine Subblocks aufnehmen.
+3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form (`parameters.kind` `assetReference`; ein Grundkörper `primitive` ist ein Validation Error, das ist eine Freeform). Liegt wie die Freiform-Vorlagen in der Library. Darf wie die Freeform in einem Bauteil sitzen und selbst Subblocks aufnehmen ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
 _Avoid_: Bibliotheksobjekt (für mitgelieferte parametrische Elemente, das sind Freeforms), Asset (das ist die Datei)
 
 **Library (Bibliothek)**:
@@ -4450,7 +4457,7 @@ Das Koordinatensystem des Projekts, in Metern. Im Grundriss zeigt +x nach rechts
 _Avoid_: Weltkoordinaten, Raster
 
 **Hosting Relationship**:
-Beziehung, in der ein Block einem Subblock Platz und Kontext gibt. Wird der Host gelöscht, gehen alle abhängigen Elemente mit.
+Beziehung, in der ein Host, Block oder Subblock, einem Subblock Platz und Kontext gibt (`hostRef`). Wird der Host gelöscht, gehen alle abhängigen Elemente mit, auf jeder Ebene.
 _Avoid_: Folder Containment
 
 **Dependency Relationship**:

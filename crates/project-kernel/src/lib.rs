@@ -31,6 +31,7 @@ mod door_creation;
 mod freeform_migration;
 mod general_material;
 mod hatch_orientation;
+mod host_chain;
 mod id_aliases;
 mod id_counters;
 mod id_migration;
@@ -162,6 +163,7 @@ pub use freeform_migration::{
     migrate_freeforms_in_folder, with_freeforms_as_in, with_migrated_freeforms,
 };
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
+pub use host_chain::HostChain;
 pub use id_aliases::{IdAlias, id_aliases};
 pub use id_migration::migrate_to_branch_ids;
 pub use id_rewrite::{OldId, rename_ids, renamed_id_line, with_renamed_ids};

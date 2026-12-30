@@ -463,3 +463,57 @@ fn the_tool_and_the_system_text_name_the_findings() {
         tool.description
     );
 }
+
+/// Every component of the overview entries `entries` and of their `subblocks`, at any depth.
+fn all_components(entries: &serde_json::Value) -> Vec<&serde_json::Value> {
+    entries
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|entry| std::iter::once(entry).chain(all_components(&entry["subblocks"])))
+        .collect()
+}
+
+/// Every host of a circle has a host itself, so none is a root of the tree of hosts (#637).
+#[test]
+fn the_overview_shows_each_component_of_a_circle_of_hosts_once_with_the_error() {
+    let user_data = UserDataFolder::new();
+    let provider = Arc::new(ScriptedProvider::from_json(r#"[{ "text": "Ok." }]"#).unwrap());
+    let project = support::fixture_project("invalid-host-cycle");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.add_ai_provider("fake", "Fake", provider.clone());
+    orchestrator.open_project(project.path()).unwrap();
+
+    run_ai_order(
+        &Mutex::new(orchestrator),
+        &ask("Was ist falsch?"),
+        &AiCancel::new(),
+    );
+
+    let context = &provider.requests()[0].system;
+    let (_, overview) = context
+        .split_once("Übersicht des Modells (JSON):\n")
+        .expect("the overview");
+    let overview: serde_json::Value = serde_json::from_str(overview).unwrap();
+    let mut shown: Vec<(&str, Option<&str>)> = all_components(&overview["components"])
+        .into_iter()
+        .map(|entry| {
+            (
+                entry["id"].as_str().unwrap(),
+                entry["findings"][0]["code"].as_str(),
+            )
+        })
+        .collect();
+    shown.sort();
+    assert_eq!(
+        shown,
+        [
+            ("freeform-001", Some("hostCycle")),
+            ("freeform-002", Some("hostCycle")),
+            ("freeform-003", None),
+            ("freeform-004", Some("hostCycle")),
+            ("wall-001", None),
+        ],
+        "{overview}"
+    );
+}
