@@ -366,32 +366,55 @@ fn a_new_field_of_a_storey_is_an_updated_storey() {
 }
 
 #[test]
-fn deleting_a_wall_with_its_openings_is_one_entry_of_the_wall() {
+fn what_is_deleted_with_a_wall_has_an_entry_of_its_own_and_one_together_in_the_short_form() {
+    // wall-001 with window-001, in it freeform-001 and in that freeform-002.
+    let before =
+        load_project(fixture_path("valid-wall-nested-subblocks")).expect("fixture should load");
     let fixture = ProjectFixture::new();
-    for opening in ["door-001", "window-001"] {
+    for path in ["cad/layers.json", "storeys.json", "project.json"] {
         fixture.write(
-            &format!("objects/wall-001/{opening}.json"),
-            std::fs::read_to_string(
-                fixture_path("valid-wall-hosted-opening")
-                    .join(format!("objects/wall-001/{opening}.json")),
-            )
-            .expect("fixture opening should be readable"),
+            path,
+            std::fs::read_to_string(fixture_path("valid-wall-nested-subblocks").join(path))
+                .expect("fixture record should be readable"),
         );
     }
-    let before = load_project(fixture.path()).expect("before snapshot should load");
     std::fs::remove_dir_all(fixture.path().join("objects/wall-001"))
         .expect("wall folder should be removed");
     let after = load_project(fixture.path()).expect("after snapshot should load");
 
     let summary = summarize_project_change(&before, &after);
 
-    assert_eq!(summary.entries().len(), 1, "{summary:?}");
-    let wall = entry(&summary, "wall-001");
-    assert_eq!(wall.operation(), ChangeOperation::Deleted);
-    assert_eq!(wall.deleted_subblocks(), ["door-001", "window-001"]);
+    let entries: Vec<_> = summary
+        .entries()
+        .iter()
+        .map(|entry| (entry.entity_id(), entry.operation(), entry.host_id()))
+        .collect();
+    let deleted = ChangeOperation::Deleted;
+    assert_eq!(
+        entries,
+        [
+            ("freeform-001", deleted, Some("window-001")),
+            ("freeform-002", deleted, Some("freeform-001")),
+            ("wall-001", deleted, None),
+            ("window-001", deleted, Some("wall-001")),
+        ]
+    );
+    assert_eq!(
+        entry(&summary, "wall-001").summary(),
+        "Deleted 3D Object wall-001"
+    );
+
+    let short = summary.folded();
+    assert_eq!(short.entries().len(), 1, "{short:?}");
+    let wall = entry(&short, "wall-001");
+    assert_eq!(wall.operation(), deleted);
+    assert_eq!(
+        wall.deleted_subblocks(),
+        ["freeform-001", "freeform-002", "window-001"]
+    );
     assert_eq!(
         wall.summary(),
-        "Deleted 3D Object wall-001 with door-001, window-001"
+        "Deleted 3D Object wall-001 with freeform-001, freeform-002, window-001"
     );
 }
 

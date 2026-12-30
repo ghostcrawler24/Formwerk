@@ -1377,7 +1377,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "references.connections.body",
@@ -1405,7 +1404,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "references.connections.end",
@@ -1433,7 +1431,6 @@
               "name": "Wand",
               "operation": "updated",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "references.connections",
@@ -1504,7 +1501,6 @@
               "name": "Wand",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             },
@@ -1514,7 +1510,6 @@
               "name": "Wand",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             }

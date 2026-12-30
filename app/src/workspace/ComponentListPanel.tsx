@@ -70,8 +70,8 @@ export function placedNextToChat(
 /**
  * The panel „Bauteile“ (#224): the components of the open project by name, else by ID, as
  * the orchestrator lists them (`componentList`, loaded anew for every new state of the project), no
- * parameters. Without a selection they stand by Storey, each Subblock (window, door)
- * indented under its host; with one, the components selected in the view shown (read from
+ * parameters. Without a selection they stand by Storey, each Subblock indented under its host, at
+ * every depth (#641); with one, the components selected in the view shown (read from
  * `targets`) stand at the top with their Subblocks, under „Auswahl“. A click on a row selects
  * that component in the view shown instead of its selection.
  *
@@ -82,8 +82,9 @@ export function placedNextToChat(
  *
  * Only the visible rows are in the DOM (#626), with the row that has the focus and the rows
  * beside it, and for each row the heading of its group and all its hosts; each
- * row says its position in its list. A selection that does not come from a click in the list
- * scrolls the group „Auswahl“ into view.
+ * row says its level and its position in its list. A selection that does not come from a click
+ * in the list scrolls its first component into view, with the head of the group „Auswahl“ where
+ * both fit.
  *
  * The button „Unter dem Chat“ puts the list below the KI-Chat instead of above it, for the
  * session (`placement`).
@@ -160,9 +161,14 @@ export function ComponentListPanel({
   // A selection made in the model brings its rows, at the top of the list, into view.
   const fromList = useRef<string | null>(null);
   const followed = useRef("");
+  const visible = (virtualizer.scrollRect?.height ?? 0) > 0;
   const selection = [...(selected ?? NOTHING)].sort().join(" ");
   useEffect(() => {
     if (selection === followed.current) {
+      return;
+    }
+    // Hidden, e.g. behind another tab, nothing scrolls: once it is shown again.
+    if (!visible) {
       return;
     }
     // The list may not have the selected components yet.
@@ -171,10 +177,17 @@ export function ComponentListPanel({
     }
     followed.current = selection;
     if (selection !== "" && selection !== fromList.current) {
-      virtualizer.scrollToIndex(0);
+      const first = rows.findIndex((row) => row.kind === "component" && selected?.has(row.entry.id));
+      // How far the list must scroll at least to show the end of that row.
+      const [least] = virtualizer.getOffsetForIndex(first, "end") ?? [0];
+      if (least > 0) {
+        virtualizer.scrollToIndex(first, { align: "center" });
+      } else {
+        virtualizer.scrollToIndex(0);
+      }
     }
     fromList.current = null;
-  }, [selection, groups, virtualizer]);
+  }, [selection, selected, visible, groups, rows, virtualizer]);
 
   const select = (entityId: string) => {
     fromList.current = entityId;
@@ -237,6 +250,7 @@ export function ComponentListPanel({
       key={row.entry.id}
       className="component-list-item"
       style={{ paddingTop: above }}
+      aria-level={row.depth + 1}
       aria-posinset={row.position}
       aria-setsize={row.count}
     >

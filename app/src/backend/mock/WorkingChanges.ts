@@ -62,8 +62,8 @@ export function namedParameter<T extends { readonly path: string }>(record: Mock
 /**
  * The Working Changes from `committed`, the state of the last Model Commit (`null` before the
  * first one: an empty project), to `current`, in the kernel's order: updated, then created,
- * then deleted, each by record path and ID. A deleted subblock whose host is deleted too stands
- * in the entry of its topmost deleted host.
+ * then deleted, each by record path and ID; what was deleted with its host has an entry of its
+ * own (#641).
  */
 export function workingChanges(
   committed: MockProjectState | null,
@@ -84,7 +84,6 @@ export function workingChanges(
     name: record.name,
     operation,
     hostId: record.hostId,
-    deletedSubblocks: [],
     parameters: parameters.map((parameter) => namedParameter(record, parameter)),
     validation: validationOf(project, record.recordPath),
     recordPath: record.recordPath,
@@ -124,7 +123,7 @@ export function workingChanges(
   );
   const blocked = commitBlocked(current.project);
   return {
-    entries: foldDeletedSubblocks(entries).map(({ recordPath: _recordPath, ...change }) => change),
+    entries: entries.map(({ recordPath: _recordPath, ...change }) => change),
     ...(blocked === null ? {} : { commitBlocked: blocked }),
   };
 }
@@ -188,9 +187,11 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
         },
       });
     } else {
-      // The scene has only the mesh of a component no tool draws; its ID names the kind.
+      // The scene has at most the mesh of a component no tool draws, whose ID names the kind; its
+      // host stands in the Bauteil-Liste.
       const freeform = idForm(entityId)?.prefix === "freeform";
-      object(slab ? "Decke" : freeform ? "Freiform" : "Bauteil", null, null);
+      const listed = state.components?.find(({ id }) => id === entityId);
+      object(slab ? "Decke" : freeform ? "Freiform" : "Bauteil", listed?.hostId ?? null, null);
     }
   }
   for (const storey of project.storeys) {
@@ -344,53 +345,4 @@ export function sameJson(left: JsonValue, right: JsonValue): boolean {
 
 function stateOf(value: JsonValue | undefined): ParameterState {
   return value === undefined ? { state: "missing" } : { state: "set", value };
-}
-
-/**
- * `entries` with each deleted one whose host is deleted too moved into the entry of its
- * topmost deleted host, which takes over its check.
- */
-function foldDeletedSubblocks<T extends WorkingChange>(entries: T[]): T[] {
-  const deletedHosts = new Map(
-    entries
-      .filter(({ operation }) => operation === "deleted")
-      .map(({ entityId, hostId }) => [entityId, hostId] as const),
-  );
-  const topmostDeletedHost = (entityId: string): string | null => {
-    const visited = new Set([entityId]);
-    let topmost: string | null = null;
-    let host = deletedHosts.get(entityId);
-    while (host !== undefined && host !== null && deletedHosts.has(host)) {
-      if (visited.has(host)) {
-        return null;
-      }
-      visited.add(host);
-      topmost = host;
-      host = deletedHosts.get(host);
-    }
-    return topmost;
-  };
-  const kept: T[] = [];
-  const folded: [string, T][] = [];
-  for (const entry of entries) {
-    const host = entry.operation === "deleted" ? topmostDeletedHost(entry.entityId) : null;
-    if (host === null) {
-      kept.push({ ...entry, deletedSubblocks: [] });
-    } else {
-      folded.push([host, entry]);
-    }
-  }
-  const severity = { valid: 0, warning: 1, error: 2 } as const;
-  for (const [hostId, subblock] of folded) {
-    const host = kept.find(
-      (entry) => entry.operation === "deleted" && entry.entityId === hostId,
-    );
-    if (host !== undefined) {
-      host.deletedSubblocks.push(subblock.entityId);
-      if (severity[subblock.validation] > severity[host.validation]) {
-        host.validation = subblock.validation;
-      }
-    }
-  }
-  return kept;
 }

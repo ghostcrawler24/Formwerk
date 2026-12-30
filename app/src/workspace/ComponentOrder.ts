@@ -1,4 +1,5 @@
 import type { ComponentEntry, ProjectStorey } from "../backend/BackendClient";
+import { hostTree, type Hosted } from "./HostTree";
 
 /** The title of the group at the top of the Bauteil-Liste that holds the selected components. */
 export const SELECTION_GROUP_TITLE = "Auswahl";
@@ -6,11 +7,8 @@ export const SELECTION_GROUP_TITLE = "Auswahl";
 /** The title of the group of the components that stand on no Storey of the project. */
 export const NO_STOREY_GROUP_TITLE = "Ohne Geschoss";
 
-/** A component of the list with the Subblocks it hosts (windows, doors), in project order. */
-export interface ComponentRow {
-  readonly entry: ComponentEntry;
-  readonly subblocks: readonly ComponentRow[];
-}
+/** A component of the list with the Subblocks it hosts, each with its own, in project order. */
+export type ComponentRow = Hosted<ComponentEntry>;
 
 /** A part of the list under one heading. */
 export interface ComponentGroup {
@@ -22,39 +20,26 @@ export interface ComponentGroup {
 
 /**
  * The Bauteil-Liste as the panel shows it: without a selection the components by Storey in
- * the order of `storeys`, each with its Subblocks; with one, the selected components with
- * their Subblocks first in the group „Auswahl“, the others after them by Storey. A
- * component stands on top when it or one of its Subblocks is selected. A Subblock whose
- * host the list lacks counts as a component of its own. Components on no Storey of the
- * project come last; a Storey without components has no group.
+ * the order of `storeys`, each with its Subblocks at every depth ({@link hostTree}); with one,
+ * the selected components with their Subblocks first in the group „Auswahl“, the others after
+ * them by Storey. The Block on top gives the Storey of its whole chain, and moves up with it when
+ * it or anything in it is selected. A Subblock whose host the list lacks counts as a component
+ * of its own. Components on no Storey of the project come last; a Storey without components has
+ * no group.
  */
 export function groupComponents(
   entries: readonly ComponentEntry[],
   storeys: readonly ProjectStorey[],
   selected: ReadonlySet<string>,
 ): ComponentGroup[] {
-  const ids = new Set(entries.map((entry) => entry.id));
-  const subblocksOf = new Map<string, ComponentEntry[]>();
-  const blocks: ComponentEntry[] = [];
-  for (const entry of entries) {
-    const host = entry.hostId ?? null;
-    if (host === null || !ids.has(host)) {
-      blocks.push(entry);
-    } else {
-      subblocksOf.set(host, [...(subblocksOf.get(host) ?? []), entry]);
-    }
-  }
-  const rowOf = (entry: ComponentEntry): ComponentRow => ({
-    entry,
-    subblocks: (subblocksOf.get(entry.id) ?? []).map((subblock) => ({
-      entry: subblock,
-      subblocks: [],
-    })),
-  });
-  const isSelected = ({ entry, subblocks }: ComponentRow) =>
-    selected.has(entry.id) || subblocks.some((subblock) => selected.has(subblock.entry.id));
+  const rows = hostTree(
+    entries,
+    ({ id }) => id,
+    ({ hostId }) => hostId,
+  );
+  const isSelected = ({ entry, subblocks }: ComponentRow): boolean =>
+    selected.has(entry.id) || subblocks.some(isSelected);
 
-  const rows = blocks.map(rowOf);
   const groups: ComponentGroup[] = [];
   const top = rows.filter(isSelected);
   if (top.length > 0) {

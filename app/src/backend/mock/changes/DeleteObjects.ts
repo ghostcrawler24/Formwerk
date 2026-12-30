@@ -12,8 +12,9 @@ import { undrawnAmong } from "../Undrawn";
 /**
  * Deletes the walls, slabs, windows and doors `entityIds`, the components the mock knows (from
  * the scenes and the geometry hints), and those no scene draws (from the Bauteil-Liste), with
- * the kernel's texts for no ID and an unknown one. The windows and doors of a deleted wall go
- * with it (#332); a deleted window leaves its wall as it is. Every deletion is accepted.
+ * the kernel's texts for no ID and an unknown one. What sits in a deleted component goes with it
+ * (#332), at any depth (#641); a deleted window leaves its wall as it is. Every deletion is
+ * accepted.
  */
 export function deleteObjects(entityIds: string[]): MockChange {
   return (state, numbers) => {
@@ -29,6 +30,21 @@ export function deleteObjects(entityIds: string[]): MockChange {
     }
 
     const deleted = new Set(entityIds);
+    const hosted = [
+      ...project.scenes.flatMap((scene) =>
+        (scene.openings ?? []).map(({ entityId, hostId }) => ({ id: entityId, hostId })),
+      ),
+      ...(state.components ?? []),
+    ];
+    // Level by level, until none is added.
+    for (let before = 0; before < deleted.size; ) {
+      before = deleted.size;
+      for (const { id, hostId } of hosted) {
+        if (hostId != null && deleted.has(hostId)) {
+          deleted.add(id);
+        }
+      }
+    }
     const changed: ProjectState = {
       ...project,
       geometryHints: project.geometryHints.filter((hint) => !deleted.has(hint.entityId)),
@@ -36,9 +52,7 @@ export function deleteObjects(entityIds: string[]): MockChange {
         ...scene,
         meshes: scene.meshes.filter((mesh) => !deleted.has(mesh.entityId)),
         slabs: scene.slabs?.filter((slab) => !deleted.has(slab.entityId)),
-        openings: scene.openings?.filter(
-          ({ entityId, hostId }) => !deleted.has(entityId) && !deleted.has(hostId),
-        ),
+        openings: scene.openings?.filter(({ entityId }) => !deleted.has(entityId)),
         // A wall connected to a deleted one loses that connection.
         walls: scene.walls
           .filter((wall) => !deleted.has(wall.entityId))
@@ -49,9 +63,7 @@ export function deleteObjects(entityIds: string[]): MockChange {
     const wall = highestNumber(entityIdsOf(project), "wall", numbers.wall);
     const slab = highestNumber(entityIdsOf(project), "slab", numbers.slab);
     const window = highestNumber(entityIdsOf(project), "window", numbers.window ?? 0);
-    const components = state.components?.filter(
-      ({ id, hostId }) => !deleted.has(id) && (hostId == null || !deleted.has(hostId)),
-    );
+    const components = state.components?.filter(({ id }) => !deleted.has(id));
     const next = {
       ...state,
       project: changed,

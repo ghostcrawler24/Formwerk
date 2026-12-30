@@ -49,7 +49,7 @@ Mit [#637](https://github.com/ghostcrawler24/Formwerk/issues/637) gebaut sind di
 - **Löschen** nimmt alles mit, was im Bauteil sitzt, auf jeder Ebene. Jede ID wird stillgelegt ([ADR 0019](0019-id-system-branch-id-und-main-id.md)), und *Rückgängig* stellt alle Dateien wieder her.
 - **Detail zurücknehmen** geht nur ohne eigene Subblocks: Die Werte wandern in den Host zurück, die Datei verschwindet, die ID bleibt stillgelegt.
 - **Löschen eines `part`** nimmt es ebenso zurück und löscht seine Subblocks. Ein Detail ist nie weg, solange sein Host lebt; wird der Host mitgelöscht, wird nichts zurückgeschrieben.
-- **Working Changes** zeigen je gelöschter Ebene einen Eintrag, eingerückt unter dem obersten. Der vorgeschlagene Titel des Model Commit fasst sie weiter zusammen.
+- **Working Changes** zeigen je gelöschter Ebene einen Eintrag, eingerückt unter seinem Host. Zusammengefasst sind sie nur in der Kurzform der Change Summary (`ChangeSummary::folded`), für einen vorgeschlagenen Titel des Model Commit; heute nutzt sie `cad-agent-kernel summarize`, das Titelfeld ist noch leer.
 
 ### Merge
 
