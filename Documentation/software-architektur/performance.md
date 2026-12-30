@@ -1,7 +1,7 @@
 # Performance-Verbesserungen
 
 Stand: 24.11.2026, eingeplant am 26.11.2026 als M26–M30 (siehe unten). Grundlage ist eine
-Code-Analyse; die Messwerte vor M26 stehen in [Abschnitt 12](#12-messungen). Anlass: Das Projekt `Test-8` (420 Wände, 81 Decken,
+Code-Analyse; die Messwerte vor und nach M26 stehen in [Abschnitt 12](#12-messungen). Anlass: Das Projekt `Test-8` (420 Wände, 81 Decken,
 3 Geschosse, 501 Objekte) friert die App beim Öffnen ein. Ziel: 1000–5000 Elemente öffnen
 und bearbeiten, ohne Absturz und ohne Freeze.
 
@@ -446,7 +446,7 @@ flowchart LR
   Änderungen suchen in einer selbst abgeleiteten Wandliste weiter linear (`reference_side_switch.rs`,
   `slab_from_walls.rs`), und die Prüfung der Typ-Codes vergleicht über alle CAD-Attribute
   (`cad_validation.rs`).
-- **Richtwert** (Release, erzeugte Projekte, andere Läufe daneben; die Messung nach M26 folgt in
+- **Richtwert** (Release, erzeugte Projekte, andere Läufe daneben; die Messung nach M26 steht in
   Abschnitt 12): `derive_wall_parameters` bei 1000 Elementen 10,0 → 1,2 s, bei 2500
   165 → 3,6 s; Prüfen bei 2500 6,2 → 1,7 s.
 
@@ -503,7 +503,7 @@ flowchart TD
   Ableitens. Die Tabellen von Wand, Decke, Fenster und Tür (`component/*/fields.rs`) entstehen
   jetzt einmal; das macht auch das Prüfen schneller.
 - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; die Messung nach
-  M26 folgt in Abschnitt 12): Ableiten beim Öffnen bei 1000 Elementen 2,6–3,2 → 0,18 s, bei 2500
+  M26 steht in Abschnitt 12): Ableiten beim Öffnen bei 1000 Elementen 2,6–3,2 → 0,18 s, bei 2500
   7,5–7,7 → 0,35 s.
 - **Verschneidung (#497):** Das Modell hält je Bauteil einen `JoinBody` (Layer, Hüllquader,
   Umriss im Grundriss) mit seinen Partnern (`join_bodies()`,
@@ -590,7 +590,7 @@ flowchart TD
   - Klonen öffnet über denselben Weg. Eine Migration lädt zusätzlich die Stände der Branches,
     die sie umstellt.
   - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; die Messung nach
-    M26 folgt in Abschnitt 12): Öffnen im Orchestrator bei 1000 Elementen 1,1–1,8 → 0,5–0,6 s,
+    M26 steht in Abschnitt 12): Öffnen im Orchestrator bei 1000 Elementen 1,1–1,8 → 0,5–0,6 s,
     bei 2500 3,1–4,9 → 1,5–2,2 s. Ohne den ersten Lauf nach dem Build: Er lud 8,6 s (1000) und
     18,9 s (2500), vermutlich weil die Dateien nicht mehr im Cache von Windows lagen. Dieses
     erste Lesen von der Platte bleibt auch bei einem einzigen Laden.
@@ -1490,6 +1490,184 @@ als *Korrektur* markiert.
 ## 12. Messungen
 
 Gemessen mit dem Mess-Skript (`tools/performance/measure.ts`, Aufruf in [`app/README.md`](../../app/README.md#zeiten-messen-mit-dem-mess-skript)). Je Lauf: Projekt öffnen, Tab *3D* zeigen, im Grundriss eine Wand anlegen.
+
+### Nach M26 (30.12.2026)
+
+- **Rechner und Projekte:** dieselben wie vor M26.
+- **Stand der App:** Commit `f8d0ab24` (alle Tickets von M26 bis auf den Index der Decken, siehe unten).
+- **Läufe:** Median, in Klammern die Spanne; ohne Klammer ein Lauf. Release: `Test-8` und 1000 je 3, 2500 und 5000 je 2. Debug: `Test-8` und 1000 je 2, 2500 und 5000 je 1. Alle ganz gemessen (Öffnen, Tab *3D*, Wand), Zeitlimit 600 s, von keinem erreicht. Die Frage nach der ID-Umstellung bei `Test-8` schloss das Skript mit *Abbrechen*.
+- **Mitläufer:** Bei der Kontrolle vor und nach jedem Block und einmal je Minute lief kein anderer Bau- oder Testlauf. Die ersten Release-Läufe liefen neben fremden Builds; sie sind verworfen und wiederholt.
+
+**Vergleich im Release-Build**, *Gesamt vom Aufruf bis zum Bild*; vor M26 ohne die JSON-Messung des Profils, die es heute nicht mehr gibt:
+
+| Projekt | Öffnen vorher | Öffnen nachher | Wand vorher | Wand nachher | Folgeaufrufe nach der Wand |
+| --- | --- | --- | --- | --- | --- |
+| `Test-8` | 104,9 s | **40,6 s** | 66,9 s | **2,2 s** | 14,4 → 0,5 s |
+| 1000 | 61,1 s | **21,8 s** | 38,4 s | **1,2 s** | 10,3 → 0,3 s |
+| 2500 | 539,2 s | **58,0 s** | nicht gemessen | **3,6 s** | – |
+| 5000 | über 180 s | **126,1 s** | nicht gemessen | **7,7 s** | – |
+
+#### `Test-8` nach M26
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 3 von 3 ganz gemessen | 2 von 2 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 4,2 s (4,2 s – 9,4 s) · 1× | 7,4 s (4,1 s – 10,6 s) · 1× |
+| t1 Prüfen | 117 ms (85 ms – 125 ms) · 1× | 131 ms (109 ms – 152 ms) · 1× |
+| t2 Ableiten | 155 ms (117 ms – 173 ms) · 1× | 185 ms (159 ms – 211 ms) · 1× |
+| t3 OCCT | 33,1 s (29,6 s – 35,4 s) · 1241× | 36,6 s (30,5 s – 42,7 s) · 1241× |
+| t4 `ProjectState` bauen | 32 ms (30 ms – 40 ms) · 1× | 61 ms (51 ms – 71 ms) · 1× |
+| Übriges im Backend | 637 ms (615 ms – 673 ms) | 679 ms (611 ms – 747 ms) |
+| Backend gesamt | 39,9 s (38,3 s – 40,5 s) | 45,0 s (42,1 s – 47,9 s) |
+| t5 + t6 JSON, IPC und Parsen | 205 ms (194 ms – 245 ms) | 795 ms (641 ms – 949 ms) |
+| davon t5 JSON serialisieren | 49 ms (47 ms – 59 ms) · 1× | 637 ms (501 ms – 773 ms) · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 221 ms (202 ms – 223 ms) · 1× | 262 ms (217 ms – 308 ms) · 1× |
+| t8 `setScene` Grundriss | 67 ms (50 ms – 68 ms) · 1× | 62 ms (53 ms – 71 ms) · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 614 ms (456 ms – 654 ms) | 639 ms (515 ms – 764 ms) |
+| Gesamt vom Aufruf bis zum Bild | 40,6 s (39,2 s – 41,5 s) | 46,5 s (43,3 s – 49,7 s) |
+| Folgeaufrufe im Backend danach | 1,1 s (883 ms – 1,1 s) · 48× | 1,1 s (1,0 s – 1,1 s) · 48× |
+| Größe der Antwort | 12,6 MB (12,6 MB – 12,6 MB) | 12,6 MB (12,6 MB – 12,6 MB) |
+| **Wand anlegen** |  |  |
+| t1 Laden | 304 ms (222 ms – 310 ms) · 1× | 284 ms (250 ms – 318 ms) · 1× |
+| t1 Prüfen | 82 ms (79 ms – 82 ms) · 1× | 98 ms (97 ms – 98 ms) · 1× |
+| t2 Ableiten | 116 ms (109 ms – 125 ms) · 1× | 136 ms (135 ms – 137 ms) · 1× |
+| t3 OCCT | 574 ms (463 ms – 690 ms) · 9× | 552 ms (471 ms – 634 ms) · 9× |
+| t4 `ProjectState` bauen | 28 ms (26 ms – 34 ms) · 1× | 54 ms (49 ms – 60 ms) · 1× |
+| Übriges im Backend | 74 ms (68 ms – 78 ms) | 93 ms (82 ms – 105 ms) |
+| Backend gesamt | 1,2 s (967 ms – 1,3 s) | 1,2 s (1,1 s – 1,4 s) |
+| t5 + t6 JSON, IPC und Parsen | 201 ms (192 ms – 228 ms) | 684 ms (676 ms – 693 ms) |
+| davon t5 JSON serialisieren | 49 ms (46 ms – 61 ms) · 1× | 526 ms (505 ms – 547 ms) · 1× |
+| t8 `setScene` Grundriss | 81 ms (65 ms – 83 ms) · 1× | 72 ms (61 ms – 84 ms) · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 662 ms (522 ms – 687 ms) | 671 ms (554 ms – 787 ms) |
+| Gesamt vom Aufruf bis zum Bild | 2,2 s (1,7 s – 2,3 s) | 2,6 s (2,4 s – 2,9 s) |
+| Folgeaufrufe im Backend danach | 547 ms (436 ms – 587 ms) · 31× | 512 ms (456 ms – 568 ms) · 31× |
+| Größe der Antwort | 12,6 MB (12,6 MB – 12,6 MB) | 12,6 MB (12,6 MB – 12,6 MB) |
+
+#### 1000 Elemente (erzeugt) nach M26
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 3 von 3 ganz gemessen | 2 von 2 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 2,8 s (2,7 s – 6,9 s) · 1× | 5,6 s (3,1 s – 8,1 s) · 1× |
+| t1 Prüfen | 68 ms (62 ms – 74 ms) · 1× | 101 ms (98 ms – 104 ms) · 1× |
+| t2 Ableiten | 89 ms (77 ms – 92 ms) · 1× | 117 ms (109 ms – 125 ms) · 1× |
+| t3 OCCT | 18,0 s (17,8 s – 18,3 s) · 1000× | 21,3 s (20,9 s – 21,6 s) · 1000× |
+| t4 `ProjectState` bauen | 27 ms (26 ms – 30 ms) · 1× | 51 ms (51 ms – 51 ms) · 1× |
+| Übriges im Backend | 77 ms (76 ms – 77 ms) | 103 ms (102 ms – 104 ms) |
+| Backend gesamt | 21,1 s (20,9 s – 25,4 s) | 27,2 s (25,1 s – 29,3 s) |
+| t5 + t6 JSON, IPC und Parsen | 157 ms (153 ms – 158 ms) | 661 ms (646 ms – 675 ms) |
+| davon t5 JSON serialisieren | 41 ms (40 ms – 44 ms) · 1× | 534 ms (527 ms – 541 ms) · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 171 ms (171 ms – 174 ms) · 1× | 209 ms (189 ms – 230 ms) · 1× |
+| t8 `setScene` Grundriss | 61 ms (60 ms – 65 ms) · 1× | 69 ms (60 ms – 78 ms) · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 537 ms (496 ms – 538 ms) | 593 ms (573 ms – 614 ms) |
+| Gesamt vom Aufruf bis zum Bild | 21,8 s (21,6 s – 26,2 s) | 28,5 s (26,5 s – 30,6 s) |
+| Folgeaufrufe im Backend danach | 526 ms (460 ms – 579 ms) · 48× | 605 ms (599 ms – 612 ms) · 48× |
+| Größe der Antwort | 9,4 MB (9,4 MB – 9,4 MB) | 9,4 MB (9,4 MB – 9,4 MB) |
+| **Wand anlegen** |  |  |
+| t1 Laden | 220 ms (216 ms – 257 ms) · 1× | 287 ms (281 ms – 294 ms) · 1× |
+| t1 Prüfen | 58 ms (56 ms – 69 ms) · 1× | 98 ms (97 ms – 98 ms) · 1× |
+| t2 Ableiten | 74 ms (73 ms – 76 ms) · 1× | 111 ms (110 ms – 113 ms) · 1× |
+| t3 OCCT | 7,4 ms (7,4 ms – 7,8 ms) · 2× | 11 ms (10 ms – 11 ms) · 2× |
+| t4 `ProjectState` bauen | 23 ms (22 ms – 31 ms) · 1× | 55 ms (53 ms – 57 ms) · 1× |
+| Übriges im Backend | 56 ms (53 ms – 58 ms) | 81 ms (75 ms – 86 ms) |
+| Backend gesamt | 449 ms (431 ms – 484 ms) | 643 ms (631 ms – 655 ms) |
+| t5 + t6 JSON, IPC und Parsen | 137 ms (136 ms – 175 ms) | 612 ms (562 ms – 662 ms) |
+| davon t5 JSON serialisieren | 36 ms (36 ms – 47 ms) · 1× | 497 ms (458 ms – 535 ms) · 1× |
+| t8 `setScene` Grundriss | 59 ms (52 ms – 71 ms) · 1× | 65 ms (58 ms – 72 ms) · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 570 ms (517 ms – 646 ms) | 588 ms (539 ms – 637 ms) |
+| Gesamt vom Aufruf bis zum Bild | 1,2 s (1,2 s – 1,4 s) | 1,9 s (1,8 s – 2,0 s) |
+| Folgeaufrufe im Backend danach | 263 ms (231 ms – 280 ms) · 31× | 282 ms (250 ms – 315 ms) · 31/29× |
+| Größe der Antwort | 9,4 MB (9,4 MB – 9,4 MB) | 9,4 MB (9,4 MB – 9,4 MB) |
+
+#### 2500 Elemente (erzeugt) nach M26
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 2 von 2 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 14,0 s (11,5 s – 16,5 s) · 1× | 17,8 s · 1× |
+| t1 Prüfen | 292 ms (249 ms – 335 ms) · 1× | 289 ms · 1× |
+| t2 Ableiten | 365 ms (305 ms – 425 ms) · 1× | 353 ms · 1× |
+| t3 OCCT | 41,7 s (38,4 s – 45,0 s) · 2500× | 39,9 s · 2500× |
+| t4 `ProjectState` bauen | 71 ms (58 ms – 85 ms) · 1× | 113 ms · 1× |
+| Übriges im Backend | 80 ms (75 ms – 85 ms) | 106 ms |
+| Backend gesamt | 56,6 s (55,6 s – 57,5 s) | 58,6 s |
+| t5 + t6 JSON, IPC und Parsen | 390 ms (344 ms – 436 ms) | 1,3 s |
+| davon t5 JSON serialisieren | 97 ms (85 ms – 109 ms) · 1× | 1,0 s · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 447 ms (371 ms – 523 ms) · 1× | 399 ms · 1× |
+| t8 `setScene` Grundriss | 109 ms (92 ms – 126 ms) · 1× | 110 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 922 ms (712 ms – 1,1 s) | 942 ms |
+| Gesamt vom Aufruf bis zum Bild | 58,0 s (56,8 s – 59,2 s) | 60,9 s |
+| Folgeaufrufe im Backend danach | 869 ms (659 ms – 1,1 s) · 48× | 1,1 s · 48× |
+| Größe der Antwort | 23,6 MB (23,6 MB – 23,6 MB) | 23,6 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 665 ms (496 ms – 835 ms) · 1× | 621 ms · 1× |
+| t1 Prüfen | 293 ms (233 ms – 353 ms) · 1× | 286 ms · 1× |
+| t2 Ableiten | 376 ms (290 ms – 461 ms) · 1× | 342 ms · 1× |
+| t3 OCCT | 467 ms (371 ms – 562 ms) · 24× | 382 ms · 24× |
+| t4 `ProjectState` bauen | 56 ms (56 ms – 57 ms) · 1× | 101 ms · 1× |
+| Übriges im Backend | 107 ms (102 ms – 112 ms) | 140 ms |
+| Backend gesamt | 2,0 s (1,5 s – 2,4 s) | 1,9 s |
+| t5 + t6 JSON, IPC und Parsen | 328 ms (323 ms – 332 ms) | 1,2 s |
+| davon t5 JSON serialisieren | 87 ms (86 ms – 88 ms) · 1× | 963 ms · 1× |
+| t8 `setScene` Grundriss | 166 ms (133 ms – 199 ms) · 1× | 157 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 1,1 s (953 ms – 1,2 s) | 1,1 s |
+| Gesamt vom Aufruf bis zum Bild | 3,6 s (3,0 s – 4,2 s) | 4,3 s |
+| Folgeaufrufe im Backend danach | 354 ms (293 ms – 416 ms) · 31× | 353 ms · 31× |
+| Größe der Antwort | 23,6 MB (23,6 MB – 23,6 MB) | 23,6 MB |
+
+#### 5000 Elemente (erzeugt) nach M26
+
+| Stufe | Release¹ | Debug |
+| --- | --- | --- |
+| Ergebnis | 2 von 2 ganz gemessen | 1 von 1 ganz gemessen |
+| **Öffnen** |  |  |
+| t1 Laden | 31,3 s (28,6 s – 34,1 s) · 1× | 35,0 s · 1× |
+| t1 Prüfen | 1,4 s (1,4 s – 1,4 s) · 1× | 1,9 s · 1× |
+| t2 Ableiten | 1,6 s (1,5 s – 1,6 s) · 1× | 2,0 s · 1× |
+| t3 OCCT | 88,9 s (87,2 s – 90,6 s) · 5000× | 106,5 s · 5000× |
+| t4 `ProjectState` bauen | 145 ms (129 ms – 160 ms) · 1× | 275 ms · 1× |
+| Übriges im Backend | 101 ms (101 ms – 101 ms) | 165 ms |
+| Backend gesamt | 123,5 s (118,9 s – 128,0 s) | 145,9 s |
+| t5 + t6 JSON, IPC und Parsen | 697 ms (695 ms – 700 ms) | 3,1 s |
+| davon t5 JSON serialisieren | 183 ms (182 ms – 183 ms) · 1× | 2,5 s · 1× |
+| t7 `setScene` 3D (erst im Tab 3D) | 883 ms (830 ms – 936 ms) · 1× | 1,1 s · 1× |
+| t8 `setScene` Grundriss | 197 ms (196 ms – 198 ms) · 1× | 207 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 1,8 s (1,7 s – 1,9 s) | 1,9 s |
+| Gesamt vom Aufruf bis zum Bild | 126,1 s (121,5 s – 130,8 s) | 151,0 s |
+| Folgeaufrufe im Backend danach | 2,1 s (1,9 s – 2,2 s) · 48× | 2,0 s · 48× |
+| Größe der Antwort | 47,5 MB (47,5 MB – 47,5 MB) | 47,5 MB |
+| **Wand anlegen** |  |  |
+| t1 Laden | 1,3 s (1,1 s – 1,4 s) · 1× | 1,3 s · 1× |
+| t1 Prüfen | 981 ms (890 ms – 1,1 s) · 1× | 1,2 s · 1× |
+| t2 Ableiten | 1,2 s (1,1 s – 1,3 s) · 1× | 1,9 s · 1× |
+| t3 OCCT | 341 ms (316 ms – 366 ms) · 22× | 384 ms · 22× |
+| t4 `ProjectState` bauen | 121 ms (120 ms – 122 ms) · 1× | 233 ms · 1× |
+| Übriges im Backend | 198 ms (186 ms – 209 ms) | 301 ms |
+| Backend gesamt | 4,1 s (3,8 s – 4,4 s) | 5,3 s |
+| t5 + t6 JSON, IPC und Parsen | 863 ms (820 ms – 906 ms) | 2,9 s |
+| davon t5 JSON serialisieren | 177 ms (175 ms – 180 ms) · 1× | 2,1 s · 1× |
+| t8 `setScene` Grundriss | 334 ms (297 ms – 372 ms) · 1× | 376 ms · 1× |
+| t9 React, Layout und Zeichnen (nicht trennbar) | 2,4 s (2,2 s – 2,7 s) | 2,7 s |
+| Gesamt vom Aufruf bis zum Bild | 7,7 s (7,1 s – 8,3 s) | 11,2 s |
+| Folgeaufrufe im Backend danach | 596 ms (553 ms – 640 ms) · 31× | 673 ms · 31× |
+| Größe der Antwort | 47,5 MB (47,5 MB – 47,5 MB) | 47,5 MB |
+
+- t5 + t6: Zeit vom Aufruf bis zur gelesenen Antwort ohne *Backend gesamt*. Darin stecken das Serialisieren der Antwort (*davon t5*), die Übertragung, das Parsen und eine Wartezeit in der Schlange des Backends. Vor M26 stand die Zeit der JSON-Messung in einer eigenen Zeile und kam in *Gesamt* dazu; die übrigen Zeilen sind vergleichbar.
+- Die anderen Stufen sind wie vor M26 definiert.
+
+**Was die Zahlen zeigen**
+
+- **Eine Wand anlegen** dauert bei `Test-8` noch ein Dreißigstel der Zeit und läuft im Backend, das Fenster bleibt dabei bedienbar.
+- **Ableiten (t2)** war der größte Posten und fällt beim Öffnen von 63 s auf 0,2 s (`Test-8`) und von 461 s auf 0,4 s (2500). **Prüfen** fällt von 4,2 auf 0,1 s, weil es einmal statt dreimal läuft und nichts mehr linear sucht.
+- **Beim Öffnen bleiben OCCT und Laden:** im Release-Build zusammen 93 bis 99 % der Zeit im Backend (OCCT 72 bis 85 %, Laden 11 bis 25 %). Beide wachsen ungefähr mit dem Projekt. Dafür ist M28 da ([Abschnitt 5](#5-stufe-3-gestaffeltes-laden-parallelität-disk-cache)).
+- **Laden** schwankt stark: Der erste Lauf eines Projekts liest die Dateien von der Platte (`Test-8` 9,4 s), die weiteren aus dem Cache des Betriebssystems (4,2 s).
+- **OCCT ist beim Öffnen nicht schneller geworden**, eher etwas langsamer: 1000 Elemente 16,5 → 18,0 s, `Test-8` 30,8 → 33,1 s, 2500 38,6 → 41,7 s, bei gleich vielen Körpern. Eine Änderung an der Rechnung selbst gab es nicht; die Ursache ist nicht untersucht.
+- **Nach der Wand** bestimmen bei 5000 Elementen Zeichnen und Backend die Zeit: React und Zeichnen 2,4 s, Übertragen und Parsen 0,9 s bei 47,5 MB Antwort. Das ist das Thema von M27 (nur Änderungen übertragen).
+- **Debug-Build:** `Test-8` öffnet in 46,5 statt 202,9 s, auch weil die rechnenden Crates dort jetzt optimiert sind ([3.1](#31-optimierter-build)).
+- **Nach der Messung behoben:** Prüfen und Ableiten wuchsen von 2500 auf 5000 Elemente auf das 4- bis 5-Fache, weil jede Tür und jedes Fenster mit `slabTop` die Umrisse aller Decken des Geschosses las. Jetzt sucht der Index nur in der Nähe ([3.3](#33-index-statt-linearer-suche-im-kernel)). Im Kernel allein, 5000 Elemente: Prüfen 1,4 → 0,27 s, Ableiten 1,9 → 0,41 s; bei 2500: 0,32 → 0,14 s und 0,39 → 0,20 s. Die Tabellen oben zeigen den Stand davor.
 
 ### Vor M26 (29.12.2026)
 
