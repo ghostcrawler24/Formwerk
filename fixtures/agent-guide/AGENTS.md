@@ -4585,7 +4585,10 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "recordSchemaVersion": 1,
   "type": "idCounters",
   "counters": {
-    "line-type": 4
+    "line-type": 4,
+    "model-view-options": 2,
+    "renovation-filter": 10,
+    "view": 2
   }
 }
 ```
@@ -4600,7 +4603,10 @@ Dateien nachher (neue und geänderte, vollständig):
   "type": "idCounters",
   "counters": {
     "line-type": 4,
-    "stair": 1
+    "model-view-options": 2,
+    "renovation-filter": 10,
+    "stair": 1,
+    "view": 2
   }
 }
 ```
@@ -5250,6 +5256,9 @@ Dateien nachher (neue und geänderte, vollständig):
       "display": "detailed"
     },
     "door": {
+      "display": "detailed"
+    },
+    "stair": {
       "display": "detailed"
     }
   }

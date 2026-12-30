@@ -264,7 +264,8 @@ fn the_ai_sets_a_saved_view_also_with_own_values_that_start_with_those_shown() {
                 "hatches": true,
                 "assemblies": "core",
                 "window": { "display": "simplified" },
-                "door": { "display": "simplified" }
+                "door": { "display": "simplified" },
+                "stair": { "display": "simplified" }
             }
         })
     );
