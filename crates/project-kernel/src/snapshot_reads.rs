@@ -10,14 +10,13 @@
 //! answers otherwise; without a kind of its own, [`LookUp::Lists`] always does after a change.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
-use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::path::Path;
 
 use crate::ProjectSnapshot;
-use crate::cad_attributes::CadAttributeKind;
-use crate::changed_entities::{cad_entries_of, compare};
+use crate::cad_attributes::is_cad_record;
+use crate::changed_entities::{changed_cad_attributes, changed_storeys};
 use crate::component_kind::ComponentKind;
+use crate::hashing::hash_of;
 use crate::representation::{STOREYS_RECORD, string_field};
 
 /// Something a state is asked for; its answer includes that there is none.
@@ -51,10 +50,6 @@ pub(crate) enum LookUp<'a> {
 /// not.
 type HashedLookUp = u64;
 
-fn hashed(look_up: LookUp<'_>) -> HashedLookUp {
-    BuildHasherDefault::<DefaultHasher>::default().hash_one(look_up)
-}
-
 thread_local! {
     static IS_NOTING: Cell<bool> = const { Cell::new(false) };
     static NOTED: RefCell<Vec<HashedLookUp>> = const { RefCell::new(Vec::new()) };
@@ -64,7 +59,7 @@ thread_local! {
 /// nothing.
 pub(crate) fn note(look_up: LookUp<'_>) {
     if IS_NOTING.get() {
-        NOTED.with_borrow_mut(|noted| noted.push(hashed(look_up)));
+        NOTED.with_borrow_mut(|noted| noted.push(hash_of(look_up)));
     }
 }
 
@@ -109,19 +104,19 @@ impl ChangedReads {
     /// What `after` may answer otherwise than `before`. Only the records that differ are looked
     /// at, each as it was and as it is.
     pub(crate) fn between(before: &ProjectSnapshot, after: &ProjectSnapshot) -> Self {
-        let mut changed = vec![hashed(LookUp::IdScheme)];
+        let mut changed = vec![hash_of(LookUp::IdScheme)];
         if before.root() != after.root() {
-            changed.push(hashed(LookUp::Root));
+            changed.push(hash_of(LookUp::Root));
         }
         if before.is_explicitly_main() != after.is_explicitly_main() {
-            changed.push(hashed(LookUp::IsMain));
+            changed.push(hash_of(LookUp::IsMain));
         }
         let records = before.records_changed_to(after);
         if !records.is_empty() {
-            changed.push(hashed(LookUp::Lists));
+            changed.push(hash_of(LookUp::Lists));
         }
         if before.assets() != after.assets() {
-            changed.push(hashed(LookUp::Assets));
+            changed.push(hash_of(LookUp::Assets));
         }
         let (mut storeys, mut cad_attributes) = (false, false);
         for (was, is) in records {
@@ -131,46 +126,32 @@ impl ChangedReads {
                 };
                 let record = &state.records()[position];
                 let path = record.relative_path();
-                changed.push(hashed(LookUp::Record(path)));
+                changed.push(hash_of(LookUp::Record(path)));
                 storeys |= path == Path::new(STOREYS_RECORD);
-                cad_attributes |= path.starts_with("cad");
+                cad_attributes |= is_cad_record(path);
                 let Some(object) = state.object_position_at(path) else {
                     continue;
                 };
                 let object = &state.objects()[object];
-                changed.push(hashed(LookUp::Objects(object.id())));
+                changed.push(hash_of(LookUp::Objects(object.id())));
                 if let Some(host) = object.host_reference() {
-                    changed.push(hashed(LookUp::HostedBy(host)));
+                    changed.push(hash_of(LookUp::HostedBy(host)));
                 }
                 let base_storey = record
                     .json()
                     .and_then(|json| string_field(json.get("references")?, "baseStorey"));
                 if let (ComponentKind::Slab, Some(storey)) = (object.kind(), base_storey) {
-                    changed.push(hashed(LookUp::Slabs(storey)));
+                    changed.push(hash_of(LookUp::Slabs(storey)));
                 }
             }
         }
         if storeys {
-            let mut ids = HashSet::new();
-            compare(
-                before.storeys().iter().map(|storey| (storey.id(), storey)),
-                after.storeys().iter().map(|storey| (storey.id(), storey)),
-                |id| id,
-                &mut ids,
-                &mut HashSet::new(),
-            );
-            changed.extend(ids.into_iter().map(|id| hashed(LookUp::Storey(id))));
+            let ids = changed_storeys(before, after).changed;
+            changed.extend(ids.into_iter().map(|id| hash_of(LookUp::Storey(id))));
         }
         if cad_attributes {
-            let mut ids = HashSet::new();
-            compare(
-                cad_entries_of(before),
-                cad_entries_of(after),
-                |(_, id): (CadAttributeKind, _)| id,
-                &mut ids,
-                &mut HashSet::new(),
-            );
-            changed.extend(ids.into_iter().map(|id| hashed(LookUp::CadAttribute(id))));
+            let ids = changed_cad_attributes(before, after).changed;
+            changed.extend(ids.into_iter().map(|id| hash_of(LookUp::CadAttribute(id))));
         }
         changed.sort_unstable();
         Self { look_ups: changed }

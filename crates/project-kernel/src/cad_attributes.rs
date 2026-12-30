@@ -8,6 +8,8 @@
 //! This module names the kinds and writes the standard set of a new project; validation
 //! owns the rules for the entries and for the references to them.
 
+use std::path::Path;
+
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -23,6 +25,11 @@ use crate::representation::string_field;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, format_project_record_one_line_from};
 use crate::{CadAttribute, ChangedRecord, ProjectSnapshot};
+
+/// Whether the record at `path`, relative to the project folder, is one of CAD Attributes.
+pub(crate) fn is_cad_record(path: &Path) -> bool {
+    path.starts_with("cad")
+}
 
 /// Name of the one Layer of the standard set, on which new 3D Objects of every kind go.
 const STANDARD_LAYER_NAME: &str = "Wand";

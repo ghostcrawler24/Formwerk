@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::cad_attributes::CadAttributeKind;
+use crate::cad_attributes::{CadAttributeKind, is_cad_record};
 use crate::component_kind::ComponentKind;
 use crate::record_diff::{ParameterChange, parameter_changes};
 use crate::representation::{
@@ -115,7 +115,7 @@ fn entities_of_changed_records<'s>(
     if paths.is_empty() {
         return BTreeSet::new();
     }
-    let cad_attributes = paths.iter().any(|path| path.starts_with("cad"));
+    let cad_attributes = paths.iter().any(|path| is_cad_record(path));
     [before, after]
         .into_iter()
         .flat_map(|snapshot| snapshot.index().entities())

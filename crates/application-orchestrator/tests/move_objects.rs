@@ -2,10 +2,10 @@
 //! move on to the Project Kernel, keeps it as the Undo Step „Verschieben“ and reloads the
 //! scenes.
 
-use application_orchestrator::{ChangeStatus, Orchestrator, ProjectState, SceneMesh};
+use application_orchestrator::ChangeStatus;
 
 mod support;
-use support::{FakeEngine, UserDataFolder, geometry_of, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, mesh_of, orchestrator_with, positions_of};
 
 #[test]
 fn a_moved_wall_moves_in_the_scene_of_its_storey_and_rueckgaengig_brings_it_back() {
@@ -72,20 +72,4 @@ fn a_blocked_move_names_the_kernels_errors_and_is_no_undo_step() {
         "{message}"
     );
     assert_eq!(blocked.state, opened);
-}
-
-/// The display mesh of `entity_id` in the scenes of `state`.
-fn mesh_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneMesh {
-    state
-        .scenes
-        .iter()
-        .flat_map(|scene| &scene.meshes)
-        .find(|mesh| mesh.entity_id == entity_id)
-        .unwrap_or_else(|| panic!("no mesh of {entity_id}"))
-}
-
-/// The vertex positions of the mesh of `entity_id` in `state`, which `orchestrator` answered.
-fn positions_of(orchestrator: &Orchestrator, state: &ProjectState, entity_id: &str) -> Vec<f32> {
-    let geometry = geometry_of(&orchestrator.mesh_store(), mesh_of(state, entity_id));
-    geometry.positions.clone()
 }

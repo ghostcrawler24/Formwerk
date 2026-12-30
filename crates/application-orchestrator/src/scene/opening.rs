@@ -33,8 +33,8 @@ use super::mesh_store::{ComponentMesh, MeshGeometry};
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
 use super::types::{
-    GeometryHint, LineKind, OpeningKind, OutlineKind, SceneCorner, SceneFaceGroup, SceneLine,
-    SceneOpening, SceneOutline, SceneReveal, WallEnd,
+    GeometryHint, LineKind, OpeningKind, OutlineKind, SceneCorner, SceneLine, SceneOpening,
+    SceneOutline, SceneReveal, WallEnd,
 };
 use crate::AiAccess;
 
@@ -335,22 +335,7 @@ impl ComponentMesh {
             .map(str::to_string)
         };
         Self {
-            geometry: MeshGeometry {
-                groups: mesh
-                    .groups
-                    .iter()
-                    .map(|group| SceneFaceGroup {
-                        name: group.name.clone(),
-                        start: group.start,
-                        count: group.count,
-                        surface_id: surface_of(&group.name),
-                    })
-                    .collect(),
-                positions: mesh.positions,
-                normals: mesh.normals,
-                indices: mesh.indices,
-                edges: mesh.edges,
-            },
+            geometry: MeshGeometry::of(mesh, surface_of),
             surface_id: surface_of(if door.is_some() {
                 "door-frame"
             } else {

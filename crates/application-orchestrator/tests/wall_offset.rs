@@ -2,12 +2,10 @@
 //! and the distance on to the Project Kernel, keeps the change as the Undo Step
 //! „Versetzen“, reports a Change Entry per wall and reloads the scenes.
 
-use application_orchestrator::{
-    ChangeOperation, ChangeStatus, Orchestrator, ProjectState, SceneMesh,
-};
+use application_orchestrator::{ChangeOperation, ChangeStatus};
 
 mod support;
-use support::{FakeEngine, UserDataFolder, geometry_of, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, orchestrator_with, positions_of};
 
 fn ids(ids: &[&str]) -> Vec<String> {
     ids.iter().map(|id| id.to_string()).collect()
@@ -84,20 +82,4 @@ fn an_offset_of_zero_is_no_undo_step() {
 
     assert_eq!(offset.status, ChangeStatus::Accepted);
     assert_eq!(offset.state, opened);
-}
-
-/// The display mesh of `entity_id` in the scenes of `state`.
-fn mesh_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneMesh {
-    state
-        .scenes
-        .iter()
-        .flat_map(|scene| &scene.meshes)
-        .find(|mesh| mesh.entity_id == entity_id)
-        .unwrap_or_else(|| panic!("{entity_id} has no mesh"))
-}
-
-/// The vertex positions of the mesh of `entity_id` in `state`, which `orchestrator` answered.
-fn positions_of(orchestrator: &Orchestrator, state: &ProjectState, entity_id: &str) -> Vec<f32> {
-    let geometry = geometry_of(&orchestrator.mesh_store(), mesh_of(state, entity_id));
-    geometry.positions.clone()
 }

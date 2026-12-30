@@ -3,12 +3,11 @@
 //! Step „Schnittpunkt“ and reloads the scenes.
 
 use application_orchestrator::{
-    ChangeStatus, Orchestrator, ProjectState, SceneMesh, SceneWall, WallConnections, WallEnd,
-    WallEndRef,
+    ChangeStatus, ProjectState, SceneWall, WallConnections, WallEnd, WallEndRef,
 };
 
 mod support;
-use support::{FakeEngine, UserDataFolder, geometry_of, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, orchestrator_with, positions_of};
 
 fn ids(ids: &[&str]) -> Vec<String> {
     ids.iter().map(|id| id.to_string()).collect()
@@ -117,22 +116,6 @@ fn a_join_after_which_a_window_reaches_beyond_its_wall_goes_through() {
             .collect::<Vec<_>>(),
         [Some("narrowDoor")]
     );
-}
-
-/// The display mesh of `entity_id` in the scenes of `state`.
-fn mesh_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneMesh {
-    state
-        .scenes
-        .iter()
-        .flat_map(|scene| &scene.meshes)
-        .find(|mesh| mesh.entity_id == entity_id)
-        .unwrap_or_else(|| panic!("{entity_id} has no mesh"))
-}
-
-/// The vertex positions of the mesh of `entity_id` in `state`, which `orchestrator` answered.
-fn positions_of(orchestrator: &Orchestrator, state: &ProjectState, entity_id: &str) -> Vec<f32> {
-    let geometry = geometry_of(&orchestrator.mesh_store(), mesh_of(state, entity_id));
-    geometry.positions.clone()
 }
 
 /// The wall data of `entity_id` in the scenes of `state`.
