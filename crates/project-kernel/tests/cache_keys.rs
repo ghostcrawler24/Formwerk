@@ -24,7 +24,8 @@ type Records = BTreeMap<String, Value>;
 /// `slab-002` by itself; in `wall-001` the window `window-001` with a type, the corner window
 /// `window-002` over the corner into `wall-002` and the pocket door `door-001` with a type,
 /// measured from the top of `slab-001`; a freeform and a generic object of the Asset
-/// `asset-001`. The entries named `…-009` nothing refers to.
+/// `asset-001`; the stair `stair-001` from the ground to the upper Storey, solid, its treads of
+/// a Building Material and its stringers, which it does not have, of another. The entries named `…-009` nothing refers to.
 fn records() -> Records {
     let object = |kind: &str, id: &str, storey: &str| {
         json!({
@@ -70,6 +71,14 @@ fn records() -> Records {
     generic["parameters"] = json!({ "kind": "assetReference", "assetRef": "asset-001" });
     let mut freeform = object("freeform", "freeform-001", "storey-ground");
     freeform["parameters"] = json!({ "size": [1.0, 1.0, 1.0] });
+    let mut stair = object("stair", "stair-001", "storey-ground");
+    stair["references"]["topStorey"] = json!("storey-upper");
+    stair["placement"] =
+        json!({ "coordinateFrame": "project", "walkingLine": [[20.0, 0.0], [24.2, 0.0]] });
+    stair["parameters"] = json!({
+        "tread": { "materialRef": "material-002" },
+        "stringer": { "materialRef": "material-003" }
+    });
     let entries = |entries: Value| json!({ "recordSchemaVersion": 1, "entries": entries });
     let surface = |id: &str| {
         json!({
@@ -271,6 +280,7 @@ fn records() -> Records {
         ),
         ("objects/freeform-001/object.json", freeform),
         ("objects/generic-001/object.json", generic),
+        ("objects/stair-001/object.json", stair),
     ];
     files
         .into_iter()
@@ -286,8 +296,8 @@ fn load(records: &Records) -> ProjectSnapshot {
     load_project(fixture.path()).expect("the project loads")
 }
 
-/// The cache keys of `snapshot`: of the typed parameters of the walls, the slabs, the openings
-/// and the second legs of corner windows, then of the bounding boxes and the quantities.
+/// The cache keys of `snapshot`: of the typed parameters of the walls, the slabs, the openings,
+/// the second legs of corner windows and the stairs, then of the bounding boxes and the quantities.
 fn cache_keys(snapshot: &ProjectSnapshot) -> Vec<String> {
     let model = DerivedModel::of(snapshot);
     let outputs = derive_project_outputs(snapshot);
@@ -302,6 +312,7 @@ fn cache_keys(snapshot: &ProjectSnapshot) -> Vec<String> {
         .chain(model.slabs().iter().map(|slab| slab.metadata()))
         .chain(model.openings().iter().map(|opening| opening.metadata()))
         .chain(legs.map(|leg| leg.metadata()))
+        .chain(model.stairs().iter().map(|stair| stair.metadata()))
         .chain(
             outputs
                 .bounding_geometry()
@@ -336,7 +347,8 @@ fn a_project_keeps_its_cache_keys() {
 
     // Taken before the modules named their inputs (#549), but for the bounds and quantities of
     // slabs, windows and doors: their keys had left out the Storeys and the type. Those of the
-    // freeform and the generic object are from when the freeform became a kind of its own (#552).
+    // freeform and the generic object are from when the freeform became a kind of its own (#552), those of the
+    // stair from its first version (#603).
     assert_eq!(
         cache_keys(&snapshot),
         [
@@ -350,10 +362,12 @@ fn a_project_keeps_its_cache_keys() {
             "window-001:opening-parameters:c20c0455f6b277c9",
             "window-002:opening-parameters:11e46ddbd4268e95",
             "window-002:opening-parameters:6b029fed0f4ac777",
+            "stair-001:stair-parameters:9e885f5c821b18fc",
             "freeform-001:object-bounds:bf794b37792ede1f",
             "generic-001:object-bounds:bda4f4faf57b739b",
             "slab-001:object-bounds:d5198609e2b0cef7",
             "slab-002:object-bounds:04b68f405987fc17",
+            "stair-001:object-bounds:59d17a8c9c823405",
             "door-001:object-bounds:25955348a93802b0",
             "wall-001:object-bounds:4074fd5c37596763",
             "window-001:object-bounds:1be046315bfee88f",
@@ -365,6 +379,7 @@ fn a_project_keeps_its_cache_keys() {
             "generic-001:quantity-summary:bda4f4faf57b739b",
             "slab-001:quantity-summary:d5198609e2b0cef7",
             "slab-002:quantity-summary:04b68f405987fc17",
+            "stair-001:quantity-summary:59d17a8c9c823405",
             "door-001:quantity-summary:25955348a93802b0",
             "wall-001:quantity-summary:4074fd5c37596763",
             "window-001:quantity-summary:1be046315bfee88f",
@@ -430,7 +445,8 @@ fn keys_by_id(snapshot: &ProjectSnapshot) -> BTreeMap<String, [Option<String>; 2
     let model = DerivedModel::of(snapshot);
     let typed = (model.walls().iter().map(|wall| wall.metadata()))
         .chain(model.slabs().iter().map(|slab| slab.metadata()))
-        .chain(model.openings().iter().map(|opening| opening.metadata()));
+        .chain(model.openings().iter().map(|opening| opening.metadata()))
+        .chain(model.stairs().iter().map(|stair| stair.metadata()));
     let outputs = derive_project_outputs(snapshot);
     let quantities = outputs.quantity_summaries().iter();
     let mut keys: BTreeMap<String, [Option<String>; 2]> = BTreeMap::new();
@@ -608,6 +624,19 @@ fn the_key_of_each_kind_follows_the_records_that_shape_it() {
             ],
             &["window-001", "window-type-001", "slab-002", "wall-004"],
         ),
+        (
+            // Its two Storeys and the Building Material of its treads with its Surface, not that
+            // of the stringers it does not have.
+            "stair-001",
+            &[
+                "storey-ground",
+                "storey-upper",
+                "layer-001",
+                "material-002",
+                "surface-002",
+            ],
+            &["material-003", "wall-001", "slab-001", "project-001"],
+        ),
     ] {
         let [typed, _] = &deciding_ids()[id];
         for shaping in shaping {
@@ -659,6 +688,11 @@ fn the_key_of_the_quantities_follows_the_records_they_are_read_from() {
             &["wall-002", "window-001", "slab-002", "project-001"],
         ),
         ("generic-001", &[], &["storey-ground", "layer-001"]),
+        (
+            "stair-001",
+            &["storey-ground", "storey-upper"],
+            &["material-002", "layer-001", "wall-001"],
+        ),
     ] {
         let [_, output] = &deciding_ids()[id];
         for read in read {
@@ -710,7 +744,7 @@ fn a_changed_bounding_box_or_quantity_has_another_key() {
             "storeys.json",
             "/storeys/1/elevation",
             json!(2.2),
-            &["wall-001", "door-001"],
+            &["wall-001", "door-001", "stair-001"],
         ),
         (
             "cad/window-types.json",

@@ -35,7 +35,6 @@ import {
   sideSurfaceParameters,
   switchSides,
 } from "./SideSurfaces";
-import { slabContour, slabSurfaces } from "./SlabParameters";
 
 /** The parameter values of a wall in the mock, by key of {@link MOCK_WALL_PARAMETERS}. */
 export type MockWallParameters = Record<string, ParameterValue | null>;
@@ -495,34 +494,6 @@ export function wallsOnLayers(
         return typeof layer === "string" && layers.has(layer);
       }),
   );
-}
-
-/**
- * The walls of the scenes of the open project in `state` on each Layer and with each Line
- * Type of their contour or of their boundaries (#180), by its ID, then the slabs with each
- * Line Type of their contour (#471) and with each Surface of their sides (#478).
- */
-export function attributeUsages(state: MockProjectState): Map<string, string[]> {
-  const usages = new Map<string, string[]>();
-  for (const wall of state.project.scenes.flatMap((scene) => scene.walls)) {
-    const values = wallParameters(state, wall.entityId);
-    for (const id of [
-      values?.layerRef,
-      values?.cutContourLineTypeRef,
-      values?.boundaryLineTypeRef,
-    ]) {
-      if (typeof id === "string") {
-        usages.set(id, [...(usages.get(id) ?? []), wall.entityId]);
-      }
-    }
-  }
-  for (const { entityId } of state.project.scenes.flatMap((scene) => scene.slabs ?? [])) {
-    const { lineType } = slabContour(state, entityId);
-    for (const id of [...(lineType === null ? [] : [lineType]), ...slabSurfaces(state, entityId)]) {
-      usages.set(id, [...(usages.get(id) ?? []), entityId]);
-    }
-  }
-  return usages;
 }
 
 /** The errors of the walls in `state` whose Assembly in `attributes` is not for walls. */

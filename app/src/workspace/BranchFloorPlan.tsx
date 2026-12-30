@@ -45,6 +45,7 @@ import { useUnits } from "./Units";
 import { ViewHead } from "./ViewHead";
 import { readOnlyField } from "./ReadOnlyField";
 import { slabFields } from "./SlabInfobox";
+import { stairFields } from "./StairInfobox";
 import { infoboxLengthFormat, wallFields } from "./WallInfobox";
 import { windowFields } from "./WindowInfobox";
 // The bar „Alles zeigen“ over the top right corner, as in every floor plan.
@@ -499,7 +500,9 @@ function useBranchInfobox({
               format,
               { parameter: () => undefined },
             )
-          : windowFields(shown.parameters, shown.values, format, () => undefined);
+          : selected.kind === "stair"
+            ? stairFields(shown, units, { parameter: () => undefined })
+            : windowFields(shown.parameters, shown.values, format, () => undefined);
   useInfobox(fields.map((field) => readOnlyField(field, note)));
 }
 

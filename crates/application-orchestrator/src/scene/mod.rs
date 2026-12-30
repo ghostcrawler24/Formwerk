@@ -26,6 +26,8 @@ mod opening;
 mod plan;
 mod slab;
 mod source;
+mod stair;
+mod stair_plan;
 mod types;
 mod wall;
 
@@ -38,6 +40,7 @@ pub use types::{
     OpeningKind, OutlineKind, Protrusion, SceneCorner, SceneCutPolygon, SceneDash, SceneEmission,
     SceneFaceGroup, SceneHatchLine, SceneHatchOrientation, SceneHatchPattern, SceneLine,
     SceneLineType, SceneMesh, SceneOpening, SceneOutline, ScenePen, SceneRenovationColor,
-    SceneReveal, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall, StoreyScene,
-    WallConnections, WallEnd, WallEndRef,
+    SceneReveal, SceneSlab, SceneSlope, SceneSlopeDivider, SceneStair, SceneSurface, SceneWall,
+    StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
+pub use types::{SceneStairRise, SceneStairShape, SceneStairSpiral};

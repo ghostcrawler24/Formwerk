@@ -1,7 +1,7 @@
 //! Das abgeleitete Modell eines Stands (M26, #496, #497): the typed parameters of all walls,
-//! slabs and openings of a [`ProjectSnapshot`] and the bodies that decide which of them are cut
-//! against each other, derived together once (ADR 0004). Whoever needs more than one kind of
-//! them, or needs them at several places, derives the model once and shares it, e.g. all
+//! slabs, stairs and openings of a [`ProjectSnapshot`] and the bodies that decide which of them
+//! are cut against each other, derived together once (ADR 0004). Whoever needs more than one
+//! kind of them, or needs them at several places, derives the model once and shares it, e.g. all
 //! component sources of a scene in an `Arc`, the geometry and the quantities of the
 //! Bauteil-Liste ([`crate::component_quantities`]). The snapshot does not keep it, and it is
 //! never updated in part: another snapshot has another model.
@@ -19,17 +19,20 @@ use crate::component::opening::typed::{
     OpeningParameters, OpeningsByWall, derive_opening_parameters,
 };
 use crate::component::slab::typed::{SlabParameters, slab_parameters};
+use crate::component::stair::typed::{StairParameters, derive_stair_parameters};
 use crate::derivation::{WallParameters, wall_parameters};
 use crate::intersection_group::{JoinBodies, JoinBody};
 
-/// The typed parameters of every wall, slab and opening of a snapshot whose values are
+/// The typed parameters of every wall, slab, stair and opening of a snapshot whose values are
 /// readable, each kind as its own function gives it and in the same order:
-/// [`crate::derive_wall_parameters`], [`crate::derive_slab_parameters`] and
-/// [`crate::derive_opening_parameters`], which stay for a caller that needs only one kind.
+/// [`crate::derive_wall_parameters`], [`crate::derive_slab_parameters`],
+/// [`crate::derive_stair_parameters`] and [`crate::derive_opening_parameters`], which stay for a
+/// caller that needs only one kind.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DerivedModel {
     walls: ById<WallParameters>,
     slabs: ById<SlabParameters>,
+    stairs: ById<StairParameters>,
     openings: ById<OpeningParameters>,
     join_bodies: JoinBodies,
 }
@@ -49,6 +52,10 @@ impl DerivedModel {
             slabs: ById::of(
                 slab_parameters(snapshot, &join_bodies),
                 SlabParameters::entity_id,
+            ),
+            stairs: ById::of(
+                derive_stair_parameters(snapshot),
+                StairParameters::entity_id,
             ),
             openings: ById::of(openings, OpeningParameters::entity_id),
             join_bodies,
@@ -74,6 +81,11 @@ impl DerivedModel {
         &self.slabs.entries
     }
 
+    /// The stairs whose layout can be made ([`crate::StairLayout::of`]).
+    pub fn stairs(&self) -> &[StairParameters] {
+        &self.stairs.entries
+    }
+
     /// The windows and doors of all walls.
     pub fn openings(&self) -> &[OpeningParameters] {
         &self.openings.entries
@@ -88,6 +100,11 @@ impl DerivedModel {
     /// The slab with the ID `id`, like [`Self::wall`].
     pub fn slab(&self, id: &str) -> Option<&SlabParameters> {
         self.slabs.get(id)
+    }
+
+    /// The stair with the ID `id`, like [`Self::wall`].
+    pub fn stair(&self, id: &str) -> Option<&StairParameters> {
+        self.stairs.get(id)
     }
 
     /// The window or door with the ID `id`, like [`Self::wall`].

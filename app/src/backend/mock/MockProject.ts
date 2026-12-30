@@ -85,6 +85,7 @@ import {
   type MockBranchIdScheme,
 } from "./Ids";
 import { undrawnAmong, type MockListedComponent } from "./Undrawn";
+import { stairRecordPath, stairsOf, type MockStair } from "./Stairs";
 import type { MockWallParameters } from "./WallParameters";
 import { mockRecords, workingChanges } from "./WorkingChanges";
 
@@ -103,6 +104,8 @@ export type MockFolder =
        * doors and names; left out, the walls of its scenes.
        */
       components?: MockListedComponent[];
+      /** The stairs of the project (#604), which its scenes draw from here (#609); left out, none. */
+      stairs?: readonly MockStair[];
       /**
        * The history of the project (#362), the newest commit first, each with the names of the
        * branches at it (`main` at the head if none names it); left out, a project without
@@ -141,6 +144,8 @@ export interface MockProjectState {
   readonly comments?: readonly CommentThread[];
   /** The Notes (#384), by ID; left out, none. */
   readonly notes?: readonly Note[];
+  /** The stairs (#604), by ID; left out, none. */
+  readonly stairs?: readonly MockStair[];
 }
 
 /**
@@ -156,6 +161,8 @@ export interface MockIdNumbers {
   readonly window?: number;
   /** Of the doors of the folder (#335); left out, none were given out. */
   readonly door?: number;
+  /** Of the stairs of the folder (#604); left out, none were given out. */
+  readonly stair?: number;
   /** Of the Storeys of the folder. */
   readonly storey: number;
   /** Of the Comment Threads of the folder (#383); left out, none were given out. */
@@ -178,6 +185,8 @@ export interface MockIdCounters {
   readonly windows?: Map<string, number>;
   /** The doors per folder (#335); left out, none were given out. */
   readonly doors?: Map<string, number>;
+  /** The stairs per folder (#604); left out, none were given out. */
+  readonly stairs?: Map<string, number>;
   readonly storeys: Map<string, number>;
   /** The Comment Threads per folder (#383); left out, none were given out. */
   readonly comments?: Map<string, number>;
@@ -313,7 +322,16 @@ interface MockTakeOverLog {
 }
 
 /** The kinds of {@link MockIdNumbers} counted per folder, by their ID prefix (#367). */
-const FOLDER_NUMBERS = ["wall", "slab", "window", "door", "storey", "comment", "note"] as const;
+const FOLDER_NUMBERS = [
+  "wall",
+  "slab",
+  "window",
+  "door",
+  "stair",
+  "storey",
+  "comment",
+  "note",
+] as const;
 
 /** The branch into which an object arrives with its Main ID (#458, ADR 0019). */
 const MAIN_BRANCH = "main";
@@ -432,6 +450,7 @@ export class MockProject {
       attributes,
       lockedForAi: mockLockedForAi(contents.components),
       ...(contents.components === undefined ? {} : { components: contents.components }),
+      ...(contents.stairs === undefined ? {} : { stairs: contents.stairs }),
     };
     this.#committed = contents.workingChanges === true ? null : this.#state;
     if (contents.idMigrationPending !== undefined) {
@@ -500,7 +519,7 @@ export class MockProject {
   get checked(): ProjectState {
     const { project } = this.#state;
     return this.#currentBranch === "main"
-      ? { ...project, diagnostics: [...project.diagnostics, ...branchIdsOnMain(project)] }
+      ? { ...project, diagnostics: [...project.diagnostics, ...branchIdsOnMain(this.#state)] }
       : project;
   }
 
@@ -628,6 +647,7 @@ export class MockProject {
     this.#counters.slabs?.set(this.folder, numbers.slab);
     this.#counters.windows?.set(this.folder, numbers.window ?? 0);
     this.#counters.doors?.set(this.folder, numbers.door ?? 0);
+    this.#counters.stairs?.set(this.folder, numbers.stair ?? 0);
     this.#counters.storeys.set(this.folder, numbers.storey);
     this.#counters.comments?.set(this.folder, numbers.comment ?? 0);
     this.#counters.notes?.set(this.folder, numbers.note ?? 0);
@@ -696,6 +716,7 @@ export class MockProject {
       project: this.#committed.project,
       workingChanges: false,
       components: this.components === undefined ? undefined : [...this.components],
+      stairs: this.#state.stairs,
     });
   }
 
@@ -831,7 +852,11 @@ export class MockProject {
       if (tip.numbers !== undefined) {
         this.#restoreNumbers(tip.numbers);
       }
-      this.#folders.set(this.folder, { project: tip.state.project, workingChanges: false });
+      this.#folders.set(this.folder, {
+        project: tip.state.project,
+        workingChanges: false,
+        stairs: tip.state.stairs,
+      });
     }
     this.#undoSteps = [];
     this.#redoSteps = [];
@@ -1192,6 +1217,7 @@ export class MockProject {
       project: commit.state.project,
       workingChanges: false,
       components: this.components === undefined ? undefined : [...this.components],
+      stairs: this.#state.stairs,
     });
   }
 
@@ -1463,6 +1489,7 @@ export class MockProject {
             slab: highest("slab"),
             window: highest("window"),
             door: highest("door"),
+            stair: highest("stair"),
             storey: highest("storey"),
           },
         });
@@ -1569,6 +1596,7 @@ export class MockProject {
       slab: highest("slab"),
       window: highest("window"),
       door: highest("door"),
+      stair: highest("stair"),
       storey: highest("storey"),
       ...Object.fromEntries(
         RECORDS_WITHOUT_HOST_KINDS.map(({ prefix }) => [prefix, highest(prefix)] as const),
@@ -1620,6 +1648,7 @@ export class MockProject {
       project: result.project,
       workingChanges: false,
       components: this.components === undefined ? undefined : [...this.components],
+      stairs: this.#state.stairs,
     });
     return this.answer();
   }
@@ -1681,6 +1710,7 @@ export class MockProject {
       slab: this.#counters.slabs?.get(this.folder) ?? 0,
       window: this.#counters.windows?.get(this.folder) ?? 0,
       door: this.#counters.doors?.get(this.folder) ?? 0,
+      stair: this.#counters.stairs?.get(this.folder) ?? 0,
       storey: this.#counters.storeys.get(this.folder) ?? 0,
       comment: this.#counters.comments?.get(this.folder) ?? 0,
       note: this.#counters.notes?.get(this.folder) ?? 0,
@@ -1734,7 +1764,7 @@ export class MockProject {
         // On `main` a Branch ID is a Validation Error (#457), as the orchestrator sets *Main*
         // there (#456): it blocks a change like the others until the merge gives Main IDs (#458).
         const onMain = (state: MockProjectState) =>
-          this.#currentBranch === "main" ? branchIdsOnMain(state.project) : [];
+          this.#currentBranch === "main" ? branchIdsOnMain(state) : [];
         const known = new Set([...detachedErrors(before), ...onMain(before)].map(errorKey));
         // The errors of the pockets of pocket doors (#443) and of the corners of corner
         // windows (#440) block every change after which they are.
@@ -1750,7 +1780,7 @@ export class MockProject {
           return this.apply(() => blockedBy(detached, outcome.state), stepName, notDone);
         }
         // In a branch the change gave out Branch IDs: `id-counters.json` stays (#456).
-        const { wall, slab, window, door, storey, comment, note, attributes } =
+        const { wall, slab, window, door, stair, storey, comment, note, attributes } =
           scheme === null ? outcome.numbers : {};
         if (wall !== undefined) {
           this.#counters.walls.set(this.folder, wall);
@@ -1763,6 +1793,9 @@ export class MockProject {
         }
         if (door !== undefined) {
           this.#counters.doors?.set(this.folder, door);
+        }
+        if (stair !== undefined) {
+          this.#counters.stairs?.set(this.folder, stair);
         }
         if (storey !== undefined) {
           this.#counters.storeys.set(this.folder, storey);
@@ -1845,7 +1878,10 @@ export class MockProject {
       redo: this.#redoSteps.at(-1)?.name ?? null,
     });
     if (this.#currentBranch === "main") {
-      state.diagnostics = [...state.diagnostics, ...branchIdsOnMain(state)];
+      state.diagnostics = [
+        ...state.diagnostics,
+        ...branchIdsOnMain({ project: state, stairs: this.#state.stairs }),
+      ];
     }
     if (this.#idMigrationPending !== null) {
       state.idMigrationPending = this.#idMigrationPending;
@@ -1866,7 +1902,7 @@ export class MockProject {
   idAliases(): ProjectIdAlias[] {
     const state = this.#state;
     const ids = new Set([
-      ...entityIdsOf(state.project),
+      ...objectIdsOf(state),
       ...state.project.storeys.map(({ id }) => id),
       ...commentThreads(state).map(({ id }) => id),
       ...notes(state).map(({ id }) => id),
@@ -1935,6 +1971,7 @@ export class MockProject {
       project: state.project,
       workingChanges: true,
       components: this.components === undefined ? undefined : [...this.components],
+      stairs: this.#state.stairs,
     });
     return merge === null
       ? null
@@ -1957,13 +1994,16 @@ export function highestNumber(ids: readonly string[], prefix: string, counter: n
  * orchestrator sets *Main* there (#456): walls, slabs and their openings with a Branch ID, until
  * the merge gives them Main IDs (#458).
  */
-function branchIdsOnMain(project: ProjectState): ProjectDiagnostic[] {
+function branchIdsOnMain(
+  state: Pick<MockProjectState, "project" | "stairs">,
+): ProjectDiagnostic[] {
+  const { project } = state;
   const hosts = new Map(
     project.scenes.flatMap((scene) =>
       (scene.openings ?? []).map(({ entityId, hostId }) => [entityId, hostId] as const),
     ),
   );
-  return [...new Set(entityIdsOf(project))]
+  return [...new Set(objectIdsOf(state))]
     .filter((id) => idForm(id)?.kind === "branch")
     .map((id) => {
       const host = hosts.get(id);
@@ -2003,7 +2043,7 @@ function withBranchIds<T>(
     scheme,
     byMainId: new Map(),
     taken: new Set([
-      ...entityIdsOf(state.project),
+      ...objectIdsOf(state),
       ...state.project.storeys.map(({ id }) => id),
       ...commentThreads(state).map(({ id }) => id),
       ...notes(state).map(({ id }) => id),
@@ -2058,6 +2098,11 @@ export function entityIdsOf(project: ProjectState): string[] {
   ];
 }
 
+/** The IDs of the 3D Objects of `state` the mock knows: those of {@link entityIdsOf} and its stairs. */
+export function objectIdsOf(state: Pick<MockProjectState, "project" | "stairs">): string[] {
+  return [...entityIdsOf(state.project), ...stairsOf(state).map(({ id }) => id)];
+}
+
 /** The Project Entities of a project state in the mock, by ID: their record and contents. */
 export type MockEntities = Map<string, { recordPath: string; contents: string }>;
 
@@ -2108,6 +2153,13 @@ export function mockEntities(state: MockProjectState): MockEntities {
         project.geometryHints.filter((hint) => hint.entityId === entityId),
         parameters.get(entityId) ?? null,
       ]),
+    });
+  }
+  // A stair by what its record would hold (#604).
+  for (const stair of stairsOf(state)) {
+    entities.set(stair.id, {
+      recordPath: stairRecordPath(stair.id),
+      contents: JSON.stringify(stair),
     });
   }
   // A component no scene draws, by its entry in the Bauteil-Liste (#554).

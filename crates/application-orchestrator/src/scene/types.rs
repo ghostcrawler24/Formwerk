@@ -74,6 +74,12 @@ pub struct StoreyScene {
     /// the core always sends it.
     #[specta(optional)]
     pub openings: Option<Vec<SceneOpening>>,
+    /// The stairs that stand on the Storey with typed stair parameters (#609), in the order of
+    /// the project's 3D Objects. Their meshes stand in `meshes`, their runs and landings in
+    /// `outlines`. Optional in TypeScript, so that a scene without it has no stairs; the core
+    /// always sends it.
+    #[specta(optional)]
+    pub stairs: Option<Vec<SceneStair>>,
 }
 
 /// Which kind of opening: a window or a door.
@@ -320,6 +326,91 @@ impl SceneSlab {
     }
 
     /// This slab, locked for the AI if its ID is among `locked_for_ai` (#225).
+    pub(super) fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
+        Self {
+            ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
+            ..self
+        }
+    }
+}
+
+/// What the layout of a stair is made from beside its Walking Line (#610), as the kernel reads it
+/// from the parameters and the Storeys of the stair (`StairShape`); lengths in metres.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneStairShape {
+    /// Its form (`parameters.form`), e.g. `landing`.
+    pub form: String,
+    /// How a spiral stair turns, `null` of any other form (#611).
+    pub spiral: Option<SceneStairSpiral>,
+    /// Where the Walking Line lies in the run, seen upwards: `center`, `left` or `right`.
+    pub walking_line_side: String,
+    /// The width of its runs and landings.
+    pub width: f64,
+    /// The heights above the project zero at which it begins and ends.
+    pub base: f64,
+    pub top: f64,
+    /// The length of its landings, `null` for that of the standard.
+    pub landing_length: Option<f64>,
+    pub rise: SceneStairRise,
+    /// Its number of risers where it overrides the computed one, else `null`.
+    pub riser_count: Option<u32>,
+    /// Its going where it overrides the computed one, else `null`.
+    pub going: Option<f64>,
+}
+
+/// How a spiral stair turns round its column (`parameters.spiral`).
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneStairSpiral {
+    /// Its way seen upwards: `left` or `right`.
+    pub turn: String,
+    /// From the first to the last riser, in degrees.
+    pub angle: f64,
+}
+
+/// What the number of risers of a stair follows from: a target riser or the step rule, with its
+/// length in metres.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SceneStairRise {
+    TargetRiser { length: f64 },
+    StepRule { length: f64 },
+}
+
+/// A stair of a Storey's scene (#609), as the tools work with it.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneStair {
+    /// ID of the stair's 3D Object.
+    pub entity_id: String,
+    /// The Walking Line in plan as drawn (`placement.walkingLine`), `[x, y]` in metres: from the
+    /// Antritt at the bottom to the Austritt at the top; of a spiral stair the Antritt and the
+    /// centre.
+    pub walking_line: Vec<[f64; 2]>,
+    /// What decides its layout beside the Walking Line, for the preview while the Pet Palette
+    /// changes the line or the width (#610).
+    pub shape: SceneStairShape,
+    /// Whether the stair's Layer is locked (#171). Optional in TypeScript, so that a stair
+    /// without it is open.
+    #[specta(optional)]
+    pub locked: bool,
+    /// Whether the AI may change the stair (#225). Optional in TypeScript, so that a stair
+    /// without it is free.
+    #[specta(optional)]
+    pub ai_access: AiAccess,
+}
+
+impl SceneStair {
+    /// This stair, locked if its ID is among `locked`.
+    pub(super) fn with_lock(self, locked: &BTreeSet<String>) -> Self {
+        Self {
+            locked: locked.contains(&self.entity_id),
+            ..self
+        }
+    }
+
+    /// This stair, locked for the AI if its ID is among `locked_for_ai` (#225).
     pub(super) fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
         Self {
             ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),

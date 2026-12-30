@@ -38,6 +38,7 @@ import type {
   ModelCommit,
   NewSlab,
   NewSlabCutout,
+  NewStair,
   NewWall,
   NewWindow,
   MultiplyOpening,
@@ -64,6 +65,7 @@ import type {
   SlopeOperation,
   StoreyEntry,
   StoreyScene,
+  WalkingLineEdit,
   WallAdjust,
   WallChain,
   WallCurve,
@@ -100,6 +102,7 @@ import {
   type MockAttributeEntry,
   type MockAttributes,
 } from "./mock/Attributes";
+import { attributeUsages } from "./mock/AttributeUsages";
 import {
   MOCK_STANDARD_TYPES,
   typeUsages,
@@ -149,7 +152,6 @@ import {
   MOCK_WALL_PARAMETERS,
   MOCK_WALL_PRESET_PARAMETERS,
   MOCK_WALL_PRESETS,
-  attributeUsages,
   wallParameters,
   wallsOnLayers,
   type MockWallParameters,
@@ -176,6 +178,22 @@ import { changeWithBaseStorey } from "./mock/changes/ChangeBaseStorey";
 import { createSlab } from "./mock/changes/CreateSlab";
 import { createWindow } from "./mock/changes/CreateWindow";
 import { createDoor } from "./mock/changes/CreateDoor";
+import { createStair } from "./mock/changes/CreateStair";
+import { editWalkingLine } from "./mock/changes/EditWalkingLine";
+import {
+  changeStairs,
+  deleteStairs,
+  moveStairs,
+  sprayStair,
+  stairsToStoreys,
+  transformStairs,
+} from "./mock/changes/EditStairs";
+import {
+  MOCK_STAIR_PARAMETERS,
+  MOCK_STAIR_PRESET_PARAMETERS,
+  standardStairValues,
+} from "./mock/StairParameters";
+import { alsoStairs, isStair, stairHits, stairParameters, stairsOnLayers } from "./mock/Stairs";
 import { MOCK_DOOR_PARAMETERS, MOCK_DOOR_PRESET_PARAMETERS, MOCK_DOOR_PRESETS } from "./mock/Doors";
 import {
   MOCK_SLAB_SIDES,
@@ -366,6 +384,12 @@ const MOCK_PRESET_TOOLS: Readonly<
     standard: MOCK_DOOR_PRESETS,
     sides: [],
   },
+  stair: {
+    presetParameters: MOCK_STAIR_PRESET_PARAMETERS,
+    parameters: MOCK_STAIR_PARAMETERS,
+    standard: standardStairValues(MOCK_ATTRIBUTES),
+    sides: [],
+  },
 };
 
 /**
@@ -405,6 +429,7 @@ export class MockBackendClient implements BackendClient {
     slabs: new Map(),
     windows: new Map(),
     doors: new Map(),
+    stairs: new Map(),
     storeys: new Map(),
     comments: new Map(),
     notes: new Map(),
@@ -531,7 +556,11 @@ export class MockBackendClient implements BackendClient {
     offset: [number, number],
   ): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(
-      moveObjects(entityIds, offset),
+      alsoStairs(
+        entityIds,
+        (ids) => moveObjects(ids, offset),
+        (ids) => moveStairs(ids, offset),
+      ),
       "Verschieben",
       "Die Bauteile wurden nicht verschoben",
     );
@@ -613,7 +642,11 @@ export class MockBackendClient implements BackendClient {
       entityIds.every((id) => is(this.#project!.state, id));
     const change = all(isOpening) ? changeOpenings : all(isSlab) ? changeSlabs : changeParameters;
     return this.#apply(
-      changeWithBaseStorey(entityIds, settings, change) ?? change(entityIds, settings),
+      alsoStairs(
+        entityIds,
+        (ids) => changeWithBaseStorey(ids, settings, change) ?? change(ids, settings),
+        (ids) => changeStairs(ids, settings),
+      ),
       "Einstellungen ändern",
       "Die Einstellungen wurden nicht geändert",
     );
@@ -641,6 +674,13 @@ export class MockBackendClient implements BackendClient {
     if (this.#project !== null && isSlab(this.#project.state, entityId)) {
       return this.#apply(
         spraySlab(entityId, this.#toolPresets.get("slab") ?? {}),
+        "Spritze",
+        "Die Voreinstellung wurde nicht übertragen",
+      );
+    }
+    if (this.#project !== null && isStair(this.#project.state, entityId)) {
+      return this.#apply(
+        sprayStair(entityId, this.#toolPresets.get("stair") ?? {}),
         "Spritze",
         "Die Voreinstellung wurde nicht übertragen",
       );
@@ -778,7 +818,11 @@ export class MockBackendClient implements BackendClient {
 
   /** „Löschen“, see {@link deleteObjects}. */
   deleteObjects(entityIds: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
-    return this.#apply(deleteObjects(entityIds), "Löschen", "Die Bauteile wurden nicht gelöscht");
+    return this.#apply(
+      alsoStairs(entityIds, deleteObjects, deleteStairs),
+      "Löschen",
+      "Die Bauteile wurden nicht gelöscht",
+    );
   }
 
   /** „Schnittpunkt“, see {@link joinCorners}. */
@@ -825,6 +869,7 @@ export class MockBackendClient implements BackendClient {
       project: state,
       workingChanges: false,
       components: project.components === undefined ? undefined : [...project.components],
+      stairs: project.state.stairs,
     });
     const commitId = this.#nextCommitId();
     project.committed(commitId, title, description);
@@ -1537,7 +1582,11 @@ export class MockBackendClient implements BackendClient {
     copy: boolean,
   ): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(
-      moveToStoreys(entityIds, storeys, copy),
+      alsoStairs(
+        entityIds,
+        (ids) => moveToStoreys(ids, storeys, copy),
+        (ids) => stairsToStoreys(ids, storeys, copy),
+      ),
       copy ? "Auf Geschoss kopieren" : "Auf Geschoss verschieben",
       copy
         ? "Die Auswahl wurde nicht auf die Geschosse kopiert"
@@ -1548,7 +1597,7 @@ export class MockBackendClient implements BackendClient {
   /** „Kopieren“ (#325) into the Zwischenablage of the open project, see {@link copyToClipboard}. */
   copyToClipboard(entityIds: string[]): Promise<Result<null, ErrorMessage>> {
     return this.#result((project) => {
-      const copied = copyToClipboard(project.state.project, entityIds);
+      const copied = copyToClipboard(project.state, entityIds);
       if (typeof copied === "string") {
         return { status: "error", error: { message: copied } };
       }
@@ -1709,7 +1758,7 @@ export class MockBackendClient implements BackendClient {
   branchCopyToClipboard(branch: string, entityIds: string[]): Promise<Result<null, ErrorMessage>> {
     return this.#result((project) => {
       const state = project.branchState(branch);
-      const copied = typeof state === "string" ? state : copyToClipboard(state.project, entityIds);
+      const copied = typeof state === "string" ? state : copyToClipboard(state, entityIds);
       if (typeof copied === "string") {
         return { status: "error", error: { message: copied } };
       }
@@ -1890,6 +1939,22 @@ export class MockBackendClient implements BackendClient {
           HIDES_NEW.includes(project.renovationFilter)
             ? []
             : undrawnHits(criteria, project.components, storey, aliases, unselectableLayers),
+        )
+        // The stairs (#604), which the state keeps beside its scenes.
+        .concat(
+          stairHits(
+            state,
+            criteria,
+            storey,
+            aliases,
+            new Set([
+              ...unselectable,
+              ...stairsOnLayers(
+                state,
+                (layer) => layer.values.visible === false || layer.values.locked === true,
+              ),
+            ]),
+          ),
         );
     });
   }
@@ -1901,7 +1966,7 @@ export class MockBackendClient implements BackendClient {
    */
   transformObjects(transform: ObjectTransform): Promise<Result<ChangeResult, ErrorMessage>> {
     const { step, notDone } = transformNames(transform, "Kopieren");
-    return this.#apply(transformObjects(transform), step, notDone);
+    return this.#apply(transformAlsoStairs(transform), step, notDone);
   }
 
   /**
@@ -1914,7 +1979,7 @@ export class MockBackendClient implements BackendClient {
       return error("Multiplizieren braucht mindestens eine Kopie.");
     }
     const { step, notDone } = transformNames(transform, "Multiplizieren");
-    return this.#apply(transformObjects(transform), step, notDone);
+    return this.#apply(transformAlsoStairs(transform), step, notDone);
   }
 
   /** „Stutzen“, see {@link trimWall}. */
@@ -1940,6 +2005,24 @@ export class MockBackendClient implements BackendClient {
   /** „Tür anlegen“ (#335), see {@link createDoor}. */
   createDoor(door: NewDoor): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(createDoor(door), "Tür anlegen", "Die Tür wurde nicht angelegt");
+  }
+
+  /** „Treppe anlegen“ (#604), see {@link createStair}. */
+  createStair(stair: NewStair): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(createStair(stair), "Treppe anlegen", "Die Treppe wurde nicht angelegt");
+  }
+
+  /** „Lauflinie bearbeiten“ (#610), named after its operation, see {@link editWalkingLine}. */
+  editWalkingLine(edit: WalkingLineEdit): Promise<Result<ChangeResult, ErrorMessage>> {
+    const [title, failure] = {
+      insertPoint: ["Knick einfügen", "Der Knick wurde nicht eingefügt"],
+      movePoint: [
+        "Punkt der Lauflinie verschieben",
+        "Der Punkt der Lauflinie wurde nicht verschoben",
+      ],
+      deletePoint: ["Knick löschen", "Der Knick wurde nicht gelöscht"],
+    }[edit.operation.kind];
+    return this.#apply(editWalkingLine(edit), title, failure);
   }
 
   /** „In Wand einpassen“ (#347), see {@link fitOpenings}. */
@@ -2121,7 +2204,7 @@ export class MockBackendClient implements BackendClient {
   /** The Bauteil-Liste (#224): see {@link mockComponentList}. */
   componentList(): Promise<Result<ComponentEntry[], ErrorMessage>> {
     return this.#query(({ state, components }) =>
-      mockComponentList(state.project, components, state.lockedForAi),
+      mockComponentList(state.project, components, state.lockedForAi, state.stairs),
     );
   }
 
@@ -2582,9 +2665,12 @@ function objectParameters(
     entityIds.length > 0 && entityIds.every((id) => is(state, id));
   const slab = all(isSlab);
   const opening = all(isOpening);
+  const stair = all(isStair);
   for (const id of entityIds) {
     const values = opening
       ? openingParameters(state, id)
+      : stair
+      ? stairParameters(state, id)
       : slab
       ? (slabParameters(state, id) as MockSlabParameters | null)
       : wallParameters(state, id);
@@ -2601,6 +2687,8 @@ function objectParameters(
     ? MOCK_DOOR_PARAMETERS
     : opening
     ? MOCK_WINDOW_PARAMETERS
+    : stair
+    ? MOCK_STAIR_PARAMETERS
     : slab
       ? MOCK_SLAB_PARAMETERS
       : MOCK_WALL_PARAMETERS;
@@ -2627,9 +2715,19 @@ function objectParameters(
   });
 }
 
+/** „Transformieren“ of the components of `transform`, the stairs among them with it (#604). */
+function transformAlsoStairs(transform: ObjectTransform): MockChange {
+  const { entityIds, transformation, copies } = transform;
+  return alsoStairs(
+    entityIds,
+    (ids) => transformObjects({ ...transform, entityIds: ids }),
+    (ids) => transformStairs(ids, transformation, copies),
+  );
+}
+
 /** The Component Kind of `entityId` in the Bauteil-Liste of `project`, `undefined` if it is none. */
 function kindOf({ state, components }: MockProject, entityId: string): string | undefined {
-  return mockComponentList(state.project, components, state.lockedForAi).find(
+  return mockComponentList(state.project, components, state.lockedForAi, state.stairs).find(
     ({ id }) => id === entityId,
   )?.objectType;
 }
@@ -2639,7 +2737,7 @@ function kindOf({ state, components }: MockProject, entityId: string): string | 
 function componentIds(project: MockProject): AliasedIds {
   const { state, components } = project;
   return new AliasedIds(
-    mockComponentList(state.project, components, state.lockedForAi).map(({ id }) => id),
+    mockComponentList(state.project, components, state.lockedForAi, state.stairs).map(({ id }) => id),
     project.idAliases(),
   );
 }

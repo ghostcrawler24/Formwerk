@@ -117,6 +117,7 @@ async function undrawnOf(
         ...scene.walls,
         ...(scene.slabs ?? []),
         ...(scene.openings ?? []),
+        ...(scene.stairs ?? []),
       ]),
     ].map((part) => part.entityId),
   );

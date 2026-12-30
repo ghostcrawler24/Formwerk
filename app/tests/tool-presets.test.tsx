@@ -416,7 +416,7 @@ test("an Assembly of the presets that the project lacks or that is not for the c
   expect(await valuesOf(backend, "wall-001")).toMatchObject({ ...none, thickness: 0.3 });
 });
 
-test("the menu „Einstellungen“ names the Werkzeug-Voreinstellungen of all four tools, in the order of the toolbar (#555)", async () => {
+test("the menu „Einstellungen“ names the Werkzeug-Voreinstellungen of all drawing tools, in the order of the toolbar (#555)", async () => {
   await openPlan(musterhausBackend());
 
   fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Einstellungen" }));
@@ -429,6 +429,7 @@ test("the menu „Einstellungen“ names the Werkzeug-Voreinstellungen of all fo
     "Werkzeug-Voreinstellungen: Decke",
     "Werkzeug-Voreinstellungen: Fenster",
     "Werkzeug-Voreinstellungen: Tür",
+    "Werkzeug-Voreinstellungen: Treppe",
   ]);
 });
 

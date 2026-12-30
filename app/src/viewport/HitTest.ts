@@ -3,7 +3,8 @@
  * the scale of the view, and what a rectangle of a drag finds. It knows neither three.js nor
  * the DOM; the viewport hands it the walls and the bodies of its scene and reports what it
  * finds. A new kind of component, e.g. the slab, adds its polygons as bodies; the points and
- * edges of the rings of a slab are hotspots like the ends and reference line of a wall (#309).
+ * edges of the rings of a slab are hotspots like the ends and reference line of a wall (#309), and
+ * so are the points of the Walking Line of a stair, the line itself and its edges (#610).
  */
 
 import {
@@ -23,6 +24,7 @@ import {
 } from "../plan/WallPlan";
 import { slopeArrowTip } from "../plan/SlopeArrow";
 import { ringPieces, type Piece } from "../plan/Polygon";
+import type { StairEdge } from "../plan/StairLayout";
 import type {
   ProjectPoint,
   ViewportHotspot,
@@ -71,6 +73,18 @@ export type HitBody =
       readonly indices: readonly number[];
     };
 
+/** A stair in plan with the hotspots a click can hit (#610): its Walking Line and its edges. */
+export interface HitStair {
+  readonly entityId: string;
+  readonly walkingLine: readonly (readonly [number, number])[];
+  readonly edges: readonly StairEdge[];
+  /**
+   * Whether its Walking Line can get a turn: that of a spiral stair (#611), from the Antritt to
+   * the centre, cannot, and a click on it hits nothing.
+   */
+  readonly bends?: boolean;
+}
+
 /** The shapes of a scene the hit test looks at. */
 export interface HitShapes {
   /** The walls in plan whose hotspots a click can hit: those the view shows. */
@@ -80,6 +94,8 @@ export interface HitShapes {
    * hit: those the view shows.
    */
   readonly slabs?: readonly ViewportSlab[];
+  /** The stairs in plan whose Walking Line and edges (#610) a click can hit: those shown. */
+  readonly stairs?: readonly HitStair[];
   /** The bodies, in the order of the scene. */
   readonly bodies: readonly HitBody[];
 }
@@ -95,7 +111,8 @@ export interface Hit {
 
 /**
  * What a click at `point` hits at the scale `pixelsPerMetre`: the topmost component, or none,
- * every hotspot there: end points, reference lines, the shafts of slope arrows and the bodies,
+ * every hotspot there: end points, reference lines, Walking Lines, the edges of slabs and stairs,
+ * the shafts of slope arrows and the bodies,
  * a body under the point or else a long edge beside it, and all components there, see
  * `ViewportOptions.onPick`. Among
  * bodies one above the other the highest comes first, among bodies at the same height (all
@@ -106,11 +123,15 @@ export function hitTest(shapes: HitShapes, point: ProjectPoint, pixelsPerMetre: 
   const beside = besideEdges(shapes.walls, point, EDGE_PIXELS / pixelsPerMetre);
   const bodies = under.length > 0 ? under : beside;
   const slabs = shapes.slabs ?? [];
+  const stairs = shapes.stairs ?? [];
   const hotspots = [
     ...endpoints(shapes.walls, point, HOTSPOT_PIXELS / pixelsPerMetre),
     ...slabVertices(slabs, point, HOTSPOT_PIXELS / pixelsPerMetre),
+    ...walkingLinePoints(stairs, point, HOTSPOT_PIXELS / pixelsPerMetre),
     ...referenceLinesAt(shapes.walls, point, REFERENCE_LINE_PIXELS / pixelsPerMetre),
+    ...walkingLinesAt(stairs, point, REFERENCE_LINE_PIXELS / pixelsPerMetre),
     ...slabEdges(slabs, point, HOTSPOT_PIXELS / pixelsPerMetre, EDGE_PIXELS / pixelsPerMetre),
+    ...stairEdgesAt(stairs, point, EDGE_PIXELS / pixelsPerMetre),
     ...slopeArrowsAt(shapes.slabs ?? [], point, SLOPE_ARROW_PIXELS / pixelsPerMetre),
     ...slopeDividersAt(shapes.slabs ?? [], point, SLOPE_ARROW_PIXELS / pixelsPerMetre),
     ...bodies.map((entityId): ViewportHotspot => ({ kind: "body", entityId })),
@@ -331,6 +352,72 @@ function slabEdges(
         ) {
           found.push([away, { kind: "edge", entityId: slab.entityId, ring, edge, point: on }]);
         }
+      }
+    }
+  }
+  return found.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+}
+
+/** The points of the Walking Lines of `stairs` within `radius` of `point`, the nearest first. */
+function walkingLinePoints(
+  stairs: readonly HitStair[],
+  point: Point,
+  radius: number,
+): ViewportHotspot[] {
+  const found: [number, ViewportHotspot][] = [];
+  for (const { entityId, walkingLine } of stairs) {
+    for (const [index, [x, y]] of walkingLine.entries()) {
+      const away = distance(point, { x, y });
+      if (away <= radius) {
+        found.push([away, { kind: "walkingLinePoint", entityId, index, point: { x, y } }]);
+      }
+    }
+  }
+  return found.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+}
+
+/**
+ * The pieces of the Walking Lines of `stairs` within `strip` of `point`, strictly between their
+ * ends, the nearest first, each with `point` projected onto it.
+ */
+function walkingLinesAt(
+  stairs: readonly HitStair[],
+  point: Point,
+  strip: number,
+): ViewportHotspot[] {
+  const found: [number, ViewportHotspot][] = [];
+  for (const { entityId, walkingLine, bends = true } of stairs) {
+    if (!bends) {
+      continue;
+    }
+    for (const [segment, to] of walkingLine.slice(1).entries()) {
+      const [from, end] = [walkingLine[segment], to].map(([x, y]): [number, number] => [x, y]);
+      const on = closestOnPiece({ from, to: end, arc: null }, point);
+      const away = on === null ? Infinity : distance(point, on);
+      if (on !== null && away <= strip) {
+        found.push([away, { kind: "walkingLine", entityId, segment, point: on }]);
+      }
+    }
+  }
+  return found.sort(([a], [b]) => a - b).map(([, hotspot]) => hotspot);
+}
+
+/**
+ * The edges of the runs and landings of `stairs` within `strip` of `point`, the nearest first,
+ * each with `point` projected onto it.
+ */
+function stairEdgesAt(
+  stairs: readonly HitStair[],
+  point: Point,
+  strip: number,
+): ViewportHotspot[] {
+  const found: [number, ViewportHotspot][] = [];
+  for (const { entityId, edges } of stairs) {
+    for (const { from, to, outwards: [x, y] } of edges) {
+      const on = closestOnPiece({ from, to, arc: null }, point);
+      const away = on === null ? Infinity : distance(point, on);
+      if (on !== null && away <= strip) {
+        found.push([away, { kind: "stairEdge", entityId, point: on, outwards: { x, y } }]);
       }
     }
   }

@@ -140,9 +140,6 @@ fn an_unknown_keyword_gets_the_list_of_headings() {
 #[test]
 fn what_is_only_planned_is_not_given_as_an_instruction() {
     for query in [
-        "Treppe",
-        "Wie zeichne ich eine Treppe?",
-        "Wendeltreppen",
         "Dach zeichnen",
         "Freiform",
         "Raum als Zone",
@@ -189,6 +186,12 @@ fn a_question_about_what_exists_is_not_taken_for_something_planned() {
         ),
         ("Objekt auswählen", "# Auswählen"),
         ("Wie ändert man einen Layer?", "# Layer"),
+        ("Treppe", "# Treppe anlegen"),
+        ("Wie zeichne ich eine Treppe?", "# Treppe anlegen"),
+        (
+            "Wendeltreppen",
+            "# Wendeltreppe, gewendelte Stufen und Spindeltreppe",
+        ),
     ] {
         let result = help(query);
         assert!(result.starts_with(heading), "{query}: {result}");

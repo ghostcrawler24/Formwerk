@@ -8,6 +8,7 @@ import type { RenovationFilter } from "../BackendClient";
 import type { MockProjectState } from "./MockProject";
 import { slabParameters } from "./SlabParameters";
 import { slabsOf } from "./Slabs";
+import { stairsOf } from "./Stairs";
 import { wallParameters } from "./WallParameters";
 
 /** The Renovation Statuses the filter hides; a component without the field is new. */
@@ -22,7 +23,7 @@ export const HIDES_NEW = (Object.keys(HIDDEN) as RenovationFilter[]).filter((fil
   HIDDEN[filter].includes("new"),
 );
 
-/** The IDs of the walls and slabs of the open project in `state` that `filter` hides. */
+/** The IDs of the walls, slabs and stairs of the open project in `state` that `filter` hides. */
 export function hiddenByRenovationFilter(
   state: MockProjectState,
   filter: RenovationFilter,
@@ -33,8 +34,11 @@ export function hiddenByRenovationFilter(
   }
   const statusOf = (values: { renovationStatus?: unknown } | null): string =>
     typeof values?.renovationStatus === "string" ? values.renovationStatus : "new";
-  return new Set(
-    state.project.scenes.flatMap((scene) => [
+  return new Set([
+    ...stairsOf(state)
+      .filter(({ values }) => hides.includes(statusOf(values)))
+      .map(({ id }) => id),
+    ...state.project.scenes.flatMap((scene) => [
       ...scene.walls
         .filter((wall) => hides.includes(statusOf(wallParameters(state, wall.entityId))))
         .map((wall) => wall.entityId),
@@ -42,5 +46,5 @@ export function hiddenByRenovationFilter(
         .filter((slab) => hides.includes(statusOf(slabParameters(state, slab.entityId))))
         .map((slab) => slab.entityId),
     ]),
-  );
+  ]);
 }
