@@ -210,7 +210,9 @@ const STATES: Record<AnswersWith<ProjectState>, "locked" | "free"> = {
 
 /**
  * What else must not run beside a long action: it writes commits, branches or the answers of a
- * merge. `sendAiOrder` answers with no `Result`, so the chat asks
+ * merge, or it keeps something for whatever project is open when it runs (*nur für dieses
+ * Projekt* of an AI Directive, #518). The other changes of the AI Memory name what they change
+ * by an ID and go through: they change no project. `sendAiOrder` answers with no `Result`, so the chat asks
  * {@link BackendActivity.refusal} itself.
  */
 const LOCKED_TOO: readonly Method[] = [
@@ -227,6 +229,7 @@ const LOCKED_TOO: readonly Method[] = [
   "mergeKeepAll",
   "mergeTakeAllWithoutConflict",
   "mergeFix",
+  "moveAiDirective",
 ];
 
 /**

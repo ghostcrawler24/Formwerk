@@ -146,7 +146,7 @@ weder `id` noch `branchId` noch einen Verweis.
 ### Regeln
 
 - Die Decke steht auf einem Base Storey des Projekts (references.baseStorey); ihre Bezugslinie liegt auf dessen Höhe plus baseOffset, und die Bezugsseite sagt, welche Fläche der Decke das ist.
-- Die Decke über einem Raum liegt auf dem Geschoss darüber (baseStorey das Geschoss darüber, Bezugsseite top: ihre Oberkante auf dessen Höhe) oder auf dem Geschoss des Raums mit baseOffset gleich der Geschosshöhe (height des Storeys). Wo eine Decke liegt, nennt die Übersicht als top: die Höhe ihrer Oberkante über der Projektnull, ohne Gefälle.
+- Die Decke über einem Raum liegt auf dem Geschoss darüber (baseStorey das Geschoss darüber, Bezugsseite top: ihre Oberkante auf dessen Höhe) oder auf dem Geschoss des Raums mit baseOffset gleich der Geschosshöhe (height des Storeys). Wo eine Decke liegt, nennt die Übersicht als top und bottom: die Höhen ihrer Oberkante und ihrer Unterkante über der Projektnull, mit Gefälle die am Startpunkt des Pfeils.
 - Die Bezugsseite der Decke ist top, bottom, center, layer oder free (fehlt sie: top); layer braucht einen Aufbau, referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten (von oben gezählt), und referenceOffset liegt zwischen 0 und der Gesamtdicke, gemessen ab der Oberkante.
 - Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge des Abschnitts zum nächsten Punkt (0 gerade, sonst ein Bogen: Tangens eines Viertels des Zentriwinkels, positiv gegen den Uhrzeigersinn; ein Kreis sind zwei Punkte mit bulge 1), der sich nicht selbst schneidet oder berührt; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.
 - Die Aussparungen (placement.cutouts) sind Ringe im Format des Umrisses und gehen durch alle Schichten; jede liegt innerhalb des Umrisses, ohne ihn zu berühren, und überlappt oder berührt keine andere.
@@ -5025,6 +5025,14 @@ _Avoid_: AI Changelist, AI Result
 Ein Chat der KI mit dem Nutzer in einem Projekt, vom ersten Auftrag bis *Neuer Chat*. Jedes Gespräch bleibt als JSON (Quelle) mit einer daraus erzeugten lesbaren Markdown-Datei im Benutzerordner (`ai/chats/<Projekt-ID>/`) erhalten, nie im Projekt; ein leeres Gespräch legt keine Datei an. Im Chat-Tab zeigt *Verlauf* die früheren Gespräche des Projekts zum Lesen und Löschen.
 _Avoid_: Chat-Verlauf, Session
 
+**AI Memory (Gedächtnis)**:
+Die AI Directives, die über ein Gespräch hinaus gelten: je Projekt `ai/memory/<Projekt-ID>.json`, für alle Projekte `ai/memory/global.json` im Benutzerordner, nie im Projekt und nie in Git. Es gehört nicht zum Modell, also erreicht es kein Undo Step.
+_Avoid_: Memory Bank, KI-Notizen, Verlauf
+
+**AI Directive (Vorgabe)**:
+Ein Satz des Nutzers, den die KI in jedem Auftrag einhält, z. B. „Innenwände immer 12,5 cm“. Die KI schlägt ihn vor; gemerkt wird er erst, wenn der Nutzer im Chat *Merken* wählt, auch im Full Access Mode. Der aktuelle Auftrag geht einer Vorgabe vor.
+_Avoid_: Regel, Einstellung, Notiz
+
 **Agent Guide (Agent-Doku)**:
 Die `AGENTS.md` mit den JSON-Schemas unter `schema/`: wie ein Projekt aufgebaut ist und was in seinen Dateien stehen darf. Sie entsteht aus derselben Quelle wie das Werkzeug `describe_type` (Doc-Kommentare, Parameter-Definitionen, dieses Glossar) und trägt eine Versionsnummer im Kopf. Die KI in Formwerk liest sie mit `read_project_file` aus dem Programm; in den Projektordner schreibt Formwerk sie nicht, und was eine frühere Version dort geschrieben hat, entfernt Formwerk beim Öffnen und nach einem Branch-Wechsel. Sie ist kein Project Record.
 _Avoid_: README, Handbuch
@@ -5050,7 +5058,7 @@ Die wenigen Werte eines Bauteils, die die KI in der Übersicht des Modells auf e
 _Avoid_: Mengen, Eckdaten
 
 **AI Patch**:
-Prototyp eines Schreibwegs, bei dem die KI statt eines Befehls einen JSON Patch (RFC 6902) auf eine Projektdatei schickt (Werkzeug `propose_patch`). Formwerk prüft das Ergebnis über den Befehl *Records ersetzen*, wendet nichts an und ist nur mit einem Debug-Schalter aktiv; er dient der Messung an den Testaufträgen.
+Schreibweg der KI für ein Feld ohne eigenen Befehl, z. B. den Namen eines Layers: ein JSON Patch (RFC 6902) auf genau eine bestehende Projektdatei (Werkzeug `propose_patch`, nur im Approval Mode und Full Access). Ein AI Patch ist ein Eintrag des AI Change Set wie ein Befehl, mit Prüfung, AI Repair Attempt, Undo Step und Eintrag im Provenance Log. Hat ein geändertes Feld einen Befehl, lehnt Formwerk den Patch ab und nennt den Befehl. Verknüpfungen, IDs, AI Access, die Sperre eines Layers, das Anlegen und das Löschen ändert kein Patch.
 _Avoid_: Diff, Edit
 
 **AI Repair Attempt**:
@@ -5063,6 +5071,10 @@ Sperre pro Element nur für die KI: free (darf ändern) oder locked (darf nicht 
 **AI Orchestrator**:
 Teil des Application Orchestrators, der einen Auftrag an einen KI-Anbieter schickt, die Werkzeugaufrufe der KI ausführt und die Ergebnisse zurückgibt, bis die KI antwortet.
 _Avoid_: Agent, AI Runner
+
+**AI Command Registry (Befehls-Register der KI)**:
+Liste aller Werkzeuge der KI, je Werkzeug ein Eintrag mit Name, Beschreibung, JSON-Schema, erlaubten AI Interaction Modes und Ausführung. Ein Auftrag bietet der KI die Einträge seines Modus an und führt nur diese aus. Ein weiteres Werkzeug lässt sich von außen anmelden, wie ein AI Provider: Es liest das Projekt nur, und eine Änderung schlägt es als Eintrag im AI Change Set vor.
+_Avoid_: Tool Registry (das ist die Werkzeugleiste des Grundrisses), AI Tool Registry, Plugin
 
 **AI Provider (KI-Anbieter)**:
 Austauschbarer Zugang zu einem Sprachmodell hinter `trait AiProvider`, z. B. Claude, OpenAI oder der geskriptete Fake-Anbieter der Tests.

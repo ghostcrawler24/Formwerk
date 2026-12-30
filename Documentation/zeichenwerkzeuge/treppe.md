@@ -18,6 +18,18 @@ Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein 
 - **Verknüpfung** mit anderen Elementen wie bei allen Werkzeugen (siehe [Verknüpfung](zeichenwerkzeuge-README.md#verknüpfung)); mit der Decke darüber nicht in M6 (siehe *Deckenausschnitt*).
 - **Nodes:** alle Parameter unter [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#treppe).
 
+<!-- read_help geplant: Wendeltreppe, Spindeltreppe -->
+
+## Bedienung
+
+### Treppe anlegen
+<!-- Stichwörter: Stiege, zeichnen, setzen, Lauflinie, Podest, Steigung, Auftritt, Laufbreite, neue Treppe -->
+Ein Zeichenwerkzeug für die Treppe gibt es noch nicht; im Tab **KI** legt die KI sie an (Modus *Approval* oder *Full Access*).
+1. Geschoss unten und oben, den Verlauf der Lauflinie vom Antritt zum Austritt und die Laufbreite nennen.
+2. An jedem Knick der Lauflinie entsteht ein Podest. Anzahl Steigungen und Auftritt berechnet Formwerk aus der Höhe zwischen den Geschossen.
+3. Breite, Dicken, Baustoffe und die übrigen Werte ändert die KI ebenso.
+Die 3D-Ansicht zeigt die Treppe mit ihren Stufen, der Grundriss erst ihren Umriss. Den Ausschnitt in der Decke darüber zeichnet man als Aussparung der Decke.
+
 ## Normprüfung
 
 - **Beim Zeichnen gibt es keine Warnungen** zu Normen.
@@ -129,6 +141,6 @@ Gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603), mit [#
 
 - **Anlegen:** `createStair` mit derselben Eingabe wie oben; Beispiel [`fixtures/ai-examples/createStair/`](../../fixtures/ai-examples/createStair/input.json).
 - **Ändern:** `changeObjectParameters` ändert alle Felder der Tabelle; `moveObjects`, `transformObjects`, `moveToStoreys` und `deleteObjects` wirken wie unter [Bearbeiten](#bearbeiten).
-- **Erkennen:** Die Übersicht nennt Geschosse mit Versatz, Lauflinie, Lage, Form, Konstruktionsart, Laufbreite, Gesamthöhe, Steigungsverhältnis (`riserCount`, `riserHeight`, `going`), Lauflänge und Anzahl Podeste. `select_by_criteria` findet Treppen mit `type` `stair`, auch nach `height` (Gesamthöhe) und `buildingMaterial` (Baustoffe der Teile, die sie hat).
+- **Erkennen:** Die Übersicht nennt Geschosse mit Versatz, Lauflinie, Lage, Form, Konstruktionsart, Laufbreite, Gesamthöhe, Steigungsverhältnis (`riserCount`, `riserHeight`, `going`), Lauflänge und Anzahl Podeste. `select_by_criteria` findet Treppen mit `type` `stair`, auch nach `height` (Gesamthöhe), `buildingMaterial` (Baustoffe der Teile, die sie hat) und der Lage im Grundriss (`insideArea`, `touchesArea`: ihre Läufe mit Unterschneidung und ihre Podeste, das Treppenauge zählt nicht).
 - **Verständnis:** `describe_type stair` und der Agent Guide nennen Felder und Regeln.
 - **Im Panel:** *Suchen & Auswählen* bietet beim Kriterium *Typ* auch „Treppe“ an.

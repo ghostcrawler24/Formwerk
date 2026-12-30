@@ -18,14 +18,19 @@ use ai_provider::{AiError, AiErrorKind, FetchError, FetchedPage, PageFetcher};
 /// anything else the provider's own error (e.g. 500, 529 overloaded). The message is the
 /// provider's (`error.message` of a JSON body), else the body, else the status.
 pub fn status_failure(status: u16, body: &str) -> AiError {
+    let error = serde_json::from_str::<serde_json::Value>(body).ok();
+    let code = error
+        .as_ref()
+        .and_then(|error| error["error"]["code"].as_str());
     let kind = match status {
         401 | 403 => AiErrorKind::InvalidKey,
         429 => AiErrorKind::RateLimited,
         404 => AiErrorKind::UnknownModel,
+        // OpenAI names a missing model also with other statuses.
+        _ if code == Some("model_not_found") => AiErrorKind::UnknownModel,
         _ => AiErrorKind::Provider,
     };
-    let message = serde_json::from_str::<serde_json::Value>(body)
-        .ok()
+    let message = error
         .and_then(|error| error["error"]["message"].as_str().map(str::to_string))
         .unwrap_or_else(|| {
             if body.trim().is_empty() {

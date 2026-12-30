@@ -8,7 +8,7 @@ use std::path::Path;
 
 use project_kernel::{
     ChangeOperation, ProjectKernelError, ProvenanceDecision, ProvenanceEntry, ProvenanceMode,
-    ProvenanceResult, ProvenanceResultEntry, ProvenanceTokens, ValidationSeverity,
+    ProvenancePatch, ProvenanceResult, ProvenanceResultEntry, ProvenanceTokens, ValidationSeverity,
     ValidationStatus, load_project, validate_project, write_ai_provenance,
 };
 
@@ -67,6 +67,7 @@ fn a_valid_line_is_read_with_its_order_and_result() {
                         decision: ProvenanceDecision::Accepted,
                         title: "Wand anlegen".to_string(),
                         message: None,
+                        patch: None,
                     },
                     ProvenanceResultEntry {
                         entity_id: Some("wall-003".to_string()),
@@ -74,6 +75,7 @@ fn a_valid_line_is_read_with_its_order_and_result() {
                         decision: ProvenanceDecision::Rejected,
                         title: "Wand anlegen".to_string(),
                         message: None,
+                        patch: None,
                     },
                     ProvenanceResultEntry {
                         entity_id: None,
@@ -81,6 +83,7 @@ fn a_valid_line_is_read_with_its_order_and_result() {
                         decision: ProvenanceDecision::Blocked,
                         title: "Wand verschieben".to_string(),
                         message: Some("Das Fenster window-001 ist für die KI gesperrt".to_string()),
+                        patch: None,
                     },
                 ],
             },
@@ -91,6 +94,33 @@ fn a_valid_line_is_read_with_its_order_and_result() {
             },
         }]
     );
+    assert_eq!(warnings(&fixture), []);
+}
+
+/// An AI Patch (#513) keeps its file and its operations; a line of an earlier version has none.
+#[test]
+fn a_patch_of_the_ai_is_read_with_its_file_and_operations() {
+    let fixture = ProjectFixture::new();
+    let patch = r#""title":"Patch an cad/layers.json","patch":{"path":"cad/layers.json","operations":[{"op":"replace","path":"/entries/0/name","value":"Mauer"}]}}"#;
+    let line = LINE.replacen(r#""title":"Wand anlegen"}"#, patch, 1);
+    fixture.write(
+        "provenance/ai/20261024-140322-a1b2c3.jsonl",
+        format!("{line}\n"),
+    );
+
+    let snapshot = load_project(fixture.path()).unwrap();
+
+    let entries = &snapshot.provenance_logs()[0].entries()[0].result.entries;
+    assert_eq!(
+        entries[0].patch,
+        Some(ProvenancePatch {
+            path: "cad/layers.json".to_string(),
+            operations: serde_json::json!([
+                { "op": "replace", "path": "/entries/0/name", "value": "Mauer" }
+            ]),
+        })
+    );
+    assert_eq!(entries[1].patch, None);
     assert_eq!(warnings(&fixture), []);
 }
 

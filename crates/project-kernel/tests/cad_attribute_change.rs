@@ -5,7 +5,7 @@
 use project_kernel::{
     CadAttributeEdit, CadAttributeKind, ChangeStatus, ParameterKind, ParameterSetting,
     ParameterValue, ProjectChange, ProjectKernelError, apply_change, cad_attribute_parameter_list,
-    cad_attribute_usages, cad_attribute_values, load_project,
+    cad_attribute_record_path, cad_attribute_usages, cad_attribute_values, load_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -305,4 +305,19 @@ fn usages_count_the_components_and_entries_that_reference_an_entry() {
 
     assert_eq!(usages.get("layer-001"), Some(&1));
     assert_eq!(usages.get("layer-002"), None);
+}
+
+/// Where a parameter stands in the entry (#511): the values of a type below `values`.
+#[test]
+fn a_parameter_of_an_entry_has_its_path_in_the_record() {
+    let path = cad_attribute_record_path;
+    assert_eq!(
+        path(CadAttributeKind::Layer, "name").as_deref(),
+        Some("name")
+    );
+    assert_eq!(
+        path(CadAttributeKind::WindowType, "frame.depth").as_deref(),
+        Some("values.frame.depth")
+    );
+    assert_eq!(path(CadAttributeKind::Layer, "frame.depth"), None);
 }

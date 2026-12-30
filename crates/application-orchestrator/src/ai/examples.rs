@@ -6,13 +6,12 @@
 //! where the golden test `tests/ai_examples.rs` plays each of them over the orchestrator,
 //! and are included when building.
 //!
-//! A new command needs its folder there and a line in [`EXAMPLES`]; `tests/ai_examples.rs`
-//! asks for both, and that `describe_type` shows what the folders hold.
+//! A new command needs its folder there and names it with `example!` where its Component
+//! Kind registers it (`commands/`, #511); `tests/ai_examples.rs` asks for both, and that
+//! `describe_type` shows what the folders hold.
 
 /// An example of a command.
 pub(crate) struct Example {
-    /// The command, by the `type` of its input, e.g. `createWall`.
-    pub(crate) command: &'static str,
     /// The input of `propose_change`, as the file holds it.
     pub(crate) input: &'static str,
     /// The files that are changed or deleted by the command, by their path in the project,
@@ -25,41 +24,39 @@ pub(crate) struct Example {
     pub(crate) deleted: &'static [&'static str],
 }
 
-/// An [`Example`] from the folder `fixtures/ai-examples/<command>/`, or `<command> in
-/// <folder>` for a further one: `after/<path>` for each path of the files after,
-/// `previous/<path>` for each changed and each deleted path.
+/// An [`Example`] from the folder `fixtures/ai-examples/<folder>/`: `after/<path>` for each
+/// path of the files after, `previous/<path>` for each changed and each deleted path. The
+/// paths of the files are relative to the files in `commands/`, where it is used.
 macro_rules! example {
-    ($command:literal, $($files:tt)*) => {
-        example!($command in $command, $($files)*)
-    };
     (
-        $command:literal in $folder:literal,
+        $folder:literal,
         after: [$($path:literal),* $(,)?]
         $(, changed: [$($changed:literal),* $(,)?])?
         $(, deleted: [$($gone:literal),* $(,)?])?
         $(,)?
     ) => {
-        Example {
-            command: $command,
-            input: include_str!(concat!("../../../../fixtures/ai-examples/", $folder, "/input.json")),
+        $crate::ai::examples::Example {
+            input: include_str!(concat!(
+                "../../../../../fixtures/ai-examples/", $folder, "/input.json"
+            )),
             previous: &[
                 $($((
                     $changed,
                     include_str!(concat!(
-                        "../../../../fixtures/ai-examples/", $folder, "/previous/", $changed
+                        "../../../../../fixtures/ai-examples/", $folder, "/previous/", $changed
                     )),
                 ),)*)?
                 $($((
                     $gone,
                     include_str!(concat!(
-                        "../../../../fixtures/ai-examples/", $folder, "/previous/", $gone
+                        "../../../../../fixtures/ai-examples/", $folder, "/previous/", $gone
                     )),
                 ),)*)?
             ],
             files: &[$((
                 $path,
                 include_str!(concat!(
-                    "../../../../fixtures/ai-examples/", $folder, "/after/", $path
+                    "../../../../../fixtures/ai-examples/", $folder, "/after/", $path
                 )),
             )),*],
             deleted: &[$($($gone),*)?],
@@ -67,236 +64,7 @@ macro_rules! example {
     };
 }
 
-/// The examples, at least one per command of `propose_change`, a new one at the end: the files
-/// after, of those the ones that were there before (`changed`), and the deleted ones.
-const EXAMPLES: &[Example] = &[
-    example!(
-        "adjustWalls",
-        after: [
-            "objects/wall-002/object.json",
-            "objects/wall-003/object.json"
-        ],
-        changed: [
-            "objects/wall-002/object.json",
-            "objects/wall-003/object.json"
-        ]
-    ),
-    example!(
-        "changeObjectParameters",
-        after: ["objects/wall-002/object.json"],
-        changed: ["objects/wall-002/object.json"]
-    ),
-    example!(
-        "changeStoreys",
-        after: ["id-counters.json", "storeys.json"],
-        changed: ["id-counters.json", "storeys.json"]
-    ),
-    example!(
-        "createWall",
-        after: ["id-counters.json", "objects/wall-007/object.json"],
-        changed: ["id-counters.json"]
-    ),
-    example!(
-        "createWalls",
-        after: [
-            "id-counters.json",
-            "objects/wall-007/object.json",
-            "objects/wall-008/object.json"
-        ],
-        changed: ["id-counters.json"]
-    ),
-    example!(
-        "curveWall",
-        after: ["objects/wall-006/object.json"],
-        changed: ["objects/wall-006/object.json"]
-    ),
-    example!(
-        "deleteObjects",
-        after: ["id-counters.json"],
-        changed: ["id-counters.json"],
-        deleted: ["objects/wall-006/object.json"]
-    ),
-    example!(
-        "joinCorners",
-        after: [
-            "objects/wall-003/object.json",
-            "objects/wall-004/object.json"
-        ],
-        changed: [
-            "objects/wall-003/object.json",
-            "objects/wall-004/object.json"
-        ]
-    ),
-    example!(
-        "moveCorner",
-        after: ["objects/wall-006/object.json"],
-        changed: ["objects/wall-006/object.json"]
-    ),
-    example!(
-        "moveObjects",
-        after: ["objects/wall-006/object.json"],
-        changed: ["objects/wall-006/object.json"]
-    ),
-    example!(
-        "moveToStoreys",
-        after: ["objects/wall-003/object.json"],
-        changed: ["objects/wall-003/object.json"]
-    ),
-    example!(
-        "offsetWall",
-        after: ["objects/wall-006/object.json"],
-        changed: ["objects/wall-006/object.json"]
-    ),
-    example!(
-        "splitObjects",
-        after: [
-            "id-counters.json",
-            "objects/wall-001/object.json",
-            "objects/wall-005/object.json"
-        ],
-        changed: ["id-counters.json", "objects/wall-001/object.json"]
-    ),
-    example!(
-        "splitWall",
-        after: [
-            "id-counters.json",
-            "objects/wall-006/object.json",
-            "objects/wall-007/object.json"
-        ],
-        changed: ["id-counters.json", "objects/wall-006/object.json"]
-    ),
-    example!(
-        "switchReferenceSides",
-        after: ["objects/wall-006/object.json"],
-        changed: ["objects/wall-006/object.json"]
-    ),
-    example!(
-        "transformObjects",
-        after: ["objects/wall-006/object.json"],
-        changed: ["objects/wall-006/object.json"]
-    ),
-    example!(
-        "trimWall",
-        after: [
-            "objects/wall-001/object.json",
-            "objects/wall-002/object.json"
-        ],
-        changed: [
-            "objects/wall-001/object.json",
-            "objects/wall-002/object.json"
-        ]
-    ),
-    example!(
-        "createWindow",
-        after: ["id-counters.json", "objects/wall-001/window-001.json"],
-        changed: ["id-counters.json"]
-    ),
-    example!(
-        "createSlab",
-        after: ["id-counters.json", "objects/slab-001/object.json"],
-        changed: ["id-counters.json"]
-    ),
-    example!(
-        "createSlabFromWalls",
-        after: ["id-counters.json", "objects/slab-001/object.json"],
-        changed: ["id-counters.json"]
-    ),
-    example!(
-        "createSlabCutout",
-        after: ["objects/slab-001/object.json"],
-        changed: ["objects/slab-001/object.json"]
-    ),
-    example!(
-        "editSlabOutline",
-        after: ["objects/slab-001/object.json"],
-        changed: ["objects/slab-001/object.json"]
-    ),
-    example!(
-        "editSlabSlope",
-        after: ["objects/slab-001/object.json"],
-        changed: ["objects/slab-001/object.json"]
-    ),
-    example!(
-        "createDoor",
-        after: ["id-counters.json", "objects/wall-004/door-002.json"],
-        changed: ["id-counters.json"]
-    ),
-    example!(
-        "moveOpenings",
-        after: ["objects/wall-002/door-001.json"],
-        changed: ["objects/wall-002/door-001.json"]
-    ),
-    example!(
-        "multiplyOpening",
-        after: ["id-counters.json", "objects/wall-001/window-003.json"],
-        changed: ["id-counters.json"]
-    ),
-    example!(
-        "rehostOpening",
-        after: ["objects/wall-004/window-002.json"],
-        deleted: ["objects/wall-001/window-002.json"]
-    ),
-    example!(
-        "fitOpenings",
-        after: ["objects/wall-001/window-002.json"],
-        changed: ["objects/wall-001/window-002.json"]
-    ),
-    example!(
-        "flipOpenings",
-        after: ["objects/wall-002/door-001.json"],
-        changed: ["objects/wall-002/door-001.json"]
-    ),
-    example!(
-        "resetToType",
-        after: ["objects/wall-001/window-001.json"],
-        changed: ["objects/wall-001/window-001.json"]
-    ),
-    example!(
-        "takeIntoType",
-        after: ["cad/window-types.json", "objects/wall-001/window-001.json"],
-        changed: ["cad/window-types.json", "objects/wall-001/window-001.json"]
-    ),
-    example!(
-        "saveAsType",
-        after: [
-            "cad/window-types.json",
-            "id-counters.json",
-            "objects/wall-001/window-001.json"
-        ],
-        changed: [
-            "cad/window-types.json",
-            "id-counters.json",
-            "objects/wall-001/window-001.json"
-        ]
-    ),
-    example!(
-        "changeOpeningTypes",
-        after: ["cad/window-types.json"],
-        changed: ["cad/window-types.json"]
-    ),
-    example!(
-        "changeObjectParameters" in "changeObjectParameters-slab",
-        after: ["objects/slab-001/object.json"],
-        changed: ["objects/slab-001/object.json"]
-    ),
-    example!(
-        "createStair",
-        after: ["id-counters.json", "objects/stair-001/object.json"],
-        changed: ["id-counters.json"]
-    ),
-];
-
-/// All examples.
-pub(crate) fn all() -> &'static [Example] {
-    EXAMPLES
-}
-
-/// The examples of the command `command`; none for a name that is no command.
-pub(crate) fn of(command: &str) -> impl Iterator<Item = &'static Example> {
-    EXAMPLES
-        .iter()
-        .filter(move |example| example.command == command)
-}
+pub(super) use example;
 
 /// The example as Markdown: the input of `propose_change`, the files before and the files
 /// after.

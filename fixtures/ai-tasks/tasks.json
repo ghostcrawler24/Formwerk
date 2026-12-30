@@ -1129,6 +1129,285 @@
         },
         { "text": "Die Decke hat oben Holz, unten Putz und den Konturstift 3." }
       ]
+    },
+    {
+      "id": "m23-laibung-so-schraeg-wie-erlaubt",
+      "milestone": "M23",
+      "category": "doku",
+      "text": "Setz in die Aussenwand Süd ein Fenster, 1,00 m breit und 1,25 m hoch, mit 90 cm Brüstung, seine Mitte 2 m vom Anfang der Wand. Die Laibung innen soll so schräg werden, wie Formwerk es überhaupt zulässt.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "parametersOf": [
+            {
+              "field": "type",
+              "operator": "is",
+              "value": "window"
+            },
+            {
+              "field": "host",
+              "operator": "is",
+              "value": "wall-001"
+            }
+          ],
+          "values": {
+            "interiorAngle": 60
+          }
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "describe_type",
+              "arguments": {
+                "name": "window"
+              }
+            },
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "createWindow",
+                  "hostRef": "wall-001",
+                  "distance": 2.0,
+                  "anchor": "center",
+                  "exteriorSide": "right",
+                  "parameters": [
+                    {
+                      "key": "width",
+                      "value": 1.0
+                    },
+                    {
+                      "key": "height",
+                      "value": 1.25
+                    },
+                    {
+                      "key": "sillHeight",
+                      "value": 0.9
+                    },
+                    {
+                      "key": "interiorAngle",
+                      "value": 60
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Das Fenster hat innen eine Laibung von 60°, mehr geht nicht."
+        }
+      ]
+    },
+    {
+      "id": "m23-tuer-zu-schmal",
+      "milestone": "M23",
+      "category": "doku",
+      "text": "Ab welchem lichten Mass meldet mir Formwerk eine Tür als zu schmal? Ändere nichts.",
+      "mode": "ask",
+      "expect": [
+        {
+          "answerContains": [
+            "0,80",
+            "0.80",
+            "0,8 m",
+            "0.8 m",
+            "80 cm"
+          ]
+        },
+        {
+          "unchanged": true
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "describe_type",
+              "arguments": {
+                "name": "door"
+              }
+            }
+          ]
+        },
+        {
+          "text": "Unter 0,80 m lichtem Mass (Standard der Projekt-Einstellungen) kommt ein Hinweis."
+        }
+      ]
+    },
+    {
+      "id": "m23-kopien-kuerzel",
+      "milestone": "M23",
+      "category": "doku",
+      "text": "Ich will ein Bauteil gleich mehrfach in gleichem Abstand kopieren und das selber machen. Mit welchem Tastenkürzel geht das in Formwerk? Ändere nichts.",
+      "mode": "ask",
+      "expect": [
+        {
+          "answerContains": [
+            "Strg+U",
+            "Strg + U",
+            "Ctrl+U",
+            "Ctrl + U"
+          ]
+        },
+        {
+          "unchanged": true
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "read_help",
+              "arguments": {
+                "query": "Multiplizieren"
+              }
+            }
+          ]
+        },
+        {
+          "text": "Bauteile auswählen und Strg+U drücken (Multiplizieren)."
+        }
+      ]
+    },
+    {
+      "id": "m23-layer-umbenennen",
+      "milestone": "M23",
+      "category": "format",
+      "text": "Der Layer «Wand» soll ab jetzt «Wände Bestand» heissen.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "attributeFile": "cad/layers.json",
+          "entry": "layer-001",
+          "values": {
+            "name": "Wände Bestand"
+          }
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_patch",
+              "arguments": {
+                "path": "cad/layers.json",
+                "patch": [
+                  {
+                    "op": "replace",
+                    "path": "/entries/0/name",
+                    "value": "Wände Bestand"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "text": "Der Layer heisst jetzt «Wände Bestand»."
+        }
+      ]
+    },
+    {
+      "id": "m23-oberflaeche-nach-name",
+      "milestone": "M23",
+      "category": "format",
+      "text": "Die Gartenmauer soll rundum wie Mauerwerk aussehen.",
+      "mode": "fullAccess",
+      "expect": [
+        {
+          "parametersOf": [
+            {
+              "field": "id",
+              "operator": "is",
+              "value": "wall-006"
+            }
+          ],
+          "values": {
+            "surface": "surface-masonry"
+          }
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": [
+                    "wall-006"
+                  ],
+                  "settings": [
+                    {
+                      "key": "surface",
+                      "value": "surface-masonry"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Die Gartenmauer hat jetzt die Oberfläche Mauerwerk."
+        }
+      ]
+    },
+    {
+      "id": "m23-anschluesse-auswaehlen",
+      "milestone": "M23",
+      "category": "format",
+      "text": "Zeig mir alle Wände, die an die Aussenwand Süd anschliessen: wähle sie aus.",
+      "mode": "ask",
+      "expect": [
+        {
+          "selected": [
+            {
+              "field": "type",
+              "operator": "is",
+              "value": "wall"
+            },
+            {
+              "field": "connectedTo",
+              "operator": "is",
+              "value": "wall-001"
+            }
+          ]
+        },
+        {
+          "unchanged": true
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "select_by_criteria",
+              "arguments": {
+                "criteria": [
+                  {
+                    "field": "type",
+                    "operator": "is",
+                    "value": "wall"
+                  },
+                  {
+                    "field": "connectedTo",
+                    "operator": "is",
+                    "value": "wall-001"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "text": "Ausgewählt: #wall-002 und #wall-004."
+        }
+      ]
     }
   ]
 }

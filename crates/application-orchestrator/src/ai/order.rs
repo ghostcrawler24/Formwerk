@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use super::{AiOrderUsage, AiSetEntry};
+use super::{AiDirectiveState, AiOrderUsage, AiSetEntry};
 
 /// An order to the AI, as the UI sends it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, specta::Type)]
@@ -38,9 +38,9 @@ pub enum AiMode {
     /// The AI answers questions about the project and changes nothing: it gets only the
     /// reading tools, and the order writes nothing.
     Ask,
-    /// The AI changes the project directly (#222): it proposes changes with the tool
-    /// „Änderung vorschlagen“, and the valid entries of its AI Change Set are applied in
-    /// order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
+    /// The AI changes the project directly (#222): it proposes changes with the tools
+    /// „Änderung vorschlagen“ and „Patch vorschlagen“, and the valid entries of its AI Change
+    /// Set are applied in order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
     FullAccess,
     /// The AI proposes changes, the user decides (#223): its AI Change Set stays open once it
     /// answered, its valid entries shown as a preview, until the user has accepted or
@@ -109,6 +109,15 @@ pub enum AiChatLine {
     /// A line of the system that failed (✗) because of the API key, none set or refused
     /// (#218): the chat offers the way to *Einstellungen › Konten* with it.
     Account { text: String },
+    /// The question whether to remember the AI Directive `text` (#517), with *Merken*
+    /// ([`crate::Orchestrator::remember_ai_directive`] with `id`) and *Verwerfen* while it is
+    /// `open`. The UI keeps the decision in `state`.
+    Directive {
+        id: String,
+        /// The whole text that is kept, one line.
+        text: String,
+        state: AiDirectiveState,
+    },
 }
 
 /// Cancels an order from another thread: [`crate::ai::run_ai_order`] asks it between the

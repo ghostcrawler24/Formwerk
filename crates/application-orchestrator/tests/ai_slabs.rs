@@ -265,6 +265,7 @@ fn the_overview_names_the_slab_with_outline_top_thickness_area_and_storey() {
     assert_eq!(values["cutouts"], 0);
     assert_eq!(values["thickness"], 0.2);
     assert_eq!(values["top"], 0.0);
+    assert_eq!(values["bottom"], -0.2);
     // 7.76 × 5.76 m inside the walls.
     let area = values["areaNet"].as_f64().unwrap();
     assert!((area - 44.6976).abs() < 1e-6, "{values}");
@@ -301,6 +302,7 @@ fn a_slab_whose_base_storey_the_ai_changes_goes_along_to_that_storey() {
     let slab = in_overview(&provider, "slab-001");
     assert_eq!(slab["storeys"], json!(["storey-upper"]));
     assert_eq!(slab["keyValues"]["top"], 3.0);
+    assert_eq!(slab["keyValues"]["bottom"], 2.8);
     let state = orchestrator.lock().unwrap().project_state().unwrap();
     let upper = state
         .scenes
@@ -340,7 +342,10 @@ fn describe_type_slab_says_on_which_storey_the_slab_over_a_room_lies() {
     for part in [
         "Geschoss darüber",
         "Oberkante",
+        "Unterkante",
         "top",
+        "bottom",
+        "Startpunkt",
         "baseOffset",
         "Geschosshöhe",
         "Übersicht",
@@ -488,6 +493,15 @@ fn two_slope_areas_the_ai_sets_with_a_divider_show_as_slopes_in_the_overview() {
     let slopes = in_overview(&provider, "slab-001")["keyValues"]["slopes"].clone();
     assert_eq!(slopes.as_array().map(Vec::len), Some(2), "{slopes}");
     assert_eq!(slopes[0]["slope"], 0.02, "{slopes}");
+    assert_eq!(slopes[0]["start"], json!([0.12, 3.0]), "{slopes}");
+    // The system text says where top and bottom of a slab in slope lie.
+    let requests = provider.requests();
+    let system = &requests[requests.len() - 1].system;
+    assert!(
+        system.contains("top und bottom die Höhen ihrer Ober- und Unterkante")
+            && system.contains("am Startpunkt (start)"),
+        "{system}"
+    );
 }
 
 #[test]

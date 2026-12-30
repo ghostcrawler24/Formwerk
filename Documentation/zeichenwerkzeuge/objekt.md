@@ -15,6 +15,8 @@
 - **Platzhalter** für alles, was es noch nicht als eigenen Typ gibt: Möbel, Haustechnik, IFC-Geometrie (siehe [Zurückgestellte Werkzeuge](zurueckgestellt.md)).
 - **Mitgelieferte Bibliothek** (beschlossen am 21.10.2026, B10): rund **30 Standardobjekte** (Möbel, Sanitär, Küche, Bäume, Personen), anders als in Archicad keine GDL-Objekte, sondern **Freiformen mit Nodes**, also parametrisch über ihre Nodes. Die Bibliothek liefert die App; platziert man ein Objekt daraus, wird es eine Freiform im Projekt (die Nodes kopiert). Eigene Objekte kommen per Import (OBJ, glTF) als Objekt mit Asset.
 
+<!-- read_help geplant: Objekt-Werkzeug, Möbel, Bibliothek -->
+
 ## Bibliothek
 
 **Stand:** Beschlossen am 23.11.2026 ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)), gebaut mit M12

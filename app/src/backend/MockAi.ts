@@ -4,8 +4,11 @@ import type {
   AiChatRecord,
   AiChatSummary,
   AiDecision,
+  AiDirective,
+  AiDirectiveScope,
   AiKeyCheck,
   AiLockAnswer,
+  AiMemory,
   AiModel,
   AiOpenEntry,
   AiOpenSet,
@@ -15,6 +18,7 @@ import type {
   AiOrderUsage,
   AiPriceList,
   AiProviderInfo,
+  AiRates,
   AiServer,
   AiUsage,
   ErrorMessage,
@@ -42,6 +46,15 @@ export interface MockAiState {
    * with its ID and start (as the core gives them); none is current. Left out, none.
    */
   chats?: Record<string, AiChatRecord[]>;
+  /** Why the memory of every project cannot be read (#517); left out, it can. */
+  memoryFailure?: string;
+  /** Why the memory for all projects cannot be read (#518); left out, it can. */
+  globalMemoryFailure?: string;
+  /**
+   * The AI Directives kept already (#518), the oldest first: by project folder, and those for
+   * all projects. Left out, none.
+   */
+  directives?: { projects?: Record<string, AiDirective[]>; global?: AiDirective[] };
 }
 
 /** A provider of the mock's AI (#220), as the core lists it. */
@@ -139,6 +152,11 @@ export class MockAi {
   readonly #defaultModels = new Map<string, string>();
   #maxRounds = DEFAULT_MAX_ROUNDS;
   readonly #chats = new Map<string, { archive: AiChatRecord[]; current: number | null }>();
+  /** The AI Directives kept (#517), by project folder, and those for all projects (#518). */
+  readonly #directives = new Map<string, AiDirective[]>();
+  #globalDirectives: AiDirective[];
+  readonly #memoryFailure: string | undefined;
+  readonly #globalMemoryFailure: string | undefined;
 
   constructor(state: MockAiState = {}) {
     this.#replies = [...(state.replies ?? [])];
@@ -149,6 +167,12 @@ export class MockAi {
       state.prices ?? { asOf: "", currency: "USD", prices: [] },
     );
     this.#prices = structuredClone(this.#shippedPrices);
+    this.#memoryFailure = state.memoryFailure;
+    this.#globalMemoryFailure = state.globalMemoryFailure;
+    this.#globalDirectives = structuredClone(state.directives?.global ?? []);
+    for (const [folder, kept] of Object.entries(state.directives?.projects ?? {})) {
+      this.#directives.set(folder, structuredClone(kept));
+    }
     for (const [folder, archive] of Object.entries(state.chats ?? {})) {
       this.#chats.set(folder, { archive: structuredClone(archive), current: null });
     }
@@ -165,20 +189,24 @@ export class MockAi {
   }
 
   /** Sets the price of `model`, like the core: a price below 0 is refused. */
-  setPrice(model: string, input: number, output: number): Result<AiPriceList, ErrorMessage> {
-    if (!(input >= 0) || !(output >= 0) || model.trim() === "") {
+  setPrice(model: string, rates: AiRates): Result<AiPriceList, ErrorMessage> {
+    if (!Object.values(rates).every((price) => price >= 0) || model.trim() === "") {
       return {
         status: "error",
         error: { message: "Ein Preis ist eine Zahl ab 0, für ein Modell." },
       };
     }
     const shipped = this.#shippedPrices.prices.find((price) => price.model === model);
-    const changed = shipped === undefined || shipped.input !== input || shipped.output !== output;
+    const changed =
+      shipped === undefined ||
+      (["input", "output", "cacheRead", "cacheWrite"] as const).some(
+        (key) => shipped.rates[key] !== rates[key],
+      );
     const known = this.#prices.prices.find((price) => price.model === model);
     if (known === undefined) {
-      this.#prices.prices.push({ model, name: model, input, output, changed });
+      this.#prices.prices.push({ model, name: model, rates, changed });
     } else {
-      Object.assign(known, { input, output, changed });
+      Object.assign(known, { rates, changed });
     }
     return { status: "ok", data: this.prices() };
   }
@@ -315,6 +343,160 @@ export class MockAi {
       chats.current -= 1;
     }
     return { status: "ok", data: null };
+  }
+
+  /**
+   * *Merken* (#517): keeps the text of the open question `id` in the current conversation, like
+   * the core.
+   */
+  rememberDirective(folder: string | null, id: string): Result<null, ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    const refused = (reason: string): Result<null, ErrorMessage> => ({
+      status: "error",
+      error: { message: `Die Vorgabe wurde nicht gemerkt: ${reason}` },
+    });
+    const { archive, current } = this.#archive(folder);
+    const question = archive[current ?? -1]?.lines.find(
+      (line) => line.kind === "directive" && line.id === id,
+    );
+    if (question?.kind !== "directive") {
+      return refused("Die Frage steht nicht im aktuellen Gespräch.");
+    }
+    if (question.state !== "open") {
+      return refused("Über die Frage ist schon entschieden.");
+    }
+    if (this.#memoryFailure !== undefined) {
+      return refused(this.#memoryFailure);
+    }
+    const kept = this.#kept(folder, "project");
+    if (![...this.#globalDirectives, ...kept].some((other) => sameText(other.text, question.text))) {
+      const directive: AiDirective = {
+        id,
+        text: question.text,
+        scope: "project",
+        source: archive[current ?? -1]?.id ?? "",
+        created: new Date().toISOString().replace(/\.\d+/, ""),
+      };
+      this.#keep(folder, "project", [...kept, directive]);
+    }
+    question.state = "remembered";
+    return { status: "ok", data: null };
+  }
+
+  /** The AI Directives that hold in the project in `folder` (#518), like the core. */
+  memory(folder: string | null): Result<AiMemory, ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    const list = (scope: AiDirectiveScope) => {
+      const failure = this.#failure(scope);
+      return failure === undefined
+        ? { directives: structuredClone(this.#kept(folder, scope)) }
+        : { directives: [], failure };
+    };
+    return { status: "ok", data: { project: list("project"), global: list("global") } };
+  }
+
+  /** Changes the text of the AI Directive `id` of `scope` (#518). */
+  editDirective(
+    folder: string | null,
+    scope: AiDirectiveScope,
+    id: string,
+    text: string,
+  ): Result<null, ErrorMessage> {
+    return this.#change("Die Vorgabe wurde nicht geändert", folder, scope, id, (kept, directive) => {
+      const line = text.split(/\s+/).filter(Boolean).join(" ");
+      if (line === "") {
+        return "Die Vorgabe ist leer.";
+      }
+      if (line.length > 500) {
+        return `Die Vorgabe ist zu lang (${line.length} Zeichen); erlaubt sind 500 Zeichen.`;
+      }
+      const others = [...this.#globalDirectives, ...(this.#directives.get(folder ?? "") ?? [])];
+      if (others.some((other) => other.id !== id && sameText(other.text, line))) {
+        return `Die Vorgabe „${line}“ gibt es schon.`;
+      }
+      const edited = { ...directive, text: line };
+      this.#keep(folder ?? "", scope, kept.map((other) => (other.id === id ? edited : other)));
+      return null;
+    });
+  }
+
+  /** Makes the AI Directive `id` of `scope` hold `to` (#518). */
+  moveDirective(
+    folder: string | null,
+    scope: AiDirectiveScope,
+    id: string,
+    to: AiDirectiveScope,
+  ): Result<null, ErrorMessage> {
+    return this.#change("Die Geltung wurde nicht geändert", folder, scope, id, (kept, directive) => {
+      const failure = this.#failure(to);
+      if (failure !== undefined || to === scope) {
+        return failure ?? null;
+      }
+      const target = this.#kept(folder ?? "", to);
+      if (!target.some((other) => sameText(other.text, directive.text))) {
+        this.#keep(folder ?? "", to, [...target, { ...directive, scope: to }]);
+      }
+      this.#keep(folder ?? "", scope, kept.filter((other) => other.id !== id));
+      return null;
+    });
+  }
+
+  /** Deletes the AI Directive `id` of `scope` (#518). */
+  deleteDirective(
+    folder: string | null,
+    scope: AiDirectiveScope,
+    id: string,
+  ): Result<null, ErrorMessage> {
+    return this.#change("Die Vorgabe wurde nicht gelöscht", folder, scope, id, (kept) => {
+      this.#keep(folder ?? "", scope, kept.filter((other) => other.id !== id));
+      return null;
+    });
+  }
+
+  /** The texts of the AI Directives kept for the project in `folder`, the oldest first. */
+  directives(folder: string | null): string[] {
+    return this.#kept(folder ?? "", "project").map((directive) => directive.text);
+  }
+
+  /** Runs `change` on the directive `id` of `scope`; it answers why it changed nothing. */
+  #change(
+    failed: string,
+    folder: string | null,
+    scope: AiDirectiveScope,
+    id: string,
+    change: (kept: AiDirective[], directive: AiDirective) => string | null,
+  ): Result<null, ErrorMessage> {
+    if (folder === null) {
+      return { status: "error", error: { message: "Es ist kein Projekt geöffnet." } };
+    }
+    const kept = this.#kept(folder, scope);
+    const directive = kept.find((other) => other.id === id);
+    const reason =
+      this.#failure(scope) ??
+      (directive === undefined ? "Die Vorgabe gibt es nicht mehr." : change(kept, directive));
+    return reason === null
+      ? { status: "ok", data: null }
+      : { status: "error", error: { message: `${failed}: ${reason}` } };
+  }
+
+  #failure(scope: AiDirectiveScope): string | undefined {
+    return scope === "project" ? this.#memoryFailure : this.#globalMemoryFailure;
+  }
+
+  #kept(folder: string, scope: AiDirectiveScope): AiDirective[] {
+    return scope === "project" ? (this.#directives.get(folder) ?? []) : this.#globalDirectives;
+  }
+
+  #keep(folder: string, scope: AiDirectiveScope, directives: AiDirective[]) {
+    if (scope === "project") {
+      this.#directives.set(folder, directives);
+    } else {
+      this.#globalDirectives = directives;
+    }
   }
 
   #archive(folder: string) {
@@ -607,4 +789,9 @@ function shownAccount(account: MockAiAccount): AiAccount {
     keyEnd: key !== undefined && key.length > 8 ? key.slice(-4).join("") : "",
     ...(account.server === undefined ? {} : { server: { ...account.server } }),
   };
+}
+
+/** Whether two AI Directives say the same, but for upper and lower case. */
+function sameText(one: string, other: string): boolean {
+  return one.toLowerCase() === other.toLowerCase();
 }

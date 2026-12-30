@@ -7,10 +7,10 @@
 use std::path::Path;
 
 use project_kernel::{
-    ChangeStatus, Criterion, DerivedModel, ParameterSetting, ParameterValue, ProjectChange,
-    ProjectSnapshot, StairConstruction, StairSides, apply_change, cad_attribute_usages,
-    component_module, derive_project_outputs, load_project, object_parameters, parameter_list,
-    select_by_criteria, tool_standard_values, validate_project,
+    ChangeStatus, ComponentKind, Criterion, DerivedModel, ParameterSetting, ParameterValue,
+    ProjectChange, ProjectSnapshot, StairConstruction, StairSides, apply_change,
+    cad_attribute_usages, component_module, criterion_fields, derive_project_outputs, load_project,
+    object_parameters, parameter_list, select_by_criteria, tool_standard_values, validate_project,
 };
 use serde_json::{Value, json};
 
@@ -238,6 +238,52 @@ fn criteria_find_the_stair_by_its_kind_and_its_height() {
     let above = |height: f64| hits("height", "greaterThan", json!(height));
     assert_eq!(above(2.7), ["stair-001"]);
     assert!(above(2.9).is_empty());
+    assert_eq!(
+        criterion_fields([&ComponentKind::Stair]),
+        [
+            "type",
+            "layer",
+            "buildingMaterial",
+            "storey",
+            "height",
+            "name",
+            "renovationStatus",
+            "id",
+            "insideArea",
+            "touchesArea"
+        ]
+    );
+}
+
+/// A U with a half landing: runs from x 0 to 2.5 at y -0.5 to 0.5 and at y 1 to 2, the landing
+/// from x 2.5 to 3.5, and the eye between the runs.
+#[test]
+fn criteria_find_the_stair_by_where_its_runs_and_landings_lie() {
+    let fixture = stair_project(2.8, |stair| {
+        stair["placement"]["walkingLine"] = json!([[0.0, 0.0], [3.0, 0.0], [3.0, 1.5], [0.0, 1.5]]);
+    });
+    let snapshot = load(&fixture);
+    let hit = |field: &str, area: Value| {
+        let criterion = Criterion {
+            field: field.to_string(),
+            operator: "is".to_string(),
+            value: area,
+        };
+        !select_by_criteria(&snapshot, &[criterion], None)
+            .unwrap()
+            .is_empty()
+    };
+
+    assert!(!hit("touchesArea", json!([[0.5, 0.6], [2.0, 0.9]])), "eye");
+    assert!(hit("touchesArea", json!([[0.5, 0.4], [2.0, 0.9]])), "run");
+    assert!(
+        hit("touchesArea", json!([[3.2, 0.6], [3.4, 0.9]])),
+        "landing"
+    );
+    // With the nosing of the first tread, 0.03 m before its riser.
+    assert!(hit("insideArea", json!([[-0.03, -0.5], [3.5, 2.0]])));
+    assert!(!hit("insideArea", json!([[-0.02, -0.5], [3.5, 2.0]])));
+    assert!(!hit("insideArea", json!([[-0.03, -0.5], [3.4, 2.0]])));
 }
 
 #[test]

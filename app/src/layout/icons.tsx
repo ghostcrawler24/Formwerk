@@ -463,4 +463,16 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   ),
   // Schließen: a cross, like the close of a notice in VS Code (#463).
   close: <path d="M4.5 4.5l9 9M13.5 4.5l-9 9" />,
+  // A bookmark (Vorgaben: what the AI remembers, #518).
+  "ai-directives": <path d="M5 2.5h8v13l-4-3.2-4 3.2z" strokeLinejoin="round" />,
+  // A pencil.
+  edit: <path d="M3 15l.8-3.3 8.4-8.4 2.5 2.5-8.4 8.4zM10.5 5l2.5 2.5" strokeLinejoin="round" />,
+  // A globe and a folder: where an AI Directive holds.
+  "all-projects": (
+    <>
+      <circle cx="9" cy="9" r="6.5" />
+      <path d="M2.5 9h13M9 2.5c-3.6 3.8-3.6 9.2 0 13M9 2.5c3.6 3.8 3.6 9.2 0 13" />
+    </>
+  ),
+  "this-project": <path d="M2.5 14.5v-11H7l1.5 2h7v9z" strokeLinejoin="round" />,
 };

@@ -17,6 +17,7 @@ import type {
   ViewportPointerStyle,
   ViewportPointerTool,
   ViewportOverlay,
+  ViewportReveal,
   ViewportScene,
 } from "./ViewportTypes";
 import "./Viewport.css";
@@ -84,11 +85,6 @@ export interface ViewportViewProps {
   /** Each new value shows the whole scene again (see {@link Viewport.showAll}). */
   showAllSignal?: number;
   /**
-   * Each new `signal` moves the view to `point` (see {@link Viewport.centerOn}), e.g. to the
-   * component a click on a row of the panel *Prüfung* names (#347); without it, the view stays.
-   */
-  centreOn?: { readonly point: ProjectPoint; readonly signal: number } | null;
-  /**
    * The preview of an open AI Change Set (#223, see {@link Viewport.setProposed}); without
    * it, none.
    */
@@ -110,6 +106,8 @@ export interface ViewportViewProps {
   view?: ViewportCamera | null;
   /** See {@link ViewportOptions.onView}. */
   onView?: (view: ViewportCamera) => void;
+  /** Each new value brings its components into view (see {@link Viewport.reveal}). */
+  reveal?: ViewportReveal | null;
 }
 
 /** For {@link ViewportViewProps.highlighted} left out: the same empty set every render. */
@@ -154,12 +152,12 @@ export function ViewportView({
   onDrag,
   onScale,
   showAllSignal = 0,
-  centreOn = null,
   proposed = null,
   marks = null,
   comparison = null,
   view = null,
   onView,
+  reveal = null,
 }: ViewportViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<Viewport | null>(null);
@@ -271,12 +269,6 @@ export function ViewportView({
   }, [showAllSignal]);
 
   useLayoutEffect(() => {
-    if (centreOn !== null) {
-      viewport.current?.centerOn(centreOn.point);
-    }
-  }, [centreOn]);
-
-  useLayoutEffect(() => {
     viewport.current?.setPreview(preview);
   }, [preview]);
 
@@ -291,6 +283,13 @@ export function ViewportView({
   useLayoutEffect(() => {
     viewport.current?.setProposed(proposed);
   }, [proposed]);
+
+  // After the scene and the proposal, whose components it finds.
+  useLayoutEffect(() => {
+    if (reveal !== null) {
+      viewport.current?.reveal(reveal.entityIds, reveal.places);
+    }
+  }, [reveal]);
 
   useLayoutEffect(() => {
     viewport.current?.setMarks(marks);

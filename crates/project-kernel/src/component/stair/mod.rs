@@ -27,6 +27,7 @@ use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
 use crate::numerical_interpretation::round_coordinate;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::plan_area::PlanPart;
 use crate::plane::{scale, sub};
 use crate::polygon::{Vertex, signed_area};
 use crate::representation::string_field;
@@ -74,6 +75,10 @@ impl ComponentModule for Stair {
 
     fn record_path(&self, key: &str) -> Option<String> {
         fields::record_path(key)
+    }
+
+    fn criteria(&self) -> &'static [&'static str] {
+        &["buildingMaterial", "height"]
     }
 
     /// What the overview of the AI names of the stair: its Storeys with its offsets from them,
@@ -217,6 +222,33 @@ impl ComponentModule for Stair {
             .flat_map(|[x, y]| [[x, y, layout.base()], [x, y, layout.top()]])
             .collect();
         Some(aabb_from_points(&points))
+    }
+
+    /// Each run with the nosing of its first tread and each landing (#520); the eye between the
+    /// runs of a U-shaped stair is no part of it.
+    fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
+        let Ok(layout) = stair_layout(snapshot, json) else {
+            return Vec::new();
+        };
+        let nosing = fields::length_of("tread.nosing", json);
+        let runs = layout.runs().iter().filter_map(|run| {
+            let [right, _, _, left] = *run.steps().first()?.outline();
+            let [_, right_end, left_end, _] = *run.steps().last()?.outline();
+            let back = scale(run.direction(), nosing);
+            Some(vec![sub(right, back), right_end, left_end, sub(left, back)])
+        });
+        let landings = layout
+            .landings()
+            .iter()
+            .map(|landing| landing.outline().to_vec());
+        runs.chain(landings)
+            .map(|outline| {
+                let corners = outline
+                    .into_iter()
+                    .map(|point| Vertex { point, bulge: 0.0 });
+                PlanPart::new(corners.collect(), Vec::new())
+            })
+            .collect()
     }
 
     /// Its record with what every component refers to, then the Building Materials of its

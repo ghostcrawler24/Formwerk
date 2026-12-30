@@ -29,6 +29,81 @@
   color: var(--warning);
 }
 
+/* Felder eines AI Patch (#514): was sich ändert, in Worten; „Details“ mit Pfad und ganzen Werten. */
+.ai-patch-field {
+  display: flex;
+  flex-direction: column;
+  padding-left: 14px;
+  overflow-wrap: anywhere;
+}
+
+.ai-patch-entry {
+  color: var(--dim);
+}
+
+.ai-patch-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  vertical-align: -1px;
+}
+
+.ai-patch-toggle {
+  align-self: flex-start;
+  padding: 0 4px 0 18px;
+  border: none;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ai-patch-toggle:hover {
+  color: var(--text);
+}
+
+.ai-patch-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0 4px 0 18px;
+  overflow: auto;
+  list-style: none;
+}
+
+.ai-patch-details li {
+  display: flex;
+  flex-direction: column;
+}
+
+.ai-patch-details code,
+.ai-patch-word {
+  color: var(--dim);
+}
+
+.ai-patch-whole {
+  display: flex;
+  gap: 6px;
+}
+
+.ai-patch-word {
+  flex: 0 0 56px;
+}
+
+.ai-patch-whole pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Offene Vorschläge der KI (Approval Mode, #223): Liste mit Annehmen/Ablehnen je Eintrag. */
 .ai-proposals {
   display: flex;

@@ -57,6 +57,14 @@ pub fn cad_attribute_parameter_list(kind: CadAttributeKind) -> Vec<ParameterDefi
     kind.table().schema().parameter_list()
 }
 
+/// Where the value of the parameter `key` of [`cad_attribute_parameter_list`] of `kind`
+/// stands in an entry, with dots, e.g. `values.frame.depth` for `frame.depth` of a Window
+/// Type; `None` for a key that is no parameter.
+pub fn cad_attribute_record_path(kind: CadAttributeKind, key: &str) -> Option<String> {
+    let schema = kind.table().schema();
+    schema.field(key).map(|field| field.path.join("."))
+}
+
 /// The values of a new entry of `kind` in `snapshot`, for each parameter of its list: a
 /// valid entry, e.g. „Neuer Layer“, shown, or „Neuer Baustoff“ with the first Hatch Pattern
 /// for the cut and the first Surface of the project; a new Hatch Pattern or Assembly is for
