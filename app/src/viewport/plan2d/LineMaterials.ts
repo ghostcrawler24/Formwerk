@@ -1,7 +1,8 @@
-import { Color, DoubleSide, ShaderMaterial, Vector4 } from "three";
+import { Color, type ShaderMaterial, Vector4 } from "three";
 
-import type { ViewportLineType, ViewportLineWeight } from "../ViewportTypes";
+import type { ViewportLineType } from "../ViewportTypes";
 import { LineTypeTable } from "./LineTypeTable";
+import { PEN_WIDTH, type PenUniforms, planShader, samplesAlong } from "./PlanShader";
 
 /*
  * The shader of the lines (ADR 0024). No test runs it: `cornerOf` and `inDash` below are the same
@@ -18,13 +19,7 @@ const DASH_TOLERANCE = 1e-4;
 const VERTEX_SHADER = /* glsl */ `
   attribute vec4 direction; // unit vector along the piece, end (-1, 1), side (-1, 1)
   attribute vec2 run; // length of the line before the piece, length of the piece
-  attribute vec4 paint;
-  attribute vec2 pen; // mm on paper, row of the Line Type
-
-  uniform float pixel;
-  uniform float devicePixel;
-  uniform float paper;
-  uniform bool thin;
+  ${PEN_WIDTH}
 
   varying float vAlong; // from the start of the piece
   flat varying vec4 vPaint;
@@ -32,7 +27,7 @@ const VERTEX_SHADER = /* glsl */ `
   flat varying vec2 vStep; // along the piece per pixel of the screen to the right and up
 
   void main() {
-    float halfWidth = 0.5 * max(thin ? 0.0 : pen.x * paper, pixel);
+    float halfWidth = halfPenWidth();
     vec2 across = vec2(-direction.y, direction.x);
     vec2 offset = (direction.xy * direction.z + across * direction.w) * halfWidth;
     // Moved outwards only where the camera is near zero: beside the distance to the origin,
@@ -58,12 +53,6 @@ const FRAGMENT_SHADER = /* glsl */ `
   flat varying vec4 vPiece;
   flat varying vec2 vStep;
 
-  // Where MSAA samples a pixel four times: it smooths the edges of the triangles, but not the
-  // ends of dashes, which only this shader knows.
-  const vec2 SAMPLES[4] = vec2[4](
-    vec2(-0.125, -0.375), vec2(0.375, -0.125), vec2(-0.375, 0.125), vec2(0.125, 0.375)
-  );
-
   // Whether a dash reaches the place along. Each dash is cut at the ends of the piece first and
   // then lengthened by half the width: so one within that distance has to lie in the piece.
   bool inDash(float along, float run, float size, float halfWidth, int row) {
@@ -88,8 +77,9 @@ const FRAGMENT_SHADER = /* glsl */ `
     float share = 1.0;
     if (vPiece.w >= 0.0) {
       share = 0.0;
+      vec4 samples = vAlong + ${samplesAlong(0)} * vStep.x + ${samplesAlong(1)} * vStep.y;
       for (int index = 0; index < 4; index++) {
-        float along = clamp(vAlong + dot(SAMPLES[index], vStep), -vPiece.z, vPiece.y + vPiece.z);
+        float along = clamp(samples[index], -vPiece.z, vPiece.y + vPiece.z);
         share += inDash(along, vPiece.x, vPiece.y, vPiece.z, int(vPiece.w)) ? 0.25 : 0.0;
       }
       if (share == 0.0) {
@@ -100,43 +90,25 @@ const FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
-/** What the width of the lines and the lengths of their dashes follow. */
-export interface LineView {
-  readonly pixelsPerMetre: number;
-  /** Pixels of the screen per CSS pixel. */
-  readonly pixelRatio: number;
-  /** The paper scale 1:n. */
-  readonly paperScale: number;
-  readonly lineWeight: ViewportLineWeight;
-}
-
-/** The materials of the lines of one view; the zoom and the paper scale are values in them. */
+/** The materials of the lines of one view. */
 export class LineMaterials {
   /** Draws each line in its look. */
   readonly drawn: ShaderMaterial;
   /** Draws each line in the colour of the highlight. */
   readonly highlighted: ShaderMaterial;
   readonly #lineTypes = new LineTypeTable();
-  readonly #view = {
-    /** Metres per CSS pixel, which no line is thinner than, and per pixel of the screen. */
-    pixel: { value: 1 },
-    devicePixel: { value: 1 },
-    /** Metres in the model per millimetre on paper. */
-    paper: { value: 0.1 },
-    thin: { value: false },
-  };
 
-  constructor(highlightColour: string) {
+  constructor({ uniforms }: PenUniforms, highlightColour: string) {
+    // Both materials hold the very same values, but for the highlight.
+    const material = (highlight: Vector4) =>
+      planShader(VERTEX_SHADER, FRAGMENT_SHADER, {
+        ...uniforms,
+        lineTypes: this.#lineTypes.uniform,
+        highlight: { value: highlight },
+      });
     const { r, g, b } = srgbOf(highlightColour);
-    this.drawn = this.#material(new Vector4(0, 0, 0, 0));
-    this.highlighted = this.#material(new Vector4(r, g, b, 1));
-  }
-
-  setView({ pixelsPerMetre, pixelRatio, paperScale, lineWeight }: LineView): void {
-    this.#view.pixel.value = 1 / pixelsPerMetre;
-    this.#view.devicePixel.value = 1 / (pixelsPerMetre * pixelRatio);
-    this.#view.paper.value = paperScale / 1000;
-    this.#view.thin.value = lineWeight === "thin";
+    this.drawn = material(new Vector4(0, 0, 0, 0));
+    this.highlighted = material(new Vector4(r, g, b, 1));
   }
 
   /** Takes the Line Types of a scene instead of those before, see {@link LineTypeTable}. */
@@ -144,8 +116,8 @@ export class LineMaterials {
     this.#lineTypes.set(lineTypes);
   }
 
-  /** What a look names the Line Type with the ID `id` by. */
-  lineTypeRow(id: string | null | undefined): number {
+  /** The row in a look that stands for the Line Type with the ID `id`. */
+  rowOf(id: string | null | undefined): number {
     return this.#lineTypes.rowOf(id);
   }
 
@@ -153,25 +125,6 @@ export class LineMaterials {
     this.drawn.dispose();
     this.highlighted.dispose();
     this.#lineTypes.dispose();
-  }
-
-  #material(highlight: Vector4): ShaderMaterial {
-    return new ShaderMaterial({
-      vertexShader: VERTEX_SHADER,
-      fragmentShader: FRAGMENT_SHADER,
-      // Both materials hold the very same values, but for the highlight.
-      uniforms: {
-        ...this.#view,
-        lineTypes: this.#lineTypes.uniform,
-        highlight: { value: highlight },
-      },
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      side: DoubleSide,
-      // Otherwise three.js draws a transparent, two-sided material twice.
-      forceSinglePass: true,
-    });
   }
 }
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Viewport, viewportContent, viewportDrawCount, type ViewportScene } from "../src/viewport";
 import { dashSegments, polylineSegments, type PlanSegment } from "../src/viewport/PlanGeometry";
 import { cornerOf, inDash } from "../src/viewport/plan2d/LineMaterials";
-import { drawnPieces, lineMesh, lineOrigin } from "./planLines";
+import { drawnPieces, lineMesh, planOrigin } from "./planLines";
 
 /*
  * Alle Linien eines Geschosses in einem Puffer, Breite und Striche im Shader (#660, Seam C). Was
@@ -244,20 +244,20 @@ test("far from the project origin the lines stay exact to a hundredth of a milli
     [x, y],
     [x, y + 200],
   ]);
-  const origin = lineOrigin(host);
+  const origin = planOrigin(host);
   expect(origin.every(Number.isInteger)).toBe(true);
 
   // A component more moves the middle a little: the origin and what is written stay.
   const count = viewportDrawCount(host)!;
   count.reset();
   viewport.setScene(sceneOf([{ id: "a", x, y }, { id: "b", x, y: y + 200 }, { id: "c", x: x + 90, y }]));
-  expect(lineOrigin(host)).toEqual(origin);
+  expect(planOrigin(host)).toEqual(origin);
   expect(count.read().roles.line).toMatchObject({ written: 1 });
 
   // The plan is somewhere else now: the origin follows.
   viewport.setScene(sceneOf([{ id: "a", x: 1000.001, y: 5 }]));
   expectExact([[1000.001, 5]]);
-  expect(Math.hypot(lineOrigin(host)[0] - 1000, lineOrigin(host)[1] - 5)).toBeLessThan(10);
+  expect(Math.hypot(planOrigin(host)[0] - 1000, planOrigin(host)[1] - 5)).toBeLessThan(10);
 });
 
 test("a new Line Type leaves the dashes of the components that stay", () => {
@@ -323,7 +323,7 @@ test("the shader widens each piece to the rectangle that was built before", () =
       lines: [{ ...shown.lines![0], points: [a, b] }],
     });
     const { position, direction } = lineMesh(host).geometry.attributes;
-    const [originX, originY] = lineOrigin(host);
+    const [originX, originY] = planOrigin(host);
     const width = 0.001 + random() * 0.2;
 
     const corners = [0, 1, 2, 3].map((vertex) => {

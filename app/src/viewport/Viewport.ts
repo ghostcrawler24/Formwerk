@@ -152,8 +152,8 @@ export function viewportContent(element: Element): ViewportContent | undefined {
  * The three.js scene of the viewport in `element` (or `element` itself); `undefined` if there
  * is no viewport in it. For tests of what WebGL draws over what, which `viewportContent`
  * cannot tell: the preview lies in the group named `"preview"`, the reference lines in
- * `"referenceLines"`, a component in the group named by its ID, the lines of all of them in the
- * floor plan in `"planLines"`.
+ * `"referenceLines"`, a component in the group named by its ID, the lines, solid fills and
+ * hatches of all of them in the floor plan in `"planBuffers"`.
  */
 export function viewportScene(element: Element): Scene | undefined {
   for (const [host, viewport] of live) {
@@ -427,7 +427,7 @@ export class Viewport {
       this.#underlay,
       this.#overlays,
       this.#objects,
-      this.#plan.lines,
+      this.#plan.buffers,
       this.#proposed.group,
       this.#marks.group,
       this.#comparisonShapes.group,
@@ -848,7 +848,7 @@ export class Viewport {
   /** Counts what it draws and builds, from the first time it is asked for. */
   get drawCount(): DrawCount {
     this.#drawCount ??= new DrawCount(this.#scene, this.#camera, this.#renderer, {
-      storey: [this.#objects, this.#plan.lines],
+      storey: [this.#objects, this.#plan.buffers],
       grid: [this.#gridShapes],
       underlay: [this.#underlay],
       overlays: [this.#overlays],

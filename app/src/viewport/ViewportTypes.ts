@@ -6,7 +6,7 @@
 
 import type { StairShape } from "../plan/StairLayout";
 import type { PlanWall, WallEnd } from "../plan/WallPlan";
-import type { HatchOrientation, PlanGrid, PlanSegment } from "./PlanGeometry";
+import type { HatchOrientation, PlanGrid } from "./PlanGeometry";
 import type { ViewportComparisonContent } from "./Comparison";
 import type { ViewportDrawnMark } from "./Marks";
 import type { ModelGeometry } from "./MeshTable";
@@ -215,15 +215,11 @@ export interface ViewportPlanArea {
   readonly opacity: number;
   /** The spacing of each line family in the model at the current zoom, in metres. */
   readonly spacings: readonly number[];
-  /** How many line pieces lie in the area at the current zoom. */
-  readonly segments: number;
   /**
    * Width of its lines in the model at the current zoom, in metres, like that of a
    * {@link ViewportPlanLine}; `null` for a solid fill.
    */
   readonly width: number | null;
-  /** The pieces of its lines as drawn, each from one edge of the area to another, in metres. */
-  readonly hatchLines: readonly PlanSegment[];
 }
 
 /**

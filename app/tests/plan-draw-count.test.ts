@@ -6,8 +6,9 @@ import { Viewport, viewportDrawCount, type ViewportScene } from "../src/viewport
 /*
  * Was der Grundriss zeichnet und neu baut (#658, Seam C): Zähler für Teile und Draw Calls je
  * Quelle und Rolle und für neu gebaute Geometrien. Alle Linien sind ein Teil und ein Draw Call
- * (#660). Flächen sind noch ein Teil je Fläche, und jede davon zeichnet three.js zweimal, weil ihr
- * Material durchsichtig und zweiseitig ist; eine Schraffur zeichnet es einmal.
+ * (#660), alle Vollflächen und Schraffuren auch (#661). Hintergründe und Pick-Flächen sind noch ein
+ * Teil je Fläche, und jede davon zeichnet three.js zweimal, weil ihr Material durchsichtig und
+ * zweiseitig ist.
  */
 
 const opened: { viewport: Viewport; host: HTMLElement }[] = [];
@@ -96,10 +97,10 @@ function zoom(host: HTMLElement) {
 test("the parts and draw calls of the storey are counted by role", () => {
   const { sources, roles } = openPlan().count.read();
 
-  expect(sources.storey).toMatchObject({ parts: 6, calls: 10 });
+  expect(sources.storey).toMatchObject({ parts: 5, calls: 8 });
   expect(roles).toMatchObject({
-    // The hatch once, its background and the solid fill twice each.
-    fill: { parts: 3, calls: 5 },
+    // The hatch and the solid fill together once, the background twice.
+    fill: { parts: 2, calls: 3 },
     pick: { parts: 2, calls: 4 },
     line: { parts: 1, calls: 1 },
     // The outlines the preview moves are built, but not drawn.
@@ -140,14 +141,14 @@ test("the grid, the underlay, an overlaid branch, marks, a preview and the refer
 
 test("the calls expected of the renderer leave out what lies outside the view; without WebGL there are none of its own", () => {
   const { viewport, count } = openPlan();
-  expect(count.read()).toMatchObject({ callsInView: 10, rendererCalls: null });
+  expect(count.read()).toMatchObject({ callsInView: 8, rendererCalls: null });
 
   // 16 × 12 m around (2, 50): both walls are far below.
   viewport.setView({ centre: { x: 2, y: 50 }, pixelsPerMetre: 50 });
   const { sources, callsInView } = count.read();
-  // The lines are one part as large as the plan, which is always drawn.
-  expect(callsInView).toBe(1);
-  expect(sources.storey.calls).toBe(10);
+  // The lines and the fills are one part each as large as the plan, which is always drawn.
+  expect(callsInView).toBe(2);
+  expect(sources.storey.calls).toBe(8);
 });
 
 test.each(["pen", "thin"] as const)(
@@ -165,18 +166,18 @@ test.each(["pen", "thin"] as const)(
   },
 );
 
-test("a changed component is built with all its parts, the others are not", () => {
+test("a changed component is built and written with all its parts, the others are not", () => {
   const { viewport, count } = openPlan();
   count.reset();
 
   viewport.setScene(scene(3));
 
-  // Its fill, the area a click hits and the outline the preview moves; its line is written into
-  // the buffer of all.
-  expect(count.read().sources.storey).toMatchObject({ parts: 6, built: 3, written: 1 });
+  // Built the area a click hits and the outline the preview moves; its fill and its line are
+  // written into the buffers of all.
+  expect(count.read().sources.storey).toMatchObject({ parts: 5, built: 2, written: 2 });
 });
 
-test("the Compare Mode builds nothing of the storey, another paper scale only its hatches", () => {
+test("neither the Compare Mode nor another paper scale builds anything of the storey", () => {
   const { viewport, count } = openPlan();
   count.reset();
 
@@ -188,18 +189,14 @@ test("the Compare Mode builds nothing of the storey, another paper scale only it
     baseOutlines: [{ entityId: "wall-1", points: outlineAt(0) }],
   });
   expect(count.read().sources).toMatchObject({
-    // The look of the lines of both walls and of the one hatch.
-    storey: { built: 0, written: 0, painted: 3 },
+    // The look of the lines and of the fills of both walls.
+    storey: { built: 0, written: 0, painted: 4 },
     comparison: { parts: 1, calls: 1, built: 1 },
   });
 
   count.reset();
   viewport.setPaperScale(200);
-  expect(count.read().roles).toMatchObject({
-    fill: { built: 1 },
-    pick: { built: 0 },
-    line: { built: 0, written: 0 },
-  });
+  expect(count.read().sources.storey).toMatchObject({ built: 0, written: 0, painted: 0 });
 });
 
 test("the desktop app started with FORMWERK_PROFILE=1 has the counter on the window", async () => {

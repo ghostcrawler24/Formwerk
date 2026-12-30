@@ -12,13 +12,15 @@ import {
   type ViewportScene,
 } from "../src/viewport";
 import { viewportScene } from "../src/viewport/Viewport";
+import { drawnTriangles } from "./planAreas";
 import { drawnPieces } from "./planLines";
 import { clientPoint } from "./planSupport";
 
 /*
  * Der Grundriss zeichnet nur geänderte Bauteile neu (#625, Seam C): Ein Bauteil mit demselben Plan
- * Key behält seine Flächen und Schraffuren und seinen Bereich im Puffer der Linien (#660). Das Bild ist immer das eines Viewports, der
- * die Szene zum ersten Mal zeichnet, samt der Reihenfolge, in der WebGL zeichnet.
+ * Key behält seine Teile und seine Bereiche in den Puffern der Linien (#660) und der Vollflächen und
+ * Schraffuren (#661). Das Bild ist immer das eines Viewports, der die Szene zum ersten Mal zeichnet,
+ * samt der Reihenfolge, in der WebGL zeichnet.
  */
 
 /** What the test reads of a thing of three.js in the scene of the viewport. */
@@ -46,8 +48,7 @@ interface Geometry extends Disposable {
 }
 
 interface Material extends Disposable {
-  /** Lines have none: their colour is in the attributes. */
-  readonly color?: { getHexString(): string };
+  readonly color: { getHexString(): string };
   readonly opacity: number;
 }
 
@@ -80,7 +81,7 @@ function openViewport(options: Omit<ViewportOptions, "renderer" | "geometryOf"> 
   return own;
 }
 
-/** The parts of the plan in `host` by component but for the lines, those not drawn too. */
+/** The parts of the plan in `host` by component but for what lies in buffers, those not drawn too. */
 function partsOf(host: Element): { entityId: string; part: Drawn }[] {
   const { objectIds } = viewportContent(host)!;
   const objects = (viewportScene(host) as unknown as Drawn).children.find(
@@ -108,7 +109,7 @@ const geometriesIn = (host: Element, entityId: string) =>
     .map(({ part }) => part.geometry!);
 
 /**
- * The picture of the fills in `host`: what WebGL draws of them, in its order. All parts are
+ * The picture of the backgrounds and clicked areas in `host`: what WebGL draws of them, in its order. All parts are
  * transparent and lie in one plane, so three.js sorts them by `renderOrder`, then by `id`.
  */
 function fillsOf(host: Element) {
@@ -117,7 +118,7 @@ function fillsOf(host: Element) {
     .sort(({ part: a }, { part: b }) => a.renderOrder - b.renderOrder || a.id - b.id)
     .map(({ entityId, part }) => ({
       entityId,
-      colour: part.material!.color?.getHexString(),
+      colour: part.material!.color.getHexString(),
       opacity: part.material!.opacity,
       place: part.matrix.elements,
       corners: Object.fromEntries(
@@ -139,9 +140,37 @@ const linesOf = (host: Element, mesh: "lines" | "highlightedLines") =>
     to: null,
   }));
 
-/** The picture of the whole plan in `host`: its fills and over them the lines of its buffer. */
+/** The solid fills and hatches of the buffer in `host`, their corners to a hundredth of a millimetre. */
+const areasOf = (host: Element) =>
+  drawnTriangles(host).map(({ corners, axes, families, hatch: _, ...look }) => ({
+    ...look,
+    corners: corners.flat().map((value) => Math.round(value * 1e5) + 0),
+    axes,
+    families: families?.map(({ across }) => across) ?? null,
+  }));
+
+/**
+ * Where a hatch line passes a corner in `host` elsewhere than in `other`, which draws the same
+ * areas: by more than a thousandth of the spacing. Both may count from other origins.
+ */
+function shiftedHatches(host: Element, other: Element): string[] {
+  const placesOf = (of: Element) =>
+    drawnTriangles(of).flatMap(({ hatch, families }) =>
+      (families ?? []).flatMap(({ across, shift }) =>
+        hatch.map(([u, v]) => u * across[0] + v * across[1] + shift),
+      ),
+    );
+  const expected = placesOf(other);
+  return placesOf(host).flatMap((place, index) => {
+    const difference = place - expected[index];
+    return Math.abs(difference - Math.round(difference)) < 1e-3 ? [] : [`${index}: ${difference}`];
+  });
+}
+
+/** The picture of the whole plan in `host`: its parts and what its buffers draw. */
 const pictureOf = (host: Element) => ({
   fills: fillsOf(host),
+  areas: areasOf(host),
   lines: linesOf(host, "lines"),
   highlighted: linesOf(host, "highlightedLines"),
 });
@@ -645,6 +674,7 @@ test.each([1, 2, 3, 4, 5, 6])(
 
       expect(viewportContent(host), `step ${step}`).toEqual(viewportContent(fresh.host));
       expect(pictureOf(host), `step ${step}`).toEqual(pictureOf(fresh.host));
+      expect(shiftedHatches(host, fresh.host), `step ${step}`).toEqual([]);
       picked.length = 0;
       for (const own of [host, fresh.host]) {
         for (const point of [{ x: 1.5, y: 0.1 }, { x: 3.5, y: 0.6 }, { x: 5.5, y: 0.25 }]) {

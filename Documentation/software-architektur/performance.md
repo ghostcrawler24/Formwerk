@@ -988,8 +988,8 @@ flowchart TD
   Plan Key gleich bleibt, und baut nur neue; `structuredClone` ist weg, der Viewport verändert die
   Szene nicht. Das Durchscheinen eines Geschosses behält seine Linien ebenso
   ([Zeiten](#setscene-des-grundrisses-nach-einer-geänderten-wand)).
-- Schraffuren nicht bei jeder Zoom-Stufe neu erzeugen; `#drawPlan` hängt heute am Zoom (siehe 7.2):
-  Schraffur im Shader zeichnen oder erst nach Zoom-Ende neu erzeugen (debounce).
+- Schraffuren nicht bei jeder Zoom-Stufe neu erzeugen, sondern im Shader zeichnen. **Gebaut**
+  ([#661](https://github.com/ghostcrawler24/Formwerk/issues/661), siehe 7.4).
 
 ### 4.4 React-Zustand aufteilen
 
@@ -1337,23 +1337,26 @@ flowchart TD
 
 Was den Grundriss bis M26 **komplett** neu baute (Spalte *Neu gebaut*) und was seit
 [#625](https://github.com/ghostcrawler24/Formwerk/issues/625) und
-[#660](https://github.com/ghostcrawler24/Formwerk/issues/660) im Frontend noch gebaut wird:
+[#660](https://github.com/ghostcrawler24/Formwerk/issues/660) und [#661](https://github.com/ghostcrawler24/Formwerk/issues/661) im Frontend noch
+gebaut wird:
 
-| Auslöser | Stelle | Neu gebaut (bis M26) | Seit #625 und #660 im Frontend |
+| Auslöser | Stelle | Neu gebaut (bis M26) | Seit #625, #660 und #661 im Frontend |
 |---|---|---|---|
 | jede Änderung, Undo, Branch-Wechsel | `setScene` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | Backend + Frontend, alle Geschosse | nur Bauteile mit neuem Plan Key |
 | Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, seit M26 einmal 150 ms nach dem letzten Ereignis | nichts, nur Werte des Shaders |
-| Vergleichsmodus | `setComparison` | alles im Frontend | nichts, nur andere Materialien und Farben im Puffer der Linien |
+| Vergleichsmodus | `setComparison` | alles im Frontend | nichts, nur andere Farben in den Puffern |
 | Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend | nichts, nur ein Wert des Shaders |
-| Papiermassstab | `setPaperScale` | alles im Frontend | Schraffuren mit Längen auf Papier (bis #661); keine Linien, keine Flächen |
+| Papiermassstab | `setPaperScale` | alles im Frontend | nichts, nur ein Wert und die Tabelle der Muster |
 | Stiftset, Umbau-Filter | Backend-Command → neuer Zustand | Backend + Frontend | Bauteile mit neuem Plan Key |
 
 Pan (Verschieben) baut nichts neu, nur das Raster. Das ist gut.
 
 ### 7.2 Hauptproblem: Zoomen baut alles neu
 
-> **Gebaut** ([#660](https://github.com/ghostcrawler24/Formwerk/issues/660), M29): Zoomen baut und schreibt keine
-> Geometrie mehr. Breite und Striche rechnet der Shader, die Übergangslösung mit 150 ms ist weg.
+> **Gebaut** ([#660](https://github.com/ghostcrawler24/Formwerk/issues/660),
+> [#661](https://github.com/ghostcrawler24/Formwerk/issues/661), M29): Weder Zoomen noch
+> ein anderer Papiermaßstab baut oder schreibt Geometrie. Breite, Striche und Schraffuren rechnet
+> der Shader, die Übergangslösung mit 150 ms ist weg.
 > Belegt ist das durch die Zähler in Vitest. **Noch offen:** die Zeiten und der Bildvergleich an
 > `Test-8` im Fenster. Der Rest dieses Abschnitts beschreibt den Stand bis M28.
 
@@ -1400,8 +1403,8 @@ sequenceDiagram
 - **Linienbreite im Shader (gebaut mit #660):** Die Geometrie jeder Linie einmal in Metern bauen. Jeder Vertex
   trägt Lage, Richtung, Ende und Seite (±1) und Stiftbreite in mm. Der Vertex-Shader rechnet die Breite:
   `max(stiftbreite_mm × papiermassstab / 1000, 1 px / pixelsPerMetre)`. Zoomen setzt dann nur
-  noch ein Uniform. Gebaut als eigenes `ShaderMaterial` (`plan2d/LineMaterials.ts`). Auch die
-  Linien der Schraffuren laufen hindurch, ihre Stücke schneidet bis #661 noch JavaScript.
+  noch ein Uniform. Gebaut als eigenes `ShaderMaterial` (`plan2d/LineMaterials.ts`). Die
+  Linien der Schraffuren findet seit #661 ein zweiter Shader (7.4) mit derselben Breite.
 - **Übergang bis dahin (M26, #505; der verzögerte Neubau entfiel mit #660, das Bündeln der Kamera
   bleibt):** Maßstab und Mitte ändern sich mit dem
   Ereignis, die Kamera (samt Raster, Zeiger und Vorschau) folgt höchstens einmal pro Frame
@@ -1412,10 +1415,11 @@ sequenceDiagram
 
 ### 7.3 Draw Calls, Materialien, Transparenz
 
-> **Gebaut davon** ([#660](https://github.com/ghostcrawler24/Formwerk/issues/660)): Alle Linien eines
-> Geschosses sind **ein** Puffer und ein Draw Call, die Hervorhebung ist ein zweiter Index darauf.
-> Eine Schraffur kostet einen Draw Call statt zwei. Flächen und Pick-Flächen sind weiter ein Teil je
-> Fläche, mit zwei Draw Calls; sie folgen mit #661 und #663.
+> **Gebaut davon:** Alle Linien eines Geschosses sind **ein** Puffer und ein Draw Call, die
+> Hervorhebung ist ein zweiter Index darauf ([#660](https://github.com/ghostcrawler24/Formwerk/issues/660)).
+> Alle Vollflächen und Schraffuren sind zusammen ein zweiter Puffer und ein Draw Call
+> ([#661](https://github.com/ghostcrawler24/Formwerk/issues/661)). Hintergründe und Pick-Flächen
+> sind weiter ein Teil je Fläche, mit zwei Draw Calls; sie folgen mit #663.
 
 Bis #660 bekam jede Linie ein eigenes Mesh, seit #625 mit einem `MeshBasicMaterial` je Farbe und
 Deckkraft statt je Linie (`PlanShapes.ts`), alle mit `transparent: true`. Alle Striche einer Linie
@@ -1423,7 +1427,7 @@ und alle Linien einer Schraffur sind je ein Mesh. three.js sortiert transparente
 Teilen kostet schon das Sortieren Zeit, dazu kommen Tausende Draw Calls. Dazu zeichnet three.js jedes
 Mesh, dessen Material durchsichtig und zweiseitig ist (`DoubleSide` ohne `forceSinglePass`),
 **zweimal**, erst die Rück-, dann die Vorderseite: Heute kostet jedes Teil des Grundrisses zwei Draw
-Calls. Die Linien setzen `forceSinglePass`.
+Calls. Die beiden Puffer setzen `forceSinglePass`.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
@@ -1475,18 +1479,26 @@ Festgelegt mit [#658](https://github.com/ghostcrawler24/Formwerk/issues/658); ge
 - **Geschriebene Bereiche** (seit #660) stehen daneben: `written` zählt die Bereiche eines Puffers,
   die am Ort ganz neu geschrieben wurden, `painted` die, bei denen sich nur Farbe, Stift oder
   Linientyp geändert hat.
-- **Der Puffer der Linien** ist so groß wie der Grundriss und wird immer gezeichnet, auch wenn gerade
-  keine Linie im Ausschnitt liegt.
+- **Die Puffer** der Linien und der Vollflächen und Schraffuren sind so groß wie der Grundriss und
+  werden immer gezeichnet, auch wenn gerade nichts davon im Ausschnitt liegt.
+- **Rolle `fill`:** der eine Draw Call der Vollflächen und Schraffuren und bis #663 je Hintergrund
+  zwei.
 
 Ohne WebGL (Vitest) ist es dieselbe Zählung, nur ohne den Abgleich. Den gebauten Stand hält
 `app/tests/plan-draw-count.test.ts` fest.
 
 ### 7.4 Schraffuren
 
-Heute: `hatchSegments` ([PlanGeometry.ts:133](../../app/src/viewport/PlanGeometry.ts#L133))
-schneidet pro Schnittfläche und Familie jede Schraffurlinie mit allen Kanten des Polygons
-(O(Linien × Kanten)); danach macht `strokeOf` aus jedem Stück ein Rechteck aus 4 Vertices.
-Bei dichten Mustern (Mauerwerk 45°) und 5000 Wänden sind das Hunderttausende Stücke, und das
+> **Gebaut** ([#661](https://github.com/ghostcrawler24/Formwerk/issues/661)): Weg (b). Im Puffer liegen
+> nur die Dreiecke der Flächen, die Linien findet der Shader in jeder Zoom-Stufe. Den Cache der
+> Segmente (a) gibt es nicht mehr, eine Vereinfachung (c) kommt nicht: Schraffuren sind immer echt
+> ([#182](https://github.com/ghostcrawler24/Formwerk/issues/182)). **Noch offen:** Zeiten und
+> Bildvergleich an `Test-8` im Fenster.
+
+Bis M28 schnitt `hatchSegments` ([PlanGeometry.ts](../../app/src/viewport/PlanGeometry.ts))
+pro Schnittfläche und Familie jede Schraffurlinie mit allen Kanten des Polygons
+(O(Linien × Kanten)); danach wurde aus jedem Stück ein Rechteck aus 4 Vertices.
+Bei dichten Mustern (Mauerwerk 45°) und 5000 Wänden sind das Hunderttausende Stücke, bis M26
 bei jeder Zoom-Stufe.
 
 ```mermaid
@@ -1504,17 +1516,37 @@ flowchart TD
 ```
 
 - **(a) Cache:** Die Segmente hängen nicht vom Zoom ab. Pro Entity, Muster und Massstab
-  cachen; neu nur, wenn sich eines davon ändert. **Gebaut** ([#625](https://github.com/ghostcrawler24/Formwerk/issues/625)).
-- **(b) Schraffur im Shader:** Die Schnittfläche wird nur als Fläche gezeichnet. Der
-  Fragment-Shader zeichnet die Linien aus `fract(dot(p, quer) / abstand)` mit Kantenglättung
-  über `fwidth`. Winkel, Abstand, Versatz und Ausrichtung (lokal am Element) kommen als
-  Attribute oder Uniforms; mehrere Familien als kleines Array bzw. Muster-Textur. Kein
+  cachen; neu nur, wenn sich eines davon ändert. Gebaut mit
+  [#625](https://github.com/ghostcrawler24/Formwerk/issues/625), mit #661 wieder entfallen.
+- **(b) Schraffur im Shader (gebaut mit #661):** Die Schnittfläche wird nur als Fläche gezeichnet.
+  Jeder Vertex trägt seine Koordinate im Muster, ausgerichtet am Projekt, am Element oder an
+  schiefen Achsen; Richtung, Abstand und Versatz jeder Familie stehen in einer kleinen Textur. Der
+  Fragment-Shader zählt an den vier Abtastpunkten von MSAA, wie viele Linien darüber liegen. Kein
   Zerschneiden, keine Geometrie pro Linie, die Linienbreite stimmt bei jedem Zoom.
-- **(c) LOD:** Liegen die Linien enger als etwa 2 px, die Fläche mit gemischter Deckkraft
-  füllen, wie das Raster es mit `GRID_MIN_PIXELS` schon macht.
+- **(c) LOD (verworfen, #182):** Liegen die Linien enger als etwa 2 px, die Fläche mit gemischter
+  Deckkraft füllen, wie das Raster es mit `GRID_MIN_PIXELS` macht.
 - **Achtung Export:** PDF/DXF (M15) brauchen echte Segmente. Die rechnet dann das Backend,
   unabhängig vom Bildschirm.
-- **Empfehlung:** kurzfristig (a) + (c), mittelfristig (b).
+
+**Deckung im Pixel, beim Bau verglichen.** Eine künstliche Szene mit allen Mustern der
+Standard-Attribute, dazu mehrere und sehr dichte Scharen, Deckkraft unter 100 %, Ausrichtung
+global, am Element und schief; altes gegen neues Bild in 1600 × 900 px, in Edge ohne Fenster mit
+Software gerendert (SwiftShader). Anteil der Pixel, die um mehr als 8/255 abweichen; erlaubt sind
+0,5 %:
+
+| Bilder | Integral über den Pixel | vier Abtastpunkte (gebaut) |
+|---|---|---|
+| Wände wie in einem Grundriss, 12 bis 2000 px/m, auch *Dünne Linien*, 1:50 und 1:200 (10) | 0,109–2,917 %, 7 über der Grenze | 0,008–0,447 %, alle in der Grenze |
+| Bild fast ganz schraffiert, 5 bis 1000 px/m (7) | 0,000–10,279 %, 5 über der Grenze | 0,000–1,565 %, 3 über der Grenze |
+
+- Das Integral ist glatter als MSAA mit vier Punkten je Pixel und darum an fast jeder Kante anders.
+  Deshalb zählt der Shader an denselben Punkten; dafür braucht es keine Erweiterung von WebGL.
+- Die drei Bilder über der Grenze liegen am bisherigen Bild im Software-Renderer: Er rundet die Ecken
+  der Rechtecke auf 1/16 px. Gegen das ohne Rundung gerechnete Bild weicht (an sechs Bildern) im Inneren der Flächen der
+  Shader in 0,000–0,294 % der Pixel ab, das bisherige Bild in 0,056–1,305 %. Direct3D rundet auf
+  1/256 px; mit dieser Rundung gerechnet sind es 0,003–0,019 %.
+- Das ersetzt den Vergleich an `Test-8` im Fenster nicht. Erst er zeigt auch, ob die Grafikkarte an
+  denselben vier Punkten abtastet.
 
 ### 7.5 Linientypen (Strichlinien)
 
@@ -1641,7 +1673,7 @@ flowchart TD
 |---|---|---|
 | 7.2 Zoom bündeln + verzögert neu bauen (Übergang) | klein | Zoomen sofort flüssig |
 | 7.6 Triangulierung pro Entity cachen | klein | weniger Arbeit bei jedem Neuaufbau |
-| 7.4 a+c Schraffur-Segmente cachen, LOD bei dichten Mustern | klein–mittel | Neuaufbau deutlich billiger |
+| 7.4a Schraffur-Segmente cachen (Übergang, mit 7.4b entfallen) | klein–mittel | Neuaufbau deutlich billiger |
 | 7.7 Geschosse nach Bedarf, keine 3D-Meshes im Grundriss | mittel | Backend und Payload ÷ Anzahl Geschosse |
 | 7.7 Geometrie und Darstellung trennen, Plan-Stücke cachen | mittel–groß | Stiftset, Umbau, Vergleich ohne Neuberechnung |
 | 7.3 Batches nach Rolle, Bereiche pro Entity | mittel–groß | Draw Calls von Tausenden auf ≈ 10 |
@@ -1750,7 +1782,7 @@ flowchart TD
 | 4 | 6.2 Culling / LOD | mittel | Bildrate bei 5k | 6.1 |
 | 4 | 6.3 räumlicher Index + BVH | klein–mittel | Hover/Fang O(1) | – |
 | 1 | 7.2 Zoom bündeln + verzögert neu bauen | klein | Zoomen flüssig | – |
-| 2D | 7.4/7.6 Schraffur-Segmente + Triangulierung cachen, Schraffur-LOD | klein–mittel | Neuaufbau billiger | – |
+| 2D | 7.4/7.6 Schraffur-Segmente (Übergang) + Triangulierung cachen | klein–mittel | Neuaufbau billiger | – |
 | 2D | 7.7 Geometrie/Darstellung trennen, Geschosse nach Bedarf | mittel–groß | Stiftset/Umbau/Vergleich ohne Neuberechnung | 4.1 |
 | 2D | 7.3 Batches nach Rolle | mittel–groß | Draw Calls ≈ 10 | 4.3 |
 | 2D | 7.2/7.4b/7.5 Shader für Breite, Schraffur, Striche | groß | Zoom ohne Neuaufbau | 7.3 |

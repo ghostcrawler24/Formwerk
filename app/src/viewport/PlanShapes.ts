@@ -17,28 +17,34 @@ import {
   dashLength,
   dashSegments,
   edges,
+  GLOBAL_HATCH_ORIENTATION,
   hatchLength,
-  hatchSegments,
   penWidth,
   polylineSegments,
   type PlanCoordinates,
-  type PlanSegment,
 } from "./PlanGeometry";
 import {
-  type LineBlock,
-  LineBuffer,
-  lineGeometry,
-  type LineLook,
+  AREA_LAYOUT,
+  AreaMaterials,
+  type AreaTriangles,
+  type Block,
+  isGlobal,
+  LINE_LAYOUT,
   LineMaterials,
-  type LinePlace,
-  type LineView,
-  type RangeWrites,
-  repaintLines,
-  SOLID,
+  patternAxes,
+  PenUniforms,
+  type PenView,
+  type Place,
+  type PlanArea,
+  type PlanLine,
+  PlanOrigin,
+  StoreyBuffer,
 } from "./plan2d";
 import { shapeOf } from "./PreviewDrawers";
+import { trianglesOf } from "./Triangulation";
 import type {
   ViewportContent,
+  ViewportCutPolygon,
   ViewportHatchPattern,
   ViewportLineType,
   ViewportPen,
@@ -61,25 +67,25 @@ const HIGHLIGHTED_ORDER = 1;
  */
 const PLACE_ORDER = 1e-9;
 
-/** The order of the lines among the roles. */
+/** The order of the solid fills and hatches and that of the lines among the roles. */
+const FOREGROUND_ORDER = 0.25;
 const LINE_ORDER = 0.75;
 
-/** The geometry of a hatch before it is first drawn. */
-const NO_LINES = new BufferGeometry();
+const NO_TRIANGLES: AreaTriangles = { points: [], indices: [] };
 
 /** A scene with the floor plan's cut. */
 export type PlanScene = ViewportScene & Required<Pick<ViewportScene, "outlines">>;
 
 /** What the floor plan is drawn with beside its scene; none of it is part of a Plan Key. */
-export interface PlanStyle extends LineView {
+export interface PlanStyle extends PenView {
   readonly comparison: ComparisonColouring | null;
 }
 
 /**
- * What a part of the floor plan is: a fill or the hatch lines of a cut area (`"fill"`), the area a
- * click hits (`"pick"`), all lines of the storey (`"line"`), those of highlighted components drawn
- * again (`"highlight"`) or an outline as thin lines, not drawn, which the preview moves
- * (`"outline"`).
+ * What a part of the floor plan is: the background of a cut area or all solid fills and hatches of
+ * the storey (`"fill"`), the area a click hits (`"pick"`), all lines of the storey (`"line"`), those
+ * of highlighted components drawn again (`"highlight"`) or an outline as thin lines, not drawn,
+ * which the preview moves (`"outline"`).
  */
 export type PlanRole = "fill" | "pick" | "line" | "highlight" | "outline";
 
@@ -97,15 +103,11 @@ interface PlanPlaces {
   readonly lines: number[];
 }
 
-/** A cut area as drawn. */
-interface AreaParts {
-  place: number;
-  readonly background: Mesh | null;
-  readonly foreground: Mesh;
-  /** The lines of its hatch, all in {@link foreground}; `null` for a solid fill. */
-  segments: readonly PlanSegment[] | null;
-  spacings: readonly number[];
-  colour: string;
+/** The background of a cut area. */
+interface BackgroundPart {
+  /** Its index among the {@link PlanPlaces.areas} of its component. */
+  readonly area: number;
+  readonly mesh: Mesh;
 }
 
 /** The area a click hits in an outline and the outline the preview moves. */
@@ -119,32 +121,32 @@ interface PlanComponent {
   readonly entityId: string;
   readonly planKey: string | undefined;
   readonly object: Group;
-  readonly areas: readonly AreaParts[];
+  readonly backgrounds: readonly BackgroundPart[];
   readonly outlines: readonly OutlineParts[];
+  /** The solid fills and hatches of its cut areas, in the buffer of the storey. */
+  readonly areas: Block<PlanArea>;
   /** Its lines, or its outlines drawn as such, in the buffer of the storey. */
-  readonly lines: LineBlock;
-  /** The place of each of them in its list of the scene. */
-  linePlaces: readonly number[];
-  /** What it was last drawn with; `null` before. */
-  drawn: { readonly tint: string | null; readonly paperScale: number } | null;
+  readonly lines: Block<PlanLine>;
+  /** Where all these stand in the lists of the scene. */
+  places: PlanPlaces;
+  /** The colour it was last drawn in, `null`: those of its pens; `undefined` before. */
+  tint: string | null | undefined;
   highlighted: boolean;
 }
 
 /**
- * The floor plan's cut as things of three.js (#625): one group per component, with the fills and
- * the hatch lines of its cut polygons and, under each outline, the area a click hits; and all
- * lines of the storey in one buffer (#660, {@link LineBuffer}): the outlines in their pens (the
- * lines instead where the scene has `lines`, dashed in their Line Types).
+ * The floor plan's cut as things of three.js (#625): one group per component, with the backgrounds
+ * of its cut polygons and, under each outline, the area a click hits. All solid fills and hatches
+ * of the storey (#661) and all its lines (#660) are in one buffer each ({@link StoreyBuffer}): the
+ * outlines in their pens (the lines instead where the scene has `lines`, dashed in their Line
+ * Types).
  *
  * It keeps the parts of a component as long as its Plan Key stays the same, so a new scene builds
  * only what is new. What the key does not cover is brought up to date on the parts there are:
- * - its colour in the Compare Mode: another material or look, no geometry,
- * - the zoom, thin lines and the widths and dashes at another paper scale: values of the shader,
- *   for hatch lines too,
- * - the lines of hatches with lengths on paper at another paper scale: built anew,
+ * - its colour in the Compare Mode: another look, no geometry,
+ * - the zoom, thin lines and another paper scale, for widths, dashes and hatches alike: values and
+ *   tables of the shaders,
  * - the highlight and the place among the other components: material, render order and index.
- *
- * All lines of a hatch are one mesh, so one draw call each.
  *
  * It holds on to the scene it shows and never changes it.
  */
@@ -155,11 +157,20 @@ export class PlanShapes {
   /** The area a click hits: invisible, or tinted when highlighted. */
   readonly #pickMaterial: MeshBasicMaterial;
   readonly #highlightPickMaterial: MeshBasicMaterial;
+  readonly #origin = new PlanOrigin();
+  readonly #pens = new PenUniforms();
+  readonly #areaMaterials = new AreaMaterials(this.#pens);
+  readonly #areas = new StoreyBuffer(AREA_LAYOUT, this.#origin, {
+    name: "areas",
+    role: "fill",
+    material: this.#areaMaterials.drawn,
+    order: FOREGROUND_ORDER,
+  });
   readonly #lineMaterials: LineMaterials;
-  readonly #lines: LineBuffer;
+  readonly #lines: StoreyBuffer<PlanLine, keyof typeof LINE_LAYOUT.geometry>;
   /** Of the outlines the preview moves, which are not drawn themselves. */
   readonly #hairlineMaterial: LineBasicMaterial;
-  /** The material of each colour and opacity in use, shared by all fills drawn with it. */
+  /** The material of each colour in use, shared by all backgrounds drawn with it. */
   readonly #materials = new Map<string, MeshBasicMaterial>();
   #scene: PlanScene | null = null;
   #tables: PlanTables = { pens: new Map(), patterns: new Map(), lineTypes: new Map() };
@@ -172,8 +183,8 @@ export class PlanShapes {
   #content: ViewportContent["plan"] = null;
 
   /**
-   * Draws the components into `group`, which it alone fills while it shows a scene, and their
-   * lines into {@link lines}.
+   * Draws the components into `group`, which it alone fills while it shows a scene, and what
+   * lies in buffers into {@link buffers}.
    */
   constructor(
     group: Group,
@@ -190,18 +201,24 @@ export class PlanShapes {
     this.#penFallbackColour = colours.penFallback;
     this.#pickMaterial = planMaterial("#000000", 0);
     this.#highlightPickMaterial = planMaterial(colours.highlightFill, 0.4);
-    this.#lineMaterials = new LineMaterials(colours.highlightLine);
-    this.#lines = new LineBuffer(
-      this.#lineMaterials,
-      LINE_ORDER,
-      LINE_ORDER + HIGHLIGHTED_ORDER,
+    this.#lineMaterials = new LineMaterials(this.#pens, colours.highlightLine);
+    this.#lines = new StoreyBuffer(
+      LINE_LAYOUT,
+      this.#origin,
+      { name: "lines", role: "line", material: this.#lineMaterials.drawn, order: LINE_ORDER },
+      {
+        name: "highlightedLines",
+        role: "highlight",
+        material: this.#lineMaterials.highlighted,
+        order: LINE_ORDER + HIGHLIGHTED_ORDER,
+      },
     );
     this.#hairlineMaterial = new LineBasicMaterial({ depthTest: false });
   }
 
-  /** The lines of the storey, to be drawn beside the group of the components. */
-  get lines(): Group {
-    return this.#lines.group;
+  /** The buffers of the storey, to be drawn beside the group of the components. */
+  get buffers(): Group {
+    return this.#origin.group;
   }
 
   /** Whether it shows a scene. */
@@ -230,6 +247,8 @@ export class PlanShapes {
       patterns: new Map((scene.hatchPatterns ?? []).map((pattern) => [pattern.id, pattern])),
       lineTypes: new Map((scene.lineTypes ?? []).map((lineType) => [lineType.id, lineType])),
     };
+    this.#origin.follow(middleOf(scene));
+    this.#areaMaterials.setPatterns(scene.hatchPatterns ?? []);
     this.#lineMaterials.setLineTypes(scene.lineTypes ?? []);
     const planKeys = new Map(
       (scene.planKeys ?? []).map(({ entityId, planKey }) => [entityId, planKey]),
@@ -260,7 +279,9 @@ export class PlanShapes {
       [...this.#components.values()].map(({ object }) => object),
     );
     this.#update(scene, style);
-    this.#showLines(scene);
+    const components = [...this.#components.values()];
+    showIn(this.#areas, components.map(({ areas, places }) => [areas, places.areas]));
+    showIn(this.#lines, components.map(({ lines, places }) => [lines, places.lines]));
     for (const component of this.#components.values()) {
       this.#paint(component);
     }
@@ -268,18 +289,14 @@ export class PlanShapes {
   }
 
   /**
-   * Draws the scene it shows in `style`. Another zoom or thin lines only set values of the shader,
-   * whatever the size of the scene.
+   * Draws the scene it shows in `style`. Another zoom, paper scale or thin lines only set values and
+   * tables of the shaders, whatever the size of the scene.
    */
   draw(style: PlanStyle): void {
     if (this.#scene === null) {
       return;
     }
-    if (
-      this.#style !== null &&
-      this.#style.comparison === style.comparison &&
-      this.#style.paperScale === style.paperScale
-    ) {
+    if (this.#style !== null && this.#style.comparison === style.comparison) {
       this.#setStyle(style);
       return;
     }
@@ -314,7 +331,9 @@ export class PlanShapes {
     this.#components.forEach(free);
     this.#components.clear();
     this.#group.clear();
+    this.#areas.clear();
     this.#lines.clear();
+    this.#origin.clear();
     this.#freeMaterials();
     this.#scene = null;
     this.#style = null;
@@ -326,6 +345,7 @@ export class PlanShapes {
     this.clear();
     this.#pickMaterial.dispose();
     this.#highlightPickMaterial.dispose();
+    this.#areaMaterials.dispose();
     this.#lineMaterials.dispose();
     this.#hairlineMaterial.dispose();
   }
@@ -359,7 +379,7 @@ export class PlanShapes {
     return this.#outlinesAsLines ? scene.outlines : (scene.lines ?? []);
   }
 
-  /** The parts of the component `entityId` of `scene`, its hatches still without lines. */
+  /** The parts of the component `entityId` of `scene`, still without its colours. */
   #build(
     scene: PlanScene,
     entityId: string,
@@ -371,24 +391,13 @@ export class PlanShapes {
     object.matrixAutoUpdate = false;
     // Its material comes when it is drawn.
     const unpainted = this.#pickMaterial;
-    const areas = places.areas.map((index): AreaParts => {
-      const { points, hatchPatternId, backgroundPen } = scene.cutPolygons![index];
-      const solid = this.#tables.patterns.get(hatchPatternId)!.kind === "solid";
-      const background =
-        backgroundPen === null
-          ? null
-          : planPart(new Mesh(shapeOf(points), unpainted), "fill", 0);
-      const foreground = planPart(
-        solid
-          ? new Mesh(shapeOf(points), unpainted)
-          : new Mesh(NO_LINES, this.#lineMaterials.drawn),
-        "fill",
-        0.25,
-      );
-      foreground.userData.writes = { written: 0, painted: 0 } satisfies RangeWrites;
-      object.add(...(background === null ? [] : [background]), foreground);
-      return { place: index, background, foreground, segments: null, spacings: [], colour: "" };
-    });
+    const polygons = places.areas.map((index) => scene.cutPolygons![index]);
+    const backgrounds = polygons.flatMap(({ points, backgroundPen }, area): BackgroundPart[] =>
+      backgroundPen === null
+        ? []
+        : [{ area, mesh: planPart(new Mesh(shapeOf(points), unpainted), "fill", 0) }],
+    );
+    object.add(...backgrounds.map(({ mesh }) => mesh));
     const outlines = places.outlines.map((index): OutlineParts => {
       const { points } = scene.outlines[index];
       const pick = planPart(new Mesh(shapeOf(points), this.#pickMaterial), "pick", 0.5);
@@ -402,7 +411,7 @@ export class PlanShapes {
       object.add(pick, hairline);
       return { pick, hairline };
     });
-    const lines = places.lines.map((index) => {
+    const lines = places.lines.map((index): PlanLine => {
       const { points, pen, ...piece } = this.#linesOf(scene)[index];
       return {
         pieces: this.#outlinesAsLines ? edges(points) : polylineSegments(points),
@@ -411,7 +420,7 @@ export class PlanShapes {
           color: this.#penFallbackColour,
           opacity: 1,
           penWidth: this.#tables.pens.get(pen)?.width ?? 0,
-          lineType: this.#lineMaterials.lineTypeRow("lineType" in piece ? piece.lineType : null),
+          row: this.#lineMaterials.rowOf("lineType" in piece ? piece.lineType : null),
         },
       };
     });
@@ -419,37 +428,53 @@ export class PlanShapes {
       entityId,
       planKey,
       object,
-      areas,
+      backgrounds,
       outlines,
-      lines: { lines },
-      linePlaces: places.lines,
-      drawn: null,
+      areas: { items: polygons.map((polygon) => this.#areaOf(polygon)) },
+      lines: { items: lines },
+      places,
+      tint: undefined,
       highlighted: false,
     };
   }
 
-  /** Tells the shader of the lines what `style` changes for it. */
+  /** The solid fill or the hatch of `polygon`, still without its colour. */
+  #areaOf(polygon: ViewportCutPolygon): PlanArea {
+    const { points, hatchPatternId, foregroundPen } = polygon;
+    const orientation = polygon.hatchOrientation ?? GLOBAL_HATCH_ORIENTATION;
+    const { kind, opacity } = this.#tables.patterns.get(hatchPatternId)!;
+    // On axes that lie on one line a hatch has no lines.
+    const drawn = kind === "solid" || patternAxes(orientation) !== null;
+    return {
+      triangles: drawn ? areaTriangles(points) : NO_TRIANGLES,
+      orientation,
+      look: {
+        color: this.#penFallbackColour,
+        opacity: opacity / 100,
+        penWidth: this.#tables.pens.get(foregroundPen)?.width ?? 0,
+        row: this.#areaMaterials.rowOf(hatchPatternId, isGlobal(orientation)),
+      },
+    };
+  }
+
+  /** Tells the shaders what `style` changes for them. */
   #setStyle(style: PlanStyle): void {
     this.#style = style;
     this.#content = null;
-    this.#lineMaterials.setView(style);
+    this.#pens.set(style);
+    this.#areaMaterials.setView({ paperScale: style.paperScale, origin: this.#origin.at });
   }
 
   /** Brings all components of `scene` up to date with `style`; those it changed. */
   #update(scene: PlanScene, style: PlanStyle): PlanComponent[] {
     this.#setStyle(style);
-    const { paperScale } = style;
     const tintOf = tintsOf(scene, style.comparison);
     const changed: PlanComponent[] = [];
     for (const component of this.#components.values()) {
       const tint = tintOf(component.entityId);
-      const { drawn } = component;
-      if (drawn === null || drawn.tint !== tint || drawn.paperScale !== paperScale) {
-        this.#drawAreas(scene, component, paperScale, tint);
-        if (drawn === null || drawn.tint !== tint) {
-          this.#drawLines(scene, component, tint);
-        }
-        component.drawn = { tint, paperScale };
+      if (component.tint !== tint) {
+        component.tint = tint;
+        this.#tint(scene, component, tint);
         changed.push(component);
       }
     }
@@ -462,82 +487,26 @@ export class PlanShapes {
   }
 
   /**
-   * Draws the cut areas of `component`, building only hatches whose lines are others than before;
-   * `tint` is its colour instead of those of its pens.
+   * Draws `component` in `tint` or, without one, in the colours of its pens; its backgrounds always
+   * in those.
    */
-  #drawAreas(
-    scene: PlanScene,
-    component: PlanComponent,
-    paperScale: number,
-    tint: string | null,
-  ): void {
-    for (const area of component.areas) {
-      const polygon = scene.cutPolygons![area.place];
-      const pattern = this.#tables.patterns.get(polygon.hatchPatternId)!;
-      if (area.background !== null) {
-        area.background.userData.material = this.#materialOf(
-          this.#colourOf(polygon.backgroundPen!),
-          1,
-        );
-      }
-      const colourBefore = area.colour;
-      area.colour = tint ?? this.#colourOf(polygon.foregroundPen);
-      if (pattern.kind === "solid") {
-        area.foreground.userData.material = this.#materialOf(area.colour, pattern.opacity / 100);
-        continue;
-      }
-      const look: LineLook = {
-        color: area.colour,
-        opacity: pattern.opacity / 100,
-        penWidth: this.#tables.pens.get(polygon.foregroundPen)?.width ?? 0,
-        lineType: SOLID,
-      };
-      const rescaled = pattern.scale === "paper" && component.drawn?.paperScale !== paperScale;
-      if (area.segments === null || rescaled) {
-        const lengthOf = (length: number) => hatchLength(length, pattern.scale, paperScale);
-        area.spacings = pattern.lines.map(({ spacing }) => lengthOf(spacing));
-        // Always true, also with lines closer than a pixel (#182).
-        area.segments = pattern.lines.flatMap(({ angle, spacing, offset }) =>
-          hatchSegments(
-            polygon.points,
-            angle,
-            lengthOf(spacing),
-            lengthOf(offset),
-            polygon.hatchOrientation,
-          ),
-        );
-        drawHatch(area.foreground, area.segments, look);
-      } else if (area.colour !== colourBefore) {
-        repaintLines(area.foreground.geometry, look);
-        (area.foreground.userData.writes as RangeWrites).painted += 1;
-      }
+  #tint(scene: PlanScene, component: PlanComponent, tint: string | null): void {
+    const { backgrounds, areas, lines, places } = component;
+    for (const { area, mesh } of backgrounds) {
+      const { backgroundPen } = scene.cutPolygons![places.areas[area]];
+      mesh.userData.material = this.#materialOf(this.#colourOf(backgroundPen!));
     }
-  }
-
-  /** Draws the lines of `component` in `tint` or, without one, in the colours of their pens. */
-  #drawLines(scene: PlanScene, component: PlanComponent, tint: string | null): void {
-    const inScene = this.#linesOf(scene);
-    component.lines.lines.forEach((line, index) => {
-      const { pen } = inScene[component.linePlaces[index]];
+    areas.items.forEach((area, index) => {
+      const { foregroundPen } = scene.cutPolygons![places.areas[index]];
+      area.look = { ...area.look, color: tint ?? this.#colourOf(foregroundPen) };
+    });
+    this.#areas.paint(areas);
+    const linesInScene = this.#linesOf(scene);
+    lines.items.forEach((line, index) => {
+      const { pen } = linesInScene[places.lines[index]];
       line.look = { ...line.look, color: tint ?? this.#colourOf(pen) };
     });
-    this.#lines.paint(component.lines);
-  }
-
-  /** Shows the lines of all components, in the order of `scene`. */
-  #showLines(scene: PlanScene): void {
-    const components = [...this.#components.values()];
-    const order: LinePlace[] = [];
-    for (const { lines: block, linePlaces } of components) {
-      linePlaces.forEach((place, line) => {
-        order[place] = { block, line };
-      });
-    }
-    this.#lines.show(
-      components.map(({ lines }) => lines),
-      order,
-      middleOf(scene),
-    );
+    this.#lines.paint(lines);
   }
 
   #highlightLines(): void {
@@ -554,18 +523,15 @@ export class PlanShapes {
   #paint(component: PlanComponent): void {
     const highlighted = this.#highlighted.has(component.entityId);
     component.highlighted = highlighted;
-    // Fills and hatch lines keep their pens.
+    // Backgrounds keep their pens, as solid fills and hatches do.
     const paint = (part: Mesh, place: number, highlight: MeshBasicMaterial | null) => {
       const { order, material } = part.userData;
       const lit = highlighted && highlight !== null;
       part.material = lit ? highlight : material;
       part.renderOrder = order + (lit ? HIGHLIGHTED_ORDER : 0) + place * PLACE_ORDER;
     };
-    for (const { place, background, foreground } of component.areas) {
-      if (background !== null) {
-        paint(background, place, null);
-      }
-      paint(foreground, place, null);
+    for (const { area, mesh } of component.backgrounds) {
+      paint(mesh, component.places.areas[area], null);
     }
     for (const { pick } of component.outlines) {
       paint(pick, pick.userData.place, this.#highlightPickMaterial);
@@ -583,26 +549,29 @@ export class PlanShapes {
         ? 1 / pixelsPerMetre
         : penWidth(this.#tables.pens.get(pen)?.width ?? 0, paperScale, pixelsPerMetre);
     for (const component of this.#components.values()) {
-      const { entityId } = component;
-      for (const { place, segments, spacings, colour } of component.areas) {
+      const { entityId, places } = component;
+      component.areas.items.forEach(({ look }, index) => {
+        const place = places.areas[index];
         const { hatchPatternId, backgroundPen, foregroundPen } = scene.cutPolygons![place];
+        const { kind, lines: families, scale } = this.#tables.patterns.get(hatchPatternId)!;
+        const solid = kind === "solid";
         areas.push([
           place,
           {
             entityId,
             hatchPatternId,
             background: backgroundPen === null ? null : this.#colourOf(backgroundPen),
-            foreground: colour,
-            opacity: this.#tables.patterns.get(hatchPatternId)!.opacity / 100,
-            spacings,
-            segments: segments?.length ?? 0,
-            width: segments === null ? null : widthOf(foregroundPen),
-            hatchLines: segments ?? [],
+            foreground: look.color,
+            opacity: look.opacity,
+            spacings: solid
+              ? []
+              : families.map(({ spacing }) => hatchLength(spacing, scale, paperScale)),
+            width: solid ? null : widthOf(foregroundPen),
           },
         ]);
-      }
-      component.lines.lines.forEach(({ pieces, look }, index) => {
-        const place = component.linePlaces[index];
+      });
+      component.lines.items.forEach(({ pieces, look }, index) => {
+        const place = places.lines[index];
         const { kind, pen, ...piece } = inScene[place];
         const line = { entityId, kind, color: look.color, width: widthOf(pen) };
         const id = "lineType" in piece ? piece.lineType : null;
@@ -627,33 +596,55 @@ export class PlanShapes {
     return { areas: sorted(areas), lines: sorted(lines) };
   }
 
-  /** The material in `colour` with `opacity` (0 to 1). */
-  #materialOf(colour: string, opacity: number): MeshBasicMaterial {
-    const name = `${colour} ${opacity}`;
-    let material = this.#materials.get(name);
+  /** The material of the backgrounds in `colour`. */
+  #materialOf(colour: string): MeshBasicMaterial {
+    let material = this.#materials.get(colour);
     if (material === undefined) {
-      material = planMaterial(colour, opacity);
-      this.#materials.set(name, material);
+      material = planMaterial(colour, 1);
+      this.#materials.set(colour, material);
     }
     return material;
   }
 
-  /** Frees the materials no part is drawn with any more. */
+  /** Frees the materials no background is drawn with any more. */
   #freeMaterials(): void {
     const used = new Set<unknown>();
-    for (const { areas } of this.#components.values()) {
-      for (const { background, foreground } of areas) {
-        used.add(background?.userData.material);
-        used.add(foreground.userData.material);
-      }
+    for (const { backgrounds } of this.#components.values()) {
+      backgrounds.forEach(({ mesh }) => used.add(mesh.userData.material));
     }
-    for (const [name, material] of this.#materials) {
+    for (const [colour, material] of this.#materials) {
       if (!used.has(material)) {
         material.dispose();
-        this.#materials.delete(name);
+        this.#materials.delete(colour);
       }
     }
   }
+}
+
+/**
+ * The triangles of the face inside `points`: the one place where those of the solid fills and
+ * hatches come from.
+ */
+function areaTriangles(points: readonly PlanCoordinates[]): AreaTriangles {
+  return { points, indices: trianglesOf(points, []).flat() };
+}
+
+/** Shows `blocks` in `buffer`, each item in the order of its place in the scene. */
+function showIn<Item extends PlanArea | PlanLine, Name extends string>(
+  buffer: StoreyBuffer<Item, Name>,
+  blocks: readonly (readonly [Block<Item>, readonly number[]])[],
+): void {
+  const order: Place<Item>[] = [];
+  for (const [block, places] of blocks) {
+    places.forEach((place, item) => {
+      order[place] = { block, item };
+    });
+  }
+  buffer.show(
+    blocks.map(([block]) => block),
+    // Without the places of areas whose pattern the scene lacks.
+    order.filter(() => true),
+  );
 }
 
 /**
@@ -703,41 +694,25 @@ function middleOf({ outlines, lines }: PlanScene): PlanCoordinates {
   return left <= right ? [(left + right) / 2, (bottom + top) / 2] : [0, 0];
 }
 
-/** Tells the parts of `component` their places in the scene. */
+/** Tells `component` the places of its parts in the scene. */
 function place(component: PlanComponent, places: PlanPlaces): void {
-  const { areas, outlines } = component;
-  areas.forEach((area, index) => {
-    area.place = places.areas[index];
-  });
-  outlines.forEach(({ pick }, index) => {
+  component.places = places;
+  component.outlines.forEach(({ pick }, index) => {
     pick.userData.place = places.outlines[index];
   });
-  component.linePlaces = places.lines;
 }
 
-/** Frees the geometry of `component` but for its lines; its materials belong to all. */
+/** Frees the geometry of `component` outside the buffers; its materials belong to all. */
 function free({ object }: PlanComponent): void {
   for (const part of object.children) {
     (part as Mesh | LineSegments).geometry.dispose();
   }
 }
 
-/** Gives `mesh` the lines `segments` of a hatch in `look` instead of those before. */
-function drawHatch(mesh: Mesh, segments: readonly PlanSegment[], look: LineLook): void {
-  mesh.geometry.dispose();
-  // Relative to one of its own points, which its matrix carries: f32 is exact enough there.
-  const origin = segments[0]?.[0] ?? [0, 0];
-  mesh.geometry = lineGeometry(segments, origin, look);
-  mesh.matrix.makeTranslation(origin[0], origin[1], 0);
-  mesh.matrixWorldNeedsUpdate = true;
-  // Without lines, e.g. in an area smaller than their spacing, there is nothing to draw.
-  mesh.visible = segments.length > 0;
-}
-
 /** `part` as a part of the floor plan in the role `role`, drawn in the order `order`. */
 function planPart<T extends Mesh | LineSegments>(part: T, role: PlanRole, order: number): T {
   part.userData.role = role;
-  // The plan never moves in the scene; the matrix of a hatch carries its origin.
+  // The plan never moves in the scene.
   part.matrixAutoUpdate = false;
   // The material and the render order when not highlighted.
   part.userData.material = part.material;

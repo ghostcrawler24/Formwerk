@@ -48,17 +48,21 @@ interface Node {
 
 function groupOf(host: Element): Node {
   return (viewportScene(host) as unknown as Node).children.find(
-    (child) => (child as Node).name === "planLines",
+    (child) => (child as Node).name === "planBuffers",
   ) as Node;
 }
 
-/** The mesh of all lines, or the one that draws the highlighted ones again. */
-export function lineMesh(host: Element, name: "lines" | "highlightedLines" = "lines"): LineMesh {
+/** The mesh with the name `name` that draws a buffer of the storey. */
+export function planMesh(host: Element, name: string): LineMesh {
   return groupOf(host).children.find((child) => (child as Node).name === name) as LineMesh;
 }
 
-/** The project point the positions in the buffer are relative to. */
-export function lineOrigin(host: Element): [number, number] {
+/** The mesh of all lines, or the one that draws the highlighted ones again. */
+export const lineMesh = (host: Element, name: "lines" | "highlightedLines" = "lines"): LineMesh =>
+  planMesh(host, name);
+
+/** The project point the positions in the buffers are relative to. */
+export function planOrigin(host: Element): [number, number] {
   const { elements } = groupOf(host).matrix;
   return [elements[12], elements[13]];
 }
@@ -73,7 +77,7 @@ export function drawnPieces(
     return [];
   }
   const { attributes, index, drawRange } = mesh.geometry;
-  const [originX, originY] = lineOrigin(host);
+  const [originX, originY] = planOrigin(host);
   const at = (attribute: string, vertex: number): number[] => {
     const { array, itemSize } = attributes[attribute];
     return Array.from({ length: itemSize }, (_, item) => array[vertex * itemSize + item]);
