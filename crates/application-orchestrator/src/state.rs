@@ -16,7 +16,7 @@ use crate::saved_views::{ProjectSavedView, ViewSessions};
 use crate::view_overrides::view_overrides_of;
 use crate::{
     AllStoreysScene, GeometryHint, MovedId, OpenProject, ProjectUnits, ProjectViewOverride,
-    StoreyScene, ViewScene,
+    SavedViewSettings, StoreyScene, ViewScene,
 };
 
 /// State of the open project after every operation.
