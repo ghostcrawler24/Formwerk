@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { mockSavedView } from "../src/backend/mock/SavedViews";
 import { viewportContent } from "../src/viewport";
 import { newBranchButton, switchToBranch } from "./branchSupport";
 import { centerTabs, findToolButton, showLeftPanels } from "./shellButtons";
@@ -143,7 +144,7 @@ test("„Saved View anlegen…“ keeps the plan shown with a name and a scale; 
   expect(entry(navigator, "Umbau 1:50")).toHaveAttribute("aria-pressed", "true");
   const state = await backend.projectState();
   expect(state.status === "ok" && state.data.savedViews).toEqual([
-    { id: "saved-view-001", name: "Umbau", viewId: "view-001", scale: 50 },
+    mockSavedView("saved-view-001", "Umbau", "view-001", 50),
   ]);
   // Creating opens no tab; the double click does.
   expect(viewTabs()).not.toContain("Umbau · main");
@@ -168,8 +169,8 @@ function withTwoSavedViews(): ProjectState {
   return {
     ...musterhaus(),
     savedViews: [
-      { id: "saved-view-001", name: "Umbau", viewId: "view-001", scale: 50 },
-      { id: "saved-view-002", name: "Übersicht", viewId: "view-001", scale: 200 },
+      mockSavedView("saved-view-001", "Umbau", "view-001", 50),
+      mockSavedView("saved-view-002", "Übersicht", "view-001", 200),
     ],
   };
 }
@@ -196,14 +197,16 @@ test("two Saved Views of the same View are open at once, each with its own scale
   fireEvent.click(screen.getByRole("tab", { name: "Umbau · main" }));
   await screen.findByRole("img", { name: "Umbau" });
   expect(paperScale()).toHaveDisplayValue("1:50");
-  fireEvent.click(screen.getByRole("tab", { name: "Übersicht · main" }));
+  // Its tab says that the scale chosen is not saved (#581).
+  fireEvent.click(screen.getByRole("tab", { name: "Übersicht · main ungespeichert" }));
   await screen.findByRole("img", { name: "Übersicht" });
   expect(paperScale()).toHaveDisplayValue("1:20");
-  // The scale chosen is the one of the session: the Navigator shows the saved one.
-  expect(entries(navigator, "Saved Views")).toEqual(["Umbau 1:50", "Übersicht 1:200"]);
 
   fireEvent.click(screen.getByRole("button", { name: "Übersicht · main schließen" }));
   expect(screen.queryByRole("tab", { name: "Übersicht · main" })).toBeNull();
+  await waitFor(() =>
+    expect(entries(navigator, "Saved Views")).toEqual(["Umbau 1:50", "Übersicht 1:200"]),
+  );
   fireEvent.keyDown(entry(navigator, "Übersicht 1:200"), { key: "Enter" });
 
   await screen.findByRole("img", { name: "Übersicht" });
@@ -290,7 +293,7 @@ test("F2 in 3D goes back to the Saved View shown last, and to the plan of its St
 
 test("a scale the choice does not offer, e.g. 1:75 of a file, holds and stands in the choice", async () => {
   const project = musterhaus();
-  project.savedViews = [{ id: "saved-view-001", name: "Druck", viewId: "view-001", scale: 75 }];
+  project.savedViews = [mockSavedView("saved-view-001", "Druck", "view-001", 75)];
   const navigator = await openNavigator(backendWith(project));
 
   fireEvent.doubleClick(entry(navigator, "Druck 1:75"));
@@ -305,7 +308,7 @@ test("a scale the choice does not offer, e.g. 1:75 of a file, holds and stands i
 
 test("a Saved View whose View is missing cannot be opened, and a project without Views offers none to keep", async () => {
   const project = musterhaus();
-  project.savedViews = [{ id: "saved-view-001", name: "Alt", viewId: "view-009", scale: 50 }];
+  project.savedViews = [mockSavedView("saved-view-001", "Alt", "view-009", 50)];
   const navigator = await openNavigator(backendWith(project));
 
   const old = entry(navigator, "Alt 1:50");

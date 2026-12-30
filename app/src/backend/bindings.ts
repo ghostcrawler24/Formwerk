@@ -1074,6 +1074,46 @@ async createSavedView(savedView: NewSavedView) : Promise<Result<ChangeResult, Er
 }
 },
 /**
+ * Shows the Saved View `id` with `settings` instead of the saved ones (#581), for the
+ * session only: neither a Working Change nor an Undo Step. `ProjectState.savedViews` names
+ * what is saved, what is shown and whether they differ; the saved value again takes the one
+ * set back. An error without an open project, for an ID that is no Saved View and for a
+ * value it cannot have („invalid change: …“); then nothing is set.
+ */
+async changeSavedView(id: string, settings: SavedViewSetting[]) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_saved_view", { id, settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Saved View speichern“ (#581): writes everything set of the Saved View `id` as one Undo
+ * Step „Saved View speichern“; only its file changes. Blocked, what was set stays. An error
+ * without an open project, for an ID that is no Saved View and with nothing unsaved.
+ */
+async saveSavedView(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_saved_view", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Zurücksetzen“ (#581), also when its tab is closed: shows the Saved View `id` as it is
+ * saved. An ID with nothing unsaved changes nothing. An error without an open project.
+ */
+async resetSavedView(id: string) : Promise<Result<ProjectState, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reset_saved_view", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * „Auswahl in <aktueller Branch> übernehmen“ (#389): the components `entity_ids` of the
  * last commit of the Model Branch `branch` come into the current branch, by the rules of
  * the Project Kernel (the same component replaced, a new one with its ID, one whose ID the
@@ -5211,11 +5251,12 @@ idAliases?: ProjectIdAlias[];
 views?: ProjectView[]; 
 /**
  * The project's Saved Views (#580) by record path, i.e. by ID: a View with a scale of its
- * own, for the *Navigator*. Optional in TypeScript like `views`.
+ * own, for the *Navigator*, each as saved and as shown (#581). Optional in TypeScript like
+ * `views`.
  */
 savedViews?: ProjectSavedView[] }
 /**
- * A Saved View of the open project (#580), as it is saved.
+ * A Saved View of the open project (#580) with its settings as saved and as shown (#581).
  */
 export type ProjectSavedView = { 
 /**
@@ -5231,9 +5272,17 @@ name: string;
  */
 viewId: string | null; 
 /**
- * The denominator of its scale, 50 for 1:50; 100 if its record has none that counts.
+ * Its settings as the project has them, which count when it is opened.
  */
-scale: number }
+saved: SavedViewSettings; 
+/**
+ * Its settings as its tab shows them now: the saved ones with what was set since.
+ */
+shown: SavedViewSettings; 
+/**
+ * Whether something set is not saved yet, so that `shown` differs from `saved`.
+ */
+unsaved: boolean }
 /**
  * A Storey of the open project.
  */
@@ -5338,6 +5387,22 @@ name: string;
  * The address of the page, e.g. `https://github.com/octocat/musterhaus`.
  */
 url: string }
+/**
+ * One setting of a Saved View with a new value, as the UI sends it (#581).
+ */
+export type SavedViewSetting = 
+/**
+ * The denominator of the scale, 50 for 1:50; above 0.
+ */
+{ setting: "scale"; value: number }
+/**
+ * What a Saved View shows its View with (#581).
+ */
+export type SavedViewSettings = { 
+/**
+ * The denominator of the scale, 50 for 1:50; 100 if the record has none that counts.
+ */
+scale: number }
 /**
  * How the floor plan draws a component beside what its pieces say (#587).
  */

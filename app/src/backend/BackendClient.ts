@@ -92,7 +92,12 @@ export type {
 export type { AiAccess, ComponentEntry } from "./bindings";
 export type { ProjectRenovationFilter } from "./bindings";
 export type { ProjectModelViewOptions } from "./bindings";
-export type { NewSavedView, ProjectSavedView } from "./bindings";
+export type {
+  NewSavedView,
+  ProjectSavedView,
+  SavedViewSetting,
+  SavedViewSettings,
+} from "./bindings";
 export type { ProjectOverrideRule } from "./bindings";
 export type { BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
 export type { MovedId, ProjectRemote, PullOutcome, RemotePage } from "./bindings";

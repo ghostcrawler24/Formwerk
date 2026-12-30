@@ -1,16 +1,18 @@
 //! The Saved Views (#578) at Seam A: `saved-views/saved-view-001.json` with a name, `viewRef`,
 //! a scale, a region, references to combinations and `display.style`. Validation reports what
 //! does not fit, the Generated View Geometry takes its style from them, they go with their
-//! Storey, and the merge takes them per field. „Saved View anlegen“ (#580) writes one.
+//! Storey, and the merge takes them per field. „Saved View anlegen“ (#580) writes one,
+//! „Saved View speichern“ (#581) changes only what was set.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use project_kernel::{
     CadAttributeKind, ChangeOperation, ChangeStatus, EntityKind, MergeInfo, MergePart,
-    MergeSession, NewSavedView, ParameterState, ProjectChange, ProjectSnapshot, StoreyEntry,
-    ValidationSeverity, ViewRegion, apply_change, create_project, derive_project_outputs,
-    load_project, summarize_project_change, validate_project, write_merge_outcome,
+    MergeSession, NewSavedView, ParameterState, ProjectChange, ProjectSnapshot, SavedViewEdit,
+    SavedViewSetting, StoreyEntry, ValidationSeverity, ViewRegion, apply_change, create_project,
+    derive_project_outputs, load_project, summarize_project_change, validate_project,
+    write_merge_outcome,
 };
 use serde_json::{Value, json};
 
@@ -555,6 +557,67 @@ fn a_saved_view_without_a_name_a_view_or_a_scale_above_0_is_an_invalid_change() 
         assert_eq!(error.to_string(), format!("invalid change: {reason}"));
     }
     assert_eq!(files(&fixture), before);
+}
+
+#[test]
+fn saving_a_saved_view_writes_only_what_was_set_and_undo_brings_the_old_file_back() {
+    let fixture = new_project();
+    apply_change(fixture.path(), &create("view-001", "Umbau", 50.0)).unwrap();
+    let mut record = json_of(&fixture, SAVED_VIEW);
+    record["penSetRef"] = json!("pen-set-001");
+    fixture.write(SAVED_VIEW, record.to_string());
+    let before = files(&fixture);
+    let every_file = fixture.files();
+
+    let outcome = apply_change(fixture.path(), &save("saved-view-001", 20.0)).unwrap();
+
+    assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    record["scale"] = json!(20);
+    assert_eq!(json_of(&fixture, SAVED_VIEW), record);
+    let changed = fixture
+        .files()
+        .into_iter()
+        .filter(|file| !every_file.contains(file))
+        .map(|(path, _)| path)
+        .collect::<Vec<_>>();
+    assert_eq!(changed, [SAVED_VIEW]);
+
+    apply_change(fixture.path(), outcome.undo().unwrap()).unwrap();
+    assert_eq!(files(&fixture), before);
+}
+
+#[test]
+fn saving_an_unknown_saved_view_a_scale_of_0_or_nothing_new_is_an_invalid_change() {
+    let fixture = new_project();
+    apply_change(fixture.path(), &create("view-001", "Umbau", 50.0)).unwrap();
+    let before = files(&fixture);
+
+    for (change, reason) in [
+        (
+            save("saved-view-009", 20.0),
+            "saved-view-009 is no Saved View",
+        ),
+        (save("view-001", 20.0), "view-001 is no Saved View"),
+        (
+            save("saved-view-001", 0.0),
+            "the scale of a Saved View must be a number above 0",
+        ),
+        (
+            save("saved-view-001", 50.0),
+            "nothing of saved-view-001 is unsaved",
+        ),
+    ] {
+        let error = apply_change(fixture.path(), &change).unwrap_err();
+        assert_eq!(error.to_string(), format!("invalid change: {reason}"));
+    }
+    assert_eq!(files(&fixture), before);
+}
+
+fn save(id: &str, scale: f64) -> ProjectChange {
+    ProjectChange::ChangeSavedView(SavedViewEdit {
+        id: id.to_string(),
+        settings: vec![SavedViewSetting::Scale(scale)],
+    })
 }
 
 fn create(view_id: &str, name: &str, scale: f64) -> ProjectChange {

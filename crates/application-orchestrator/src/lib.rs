@@ -61,6 +61,7 @@ use crate::history::History;
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::progress::{Progress, ProgressListener};
+use crate::saved_views::UnsavedSettings;
 use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay, RuleDisplay};
 use crate::state_scene::StatePainter;
 
@@ -195,7 +196,7 @@ pub use remote::{
     MovedId, ProjectRemote, PullOutcome, RemotePage, clone_project, connect_remote, fetch_remote,
     pull_remote, push_remote, update_branch,
 };
-pub use saved_views::NewSavedView;
+pub use saved_views::{NewSavedView, ProjectSavedView, SavedViewSetting, SavedViewSettings};
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
 pub use scene::{
@@ -213,7 +214,6 @@ pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
-pub use state::ProjectSavedView;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use state::{ProjectIdAlias, ProjectPenSet, ProjectRenovationFilter, ProjectView};
 pub use state::{ProjectModelViewOptions, ProjectOverrideRule};
@@ -254,6 +254,8 @@ pub struct Orchestrator {
     model_view_options: Option<String>,
     /// The Override-Regeln of the session in their order (#590, `override_rules.rs`), likewise.
     override_rules: Vec<String>,
+    /// What was set of the Saved Views and is not saved (#581, `saved_views.rs`), likewise.
+    unsaved_settings: UnsavedSettings,
     /// The AI providers (M10); orders run outside the lock, see [`ai::run_ai_order`].
     ai: ai::AiState,
     /// The Zwischenablage of the open project (#325, `clipboard.rs`); kept here for the same
@@ -369,6 +371,7 @@ impl Orchestrator {
             renovation_filter: None,
             model_view_options: None,
             override_rules: Vec::new(),
+            unsaved_settings: UnsavedSettings::default(),
             ai: ai::AiState::default(),
             clipboard: None,
             merge: None,
@@ -424,14 +427,16 @@ impl Orchestrator {
     }
 
     /// The project of the state `checked`, with the scene of each Storey, its floor plan with
-    /// the Pen Set chosen for it; only components with a new cache key go to the engine. With
-    /// `action`, the components done are reported as its progress (#502).
+    /// the Pen Set chosen for it, and what is unsaved of its Saved Views settled with it; only
+    /// components with a new cache key go to the engine. With `action`, the components done are
+    /// reported as its progress (#502).
     fn load_checked(
         &mut self,
         checked: CheckedSnapshot,
         action: Option<ProgressAction>,
     ) -> OpenProject {
         let CheckedSnapshot { snapshot, report } = checked;
+        self.unsaved_settings.settle(&snapshot);
         // After a change the project keeps the failure of the project that is open.
         let same = self
             .open_project

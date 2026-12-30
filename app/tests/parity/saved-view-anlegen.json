@@ -291,7 +291,13 @@
                 "id": "saved-view-001",
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
-                "scale": 50.0
+                "saved": {
+                  "scale": 50.0
+                },
+                "shown": {
+                  "scale": 50.0
+                },
+                "unsaved": false
               }
             ]
           }
@@ -386,13 +392,25 @@
                 "id": "saved-view-001",
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
-                "scale": 50.0
+                "saved": {
+                  "scale": 50.0
+                },
+                "shown": {
+                  "scale": 50.0
+                },
+                "unsaved": false
               },
               {
                 "id": "saved-view-002",
                 "name": "Detail",
                 "viewId": "view-001",
-                "scale": 12.5
+                "saved": {
+                  "scale": 12.5
+                },
+                "shown": {
+                  "scale": 12.5
+                },
+                "unsaved": false
               }
             ]
           }
@@ -511,7 +529,13 @@
                 "id": "saved-view-001",
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
-                "scale": 50.0
+                "saved": {
+                  "scale": 50.0
+                },
+                "shown": {
+                  "scale": 50.0
+                },
+                "unsaved": false
               }
             ]
           }
@@ -600,13 +624,25 @@
                 "id": "saved-view-001",
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
-                "scale": 50.0
+                "saved": {
+                  "scale": 50.0
+                },
+                "shown": {
+                  "scale": 50.0
+                },
+                "unsaved": false
               },
               {
                 "id": "saved-view-002",
                 "name": "Detail",
                 "viewId": "view-001",
-                "scale": 12.5
+                "saved": {
+                  "scale": 12.5
+                },
+                "shown": {
+                  "scale": 12.5
+                },
+                "unsaved": false
               }
             ]
           }
@@ -694,7 +730,13 @@
                 "id": "saved-view-001",
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
-                "scale": 50.0
+                "saved": {
+                  "scale": 50.0
+                },
+                "shown": {
+                  "scale": 50.0
+                },
+                "unsaved": false
               }
             ]
           }
@@ -789,13 +831,25 @@
                 "id": "saved-view-001",
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
-                "scale": 50.0
+                "saved": {
+                  "scale": 50.0
+                },
+                "shown": {
+                  "scale": 50.0
+                },
+                "unsaved": false
               },
               {
                 "id": "saved-view-003",
                 "name": "Oben",
                 "viewId": "view-002",
-                "scale": 200.0
+                "saved": {
+                  "scale": 200.0
+                },
+                "shown": {
+                  "scale": 200.0
+                },
+                "unsaved": false
               }
             ]
           }
@@ -887,7 +941,13 @@
                 "id": "saved-view-001",
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
-                "scale": 50.0
+                "saved": {
+                  "scale": 50.0
+                },
+                "shown": {
+                  "scale": 50.0
+                },
+                "unsaved": false
               }
             ]
           }
@@ -986,13 +1046,25 @@
                 "id": "saved-view-001",
                 "name": "Umbau 1:50",
                 "viewId": "view-001",
-                "scale": 50.0
+                "saved": {
+                  "scale": 50.0
+                },
+                "shown": {
+                  "scale": 50.0
+                },
+                "unsaved": false
               },
               {
                 "id": "saved-view-003",
                 "name": "Oben",
                 "viewId": "view-002",
-                "scale": 200.0
+                "saved": {
+                  "scale": 200.0
+                },
+                "shown": {
+                  "scale": 200.0
+                },
+                "unsaved": false
               }
             ]
           }

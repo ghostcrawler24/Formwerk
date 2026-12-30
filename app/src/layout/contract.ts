@@ -57,6 +57,12 @@ export interface Registration {
    */
   readonly accent?: string;
   /**
+   * For a tab: whether it holds something unsaved that closing it discards, e.g. a Saved View
+   * shown at another scale than its saved one (#581). The shell marks the tab and says so at
+   * its ×.
+   */
+  readonly unsaved?: boolean;
+  /**
    * For a panel (place `left` or `right`): the symbol of its switch in the title bar (#235);
    * without one the switch shows a plain panel symbol.
    */
@@ -405,7 +411,10 @@ export type ActionIcon =
   | "this-project"
   // The panel *Navigator* and its button *Saved View anlegen…* (#580).
   | "navigator"
-  | "new-saved-view";
+  | "new-saved-view"
+  // „Saved View speichern“ and „Saved View zurücksetzen“ (#581).
+  | "save"
+  | "reset";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

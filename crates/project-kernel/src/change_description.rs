@@ -36,7 +36,7 @@ use crate::project_settings::change_project_settings;
 use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
 use crate::restoration::restore_records;
-use crate::saved_view::create_saved_view;
+use crate::saved_view::{change_saved_view, create_saved_view};
 use crate::slab_creation::create_slab;
 use crate::slab_cutout::create_slab_cutout;
 use crate::slab_edit::edit_slab_outline;
@@ -536,6 +536,13 @@ impl ProjectChange {
                 "Saved View anlegen",
                 "Die Saved View wurde nicht angelegt",
                 move |snapshot| create_saved_view(snapshot, saved_view),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::ChangeSavedView(edit) => ChangeDescription::new(
+                "Saved View speichern",
+                "Die Saved View wurde nicht gespeichert",
+                move |snapshot| change_saved_view(snapshot, edit),
             )
             .exempt()
             .blocked_by_new_errors(),

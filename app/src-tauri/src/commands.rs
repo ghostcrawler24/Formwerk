@@ -23,7 +23,6 @@ use application_orchestrator::AllStoreysScene;
 use application_orchestrator::CommentThread;
 use application_orchestrator::ComponentIssue;
 use application_orchestrator::GithubIssue;
-use application_orchestrator::NewSavedView;
 use application_orchestrator::Note;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
@@ -43,6 +42,7 @@ use application_orchestrator::{
     MergeScenes, MergeState, ModelBranch, ProjectRemote, SwitchChoice,
 };
 use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
+use application_orchestrator::{NewSavedView, SavedViewSetting};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::async_runtime::block_on;
 use tauri::{AppHandle, State, Window};
@@ -651,6 +651,25 @@ backend_commands! {
     /// 0 („invalid change: …“).
     fn create_saved_view(saved_view: NewSavedView) -> Result<ChangeResult, ErrorMessage>
         => create_saved_view(&saved_view);
+
+    /// Shows the Saved View `id` with `settings` instead of the saved ones (#581), for the
+    /// session only: neither a Working Change nor an Undo Step. `ProjectState.savedViews` names
+    /// what is saved, what is shown and whether they differ; the saved value again takes the one
+    /// set back. An error without an open project, for an ID that is no Saved View and for a
+    /// value it cannot have („invalid change: …“); then nothing is set.
+    fn change_saved_view(id: String, settings: Vec<SavedViewSetting>)
+        -> Result<ProjectState, ErrorMessage>
+        => change_saved_view(&id, &settings);
+
+    /// „Saved View speichern“ (#581): writes everything set of the Saved View `id` as one Undo
+    /// Step „Saved View speichern“; only its file changes. Blocked, what was set stays. An error
+    /// without an open project, for an ID that is no Saved View and with nothing unsaved.
+    fn save_saved_view(id: String) -> Result<ChangeResult, ErrorMessage> => save_saved_view(&id);
+
+    /// „Zurücksetzen“ (#581), also when its tab is closed: shows the Saved View `id` as it is
+    /// saved. An ID with nothing unsaved changes nothing. An error without an open project.
+    fn reset_saved_view(id: String) -> Result<ProjectState, ErrorMessage>
+        => reset_saved_view(&id);
 
     /// „Auswahl in <aktueller Branch> übernehmen“ (#389): the components `entity_ids` of the
     /// last commit of the Model Branch `branch` come into the current branch, by the rules of

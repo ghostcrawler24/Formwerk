@@ -270,6 +270,17 @@ fn play(
             .map(|state| opening_lines_view(&state))
             .map_err(ErrorMessage::from);
     }
+    // Setting and resetting a Saved View (#581) likewise.
+    if method == "changeSavedView" || method == "resetSavedView" {
+        let id = arg::<String>(args, 0);
+        return if method == "changeSavedView" {
+            orchestrator.change_saved_view(&id, &arg::<Vec<_>>(args, 1))
+        } else {
+            orchestrator.reset_saved_view(&id)
+        }
+        .map(|state| state_view(&state))
+        .map_err(ErrorMessage::from);
+    }
     // The Working Changes (#357) answer as they are.
     if method == "workingChanges" {
         return orchestrator
@@ -513,6 +524,7 @@ fn play(
         ),
         "deleteNote" => orchestrator.delete_note(&arg::<String>(args, 0)),
         "createSavedView" => orchestrator.create_saved_view(&arg(args, 0)),
+        "saveSavedView" => orchestrator.save_saved_view(&arg::<String>(args, 0)),
         "undo" => orchestrator.undo(),
         "redo" => orchestrator.redo(),
         other => panic!("the parity test cannot play {other}"),

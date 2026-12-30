@@ -30,6 +30,7 @@ import type {
   CompareModelScene,
   CompareScene,
   NewSavedView,
+  SavedViewSetting,
   Note,
   ComponentEntry,
   ComponentIssue,
@@ -118,6 +119,7 @@ import { ruleLooks } from "./mock/OverrideRules";
 import {
   MOCK_AUTHOR,
   MockProject,
+  invalid,
   noChange,
   refusedWith,
   MERGE_BLOCKED,
@@ -1657,6 +1659,36 @@ export class MockBackendClient implements BackendClient {
       "Saved View anlegen",
       "Die Saved View wurde nicht angelegt",
     );
+  }
+
+  /** Shows a Saved View with other settings for the session (#581). */
+  changeSavedView(
+    id: string,
+    settings: SavedViewSetting[],
+  ): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      const refusal = project.unsavedSettings.set(project.state.project, id, settings);
+      return refusal === null ? project.answer() : failure(refusal);
+    });
+  }
+
+  /** „Saved View speichern“ (#581): what is unsaved of it, as one Undo Step. */
+  saveSavedView(id: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      (state, numbers) =>
+        this.#project?.unsavedSettings.save(id)(state, numbers) ??
+        invalid(`invalid change: ${id} is no Saved View`),
+      "Saved View speichern",
+      "Die Saved View wurde nicht gespeichert",
+    );
+  }
+
+  /** „Zurücksetzen“ of a Saved View (#581), also when its tab is closed. */
+  resetSavedView(id: string): Promise<Result<ProjectState, ErrorMessage>> {
+    return this.#query((project) => {
+      project.unsavedSettings.reset(id);
+      return project.answer();
+    });
   }
 
   /**

@@ -12,6 +12,7 @@ use project_kernel::{
 use serde::Serialize;
 
 use crate::history::{Direction, History};
+use crate::saved_views::{ProjectSavedView, UnsavedSettings};
 use crate::{AllStoreysScene, GeometryHint, MovedId, OpenProject, ProjectUnits, StoreyScene};
 
 /// State of the open project after every operation.
@@ -100,23 +101,10 @@ pub struct ProjectState {
     #[specta(optional)]
     pub views: Vec<ProjectView>,
     /// The project's Saved Views (#580) by record path, i.e. by ID: a View with a scale of its
-    /// own, for the *Navigator*. Optional in TypeScript like `views`.
+    /// own, for the *Navigator*, each as saved and as shown (#581). Optional in TypeScript like
+    /// `views`.
     #[specta(optional)]
     pub saved_views: Vec<ProjectSavedView>,
-}
-
-/// A Saved View of the open project (#580), as it is saved.
-#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ProjectSavedView {
-    /// ID of the Saved View, e.g. `saved-view-001`.
-    pub id: String,
-    /// Its name, e.g. „Umbau 1:50“; empty if its record has none.
-    pub name: String,
-    /// The View it shows, one of [`ProjectState::views`]; `null` if its record names none.
-    pub view_id: Option<String>,
-    /// The denominator of its scale, 50 for 1:50; 100 if its record has none that counts.
-    pub scale: f64,
 }
 
 /// A View of the open project (#577).
@@ -238,7 +226,7 @@ impl ProjectState {
     /// The state of the open `project` with the validation `report` that holds on the current
     /// branch and its `history`, its scenes shown through the Umbau-Filter `renovation_filter`,
     /// the Modellansichtsoptionen `model_view_options` and the Override-Regeln `override_rules`
-    /// chosen for the session.
+    /// chosen for the session, and its Saved Views with the `unsaved_settings` of the session.
     pub(crate) fn of(
         project: &OpenProject,
         report: &ValidationReport,
@@ -246,6 +234,7 @@ impl ProjectState {
         renovation_filter: Option<&str>,
         model_view_options: Option<&str>,
         override_rules: &[String],
+        unsaved_settings: &UnsavedSettings,
     ) -> Self {
         Self {
             folder: project.snapshot.root().to_path_buf(),
@@ -364,17 +353,7 @@ impl ProjectState {
                     storey_id: view.storey_reference().map(String::from),
                 })
                 .collect(),
-            saved_views: project
-                .snapshot
-                .saved_views()
-                .iter()
-                .map(|saved_view| ProjectSavedView {
-                    id: saved_view.id().to_string(),
-                    name: saved_view.name().to_string(),
-                    view_id: saved_view.view_reference().map(String::from),
-                    scale: saved_view.scale(),
-                })
-                .collect(),
+            saved_views: unsaved_settings.listed(&project.snapshot),
         }
     }
 }

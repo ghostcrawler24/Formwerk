@@ -405,6 +405,11 @@ pub enum ProjectChange {
     /// a scale that is not above 0 are an invalid change. Locks and blocking as
     /// [`ProjectChange::CreateNote`].
     CreateSavedView(crate::NewSavedView),
+    /// „Saved View speichern“ (#581): gives a Saved View the settings of
+    /// [`crate::SavedViewEdit`]; only its record changes. An ID that is no Saved View, a value it
+    /// cannot have and settings it has already are an invalid change. Locks and blocking as
+    /// [`ProjectChange::CreateNote`].
+    ChangeSavedView(crate::SavedViewEdit),
 }
 
 /// Input of „Wand anlegen“, in metres.

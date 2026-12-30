@@ -489,4 +489,15 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
       strokeLinejoin="round"
     />
   ),
+  // A disk (Saved View speichern, #581).
+  save: (
+    <path
+      d="M3 3h9.5L15 5.5V15H3zM6 3v3.5h5V3M5.5 15v-5h7v5"
+      strokeLinejoin="round"
+    />
+  ),
+  // An arrow back to a line, the saved state (Saved View zurücksetzen, #581).
+  reset: (
+    <path d="M3 3.5v11M15 9H6M9.5 5.5 6 9l3.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
+  ),
 };

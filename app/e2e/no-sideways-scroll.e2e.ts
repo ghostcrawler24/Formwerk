@@ -51,7 +51,12 @@ const MENUS: readonly MenuName[] = ["Projekt", "Bearbeiten", "Attribute", "Einst
  * Entries of the menus not to choose: they leave the project or change it. The entries of
  * „Bearbeiten“ (Kopieren, Einfügen, …) open no dialog; the menu itself is measured.
  */
-const NOT_CHOSEN = new Set(["Projekt schließen"]);
+const NOT_CHOSEN = new Set([
+  "Projekt schließen",
+  // No dialog, and greyed out without a Saved View shown (#581).
+  "Saved View speichern",
+  "Saved View zurücksetzen",
+]);
 const MENUS_CHOSEN_FROM: readonly MenuName[] = ["Projekt", "Attribute", "Einstellungen"];
 
 /**

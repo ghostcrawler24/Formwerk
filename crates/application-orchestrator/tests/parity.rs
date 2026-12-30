@@ -5581,3 +5581,40 @@ fn override_regeln() {
         ],
     );
 }
+
+#[test]
+fn saved_view_speichern() {
+    let set = |id: &str, scale: f64| {
+        call(
+            "changeSavedView",
+            json!([id, [{ "setting": "scale", "value": scale }]]),
+        )
+    };
+    let saved = |id: &str| call("saveSavedView", json!([id]));
+    check_parity(
+        "saved-view-speichern",
+        "Ändern heißt speichern (#581): Saved View und Model Commit; ohne Änderung, mit fremder ID und mit Maßstab 0 abgelehnt; umgestellt ist sie ungespeichert, ohne Working Change und Undo Step, mit dem gespeicherten Wert nicht mehr; Zurücksetzen; Speichern ist eine Änderung und ein Undo Step; eine neue Umstellung bleibt über Rückgängig und geht mit dem Speichern.",
+        &[
+            call(
+                "createSavedView",
+                json!([{ "viewId": "view-001", "name": "Umbau", "scale": 50.0 }]),
+            ),
+            call("modelCommit", json!(["Start", ""])),
+            saved("saved-view-001"),
+            saved("saved-view-009"),
+            set("saved-view-009", 20.0),
+            set("saved-view-001", 0.0),
+            set("saved-view-001", 20.0),
+            call("workingChanges", json!([])),
+            set("saved-view-001", 50.0),
+            set("saved-view-001", 10.0),
+            call("resetSavedView", json!(["saved-view-001"])),
+            set("saved-view-001", 20.0),
+            saved("saved-view-001"),
+            call("workingChanges", json!([])),
+            set("saved-view-001", 10.0),
+            call("undo", json!([])),
+            saved("saved-view-001"),
+        ],
+    );
+}

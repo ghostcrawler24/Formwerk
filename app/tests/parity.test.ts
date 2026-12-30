@@ -121,7 +121,7 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
                 ? looksView(data as ProjectState)
               : call === "chooseModelViewOptions"
                 ? openingLinesView(data as ProjectState)
-              : call === "switchBranch" || call === "mergeFinish"
+              : call === "switchBranch" || call === "mergeFinish" || call === "changeSavedView" || call === "resetSavedView"
                 ? stateView(data as ProjectState)
                 : call === "branchScene"
                   ? sceneView(data as StoreyScene)

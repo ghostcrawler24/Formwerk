@@ -12,7 +12,8 @@ use project_kernel::{
 };
 use project_kernel::{
     CommentIssueLink, CommentReply, CommentResolution, MergeInfo, NewComment, NewCommentEntry,
-    NewNote, NewSavedView, NoteEdit, OpeningTypeSave, OpeningTypeValue, TakeOver,
+    NewNote, NewSavedView, NoteEdit, OpeningTypeSave, OpeningTypeValue, SavedViewEdit,
+    SavedViewSetting, TakeOver,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -682,6 +683,15 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             true,
         ),
         (
+            ProjectChange::ChangeSavedView(SavedViewEdit {
+                id: "saved-view-001".to_string(),
+                settings: vec![SavedViewSetting::Scale(20.0)],
+            }),
+            "Saved View speichern",
+            "Die Saved View wurde nicht gespeichert",
+            true,
+        ),
+        (
             ProjectChange::TakeOverFromBranch(Box::new(TakeOver {
                 other: load_project(ProjectFixture::new().path()).unwrap(),
                 common: load_project(ProjectFixture::new().path()).unwrap(),
@@ -757,10 +767,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::LinkCommentToIssue(_) => 46,
         ProjectChange::ChangeOpeningTypes(_) => 47,
         ProjectChange::CreateSavedView(_) => 48,
+        ProjectChange::ChangeSavedView(_) => 49,
     }
 }
 
-const VARIANTS: usize = 49;
+const VARIANTS: usize = 50;
 
 #[test]
 fn every_variant_is_described() {

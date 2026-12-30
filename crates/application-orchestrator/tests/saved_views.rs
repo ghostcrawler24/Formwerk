@@ -1,12 +1,12 @@
-//! „Saved View anlegen“ (#580) at Seam B (ADR 0001): with a temporary project folder, the real
-//! Project Kernel and real libgit2. Like `notes.rs`, this test program hides the machine's Git
-//! configuration and sets the author in each repository.
+//! „Saved View anlegen“ (#580) and „Ändern heißt speichern“ (#581) at Seam B (ADR 0001): with a
+//! temporary project folder, the real Project Kernel and real libgit2. Like `notes.rs`, this
+//! test program hides the machine's Git configuration and sets the author in each repository.
 
 use std::path::Path;
 
 use application_orchestrator::{
     ChangeOperation, ChangedEntityKind, NewSavedView, Orchestrator, OrchestratorError,
-    ProjectSavedView,
+    ProjectSavedView, ProjectState, SavedViewSetting, SavedViewSettings, SwitchChoice,
 };
 use git2::{Repository, StatusOptions};
 
@@ -34,7 +34,9 @@ fn a_created_saved_view_has_the_same_values_after_the_project_is_opened_again() 
         id: "saved-view-001".to_string(),
         name: "Umbau 1:50".to_string(),
         view_id: Some("view-001".to_string()),
-        scale: 50.0,
+        saved: SavedViewSettings { scale: 50.0 },
+        shown: SavedViewSettings { scale: 50.0 },
+        unsaved: false,
     }];
     assert_eq!(created.state.saved_views, expected);
     // In the folder only the file of the Saved View is new and the counter of its ID moved on.
@@ -109,6 +111,200 @@ fn a_saved_view_without_a_name_or_of_an_unknown_view_is_an_error_and_writes_noth
         assert_eq!(error.to_string(), message);
     }
     assert_eq!(changed_files(folder.path()), NONE);
+}
+
+#[test]
+fn a_changed_setting_is_shown_but_writes_nothing_until_it_is_saved_as_one_undo_step() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+    let undo_steps = orchestrator.project_state().unwrap().undo_steps;
+
+    let changed = orchestrator
+        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .unwrap();
+
+    assert_eq!(settings(&changed), (50.0, 20.0, true));
+    assert_eq!(changed.undo_steps, undo_steps);
+    assert_eq!(changed_files(folder.path()), NONE);
+    assert_eq!(orchestrator.working_changes().unwrap().entries, []);
+
+    let saved = orchestrator.save_saved_view("saved-view-001").unwrap();
+
+    assert_accepted(&saved);
+    assert_eq!(settings(&saved.state), (20.0, 20.0, false));
+    assert_eq!(saved.state.undo.as_deref(), Some("Saved View speichern"));
+    assert_eq!(saved.state.undo_steps.len(), undo_steps.len() + 1);
+    assert_eq!(
+        changed_files(folder.path()),
+        ["saved-views/saved-view-001.json"]
+    );
+    assert_eq!(orchestrator.working_changes().unwrap().entries.len(), 1);
+
+    let undone = orchestrator.undo().unwrap();
+
+    assert_accepted(&undone);
+    assert_eq!(settings(&undone.state), (50.0, 50.0, false));
+    assert_eq!(changed_files(folder.path()), NONE);
+    let redone = orchestrator.redo().unwrap();
+    assert_eq!(settings(&redone.state), (20.0, 20.0, false));
+}
+
+#[test]
+fn resetting_shows_the_saved_settings_again_and_so_does_choosing_them() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+    let mut change = |value| {
+        let state = orchestrator
+            .change_saved_view("saved-view-001", &[scale(value)])
+            .unwrap();
+        settings(&state)
+    };
+    assert_eq!(change(20.0), (50.0, 20.0, true));
+    assert_eq!(change(50.0), (50.0, 50.0, false));
+    assert_eq!(change(10.0), (50.0, 10.0, true));
+
+    let reset = orchestrator.reset_saved_view("saved-view-001").unwrap();
+
+    assert_eq!(settings(&reset), (50.0, 50.0, false));
+    assert_eq!(changed_files(folder.path()), NONE);
+    // The tab of a Saved View that is gone is closed too.
+    orchestrator.reset_saved_view("saved-view-009").unwrap();
+}
+
+#[test]
+fn what_is_unsaved_stays_through_changes_from_elsewhere_and_goes_with_its_saved_view() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+    orchestrator
+        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .unwrap();
+    orchestrator.save_saved_view("saved-view-001").unwrap();
+    orchestrator
+        .change_saved_view("saved-view-001", &[scale(10.0)])
+        .unwrap();
+
+    // Rückgängig changes what is saved below it; what was set still shows.
+    let undone = orchestrator.undo().unwrap();
+    assert_eq!(settings(&undone.state), (50.0, 10.0, true));
+
+    // Another branch has the Saved View too.
+    orchestrator.create_branch("variante", Some("VA")).unwrap();
+    let switched = orchestrator.switch_branch("main", None).unwrap();
+    assert_eq!(settings(&switched), (50.0, 10.0, true));
+
+    // The saved value becomes the one set: nothing is unsaved any more, also after Rückgängig.
+    orchestrator
+        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .unwrap();
+    orchestrator.save_saved_view("saved-view-001").unwrap();
+    let undone = orchestrator.undo().unwrap();
+    assert_eq!(settings(&undone.state), (50.0, 50.0, false));
+
+    // Gone with its Saved View: brought back, it is as saved.
+    orchestrator
+        .create_saved_view(&saved_view("view-001", "Zweite", 100.0))
+        .unwrap();
+    orchestrator
+        .change_saved_view("saved-view-002", &[scale(5.0)])
+        .unwrap();
+    assert_eq!(orchestrator.undo().unwrap().state.saved_views.len(), 1);
+    let redone = orchestrator.redo().unwrap().state;
+    let second = &redone.saved_views[1];
+    assert_eq!((second.shown.scale, second.unsaved), (100.0, false));
+}
+
+#[test]
+fn a_file_changed_by_a_checkout_keeps_the_unsaved_setting_and_a_closed_project_forgets_it() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+    orchestrator.create_branch("variante", Some("VA")).unwrap();
+    orchestrator
+        .change_saved_view("saved-view-001", &[scale(20.0)])
+        .unwrap();
+    orchestrator.save_saved_view("saved-view-001").unwrap();
+    orchestrator
+        .change_saved_view("saved-view-001", &[scale(10.0)])
+        .unwrap();
+
+    let switched = orchestrator
+        .switch_branch("main", Some(SwitchChoice::Discard))
+        .unwrap();
+
+    assert_eq!(settings(&switched), (50.0, 10.0, true));
+    orchestrator.close_project();
+    let reopened = orchestrator.open_project(folder.path()).unwrap();
+    assert_eq!(settings(&reopened), (50.0, 50.0, false));
+}
+
+#[test]
+fn an_unknown_saved_view_a_scale_of_0_and_nothing_to_save_are_errors_and_change_nothing() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut closed = support::orchestrator(&user_data);
+    assert!(matches!(
+        closed.change_saved_view("saved-view-001", &[scale(20.0)]),
+        Err(OrchestratorError::NoOpenProject)
+    ));
+    assert!(matches!(
+        closed.save_saved_view("saved-view-001"),
+        Err(OrchestratorError::NoOpenProject)
+    ));
+    assert!(matches!(
+        closed.reset_saved_view("saved-view-001"),
+        Err(OrchestratorError::NoOpenProject)
+    ));
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+
+    let errors = [
+        orchestrator
+            .change_saved_view("saved-view-009", &[scale(20.0)])
+            .unwrap_err(),
+        orchestrator
+            .change_saved_view("saved-view-001", &[scale(20.0), scale(0.0)])
+            .unwrap_err(),
+        orchestrator.save_saved_view("saved-view-001").unwrap_err(),
+    ]
+    .map(|error| error.to_string());
+
+    assert_eq!(
+        errors,
+        [
+            "invalid change: saved-view-009 is no Saved View",
+            "invalid change: the scale of a Saved View must be a number above 0",
+            "invalid change: nothing of saved-view-001 is unsaved",
+        ]
+    );
+    let state = orchestrator.project_state().unwrap();
+    assert_eq!(settings(&state), (50.0, 50.0, false));
+    assert_eq!(changed_files(folder.path()), NONE);
+}
+
+/// The scale saved and shown of the first Saved View of `state`, and whether it is unsaved.
+fn settings(state: &ProjectState) -> (f64, f64, bool) {
+    let saved_view = &state.saved_views[0];
+    (
+        saved_view.saved.scale,
+        saved_view.shown.scale,
+        saved_view.unsaved,
+    )
+}
+
+fn scale(value: f64) -> SavedViewSetting {
+    SavedViewSetting::Scale { value }
+}
+
+/// Musterhaus with the Saved View „Umbau“ at 1:50 in its last Model Commit.
+fn with_saved_view(user_data: &UserDataFolder, folder: &ProjectFixture) -> Orchestrator {
+    let mut orchestrator = new_project(user_data, folder);
+    orchestrator
+        .create_saved_view(&saved_view("view-001", "Umbau", 50.0))
+        .unwrap();
+    orchestrator.model_commit("Start", "").unwrap();
+    orchestrator
 }
 
 const NONE: [&str; 0] = [];

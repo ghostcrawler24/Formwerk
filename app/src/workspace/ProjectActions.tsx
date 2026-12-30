@@ -1,4 +1,4 @@
-import type { ProjectState, ProjectStorey } from "../backend/BackendClient";
+import type { ProjectSavedView, ProjectState, ProjectStorey } from "../backend/BackendClient";
 import { useAction } from "../layout/contract";
 import { useCheckForUpdatesAction } from "../layout/updates";
 import { useAccountsAction } from "./AccountsDialog";
@@ -10,6 +10,7 @@ import { useIdMigrationQuestion } from "./IdMigrationQuestion";
 import type { InputAids } from "./InputAids";
 import { useModelCommitAction } from "./ModelCommitDialog";
 import { useProjectSettingsAction } from "./ProjectSettingsDialog";
+import { useSavedViewActions } from "./SavedViewSaving";
 import { useSelectionMethodAction } from "./SelectionTool";
 import { useSpecialSnapAction } from "./SpecialSnapDialog";
 import { useStoreysAction } from "./StoreysDialog";
@@ -32,7 +33,8 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  * Sonderfang hand the new input aids to `onAidsChange`. The dialogs hand a new project state
  * to `onChanged`. „Projekt schließen“ at the end of the menu „Projekt“ hands on to
  * `onCloseProject` (#206). „Von GitHub öffnen…“ (#407), which clones a project and opens it
- * instead of this one, hands it to `onOpened`. If the core names a branch from before the ID
+ * instead of this one, hands it to `onOpened`. „Saved View speichern“ and „Saved View
+ * zurücksetzen“ (#581) are for `savedView`, the one of the tab shown, `null` for another tab. If the core names a branch from before the ID
  * system in `idMigrationPending` (#465), it asks about its Working Changes (see
  * {@link useIdMigrationQuestion}). It shows nothing itself.
  */
@@ -50,6 +52,7 @@ export function ProjectActions({
   onCloseProject,
   onOpened,
   idMigrationPending,
+  savedView,
 }: {
   undo: string | null;
   undoSteps: readonly string[];
@@ -64,6 +67,7 @@ export function ProjectActions({
   onCloseProject: () => void;
   onOpened: (project: ProjectState) => void;
   idMigrationPending?: string | null;
+  savedView: ProjectSavedView | null;
 }): null {
   const { snapping, specialSnap } = aids;
   const grid = aids.environment.grid;
@@ -81,6 +85,7 @@ export function ProjectActions({
   useProjectSettingsAction(onChanged);
   useStoreysAction(storeys, onChanged);
   useCloneAction(onOpened);
+  useSavedViewActions(savedView, { handleChange, onChanged, notify });
   useAttributeActions(onChanged);
   useThreeDAction();
   useSelectionMethodAction();

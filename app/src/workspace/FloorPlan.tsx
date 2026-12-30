@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
 import type {
   CompareScene,
@@ -137,6 +145,7 @@ export function FloorPlan({
   overlaid,
   seenBranches,
   onOverlaidChange,
+  headPart,
 }: {
   /** The name of the drawing; left out, the title of the floor plan of `storey`. */
   label?: string;
@@ -192,6 +201,8 @@ export function FloorPlan({
   overlaid: readonly string[];
   seenBranches: readonly string[];
   onOverlaidChange: (overlaid: readonly string[]) => void;
+  /** A further part at the end of the head, e.g. of the Saved View the tab shows (#581). */
+  headPart?: ReactNode;
 }) {
   const contract = useLayoutContract();
   const [marquee, setMarquee] = useMarquee(storey.id);
@@ -298,6 +309,7 @@ export function FloorPlan({
           colourOf={(branch) => branchColour(seenBranches, branch)}
           onChange={onOverlaidChange}
         />
+        {headPart}
       </ViewHead>
       {/* A right click reaches this before the viewport, which reports it without its place on
           the screen. */}

@@ -4,6 +4,7 @@ import { useLockReason } from "../backend/BackendContext";
 import type { ProjectState } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
+import { UnsavedMark } from "../layout/UnsavedMark";
 import type { ChangeHandler } from "./Changes";
 import { floorPlanTitle } from "./FloorPlan";
 import { useNewSavedViewDialog, type CapturedView } from "./NewSavedViewDialog";
@@ -23,7 +24,8 @@ export type Capture = CapturedView | { readonly impossible: string };
 /**
  * The panel „Navigator“ (#580) at the left: the section *Views* with the floor plan of each
  * Storey, the highest first as in the Storey switcher, and 3D; and the section *Saved Views* with
- * the Saved Views of `project` by ID, each with its saved scale. A click selects an entry, a
+ * the Saved Views of `project` by ID, each with its saved scale and a mark while something
+ * set in its tab is unsaved (#581). A click selects an entry, a
  * double click or Enter opens its tab in the middle and makes it active; the one shown now
  * (`shownTabId`) is marked. „Saved View anlegen…“ asks for a name and a scale and keeps
  * `capture`, the floor plan shown; the new Saved View is selected, not opened.
@@ -117,13 +119,14 @@ export function NavigatorPanel({
           <ul className="navigator-list" aria-label="Saved Views">
             {savedViews.map((savedView) => {
               const storey = savedViewStorey(project, savedView);
-              const scale = paperScaleText(savedView.scale);
+              const scale = paperScaleText(savedView.saved.scale);
               return (
                 <Entry
                   key={savedView.id}
                   {...entryOf(savedViewTabId(savedView.id))}
                   name={savedView.name || savedView.id}
                   scale={scale}
+                  unsaved={savedView.unsaved}
                   title={storey === undefined ? null : `${floorPlanTitle(storey)} ${scale}`}
                   onOpen={() => setOpened(onOpenSavedView(savedView.id))}
                 />
@@ -158,12 +161,13 @@ function Section({
 }
 
 /**
- * An entry: its name, and the scale of a Saved View behind it. The tooltip says what it shows,
+ * An entry: its name, and behind it the scale of a Saved View and its mark while `unsaved`. The tooltip says what it shows,
  * `title`, and how it opens; `null` for a Saved View whose View is missing, which does not open.
  */
 function Entry({
   name,
   scale,
+  unsaved = false,
   title,
   selected,
   shown,
@@ -172,6 +176,7 @@ function Entry({
 }: {
   name: string;
   scale?: string;
+  unsaved?: boolean;
   title: string | null;
   selected: boolean;
   shown: boolean;
@@ -209,6 +214,12 @@ function Entry({
             <span className="navigator-entry-scale">{scale}</span>
           </>
         )}
+        {unsaved ? (
+          <>
+            {" "}
+            <UnsavedMark />
+          </>
+        ) : null}
       </button>
     </li>
   );

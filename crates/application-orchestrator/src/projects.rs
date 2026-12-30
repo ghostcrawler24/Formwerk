@@ -74,7 +74,7 @@ impl Orchestrator {
 
     /// Closes the open project, if there is one, and forgets the display meshes of its
     /// walls and of its other states drawn, its Undo Steps, the Zwischenablage and the choices of
-    /// the session (Pen Sets, Umbau-Filter); its open AI Change Set lapses, a running order
+    /// the session (Pen Sets, Umbau-Filter, what is unsaved of the Saved Views); its open AI Change Set lapses, a running order
     /// ends without a change, and a running merge is aborted.
     pub fn close_project(&mut self) {
         self.leave_project();
@@ -96,6 +96,7 @@ impl Orchestrator {
         self.renovation_filter = None;
         self.model_view_options = None;
         self.override_rules.clear();
+        self.unsaved_settings.clear();
         self.clipboard = None;
     }
 
@@ -139,9 +140,9 @@ impl Orchestrator {
     /// Loads the open project again after version control wrote another state of it into
     /// the project folder (a switch of Model Branch, later the end of a merge), as opening
     /// it does: validated by the kernel, with its scenes and without Undo Steps. Unlike
-    /// opening, the Zwischenablage and the choices of the session (Pen Sets, Umbau-Filter)
-    /// stay, and no missing CAD Attributes are written. As on opening, the Agent-Doku an
-    /// earlier Formwerk wrote goes, also when the other state has it committed (#403), and a
+    /// opening, the Zwischenablage and the choices of the session (Pen Sets, Umbau-Filter, what is
+    /// unsaved of the Saved Views the other state has too) stay, and no missing CAD Attributes
+    /// are written. As on opening, the Agent-Doku an earlier Formwerk wrote goes, also when the other state has it committed (#403), and a
     /// state from before the ID system or with an old Freeform is migrated, or the question about
     /// its Working Changes waits again (#465, #553); any other state costs no look at the other
     /// branches for it. The caller lets the open AI Change Set lapse first, with its own reason

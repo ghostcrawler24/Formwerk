@@ -301,6 +301,7 @@ impl Orchestrator {
                 self.renovation_filter.as_deref(),
                 self.model_view_options.as_deref(),
                 &self.override_rules,
+                &self.unsaved_settings,
             )
         })
     }

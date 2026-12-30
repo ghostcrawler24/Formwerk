@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type {
   CompareModelScene,
@@ -13,6 +13,7 @@ import type {
   ProjectModelViewOptions,
   ProjectOverrideRule,
   ProjectStorey,
+  SavedViewSetting,
   StoreyScene,
 } from "../backend/BackendClient";
 import { DEFAULT_PAPER_SCALE, type ModelDisplayMode, type ViewportLineWeight } from "../viewport";
@@ -77,6 +78,7 @@ import { LAYERS_PANEL, LAYERS_TITLE, LayersPanel } from "./LayersPanel";
 import { MARQUEES, touchedBy, withMarquee } from "./Marquee";
 import { ProjectActions } from "./ProjectActions";
 import { EarlierIdInfoboxHost } from "./EarlierIdInfobox";
+import { SavedViewHead } from "./SavedViewSaving";
 import { savedViewOfTab, savedViewStorey, savedViewTabId } from "./SavedViews";
 import { useSelectionTargets, type SelectionTargets } from "./SelectionTarget";
 import { SessionSettingsProvider, useSessionSettings } from "./SessionSettings";
@@ -142,13 +144,33 @@ export function Workspace({
     [],
   );
   // The paper scale of each floor plan by the ID of its tab while it is open, kept here while it
-  // is not shown; not in the project (#193). Without an entry, that of the Saved View of the tab
-  // (#580), else 1:100; closing the tab drops it.
+  // is not shown; not in the project (#193). Without an entry 1:100; closing the tab drops it. The
+  // tab of a Saved View has none: its settings, as saved and as set since, are in the project
+  // state (#581).
   const [paperScales, setPaperScales] = useState<ReadonlyMap<string, number>>(() => new Map());
+  // Shows the Saved View `id` with `setting`, unsaved until „Speichern“; every setting of a Saved
+  // View goes this way.
+  const changeSavedView = useCallback(
+    (id: string, setting: SavedViewSetting) =>
+      void backend.changeSavedView(id, [setting]).then((result) => {
+        if (result.status === "ok") {
+          onChanged(result.data);
+        } else {
+          showToast(result.error.message);
+        }
+      }),
+    [backend, onChanged, showToast],
+  );
   const setPaperScale = useCallback(
-    (viewId: string, paperScale: number) =>
-      setPaperScales((current) => new Map(current).set(viewId, paperScale)),
-    [],
+    (viewId: string, paperScale: number) => {
+      const savedView = savedViewOfTab({ savedViews: project.savedViews }, viewId);
+      if (savedView === undefined) {
+        setPaperScales((current) => new Map(current).set(viewId, paperScale));
+      } else {
+        changeSavedView(savedView.id, { setting: "scale", value: paperScale });
+      }
+    },
+    [project.savedViews, changeSavedView],
   );
   // The input aids (Eingabehilfen), e.g. the switch „Fang“, for every tab and the session;
   // not in the project, nor stored.
@@ -463,6 +485,19 @@ export function Workspace({
       .filter((id) => !project.savedViews?.some((savedView) => savedView.id === id))
       .forEach((id) => closeView(savedViewTabId(id)));
   }, [openSavedViews, project.savedViews, closeView]);
+  // Closed by its ×, a Saved View forgets what is unsaved in it, so that the saved settings count
+  // when it is opened again (#581). Always asked for: a setting just chosen may be on its way.
+  const closeSavedView = useCallback(
+    (tabId: string, id: string) => {
+      void backend.resetSavedView(id).then((result) => {
+        if (result.status === "ok") {
+          onChanged(result.data);
+        }
+      });
+      closeView(tabId);
+    },
+    [backend, onChanged, closeView],
+  );
   // Closed by its ×, a view on a branch does not come back after a restart (#585).
   const closeBranchView = useCallback(
     (tabId: string, viewId: string, branch: string) => {
@@ -689,6 +724,7 @@ export function Workspace({
         shownTabId: shownViewId,
         capture,
         closeView,
+        closeSavedView,
         closeBranchView,
         comparing,
         setComparing,
@@ -753,6 +789,7 @@ export function Workspace({
       shownViewId,
       capture,
       closeView,
+      closeSavedView,
       closeBranchView,
       comparing,
       setComparing,
@@ -886,6 +923,7 @@ function workspaceRegistrations({
   shownTabId,
   capture,
   closeView,
+  closeSavedView,
   closeBranchView,
   comparing,
   setComparing,
@@ -966,6 +1004,8 @@ function workspaceRegistrations({
   /** What „Saved View anlegen…“ keeps now, or why it cannot. */
   capture: Capture;
   closeView: (viewId: string) => void;
+  /** Closes the tab `tabId` of the Saved View `id` and forgets what is unsaved in it (#581). */
+  closeSavedView: (tabId: string, id: string) => void;
   /** Closes the tab `tabId` of the view `viewId` on `branch` for good (#585). */
   closeBranchView: (tabId: string, viewId: string, branch: string) => void;
   comparing: ReadonlySet<string>;
@@ -999,8 +1039,13 @@ function workspaceRegistrations({
   const accentOf = (branch: string | null): Pick<Registration, "accent"> =>
     branch === null ? {} : { accent: branchColour(seenBranches, branch) };
   // The floor plan of `storey` on the current branch, to edit, in the tab `viewId`; its drawing
-  // is named `label`.
-  const floorPlanOf = (storey: ProjectStorey, viewId: string, label: string) => (
+  // is named `label`, and `headPart` stands at the end of its head.
+  const floorPlanOf = (
+    storey: ProjectStorey,
+    viewId: string,
+    label: string,
+    headPart?: ReactNode,
+  ) => (
     <ShownView id={viewId} kind="floor-plan" storeyId={storey.id} branch={null} onShown={viewShown}>
       <FloorPlanTab>
         <FloorPlan
@@ -1037,6 +1082,7 @@ function workspaceRegistrations({
           overlaid={overlaid.get(viewId) ?? NO_BRANCHES}
           seenBranches={seenBranches}
           onOverlaidChange={(branches) => setOverlaidOf(viewId, branches)}
+          headPart={headPart}
         />
       </FloorPlanTab>
     </ShownView>
@@ -1085,6 +1131,9 @@ function workspaceRegistrations({
             onCloseProject={closeProject}
             onOpened={onOpened}
             idMigrationPending={project.idMigrationPending}
+            savedView={
+              shownTabId === null ? null : (savedViewOfTab(project, shownTabId) ?? null)
+            }
           />
           <StoreySwitching
             targets={selectionTargets}
@@ -1169,8 +1218,19 @@ function workspaceRegistrations({
           title: current === null ? name : `${name} · ${current}`,
           place: "center",
           ...accentOf(current),
-          onClose: () => closeView(id),
-          component: floorPlanOf(storey, id, name),
+          unsaved: savedView.unsaved,
+          onClose: () => closeSavedView(id, savedView.id),
+          component: floorPlanOf(
+            storey,
+            id,
+            name,
+            <SavedViewHead
+              savedView={savedView}
+              handleChange={handleChange}
+              onChanged={onChanged}
+              notify={showToast}
+            />,
+          ),
         },
       ];
     }),
@@ -1465,8 +1525,8 @@ function workspaceRegistrations({
 }
 
 /**
- * The paper scale of the floor plan in the tab `tabId`: the one chosen in it for the session
- * (`paperScales`), else that of its Saved View (#580), else 1:100.
+ * The paper scale of the floor plan in the tab `tabId`: the one its Saved View is shown at (#580,
+ * #581), else the one chosen in it for the session (`paperScales`), else 1:100.
  */
 function paperScaleOf(
   project: ProjectState,
@@ -1474,7 +1534,7 @@ function paperScaleOf(
   tabId: string,
 ): number {
   return (
-    paperScales.get(tabId) ?? savedViewOfTab(project, tabId)?.scale ?? DEFAULT_PAPER_SCALE
+    savedViewOfTab(project, tabId)?.shown.scale ?? paperScales.get(tabId) ?? DEFAULT_PAPER_SCALE
   );
 }
 

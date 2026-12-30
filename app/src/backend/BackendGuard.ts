@@ -155,6 +155,7 @@ const CHANGES: Record<AnswersWith<ChangeResult>, true> = {
   changeNote: true,
   deleteNote: true,
   createSavedView: true,
+  saveSavedView: true,
   takeOverFromBranch: true,
   changeStoreys: true,
   switchReferenceSides: true,
@@ -204,6 +205,9 @@ const STATES: Record<AnswersWith<ProjectState>, "locked" | "free"> = {
   chooseRenovationFilter: "locked",
   chooseModelViewOptions: "locked",
   chooseOverrideRules: "locked",
+  changeSavedView: "locked",
+  // Closing the tab of a Saved View forgets what is unsaved in it, whatever runs (#581).
+  resetSavedView: "free",
   createBranchAt: "locked",
   switchBranch: "locked",
   migrateCurrentBranch: "locked",

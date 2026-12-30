@@ -1,0 +1,7 @@
+/* Das Zeichen „ungespeichert“ (#581), im Tab und im Navigator gleich. */
+.unsaved-mark {
+  flex: none;
+  color: var(--accent);
+  font-size: 9px;
+  line-height: 1;
+}

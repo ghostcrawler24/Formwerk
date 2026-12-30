@@ -50,7 +50,7 @@ import { commentRecordPath, commentThreads } from "./Comments";
 import { branchCodeProblem, suggestBranchCode } from "./BranchCodes";
 import { compareModelScene, compareScene } from "./Compare";
 import { noteRecordPath, notes } from "./Notes";
-import { savedViewRecordPath, savedViews } from "./SavedViews";
+import { MockUnsavedSettings, savedViewRecordPath, savedViews } from "./SavedViews";
 import {
   MockMerge,
   NOT_DONE,
@@ -436,6 +436,8 @@ export class MockProject {
   #modelViewOptions: string | null = null;
   /** The Override-Regeln that draw, in their order (#590). */
   #overrideRules: readonly string[] = [];
+  /** What was set of the Saved Views and is not saved, for the session (#581). */
+  readonly unsavedSettings = new MockUnsavedSettings();
 
   constructor(
     folder: string,
@@ -1953,7 +1955,7 @@ export class MockProject {
     if (idAliases.length > 0) {
       state.idAliases = idAliases;
     }
-    return state;
+    return this.unsavedSettings.shownIn(state);
   }
 
   /**

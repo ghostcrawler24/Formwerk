@@ -13,16 +13,18 @@
 //! without `region` it shows the whole View, without a reference or `display.style` the
 //! standard counts. A reference to a combination the project lacks is only a warning, and the
 //! standard counts too ([`SavedView::combination`]). The merge takes a Saved View per field
-//! like a Note. It goes with its View when the Storey is deleted (`floor_plan_view.rs`).
+//! like a Note. What a user sets of it, one [`SavedViewSetting`] each, stays in the session until
+//! „Saved View speichern“ writes it (#581). It goes with its View when the Storey is deleted (`floor_plan_view.rs`).
 
 use std::path::{Path, PathBuf};
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::record_folder::SAVED_VIEWS;
 use crate::representation::{CadAttribute, EntityKind, string_field};
 use crate::validation::ValidationDiagnostic;
+use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// `display.style` of a View without a Saved View, and of a Saved View without one.
@@ -47,6 +49,69 @@ pub struct NewSavedView {
     pub name: String,
     /// The denominator of its scale, 50 for 1:50; above 0.
     pub scale: f64,
+}
+
+/// What a Saved View shows its View with, as far as it can be set (#581): each field has its
+/// [`SavedViewSetting`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedViewSettings {
+    /// The denominator of the scale, 50 for 1:50.
+    pub scale: f64,
+}
+
+impl SavedViewSettings {
+    /// These settings with `setting` in its place.
+    pub fn with(&self, setting: &SavedViewSetting) -> Self {
+        let mut settings = self.clone();
+        match setting {
+            SavedViewSetting::Scale(scale) => settings.scale = *scale,
+        }
+        settings
+    }
+}
+
+/// One setting of a Saved View with a new value (#581). A further one, e.g. the Pen Set, is a
+/// field of [`SavedViewSettings`] and a variant here with its value, its check and its field of
+/// the record; choosing, „ungespeichert“, saving and resetting come with it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SavedViewSetting {
+    /// The denominator of the scale, 50 for 1:50; above 0.
+    Scale(f64),
+}
+
+impl SavedViewSetting {
+    /// Whether `other` sets the same as this one, with whatever value.
+    pub fn sets_same(&self, other: &Self) -> bool {
+        std::mem::discriminant(self) == std::mem::discriminant(other)
+    }
+
+    /// Whether a Saved View can have this value; otherwise an invalid change with the reason.
+    pub fn check(&self) -> Result<(), ProjectKernelError> {
+        match self {
+            Self::Scale(scale) if !(scale.is_finite() && *scale > 0.0) => {
+                Err(ProjectKernelError::invalid_change(
+                    "the scale of a Saved View must be a number above 0",
+                ))
+            }
+            Self::Scale(_) => Ok(()),
+        }
+    }
+
+    /// Writes the value into the `fields` of the record.
+    fn write(&self, fields: &mut Map<String, Value>) {
+        match self {
+            Self::Scale(scale) => fields.insert("scale".to_string(), scale_number(*scale)),
+        };
+    }
+}
+
+/// Input of „Saved View speichern“ (#581).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedViewEdit {
+    /// ID of the Saved View, e.g. `saved-view-001`.
+    pub id: String,
+    /// What it gets; every other field of its record stays.
+    pub settings: Vec<SavedViewSetting>,
 }
 
 /// A Saved View as the project has it.
@@ -91,6 +156,11 @@ impl SavedView {
     /// The denominator of its scale, 50 for 1:50; 100 if the record has none that counts.
     pub fn scale(&self) -> f64 {
         self.scale
+    }
+
+    /// What it shows its View with, as it is saved.
+    pub fn settings(&self) -> SavedViewSettings {
+        SavedViewSettings { scale: self.scale }
     }
 
     /// The part of the View it shows; `None` for the whole View.
@@ -170,11 +240,7 @@ pub(crate) fn create_saved_view(
             saved_view.view_id
         )));
     }
-    if !(saved_view.scale.is_finite() && saved_view.scale > 0.0) {
-        return Err(ProjectKernelError::invalid_change(
-            "the scale of a Saved View must be a number above 0",
-        ));
-    }
+    SavedViewSetting::Scale(saved_view.scale).check()?;
     let (id, records) = SAVED_VIEWS.create(
         snapshot,
         json!({
@@ -184,6 +250,57 @@ pub(crate) fn create_saved_view(
         }),
     );
     Ok((vec![id], records))
+}
+
+/// „Saved View speichern“: the record of the Saved View with the settings of `edit`, its other
+/// fields as they are. An ID that is no Saved View, a value it cannot have and settings it has
+/// already are an invalid change.
+pub(crate) fn change_saved_view(
+    snapshot: &ProjectSnapshot,
+    edit: &SavedViewEdit,
+) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
+    let saved = saved_view_of(snapshot, &edit.id)?.settings();
+    edit.settings.iter().try_for_each(SavedViewSetting::check)?;
+    let settings = edit
+        .settings
+        .iter()
+        .fold(saved.clone(), |settings, setting| settings.with(setting));
+    if settings == saved {
+        return Err(ProjectKernelError::invalid_change(format!(
+            "nothing of {} is unsaved",
+            edit.id
+        )));
+    }
+    let (path, mut json) = SAVED_VIEWS
+        .existing(snapshot, &edit.id)
+        .ok_or_else(|| no_saved_view(&edit.id))?;
+    let fields = json
+        .as_object_mut()
+        .ok_or_else(|| no_saved_view(&edit.id))?;
+    for setting in &edit.settings {
+        setting.write(fields);
+    }
+    Ok(vec![ChangedRecord::new(
+        snapshot,
+        path,
+        Some(format_project_record(&json)),
+    )])
+}
+
+/// The Saved View `id` of `snapshot`; an ID that is none is an invalid change.
+pub fn saved_view_of<'s>(
+    snapshot: &'s ProjectSnapshot,
+    id: &str,
+) -> Result<&'s SavedView, ProjectKernelError> {
+    snapshot
+        .saved_views()
+        .iter()
+        .find(|saved_view| saved_view.id() == id)
+        .ok_or_else(|| no_saved_view(id))
+}
+
+fn no_saved_view(id: &str) -> ProjectKernelError {
+    ProjectKernelError::invalid_change(format!("{id} is no Saved View"))
 }
 
 /// `scale` as the record writes it: a whole number without a decimal point, `50` for 1:50.

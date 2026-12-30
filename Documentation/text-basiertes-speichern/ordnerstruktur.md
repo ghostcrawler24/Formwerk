@@ -228,7 +228,7 @@ Eine **Saved View** (M24, [#578](https://github.com/ghostcrawler24/Formwerk/issu
 - `penSetRef`, `layerCombinationRef` (optional): die Kombinationen unter `cad/`; fehlen sie, gilt der Standard. Ein Verweis auf eine Kombination, die es nicht (mehr) gibt, ist nur eine **Warnung**: Es gilt der Standard, die Datei bleibt, wie sie ist.
 - `display.style` (optional): `hiddenLine` (Standard) oder `wireframe`. Die Generated View Geometry entsteht je Saved View mit diesem Stil; eine View ohne Saved View gilt als `hiddenLine`. Ein `display` in einer View im alten Format wird noch gelesen, solange die Saved View keinen eigenen Stil hat.
 
-Die Prüfung verlangt `recordSchemaVersion` 1, `type` `savedView`, eine `id` mit dem Präfix `saved-view-`, die gleich dem Dateinamen ist und nicht schon vergeben, eine View, die es gibt, und lesbare Werte in den Feldern oben. Der Merge nimmt eine Saved View pro Feld wie eine Notiz; `region.center` und `region.width` sind zwei Felder.
+Die Prüfung verlangt `recordSchemaVersion` 1, `type` `savedView`, eine `id` mit dem Präfix `saved-view-`, die gleich dem Dateinamen ist und nicht schon vergeben, eine View, die es gibt, und lesbare Werte in den Feldern oben. Der Merge nimmt eine Saved View pro Feld wie eine Notiz; `region.center` und `region.width` sind zwei Felder. Eine Umstellung in der Oberfläche steht erst nach *Saved View speichern* in der Datei ([#581](https://github.com/ghostcrawler24/Formwerk/issues/581)), und nur die umgestellten Felder ändern sich.
 
 ## Nicht im Projektordner: Gespräche der KI
 

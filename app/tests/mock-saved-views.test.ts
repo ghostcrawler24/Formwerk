@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import type { ErrorMessage, ProjectSavedView, Result } from "../src/backend/BackendClient";
 import { MockBackendClient } from "../src/backend/MockBackendClient";
+import { mockSavedView } from "../src/backend/mock/SavedViews";
 
 // Die Saved Views des Mocks (#580) im Merge, wie im Kern (`project-kernel/tests/saved_views.rs`):
 // je Feld wie eine Notiz, eine neue aus dem Branch bekommt in `main` ihre Main ID.
@@ -43,9 +44,9 @@ test("a new Saved View on each branch are both there after the merge, the one of
   await ok(backend.mergeFinish());
 
   expect(await savedViewsOf(backend)).toEqual([
-    { id: "saved-view-001", name: "Start", viewId: "view-001", scale: 100 },
-    { id: "saved-view-002", name: "Main", viewId: "view-001", scale: 20 },
-    { id: "saved-view-003", name: "Variante", viewId: "view-001", scale: 50 },
+    mockSavedView("saved-view-001", "Start", "view-001", 100),
+    mockSavedView("saved-view-002", "Main", "view-001", 20),
+    mockSavedView("saved-view-003", "Variante", "view-001", 50),
   ]);
   // The counter goes on after the merge.
   await create("Danach", 100);

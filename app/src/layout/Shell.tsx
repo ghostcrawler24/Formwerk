@@ -22,6 +22,7 @@ import { TitleBar } from "./TitleBar";
 import { Separator } from "./Separator";
 import { useStoredSize } from "./storedSize";
 import { Toolbar } from "./Toolbar";
+import { UnsavedMark } from "./UnsavedMark";
 import { UpdateBar } from "./UpdateBar";
 import "./Shell.css";
 
@@ -511,12 +512,22 @@ function Tabs({
                   />
                 )}
                 {tab.title}
+                {tab.unsaved === true ? (
+                  <>
+                    {" "}
+                    <UnsavedMark />
+                  </>
+                ) : null}
               </button>
               <button
                 type="button"
                 className="shell-tab-close"
                 aria-label={`${tab.title} schließen`}
-                title={`${tab.title} schließen`}
+                title={
+                  tab.unsaved === true
+                    ? `${tab.title} schließen: Ungespeichertes wird verworfen`
+                    : `${tab.title} schließen`
+                }
                 onClick={() => onClose(tab.id)}
               >
                 ×

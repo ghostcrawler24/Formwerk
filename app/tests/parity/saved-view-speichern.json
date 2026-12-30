@@ -1,0 +1,907 @@
+{
+  "about": "Ändern heißt speichern (#581): Saved View und Model Commit; ohne Änderung, mit fremder ID und mit Maßstab 0 abgelehnt; umgestellt ist sie ungespeichert, ohne Working Change und Undo Step, mit dem gespeicherten Wert nicht mehr; Zurücksetzen; Speichern ist eine Änderung und ein Undo Step; eine neue Umstellung bleibt über Rückgängig und geht mit dem Speichern.",
+  "folder": "saved-view-speichern",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "saved-view-speichern",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "views": [
+        {
+          "id": "view-001",
+          "viewType": "floorPlan",
+          "name": "Erdgeschoss",
+          "storeyId": "storey-ground"
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createSavedView",
+      "args": [
+        {
+          "viewId": "view-001",
+          "name": "Umbau",
+          "scale": 50.0
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "created",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-speichern",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View anlegen",
+            "undoSteps": [
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0
+                },
+                "shown": {
+                  "scale": 50.0
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Start",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "saveSavedView",
+      "args": [
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: nothing of saved-view-001 is unsaved"
+        }
+      }
+    },
+    {
+      "call": "saveSavedView",
+      "args": [
+        "saved-view-009"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: saved-view-009 is no Saved View"
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-009",
+        [
+          {
+            "setting": "scale",
+            "value": 20.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: saved-view-009 is no Saved View"
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-001",
+        [
+          {
+            "setting": "scale",
+            "value": 0.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: the scale of a Saved View must be a number above 0"
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-001",
+        [
+          {
+            "setting": "scale",
+            "value": 20.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-speichern",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0
+              },
+              "shown": {
+                "scale": 20.0
+              },
+              "unsaved": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "workingChanges",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "entries": []
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-001",
+        [
+          {
+            "setting": "scale",
+            "value": 50.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-speichern",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0
+              },
+              "shown": {
+                "scale": 50.0
+              },
+              "unsaved": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-001",
+        [
+          {
+            "setting": "scale",
+            "value": 10.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-speichern",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0
+              },
+              "shown": {
+                "scale": 10.0
+              },
+              "unsaved": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "resetSavedView",
+      "args": [
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-speichern",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0
+              },
+              "shown": {
+                "scale": 50.0
+              },
+              "unsaved": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-001",
+        [
+          {
+            "setting": "scale",
+            "value": 20.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-speichern",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0
+              },
+              "shown": {
+                "scale": 20.0
+              },
+              "unsaved": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "saveSavedView",
+      "args": [
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "updated",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-speichern",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View speichern",
+            "undoSteps": [
+              "Saved View speichern",
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 20.0
+                },
+                "shown": {
+                  "scale": 20.0
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "workingChanges",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "entityKind": "savedView",
+              "name": "Saved View Umbau",
+              "operation": "updated",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [
+                {
+                  "path": "scale",
+                  "before": {
+                    "state": "set",
+                    "value": 50
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 20
+                  }
+                }
+              ],
+              "validation": "valid"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-001",
+        [
+          {
+            "setting": "scale",
+            "value": 10.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-speichern",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View speichern",
+          "undoSteps": [
+            "Saved View speichern",
+            "Saved View anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [],
+              "outlines": []
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 20.0
+              },
+              "shown": {
+                "scale": 10.0
+              },
+              "unsaved": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "updated",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-speichern",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View anlegen",
+            "undoSteps": [
+              "Saved View anlegen"
+            ],
+            "redo": "Saved View speichern",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0
+                },
+                "shown": {
+                  "scale": 10.0
+                },
+                "unsaved": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "saveSavedView",
+      "args": [
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "updated",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-speichern",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View speichern",
+            "undoSteps": [
+              "Saved View speichern",
+              "Saved View anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 10.0
+                },
+                "shown": {
+                  "scale": 10.0
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
