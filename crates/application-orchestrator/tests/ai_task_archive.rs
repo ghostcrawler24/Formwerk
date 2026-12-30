@@ -510,6 +510,15 @@ fn after_each_order_exactly_one_follow_up_in_ask_mode_goes_out_and_the_chat_show
     assert_eq!(last_check, n - 3, "the checks come before the follow-up");
 }
 
+/// The number of sections of orders in the file of the comments of a run, which the summary of
+/// the run ends (#523).
+fn sections_of_orders(file: &str) -> usize {
+    let (orders, _) = file
+        .split_once("\n## Zusammenfassung\n")
+        .expect("the summary ends the file");
+    orders.matches("\n## ").count()
+}
+
 #[test]
 fn the_comment_is_in_test_run_in_the_markdown_and_in_the_file_of_the_run() {
     let user_data = UserDataFolder::new();
@@ -542,11 +551,7 @@ fn the_comment_is_in_test_run_in_the_markdown_and_in_the_file_of_the_run() {
     assert!(file.contains("Ergebnis: erreicht"), "{file}");
     assert!(file.contains(COMMENT), "{file}");
     assert_eq!(
-        file.matches(
-            "
-## "
-        )
-        .count(),
+        sections_of_orders(&file),
         1,
         "one section per order: {file}"
     );
@@ -563,15 +568,7 @@ fn the_file_of_the_run_has_a_section_for_each_order() {
     let file =
         fs::read_to_string(user_data.path().join(COMMENTS_FOLDER).join("lauf-1.md")).unwrap();
 
-    assert_eq!(
-        file.matches(
-            "
-## "
-        )
-        .count(),
-        2,
-        "{file}"
-    );
+    assert_eq!(sections_of_orders(&file), 2, "{file}");
     assert_eq!(file.matches(COMMENT).count(), 2, "{file}");
 }
 
@@ -629,4 +626,106 @@ fn the_costs_of_the_follow_up_count_against_the_budget() {
         "{}",
         budget.spent_usd()
     );
+}
+
+#[test]
+fn the_result_of_a_run_summarizes_the_comments_without_another_request() {
+    let user_data = UserDataFolder::new();
+    let selected = select(tasks(), None, Some("raum-4x5,frage-dicke")).unwrap();
+    let first = "**Fundorte**\n- Ecke: Übersicht, Feld `axis`\n\n**Fehlte**\nNichts.\n\n**Vorschlag**\n- Die Übersicht könnte die Dicke nennen.";
+    let second = "**Fundorte**\n- Ecke: Übersicht, Feld `axis`\n\n**Fehlte:** Die Dicke in der Übersicht\n\n## Vorschlag\n1. Die Übersicht könnte die Dicke nennen.";
+    let mut script = Vec::new();
+    for (task, comment) in selected.tasks.iter().zip([first, second]) {
+        let mut answers = task.solution.as_array().unwrap().clone();
+        answers[0]["tokens"] = serde_json::json!({ "input": 1000, "output": 10 });
+        script.extend(answers);
+        script.push(serde_json::json!({
+            "text": comment, "tokens": { "input": 5000, "output": 80 }
+        }));
+    }
+    let provider =
+        Arc::new(ScriptedProvider::from_json(&serde_json::to_string(&script).unwrap()).unwrap());
+    let archive = Archive {
+        user_data: user_data.path(),
+        run: "lauf-3".to_string(),
+        selection: selected.selection.clone(),
+    };
+
+    let budget = Arc::new(Budget::new(2.0));
+    let outcomes = run_tasks_in(
+        &selected.tasks,
+        &Run {
+            provider_id: "fake",
+            provider: provider.clone(),
+            key: None,
+            model: None,
+            variant: heute(),
+            budget: Some(budget.clone()),
+        },
+        Some(&archive),
+        |_| {},
+    );
+    let result = ai_tasks::summary(&outcomes, &budget);
+
+    assert_eq!(provider.requests().len(), script.len());
+    let ids: Vec<&str> = selected.tasks.iter().map(|task| task.id.as_str()).collect();
+    let comments = &result["commentSummary"];
+    assert_eq!(
+        comments["found"],
+        serde_json::json!([{ "text": "Ecke: Übersicht, Feld `axis`", "tasks": ids }])
+    );
+    assert_eq!(
+        comments["missing"],
+        serde_json::json!([{ "text": "Die Dicke in der Übersicht", "tasks": [ids[1]] }])
+    );
+    assert_eq!(
+        comments["suggestions"],
+        serde_json::json!([{ "text": "Die Übersicht könnte die Dicke nennen.", "tasks": ids }])
+    );
+    assert_eq!(comments["unsorted"], serde_json::json!([]));
+    let outcome = serde_json::to_value(&outcomes[1]).unwrap();
+    assert_eq!(
+        outcome["commentSections"]["missing"],
+        serde_json::json!(["Die Dicke in der Übersicht"])
+    );
+    assert_eq!(outcome["largestRequestInput"], 5000);
+    let file = fs::read_to_string(archive.comments_path()).unwrap();
+    assert!(file.contains("## Zusammenfassung"), "{file}");
+}
+
+#[test]
+fn a_comment_without_the_sections_stays_as_it_is_and_the_messages_of_the_run_are_named() {
+    let user_data = UserDataFolder::new();
+    let selected = select(tasks(), None, Some("frage-dicke")).unwrap();
+    let provider = ScriptedProvider::from_json(
+        r#"[{ "text": "Weiss ich nicht." }, { "text": "Alles war klar." }]"#,
+    )
+    .unwrap();
+    let archive = Archive {
+        user_data: user_data.path(),
+        run: "lauf-4".to_string(),
+        selection: selected.selection.clone(),
+    };
+    let budget = Arc::new(Budget::new(2.0));
+
+    let outcomes = run_tasks_in(
+        &selected.tasks,
+        &Run {
+            provider_id: "fake",
+            provider: Arc::new(provider),
+            key: None,
+            model: None,
+            variant: heute(),
+            budget: Some(budget.clone()),
+        },
+        Some(&archive),
+        |_| {},
+    );
+    let result = ai_tasks::summary(&outcomes, &budget);
+
+    let comments = &result["commentSummary"];
+    assert_eq!(comments["unsorted"], serde_json::json!(["frage-dicke"]));
+    assert_eq!(comments["found"], serde_json::json!([]));
+    let messages = comments["messages"].to_string();
+    assert!(messages.contains("verfehlt: Antwort enthält"), "{messages}");
 }

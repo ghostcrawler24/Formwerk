@@ -7,7 +7,8 @@
 //! from the fixed sequence with seed 1 (`m23ynw`, `02smkj`, …).
 
 use application_orchestrator::{
-    ChangeOperation, ChangeResult, Criterion, IdResolution, Orchestrator, ProjectIdAlias,
+    ChangeOperation, ChangeResult, Criterion, IdResolution, Orchestrator, ProjectIdAlias, WallEnd,
+    WallEndRef,
 };
 
 mod support;
@@ -135,6 +136,56 @@ fn the_criterion_id_finds_an_object_by_its_main_id_and_its_earlier_branch_id() {
             "in the branch not updated: {id}"
         );
     }
+}
+
+/// The criterion `connectedTo` takes either form too (#520); an ID of neither is an error.
+#[test]
+fn the_criterion_connected_to_takes_the_main_id_and_the_earlier_branch_id() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    orchestrator
+        .create_branch("dachvariante", Some("DV"))
+        .unwrap();
+    let first = created(&create_wall(&mut orchestrator, [0.0, 3.0], [4.0, 3.0]));
+    let mut second = wall_from([4.0, 3.0], [4.0, 6.0]);
+    second.connections.start = vec![WallEndRef {
+        wall_id: first.clone(),
+        end: WallEnd::End,
+    }];
+    let second = created(&orchestrator.create_wall(&second).unwrap());
+    orchestrator.model_commit("Wände", "").unwrap();
+    orchestrator.switch_branch("main", None).unwrap();
+    merge_all(&mut orchestrator, "dachvariante");
+    let connected_to = |id: &str| Criterion {
+        field: "connectedTo".to_string(),
+        ..id_is(id)
+    };
+
+    let [first_on_main, second_on_main] =
+        [&first, &second].map(|id| orchestrator.resolve_id(id).unwrap().current);
+    assert_ne!(first_on_main, first);
+    for id in [&first_on_main, &first] {
+        assert_eq!(
+            orchestrator
+                .select_by_criteria(&[connected_to(id)], None)
+                .unwrap(),
+            [second_on_main.as_str()],
+            "on main: {id}"
+        );
+    }
+    orchestrator.switch_branch("dachvariante", None).unwrap();
+    for id in [&first_on_main, &first] {
+        assert_eq!(
+            orchestrator
+                .select_by_criteria(&[connected_to(id)], None)
+                .unwrap(),
+            [second.as_str()],
+            "in the branch not updated: {id}"
+        );
+    }
+    let unknown = orchestrator.select_by_criteria(&[connected_to("wall-999")], None);
+    assert!(unknown.is_err(), "{unknown:?}");
 }
 
 fn id_is(id: &str) -> Criterion {

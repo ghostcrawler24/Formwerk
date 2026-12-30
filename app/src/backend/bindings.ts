@@ -2200,12 +2200,12 @@ async aiPrices() : Promise<AiPriceList> {
     return await TAURI_INVOKE("ai_prices");
 },
 /**
- * Sets the price of the model `model` (USD for a million tokens in and out) and answers
- * with the list. An error for a price below 0 or that is no number.
+ * Sets the price of the model `model` to `rates` and answers with the list. An error for a
+ * price below 0 or that is no number.
  */
-async setAiPrice(model: string, input: number, output: number) : Promise<Result<AiPriceList, ErrorMessage>> {
+async setAiPrice(model: string, rates: AiRates) : Promise<Result<AiPriceList, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("set_ai_price", { model, input, output }) };
+    return { status: "ok", data: await TAURI_INVOKE("set_ai_price", { model, rates }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2218,6 +2218,77 @@ async setAiPrice(model: string, input: number, output: number) : Promise<Result<
 async resetAiPrices() : Promise<Result<AiPriceList, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("reset_ai_prices") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * *Merken* (#517): keeps the AI Directive that the open question `id` (a line `directive`)
+ * of the current conversation shows, as it is saved, for the open project; the AI gets it
+ * with every order from the next one on. It lies in the user-local folder, never in the
+ * project, and is no Undo Step. *Verwerfen* needs no call: the UI saves the question as
+ * `rejected`. An error, which keeps nothing, for a question that is not in the current
+ * conversation or decided already, and for a memory that cannot be read or written.
+ */
+async rememberAiDirective(id: string) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remember_ai_directive", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The AI Directives that hold in the open project (#518), the oldest first: those of the
+ * project (`project`) and those for every project (`global`). For a file that cannot be
+ * read `failure` says why; it is left as it is, and none of its directives holds. An error
+ * without an open project.
+ */
+async aiMemory() : Promise<Result<AiMemory, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("ai_memory") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Changes the text of the AI Directive `id` of the list `scope` (#518), from the next
+ * order on; kept is one line without characters nobody sees. An error, which changes
+ * nothing, for a text that is empty, longer than 500 characters or that of another
+ * directive, for a directive that is gone, and for a file that cannot be read or written.
+ */
+async editAiDirective(scope: AiDirectiveScope, id: string, text: string) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("edit_ai_directive", { scope, id, text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Makes the AI Directive `id` of the list `scope` hold where `to` says (#518), from the
+ * next order on: in every project, or only in the open one. One that is there already with
+ * the same text stays the only one. An error, which changes nothing, for a directive that
+ * is gone and for a file that cannot be read or written.
+ */
+async moveAiDirective(scope: AiDirectiveScope, id: string, to: AiDirectiveScope) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("move_ai_directive", { scope, id, to }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Deletes the AI Directive `id` of the list `scope` (#518), from the next order on. An
+ * error, which changes nothing, for one that is gone and for a file that cannot be read or
+ * written.
+ */
+async deleteAiDirective(scope: AiDirectiveScope, id: string) : Promise<Result<null, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_ai_directive", { scope, id }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2351,7 +2422,13 @@ export type AiChatLine =
  * A line of the system that failed (✗) because of the API key, none set or refused
  * (#218): the chat offers the way to *Einstellungen › Konten* with it.
  */
-{ kind: "account"; text: string }
+{ kind: "account"; text: string } | 
+/**
+ * The question whether to remember the AI Directive `text` (#517), with *Merken*
+ * ([`crate::Orchestrator::remember_ai_directive`] with `id`) and *Verwerfen* while it is
+ * `open`. The UI keeps the decision in `state`.
+ */
+{ kind: "directive"; id: string; text: string; state: AiDirectiveState }
 /**
  * A conversation as it is saved: its lines and the choice of provider and model that was
  * current. The AI Interaction Mode of the chat is not kept: a chat from before starts in
@@ -2425,6 +2502,66 @@ testRun?: AiTestRun | null }
  */
 export type AiDecision = "accept" | "reject"
 /**
+ * An AI Directive the user confirmed.
+ */
+export type AiDirective = { 
+/**
+ * The ID of the question it comes from, `<yyyymmdd>-<hhmmss>-<six hex digits>`.
+ */
+id: string; 
+/**
+ * One line of at most 500 characters.
+ */
+text: string; scope: AiDirectiveScope; 
+/**
+ * The ID of the conversation it comes from.
+ */
+source: string; 
+/**
+ * When the user confirmed it, RFC 3339 in UTC.
+ */
+created: string }
+/**
+ * The directives of one file of the memory.
+ */
+export type AiDirectiveList = { 
+/**
+ * The oldest first; none if the file cannot be read.
+ */
+directives: AiDirective[]; 
+/**
+ * Why the file cannot be read; it is left as it is, and none of its directives holds.
+ */
+failure?: string | null }
+/**
+ * Where an AI Directive holds.
+ */
+export type AiDirectiveScope = 
+/**
+ * In the project of its file.
+ */
+"project" | 
+/**
+ * In every project (`global.json`).
+ */
+"global"
+/**
+ * What became of the question about an AI Directive.
+ */
+export type AiDirectiveState = 
+/**
+ * The user has not decided; nothing is kept.
+ */
+"open" | 
+/**
+ * *Merken*: it holds from the next order on.
+ */
+"remembered" | 
+/**
+ * *Verwerfen*: nothing is kept.
+ */
+"rejected"
+/**
  * A Change Entry of an entry, named after its component.
  */
 export type AiEntryChange = { 
@@ -2456,7 +2593,12 @@ export type AiEntryStatus =
 /**
  * Approval (#223): rejected by the user, or with an entry it depends on.
  */
-"rejected"
+"rejected" | 
+/**
+ * Ended undecided (E3), e.g. by a new order; only in what the orchestrator keeps of an
+ * AI Change Set that ended (#565).
+ */
+"lapsed"
 /**
  * A file the user attached: it is read in the UI and lives only in the order.
  */
@@ -2505,6 +2647,18 @@ entityIds: string[];
  */
 unlockable: boolean }
 /**
+ * The AI Memory as the open project sees it: the directives of each scope.
+ */
+export type AiMemory = { 
+/**
+ * Those of the open project.
+ */
+project: AiDirectiveList; 
+/**
+ * Those for every project.
+ */
+global: AiDirectiveList }
+/**
  * The AI Interaction Mode of an order: how far the AI may go.
  */
 export type AiMode = 
@@ -2514,9 +2668,9 @@ export type AiMode =
  */
 "ask" | 
 /**
- * The AI changes the project directly (#222): it proposes changes with the tool
- * „Änderung vorschlagen“, and the valid entries of its AI Change Set are applied in
- * order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
+ * The AI changes the project directly (#222): it proposes changes with the tools
+ * „Änderung vorschlagen“ and „Patch vorschlagen“, and the valid entries of its AI Change
+ * Set are applied in order once it answered, as one Undo Step „KI: <Auftrag gekürzt>“.
  */
 "fullAccess" | 
 /**
@@ -2554,7 +2708,8 @@ export type AiOpenEntry = {
  */
 number: number; 
 /**
- * What the AI proposed, by the name of the command, e.g. „Wand anlegen“.
+ * What the AI proposed, by the name of the command, e.g. „Wand anlegen“; for an AI Patch
+ * the entry it changes, e.g. „Layer „Wand“ ändern“.
  */
 title: string; 
 /**
@@ -2586,7 +2741,12 @@ message?: string | null;
 /**
  * The question to the user when it is blocked by a lock for the AI (#226).
  */
-question?: AiLockQuestion | null }
+question?: AiLockQuestion | null; 
+/**
+ * What an AI Patch changes (#514): file, fields, old and new values, also when it is
+ * blocked; left out for a command and for a patch that never applied.
+ */
+patch?: AiPatch | null }
 /**
  * The open AI Change Set of the project, as the chat and the views show it.
  */
@@ -2701,9 +2861,75 @@ input: number;
  */
 output: number; 
 /**
+ * Of `input`: read from the provider's cache (#516).
+ */
+cacheRead?: number | null; 
+/**
+ * Of `input`: written to the provider's cache.
+ */
+cacheWrite?: number | null; 
+/**
  * Estimated costs in USD; 0 for a model without a price.
  */
 cost: number }
+/**
+ * What an AI Patch (#513) changes in its file, as the user sees it.
+ */
+export type AiPatch = { 
+/**
+ * The path of its file below the project folder, e.g. `cad/layers.json`.
+ */
+file: string; 
+/**
+ * What it changes, by the entries of the file and in their order; a component or the
+ * project is one entry. At least one.
+ */
+entries: AiPatchedEntry[]; 
+/**
+ * IDs of the 3D Objects it touches: the component it changes, or those that use a CAD
+ * Attribute it changes, also through others (a Surface through its Building Material).
+ */
+components: string[] }
+/**
+ * An entry of a file with the fields of it that an AI Patch changes.
+ */
+export type AiPatchedEntry = { 
+/**
+ * What the UI calls it, before the patch, e.g. „Layer „Wand““, „Wand wall-001“ or
+ * „Projekt“.
+ */
+name: string; 
+/**
+ * Its changed fields in the order of the file, at least one.
+ */
+fields: AiPatchedField[] }
+/**
+ * A field that an AI Patch changes.
+ */
+export type AiPatchedField = { 
+/**
+ * Its JSON Pointer in the file, e.g. `/entries/0/name`; that of a whole list whose length
+ * changes.
+ */
+pointer: string; 
+/**
+ * What the UI calls it, e.g. „Name“ or „Schicht 2: Dicke“; left out for a field without a
+ * name.
+ */
+label?: string | null; 
+/**
+ * Its kind, for showing its values, e.g. `length`; left out for a field without one.
+ */
+kind?: ParameterKind | null; before: ParameterState; after: ParameterState; 
+/**
+ * What the UI calls the value before when it is a choice or a reference, e.g. „Vollfläche“
+ * for `solid` or „Putz“ for `surface-plaster`; left out for any other value.
+ */
+beforeName?: string | null; 
+/**
+ * The same for the value after.
+ */
+afterName?: string | null }
 /**
  * The preview of an open AI Change Set: the scenes of the project after its open entries,
  * with only the components they create, change or delete, every wall and mesh of them
@@ -2732,13 +2958,9 @@ model: string;
  */
 name: string; 
 /**
- * USD for a million tokens of the request.
+ * What its tokens cost.
  */
-input: number; 
-/**
- * USD for a million tokens of the answer.
- */
-output: number; 
+rates: AiRates; 
 /**
  * Whether the user changed this price from the shipped one.
  */
@@ -2792,6 +3014,26 @@ modelsAsOf: string;
  */
 defaultModel: string }
 /**
+ * USD for a million tokens, each way the usage counts them (#516).
+ */
+export type AiRates = { 
+/**
+ * For the tokens of the request.
+ */
+input: number; 
+/**
+ * For the tokens of the answer.
+ */
+output: number; 
+/**
+ * For the tokens of the request read from the provider's cache.
+ */
+cacheRead: number; 
+/**
+ * For the tokens of the request written to the provider's cache.
+ */
+cacheWrite: number }
+/**
  * Where a local server runs and which model it answers with, as the user typed it. Empty
  * text: not set, the provider's standard address and the server's own model.
  */
@@ -2809,7 +3051,8 @@ model: string }
  */
 export type AiSetEntry = { 
 /**
- * What the AI proposed, by the name of the command, e.g. „Wand anlegen“.
+ * What the AI proposed, by the name of the command, e.g. „Wand anlegen“; for an AI Patch
+ * (#513) the entry it changes, e.g. „Layer „Wand“ ändern“.
  */
 title: string; status: AiEntryStatus; 
 /**
@@ -2823,9 +3066,14 @@ changes: AiEntryChange[];
  */
 warnings: string[]; 
 /**
- * Why a blocked entry is blocked: the kernel's message.
+ * Why a blocked entry is blocked: the kernel's message; why a lapsed one lapsed.
  */
-message?: string | null }
+message?: string | null; 
+/**
+ * What an AI Patch changes (#514); left out for a command and for a patch that does not
+ * apply.
+ */
+patch?: AiPatch | null }
 /**
  * A check of a test order and what the run found.
  */
@@ -2964,6 +3212,14 @@ input: number;
  * Tokens of the answers.
  */
 output: number; 
+/**
+ * Of `input`: read from the provider's cache; left out without any.
+ */
+cacheRead?: number | null; 
+/**
+ * Of `input`: written to the provider's cache.
+ */
+cacheWrite?: number | null; 
 /**
  * Estimated costs in USD at the price list of now.
  */

@@ -388,7 +388,7 @@ fn the_guide_of_version_6_names_the_new_shapes_and_a_second_opening_does_not_cha
     assert_eq!(second.status, AiOrderStatus::Answered, "{:?}", second.lines);
     let guide = read_guide(1);
     assert!(
-        guide.contains("<!-- Version der Agent-Doku: 12 -->"),
+        guide.contains("<!-- Version der Agent-Doku: 15 -->"),
         "{:?}",
         guide.lines().take(3).collect::<Vec<_>>()
     );

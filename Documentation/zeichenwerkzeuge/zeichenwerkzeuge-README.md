@@ -6,6 +6,12 @@ Weil jedes Werkzeug parametrisch ist, steht hinter jedem Bauteil ein **Graph aus
 
 Die Stand-Angaben sind in der [Übersicht](../Documentation-README.md#stand-begriffe) erklärt.
 
+## Bedienung
+
+### Welche Werkzeuge gibt es
+<!-- Stichwörter: Werkzeugleiste, Funktionen, Bauteile, Überblick -->
+Im Grundriss ist immer genau ein Werkzeug aktiv: **Auswahl** (Taste Q), **Wand** (W), **Decke** (F), **Fenster** (N), **Tür** (D), **Messen** (M) und **Markierungsbereich** (ohne Taste). Ein Klick auf den Knopf in der Werkzeugleiste oder die Taste schaltet es ein, Escape führt Schritt für Schritt zurück zur Auswahl. Fenster und Tür sitzen immer in einer Wand. Andere Bauteile wie Treppe, Dach oder Stütze lassen sich noch nicht zeichnen.
+
 ## 3D-Werkzeuge
 
 **Umfang im MVP** (beschlossen am 12.10.2026, angepasst am 13.10.2026): Die Werkzeuge mit Priorität gehören ins MVP. Die **Priorität** legt nur die Reihenfolge fest, in der sie gebaut werden: zuerst die mit Priorität 1.

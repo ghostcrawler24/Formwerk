@@ -12,6 +12,8 @@
 | Gelände (Netz) | Beschlossen am 21.10.2026 (B7) | Import oder Freiform | – |
 | Overrides an einzelnen Instanzen eines Moduls | Beschlossen am 21.10.2026 (J2): Module kommen ins MVP, Instanzen sind aber reine Kopien des Originals | Modul auflösen und als einzelne Bauteile weiterbearbeiten | [0099](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0099-mvp-repeated-objects-are-separate-records.md) |
 
+<!-- read_help geplant: Geländer, Dachfenster, Vorhangfassade, Haustechnik, Gelände, Module -->
+
 ## Jetzt im MVP
 
 Diese Werkzeuge waren laut ADR zurückgestellt und gehören jetzt ins MVP. Ihre ADRs werden angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).

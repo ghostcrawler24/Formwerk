@@ -24,7 +24,7 @@ pub const MESSAGES_URL: &str = "https://api.anthropic.com/v1/messages";
 const API_VERSION: &str = "2023-06-01";
 
 /// The model of a request without one: the current Opus.
-pub const STANDARD_MODEL: &str = "claude-opus-5-5";
+pub const STANDARD_MODEL: &str = "claude-opus-5-6";
 
 /// Claude as an [`AiProvider`]: it needs an API key ([`KeyUse::Required`]) and sends each
 /// request to the Messages API.
@@ -52,6 +52,10 @@ impl AiProvider for ClaudeProvider {
             .key
             .as_ref()
             .ok_or_else(|| AiError::new(AiErrorKind::NoKey, ""))?;
+        let model = request::model(request);
+        if let Some(failure) = models::retired(model) {
+            return Err(failure);
+        }
         let headers = [
             ("x-api-key", key.expose()),
             ("anthropic-version", API_VERSION),
@@ -60,7 +64,7 @@ impl AiProvider for ClaudeProvider {
             .transport
             .post_json(MESSAGES_URL, &headers, &request::body(request))
             .map_err(|error| AiError::new(AiErrorKind::Network, error.message))?;
-        response::response(reply.status, &reply.body)
+        response::response(reply.status, &reply.body, model)
     }
 
     fn key_use(&self) -> KeyUse {

@@ -9,7 +9,7 @@ import {
   type ModelScene,
 } from "./ModelViewport";
 import type { ViewportProposal } from "./Proposed";
-import type { ViewportPointerStyle } from "./ViewportTypes";
+import type { ViewportPointerStyle, ViewportReveal } from "./ViewportTypes";
 import "./Viewport.css";
 
 export interface ModelViewportViewProps {
@@ -49,6 +49,8 @@ export interface ModelViewportViewProps {
   camera?: ModelCamera | null;
   /** See {@link ModelViewportOptions.onCamera}. */
   onCamera?: (camera: ModelCamera) => void;
+  /** Each new value brings its components into view (see {@link ModelViewport.reveal}). */
+  reveal?: ViewportReveal | null;
 }
 
 /** For {@link ModelViewportViewProps.highlighted} left out: the same empty set every render. */
@@ -74,6 +76,7 @@ export function ModelViewportView({
   comparison = null,
   camera = null,
   onCamera,
+  reveal = null,
 }: ModelViewportViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<ModelViewport | null>(null);
@@ -125,6 +128,13 @@ export function ModelViewportView({
   useLayoutEffect(() => {
     viewport.current?.setProposed(proposed);
   }, [proposed]);
+
+  // After the scene and the proposal, whose components it finds.
+  useLayoutEffect(() => {
+    if (reveal !== null) {
+      viewport.current?.reveal(reveal.entityIds);
+    }
+  }, [reveal]);
 
   useLayoutEffect(() => {
     viewport.current?.setPointerStyle(pointerStyle);

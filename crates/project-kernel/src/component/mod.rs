@@ -34,6 +34,7 @@ use serde_json::Value;
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::plan_area::PlanPart;
 use crate::polygon::Vertex;
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
@@ -82,6 +83,13 @@ pub trait ComponentModule: Sync {
     /// millimetre; a value unreadable in the record is left out. None for a kind without.
     fn key_values(&self, _snapshot: &ProjectSnapshot, _json: &Value) -> Vec<(&'static str, Value)> {
         Vec::new()
+    }
+
+    /// The fields of a criterion („Nach Kriterien auswählen“) that a component of the kind has
+    /// a value for, beside those every component has, e.g. `host` of a window; see
+    /// [`crate::criterion_fields`]. None for a kind without.
+    fn criteria(&self) -> &'static [&'static str] {
+        &[]
     }
 
     /// The standard value of each parameter of [`ComponentModule::parameter_list`] in
@@ -141,6 +149,16 @@ pub trait ComponentModule: Sync {
     /// other.
     fn join_plan(&self, _snapshot: &ProjectSnapshot, _json: &Value) -> Option<Vec<Vec<Vertex>>> {
         None
+    }
+
+    /// Where the body of the component `json` lies in plan (#520), for the criteria
+    /// `insideArea` and `touchesArea`: one part or more, none where its values are unreadable.
+    /// The rectangle of its bounding box for a kind that does not know better.
+    fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
+        self.bounding_box(snapshot, json)
+            .iter()
+            .map(PlanPart::of_box)
+            .collect()
     }
 
     /// The quantities of the component `json` by name, e.g. `length` and `volume` of a wall,

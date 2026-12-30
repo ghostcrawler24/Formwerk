@@ -28,7 +28,7 @@ export function ChangesPanel({
   const target = useCurrentSelectionTarget(targets);
   const show = (entityId: string) => {
     target?.select([entityId], "replace");
-    target?.reveal?.(entityId);
+    target?.reveal?.([entityId]);
   };
   return (
     <div className="changes-panel">

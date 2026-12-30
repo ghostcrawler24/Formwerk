@@ -20,6 +20,8 @@ Eine **Freiform** (*Freeform*) ist ein Element, das zu **keinem Zeichenwerkzeug*
 - **Statt Morph und Schale** (beschlossen am 21.10.2026, B8): Archicad hat dafür zwei eigene Werkzeuge; in Formwerk deckt die Freiform beides ab. Dazu kommt **Push/Pull** im 3D wie beim Morph: Man zieht eine Fläche, und Formwerk **ändert den Graphen**, nie ein Mesh. Gibt es einen passenden Parameter (Länge eines *Extrude*, Abstand eines *Offset*), ändert sich dieser; sonst hängt Push/Pull an der getroffenen Fläche einen Node *Extrude* an (siehe [Leitplanken](../archicad-funktionen.md#node-flow)). An Werkzeug-Bauteilen ändert Push/Pull nur Parameter des Haupt-Nodes (Höhe, Kante des Umrisses). Braucht [Arbeiten im 3D](../ui/ui-README.md#auswahl-nach-archicad).
 - **Name:** beschlossen am 12.10.2026, vorher Arbeitstitel *Base*. Gewählt, weil *Base* mit *Base Storey Reference* kollidiert hätte.
 
+<!-- read_help geplant: Freiform -->
+
 ## Offen
 
 - **Felder** der Datei sind nicht festgelegt.

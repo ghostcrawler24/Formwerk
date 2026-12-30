@@ -120,7 +120,7 @@ pub enum ParameterGroup {
 /// record a changed parameter of the Working Changes and the merge can be (#375): the axis
 /// `[[x, y, z], …]` and the outline `[{ point, bulge }, …]` in metres, the connections of
 /// one end of a wall `[{ wallRef, end }, …]` and all of them by end.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterKind {
     Length,

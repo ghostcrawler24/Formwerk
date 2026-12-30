@@ -24,10 +24,15 @@ use std::collections::BTreeMap;
 use geometry::GeometryEngine;
 use project_kernel::{ChangeOperation as KernelOperation, ProjectSnapshot, ProvenanceResultEntry};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::AiMode;
-use super::change_set::{AiEntryChange, AiEntryStatus, ChangeSet, EntryCheck, SetEntry};
+use super::change_set::{
+    AiEntryChange, AiEntryStatus, AiSetEntry, ChangeSet, EntryCheck, SetEntry,
+};
+use super::chat::SetOutcome;
 use super::lock_question::AiLockQuestion;
+use super::patch_fields::AiPatch;
 use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries};
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
@@ -59,7 +64,8 @@ pub struct AiOpenSet {
 pub struct AiOpenEntry {
     /// Its number in the set, from 1, which [`Orchestrator::decide_ai_entries`] takes.
     pub number: u32,
-    /// What the AI proposed, by the name of the command, e.g. „Wand anlegen“.
+    /// What the AI proposed, by the name of the command, e.g. „Wand anlegen“; for an AI Patch
+    /// the entry it changes, e.g. „Layer „Wand“ ändern“.
     pub title: String,
     /// `open`, or `blocked` when it is not valid on the project as it is now.
     pub status: AiEntryStatus,
@@ -79,6 +85,11 @@ pub struct AiOpenEntry {
     /// The question to the user when it is blocked by a lock for the AI (#226).
     #[specta(optional)]
     pub question: Option<AiLockQuestion>,
+    /// What an AI Patch changes (#514): file, fields, old and new values, also when it is
+    /// blocked; left out for a command and for a patch that never applied.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub patch: Option<AiPatch>,
 }
 
 /// What the entries of an open AI Change Set do to a component, as the preview marks it.
@@ -113,9 +124,8 @@ pub enum AiDecision {
 
 /// The open AI Change Set of the project with the decisions so far.
 pub(crate) struct OpenSet {
-    pub(super) order_text: String,
     /// What the Provenance Log records of the order (#227).
-    record: OrderRecord,
+    pub(super) record: OrderRecord,
     pub(super) set: ChangeSet,
     /// Per entry: `Accepted`, `Rejected`, or `None` while not decided.
     pub(super) decisions: Vec<Option<AiEntryStatus>>,
@@ -166,6 +176,10 @@ pub(crate) struct FinishedSet {
     pub(crate) record: OrderRecord,
     /// The result of every entry in the order the AI proposed them, with its decision.
     pub(crate) entries: Vec<ProvenanceResultEntry>,
+    /// Every entry as it ended, for the conversation of the order (#565).
+    ended: Vec<AiSetEntry>,
+    /// What the AI proposed with the entries that lapsed.
+    lapsed: Vec<Value>,
 }
 
 impl Orchestrator {
@@ -202,11 +216,12 @@ impl Orchestrator {
                     warnings: shown.warnings,
                     message: shown.message,
                     question: entry.question(),
+                    patch: shown.patch,
                 }
             })
             .collect();
         Some(AiOpenSet {
-            order: open.order_text.clone(),
+            order: open.record.request.clone(),
             entries,
             preview: open.preview.clone(),
         })
@@ -255,7 +270,7 @@ impl Orchestrator {
             AiDecision::Accept => {
                 let snapshot = self.with_id_scheme(self.current_project()?.snapshot.clone());
                 open.set.recheck_on(snapshot, &indices, &self.profiler);
-                let applied = self.apply_ai_entries(&mut open.set, &indices, &open.order_text);
+                let applied = self.apply_ai_entries(&mut open.set, &indices, &open.record);
                 let applied = match applied {
                     Ok(applied) => applied.applied,
                     Err(error) => {
@@ -343,7 +358,6 @@ impl Orchestrator {
             record
         };
         self.ai.open_set = Some(OpenSet {
-            order_text: record.request.clone(),
             record,
             set,
             decisions,
@@ -425,9 +439,14 @@ impl Orchestrator {
     }
 
     /// No entry of an AI Change Set is open any more, or it lapsed: the Provenance Log of the
-    /// order is written (#227). If that fails, the reason waits in
+    /// order is written (#227), and its conversation keeps what became of the entries (#565). If
+    /// the log fails, the reason waits in
     /// [`super::AiState::log_failure`] for the next decision, answer or order to tell it.
     fn ai_set_finished(&mut self, finished: FinishedSet) {
+        if let Some(place) = &finished.record.place {
+            let outcome = SetOutcome::new(place, finished.ended, finished.lapsed);
+            self.save_set_outcome(place, outcome);
+        }
         if let Err(error) = self.write_ai_provenance(&finished.record, finished.entries) {
             self.ai.log_failure = Some(log_failure(&error));
         }
@@ -485,33 +504,46 @@ impl OpenSet {
     /// entry that was never open is blocked; one that was lapsed (E3): for `lapse` while it
     /// is still open, or because a change of the user made it invalid.
     fn finished(self, lapse: Option<Lapse>) -> FinishedSet {
-        let entries = self
-            .set
-            .entries()
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| !self.logged[*index])
-            .flat_map(|(index, entry)| match self.decisions[index] {
-                Some(decision) => result_entries(entry, decision),
-                None if !self.was_open[index] => result_entries(entry, AiEntryStatus::Blocked),
-                None => match lapse {
+        let mut entries = Vec::new();
+        let mut ended = Vec::new();
+        let mut lapsed = Vec::new();
+        for (index, entry) in self.set.entries().iter().enumerate() {
+            let decided = match self.decisions[index] {
+                None if !self.was_open[index] => Some(AiEntryStatus::Blocked),
+                decision => decision,
+            };
+            let results = if let Some(status) = decided {
+                ended.push(entry.shown(status));
+                result_entries(entry, status)
+            } else {
+                let reason = match lapse {
                     Some(lapse) if entry.is_valid() || entry.is_locked() => {
-                        lapsed_entries(entry, lapse.reason())
+                        lapse.reason().to_string()
                     }
                     _ => {
                         let message = entry.shown(AiEntryStatus::Blocked).message;
-                        let reason = format!(
+                        format!(
                             "durch eine Änderung ungültig: {}",
                             message.unwrap_or_default()
-                        );
-                        lapsed_entries(entry, &reason)
+                        )
                     }
-                },
-            })
-            .collect();
+                };
+                ended.push(AiSetEntry {
+                    message: Some(reason.clone()),
+                    ..entry.shown(AiEntryStatus::Lapsed)
+                });
+                lapsed.push(entry.proposal.input());
+                lapsed_entries(entry, &reason)
+            };
+            if !self.logged[index] {
+                entries.extend(results);
+            }
+        }
         FinishedSet {
             record: self.record,
             entries,
+            ended,
+            lapsed,
         }
     }
 

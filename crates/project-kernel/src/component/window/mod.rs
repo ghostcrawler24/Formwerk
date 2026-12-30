@@ -20,6 +20,7 @@ use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{
     ParameterDefinition, ParameterSetting, ParameterValue, check_condition, component, values_of,
 };
+use crate::plan_area::PlanPart;
 use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
@@ -52,6 +53,10 @@ impl ComponentModule for Window {
             "Die Übersicht nennt beim Fenster shape, wenn es kein Rechteck ist (wie sie mit dem Typ gilt), und beim Eckfenster cornerPartner, die ID der Partnerwand (fehlt ohne L-Ecke), und cornerLegWidth, die Breite des zweiten Schenkels.",
             "Das Fenster liegt auf einem Layer des Projekts (layerRef).",
         ]
+    }
+
+    fn criteria(&self) -> &'static [&'static str] {
+        &["windowType", "typeRef", "host"]
     }
 
     fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
@@ -158,6 +163,10 @@ impl ComponentModule for Window {
 
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         opening::bounding_box(snapshot, json)
+    }
+
+    fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
+        opening::plan_parts(snapshot, json)
     }
 
     fn quantities(

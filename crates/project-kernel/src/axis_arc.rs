@@ -9,7 +9,8 @@
 
 use std::f64::consts::PI;
 
-use crate::plane::{Circle, Line, line_circle_crossings};
+use crate::plane::{Circle, Line, TOLERANCE, line_circle_crossings};
+use crate::polygon::Vertex;
 
 /// The circular arc of a wall's axis in plan, in project coordinates (metres).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -140,6 +141,32 @@ impl AxisArc {
             }
         }
         (min, max)
+    }
+
+    /// The outline in plan of what runs along the arc from `from` to `to` metres (`from` <
+    /// `to`) between the faces `right` and `left` across it: a ring sector, or one that comes
+    /// to a point at the centre where a face would lie beyond it (#520).
+    pub(crate) fn sector(&self, [from, to]: [f64; 2], [right, left]: [f64; 2]) -> Vec<Vertex> {
+        let bulge = (self.sweep * (to - from) / self.length() / 4.0).tan();
+        let corner = |along: f64, across: f64, bulge: f64| Vertex {
+            point: self.point(along, across),
+            bulge,
+        };
+        let (inner, outer) = if self.radius_across(right) < self.radius_across(left) {
+            (right, left)
+        } else {
+            (left, right)
+        };
+        let mut ring = vec![corner(from, outer, bulge), corner(to, outer, 0.0)];
+        if self.radius_across(inner) > TOLERANCE {
+            ring.extend([corner(to, inner, -bulge), corner(from, inner, 0.0)]);
+        } else {
+            ring.push(Vertex {
+                point: self.centre,
+                bulge: 0.0,
+            });
+        }
+        ring
     }
 
     /// Area of the ring sector between `right` and `left` across the arc (metres, as

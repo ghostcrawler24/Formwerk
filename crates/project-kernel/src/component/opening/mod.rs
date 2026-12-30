@@ -28,12 +28,13 @@ use super::placement::CoordinateFrame;
 use super::shape::{
     aabb_from_points, normalized_vector, offset_point, plan_point, round_length, round_quantity,
 };
-use super::wall::wall_faces;
+use super::wall::{plan_piece, wall_faces};
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
 use crate::numerical_interpretation::{
     number_field, resolved_wall_height, wall_axis, wall_axis_arc, wall_axis_length,
 };
+use crate::plan_area::PlanPart;
 use crate::representation::{EntityKind, object_host_reference, string_field};
 use crate::slab_from_walls::enclosed_by_axes;
 use crate::validation::ValidationDiagnostic;
@@ -430,6 +431,31 @@ pub(super) fn bounding_box(snapshot: &ProjectSnapshot, json: &Value) -> Option<B
     }
 
     Some(aabb_from_points(&points))
+}
+
+/// Where the opening `json` lies in plan (#520): across the whole thickness of its wall, as
+/// wide as it is and as far across as the wall leans between its bottom and its top; a corner
+/// window with its second leg in the partner wall, each leg up to the crossing of the axes.
+pub(super) fn plan_parts(snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
+    let part = |json: &Value| {
+        let host = snapshot.first_object(object_host_reference(json)?)?;
+        let host_json = snapshot.record(host.record_path())?.json()?;
+        let OpeningPlacement {
+            center_distance,
+            width,
+            height,
+        } = OpeningPlacement::of(json)?;
+        let bottom =
+            height::bottom_above_floor(snapshot, host_json, json, height, &height::BOTTOM_KEYS)?;
+        plan_piece(
+            snapshot,
+            host_json,
+            [center_distance - width / 2.0, center_distance + width / 2.0],
+            [bottom, bottom + height],
+        )
+    };
+    let leg = corner::leg_of(snapshot, json).and_then(|(_, leg)| part(&leg));
+    part(json).into_iter().chain(leg).collect()
 }
 
 /// Width, height, the distance of the centre of the opening `json` from the start of its

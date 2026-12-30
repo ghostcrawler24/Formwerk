@@ -1,0 +1,28 @@
+/* Frage der KI, ob sie eine Vorgabe merken soll (#517): Wortlaut, Merken, Verwerfen. */
+.ai-chat-from-directive {
+  align-self: stretch;
+  max-width: none;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.ai-directive {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-directive-title {
+  font-weight: 600;
+}
+
+.ai-directive-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.ai-directive-refusal {
+  color: var(--danger);
+}

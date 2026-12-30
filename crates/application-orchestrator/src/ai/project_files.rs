@@ -1,7 +1,7 @@
 //! Reading the text files of the project for the AI (#285): which paths it may name and the
 //! text of such a file as the snapshot of the open project holds it (not the disk, so it
 //! fits the overview and the check). The check of the path ([`allowed_path`]) is separate
-//! from the reading, so the patch prototype (#289) uses it with its own places
+//! from the reading, so the AI Patch (#513) uses it with its own places
 //! ([`PATCH_PLACES`]).
 
 use std::path::{Path, PathBuf};
@@ -27,7 +27,7 @@ pub(crate) const READ_PLACES: Places = Places {
     folders: &["objects", "cad", SCHEMA_FOLDER],
 };
 
-/// What the patch prototype (#289) may change: the same places without `AGENTS.md` and
+/// What an AI Patch (#513) may change: the same places without `AGENTS.md` and
 /// `schema/`.
 pub(crate) const PATCH_PLACES: Places = Places {
     files: &["project.json", "storeys.json"],
@@ -140,7 +140,7 @@ pub(crate) fn read_file(
 /// The message for the file `relative` that `snapshot` does not have. If its name names a
 /// component of the project, e.g. `objects/window-001/object.json` for a Subblock in the
 /// folder of its host, the message says where its file lies.
-fn not_found(snapshot: &ProjectSnapshot, relative: &Path) -> String {
+pub(super) fn not_found(snapshot: &ProjectSnapshot, relative: &Path) -> String {
     let message = format!("Datei „{}“ nicht gefunden.", shown(relative));
     // `objects/<ID>/object.json` names its folder, `objects/<Host-ID>/<ID>.json` its file.
     let id = match relative.file_stem().and_then(|stem| stem.to_str()) {
@@ -150,8 +150,7 @@ fn not_found(snapshot: &ProjectSnapshot, relative: &Path) -> String {
             .and_then(|name| name.to_str()),
         stem => stem,
     };
-    let Some(object) = id.and_then(|id| snapshot.objects().iter().find(|object| object.id() == id))
-    else {
+    let Some(object) = id.and_then(|id| snapshot.first_object(id)) else {
         return message;
     };
     format!(
