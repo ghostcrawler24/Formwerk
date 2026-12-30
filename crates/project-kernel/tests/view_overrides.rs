@@ -93,6 +93,12 @@ fn setting_changing_and_removing_are_one_undo_step_each() {
         })
     );
     let with_color = files(&fixture);
+    let uses = |project: &ProjectSnapshot| {
+        let usages = cad_attribute_usages(project);
+        usages.get("line-type-002").copied().unwrap_or_default()
+    };
+    // „Gestrichelt“ is that of the supplied Umbau-Filters for a demolition (#587).
+    let by_filters = uses(&load(&fixture));
 
     let changed = set(
         &fixture,
@@ -127,9 +133,9 @@ fn setting_changing_and_removing_are_one_undo_step_each() {
         ]
     );
     assert_eq!(
-        cad_attribute_usages(&project).get("line-type-002"),
-        Some(&1),
-        "the Line Type is in use"
+        uses(&project),
+        by_filters + 1,
+        "the override uses the Line Type"
     );
     let with_all = files(&fixture);
 
