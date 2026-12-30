@@ -28,7 +28,8 @@ Diese ADRs werden an die Beschlüsse ab dem 12.10.2026 **angepasst**. Sie liegen
 | --- | --- | --- | --- |
 | Remote-Git | Rein lokal, kein Push/Pull (0030) | Push/Pull mit GitHub | – |
 | Merge | Nur Branches vergleichen (0031) | Echtes Mergen mit Konfliktlösung | [ADR 0016](../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md) |
-| Treppe, Dach | Später (0101, 0102) | Im MVP | – |
+| Treppe | Später, bis dahin Import oder Grundkörper (0102) | Im MVP, gebaut mit M6 ([Nachtrag](#nachtrag-zu-adr-0102-treppe)) | – |
+| Dach | Später (0101) | Im MVP | – |
 | Stütze, Balken | Im MVP (0075–0084) | Später (beschlossen am 13.10.2026). Das Geländer (0103) bleibt später. | – |
 | Wandachse | Nur gerade Strecken (0064) | Auch gebogen; dazu schräge Wände (beschlossen am 13.10.2026) | – |
 | Wandanschlüsse | Nur aus der Geometrie abgeleitet (0065) | Verknüpfung wird gespeichert (Fangen, Polywand); die Form der Ecke wird berechnet (beschlossen am 14.10.2026) | – |
@@ -51,6 +52,10 @@ Diese ADRs werden an die Beschlüsse ab dem 12.10.2026 **angepasst**. Sie liegen
 | Wiederholte Objekte | Nur einzelne Kopien (0099) | Module als verknüpfte Instanzen im Projekt; Overrides an Instanzen später (beschlossen am 21.10.2026) | – |
 | Bauteillisten | Später (0126) | Listen als View im MVP (beschlossen am 21.10.2026) | – |
 | IDs beim Merge | Gleiche neue ID beim Merge umnummeriert ([ADR 0016](../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md), [#367](https://github.com/ghostcrawler24/Formwerk/issues/367), Formwerk M8) | Branch-ID im Branch, Main-ID beim ersten Ankommen in `main`, kein Umnummerieren (beschlossen am 23.11.2026, gebaut in M9.3 mit [#454](https://github.com/ghostcrawler24/Formwerk/issues/454) bis [#467](https://github.com/ghostcrawler24/Formwerk/issues/467)) | [ADR 0019](../docs/adr/0019-id-system-branch-id-und-main-id.md) |
+
+### Nachtrag zu ADR 0102: Treppe
+
+30.12.2026, gebaut mit M6 (Spec [#574](https://github.com/ghostcrawler24/Formwerk/issues/574)). Die Treppe ist kein Import und kein Grundkörper, sondern eine eigene Bauteilart `stair` (Block, IDs `stair-001`), gebaut nach dem Component Module von [ADR 0010](../docs/adr/0010-modul-pro-bauteilart.md). Gespeichert sind die Lauflinie und die Eingaben; Steigungen, Auftritt, Läufe und Podeste berechnet der Kernel. Gerade, L- und U-Treppe mit Podest, massiv oder mit Wangen, mit einfachem Handlauf; gewendelte Stufen und Spindeltreppe experimentell. Keine Treppentypen. Die Treppe ändert nie die Decke: Den Ausschnitt zeichnet man von Hand, mit M20 kommt der Durchbruch. Geländer, Holmtreppe und Normprüfer bleiben später. Beschreibung: [Treppe](zeichenwerkzeuge/treppe.md).
 
 ## Noch offen
 
