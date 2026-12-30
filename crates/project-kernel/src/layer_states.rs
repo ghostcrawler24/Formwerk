@@ -71,14 +71,6 @@ impl LayerState {
     }
 }
 
-/// What the Layer Combination `id` of `snapshot` says of the Layers; `None` if the project has
-/// no such combination, so that its Layers count.
-pub fn layer_states(snapshot: &ProjectSnapshot, id: &str) -> Option<LayerStates> {
-    snapshot
-        .cad_attribute_of(CadAttributeKind::LayerCombination, id)
-        .map(|combination| LayerStates::of(combination.json()))
-}
-
 impl LayerStates {
     /// What `combination`, the fields of a Layer Combination, says of the Layers.
     pub fn of(combination: &Value) -> Self {

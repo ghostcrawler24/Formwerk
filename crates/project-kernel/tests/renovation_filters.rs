@@ -5,8 +5,8 @@
 use project_kernel::{
     CadAttributeEdit, CadAttributeKind, ChangeOutcome, ChangeStatus, MergeInfo, MergeSession,
     ParameterSetting, ParameterValue, ProjectChange, ValidationSeverity, apply_change,
-    cad_attribute_usages, create_project, hidden_renovation_statuses, load_project,
-    renovation_filters, validate_project,
+    cad_attribute_usages, create_project, load_project, renovation_filter, renovation_filters,
+    statuses_hidden_by, validate_project,
 };
 use serde_json::{Value, json};
 
@@ -118,7 +118,9 @@ fn supplied_new() -> Vec<(String, String)> {
 }
 
 fn hidden(fixture: &ProjectFixture, chosen: Option<&str>) -> Vec<&'static str> {
-    hidden_renovation_statuses(&load_project(fixture.path()).unwrap(), chosen)
+    renovation_filter(&load_project(fixture.path()).unwrap(), chosen)
+        .map(|filter| statuses_hidden_by(filter.json()))
+        .unwrap_or_default()
 }
 
 #[test]

@@ -3,8 +3,8 @@
 //! combination has per Layer. The locks stay as the project has them, and nothing is written.
 
 use project_kernel::{
-    ProjectSnapshot, derive_wall_parameters, layer_states, load_project, objects_on_hidden_layers,
-    objects_on_locked_layers, objects_on_wireframe_layers,
+    CadAttributeKind, LayerStates, ProjectSnapshot, derive_wall_parameters, load_project,
+    objects_on_hidden_layers, objects_on_locked_layers, objects_on_wireframe_layers,
 };
 use serde_json::{Value, json};
 
@@ -85,7 +85,10 @@ fn row(layer: &str, visible: bool, locked: bool, wireframe: bool, group: u32) ->
 
 /// The state of `snapshot` a view with the combination `id` shows.
 fn shown(snapshot: &ProjectSnapshot, id: &str) -> Option<ProjectSnapshot> {
-    snapshot.with_layer_states(&layer_states(snapshot, id).expect("the project has it"))
+    let combination = snapshot
+        .cad_attribute_of(CadAttributeKind::LayerCombination, id)
+        .expect("the project has it");
+    snapshot.with_layer_states(&LayerStates::of(combination.json()))
 }
 
 /// How many walls the end of `wall-001` is cut against.
@@ -147,5 +150,4 @@ fn a_combination_that_says_nothing_else_makes_no_other_state() {
     ] {
         assert!(shown(&snapshot, id).is_none(), "{id}");
     }
-    assert!(layer_states(&snapshot, "layer-combination-009").is_none());
 }

@@ -99,11 +99,6 @@ impl OverrideDisplay {
         }
     }
 
-    /// Whether an Override-Regel draws.
-    pub(crate) fn has_rules(&self) -> bool {
-        !self.rules.is_empty()
-    }
-
     /// What they say of the components of `snapshot`: the criteria of each rule are evaluated
     /// once for the whole state, and the View Overrides are gone through once. Criteria that
     /// are not valid (a Validation Error names them) hit nothing. A component is drawn in the

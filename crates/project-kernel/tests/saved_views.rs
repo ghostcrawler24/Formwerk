@@ -44,9 +44,10 @@ fn a_saved_view_is_loaded_with_its_scale_region_combinations_and_style() {
             width: 6.0
         })
     );
-    let combination = first.combination(&project, CadAttributeKind::LayerCombination);
-    assert_eq!(combination.map(|entry| entry.name()), Some("Umbau"));
-    assert_eq!(first.combination_reference(CadAttributeKind::PenSet), None);
+    let settings = first.settings();
+    let combination = settings.applied(&project, CadAttributeKind::LayerCombination);
+    assert_eq!(combination.unwrap()["name"], "Umbau");
+    assert_eq!(settings.combination(CadAttributeKind::PenSet), None);
     assert_eq!(first.display_style(), Some("wireframe"));
 
     assert_eq!((second.name(), second.scale()), ("Übersicht", 200.0));
@@ -92,15 +93,14 @@ fn a_missing_combination_is_a_warning_and_the_standard_counts() {
         ]
     );
     assert!(validate_project(&project).is_success());
-    let saved_view = &project.saved_views()[0];
+    let settings = project.saved_views()[0].settings();
     assert_eq!(
-        saved_view.combination_reference(CadAttributeKind::PenSet),
-        Some("pen-set-009")
+        settings.combination(CadAttributeKind::LayerCombination),
+        Some("layer-combination-009")
     );
-    assert!(
-        saved_view
-            .combination(&project, CadAttributeKind::PenSet)
-            .is_none()
+    assert_eq!(
+        settings.applied(&project, CadAttributeKind::LayerCombination),
+        None
     );
 }
 

@@ -6,8 +6,8 @@
 use project_kernel::{
     Appearance, CadAttributeEdit, CadAttributeKind, ChangeOutcome, ChangeStatus, Criterion,
     MergeInfo, MergeSession, OverrideRule, ParameterSetting, ParameterValue, ProjectChange,
-    ValidationSeverity, apply_change, cad_attribute_usages, create_project, load_project,
-    override_rules, validate_project,
+    ProjectSnapshot, SavedViewSettings, ValidationSeverity, apply_change, cad_attribute_usages,
+    create_project, load_project, validate_project,
 };
 use serde_json::{Value, json};
 
@@ -85,8 +85,13 @@ fn messages(fixture: &ProjectFixture, severity: ValidationSeverity) -> Vec<Strin
         .collect()
 }
 
-fn chosen(ids: &[&str]) -> Vec<String> {
-    ids.iter().map(|id| id.to_string()).collect()
+/// The rules that draw a Saved View that names those with `ids`.
+fn rules_drawn(snapshot: &ProjectSnapshot, ids: &[&str]) -> Vec<OverrideRule> {
+    let view = SavedViewSettings {
+        override_rules: ids.iter().map(|id| id.to_string()).collect(),
+        ..SavedViewSettings::default()
+    };
+    view.applied_rules(snapshot)
 }
 
 /// The criteria „Typ ist `object_type`“.
@@ -146,13 +151,13 @@ fn the_chosen_rules_come_in_the_order_of_the_choice_with_all_they_say() {
     assert_eq!(messages(&fixture, ValidationSeverity::Error), [""; 0]);
     let snapshot = load_project(fixture.path()).unwrap();
 
-    let rules = override_rules(
+    let rules = rules_drawn(
         &snapshot,
-        &chosen(&[
+        &[
             "override-rule-002",
             "override-rule-099",
             "override-rule-001",
-        ]),
+        ],
     );
 
     assert_eq!(
@@ -177,7 +182,7 @@ fn the_chosen_rules_come_in_the_order_of_the_choice_with_all_they_say() {
             },
         ]
     );
-    assert_eq!(override_rules(&snapshot, &[]), []);
+    assert_eq!(rules_drawn(&snapshot, &[]), []);
 }
 
 #[test]
@@ -224,8 +229,8 @@ fn a_missing_criteria_set_is_a_warning_and_the_rule_hits_nothing() {
         ]
     );
     let snapshot = load_project(fixture.path()).unwrap();
-    let both = chosen(&["override-rule-001", "override-rule-002"]);
-    assert_eq!(override_rules(&snapshot, &both), []);
+    let both = ["override-rule-001", "override-rule-002"];
+    assert_eq!(rules_drawn(&snapshot, &both), []);
 }
 
 #[test]

@@ -23,7 +23,7 @@
 //! without `region` it shows the whole View, without a reference or `display.style` the
 //! standard counts; without `overrideRuleRefs` no Override-Regel draws, and of two in it the later
 //! one wins (`override_rules.rs`). A reference to a combination or a rule the project lacks is only
-//! a warning, and it is drawn without it ([`SavedView::combination`]). The merge takes a Saved View
+//! a warning, and it is drawn without it ([`SavedViewSettings::applied`]). The merge takes a Saved View
 //! per field like a Note. What a user sets of it, one [`SavedViewSetting`] each, stays in the
 //! session until „Saved View speichern“ writes it (#581). Renamed, duplicated and deleted it is by
 //! its ID (#582). It goes with its View when the Storey is deleted (`floor_plan_view.rs`).
@@ -746,22 +746,6 @@ impl SavedView {
     /// The part of the View it shows; `None` for the whole View.
     pub fn region(&self) -> Option<ViewRegion> {
         self.region
-    }
-
-    /// The ID of the combination of `kind` it names, e.g. its Pen Set, whether the project
-    /// has it or not.
-    pub fn combination_reference(&self, kind: CadAttributeKind) -> Option<&str> {
-        reference(&self.combinations, kind)
-    }
-
-    /// The combination of `kind` it is shown with; `None` for the standard, if it names none
-    /// or one the files of `snapshot` lack.
-    pub fn combination<'s>(
-        &self,
-        snapshot: &'s ProjectSnapshot,
-        kind: CadAttributeKind,
-    ) -> Option<&'s CadAttribute> {
-        snapshot.cad_attribute_of(kind, self.combination_reference(kind)?)
     }
 
     /// `display.style`, e.g. `wireframe`; `None` for the standard.

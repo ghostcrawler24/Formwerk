@@ -7,9 +7,9 @@
 use project_kernel::{
     CadAttributeEdit, CadAttributeKind, ChangeOutcome, ChangeStatus, ComponentKind, MergeInfo,
     MergeSession, ModelViewSettings, ParameterKind, ParameterSetting, ParameterValue, PlanDisplay,
-    ProjectChange, ValidationSeverity, apply_change, cad_attribute_parameter_list,
-    component_module, create_project, load_project, model_view_options, model_view_settings,
-    validate_project,
+    ProjectChange, SavedViewSettings, ValidationSeverity, apply_change,
+    cad_attribute_parameter_list, component_module, create_project, load_project,
+    model_view_options, validate_project,
 };
 use serde_json::{Value, json};
 
@@ -110,8 +110,19 @@ const SUPPLIED: [(&str, &str); 2] = [
     ("model-view-options-002", "Übersicht"),
 ];
 
+/// What a Saved View sets that names `chosen`, or none.
 fn settings(fixture: &ProjectFixture, chosen: Option<&str>) -> ModelViewSettings {
-    model_view_settings(&load_project(fixture.path()).unwrap(), chosen)
+    let kind = CadAttributeKind::ModelViewOptions;
+    let view = SavedViewSettings {
+        combinations: chosen
+            .map(|id| (kind, id.to_string()))
+            .into_iter()
+            .collect(),
+        ..SavedViewSettings::default()
+    };
+    view.applied(&load_project(fixture.path()).unwrap(), kind)
+        .map(|options| ModelViewSettings::of(&options))
+        .unwrap_or_default()
 }
 
 #[test]

@@ -130,17 +130,6 @@ pub fn renovation_filter(snapshot: &ProjectSnapshot, chosen: Option<&str>) -> Op
     (index < filters.len()).then(|| filters.swap_remove(index))
 }
 
-/// The Renovation Statuses whose components the Umbau-Filter [`renovation_filter`] gives
-/// does not show.
-pub fn hidden_renovation_statuses(
-    snapshot: &ProjectSnapshot,
-    chosen: Option<&str>,
-) -> Vec<&'static str> {
-    renovation_filter(snapshot, chosen)
-        .map(|filter| statuses_hidden_by(filter.json()))
-        .unwrap_or_default()
-}
-
 /// The Renovation Statuses whose components `filter`, the fields of an Umbau-Filter, does not
 /// show.
 pub fn statuses_hidden_by(filter: &Value) -> Vec<&'static str> {

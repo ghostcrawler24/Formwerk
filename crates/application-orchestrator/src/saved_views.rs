@@ -421,15 +421,15 @@ impl ViewSessions {
         (!self.unsaved_of(id).is_empty()).then(|| self.shown(id, Default::default()).into())
     }
 
-    /// Whether an Override-Regel draws the floor plan of a Storey of `snapshot` or an open Saved
-    /// View.
+    /// Whether an Override-Regel draws a view of `snapshot` for which something is set or that is
+    /// open; any other is a floor plan with the standards, which no rule draws.
     pub(crate) fn uses_rules(&self, snapshot: &ProjectSnapshot) -> bool {
-        let plans = self.plans(snapshot, &[]);
-        plans
-            .storeys
-            .values()
-            .chain(plans.open.iter().map(|view| &view.display))
-            .any(|display| display.overrides.has_rules())
+        self.unsaved.keys().chain(&self.open).any(|id| {
+            saved_settings(snapshot, id).is_ok_and(|saved| {
+                let shown = self.shown(id, saved);
+                !shown.applied_rules(snapshot).is_empty()
+            })
+        })
     }
 
     /// The floor plans of the open project `snapshot` to draw, whose objects are also known by

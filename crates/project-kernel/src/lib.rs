@@ -180,7 +180,7 @@ pub use id_scheme::{
     is_branch_id,
 };
 pub use intersection_group::JoinBody;
-pub use layer_states::{LayerStates, layer_states};
+pub use layer_states::LayerStates;
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use merge::{ArrivalInMain, IdMove, MainId, arrive_in_main};
 pub use merge::{
@@ -192,7 +192,7 @@ pub use merge::{
 };
 pub use merge::{MergePart, OtherFiles};
 pub use model_view_options::{
-    ModelViewSettings, PlanDisplay, model_view_option, model_view_options, model_view_settings,
+    ModelViewSettings, PlanDisplay, model_view_option, model_view_options,
 };
 pub use note::{NewNote, Note, NoteEdit};
 pub use object_parameters::{
@@ -207,7 +207,7 @@ pub use opening_move::OpeningMove;
 pub use opening_multiply::MultiplyOpening;
 pub use opening_rehost::OpeningRehost;
 pub use opening_type_values::{OpeningTypeSave, OpeningTypeValue};
-pub use override_rules::{OverrideRule, chosen_override_rules, override_rules};
+pub use override_rules::OverrideRule;
 pub use parameter_schema::{EmptyObjects, InitialValue, ParameterSchema, SchemaField};
 pub use pen_sets::colors_by_renovation_status;
 pub use plan_area::PlanPart;
@@ -228,8 +228,7 @@ pub use record_diff::{ParameterChange, ParameterState};
 pub use record_files::RecordFiles;
 pub use record_replacement::RecordReplacement;
 pub use renovation_filters::{
-    hidden_renovation_statuses, renovation_filter, renovation_filter_appearances,
-    renovation_filters, statuses_hidden_by,
+    renovation_filter, renovation_filter_appearances, renovation_filters, statuses_hidden_by,
 };
 pub use representation::load_other_files;
 pub use representation::{

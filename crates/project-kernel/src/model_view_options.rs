@@ -183,10 +183,3 @@ pub fn model_view_option(snapshot: &ProjectSnapshot, chosen: Option<&str>) -> Op
         .unwrap_or(0);
     (index < entries.len()).then(|| entries.swap_remove(index))
 }
-
-/// What the entry [`model_view_option`] gives sets.
-pub fn model_view_settings(snapshot: &ProjectSnapshot, chosen: Option<&str>) -> ModelViewSettings {
-    model_view_option(snapshot, chosen)
-        .map(|entry| ModelViewSettings::of(entry.json()))
-        .unwrap_or_default()
-}

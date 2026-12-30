@@ -41,22 +41,13 @@ pub struct OverrideRule {
 
 /// The entries of `snapshot` that `chosen` names, in the order of `chosen`; an ID the project
 /// does not have (any more) is passed over.
-pub fn chosen_override_rules<'s>(
+pub(crate) fn chosen_override_rules<'s>(
     snapshot: &'s ProjectSnapshot,
     chosen: &[String],
 ) -> Vec<&'s CadAttribute> {
     chosen
         .iter()
         .filter_map(|id| snapshot.cad_attribute_of(CadAttributeKind::OverrideRule, id))
-        .collect()
-}
-
-/// The rules [`chosen_override_rules`] gives, ready to draw with, in their order; without those
-/// whose Criteria Set is missing or unreadable, which hit nothing.
-pub fn override_rules(snapshot: &ProjectSnapshot, chosen: &[String]) -> Vec<OverrideRule> {
-    chosen_override_rules(snapshot, chosen)
-        .into_iter()
-        .filter_map(|rule| override_rule_of(snapshot, rule.json()))
         .collect()
 }
 
