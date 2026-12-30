@@ -436,6 +436,11 @@ flowchart LR
 - **Suchen gehen über den Snapshot**, auch in den Component Modules: `record`, `first_object`,
   `last_object`, `objects_with_id`, `objects_hosted_by`, `first_storey`, `cad_attribute`,
   `cad_attribute_of`. Kein `objects().iter().find(…)` nach einer ID.
+- **Decken nach Lage (#507):** Der Index hält je Base Storey seine Decken mit dem Rahmen ihres
+  Umrisses im Grundriss, Bögen eingeschlossen. Die Suche nach der Decke unter einer Öffnung
+  (`slabTop`, [slab_below.rs](../../crates/project-kernel/src/component/opening/slab_below.rs))
+  liest damit nur die Umrisse, in deren Rahmen die Mitte der Öffnung liegt; vorher las jede
+  Öffnung alle Decken ihres Geschosses.
 - **Abweichung von Abschnitt 11** („alle linearen Suchen“): Der Index umfasst zusätzlich Storeys
   und Hosts. Umgestellt sind die Suchen nach Pfad und ID in den Listen des Snapshots; einzelne
   Änderungen suchen in einer selbst abgeleiteten Wandliste weiter linear (`reference_side_switch.rs`,
