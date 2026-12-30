@@ -1,5 +1,5 @@
 import type { PlanSegment } from "../PlanGeometry";
-import type { BufferItem, BufferLayout } from "./StoreyBuffer";
+import type { BufferItem, BufferLayout, Look } from "./StoreyBuffer";
 
 /*
  * How the lines of the floor plan lie in a buffer (ADR 0024): each straight piece is four
@@ -20,6 +20,7 @@ const CORNERS = [
 /** A polyline: its straight pieces end to end. */
 export interface PlanLine extends BufferItem {
   readonly pieces: readonly PlanSegment[];
+  look: Look;
 }
 
 /** The pieces of `line` that are drawn: those with a length. */
@@ -29,6 +30,7 @@ const drawnPieces = ({ pieces }: PlanLine): number =>
 /** Position; direction, end and side; length of the line before the piece and of the piece. */
 export const LINE_LAYOUT: BufferLayout<PlanLine, "position" | "direction" | "run"> = {
   geometry: { position: 3, direction: 4, run: 2 },
+  look: ["paint", "pen"],
   vertices: CORNERS.length,
   placesOf: drawnPieces,
   indicesOf: (line) => drawnPieces(line) * TRIANGLES.length,

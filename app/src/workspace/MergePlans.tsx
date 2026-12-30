@@ -326,6 +326,7 @@ function MergePlan({
           label={`Grundriss ${name}`}
           scene={plan.scene}
           geometryOf={geometryOf}
+          planGeometryOf={(geometryKey) => meshStore.planGeometry(geometryKey)}
           marks={planMarks}
           highlighted={highlighted}
           pointerStyle="arrow"

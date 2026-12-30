@@ -5,10 +5,9 @@ import { Viewport, viewportDrawCount, type ViewportScene } from "../src/viewport
 
 /*
  * Was der Grundriss zeichnet und neu baut (#658, Seam C): Zähler für Teile und Draw Calls je
- * Quelle und Rolle und für neu gebaute Geometrien. Alle Linien sind ein Teil und ein Draw Call
- * (#660), alle Vollflächen und Schraffuren auch (#661). Hintergründe und Pick-Flächen sind noch ein
- * Teil je Fläche, und jede davon zeichnet three.js zweimal, weil ihr Material durchsichtig und
- * zweiseitig ist.
+ * Quelle und Rolle und für neu gebaute Geometrien. Alles einer Rolle ist ein Teil und ein Draw Call
+ * (#660, #661, #663): Hintergründe, Vollflächen und Schraffuren, Linien, dazu für die Auswahl ihre
+ * Flächen und ihre Linien. Mehr als zehn Draw Calls braucht kein Geschoss.
  */
 
 const opened: { viewport: Viewport; host: HTMLElement }[] = [];
@@ -97,15 +96,90 @@ function zoom(host: HTMLElement) {
 test("the parts and draw calls of the storey are counted by role", () => {
   const { sources, roles } = openPlan().count.read();
 
-  expect(sources.storey).toMatchObject({ parts: 5, calls: 8 });
+  expect(sources.storey).toMatchObject({ parts: 3, calls: 3 });
   expect(roles).toMatchObject({
-    // The hatch and the solid fill together once, the background twice.
-    fill: { parts: 2, calls: 3 },
-    pick: { parts: 2, calls: 4 },
+    background: { parts: 1, calls: 1 },
+    // The hatch and the solid fill together.
+    fill: { parts: 1, calls: 1 },
     line: { parts: 1, calls: 1 },
-    // The outlines the preview moves are built, but not drawn.
-    outline: { parts: 0, calls: 0, built: 2 },
+    // The areas a click hits are in a buffer, but only drawn where they are highlighted.
+    pick: { parts: 0, calls: 0, built: 1 },
+    highlight: { parts: 0, calls: 0 },
   });
+});
+
+/**
+ * A storey of `count` components, four in a group: a wall of three layers with solid fills and
+ * hatches on backgrounds, a door leaf of lines alone, a slab of an outline and a dashed line, and a
+ * wall of one layer without a background.
+ */
+function storeyOf(count: number): ViewportScene {
+  const patterns = ["solid", "lines"];
+  const cutPolygons: NonNullable<ViewportScene["cutPolygons"]>[number][] = [];
+  const outlines: NonNullable<ViewportScene["outlines"]>[number][] = [];
+  const lines: NonNullable<ViewportScene["lines"]>[number][] = [];
+  for (let index = 0; index < count; index += 1) {
+    const entityId = `component-${index}`;
+    const [x, y] = [(index % 20) * 5, Math.floor(index / 20)];
+    const rectangle = (bottom: number, top: number): [number, number][] => [
+      [x, y + bottom],
+      [x + 4, y + bottom],
+      [x + 4, y + top],
+      [x, y + top],
+    ];
+    const layers = [3, 0, 0, 1][index % 4];
+    for (let layer = 0; layer < layers; layer += 1) {
+      cutPolygons.push({
+        entityId,
+        layers: [layer],
+        points: rectangle(layer / 10, (layer + 1) / 10),
+        hatchPatternId: patterns[(index + layer) % 2],
+        foregroundPen: 1 + (layer % 2),
+        backgroundPen: layers > 1 ? 3 : null,
+      });
+    }
+    const points = rectangle(0, 0.3);
+    outlines.push({ entityId, points, pen: 1, kind: "cut" });
+    lines.push(
+      { entityId, points: [...points, points[0]], pen: 1, kind: "contour", layer: null },
+      {
+        entityId,
+        points: points.slice(0, 2),
+        pen: 2,
+        kind: "symbol",
+        layer: null,
+        lineType: index % 4 === 2 ? "dashed" : null,
+      },
+    );
+  }
+  const { hatchPatterns, pens } = scene();
+  return {
+    meshes: [],
+    cutPolygons,
+    outlines,
+    lines,
+    hatchPatterns,
+    pens,
+    lineTypes: [{ id: "dashed", kind: "dashed", dashes: [{ dash: 3, gap: 2 }], scale: "paper" }],
+  };
+}
+
+test("however large a storey is, it takes at most ten draw calls, with everything highlighted too, and nothing is drawn twice", () => {
+  const callsOf = (size: number) => {
+    const shown = storeyOf(size);
+    const { viewport, count } = openPlan(shown);
+    const plain = count.read().sources.storey;
+    viewport.setHighlighted(new Set(shown.outlines!.map(({ entityId }) => entityId)));
+    const highlighted = count.read().sources.storey;
+    for (const { parts, calls } of [plain, highlighted]) {
+      expect(calls).toBeLessThanOrEqual(10);
+      expect(calls).toBe(parts);
+    }
+    return [plain.calls, highlighted.calls];
+  };
+
+  expect(callsOf(4)).toEqual([3, 5]);
+  expect(callsOf(400)).toEqual([3, 5]);
 });
 
 test("the grid, the underlay, an overlaid branch, marks, a preview and the reference lines do not count to the storey", () => {
@@ -141,14 +215,18 @@ test("the grid, the underlay, an overlaid branch, marks, a preview and the refer
 
 test("the calls expected of the renderer leave out what lies outside the view; without WebGL there are none of its own", () => {
   const { viewport, count } = openPlan();
-  expect(count.read()).toMatchObject({ callsInView: 8, rendererCalls: null });
+  viewport.setUnderlay({
+    meshes: [],
+    outlines: [{ entityId: "below", points: outlineAt(1), pen: 1, kind: "cut" }],
+  });
+  expect(count.read()).toMatchObject({ callsInView: 4, rendererCalls: null });
 
-  // 16 × 12 m around (2, 50): both walls are far below.
+  // 16 × 12 m around (2, 50): both walls and the underlay are far below.
   viewport.setView({ centre: { x: 2, y: 50 }, pixelsPerMetre: 50 });
   const { sources, callsInView } = count.read();
-  // The lines and the fills are one part each as large as the plan, which is always drawn.
-  expect(callsInView).toBe(2);
-  expect(sources.storey.calls).toBe(8);
+  // Each part of the storey is as large as the plan, which is always drawn.
+  expect(callsInView).toBe(3);
+  expect(sources.storey.calls).toBe(3);
 });
 
 test.each(["pen", "thin"] as const)(
@@ -166,15 +244,14 @@ test.each(["pen", "thin"] as const)(
   },
 );
 
-test("a changed component is built and written with all its parts, the others are not", () => {
+test("a changed component is written into the buffer of each role, the others are not, and nothing is built", () => {
   const { viewport, count } = openPlan();
   count.reset();
 
   viewport.setScene(scene(3));
 
-  // Built the area a click hits and the outline the preview moves; its fill and its line are
-  // written into the buffers of all.
-  expect(count.read().sources.storey).toMatchObject({ parts: 5, built: 2, written: 2 });
+  // Its fill, its line and the area a click hits; it has no background.
+  expect(count.read().sources.storey).toMatchObject({ parts: 3, built: 0, written: 3 });
 });
 
 test("neither the Compare Mode nor another paper scale builds anything of the storey", () => {

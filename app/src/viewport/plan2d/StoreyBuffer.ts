@@ -3,8 +3,8 @@ import {
   BufferGeometry,
   Color,
   DynamicDrawUsage,
+  type Material,
   Mesh,
-  type ShaderMaterial,
   Sphere,
 } from "three";
 
@@ -33,7 +33,8 @@ export interface Look {
 
 /** Something a component draws in a buffer, e.g. a line or an area. */
 export interface BufferItem {
-  look: Look;
+  /** Left out where the {@link BufferLayout} has no look. */
+  look?: Look;
 }
 
 /** What a component draws in a buffer; it shares a range. */
@@ -49,6 +50,9 @@ export interface Place<Item extends BufferItem> {
 
 export type Attributes<Name extends string> = Readonly<Record<Name, BufferAttribute>>;
 
+/** The attributes of the look: colour and opacity; width of the pen and row of the table. */
+type LookName = "paint" | "pen";
+
 /**
  * How the items of a role lie in a buffer. Their geometry never depends on the pen, the paper scale
  * or the zoom; a range is handed out in places of {@link vertices} vertices each.
@@ -56,6 +60,8 @@ export type Attributes<Name extends string> = Readonly<Record<Name, BufferAttrib
 export interface BufferLayout<Item extends BufferItem, Name extends string> {
   /** The attributes of the geometry and how many numbers each has per vertex. */
   readonly geometry: Readonly<Record<Name, number>>;
+  /** The attributes of the look its materials read. */
+  readonly look: readonly LookName[];
   /** The vertices of a place. */
   readonly vertices: number;
   /** How many places `item` takes. */
@@ -68,12 +74,12 @@ export interface BufferLayout<Item extends BufferItem, Name extends string> {
   write(attributes: Attributes<Name>, first: number, item: Item, origin: PlanCoordinates): void;
 }
 
-/** A mesh that draws a buffer. */
+/** How a mesh draws a buffer. */
 export interface BufferMesh {
   readonly name: string;
   /** The `PlanRole` it counts under, see `DrawCount`. */
   readonly role: string;
-  readonly material: ShaderMaterial;
+  readonly material: Material;
   /** Its render order. */
   readonly order: number;
 }
@@ -86,29 +92,30 @@ export interface RangeWrites {
   painted: number;
 }
 
-/** The attributes of the look: colour and opacity; width of the pen and row of the table. */
-type LookName = "paint" | "pen";
-const LOOK_NAMES: readonly LookName[] = ["paint", "pen"];
+/** The attributes of a buffer; of the look only those its layout names. */
+type Written<Name extends string> = Attributes<Name> & Partial<Attributes<LookName>>;
 
 /** Where a block lies: the first place of each of its items and the one after the last. */
 type Placed = readonly number[];
 
 /**
  * All that a role draws of a storey in one buffer (ADR 0024): one draw call, and one more for what
- * is highlighted, drawn again over everything of the plan.
+ * is highlighted, drawn over everything of the plan with an index of its own. So a highlight leaves
+ * the drawing as it is.
  *
  * A block keeps its range as long as it is shown, so a change writes only the ranges of new
- * blocks. The order in which items are drawn is in the index alone, wherever their vertices lie;
- * nothing points at a gap. Positions are relative to the {@link PlanOrigin} of the storey.
+ * blocks. The order in which items are drawn, and whether they are, is in the index alone, wherever
+ * their vertices lie; nothing points at a gap. Positions are relative to the
+ * {@link PlanOrigin} of the storey.
  */
 export class StoreyBuffer<Item extends BufferItem, Name extends string> {
   readonly #layout: BufferLayout<Item, Name>;
   readonly #origin: PlanOrigin;
-  readonly #drawn: Mesh;
+  readonly #drawn: Mesh | null;
   readonly #highlighted: Mesh | null;
   readonly #writes: RangeWrites = { written: 0, painted: 0 };
   /** `null` while there is nothing to draw. */
-  #attributes: Attributes<Name | LookName> | null = null;
+  #attributes: Written<Name> | null = null;
   #ranges = new Ranges(0);
   /** How many indices the geometries have room for. */
   #indices = 0;
@@ -118,14 +125,20 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
   #order: readonly Place<Item>[] = [];
   #highlightedBlocks: ReadonlySet<Block<Item>> = new Set();
 
-  /** Draws as `drawn` and, what is highlighted, as `highlighted` in the group of `origin`. */
+  /**
+   * Draws all as `drawn` and what is highlighted as `highlighted`, either only if given, in the
+   * group of `origin`.
+   */
   constructor(
     layout: BufferLayout<Item, Name>,
     origin: PlanOrigin,
-    drawn: BufferMesh,
-    highlighted: BufferMesh | null = null,
+    { drawn, highlighted }: { readonly drawn?: BufferMesh; readonly highlighted?: BufferMesh },
   ) {
-    const meshOf = ({ name, role, material, order }: BufferMesh) => {
+    const meshOf = (of: BufferMesh | undefined): Mesh | null => {
+      if (of === undefined) {
+        return null;
+      }
+      const { name, role, material, order } = of;
       const mesh = new Mesh(undefined, material);
       mesh.name = name;
       mesh.userData.role = role;
@@ -140,13 +153,16 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
     this.#layout = layout;
     this.#origin = origin;
     this.#drawn = meshOf(drawn);
-    this.#drawn.userData.writes = this.#writes;
-    this.#highlighted = highlighted === null ? null : meshOf(highlighted);
+    this.#highlighted = meshOf(highlighted);
+    // The buffer counts once, though two meshes draw it.
+    const [counted] = this.#meshes();
+    counted.userData.writes = this.#writes;
   }
 
   /**
-   * Shows the items of `order`, all items of `blocks`, one over the other in this order. A block
-   * shown before keeps its range and must be the same but for its looks, see {@link paint}.
+   * Shows the items of `order`, all of them of `blocks`, one over the other in this order. An item
+   * `order` leaves out is not drawn, but stays in the buffer. A block shown before keeps its range
+   * and must be the same but for its looks, see {@link paint}.
    */
   show(blocks: readonly Block<Item>[], order: readonly Place<Item>[]): void {
     const shown = new Set(blocks);
@@ -180,7 +196,7 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
       return;
     }
     this.#writeLooks(this.#attributes, block, places);
-    this.#upload(LOOK_NAMES, places);
+    this.#upload(this.#layout.look, places);
     this.#writes.painted += 1;
   }
 
@@ -259,12 +275,15 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
   }
 
   #writeLooks(
-    { paint, pen }: Attributes<LookName>,
+    { paint, pen }: Partial<Attributes<LookName>>,
     { items }: Block<Item>,
     places: Placed,
   ): void {
     const { vertices } = this.#layout;
     items.forEach(({ look }, item) => {
+      if (look === undefined) {
+        return;
+      }
       // sRGB in and out: the shader hands the bytes on as they are.
       const hex = new Color(look.color).getHex();
       const alpha = Math.round(look.opacity * 255);
@@ -274,8 +293,8 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
         vertex < places[item + 1] * vertices;
         vertex += 1
       ) {
-        paint.array.set(rgba, vertex * 4);
-        pen.setXY(vertex, look.penWidth, look.row);
+        paint?.array.set(rgba, vertex * 4);
+        pen?.setXY(vertex, look.penWidth, look.row);
       }
     });
   }
@@ -283,7 +302,7 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
   /** Has the next frame load the attributes `names` at `places` anew. */
   #upload(names: readonly (Name | LookName)[], places: Placed): void {
     for (const name of names) {
-      const attribute = this.#attributes![name];
+      const attribute: BufferAttribute = this.#attributes![name]!;
       const size = this.#layout.vertices * attribute.itemSize;
       attribute.addUpdateRange(places[0] * size, sizeOf(places) * size);
       attribute.needsUpdate = true;
@@ -300,9 +319,9 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
   }
 
   /** Has `mesh` draw the items of `order` in this order; only what differs is loaded anew. */
-  #writeIndex(mesh: Mesh, order: readonly Place<Item>[]): void {
-    const { index } = mesh.geometry;
-    if (index === null) {
+  #writeIndex(mesh: Mesh | null, order: readonly Place<Item>[]): void {
+    const index = mesh?.geometry.index ?? null;
+    if (mesh === null || index === null) {
       return;
     }
     const { array } = index;
@@ -343,7 +362,7 @@ export class StoreyBuffer<Item extends BufferItem, Name extends string> {
   }
 
   #meshes(): Mesh[] {
-    return this.#highlighted === null ? [this.#drawn] : [this.#drawn, this.#highlighted];
+    return [this.#drawn, this.#highlighted].filter((mesh) => mesh !== null);
   }
 }
 
@@ -351,19 +370,21 @@ const sizeOf = (places: Placed): number => places[places.length - 1] - places[0]
 
 /** Attributes of `layout` and of the look with room for `capacity` places. */
 function attributesOf<Item extends BufferItem, Name extends string>(
-  { geometry, vertices }: BufferLayout<Item, Name>,
+  { geometry, look, vertices }: BufferLayout<Item, Name>,
   capacity: number,
-): Attributes<Name | LookName> {
+): Written<Name> {
   const count = capacity * vertices;
   const numbers = Object.entries<number>(geometry).map(([name, itemSize]) => [
     name,
     new BufferAttribute(new Float32Array(count * itemSize), itemSize),
   ]);
-  const attributes = {
-    ...Object.fromEntries(numbers),
-    paint: new BufferAttribute(new Uint8Array(count * 4), 4, true),
-    pen: new BufferAttribute(new Float32Array(count * 2), 2),
-  } as Attributes<Name | LookName>;
+  const looks = look.map((name) => [
+    name,
+    name === "paint"
+      ? new BufferAttribute(new Uint8Array(count * 4), 4, true)
+      : new BufferAttribute(new Float32Array(count * 2), 2),
+  ]);
+  const attributes = Object.fromEntries([...numbers, ...looks]) as Written<Name>;
   for (const attribute of Object.values<BufferAttribute>(attributes)) {
     attribute.setUsage(DynamicDrawUsage);
   }

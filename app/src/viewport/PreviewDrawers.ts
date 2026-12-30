@@ -16,7 +16,6 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  Object3D,
   Points,
   Shape,
   ShapeGeometry,
@@ -50,6 +49,14 @@ const DIMENSION_TICK_PIXELS = 10;
 /** How opaque the temporary area of the preview is, 0 to 1. */
 export const AREA_OPACITY = 0.25;
 
+/** Outlines of a component as thin lines, which the preview moves. */
+export interface PreviewOutline {
+  /** Belongs to who gives it. */
+  readonly geometry: BufferGeometry;
+  /** The project point its positions count from. */
+  readonly at: readonly [number, number];
+}
+
 /** The view and the materials a drawer draws with. */
 export interface PreviewContext {
   /** Where the shapes go. */
@@ -65,8 +72,8 @@ export interface PreviewContext {
   readonly height: number;
   /** The point of the project in the middle of the view. */
   readonly centre: ProjectPoint;
-  /** The objects of the shown components among `ids`, in the order of the scene. */
-  shownOf(ids: readonly string[]): Object3D[];
+  /** The outlines of the shown components among `ids`, in the order of the scene. */
+  outlinesOf(ids: readonly string[]): readonly PreviewOutline[];
   /**
    * Puts the text `text` as an element of the class `className` over the canvas, its top
    * left corner `left` and `top` px on the screen from `point`.
@@ -115,7 +122,7 @@ export function overScene<T extends Line | Points | Mesh>(shape: T): T {
 }
 
 /** The filled polygon through `points` in the plane z = 0. */
-export function shapeOf(points: readonly (readonly [number, number])[]): ShapeGeometry {
+function shapeOf(points: readonly (readonly [number, number])[]): ShapeGeometry {
   return new ShapeGeometry(new Shape(points.map(([x, y]) => new Vector2(x, y))));
 }
 
@@ -204,12 +211,10 @@ const PREVIEW_DRAWERS = {
         outlines.matrixAutoUpdate = false;
         outlines.matrix.copy(mirrorMatrix(shape.mirror, shape.offset));
       }
-      for (const object of context.shownOf(shape.entityIds)) {
-        for (const part of object.children) {
-          if (part instanceof LineSegments) {
-            outlines.add(overScene(new LineSegments(part.geometry, context.material)));
-          }
-        }
+      for (const { geometry, at } of context.outlinesOf(shape.entityIds)) {
+        const lines = overScene(new LineSegments(geometry, context.material));
+        lines.position.set(at[0], at[1], 0);
+        outlines.add(lines);
       }
       context.group.add(outlines);
     },

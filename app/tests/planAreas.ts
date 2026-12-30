@@ -1,9 +1,10 @@
 import { hatchSegments, type HatchOrientation, type PlanSegment } from "../src/viewport/PlanGeometry";
+import type { ViewportPlanTriangles } from "../src/viewport";
 import { planMesh, planOrigin, type LineMesh } from "./planLines";
 
 /*
- * What the area buffer of the floor plan holds (#661), read as WebGL reads it: through the index,
- * from the attributes, the uniforms and the table of the hatch patterns.
+ * What the buffers of the faces of the floor plan hold (#661, #663), read as WebGL reads them:
+ * through the index, from the attributes, the uniforms and the table of the hatch patterns.
  */
 
 type Pair = readonly [number, number];
@@ -114,4 +115,84 @@ export function drawnHatchLines(host: Element, polygon: readonly Pair[]): PlanSe
     const angle = (Math.atan2(-x, y) * 180) / Math.PI;
     return hatchSegments(polygon, angle, spacing, -shift * spacing, orientation);
   });
+}
+
+/** A triangle of a face in one colour as it is drawn; its corners in project coordinates. */
+export interface DrawnFace {
+  readonly corners: readonly Pair[];
+  readonly color: string;
+  readonly opacity: number;
+}
+
+/** The triangles of all backgrounds, or of the tint of what is highlighted, in the order drawn. */
+export function drawnFaces(host: Element, name: "backgrounds" | "highlightedAreas"): DrawnFace[] {
+  const { visible, geometry, material } = planMesh(host, name);
+  if (!visible) {
+    return [];
+  }
+  const { position, paint } = geometry.attributes;
+  const [originX, originY] = planOrigin(host);
+  const tint = material as unknown as {
+    readonly color: { getHexString(): string };
+    readonly opacity: number;
+  };
+  return Array.from({ length: geometry.drawRange.count / 3 }, (_, triangle): DrawnFace => {
+    const vertices = [0, 1, 2].map((corner) => geometry.index.array[triangle * 3 + corner]);
+    const looks = vertices.map((vertex) => {
+      if (paint === undefined) {
+        return { color: `#${tint.color.getHexString()}`, opacity: tint.opacity };
+      }
+      const [red, green, blue, alpha] = [0, 1, 2, 3].map((part) => paint.array[vertex * 4 + part]);
+      const hex = [red, green, blue].map((part) => part.toString(16).padStart(2, "0"));
+      return { color: `#${hex.join("")}`, opacity: alpha / 255 };
+    });
+    if (new Set(looks.map((look) => JSON.stringify(look))).size !== 1) {
+      throw new Error("The vertices of a triangle differ.");
+    }
+    return {
+      corners: vertices.map((vertex): Pair => [
+        position.array[vertex * 3] + originX,
+        position.array[vertex * 3 + 1] + originY,
+      ]),
+      ...looks[0],
+    };
+  });
+}
+
+/** The area `triangles` cover together, if they do not lie on each other. */
+export const areaOfTriangles = (
+  triangles: readonly { readonly corners: readonly Pair[] }[],
+): number =>
+  triangles.reduce((sum, { corners: [a, b, c] }) => {
+    const doubled = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    return sum + Math.abs(doubled) / 2;
+  }, 0);
+
+/**
+ * The convex polygons of a component as the backend gives them (#662): f32 from an anchor on, each
+ * a fan around its second corner. The viewport itself cuts a rectangle along the other diagonal.
+ */
+export function backendTriangles(
+  fills: readonly (readonly Pair[])[],
+  outlines: readonly (readonly Pair[])[],
+): ViewportPlanTriangles {
+  const anchor = outlines[0][0];
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const polygonOf = (points: readonly Pair[]) => {
+    const [firstVertex, start] = [positions.length / 2, indices.length];
+    points.forEach(([x, y]) => positions.push(x - anchor[0], y - anchor[1]));
+    for (let corner = 2; corner < points.length; corner += 1) {
+      const next = (corner + 1) % points.length;
+      indices.push(firstVertex + 1, firstVertex + corner, firstVertex + next);
+    }
+    return { firstVertex, vertexCount: points.length, start, count: indices.length - start };
+  };
+  return {
+    anchor,
+    fills: fills.map(polygonOf),
+    outlines: outlines.map(polygonOf),
+    positions: Float32Array.from(positions),
+    indices: Uint32Array.from(indices),
+  };
 }

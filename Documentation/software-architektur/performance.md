@@ -1361,12 +1361,13 @@ flowchart TD
 
 Was den Grundriss bis M26 **komplett** neu baute (Spalte *Neu gebaut*) und was seit
 [#625](https://github.com/ghostcrawler24/Formwerk/issues/625) und
-[#660](https://github.com/ghostcrawler24/Formwerk/issues/660) und [#661](https://github.com/ghostcrawler24/Formwerk/issues/661) im Frontend noch
+[#660](https://github.com/ghostcrawler24/Formwerk/issues/660) bis [#663](https://github.com/ghostcrawler24/Formwerk/issues/663) im Frontend noch
 gebaut wird:
 
-| Auslöser | Stelle | Neu gebaut (bis M26) | Seit #625, #660 und #661 im Frontend |
+| Auslöser | Stelle | Neu gebaut (bis M26) | Seit #625 und #660 bis #663 im Frontend |
 |---|---|---|---|
-| jede Änderung, Undo, Branch-Wechsel | `setScene` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | Backend + Frontend, alle Geschosse | nur Bauteile mit neuem Plan Key |
+| jede Änderung, Undo, Branch-Wechsel | `setScene` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | Backend + Frontend, alle Geschosse | nur die Bereiche der Bauteile mit neuem Plan Key, dazu der Index jeder Rolle |
+| Auswahl | `setHighlighted` | Material je Teil | nur der Index des Overlays |
 | Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, seit M26 einmal 150 ms nach dem letzten Ereignis | nichts, nur Werte des Shaders |
 | Vergleichsmodus | `setComparison` | alles im Frontend | nichts, nur andere Farben in den Puffern |
 | Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend | nichts, nur ein Wert des Shaders |
@@ -1381,6 +1382,8 @@ Pan (Verschieben) baut nichts neu, nur das Raster. Das ist gut.
 > [#661](https://github.com/ghostcrawler24/Formwerk/issues/661), M29): Weder Zoomen noch
 > ein anderer Papiermaßstab baut oder schreibt Geometrie. Breite, Striche und Schraffuren rechnet
 > der Shader, die Übergangslösung mit 150 ms ist weg.
+> Seit [#663](https://github.com/ghostcrawler24/Formwerk/issues/663) gilt das für
+> alles, was zum Grundriss gehört, auch Hintergründe, Pick-Flächen und die Auswahl.
 > Belegt ist das durch die Zähler in Vitest. **Noch offen:** die Zeiten und der Bildvergleich an
 > `Test-8` im Fenster. Der Rest dieses Abschnitts beschreibt den Stand bis M28.
 
@@ -1439,19 +1442,27 @@ sequenceDiagram
 
 ### 7.3 Draw Calls, Materialien, Transparenz
 
-> **Gebaut davon:** Alle Linien eines Geschosses sind **ein** Puffer und ein Draw Call, die
-> Hervorhebung ist ein zweiter Index darauf ([#660](https://github.com/ghostcrawler24/Formwerk/issues/660)).
-> Alle Vollflächen und Schraffuren sind zusammen ein zweiter Puffer und ein Draw Call
-> ([#661](https://github.com/ghostcrawler24/Formwerk/issues/661)). Hintergründe und Pick-Flächen
-> sind weiter ein Teil je Fläche, mit zwei Draw Calls; sie folgen mit #663.
+> **Gebaut** ([#660](https://github.com/ghostcrawler24/Formwerk/issues/660),
+> [#661](https://github.com/ghostcrawler24/Formwerk/issues/661),
+> [#663](https://github.com/ghostcrawler24/Formwerk/issues/663)): Je Rolle ein Puffer und ein
+> Draw Call. Ein Geschoss braucht **3**: Hintergründe, Vollflächen mit Schraffuren, Linien. Mit einer
+> Auswahl sind es **5**: dazu ihre Pick-Flächen als Tönung und ihre Linien, je ein eigener Index auf
+> dieselben Vertices. Das gilt bei jeder Größe; erlaubt sind 10. Die Auswahl ändert weder die Puffer
+> noch die Indizes der Zeichnung.
+> Gezählt ist das in Vitest an einem erzeugten Geschoss. **Noch offen:** der Abgleich mit
+> `renderer.info.render.calls`, die Zeiten und der Bildvergleich an `Test-8` im Fenster.
+> Den Index aller Rollen neu zu schreiben kostet bei 5000 erzeugten Bauteilen 14–20 ms, eine ganze
+> `setScene` mit einem geänderten Bauteil rund 60 ms (Vitest, ohne GPU, Rechner unter Last).
+> Unterlage, Überlagerungen, Marken, Vergleich und Approval-Vorschau zählen für sich und zeichnen
+> weiter je Umriss ein Teil ([#664](https://github.com/ghostcrawler24/Formwerk/issues/664)).
 
 Bis #660 bekam jede Linie ein eigenes Mesh, seit #625 mit einem `MeshBasicMaterial` je Farbe und
 Deckkraft statt je Linie (`PlanShapes.ts`), alle mit `transparent: true`. Alle Striche einer Linie
 und alle Linien einer Schraffur sind je ein Mesh. three.js sortiert transparente Objekte in **jedem** Frame; bei Tausenden
 Teilen kostet schon das Sortieren Zeit, dazu kommen Tausende Draw Calls. Dazu zeichnet three.js jedes
 Mesh, dessen Material durchsichtig und zweiseitig ist (`DoubleSide` ohne `forceSinglePass`),
-**zweimal**, erst die Rück-, dann die Vorderseite: Heute kostet jedes Teil des Grundrisses zwei Draw
-Calls. Die beiden Puffer setzen `forceSinglePass`.
+**zweimal**, erst die Rück-, dann die Vorderseite: Bis M28 kostete jedes Teil des Grundrisses zwei
+Draw Calls. Alle Puffer setzen `forceSinglePass`.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
@@ -1470,19 +1481,20 @@ flowchart LR
     end
 ```
 
-- **Ein Buffer pro Rolle** (Füllung, Schraffur, Pick, Linie), nach Bedarf zusätzlich pro
-  Geschoss oder Kachel für Culling. Farbe, Stiftbreite und Linientyp-Index als
+- **Ein Buffer pro Rolle** (Hintergrund, Vollfläche mit Schraffur, Pick, Linie), nach Bedarf
+  zusätzlich pro Geschoss oder Kachel für Culling. Farbe, Stiftbreite und Linientyp-Index als
   Vertex-Attribute.
-- **Die Reihenfolge bleibt**: die heutigen `renderOrder`-Stufen (Füllung 0, Schraffur 0.25,
-  Pick 0.5, Linie 0.75) werden zur Reihenfolge der Batches.
+- **Die Reihenfolge bleibt**: die `renderOrder`-Stufen (Hintergrund 0, Vollfläche und Schraffur 0.25,
+  Pick 0.5, Linie 0.75) sind die Reihenfolge der Puffer; das Overlay liegt eine Stufe (+1) darüber.
 - **Transparent nur, was wirklich durchscheint** (Schraffur-Deckkraft < 100 %); alles andere
   opak, ohne Sortierung.
 - **Pro Entity ein Bereich im Buffer:** Ändert sich eine Wand, wird nur ihr Bereich
   überschrieben (`BufferAttribute.updateRanges`). Wächst sie, kommt sie ans Ende, der alte
   Bereich wird frei (gelegentlich verdichten).
 - **Auswahl und Hover** als eigener Overlay-Batch mit den Bereichen der ausgewählten
-  Entities, statt Materialien pro Objekt zu tauschen (`#applyHighlight`,
-  [Viewport.ts:1265](../../app/src/viewport/Viewport.ts#L1265)).
+  Entities, statt Materialien pro Objekt zu tauschen (gebaut mit #663,
+  `PlanShapes.setHighlighted`). Pick-Flächen werden nur noch dort gezeichnet, nicht mehr unsichtbar
+  mit; den Klick rechnet der Viewport ohnehin selbst aus den Umrissen.
 
 #### Was als „Draw Call je Geschoss“ zählt
 
@@ -1490,8 +1502,8 @@ Festgelegt mit [#658](https://github.com/ghostcrawler24/Formwerk/issues/658); ge
 [DrawCount.ts](../../app/src/viewport/DrawCount.ts), Quelle `storey`:
 
 - **Es zählen** alle Aufrufe, mit denen der Renderer den Grundriss des gezeigten Geschosses in einem
-  Bild zeichnet: Füllungen, Schraffuren, Pick-Flächen (auch unsichtbare, sie werden gezeichnet) und
-  Linien. Ein Mesh, das three.js zweimal zeichnet, zählt zweimal.
+  Bild zeichnet: Hintergründe, Vollflächen und Schraffuren, Linien und das Overlay der
+  Auswahl. Ein Mesh, das three.js zweimal zeichnet, zählt zweimal.
 - **Es zählen nicht**, sondern stehen je für sich daneben: Raster, Unterlage, überlagerte Branches,
   Approval-Vorschau, Marken eines Merge, was der Vergleich aus der Basis zeichnet, Bezugslinien mit
   Griffen und die Vorschau der Werkzeuge.
@@ -1503,10 +1515,9 @@ Festgelegt mit [#658](https://github.com/ghostcrawler24/Formwerk/issues/658); ge
 - **Geschriebene Bereiche** (seit #660) stehen daneben: `written` zählt die Bereiche eines Puffers,
   die am Ort ganz neu geschrieben wurden, `painted` die, bei denen sich nur Farbe, Stift oder
   Linientyp geändert hat.
-- **Die Puffer** der Linien und der Vollflächen und Schraffuren sind so groß wie der Grundriss und
-  werden immer gezeichnet, auch wenn gerade nichts davon im Ausschnitt liegt.
-- **Rolle `fill`:** der eine Draw Call der Vollflächen und Schraffuren und bis #663 je Hintergrund
-  zwei.
+- **Die Puffer** sind so groß wie der Grundriss und werden immer gezeichnet, auch wenn gerade nichts davon im Ausschnitt liegt.
+- **Rollen:** `background` (Hintergründe), `fill` (Vollflächen und Schraffuren), `line`, dazu für die
+  Auswahl `pick` (ihre Flächen) und `highlight` (ihre Linien), je höchstens ein Draw Call.
 
 Ohne WebGL (Vitest) ist es dieselbe Zählung, nur ohne den Abgleich. Den gebauten Stand hält
 `app/tests/plan-draw-count.test.ts` fest.
@@ -1605,10 +1616,14 @@ Striche gleich bleibt, belegt erst der Bildvergleich im Fenster.
     den Aussparungen, doppelte Punkte und Kanten aufeinander ohne Sonderfall gehen. Eigener Code ohne
     Abhängigkeit. Die Zeit wächst mit dem Quadrat der Punkte: rund 0,1 ms bei 50 Punkten, 7 ms bei
     1000 (Release, Rechner unter Last).
-  - Der Grundriss zeichnet bis zur Umstellung auf den gemeinsamen Renderer (M29) noch mit den
-    Dreiecken aus dem Frontend.
-- Pro Umriss wird eine unsichtbare Hairline (`LineSegments`) nur für die Vorschau gebaut.
-  Sie erst bauen, wenn eine Vorschau sie braucht.
+- **Gebaut im Frontend ([#663](https://github.com/ghostcrawler24/Formwerk/issues/663)):** Der Grundriss
+  zeichnet Hintergründe, Vollflächen, Schraffuren und Pick-Flächen mit den Dreiecken des Backends und
+  zerlegt selbst nichts mehr. Nur wo eine Szene keinen Schlüssel nennt, schneidet der Viewport noch
+  selbst (earcut), an einer Stelle: `plan2d/ComponentTriangles.ts`. Die Dreiecke zählen ab einem Anker
+  am Bauteil; Anker minus Ursprung des Geschosses wird in f64 gerechnet.
+- Bis #663 entstand je Umriss eine unsichtbare Hairline (`LineSegments`) nur für die Vorschau. Jetzt
+  baut sie `PlanShapes.outlinesOf` erst, wenn eine Vorschau das Bauteil verschiebt, einmal je Bauteil
+  und ab einer Ecke von ihm, damit float32 auch weit vom Projekt-Nullpunkt genau genug ist.
 
 ### 7.7 Backend: Grundriss nur für das, was man sieht
 

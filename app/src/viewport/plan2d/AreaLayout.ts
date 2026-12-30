@@ -1,20 +1,15 @@
-import { GLOBAL_HATCH_ORIENTATION, type HatchOrientation, type PlanCoordinates } from "../PlanGeometry";
-import type { BufferItem, BufferLayout } from "./StoreyBuffer";
+import { GLOBAL_HATCH_ORIENTATION, type HatchOrientation } from "../PlanGeometry";
+import { FACE_PLACES, forEachCorner, type PlanFace } from "./FaceLayout";
+import type { BufferLayout, Look } from "./StoreyBuffer";
 
 /*
- * How the areas of the floor plan lie in a buffer (ADR 0024): the triangles of a face, each vertex
+ * How the solid fills and hatches of the floor plan lie in a buffer (ADR 0024): faces, each vertex
  * with its coordinate in the hatch pattern, in which the shader finds the lines.
  */
 
-/** The triangles of a face: its corners, and three of them per triangle. */
-export interface AreaTriangles {
-  readonly points: readonly PlanCoordinates[];
-  readonly indices: ArrayLike<number>;
-}
-
 /** A face with a solid fill or a hatch. */
-export interface PlanArea extends BufferItem {
-  readonly triangles: AreaTriangles;
+export interface PlanArea extends PlanFace {
+  look: Look;
   /** How its hatch lies; its axes must not lie on one line. */
   readonly orientation: HatchOrientation;
 }
@@ -54,22 +49,20 @@ export function patternAxes({
 
 /** Position; coordinate in the pattern; its change per metre along x and along y. */
 export const AREA_LAYOUT: BufferLayout<PlanArea, "position" | "hatch" | "axes"> = {
+  ...FACE_PLACES,
   geometry: { position: 3, hatch: 2, axes: 4 },
-  vertices: 1,
-  placesOf: ({ triangles }) => triangles.points.length,
-  indicesOf: ({ triangles }) => triangles.indices.length,
-  indexAt: ({ triangles }, at) => triangles.indices[at],
+  look: ["paint", "pen"],
 
-  // All differences are taken in f64: only what is left is rounded to f32.
   write({ position, hatch, axes }, first, { triangles, orientation }, origin) {
     const change = patternAxes(orientation) ?? [0, 0, 0, 0];
     const from = isGlobal(orientation) ? origin : orientation.origin;
-    triangles.points.forEach(([x, y], index) => {
-      const vertex = first + index;
-      const [dx, dy] = [x - from[0], y - from[1]];
-      position.setXYZ(vertex, x - origin[0], y - origin[1], 0);
-      hatch.setXY(vertex, change[0] * dx + change[2] * dy, change[1] * dx + change[3] * dy);
-      axes.setXYZW(vertex, ...change);
+    forEachCorner(triangles, origin, (corner, x, y) =>
+      position.setXYZ(first + corner, x, y, 0),
+    );
+    forEachCorner(triangles, from, (corner, x, y) => {
+      const [u, v] = [change[0] * x + change[2] * y, change[1] * x + change[3] * y];
+      hatch.setXY(first + corner, u, v);
+      axes.setXYZW(first + corner, ...change);
     });
   },
 };

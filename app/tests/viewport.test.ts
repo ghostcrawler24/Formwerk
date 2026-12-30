@@ -22,6 +22,8 @@ import type { ViewportCompareColours } from "../src/viewport/Comparison";
 import type { ViewportMarks } from "../src/viewport/Marks";
 import { viewportScene } from "../src/viewport/Viewport";
 import { showingMocks } from "./meshSupport";
+import { drawnFaces } from "./planAreas";
+import { drawnPieces } from "./planLines";
 import { clientPoint } from "./planSupport";
 
 // Two walls of 4 m along x, 3 m apart: wall-001 on y = 0, wall-002 on y = 3.
@@ -1147,9 +1149,9 @@ test("the preview and the reference lines are drawn after the fills and outlines
   ]);
 
   const layers = drawOrder(viewportScene(host)!).map((object) =>
-    layerOf(object, ["wall-001", "preview", "referenceLines"]),
+    layerOf(object, ["planBuffers", "preview", "referenceLines"]),
   );
-  const plan = layers.lastIndexOf("wall-001");
+  const plan = layers.lastIndexOf("planBuffers");
   expect(plan).toBeGreaterThanOrEqual(0);
   for (const layer of ["preview", "referenceLines"]) {
     expect(layers.indexOf(layer), layer).toBeGreaterThan(plan);
@@ -1167,16 +1169,15 @@ test("the highlight of a copy lying exactly on its original is drawn after every
     viewport.setScene(mockStoreyScene("storey-ground", walls));
     viewport.setHighlighted(new Set(["wall-004"]));
 
-    const drawn = drawOrder(viewportScene(host)!);
-    const layers = drawn.map((object) => layerOf(object, ["wall-001", "wall-004"]));
-    // The highlight: tint and outline of the copy; its hatch keeps its pens.
-    const highlight = drawn.flatMap((object, index) =>
-      layers[index] === "wall-004" && object.userData.role !== "fill" ? [index] : [],
-    );
-    expect(highlight.length).toBeGreaterThan(0);
-    expect(Math.min(...highlight), walls[0].entityId).toBeGreaterThan(
-      layers.lastIndexOf("wall-001"),
-    );
+    // The buffers draw both walls; the tint and the outline of the copy come after all of them.
+    const drawn = drawOrder(viewportScene(host)!)
+      .filter((object) => layerOf(object, ["planBuffers"]) !== null)
+      .map(({ name }) => name);
+    expect(drawn, walls[0].entityId).toEqual(["lines", "highlightedAreas", "highlightedLines"]);
+    // Of one wall: two triangles and four edges, of both together twice as many.
+    expect(drawnFaces(host, "highlightedAreas")).toHaveLength(2);
+    expect(drawnPieces(host, "highlightedLines")).toHaveLength(4);
+    expect(drawnPieces(host, "lines")).toHaveLength(8);
   }
 });
 
@@ -1220,9 +1221,9 @@ test("every part of every kind of preview is drawn after the floor plan, its hig
   ]);
 
   const layers = drawOrder(viewportScene(host)!).map((object) =>
-    layerOf(object, ["wall-001", "wall-002", "preview"]),
+    layerOf(object, ["planBuffers", "preview"]),
   );
-  const plan = Math.max(layers.lastIndexOf("wall-001"), layers.lastIndexOf("wall-002"));
+  const plan = layers.lastIndexOf("planBuffers");
   const preview = layers.flatMap((layer, index) => (layer === "preview" ? [index] : []));
   expect(preview.length).toBeGreaterThanOrEqual(10);
   expect(Math.min(...preview)).toBeGreaterThan(plan);

@@ -1,10 +1,19 @@
 /**
  * The 2D renderer of the floor plan (ADR 0024): buffers with a range per component, whose order is
- * in the index, and shaders that work out widths, dashes and hatches. So far its lines (#660), solid
- * fills and hatches (#661).
+ * in the index, shaders that work out widths, dashes and hatches, and an overlay for what is
+ * highlighted.
  */
-export { AREA_LAYOUT, type AreaTriangles, isGlobal, patternAxes, type PlanArea } from "./AreaLayout";
+export { AREA_LAYOUT, isGlobal, patternAxes, type PlanArea } from "./AreaLayout";
 export { AreaMaterials } from "./AreaMaterials";
+export { type ComponentTriangles, trianglesFrom } from "./ComponentTriangles";
+export {
+  BACKGROUND_LAYOUT,
+  type FaceTriangles,
+  PICK_LAYOUT,
+  type PlanBackground,
+  type PlanFace,
+} from "./FaceLayout";
+export { FaceMaterials } from "./FaceMaterials";
 export { LINE_LAYOUT, type PlanLine } from "./LineLayout";
 export { LineMaterials } from "./LineMaterials";
 export { PlanOrigin } from "./PlanOrigin";

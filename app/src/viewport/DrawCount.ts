@@ -168,7 +168,7 @@ export class DrawCount {
       ...(writes.get(name) ?? NO_WRITES),
     });
     const roles = new Set(
-      [...tallies.keys(), ...this.#built.keys()].flatMap((name) =>
+      [...tallies.keys(), ...this.#built.keys(), ...writes.keys()].flatMap((name) =>
         name.startsWith(ROLE) ? [name.slice(ROLE.length)] : [],
       ),
     );

@@ -301,6 +301,7 @@ export function FloorPlan({
           label={label ?? floorPlanTitle(storey)}
           scene={scene}
           geometryOf={(meshKey) => meshStore.geometry(meshKey)}
+          planGeometryOf={(geometryKey) => meshStore.planGeometry(geometryKey)}
           underlay={underlay}
           overlays={overlays}
           preview={preview}
