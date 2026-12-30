@@ -1548,7 +1548,7 @@ export class MockBackendClient implements BackendClient {
   /** „Kopieren“ (#325) into the Zwischenablage of the open project, see {@link copyToClipboard}. */
   copyToClipboard(entityIds: string[]): Promise<Result<null, ErrorMessage>> {
     return this.#result((project) => {
-      const copied = copyToClipboard(project.state.project, entityIds);
+      const copied = copyToClipboard(project.state, entityIds);
       if (typeof copied === "string") {
         return { status: "error", error: { message: copied } };
       }
@@ -1709,7 +1709,7 @@ export class MockBackendClient implements BackendClient {
   branchCopyToClipboard(branch: string, entityIds: string[]): Promise<Result<null, ErrorMessage>> {
     return this.#result((project) => {
       const state = project.branchState(branch);
-      const copied = typeof state === "string" ? state : copyToClipboard(state.project, entityIds);
+      const copied = typeof state === "string" ? state : copyToClipboard(state, entityIds);
       if (typeof copied === "string") {
         return { status: "error", error: { message: copied } };
       }

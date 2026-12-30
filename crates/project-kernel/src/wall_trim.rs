@@ -168,9 +168,8 @@ pub(crate) fn trim_wall(
             for crossing in crossing_at(second) {
                 connect_at(snapshot, &mut edits, &new_start, second_point, crossing);
             }
-            let moved_files = move_openings_beyond(snapshot, &mut edits, wall_id, second, &new_id);
+            move_openings_beyond(snapshot, &mut edits, wall_id, second, &new_id);
             let mut records = edits.into_changed_records();
-            records.extend(moved_files);
             records.extend(ids.changed_record());
             Ok((vec![new_id], records))
         }

@@ -269,12 +269,15 @@ pub(super) fn result(
 
 /// The records that make the 3D Objects of the target those of the result: a new or changed
 /// one written, word for word as its side has it while the merge did not change it, one that
-/// is gone deleted. A record that only differs in formatting stays.
+/// is gone deleted. A record that only differs in formatting stays. One whose topmost Block is
+/// another than in the target, e.g. because one side moved the window it sits in into another
+/// wall, lies in the folder of that Block, wherever its side had it (ADR 0022).
 pub(super) fn object_records(
     target_snapshot: &ProjectSnapshot,
     target: &Records,
     result: &Records,
 ) -> Vec<ChangedRecord> {
+    let result = &in_folders_of_their_blocks(target, result);
     let ids: BTreeSet<&String> = target.keys().chain(result.keys()).collect();
     let mut records = Vec::new();
     for id in ids {
@@ -306,6 +309,41 @@ pub(super) fn object_records(
         }
     }
     records
+}
+
+/// `result` with the path of each Subblock in the folder of its topmost Block, but for one that
+/// lies where the target has it, below the same Block.
+fn in_folders_of_their_blocks(target: &Records, result: &Records) -> Records {
+    let mut placed = result.clone();
+    for (id, record) in &mut placed {
+        let Some(block) = topmost_block(result, id).filter(|block| block != id) else {
+            continue;
+        };
+        let stays = target.get(id).is_some_and(|old| old.path == record.path)
+            && topmost_block(target, id) == Some(block);
+        let folder = result[block].path.parent();
+        if !stays
+            && record.path.parent() != folder
+            && let (Some(folder), Some(file_name)) = (folder, record.path.file_name())
+        {
+            record.path = folder.join(file_name);
+        }
+    }
+    placed
+}
+
+/// The ID of the topmost Block above the component `id` of `records`, `id` itself without a
+/// host; `None` if a host is missing or the hosts run in a circle.
+fn topmost_block<'a>(records: &'a Records, id: &'a str) -> Option<&'a str> {
+    let mut seen = BTreeSet::from([id]);
+    let mut current = id;
+    while let Some(host) = records.get(current)?.host() {
+        if !seen.insert(host) {
+            return None;
+        }
+        current = host;
+    }
+    Some(current)
 }
 
 /// Text of `id-counters.json` with `counters`: the target's record keeps its other fields,

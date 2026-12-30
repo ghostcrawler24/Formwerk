@@ -29,6 +29,7 @@ import {
 } from "../MockProject";
 import { rebuiltMesh } from "../Scene";
 import { slabMesh, slabsOf, transformedSlab } from "../Slabs";
+import { listedComponents } from "../Undrawn";
 import { wallParameters } from "../WallParameters";
 
 /**
@@ -58,6 +59,14 @@ export function transformNames(
   return { step: transformWording(transformation).step, notDone };
 }
 
+/** What a Subblock does only with its host, in the kernel's wording. */
+const GOES = {
+  move: "moves",
+  rotate: "rotates",
+  raise: "is raised",
+  mirror: "mirrors",
+} as const;
+
 /**
  * „Transformieren“ like the kernel, „Drehen“ and „Spiegeln“: the axes and meshes of the
  * walls `entityIds` turn about the centre, x and y rounded to 1e-9 m, z stays; a connection
@@ -67,14 +76,18 @@ export function transformNames(
  * wording; the mock knows walls only by their meshes, so it has neither Subblocks nor
  * components without an axis. „Verschieben“ moves them by the offset. „Erhöhen“ goes to
  * {@link raiseObjects}. With `copies` ≥ 1 the walls stay and copies are made instead (see
- * {@link withCopies}).
+ * {@link withCopies}). What sits in one of the walls goes along (see {@link listedComponents}).
  */
 export function transformObjects({
-  entityIds,
+  entityIds: selected,
   transformation,
   copies,
 }: ObjectTransform): MockChange {
   return (state, numbers) => {
+    const entityIds = listedComponents(state, selected, GOES[transformation.kind]);
+    if (typeof entityIds === "string") {
+      return invalid(entityIds);
+    }
     if (transformation.kind === "raise") {
       return raiseObjects(state, numbers, entityIds, transformation.difference, copies);
     }

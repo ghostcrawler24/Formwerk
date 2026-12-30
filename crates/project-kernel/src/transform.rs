@@ -35,6 +35,7 @@ use crate::component_copies::copy_round;
 use crate::component_kind::ComponentKind;
 use crate::component_list::listed_components;
 use crate::connection::RecordEdits;
+use crate::host_chain::hosted_in;
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::{json_number, round_coordinate};
 use crate::writing::format_project_record;
@@ -43,7 +44,8 @@ use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectRecord, ProjectS
 /// Input of `TransformObjects`: which components, how, and into how many copies.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ObjectTransform {
-    /// The 3D Objects to transform, at least one; a Subblock listed with its host drops out.
+    /// The 3D Objects to transform, at least one; a Subblock listed with one of the hosts above
+    /// it drops out.
     pub entity_ids: Vec<String>,
     /// What happens to them in plan.
     pub transformation: Transformation,
@@ -395,8 +397,9 @@ fn mirrored_point([[from_x, from_y], [to_x, to_y]]: [[f64; 2]; 2], [x, y]: [f64;
 /// axis points, once the connections to walls that stay have dissolved: what their kind
 /// changes of them ([`ComponentModule::mirror`]), e.g. start and end of the axis of a wall
 /// swap places; every connection swaps its ends along, in both walls, so it stays at the same
-/// physical end; and what sits in a mirrored component follows as its own kind says
-/// ([`ComponentModule::mirror_hosted`]), e.g. a window counts from the new start of its wall.
+/// physical end; and what sits in a mirrored component, at any depth, follows as its own kind
+/// says ([`ComponentModule::mirror_hosted`]), e.g. a window counts from the new start of its
+/// wall.
 ///
 /// [`ComponentModule::mirror`]: crate::component::ComponentModule::mirror
 /// [`ComponentModule::mirror_hosted`]: crate::component::ComponentModule::mirror_hosted
@@ -414,7 +417,7 @@ fn mirror_records(snapshot: &ProjectSnapshot, edits: &mut RecordEdits, mirrored:
         let object = snapshot.first_object(id)?;
         snapshot.record(object.record_path())?.json()
     };
-    for hosted in snapshot.objects_hosted_by(mirrored.iter().copied()) {
+    for hosted in hosted_in(snapshot, mirrored.iter().copied()) {
         let record = component_module(hosted.kind())
             .zip(json_of(hosted.id()))
             .zip(hosted.host_reference().and_then(json_of))

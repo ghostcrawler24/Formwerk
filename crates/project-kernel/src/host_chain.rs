@@ -3,6 +3,8 @@
 //! component to all that sits in it. Any 3D Object may be a host, at any depth. The one place
 //! that walks these ways; both end also where the hosts of an invalid project run in a circle.
 
+use std::collections::BTreeSet;
+
 use crate::{Object3d, ProjectSnapshot};
 
 /// The hosts above one 3D Object, up to its topmost Block.
@@ -75,11 +77,26 @@ pub(crate) fn with_hosted<'a>(
     component: &'a Object3d,
 ) -> Vec<&'a Object3d> {
     let mut all = vec![component];
-    let mut level = vec![component.id()];
+    all.extend(hosted_in(snapshot, [component.id()]));
+    all
+}
+
+/// Every 3D Object that sits in one of `components` through `references.hostRef`, at any depth,
+/// each once and none of `components` itself, level by level in the order of the snapshot.
+pub(crate) fn hosted_in<'a, 'id>(
+    snapshot: &'a ProjectSnapshot,
+    components: impl IntoIterator<Item = &'id str>,
+) -> Vec<&'a Object3d>
+where
+    'a: 'id,
+{
+    let mut level = components.into_iter().collect::<Vec<&str>>();
+    let mut known = level.iter().copied().collect::<BTreeSet<_>>();
+    let mut all = Vec::new();
     while !level.is_empty() {
         let hosted = snapshot
             .objects_hosted_by(level.iter().copied())
-            .filter(|object| !all.iter().any(|known| known.id() == object.id()))
+            .filter(|object| known.insert(object.id()))
             .collect::<Vec<_>>();
         level = hosted.iter().map(|object| object.id()).collect();
         all.extend(hosted);

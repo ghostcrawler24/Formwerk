@@ -11,7 +11,7 @@ import {
   numberedId,
   type MockChange,
 } from "../MockProject";
-import { undrawnAmong } from "../Undrawn";
+import { listedComponents, undrawnAmong } from "../Undrawn";
 
 /**
  * „Auf Geschoss verschieben“ (`copy` false) of the walls `entityIds` to the one Storey in
@@ -21,11 +21,16 @@ import { undrawnAmong } from "../Undrawn";
  * walls, and a wall on that Storey already stays, so moving everything to its own Storey
  * is no Undo Step. Copies get new IDs like the kernel's, Storey by Storey, and are
  * connected among themselves as their originals are. A component no scene draws goes to the
- * Storey in the Bauteil-Liste. The mock has no Top Storeys.
+ * Storey in the Bauteil-Liste; what sits in one of them goes along (see
+ * {@link listedComponents}). The mock has no Top Storeys.
  */
-export function moveToStoreys(entityIds: string[], storeys: string[], copy: boolean): MockChange {
+export function moveToStoreys(selected: string[], storeys: string[], copy: boolean): MockChange {
   return (state, numbers) => {
     const { project } = state;
+    const entityIds = listedComponents(state, selected, "goes to another storey");
+    if (typeof entityIds === "string") {
+      return invalid(entityIds);
+    }
     // The scene of a wall or a slab (#306).
     const sceneOf = (wallId: string) =>
       project.scenes.find(

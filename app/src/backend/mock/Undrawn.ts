@@ -4,6 +4,7 @@
  */
 
 import type { ComponentEntry, Criterion } from "../BackendClient";
+import type { MockProjectState } from "./MockProject";
 import {
   criterionHolds,
   idProperties,
@@ -24,6 +25,79 @@ export function undrawnAmong(
   listed: readonly MockListedComponent[] | undefined,
 ): MockListedComponent[] {
   return (listed ?? []).filter(({ objectType }) => !KINDS_IN_SCENES.includes(objectType));
+}
+
+/** What of the state of the mock says which component sits in which. */
+type Hosting = Pick<MockProjectState, "project" | "components">;
+
+/**
+ * The hosts above the component `id` in `state`, from its own up to its topmost Block, like the
+ * core's `HostChain` (ADR 0022): of a window or door its wall, of a component no scene draws the
+ * host in the Bauteil-Liste.
+ */
+export function hostsAbove({ project, components }: Hosting, id: string): string[] {
+  const hostOf = (current: string) =>
+    project.scenes
+      .flatMap((scene) => scene.openings ?? [])
+      .find(({ entityId }) => entityId === current)?.hostId ??
+    undrawnAmong(components).find((entry) => entry.id === current)?.hostId ??
+    null;
+  const hosts: string[] = [];
+  let host = hostOf(id);
+  while (host !== null && host !== id && !hosts.includes(host)) {
+    hosts.push(host);
+    host = hostOf(host);
+  }
+  return hosts;
+}
+
+/** The path of the record of the component `id`, in the folder of its topmost Block. */
+export function objectRecordPath(state: Hosting, id: string): string {
+  const block = hostsAbove(state, id).at(-1);
+  return block === undefined ? `objects/${id}/object.json` : `objects/${block}/${id}.json`;
+}
+
+/**
+ * Those of `listed` that no scene draws and that sit in the component `id`, at any depth, each
+ * host before what sits in it.
+ */
+export function undrawnIn(
+  listed: readonly MockListedComponent[] | undefined,
+  id: string,
+): MockListedComponent[] {
+  const found: MockListedComponent[] = [];
+  let level = [id];
+  while (level.length > 0) {
+    const inside = undrawnAmong(listed).filter(
+      (entry) => entry.hostId != null && level.includes(entry.hostId) && !found.includes(entry),
+    );
+    found.push(...inside);
+    level = inside.map((entry) => entry.id);
+  }
+  return found;
+}
+
+/**
+ * The components `entityIds` a change works on, like the core's `listed_components`: what no
+ * scene draws and sits, at any depth, in another one listed goes along with it and drops out.
+ * The core's text for one without a host listed, with `goes`, e.g. „moves“.
+ */
+export function listedComponents(
+  state: Hosting,
+  entityIds: readonly string[],
+  goes: string,
+): string[] | string {
+  const undrawn = new Set(undrawnAmong(state.components).map(({ id }) => id));
+  const kept: string[] = [];
+  for (const id of entityIds) {
+    const hosts = undrawn.has(id) ? hostsAbove(state, id) : [];
+    if (hosts.length === 0) {
+      kept.push(id);
+    } else if (!hosts.some((host) => entityIds.includes(host))) {
+      return `invalid change: ${id} is a Subblock of ${hosts[0]} and ${goes} only with its host`;
+    }
+  }
+  return kept;
 }
 
 /**

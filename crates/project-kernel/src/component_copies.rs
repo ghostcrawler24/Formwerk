@@ -1,5 +1,6 @@
-//! Copies of 3D Objects with new IDs, as „Auf Geschoss kopieren“ (`storey_move.rs`) and the
-//! copies of „Transformieren“ (`transform.rs`) make them: each component goes with the
+//! Copies of 3D Objects with new IDs, as „Auf Geschoss kopieren“ (`storey_move.rs`), the
+//! copies of „Transformieren“ (`transform.rs`) and „Öffnung multiplizieren“
+//! (`opening_multiply.rs`) make them: each component goes with the
 //! Subblocks in it, at any depth, and each gets a new ID through `id-counters.json`. A
 //! copied Subblock lies in the folder of the copy of its Block and is hosted by the copy of
 //! its host. The connections (Verknüpfung, see `connection.rs`) of a copied wall go over to
@@ -31,12 +32,13 @@ pub(crate) struct ComponentCopy<'a> {
     pub(crate) json: Value,
 }
 
-/// One round of copies of `components`, 3D Objects without host, each once: each with the
+/// One round of copies of `components`, each once and none in another: each with the
 /// Subblocks in it, in the order of `components`, each Block before its Subblocks and these
 /// level by level in the order of the snapshot, every one with the next ID of its prefix
 /// from `ids`. The record of a copy is the one `record_of` gives for its original (e.g. the
 /// original as a transformation leaves it) with the new `id`, `references.hostRef` on the
-/// copy of its host and its connections on the copies of this round, the others left out.
+/// copy of its host (a component that is a Subblock itself, e.g. a window, stays in its host
+/// and in the folder of its Block) and its connections on the copies of this round, the others left out.
 /// An original whose record `record_of` cannot give has no copy, but its ID is given out.
 pub(crate) fn copy_round<'a>(
     snapshot: &'a ProjectSnapshot,

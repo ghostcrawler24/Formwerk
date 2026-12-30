@@ -1,5 +1,6 @@
 import type { MultiplyOpening, SceneOpening } from "../../BackendClient";
 import { roundCoordinate } from "../../../plan/WallPlan";
+import { idForm } from "../Ids";
 import {
   blockedBy,
   changedTo,
@@ -11,15 +12,17 @@ import {
 } from "../MockProject";
 import { findOpening, lockErrors, openingParameters } from "../OpeningSettings";
 import { inRecordOrder, openingEnds, openingsOf, overlapErrors } from "../Openings";
+import { undrawnIn } from "../Undrawn";
 
 /**
  * „Öffnung multiplizieren“ (#339) like the core: `count` copies of the window or door along
  * its wall, copy `i` at `i` distances from its centre (rounded to 1e-9 m), each with the next
  * ID of its kind in the scene of its wall; they keep everything else of the original (and its
- * parameters). An ID that is no window or door, no copy and a distance that is not finite are
- * the kernel's errors. An original on a locked Layer and a copy that overlaps another opening
- * (also another copy) or does not touch its wall block the whole change in the kernel's
- * wording; one that reaches beyond it is allowed (ADR 0018).
+ * parameters). What sits in the original, at any depth, is copied into each copy (#639). An ID
+ * that is no window or door, no copy and a distance that is not finite are the kernel's errors.
+ * An original on a locked Layer and a copy that overlaps another opening (also another copy) or
+ * does not touch its wall block the whole change in the kernel's wording; one that reaches
+ * beyond it is allowed (ADR 0018).
  */
 export function multiplyOpening({ entityId, count, distance }: MultiplyOpening): MockChange {
   return (state, numbers) => {
@@ -78,8 +81,25 @@ export function multiplyOpening({ entityId, count, distance }: MultiplyOpening):
         parameters.set(copy.entityId, own);
       }
     }
+    const inside = undrawnIn(state.components, entityId);
+    const components = [...(state.components ?? [])];
+    for (const copy of copies) {
+      const renamed = new Map([[entityId, copy.entityId]]);
+      for (const entry of inside) {
+        const prefix = idForm(entry.id)?.prefix ?? entry.objectType;
+        const number = highestNumber(components.map(({ id }) => id), prefix, 0) + 1;
+        const id = numberedId(prefix, number);
+        renamed.set(entry.id, id);
+        components.push({ ...entry, id, hostId: renamed.get(entry.hostId ?? "") });
+      }
+    }
     return changedTo(
-      { ...state, project: { ...state.project, scenes }, parameters },
+      {
+        ...state,
+        project: { ...state.project, scenes },
+        parameters,
+        ...(inside.length === 0 ? {} : { components }),
+      },
       { numbers: opening.kind === "window" ? { window: last } : { door: last } },
     );
   };

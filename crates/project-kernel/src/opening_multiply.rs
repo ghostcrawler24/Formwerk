@@ -1,10 +1,12 @@
 //! „Öffnung multiplizieren“ (#339): `n` copies of a window or door along its wall. Each copy
 //! is a Subblock of its own with a new ID, in the folder of the wall; only its centre
 //! (`parameters.opening.centerDistanceAlongHost`) differs from the original, copy `i` lies at
-//! `i` spacings. A copy that does not touch its wall or overlaps another opening is a
+//! `i` spacings. What sits in the opening, at any depth, is copied into each copy
+//! (`component_copies.rs`). A copy that does not touch its wall or overlaps another opening is a
 //! Validation Error that blocks the whole change; one that reaches beyond it is allowed
 //! (ADR 0018). The validation of the project does both.
 
+use crate::component_copies::copy_round;
 use crate::id_counters::IdAssignment;
 use crate::numerical_interpretation::{json_number, round_coordinate};
 use crate::writing::format_project_record;
@@ -24,8 +26,8 @@ pub struct MultiplyOpening {
 
 const CENTER: &str = "/parameters/opening/centerDistanceAlongHost";
 
-/// „Öffnung multiplizieren“: the IDs of the copies and their records next to the original,
-/// with `id-counters.json`.
+/// „Öffnung multiplizieren“: the IDs of the copies, each followed by those of the copies of
+/// what sits in it, and their records next to the original, with `id-counters.json`.
 ///
 /// An ID that is no window or door of the project, no copy at all, a distance that is not
 /// finite and an opening without a readable centre are a
@@ -75,17 +77,22 @@ pub(crate) fn multiply_opening(
     let mut new_ids = Vec::new();
     let mut records = Vec::new();
     for step in 1..=*count {
-        let id = ids.next_id(object.kind().record_text());
-        let mut json = original.clone();
-        json["id"] = serde_json::Value::from(id.as_str());
-        json["parameters"]["opening"]["centerDistanceAlongHost"] =
-            json_number(round_coordinate(center + f64::from(step) * distance));
-        records.push(ChangedRecord::new(
-            snapshot,
-            object.record_path().with_file_name(format!("{id}.json")),
-            Some(format_project_record(&json)),
-        ));
-        new_ids.push(id);
+        let round = copy_round(snapshot, &[object], &mut ids, |copied| {
+            let mut json = snapshot.record(copied.record_path())?.json()?.clone();
+            if copied.id() == object.id() {
+                *json.pointer_mut(CENTER)? =
+                    json_number(round_coordinate(center + f64::from(step) * distance));
+            }
+            Some(json)
+        });
+        for copy in round {
+            records.push(ChangedRecord::new(
+                snapshot,
+                copy.path,
+                Some(format_project_record(&copy.json)),
+            ));
+            new_ids.push(copy.id);
+        }
     }
     records.extend(ids.changed_record());
     Ok((new_ids, records))

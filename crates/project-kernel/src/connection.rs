@@ -36,10 +36,12 @@ use crate::component::component_module;
 use crate::component::placement::CoordinateFrame;
 use crate::component::slab::outline::write_old_outline;
 use crate::component_kind::ComponentKind;
+use crate::host_chain::with_hosted;
 use crate::numerical_interpretation::{json_number, round_coordinate, wall_arc_angle, wall_axis};
+use crate::representation::block_folder_path;
 use crate::validation::CONNECTION_TOLERANCE;
 use crate::writing::format_project_record;
-use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
+use crate::{ChangedRecord, Object3d, ProjectKernelError, ProjectSnapshot};
 
 /// One end of a wall's axis: its first or its last point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -347,6 +349,8 @@ pub(crate) struct RecordEdits<'a> {
 struct EditedRecord {
     entity_id: String,
     path: PathBuf,
+    /// Where the record was before [`RecordEdits::move_into_folder_of`] moved it.
+    moved_from: Option<PathBuf>,
     json: Value,
 }
 
@@ -365,8 +369,33 @@ impl<'a> RecordEdits<'a> {
         self.edited.push(EditedRecord {
             entity_id: entity_id.to_string(),
             path: path.into(),
+            moved_from: None,
             json,
         });
+    }
+
+    /// Puts the record of the Subblock `object` and those of all that sits in it, at any depth,
+    /// into the folder of the Block `block_id`, where every Subblock of a Block lies flat
+    /// (ADR 0022), each under its file name; their old files are deleted. Nothing in the records
+    /// changes: `references.hostRef` of `object` is up to the caller. A record in that folder
+    /// already is left alone. The one way a change takes a chain of hosts to another Block.
+    pub(crate) fn move_into_folder_of(&mut self, object: &Object3d, block_id: &str) {
+        for object in with_hosted(self.snapshot, object) {
+            let old_path = object.record_path();
+            let file_name = old_path.file_name().map_or_else(
+                || format!("{}.json", object.id()),
+                |name| name.to_string_lossy().into_owned(),
+            );
+            let path = block_folder_path(block_id, &file_name);
+            if path == old_path || self.object_mut(object.id()).is_none() {
+                continue;
+            }
+            if let Some(index) = self.position(object.id()) {
+                let record = &mut self.edited[index];
+                record.path = path;
+                record.moved_from = Some(old_path.to_path_buf());
+            }
+        }
     }
 
     /// The record of the 3D Object `entity_id` for editing; `None` if there is no such
@@ -665,19 +694,24 @@ impl<'a> RecordEdits<'a> {
         }
     }
 
-    /// The edited records, in the order they were first edited.
+    /// The edited records, in the order they were first edited, then the old files of those that
+    /// moved, deleted.
     pub(crate) fn into_changed_records(self) -> Vec<ChangedRecord> {
         let snapshot = self.snapshot;
-        self.edited
-            .into_iter()
-            .map(|record| {
-                ChangedRecord::new(
-                    snapshot,
-                    record.path,
-                    Some(format_project_record(&record.json)),
-                )
-            })
-            .collect()
+        let mut deleted = Vec::new();
+        let mut records = Vec::new();
+        for record in self.edited {
+            records.push(ChangedRecord::new(
+                snapshot,
+                record.path,
+                Some(format_project_record(&record.json)),
+            ));
+            if let Some(old_path) = record.moved_from {
+                deleted.push(ChangedRecord::new(snapshot, old_path, None));
+            }
+        }
+        records.extend(deleted);
+        records
     }
 
     /// Every connection of the walls `wall_ids` as edited so far, as (own end, partner end),

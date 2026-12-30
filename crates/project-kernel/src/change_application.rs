@@ -294,7 +294,8 @@ pub enum ProjectChange {
     MoveOpenings(Vec<OpeningMove>),
     /// „Öffnung multiplizieren“ (#339): `count` copies of a window or door along its wall at
     /// `distance` from each other, each a file of its own with a new ID in the folder of the
-    /// wall (in [`ChangeOutcome::new_entity_ids`]); only the centre differs from the original.
+    /// wall (in [`ChangeOutcome::new_entity_ids`]); only the centre differs from the original,
+    /// and what sits in it at any depth is copied into each copy.
     /// An ID that is no window or door, no copy at all and a distance that is not finite are
     /// an invalid change; a copy that does not touch the wall or overlaps another opening is a
     /// Validation Error that blocks the whole change, one that reaches beyond it is allowed
@@ -302,7 +303,8 @@ pub enum ProjectChange {
     MultiplyOpening(MultiplyOpening),
     /// „In andere Wand verschieben“ (#338): a window or door goes into another wall and keeps
     /// its ID and values. `references.hostRef` names the new wall, its file goes into the
-    /// folder of that wall (the old file is gone) and its centre along the new wall is given.
+    /// folder of that wall (the old file is gone), with those of all that sits in it at any
+    /// depth, and its centre along the new wall is given.
     /// A wall running the other way swaps the sides, so that the side in the room stays. An ID
     /// that is no window or door, a host that is no wall and a centre that is not finite are an
     /// invalid change; a new Validation Error blocks it, an opening not touching the new wall

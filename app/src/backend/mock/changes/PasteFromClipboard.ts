@@ -1,5 +1,6 @@
 import type { ProjectState } from "../../BackendClient";
-import { entityIdsOf, invalid, type MockChange } from "../MockProject";
+import { entityIdsOf, invalid, type MockChange, type MockProjectState } from "../MockProject";
+import { listedComponents } from "../Undrawn";
 import { copiesOnStoreys } from "./MoveToStoreys";
 
 /**
@@ -12,15 +13,20 @@ export interface MockClipboard {
 }
 
 /**
- * „Kopieren“ of `entityIds` of `project` into a {@link MockClipboard}, or the kernel's text for
- * what it cannot take: none, or an ID the mock does not know.
+ * „Kopieren“ of `selected` of `state` into a {@link MockClipboard}, or the kernel's text for what
+ * it cannot take: none, a Subblock without a host listed, or an ID the mock does not know.
  */
 export function copyToClipboard(
-  project: ProjectState,
-  entityIds: readonly string[],
+  state: Pick<MockProjectState, "project" | "components">,
+  selected: readonly string[],
 ): MockClipboard | string {
-  if (entityIds.length === 0) {
+  if (selected.length === 0) {
     return "invalid change: copying needs at least one 3D Object";
+  }
+  const { project } = state;
+  const entityIds = listedComponents(state, selected, "goes to another storey");
+  if (typeof entityIds === "string") {
+    return entityIds;
   }
   const known = new Set(entityIdsOf(project));
   const unknown = entityIds.find((id) => !known.has(id));

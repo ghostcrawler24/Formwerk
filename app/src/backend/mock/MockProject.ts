@@ -84,7 +84,7 @@ import {
   nextBranchId,
   type MockBranchIdScheme,
 } from "./Ids";
-import { undrawnAmong, type MockListedComponent } from "./Undrawn";
+import { objectRecordPath, undrawnAmong, type MockListedComponent } from "./Undrawn";
 import type { MockWallParameters } from "./WallParameters";
 import { mockRecords, workingChanges } from "./WorkingChanges";
 
@@ -2114,7 +2114,7 @@ export function mockEntities(state: MockProjectState): MockEntities {
   for (const entry of undrawnAmong(state.components)) {
     if (!entities.has(entry.id)) {
       entities.set(entry.id, {
-        recordPath: `objects/${entry.id}/object.json`,
+        recordPath: objectRecordPath(state, entry.id),
         contents: JSON.stringify(entry),
       });
     }

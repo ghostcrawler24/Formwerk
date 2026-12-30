@@ -62,7 +62,6 @@ pub(crate) fn split_objects(
     let mut edits = RecordEdits::new(snapshot);
     let mut ids = IdAssignment::new(snapshot);
     let mut new_ids = Vec::new();
-    let mut moved_files = Vec::new();
     let mut seen = BTreeSet::new();
     for wall_id in entity_ids {
         if !seen.insert(wall_id.as_str()) {
@@ -81,9 +80,7 @@ pub(crate) fn split_objects(
             .zip(&parts)
             .map(|(cut, part)| (cut.along, part.as_str()))
             .collect::<Vec<_>>();
-        moved_files.extend(move_openings_into_parts(
-            snapshot, &mut edits, wall_id, &starts,
-        ));
+        move_openings_into_parts(snapshot, &mut edits, wall_id, &starts);
         new_ids.extend(parts);
     }
     if new_ids.is_empty() {
@@ -95,7 +92,6 @@ pub(crate) fn split_objects(
     }
 
     let mut records = edits.into_changed_records();
-    records.extend(moved_files);
     records.extend(ids.changed_record());
     Ok((new_ids, records))
 }
