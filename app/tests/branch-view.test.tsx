@@ -323,7 +323,10 @@ test("the infobox names an Assembly, a Surface and a Layer that are only on the 
       settings,
     });
     const created = await backend.changeCadAttributes([
-      create("layer", [{ key: "name", value: "Lehmbau" }]),
+      create("layer", [
+        { key: "name", value: "Lehmbau" },
+        { key: "visible", value: true },
+      ]),
       create("surface", [
         { key: "name", value: "Lehmputz" },
         { key: "color", value: "#b08a5a" },
