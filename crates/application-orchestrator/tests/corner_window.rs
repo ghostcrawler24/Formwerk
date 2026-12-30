@@ -12,8 +12,8 @@ use geometry::Solid;
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, orchestrator_with,
-    wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, geometry_of,
+    orchestrator_with, wall_from,
 };
 
 fn ground(state: &ProjectState) -> &StoreyScene {
@@ -148,7 +148,7 @@ fn the_partner_wall_is_built_again_when_the_corner_window_changes() {
     );
 }
 
-/// The Umbau-Filter closes the hole of a window it hides in the floor plan (#587).
+/// The Umbau-Filter closes the hole of a window it hides in the floor plan (#587) and in 3D (#655).
 #[test]
 fn both_walls_are_whole_where_the_umbau_filter_hides_a_new_corner_window() {
     let user_data = UserDataFolder::new();
@@ -170,6 +170,15 @@ fn both_walls_are_whole_where_the_umbau_filter_hides_a_new_corner_window() {
     let closed = orchestrator
         .change_saved_view("view-001", &[filter])
         .unwrap();
+    let filtered = orchestrator
+        .choose_renovation_filter("renovation-filter-003")
+        .unwrap();
+    let store = orchestrator.mesh_store();
+    let bodies = ["wall-001", "wall-002"].map(|wall| {
+        let meshes = &filtered.all_storeys_scene.meshes;
+        let mesh = meshes.iter().find(|mesh| mesh.entity_id == wall).unwrap();
+        geometry_of(&store, mesh)
+    });
     let deleted = orchestrator
         .delete_objects(&["window-001".to_string()])
         .unwrap();
@@ -189,7 +198,10 @@ fn both_walls_are_whole_where_the_umbau_filter_hides_a_new_corner_window() {
                 .collect::<Vec<_>>(),
         )
     };
-    for wall in ["wall-001", "wall-002"] {
+    for (wall, body) in ["wall-001", "wall-002"].into_iter().zip(bodies) {
+        let meshes = &deleted.state.all_storeys_scene.meshes;
+        let mesh = meshes.iter().find(|mesh| mesh.entity_id == wall).unwrap();
+        assert_eq!(body, geometry_of(&store, mesh), "{wall}");
         let without = of(ground(&deleted.state), wall);
         assert_eq!(of(ground(&closed), wall), without, "{wall}");
         assert_ne!(of(&with_window, wall), without, "{wall}");

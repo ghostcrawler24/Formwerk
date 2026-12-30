@@ -3,6 +3,7 @@
 //! 0004), as display meshes, cut by the slabs it meets (#316), and as pieces of the floor
 //! plan, and the data of the wall the tools work with.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use geometry::{DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, SlabBody, WallBody};
@@ -43,6 +44,7 @@ pub(super) fn wall_sources(
             Box::new(WallSource {
                 index,
                 derived: Arc::clone(&derived),
+                closed: None,
             }) as Box<dyn ComponentSource>
         })
         .collect()
@@ -54,6 +56,15 @@ struct WallSource {
     index: usize,
     /// The derived model with the walls on a Storey of the project.
     derived: Arc<DerivedModel>,
+    /// The windows and doors whose holes it does not have, if any (#655).
+    closed: Option<ClosedOpenings>,
+}
+
+/// The windows and doors the Umbau-Filter of a view hides in a wall that it shows.
+struct ClosedOpenings {
+    ids: BTreeSet<String>,
+    /// The cache key of the wall without their holes.
+    cache_key: String,
 }
 
 impl WallSource {
@@ -61,9 +72,14 @@ impl WallSource {
         &self.derived.walls()[self.index]
     }
 
-    /// The wall, cut at its L corners with the walls of `derived`.
+    /// The wall, cut at its L corners with the walls of `derived`, whole where `closed` says so.
     fn body(&self) -> WallBody {
-        WallBody::joined(self.wall(), &self.derived)
+        let mut body = WallBody::joined(self.wall(), &self.derived);
+        if let Some(closed) = &self.closed {
+            body.openings
+                .retain(|opening| !closed.ids.contains(&opening.entity_id));
+        }
+        body
     }
 }
 
@@ -76,9 +92,34 @@ impl ComponentSource for WallSource {
         self.wall().base_storey()
     }
 
-    /// The kernel's cache key of the wall.
+    /// The kernel's cache key of the wall; without some of its holes that and which ones.
     fn cache_key(&self) -> &str {
-        self.wall().metadata().cache_key()
+        match &self.closed {
+            Some(closed) => &closed.cache_key,
+            None => self.wall().metadata().cache_key(),
+        }
+    }
+
+    /// The wall without the holes of `closed`, among them that of the second leg of a corner
+    /// window, which has the ID of the window.
+    fn with_closed_openings(&self, closed: &BTreeSet<String>) -> Option<Box<dyn ComponentSource>> {
+        let wall = self.wall();
+        let ids: BTreeSet<String> = wall
+            .openings()
+            .iter()
+            .map(|opening| opening.entity_id())
+            .filter(|id| closed.contains(*id))
+            .map(str::to_string)
+            .collect();
+        if ids.is_empty() {
+            return None;
+        }
+        let cache_key = format!("{}:closed{ids:?}", wall.metadata().cache_key());
+        Some(Box::new(Self {
+            index: self.index,
+            derived: Arc::clone(&self.derived),
+            closed: Some(ClosedOpenings { ids, cache_key }),
+        }))
     }
 
     /// One display mesh per layer, cut by the slabs the wall meets.
@@ -103,7 +144,7 @@ impl ComponentSource for WallSource {
     /// cut plane; nothing above it. An area whose Building Material has no cut fill, or one
     /// with a Hatch Pattern that does not exist, has only its outline. The wall is whole where
     /// the Umbau-Filter hides a window or door (#587), also where the second leg of a corner
-    /// window is; its bodies keep the hole.
+    /// window is.
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
         let wall = self.wall();
         let mut pieces = PlanPieces::default();

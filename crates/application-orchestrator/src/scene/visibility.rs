@@ -4,8 +4,8 @@
 //! filter, so it also brings back what the filter hides, and a View Override after the rules, but
 //! they only change the drawing of the plan: 3D goes by the Layers and the filter alone, and a
 //! hidden Layer stays hidden. A window or door the filter hides is not built, or gone, in the
-//! state the plan shows, so its wall is whole there (#587); one that anything else hides leaves
-//! its hole.
+//! state the view shows, so its wall is whole there, in the plan (#587) and in 3D (#655); one that
+//! anything else hides leaves its hole.
 
 use std::collections::BTreeSet;
 
@@ -66,6 +66,12 @@ impl<'s> ShownComponents<'s> {
     /// Whether the 3D view shows the component `id`.
     pub(crate) fn in_model(&self, id: &str) -> bool {
         !self.on_hidden_layers.contains(id) && !self.filtered.contains(id)
+    }
+
+    /// The windows and doors whose hole the 3D view does not show, by their IDs: those the
+    /// Umbau-Filter hides, whatever their Layer, and with them other components, which have none.
+    pub(crate) fn closed_in_model(&self) -> &BTreeSet<String> {
+        &self.filtered
     }
 
     /// Whether the floor plan shows the component `id`: as its View Override says, else that of
