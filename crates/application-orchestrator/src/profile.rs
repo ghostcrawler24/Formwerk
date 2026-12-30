@@ -95,6 +95,15 @@ impl ActionProfile {
         }
     }
 
+    /// The profile of an action that ran in `duration` beside the orchestrator and so has none
+    /// of its stages, e.g. `meshes`, which reads the Mesh-Store (#619).
+    pub fn beside(action: &str, duration: Duration) -> Self {
+        Self {
+            duration,
+            ..Self::new(action)
+        }
+    }
+
     /// The name of the action, e.g. `open_project`.
     pub fn action(&self) -> &str {
         &self.action
@@ -125,8 +134,8 @@ impl ActionProfile {
         self.answer_bytes
     }
 
-    /// The profile with the answer of the action, serialized in `duration` to `bytes` bytes
-    /// of JSON.
+    /// The profile with the answer of the action, serialized in `duration` to `bytes` bytes,
+    /// of JSON or, for `meshes`, in the binary format.
     pub fn answered(mut self, duration: Duration, bytes: usize) -> Self {
         self.add(Stage::Json, 1, duration);
         self.answer_bytes = Some(bytes);

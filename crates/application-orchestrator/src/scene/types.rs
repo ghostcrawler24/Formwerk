@@ -811,7 +811,7 @@ pub struct SceneMesh {
 }
 
 /// The triangles of a [`SceneMesh`] on the faces of one name, with their Surface.
-#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneFaceGroup {
     /// Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,

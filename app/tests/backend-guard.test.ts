@@ -125,6 +125,20 @@ test("das Installieren kommt erst nach einem Schritt aus mehreren Aufträgen, au
   expect(sent).toEqual(["undo", "installUpdate"]);
 });
 
+test("Meshes kommen sofort, auch während eines Öffnens und eines Schritts aus mehreren Aufträgen", async () => {
+  const { backend, guard } = await opened();
+  vi.spyOn(backend, "openProject").mockReturnValue(new Promise(() => {}));
+  void guard.inOrder(() => new Promise(() => {}));
+  void guard.client.openProject(FOLDER);
+  expect(guard.refusal()).toBe(ACTION_TEXTS.openProject.reason);
+  const asked = vi.spyOn(backend, "meshes");
+
+  const answer = guard.client.meshes(["a"]);
+
+  expect(asked).toHaveBeenCalledWith(["a"]);
+  expect((await answer).missing).toEqual(["a"]);
+});
+
 test("eine Änderung mit Nummer eines Punkts wird abgelehnt, solange eine andere läuft", async () => {
   const { backend, guard, wall } = await opened();
   const edit = vi.spyOn(backend, "editSlabOutline");

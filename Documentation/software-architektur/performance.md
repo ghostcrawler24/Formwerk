@@ -712,7 +712,8 @@ durch die Kette; Ziel ist, dass nur das Geänderte fließt.
 `meshKey` (Cache-Key, Schicht und Geometrie-Version), und ein gemeinsamer Mesh-Store im
 Orchestrator hält sie für die zuletzt gelieferten Zustände, lesbar ohne den Backend-Thread
 ([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md#mesh-key-und-mesh-store)).
-Die Geometrie reist bis auf Weiteres noch im Zustand mit.
+Holen lässt sie sich mit `meshes(keys)` ([4.2](#42-binär-statt-json)); bis auf Weiteres reist sie
+noch im Zustand mit.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
@@ -741,6 +742,9 @@ flowchart LR
 
 ### 4.2 Binär statt JSON
 
+**Gebaut (#619):** der Command `meshes(keys)` und das Format unten. Er liest den Mesh-Store direkt,
+an der Warteschlange des Backend-Threads vorbei, und nennt unbekannte Keys als fehlend.
+
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart LR
@@ -757,11 +761,53 @@ flowchart LR
 
 - Tauri 2 kann rohe Bytes zurückgeben (`tauri::ipc::Response`); im Webview kommen sie als
   `ArrayBuffer` an.
-- Format: ein Header (JSON, klein) mit Entity-ID, Offsets und Längen, dazu ein Binärblock
-  mit allen `positions`/`normals`/`indices`.
+- Format: ein Header (JSON, klein) mit Mesh Key, Gruppen, Offsets und Längen, dazu ein Binärblock
+  mit allen Zahlen (siehe [Das Binärformat](#das-binärformat)).
 - Die Metadaten (Wände, Decken, Öffnungen für die Werkzeuge) bleiben JSON; nur die großen
   Zahlenarrays gehen binär.
 - **Wirkung:** etwa 3–4× weniger Bytes, kein Parsen von Zahlen-Text, keine Kopie in JS.
+
+#### Das Binärformat
+
+Formatversion 1, alles Little Endian, ohne Lücke hintereinander:
+
+| Teil | Größe | Inhalt |
+| --- | --- | --- |
+| Kennung | 4 Byte | `FWMB` in ASCII |
+| Formatversion | u32 | `1` |
+| Länge des Headers | u32 | in Byte, ohne das Auffüllen |
+| Header | wie angegeben | JSON in UTF-8 |
+| Auffüllen | 0–3 Byte | Nullen bis zum nächsten Vielfachen von 4 Byte ab dem Anfang |
+| Zahlen | je 4 Byte | je Mesh in der Reihenfolge des Headers: Positionen (f32), Normalen (f32), Indizes (u32), Kanten (f32) |
+
+```json
+{
+  "meshes": [
+    {
+      "meshKey": "3f…",
+      "groups": [{ "name": "left", "start": 0, "count": 6, "surfaceId": null }],
+      "positions": { "offset": 0, "length": 72 },
+      "normals": { "offset": 72, "length": 72 },
+      "indices": { "offset": 144, "length": 36 },
+      "edges": { "offset": 180, "length": 72 }
+    }
+  ],
+  "missing": []
+}
+```
+
+- `offset` und `length` zählen Zahlen, nicht Bytes; `offset` ab der ersten Zahl nach dem Header.
+  Die Abschnitte schließen aneinander an und füllen den Rest der Daten genau.
+- `positions` und `normals` haben je Ecke drei Zahlen und sind gleich lang, `indices` je Dreieck
+  drei, `edges` je Segment sechs (x, y, z beider Enden). `groups` sind die Flächen mit Namen und
+  Oberfläche ([ADR 0007](../../docs/adr/0007-flaechen-tragen-namen.md)), `start` und `count`
+  zählen Indizes des Mesh.
+- `missing` nennt die angefragten Mesh Keys, die der Mesh-Store nicht hält.
+- Jeder Abschnitt beginnt auf einem Vielfachen von 4 Byte, damit `Float32Array` und `Uint32Array`
+  ohne Kopie darauf zeigen.
+- Beide Leser (`mesh_bytes.rs` im Orchestrator, `app/src/backend/MeshBytes.ts`) lehnen eine fremde
+  Kennung, eine andere Version, abgeschnittene Daten und Längen, die nicht zusammenpassen, mit einer
+  Meldung ab. Wer das Format ändert, erhöht die Formatversion.
 
 ### 4.3 Inkrementelle Szene im Frontend
 
@@ -921,7 +967,7 @@ flowchart TD
 - Der Cache-Key enthält heute schon alles, was die Geometrie bestimmt (Wand, Partner, Decken,
   Öffnungen). Er ist ein langer Text; als Dateiname dient sein Hash. Eine Versionsnummer der
   Geometrie gehört mit in den Hash, damit ein Update alte Einträge ungültig macht.
-- Format: dasselbe Binärformat wie für IPC (4.2), dann kann der Cache-Inhalt fast direkt
+- Format: dasselbe [Binärformat](#das-binärformat) wie für IPC (4.2), dann kann der Cache-Inhalt fast direkt
   weitergereicht werden.
 - `.cache/` ist schon in Git ignoriert (dort liegt `.cache/commits`); Aufräumen nach Alter bzw.
   Größe.

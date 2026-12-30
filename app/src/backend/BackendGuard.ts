@@ -256,7 +256,8 @@ const BESIDE: ReadonlySet<Method> = new Set<Method>([
  * that work would be lost. It is not locked while a long action runs and locks nothing itself:
  * the backend installs only once everything sent to it is done, also an opening or a clone, and
  * until then, e.g. while the version loads, the project stays usable and every change is saved.
- * `appVersion` and `checkForUpdate` have nothing to wait for.
+ * `appVersion` and `checkForUpdate` have nothing to wait for. Nor has `meshes` (#619): the core
+ * reads the meshes beside its queue, and a view asks for them while a long action runs too.
  */
 const IN_ORDER_TOO: ReadonlySet<Method> = new Set<Method>(["installUpdate"]);
 

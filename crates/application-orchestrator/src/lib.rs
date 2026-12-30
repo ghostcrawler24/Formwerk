@@ -199,7 +199,7 @@ pub use scene::{
     StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
 pub use scene::{ComponentMesh, ComponentSource, PlanAttributes, PlanPieces};
-pub use scene::{FoundMeshes, MeshGeometry, MeshStore};
+pub use scene::{FoundMeshes, MeshBytesError, MeshGeometry, MeshStore};
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
 pub use scene::{OpeningKind, Protrusion, SceneCorner, SceneOpening, SceneReveal};

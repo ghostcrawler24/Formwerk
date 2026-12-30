@@ -35,6 +35,7 @@ import type {
   CornerMove,
   Criterion,
   ErrorMessage,
+  FoundMeshes,
   ModelCommit,
   NewSlab,
   NewSlabCutout,
@@ -447,6 +448,11 @@ export class MockBackendClient implements BackendClient {
 
   recentProjects(): Promise<RecentProject[]> {
     return Promise.resolve(this.#recentProjects.map((project) => ({ ...project })));
+  }
+
+  // The meshes of the mock lie in its scenes; it holds none by their keys.
+  meshes(keys: readonly string[]): Promise<FoundMeshes> {
+    return Promise.resolve({ meshes: new Map(), missing: [...new Set(keys)] });
   }
 
   // No build behind the mock, so no number that would have to follow the crate's.

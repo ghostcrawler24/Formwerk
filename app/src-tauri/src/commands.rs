@@ -12,8 +12,9 @@
 //! [`change_cad_attributes`], the orders to the AI and *Prüfen* in [`crate::ai_commands`],
 //! „Mit Remote verbinden“, Fetch, Push and Pull in [`crate::remote_commands`], the GitHub account in
 //! [`crate::github_commands`]; [`app_version`] needs no orchestrator, [`check_for_update`] and
-//! [`install_update`] wait for the network beside the queue.
-//! [`all`] lists every command, in the order of the bindings. The jobs of the commands here run
+//! [`install_update`] wait for the network beside the queue. [`meshes`] answers raw bytes and so
+//! stands outside of the bindings; [`with_meshes`] adds it to the others.
+//! [`all`] lists every command of the bindings, in their order. The jobs of the commands here run
 //! as an action with a profile ([`crate::profile_log`], #491).
 
 use std::path::PathBuf;
@@ -43,11 +44,14 @@ use application_orchestrator::{
 use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::async_runtime::block_on;
-use tauri::{AppHandle, State, Window};
+use tauri::ipc::{Invoke, Response};
+use tauri::{AppHandle, Runtime, State, Window};
 
 use crate::answer::{Answer, reply_of_result, reply_of_value};
 use crate::updates::{self, AvailableUpdate, UpdateSource};
-use crate::{Build, TestOverrides, ai_commands, folder_dialog, github_commands, remote_commands};
+use crate::{
+    Build, TestOverrides, ai_commands, folder_dialog, github_commands, profile_log, remote_commands,
+};
 
 /// Defines the commands of `BackendClient` that only forward to the orchestrator, and
 /// [`all`], the list of every command for tauri-specta. One entry per command, its doc
@@ -81,7 +85,7 @@ macro_rules! backend_commands {
             }
         )?)*
 
-        /// Every command of `BackendClient`, for the app and for the bindings.
+        /// Every command of `BackendClient` but [`meshes`], for the app and for the bindings.
         pub fn all() -> tauri_specta::Commands<tauri::Wry> {
             tauri_specta::collect_commands![$($($($segment)::+)? $($name)?),*]
         }
@@ -1382,4 +1386,37 @@ pub fn install_update(
         },
         reply_of_result,
     )
+}
+
+/// The geometry of the display meshes `keys` (Mesh Keys of `SceneMesh`) in the binary format of
+/// [`FoundMeshes::to_bytes`](application_orchestrator::FoundMeshes::to_bytes) (#619); a key the
+/// Mesh-Store does not hold any more is no error, the answer names it as missing.
+///
+/// By hand and not in [`all`]: tauri-specta has no type for raw bytes, so `BackendClient` writes
+/// the method out and `TauriBackendClient.ts` reads the bytes. It is no job of the queue either:
+/// the Mesh-Store is read at once, on a thread of the async runtime, also while a long command
+/// runs. So it answers with [`Response`] instead of an [`Answer`], and its order among the other
+/// commands does not matter, for the store holds the meshes of every state that was answered.
+#[tauri::command(async)]
+pub fn meshes(backend: State<'_, BackendThread>, keys: Vec<String>) -> Response {
+    let store = backend.mesh_store();
+    Response::new(profile_log::beside(
+        "meshes",
+        || store.meshes(&keys),
+        |found| found.to_bytes(),
+    ))
+}
+
+/// The invoke handler of the app: [`meshes`], and `others` for every other command.
+pub fn with_meshes<R: Runtime>(
+    others: impl Fn(Invoke<R>) -> bool + Send + Sync + 'static,
+) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
+    let raw: fn(Invoke<R>) -> bool = tauri::generate_handler![meshes];
+    move |invoke| {
+        if invoke.message.command() == "meshes" {
+            raw(invoke)
+        } else {
+            others(invoke)
+        }
+    }
 }
