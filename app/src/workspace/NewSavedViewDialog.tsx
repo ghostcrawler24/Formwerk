@@ -1,20 +1,21 @@
 import { useState, type FormEvent } from "react";
 
 import { useBackend } from "../backend/BackendContext";
-import type { ProjectStorey, ViewCombination, ViewRegion } from "../backend/BackendClient";
+import type { ProjectStorey, ViewRegion } from "../backend/BackendClient";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { createdIds, type ChangeHandler } from "./Changes";
 import { floorPlanTitle } from "./FloorPlan";
 import { LockableButton } from "./LockableButton";
 import { paperScaleOptions, paperScaleText } from "./PaperScales";
+import type { CapturedSettings } from "./SavedViews";
 
 /** The id of the dialog „Saved View anlegen“ (#580) with the layout contract. */
 export const NEW_SAVED_VIEW_DIALOG = "new-saved-view";
 
 /**
  * What a new Saved View keeps: the floor plan shown, the View `viewId` of `storey`, 1:`scale`, the
- * part of it shown (#584, `null` for the whole plan) and the combinations it is shown with, e.g.
- * its Pen Set (#583).
+ * part of it shown (#584, `null` for the whole plan) and the other settings it is shown with, e.g.
+ * its Pen Set (#583) and its Override-Regeln (#593).
  */
 export interface CapturedView {
   readonly viewId: string;
@@ -22,7 +23,7 @@ export interface CapturedView {
   readonly scale: number;
   /** Asked when the Saved View is made: zooming the plan makes no new {@link CapturedView}. */
   readonly region: () => ViewRegion | null;
-  readonly combinations: readonly ViewCombination[];
+  readonly settings: CapturedSettings;
 }
 
 /**
@@ -64,7 +65,7 @@ function NewSavedViewDialog({
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
-  const { viewId, storey, region, combinations } = captured;
+  const { viewId, storey, region, settings } = captured;
   const [scale, setScale] = useState(captured.scale);
   // `null` until it is typed.
   const [typedName, setTypedName] = useState<string | null>(null);
@@ -88,7 +89,7 @@ function NewSavedViewDialog({
         name: name.trim(),
         scale,
         region: region(),
-        combinations: [...combinations],
+        ...settings,
       });
       if (result.status === "error") {
         setRefusal(result.error.message);
@@ -108,7 +109,9 @@ function NewSavedViewDialog({
 
   return (
     <form className="dialog-form" onSubmit={(event) => void create(event)}>
-      <p className="dialog-note">{`Hält den ${floorPlanTitle(storey)} mit Name, gezeigtem Ausschnitt, Maßstab und Stiftset fest.`}</p>
+      <p className="dialog-note">
+        {`Hält den ${floorPlanTitle(storey)} mit Name, gezeigtem Ausschnitt, Maßstab und allen Einstellungen fest.`}
+      </p>
       <label className="field">
         <span className="field-label">Name</span>
         <input

@@ -28,6 +28,9 @@ function musterhausBackend(
   attributes: NonNullable<ConstructorParameters<typeof MockBackendClient>[0]>["attributes"] = {},
 ): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
+  project.views = [
+    { id: "view-001", viewType: "floorPlan", name: "Erdgeschoss", storeyId: "storey-ground" },
+  ];
   project.scenes = [
     mockStoreyScene("storey-ground", [
       { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
@@ -90,7 +93,9 @@ async function changed(
 }
 
 async function chosen(backend: MockBackendClient, ruleIds: string[]): Promise<ProjectState> {
-  const result = await backend.chooseOverrideRules(ruleIds);
+  const result = await backend.changeSavedView("view-001", [
+    { setting: "overrideRules", ids: ruleIds },
+  ]);
   if (result.status !== "ok") {
     throw new Error(result.error.message);
   }
@@ -172,13 +177,15 @@ test("the editor makes a rule of a Criteria Set and a look, and the plan draws i
 test("the choice orders the rules that are on, and the lower one wins", async () => {
   const backend = musterhausBackend({ criteriaSet: SETS, overrideRule: RULES });
   const plan = await openPlan(backend);
-  const choose = vi.spyOn(backend, "chooseOverrideRules");
+  const choose = vi.spyOn(backend, "changeSavedView");
   const choice = openChoice();
   expect(listed(choice)).toEqual(["Alle grau", "Eine schwarz"]);
 
   fireEvent.click(within(choice).getByRole("checkbox", { name: "Alle grau" }));
   fireEvent.click(within(choice).getByRole("checkbox", { name: "Eine schwarz" }));
-  expect(choose).toHaveBeenLastCalledWith(["override-rule-001", "override-rule-002"]);
+  expect(choose).toHaveBeenLastCalledWith("view-001", [
+    { setting: "overrideRules", ids: ["override-rule-001", "override-rule-002"] },
+  ]);
   await waitFor(() => expect(colours(plan, "wall-001")).toEqual(["#000000"]));
   expect(colours(plan, "wall-002")).toEqual(["#999999"]);
   expect(listed(choice)).toEqual(["✓ Alle grau", "✓ Eine schwarz"]);
@@ -186,7 +193,9 @@ test("the choice orders the rules that are on, and the lower one wins", async ()
   expect(within(choice).getByRole("button", { name: "Alle grau nach oben" })).toBeDisabled();
   expect(within(choice).getByRole("button", { name: "Eine schwarz nach unten" })).toBeDisabled();
   fireEvent.click(within(choice).getByRole("button", { name: "Alle grau nach unten" }));
-  expect(choose).toHaveBeenLastCalledWith(["override-rule-002", "override-rule-001"]);
+  expect(choose).toHaveBeenLastCalledWith("view-001", [
+    { setting: "overrideRules", ids: ["override-rule-002", "override-rule-001"] },
+  ]);
   await waitFor(() => expect(colours(plan, "wall-001")).toEqual(["#999999"]));
   expect(listed(choice)).toEqual(["✓ Eine schwarz", "✓ Alle grau"]);
 
@@ -211,21 +220,19 @@ test("two rules on the same wall: the later one wins field by field, no componen
   await backend.modelCommit("Regeln", "");
 
   const last = await chosen(backend, ["override-rule-001", "override-rule-002"]);
-  expect(last.activeOverrideRules).toEqual(["override-rule-001", "override-rule-002"]);
+  expect(last.views?.[0].shown?.overrideRules).toEqual(["override-rule-001", "override-rule-002"]);
   expect(last.scenes[0].appearances).toEqual([
     { entityId: "wall-001", color: "#000000", fill: "#222222" },
     { entityId: "wall-002", color: "#999999" },
   ]);
 
-  // The fill stays: the grey rule says nothing of it. An unknown ID and a second one are passed
-  // over.
+  // The fill stays: the grey rule says nothing of it. A second mention is passed over.
   const first = await chosen(backend, [
     "override-rule-002",
-    "override-rule-099",
     "override-rule-001",
     "override-rule-002",
   ]);
-  expect(first.activeOverrideRules).toEqual(["override-rule-002", "override-rule-001"]);
+  expect(first.views?.[0].shown?.overrideRules).toEqual(["override-rule-002", "override-rule-001"]);
   expect(first.scenes[0].appearances).toEqual([
     { entityId: "wall-001", color: "#999999", fill: "#222222" },
     { entityId: "wall-002", color: "#999999" },
@@ -233,7 +240,18 @@ test("two rules on the same wall: the later one wins field by field, no componen
 
   const changes = await backend.workingChanges();
   expect(changes.status === "ok" && changes.data.entries).toEqual([]);
-  expect((await chosen(backend, [])).scenes[0].appearances).toBeUndefined();
+  // An ID that is no rule is refused, and the rules stay.
+  expect(
+    await backend.changeSavedView("view-001", [
+      { setting: "overrideRules", ids: ["override-rule-099"] },
+    ]),
+  ).toEqual({
+    status: "error",
+    error: { message: "invalid change: override-rule-099 is no Override Rule" },
+  });
+  const none = await chosen(backend, []);
+  expect(none.scenes[0].appearances).toBeUndefined();
+  expect(none.views?.[0].shown).toBeUndefined();
 });
 
 test("a pen of a rule brings its colour; a changed Criteria Set works at once", async () => {
@@ -285,12 +303,16 @@ test("a rule hides in the plan only, and shows what the Umbau-Filter hides", asy
   const hidden = await chosen(backend, ["override-rule-002"]);
   expect(walls(hidden)).toEqual(["wall-002"]);
   expect(inModel(hidden)).toEqual(["wall-001", "wall-002"]);
-  const selected = await backend.selectByCriteria(
-    [{ field: "type", operator: "is", value: "wall" }],
-    null,
-    null,
-  );
-  expect(selected).toEqual({ status: "ok", data: ["wall-002"] });
+  const walled = [{ field: "type", operator: "is", value: "wall" }];
+  expect(await backend.selectByCriteria(walled, "storey-ground", null)).toEqual({
+    status: "ok",
+    data: ["wall-002"],
+  });
+  // In 3D it is seen, so a search there finds it.
+  expect(await backend.selectByCriteria(walled, null, null)).toEqual({
+    status: "ok",
+    data: ["wall-001", "wall-002"],
+  });
 
   // wall-001 is demolished, and the filter „Neu und Bestand“ hides it; the rule brings it back.
   await backend.changeObjectParameters(["wall-001"], [text("renovationStatus", "demolish")]);
@@ -299,6 +321,9 @@ test("a rule hides in the plan only, and shows what the Umbau-Filter hides", asy
   ]);
   const filters = hidden.renovationFilters ?? [];
   const keepsNew = filters.find(({ name }) => name === "Neu und Bestand")?.id ?? "";
+  await backend.changeSavedView("view-001", [
+    { setting: "combination", kind: "renovationFilter", id: keepsNew },
+  ]);
   const filtered = await backend.chooseRenovationFilter(keepsNew);
   const state = filtered.status === "ok" ? filtered.data : hidden;
   expect(walls(state)).toEqual(["wall-001", "wall-002"]);

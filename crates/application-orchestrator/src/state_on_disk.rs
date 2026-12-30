@@ -216,7 +216,7 @@ impl Orchestrator {
         let id_aliases = self.aliases_of(&open.snapshot);
         if id_aliases != open.id_aliases {
             open.id_aliases = id_aliases;
-            if !self.override_rules.is_empty() {
+            if self.view_sessions.uses_rules(&open.snapshot) {
                 open.scenes = self.drawn(&open);
             }
         }

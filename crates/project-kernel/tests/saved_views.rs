@@ -9,10 +9,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use project_kernel::{
-    CadAttributeKind, ChangeOperation, ChangeStatus, EntityKind, MergeAnswer, MergeInfo,
-    MergeItemKind, MergePart, MergeSession, NewSavedView, ParameterState, ProjectChange,
-    ProjectSnapshot, SavedViewEdit, SavedViewSetting, StoreyEntry, ValidationSeverity, ViewRegion,
-    apply_change, cad_attribute_usages, create_project, derive_project_outputs, load_project,
+    CadAttributeEdit, CadAttributeKind, ChangeOperation, ChangeStatus, DisplayStyle, EntityKind,
+    MergeAnswer, MergeInfo, MergeItemKind, MergePart, MergeSession, NewSavedView, ParameterSetting,
+    ParameterState, ParameterValue, ProjectChange, ProjectSnapshot, SavedViewEdit,
+    SavedViewSetting, StoreyEntry, ValidationSeverity, ViewRegion, apply_change,
+    cad_attribute_usages, create_project, derive_project_outputs, load_project,
     summarize_project_change, validate_project, write_merge_outcome,
 };
 use serde_json::{Value, json};
@@ -1001,6 +1002,159 @@ fn duplicate(id: &str) -> ProjectChange {
 
 fn delete(id: &str) -> ProjectChange {
     ProjectChange::DeleteSavedView(id.to_string())
+}
+
+/// Umbau-Filter, Modellansichtsoptionen, Override-Regeln and style (#593).
+#[test]
+fn filter_options_rules_and_style_are_set_by_their_fields_and_the_others_stay() {
+    let fixture = new_project();
+    let rules = |ids: &[&str]| {
+        SavedViewSetting::OverrideRules(ids.iter().map(|id| id.to_string()).collect())
+    };
+    let named = |kind, id: &str| SavedViewSetting::Combination(kind, Some(id.to_string()));
+    for name in ["Grau", "Schwarz"] {
+        create_rule(&fixture, name);
+    }
+    let created = ProjectChange::CreateSavedView(NewSavedView {
+        view_id: "view-001".to_string(),
+        name: "Umbau 1:50".to_string(),
+        scale: 50.0,
+        settings: vec![
+            named(CadAttributeKind::RenovationFilter, "renovation-filter-002"),
+            named(CadAttributeKind::ModelViewOptions, "model-view-options-002"),
+            // Named twice, a rule counts where it stands first.
+            rules(&[
+                "override-rule-002",
+                "override-rule-001",
+                "override-rule-002",
+            ]),
+            SavedViewSetting::Style(DisplayStyle::Wireframe),
+        ],
+    });
+    apply_change(fixture.path(), &created).unwrap();
+    let mut record = json_of(&fixture, SAVED_VIEW);
+    assert_eq!(record["renovationFilterRef"], "renovation-filter-002");
+    assert_eq!(record["modelViewOptionsRef"], "model-view-options-002");
+    let ordered = ["override-rule-002", "override-rule-001"];
+    assert_eq!(record["overrideRuleRefs"], json!(ordered));
+    assert_eq!(record["display"], json!({ "style": "wireframe" }));
+    let project = load(&fixture);
+    assert_eq!(diagnostics(&project), NONE);
+    let settings = project.saved_views()[0].settings();
+    assert_eq!(settings.override_rules, ordered);
+    assert_eq!(settings.style, DisplayStyle::Wireframe);
+    let usages = cad_attribute_usages(&project);
+    for id in [
+        "renovation-filter-002",
+        "model-view-options-002",
+        "override-rule-001",
+        "override-rule-002",
+    ] {
+        assert_eq!(usages.get(id), Some(&1), "{id}");
+    }
+
+    // The style is one field of `display`; what else stands there stays.
+    record["display"]["note"] = json!("von Hand");
+    fixture.write(SAVED_VIEW, record.to_string());
+    let edit = |settings: Vec<SavedViewSetting>| {
+        ProjectChange::ChangeSavedView(SavedViewEdit {
+            id: "saved-view-001".to_string(),
+            settings,
+        })
+    };
+    let standard = [
+        SavedViewSetting::Style(DisplayStyle::HiddenLine),
+        rules(&[]),
+        SavedViewSetting::Combination(CadAttributeKind::RenovationFilter, None),
+    ];
+    apply_change(fixture.path(), &edit(standard.to_vec())).unwrap();
+    let after = json_of(&fixture, SAVED_VIEW);
+    assert_eq!(
+        after["display"],
+        json!({ "style": "hiddenLine", "note": "von Hand" })
+    );
+    assert_eq!(after.get("overrideRuleRefs"), None);
+    assert_eq!(after.get("renovationFilterRef"), None);
+    assert_eq!(after["modelViewOptionsRef"], "model-view-options-002");
+
+    let error = apply_change(fixture.path(), &edit(vec![rules(&["override-rule-009"])]))
+        .unwrap_err()
+        .to_string();
+    assert_eq!(
+        error,
+        "invalid change: override-rule-009 is no Override Rule"
+    );
+}
+
+#[test]
+fn a_missing_rule_is_a_warning_and_a_list_that_is_none_an_error() {
+    let fixture = new_project();
+    let refs = "overrideRuleRefs";
+    let missing = json!(["override-rule-009"]);
+    write_saved_view(&fixture, "saved-view-001", "Umbau", refs, missing);
+    let none = json!("override-rule-001");
+    write_saved_view(&fixture, "saved-view-002", "Umbau", refs, none);
+
+    let found = diagnostics(&load(&fixture));
+
+    assert_eq!(
+        found,
+        [
+            "warning saved-views/saved-view-001.json: Saved View saved-view-001 references \
+             missing Override Rule override-rule-009; it is drawn without it",
+            "error saved-views/saved-view-002.json: Saved View saved-view-002 overrideRuleRefs \
+             must be a list of the IDs of Override Rule",
+        ]
+    );
+}
+
+/// A project from before the Umbau-Filters has the supplied ones without their file.
+#[test]
+fn a_supplied_filter_can_be_chosen_in_a_project_without_the_file() {
+    let fixture = new_project();
+    std::fs::remove_file(fixture.path().join("cad/renovation-filters.json")).unwrap();
+    let filter = SavedViewSetting::Combination(
+        CadAttributeKind::RenovationFilter,
+        Some("renovation-filter-002".to_string()),
+    );
+
+    assert!(filter.check(&load(&fixture)).is_ok());
+}
+
+/// Saves the Override-Regel `name` for the walls, with their Criteria Set.
+fn create_rule(fixture: &ProjectFixture, name: &str) {
+    let text = |key: &str, value: &str| ParameterSetting {
+        key: key.to_string(),
+        value: Some(ParameterValue::Text(value.to_string())),
+    };
+    let criterion = vec![
+        text("field", "type"),
+        text("operator", "is"),
+        text("value", "wall"),
+    ];
+    let set = CadAttributeEdit::Create {
+        kind: CadAttributeKind::CriteriaSet,
+        settings: vec![
+            text("name", name),
+            ParameterSetting {
+                key: "criteria".to_string(),
+                value: Some(ParameterValue::Rows(vec![criterion])),
+            },
+        ],
+    };
+    let rule = CadAttributeEdit::Create {
+        kind: CadAttributeKind::OverrideRule,
+        settings: vec![
+            text("name", name),
+            text("criteriaSetRef", "criteria-001"),
+            text("color", "#999999"),
+        ],
+    };
+    for edit in [set, rule] {
+        let change = ProjectChange::ChangeCadAttributes(vec![edit]);
+        let outcome = apply_change(fixture.path(), &change).unwrap();
+        assert_eq!(outcome.status(), ChangeStatus::Accepted);
+    }
 }
 
 fn save(id: &str, scale: f64) -> ProjectChange {

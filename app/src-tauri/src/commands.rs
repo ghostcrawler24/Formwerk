@@ -205,9 +205,12 @@ backend_commands! {
     /// parameter whose condition does not hold is left out. The Project Kernel validates it: a
     /// wall that would give the project a Validation Error is `blocked`, nothing is written,
     /// and `message` holds the kernel's text for the user. Either way `state` is the state of
-    /// the project afterwards. An error means there is no open project or the project folder
-    /// could not be read or written.
-    fn create_wall(wall: NewWall) -> Result<ChangeResult, ErrorMessage> => create_wall(&wall);
+    /// the project afterwards. Drawn in the Saved View `saved_view` (#593), `notice` goes by the
+    /// Layers that one hides, else by those of the floor plan of the Storey. An error means there
+    /// is no open project, `saved_view` is none, or the project folder could not be read or
+    /// written.
+    fn create_wall(wall: NewWall, saved_view: Option<String>) -> Result<ChangeResult, ErrorMessage>
+        => create_wall_in(&wall, saved_view.as_deref());
 
     /// Moves the components `entity_ids` of the open project by `offset`, `[dx, dy]` in metres
     /// in plan („Verschieben“, the Undo Step of that name). The Project Kernel adds it to the
@@ -654,7 +657,8 @@ backend_commands! {
     /// View `saved_view.viewId`, with a name and a scale; it is in `ProjectState.savedViews`
     /// then. One Undo Step „Saved View anlegen“ and a Working Change. An error without an open
     /// project, for an empty name, for an ID that is no View, for a scale or a width of the
-    /// region that is not above 0 and for a combination the project lacks („invalid change: …“).
+    /// region that is not above 0 and for a combination or an Override-Regel the project lacks
+    /// („invalid change: …“).
     fn create_saved_view(saved_view: NewSavedView) -> Result<ChangeResult, ErrorMessage>
         => create_saved_view(&saved_view);
 
@@ -663,7 +667,9 @@ backend_commands! {
     /// what is saved, what is shown and whether they differ; the saved value again takes the one
     /// set back. An error without an open project, for an ID that is no Saved View and for a
     /// value it cannot have („invalid change: …“); then nothing is set. `id` may also be a floor
-    /// plan View (#583), which takes combinations, e.g. the Pen Set, until the project is closed.
+    /// plan View (#583), or a Storey that has none yet (#579), which takes every setting but the
+    /// scale and the region, e.g. the Pen Set or the Umbau-Filter (#593), until the project is
+    /// closed; `ProjectState.views` and `storeys` name what is shown.
     fn change_saved_view(id: String, settings: Vec<SavedViewSetting>)
         -> Result<ProjectState, ErrorMessage>
         => change_saved_view(&id, &settings);
@@ -803,8 +809,9 @@ backend_commands! {
     /// no Provenance Log entry; *Suchen & Auswählen*, *Alle gleichen auswählen* and the AI of
     /// M10 use it. An error without an open project, or for invalid criteria with the Project
     /// Kernel's reason („invalid criteria: criterion 2: …“); a reference to a missing entry is
-    /// none, it hits nothing. With `saved_view`, only what the floor plan of that Saved View shows,
-    /// by its Layer Combination (#599); a Layer is locked as the project has it.
+    /// none, it hits nothing. Only what the view shows is among them (#593): the Saved View
+    /// `saved_view`, else the floor plan of `storey`, without both 3D with the Umbau-Filter of the
+    /// session; a Layer is locked as the project has it.
     fn select_by_criteria(criteria: Vec<Criterion>, storey: Option<String>, saved_view: Option<String>)
         -> Result<Vec<String>, ErrorMessage>
         => select_by_criteria(&criteria, storey.as_deref(), saved_view.as_deref());
@@ -846,9 +853,11 @@ backend_commands! {
     /// Accepted, the walls are the one Undo Step „Wände anlegen“; blocked, e.g. because the
     /// ends of a chain do not meet, nothing is written and `message` reads „Die Wände wurden
     /// nicht angelegt: …“. No wall, or a closed chain of fewer than three, is an error with the
-    /// kernel's text („invalid change: …“), and nothing is written.
-    fn create_walls(walls: Vec<NewWall>, chain: WallChain) -> Result<ChangeResult, ErrorMessage>
-        => create_walls(&walls, chain);
+    /// kernel's text („invalid change: …“), and nothing is written. `saved_view` as for
+    /// `create_wall`.
+    fn create_walls(walls: Vec<NewWall>, chain: WallChain, saved_view: Option<String>)
+        -> Result<ChangeResult, ErrorMessage>
+        => create_walls_in(&walls, chain, saved_view.as_deref());
 
     /// „Decke anlegen“ (#303): creates a slab in the open project on the Storey
     /// `slab.baseStorey`, its top on the Storey's elevation, with the outline `slab.outline`
@@ -1081,29 +1090,15 @@ backend_commands! {
     fn multiply_objects(transform: ObjectTransform) -> Result<ChangeResult, ErrorMessage>
         => multiply_objects(&transform);
 
-    /// The Umbau-Filter of the floor plan (#326): chooses the Umbau-Filter `filter_id` of the
-    /// project (#586; an ID it does not have stands for its first entry), which hides components
-    /// by their `renovationStatus` (a component without it is new). The state of the project,
-    /// whose scenes lack the hidden components, in 2D and in 3D, and which no selection takes. The
-    /// choice holds for the session through every change, until the project is opened or closed;
-    /// nothing is written, so there is neither a Working Change nor an Undo Step. An error without
-    /// an open project.
+    /// The Umbau-Filter of 3D (#326): chooses the Umbau-Filter `filter_id` of the project (#586; an
+    /// ID it does not have stands for its first entry), which hides components by their
+    /// `renovationStatus` (a component without it is new). The state of the project, whose 3D scene
+    /// lacks the hidden components, which no selection there takes; a floor plan has the one of its
+    /// view (`change_saved_view`, #593). The choice holds for the session through every change, until
+    /// the project is opened or closed; nothing is written, so there is neither a Working Change nor
+    /// an Undo Step. An error without an open project.
     fn choose_renovation_filter(filter_id: String) -> Result<ProjectState, ErrorMessage>
         => choose_renovation_filter(&filter_id);
-
-    /// Draws every floor plan with the Modellansichtsoptionen `options_id` of the project
-    /// (#588). The choice holds for the session, like the Umbau-Filter; nothing is written, so
-    /// there is neither a Working Change nor an Undo Step. An error without an open project.
-    fn choose_model_view_options(options_id: String) -> Result<ProjectState, ErrorMessage>
-        => choose_model_view_options(&options_id);
-
-    /// Draws every floor plan with the Override-Regeln `rule_ids` of the project (#590), in this
-    /// order: where two rules say something different of the same component, the later one wins.
-    /// None draws without rules; an ID the project does not have is passed over. The choice holds
-    /// for the session, like the Umbau-Filter; nothing is written, so there is neither a Working
-    /// Change nor an Undo Step. An error without an open project.
-    fn choose_override_rules(rule_ids: Vec<String>) -> Result<ProjectState, ErrorMessage>
-        => choose_override_rules(&rule_ids);
 
     /// Whether presets of the tool `tool` are saved in the user-local folder, e.g. by an earlier
     /// session; without, `tool_presets` gives the standard values. An error for a tool without a

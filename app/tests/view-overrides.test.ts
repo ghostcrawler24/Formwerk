@@ -250,7 +250,9 @@ test("a geometry field, an unknown View or component and another Storey are refu
 
 test("it goes before an Override-Regel field by field, and hides in the plan only, a wall with its window", async () => {
   const backend = await musterhaus();
-  await ok(backend.chooseOverrideRules(["override-rule-001"]));
+  await ok(backend.changeSavedView(GROUND, [
+      { setting: "overrideRules", ids: ["override-rule-001"] },
+    ]));
 
   const drawn = await accepted(backend.setViewOverride(GROUND, ["wall-001"], [color("#ff0000")]));
   expect(drawn.state.scenes[0].appearances).toEqual([

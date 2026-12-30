@@ -1,20 +1,22 @@
 //! The Override-Regeln of the floor plan (#590), at Seam B (ADR 0001), with a fake geometry
 //! engine: each rule draws what its Criteria Set hits; of two on the same wall the later one
 //! wins, field by field; a changed Criteria Set shows at once. They hide and show in the plan
-//! only, and they never touch a component: the choice holds for the session, writes nothing and
-//! is no Undo Step.
+//! only, and they never touch a component: every floor plan has its own like its Pen Set (#593);
+//! chosen, they write nothing and are no Undo Step.
 
 use std::path::Path;
 
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, Criterion, NewWall, NewWindow, OpeningAnchor, Orchestrator,
-    ParameterSetting, ParameterValue, ProjectState, SceneAppearance, StoreyScene, WallSide,
+    ParameterSetting, ParameterValue, ProjectState, SavedViewSetting, SceneAppearance, StoreyScene,
+    WallSide,
 };
 use serde_json::{Value, json};
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, folder_contents, orchestrator_with,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, folder_contents,
+    orchestrator_with,
 };
 
 /// The supplied Umbau-Filter „Abbruch und Bestand“, which hides what is new.
@@ -99,8 +101,21 @@ fn two_walls() -> (Orchestrator, ProjectFixture, UserDataFolder) {
 }
 
 fn choose(orchestrator: &mut Orchestrator, rules: &[&String]) -> ProjectState {
-    let rules: Vec<String> = rules.iter().map(|id| id.to_string()).collect();
-    orchestrator.choose_override_rules(&rules).unwrap()
+    let ids = rules.iter().map(|id| id.to_string()).collect();
+    show(orchestrator, SavedViewSetting::OverrideRules { ids })
+}
+
+/// Shows the floor plan of the ground Storey with `setting`.
+fn show(orchestrator: &mut Orchestrator, setting: SavedViewSetting) -> ProjectState {
+    orchestrator
+        .change_saved_view("view-001", &[setting])
+        .unwrap()
+}
+
+/// The rules the floor plan of the ground Storey is set to.
+fn rules_of(state: &ProjectState) -> &[String] {
+    let shown = state.views[0].shown.as_ref();
+    shown.map_or(&[], |shown| &shown.override_rules)
 }
 
 fn ground(state: &ProjectState) -> &StoreyScene {
@@ -178,14 +193,14 @@ fn of_two_rules_on_the_same_wall_the_later_one_wins_field_by_field() {
         &[text("color", "#000000"), text("fill", "#222222")],
     );
     let before = orchestrator.project_state().unwrap();
-    assert_eq!(before.active_override_rules, [""; 0]);
+    assert_eq!(rules_of(&before), [""; 0]);
     assert_eq!(before.override_rules.len(), 2);
     let base = looks(&before).len();
     let files = folder_contents(folder.path());
 
     let state = choose(&mut orchestrator, &[&grey, &black]);
 
-    assert_eq!(state.active_override_rules, [grey.clone(), black.clone()]);
+    assert_eq!(rules_of(&state), [grey.clone(), black.clone()]);
     assert_eq!(
         looks(&state),
         [
@@ -204,7 +219,7 @@ fn of_two_rules_on_the_same_wall_the_later_one_wins_field_by_field() {
 
     let swapped = choose(&mut orchestrator, &[&black, &grey]);
 
-    assert_eq!(swapped.active_override_rules, [black, grey]);
+    assert_eq!(rules_of(&swapped), [black, grey]);
     assert_eq!(
         looks(&swapped),
         [
@@ -227,7 +242,10 @@ fn of_two_rules_on_the_same_wall_the_later_one_wins_field_by_field() {
 #[test]
 fn a_changed_criteria_set_and_a_changed_rule_show_at_once() {
     let (mut orchestrator, folder, _user_data) = two_walls();
-    orchestrator.choose_renovation_filter(WITHOUT_NEW).unwrap();
+    show(
+        &mut orchestrator,
+        combination(CadAttributeKind::RenovationFilter, WITHOUT_NEW),
+    );
     orchestrator
         .change_cad_attributes(&[CadAttributeEdit::Change {
             id: WITHOUT_NEW.to_string(),
@@ -270,7 +288,7 @@ fn a_changed_criteria_set_and_a_changed_rule_show_at_once() {
     let deleted = orchestrator
         .change_cad_attributes(&[CadAttributeEdit::Delete { id: rule }])
         .unwrap();
-    assert_eq!(deleted.state.active_override_rules, [""; 0]);
+    assert_eq!(rules_of(&deleted.state), [""; 0]);
     assert_eq!(looks(&deleted.state), []);
     assert_eq!(objects(folder.path()), walls);
 }
@@ -312,7 +330,9 @@ fn a_rule_hides_a_wall_with_its_window_in_the_plan_only_and_no_selection_takes_t
     assert_eq!(only_in_model, ["window-001"]);
     let selected = |orchestrator: &Orchestrator| {
         let every: &[Criterion] = &[];
-        orchestrator.select_by_criteria(every, None, None).unwrap()
+        orchestrator
+            .select_by_criteria(every, Some("storey-ground"), None)
+            .unwrap()
     };
     assert_eq!(selected(&orchestrator), ["wall-002"]);
 
@@ -331,7 +351,11 @@ fn a_rule_shows_in_the_plan_what_the_filter_hides_but_nothing_on_a_hidden_layer(
         &bearing,
         &[text("visibility", "visible")],
     );
-    let filtered = orchestrator.choose_renovation_filter(WITHOUT_NEW).unwrap();
+    orchestrator.choose_renovation_filter(WITHOUT_NEW).unwrap();
+    let filtered = show(
+        &mut orchestrator,
+        combination(CadAttributeKind::RenovationFilter, WITHOUT_NEW),
+    );
     assert_eq!(shown(&filtered), (vec![], vec![]));
 
     let state = choose(&mut orchestrator, &[&show]);
@@ -364,7 +388,10 @@ fn a_fill_stays_without_hatches_and_a_pen_takes_the_colour_below() {
         &bearing,
         &[ParameterSetting::number("pen", 7.0)],
     );
-    let plain = orchestrator.choose_model_view_options(OVERVIEW).unwrap();
+    let plain = show(
+        &mut orchestrator,
+        combination(CadAttributeKind::ModelViewOptions, OVERVIEW),
+    );
     assert_eq!(ground(&plain).cut_polygons, []);
 
     let state = choose(&mut orchestrator, &[&fill, &pen]);
@@ -417,15 +444,24 @@ fn the_choice_holds_through_a_change_and_ends_with_the_project() {
     let walls = save_set(&mut orchestrator, "type", "wall");
     let rule = save_rule(&mut orchestrator, &walls, &[text("fill", "#eeeeee")]);
 
-    // Twice the same rule counts once, one the project does not have is passed over.
-    let unknown = "override-rule-099".to_string();
-    let state = choose(&mut orchestrator, &[&rule, &unknown, &rule]);
-    assert_eq!(state.active_override_rules, [rule.as_str()]);
+    // Twice the same rule counts once, one the project does not have is refused.
+    let state = choose(&mut orchestrator, &[&rule, &rule]);
+    let unknown = SavedViewSetting::OverrideRules {
+        ids: vec![rule.clone(), "override-rule-099".to_string()],
+    };
+    let error = orchestrator
+        .change_saved_view("view-001", &[unknown])
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "invalid change: override-rule-099 is no Override Rule"
+    );
+    assert_eq!(rules_of(&state), [rule.as_str()]);
 
     let undone = orchestrator.undo().unwrap();
-    assert_eq!(undone.state.active_override_rules, [""; 0]);
+    assert_eq!(rules_of(&undone.state), [""; 0]);
     let redone = orchestrator.redo().unwrap();
-    assert_eq!(redone.state.active_override_rules, [rule]);
+    assert_eq!(rules_of(&redone.state), [rule]);
     assert!(
         looks(&redone.state)
             .iter()
@@ -434,9 +470,9 @@ fn the_choice_holds_through_a_change_and_ends_with_the_project() {
 
     orchestrator.close_project();
     let reopened = orchestrator.open_project(folder.path()).unwrap();
-    assert_eq!(reopened.active_override_rules, [""; 0]);
+    assert_eq!(rules_of(&reopened), [""; 0]);
     assert!(looks(&reopened).iter().all(|(_, _, fill)| fill.is_none()));
 
     orchestrator.close_project();
-    assert!(orchestrator.choose_override_rules(&[]).is_err());
+    assert!(orchestrator.change_saved_view("view-001", &[]).is_err());
 }

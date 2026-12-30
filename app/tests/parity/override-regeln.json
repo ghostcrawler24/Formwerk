@@ -1,5 +1,5 @@
 {
-  "about": "Override-Regeln (#590): zwei Wände, eine Regel für beide und eine für die erste, in beiden Reihenfolgen; das Kriterien-Set der zweiten trifft dann die andere Wand; eine Regel blendet sie aus; ohne ihr Kriterien-Set trifft sie nichts, mit einer Warnung.",
+  "about": "Override-Regeln (#590): zwei Wände, eine Regel für beide und eine für die erste, in beiden Reihenfolgen, eine unbekannte ist abgelehnt; das Kriterien-Set der zweiten trifft dann die andere Wand; eine Regel blendet sie aus; ohne ihr Kriterien-Set trifft sie nichts, mit einer Warnung.",
   "folder": "override-regeln",
   "start": {
     "status": "ok",
@@ -779,11 +779,17 @@
       }
     },
     {
-      "call": "chooseOverrideRules",
+      "call": "changeSavedView",
       "args": [
+        "view-001",
         [
-          "override-rule-001",
-          "override-rule-002"
+          {
+            "setting": "overrideRules",
+            "ids": [
+              "override-rule-001",
+              "override-rule-002"
+            ]
+          }
         ]
       ],
       "answer": {
@@ -813,7 +819,15 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [],
+                "overrideRules": [
+                  "override-rule-001",
+                  "override-rule-002"
+                ]
+              }
             }
           ],
           "diagnostics": [],
@@ -941,12 +955,38 @@
       }
     },
     {
-      "call": "chooseOverrideRules",
+      "call": "changeSavedView",
       "args": [
+        "view-001",
         [
-          "override-rule-002",
-          "override-rule-001",
-          "override-rule-099"
+          {
+            "setting": "overrideRules",
+            "ids": [
+              "override-rule-001",
+              "override-rule-099"
+            ]
+          }
+        ]
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: override-rule-099 is no Override Rule"
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "view-001",
+        [
+          {
+            "setting": "overrideRules",
+            "ids": [
+              "override-rule-002",
+              "override-rule-001"
+            ]
+          }
         ]
       ],
       "answer": {
@@ -976,7 +1016,15 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [],
+                "overrideRules": [
+                  "override-rule-002",
+                  "override-rule-001"
+                ]
+              }
             }
           ],
           "diagnostics": [],
@@ -1187,7 +1235,15 @@
                 "id": "view-001",
                 "viewType": "floorPlan",
                 "name": "Erdgeschoss",
-                "storeyId": "storey-ground"
+                "storeyId": "storey-ground",
+                "shown": {
+                  "scale": 100.0,
+                  "combinations": [],
+                  "overrideRules": [
+                    "override-rule-002",
+                    "override-rule-001"
+                  ]
+                }
               }
             ],
             "diagnostics": [],
@@ -1259,10 +1315,16 @@
       }
     },
     {
-      "call": "chooseOverrideRules",
+      "call": "changeSavedView",
       "args": [
+        "view-001",
         [
-          "override-rule-002"
+          {
+            "setting": "overrideRules",
+            "ids": [
+              "override-rule-002"
+            ]
+          }
         ]
       ],
       "answer": {
@@ -1292,7 +1354,14 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [],
+                "overrideRules": [
+                  "override-rule-002"
+                ]
+              }
             }
           ],
           "diagnostics": [],
@@ -1426,7 +1495,14 @@
                 "id": "view-001",
                 "viewType": "floorPlan",
                 "name": "Erdgeschoss",
-                "storeyId": "storey-ground"
+                "storeyId": "storey-ground",
+                "shown": {
+                  "scale": 100.0,
+                  "combinations": [],
+                  "overrideRules": [
+                    "override-rule-002"
+                  ]
+                }
               }
             ],
             "diagnostics": [
@@ -1550,9 +1626,15 @@
       }
     },
     {
-      "call": "chooseOverrideRules",
+      "call": "changeSavedView",
       "args": [
-        []
+        "view-001",
+        [
+          {
+            "setting": "overrideRules",
+            "ids": []
+          }
+        ]
       ],
       "answer": {
         "status": "ok",

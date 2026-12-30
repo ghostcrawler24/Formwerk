@@ -205,7 +205,7 @@ test("until a Storey has its View, its ID takes the Pen Set, which goes to the V
   expect(sessions.set(stateOf(project), "storey-ground", [penSet])).toBeNull();
   const migrated = stateOf({ ...project, views: [floorPlanView("view-001", project.storeys[0])] });
   sessions.settle(migrated);
-  expect(sessions.plans(migrated).storeys.get("storey-ground")?.penSetId).toBe("pen-set-003");
+  expect(sessions.plans(migrated, []).storeys.get("storey-ground")?.penSetId).toBe("pen-set-003");
   sessions.reset("view-001");
-  expect(sessions.plans(migrated).storeys.get("storey-ground")?.penSetId).toBeNull();
+  expect(sessions.plans(migrated, []).storeys.get("storey-ground")?.penSetId).toBeNull();
 });

@@ -41,15 +41,15 @@ import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
 import {
   savedViewWarnings,
-  STANDARD_DISPLAY,
+  displayBelow,
   type MockPlanDisplay,
   type MockPlans,
 } from "./SavedViews";
 import { viewOverrideErrors, viewOverrideWarnings } from "./ViewOverrides";
 import { floorPlanView, viewWarnings } from "./Views";
 import { overrideRuleWarnings } from "./OverrideRuleChecks";
-import { overrideLooks, type MockRuleDisplay } from "./OverrideRules";
-import { mockRenovationFilter, mockRenovationStatus } from "./RenovationFilter";
+import { NO_LOOKS, overrideLooks } from "./OverrideRules";
+import { mockRenovationStatus } from "./RenovationFilter";
 import { revealSides } from "./Reveal";
 import { atPlane } from "./WindowShape";
 import { slabContour, slabLayers, slabParameters, slabSurface } from "./SlabParameters";
@@ -669,28 +669,21 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  * the plan of its wall). The meshes of walls on a Layer shown as wireframe are wireframe. The
  * diagnostics are those of the project, the warnings of the slopes (see `slopeWarnings`) and
  * those of the openings that no longer touch their walls (see `detachedErrors`, ADR 0018).
- * The state names the Umbau-Filter `renovationFilter`, like the core. The floor plans are drawn
- * with the Modellansichtsoptionen `modelViewOptions` (#589), without any in detail, and with the
- * Override-Regeln `rules` and the View Overrides, which may show and hide components there but not
- * in 3D (#590, #591, see `Visibility.ts`). One whose view has a Layer Combination shows the Layers
- * as that says (#599).
+ * 3D shows what the Umbau-Filter `renovation` keeps, without one everything, and the state names
+ * it, like the core. A floor plan is drawn with the Umbau-Filter, the Modellansichtsoptionen
+ * (#589), the Override-Regeln and the style of its view (#593) and the View Overrides, which may
+ * show and hide components there but not in 3D (#590, #591, see `Visibility.ts`). One whose view
+ * has a Layer Combination shows the Layers as that says (#599).
  */
 export function derivedState(
   state: MockProjectState,
   plans: MockPlans,
-  renovationFilter: string | null,
-  rules: MockRuleDisplay,
+  renovation: MockAttributeEntry | undefined,
   history: Pick<ProjectState, "undo" | "undoSteps" | "redo">,
-  modelViewOptions?: MockAttributeEntry,
 ): ProjectState {
   const copy = structuredClone(state.project);
-  const looks = overrideLooks(state, rules);
   // Walls on a locked Layer stay, marked, like in the core (#171).
   const locked = componentsOnLayers(state, (layer) => layer.values.locked === true);
-  // Hidden by a Layer, by the Umbau-Filter of the session (#326) or in the plan by a rule (#590)
-  // or a View Override (#591).
-  const shownWith = (layers: MockLayerStates | null) =>
-    shownComponents(withLayerStates(state, layers), renovationFilter, looks);
   const scenesOf = (layers: MockLayerStates | null, shown: (entityId: string) => boolean) => {
     const wireframe = componentsOnLayers(
       withLayerStates(state, layers),
@@ -718,9 +711,14 @@ export function derivedState(
       }),
     );
   };
-  const modelScenes = scenesOf(null, shownWith(null).inModel);
-  const planned = (layers: MockLayerStates | null) =>
-    scenesOf(layers, shownWith(layers).inPlan)
+  // Hidden in 3D by a Layer or by its Umbau-Filter (#326).
+  const modelScenes = scenesOf(null, shownComponents(state, renovation, NO_LOOKS).inModel);
+  const planned = (display: MockPlanDisplay) => {
+    const { layers, options, penSetId, style } = display;
+    const looks = overrideLooks(state, display.rules);
+    // Hidden by a Layer, by the Umbau-Filter of the view, by a rule (#590) or a View Override (#591).
+    const { inPlan } = shownComponents(withLayerStates(state, layers), display.renovation, looks);
+    const scenes = scenesOf(layers, inPlan)
       .map((scene, index) =>
         withMockPlan(
           scene,
@@ -729,19 +727,26 @@ export function derivedState(
           (slabId) => slabContour(state, slabId),
         ),
       )
-      .map((scene, index) =>
-        withOpeningLines(state, scene, copy.scenes[index].walls, modelViewOptions),
-      )
-      .map((scene) => withLineTypes(state, scene));
-  const asInProject = planned(null);
+      .map((scene, index) => withOpeningLines(state, scene, copy.scenes[index].walls, options))
+      .map((scene) => withLineTypes(state, scene))
+      // Lines only (#593).
+      .map((scene) => (style === "wireframe" ? { ...scene, cutPolygons: [] } : scene))
+      .map((scene) => withPlanPens(state, penSetId, display.renovation, looks.byComponent, scene));
+    return { scenes, inPlan };
+  };
+  // Each display once: most Storeys have the standards.
+  const drawn = new Map<MockPlanDisplay, ReturnType<typeof planned>>();
+  const drawnWith = (display: MockPlanDisplay) => {
+    const known = drawn.get(display) ?? planned(display);
+    drawn.set(display, known);
+    return known;
+  };
   /** The floor plan of the Storey `storeyId` drawn with `display`. */
-  const planOf = (storeyId: string, { penSetId, layers }: MockPlanDisplay) =>
-    (layers === null ? asInProject : planned(layers))
-      .filter((scene) => scene.storeyId === storeyId)
-      .map((scene) =>
-        withPlanPens(state, penSetId, renovationFilter, looks.byComponent, structuredClone(scene)),
-      );
-  const displayOf = (storeyId: string) => plans.storeys.get(storeyId) ?? STANDARD_DISPLAY;
+  const planOf = (storeyId: string, display: MockPlanDisplay) =>
+    drawnWith(display)
+      .scenes.filter((scene) => scene.storeyId === storeyId)
+      .map((scene) => structuredClone(scene));
+  const displayOf = (storeyId: string) => plans.storeys.get(storeyId) ?? plans.standard;
   return {
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
@@ -750,36 +755,33 @@ export function derivedState(
     scenes: copy.scenes.flatMap(({ storeyId }) => planOf(storeyId, displayOf(storeyId))),
     viewScenes: plans.open.flatMap(({ viewId, storeyId, display }) =>
       planOf(storeyId, display).map((scene) => {
-        // What shows through goes by the Layers of the view too (#599).
-        const below = display.layers === null ? null : storeyBelow(copy.storeys, storeyId);
+        // What shows through is drawn as the view shows its own Storey (#599, #593).
+        const below = storeyBelow(copy.storeys, storeyId);
+        const shownBelow = below === null ? null : displayBelow(display, displayOf(below));
         const [sceneBelow] =
-          below === null ? [] : planOf(below, { ...displayOf(below), layers: display.layers });
+          below === null || shownBelow === null ? [] : planOf(below, shownBelow);
         return { viewId, scene, ...(sceneBelow === undefined ? {} : { sceneBelow }) };
       }),
     ),
     allStoreysScene: withPlanHidden(
       mockAllStoreysScene(modelScenes),
       modelScenes,
-      (storeyId) => shownWith(displayOf(storeyId).layers).inPlan,
+      (storeyId) => drawnWith(displayOf(storeyId)).inPlan,
     ),
     ...history,
     penSets: state.attributes.penSet.map(({ id, values }) => ({
       id,
       name: String(values.name ?? ""),
     })),
-    renovationFilter: mockRenovationFilter(state, renovationFilter)?.id ?? "",
+    renovationFilter: renovation?.id ?? "",
     renovationFilters: state.attributes.renovationFilter.map(({ id, values }) => ({
       id,
       name: String(values.name ?? ""),
     })),
-    // The first; the choice of the session is put in by the open project (#588).
-    modelViewOptionsId: state.attributes.modelViewOptions[0]?.id ?? "",
     modelViewOptions: state.attributes.modelViewOptions.map(({ id, values }) => ({
       id,
       name: String(values.name ?? ""),
     })),
-    // None; the choice of the session likewise (#590).
-    activeOverrideRules: [],
     overrideRules: state.attributes.overrideRule.map(({ id, values }) => ({
       id,
       name: String(values.name ?? ""),
@@ -967,13 +969,13 @@ function windowMeshes(state: MockProjectState, scene: StoreyScene): SceneMesh[] 
  * `scene` drawn with the Pen Set of its floor plan, like the core (#185): `penSetId` if `state`
  * has it, else the first; its pens are those of
  * that Pen Set which its outlines and lines use. Its components are drawn as that Pen Set and
- * the Umbau-Filter `renovationFilter` say (#587, see `Appearance.ts`), and as the Override-Regeln
- * and the View Overrides say of them, `looks` (#590, #591).
+ * the Umbau-Filter `renovation` say (#587, see `Appearance.ts`), and as the Override-Regeln and the
+ * View Overrides say of them, `looks` (#590, #591).
  */
 function withPlanPens(
   state: MockProjectState,
   penSetId: string | null,
-  renovationFilter: string | null,
+  renovation: MockAttributeEntry | undefined,
   looks: ReadonlyMap<string, MockAppearance>,
   scene: StoreyScene,
 ): StoreyScene {
@@ -993,7 +995,7 @@ function withPlanPens(
     entityIds,
     (entityId) => mockRenovationStatus(state, entityId),
     penSet.values,
-    mockRenovationFilter(state, renovationFilter)?.values,
+    renovation?.values,
     looks,
     new Set(state.attributes.lineType.map((entry) => entry.id)),
   );

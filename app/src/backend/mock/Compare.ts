@@ -2,9 +2,9 @@
  * The Compare Mode of a floor plan in the mock (#386) and of the 3D view (#390), like
  * `Orchestrator::compare_scene`: the state now, or the last commit of the branch of a view,
  * compared with the state of a Model Commit (#394), through the Working Changes of the mock
- * (see `WorkingChanges.ts`) and the scenes of both states, drawn with the Pen Sets, the
- * Umbau-Filter and the Override-Regeln of the session; the base by the Layers of the view. In a
- * Saved View (#599) `plans` has the Storey as that is shown.
+ * (see `WorkingChanges.ts`) and the scenes of both states, the floor plans as `plans` say, 3D
+ * with the Umbau-Filter of the session; the base by the Layers of the view. In a Saved View
+ * (#599) `plans` has the Storey as that is shown.
  */
 
 import type {
@@ -16,9 +16,9 @@ import type {
   StoreyScene,
   WorkingChange,
 } from "../BackendClient";
+import type { MockAttributeEntry } from "./Attributes";
 import { storeyMissingOnBranch } from "./Branches";
 import type { MockProjectState } from "./MockProject";
-import type { MockRuleDisplay } from "./OverrideRules";
 import type { MockPlans } from "./SavedViews";
 import { derivedState } from "./Scene";
 import { workingChanges } from "./WorkingChanges";
@@ -43,9 +43,7 @@ function withLayersOf(base: MockProjectState, view: MockProjectState): MockProje
     ...own,
     ...base.attributes.layer.filter(({ id }) => !own.some((other) => other.id === id)),
   ];
-  // The Umbau-Filter is that of the view too, like in the core.
-  const { renovationFilter } = view.attributes;
-  return { ...base, attributes: { ...base.attributes, layer, renovationFilter } };
+  return { ...base, attributes: { ...base.attributes, layer } };
 }
 
 /** The mark of every component in `changes`, a deleted host followed by its subblocks. */
@@ -69,11 +67,9 @@ export function compareScene(
   subject: { readonly state: MockProjectState; readonly branch: string | null },
   committed: { readonly id: string; readonly state: MockProjectState } | null,
   plans: MockPlans,
-  renovationFilter: string | null,
-  rules: MockRuleDisplay,
 ): CompareScene | string {
   const sceneOf = (state: MockProjectState): StoreyScene | undefined =>
-    derivedState(state, plans, renovationFilter, rules, NO_HISTORY).scenes.find(
+    derivedState(state, plans, undefined, NO_HISTORY).scenes.find(
       (scene) => scene.storeyId === storeyId,
     );
   const scene = sceneOf(subject.state);
@@ -112,11 +108,10 @@ export function compareModelScene(
   current: MockProjectState,
   committed: { readonly id: string; readonly state: MockProjectState } | null,
   plans: MockPlans,
-  renovationFilter: string | null,
-  rules: MockRuleDisplay,
+  renovation: MockAttributeEntry | undefined,
 ): CompareModelScene {
   const modelOf = (state: MockProjectState) =>
-    derivedState(state, plans, renovationFilter, rules, NO_HISTORY).allStoreysScene;
+    derivedState(state, plans, renovation, NO_HISTORY).allStoreysScene;
   const scene = modelOf(current);
   const base = committed === null ? undefined : modelOf(withLayersOf(committed.state, current));
   const changes = workingChanges(committed?.state ?? null, current).entries;

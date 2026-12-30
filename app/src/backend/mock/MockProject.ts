@@ -34,7 +34,12 @@ import type {
   WorkingChanges,
 } from "../BackendClient";
 import { mockLockedForAi } from "../MockComponents";
-import { MOCK_ATTRIBUTES, mockRecordPath, type MockAttributes } from "./Attributes";
+import {
+  MOCK_ATTRIBUTES,
+  mockRecordPath,
+  type MockAttributeEntry,
+  type MockAttributes,
+} from "./Attributes";
 import {
   NO_COMMIT_YET,
   branchExists,
@@ -55,6 +60,7 @@ import {
   savedViewRecordPath,
   savedViews,
   savedViewWithoutPlan,
+  type MockPlanDisplay,
   type MockPlans,
 } from "./SavedViews";
 import {
@@ -69,14 +75,8 @@ import {
   withTakenOver,
   takeOver,
 } from "./Merge";
-import { mockModelViewOptions } from "./ModelViewOptions";
-import {
-  NO_OVERRIDES,
-  chosenOverrideRules,
-  mockRuleDisplay,
-  type MockRuleDisplay,
-} from "./OverrideRules";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
+import { mockRenovationFilter } from "./RenovationFilter";
 import { detachedErrors } from "./Openings";
 import { pocketErrors } from "./Pockets";
 import { cornerWindowErrors } from "./OpeningSettings";
@@ -442,10 +442,8 @@ export class MockProject {
   /** The Undo Steps, the latest last; like the core, they last as long as the project is open. */
   #undoSteps: MockUndoStep[] = [];
   #redoSteps: MockUndoStep[] = [];
+  /** The Umbau-Filter chosen for 3D (#326); `null` for the first. */
   #renovationFilter: string | null = null;
-  #modelViewOptions: string | null = null;
-  /** The Override-Regeln that draw, in their order (#590). */
-  #overrideRules: readonly string[] = [];
   /** The open Saved Views and what was set of a view and is not saved, for the session (#581, #583). */
   readonly viewSessions = new MockViewSessions();
 
@@ -573,7 +571,7 @@ export class MockProject {
     if (
       branch === null &&
       savedView !== null &&
-      !this.viewSessions.plans(this.#state).open.some(({ viewId }) => viewId === savedView)
+      !this.plans().open.some(({ viewId }) => viewId === savedView)
     ) {
       return savedViewWithoutPlan(savedView);
     }
@@ -582,8 +580,6 @@ export class MockProject {
       { state: subject, branch },
       committed,
       plans,
-      this.#renovationFilter,
-      this.ruleDisplay,
     );
   }
 
@@ -604,8 +600,7 @@ export class MockProject {
       subject,
       committed,
       this.#storeysAsShown(),
-      this.#renovationFilter,
-      this.ruleDisplay,
+      this.renovation,
     );
   }
 
@@ -1428,9 +1423,9 @@ export class MockProject {
   /**
    * The floor plan of the Storey `storeyId` on the branch `name` (#385), like
    * `Orchestrator::branch_scene`: of the state of its last commit, drawn as the View of the
-   * Storey, or with `savedView` that Saved View (#599), is shown and with the Umbau-Filter of the
-   * session, without a checkout; the core's message as for {@link branchState}, for a Storey the
-   * state lacks and for an ID that is no Saved View.
+   * Storey, or with `savedView` that Saved View (#599), is shown, without a checkout; the core's
+   * message as for {@link branchState}, for a Storey the state lacks and for an ID that is no Saved
+   * View.
    */
   branchScene(name: string, storeyId: string, savedView: string | null): StoreyScene | string {
     const state = this.branchState(name);
@@ -1441,15 +1436,9 @@ export class MockProject {
     if (typeof plans === "string") {
       return plans;
     }
-    // With the Modellansichtsoptionen of the session as the open project has them (#588).
-    const scene = derivedState(
-      state,
-      plans,
-      this.#renovationFilter,
-      this.ruleDisplay,
-      NO_HISTORY,
-      mockModelViewOptions(this.#state, this.#modelViewOptions),
-    ).scenes.find((candidate) => candidate.storeyId === storeyId);
+    const scene = derivedState(state, plans, this.renovation, NO_HISTORY).scenes.find(
+      (candidate) => candidate.storeyId === storeyId,
+    );
     return scene ?? storeyMissingOnBranch(name, storeyId);
   }
 
@@ -1560,11 +1549,7 @@ export class MockProject {
     if (typeof state === "string") {
       return state;
     }
-    return derivedState(state, this.#storeysAsShown(), this.#renovationFilter, this.ruleDisplay, {
-      undo: null,
-      undoSteps: [],
-      redo: null,
-    }).allStoreysScene;
+    return derivedState(state, this.#storeysAsShown(), this.renovation, NO_HISTORY).allStoreysScene;
   }
 
   /** The floor plans of the Storey `storeyId` in the merge (#368), see {@link MockMerge.scenes}. */
@@ -1802,8 +1787,7 @@ export class MockProject {
                   derivedState(
                     outcome.after,
                     this.#storeysAsShown(),
-                    this.#renovationFilter,
-                    this.ruleDisplay,
+                    this.renovation,
                     NO_HISTORY,
                   ).diagnostics,
                   outcome.errors,
@@ -1919,9 +1903,19 @@ export class MockProject {
     return this.#step("redo");
   }
 
+  /** What the floor plans of the Storeys and the open Saved Views are drawn with (#593). */
+  plans(): MockPlans {
+    return this.viewSessions.plans(this.#state, this.idAliases());
+  }
+
+  /** What the Saved View `id` is drawn with; the core's message for an ID that is none. */
+  displayOfSavedView(id: string): MockPlanDisplay | string {
+    return this.viewSessions.display(this.#state, id, this.idAliases());
+  }
+
   /** What the floor plan of each Storey is drawn with, for the same Storeys in another state. */
   #storeysAsShown(): MockPlans {
-    return { ...this.viewSessions.plans(this.#state), open: [] };
+    return { ...this.plans(), open: [] };
   }
 
   /**
@@ -1933,43 +1927,20 @@ export class MockProject {
     if (savedView === null) {
       return plans;
     }
-    const display = this.viewSessions.display(this.#state, savedView);
+    const display = this.displayOfSavedView(savedView);
     return typeof display === "string"
       ? display
       : { ...plans, storeys: new Map([...plans.storeys, [storeyId, display]]) };
   }
 
-  /** The Umbau-Filter of the session (#326), which the scenes and selections follow. */
-  get renovationFilter(): string | null {
-    return this.#renovationFilter;
+  /** The Umbau-Filter of 3D in the session (#326), which its scenes and selections follow. */
+  get renovation(): MockAttributeEntry | undefined {
+    return mockRenovationFilter(this.#state.attributes, this.#renovationFilter);
   }
 
-  /** Shows the components the filter `filterId` keeps, for the session only: no Working Change, no Undo Step. */
+  /** Shows in 3D what the filter `filterId` keeps, for the session only: no Working Change, no Undo Step. */
   chooseRenovationFilter(filterId: string): void {
     this.#renovationFilter = filterId;
-  }
-
-  /** Draws the plans with the options `optionsId`, for the session only (#588). */
-  chooseModelViewOptions(optionsId: string): void {
-    this.#modelViewOptions = optionsId;
-  }
-
-  /**
-   * Draws the plans with the Override-Regeln `ruleIds` in this order, each once, for the session
-   * only (#590).
-   */
-  chooseOverrideRules(ruleIds: readonly string[]): void {
-    this.#overrideRules = [...new Set(ruleIds)];
-  }
-
-  /**
-   * The Override-Regeln of the session as the open project has them, for every state drawn, which
-   * its own View Overrides draw too (#591).
-   */
-  get ruleDisplay(): MockRuleDisplay {
-    return this.#overrideRules.length === 0
-      ? { ...NO_OVERRIDES, viewOverrides: true }
-      : mockRuleDisplay(this.#state.attributes, this.#overrideRules, this.idAliases());
   }
 
   /**
@@ -1978,25 +1949,11 @@ export class MockProject {
    */
   answer(): ProjectState {
     this.viewSessions.settle(this.#state);
-    const plans = this.viewSessions.plans(this.#state);
-    const options = mockModelViewOptions(this.#state, this.#modelViewOptions);
-    const state = derivedState(
-      this.#state,
-      plans,
-      this.#renovationFilter,
-      this.ruleDisplay,
-      {
-        undo: this.#undoSteps.at(-1)?.name ?? null,
-        undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
-        redo: this.#redoSteps.at(-1)?.name ?? null,
-      },
-      options,
-    );
-    state.modelViewOptionsId = options?.id ?? "";
-    state.activeOverrideRules = chosenOverrideRules(
-      this.#state.attributes,
-      this.#overrideRules,
-    ).map(({ id }) => id);
+    const state = derivedState(this.#state, this.plans(), this.renovation, {
+      undo: this.#undoSteps.at(-1)?.name ?? null,
+      undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
+      redo: this.#redoSteps.at(-1)?.name ?? null,
+    });
     if (this.#currentBranch === "main") {
       state.diagnostics = [...state.diagnostics, ...branchIdsOnMain(state)];
     }

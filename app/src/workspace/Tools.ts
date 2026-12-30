@@ -414,6 +414,7 @@ export function useTools({
     instances.push(
       description.use({
         storeyId,
+        savedViewId,
         elevation: storeys.find(({ id }) => id === storeyId)?.elevation,
         scene,
         aids: tracked,

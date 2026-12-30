@@ -60,27 +60,22 @@ pub struct ProjectState {
     /// them offers none.
     #[specta(optional)]
     pub pen_sets: Vec<ProjectPenSet>,
-    /// ID of the Umbau-Filter that applies (#326, #586), which the scenes follow: the one
-    /// chosen for the session, else the first of `renovation_filters`; the UI shows it from
-    /// here. Optional in TypeScript, so that a state without it shows the first.
+    /// ID of the Umbau-Filter that applies in 3D (#326, #586): the one chosen for the session,
+    /// else the first of `renovation_filters`; the UI shows it from here. A floor plan has the
+    /// one of its view (#593), without one the first. Optional in TypeScript, so that a state
+    /// without it shows the first.
     #[specta(optional)]
     pub renovation_filter: String,
     /// The project's Umbau-Filters in the order of `cad/renovation-filters.json`; the
     /// supplied ones for a project without the file. Optional in TypeScript, like `pen_sets`.
     #[specta(optional)]
     pub renovation_filters: Vec<ProjectRenovationFilter>,
-    /// ID of the Modellansichtsoptionen that apply (#588), which the floor plans follow: those
-    /// chosen for the session, else the first of `model_view_options`.
-    #[specta(optional)]
-    pub model_view_options_id: String,
-    /// The project's Modellansichtsoptionen, like `renovation_filters`.
+    /// The project's Modellansichtsoptionen, like `renovation_filters`; a floor plan has those of
+    /// its view (#593), without any the first.
     #[specta(optional)]
     pub model_view_options: Vec<ProjectModelViewOptions>,
-    /// IDs of the Override-Regeln that draw the floor plans (#590), in their order: those chosen
-    /// for the session that the project has. A later one goes before an earlier one.
-    #[specta(optional)]
-    pub active_override_rules: Vec<String>,
-    /// The project's Override-Regeln in the order of `cad/override-rules.json`.
+    /// The project's Override-Regeln in the order of `cad/override-rules.json`; a floor plan is
+    /// drawn with those of its view (#593).
     #[specta(optional)]
     pub override_rules: Vec<ProjectOverrideRule>,
     /// The project's Layer Combinations in the order of `cad/layer-combinations.json`, of which a
@@ -125,7 +120,7 @@ pub struct ProjectState {
 }
 
 /// A View of the open project (#577).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectView {
     /// ID of the View, e.g. `view-001`.
@@ -137,6 +132,11 @@ pub struct ProjectView {
     pub name: String,
     /// The Storey a floor plan View shows; `null` for a View in the format from before.
     pub storey_id: Option<String>,
+    /// What its floor plan is shown with now, once anything was chosen for it in the session
+    /// (#593); left out, the standards count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub shown: Option<SavedViewSettings>,
 }
 
 /// An entity that has a Main ID and had a Branch ID before (#461): texts with the Branch ID
@@ -218,6 +218,12 @@ pub struct ProjectStorey {
     /// Derived by the kernel where `storeys.json` has none: the distance to the next
     /// Storey, 3.0 for the top one.
     pub height: f64,
+    /// What its floor plan is shown with now while it has no View yet, because the question of
+    /// the migration waits (#579): the ID of the Storey stands for that of its View until then.
+    /// Otherwise as [`ProjectView::shown`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub shown: Option<SavedViewSettings>,
 }
 
 /// A Validation Error or Warning of the Project Kernel.
@@ -251,16 +257,13 @@ pub enum DiagnosticSeverity {
 
 impl ProjectState {
     /// The state of the open `project` with the validation `report` that holds on the current
-    /// branch and its `history`, its scenes shown through the Umbau-Filter `renovation_filter`,
-    /// the Modellansichtsoptionen `model_view_options` and the Override-Regeln `override_rules`
-    /// chosen for the session, and its Saved Views as the `view_sessions` show them.
+    /// branch and its `history`, 3D shown through the Umbau-Filter `renovation_filter` chosen for
+    /// the session, and its views as the `view_sessions` show them.
     pub(crate) fn of(
         project: &OpenProject,
         report: &ValidationReport,
         history: &History,
         renovation_filter: Option<&str>,
-        model_view_options: Option<&str>,
-        override_rules: &[String],
         view_sessions: &ViewSessions,
     ) -> Self {
         Self {
@@ -282,6 +285,7 @@ impl ProjectState {
                     name: storey.name().to_string(),
                     elevation: storey.elevation(),
                     height: storey.height(),
+                    shown: view_sessions.chosen(storey.id()),
                 })
                 .collect(),
             diagnostics: report
@@ -329,12 +333,6 @@ impl ProjectState {
                     name: filter.name().to_string(),
                 })
                 .collect(),
-            model_view_options_id: project_kernel::model_view_option(
-                &project.snapshot,
-                model_view_options,
-            )
-            .map(|entry| entry.id().to_string())
-            .unwrap_or_default(),
             model_view_options: project_kernel::model_view_options(&project.snapshot)
                 .iter()
                 .map(|entry| ProjectModelViewOptions {
@@ -342,13 +340,6 @@ impl ProjectState {
                     name: entry.name().to_string(),
                 })
                 .collect(),
-            active_override_rules: project_kernel::chosen_override_rules(
-                &project.snapshot,
-                override_rules,
-            )
-            .iter()
-            .map(|rule| rule.id().to_string())
-            .collect(),
             override_rules: project
                 .snapshot
                 .cad_attributes()
@@ -389,6 +380,7 @@ impl ProjectState {
                     view_type: view.view_type().to_string(),
                     name: view.name().unwrap_or_default().to_string(),
                     storey_id: view.storey_reference().map(String::from),
+                    shown: view_sessions.chosen(view.id()),
                 })
                 .collect(),
             saved_views: view_sessions.listed(&project.snapshot),

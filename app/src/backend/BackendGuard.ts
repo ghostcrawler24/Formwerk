@@ -207,8 +207,6 @@ const STATES: Record<AnswersWith<ProjectState>, "locked" | "free"> = {
   cloneProject: "locked",
   projectState: "free",
   chooseRenovationFilter: "locked",
-  chooseModelViewOptions: "locked",
-  chooseOverrideRules: "locked",
   changeSavedView: "locked",
   // „Zurücksetzen“ and the tabs of the Saved Views work whatever runs (#581, #583).
   resetSavedView: "free",

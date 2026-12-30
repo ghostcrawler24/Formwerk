@@ -9,8 +9,10 @@
 
 import type {
   CadAttributeKind,
+  DisplayStyle,
   NewSavedView,
   ProjectDiagnostic,
+  ProjectIdAlias,
   ProjectSavedView,
   ProjectState,
   ProjectStorey,
@@ -20,7 +22,7 @@ import type {
   ViewRegion,
 } from "../BackendClient";
 import type { JsonValue } from "../bindings";
-import { MOCK_ATTRIBUTE_KINDS, type MockAttributes } from "./Attributes";
+import { MOCK_ATTRIBUTE_KINDS, type MockAttributeEntry, type MockAttributes } from "./Attributes";
 import { layerStates, type MockLayerStates } from "./LayerStates";
 import {
   changedTo,
@@ -30,6 +32,9 @@ import {
   type MockChange,
   type MockProjectState,
 } from "./MockProject";
+import { mockModelViewOptions } from "./ModelViewOptions";
+import { mockRuleDisplay, NO_OVERRIDES, type MockRuleDisplay } from "./OverrideRules";
+import { mockRenovationFilter } from "./RenovationFilter";
 import { views } from "./Views";
 
 /** The ID prefix of a Saved View and its counter. */
@@ -45,7 +50,12 @@ const STANDARD_SCALE = 100;
 const COMBINATIONS: readonly (readonly [field: string, kind: CadAttributeKind])[] = [
   ["penSetRef", "penSet"],
   ["layerCombinationRef", "layerCombination"],
+  ["renovationFilterRef", "renovationFilter"],
+  ["modelViewOptionsRef", "modelViewOptions"],
 ];
+
+/** The field of a record with the IDs of its Override-Regeln (#593). */
+const OVERRIDE_RULES = "overrideRuleRefs";
 
 /** What a floor plan is drawn with, like `PlanDisplay` of the core. */
 export interface MockPlanDisplay {
@@ -53,11 +63,21 @@ export interface MockPlanDisplay {
   readonly penSetId: string | null;
   /** What the Layer Combination named says of the Layers (#599), `null` for them as they are. */
   readonly layers: MockLayerStates | null;
+  /** The Umbau-Filter that applies (#593); without one everything is shown, as in a merge. */
+  readonly renovation?: MockAttributeEntry;
+  /** The Modellansichtsoptionen that apply (#593); without any everything is drawn in detail. */
+  readonly options?: MockAttributeEntry;
+  /** The Override-Regeln that draw (#593), and whether the View Overrides do (#591). */
+  readonly rules: MockRuleDisplay;
+  /** The style (#593). */
+  readonly style: DisplayStyle;
 }
 
 /** What the floor plans of an answer are drawn with (#583), like `PlanViews` of the core. */
 export interface MockPlans {
-  /** Of each Storey, by its ID; one that is missing has the standards. */
+  /** Of a Storey missing in `storeys`, e.g. of one that only a commit has. */
+  readonly standard: MockPlanDisplay;
+  /** Of each Storey, by its ID. */
   readonly storeys: ReadonlyMap<string, MockPlanDisplay>;
   /** The open Saved Views, in the order they were opened. */
   readonly open: readonly {
@@ -67,18 +87,52 @@ export interface MockPlans {
   }[];
 }
 
-/** Every floor plan with the standards and no Saved View open, e.g. for a merge. */
-export const STANDARD_PLANS: MockPlans = { storeys: new Map(), open: [] };
+/** Every floor plan with everything shown and no Saved View open, for a merge. */
+export const MERGE_PLANS: MockPlans = {
+  standard: { penSetId: null, layers: null, rules: NO_OVERRIDES, style: "hiddenLine" },
+  storeys: new Map(),
+  open: [],
+};
 
-/** A floor plan with the standards. */
-export const STANDARD_DISPLAY: MockPlanDisplay = { penSetId: null, layers: null };
-
-/** What a view with `settings` is drawn with, in the project with `attributes`. */
-function displayOf(attributes: MockAttributes, settings: SavedViewSettings): MockPlanDisplay {
+/** What a view with `settings` is drawn with in the project with `attributes`. */
+function displayOf(
+  attributes: MockAttributes,
+  aliases: readonly ProjectIdAlias[],
+  settings: SavedViewSettings,
+): MockPlanDisplay {
   return {
     penSetId: combinationOf(settings, "penSet"),
     layers: layerStates(attributes, combinationOf(settings, "layerCombination")),
+    renovation: mockRenovationFilter(attributes, combinationOf(settings, "renovationFilter")),
+    options: mockModelViewOptions(attributes, combinationOf(settings, "modelViewOptions")),
+    rules: mockRuleDisplay(attributes, rulesOf(settings), aliases),
+    style: styleOf(settings),
   };
+}
+
+/**
+ * What the Storey below that of a Saved View drawn with `display` is drawn with where it shines
+ * through, like the core: as the view shows its own, with the Pen Set of its own floor plan
+ * `own`; `null` if that floor plan is drawn so already.
+ */
+export function displayBelow(
+  display: MockPlanDisplay,
+  own: MockPlanDisplay,
+): MockPlanDisplay | null {
+  const below = { ...display, penSetId: own.penSetId };
+  const text = ({ layers, renovation, options, rules, style }: MockPlanDisplay) =>
+    JSON.stringify([layers && [...layers], renovation, options, rules, style]);
+  return text(below) === text(own) ? null : below;
+}
+
+/** The IDs of the Override-Regeln of `settings`, in their order. */
+function rulesOf({ overrideRules = [] }: SavedViewSettings): readonly string[] {
+  return overrideRules;
+}
+
+/** The style of `settings`. */
+function styleOf({ displayStyle = "hiddenLine" }: SavedViewSettings): DisplayStyle {
+  return displayStyle;
 }
 
 /** The label of `kind` in the kernel's messages, e.g. „Pen Set“. */
@@ -97,7 +151,7 @@ export function savedViews(project: ProjectState): readonly ProjectSavedView[] {
 }
 
 /**
- * A Saved View at 1:`scale` with `combinations` and `region`, `null` for the whole View, as the
+ * A Saved View at 1:`scale` with `combinations` and `others`, e.g. its region or its style, as the
  * project has it, with nothing unsaved.
  */
 export function mockSavedView(
@@ -106,9 +160,9 @@ export function mockSavedView(
   viewId: string | null,
   scale: number,
   combinations: ViewCombination[] = [],
-  region: ViewRegion | null = null,
+  others: Omit<SavedViewSettings, "scale" | "combinations"> = {},
 ): ProjectSavedView {
-  return asSaved({ id, name, viewId }, { scale, ...regionField(region), combinations });
+  return asSaved({ id, name, viewId }, { scale, combinations, ...others });
 }
 
 /** The field `region` of settings; left out for the whole View, like the backend. */
@@ -146,6 +200,8 @@ export function savedViewRecord({ name, viewId, saved }: ProjectSavedView): Json
     scale: saved.scale,
     ...regionField(saved.region ?? null),
     ...Object.fromEntries(references),
+    ...(rulesOf(saved).length === 0 ? {} : { [OVERRIDE_RULES]: [...rulesOf(saved)] }),
+    ...(styleOf(saved) === "hiddenLine" ? {} : { display: { style: styleOf(saved) } }),
   };
 }
 
@@ -154,23 +210,26 @@ export function savedViewRecord({ name, viewId, saved }: ProjectSavedView): Json
  * merge makes it.
  */
 export function savedViewOf(id: string, record: JsonValue): ProjectSavedView {
-  const { name, viewRef, scale, region, ...references } = record as {
+  const { name, viewRef, scale, region, display, ...references } = record as {
     name?: string;
     viewRef?: string | null;
     scale?: number;
     region?: ViewRegion;
+    display?: { style?: DisplayStyle };
   } & Record<string, unknown>;
   const combinations = COMBINATIONS.flatMap(([field, kind]) => {
     const named = references[field];
     return typeof named === "string" ? [{ kind, id: named }] : [];
   });
-  return mockSavedView(
-    id,
-    name ?? "",
-    viewRef ?? null,
-    scale ?? STANDARD_SCALE,
-    combinations,
-    region ?? null,
+  const rules = references[OVERRIDE_RULES];
+  const others = [
+    { setting: "region" as const, value: region ?? null },
+    { setting: "overrideRules" as const, ids: Array.isArray(rules) ? (rules as string[]) : [] },
+    { setting: "style" as const, value: display?.style ?? "hiddenLine" },
+  ].reduce(withSetting, standardSettings());
+  return asSaved(
+    { id, name: name ?? "", viewId: viewRef ?? null },
+    { ...others, scale: scale ?? STANDARD_SCALE, combinations },
   );
 }
 
@@ -193,8 +252,9 @@ export function savedViewsAfter(
 
 /**
  * „Saved View anlegen“ like the core: a new Saved View of a View with a name, a scale, a region
- * and combinations, the next ID of the counter `saved-view`. A name of only spaces, an ID that is no
- * View and a setting it cannot have are an invalid change, in the kernel's words.
+ * and the other settings of the plan shown, the next ID of the counter `saved-view`. A name of only
+ * spaces, an ID that is no View and a setting it cannot have are an invalid change, in the kernel's
+ * words.
  */
 export function createSavedView({
   viewId,
@@ -202,6 +262,8 @@ export function createSavedView({
   scale,
   region = null,
   combinations = [],
+  overrideRules = [],
+  displayStyle = "hiddenLine",
 }: NewSavedView): MockChange {
   return (state, numbers) => {
     const { project } = state;
@@ -215,6 +277,8 @@ export function createSavedView({
       { setting: "scale", value: scale },
       { setting: "region", value: region },
       ...combinations.map(({ kind, id }) => ({ setting: "combination" as const, kind, id })),
+      { setting: "overrideRules", ids: overrideRules },
+      { setting: "style", value: displayStyle },
     ];
     const refusal = settingsRefusal(state, settings);
     if (refusal !== null) {
@@ -335,47 +399,68 @@ function keyOf(setting: SavedViewSetting): string {
   return setting.setting === "combination" ? setting.kind : setting.setting;
 }
 
-/** The value of a setting. */
-type SettingValue = number | string | ViewRegion | null;
-
-/** The value of `setting`, and of what it sets in `settings`. */
-function valueOf(setting: SavedViewSetting): SettingValue {
-  return setting.setting === "combination" ? setting.id : setting.value;
-}
-function valueIn(settings: SavedViewSettings, setting: SavedViewSetting): SettingValue {
-  return setting.setting === "combination"
-    ? combinationOf(settings, setting.kind)
-    : (settings[setting.setting] ?? null);
-}
-
-/** Whether two values of a setting are the same, a region by its numbers. */
-function sameValue(left: SettingValue, right: SettingValue): boolean {
-  return typeof left === "object" && typeof right === "object" && left !== null && right !== null
-    ? left.width === right.width && left.center.every((value, axis) => value === right.center[axis])
-    : left === right;
+/** What `settings` have where `setting` sets something, to compare. */
+function valueIn(settings: SavedViewSettings, setting: SavedViewSetting): number | string | null {
+  switch (setting.setting) {
+    case "scale":
+      return settings.scale;
+    case "region": {
+      const region = settings.region ?? null;
+      return region === null ? null : JSON.stringify([...region.center, region.width]);
+    }
+    case "combination":
+      return combinationOf(settings, setting.kind);
+    case "overrideRules":
+      return JSON.stringify(rulesOf(settings));
+    case "style":
+      return styleOf(settings);
+  }
 }
 
-/** `settings` with `setting` in its place; the combinations in the order of the table. */
+/**
+ * `settings` with `setting` in its place: the combinations in the order of the table, each
+ * Override-Regel once; no rule and the standard style are left out, like in the core.
+ */
 function withSetting(settings: SavedViewSettings, setting: SavedViewSetting): SavedViewSettings {
-  if (setting.setting === "scale") {
-    return { ...settings, scale: setting.value };
+  const { region, overrideRules, displayStyle, ...others } = settings;
+  const withRegion = regionField(region ?? null);
+  const withRules = overrideRules === undefined ? {} : { overrideRules };
+  const withStyle = displayStyle === undefined ? {} : { displayStyle };
+  switch (setting.setting) {
+    case "scale":
+      return { ...settings, scale: setting.value };
+    case "region":
+      return { ...others, ...regionField(setting.value), ...withRules, ...withStyle };
+    case "combination":
+      return {
+        ...settings,
+        combinations: COMBINATIONS.flatMap(([, kind]) => {
+          const id = kind === setting.kind ? setting.id : combinationOf(settings, kind);
+          return id === null ? [] : [{ kind, id }];
+        }),
+      };
+    case "overrideRules": {
+      const ids = [...new Set(setting.ids)];
+      return {
+        ...others,
+        ...withRegion,
+        ...(ids.length === 0 ? {} : { overrideRules: ids }),
+        ...withStyle,
+      };
+    }
+    case "style":
+      return {
+        ...others,
+        ...withRegion,
+        ...withRules,
+        ...(setting.value === "hiddenLine" ? {} : { displayStyle: setting.value }),
+      };
   }
-  if (setting.setting === "region") {
-    const { scale, combinations } = settings;
-    return { scale, ...regionField(setting.value), combinations };
-  }
-  return {
-    ...settings,
-    combinations: COMBINATIONS.flatMap(([, kind]) => {
-      const id = kind === setting.kind ? setting.id : combinationOf(settings, kind);
-      return id === null ? [] : [{ kind, id }];
-    }),
-  };
 }
 
 /** Whether `setting` is another value than `saved` has. */
 function isNew(saved: SavedViewSettings, setting: SavedViewSetting): boolean {
-  return !sameValue(valueIn(saved, setting), valueOf(setting));
+  return valueIn(saved, setting) !== valueIn(withSetting(saved, setting), setting);
 }
 
 /** Why no Saved View of `state` can have `setting`, in the kernel's words; `null` if one can. */
@@ -392,13 +477,36 @@ function settingRefusal(state: MockProjectState, setting: SavedViewSetting): str
       ? null
       : "invalid change: the region of a Saved View must have a center and a width above 0";
   }
+  if (setting.setting === "style") {
+    return null;
+  }
+  if (setting.setting === "overrideRules") {
+    const missing = setting.ids.find((id) => !hasEntry(state.attributes, "overrideRule", id));
+    return missing === undefined
+      ? null
+      : `invalid change: ${missing} is no ${labelOf("overrideRule")}`;
+  }
   const { kind, id } = setting;
   if (!COMBINATIONS.some(([, named]) => named === kind)) {
     return `invalid change: a Saved View names no ${labelOf(kind)}`;
   }
-  return id === null || state.attributes[kind].some((entry) => entry.id === id)
+  return id === null || hasEntry(state.attributes, kind, id)
     ? null
     : `invalid change: ${id} is no ${labelOf(kind)}`;
+}
+
+/** Whether the project with `attributes` has the entry `id` of `kind`. */
+function hasEntry(attributes: MockAttributes, kind: CadAttributeKind, id: string): boolean {
+  return attributes[kind].some((entry) => entry.id === id);
+}
+
+/** `setting` as far as `state` has what it names, like the core; `null` if it cannot have it. */
+function leftIn(state: MockProjectState, setting: SavedViewSetting): SavedViewSetting | null {
+  if (setting.setting === "overrideRules") {
+    const ids = setting.ids.filter((id) => hasEntry(state.attributes, "overrideRule", id));
+    return { ...setting, ids };
+  }
+  return settingRefusal(state, setting) === null ? setting : null;
 }
 
 /** The first refusal of `settings`; `null` if a Saved View can have them all. */
@@ -415,16 +523,26 @@ function settingsRefusal(
   return null;
 }
 
-/** The warnings of the Saved Views of `state` that name a combination it lacks, like the kernel. */
+/**
+ * The warnings of the Saved Views of `state` that name a combination or an Override-Regel it
+ * lacks, like the kernel.
+ */
 export function savedViewWarnings({ project, attributes }: MockProjectState): ProjectDiagnostic[] {
   return savedViews(project).flatMap(({ id, saved }) =>
-    saved.combinations
-      .filter(({ kind, id: named }) => !attributes[kind].some((entry) => entry.id === named))
-      .map(({ kind, id: named }) => ({
+    [
+      ...saved.combinations.map((named) => ({ ...named, effect: "the standard counts" })),
+      ...rulesOf(saved).map((rule) => ({
+        kind: "overrideRule" as const,
+        id: rule,
+        effect: "it is drawn without it",
+      })),
+    ]
+      .filter(({ kind, id: named }) => !hasEntry(attributes, kind, named))
+      .map(({ kind, id: named, effect }) => ({
         severity: "warning" as const,
         entityId: null,
         recordPath: savedViewRecordPath(id),
-        message: `Saved View ${id} references missing ${labelOf(kind)} ${named}; the standard counts`,
+        message: `Saved View ${id} references missing ${labelOf(kind)} ${named}; ${effect}`,
         code: "combinationMissing",
       })),
   );
@@ -459,7 +577,7 @@ function saveSavedView(id: string, settings: readonly SavedViewSetting[]): MockC
  * The views of the open project in the session, like `ViewSessions` of the orchestrator: which
  * Saved Views are open (#583), and what was set of a view and is not saved (#581), by its ID: at
  * most one value per setting, each another than the saved one. A floor plan View has the
- * standards and takes combinations.
+ * standards and takes every setting but the scale and the region.
  */
 export class MockViewSessions {
   readonly #unsaved = new Map<string, readonly SavedViewSetting[]>();
@@ -472,7 +590,9 @@ export class MockViewSessions {
   set(state: MockProjectState, id: string, settings: readonly SavedViewSetting[]): string | null {
     const isSavedView = savedViews(state.project).some((savedView) => savedView.id === id);
     // Only a Saved View has a scale and a region.
-    const ofSavedViewOnly = settings.some(({ setting }) => setting !== "combination");
+    const ofSavedViewOnly = settings.some(
+      ({ setting }) => setting === "scale" || setting === "region",
+    );
     if (savedSettings(state.project, id) === null || (ofSavedViewOnly && !isSavedView)) {
       return `invalid change: ${id} is no Saved View`;
     }
@@ -537,9 +657,9 @@ export class MockViewSessions {
       const left =
         saved === null
           ? []
-          : settings.filter(
-              (setting) => settingRefusal(state, setting) === null && isNew(saved, setting),
-            );
+          : settings
+              .flatMap((setting) => leftIn(state, setting) ?? [])
+              .filter((setting) => isNew(saved, setting));
       if (left.length === 0) {
         this.#unsaved.delete(id);
       } else {
@@ -553,17 +673,24 @@ export class MockViewSessions {
     );
   }
 
-  /** What the floor plans of the project `state` are drawn with. */
-  plans({ project, attributes }: MockProjectState): MockPlans {
+  /**
+   * What the floor plans of the project `state` are drawn with, whose objects are also known by
+   * `aliases`.
+   */
+  plans({ project, attributes }: MockProjectState, aliases: readonly ProjectIdAlias[]): MockPlans {
+    const standard = displayOf(attributes, aliases, standardSettings());
     const storeys = new Map<string, MockPlanDisplay>();
-    for (const { id, storeyId } of views(project)) {
+    // The first View of a Storey counts; until it has one (#579), the Storey itself.
+    const plans = [...views(project), ...project.storeys.map(({ id }) => ({ id, storeyId: id }))];
+    for (const { id, storeyId } of plans) {
       if (storeyId !== null && !storeys.has(storeyId)) {
-        storeys.set(storeyId, displayOf(attributes, this.#shown(id, standardSettings())));
-      }
-    }
-    for (const { id } of project.storeys) {
-      if (!storeys.has(id)) {
-        storeys.set(id, displayOf(attributes, this.#shown(id, standardSettings())));
+        const chosen = this.#unsavedOf(id).length > 0;
+        storeys.set(
+          storeyId,
+          chosen
+            ? displayOf(attributes, aliases, this.#shown(id, standardSettings()))
+            : standard,
+        );
       }
     }
     const open = this.#open.flatMap((viewId) => {
@@ -575,33 +702,46 @@ export class MockViewSessions {
             {
               viewId,
               storeyId,
-              display: displayOf(attributes, this.#shown(viewId, savedView.saved)),
+              display: displayOf(attributes, aliases, this.#shown(viewId, savedView.saved)),
             },
           ];
     });
-    return { storeys, open };
+    return { standard, storeys, open };
   }
 
   /** What the Saved View `id` of `state` is drawn with, open or not; the core's message without it. */
-  display({ project, attributes }: MockProjectState, id: string): MockPlanDisplay | string {
+  display(
+    { project, attributes }: MockProjectState,
+    id: string,
+    aliases: readonly ProjectIdAlias[],
+  ): MockPlanDisplay | string {
     const savedView = savedViews(project).find((savedView) => savedView.id === id);
     return savedView === undefined
       ? `invalid change: ${id} is no Saved View`
-      : displayOf(attributes, this.#shown(id, savedView.saved));
+      : displayOf(attributes, aliases, this.#shown(id, savedView.saved));
   }
 
-  /** `project` with its Saved Views as they are shown. */
+  /** `project` with its floor plans and Saved Views as they are shown. */
   shownIn(project: ProjectState): ProjectState {
-    if (project.savedViews === undefined) {
-      return project;
-    }
+    const { storeys, views, savedViews } = project;
+    const chosen = (id: string) => this.#unsavedOf(id).length > 0;
+    const planShown = <Plan extends { readonly id: string }>(plan: Plan): Plan =>
+      chosen(plan.id) ? { ...plan, shown: this.#shown(plan.id, standardSettings()) } : plan;
     return {
       ...project,
-      savedViews: project.savedViews.map((savedView) =>
-        this.#unsavedOf(savedView.id).length === 0
-          ? savedView
-          : { ...savedView, shown: this.#shown(savedView.id, savedView.saved), unsaved: true },
-      ),
+      storeys: storeys.map(planShown),
+      ...(views === undefined
+        ? {}
+        : { views: views.map(planShown) }),
+      ...(savedViews === undefined
+        ? {}
+        : {
+            savedViews: savedViews.map((savedView) =>
+              chosen(savedView.id)
+                ? { ...savedView, shown: this.#shown(savedView.id, savedView.saved), unsaved: true }
+                : savedView,
+            ),
+          }),
     };
   }
 

@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use application_orchestrator::{
-    ActionProfile, ChangeStatus, NewSavedView, NewWindow, OpeningAnchor, Orchestrator,
-    PROFILE_PREFIX, ParameterSetting, ProjectState, Stage, WallSide,
+    ActionProfile, CadAttributeKind, ChangeStatus, NewSavedView, NewWindow, OpeningAnchor,
+    Orchestrator, PROFILE_PREFIX, ParameterSetting, ProjectState, Stage, WallSide,
 };
 use project_kernel::{complete_loaded_project, load_project};
 use serde_json::Value;
@@ -15,9 +15,9 @@ use version_control_git::GitVersionControl;
 
 mod support;
 use support::{
-    FakeEngine, M2_WALL, ProjectFixture, UserDataFolder, assert_accepted, fixture_project,
-    hide_machine_git_configuration, orchestrator, orchestrator_with, pen_set, project_from_m2,
-    set_test_author, wall_from,
+    FakeEngine, M2_WALL, ProjectFixture, UserDataFolder, assert_accepted, combination,
+    fixture_project, hide_machine_git_configuration, orchestrator, orchestrator_with, pen_set,
+    project_from_m2, set_test_author, wall_from,
 };
 
 /// The supplied Umbau-Filter „Abbruch und Bestand“.
@@ -248,8 +248,9 @@ fn a_view_drawn_differently_derives_the_open_project_no_second_time() {
     assert_eq!(counts(orchestrator.last_profile().unwrap())[2], 0);
 
     let state = orchestrator
-        .profiled("choose_renovation_filter", |orchestrator| {
-            orchestrator.choose_renovation_filter(DEMOLITION_AND_EXISTING)
+        .profiled("change_saved_view", |orchestrator| {
+            let filter = combination(CadAttributeKind::RenovationFilter, DEMOLITION_AND_EXISTING);
+            orchestrator.change_saved_view("view-001", &[filter])
         })
         .unwrap();
     assert_eq!(counts(orchestrator.last_profile().unwrap())[2], 0);
@@ -274,6 +275,8 @@ fn a_component_is_built_once_however_many_saved_views_are_open() {
                     scale: 50.0,
                     region: None,
                     combinations: Vec::new(),
+                    override_rules: Vec::new(),
+                    display_style: Default::default(),
                 })
                 .unwrap(),
         );

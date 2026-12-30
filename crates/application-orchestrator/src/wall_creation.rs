@@ -50,6 +50,19 @@ impl Orchestrator {
         walls: &[NewWall],
         chain: WallChain,
     ) -> Result<ChangeResult, OrchestratorError> {
+        self.create_walls_in(walls, chain, None)
+    }
+
+    /// [`Self::create_walls`], drawn in the Saved View `saved_view` (#593), which may hide other
+    /// Layers than the floor plan of the Storey. An ID that is no Saved View is an error and
+    /// creates nothing.
+    pub fn create_walls_in(
+        &mut self,
+        walls: &[NewWall],
+        chain: WallChain,
+        saved_view: Option<&str>,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        self.check_saved_view(saved_view)?;
         let snapshot = &self.current_project()?.snapshot;
         let mut notice = None;
         let walls = walls
@@ -65,30 +78,53 @@ impl Orchestrator {
             chain: chain.into(),
         };
         let mut result = self.apply(&change)?;
-        let notice = self.new_walls_notice(&result, notice)?;
+        let notice = self.new_walls_notice(&result, notice, saved_view)?;
         result.add_notice(notice);
         Ok(result)
+    }
+
+    /// An error if `saved_view` names no Saved View of the open project, before a change is made
+    /// in it.
+    pub(crate) fn check_saved_view(
+        &self,
+        saved_view: Option<&str>,
+    ) -> Result<(), OrchestratorError> {
+        match saved_view {
+            Some(id) => self.saved_view_display(id).map(|_| ()),
+            None => Ok(()),
+        }
     }
 
     /// The notice of „Wand anlegen“ and „Wände anlegen“: `fallback`, the notice of the
     /// parameters that fell back, then, if new walls of the accepted `result` lie on a hidden
     /// Layer (#177), „Die neue Wand liegt auf dem ausgeblendeten Layer „Möbel“ und ist nicht
-    /// zu sehen.“ („Die neuen Wände liegen … und sind …“ for several). Which Layer the UI sent
+    /// zu sehen.“ („Die neuen Wände liegen … und sind …“ for several). Hidden is a Layer as the
+    /// view shows it that they were drawn in: the Saved View `saved_view`, without one the floor
+    /// plan of their Storey, each with its Layer Combination (#593). Which Layer the UI sent
     /// (the active Layer or that of the Werkzeug-Voreinstellungen) does not matter, nor
     /// whether it fell back. `None` without either.
     pub(crate) fn new_walls_notice(
         &self,
         result: &ChangeResult,
         fallback: Option<String>,
+        saved_view: Option<&str>,
     ) -> Result<Option<String>, OrchestratorError> {
         let snapshot = &self.current_project()?.snapshot;
+        let views = self.storey_views(None)?;
+        let of_view = match saved_view {
+            Some(id) => Some(self.saved_view_display(id)?),
+            None => None,
+        };
         let hidden_layer = |entry: &ChangeEntry| {
-            let layer = snapshot
-                .record(&entry.record_path)?
-                .json()?
-                .get("layerRef")?
-                .as_str()?;
-            snapshot
+            let wall = snapshot.record(&entry.record_path)?.json()?;
+            let layer = wall.get("layerRef")?.as_str()?;
+            let storey = wall.get("references")?.get("baseStorey")?.as_str()?;
+            let display = of_view.as_ref().unwrap_or(views.of_storey(storey));
+            let states = display.layers.as_ref();
+            let as_in_view = states.and_then(|states| snapshot.with_layer_states(states));
+            as_in_view
+                .as_ref()
+                .unwrap_or(snapshot)
                 .cad_attributes()
                 .iter()
                 .find(|attribute| {

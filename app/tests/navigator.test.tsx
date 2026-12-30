@@ -154,7 +154,7 @@ test("„Saved View anlegen…“ keeps the plan shown with a name, its region a
   expect(entry(navigator, "Umbau 1:50")).toHaveAttribute("aria-pressed", "true");
   const state = await backend.projectState();
   expect(state.status === "ok" && state.data.savedViews).toEqual([
-    mockSavedView("saved-view-001", "Umbau", "view-001", 50, [], shownRegion),
+    mockSavedView("saved-view-001", "Umbau", "view-001", 50, [], { region: shownRegion }),
   ]);
   // Creating opens no tab; the double click does.
   expect(viewTabs()).not.toContain("Umbau · main");

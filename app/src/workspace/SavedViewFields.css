@@ -36,3 +36,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Die Override-Regeln brauchen die ganze Breite (#593): der Name darüber, die Liste darunter. */
+.saved-view-rules {
+  display: grid;
+  gap: 4px;
+  padding-top: 4px;
+}

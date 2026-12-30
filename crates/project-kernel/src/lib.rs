@@ -239,8 +239,8 @@ pub use representation::{
 };
 pub use restoration::RecordRestoration;
 pub use saved_view::{
-    NewSavedView, SavedView, SavedViewEdit, SavedViewSetting, SavedViewSettings, ViewRegion,
-    saved_view_of,
+    DisplayStyle, NewSavedView, SavedView, SavedViewEdit, SavedViewSetting, SavedViewSettings,
+    ViewRegion, saved_view_of,
 };
 pub use side_surfaces::SurfaceSide;
 pub use slab_cutout::NewSlabCutout;

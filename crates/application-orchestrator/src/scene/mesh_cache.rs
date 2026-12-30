@@ -2,7 +2,7 @@
 //! its cache key, and from them the scene of each Storey and of all Storeys together. A floor
 //! plan with a Layer Combination shows another state of the project ([`LayeredState`], #599):
 //! what that has built otherwise, e.g. a wall that joins others, is in memory beside the bodies
-//! of the project.
+//! of the project. What else a floor plan is drawn with only picks and draws those (#593).
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -14,14 +14,16 @@ use project_kernel::{
     objects_on_locked_layers, objects_on_wireframe_layers,
 };
 
-use super::appearance::{Looks, component_appearances, scene_appearances};
+use super::appearance::{
+    Looks, NO_LOOKS, OverrideDisplay, RenovationDisplay, component_appearances, scene_appearances,
+};
 use super::plan::PlanAttributes;
 use super::source::ComponentSource;
 use super::types::{
     AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene, ViewScene,
 };
 use super::visibility::ShownComponents;
-use crate::plan_views::{OpenView, PlanDisplay};
+use crate::plan_views::{OpenView, PlanDisplay, PlanViews};
 use crate::profile::Stage;
 use crate::progress::Progress;
 use crate::state_scene::StatePainter;
@@ -61,30 +63,88 @@ struct LayeredState {
     keys: HashSet<String>,
 }
 
+/// What the Override-Regeln and View Overrides of the floor plans to draw say of the components,
+/// once for each list of rules.
+struct PlanLooks<'s>(Vec<(&'s OverrideDisplay, Looks)>);
+
+impl<'s> PlanLooks<'s> {
+    /// Of the components of `snapshot`, for floor plans with `displays`.
+    fn of(snapshot: &ProjectSnapshot, displays: &[&'s PlanDisplay]) -> Self {
+        let mut looks: Vec<(&OverrideDisplay, _)> = Vec::new();
+        for display in displays {
+            if !looks.iter().any(|(of, _)| **of == display.overrides) {
+                looks.push((&display.overrides, display.overrides.looks(snapshot)));
+            }
+        }
+        Self(looks)
+    }
+
+    /// What `overrides`, those of a floor plan to draw, say.
+    fn by(&self, overrides: &OverrideDisplay) -> &Looks {
+        self.0
+            .iter()
+            .find(|(of, _)| *of == overrides)
+            .map(|(_, looks)| looks)
+            .expect("they are those of a floor plan to draw")
+    }
+}
+
+/// What the floor plans with the same Umbau-Filter and the same overrides show of a state.
+struct ShownInPlan<'s> {
+    renovation: &'s RenovationDisplay,
+    overrides: &'s OverrideDisplay,
+    shown: ShownComponents<'s>,
+}
+
 /// A state as the scenes draw it: that of the project, or one of its [`LayeredState`]s.
 struct DrawnState<'s> {
     snapshot: &'s ProjectSnapshot,
-    /// Its components on a Storey that 3D or the floor plan shows.
+    /// Its components on a Storey that 3D or a floor plan shows.
     components: Vec<Box<dyn ComponentSource>>,
-    shown: ShownComponents<'s>,
+    /// What 3D shows; `None` for a state it does not draw.
+    in_model: Option<ShownComponents<'s>>,
+    in_plans: Vec<ShownInPlan<'s>>,
     /// The components on a Layer shown as wireframe (#172).
     wireframe: BTreeSet<String>,
 }
 
 impl<'s> DrawnState<'s> {
     /// Of `snapshot` with its derived model `derived`: only components whose Base Storey is a
-    /// Storey of the project and that are not on a hidden Layer (with `view`, of that state) nor
-    /// hidden by the Umbau-Filter of the session (#326), or that an Override-Regel or a View
-    /// Override shows in the plan, as `looks` say (#590, #591).
+    /// Storey of the project and that a view shows: 3D with the Umbau-Filter `model`, if it draws
+    /// the state, or a floor plan with one of `displays`, by its Umbau-Filter and what its
+    /// Override-Regeln and the View Overrides say in `looks` (#590, #591). None on a hidden Layer
+    /// (with `view`, of that state).
     fn of(
-        painter: &'s StatePainter<'_>,
+        painter: &StatePainter<'_>,
         snapshot: &'s ProjectSnapshot,
         derived: &Arc<DerivedModel>,
         view: Option<&ProjectSnapshot>,
-        looks: &'s Looks,
+        model: Option<&'s RenovationDisplay>,
+        displays: &[&'s PlanDisplay],
+        looks: &'s PlanLooks<'s>,
     ) -> Self {
         let storeys: HashSet<&str> = snapshot.storeys().iter().map(Storey::id).collect();
-        let shown = ShownComponents::of(snapshot, view, &painter.renovation.hidden, looks);
+        let in_model =
+            model.map(|model| ShownComponents::of(snapshot, view, &model.hidden, &NO_LOOKS));
+        let mut in_plans: Vec<ShownInPlan<'s>> = Vec::new();
+        for display in displays {
+            let PlanDisplay {
+                renovation,
+                overrides,
+                ..
+            } = *display;
+            if !in_plans
+                .iter()
+                .any(|plan| plan.renovation == renovation && plan.overrides == overrides)
+            {
+                let looks = looks.by(overrides);
+                in_plans.push(ShownInPlan {
+                    renovation,
+                    overrides,
+                    shown: ShownComponents::of(snapshot, view, &renovation.hidden, looks),
+                });
+            }
+        }
         let components = painter
             .sources
             .of(snapshot, derived)
@@ -92,13 +152,15 @@ impl<'s> DrawnState<'s> {
             .filter(|component| storeys.contains(component.base_storey()))
             .filter(|component| {
                 let id = component.entity_id();
-                shown.in_model(id) || shown.in_plan(id)
+                in_model.as_ref().is_some_and(|shown| shown.in_model(id))
+                    || in_plans.iter().any(|plan| plan.shown.in_plan(id))
             })
             .collect();
         Self {
             snapshot,
             components,
-            shown,
+            in_model,
+            in_plans,
             wireframe: objects_on_wireframe_layers(snapshot),
         }
     }
@@ -107,6 +169,24 @@ impl<'s> DrawnState<'s> {
         self.components
             .iter()
             .map(|component| component.as_ref() as &dyn ComponentSource)
+    }
+
+    /// Whether 3D shows the component `id`.
+    fn in_model(&self, id: &str) -> bool {
+        self.in_model
+            .as_ref()
+            .is_some_and(|shown| shown.in_model(id))
+    }
+
+    /// Whether the floor plan with `display`, one of those the state was made for, shows the
+    /// component `id`.
+    fn in_plan(&self, display: &PlanDisplay, id: &str) -> bool {
+        self.in_plans
+            .iter()
+            .find(|plan| {
+                *plan.renovation == display.renovation && *plan.overrides == display.overrides
+            })
+            .is_some_and(|plan| plan.shown.in_plan(id))
     }
 }
 
@@ -150,19 +230,16 @@ impl<'s> DrawnStates<'s> {
 impl MeshCache {
     /// The scenes and geometry hints of `snapshot`, whose derived model is `derived`: the
     /// components of the kinds among `sources`, the walls first. Only components whose Base
-    /// Storey is a Storey of the project and whose Layer is shown and that the Umbau-Filter
-    /// `renovation` keeps are built, and those an Override-Regel or a View Override of
-    /// `overrides` shows in the plan all the same (#590, #591, see [`ShownComponents`]), and
-    /// only those with a new cache key go to the engine; a rejection is kept like a mesh until
-    /// the component changes. Components that no longer exist or have changed leave the memory.
-    /// The floor plan of each Storey, and of each open Saved View (#583), is drawn as the `views`
-    /// of the painter say, e.g. with its Pen Set (#185), as `renovation` draws each status (#587)
-    /// and as `overrides` say of what the rules hit and the View Overrides name; all with the
-    /// same bodies. One with a Layer Combination (#599) shows the
-    /// state with the Layers as that says, with bodies of its own only where a component joins
-    /// others there. With `view`, the Layers of that state count for what is hidden instead of
-    /// those of `snapshot`, e.g. for the commit a view compares with (#386). The floor plans are
-    /// drawn with `options` (#588). `profiler` measures what is built by the engine and put
+    /// Storey is a Storey of the project and that 3D or a floor plan shows (see
+    /// [`ShownComponents`]) are built, and only those with a new cache key go to the engine; a
+    /// rejection is kept like a mesh until the component changes. Components that no longer exist
+    /// or have changed leave the memory. The floor plan of each Storey, and of each open Saved
+    /// View (#583), is drawn as the `views` of the painter say, e.g. with its Pen Set (#185) and
+    /// its Umbau-Filter (#593), 3D with the Umbau-Filter `renovation`; all with the same bodies.
+    /// One with a Layer Combination (#599) shows the state with the Layers as that says, with
+    /// bodies of its own only where a component joins others there. With `view`, the Layers of
+    /// that state count for what is hidden instead of those of `snapshot`, e.g. for the commit a
+    /// view compares with (#386). `profiler` measures what is built by the engine and put
     /// together. All these come with the painter. The components done are reported to
     /// `progress`: from 0 to all that are shown.
     pub(crate) fn scenes(
@@ -174,35 +251,79 @@ impl MeshCache {
     ) -> ProjectScenes {
         let &StatePainter {
             engine,
-            ref overrides,
+            ref views,
+            ref renovation,
             view,
             profiler,
             ..
         } = painter;
+        let storeys = snapshot.storeys();
+        // What each open Saved View shows of the Storey below, where that is not its floor plan.
+        let below: Vec<Option<(&Storey, PlanDisplay)>> = views
+            .open
+            .iter()
+            .map(|view| {
+                let storey = storeys
+                    .iter()
+                    .find(|storey| storey.id() == view.storey_id)?;
+                let below = storey_below(storeys, storey)?;
+                Some((below, views.below(view, below)?))
+            })
+            .collect();
+        let displays: Vec<&PlanDisplay> = storeys
+            .iter()
+            .map(|storey| views.of_storey(storey.id()))
+            .chain(views.open.iter().map(|view| &view.display))
+            .chain(below.iter().flatten().map(|(_, display)| display))
+            .collect();
         // What the Layer Combinations of the views show, beside the state itself.
         self.layer(painter, snapshot, derived);
-        let layers_drawn = painter.views.layers();
-        let looks = overrides.looks(snapshot);
+        let layers_drawn = views.layers();
+        let looks = PlanLooks::of(snapshot, &displays);
+        let layered: Vec<(&LayerStates, DrawnState<'_>)> = self
+            .layered
+            .iter()
+            .filter(|layered| layers_drawn.contains(&&layered.layers))
+            .filter_map(|layered| {
+                let layers = &layered.layers;
+                // The Layers of the state a view shows are as the combination says too.
+                let view_as_shown = view.and_then(|view| view.with_layer_states(layers));
+                let (snapshot, derived) = match &layered.state {
+                    Some((snapshot, derived)) => (snapshot, derived),
+                    None if view_as_shown.is_some() => (snapshot, derived),
+                    None => return None,
+                };
+                let view = view_as_shown.as_ref().or(view);
+                let displays: Vec<&PlanDisplay> = displays
+                    .iter()
+                    .copied()
+                    .filter(|display| display.layers.as_ref() == Some(layers))
+                    .collect();
+                let state =
+                    DrawnState::of(painter, snapshot, derived, view, None, &displays, &looks);
+                Some((layers, state))
+            })
+            .collect();
+        let of_own: Vec<&PlanDisplay> = displays
+            .iter()
+            .copied()
+            .filter(|display| {
+                !layered
+                    .iter()
+                    .any(|(layers, _)| display.layers.as_ref() == Some(*layers))
+            })
+            .collect();
         let states = DrawnStates {
-            own: DrawnState::of(painter, snapshot, derived, view, &looks),
-            layered: self
-                .layered
-                .iter()
-                .filter(|layered| layers_drawn.contains(&&layered.layers))
-                .filter_map(|layered| {
-                    let layers = &layered.layers;
-                    // The Layers of the state a view shows are as the combination says too.
-                    let view_as_shown = view.and_then(|view| view.with_layer_states(layers));
-                    let (snapshot, derived) = match &layered.state {
-                        Some((snapshot, derived)) => (snapshot, derived),
-                        None if view_as_shown.is_some() => (snapshot, derived),
-                        None => return None,
-                    };
-                    let view = view_as_shown.as_ref().or(view);
-                    let state = DrawnState::of(painter, snapshot, derived, view, &looks);
-                    Some((layers, state))
-                })
-                .collect(),
+            own: DrawnState::of(
+                painter,
+                snapshot,
+                derived,
+                view,
+                Some(renovation),
+                &of_own,
+                &looks,
+            ),
+            layered,
         };
         let components = states.to_build();
 
@@ -229,7 +350,7 @@ impl MeshCache {
         }
 
         let scenes = profiler.time_only(Stage::State, || {
-            self.put_together(painter, &states, &components, &looks)
+            self.put_together(views, &states, &components, &looks, &below)
         });
         let keys: Vec<(LayerStates, HashSet<String>)> = states
             .layered
@@ -281,13 +402,15 @@ impl MeshCache {
     }
 
     /// The scenes and geometry hints of the `states` from the bodies in memory of their
-    /// `components`; the plan with the `looks` of the Override-Regeln and View Overrides.
+    /// `components`, the floor plans as `views` say, with the `looks` of the Override-Regeln and
+    /// View Overrides, and for each open Saved View what it shows of the Storey `below`.
     fn put_together(
         &self,
-        painter: &StatePainter<'_>,
+        views: &PlanViews,
         states: &DrawnStates<'_>,
         components: &[&dyn ComponentSource],
-        looks: &Looks,
+        looks: &PlanLooks<'_>,
+        below: &[Option<(&Storey, PlanDisplay)>],
     ) -> ProjectScenes {
         let own = &states.own;
         let snapshot = own.snapshot;
@@ -310,10 +433,9 @@ impl MeshCache {
                 .collect::<Vec<SceneMesh>>()
         };
         let surfaces = derive_surfaces(snapshot);
-        let views = &painter.views;
         let in_model: Vec<&dyn ComponentSource> = own
             .components()
-            .filter(|component| own.shown.in_model(component.entity_id()))
+            .filter(|component| own.in_model(component.entity_id()))
             .collect();
         let all_meshes = meshes_of(own, &in_model);
         let slab_of = |component: &dyn ComponentSource| {
@@ -324,15 +446,10 @@ impl MeshCache {
             let opening = component.scene_opening()?;
             Some(opening.with_lock(&locked).with_ai_access(&locked_for_ai))
         };
-        let of_storeys: HashMap<&str, &DrawnState<'_>> = storeys
-            .iter()
-            .map(|storey| (storey.id(), states.of(&views.of_storey(storey.id()))))
-            .collect();
         let only_in_model = || {
             in_model.iter().copied().filter(|component| {
-                !of_storeys[component.base_storey()]
-                    .shown
-                    .in_plan(component.entity_id())
+                let display = views.of_storey(component.base_storey());
+                !states.of(display).in_plan(display, component.entity_id())
             })
         };
         // The scene of a Storey, its floor plan drawn with `display`.
@@ -342,7 +459,7 @@ impl MeshCache {
             let of_storey: Vec<&dyn ComponentSource> = state
                 .components()
                 .filter(|component| component.base_storey() == storey.id())
-                .filter(|component| state.shown.in_plan(component.entity_id()))
+                .filter(|component| state.in_plan(display, component.entity_id()))
                 .collect();
             let meshes = meshes_of(state, &of_storey);
             let walls = of_storey
@@ -357,10 +474,16 @@ impl MeshCache {
                 .filter(|component| built(*component).is_ok())
                 .collect();
             let pen_set_id = display.pen_set(snapshot);
-            let appearances =
-                component_appearances(snapshot, pen_set_id, &painter.renovation, looks, &drawn);
+            let appearances = component_appearances(
+                snapshot,
+                pen_set_id,
+                &display.renovation,
+                looks.by(&display.overrides),
+                &drawn,
+            );
             let plan = PlanAttributes::of(snapshot, pen_set_id)
-                .with_options(painter.options.clone())
+                .with_options(display.options.clone())
+                .with_style(display.style)
                 .plan(&drawn, storey.elevation() + CUT_PLANE_HEIGHT, &appearances);
             StoreyScene {
                 pen_set_id: pen_set_id.map(str::to_string),
@@ -379,24 +502,16 @@ impl MeshCache {
                 meshes,
             }
         };
-        let view_scene = |view: &OpenView| {
+        let view_scene = |(view, below): (&OpenView, &Option<(&Storey, PlanDisplay)>)| {
             let storey = storeys
                 .iter()
                 .find(|storey| storey.id() == view.storey_id)?;
-            let layers = view.display.layers.as_ref();
-            let scene_below = layers
-                .and_then(|layers| Some((layers, storey_below(storeys, storey)?)))
-                .map(|(layers, below)| {
-                    let display = PlanDisplay {
-                        layers: Some(layers.clone()),
-                        ..views.of_storey(below.id())
-                    };
-                    scene_of(below, &display)
-                });
             Some(ViewScene {
                 view_id: view.id.clone(),
                 scene: scene_of(storey, &view.display),
-                scene_below,
+                scene_below: below
+                    .as_ref()
+                    .map(|(storey, display)| scene_of(storey, display)),
             })
         };
         let hint_of = |component: &dyn ComponentSource| built(component).as_ref().err().cloned();
@@ -413,9 +528,14 @@ impl MeshCache {
         ProjectScenes {
             per_storey: storeys
                 .iter()
-                .map(|storey| scene_of(storey, &views.of_storey(storey.id())))
+                .map(|storey| scene_of(storey, views.of_storey(storey.id())))
                 .collect(),
-            per_view: views.open.iter().filter_map(view_scene).collect(),
+            per_view: views
+                .open
+                .iter()
+                .zip(below)
+                .filter_map(view_scene)
+                .collect(),
             all_storeys: AllStoreysScene {
                 surfaces: surfaces_of(&all_meshes, &surfaces),
                 plan_hidden_slabs: only_in_model().filter_map(slab_of).collect(),

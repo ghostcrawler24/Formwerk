@@ -133,7 +133,7 @@ test("a new project of the mock draws the statuses in SIA colours, „Alle · Gr
     [{ key: "renovationStatus", value: "demolish" }],
   );
 
-  const sia = await backend.chooseRenovationFilter("renovation-filter-001");
+  const sia = await backend.projectState();
   const scene = sia.status === "ok" ? sia.data.scenes[0] : undefined;
   expect(scene?.appearances).toEqual([
     { entityId: "wall-001", color: "#ff0000" },
@@ -148,7 +148,9 @@ test("a new project of the mock draws the statuses in SIA colours, „Alle · Gr
   ];
   expect(lineTypes(scene, "wall-002")).toEqual(["line-type-001"]);
 
-  const grey = await backend.chooseRenovationFilter("renovation-filter-004");
+  const grey = await backend.changeSavedView("view-001", [
+    { setting: "combination", kind: "renovationFilter", id: "renovation-filter-004" },
+  ]);
   const drawn = grey.status === "ok" ? grey.data.scenes[0] : undefined;
   expect(drawn?.appearances).toEqual([
     { entityId: "wall-001", color: "#000000" },

@@ -1008,9 +1008,16 @@
       }
     },
     {
-      "call": "chooseModelViewOptions",
+      "call": "changeSavedView",
       "args": [
-        "model-view-options-002"
+        "view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "modelViewOptions",
+            "id": "model-view-options-002"
+          }
+        ]
       ],
       "answer": {
         "status": "ok",
@@ -1039,7 +1046,16 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "modelViewOptions",
+                    "id": "model-view-options-002"
+                  }
+                ]
+              }
             }
           ],
           "diagnostics": [
@@ -1649,6 +1665,27 @@
                     }
                   ]
                 }
+              ],
+              "appearances": [
+                {
+                  "entityId": "door-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "door-002",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "wall-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "window-001",
+                  "color": "#ff0000"
+                }
+              ],
+              "lineTypes": [
+                "line-type-001"
               ]
             }
           ]
@@ -1656,9 +1693,16 @@
       }
     },
     {
-      "call": "chooseModelViewOptions",
+      "call": "changeSavedView",
       "args": [
-        "model-view-options-001"
+        "view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "modelViewOptions",
+            "id": "model-view-options-001"
+          }
+        ]
       ],
       "answer": {
         "status": "ok",
@@ -1687,7 +1731,16 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "modelViewOptions",
+                    "id": "model-view-options-001"
+                  }
+                ]
+              }
             }
           ],
           "diagnostics": [
@@ -2409,6 +2462,27 @@
                     }
                   ]
                 }
+              ],
+              "appearances": [
+                {
+                  "entityId": "door-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "door-002",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "wall-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "window-001",
+                  "color": "#ff0000"
+                }
+              ],
+              "lineTypes": [
+                "line-type-001"
               ]
             }
           ]
@@ -2481,7 +2555,16 @@
                 "id": "view-001",
                 "viewType": "floorPlan",
                 "name": "Erdgeschoss",
-                "storeyId": "storey-ground"
+                "storeyId": "storey-ground",
+                "shown": {
+                  "scale": 100.0,
+                  "combinations": [
+                    {
+                      "kind": "modelViewOptions",
+                      "id": "model-view-options-001"
+                    }
+                  ]
+                }
               }
             ],
             "diagnostics": [
@@ -2765,9 +2848,16 @@
       }
     },
     {
-      "call": "chooseModelViewOptions",
+      "call": "changeSavedView",
       "args": [
-        "model-view-options-003"
+        "view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "modelViewOptions",
+            "id": "model-view-options-003"
+          }
+        ]
       ],
       "answer": {
         "status": "ok",
@@ -2796,7 +2886,16 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "modelViewOptions",
+                    "id": "model-view-options-003"
+                  }
+                ]
+              }
             }
           ],
           "diagnostics": [
@@ -3469,6 +3568,27 @@
                     }
                   ]
                 }
+              ],
+              "appearances": [
+                {
+                  "entityId": "door-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "door-002",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "wall-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "window-001",
+                  "color": "#ff0000"
+                }
+              ],
+              "lineTypes": [
+                "line-type-001"
               ]
             }
           ]

@@ -207,8 +207,10 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
         count(references);
     }
     for saved_view in snapshot.saved_views() {
-        let combinations = saved_view.settings().combinations;
-        count(combinations.iter().map(|(_, id)| id.as_str()).collect());
+        let settings = saved_view.settings();
+        let combinations = settings.combinations.iter().map(|(_, id)| id.as_str());
+        let rules = settings.override_rules.iter().map(String::as_str);
+        count(combinations.chain(rules).collect());
     }
     for view_override in snapshot.view_overrides() {
         count(

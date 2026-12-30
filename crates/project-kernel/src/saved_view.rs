@@ -6,16 +6,20 @@
 //!  "name":"Umbau 1:50","viewRef":"view-001","scale":50,
 //!  "region":{"center":[4.0,3.0],"width":12.0},
 //!  "penSetRef":"pen-set-004","layerCombinationRef":"layer-combination-001",
+//!  "renovationFilterRef":"renovation-filter-002",
+//!  "modelViewOptionsRef":"model-view-options-001",
+//!  "overrideRuleRefs":["override-rule-002","override-rule-001"],
 //!  "display":{"style":"hiddenLine"}}
 //! ```
 //!
 //! A View may have any number of them. `name`, `viewRef` and `scale` are always there;
 //! without `region` it shows the whole View, without a reference or `display.style` the
-//! standard counts. A reference to a combination the project lacks is only a warning, and the
-//! standard counts too ([`SavedView::combination`]). The merge takes a Saved View per field
-//! like a Note. What a user sets of it, one [`SavedViewSetting`] each, stays in the session until
-//! „Saved View speichern“ writes it (#581). Renamed, duplicated and deleted it is by its ID
-//! (#582). It goes with its View when the Storey is deleted (`floor_plan_view.rs`).
+//! standard counts; without `overrideRuleRefs` no Override-Regel draws, and of two in it the later
+//! one wins (`override_rules.rs`). A reference to a combination or a rule the project lacks is only
+//! a warning, and it is drawn without it ([`SavedView::combination`]). The merge takes a Saved View
+//! per field like a Note. What a user sets of it, one [`SavedViewSetting`] each, stays in the
+//! session until „Saved View speichern“ writes it (#581). Renamed, duplicated and deleted it is by
+//! its ID (#582). It goes with its View when the Storey is deleted (`floor_plan_view.rs`).
 
 use std::path::{Path, PathBuf};
 
@@ -23,16 +27,16 @@ use serde_json::{Map, Value, json};
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::id_counters::IdAssignment;
+use crate::model_view_options::model_view_options;
 use crate::record_folder::SAVED_VIEWS;
+use crate::renovation_filters::renovation_filters;
 use crate::representation::{CadAttribute, EntityKind, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 /// `display.style` of a View without a Saved View, and of a Saved View without one.
-pub(crate) const HIDDEN_LINE: &str = "hiddenLine";
-/// Every `display.style` of a Saved View.
-const DISPLAY_STYLES: [&str; 2] = [HIDDEN_LINE, "wireframe"];
+pub(crate) const HIDDEN_LINE: &str = DisplayStyle::HiddenLine.value();
 /// What the name of a copy has behind that of its original.
 const COPY: &str = " Kopie";
 /// The scale of a View without a Saved View, 1:100.
@@ -40,10 +44,46 @@ pub(crate) const STANDARD_SCALE: f64 = 100.0;
 
 /// The fields that name one combination each, with the kind of entry under `cad/`. A kind here
 /// can be read, checked, set and saved ([`SavedViewSetting::Combination`]).
-const COMBINATIONS: [(&str, CadAttributeKind); 2] = [
+const COMBINATIONS: [(&str, CadAttributeKind); 4] = [
     ("penSetRef", CadAttributeKind::PenSet),
     ("layerCombinationRef", CadAttributeKind::LayerCombination),
+    ("renovationFilterRef", CadAttributeKind::RenovationFilter),
+    ("modelViewOptionsRef", CadAttributeKind::ModelViewOptions),
 ];
+/// The field with the IDs of the Override-Regeln that draw, in their order.
+const OVERRIDE_RULES: &str = "overrideRuleRefs";
+/// The object with the [`STYLE`].
+const DISPLAY: &str = "display";
+/// The field of [`DISPLAY`] with the [`DisplayStyle`].
+const STYLE: &str = "style";
+
+/// The style a View is drawn in (#593).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DisplayStyle {
+    /// With its areas and hatches, the standard.
+    #[default]
+    HiddenLine,
+    /// With its lines only.
+    Wireframe,
+}
+
+impl DisplayStyle {
+    /// Every style, the standard first.
+    pub const ALL: [Self; 2] = [Self::HiddenLine, Self::Wireframe];
+
+    /// The value of `display.style`, e.g. `wireframe`.
+    pub const fn value(self) -> &'static str {
+        match self {
+            Self::HiddenLine => "hiddenLine",
+            Self::Wireframe => "wireframe",
+        }
+    }
+
+    /// The style `value` names; `None` for one that is none.
+    fn of(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|style| style.value() == value)
+    }
+}
 
 /// Input of „Saved View anlegen“ (#580): what a Saved View always has.
 #[derive(Debug, Clone, PartialEq)]
@@ -70,6 +110,11 @@ pub struct SavedViewSettings {
     /// The combination of each kind it names, e.g. its Pen Set (#583), by its ID, whether the
     /// project has it or not; for a kind left out the standard counts.
     pub combinations: Vec<(CadAttributeKind, String)>,
+    /// The Override-Regeln that draw (#593), by their IDs, each once and whether the project has
+    /// it or not; where two say something different, the later one wins.
+    pub override_rules: Vec<String>,
+    /// The style it is drawn in (#593).
+    pub style: DisplayStyle,
 }
 
 impl Default for SavedViewSettings {
@@ -79,6 +124,8 @@ impl Default for SavedViewSettings {
             scale: STANDARD_SCALE,
             region: None,
             combinations: Vec::new(),
+            override_rules: Vec::new(),
+            style: DisplayStyle::default(),
         }
     }
 }
@@ -114,15 +161,17 @@ impl SavedViewSettings {
                     (None, None) => {}
                 }
             }
+            SavedViewSetting::OverrideRules(ids) => settings.override_rules = each_once(ids),
+            SavedViewSetting::Style(style) => settings.style = *style,
         }
         settings
     }
 }
 
-/// One setting of a Saved View with a new value (#581). A further combination, e.g. the
-/// Umbau-Filter, is only a row of [`COMBINATIONS`]; any other setting is a field of
-/// [`SavedViewSettings`] and a variant here with its value, its check and its field of the
-/// record. Choosing, „ungespeichert“, saving and resetting come with it.
+/// One setting of a Saved View with a new value (#581). A further combination is only a row of
+/// [`COMBINATIONS`]; any other setting is a field of [`SavedViewSettings`] and a variant here
+/// with its value, its check and its field of the record. Choosing, „ungespeichert“, saving and
+/// resetting come with it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SavedViewSetting {
     /// The denominator of the scale, 50 for 1:50; above 0.
@@ -131,13 +180,20 @@ pub enum SavedViewSetting {
     Region(Option<ViewRegion>),
     /// The combination of a kind by its ID, e.g. the Pen Set (#583); `None` for the standard.
     Combination(CadAttributeKind, Option<String>),
+    /// The Override-Regeln that draw, by their IDs in their order (#593); empty for none.
+    OverrideRules(Vec<String>),
+    /// The style it is drawn in (#593).
+    Style(DisplayStyle),
 }
 
 impl SavedViewSetting {
     /// Whether `other` sets the same as this one, with whatever value.
     pub fn sets_same(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Scale(_), Self::Scale(_)) | (Self::Region(_), Self::Region(_)) => true,
+            (Self::Scale(_), Self::Scale(_))
+            | (Self::Region(_), Self::Region(_))
+            | (Self::OverrideRules(_), Self::OverrideRules(_))
+            | (Self::Style(_), Self::Style(_)) => true,
             (Self::Combination(kind, _), Self::Combination(other, _)) => kind == other,
             _ => false,
         }
@@ -165,13 +221,26 @@ impl SavedViewSetting {
                     kind.label()
                 )))
             }
-            Self::Combination(kind, Some(id)) if snapshot.cad_attribute_of(*kind, id).is_none() => {
-                Err(ProjectKernelError::invalid_change(format!(
-                    "{id} is no {}",
-                    kind.label()
-                )))
-            }
-            Self::Combination(..) => Ok(()),
+            Self::Combination(kind, Some(id)) => known(snapshot, *kind, id),
+            Self::Combination(_, None) => Ok(()),
+            Self::OverrideRules(ids) => ids
+                .iter()
+                .try_for_each(|id| known(snapshot, CadAttributeKind::OverrideRule, id)),
+            Self::Style(_) => Ok(()),
+        }
+    }
+
+    /// This value as far as `snapshot` still has what it names: of the Override-Regeln those
+    /// that are left, any other value only as a whole; `None` if it cannot have it any more.
+    pub fn left_in(&self, snapshot: &ProjectSnapshot) -> Option<Self> {
+        match self {
+            Self::OverrideRules(ids) => Some(Self::OverrideRules(
+                ids.iter()
+                    .filter(|id| has_entry(snapshot, CadAttributeKind::OverrideRule, id))
+                    .cloned()
+                    .collect(),
+            )),
+            _ => self.check(snapshot).ok().map(|()| self.clone()),
         }
     }
 
@@ -189,12 +258,62 @@ impl SavedViewSetting {
                 Some(field) => (field, id.clone().map(Value::from)),
                 None => return,
             },
+            Self::OverrideRules(ids) => (
+                OVERRIDE_RULES,
+                (!ids.is_empty()).then(|| json!(each_once(ids))),
+            ),
+            Self::Style(style) => {
+                let mut display = fields
+                    .get(DISPLAY)
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                display.insert(STYLE.to_string(), json!(style.value()));
+                (DISPLAY, Some(Value::Object(display)))
+            }
         };
         match value {
             Some(value) => fields.insert(field.to_string(), value),
             None => fields.remove(field),
         };
     }
+}
+
+/// Nothing if `snapshot` has the entry `id` of `kind`; otherwise an invalid change.
+fn known(
+    snapshot: &ProjectSnapshot,
+    kind: CadAttributeKind,
+    id: &str,
+) -> Result<(), ProjectKernelError> {
+    if has_entry(snapshot, kind, id) {
+        return Ok(());
+    }
+    Err(ProjectKernelError::invalid_change(format!(
+        "{id} is no {}",
+        kind.label()
+    )))
+}
+
+/// Whether `snapshot` has the entry `id` of `kind`, also a supplied Umbau-Filter or supplied
+/// Modellansichtsoptionen of a project without their file.
+fn has_entry(snapshot: &ProjectSnapshot, kind: CadAttributeKind, id: &str) -> bool {
+    let has = |entries: Vec<CadAttribute>| entries.iter().any(|entry| entry.id() == id);
+    match kind {
+        CadAttributeKind::RenovationFilter => has(renovation_filters(snapshot)),
+        CadAttributeKind::ModelViewOptions => has(model_view_options(snapshot)),
+        _ => snapshot.cad_attribute_of(kind, id).is_some(),
+    }
+}
+
+/// `ids` in their order, each only where it comes first.
+fn each_once(ids: &[String]) -> Vec<String> {
+    let mut once: Vec<String> = Vec::with_capacity(ids.len());
+    for id in ids {
+        if !once.contains(id) {
+            once.push(id.clone());
+        }
+    }
+    once
 }
 
 /// The place of `kind` in [`COMBINATIONS`], the order in which a Saved View has them.
@@ -234,6 +353,7 @@ pub struct SavedView {
     scale: f64,
     region: Option<ViewRegion>,
     combinations: Vec<(CadAttributeKind, String)>,
+    override_rules: Vec<String>,
     display_style: Option<String>,
 }
 
@@ -286,6 +406,11 @@ impl SavedView {
             scale: self.scale,
             region: self.region,
             combinations: self.combinations.clone(),
+            override_rules: self.override_rules.clone(),
+            style: self
+                .display_style()
+                .and_then(DisplayStyle::of)
+                .unwrap_or_default(),
         }
     }
 
@@ -301,7 +426,7 @@ impl SavedView {
     }
 
     /// The combination of `kind` it is shown with; `None` for the standard, if it names none
-    /// or one `snapshot` lacks.
+    /// or one the files of `snapshot` lack.
     pub fn combination<'s>(
         &self,
         snapshot: &'s ProjectSnapshot,
@@ -337,9 +462,14 @@ pub(crate) fn parse_saved_views(records: &[ProjectRecord]) -> Vec<SavedView> {
                         Some((kind, string_field(json, field)?.to_string()))
                     })
                     .collect(),
+                override_rules: json
+                    .get(OVERRIDE_RULES)
+                    .and_then(ids)
+                    .map(|ids| each_once(&ids))
+                    .unwrap_or_default(),
                 display_style: json
-                    .get("display")
-                    .and_then(|display| string_field(display, "style"))
+                    .get(DISPLAY)
+                    .and_then(|display| string_field(display, STYLE))
                     .map(str::to_string),
             })
         })
@@ -573,9 +703,18 @@ fn region(value: &Value) -> Option<ViewRegion> {
     })
 }
 
+/// `value` as a list of IDs.
+fn ids(value: &Value) -> Option<Vec<String>> {
+    value
+        .as_array()?
+        .iter()
+        .map(|id| id.as_str().map(str::to_string))
+        .collect()
+}
+
 /// The checks of the Saved Views beyond those of every record without host: a name, a View of
-/// the project and a scale above 0; a region, combinations and a style that can be read. A
-/// combination the project lacks is a warning.
+/// the project and a scale above 0; a region, combinations, Override-Regeln and a style that can
+/// be read. A combination or a rule the project lacks is a warning.
 pub(crate) fn validate_saved_views(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
@@ -601,17 +740,14 @@ pub(crate) fn validate_saved_views(
         {
             error("region must have a center [x, y] and a width above 0");
         }
-        if let Some(display) = json.get("display") {
-            let style = display.get("style");
-            let known = style.is_none_or(|style| {
-                DISPLAY_STYLES
-                    .iter()
-                    .any(|known| style.as_str() == Some(known))
-            });
+        if let Some(display) = json.get(DISPLAY) {
+            let known = display
+                .get(STYLE)
+                .is_none_or(|style| style.as_str().and_then(DisplayStyle::of).is_some());
             if !display.is_object() || !known {
                 error(&format!(
                     "display.style must be {}",
-                    DISPLAY_STYLES.join(" or ")
+                    DisplayStyle::ALL.map(DisplayStyle::value).join(" or ")
                 ));
             }
         }
@@ -640,12 +776,41 @@ pub(crate) fn validate_saved_views(
                 ));
                 continue;
             };
-            if snapshot.cad_attribute_of(kind, target).is_none() {
+            if !has_entry(snapshot, kind, target) {
                 diagnostics.push(
                     ValidationDiagnostic::warning(
                         path(),
                         format!(
                             "Saved View {id} references missing {} {target}; the standard counts",
+                            kind.label()
+                        ),
+                    )
+                    .with_code("combinationMissing"),
+                );
+            }
+        }
+
+        let Some(value) = json.get(OVERRIDE_RULES) else {
+            continue;
+        };
+        let kind = CadAttributeKind::OverrideRule;
+        let Some(rules) = ids(value) else {
+            diagnostics.push(ValidationDiagnostic::error(
+                path(),
+                format!(
+                    "Saved View {id} {OVERRIDE_RULES} must be a list of the IDs of {}",
+                    kind.label()
+                ),
+            ));
+            continue;
+        };
+        for rule in each_once(&rules) {
+            if !has_entry(snapshot, kind, &rule) {
+                diagnostics.push(
+                    ValidationDiagnostic::warning(
+                        path(),
+                        format!(
+                            "Saved View {id} references missing {} {rule}; it is drawn without it",
                             kind.label()
                         ),
                     )

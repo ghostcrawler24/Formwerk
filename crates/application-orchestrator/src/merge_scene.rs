@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::plan_views::PlanViews;
 use crate::profile::Profiler;
-use crate::scene::{ComponentSources, OverrideDisplay, RenovationDisplay};
+use crate::scene::{ComponentSources, RenovationDisplay};
 use crate::state_scene::{KeptStates, SceneMark, StateKey, StateModel, StatePainter, StatePlan};
 use crate::{
     AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
@@ -190,9 +190,9 @@ fn preview(session: &MergeSession, side: MergeSide) -> Option<(ProjectSnapshot, 
     Some((preview.snapshot().clone(), marks))
 }
 
-/// The painter of the scenes of a merge: each floor plan with the standards, e.g. the first
-/// Pen Set, without Umbau-Filter, Override-Regeln and View Overrides, so that it shows
-/// everything.
+/// The painter of the scenes of a merge, which shows everything: each floor plan with the first
+/// Pen Set and without Umbau-Filter, Modellansichtsoptionen, Override-Regeln and View Overrides,
+/// whatever the views of the project are shown with (#593).
 fn merge_painter<'a>(
     engine: &'a dyn geometry::GeometryEngine,
     sources: &'a ComponentSources,
@@ -203,9 +203,6 @@ fn merge_painter<'a>(
         sources,
         views: PlanViews::default(),
         renovation: RenovationDisplay::default(),
-        overrides: OverrideDisplay::default(),
-        // A merge shows everything.
-        options: Default::default(),
         view: None,
         profiler,
     }

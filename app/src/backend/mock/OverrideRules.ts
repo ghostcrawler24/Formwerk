@@ -1,8 +1,8 @@
 /*
  * The Override-Regeln (#590) in the mock, like the core (`override_rules.rs`): entries of the
  * project that connect a Criteria Set with a look for what it hits. Which draw, and in which
- * order, holds for the session in the open project and writes nothing; a later rule goes before
- * an earlier one, field by field. After them come the View Overrides (#591, `ViewOverrides.ts`).
+ * order, says each view (#593, see `SavedViews.ts`); a later rule goes before an earlier one,
+ * field by field. After them come the View Overrides (#591, `ViewOverrides.ts`).
  */
 
 import type { Criterion, ProjectIdAlias } from "../BackendClient";
@@ -15,8 +15,9 @@ import { undrawnProperties } from "./Undrawn";
 import { viewOverrideLooks } from "./ViewOverrides";
 
 /**
- * The rules switched on, as the open project has them, in their order. A scene of another state
- * (a commit, a branch) goes by them too: their criteria are evaluated in the state drawn.
+ * The rules a floor plan is drawn with, as the open project has them, in their order. A scene of
+ * another state (a commit, a branch) goes by them too: their criteria are evaluated in the state
+ * drawn.
  */
 export interface MockRuleDisplay {
   readonly rules: readonly { readonly criteria: Criterion[]; readonly look: MockAppearance }[];
@@ -28,25 +29,23 @@ export interface MockRuleDisplay {
 /** No rule and no View Override, as in the merge, which shows everything. */
 export const NO_OVERRIDES: MockRuleDisplay = { rules: [], aliases: [], viewOverrides: false };
 
-/** The rules of `attributes` that `chosen` names, in its order; an unknown ID is passed over. */
-export function chosenOverrideRules(
-  attributes: MockAttributes,
-  chosen: readonly string[],
-): MockAttributeEntry[] {
-  return chosen.flatMap((id) => attributes.overrideRule.find((rule) => rule.id === id) ?? []);
-}
-
-/** The rules `chosen` of `attributes`, ready to draw with; without those that hit nothing. */
+/**
+ * The rules `chosen` of `attributes`, ready to draw with, in their order; without an ID the
+ * project lacks and without those that hit nothing.
+ */
 export function mockRuleDisplay(
   attributes: MockAttributes,
   chosen: readonly string[],
   aliases: readonly ProjectIdAlias[],
 ): MockRuleDisplay {
-  const rules = chosenOverrideRules(attributes, chosen).flatMap(({ values }) => {
+  const named = chosen.flatMap(
+    (id) => attributes.overrideRule.find((rule) => rule.id === id) ?? [],
+  );
+  const rules = named.flatMap(({ values }) => {
     const set = attributes.criteriaSet.find(({ id }) => id === values.criteriaSetRef);
     return set === undefined ? [] : [{ criteria: criteriaOf(set), look: lookOf(values) }];
   });
-  return { rules, aliases, viewOverrides: true };
+  return { rules, aliases: rules.length === 0 ? [] : aliases, viewOverrides: true };
 }
 
 /** The criteria of the Criteria Set `set`, from the rows of its table. */
@@ -62,6 +61,9 @@ function criteriaOf(set: MockAttributeEntry): Criterion[] {
     };
   });
 }
+
+/** What 3D goes by: neither rules nor View Overrides. */
+export const NO_LOOKS: MockLooks = { byComponent: new Map(), byView: new Map() };
 
 /** What the Override-Regeln and after them the View Overrides say of the components of a state. */
 export interface MockLooks {

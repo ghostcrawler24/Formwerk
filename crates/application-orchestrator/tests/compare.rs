@@ -16,8 +16,8 @@ use application_orchestrator::{
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
-    pen_set, set_test_author, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination,
+    hide_machine_git_configuration, pen_set, set_test_author, wall_from,
 };
 
 /// The supplied Umbau-Filter „Abbruch und Bestand“.
@@ -133,7 +133,7 @@ fn the_commit_compared_with_is_derived_once_for_all_comparisons() {
 }
 
 #[test]
-fn what_the_umbau_filter_of_the_session_hides_is_hidden_in_the_commit_too() {
+fn what_the_umbau_filter_of_the_floor_plan_hides_is_hidden_in_the_commit_too() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let (mut orchestrator, _) = committed_walls(&user_data, &folder);
@@ -156,7 +156,13 @@ fn what_the_umbau_filter_of_the_session_hides_is_hidden_in_the_commit_too() {
             .unwrap(),
     );
     orchestrator
-        .choose_renovation_filter(DEMOLITION_AND_EXISTING)
+        .change_saved_view(
+            "view-001",
+            &[combination(
+                CadAttributeKind::RenovationFilter,
+                DEMOLITION_AND_EXISTING,
+            )],
+        )
         .unwrap();
 
     let compared = orchestrator

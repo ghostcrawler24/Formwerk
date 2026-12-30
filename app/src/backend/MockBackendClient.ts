@@ -116,7 +116,7 @@ import {
   withRecordId,
 } from "./mock/Criteria";
 import { drawnComponentProperties } from "./mock/ComponentProperties";
-import { overrideLooks } from "./mock/OverrideRules";
+import { NO_LOOKS, overrideLooks } from "./mock/OverrideRules";
 import {
   MOCK_AUTHOR,
   MockProject,
@@ -175,13 +175,12 @@ import {
   resolveComment,
 } from "./mock/Comments";
 import { changeNote, createNote, deleteNote, notes } from "./mock/Notes";
-import { withLayerStates } from "./mock/LayerStates";
+import { withLayerStates, type MockLayerStates } from "./mock/LayerStates";
 import {
   createSavedView,
   deleteSavedView,
   duplicateSavedView,
   renameSavedView,
-  STANDARD_DISPLAY,
 } from "./mock/SavedViews";
 import { adjustWalls } from "./mock/changes/AdjustWalls";
 import { changeAiAccess } from "./mock/changes/ChangeAiAccess";
@@ -578,9 +577,41 @@ export class MockBackendClient implements BackendClient {
     return this.#query((project) => project.answer());
   }
 
-  /** „Wand anlegen“, see {@link createWall}. */
-  createWall(wall: NewWall): Promise<Result<ChangeResult, ErrorMessage>> {
-    return this.#apply(createWall(wall), "Wand anlegen", "Die Wand wurde nicht angelegt");
+  /** „Wand anlegen“, see {@link createWall}; drawn in the Saved View `savedView`, if any (#593). */
+  createWall(
+    wall: NewWall,
+    savedView: string | null = null,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      this.#drawnIn(savedView, (seen) => createWall(wall, seen)),
+      "Wand anlegen",
+      "Die Wand wurde nicht angelegt",
+    );
+  }
+
+  /**
+   * The change `change` makes with what the view it is drawn in says of the Layers: the Saved View
+   * `savedView`, without one the floor plan of the Storey. The core's message for an ID that is no
+   * Saved View.
+   */
+  #drawnIn(
+    savedView: string | null,
+    change: (seen: (storeyId: string) => MockLayerStates | null) => MockChange,
+  ): MockChange {
+    return (state, numbers) => {
+      const project = this.#project;
+      if (project === null) {
+        return change(() => null)(state, numbers);
+      }
+      const plans = project.plans();
+      const display = savedView === null ? null : project.displayOfSavedView(savedView);
+      if (typeof display === "string") {
+        return invalid(display);
+      }
+      const seen = (storeyId: string) =>
+        (display ?? plans.storeys.get(storeyId) ?? plans.standard).layers;
+      return change(seen)(state, numbers);
+    };
   }
 
   /** „Verschieben“, see {@link moveObjects}. */
@@ -1872,8 +1903,9 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * „Nach Kriterien auswählen“ like the core, on what the mock knows of each component (see
-   * `ComponentProperties.ts`), with `savedView` only what the floor plan of that Saved View shows
-   * (#599). Invalid criteria are an error in the kernel's words. Changes nothing.
+   * `ComponentProperties.ts`), and only what the view shows (#593): the Saved View `savedView`
+   * (#599), else the floor plan of `storey`, without both 3D. Invalid criteria are an error in the
+   * kernel's words. Changes nothing.
    */
   selectByCriteria(
     criteria: Criterion[],
@@ -1882,8 +1914,13 @@ export class MockBackendClient implements BackendClient {
   ): Promise<Result<string[], ErrorMessage>> {
     return this.#query((project) => {
       const { state } = project;
+      const plans = project.plans();
       const display =
-        savedView === null ? STANDARD_DISPLAY : project.viewSessions.display(state, savedView);
+        savedView !== null
+          ? project.displayOfSavedView(savedView)
+          : storey === null
+            ? null
+            : (plans.storeys.get(storey) ?? plans.standard);
       if (typeof display === "string") {
         return failure(display);
       }
@@ -1900,16 +1937,21 @@ export class MockBackendClient implements BackendClient {
       ];
       const known = new Set(components.map(({ entityId }) => entityId));
       const resolved = criteria.map((criterion) => withRecordId(criterion, aliases, known));
-      // Like the core, only what the floor plan shows: nothing on a hidden Layer (#171) and
-      // nothing the Umbau-Filter (#326), an Override-Regel (#590) or a View Override (#591) hides;
-      // and nothing locked.
-      const looks = overrideLooks(state, project.ruleDisplay);
-      const seen = withLayerStates(state, display.layers);
-      const { inPlan } = shownComponents(seen, project.renovationFilter, looks);
+      // Like the core, only what the view shows: nothing on a hidden Layer (#171) and nothing its
+      // Umbau-Filter (#326), an Override-Regel (#590) or a View Override (#591) hides; and nothing
+      // locked.
+      const isShown =
+        display === null
+          ? shownComponents(state, project.renovation, NO_LOOKS).inModel
+          : shownComponents(
+              withLayerStates(state, display.layers),
+              display.renovation,
+              overrideLooks(state, display.rules),
+            ).inPlan;
       const locked = componentsOnLayers(state, (layer) => layer.values.locked === true);
       return components
         .filter(({ storeyId }) => storey === null || storeyId === storey)
-        .filter(({ entityId }) => inPlan(entityId) && !locked.has(entityId))
+        .filter(({ entityId }) => isShown(entityId) && !locked.has(entityId))
         .filter(({ properties }) =>
           resolved.every((criterion) => criterionHolds(criterion, properties)),
         )
@@ -2090,10 +2132,14 @@ export class MockBackendClient implements BackendClient {
     return this.#apply(editSlabSlope(edit), step, notDone);
   }
 
-  /** „Wände anlegen“, see {@link createWalls}. */
-  createWalls(walls: NewWall[], chain: WallChain): Promise<Result<ChangeResult, ErrorMessage>> {
+  /** „Wände anlegen“, see {@link createWalls}; drawn in the Saved View `savedView`, if any (#593). */
+  createWalls(
+    walls: NewWall[],
+    chain: WallChain,
+    savedView: string | null = null,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(
-      createWalls(walls, chain),
+      this.#drawnIn(savedView, (seen) => createWalls(walls, chain, seen)),
       "Wände anlegen",
       "Die Wände wurden nicht angelegt",
     );
@@ -2117,34 +2163,12 @@ export class MockBackendClient implements BackendClient {
   }
 
   /**
-   * Like the core (#326): the Umbau-Filter of the floor plan, for the session only: the scenes
-   * lack the components it hides, and no selection takes them; no Working Change, no Undo Step.
+   * Like the core (#326): the Umbau-Filter of 3D, for the session only: its scene lacks the
+   * components it hides, and no selection there takes them; no Working Change, no Undo Step.
    */
   chooseRenovationFilter(filterId: string): Promise<Result<ProjectState, ErrorMessage>> {
     return this.#query((project) => {
       project.chooseRenovationFilter(filterId);
-      return project.answer();
-    });
-  }
-
-  /**
-   * Like the core (#588): the Modellansichtsoptionen of the floor plan, for the session only;
-   * no Working Change, no Undo Step.
-   */
-  chooseModelViewOptions(optionsId: string): Promise<Result<ProjectState, ErrorMessage>> {
-    return this.#query((project) => {
-      project.chooseModelViewOptions(optionsId);
-      return project.answer();
-    });
-  }
-
-  /**
-   * Like the core (#590): the Override-Regeln that draw the floor plans, in their order, for the
-   * session only; no Working Change, no Undo Step.
-   */
-  chooseOverrideRules(ruleIds: string[]): Promise<Result<ProjectState, ErrorMessage>> {
-    return this.#query((project) => {
-      project.chooseOverrideRules(ruleIds);
       return project.answer();
     });
   }

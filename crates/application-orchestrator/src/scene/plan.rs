@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use project_kernel::{
-    Appearance, ComponentKind, ModelViewSettings, PlanDisplay, ProjectSnapshot, derive_cut_fills,
-    derive_hatch_patterns, derive_line_types, derive_pens,
+    Appearance, ComponentKind, DisplayStyle, ModelViewSettings, PlanDisplay, ProjectSnapshot,
+    derive_cut_fills, derive_hatch_patterns, derive_line_types, derive_pens,
 };
 
 use super::source::ComponentSource;
@@ -38,6 +38,8 @@ pub struct PlanAttributes {
     line_types: Vec<project_kernel::LineType>,
     /// What the Modellansichtsoptionen of the plan set (#588).
     options: ModelViewSettings,
+    /// The style of the plan (#593).
+    style: DisplayStyle,
 }
 
 impl PlanAttributes {
@@ -50,12 +52,18 @@ impl PlanAttributes {
             pens: derive_pens(snapshot, pen_set_id),
             line_types: derive_line_types(snapshot),
             options: ModelViewSettings::default(),
+            style: DisplayStyle::default(),
         }
     }
 
     /// The attributes drawing with `options`.
     pub(super) fn with_options(self, options: ModelViewSettings) -> Self {
         Self { options, ..self }
+    }
+
+    /// The attributes drawing in `style`.
+    pub(super) fn with_style(self, style: DisplayStyle) -> Self {
+        Self { style, ..self }
     }
 
     /// Whether an Assembly shows its core layers only (#588).
@@ -95,6 +103,10 @@ impl PlanAttributes {
                     .get(&polygon.entity_id)
                     .is_some_and(|appearance| appearance.fill.is_some())
             });
+        }
+        // Lines only (#593), so without the fill of a rule too.
+        if self.style == DisplayStyle::Wireframe {
+            cut_polygons.clear();
         }
         self.draw_with(appearances, &mut cut_polygons, &mut outlines, &mut lines);
 

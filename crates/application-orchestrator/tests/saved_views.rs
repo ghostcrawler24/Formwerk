@@ -599,6 +599,8 @@ fn as_saved(scale: f64) -> SavedViewSettings {
         scale,
         region: None,
         combinations: Vec::new(),
+        override_rules: Vec::new(),
+        display_style: Default::default(),
     }
 }
 
@@ -640,6 +642,8 @@ fn saved_view(view_id: &str, name: &str, scale: f64) -> NewSavedView {
         scale,
         region: None,
         combinations: Vec::new(),
+        override_rules: Vec::new(),
+        display_style: Default::default(),
     }
 }
 

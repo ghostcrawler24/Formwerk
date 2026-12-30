@@ -650,8 +650,14 @@ pub fn walls_on(state: &ProjectState, storey_id: &str) -> Vec<String> {
 
 /// The setting that draws a view with the Pen Set `id` (#583).
 pub fn pen_set(id: &str) -> SavedViewSetting {
+    combination(CadAttributeKind::PenSet, id)
+}
+
+/// The setting that draws a view with the combination `id` of `kind`, e.g. an Umbau-Filter
+/// (#593).
+pub fn combination(kind: CadAttributeKind, id: &str) -> SavedViewSetting {
     SavedViewSetting::Combination {
-        kind: CadAttributeKind::PenSet,
+        kind,
         id: Some(id.to_string()),
     }
 }

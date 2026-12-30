@@ -267,49 +267,6 @@ test("a Pen Set that Saved Views name counts as used and cannot be deleted in th
   expect(remove).toBeEnabled();
 });
 
-test("Umbau-Filter and Override-Regeln of the session act in an open Saved View too", async () => {
-  const { backend, navigator } = await openMusterhaus();
-  await open(navigator, "Umbau");
-  await backend.changeCadAttributes([
-    {
-      action: "create",
-      kind: "criteriaSet",
-      settings: [
-        { key: "name", value: "Wände" },
-        {
-          key: "criteria",
-          value: [
-            [
-              { key: "field", value: "type" },
-              { key: "operator", value: "is" },
-              { key: "value", value: "wall" },
-            ],
-          ],
-        },
-      ],
-    },
-    {
-      action: "create",
-      kind: "overrideRule",
-      settings: [
-        { key: "name", value: "Wände grau" },
-        { key: "criteriaSetRef", value: "criteria-001" },
-        { key: "fill", value: "#999999" },
-      ],
-    },
-  ]);
-
-  const ruled = await backend.chooseOverrideRules(["override-rule-001"]);
-  const filtered = await backend.chooseRenovationFilter("renovation-filter-003");
-
-  const sceneOf = (answer: typeof ruled) =>
-    answer.status === "ok" ? answer.data.viewScenes?.[0].scene : undefined;
-  expect(sceneOf(ruled)?.appearances).toEqual([
-    expect.objectContaining({ entityId: "wall-001", fill: "#999999" }),
-  ]);
-  expect(sceneOf(filtered)?.walls).toEqual([]);
-});
-
 test("a Pen Set the project no longer has leaves the standard and a warning", async () => {
   const { backend, navigator } = await openMusterhaus();
   await open(navigator, "Umbau");

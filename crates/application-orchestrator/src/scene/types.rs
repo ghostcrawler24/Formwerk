@@ -85,9 +85,10 @@ pub struct ViewScene {
     /// ID of the Saved View, e.g. `saved-view-001`.
     pub view_id: String,
     pub scene: StoreyScene,
-    /// The scene of the Storey directly below it with the Layers of its Layer Combination (#599),
-    /// for what shows through; left out where the view has none, so that it is the one of
-    /// `scenes`, and for the lowest Storey.
+    /// The scene of the Storey directly below it as this view shows its own, e.g. with the Layers
+    /// of its Layer Combination (#599) and its Umbau-Filter (#593), but with the Pen Set of that
+    /// Storey's floor plan, for what shows through; left out where that is the one of `scenes`,
+    /// and for the lowest Storey.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub scene_below: Option<StoreyScene>,

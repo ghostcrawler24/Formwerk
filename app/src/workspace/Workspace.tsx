@@ -85,11 +85,14 @@ import { EarlierIdInfoboxHost } from "./EarlierIdInfobox";
 import { SavedViewHead } from "./SavedViewSaving";
 import { ShownRegion } from "./ShownRegion";
 import {
-  capturedCombinations,
-  penSetSetting,
+  capturedSettings,
+  combinationSetting,
   savedViewOfTab,
   savedViewStorey,
   savedViewTabId,
+  shownCombination,
+  shownSettings,
+  shownStyle,
 } from "./SavedViews";
 import { useSelectionTargets, type SelectionTargets } from "./SelectionTarget";
 import { SessionSettingsProvider, useSessionSettings } from "./SessionSettings";
@@ -111,7 +114,7 @@ const NO_BRANCHES: readonly string[] = [];
 const NO_RENOVATION_FILTERS: readonly ProjectRenovationFilter[] = [];
 const NO_MODEL_VIEW_OPTIONS: readonly ProjectModelViewOptions[] = [];
 const NO_OVERRIDE_RULES: readonly ProjectOverrideRule[] = [];
-const NO_ACTIVE_RULES: readonly string[] = [];
+const NO_RULE_IDS: readonly string[] = [];
 
 /**
  * The open project: registers its components with the layout contract and leaves their
@@ -161,17 +164,17 @@ export function Workspace({
   // state (#581).
   const [paperScales, setPaperScales] = useState<ReadonlyMap<string, number>>(() => new Map());
   // Shows the Saved View `id` with `setting`, unsaved until „Speichern“; every setting of a Saved
-  // View goes this way, and so do the combinations of a floor plan View, e.g. its Pen Set, which
-  // hold for the session (#583).
+  // View goes this way, and so do those of a floor plan View, e.g. its Pen Set (#583) or its
+  // Umbau-Filter (#593), which hold for the session.
   const changeSavedView = useCallback(
-    (id: string, setting: SavedViewSetting) =>
-      void backend.changeSavedView(id, [setting]).then((result) => {
-        if (result.status === "ok") {
-          onChanged(result.data);
-        } else {
-          showToast(result.error.message);
-        }
-      }),
+    async (id: string, setting: SavedViewSetting) => {
+      const result = await backend.changeSavedView(id, [setting]);
+      if (result.status === "ok") {
+        onChanged(result.data);
+      } else {
+        showToast(result.error.message);
+      }
+    },
     [backend, onChanged, showToast],
   );
   const setPaperScale = useCallback(
@@ -180,7 +183,7 @@ export function Workspace({
       if (savedView === undefined) {
         setPaperScales((current) => new Map(current).set(viewId, paperScale));
       } else {
-        changeSavedView(savedView.id, { setting: "scale", value: paperScale });
+        void changeSavedView(savedView.id, { setting: "scale", value: paperScale });
       }
     },
     [project.savedViews, changeSavedView],
@@ -459,7 +462,10 @@ export function Workspace({
       storey,
       scale: paperScaleOf(project, paperScales, tabId),
       region: () => shownRegion.current() ?? savedViewOfTab(project, tabId)?.shown.region ?? null,
-      combinations: capturedCombinations(project, savedViewOfTab(project, tabId), storey.id),
+      settings: capturedSettings(
+        project,
+        shownSettings(project, savedViewOfTab(project, tabId), storey.id),
+      ),
     };
   }, [project, shownBranch, lastStoreyId, lastFloorPlanTab, paperScales, shownRegion]);
   // The branches each view overlays (#392) by the ID of its tab, in the order they were chosen,
@@ -666,10 +672,8 @@ export function Workspace({
     await backend.closeProject();
     onClosed();
   }, [backend, onClosed]);
-  // The Umbau-Filter, which the backend keeps for the session too and names in the state;
-  // not in the project (#326).
-  const renovationFilters = project.renovationFilters ?? NO_RENOVATION_FILTERS;
-  const renovationFilter = project.renovationFilter ?? "";
+  // The Umbau-Filter of 3D, which the backend keeps for the session and names in the state; not
+  // in the project (#326).
   const chooseRenovationFilter = useCallback(
     (filterId: string) =>
       void backend.chooseRenovationFilter(filterId).then((result) => {
@@ -679,34 +683,6 @@ export function Workspace({
           showToast(result.error.message);
         }
       }),
-    [backend, onChanged, showToast],
-  );
-  // The Modellansichtsoptionen of the session, likewise (#588).
-  const modelViewOptions = project.modelViewOptions ?? NO_MODEL_VIEW_OPTIONS;
-  const modelViewOptionsId = project.modelViewOptionsId ?? "";
-  const chooseModelViewOptions = useCallback(
-    (optionsId: string) =>
-      void backend.chooseModelViewOptions(optionsId).then((result) => {
-        if (result.status === "ok") {
-          onChanged(result.data);
-        } else {
-          showToast(result.error.message);
-        }
-      }),
-    [backend, onChanged, showToast],
-  );
-  // The Override-Regeln of the project and those that draw, for the session too (#590).
-  const overrideRules = project.overrideRules ?? NO_OVERRIDE_RULES;
-  const activeOverrideRules = project.activeOverrideRules ?? NO_ACTIVE_RULES;
-  const chooseOverrideRules = useCallback(
-    async (ruleIds: readonly string[]) => {
-      const result = await backend.chooseOverrideRules([...ruleIds]);
-      if (result.status === "ok") {
-        onChanged(result.data);
-      } else {
-        showToast(result.error.message);
-      }
-    },
     [backend, onChanged, showToast],
   );
   const placeableRegistrations = useMemo(
@@ -738,15 +714,7 @@ export function Workspace({
           }
         },
         changeSavedView,
-        renovationFilters,
-        renovationFilter,
         chooseRenovationFilter,
-        modelViewOptions,
-        modelViewOptionsId,
-        chooseModelViewOptions,
-        overrideRules,
-        activeOverrideRules,
-        chooseOverrideRules,
         paperScales,
         setPaperScale,
         shownRegion,
@@ -807,15 +775,7 @@ export function Workspace({
       markedInThreeD,
       lastStoreyId,
       changeSavedView,
-      renovationFilters,
-      renovationFilter,
       chooseRenovationFilter,
-      modelViewOptions,
-      modelViewOptionsId,
-      chooseModelViewOptions,
-      overrideRules,
-      activeOverrideRules,
-      chooseOverrideRules,
       paperScales,
       setPaperScale,
       shownRegion,
@@ -888,10 +848,11 @@ export function Workspace({
  * settings of the tools for the session do not come through here, but with
  * `useSessionSetting`. `markedInThreeD` are the components that touch
  * the Markierungsbereich of the floor plan shown last, the only ones the tab 3D shows
- * (`null` without one); `removeThreeDMarquee` removes it. A floor plan chooses the Pen Set
- * it is drawn with through `changeSavedView` (#185, #583). `paperScales` is the paper scale of each
- * floor plan by the ID of its tab, which it changes with `setPaperScale` (#193). `shownRegion`
- * gives the part of the project the floor plan shown shows (#584). `merge` is
+ * (`null` without one); `removeThreeDMarquee` removes it. A floor plan chooses the Pen Set, the
+ * Umbau-Filter and the like it is drawn with through `changeSavedView` (#185, #583, #593), 3D its
+ * Umbau-Filter with `chooseRenovationFilter`. `paperScales` is the paper scale of each floor plan
+ * by the ID of its tab, which it changes with `setPaperScale` (#193). `shownRegion` gives the part
+ * of the project the floor plan shown shows (#584). `merge` is
  * the merge that runs (#363), with its list in the tab
  * „Merge“ of the left panel and its views in the tab „Merge“ in the middle while it runs (#377),
  * which share `mergeSelection`; `setMerge` takes its state after every answer, `null` once it
@@ -940,15 +901,7 @@ function workspaceRegistrations({
   lastStoreyId,
   removeThreeDMarquee,
   changeSavedView,
-  renovationFilters,
-  renovationFilter,
   chooseRenovationFilter,
-  modelViewOptions,
-  modelViewOptionsId,
-  chooseModelViewOptions,
-  overrideRules,
-  activeOverrideRules,
-  chooseOverrideRules,
   paperScales,
   setPaperScale,
   shownRegion,
@@ -1012,17 +965,9 @@ function workspaceRegistrations({
   lastStoreyId: string | null;
   removeThreeDMarquee: () => void;
   /** Shows a Saved View or the floor plan View of a Storey with a setting (#581, #583). */
-  changeSavedView: (id: string, setting: SavedViewSetting) => void;
-  renovationFilters: readonly ProjectRenovationFilter[];
-  renovationFilter: string;
+  changeSavedView: (id: string, setting: SavedViewSetting) => Promise<void>;
+  /** Shows 3D with another Umbau-Filter for the session (#326). */
   chooseRenovationFilter: (filterId: string) => void;
-  modelViewOptions: readonly ProjectModelViewOptions[];
-  modelViewOptionsId: string;
-  chooseModelViewOptions: (optionsId: string) => void;
-  /** The Override-Regeln and those that draw every floor plan, in their order (#590). */
-  overrideRules: readonly ProjectOverrideRule[];
-  activeOverrideRules: readonly string[];
-  chooseOverrideRules: (ruleIds: readonly string[]) => Promise<void>;
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (viewId: string, paperScale: number) => void;
   shownRegion: ShownRegion;
@@ -1101,69 +1046,75 @@ function workspaceRegistrations({
     viewId: string,
     label: string,
     savedView?: ProjectSavedView,
-  ) => (
-    <ShownView id={viewId} kind="floor-plan" storeyId={storey.id} branch={null} onShown={viewShown}>
-      <FloorPlanTab>
-        <FloorPlan
-          label={label}
-          storey={storey}
-          savedViewId={savedView?.id ?? null}
-          storeys={project.storeys}
-          scene={
-            savedView === undefined
-              ? sceneOf(project, storey.id)
-              : viewSceneOf(project, savedView, storey.id)
-          }
-          sceneBelow={sceneBelow(project, storey, savedView)}
-          cancelInputSignal={cancelInputSignal}
-          aids={inputAids}
-          onUserOriginChange={(userOrigin) => setInputAids((aids) => ({ ...aids, userOrigin }))}
-          handleChange={handleChange}
-          onChanged={onChanged}
-          lineWeight={lineWeights.get(storey.id) ?? "pen"}
-          onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
-          selectionTargets={selectionTargets}
-          penSets={project.penSets ?? []}
-          onPenSetChange={(penSetId) =>
-            changeSavedView(
-              savedView?.id ?? floorPlanViewId(project.views, storey.id),
-              penSetSetting(project, savedView?.saved ?? null, penSetId),
-            )
-          }
-          renovationFilters={renovationFilters}
-          renovationFilter={renovationFilter}
-          onRenovationFilterChange={chooseRenovationFilter}
-          modelViewOptions={modelViewOptions}
-          modelViewOptionsId={modelViewOptionsId}
-          onModelViewOptionsChange={chooseModelViewOptions}
-          overrideRules={overrideRules}
-          activeOverrideRules={activeOverrideRules}
-          onOverrideRulesChange={chooseOverrideRules}
-          paperScale={paperScaleOf(project, paperScales, viewId)}
-          onPaperScaleChange={(paperScale) => setPaperScale(viewId, paperScale)}
-          region={savedView?.shown.region}
-          shownRegion={shownRegion}
-          compare={compareOf(viewId, comparisons)}
-          project={project}
-          onShowThread={showThread}
-          branches={branches}
-          overlaid={overlaid.get(viewId) ?? NO_BRANCHES}
-          seenBranches={seenBranches}
-          onOverlaidChange={(branches) => setOverlaidOf(viewId, branches)}
-          headPart={
-            savedView === undefined ? undefined : (
-              <SavedViewHead
-                savedView={savedView}
-                handleChange={handleChange}
-                onChanged={onChanged}
-                notify={showToast}
-              />
-            )
-          }
-        />
-      </FloorPlanTab>
-    </ShownView>
-  );
+  ) => {
+    // What the view is shown with, and how it is shown with something else (#593).
+    const shown = shownSettings(project, savedView, storey.id);
+    const set = (setting: SavedViewSetting) =>
+      changeSavedView(savedView?.id ?? floorPlanViewId(project.views, storey.id), setting);
+    const setCombination =
+      (kind: "penSet" | "renovationFilter" | "modelViewOptions") => (id: string) =>
+        void set(combinationSetting(project, kind, savedView?.saved ?? null, id));
+    return (
+      <ShownView id={viewId} kind="floor-plan" storeyId={storey.id} branch={null} onShown={viewShown}>
+        <FloorPlanTab>
+          <FloorPlan
+            label={label}
+            storey={storey}
+            savedViewId={savedView?.id ?? null}
+            storeys={project.storeys}
+            scene={
+              savedView === undefined
+                ? sceneOf(project, storey.id)
+                : viewSceneOf(project, savedView, storey.id)
+            }
+            sceneBelow={sceneBelow(project, storey, savedView)}
+            cancelInputSignal={cancelInputSignal}
+            aids={inputAids}
+            onUserOriginChange={(userOrigin) => setInputAids((aids) => ({ ...aids, userOrigin }))}
+            handleChange={handleChange}
+            onChanged={onChanged}
+            lineWeight={lineWeights.get(storey.id) ?? "pen"}
+            onLineWeightChange={(lineWeight) => setLineWeight(storey.id, lineWeight)}
+            selectionTargets={selectionTargets}
+            penSets={project.penSets ?? []}
+            onPenSetChange={setCombination("penSet")}
+            renovationFilters={project.renovationFilters ?? NO_RENOVATION_FILTERS}
+            renovationFilter={shownCombination(project, "renovationFilter", shown)}
+            onRenovationFilterChange={setCombination("renovationFilter")}
+            modelViewOptions={project.modelViewOptions ?? NO_MODEL_VIEW_OPTIONS}
+            modelViewOptionsId={shownCombination(project, "modelViewOptions", shown)}
+            onModelViewOptionsChange={setCombination("modelViewOptions")}
+            displayStyle={shownStyle(shown)}
+            onDisplayStyleChange={(value) => void set({ setting: "style", value })}
+            overrideRules={project.overrideRules ?? NO_OVERRIDE_RULES}
+            activeOverrideRules={shown.overrideRules ?? NO_RULE_IDS}
+            onOverrideRulesChange={(ids) => set({ setting: "overrideRules", ids: [...ids] })}
+            paperScale={paperScaleOf(project, paperScales, viewId)}
+            onPaperScaleChange={(paperScale) => setPaperScale(viewId, paperScale)}
+            region={savedView?.shown.region}
+            shownRegion={shownRegion}
+            compare={compareOf(viewId, comparisons)}
+            project={project}
+            onShowThread={showThread}
+            branches={branches}
+            overlaid={overlaid.get(viewId) ?? NO_BRANCHES}
+            seenBranches={seenBranches}
+            onOverlaidChange={(branches) => setOverlaidOf(viewId, branches)}
+            headPart={
+              savedView === undefined ? undefined : (
+                <SavedViewHead
+                  savedView={savedView}
+                  handleChange={handleChange}
+                  onChanged={onChanged}
+                  notify={showToast}
+                />
+              )
+            }
+          />
+        </FloorPlanTab>
+      </ShownView>
+    );
+  };
   // The 3D view of the current branch, to edit, in the tab `viewId`; its drawing is named `label`.
   const threeDOf = (viewId: string, label: string) => (
     <ShownView id={viewId} kind="3d" storeyId={null} branch={null} onShown={viewShown}>
@@ -1184,6 +1135,9 @@ function workspaceRegistrations({
         compareColors={inputAids.environment.compareColors}
         compare={compareOf(viewId, modelComparisons)}
         branches={branches}
+        renovationFilters={project.renovationFilters ?? NO_RENOVATION_FILTERS}
+        renovationFilter={project.renovationFilter ?? ""}
+        onRenovationFilterChange={chooseRenovationFilter}
       />
     </ShownView>
   );

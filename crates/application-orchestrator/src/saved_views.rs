@@ -7,11 +7,12 @@
 //!
 //! This is the one place for every setting of a Saved View: each is a
 //! [`project_kernel::SavedViewSetting`], and the state gives what is saved, what is shown and
-//! whether they differ ([`ProjectSavedView`]). A floor plan View takes combinations too, e.g.
-//! the Pen Set (#583): it has the standards, and what is chosen for it holds for the session
-//! and cannot be saved. Until a project from before the Views is migrated (#579), the ID of a
-//! Storey stands for its View, and what was chosen moves to the View then. An open Saved View
-//! has a scene of its own; what a view is drawn with is in `plan_views.rs`.
+//! whether they differ ([`ProjectSavedView`]). A floor plan View takes all of them but the scale
+//! and the region too, e.g. the Pen Set (#583) or the Umbau-Filter (#593): it has the standards,
+//! and what is chosen for it holds for the session and cannot be saved. Until a project from
+//! before the Views is migrated (#579), the ID of a Storey stands for its View, and what was
+//! chosen moves to the View then. An open Saved View has a scene of its own; what a view is drawn
+//! with is in `plan_views.rs`.
 //!
 //! The region (Ausschnitt, #584) is a setting like the others: the UI takes it from the plan
 //! shown only when the user says so. Zooming and moving stay in the viewport and never come here.
@@ -19,7 +20,8 @@
 use std::collections::HashMap;
 
 use project_kernel::{
-    ProjectChange, ProjectKernelError, ProjectSnapshot, SavedView, SavedViewEdit, saved_view_of,
+    IdAlias, ProjectChange, ProjectKernelError, ProjectSnapshot, SavedView, SavedViewEdit,
+    saved_view_of,
 };
 use serde::{Deserialize, Serialize};
 
@@ -46,6 +48,50 @@ pub struct NewSavedView {
     #[serde(default)]
     #[specta(optional)]
     pub combinations: Vec<ViewCombination>,
+    /// The Override-Regeln that draw it, by their IDs in their order (#593); left out, none.
+    #[serde(default)]
+    #[specta(optional)]
+    pub override_rules: Vec<String>,
+    /// The style it is drawn in (#593); left out, `hiddenLine`.
+    #[serde(default)]
+    #[specta(optional)]
+    pub display_style: DisplayStyle,
+}
+
+/// The style a view is drawn in (#593).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum DisplayStyle {
+    /// With its areas and hatches, the standard.
+    #[default]
+    HiddenLine,
+    /// With its lines only.
+    Wireframe,
+}
+
+impl DisplayStyle {
+    /// Whether it is the standard.
+    fn is_standard(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+impl From<project_kernel::DisplayStyle> for DisplayStyle {
+    fn from(style: project_kernel::DisplayStyle) -> Self {
+        match style {
+            project_kernel::DisplayStyle::HiddenLine => Self::HiddenLine,
+            project_kernel::DisplayStyle::Wireframe => Self::Wireframe,
+        }
+    }
+}
+
+impl From<DisplayStyle> for project_kernel::DisplayStyle {
+    fn from(style: DisplayStyle) -> Self {
+        match style {
+            DisplayStyle::HiddenLine => Self::HiddenLine,
+            DisplayStyle::Wireframe => Self::Wireframe,
+        }
+    }
 }
 
 /// The part of its View a Saved View shows when it is opened (Ausschnitt, #584), in metres of the
@@ -83,20 +129,31 @@ pub struct ViewCombination {
 
 impl From<&NewSavedView> for project_kernel::NewSavedView {
     fn from(saved_view: &NewSavedView) -> Self {
+        use project_kernel::SavedViewSetting;
+
         let region = saved_view
             .region
-            .map(|region| project_kernel::SavedViewSetting::Region(Some(region.into())));
+            .map(|region| SavedViewSetting::Region(Some(region.into())));
         let combinations = saved_view
             .combinations
             .iter()
             .map(|ViewCombination { kind, id }| {
-                project_kernel::SavedViewSetting::Combination((*kind).into(), Some(id.clone()))
+                SavedViewSetting::Combination((*kind).into(), Some(id.clone()))
             });
+        let mut settings: Vec<SavedViewSetting> = region.into_iter().chain(combinations).collect();
+        // Its record has only what differs from the standard.
+        if !saved_view.override_rules.is_empty() {
+            let rules = saved_view.override_rules.clone();
+            settings.push(SavedViewSetting::OverrideRules(rules));
+        }
+        if !saved_view.display_style.is_standard() {
+            settings.push(SavedViewSetting::Style(saved_view.display_style.into()));
+        }
         Self {
             view_id: saved_view.view_id.clone(),
             name: saved_view.name.clone(),
             scale: saved_view.scale,
-            settings: region.into_iter().chain(combinations).collect(),
+            settings,
         }
     }
 }
@@ -132,6 +189,16 @@ pub struct SavedViewSettings {
     /// The combination of each kind it names, e.g. its Pen Set (#583); for a kind left out, and
     /// for an entry the project lacks, the standard counts.
     pub combinations: Vec<ViewCombination>,
+    /// The Override-Regeln that draw it, by their IDs in their order (#593), whether the project
+    /// has them or not; of two that say something different the later one wins. Left out for
+    /// none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    pub override_rules: Vec<String>,
+    /// The style it is drawn in (#593); left out for the standard, `hiddenLine`.
+    #[serde(skip_serializing_if = "DisplayStyle::is_standard")]
+    #[specta(optional)]
+    pub display_style: DisplayStyle,
 }
 
 impl From<project_kernel::SavedViewSettings> for SavedViewSettings {
@@ -147,6 +214,8 @@ impl From<project_kernel::SavedViewSettings> for SavedViewSettings {
                     id,
                 })
                 .collect(),
+            override_rules: settings.override_rules,
+            display_style: settings.style.into(),
         }
     }
 }
@@ -164,6 +233,11 @@ pub enum SavedViewSetting {
         kind: CadAttributeKind,
         id: Option<String>,
     },
+    /// The Override-Regeln that draw, by their IDs in their order (#593); one named twice counts
+    /// where it stands first.
+    OverrideRules { ids: Vec<String> },
+    /// The style it is drawn in (#593).
+    Style { value: DisplayStyle },
 }
 
 impl From<&SavedViewSetting> for project_kernel::SavedViewSetting {
@@ -174,6 +248,8 @@ impl From<&SavedViewSetting> for project_kernel::SavedViewSetting {
             SavedViewSetting::Combination { kind, id } => {
                 Self::Combination((*kind).into(), id.clone())
             }
+            SavedViewSetting::OverrideRules { ids } => Self::OverrideRules(ids.clone()),
+            SavedViewSetting::Style { value } => Self::Style((*value).into()),
         }
     }
 }
@@ -218,22 +294,40 @@ impl ViewSessions {
             .collect()
     }
 
-    /// The floor plans of `snapshot` to draw: of each Storey as its View is shown, and of each
-    /// open Saved View.
-    pub(crate) fn plans(&self, snapshot: &ProjectSnapshot) -> PlanViews {
+    /// What the floor plan View `id` is shown with; `None` with the standards.
+    pub(crate) fn chosen(&self, id: &str) -> Option<SavedViewSettings> {
+        (!self.unsaved_of(id).is_empty()).then(|| self.shown(id, Default::default()).into())
+    }
+
+    /// Whether an Override-Regel draws the floor plan of a Storey of `snapshot` or an open Saved
+    /// View.
+    pub(crate) fn uses_rules(&self, snapshot: &ProjectSnapshot) -> bool {
+        let plans = self.plans(snapshot, &[]);
+        plans
+            .storeys
+            .values()
+            .chain(plans.open.iter().map(|view| &view.display))
+            .any(|display| display.overrides.has_rules())
+    }
+
+    /// The floor plans of the open project `snapshot` to draw, whose objects are also known by
+    /// `aliases`: of each Storey as its View is shown, and of each open Saved View.
+    pub(crate) fn plans(&self, snapshot: &ProjectSnapshot, aliases: &[IdAlias]) -> PlanViews {
+        let views = snapshot
+            .views()
+            .iter()
+            .filter_map(|view| Some((view.storey_reference()?, view.id())));
+        // The first View of a Storey counts, as for its tab; until it has one (#579), the Storey
+        // itself.
+        let without = snapshot
+            .storeys()
+            .iter()
+            .map(|storey| (storey.id(), storey.id()));
         let mut storeys = HashMap::new();
-        for view in snapshot.views() {
-            if let Some(storey) = view.storey_reference() {
-                let shown = self.shown(view.id(), Default::default());
-                // The first View of a Storey counts, as for its tab.
-                storeys
-                    .entry(storey.to_string())
-                    .or_insert_with(|| PlanDisplay::of(snapshot, &shown));
-            }
-        }
-        for storey in snapshot.storeys() {
-            storeys.entry(storey.id().to_string()).or_insert_with(|| {
-                PlanDisplay::of(snapshot, &self.shown(storey.id(), Default::default()))
+        for (storey, view) in views.chain(without) {
+            storeys.entry(storey.to_string()).or_insert_with(|| {
+                let shown = self.shown(view, Default::default());
+                PlanDisplay::of(snapshot, &shown, aliases)
             });
         }
         let open = self
@@ -241,14 +335,16 @@ impl ViewSessions {
             .iter()
             .filter_map(|id| {
                 let saved_view = saved_view_of(snapshot, id).ok()?;
+                let shown = self.shown(id, saved_view.settings());
                 Some(OpenView {
                     id: id.clone(),
                     storey_id: storey_of(snapshot, saved_view)?.to_string(),
-                    display: PlanDisplay::of(snapshot, &self.shown(id, saved_view.settings())),
+                    display: PlanDisplay::of(snapshot, &shown, aliases),
                 })
             })
             .collect();
         PlanViews {
+            standard: PlanDisplay::of(snapshot, &Default::default(), aliases),
             storeys,
             open,
             kept: Vec::new(),
@@ -261,16 +357,18 @@ impl ViewSessions {
         &self,
         snapshot: &ProjectSnapshot,
         id: &str,
+        aliases: &[IdAlias],
     ) -> Result<PlanDisplay, ProjectKernelError> {
         let saved_view = saved_view_of(snapshot, id)?;
         let shown = self.shown(id, saved_view.settings());
-        Ok(PlanDisplay::of(snapshot, &shown))
+        Ok(PlanDisplay::of(snapshot, &shown, aliases))
     }
 
     /// Goes over to the state `snapshot` of the project: forgets a view it has no more, and
     /// every value that is the saved one now, e.g. after „Speichern“, or that it cannot have any
-    /// more, e.g. a Pen Set that is gone. A Saved View whose floor plan is gone is closed. What
-    /// was set under the ID of a Storey goes to the View it has since (#579).
+    /// more, e.g. a Pen Set that is gone; of the Override-Regeln the others stay. A Saved View
+    /// whose floor plan is gone is closed. What was set under the ID of a Storey goes to the View
+    /// it has since (#579).
     pub(crate) fn settle(&mut self, snapshot: &ProjectSnapshot) {
         for storey in snapshot.storeys() {
             if let Some(view) = snapshot.floor_plan_view(storey.id())
@@ -285,8 +383,11 @@ impl ViewSessions {
             let Ok(saved) = saved_settings(snapshot, id) else {
                 return false;
             };
-            settings
-                .retain(|setting| setting.check(snapshot).is_ok() && saved.with(setting) != saved);
+            *settings = settings
+                .iter()
+                .filter_map(|setting| setting.left_in(snapshot))
+                .filter(|setting| saved.with(setting) != saved)
+                .collect();
             !settings.is_empty()
         });
         self.open.retain(|id| {
@@ -357,10 +458,11 @@ fn storey_of<'s>(snapshot: &'s ProjectSnapshot, saved_view: &SavedView) -> Optio
 
 impl Orchestrator {
     /// „Saved View anlegen“: a new Saved View of a View of the project, with a name, a scale
-    /// and the region and the combinations of the plan shown. Accepted, it is the Undo Step
+    /// and the other settings of the plan shown, also its region. Accepted, it is the Undo Step
     /// „Saved View anlegen“. An error means there is no open project, the kernel refuses the
     /// change (an empty name, an ID that is no View, a scale or a width of the region that is not
-    /// above 0, an unknown combination) or the project folder could not be read or written.
+    /// above 0, an unknown combination or rule) or the project folder could not be read or
+    /// written.
     pub fn create_saved_view(
         &mut self,
         saved_view: &NewSavedView,
@@ -428,6 +530,7 @@ impl Orchestrator {
         if let Some(project) = &mut self.open_project {
             project.scenes.per_view.retain(|scene| scene.view_id != id);
         }
+        self.redraw_ai_preview();
         self.project_state()
     }
 
@@ -436,10 +539,11 @@ impl Orchestrator {
     /// session through every other change of the project, until [`Self::save_saved_view`],
     /// [`Self::reset_saved_view`] or [`Self::close_saved_view`], or until the project no longer
     /// has the Saved View; nothing is written, so there is neither a Working Change nor an Undo
-    /// Step, and no component is built. `id` may also be a floor plan View (#583), which takes
-    /// combinations, e.g. the Pen Set, in place of the standards until the project is closed;
-    /// its scale and its region are up to its tab. An error means there is no open project, `id`
-    /// is neither or a value is one it cannot have.
+    /// Step, and no component is built that no view showed. `id` may also be a floor plan View
+    /// (#583), or a Storey that has none yet (#579), which takes every setting but the scale and
+    /// the region, e.g. the Pen Set or the Umbau-Filter (#593), in place of the standards until
+    /// the project is closed; those two are up to its tab. An error means there is no open
+    /// project, `id` is none of them or a value is one it cannot have.
     pub fn change_saved_view(
         &mut self,
         id: &str,

@@ -16,9 +16,9 @@ use super::source::ComponentSource;
 use super::types::SceneAppearance;
 use crate::criteria::with_record_id;
 
-/// What the Umbau-Filter chosen in the open project does: which Renovation Statuses it hides
-/// and how it draws each. A scene of another state (a commit, a branch) goes by it too.
-#[derive(Default)]
+/// What an Umbau-Filter of the open project does: which Renovation Statuses it hides and how it
+/// draws each. A scene of another state (a commit, a branch) goes by it too. By default nothing.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct RenovationDisplay {
     pub(crate) hidden: Vec<&'static str>,
     appearances: Vec<(&'static str, Appearance)>,
@@ -34,15 +34,16 @@ impl RenovationDisplay {
     }
 }
 
-/// What a scene draws by after the Umbau-Filter: the Override-Regeln switched on (#590), as the
-/// open project has them, in their order, and the View Overrides (#591). A scene of another
+/// What a floor plan is drawn by after the Umbau-Filter: the Override-Regeln switched on (#590),
+/// as the open project has them, in their order, and the View Overrides (#591). A scene of another
 /// state (a commit, a branch) goes by the same rules, whose criteria are evaluated in the state
 /// drawn, and by the View Overrides that state has itself. The default draws by none, as a merge
 /// does, which shows everything.
-#[derive(Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct OverrideDisplay {
     rules: Vec<OverrideRule>,
-    /// The IDs a criterion may name an object by beside the one of its record (#461).
+    /// The IDs a criterion may name an object by beside the one of its record (#461); none
+    /// without a rule.
     aliases: Vec<IdAlias>,
     /// Whether the View Overrides draw.
     view_overrides: bool,
@@ -56,6 +57,12 @@ pub(crate) struct Looks {
     /// Whether the plan shows a component, by its ID, where its View Override says so.
     shown_by_view: BTreeMap<String, bool>,
 }
+
+/// What the overrides say in 3D: nothing.
+pub(crate) static NO_LOOKS: Looks = Looks {
+    by_component: BTreeMap::new(),
+    shown_by_view: BTreeMap::new(),
+};
 
 impl Looks {
     pub(super) fn of(&self, id: &str) -> Option<&Appearance> {
@@ -72,11 +79,22 @@ impl OverrideDisplay {
     /// The rules `chosen` of `snapshot`, see [`project_kernel::override_rules`], and the View
     /// Overrides.
     pub(crate) fn of(snapshot: &ProjectSnapshot, chosen: &[String], aliases: &[IdAlias]) -> Self {
+        let rules = project_kernel::override_rules(snapshot, chosen);
+        let aliases = if rules.is_empty() {
+            Vec::new()
+        } else {
+            aliases.to_vec()
+        };
         Self {
-            rules: project_kernel::override_rules(snapshot, chosen),
-            aliases: aliases.to_vec(),
+            rules,
+            aliases,
             view_overrides: true,
         }
+    }
+
+    /// Whether an Override-Regel draws.
+    pub(crate) fn has_rules(&self) -> bool {
+        !self.rules.is_empty()
     }
 
     /// What they say of the components of `snapshot`: the criteria of each rule are evaluated

@@ -17,6 +17,7 @@ import type {
   ModelBranch,
   ParameterDefinition,
   ProjectState,
+  SavedViewSetting,
   PullOutcome,
   Result,
   SceneOpening,
@@ -117,10 +118,8 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
               ? pullView(data as PullOutcome)
             : call === "history"
               ? historyView(data as HistoryCommit[])
-              : call === "chooseRenovationFilter" || call === "chooseOverrideRules"
+              : call === "changeSavedView" && changesLooks(args[1] as SavedViewSetting[])
                 ? looksView(data as ProjectState)
-              : call === "chooseModelViewOptions"
-                ? openingLinesView(data as ProjectState)
               : call === "switchBranch" || call === "mergeFinish" || call === "changeSavedView" || call === "resetSavedView" || call === "openSavedView" || call === "closeSavedView"
                 ? stateView(data as ProjectState)
                 : call === "branchScene"
@@ -334,42 +333,55 @@ test("a mock that offsets a wall 1 cm too far does not answer like the core", as
   expect(() => expectParity(actual, golden)).toThrow(/Schritt \d+: offsetWall/);
 });
 
-/** {@link stateView}, and of each scene its `appearances` and the IDs of its Line Types (#587). */
+/**
+ * Whether one of `settings` says how a plan draws its components (#593), beside the Pen Set and the
+ * Layers, whose Golden Files are older.
+ */
+function changesLooks(settings: readonly SavedViewSetting[]): boolean {
+  return settings.some((setting) =>
+    setting.setting === "combination"
+      ? setting.kind === "renovationFilter" || setting.kind === "modelViewOptions"
+      : setting.setting !== "scale" && setting.setting !== "region",
+  );
+}
+
+/** {@link stateView}, and of each floor plan, also of the open Saved Views, its {@link looksOf}. */
 function looksView(state: ProjectState): unknown {
-  const view = stateView(state) as { scenes: object[] };
+  const view = stateView(state) as { scenes: object[]; viewScenes?: { scene: object }[] };
+  const { viewScenes = [] } = state;
   return {
     ...view,
-    scenes: view.scenes.map((scene, index) => ({
-      ...scene,
-      appearances: state.scenes[index].appearances ?? [],
-      lineTypes: state.scenes[index].lineTypes.map(({ id }) => id),
-    })),
+    scenes: view.scenes.map((scene, index) => ({ ...scene, ...looksOf(state.scenes[index]) })),
+    ...(view.viewScenes === undefined
+      ? {}
+      : {
+          viewScenes: view.viewScenes.map((shown, index) => ({
+            ...shown,
+            scene: { ...shown.scene, ...looksOf(viewScenes[index].scene) },
+          })),
+        }),
   };
 }
 
 /**
- * {@link stateView}, and of each scene with windows or doors their `openingLines` in the floor
- * plan (#589): the kind and the points of each line, by opening.
+ * How `scene` draws its components: its `appearances` and the IDs of its Line Types (#587), and
+ * with windows or doors their `openingLines` (#589), the kind and the points of each line, by
+ * opening.
  */
-function openingLinesView(state: ProjectState): unknown {
-  const view = stateView(state) as { scenes: object[] };
+function looksOf({ appearances, lineTypes, openings, lines }: StoreyScene): object {
   return {
-    ...view,
-    scenes: view.scenes.map((scene, index) => {
-      const { lines } = state.scenes[index];
-      const openings = state.scenes[index].openings ?? [];
-      return openings.length === 0
-        ? scene
-        : {
-            ...scene,
-            openingLines: openings.map(({ entityId }) => ({
-              entityId,
-              lines: lines
-                .filter((line) => line.entityId === entityId)
-                .map(({ kind, points }) => ({ kind, points })),
-            })),
-          };
-    }),
+    appearances: appearances ?? [],
+    lineTypes: lineTypes.map(({ id }) => id),
+    ...((openings ?? []).length === 0
+      ? {}
+      : {
+          openingLines: (openings ?? []).map(({ entityId }) => ({
+            entityId,
+            lines: lines
+              .filter((line) => line.entityId === entityId)
+              .map(({ kind, points }) => ({ kind, points })),
+          })),
+        }),
   };
 }
 

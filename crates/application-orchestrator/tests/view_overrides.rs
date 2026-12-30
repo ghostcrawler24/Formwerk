@@ -8,14 +8,14 @@
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, ChangeOperation, ChangeResult, ChangeStatus,
     ChangedEntityKind, CompareBase, Criterion, NewWall, NewWindow, OpeningAnchor, Orchestrator,
-    ParameterSetting, ParameterState, ParameterValue, ProjectState, StoreyEntry, StoreyScene,
-    WallSide,
+    ParameterSetting, ParameterState, ParameterValue, ProjectState, SavedViewSetting, StoreyEntry,
+    StoreyScene, WallSide,
 };
 use serde_json::json;
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, folder_contents,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, folder_contents,
     hide_machine_git_configuration, orchestrator_with, set_test_author, wall_from,
 };
 
@@ -33,6 +33,11 @@ fn text(key: &str, value: &str) -> ParameterSetting {
 
 fn color(value: &str) -> Vec<ParameterSetting> {
     vec![text("color", value)]
+}
+
+/// The setting that draws a view with the Override-Regeln `ids`.
+fn rules(ids: &[&str]) -> SavedViewSetting {
+    SavedViewSetting::OverrideRules { ids: owned(ids) }
 }
 
 /// A new project with `wall-001` with `window-001` and `wall-002` on the ground Storey and
@@ -264,7 +269,7 @@ fn it_goes_before_a_rule_and_the_filter_and_hides_a_wall_with_its_window_in_the_
             .unwrap(),
     );
     let ruled = orchestrator
-        .choose_override_rules(&["override-rule-001".to_string()])
+        .change_saved_view(GROUND, &[rules(&["override-rule-001"])])
         .unwrap();
     assert_eq!(
         color_in(&ruled.scenes[0], "wall-001").as_deref(),
@@ -302,8 +307,10 @@ fn it_goes_before_a_rule_and_the_filter_and_hides_a_wall_with_its_window_in_the_
     );
 
     // It also brings back what the filter hides.
-    orchestrator.choose_override_rules(&[]).unwrap();
-    let filtered = orchestrator.choose_renovation_filter(WITHOUT_NEW).unwrap();
+    let filter = combination(CadAttributeKind::RenovationFilter, WITHOUT_NEW);
+    let filtered = orchestrator
+        .change_saved_view(GROUND, &[rules(&[]), filter])
+        .unwrap();
     assert_eq!(walls(&filtered), [""; 0]);
     let shown = set(
         &mut orchestrator,

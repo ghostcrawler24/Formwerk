@@ -1,8 +1,9 @@
 //! Which components the scenes of a state show (#590): in 3D those on a shown Layer that the
-//! Umbau-Filter keeps, and in the floor plans besides what the Override-Regeln and the View
-//! Overrides (#591) say. A rule comes after the filter, so it also brings back what the filter
-//! hides, and a View Override after the rules, but they only change the drawing of the plan: 3D
-//! goes by the Layers and the filter alone, and a hidden Layer stays hidden.
+//! Umbau-Filter of the session keeps, in a floor plan those its own Umbau-Filter keeps (#593),
+//! and besides what its Override-Regeln and the View Overrides (#591) say. A rule comes after the
+//! filter, so it also brings back what the filter hides, and a View Override after the rules, but
+//! they only change the drawing of the plan: 3D goes by the Layers and the filter alone, and a
+//! hidden Layer stays hidden.
 
 use std::collections::BTreeSet;
 

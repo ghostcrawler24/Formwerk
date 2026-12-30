@@ -5365,6 +5365,16 @@ fn oberflaeche_aller_seiten_neben_einer_seite() {
     );
 }
 
+/// Shows the View or Saved View `id` with `setting` (#581).
+fn draw_with(id: &str, setting: Value) -> (String, Value) {
+    call("changeSavedView", json!([id, [setting]]))
+}
+
+/// The setting of a view that names the entry `id` of `kind`.
+fn combination(kind: &str, id: &str) -> Value {
+    json!({ "setting": "combination", "kind": kind, "id": id })
+}
+
 #[test]
 fn modellansichtsoptionen() {
     check_parity(
@@ -5373,7 +5383,10 @@ fn modellansichtsoptionen() {
          Aufbau), dann beide mitgelieferten Einträge löschen (blockiert).",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
-            call("chooseModelViewOptions", json!(["model-view-options-002"])),
+            draw_with(
+                "view-001",
+                combination("modelViewOptions", "model-view-options-002"),
+            ),
             call(
                 "changeCadAttributes",
                 json!([[
@@ -5407,8 +5420,14 @@ fn fenster_und_tueren_vereinfacht() {
                 "createDoor",
                 json!([door_with("wall-001", 6.0, leaves("double"))]),
             ),
-            call("chooseModelViewOptions", json!(["model-view-options-002"])),
-            call("chooseModelViewOptions", json!(["model-view-options-001"])),
+            draw_with(
+                "view-001",
+                combination("modelViewOptions", "model-view-options-002"),
+            ),
+            draw_with(
+                "view-001",
+                combination("modelViewOptions", "model-view-options-001"),
+            ),
             call(
                 "changeCadAttributes",
                 json!([[{
@@ -5420,7 +5439,10 @@ fn fenster_und_tueren_vereinfacht() {
                     ],
                 }]]),
             ),
-            call("chooseModelViewOptions", json!(["model-view-options-003"])),
+            draw_with(
+                "view-001",
+                combination("modelViewOptions", "model-view-options-003"),
+            ),
         ],
     );
 }
@@ -5440,8 +5462,14 @@ fn umbau_filter() {
                 "changeObjectParameters",
                 json!([["wall-002"], [text("renovationStatus", "demolish")]]),
             ),
-            call("chooseRenovationFilter", json!(["renovation-filter-001"])),
-            call("chooseRenovationFilter", json!(["renovation-filter-004"])),
+            draw_with(
+                "view-001",
+                combination("renovationFilter", "renovation-filter-001"),
+            ),
+            draw_with(
+                "view-001",
+                combination("renovationFilter", "renovation-filter-004"),
+            ),
             call(
                 "changeCadAttributes",
                 json!([[{
@@ -5453,7 +5481,10 @@ fn umbau_filter() {
                     ],
                 }]]),
             ),
-            call("chooseRenovationFilter", json!(["renovation-filter-010"])),
+            draw_with(
+                "view-001",
+                combination("renovationFilter", "renovation-filter-010"),
+            ),
         ],
     );
 }
@@ -5514,11 +5545,13 @@ fn override_regeln() {
             "settings": [text("name", name), text("criteriaSetRef", set), first, second],
         })
     };
+    let rules = |ids: &[&str]| json!({ "setting": "overrideRules", "ids": ids });
     check_parity(
         "override-regeln",
         "Override-Regeln (#590): zwei Wände, eine Regel für beide und eine für die erste, in \
-         beiden Reihenfolgen; das Kriterien-Set der zweiten trifft dann die andere Wand; eine \
-         Regel blendet sie aus; ohne ihr Kriterien-Set trifft sie nichts, mit einer Warnung.",
+         beiden Reihenfolgen, eine unbekannte ist abgelehnt; das Kriterien-Set der zweiten \
+         trifft dann die andere Wand; eine Regel blendet sie aus; ohne ihr Kriterien-Set trifft \
+         sie nichts, mit einer Warnung.",
         &[
             call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
             call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
@@ -5547,17 +5580,17 @@ fn override_regeln() {
                     ),
                 ]]),
             ),
-            call(
-                "chooseOverrideRules",
-                json!([["override-rule-001", "override-rule-002"]]),
+            draw_with(
+                "view-001",
+                rules(&["override-rule-001", "override-rule-002"]),
             ),
-            call(
-                "chooseOverrideRules",
-                json!([[
-                    "override-rule-002",
-                    "override-rule-001",
-                    "override-rule-099"
-                ]]),
+            draw_with(
+                "view-001",
+                rules(&["override-rule-001", "override-rule-099"]),
+            ),
+            draw_with(
+                "view-001",
+                rules(&["override-rule-002", "override-rule-001"]),
             ),
             call(
                 "changeCadAttributes",
@@ -5575,12 +5608,12 @@ fn override_regeln() {
                     "settings": [text("visibility", "hidden")],
                 }]]),
             ),
-            call("chooseOverrideRules", json!([["override-rule-002"]])),
+            draw_with("view-001", rules(&["override-rule-002"])),
             call(
                 "changeCadAttributes",
                 json!([[{ "action": "delete", "id": "criteria-002" }]]),
             ),
-            call("chooseOverrideRules", json!([[]])),
+            draw_with("view-001", rules(&[])),
         ],
     );
 }
@@ -5707,6 +5740,151 @@ fn the_mock_draws_each_open_saved_view_with_its_own_pen_set() {
             close("saved-view-001"),
             close("saved-view-009"),
             open("saved-view-001"),
+        ],
+    );
+}
+
+/// The mock shows each view with its own Umbau-Filter, Modellansichtsoptionen, Override-Regeln and
+/// style like the backend (#593).
+#[test]
+fn the_mock_draws_each_view_with_its_own_filter_rules_and_style() {
+    let text = |key: &str, value: &str| json!({ "key": key, "value": value });
+    let rule = |name: &str, colour: &str| {
+        json!({
+            "action": "create",
+            "kind": "overrideRule",
+            "settings": [
+                text("name", name),
+                text("criteriaSetRef", "criteria-001"),
+                text("color", colour)
+            ]
+        })
+    };
+    let rules = |ids: &[&str]| json!({ "setting": "overrideRules", "ids": ids });
+    let style = |value: &str| json!({ "setting": "style", "value": value });
+    let compare = |saved_view: Value| {
+        call(
+            "compareScene",
+            json!(["storey-ground", last_commit(), null, saved_view]),
+        )
+    };
+    check_parity(
+        "saved-view-darstellung",
+        "Umbau-Filter, Modellansichtsoptionen, Override-Regeln und Stil in der Saved View \
+         (#593): eine neue und eine abzubrechende Wand, zwei Regeln für alle Wände. „Umbau \
+         1:50“ blendet den Abbruch aus und zeichnet die Wand rot, nur mit Linien; mit \
+         unbekannter Regel wird keine angelegt. Übersicht zeigt daneben alles, der Grundriss \
+         nur Abbruch und Bestand. Jede Regel zählt einmal, die spätere gewinnt, eine unbekannte \
+         ist abgelehnt; Speichern schreibt nur die Saved View; Vergleich und Grundriss von main \
+         folgen ihr, 3D hat seinen eigenen Filter. Ein geänderter Filter ändert sie, eine \
+         gelöschte Regel fehlt ihr mit einer Warnung; Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-002"], [text("renovationStatus", "demolish")]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "criteriaSet",
+                    "settings": [
+                        text("name", "Wände"),
+                        {
+                            "key": "criteria",
+                            "value": [[
+                                text("field", "type"),
+                                text("operator", "is"),
+                                text("value", "wall")
+                            ]]
+                        }
+                    ]
+                }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[rule("Rot", "#ff0000"), rule("Blau", "#0000ff")]]),
+            ),
+            call(
+                "createSavedView",
+                json!([{
+                    "viewId": "view-001",
+                    "name": "Fremd",
+                    "scale": 50.0,
+                    "overrideRules": ["override-rule-009"]
+                }]),
+            ),
+            call(
+                "createSavedView",
+                json!([{
+                    "viewId": "view-001",
+                    "name": "Umbau 1:50",
+                    "scale": 50.0,
+                    "combinations": [
+                        { "kind": "renovationFilter", "id": "renovation-filter-002" },
+                        { "kind": "modelViewOptions", "id": "model-view-options-002" }
+                    ],
+                    "overrideRules": ["override-rule-001"],
+                    "displayStyle": "wireframe"
+                }]),
+            ),
+            call(
+                "createSavedView",
+                json!([{ "viewId": "view-001", "name": "Übersicht", "scale": 100.0 }]),
+            ),
+            call("modelCommit", json!(["Start", ""])),
+            call("openSavedView", json!(["saved-view-001"])),
+            call("openSavedView", json!(["saved-view-002"])),
+            draw_with(
+                "view-001",
+                combination("renovationFilter", "renovation-filter-003"),
+            ),
+            draw_with(
+                "saved-view-002",
+                rules(&[
+                    "override-rule-001",
+                    "override-rule-002",
+                    "override-rule-001",
+                ]),
+            ),
+            draw_with(
+                "saved-view-002",
+                rules(&["override-rule-002", "override-rule-001"]),
+            ),
+            draw_with("saved-view-002", rules(&["override-rule-009"])),
+            draw_with("saved-view-002", style("wireframe")),
+            call("saveSavedView", json!(["saved-view-002"])),
+            call("workingChanges", json!([])),
+            draw_with("saved-view-002", style("hiddenLine")),
+            draw_with("saved-view-002", rules(&[])),
+            call("resetSavedView", json!(["saved-view-002"])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001", "wall-002"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            compare(json!("saved-view-001")),
+            compare(json!("saved-view-002")),
+            compare(Value::Null),
+            call(
+                "branchScene",
+                json!(["main", "storey-ground", "saved-view-001"]),
+            ),
+            call("branchScene", json!(["main", "storey-ground", null])),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "change",
+                    "id": "renovation-filter-002",
+                    "settings": [{ "key": "demolish.visible", "value": true }]
+                }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{ "action": "delete", "id": "override-rule-001" }]]),
+            ),
+            call("undo", json!([])),
         ],
     );
 }
@@ -5877,7 +6055,7 @@ fn saved_view_umbenennen_duplizieren_loeschen() {
 fn view_overrides() {
     let text = |key: &str, value: &str| json!({ "key": key, "value": value });
     // The state after a change, and how the plans draw it.
-    let drawn = || call("chooseOverrideRules", json!([[]]));
+    let drawn = || draw_with("view-001", json!({ "setting": "overrideRules", "ids": [] }));
     check_parity(
         "view-overrides",
         "View Overrides (#591): zwei Wände, die erste rot und gestrichelt, dann mit Stift und \

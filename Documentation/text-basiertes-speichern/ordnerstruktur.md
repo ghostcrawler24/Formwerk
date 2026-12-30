@@ -217,6 +217,9 @@ Eine **Saved View** (M24, [#578](https://github.com/ghostcrawler24/Formwerk/issu
   },
   "penSetRef": "pen-set-004",
   "layerCombinationRef": "layer-combination-001",
+  "renovationFilterRef": "renovation-filter-002",
+  "modelViewOptionsRef": "model-view-options-001",
+  "overrideRuleRefs": ["override-rule-001", "override-rule-002"],
   "display": {
     "style": "hiddenLine"
   }
@@ -225,8 +228,9 @@ Eine **Saved View** (M24, [#578](https://github.com/ghostcrawler24/Formwerk/issu
 
 - `name`, `viewRef`, `scale`: Pflicht. `viewRef` ist die View, die sie zeigt, `scale` der Nenner des Maßstabs (50 für 1:50), größer als 0.
 - `region` (optional): der Ausschnitt, Mittelpunkt `[x, y]` und Breite in Metern, größer als 0 (sonst ein Validation Error); fehlt er, die ganze View. Die Höhe steht nicht in der Datei, sie folgt aus dem Fenster.
-- `penSetRef`, `layerCombinationRef` (optional): die Kombinationen unter `cad/`; fehlen sie, gilt der Standard. Ein Verweis auf eine Kombination, die es nicht (mehr) gibt, ist nur eine **Warnung**: Es gilt der Standard, die Datei bleibt, wie sie ist.
-- `display.style` (optional): `hiddenLine` (Standard) oder `wireframe`. Die Generated View Geometry entsteht je Saved View mit diesem Stil; eine View ohne Saved View gilt als `hiddenLine`. Ein `display` in einer View im alten Format wird noch gelesen, solange die Saved View keinen eigenen Stil hat; das Öffnen stellt es in eine Saved View um ([#579](https://github.com/ghostcrawler24/Formwerk/issues/579)), siehe [Grundriss-Views beim Öffnen](bauteil-datei.md#wie-ids-vergeben-werden).
+- `penSetRef`, `layerCombinationRef`, `renovationFilterRef`, `modelViewOptionsRef` (optional; die letzten beiden seit [#593](https://github.com/ghostcrawler24/Formwerk/issues/593)): die Kombinationen unter `cad/`; fehlen sie, gilt der Standard. Ein Verweis auf eine Kombination, die es nicht (mehr) gibt, ist nur eine **Warnung**: Es gilt der Standard, die Datei bleibt, wie sie ist.
+- `overrideRuleRefs` (optional, [#593](https://github.com/ghostcrawler24/Formwerk/issues/593)): die Override-Regeln in ihrer Reihenfolge, die spätere gewinnt; fehlt das Feld, keine. Eine Regel, die es nicht (mehr) gibt, ist nur eine Warnung: Es wird ohne sie gezeichnet.
+- `display.style` (optional): `hiddenLine` (Standard, mit Flächen und Schraffuren) oder `wireframe` (nur Linien). Die Generated View Geometry entsteht je Saved View mit diesem Stil; eine View ohne Saved View gilt als `hiddenLine`. Ein `display` in einer View im alten Format wird noch gelesen, solange die Saved View keinen eigenen Stil hat; das Öffnen stellt es in eine Saved View um ([#579](https://github.com/ghostcrawler24/Formwerk/issues/579)), siehe [Grundriss-Views beim Öffnen](bauteil-datei.md#wie-ids-vergeben-werden).
 
 Die Prüfung verlangt `recordSchemaVersion` 1, `type` `savedView`, eine `id` mit dem Präfix `saved-view-`, die gleich dem Dateinamen ist und nicht schon vergeben, eine View, die es gibt, und lesbare Werte in den Feldern oben. Der Merge nimmt eine Saved View pro Feld wie eine Notiz; `region.center` und `region.width` sind zwei Felder; hebt ein Branch den Ausschnitt auf und ändert ihn der andere, ist `region` als Ganzes ein Widerspruch. Eine Umstellung in der Oberfläche steht erst nach *Saved View speichern* in der Datei ([#581](https://github.com/ghostcrawler24/Formwerk/issues/581)), und nur die umgestellten Felder ändern sich.
 

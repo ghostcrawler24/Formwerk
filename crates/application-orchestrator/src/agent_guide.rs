@@ -199,8 +199,10 @@ Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien sch
   gesetzt; jedes andere Feld ist ein Validation Error. Er geht mit seinem Bauteil.
 - `saved-views/<ID>.json`: eine Saved View mit `type` `savedView`, `name`, `viewRef` (die View, die
   sie zeigt) und `scale` (50 für 1:50, größer als 0). Dürfen fehlen: `region` (`center` `[x, y]` und
-  `width` in Metern), `penSetRef`, `layerCombinationRef` und `display.style` (`hiddenLine` oder
-  `wireframe`). Wird das Geschoss gelöscht, löscht Formwerk auch die Saved Views seiner View.
+  `width` in Metern), `penSetRef`, `layerCombinationRef`, `renovationFilterRef`,
+  `modelViewOptionsRef`, `overrideRuleRefs` (Liste von IDs, die spätere Regel gewinnt) und
+  `display.style` (`hiddenLine` oder `wireframe`, nur Linien). Wird das Geschoss gelöscht, löscht
+  Formwerk auch die Saved Views seiner View.
 - `assets/<ID>/`: eine importierte Datei mit ihrer `asset.json`, auf die ein Objekt verweist.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
   Aufbauten …).

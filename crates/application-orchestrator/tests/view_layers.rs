@@ -7,10 +7,10 @@
 use std::path::Path;
 
 use application_orchestrator::{
-    CadAttributeEdit, CadAttributeKind, CompareBase, CompareMark, NewSavedView, NewWall,
-    Orchestrator, OrchestratorError, ParameterSetting, ParameterValue, ProjectState,
-    SavedViewSetting, Stage, StoreyEntry, StoreyScene, ViewCombination, ViewRegion, WallEnd,
-    WallEndRef,
+    CadAttributeEdit, CadAttributeKind, ChangeStatus, CompareBase, CompareMark, NewSavedView,
+    NewWall, Orchestrator, OrchestratorError, ParameterSetting, ParameterValue, ProjectState,
+    SavedViewSetting, Stage, StoreyEntry, StoreyScene, ViewCombination, ViewRegion, WallChain,
+    WallEnd, WallEndRef,
 };
 use git2::{Repository, StatusOptions};
 use serde_json::{Value, json};
@@ -291,6 +291,56 @@ fn the_compare_mode_of_a_saved_view_leaves_out_what_the_view_hides() {
     assert_eq!(walls(&plain), ["wall-001", "wall-002"]);
 }
 
+/// The notice of a new wall on a hidden Layer (#177) goes by the view it is drawn in (#593).
+#[test]
+fn a_new_wall_is_said_to_be_hidden_where_the_view_it_is_drawn_in_hides_its_layer() {
+    let (user_data, engine) = (UserDataFolder::new(), FakeEngine::new());
+    let project = project_with_corner();
+    let mut orchestrator = with_saved_views(&engine, &user_data, &project);
+    choose(&mut orchestrator, UMBAU, Some(STRUCTURE));
+    choose(&mut orchestrator, OVERVIEW, Some(ALL));
+    let mut y = 10.0;
+    let mut notice = |orchestrator: &mut Orchestrator, saved_view: Option<&str>| {
+        y += 2.0;
+        let mut wall = wall_from([0.0, y], [4.0, y]);
+        wall.parameters.push(ParameterSetting {
+            key: "layerRef".to_string(),
+            value: Some(ParameterValue::Text("layer-002".to_string())),
+        });
+        let created = orchestrator.create_wall_in(&wall, saved_view).unwrap();
+        assert_eq!(created.status, ChangeStatus::Accepted);
+        created.notice
+    };
+    let hidden = Some(
+        "Die neue Wand liegt auf dem ausgeblendeten Layer „Vorsatzschale“ und ist nicht zu sehen."
+            .to_string(),
+    );
+
+    assert_eq!(notice(&mut orchestrator, Some(UMBAU)), hidden);
+    assert_eq!(notice(&mut orchestrator, Some(OVERVIEW)), None);
+    assert_eq!(notice(&mut orchestrator, None), None);
+
+    // Hidden in the project, the Layer is there in the view that shows it.
+    change_layer(&mut orchestrator, "layer-002", "visible", false);
+    assert_eq!(notice(&mut orchestrator, Some(OVERVIEW)), None);
+    assert_eq!(notice(&mut orchestrator, None), hidden);
+
+    // Several walls drawn at once go the same way, and an unknown view creates none.
+    let walls = [30.0, 32.0].map(|y| wall_from([0.0, y], [4.0, y]));
+    let created = orchestrator
+        .create_walls_in(&walls, WallChain::Unchained, Some(UMBAU))
+        .unwrap();
+    assert_eq!(created.notice, None);
+    let error = orchestrator
+        .create_wall_in(&walls[0], Some("saved-view-009"))
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "invalid change: saved-view-009 is no Saved View"
+    );
+    assert_eq!(orchestrator.project_state().unwrap(), created.state);
+}
+
 #[test]
 fn what_shows_through_from_the_storey_below_goes_by_the_combination_too() {
     let (user_data, engine) = (UserDataFolder::new(), FakeEngine::new());
@@ -531,6 +581,8 @@ fn saved_view(name: &str) -> NewSavedView {
         scale: 50.0,
         region: None,
         combinations: Vec::new(),
+        override_rules: Vec::new(),
+        display_style: Default::default(),
     }
 }
 

@@ -537,12 +537,18 @@ fn after_the_migration_scenes_settings_and_overrides_go_by_the_new_views() {
         .change_saved_view("storey-upper", &[pen_set("pen-set-002")])
         .unwrap();
     assert_eq!(shown_pen_sets(&state), ["pen-set-001", "pen-set-002"]);
+    // The ID of the Storey stands for its View until it has one, also for what is chosen.
+    let shown = state.storeys[1].shown.clone();
+    assert_eq!(shown.as_ref().unwrap().combinations[0].id, "pen-set-002");
     let state = orchestrator
         .migrate_current_branch(Some(SwitchChoice::Discard))
         .unwrap();
 
     assert_migrated(&state, &orchestrator);
     assert_eq!(shown_pen_sets(&state), ["pen-set-001", "pen-set-002"]);
+    assert_eq!(state.storeys[1].shown, None);
+    let view = state.views.iter().find(|view| view.id == "view-001");
+    assert_eq!(view.unwrap().shown, shown);
     let state = orchestrator.reset_saved_view("view-001").unwrap();
     assert_eq!(shown_pen_sets(&state), ["pen-set-001", "pen-set-001"]);
 

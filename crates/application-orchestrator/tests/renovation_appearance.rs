@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with, pen_set,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination, orchestrator_with,
+    pen_set,
 };
 
 /// The supplied Umbau-Filters „Alle“ and „Alle · Graustufen“.
@@ -43,6 +44,14 @@ fn text(key: &str, value: &str) -> ParameterSetting {
         key: key.to_string(),
         value: Some(ParameterValue::Text(value.to_string())),
     }
+}
+
+/// Draws the floor plan of the ground Storey with the filter `id`.
+fn choose(orchestrator: &mut application_orchestrator::Orchestrator, id: &str) -> ProjectState {
+    let filter = combination(CadAttributeKind::RenovationFilter, id);
+    orchestrator
+        .change_saved_view("view-001", &[filter])
+        .unwrap()
 }
 
 fn colors(colors: &[(&str, &str)]) -> Option<Vec<SceneAppearance>> {
@@ -158,7 +167,7 @@ fn the_supplied_filters_draw_the_statuses_in_sia_colours_and_in_shades_of_grey_w
     let own = line_types(sia, "wall-002");
     assert!(!own.contains(&Some(DASHED.to_string())));
 
-    let chosen = orchestrator.choose_renovation_filter(ALL_GREY).unwrap();
+    let chosen = choose(&mut orchestrator, ALL_GREY);
     let grey = &chosen.scenes[0];
     assert_eq!(
         grey.appearances,
@@ -200,9 +209,7 @@ fn a_pen_of_a_filter_draws_with_that_pen_of_the_pen_set_and_empty_fields_leave_i
         }])
         .unwrap();
     assert_accepted(&changed);
-    let state = orchestrator
-        .choose_renovation_filter("renovation-filter-010")
-        .unwrap();
+    let state = choose(&mut orchestrator, "renovation-filter-010");
     let scene = &state.scenes[0];
 
     assert_eq!(pens(scene, "wall-002"), [2]);
@@ -232,7 +239,7 @@ fn a_window_of_a_status_is_drawn_like_the_filter_says() {
         .unwrap();
     assert_accepted(&result);
 
-    let state = orchestrator.choose_renovation_filter(ALL_GREY).unwrap();
+    let state = choose(&mut orchestrator, ALL_GREY);
     let scene = &state.scenes[0];
     let id = scene.openings.as_ref().unwrap()[0].entity_id.clone();
 

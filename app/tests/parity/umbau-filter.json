@@ -516,9 +516,16 @@
       }
     },
     {
-      "call": "chooseRenovationFilter",
+      "call": "changeSavedView",
       "args": [
-        "renovation-filter-001"
+        "view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "renovationFilter",
+            "id": "renovation-filter-001"
+          }
+        ]
       ],
       "answer": {
         "status": "ok",
@@ -547,7 +554,16 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "renovationFilter",
+                    "id": "renovation-filter-001"
+                  }
+                ]
+              }
             }
           ],
           "diagnostics": [],
@@ -673,9 +689,16 @@
       }
     },
     {
-      "call": "chooseRenovationFilter",
+      "call": "changeSavedView",
       "args": [
-        "renovation-filter-004"
+        "view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "renovationFilter",
+            "id": "renovation-filter-004"
+          }
+        ]
       ],
       "answer": {
         "status": "ok",
@@ -704,7 +727,16 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "renovationFilter",
+                    "id": "renovation-filter-004"
+                  }
+                ]
+              }
             }
           ],
           "diagnostics": [],
@@ -888,7 +920,16 @@
                 "id": "view-001",
                 "viewType": "floorPlan",
                 "name": "Erdgeschoss",
-                "storeyId": "storey-ground"
+                "storeyId": "storey-ground",
+                "shown": {
+                  "scale": 100.0,
+                  "combinations": [
+                    {
+                      "kind": "renovationFilter",
+                      "id": "renovation-filter-004"
+                    }
+                  ]
+                }
               }
             ],
             "diagnostics": [],
@@ -1003,9 +1044,16 @@
       }
     },
     {
-      "call": "chooseRenovationFilter",
+      "call": "changeSavedView",
       "args": [
-        "renovation-filter-010"
+        "view-001",
+        [
+          {
+            "setting": "combination",
+            "kind": "renovationFilter",
+            "id": "renovation-filter-010"
+          }
+        ]
       ],
       "answer": {
         "status": "ok",
@@ -1034,7 +1082,16 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "renovationFilter",
+                    "id": "renovation-filter-010"
+                  }
+                ]
+              }
             }
           ],
           "diagnostics": [],

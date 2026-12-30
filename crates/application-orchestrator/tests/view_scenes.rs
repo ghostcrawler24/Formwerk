@@ -13,8 +13,8 @@ use git2::{Repository, StatusOptions};
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
-    orchestrator_with, pen_set, set_test_author, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, combination,
+    hide_machine_git_configuration, orchestrator_with, pen_set, set_test_author, wall_from,
 };
 
 const UMBAU: &str = "saved-view-001";
@@ -174,11 +174,10 @@ fn a_changed_pen_set_changes_every_open_view_that_refers_to_it() {
     assert_eq!(engine.built_walls().len(), built, "no mesh changes");
 }
 
-/// What the session chose for every floor plan acts in the scene of a Saved View as in that of
-/// its Storey: the Umbau-Filter (#587), the Modellansichtsoptionen (#588), the Override-Regeln
-/// (#590).
+/// The same settings draw a Saved View as they draw the floor plan of its Storey (#593): the
+/// Override-Regeln, the Modellansichtsoptionen and the Umbau-Filter.
 #[test]
-fn filter_options_and_rules_of_the_session_act_in_the_scene_of_a_saved_view_too() {
+fn filter_options_and_rules_act_in_a_saved_view_as_in_the_floor_plan() {
     let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = with_saved_views(&FakeEngine::new(), &user_data, &folder);
@@ -221,13 +220,23 @@ fn filter_options_and_rules_of_the_session_act_in_the_scene_of_a_saved_view_too(
     );
     let before = orchestrator.open_saved_view(OVERVIEW).unwrap();
 
-    let ruled = orchestrator.choose_override_rules(&[rule]).unwrap();
-    let without_hatches = orchestrator
-        .choose_model_view_options("model-view-options-002")
-        .unwrap();
-    let filtered = orchestrator
-        .choose_renovation_filter("renovation-filter-003")
-        .unwrap();
+    let mut set = |setting: SavedViewSetting| {
+        orchestrator
+            .change_saved_view("view-001", std::slice::from_ref(&setting))
+            .unwrap();
+        orchestrator
+            .change_saved_view(OVERVIEW, &[setting])
+            .unwrap()
+    };
+    let ruled = set(SavedViewSetting::OverrideRules { ids: vec![rule] });
+    let without_hatches = set(combination(
+        CadAttributeKind::ModelViewOptions,
+        "model-view-options-002",
+    ));
+    let filtered = set(combination(
+        CadAttributeKind::RenovationFilter,
+        "renovation-filter-003",
+    ));
 
     let looks = ruled.view_scenes[0].scene.appearances.as_ref().unwrap();
     assert_eq!(looks[0].fill.as_deref(), Some("#999999"));
@@ -450,6 +459,8 @@ fn saved_view(name: &str) -> NewSavedView {
         scale: 50.0,
         region: None,
         combinations: Vec::new(),
+        override_rules: Vec::new(),
+        display_style: Default::default(),
     }
 }
 

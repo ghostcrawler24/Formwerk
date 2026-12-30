@@ -13,6 +13,7 @@ use super::docs::describe;
 use super::ids::path_with_record_ids;
 use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file, shown};
 use super::registry::{AiProjectReader, AiToolAnswer, RegisteredAiTool, current_ids};
+use crate::criteria::SeenIn;
 use crate::parameters::object_parameters_of;
 use crate::{Criterion, OrchestratorError, ValueOrigin};
 
@@ -392,7 +393,7 @@ fn select_by_criteria(
         .state()
         .map_err(|error| not_selected(error.to_string()))?;
     let hits = orchestrator
-        .select_by_criteria_in(snapshot, &criteria, storey, None)
+        .select_by_criteria_in(snapshot, &criteria, storey, &SeenIn::FloorPlans)
         .map_err(|error| not_selected(error.to_string()))?;
     let open = orchestrator
         .current_project()

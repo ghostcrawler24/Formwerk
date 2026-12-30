@@ -268,6 +268,7 @@ fn floor_plan_view(id: &str, name: &str, storey_id: &str) -> ProjectView {
         view_type: "floorPlan".to_string(),
         name: name.to_string(),
         storey_id: Some(storey_id.to_string()),
+        shown: None,
     }
 }
 
@@ -298,5 +299,6 @@ fn project_storey(id: &str, name: &str, elevation: f64, height: f64) -> ProjectS
         name: name.to_string(),
         elevation,
         height,
+        shown: None,
     }
 }

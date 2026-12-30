@@ -74,12 +74,14 @@ async projectState() : Promise<Result<ProjectState, ErrorMessage>> {
  * parameter whose condition does not hold is left out. The Project Kernel validates it: a
  * wall that would give the project a Validation Error is `blocked`, nothing is written,
  * and `message` holds the kernel's text for the user. Either way `state` is the state of
- * the project afterwards. An error means there is no open project or the project folder
- * could not be read or written.
+ * the project afterwards. Drawn in the Saved View `saved_view` (#593), `notice` goes by the
+ * Layers that one hides, else by those of the floor plan of the Storey. An error means there
+ * is no open project, `saved_view` is none, or the project folder could not be read or
+ * written.
  */
-async createWall(wall: NewWall) : Promise<Result<ChangeResult, ErrorMessage>> {
+async createWall(wall: NewWall, savedView: string | null) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("create_wall", { wall }) };
+    return { status: "ok", data: await TAURI_INVOKE("create_wall", { wall, savedView }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1067,7 +1069,8 @@ async deleteNote(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
  * View `saved_view.viewId`, with a name and a scale; it is in `ProjectState.savedViews`
  * then. One Undo Step „Saved View anlegen“ and a Working Change. An error without an open
  * project, for an empty name, for an ID that is no View, for a scale or a width of the
- * region that is not above 0 and for a combination the project lacks („invalid change: …“).
+ * region that is not above 0 and for a combination or an Override-Regel the project lacks
+ * („invalid change: …“).
  */
 async createSavedView(savedView: NewSavedView) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
@@ -1083,7 +1086,9 @@ async createSavedView(savedView: NewSavedView) : Promise<Result<ChangeResult, Er
  * what is saved, what is shown and whether they differ; the saved value again takes the one
  * set back. An error without an open project, for an ID that is no Saved View and for a
  * value it cannot have („invalid change: …“); then nothing is set. `id` may also be a floor
- * plan View (#583), which takes combinations, e.g. the Pen Set, until the project is closed.
+ * plan View (#583), or a Storey that has none yet (#579), which takes every setting but the
+ * scale and the region, e.g. the Pen Set or the Umbau-Filter (#593), until the project is
+ * closed; `ProjectState.views` and `storeys` name what is shown.
  */
 async changeSavedView(id: string, settings: SavedViewSetting[]) : Promise<Result<ProjectState, ErrorMessage>> {
     try {
@@ -1320,8 +1325,9 @@ async sprayToolPresets(entityId: string) : Promise<Result<ChangeResult, ErrorMes
  * no Provenance Log entry; *Suchen & Auswählen*, *Alle gleichen auswählen* and the AI of
  * M10 use it. An error without an open project, or for invalid criteria with the Project
  * Kernel's reason („invalid criteria: criterion 2: …“); a reference to a missing entry is
- * none, it hits nothing. With `saved_view`, only what the floor plan of that Saved View shows,
- * by its Layer Combination (#599); a Layer is locked as the project has it.
+ * none, it hits nothing. Only what the view shows is among them (#593): the Saved View
+ * `saved_view`, else the floor plan of `storey`, without both 3D with the Umbau-Filter of the
+ * session; a Layer is locked as the project has it.
  */
 async selectByCriteria(criteria: Criterion[], storey: string | null, savedView: string | null) : Promise<Result<string[], ErrorMessage>> {
     try {
@@ -1376,11 +1382,12 @@ async transformObjects(transform: ObjectTransform) : Promise<Result<ChangeResult
  * Accepted, the walls are the one Undo Step „Wände anlegen“; blocked, e.g. because the
  * ends of a chain do not meet, nothing is written and `message` reads „Die Wände wurden
  * nicht angelegt: …“. No wall, or a closed chain of fewer than three, is an error with the
- * kernel's text („invalid change: …“), and nothing is written.
+ * kernel's text („invalid change: …“), and nothing is written. `saved_view` as for
+ * `create_wall`.
  */
-async createWalls(walls: NewWall[], chain: WallChain) : Promise<Result<ChangeResult, ErrorMessage>> {
+async createWalls(walls: NewWall[], chain: WallChain, savedView: string | null) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("create_walls", { walls, chain }) };
+    return { status: "ok", data: await TAURI_INVOKE("create_walls", { walls, chain, savedView }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1760,45 +1767,17 @@ async multiplyObjects(transform: ObjectTransform) : Promise<Result<ChangeResult,
 }
 },
 /**
- * The Umbau-Filter of the floor plan (#326): chooses the Umbau-Filter `filter_id` of the
- * project (#586; an ID it does not have stands for its first entry), which hides components
- * by their `renovationStatus` (a component without it is new). The state of the project,
- * whose scenes lack the hidden components, in 2D and in 3D, and which no selection takes. The
- * choice holds for the session through every change, until the project is opened or closed;
- * nothing is written, so there is neither a Working Change nor an Undo Step. An error without
- * an open project.
+ * The Umbau-Filter of 3D (#326): chooses the Umbau-Filter `filter_id` of the project (#586; an
+ * ID it does not have stands for its first entry), which hides components by their
+ * `renovationStatus` (a component without it is new). The state of the project, whose 3D scene
+ * lacks the hidden components, which no selection there takes; a floor plan has the one of its
+ * view (`change_saved_view`, #593). The choice holds for the session through every change, until
+ * the project is opened or closed; nothing is written, so there is neither a Working Change nor
+ * an Undo Step. An error without an open project.
  */
 async chooseRenovationFilter(filterId: string) : Promise<Result<ProjectState, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("choose_renovation_filter", { filterId }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
- * Draws every floor plan with the Modellansichtsoptionen `options_id` of the project
- * (#588). The choice holds for the session, like the Umbau-Filter; nothing is written, so
- * there is neither a Working Change nor an Undo Step. An error without an open project.
- */
-async chooseModelViewOptions(optionsId: string) : Promise<Result<ProjectState, ErrorMessage>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("choose_model_view_options", { optionsId }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
- * Draws every floor plan with the Override-Regeln `rule_ids` of the project (#590), in this
- * order: where two rules say something different of the same component, the later one wins.
- * None draws without rules; an ID the project does not have is passed over. The choice holds
- * for the session, like the Umbau-Filter; nothing is written, so there is neither a Working
- * Change nor an Undo Step. An error without an open project.
- */
-async chooseOverrideRules(ruleIds: string[]) : Promise<Result<ProjectState, ErrorMessage>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("choose_override_rules", { ruleIds }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -3134,13 +3113,19 @@ afterName?: string | null }
  * The preview of an open AI Change Set: the scenes of the project after its open entries,
  * with only the components they create, change or delete, every wall and mesh of them
  * with `proposed`. A deleted component is shown as it is now. The views draw it over the
- * scenes of the project, highlighted; it is not selectable.
+ * scenes of the project, highlighted; it is not selectable. Each view shows of it what it shows
+ * of the project, e.g. nothing its Umbau-Filter hides (#593).
  */
 export type AiPreview = { 
 /**
  * One scene per Storey of the project after the entries, in their order.
  */
 scenes: StoreyScene[]; 
+/**
+ * One scene per open Saved View (#593), in the order they were opened, each without the
+ * Storey below; left out without one.
+ */
+viewScenes?: ViewScene[]; 
 /**
  * The meshes of all Storeys together, for the 3D view.
  */
@@ -3946,6 +3931,18 @@ export type DiagnosticSeverity =
  */
 "warning"
 /**
+ * The style a view is drawn in (#593).
+ */
+export type DisplayStyle = 
+/**
+ * With its areas and hatches, the standard.
+ */
+"hiddenLine" | 
+/**
+ * With its lines only.
+ */
+"wireframe"
+/**
  * One edge angle of [`OutlineOperation::SetEdgeAngles`]: edge `edge` of `ring` leans by
  * `angle` degrees (-80 to 80), upright without one.
  */
@@ -4605,7 +4602,15 @@ region?: ViewRegion | null;
  * The combinations it is shown with, e.g. the Pen Set of the plan shown (#583); left out,
  * the standards.
  */
-combinations?: ViewCombination[] }
+combinations?: ViewCombination[]; 
+/**
+ * The Override-Regeln that draw it, by their IDs in their order (#593); left out, none.
+ */
+overrideRules?: string[]; 
+/**
+ * The style it is drawn in (#593); left out, `hiddenLine`.
+ */
+displayStyle?: DisplayStyle }
 /**
  * Input of „Decke anlegen“, as the UI sends it; lengths in metres.
  */
@@ -5347,9 +5352,10 @@ redo: string | null;
  */
 penSets?: ProjectPenSet[]; 
 /**
- * ID of the Umbau-Filter that applies (#326, #586), which the scenes follow: the one
- * chosen for the session, else the first of `renovation_filters`; the UI shows it from
- * here. Optional in TypeScript, so that a state without it shows the first.
+ * ID of the Umbau-Filter that applies in 3D (#326, #586): the one chosen for the session,
+ * else the first of `renovation_filters`; the UI shows it from here. A floor plan has the
+ * one of its view (#593), without one the first. Optional in TypeScript, so that a state
+ * without it shows the first.
  */
 renovationFilter?: string; 
 /**
@@ -5358,19 +5364,9 @@ renovationFilter?: string;
  */
 renovationFilters?: ProjectRenovationFilter[]; 
 /**
- * ID of the Modellansichtsoptionen that apply (#588), which the floor plans follow: those
- * chosen for the session, else the first of `model_view_options`.
- */
-modelViewOptionsId?: string; 
-/**
  * The project's Modellansichtsoptionen, like `renovation_filters`.
  */
 modelViewOptions?: ProjectModelViewOptions[]; 
-/**
- * IDs of the Override-Regeln that draw the floor plans (#590), in their order: those chosen
- * for the session that the project has. A later one goes before an earlier one.
- */
-activeOverrideRules?: string[]; 
 /**
  * The project's Override-Regeln in the order of `cad/override-rules.json`.
  */
@@ -5438,7 +5434,13 @@ elevation: number;
  * Derived by the kernel where `storeys.json` has none: the distance to the next
  * Storey, 3.0 for the top one.
  */
-height: number }
+height: number; 
+/**
+ * What its floor plan is shown with now while it has no View yet, because the question of
+ * the migration waits (#579): the ID of the Storey stands for that of its View until then.
+ * Otherwise as [`ProjectView::shown`].
+ */
+shown?: SavedViewSettings }
 /**
  * The units lengths, areas, volumes and angles are entered and shown in, each with its
  * decimals. Stored is always m, m², m³ and degrees.
@@ -5464,7 +5466,12 @@ name: string;
 /**
  * The Storey a floor plan View shows; `null` for a View in the format from before.
  */
-storeyId: string | null }
+storeyId: string | null; 
+/**
+ * What its floor plan is shown with now, once anything was chosen for it in the session
+ * (#593); left out, the standards count.
+ */
+shown?: SavedViewSettings | null }
 /**
  * A View Override of the open project (#591).
  */
@@ -5556,7 +5563,16 @@ export type SavedViewSetting =
 /**
  * The combination of a kind by its ID, e.g. the Pen Set (#583); `null` for the standard.
  */
-{ setting: "combination"; kind: CadAttributeKind; id: string | null }
+{ setting: "combination"; kind: CadAttributeKind; id: string | null } | 
+/**
+ * The Override-Regeln that draw, by their IDs in their order (#593); one named twice counts
+ * where it stands first.
+ */
+{ setting: "overrideRules"; ids: string[] } | 
+/**
+ * The style it is drawn in (#593).
+ */
+{ setting: "style"; value: DisplayStyle }
 /**
  * What a Saved View shows its View with (#581).
  */
@@ -5573,7 +5589,17 @@ region?: ViewRegion | null;
  * The combination of each kind it names, e.g. its Pen Set (#583); for a kind left out, and
  * for an entry the project lacks, the standard counts.
  */
-combinations: ViewCombination[] }
+combinations: ViewCombination[]; 
+/**
+ * The Override-Regeln that draw it, by their IDs in their order (#593), whether the project
+ * has them or not; of two that say something different the later one wins. Left out for
+ * none.
+ */
+overrideRules?: string[]; 
+/**
+ * The style it is drawn in (#593); left out for the standard, `hiddenLine`.
+ */
+displayStyle?: DisplayStyle }
 /**
  * How the floor plan draws a component beside what its pieces say (#587).
  */
@@ -6512,9 +6538,10 @@ export type ViewScene = {
  */
 viewId: string; scene: StoreyScene; 
 /**
- * The scene of the Storey directly below it with the Layers of its Layer Combination (#599),
- * for what shows through; left out where the view has none, so that it is the one of
- * `scenes`, and for the lowest Storey.
+ * The scene of the Storey directly below it as this view shows its own, e.g. with the Layers
+ * of its Layer Combination (#599) and its Umbau-Filter (#593), but with the Pen Set of that
+ * Storey's floor plan, for what shows through; left out where that is the one of `scenes`,
+ * and for the lowest Storey.
  */
 sceneBelow?: StoreyScene | null }
 /**

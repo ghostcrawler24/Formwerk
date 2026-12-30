@@ -30,7 +30,7 @@
 //! memory, from the components each Component Kind gives it ([`ComponentSource`]);
 //! `history.rs` keeps the Undo Steps of the open project, `plan_views.rs` what
 //! each floor plan is drawn with, one scene per open Saved View, `renovation_filter.rs` the
-//! Umbau-Filter, `override_rules.rs` the Override-Regeln switched on,
+//! Umbau-Filter of 3D,
 //! `clipboard.rs` the Zwischenablage and „Einfügen“. `remote.rs` holds the Remote of the
 //! project with Push, Fetch and Pull, which run outside the lock like an AI order (#405,
 //! #406); `github.rs` the account at GitHub with its sign-in (#409), outside the lock as well, and
@@ -61,9 +61,7 @@ use crate::history::History;
 use crate::profile::Profiler;
 use crate::progress::{Progress, ProgressListener};
 use crate::saved_views::ViewSessions;
-use crate::scene::{
-    ComponentSources, MeshCache, OverrideDisplay, ProjectScenes, RenovationDisplay,
-};
+use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay};
 use crate::state_scene::StatePainter;
 
 mod agent_guide;
@@ -96,7 +94,6 @@ mod merge_into_main;
 mod merge_scene;
 mod migrated_branches;
 mod model_commit;
-mod model_view_options;
 mod notes;
 mod opening_fit;
 mod opening_flip;
@@ -104,7 +101,6 @@ mod opening_move;
 mod opening_multiply;
 mod opening_rehost;
 mod opening_type_values;
-mod override_rules;
 mod parameter_names;
 mod parameters;
 mod plan_views;
@@ -201,8 +197,8 @@ pub use remote::{
     pull_remote, push_remote, update_branch,
 };
 pub use saved_views::{
-    NewSavedView, ProjectSavedView, SavedViewSetting, SavedViewSettings, ViewCombination,
-    ViewRegion,
+    DisplayStyle, NewSavedView, ProjectSavedView, SavedViewSetting, SavedViewSettings,
+    ViewCombination, ViewRegion,
 };
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
@@ -253,13 +249,9 @@ pub struct Orchestrator {
     /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
     /// change replaces.
     history: History,
-    /// The Umbau-Filter of the session (#326, `renovation_filter.rs`); kept here for the same
-    /// reason.
+    /// The Umbau-Filter of 3D in the session (#326, `renovation_filter.rs`); kept here for the
+    /// same reason.
     renovation_filter: Option<String>,
-    /// The Modellansichtsoptionen of the session (#588, `model_view_options.rs`), likewise.
-    model_view_options: Option<String>,
-    /// The Override-Regeln of the session in their order (#590, `override_rules.rs`), likewise.
-    override_rules: Vec<String>,
     /// The open Saved Views (#583), and what was set of a view and is not saved, e.g. its Pen
     /// Set (#581, `saved_views.rs`), likewise.
     view_sessions: ViewSessions,
@@ -375,8 +367,6 @@ impl Orchestrator {
             component_sources: ComponentSources::default(),
             history: History::default(),
             renovation_filter: None,
-            model_view_options: None,
-            override_rules: Vec::new(),
             view_sessions: ViewSessions::default(),
             ai: ai::AiState::default(),
             clipboard: None,
@@ -453,10 +443,8 @@ impl Orchestrator {
         let arrival = same.map(|open| open.arrival.clone()).unwrap_or_default();
         let derived = self.profiler.derived(&snapshot);
         let renovation = RenovationDisplay::of(&snapshot, self.renovation_filter.as_deref());
-        let options =
-            project_kernel::model_view_settings(&snapshot, self.model_view_options.as_deref());
         let id_aliases = self.aliases_of(&snapshot);
-        let overrides = OverrideDisplay::of(&snapshot, &self.override_rules, &id_aliases);
+        let views = self.view_sessions.plans(&snapshot, &id_aliases);
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
@@ -468,10 +456,8 @@ impl Orchestrator {
                 &StatePainter {
                     engine: self.geometry_engine.as_ref(),
                     sources: &self.component_sources,
-                    views: self.view_sessions.plans(&snapshot),
+                    views,
                     renovation,
-                    overrides,
-                    options,
                     view: None,
                     profiler: &self.profiler,
                 },

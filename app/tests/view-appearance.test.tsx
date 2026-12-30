@@ -129,7 +129,7 @@ const set = (key: string, value: ParameterSetting["value"]): ParameterSetting =>
 
 /** What the core holds for the components of the View `viewId`, by their IDs. */
 async function held(backend: MockBackendClient): Promise<Record<string, ParameterSetting[]>> {
-  const state = await backend.chooseOverrideRules([]);
+  const state = await backend.projectState();
   if (state.status !== "ok") {
     throw new Error(state.error.message);
   }

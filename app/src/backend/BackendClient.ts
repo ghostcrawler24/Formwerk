@@ -1,5 +1,5 @@
 import type { AiOrder, AiOrderAttachments, AiOrderEnded, CadAttributeEdit } from "./bindings";
-import type { BackendProgress } from "./bindings";
+import type { BackendProgress, NewWall, WallChain } from "./bindings";
 import type { commands } from "./bindings";
 
 export type {
@@ -16,6 +16,7 @@ export type {
   CornerMove,
   Criterion,
   DiagnosticSeverity,
+  DisplayStyle,
   EdgeAngleSetting,
   ErrorMessage,
   GeometryHint,
@@ -177,7 +178,11 @@ type Commands = typeof commands;
  * app and {@link MockBackendClient} in tests and in the browser. An operation that did not
  * take place answers with `status: "error"` and the message for the user.
  */
-export interface BackendClient extends Omit<Commands, "changeCadAttributes" | "sendAiOrder"> {
+export interface BackendClient
+  extends Omit<
+    Commands,
+    "changeCadAttributes" | "sendAiOrder" | "createWall" | "createWalls"
+  > {
   // An `Option` at the end may be left out: Tauri reads a missing argument as `None`.
   changeCadAttributes(
     edits: CadAttributeEdit[],
@@ -187,6 +192,12 @@ export interface BackendClient extends Omit<Commands, "changeCadAttributes" | "s
     order: AiOrder,
     attachments?: AiOrderAttachments | null,
   ): ReturnType<Commands["sendAiOrder"]>;
+  createWall(wall: NewWall, savedView?: string | null): ReturnType<Commands["createWall"]>;
+  createWalls(
+    walls: NewWall[],
+    chain: WallChain,
+    savedView?: string | null,
+  ): ReturnType<Commands["createWalls"]>;
 
   /**
    * Calls `listener` with the end of every order from now on (the event `aiOrderEnded`: the

@@ -10,7 +10,7 @@ import type { Selection, SelectionUpdate } from "./Selection";
 export interface SelectionTarget {
   /** The Storey of the floor plan; `null` for the tab 3D, which shows every Storey. */
   readonly storeyId: string | null;
-  /** The Saved View whose floor plan it is, by whose Layers a search goes (#599); else `null`. */
+  /** The Saved View whose floor plan it is, by which a search goes (#599, #593); else `null`. */
   readonly savedViewId: string | null;
   /**
    * The IDs the view has selected now; a panel reads them (e.g. the Bauteil-Liste, #224, and

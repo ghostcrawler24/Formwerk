@@ -9,12 +9,17 @@
 //! it says: the scene of the view shows that state, and the bodies it needs besides stay in
 //! memory beside those of the others.
 //!
+//! The Umbau-Filter, the Modellansichtsoptionen, the Override-Regeln and the style of a view
+//! (#593) act in its scene alone: they hide components or draw them otherwise, with the same
+//! bodies. 3D has the Umbau-Filter of the session (`renovation_filter.rs`) and none of the others.
+//!
 //! A further setting that changes the drawing is a field of [`PlanDisplay`].
 
 use std::collections::HashMap;
 
 use project_kernel::{
-    CadAttributeKind, LayerStates, ProjectSnapshot, SavedViewSettings, layer_states,
+    CadAttributeKind, DisplayStyle, IdAlias, LayerStates, ModelViewSettings, ProjectSnapshot,
+    SavedViewSettings, Storey, layer_states, model_view_settings,
 };
 
 use crate::progress::Progress;
@@ -23,7 +28,7 @@ use crate::scene::{OverrideDisplay, ProjectScenes, RenovationDisplay};
 use crate::state_scene::StatePainter;
 use crate::{OpenProject, Orchestrator, OrchestratorError, ProjectState};
 
-/// What a floor plan is drawn with.
+/// What a floor plan is drawn with; by default it shows everything, as in a merge.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct PlanDisplay {
     /// The ID of the Pen Set named, if one is; see [`Self::pen_set`].
@@ -32,11 +37,26 @@ pub(crate) struct PlanDisplay {
     /// project has them, also with one the project lacks. From the open project, so that it
     /// holds for another state too, e.g. a commit from before the combination.
     pub(crate) layers: Option<LayerStates>,
+    /// What the Umbau-Filter named does (#593), without one that of the first; from the open
+    /// project like `layers`, as the two below.
+    pub(crate) renovation: RenovationDisplay,
+    /// What the Modellansichtsoptionen named set (#593), without one those of the first.
+    pub(crate) options: ModelViewSettings,
+    /// The Override-Regeln named (#593), and the View Overrides (#591), which every view of the
+    /// open project draws.
+    pub(crate) overrides: OverrideDisplay,
+    /// The style it is drawn in (#593).
+    pub(crate) style: DisplayStyle,
 }
 
 impl PlanDisplay {
-    /// What a view of `snapshot` with `settings` is drawn with.
-    pub(crate) fn of(snapshot: &ProjectSnapshot, settings: &SavedViewSettings) -> Self {
+    /// What a view of the open project `snapshot` with `settings` is drawn with; the criteria of
+    /// the Override-Regeln name objects by `aliases` too.
+    pub(crate) fn of(
+        snapshot: &ProjectSnapshot,
+        settings: &SavedViewSettings,
+        aliases: &[IdAlias],
+    ) -> Self {
         Self {
             pen_set: settings
                 .combination(CadAttributeKind::PenSet)
@@ -44,6 +64,16 @@ impl PlanDisplay {
             layers: settings
                 .combination(CadAttributeKind::LayerCombination)
                 .and_then(|id| layer_states(snapshot, id)),
+            renovation: RenovationDisplay::of(
+                snapshot,
+                settings.combination(CadAttributeKind::RenovationFilter),
+            ),
+            options: model_view_settings(
+                snapshot,
+                settings.combination(CadAttributeKind::ModelViewOptions),
+            ),
+            overrides: OverrideDisplay::of(snapshot, &settings.override_rules, aliases),
+            style: settings.style,
         }
     }
 
@@ -75,8 +105,10 @@ pub(crate) struct OpenView {
 /// The floor plans to draw.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct PlanViews {
-    /// What the floor plan of each Storey is drawn with, by the ID of the Storey; one that is
-    /// missing has the standards.
+    /// What the floor plan of a Storey missing in `storeys` is drawn with, e.g. of one that only
+    /// a commit has.
+    pub(crate) standard: PlanDisplay,
+    /// What the floor plan of each Storey is drawn with, by the ID of the Storey.
     pub(crate) storeys: HashMap<String, PlanDisplay>,
     /// The Saved Views open, in the order they were opened.
     pub(crate) open: Vec<OpenView>,
@@ -87,14 +119,20 @@ pub(crate) struct PlanViews {
 
 impl PlanViews {
     /// What the floor plan of the Storey `storey_id` is drawn with.
-    pub(crate) fn of_storey(&self, storey_id: &str) -> PlanDisplay {
-        self.storeys.get(storey_id).cloned().unwrap_or_default()
+    pub(crate) fn of_storey(&self, storey_id: &str) -> &PlanDisplay {
+        self.storeys.get(storey_id).unwrap_or(&self.standard)
     }
 
-    /// Only the floor plans of the Storeys, for a state other than the open project.
-    pub(crate) fn without_open(mut self) -> Self {
-        self.open.clear();
-        self
+    /// What the Storey `below` the one of the open Saved View `view` is drawn with where it shines
+    /// through: as the view shows its own, with the Pen Set of its own floor plan. `None` if that
+    /// floor plan is drawn so already.
+    pub(crate) fn below(&self, view: &OpenView, below: &Storey) -> Option<PlanDisplay> {
+        let own = self.of_storey(below.id());
+        let display = PlanDisplay {
+            pen_set: own.pen_set.clone(),
+            ..view.display.clone()
+        };
+        (display != *own).then_some(display)
     }
 
     /// The floor plans of the Storeys, one of them with the display given for its ID; the Layers
@@ -126,10 +164,10 @@ impl PlanViews {
 }
 
 impl Orchestrator {
-    /// The state of the open project with its scenes drawn anew after something they are drawn
-    /// with has changed, e.g. a setting of a view, the Umbau-Filter or the Override-Regeln.
-    /// Nothing is loaded, derived or written, and only a component not shown before goes to the
-    /// engine. An error means there is no open project.
+    /// The state of the open project with its scenes, and the preview of an open AI Change Set,
+    /// drawn anew after something they are drawn with has changed, e.g. a setting of a view or
+    /// the Umbau-Filter of 3D. Nothing is loaded, derived or written, and only a component not
+    /// shown before goes to the engine. An error means there is no open project.
     pub(crate) fn redraw(&mut self) -> Result<ProjectState, OrchestratorError> {
         let mut project = self
             .open_project
@@ -137,6 +175,7 @@ impl Orchestrator {
             .ok_or(OrchestratorError::NoOpenProject)?;
         project.scenes = self.drawn(&project);
         self.open_project = Some(project);
+        self.redraw_ai_preview();
         self.project_state()
     }
 
@@ -147,13 +186,8 @@ impl Orchestrator {
             &StatePainter {
                 engine: self.geometry_engine.as_ref(),
                 sources: &self.component_sources,
-                views: self.view_sessions.plans(snapshot),
+                views: self.view_sessions.plans(snapshot, &project.id_aliases),
                 renovation: RenovationDisplay::of(snapshot, self.renovation_filter.as_deref()),
-                overrides: OverrideDisplay::of(snapshot, &self.override_rules, &project.id_aliases),
-                options: project_kernel::model_view_settings(
-                    snapshot,
-                    self.model_view_options.as_deref(),
-                ),
                 view: None,
                 profiler: &self.profiler,
             },
@@ -171,22 +205,25 @@ impl Orchestrator {
         &self,
         seen_in: Option<(&str, &str)>,
     ) -> Result<PlanViews, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
+        let project = self.current_project()?;
         let seen = match seen_in {
             Some((storey_id, saved_view)) => {
                 Some((storey_id, self.saved_view_display(saved_view)?))
             }
             None => None,
         };
-        Ok(self.view_sessions.plans(snapshot).seen_with(seen))
+        Ok(self
+            .view_sessions
+            .plans(&project.snapshot, &project.id_aliases)
+            .seen_with(seen))
     }
 
     /// What the Saved View `id` of the open project is drawn with now. An error means there is
     /// no open project or `id` is no Saved View.
     pub(crate) fn saved_view_display(&self, id: &str) -> Result<PlanDisplay, OrchestratorError> {
-        let snapshot = &self.current_project()?.snapshot;
+        let project = self.current_project()?;
         self.view_sessions
-            .display(snapshot, id)
-            .map_err(|error| kernel_error(snapshot.root(), error))
+            .display(&project.snapshot, id, &project.id_aliases)
+            .map_err(|error| kernel_error(project.snapshot.root(), error))
     }
 }

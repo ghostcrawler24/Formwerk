@@ -37,7 +37,7 @@ function musterhaus(): ProjectState {
     },
   ];
   project.savedViews = [
-    mockSavedView("saved-view-001", "Bad", "view-001", 50, [], BATHROOM),
+    mockSavedView("saved-view-001", "Bad", "view-001", 50, [], { region: BATHROOM }),
     mockSavedView("saved-view-002", "Übersicht", "view-001", 50),
   ];
   return project;

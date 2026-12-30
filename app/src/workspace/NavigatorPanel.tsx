@@ -62,7 +62,7 @@ export function NavigatorPanel({
   shownBranch: string | null;
   capture: Capture;
   onOpenSavedView: (savedViewId: string) => Promise<string | null>;
-  onSetSavedView: (savedViewId: string, setting: SavedViewSetting) => void;
+  onSetSavedView: (savedViewId: string, setting: SavedViewSetting) => Promise<void>;
   shownRegion: () => ViewRegion | null;
   answers: SavedViewAnswers;
 }) {

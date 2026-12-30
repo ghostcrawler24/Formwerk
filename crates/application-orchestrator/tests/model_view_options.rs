@@ -2,16 +2,17 @@
 //! the plan has no hatched areas; with „nur Kern“ a composite wall shows only its core layers,
 //! also at corners and openings, and one without a core stays full; windows and doors are drawn
 //! with all their parts or simplified (#589). 3D, the walls and what a click hits stay as they
-//! are. The choice holds for the session: it writes nothing and is no Undo Step.
+//! are. Every floor plan has its own like its Pen Set (#593); chosen, they write nothing and are
+//! no Undo Step.
 
 use application_orchestrator::{
-    CadAttributeEdit, LineKind, NewDoor, NewWall, NewWindow, OpeningAnchor, Orchestrator,
-    ParameterSetting, ParameterValue, ProjectState, SceneCutPolygon, SceneLine, StoreyScene,
-    WallSide,
+    CadAttributeEdit, CadAttributeKind, LineKind, NewDoor, NewWall, NewWindow, OpeningAnchor,
+    Orchestrator, ParameterSetting, ParameterValue, ProjectState, SceneCutPolygon, SceneLine,
+    StoreyScene, ViewCombination, WallSide,
 };
 
 mod support;
-use support::{FakeEngine, ProjectFixture, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, ProjectFixture, UserDataFolder, combination, orchestrator_with};
 
 /// The supplied options „Detailliert“.
 const DETAILED: &str = "model-view-options-001";
@@ -69,8 +70,24 @@ fn ground(state: &ProjectState) -> &StoreyScene {
 
 /// Chooses the options `id` and returns the ground Storey's scene.
 fn chosen(orchestrator: &mut Orchestrator, id: &str) -> StoreyScene {
-    let state = orchestrator.choose_model_view_options(id).unwrap();
-    ground(&state).clone()
+    ground(&choose(orchestrator, id)).clone()
+}
+
+/// Draws the floor plan of the ground Storey with the options `id`.
+fn choose(orchestrator: &mut Orchestrator, id: &str) -> ProjectState {
+    let options = combination(CadAttributeKind::ModelViewOptions, id);
+    orchestrator
+        .change_saved_view("view-001", &[options])
+        .unwrap()
+}
+
+/// The options the floor plan of the ground Storey is set to; `None` for the standard.
+fn options_of(state: &ProjectState) -> Option<&str> {
+    let shown = state.views[0].shown.as_ref()?;
+    let named =
+        |combination: &&ViewCombination| combination.kind == CadAttributeKind::ModelViewOptions;
+    let options = shown.combinations.iter().find(named)?;
+    Some(&options.id)
 }
 
 /// The lowest and highest y of `points`, rounded to millimetres.
@@ -140,7 +157,7 @@ fn core_only_shows_the_core_of_a_composite_wall_and_leaves_3d_and_the_wall() {
     let before = orchestrator.project_state().unwrap();
     let full = ground(&before).clone();
 
-    let state = orchestrator.choose_model_view_options(OVERVIEW).unwrap();
+    let state = choose(&mut orchestrator, OVERVIEW);
     let core = ground(&state).clone();
 
     assert_eq!(core.cut_polygons, core_areas(&full));
@@ -210,7 +227,7 @@ fn core_only_holds_at_corners_and_openings() {
     let full = ground(&before).clone();
     let counted = orchestrator.component_list().unwrap();
 
-    let state = orchestrator.choose_model_view_options(OVERVIEW).unwrap();
+    let state = choose(&mut orchestrator, OVERVIEW);
     let core = ground(&state).clone();
 
     // The window in the wall along x and the door in the one along y are drawn whole and where
@@ -540,7 +557,7 @@ fn two_cores_apart_show_their_own_outlines_and_an_assembly_without_core_stays_fu
 fn the_choice_writes_nothing_and_ends_when_the_project_is_opened_again() {
     let (mut orchestrator, folder, _user_data) = project(&[composite([0.0, 0.0], [4.0, 0.0], 2.8)]);
     let before = orchestrator.project_state().unwrap();
-    assert_eq!(before.model_view_options_id, DETAILED);
+    assert_eq!(options_of(&before), None);
     let names: Vec<&str> = before
         .model_view_options
         .iter()
@@ -549,20 +566,20 @@ fn the_choice_writes_nothing_and_ends_when_the_project_is_opened_again() {
     assert_eq!(names, ["Detailliert", "Übersicht"]);
     let files = support::folder_contents(folder.path());
 
-    let overview = orchestrator.choose_model_view_options(OVERVIEW).unwrap();
+    let overview = choose(&mut orchestrator, OVERVIEW);
 
-    assert_eq!(overview.model_view_options_id, OVERVIEW);
+    assert_eq!(options_of(&overview), Some(OVERVIEW));
     assert_eq!(overview.undo_steps, before.undo_steps);
     assert_eq!(support::folder_contents(folder.path()), files);
     // It holds through a change.
     let changed = orchestrator
         .create_wall(&composite([0.0, 2.0], [4.0, 2.0], 2.8))
         .unwrap();
-    assert_eq!(changed.state.model_view_options_id, OVERVIEW);
+    assert_eq!(options_of(&changed.state), Some(OVERVIEW));
     assert_eq!(ground(&changed.state).cut_polygons, []);
 
     orchestrator.close_project();
     let reopened = orchestrator.open_project(folder.path()).unwrap();
-    assert_eq!(reopened.model_view_options_id, DETAILED);
+    assert_eq!(options_of(&reopened), None);
     assert_eq!(ground(&reopened).cut_polygons.len(), 8);
 }

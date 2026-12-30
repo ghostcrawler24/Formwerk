@@ -11,7 +11,8 @@ import { chooseFromMenu } from "./shellButtons";
 /*
  * Die Modellansichtsoptionen (#588) at Seam C: the choice „Modellansichtsoptionen“ at the floor
  * plan beside „Umbau-Filter“ lists the entries of the project, „Detailliert“ and „Übersicht“ to
- * begin with, and the menu „Attribute“ edits them. The choice holds for the session. What it
+ * begin with, and the menu „Attribute“ edits them. The choice at the floor plan of a Storey holds
+ * for the session (a Saved View keeps its own, #593). What it
  * draws of a wall is the core's (Seam B): the walls of the mock have no layers and no hatches.
  * Windows and doors are drawn in detail or simplified (#589), like the core draws them
  * (`crates/geometry/tests/simplified_openings.rs`), and hit and snapped to alike.
@@ -25,6 +26,9 @@ afterEach(() => {
 
 function musterhausBackend(): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
+  project.views = [
+    { id: "view-001", viewType: "floorPlan", name: "Erdgeschoss", storeyId: "storey-ground" },
+  ];
   project.scenes = [
     mockStoreyScene("storey-ground", [
       { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
@@ -66,7 +70,7 @@ async function openEditor(): Promise<HTMLElement> {
 
 test("the choice stands at the floor plan with „Detailliert“ chosen and holds another one", async () => {
   const backend = musterhausBackend();
-  const choose = vi.spyOn(backend, "chooseModelViewOptions");
+  const choose = vi.spyOn(backend, "changeSavedView");
   await openPlan(backend);
 
   expect(offered()).toEqual(["Detailliert", "Übersicht"]);
@@ -74,7 +78,9 @@ test("the choice stands at the floor plan with „Detailliert“ chosen and hold
 
   fireEvent.change(optionsChoice(), { target: { value: "model-view-options-002" } });
   await waitFor(() => expect(optionsChoice()).toHaveDisplayValue("Übersicht"));
-  expect(choose).toHaveBeenLastCalledWith("model-view-options-002");
+  expect(choose).toHaveBeenLastCalledWith("view-001", [
+    { setting: "combination", kind: "modelViewOptions", id: "model-view-options-002" },
+  ]);
   // Nothing is written.
   const changes = await backend.workingChanges();
   expect(changes.status === "ok" && changes.data.entries).toEqual([]);

@@ -709,7 +709,16 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-004"
+                  }
+                ]
+              }
             }
           ],
           "diagnostics": [],
@@ -868,7 +877,16 @@
                 "id": "view-001",
                 "viewType": "floorPlan",
                 "name": "Erdgeschoss",
-                "storeyId": "storey-ground"
+                "storeyId": "storey-ground",
+                "shown": {
+                  "scale": 100.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-004"
+                    }
+                  ]
+                }
               }
             ],
             "diagnostics": [],
@@ -1002,7 +1020,16 @@
                 "id": "view-001",
                 "viewType": "floorPlan",
                 "name": "Erdgeschoss",
-                "storeyId": "storey-ground"
+                "storeyId": "storey-ground",
+                "shown": {
+                  "scale": 100.0,
+                  "combinations": [
+                    {
+                      "kind": "penSet",
+                      "id": "pen-set-004"
+                    }
+                  ]
+                }
               }
             ],
             "diagnostics": [],
@@ -1123,7 +1150,16 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-004"
+                  }
+                ]
+              }
             }
           ],
           "diagnostics": [],
@@ -1231,7 +1267,16 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-004"
+                  }
+                ]
+              }
             }
           ],
           "diagnostics": [],
@@ -1335,7 +1380,16 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-004"
+                  }
+                ]
+              }
             }
           ],
           "diagnostics": [],
@@ -1439,7 +1493,16 @@
               "id": "view-001",
               "viewType": "floorPlan",
               "name": "Erdgeschoss",
-              "storeyId": "storey-ground"
+              "storeyId": "storey-ground",
+              "shown": {
+                "scale": 100.0,
+                "combinations": [
+                  {
+                    "kind": "penSet",
+                    "id": "pen-set-004"
+                  }
+                ]
+              }
             }
           ],
           "diagnostics": [],

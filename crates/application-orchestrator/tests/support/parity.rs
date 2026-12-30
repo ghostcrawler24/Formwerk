@@ -262,15 +262,9 @@ fn play(
             .map(|_| Value::Null)
             .map_err(ErrorMessage::from);
     }
-    // Choosing Modellansichtsoptionen (#588) answers with the state of the project, and of each
-    // scene also with the lines of its windows and doors (#589).
-    if method == "chooseModelViewOptions" {
-        return orchestrator
-            .choose_model_view_options(&arg::<String>(args, 0))
-            .map(|state| opening_lines_view(&state))
-            .map_err(ErrorMessage::from);
-    }
-    // Setting, resetting, opening and closing a Saved View (#581, #583) likewise.
+    // Setting, resetting, opening and closing a Saved View (#581, #583) answers with the state of
+    // the project; a setting that says how a plan draws its components (#593) also with how each
+    // draws them.
     if let "changeSavedView" | "resetSavedView" | "openSavedView" | "closeSavedView" = method {
         let id = arg::<String>(args, 0);
         return match method {
@@ -279,7 +273,10 @@ fn play(
             "openSavedView" => orchestrator.open_saved_view(&id),
             _ => orchestrator.close_saved_view(&id),
         }
-        .map(|state| state_view(&state))
+        .map(|state| match method {
+            "changeSavedView" if changes_looks(&args[1]) => looks_view(&state),
+            _ => state_view(&state),
+        })
         .map_err(ErrorMessage::from);
     }
     // The Working Changes (#357) answer as they are.
@@ -424,21 +421,6 @@ fn play(
             .map(|state| state_view(&state))
             .map_err(ErrorMessage::from);
     }
-    // The Umbau-Filter (#587) answers with the state of the project, and of each scene also
-    // with how it draws its components.
-    if method == "chooseRenovationFilter" {
-        return orchestrator
-            .choose_renovation_filter(&arg::<String>(args, 0))
-            .map(|state| looks_view(&state))
-            .map_err(ErrorMessage::from);
-    }
-    // The Override-Regeln (#590) likewise.
-    if method == "chooseOverrideRules" {
-        return orchestrator
-            .choose_override_rules(&arg::<Vec<String>>(args, 0))
-            .map(|state| looks_view(&state))
-            .map_err(ErrorMessage::from);
-    }
     // The Branch Code (#455): the suggestion with its message and the check as a message or
     // `null`.
     if method == "suggestBranchCode" {
@@ -470,8 +452,14 @@ fn play(
         return merge;
     }
     let result = match method {
-        "createWall" => orchestrator.create_wall(&arg(args, 0)),
-        "createWalls" => orchestrator.create_walls(&arg::<Vec<_>>(args, 0), arg(args, 1)),
+        "createWall" => {
+            orchestrator.create_wall_in(&arg(args, 0), arg::<Option<String>>(args, 1).as_deref())
+        }
+        "createWalls" => orchestrator.create_walls_in(
+            &arg::<Vec<_>>(args, 0),
+            arg(args, 1),
+            arg::<Option<String>>(args, 2).as_deref(),
+        ),
         "createSlab" => orchestrator.create_slab(&arg(args, 0)),
         "createSlabCutout" => orchestrator.create_slab_cutout(&arg(args, 0)),
         "editSlabOutline" => orchestrator.edit_slab_outline(&arg(args, 0)),
@@ -871,51 +859,61 @@ fn state_view(state: &ProjectState) -> Value {
     Value::Object(view)
 }
 
-/// [`state_view`], and of each scene its `appearances` and the IDs of its Line Types (#587).
+/// Whether one of the `settings` of a view says how its plan draws the components (#593), beside
+/// the Pen Set and the Layers, whose files are older.
+fn changes_looks(settings: &Value) -> bool {
+    settings
+        .as_array()
+        .expect("the settings are an array")
+        .iter()
+        .any(|setting| match setting["setting"].as_str() {
+            Some("combination") => ["renovationFilter", "modelViewOptions"]
+                .iter()
+                .any(|kind| setting["kind"] == *kind),
+            Some("scale" | "region") => false,
+            _ => true,
+        })
+}
+
+/// [`state_view`], and of each floor plan, also of the open Saved Views, how it draws its
+/// components ([`add_looks`]).
 fn looks_view(state: &ProjectState) -> Value {
     let value = serde_json::to_value(state).expect("a project state is JSON");
     let mut view = state_view(state);
-    let scenes = view["scenes"]
-        .as_array_mut()
-        .expect("the scenes are an array");
-    for (scene, full) in scenes.iter_mut().zip(value["scenes"].as_array().unwrap()) {
-        scene["appearances"] = full.get("appearances").cloned().unwrap_or(json!([]));
-        scene["lineTypes"] = full["lineTypes"]
-            .as_array()
-            .expect("the Line Types are an array")
-            .iter()
-            .map(|line_type| line_type["id"].clone())
-            .collect();
+    let scenes = view["scenes"].as_array_mut().into_iter().flatten();
+    for (scene, full) in scenes.zip(value["scenes"].as_array().into_iter().flatten()) {
+        add_looks(scene, full);
+    }
+    if let Some(shown) = view.get_mut("viewScenes") {
+        let shown = shown.as_array_mut().into_iter().flatten();
+        for (view, full) in shown.zip(value["viewScenes"].as_array().into_iter().flatten()) {
+            add_looks(&mut view["scene"], &full["scene"]);
+        }
     }
     view
 }
 
-/// [`state_view`], and of each scene with windows or doors their `openingLines` in the floor
-/// plan (#589): the kind and the points of each line, by opening.
-fn opening_lines_view(state: &ProjectState) -> Value {
-    let value = serde_json::to_value(state).expect("a project state is JSON");
-    let mut view = state_view(state);
-    let scenes = view["scenes"]
-        .as_array_mut()
-        .expect("the scenes are an array");
-    for (scene, full) in scenes.iter_mut().zip(value["scenes"].as_array().unwrap()) {
-        let Some(openings) = full["openings"].as_array().filter(|all| !all.is_empty()) else {
-            continue;
-        };
-        let lines = full["lines"].as_array().expect("the lines are an array");
-        scene["openingLines"] = openings
-            .iter()
-            .map(|opening| {
-                let drawn: Vec<Value> = lines
-                    .iter()
-                    .filter(|line| line["entityId"] == opening["entityId"])
-                    .map(|line| json!({ "kind": line["kind"], "points": line["points"] }))
-                    .collect();
-                json!({ "entityId": opening["entityId"], "lines": drawn })
-            })
-            .collect();
-    }
-    view
+/// Adds to the view `scene` how the scene `full` draws its components: its `appearances` and the
+/// IDs of its Line Types (#587), and with windows or doors their `openingLines` (#589), the kind
+/// and the points of each line, by opening.
+fn add_looks(scene: &mut Value, full: &Value) {
+    scene["appearances"] = full.get("appearances").cloned().unwrap_or(json!([]));
+    scene["lineTypes"] = each(&full["lineTypes"], |line_type| line_type["id"].clone());
+    let Some(openings) = full["openings"].as_array().filter(|all| !all.is_empty()) else {
+        return;
+    };
+    let lines = full["lines"].as_array().expect("the lines are an array");
+    scene["openingLines"] = openings
+        .iter()
+        .map(|opening| {
+            let drawn: Vec<Value> = lines
+                .iter()
+                .filter(|line| line["entityId"] == opening["entityId"])
+                .map(|line| json!({ "kind": line["kind"], "points": line["points"] }))
+                .collect();
+            json!({ "entityId": opening["entityId"], "lines": drawn })
+        })
+        .collect();
 }
 
 /// What the mock must answer of the floor plan of a Storey the same, in a project state or

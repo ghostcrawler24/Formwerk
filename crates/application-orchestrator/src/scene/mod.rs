@@ -45,5 +45,5 @@ pub use types::{
     WallConnections, WallEnd, WallEndRef,
 };
 
-pub(crate) use appearance::{OverrideDisplay, RenovationDisplay};
+pub(crate) use appearance::{NO_LOOKS, OverrideDisplay, RenovationDisplay};
 pub(crate) use visibility::ShownComponents;

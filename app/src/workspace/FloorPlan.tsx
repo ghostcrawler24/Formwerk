@@ -11,6 +11,7 @@ import {
 
 import type {
   CompareScene,
+  DisplayStyle,
   ModelBranch,
   ProjectPenSet,
   ProjectModelViewOptions,
@@ -47,6 +48,7 @@ import { paperScaleOptions } from "./PaperScales";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
+import { DISPLAY_STYLES } from "./SavedViews";
 import { SegmentPalette } from "./SegmentPalette";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { branchColour } from "./BranchViews";
@@ -54,6 +56,7 @@ import { useShownRegion, viewportRegion, type ShownRegion } from "./ShownRegion"
 import { floorPlanViewId, StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import { useOpenViewAppearance } from "./ViewAppearanceDialog";
+import { ViewChoice } from "./ViewChoice";
 import { ViewHead } from "./ViewHead";
 import "./FloorPlan.css";
 
@@ -85,8 +88,10 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * `onPenSetChange`, and the backend draws the scene of the view with it (#185, #583). Beside it
  * the choice „Umbau-Filter“ shows `renovationFilter` and hands another to
  * `onRenovationFilterChange` (#326), the choice „Modellansichtsoptionen“ `modelViewOptions`
- * with `onModelViewOptionsChange` (#588), and the choice „Override-Regeln“ `overrideRules` with
- * `onOverrideRulesChange` (#590, see {@link OverrideRulesChoice}). Its tools hand the
+ * with `onModelViewOptionsChange` (#588), the choice „Darstellungsstil“ `displayStyle` with
+ * `onDisplayStyleChange` (#593), and the choice „Override-Regeln“ `overrideRules` with
+ * `onOverrideRulesChange` (#590, see {@link OverrideRulesChoice}). All of them are those of the
+ * view shown, a Saved View or the floor plan of the Storey (#593). Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
@@ -142,6 +147,8 @@ export function FloorPlan({
   modelViewOptions,
   modelViewOptionsId,
   onModelViewOptionsChange,
+  displayStyle,
+  onDisplayStyleChange,
   overrideRules,
   activeOverrideRules,
   onOverrideRulesChange,
@@ -161,7 +168,7 @@ export function FloorPlan({
   /** The name of the drawing; left out, the title of the floor plan of `storey`. */
   label?: string;
   storey: ProjectStorey;
-  /** The Saved View the plan shows, by whose Layers searches and overlays go (#599). */
+  /** The Saved View the plan shows, by which searches, overlays and new walls go (#599, #593). */
   savedViewId?: string | null;
   storeys: readonly ProjectStorey[];
   scene: StoreyScene;
@@ -179,20 +186,23 @@ export function FloorPlan({
   penSets: readonly ProjectPenSet[];
   /** Takes the Pen Set chosen for the plan; the scene drawn with it comes back as `scene`. */
   onPenSetChange: (penSetId: string) => void;
-  /** The Umbau-Filter of the session, which hides components in the plan and in 3D (#326). */
+  /** The Umbau-Filters of the project and the one of the view, which hides components (#326). */
   renovationFilters: readonly ProjectRenovationFilter[];
   renovationFilter: string;
-  /** Takes the Umbau-Filter chosen; the scenes without the hidden components come back. */
+  /** Takes the Umbau-Filter chosen; the scene without the hidden components comes back. */
   onRenovationFilterChange: (filterId: string) => void;
-  /** The Modellansichtsoptionen of the project and the one of the session (#588). */
+  /** The Modellansichtsoptionen of the project and those of the view (#588). */
   modelViewOptions: readonly ProjectModelViewOptions[];
   modelViewOptionsId: string;
-  /** Takes the options chosen; the plans drawn with them come back. */
+  /** Takes the options chosen; the plan drawn with them comes back. */
   onModelViewOptionsChange: (optionsId: string) => void;
+  /** The style the plan is drawn in (#593). */
+  displayStyle: DisplayStyle;
+  onDisplayStyleChange: (style: DisplayStyle) => void;
   /** The Override-Regeln of the project and the IDs of those that draw, in their order (#590). */
   overrideRules: readonly ProjectOverrideRule[];
   activeOverrideRules: readonly string[];
-  /** Takes the rules that draw from now on; the plans drawn with them come back. */
+  /** Takes the rules that draw from now on; the plan drawn with them comes back. */
   onOverrideRulesChange: (ruleIds: readonly string[]) => Promise<void>;
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
@@ -223,11 +233,16 @@ export function FloorPlan({
 }) {
   const contract = useLayoutContract();
   const [marquee, setMarquee] = useMarquee(storey.id);
-  // The preview of an open AI Change Set (#223) on this Storey, drawn over the plan.
-  const proposal = useAiPreview()?.scenes.find((scene) => scene.storeyId === storey.id) ?? null;
   // The View of this Storey, whose View Overrides „Darstellung in dieser View…“ sets (#592).
   const view = project.views?.find(({ id }) => id === floorPlanViewId(project.views, storey.id));
   const openAppearance = useOpenViewAppearance();
+  // The preview of an open AI Change Set (#223) on this Storey, as this view shows it (#593),
+  // drawn over the plan.
+  const aiPreview = useAiPreview();
+  const proposal =
+    (savedViewId === null
+      ? aiPreview?.scenes.find((scene) => scene.storeyId === storey.id)
+      : aiPreview?.viewScenes?.find(({ viewId }) => viewId === savedViewId)?.scene) ?? null;
   const tools = useTools({
     storeyId: storey.id,
     savedViewId,
@@ -430,15 +445,26 @@ export function FloorPlan({
             chosen={scene.penSetId ?? penSets[0]?.id ?? ""}
             onChoose={onPenSetChange}
           />
-          <RenovationFilterChoice
-            filters={renovationFilters}
+          <ViewChoice
+            label="Umbau-Filter"
+            title="Umbau-Filter, nach dem Bauteile im Grundriss gezeigt werden"
+            entries={renovationFilters}
             chosen={renovationFilter}
             onChoose={onRenovationFilterChange}
           />
-          <ModelViewOptionsChoice
+          <ViewChoice
+            label="Modellansichtsoptionen"
+            title="Modellansichtsoptionen, mit denen der Grundriss gezeichnet wird"
             entries={modelViewOptions}
             chosen={modelViewOptionsId}
             onChoose={onModelViewOptionsChange}
+          />
+          <ViewChoice
+            label="Darstellungsstil"
+            title="Darstellungsstil: mit Flächen und Schraffuren oder nur mit Linien"
+            entries={DISPLAY_STYLES.map(({ value, label }) => ({ id: value, name: label }))}
+            chosen={displayStyle}
+            onChoose={onDisplayStyleChange}
           />
           <OverrideRulesChoice
             rules={overrideRules}
@@ -529,69 +555,6 @@ function PenSetChoice({
       {penSets.map((penSet) => (
         <option key={penSet.id} value={penSet.id}>
           {penSet.name}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-/**
- * The choice „Umbau-Filter“ at the plan (#326): the Umbau-Filters `filters` of the project by
- * name (#586), `chosen` the one that applies; another goes to `onChoose`. What it hides is
- * missing in the plan and in 3D and cannot be selected. Like the Pen Set the choice holds for
- * the session, not in the project.
- */
-function RenovationFilterChoice({
-  filters,
-  chosen,
-  onChoose,
-}: {
-  filters: readonly ProjectRenovationFilter[];
-  chosen: string;
-  onChoose: (filterId: string) => void;
-}) {
-  return (
-    <select
-      className="field-input floor-plan-pen-set"
-      aria-label="Umbau-Filter"
-      title="Umbau-Filter, nach dem Bauteile im Grundriss und in 3D gezeigt werden"
-      value={chosen}
-      onChange={(event) => onChoose(event.target.value)}
-    >
-      {filters.map((filter) => (
-        <option key={filter.id} value={filter.id}>
-          {filter.name}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-/**
- * The choice „Modellansichtsoptionen“ at the plan (#588): the options `entries` of the project
- * by name, `chosen` the one that applies; another goes to `onChoose`. They change only how the
- * floor plans are drawn and hold for the session, not in the project.
- */
-function ModelViewOptionsChoice({
-  entries,
-  chosen,
-  onChoose,
-}: {
-  entries: readonly ProjectModelViewOptions[];
-  chosen: string;
-  onChoose: (optionsId: string) => void;
-}) {
-  return (
-    <select
-      className="field-input floor-plan-pen-set"
-      aria-label="Modellansichtsoptionen"
-      title="Modellansichtsoptionen, mit denen der Grundriss gezeichnet wird"
-      value={chosen}
-      onChange={(event) => onChoose(event.target.value)}
-    >
-      {entries.map((entry) => (
-        <option key={entry.id} value={entry.id}>
-          {entry.name}
         </option>
       ))}
     </select>

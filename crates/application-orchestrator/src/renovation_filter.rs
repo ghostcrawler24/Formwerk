@@ -1,20 +1,20 @@
-//! The Umbau-Filter of the floor plan (#326): which components, by their Renovation Status
-//! (#319), the scenes show. The filters are named entries of the project in
+//! The Umbau-Filter of the 3D view (#326): which components, by their Renovation Status
+//! (#319), it shows. The filters are named entries of the project in
 //! `cad/renovation-filters.json` (#586, see `renovation_filters.rs` of the kernel). Which one
-//! applies holds for the session and not in the project: choosing writes nothing, is no Undo
-//! Step and ends when a project is opened or closed (the state names it for the UI); without a
-//! choice the first entry applies. Components it hides are left out of every scene, in 2D and in 3D, and
-//! no selection takes them, like those on a hidden Layer (#171), but independently of the
-//! Layers. With Saved Views (M14) the view keeps it. How it draws the components it keeps
-//! (#587) is in `scene/appearance.rs`.
+//! applies in 3D holds for the session and not in the project: choosing writes nothing, is no
+//! Undo Step and ends when a project is opened or closed (the state names it for the UI);
+//! without a choice the first entry applies. Components it hides are left out of 3D, and no
+//! selection there takes them, like those on a hidden Layer (#171), but independently of the
+//! Layers. A floor plan has the Umbau-Filter of its view (#593, `plan_views.rs`). How that draws
+//! the components it keeps (#587) is in `scene/appearance.rs`.
 
 use crate::scene::RenovationDisplay;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
 impl Orchestrator {
-    /// Shows in every scene only what the Umbau-Filter `filter_id` of the project keeps
-    /// (#326, #586); an ID the project does not have stands for its first entry. Only the
-    /// scenes change: nothing is written and there is no Undo Step. The choice holds through
+    /// Shows in 3D only what the Umbau-Filter `filter_id` of the project keeps (#326, #586);
+    /// an ID the project does not have stands for its first entry. The floor plans stay as their
+    /// views say (#593): nothing is written and there is no Undo Step. The choice holds through
     /// every change until another one, so a changed entry shows in the next state at once.
     pub fn choose_renovation_filter(
         &mut self,
@@ -27,25 +27,13 @@ impl Orchestrator {
         self.redraw()
     }
 
-    /// What the Umbau-Filter of the session does in the open project, see
-    /// [`RenovationDisplay`]; nothing without an open project.
+    /// What the Umbau-Filter of 3D does in the open project, see [`RenovationDisplay`]; nothing
+    /// without an open project. The 3D view of another state (a commit, a branch) shows the same.
     pub(crate) fn renovation_display(&self) -> RenovationDisplay {
         self.open_project
             .as_ref()
             .map_or_else(RenovationDisplay::default, |open| {
                 RenovationDisplay::of(&open.snapshot, self.renovation_filter.as_deref())
             })
-    }
-
-    /// The Renovation Statuses that the Umbau-Filter of the session hides, as the open
-    /// project has the filter; none without an open project. A view of another state (a
-    /// commit, a branch) hides the same.
-    pub(crate) fn hidden_renovation_statuses(&self) -> Vec<&'static str> {
-        self.open_project.as_ref().map_or_else(Vec::new, |open| {
-            project_kernel::hidden_renovation_statuses(
-                &open.snapshot,
-                self.renovation_filter.as_deref(),
-            )
-        })
     }
 }
