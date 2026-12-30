@@ -32,7 +32,7 @@ type Hosting = Pick<MockProjectState, "project" | "components">;
 
 /**
  * The hosts above the component `id` in `state`, from its own up to its topmost Block, like the
- * core's `HostChain` (ADR 0022): of a window or door its wall, of a component no scene draws the
+ * core's `HostChain` (ADR 0022): of a window or door its wall, of a component no scene has the
  * host in the Bauteil-Liste.
  */
 export function hostsAbove({ project, components }: Hosting, id: string): string[] {
@@ -40,7 +40,7 @@ export function hostsAbove({ project, components }: Hosting, id: string): string
     project.scenes
       .flatMap((scene) => scene.openings ?? [])
       .find(({ entityId }) => entityId === current)?.hostId ??
-    undrawnAmong(components).find((entry) => entry.id === current)?.hostId ??
+    components?.find((entry) => entry.id === current)?.hostId ??
     null;
   const hosts: string[] = [];
   let host = hostOf(id);
@@ -49,6 +49,23 @@ export function hostsAbove({ project, components }: Hosting, id: string): string
     host = hostOf(host);
   }
   return hosts;
+}
+
+/**
+ * The topmost Block of the component `id` in `state`, itself for a Block, and the Storey that
+ * stands on, like `HostChain::top` and `HostChain::base_storey` in the core (#640); without a
+ * Storey where neither a scene nor the Bauteil-Liste says one.
+ */
+export function blockOf(
+  state: Hosting,
+  id: string,
+): { readonly id: string; readonly storeyId: string | null } {
+  const block = hostsAbove(state, id).at(-1) ?? id;
+  const scene = state.project.scenes.find((scene) =>
+    [...scene.walls, ...(scene.slabs ?? [])].some(({ entityId }) => entityId === block),
+  );
+  const listed = state.components?.find((entry) => entry.id === block);
+  return { id: block, storeyId: scene?.storeyId ?? listed?.storeyId ?? null };
 }
 
 /** The path of the record of the component `id`, in the folder of its topmost Block. */
@@ -101,30 +118,34 @@ export function listedComponents(
 }
 
 /**
- * The IDs of the components among `listed` of a kind no scene draws that every one of `criteria`
+ * The IDs of the components of `state` of a kind no scene draws that every one of `criteria`
  * hits on the Storey `storey` (`null`: on all); like in the core, none on the Layers
- * `unselectable`. The list says their type, name, Storey and Layer; the mock knows no more of them.
+ * `unselectable`. The list says their type, name, Layer, host and, by their topmost Block, Storey
+ * and Block; the mock knows no more of them.
  */
 export function undrawnHits(
   criteria: readonly Criterion[],
-  listed: readonly MockListedComponent[] | undefined,
+  state: Hosting,
   storey: string | null,
   aliases: Parameters<typeof idProperties>[1],
   unselectable: ReadonlySet<string>,
 ): string[] {
-  return undrawnAmong(listed)
-    .filter((entry) => storey === null || entry.storeyId === storey)
-    .filter(({ layerRef }) => layerRef === undefined || !unselectable.has(layerRef))
-    .filter((entry) => {
+  return undrawnAmong(state.components)
+    .map((entry) => ({ entry, block: blockOf(state, entry.id) }))
+    .filter(({ block }) => storey === null || block.storeyId === storey)
+    .filter(({ entry }) => entry.layerRef === undefined || !unselectable.has(entry.layerRef))
+    .filter(({ entry, block }) => {
       const properties: CriterionProperties = {
         ...idProperties(entry.id, aliases),
         type: entry.objectType,
         layer: entry.layerRef ?? null,
-        storey: entry.storeyId ?? null,
+        storey: block.storeyId,
         name: entry.name ?? null,
         renovationStatus: "new",
+        host: entry.hostId ?? null,
+        block: block.id,
       };
       return criteria.every((criterion) => criterionHolds(criterion, properties));
     })
-    .map(({ id }) => id);
+    .map(({ entry }) => entry.id);
 }

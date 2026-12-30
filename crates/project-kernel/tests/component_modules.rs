@@ -363,6 +363,11 @@ fn every_kind_names_its_roles_its_connections_and_whether_the_list_shows_its_qua
         kinds_where(|module| module.has_connections()),
         [ComponentKind::Wall]
     );
+    // The hole of an opening is in the shape of its wall (#640).
+    assert_eq!(
+        kinds_where(|module| module.shapes_host()),
+        [ComponentKind::Window, ComponentKind::Door]
+    );
     assert_eq!(
         kinds_where(|module| module.lists_quantities()),
         [

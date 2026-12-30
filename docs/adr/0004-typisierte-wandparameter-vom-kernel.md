@@ -50,7 +50,9 @@ Der Text oben beschreibt die Wand. Heute gilt dasselbe für jede Bauteilart, die
 | Wand | Einträge von Aufbau, Baustoffen und Oberflächen; Base und Top Storey mit Höhenlage; Verschneidungsgruppe und Sichtbarkeit des Layers; verbundene Wände; Decken, mit denen sie sich verschneidet; ihre Öffnungen und Eckfenster, deren zweiter Schenkel in ihr liegt | CAD-Attribute, Storeys |
 | Decke | CAD-Attribute, Storeys und Layer wie bei der Wand; Wände, mit denen sie sich verschneidet, samt deren Form | CAD-Attribute, Storeys |
 | Fenster, Tür | ihr Typ; ihre Wand samt deren Form; Baustoffe der Teile; die Decke darunter, wenn ab ihrer Oberkante gemessen; der Abstand, den eine Wandtasche hält | ihr Typ; ihre Wand und beim Eckfenster die des zweiten Schenkels, je mit CAD-Attributen und Storeys; die Decke darunter |
-| Freiform, Objekt | – | CAD-Attribute |
+| Freiform, Objekt | – | CAD-Attribute; als Subblock alle Hosts bis zum obersten Block mit deren CAD-Attributen |
+
+- **Verschachtelung** ([#640](https://github.com/ghostcrawler24/Formwerk/issues/640), [ADR 0022](0022-verschachtelung-und-promotion.md)): Der Schlüssel eines Hosts enthält die Subblocks, die seine Form ändern, auf jeder Ebene. Ob eine Art das tut, sagt ihr Modul mit `shapes_host`, heute nur Fenster und Tür; unter einem Subblock, der seinen Host nicht ändert, wird nicht weiter gesucht.
 
 - **Texte und Reihenfolge der Eingaben gehören zum Schlüssel.** Das Golden `crates/project-kernel/tests/cache_keys.rs` hält die Schlüssel aller Arten fest und prüft je Art, dass sich der Schlüssel genau mit den genannten Records ändert.
 - **Grundlage für den Element-Verweis (M11):** Nimmt ein Node das Ergebnis eines anderen Elements als Eingang ([ADR 0020](0020-grundsaetze-des-node-graphen.md)), gehört dieses Element mit seinem Record und seinen `shape_inputs` zu den Eingaben, so wie heute eine Decke im Schlüssel der Wand.

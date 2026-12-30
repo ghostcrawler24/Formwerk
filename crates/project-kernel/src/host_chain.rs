@@ -5,11 +5,13 @@
 
 use std::collections::BTreeSet;
 
+use crate::representation::string_field;
 use crate::{Object3d, ProjectSnapshot};
 
 /// The hosts above one 3D Object, up to its topmost Block.
 #[derive(Debug, Clone)]
 pub struct HostChain<'a> {
+    snapshot: &'a ProjectSnapshot,
     object: &'a Object3d,
     hosts: Vec<&'a Object3d>,
     end: ChainEnd<'a>,
@@ -44,7 +46,12 @@ impl<'a> HostChain<'a> {
             hosts.push(host);
             current = host;
         };
-        Self { object, hosts, end }
+        Self {
+            snapshot,
+            object,
+            hosts,
+            end,
+        }
     }
 
     /// The hosts from the object's own up to the topmost, each once; none for a 3D Object
@@ -61,6 +68,13 @@ impl<'a> HostChain<'a> {
             ChainEnd::Top => Some(self.hosts.last().copied().unwrap_or(self.object)),
             ChainEnd::MissingHost | ChainEnd::Circle(_) => None,
         }
+    }
+
+    /// The ID of the Base Storey the object stands on: that of its [`HostChain::top`], since a
+    /// Subblock has none of its own. `None` without a top or where that names none.
+    pub fn base_storey(&self) -> Option<&'a str> {
+        let record = self.snapshot.record(self.top()?.record_path())?;
+        string_field(record.json()?.get("references")?, "baseStorey")
     }
 
     /// Whether the object sits in itself, so that it is part of a circle of hosts. A 3D Object
@@ -90,13 +104,26 @@ pub(crate) fn hosted_in<'a, 'id>(
 where
     'a: 'id,
 {
+    hosted_where(snapshot, components, |_| true)
+}
+
+/// Those of [`hosted_in`] that `keep` holds for: one it does not hold for is left out with all
+/// that sits in it.
+pub(crate) fn hosted_where<'a, 'id>(
+    snapshot: &'a ProjectSnapshot,
+    components: impl IntoIterator<Item = &'id str>,
+    keep: impl Fn(&Object3d) -> bool,
+) -> Vec<&'a Object3d>
+where
+    'a: 'id,
+{
     let mut level = components.into_iter().collect::<Vec<&str>>();
     let mut known = level.iter().copied().collect::<BTreeSet<_>>();
     let mut all = Vec::new();
     while !level.is_empty() {
         let hosted = snapshot
             .objects_hosted_by(level.iter().copied())
-            .filter(|object| known.insert(object.id()))
+            .filter(|object| known.insert(object.id()) && keep(object))
             .collect::<Vec<_>>();
         level = hosted.iter().map(|object| object.id()).collect();
         all.extend(hosted);

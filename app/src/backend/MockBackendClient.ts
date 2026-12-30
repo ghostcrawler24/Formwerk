@@ -1763,12 +1763,12 @@ export class MockBackendClient implements BackendClient {
           return failure(`invalid criteria: criterion ${index + 1}: ${problem}`);
         }
       }
-      // `id` and `host` name an entity by its ID: either form finds it (#461), also in a branch
-      // that still has the Branch ID in its records.
+      // `id`, `host` and `block` name an entity by its ID: either form finds it (#461), also in a
+      // branch that still has the Branch ID in its records.
       const aliases = project.idAliases();
       criteria = criteria.map((criterion) => {
         const alias =
-          (criterion.field === "id" || criterion.field === "host") &&
+          ["id", "host", "block"].includes(criterion.field) &&
           criterion.operator !== "contains" &&
           typeof criterion.value === "string"
             ? aliases.find(
@@ -1821,6 +1821,7 @@ export class MockBackendClient implements BackendClient {
                 renovationStatus:
                   typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
                 function: null,
+                block: wall.entityId,
               };
               return criteria.every((criterion) => criterionHolds(criterion, properties));
             })
@@ -1850,6 +1851,7 @@ export class MockBackendClient implements BackendClient {
                     renovationStatus:
                       typeof values.renovationStatus === "string" ? values.renovationStatus : "new",
                     function: typeof values.function === "string" ? values.function : "floor",
+                    block: slab.entityId,
                   };
                   return criteria.every((criterion) => criterionHolds(criterion, properties));
                 })
@@ -1880,6 +1882,7 @@ export class MockBackendClient implements BackendClient {
                     doorType: opening.kind === "door" ? type : null,
                     typeRef: type,
                     host: opening.hostId,
+                    block: opening.hostId,
                   };
                   return criteria.every((criterion) => criterionHolds(criterion, properties));
                 })
@@ -1889,7 +1892,7 @@ export class MockBackendClient implements BackendClient {
         .concat(
           HIDES_NEW.includes(project.renovationFilter)
             ? []
-            : undrawnHits(criteria, project.components, storey, aliases, unselectableLayers),
+            : undrawnHits(criteria, project.state, storey, aliases, unselectableLayers),
         );
     });
   }

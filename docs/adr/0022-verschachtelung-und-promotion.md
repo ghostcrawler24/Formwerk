@@ -2,7 +2,7 @@
 
 Jedes Bauteil darf **Host** sein, auch ein Subblock, beliebig tief. Allein `references.hostRef` legt die Kette fest; alle Dateien einer Kette liegen **flach im Ordner ihres obersten Blocks**. Ein Detail von Fenster oder Tür wird auf Wunsch **gefördert** (Promotion): Es wird ein Subblock der neuen Art `part` mit eigener ID und Datei, und seine Werte **ziehen dorthin um**. Vorgeschlagen im Spec von M7 ([#572](https://github.com/ghostcrawler24/Formwerk/issues/572)), freigegeben vom Nutzer am 29.12.2026 (CP1), Einzelheiten beim Schneiden der Tickets am 30.12.2026 festgelegt.
 
-Mit [#637](https://github.com/ghostcrawler24/Formwerk/issues/637) gebaut sind die Regeln unter *Host-Kette*, *Ablage* (die Prüfung) und das Löschen über alle Ebenen, mit [#639](https://github.com/ghostcrawler24/Formwerk/issues/639) unter *Ablage* auch Umhängen, Teilen, Spiegeln, Kopien und der Ordner nach einem Merge. Alles Übrige ist hier entschieden und kommt mit den weiteren Tickets von M7.
+Mit [#637](https://github.com/ghostcrawler24/Formwerk/issues/637) gebaut sind die Regeln unter *Host-Kette*, *Ablage* (die Prüfung) und das Löschen über alle Ebenen, mit [#639](https://github.com/ghostcrawler24/Formwerk/issues/639) unter *Ablage* auch Umhängen, Teilen, Spiegeln, Kopien und der Ordner nach einem Merge, mit [#640](https://github.com/ghostcrawler24/Formwerk/issues/640) Cache-Key, Geschoss und Kriterien über die Kette. Alles Übrige ist hier entschieden und kommt mit den weiteren Tickets von M7.
 
 ## Regeln
 
@@ -20,7 +20,8 @@ Mit [#637](https://github.com/ghostcrawler24/Formwerk/issues/637) gebaut sind di
 - Die Datei eines Subblocks liegt auf jeder Ebene in `objects/<oberster Block>/<ID>.json`, nicht im Ordner seines direkten Hosts. Liegt sie woanders, ist das ein **Validation Error** (Code `subblockOutsideBlockFolder`), dessen Meldung den richtigen Pfad nennt.
 - **Umhängen, Teilen, Spiegeln** nehmen die ganze Kette mit, in den Ordner des neuen Blocks. **Kopien** (Kopieren, Multiplizieren, Einfügen) nehmen sie mit neuen IDs mit. Beim Teilen einer Wand bleiben Subblocks ohne Lage beim Teil mit der alten ID. Den Ordner wechselt eine Kette im Kernel nur über `RecordEdits::move_into_folder_of`, neue IDs bekommt sie nur über `copy_round`.
 - **Merge und „Aus Branch übernehmen“:** Hat eine Seite das Fenster umgehängt und die andere etwas hineingesetzt, liegt danach alles im Ordner des neuen Blocks, gleich in welchem es auf seiner Seite lag.
-- **Cache-Key:** Der Schlüssel eines Subblocks enthält alle Hosts bis zum Block, der eines Hosts seine Nachfahren, soweit sie seine Form ändern. Ohne Verschachtelung bleibt jeder Schlüssel, wie er war.
+- **Cache-Key:** Der Schlüssel eines Subblocks enthält alle Hosts bis zum Block, der eines Hosts seine Nachfahren, soweit sie seine Form ändern. Ohne Verschachtelung bleibt jeder Schlüssel, wie er war. Ob eine Art die Form ihres Hosts ändert, sagt ihr Modul (`shapes_host`, [#640](https://github.com/ghostcrawler24/Formwerk/issues/640)).
+- **Geschoss und Kriterien** ([#640](https://github.com/ghostcrawler24/Formwerk/issues/640)): Ein Subblock steht auf jeder Ebene auf dem Geschoss seines obersten Blocks (`HostChain::base_storey`). Das Kriterium `host` ist der direkte Host, `block` der oberste Block; ein Block ist sein eigener, `block is wall-001` trifft also die Wand und alles in ihr.
 
 ### Gefördertes Detail: `part`
 

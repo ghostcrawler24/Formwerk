@@ -13,8 +13,10 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::cache_inputs::{CacheInput, met_inputs, record_inputs, storey_output_inputs};
-use super::opening::inputs::hosted_inputs;
+use super::cache_inputs::{
+    CacheInput, hosted_inputs, met_inputs, record_inputs, storey_output_inputs,
+};
+use super::opening::inputs::leg_inputs;
 use super::thickness::{thickness_criteria, validate_thickness};
 use super::{ComponentModule, CriteriaValues};
 use crate::component_kind::ComponentKind;
@@ -179,7 +181,8 @@ impl ComponentModule for Wall {
         inputs
     }
 
-    /// Its shape, the slabs it is cut against and the openings it hosts (#331).
+    /// Its shape, the slabs it is cut against, the openings it hosts (#331) and the second legs of
+    /// corner windows in it (#440).
     fn cache_inputs(
         &self,
         snapshot: &ProjectSnapshot,
@@ -188,8 +191,9 @@ impl ComponentModule for Wall {
     ) -> Vec<CacheInput> {
         let mut inputs = self.shape_inputs(snapshot, json);
         inputs.extend(met_inputs(snapshot, partners));
+        inputs.extend(hosted_inputs(snapshot, json));
         if let Some(id) = string_field(json, "id") {
-            inputs.extend(hosted_inputs(snapshot, id));
+            inputs.extend(leg_inputs(snapshot, id));
         }
         inputs
     }

@@ -5,6 +5,7 @@ import type {
   CadAttributeEntry,
   CadAttributeKind,
   CadAttributeList,
+  ComponentEntry,
   Criterion,
   ParameterSetting,
   ProjectState,
@@ -12,6 +13,7 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { createdIds, type ChangeHandler } from "./Changes";
+import { useComponentListLoader } from "./ComponentListSource";
 import { valueOf } from "./ParameterForm";
 import type { SelectionUpdate } from "./Selection";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
@@ -40,6 +42,7 @@ type CriterionField =
   | "doorType"
   | "typeRef"
   | "host"
+  | "block"
   | "id";
 
 /** The operators of a criterion. */
@@ -54,6 +57,7 @@ type ValueKind =
   | { readonly kind: "attribute"; readonly attribute: CadAttributeKind }
   | { readonly kind: "openingType" }
   | { readonly kind: "host" }
+  | { readonly kind: "block" }
   | { readonly kind: "storey" }
   | { readonly kind: "status" }
   | { readonly kind: "function" }
@@ -130,7 +134,9 @@ const FIELDS: readonly {
     operators: ["is", "isNot"],
     value: { kind: "openingType" },
   },
-  { field: "host", label: "Wand", operators: ["is", "isNot"], value: { kind: "host" } },
+  // The component a Subblock sits in directly, and the topmost Block over all its hosts (#640).
+  { field: "host", label: "Host", operators: ["is", "isNot"], value: { kind: "host" } },
+  { field: "block", label: "Block", operators: ["is", "isNot"], value: { kind: "block" } },
   // Either form of the ID finds the component: its Main ID and the Branch ID it had before (#461).
   { field: "id", label: "ID", operators: ["is", "isNot", "contains"], value: { kind: "text" } },
 ];
@@ -188,8 +194,10 @@ const START: readonly Criterion[] = [{ field: "type", operator: "is", value: "wa
 interface Choices {
   readonly attributes: readonly CadAttributeList[];
   readonly storeys: ProjectState["storeys"];
-  /** The IDs of the walls of every Storey, for `host`. */
-  readonly walls: readonly string[];
+  /** The IDs of the walls of every Storey and of what else hosts a component, for `host`. */
+  readonly hosts: readonly string[];
+  /** The IDs of the Blocks of every Storey, for `block`. */
+  readonly blocks: readonly string[];
 }
 
 /**
@@ -199,7 +207,9 @@ interface Choices {
  * Aufbau and Baustoff are chosen from the entries of the project (`cadAttributes`, loaded
  * anew with every new `project`, so they follow „Attribute ändern“), with „keiner“ for
  * none; those of Geschoss from its Storeys; Höhe and Dicke are typed in the length unit of
- * the project, Name as a text.
+ * the project, Name as a text. Host is chosen from the walls and whatever else hosts a
+ * component, Block from the Blocks of the project; Block finds the Block itself and all that
+ * sits in it at any depth (#640).
  *
  * „Auswählen“, „Hinzufügen“ and „Abziehen“ send the criteria to „nach Kriterien
  * auswählen“ (`selectByCriteria`), which the core evaluates, for the Storey of the view
@@ -237,10 +247,23 @@ export function FindSelectPanel({
   const units = useUnits();
   const target = useCurrentSelectionTarget(targets);
   const attributes = useCadAttributes(project);
+  const components = useComponents();
+  const walls = project.scenes.flatMap((scene) => scene.walls.map((wall) => wall.entityId));
+  const slabs = project.scenes.flatMap((scene) =>
+    (scene.slabs ?? []).map((slab) => slab.entityId),
+  );
+  // What no scene draws, e.g. a Freiform, only the Bauteil-Liste has.
   const choices: Choices = {
     attributes,
     storeys: project.storeys,
-    walls: project.scenes.flatMap((scene) => scene.walls.map((wall) => wall.entityId)),
+    hosts: [...new Set([...walls, ...components.flatMap(({ hostId }) => hostId ?? [])])],
+    blocks: [
+      ...new Set([
+        ...walls,
+        ...slabs,
+        ...components.filter(({ hostId }) => hostId == null).map(({ id }) => id),
+      ]),
+    ],
   };
   const nextKey = useRef(0);
   const newKey = () => nextKey.current++;
@@ -581,7 +604,9 @@ function optionsOf(
         { value: NONE, label: "keiner" },
       ];
     case "host":
-      return choices.walls.map((id) => ({ value: id, label: id }));
+      return choices.hosts.map((id) => ({ value: id, label: id }));
+    case "block":
+      return choices.blocks.map((id) => ({ value: id, label: id }));
     default:
       return [];
   }
@@ -681,6 +706,24 @@ function criteriaRows(criteria: readonly Criterion[]): ParameterSetting[][] {
     { key: "operator", value: operator },
     { key: "value", value: typeof value === "number" || typeof value === "string" ? value : null },
   ]);
+}
+
+/** The Bauteil-Liste of the open project; empty until loaded or if the core cannot give it. */
+function useComponents(): readonly ComponentEntry[] {
+  const load = useComponentListLoader();
+  const [components, setComponents] = useState<readonly ComponentEntry[]>([]);
+  useEffect(() => {
+    let current = true;
+    void load().then((listed) => {
+      if (current) {
+        setComponents(listed.status === "ok" ? listed.data : []);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [load]);
+  return components;
 }
 
 /**

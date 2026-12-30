@@ -315,7 +315,7 @@ test("Layer, Aufbau, Baustoff and Geschoss take their value from the entries of 
     within(within(row).getByRole("combobox", { name: "Feld" }))
       .getAllByRole("option")
       .map((option) => option.textContent),
-  ).toEqual(["Typ", "Layer", "Aufbau", "Baustoff", "Geschoss", "Höhe", "Dicke", "Name", "Umbau-Status", "Funktion", "Fenstertyp", "Türtyp", "Fenster-/Türtyp", "Wand", "ID"]);
+  ).toEqual(["Typ", "Layer", "Aufbau", "Baustoff", "Geschoss", "Höhe", "Dicke", "Name", "Umbau-Status", "Funktion", "Fenstertyp", "Türtyp", "Fenster-/Türtyp", "Host", "Block", "ID"]);
 
   chooseField(row, "layer");
   await waitFor(() => expect(valueOptions(row)).toEqual(["Wand", "keiner"]));
@@ -368,7 +368,7 @@ test("a value that is no length is marked and sends nothing", async () => {
   );
 });
 
-test("Fenster-/Türtyp and Wand offer the types and the walls of the project and send them as criteria (#438)", async () => {
+test("Fenster-/Türtyp and Host offer the types and the walls of the project and send them as criteria (#438)", async () => {
   const backend = musterhausBackend();
   const selectByCriteria = vi.spyOn(backend, "selectByCriteria");
   await openPlan(backend);
@@ -434,4 +434,76 @@ test("„Typ ist Freiform“ finds the Freiform, and no imported Objekt (#554)",
     "storey-ground",
   );
   expect(within(panel()).getByRole("status")).toHaveTextContent("1 Treffer");
+});
+
+/** Musterhaus whose `wall-001` hosts a window, that a Freiform and that another one. */
+function nestedBackend(): MockBackendClient {
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: {
+      [FOLDER]: {
+        project: musterhaus(),
+        components: [
+          { id: "wall-001", objectType: "wall", storeyId: "storey-ground" },
+          { id: "window-001", objectType: "window", hostId: "wall-001" },
+          { id: "freeform-001", objectType: "freeform", hostId: "window-001" },
+          { id: "freeform-002", objectType: "freeform", hostId: "freeform-001" },
+          { id: "freeform-003", objectType: "freeform", storeyId: "storey-upper" },
+        ],
+      },
+    },
+  });
+}
+
+test("Host offers what hosts a component and Block every Block, and Block sends its ID (#640)", async () => {
+  const backend = nestedBackend();
+  const selectByCriteria = vi.spyOn(backend, "selectByCriteria");
+  await openPlan(backend);
+  const [row] = within(panel()).getAllByRole("listitem");
+  const walls = ["wall-001", "wall-002", "wall-003", "wall-004"];
+
+  chooseField(row, "host");
+  await waitFor(() => expect(valueOptions(row)).toEqual([...walls, "window-001", "freeform-001"]));
+  chooseField(row, "block");
+  expect(valueOptions(row)).toEqual([...walls, "freeform-003"]);
+  fireEvent.click(within(panel()).getByRole("button", { name: "Auswählen" }));
+
+  await waitFor(() =>
+    expect(selectByCriteria).toHaveBeenLastCalledWith(
+      [{ field: "block", operator: "is", value: "wall-001" }],
+      "storey-ground",
+    ),
+  );
+  // The wall and both Freiformen in it; no scene of the mock draws its window.
+  await waitFor(() => expect(within(panel()).getByRole("status")).toHaveTextContent("3 Treffer"));
+});
+
+test("the mock finds a component at any depth by Storey, Host and Block, like the core (#640)", async () => {
+  const backend = nestedBackend();
+  await backend.openProject(FOLDER);
+  const hits = async (field: string, value: string | null, storey: string | null = null) => {
+    const criteria = [
+      { field: "type", operator: "is", value: "freeform" },
+      { field, operator: "is", value },
+    ];
+    const found = await backend.selectByCriteria(criteria, storey);
+    return found.status === "ok" ? found.data : found.error;
+  };
+
+  expect(await hits("storey", "storey-ground")).toEqual(["freeform-001", "freeform-002"]);
+  expect(await hits("block", "wall-001", "storey-ground")).toEqual(["freeform-001", "freeform-002"]);
+  expect(await hits("block", "freeform-003")).toEqual(["freeform-003"]);
+  expect(await hits("host", "freeform-001")).toEqual(["freeform-002"]);
+  expect(await hits("host", null)).toEqual(["freeform-003"]);
+
+  const listed = await backend.componentList();
+  expect(
+    listed.status === "ok" && listed.data.map(({ id, storeyId }) => [id, storeyId]),
+  ).toEqual([
+    ["wall-001", "storey-ground"],
+    ["window-001", "storey-ground"],
+    ["freeform-001", "storey-ground"],
+    ["freeform-002", "storey-ground"],
+    ["freeform-003", "storey-upper"],
+  ]);
 });

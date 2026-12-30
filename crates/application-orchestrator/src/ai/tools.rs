@@ -156,12 +156,15 @@ fn select_by_criteria_tool() -> AiTool {
                       Felder: type (Bauteilart: wall, slab, window, door, freeform für eine \
                       Freiform, genericObject für ein Objekt), layer (Layer-ID), assembly \
                       (Assembly-ID, null für keine), buildingMaterial (Building-Material-ID), \
-                      storey (ID des Base Storey; bei Fenstern und Türen das der Wand), height \
+                      storey (ID des Base Storey; bei einem Subblock, z. B. einem Fenster, das \
+                      seines obersten Blocks), height \
                       und thickness (Gesamtdicke, beide in Metern), name, renovationStatus \
                       (existing, demolish oder new), function (Funktion einer Decke, z. B. \
                       floor), windowType und doorType (ID des Fenster- bzw. Türtyps), typeRef \
-                      (ID eines Fenster- oder Türtyps, null für ohne Typ), host (ID der Wand, \
-                      in der ein Fenster oder eine Tür steht), id (ID des Bauteils, die Main ID \
+                      (ID eines Fenster- oder Türtyps, null für ohne Typ), host (ID des Bauteils, \
+                      in dem ein Subblock direkt sitzt, z. B. der Wand eines Fensters; null: \
+                      ohne Host), block (ID des obersten Blocks: der Block selbst und alles, was \
+                      auf irgendeiner Ebene in ihm sitzt), id (ID des Bauteils, die Main ID \
                       oder die Branch ID, die es vorher hatte), connectedTo (ID einer Wand: die \
                       Wände, die mit ihr an einer Ecke oder einem T-Anschluss verbunden sind; \
                       null: ohne Verbindung), insideArea (ganz in einem Bereich des Grundrisses) \
@@ -173,7 +176,7 @@ fn select_by_criteria_tool() -> AiTool {
                       contains (ohne Groß-/Kleinschreibung). \
                       Der Wert ist Text für type, storey, name, renovationStatus, function und id, \
                       eine ID für layer, assembly, buildingMaterial, windowType, doorType, \
-                      typeRef, host und connectedTo, eine Zahl für height und thickness, für \
+                      typeRef, host, block und connectedTo, eine Zahl für height und thickness, für \
                       insideArea und touchesArea eine Liste von Punkten [x, y] in Metern: zwei \
                       gegenüberliegende Ecken eines Rechtecks, z. B. [[0, 0], [5, 4]], oder die \
                       Ecken eines Polygons der Reihe nach."

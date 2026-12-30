@@ -153,3 +153,21 @@ test("without a host above it, what sits in a window is the error of the core", 
     },
   });
 });
+
+test("what sits in a drawn window has the Storey and the Block of its wall (#640)", async () => {
+  const backend = await chainBackend();
+  const inBlock = await backend.selectByCriteria(
+    [{ field: "block", operator: "is", value: "wall-001" }],
+    "storey-ground",
+  );
+
+  expect(inBlock).toEqual({
+    status: "ok",
+    data: ["wall-001", "window-001", "freeform-001", "freeform-002"],
+  });
+  const listed = await backend.componentList();
+  expect(listed.status === "ok" && listed.data.map(({ id, storeyId }) => [id, storeyId])).toEqual([
+    ["freeform-001", "storey-ground"],
+    ["freeform-002", "storey-ground"],
+  ]);
+});

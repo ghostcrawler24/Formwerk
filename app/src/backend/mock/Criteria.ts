@@ -26,6 +26,7 @@ const CRITERION_OPERATORS: Record<string, readonly string[] | undefined> = {
   doorType: ["is", "isNot"],
   typeRef: ["is", "isNot"],
   host: ["is", "isNot"],
+  block: ["is", "isNot"],
   id: ["is", "isNot", "contains"],
 };
 
@@ -61,7 +62,8 @@ export function criterionProblem({ field, operator, value }: Criterion): string 
     field === "windowType" ||
     field === "doorType" ||
     field === "typeRef" ||
-    field === "host"
+    field === "host" ||
+    field === "block"
   ) {
     return typeof value === "string" || value === null
       ? null
