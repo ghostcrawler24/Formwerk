@@ -243,7 +243,7 @@ pub enum PullOutcome {
     /// Main ID out meanwhile (#463, ADR 0019), for the notice of the App; empty when none
     /// did.
     Merging {
-        merge: MergeState,
+        merge: Box<MergeState>,
         moved: Vec<MovedId>,
     },
 }
@@ -381,7 +381,10 @@ impl Orchestrator {
                     .collect()
             })
             .unwrap_or_default();
-        Ok(PullOutcome::Merging { merge, moved })
+        Ok(PullOutcome::Merging {
+            merge: Box::new(merge),
+            moved,
+        })
     }
 }
 
