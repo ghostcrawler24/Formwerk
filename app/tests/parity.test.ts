@@ -21,6 +21,7 @@ import type {
   Result,
   SceneOpening,
   SceneSlab,
+  SceneStair,
   SceneWall,
   StoreyScene,
 } from "../src/backend/BackendClient";
@@ -223,17 +224,6 @@ const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
         outlines: scene.outlines.filter(({ entityId }) => !above.has(entityId)),
       };
     },
-  },
-  {
-    name: "Treppe in der Szene",
-    why:
-      "Der Kern zeichnet Läufe und Podeste einer Treppe im Grundriss und ihren Körper in 3D " +
-      "(#605); der Mock hat für sie keinen Körper und führt sie neben den Szenen (Stairs.ts). " +
-      "Ihre Werte, auch die berechneten, vergleicht der Test.",
-    scene: (scene) => ({
-      ...scene,
-      outlines: scene.outlines.filter(({ entityId }) => !entityId.startsWith("stair-")),
-    }),
   },
   // Differences no Golden File plays (#302): named so that none is silent, without `scene`.
   {
@@ -576,7 +566,7 @@ function stateView(state: ProjectState): unknown {
 
 /**
  * What the mock must answer of the floor plan of a Storey like the core, in a project state or
- * on its own (#385): its walls and outlines, its slabs and openings where there are some.
+ * on its own (#385): its walls and outlines, its slabs, openings and stairs where there are some.
  */
 function sceneView(scene: StoreyScene): unknown {
   return {
@@ -589,6 +579,8 @@ function sceneView(scene: StoreyScene): unknown {
     ...((scene.openings ?? []).length > 0
       ? { openings: (scene.openings ?? []).map(slabView) }
       : {}),
+    // The stairs likewise (#609).
+    ...((scene.stairs ?? []).length > 0 ? { stairs: (scene.stairs ?? []).map(slabView) } : {}),
   };
 }
 
@@ -613,9 +605,9 @@ function wallView({ locked, aiAccess, proposed, connections, ...wall }: SceneWal
 
 /**
  * A slab of a scene without `locked` and `aiAccess` while they are the standard (#303); an
- * opening likewise (#331).
+ * opening (#331) and a stair (#609) likewise.
  */
-function slabView({ locked, aiAccess, ...slab }: SceneSlab | SceneOpening): unknown {
+function slabView({ locked, aiAccess, ...slab }: SceneSlab | SceneOpening | SceneStair): unknown {
   return {
     ...slab,
     ...(locked === true ? { locked } : {}),

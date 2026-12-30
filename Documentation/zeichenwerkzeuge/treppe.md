@@ -1,6 +1,6 @@
 # Treppe (`stair`)
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026; als Bauteilart gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603) (Felder, Steigungen, Prüfung, Mengen), Körper der massiven Treppe mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605), Grundriss mit [#606](https://github.com/ghostcrawler24/Formwerk/issues/606), Wangentreppe mit [#607](https://github.com/ghostcrawler24/Formwerk/issues/607); anlegen und bearbeiten mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604); Werkzeug und Handlauf folgen mit M6
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026; als Bauteilart gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603) (Felder, Steigungen, Prüfung, Mengen), Körper der massiven Treppe mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605), Grundriss mit [#606](https://github.com/ghostcrawler24/Formwerk/issues/606), Wangentreppe mit [#607](https://github.com/ghostcrawler24/Formwerk/issues/607); anlegen und bearbeiten mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604); Zeichenwerkzeug und Infobox mit [#609](https://github.com/ghostcrawler24/Formwerk/issues/609); Handlauf folgt mit M6
 
 Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein importiertes Objekt oder einen Grundkörper ersetzt werden (ADR [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md)). Der ADR wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
 
@@ -23,12 +23,16 @@ Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein 
 ## Bedienung
 
 ### Treppe anlegen
-<!-- Stichwörter: Stiege, zeichnen, setzen, Lauflinie, Podest, Steigung, Auftritt, Laufbreite, neue Treppe -->
-Ein Zeichenwerkzeug für die Treppe gibt es noch nicht; im Tab **KI** legt die KI sie an (Modus *Approval* oder *Full Access*).
-1. Geschoss unten und oben, den Verlauf der Lauflinie vom Antritt zum Austritt und die Laufbreite nennen.
-2. An jedem Knick der Lauflinie entsteht ein Podest. Anzahl Steigungen und Auftritt berechnet Formwerk aus der Höhe zwischen den Geschossen.
-3. Breite, Dicken, Baustoffe und die übrigen Werte ändert die KI ebenso.
-Die 3D-Ansicht zeigt die Treppe mit ihren Stufen, der Grundriss erst ihren Umriss. Den Ausschnitt in der Decke darüber zeichnet man als Aussparung der Decke.
+<!-- Stichwörter: Stiege, zeichnen, setzen, Lauflinie, Podest, Steigung, Auftritt, Laufbreite, Rechteck, neue Treppe -->
+1. Werkzeug **Treppe** (Taste T) einschalten. Die Treppe führt vom aktiven Geschoss zum nächsten darüber; ein anderes wählt das Feld *Oberes Geschoss* der Infobox. Gibt es keines darüber, zuerst unter *Geschosse* eines anlegen.
+2. Methode in der Infobox wählen: *Einzeln* oder *Rechteck*.
+3. *Einzeln*: die Lauflinie Punkt für Punkt vom Antritt zum Austritt klicken; jeder Knick ergibt ein Podest, so entstehen L- und U-Treppen. Doppelklick oder Enter beendet, Backspace nimmt den letzten Punkt zurück. *Rechteck*: zwei gegenüberliegende Ecken ergeben eine gerade Treppe entlang der längeren Seite.
+Anzahl Steigungen und Auftritt berechnet Formwerk aus der Höhe zwischen den Geschossen; der Hinweis nennt sie beim Zeichnen oder den Grund, warum dort keine Treppe möglich ist.
+Der Grundriss zeigt die Treppe bis zur Bruchlinie durchgezogen und darüber gestrichelt, die 3D-Ansicht ihre Stufen. Den Ausschnitt in der Decke darüber zeichnet man als Aussparung der Decke. Auch die KI legt Treppen an (Tab **KI**, Modus *Approval* oder *Full Access*).
+
+### Treppe einstellen und bearbeiten
+<!-- Stichwörter: Breite, Konstruktion, massiv, Wangentreppe, Wange, Setzstufe, Unterschneidung, Stufennummern, überschreiben -->
+Lage der Lauflinie, Laufbreite, Geschosse, Steigung und Konstruktionsart (massiv oder Wangentreppe) der ausgewählten Treppe stehen in der Infobox, alle Werte im Einstellungsdialog (Strg+T): auch Stufen, Podest, Wangen, Baustoffe und Stufennummern. Dort überschreiben zwei Felder die berechneten Steigungen und den Auftritt; ein leeres Feld setzt sie zurück. Verschieben, Drehen, Spiegeln, Erhöhen und Multiplizieren wirken wie bei der Wand.
 
 ## Normprüfung
 
@@ -41,36 +45,39 @@ Gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603). Eine T
 
 Die **Lauflinie** ist kein Parameter, sondern die Lage: `placement.walkingLine`, eine Liste von Punkten `[x, y]` in Metern vom Antritt unten zum Austritt oben, mit `placement.coordinateFrame` `project`.
 
-Fehlt ein Feld, gilt der Standardwert der Tabelle. Er ist zugleich der Wert einer neuen Treppe. Wo der Spec die Zahl offen ließ, steht ein in der Schweiz für Treppen in Wohnungen üblicher Wert.
+## Feldtabelle
 
-| Feld im Record | Bedeutung | Standard |
-| --- | --- | --- |
-| `parameters.form` | `landing` (Podest an jedem Knick), `winder` (gewendelt), `spiral` (Spindel); die letzten zwei sind experimentell und bis [#611](https://github.com/ghostcrawler24/Formwerk/issues/611) ein Validation Error | `landing` |
-| `parameters.walkingLineSide` | Lage der Lauflinie im Lauf, aufwärts gesehen: `center`, `left` (an der linken Kante) oder `right` | `center` |
-| `parameters.width` | Laufbreite, größer als 0; das Außenmaß, auch mit Wangen | 1.00 m |
-| `references.baseStorey`, `parameters.baseOffset` | Bezugsgeschoss mit Versatz | –, 0 |
-| `references.topStorey`, `parameters.topOffset` | Oberes Geschoss mit Versatz, Pflicht; es liegt höher als das Bezugsgeschoss | –, 0 |
-| `parameters.riserMode` | `targetRiser` (Zielsteigung) oder `stepRule` (Schrittmaßregel) | `targetRiser` |
-| `parameters.targetRiser` | Zielsteigung, nur bei `targetRiser` | 0.175 m |
-| `parameters.stepRule` | Schrittmaß 2 Steigungen + 1 Auftritt, nur bei `stepRule` | 0.63 m |
-| `parameters.riserCountOverride` | Anzahl Steigungen überschreiben, ganze Zahl ab 2 | keiner |
-| `parameters.goingOverride` | Auftritt überschreiben, größer als 0 | keiner |
-| `parameters.construction` | `solid` (massiv mit Laufplatte) oder `stringer` (Wangentreppe) | `solid` |
-| `parameters.waist.thickness`, `.materialRef` | Laufplatte quer zur Neigung, nur bei `solid` | 0.18 m |
-| `parameters.stringer.side`, `.height`, `.thickness`, `.materialRef` | Wange, nur bei `stringer`; Seite `both`, `left` oder `right`, Höhe quer zur Neigung, Dicke quer zum Lauf ([Wangen](#wangen)) | `both`, 0.30 m, 0.05 m |
-| `parameters.tread.thickness`, `.nosing`, `.materialRef` | Trittstufe; die Unterschneidung darf 0 sein | 0.04 m, 0.03 m |
-| `parameters.riser.closed`, `.thickness` | Setzstufe geschlossen oder offen; Dicke nur, wenn geschlossen | `true`, 0.02 m |
-| `parameters.landing.length` | Podestlänge an der Außenkante | Laufbreite |
-| `parameters.landing.thickness`, `.materialRef` | Podest | 0.20 m |
-| `parameters.handrail.enabled` | Handlauf; die übrigen Felder gelten nur mit `true` | `false` |
-| `parameters.handrail.side`, `.height`, `.wallOffset`, `.materialRef` | Seite, Höhe über der Vorderkante der Stufen, Abstand zur Wand, Baustoff | `both`, 0.90 m, 0.05 m |
-| `parameters.handrail.profileRef` | Profil; Projekte haben noch keine Profile (M11.2), darum ist jeder Wert ein Validation Error | keiner (Standardprofil) |
-| `parameters.plan.numbers` | Stufennummern im Grundriss | `false` |
-| `layerRef`, Schnittkontur | wie bei jedem Bauteil | – |
+Die Parameterliste der Treppe (`parameter_list("stair")`), Längen in m. Fehlt ein Feld, gilt der Standardwert der Tabelle. Er ist zugleich der Wert einer neuen Treppe. Wo der Spec die Zahl offen ließ, steht ein in der Schweiz für Treppen in Wohnungen üblicher Wert.
+
+| Schlüssel | Beschriftung | Gruppe | Art, Grenzen, Bedingung | Standard (neue Treppe) | im Record |
+| --- | --- | --- | --- | --- | --- |
+| `form` | Form | Geometrie | Auswahl `landing` (Mit Podest), `winder` (Gewendelt), `spiral` (Spindel); die letzten zwei experimentell und bis [#611](https://github.com/ghostcrawler24/Formwerk/issues/611) ein Validation Error | `landing` | `parameters.form` |
+| `walkingLineSide` | Lage der Lauflinie | Geometrie | Auswahl `center` (Mitte), `left` (Links, an der linken Kante), `right` (Rechts), aufwärts gesehen | `center` | `parameters.walkingLineSide` |
+| `width` | Laufbreite | Geometrie | Länge > 0; das Außenmaß, auch mit Wangen | 1.00 m | `parameters.width` |
+| `baseStorey` | Bezugsgeschoss | Geschosse | Verweis auf einen Storey; nicht in den Werkzeug-Voreinstellungen | das Geschoss, auf dem gezeichnet wird | `references.baseStorey` |
+| `baseOffset` | Versatz | Geschosse | Länge | 0 | `parameters.baseOffset` |
+| `topStorey` | Oberes Geschoss | Geschosse | Verweis auf einen Storey, Pflicht; höher als das Bezugsgeschoss; ohne Wert in den Werkzeug-Voreinstellungen | das nächste über dem Bezugsgeschoss (Werkzeug) | `references.topStorey` |
+| `topOffset` | Versatz oben | Geschosse | Länge | 0 | `parameters.topOffset` |
+| `riserMode` | Steigung nach | Steigung | Auswahl `targetRiser` (Zielsteigung), `stepRule` (Schrittmaßregel) | `targetRiser` | `parameters.riserMode` |
+| `targetRiser` | Zielsteigung | Steigung | Länge > 0; nur bei `riserMode` = `targetRiser` | 0.175 m | `parameters.targetRiser` |
+| `stepRule` | Schrittmaß | Steigung | Länge > 0, 2 Steigungen + 1 Auftritt; nur bei `riserMode` = `stepRule` | 0.63 m | `parameters.stepRule` |
+| `riserCountOverride` | Steigungen überschreiben | Steigung | ganze Zahl ab 2, darf leer sein | – (berechnet) | `parameters.riserCountOverride` |
+| `goingOverride` | Auftritt überschreiben | Steigung | Länge > 0, darf leer sein | – (berechnet) | `parameters.goingOverride` |
+| `totalHeight`, `riserCount`, `riserHeight`, `going`, `runLength` | Gesamthöhe, Anzahl Steigungen, Steigungshöhe, Auftritt, Lauflänge (ohne Podeste) | Steigung | berechnet, nur lesbar; nicht in den Werkzeug-Voreinstellungen | – | nie gespeichert |
+| `construction` | Konstruktionsart | Konstruktion | Auswahl `solid` (Massiv, mit Laufplatte), `stringer` (Wangentreppe) | `solid` | `parameters.construction` |
+| `waist.thickness`, `waist.materialRef` | Dicke, Baustoff Laufplatte | Konstruktion | Länge > 0, quer zur Neigung; Baustoff; nur bei `construction` = `solid` | 0.18 m, „Allgemein“ | `parameters.waist` |
+| `stringer.side`, `stringer.height`, `stringer.thickness`, `stringer.materialRef` | Seite, Höhe, Dicke, Baustoff Wange | Konstruktion | Auswahl `both`, `left`, `right`; Längen > 0, die Höhe quer zur Neigung, die Dicke quer zum Lauf ([Wangen](#wangen)); Baustoff; nur bei `construction` = `stringer` | `both`, 0.30 m, 0.05 m, „Allgemein“ | `parameters.stringer` |
+| `tread.thickness`, `tread.nosing`, `tread.materialRef` | Dicke Trittstufe, Unterschneidung, Baustoff Stufe | Stufen | Länge > 0; Länge ≥ 0; Baustoff | 0.04 m, 0.03 m, „Allgemein“ | `parameters.tread` |
+| `riser.closed`, `riser.thickness` | Setzstufe geschlossen, Dicke Setzstufe | Stufen | ja/nein; Länge > 0, nur wenn geschlossen | ja, 0.02 m | `parameters.riser` |
+| `landing.length` | Podestlänge | Podest | Länge > 0 an der Außenkante, darf leer sein | – (Laufbreite) | `parameters.landing.length` |
+| `landing.thickness`, `landing.materialRef` | Dicke, Baustoff Podest | Podest | Länge > 0; Baustoff | 0.20 m, „Allgemein“ | `parameters.landing` |
+| `handrail.enabled` | Handlauf | Handlauf | ja/nein; die übrigen Felder des Handlaufs gelten nur mit ja | nein | `parameters.handrail.enabled` |
+| `handrail.side`, `handrail.height`, `handrail.wallOffset`, `handrail.materialRef` | Seite, Höhe, Abstand zur Wand, Baustoff Handlauf | Handlauf | Auswahl `both`, `left`, `right`; Höhe > 0 über der Vorderkante der Stufen; Abstand ≥ 0; Baustoff | `both`, 0.90 m, 0.05 m, „Allgemein“ | `parameters.handrail` |
+| `handrail.profileRef` | Profil Handlauf | Handlauf | Projekte haben noch keine Profile (M11.2), darum ist jeder Wert ein Validation Error | – (Standardprofil) | `parameters.handrail.profileRef` |
+| `plan.numbers` | Stufennummern | Darstellung | ja/nein, im Grundriss | nein | `parameters.plan.numbers` |
+| `layerRef`, Schnittkontur, Umbau-Status | wie bei jedem Bauteil | Darstellung | | Layer „Wand“, sonst der erste | wie bei jedem Bauteil |
 
 Eine neue Treppe bekommt als Baustoff jedes Teils den Baustoff „Allgemein“; ohne `materialRef` hat das Teil keinen. Werte eines Teils, das gerade nicht gilt (z. B. `waist` bei einer Wangentreppe), bleiben im Record stehen und wirken nicht.
-
-**Nur lesbar**, berechnet: `totalHeight` (Gesamthöhe), `riserCount` (Anzahl Steigungen), `riserHeight` (Steigungshöhe), `going` (Auftritt), `runLength` (Lauflänge ohne Podeste).
 
 ## Aufteilung der Lauflinie
 
@@ -143,16 +150,41 @@ Validation Errors sind: weniger als zwei Punkte, zwei gleiche Punkte hintereinan
 
 ## Anlegen
 
-Gebaut mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) als Befehl `createStair` (Kernel `ProjectChange::CreateStair`, [`stair_creation.rs`](../../crates/project-kernel/src/stair_creation.rs)); das Zeichenwerkzeug folgt mit [#609](https://github.com/ghostcrawler24/Formwerk/issues/609). Ein Undo-Schritt „Treppe anlegen“.
+Gebaut mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) als Befehl `createStair` (Kernel `ProjectChange::CreateStair`, [`stair_creation.rs`](../../crates/project-kernel/src/stair_creation.rs)); aus der UI ruft ihn das [Werkzeug](#zeichnen) auf. Ein Undo-Schritt „Treppe anlegen“.
 
 - **Eingabe:** `baseStorey`, `topStorey` (beide Pflicht, sie gewinnen über die Parameter), `walkingLine` vom Antritt zum Austritt und `parameters` mit den Schlüsseln der Parameterliste.
 - **Startwerte:** die Standardwerte der Tabelle, darüber die Parameter. Alle Werte stehen im Record, auch die eines Teils, das es gerade nicht gibt, damit es beim Einschalten seinen Baustoff hat. Ohne `layerRef` liegt die Treppe auf dem Layer „Wand“, sonst auf dem ersten.
 - **Voreinstellung:** Werkzeug `stair`. Fehlt ein Eintrag im Projekt, fällt er mit Hinweis zurück: der Layer auf den ersten, ein Baustoff auf keinen („…; die Treppe hat keinen „Baustoff Stufe“.“). Zu einem Teil, das die Treppe nicht hat, gibt es keinen Hinweis.
 - **Ungültig** ist ein unbekannter oder berechneter Wert und einer, der nicht gilt (z. B. `waist.thickness` bei einer Wangentreppe). Eine Lauflinie ohne Platz und falsche Geschosse blockieren mit „Die Treppe wurde nicht angelegt: …“.
 
+## Zeichnen
+
+Gebaut mit [#609](https://github.com/ghostcrawler24/Formwerk/issues/609) (`workspace/StairTool.ts`): Werkzeug *Treppe* in der Werkzeugleiste, Taste **T**. Es fängt wie die Wand; Ziffern öffnen das Eingabefeld am Zeiger.
+
+- **Methode *Einzeln*:** die Lauflinie Punkt für Punkt vom Antritt zum Austritt. Jeder Knick ergibt ein Podest, so entstehen L- und U-Treppen. Doppelklick oder Enter beendet am letzten Punkt, Backspace nimmt einen Punkt zurück, Escape bricht ab.
+- **Methode *Rechteck*:** zwei gegenüberliegende Ecken ergeben eine gerade Treppe. Sie läuft entlang der längeren Seite von der ersten Ecke weg; die kürzere Seite ist die Laufbreite, statt der aus der Voreinstellung. Bei gleich langen Seiten läuft sie waagrecht.
+- **Lage der Lauflinie** steht vor dem Zeichnen in der Infobox des Werkzeugs und danach in der der gewählten Treppe. Nach dem Zeichnen bleibt die Lauflinie liegen, und der Lauf rückt.
+- **Oberes Geschoss:** das nächste über dem aktiven. Die Infobox bietet alle darüber an; die Wahl gilt je Geschoss für die Sitzung. Gibt es keines, sagt es der Hinweis, und Klicks tun nichts.
+- **Vorschau:** Läufe, Stufenkanten, Podeste und die Lauflinie mit Pfeil, aus derselben Aufteilung wie im Kern (`plan/StairLayout.ts`). Der Hinweis nennt Steigungen und Auftritt, z. B. „18 × 0.167 m, Auftritt 0.235 m“.
+- **Keine Treppe möglich:** Die Vorschau zeigt nur die Lauflinie, und der Hinweis nennt den Grund (z. B. „Ein Stück der Lauflinie ist zu kurz für das Podest in Laufbreite“). Beenden legt dann nichts an; die Linie bleibt stehen und lässt sich weiterzeichnen.
+
+## Infobox
+
+Gebaut mit [#609](https://github.com/ghostcrawler24/Formwerk/issues/609) (`workspace/StairInfobox.ts`), für das aktive Werkzeug und für genau eine gewählte Treppe: Lage der Lauflinie, Laufbreite, Geschosse mit Versatz, *Steigung nach* mit Zielsteigung oder Schrittmaß, Konstruktionsart, Konturstift, Layer und Umbau-Status. Bei einer gewählten Treppe stehen dazu die berechneten Werte nur lesbar: Steigungen (Anzahl × Höhe), Auftritt, Gesamthöhe und Lauflänge.
+
+Alle Parameter hat der [Einstellungsdialog](../ui/ui-README.md#einstellungsdialog) (Strg+T). Dort überschreiben *Steigungen überschreiben* und *Auftritt überschreiben* die berechneten Werte; ein leeres Feld setzt sie zurück. Die Infobox zeigt einen überschriebenen Wert mit „(überschrieben)“.
+
+## Voreinstellung
+
+- **Gespeichert** in `tool-presets.json` im nutzerlokalen Ordner (nie in Git), Werkzeug `stair`, mit den Schlüsseln der [Feldtabelle](#feldtabelle). Nicht darin: `baseStorey` und die berechneten Werte. `topStorey` bleibt leer, weil das Werkzeug das obere Geschoss bestimmt; der Dialog der Voreinstellungen zeigt das Feld nicht.
+- **Anfangswerte** ohne gespeicherte Werte: die Spalte *Standard* der Feldtabelle.
+- **Rückfälle** beim Anlegen, je mit Hinweis: siehe [Anlegen](#anlegen).
+- **Nicht darin** (gilt für die Sitzung): die Methode und das obere Geschoss.
+- **Bedienung:** Doppelklick auf das Werkzeug *Treppe*, *Einstellungen › Werkzeug-Voreinstellungen: Treppe* oder Strg+T ohne Auswahl öffnen den Dialog; die Infobox des Werkzeugs ändert die Werte direkt. Pipette und Spritze lesen bzw. übertragen sie wie bei der Wand.
+
 ## Bearbeiten
 
-Gebaut mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) im Kern, für UI und KI; im Grundriss anfassen kann man sie erst mit dem Werkzeug.
+Gebaut mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) im Kern, für UI und KI; im Grundriss seit [#609](https://github.com/ghostcrawler24/Formwerk/issues/609) über Pet Palette, Tastenkürzel und Kontextmenü wie bei der Wand. Ein Klick auf eine gewählte Treppe startet *Verschieben*.
 
 - **Verschieben, Drehen, Spiegeln** (auch als Kopie und beim Multiplizieren) bewegen die Lauflinie. Spiegeln tauscht links und rechts bei der Lage der Lauflinie, der Wange und dem Handlauf; der Antritt bleibt der Antritt.
 - **Erhöhen** ändert nur den Versatz unten (`baseOffset`), wie bei der [Wand](wand.md) mit oberem Geschoss: Das obere Ende bleibt an seinem Geschoss.

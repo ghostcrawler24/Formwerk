@@ -267,6 +267,21 @@
                     "pen": 1,
                     "kind": "cut"
                   }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        5.2,
+                        2.0
+                      ]
+                    ]
+                  }
                 ]
               },
               {

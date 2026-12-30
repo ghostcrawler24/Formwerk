@@ -1938,7 +1938,7 @@ export class MockBackendClient implements BackendClient {
             ? []
             : undrawnHits(criteria, project.components, storey, aliases, unselectableLayers),
         )
-        // The stairs (#604), which no scene draws either.
+        // The stairs (#604), which the state keeps beside its scenes.
         .concat(
           stairHits(
             state,

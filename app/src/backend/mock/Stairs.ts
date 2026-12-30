@@ -1,11 +1,17 @@
 /*
- * The stairs of the mock (#604): what a stair is beside the scenes, which do not draw it, its
- * values with the computed ones, the kernel's checks of it, and how a change of the other
- * components takes the stairs of a selection along.
+ * The stairs of the mock (#604): what a stair is beside the scenes, which draw it
+ * (`StairScene.ts`), its values with the computed ones, the kernel's checks of it, and how a
+ * change of the other components takes the stairs of a selection along.
  */
 
 import type { Criterion, ParameterValue, ProjectDiagnostic } from "../BackendClient";
 import { PLANE_TOLERANCE } from "../../plan/Plane";
+import {
+  NO_WALKING_LINE,
+  StairLayoutError,
+  stairLayout,
+  type StairLayout,
+} from "../../plan/StairLayout";
 import { roundCoordinate } from "../../plan/WallPlan";
 import type { MockAttributeEntry, MockAttributes } from "./Attributes";
 import { criterionHolds, idProperties, type CriterionProperties } from "./Criteria";
@@ -15,7 +21,6 @@ import {
   type MockChange,
   type MockProjectState,
 } from "./MockProject";
-import { NO_WALKING_LINE, stairLayout, type MockStairLayout } from "./StairLayout";
 import {
   stairApplies,
   stairMaterials,
@@ -80,10 +85,13 @@ function extentOf(state: MockProjectState, { values }: MockStair): [number, numb
 }
 
 /**
- * The layout of `stair` in the project of `state`, or the end of the kernel's message why it has
- * none; `null` without a Storey at its base or its top.
+ * The layout of `stair` in the project of `state`, or why it has none; `null` without a Storey
+ * at its base or its top.
  */
-function layoutOf(state: MockProjectState, stair: MockStair): MockStairLayout | string | null {
+export function layoutOf(
+  state: MockProjectState,
+  stair: MockStair,
+): StairLayout | StairLayoutError | null {
   const { walkingLine, values } = stair;
   const extent = extentOf(state, stair);
   if (extent === null) {
@@ -119,7 +127,11 @@ export function stairParameters(
     return null;
   }
   const layout = layoutOf(state, stair);
-  return { ...stair.values, ...(layout === null || typeof layout === "string" ? {} : layout) };
+  if (layout === null || layout instanceof StairLayoutError) {
+    return { ...stair.values };
+  }
+  const { totalHeight, riserCount, riserHeight, going, runLength } = layout;
+  return { ...stair.values, totalHeight, riserCount, riserHeight, going, runLength };
 }
 
 /**
@@ -248,8 +260,8 @@ export function stairErrors(
         own.push(NO_WALKING_LINE);
       }
       const layout = own.length === 0 ? layoutOf(state, stair) : null;
-      if (typeof layout === "string") {
-        own.push(layout);
+      if (layout instanceof StairLayoutError) {
+        own.push(layout.message);
       } else if (layout !== null) {
         own.push(...stepErrors(layout, values));
       }
@@ -269,7 +281,7 @@ export function stairErrors(
  * would reach down to the one below it, a riser board as thick as a tread is deep, stringers
  * that leave no width for the steps (#607).
  */
-function stepErrors(layout: MockStairLayout, values: MockStairValues): string[] {
+function stepErrors(layout: StairLayout, values: MockStairValues): string[] {
   const reaches = (key: string, limit: number) =>
     Number(values[key] ?? 0) >= limit - PLANE_TOLERANCE;
   const width = Number(values.width);

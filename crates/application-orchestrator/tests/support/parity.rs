@@ -810,7 +810,7 @@ fn state_view(state: &ProjectState) -> Value {
 }
 
 /// What the mock must answer of the floor plan of a Storey the same, in a project state or
-/// on its own (#385): its walls and outlines, its slabs and openings where there are some.
+/// on its own (#385): its walls and outlines, its slabs, openings and stairs where there are some.
 fn scene_view(scene: &Value) -> Value {
     let mut view = json!({
         "storeyId": scene["storeyId"],
@@ -830,6 +830,13 @@ fn scene_view(scene: &Value) -> Value {
         .is_some_and(|openings| !openings.is_empty())
     {
         view["openings"] = each(&scene["openings"], slab_view);
+    }
+    // The stairs only where there are some, likewise (#609).
+    if scene["stairs"]
+        .as_array()
+        .is_some_and(|stairs| !stairs.is_empty())
+    {
+        view["stairs"] = each(&scene["stairs"], slab_view);
     }
     view
 }

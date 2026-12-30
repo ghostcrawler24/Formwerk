@@ -13,7 +13,7 @@ use super::source::{ComponentSource, PlanPieces};
 use super::stair_plan::StairPlan;
 use super::types::{
     GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
-    SceneLine, SceneMesh, SceneOutline,
+    SceneLine, SceneMesh, SceneOutline, SceneStair,
 };
 use crate::AiAccess;
 
@@ -145,6 +145,15 @@ impl ComponentSource for StairSource {
                 .collect(),
             lines,
         }
+    }
+
+    fn scene_stair(&self) -> Option<SceneStair> {
+        Some(SceneStair {
+            entity_id: self.entity_id().to_string(),
+            walking_line: self.stair().walking_line().to_vec(),
+            locked: false,
+            ai_access: AiAccess::Free,
+        })
     }
 }
 

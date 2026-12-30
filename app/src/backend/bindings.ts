@@ -5662,6 +5662,29 @@ from: [number, number];
  */
 to: [number, number] }
 /**
+ * A stair of a Storey's scene (#609), as the tools work with it.
+ */
+export type SceneStair = { 
+/**
+ * ID of the stair's 3D Object.
+ */
+entityId: string; 
+/**
+ * The Walking Line in plan as drawn (`placement.walkingLine`), `[x, y]` in metres: from the
+ * Antritt at the bottom to the Austritt at the top.
+ */
+walkingLine: ([number, number])[]; 
+/**
+ * Whether the stair's Layer is locked (#171). Optional in TypeScript, so that a stair
+ * without it is open.
+ */
+locked?: boolean; 
+/**
+ * Whether the AI may change the stair (#225). Optional in TypeScript, so that a stair
+ * without it is free.
+ */
+aiAccess?: AiAccess }
+/**
  * A Surface (CAD Attribute): how the layers of a Building Material look in 3D.
  */
 export type SceneSurface = { 
@@ -5964,7 +5987,14 @@ renovationColors?: SceneRenovationColor[] | null;
  * is missing here. Optional in TypeScript, so that a scene without it has no openings;
  * the core always sends it.
  */
-openings?: SceneOpening[] | null }
+openings?: SceneOpening[] | null; 
+/**
+ * The stairs that stand on the Storey with typed stair parameters (#609), in the order of
+ * the project's 3D Objects. Their meshes stand in `meshes`, their runs and landings in
+ * `outlines`. Optional in TypeScript, so that a scene without it has no stairs; the core
+ * always sends it.
+ */
+stairs?: SceneStair[] | null }
 /**
  * An entry Formwerk supplies, from which a new entry can start.
  */

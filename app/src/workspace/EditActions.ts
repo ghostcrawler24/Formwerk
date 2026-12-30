@@ -18,6 +18,7 @@ import type {
   ProjectStorey,
   SceneOpening,
   SceneSlab,
+  SceneStair,
   SceneWall,
 } from "../backend/BackendClient";
 import { useBackendActivity } from "../backend/BackendContext";
@@ -75,6 +76,9 @@ const NO_SLABS: readonly SceneSlab[] = [];
 
 /** No openings, the same list on every render. */
 const NO_OPENINGS: readonly SceneOpening[] = [];
+
+/** No stairs, the same list on every render. */
+const NO_STAIRS: readonly SceneStair[] = [];
 
 /**
  * The Edit Actions in their order, which is the order of the Pet Palette on each kind of
@@ -199,6 +203,8 @@ export interface RefusalPlace {
   readonly slabs: readonly SceneSlab[];
   /** The windows and doors of the view (#337), which decide what the Pet Palette offers. */
   readonly openings?: readonly SceneOpening[];
+  /** The stairs of the view (#609), which decide it as well. */
+  readonly stairs?: readonly SceneStair[];
 }
 
 /** A click on a hotspot of the selection, from which an Edit Action starts. */
@@ -236,6 +242,8 @@ export interface EditActionContext {
   readonly slabs?: readonly SceneSlab[];
   /** The windows and doors of the Storey of the view (#337), e.g. which of the selection move along. */
   readonly openings?: readonly SceneOpening[];
+  /** The stairs of the Storey of the view (#609). */
+  readonly stairs?: readonly SceneStair[];
   /** The input aids (Eingabehilfen) with the track of the view, for the drawing aid. */
   readonly aids: InputAids;
   /** Takes the answer of the backend to its change, the end of a tool, which clears the track. */
@@ -288,8 +296,8 @@ function offered(
 }
 
 /**
- * How many of `selection` no tool draws, i.e. are none of `walls` and of the slabs and openings
- * at `place`; none where `place` is not given and so the slabs are not known.
+ * How many of `selection` no tool draws, i.e. are none of `walls` and of the slabs, openings and
+ * stairs at `place`; none where `place` is not given and so the slabs are not known.
  */
 function withoutTool(
   selection: ReadonlySet<string>,
@@ -299,7 +307,7 @@ function withoutTool(
   if (place === undefined) {
     return "none";
   }
-  const scene = { walls, slabs: place.slabs, openings: place.openings };
+  const scene = { walls, slabs: place.slabs, openings: place.openings, stairs: place.stairs };
   const count = [...selection].filter((id) => componentOf(scene, id) === null).length;
   return count === 0 ? "none" : count === selection.size ? "all" : "some";
 }
@@ -318,6 +326,12 @@ function selectedOpenings(
     kinds: new Set(kindOf.values()),
     only: selection.size > 0 && kindOf.size === selection.size,
   };
+}
+
+/** Whether `selection` holds stairs of `place` and nothing else. */
+function onlyStairs(selection: ReadonlySet<string>, place: RefusalPlace | undefined): boolean {
+  const stairs = new Set((place?.stairs ?? []).map(({ entityId }) => entityId));
+  return selection.size > 0 && [...selection].every((id) => stairs.has(id));
 }
 
 /** Whether `action` is for windows or doors only. */
@@ -353,10 +367,13 @@ export function petPaletteActions(
     );
   }
   const openings = selectedOpenings(selection, place);
+  const stairs = onlyStairs(selection, place);
   return offered(
     actions.filter(
       (action) =>
         action.hotspots.includes(kind) &&
+        // On stairs alone nothing of the walls and slabs, e.g. „Versetzen“ (#609).
+        (!stairs || action.kinds.includes("stair")) &&
         (openings.only ? isForAll(action, openings.kinds) : !isForOpenings(action)),
     ),
     selection,
@@ -478,6 +495,7 @@ export function useEditActions({
   walls,
   slabs = NO_SLABS,
   openings = NO_OPENINGS,
+  stairs = NO_STAIRS,
   aids,
   handleChange,
   handleCommand,
@@ -510,6 +528,7 @@ export function useEditActions({
     walls,
     slabs,
     openings,
+    stairs,
     aids,
     handleChange,
     handleCommand,
@@ -555,7 +574,7 @@ export function useEditActions({
 
   // What the keys start transforms the selection, which the kernel refuses for a component
   // without an axis or an outline.
-  const body: RefusalPlace = { hotspot: { kind: "body", entityId: "" }, slabs, openings };
+  const body: RefusalPlace = { hotspot: { kind: "body", entityId: "" }, slabs, openings, stairs };
   const transformable = withoutTool(selection.ids, walls, body) === "none";
   const keys: Shortcuts = Object.fromEntries(
     EDIT_ACTIONS.flatMap((action) =>
@@ -592,6 +611,7 @@ export function useEditActions({
           hotspot: palette.click.hotspot,
           slabs,
           openings,
+          stairs,
         }).map(
           ({ action, reason }, index): PetPaletteEntry => ({
             name: action.name,
@@ -643,6 +663,7 @@ export function useEditActions({
         hotspot,
         slabs,
         openings,
+        stairs,
       });
       const started =
         first !== undefined &&

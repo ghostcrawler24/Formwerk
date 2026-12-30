@@ -64,6 +64,7 @@ export type {
   SceneSlab,
   SceneSlope,
   SceneSlopeDivider,
+  SceneStair,
   SceneSurface,
   SceneWall,
   SlabFromWalls,

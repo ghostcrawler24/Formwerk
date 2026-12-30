@@ -144,3 +144,34 @@ test("a stair of another branch comes with the merge", async () => {
     "stair-002",
   ]);
 });
+
+test("the floor plan draws the stair up to the cut plane solid, beyond it dashed, with break line, arrow and dot (#609)", async () => {
+  const backend = await withStair();
+
+  const scene = async () => (await data(backend.openProject(FOLDER))).scenes[0];
+  const { stairs, outlines, lines, cutPolygons, meshes } = await scene();
+  expect(stairs).toMatchObject([{ entityId: "stair-001", walkingLine: [[1, 2], [5.2, 2]] }]);
+  // One run, 1 m wide around its Walking Line.
+  expect(outlines).toMatchObject([
+    { entityId: "stair-001", kind: "cut", points: [[1, 1.5], [5.2, 1.5], [5.2, 2.5], [1, 2.5]] },
+  ]);
+  const [breakLine, ...others] = lines.filter(({ kind }) => kind === "contour");
+  expect(others).toEqual([]);
+  // Of 2.8 m the cut plane reaches 1.1 m: 6.29 of 16 risers, so 5.29 of the 15 treads of 0.28 m.
+  const middle = (breakLine.points[2][0] + breakLine.points[3][0]) / 2;
+  expect(middle).toBeCloseTo(1 + 0.28 * (1.1 / 0.175 - 1), 6);
+  const dashed = lines.filter(({ lineType }) => lineType === "builtin:hidden");
+  expect(Math.min(...dashed.flatMap(({ points }) => points.map(([x]) => x)))).toBeCloseTo(
+    middle - 0.1,
+    6,
+  );
+  expect(cutPolygons).toMatchObject([{ entityId: "stair-001", hatchPatternId: "builtin:solid" }]);
+  expect(meshes.map(({ entityId }) => entityId)).toEqual(["stair-001"]);
+
+  // The numbers of the 15 treads: 9 with one digit, 6 with two.
+  const without = lines.length;
+  await accepted(
+    backend.changeObjectParameters(["stair-001"], [{ key: "plan.numbers", value: true }]),
+  );
+  expect((await scene()).lines).toHaveLength(without + 21);
+});

@@ -106,6 +106,28 @@ fn a_stair_from_one_storey_to_the_next_is_one_undo_step() {
 }
 
 #[test]
+fn the_scene_of_its_base_storey_has_the_stair_with_its_walking_line() {
+    let (mut orchestrator, _folder, _user_data) = two_storeys();
+
+    let line = [[1.0, 2.0], [3.6, 2.0], [3.6, 4.6]];
+    let state = create(&mut orchestrator, &line).state;
+
+    let [ground, upper] = state.scenes.as_slice() else {
+        panic!("two Storeys have a scene each");
+    };
+    assert_eq!(
+        serde_json::to_value(&ground.stairs).unwrap(),
+        json!([{
+            "entityId": "stair-001",
+            "walkingLine": line,
+            "locked": false,
+            "aiAccess": "free"
+        }])
+    );
+    assert_eq!(upper.stairs, Some(Vec::new()));
+}
+
+#[test]
 fn a_stair_without_room_for_its_landings_is_blocked_with_the_reason() {
     let (mut orchestrator, folder, _user_data) = two_storeys();
 

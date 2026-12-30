@@ -14,7 +14,7 @@ use super::slab::slab_sources;
 use super::stair::stair_sources;
 use super::types::{
     GeometryHint, SceneCutPolygon, SceneLine, SceneMesh, SceneOpening, SceneOutline, SceneSlab,
-    SceneWall,
+    SceneStair, SceneWall,
 };
 use super::wall::wall_sources;
 
@@ -60,6 +60,12 @@ pub trait ComponentSource {
     /// The data of a window or door (`StoreyScene::openings`, #331); none for a component of
     /// any other kind.
     fn scene_opening(&self) -> Option<SceneOpening> {
+        None
+    }
+
+    /// The data of a stair (`StoreyScene::stairs`, #609); none for a component of any other
+    /// kind.
+    fn scene_stair(&self) -> Option<SceneStair> {
         None
     }
 }

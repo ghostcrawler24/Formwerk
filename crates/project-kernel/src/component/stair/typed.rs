@@ -35,6 +35,7 @@ pub struct StairParameters {
     base_storey: String,
     top_storey: String,
     width: f64,
+    walking_line: Vec<Point>,
     walking_line_side: WalkingLineSide,
     layout: StairLayout,
     construction: StairConstruction,
@@ -140,6 +141,7 @@ pub fn derive_stair_parameters(snapshot: &ProjectSnapshot) -> Vec<StairParameter
                 base_storey: string_field(references, "baseStorey")?.to_string(),
                 top_storey: string_field(references, "topStorey")?.to_string(),
                 width: length_of(WIDTH, json),
+                walking_line: walking_line(json)?,
                 walking_line_side: walking_line_side(json),
                 layout,
                 construction: construction(snapshot, json),
@@ -300,6 +302,12 @@ impl StairParameters {
     /// The width of its runs and landings (metres).
     pub fn width(&self) -> f64 {
         self.width
+    }
+
+    /// The Walking Line in plan as drawn, from the Antritt up to the Austritt; how it is built
+    /// says [`StairLayout::walking_line`].
+    pub fn walking_line(&self) -> &[Point] {
+        &self.walking_line
     }
 
     pub fn walking_line_side(&self) -> WalkingLineSide {

@@ -74,6 +74,12 @@ pub struct StoreyScene {
     /// the core always sends it.
     #[specta(optional)]
     pub openings: Option<Vec<SceneOpening>>,
+    /// The stairs that stand on the Storey with typed stair parameters (#609), in the order of
+    /// the project's 3D Objects. Their meshes stand in `meshes`, their runs and landings in
+    /// `outlines`. Optional in TypeScript, so that a scene without it has no stairs; the core
+    /// always sends it.
+    #[specta(optional)]
+    pub stairs: Option<Vec<SceneStair>>,
 }
 
 /// Which kind of opening: a window or a door.
@@ -320,6 +326,43 @@ impl SceneSlab {
     }
 
     /// This slab, locked for the AI if its ID is among `locked_for_ai` (#225).
+    pub(super) fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
+        Self {
+            ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
+            ..self
+        }
+    }
+}
+
+/// A stair of a Storey's scene (#609), as the tools work with it.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneStair {
+    /// ID of the stair's 3D Object.
+    pub entity_id: String,
+    /// The Walking Line in plan as drawn (`placement.walkingLine`), `[x, y]` in metres: from the
+    /// Antritt at the bottom to the Austritt at the top.
+    pub walking_line: Vec<[f64; 2]>,
+    /// Whether the stair's Layer is locked (#171). Optional in TypeScript, so that a stair
+    /// without it is open.
+    #[specta(optional)]
+    pub locked: bool,
+    /// Whether the AI may change the stair (#225). Optional in TypeScript, so that a stair
+    /// without it is free.
+    #[specta(optional)]
+    pub ai_access: AiAccess,
+}
+
+impl SceneStair {
+    /// This stair, locked if its ID is among `locked`.
+    pub(super) fn with_lock(self, locked: &BTreeSet<String>) -> Self {
+        Self {
+            locked: locked.contains(&self.entity_id),
+            ..self
+        }
+    }
+
+    /// This stair, locked for the AI if its ID is among `locked_for_ai` (#225).
     pub(super) fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
         Self {
             ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
