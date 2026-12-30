@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use project_kernel::{
-    Appearance, ModelViewSettings, ProjectSnapshot, derive_cut_fills, derive_hatch_patterns,
-    derive_line_types, derive_pens,
+    Appearance, ComponentKind, ModelViewSettings, PlanDisplay, ProjectSnapshot, derive_cut_fills,
+    derive_hatch_patterns, derive_line_types, derive_pens,
 };
 
 use super::source::ComponentSource;
@@ -61,6 +61,12 @@ impl PlanAttributes {
     /// Whether an Assembly shows its core layers only (#588).
     pub fn core_only(&self) -> bool {
         self.options.core_only
+    }
+
+    /// How detailed the components of `kind` are drawn, one of the stages its Component Module
+    /// names (#589).
+    pub fn plan_display(&self, kind: &ComponentKind) -> PlanDisplay {
+        self.options.plan_display(kind)
     }
 
     /// The floor plan of `components` with the cut plane at the height `cut_z`: their

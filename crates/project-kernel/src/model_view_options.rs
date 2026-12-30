@@ -1,17 +1,24 @@
 //! The Modellansichtsoptionen (#588): named entries in `cad/model-view-options.json` that say
 //! how a floor plan draws the components, never what they are: `hatches` whether it hatches,
 //! `assemblies` whether an Assembly shows all its layers (`"full"`) or those of the Schichtart
-//! `core` only (`"core"`). Formwerk supplies „Detailliert“ and „Übersicht“, as data in
+//! `core` only (`"core"`), and for each kind of component that knows more than one stage how
+//! detailed it is drawn (#589), e.g. `window.display` with a [`PlanDisplay`]: which stages a
+//! kind knows says its Component Module ([`crate::ComponentModule::plan_displays`]), its lines
+//! make the geometry. Formwerk supplies „Detailliert“ and „Übersicht“, as data in
 //! `data/model-view-options.json`; like the Umbau-Filters (`renovation_filters.rs`) a new
 //! project gets them in its file, and a project from before has them without one.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
+use crate::component::component_module;
+use crate::component_kind::ComponentKind;
 use crate::{CadAttribute, CadAttributeKind, ProjectSnapshot};
 
-/// The supplied Modellansichtsoptionen, each `{ name, hatches, assemblies }`.
+/// The supplied Modellansichtsoptionen, each `{ name, hatches, assemblies }` and
+/// per kind `{ display }`.
 const SUPPLIED_MODEL_VIEW_OPTIONS: &str = include_str!("../data/model-view-options.json");
 
 /// The switch that says whether the floor plan hatches; missing, it does.
@@ -21,14 +28,64 @@ pub(crate) const ASSEMBLIES: &str = "assemblies";
 /// The values of [`ASSEMBLIES`] with their labels.
 pub(crate) const ASSEMBLY_DISPLAYS: [(&str, &str); 2] = [("full", "Voll"), (CORE, "Nur Kern")];
 const CORE: &str = "core";
+/// The field in the object of a Component Kind, e.g. `window`, that says how detailed the
+/// floor plan draws its components (#589); missing, [`PlanDisplay::Detailed`].
+pub(crate) const DISPLAY: &str = "display";
+
+/// How detailed the floor plan draws the components of a kind (#589).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PlanDisplay {
+    /// With all their parts, e.g. the frame of a window.
+    #[default]
+    Detailed,
+    /// Reduced to what tells them apart, e.g. the opening and one line for the glass.
+    Simplified,
+}
+
+impl PlanDisplay {
+    /// The value in the file, e.g. `simplified`.
+    pub const fn value(self) -> &'static str {
+        match self {
+            Self::Detailed => "detailed",
+            Self::Simplified => "simplified",
+        }
+    }
+
+    /// What the editor calls it, e.g. „Vereinfacht“.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Detailed => "Detailliert",
+            Self::Simplified => "Vereinfacht",
+        }
+    }
+}
+
+/// The Component Kinds whose module names stages for the floor plan, with them (#589).
+pub(crate) fn kinds_with_plan_displays()
+-> impl Iterator<Item = (ComponentKind, &'static [PlanDisplay])> {
+    ComponentKind::KNOWN.into_iter().filter_map(|kind| {
+        let displays = component_module(&kind)?.plan_displays();
+        (!displays.is_empty()).then_some((kind, displays))
+    })
+}
 
 /// What the Modellansichtsoptionen of a floor plan set; by default it shows everything.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelViewSettings {
     /// Whether cut areas and cover hatches are hatched.
     pub hatches: bool,
     /// Whether an Assembly with a core shows its core layers only.
     pub core_only: bool,
+    /// The kinds whose components are not drawn [`PlanDisplay::Detailed`], with how they are
+    /// (#589).
+    pub plan_displays: HashMap<ComponentKind, PlanDisplay>,
+}
+
+impl ModelViewSettings {
+    /// How detailed the floor plan draws the components of `kind`.
+    pub fn plan_display(&self, kind: &ComponentKind) -> PlanDisplay {
+        self.plan_displays.get(kind).copied().unwrap_or_default()
+    }
 }
 
 impl Default for ModelViewSettings {
@@ -36,6 +93,7 @@ impl Default for ModelViewSettings {
         Self {
             hatches: true,
             core_only: false,
+            plan_displays: HashMap::new(),
         }
     }
 }
@@ -109,8 +167,25 @@ pub fn model_view_settings(snapshot: &ProjectSnapshot, chosen: Option<&str>) -> 
     let Some(entry) = model_view_option(snapshot, chosen) else {
         return ModelViewSettings::default();
     };
+    let displayed = |kind: &ComponentKind, displays: &[PlanDisplay]| {
+        let value = entry
+            .json()
+            .get(kind.record_text())?
+            .get(DISPLAY)?
+            .as_str()?;
+        displays
+            .iter()
+            .copied()
+            .find(|display| display.value() == value)
+    };
     ModelViewSettings {
         hatches: entry.json().get(HATCHES).and_then(Value::as_bool) != Some(false),
         core_only: entry.json().get(ASSEMBLIES).and_then(Value::as_str) == Some(CORE),
+        plan_displays: kinds_with_plan_displays()
+            .filter_map(|(kind, displays)| {
+                let display = displayed(&kind, displays)?;
+                (display != PlanDisplay::default()).then_some((kind, display))
+            })
+            .collect(),
     }
 }

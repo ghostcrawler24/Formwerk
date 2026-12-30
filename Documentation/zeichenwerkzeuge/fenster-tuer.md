@@ -77,7 +77,7 @@ Auswählen (Klick, sonst Tab zum Durchschalten). Breite, Höhe und Brüstung ste
 
 ## Beschlossen für M5
 
-**Stand:** Beschlossen am 02.11.2026 (Fragerunde vor dem Spec von M5), gebaut in M5 und M5.1 (siehe [Gebaut in M5](#gebaut-in-m5) und [Gebaut in M5.1](#gebaut-in-m51)). Was mit M5.1 kam, ist markiert. Nicht gebaut sind Falt- und Pendeltür, die vereinfachten Grundriss-Stufen (M14), die Öffnungslinien in Ansicht und Schnitt (M25), die Node-Ansicht (M11) und die Ergänzungs-Nodes (M11.2).
+**Stand:** Beschlossen am 02.11.2026 (Fragerunde vor dem Spec von M5), gebaut in M5 und M5.1 (siehe [Gebaut in M5](#gebaut-in-m5) und [Gebaut in M5.1](#gebaut-in-m51)). Was mit M5.1 kam, ist markiert. Die vereinfachte Stufe im Grundriss kam mit M24 ([#589](https://github.com/ghostcrawler24/Formwerk/issues/589)). Nicht gebaut sind Falt- und Pendeltür, die Öffnungslinien in Ansicht und Schnitt (M25), die Node-Ansicht (M11) und die Ergänzungs-Nodes (M11.2).
 
 ### Gemeinsam für Fenster und Tür
 
@@ -125,7 +125,14 @@ Fenster und Türen verweisen wahlweise auf einen **Fenstertyp** bzw. **Türtyp**
 
 #### Darstellung
 
-- **Grundriss** in M5 voll wie 1:50: Rahmen, Glaslinien, Fensterbank, Laibungslinien und Anschlag im Schnitt, bei der Tür Zarge, Blatt und Aufschlag-Symbol. Einfachere Stufen (1:100, 1:200) kommen mit den Modellansichtsoptionen in M14.
+- **Grundriss** in M5 voll wie 1:50: Rahmen, Glaslinien, Fensterbank, Laibungslinien und Anschlag im Schnitt, bei der Tür Zarge, Blatt und Aufschlag-Symbol.
+- **Grundriss vereinfacht** ([#589](https://github.com/ghostcrawler24/Formwerk/issues/589), M24), gewählt je Art mit den [Modellansichtsoptionen](cad-attribute.md#modellansichtsoptionen):
+  - Der **Umriss der Öffnung** ist eine geschlossene Ansichtslinie (`view`) um das Loch in der gezeichneten Wand, mit schrägen Laibungen, Anschlag und Bogenwand; beim Eckfenster ein Umriss um die Ecke.
+  - **Fenster:** dazu eine **Glaslinie** in der Mitte der Rahmentiefe von Laibung zu Laibung, geschnitten als Kontur, unter der Schnittebene als Ansichtslinie; ein leeres Fenster hat keine.
+  - **Tür:** dazu Blatt und Aufschlag wie in der vollen Stufe, bei der Schiebetür ihr Blatt und der Pfeil; ohne Zarge.
+  - Zeigt der Grundriss von der Wand „nur Kern“, enden in beiden Stufen Umriss, Fensterbänke und Wandtasche mit dem Kern; Rahmen, Zarge, Glas, Blatt und Aufschlag bleiben ganz und an ihrer echten Lage, auch in der Dämmebene.
+  - Liegt die Öffnung ganz über der Schnittebene, fehlt sie wie in der vollen Stufe. Trefferfläche (die Öffnung über die ganze Wanddicke, auch bei „nur Kern“), Fangpunkte, 3D und Mengen sind in beiden Stufen gleich.
+  - Gebaut in `geometry` (`simplified_plan_lines` von `WindowBody` und `DoorBody`, Umriss `OpeningInWall`); die Szene wählt die Stufe. Der Mock zeichnet beide Stufen in `mock/OpeningLines.ts`; Parität `fenster-und-tueren-vereinfacht.json`.
 - **3D:** Flügel und Türblätter geschlossen. Öffnungslinien (Dreieck für Dreh, Kipp) in Ansicht und Schnitt kommen mit M25.
 
 #### Mengen

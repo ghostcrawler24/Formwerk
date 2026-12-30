@@ -1374,11 +1374,14 @@ export class MockProject {
     if (typeof state === "string") {
       return state;
     }
-    const scene = derivedState(state, this.#planPenSets, this.#renovationFilter, {
-      undo: null,
-      undoSteps: [],
-      redo: null,
-    }).scenes.find((candidate) => candidate.storeyId === storeyId);
+    // With the Modellansichtsoptionen of the session as the open project has them (#588).
+    const scene = derivedState(
+      state,
+      this.#planPenSets,
+      this.#renovationFilter,
+      NO_HISTORY,
+      mockModelViewOptions(this.#state, this.#modelViewOptions),
+    ).scenes.find((candidate) => candidate.storeyId === storeyId);
     return scene ?? storeyMissingOnBranch(name, storeyId);
   }
 
@@ -1856,13 +1859,19 @@ export class MockProject {
    * the scenes derived from it (see `derivedState`).
    */
   answer(): ProjectState {
-    const state = derivedState(this.#state, this.#planPenSets, this.#renovationFilter, {
-      undo: this.#undoSteps.at(-1)?.name ?? null,
-      undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
-      redo: this.#redoSteps.at(-1)?.name ?? null,
-    });
-    state.modelViewOptionsId =
-      mockModelViewOptions(this.#state, this.#modelViewOptions)?.id ?? "";
+    const options = mockModelViewOptions(this.#state, this.#modelViewOptions);
+    const state = derivedState(
+      this.#state,
+      this.#planPenSets,
+      this.#renovationFilter,
+      {
+        undo: this.#undoSteps.at(-1)?.name ?? null,
+        undoSteps: this.#undoSteps.map((step) => step.name).reverse(),
+        redo: this.#redoSteps.at(-1)?.name ?? null,
+      },
+      options,
+    );
+    state.modelViewOptionsId = options?.id ?? "";
     if (this.#currentBranch === "main") {
       state.diagnostics = [...state.diagnostics, ...branchIdsOnMain(state)];
     }

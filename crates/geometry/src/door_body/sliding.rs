@@ -16,6 +16,7 @@ use super::{
     ARC_DASH, CUTOUT_GLASS_THICKNESS, CUTOUT_OVERLAP, DoorBody, HANDLE_DEPTH, HANDLE_FROM_EDGE,
     HANDLE_HEIGHT, HANDLE_LENGTH, HANDLE_SIZE, Leaf, Part, SlidingLeaf,
 };
+use crate::plan_lines::between_faces;
 use crate::{PlanLine, PlanLineKind};
 
 /// How far the leaf stands from the face of the wall (metres): more than the handle stands off
@@ -149,8 +150,13 @@ impl DoorBody {
     /// between them along its outline, and an arrow along the middle of the leaf from the
     /// middle of the closed one to that of the open one, its head of two lines in one. A leaf
     /// that runs into the wall shows the lines of its pocket in the wall (`Contour`) instead of
-    /// the dashed leaf (#443).
-    pub(super) fn sliding_plan_lines(&self, sliding: &SlidingLeaf, cut_z: f64) -> Vec<PlanLine> {
+    /// the dashed leaf (#443), as far as they lie between the faces `cut_off` of the wall (#588).
+    pub(super) fn sliding_plan_lines(
+        &self,
+        sliding: &SlidingLeaf,
+        cut_z: f64,
+        cut_off: [Option<f64>; 2],
+    ) -> Vec<PlanLine> {
         let parts = self.sliding_parts(sliding);
         let Some(leaf) = parts
             .iter()
@@ -183,7 +189,8 @@ impl DoorBody {
         // The lines of the pocket in the wall show where the leaf runs to (#443).
         let open = match &sliding.pocket {
             Some(pocket) => {
-                lines.extend(pocket.plan_lines(|along, across| self.point(along, across)));
+                let in_wall = pocket.plan_lines(|along, across| self.point(along, across));
+                lines.extend(between_faces(in_wall, self.ends, cut_off));
                 Vec::new()
             }
             None => self.closed_outline(leaf, shift),

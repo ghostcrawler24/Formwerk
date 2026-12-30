@@ -221,7 +221,7 @@ impl WallBody {
     /// How far the wall's face moves across the axis towards its left (metres) per metre
     /// of height: negative for a top tilted to the right, 0 for an upright wall. An arc wall
     /// does not lean; the Project Kernel reports an inclination on it as a Validation Error.
-    fn lean_per_height(&self) -> f64 {
+    pub(crate) fn lean_per_height(&self) -> f64 {
         if self.arc_angle != 0.0 {
             return 0.0;
         }
@@ -349,7 +349,7 @@ impl WallBody {
 
     /// Whether the floor plan shows the layer `index`: with `core_only` the core layers of a
     /// wall that has one.
-    fn shows_layer(&self, index: usize, core_only: bool) -> bool {
+    pub(crate) fn shows_layer(&self, index: usize, core_only: bool) -> bool {
         !core_only
             || self.layer_kind(index) == LayerKind::Core
             || (0..self.layer_thicknesses.len())

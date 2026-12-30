@@ -111,7 +111,7 @@ export const ATTRIBUTE_EDITORS: readonly {
     kind: "modelViewOptions",
     id: "attributes-model-view-options",
     label: "Modellansichtsoptionen",
-    title: "Modellansichtsoptionen mit Schraffuren und Aufbauten bearbeiten",
+    title: "Modellansichtsoptionen mit Schraffuren, Aufbauten, Fenstern und Türen bearbeiten",
   },
 ];
 

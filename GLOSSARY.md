@@ -246,7 +246,7 @@ Gespeicherte Bedingungen, welche Bauteile gemeint sind, z. B. „alle tragenden 
 _Avoid_: Filter, Query
 
 **Model View Options (Modellansichtsoptionen)**:
-Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll). Mitgeliefert: „Detailliert“ und „Übersicht“; ein Projekt ohne die Datei hat sie auch so. Die gewählten Optionen gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält; 3D und Mengen ändern sie nie.
+Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll), dazu je Bauteilart, deren Component Module Stufen nennt, `display` (`window.display`, `door.display`: `detailed` detailliert, `simplified` vereinfacht). Mitgeliefert: „Detailliert“ und „Übersicht“; ein Projekt ohne die Datei hat sie auch so. Die gewählten Optionen gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält; 3D und Mengen ändern sie nie.
 _Avoid_: Detail Level, LOD, Detailgrad, Model View Settings
 
 **Override Rule (Override-Regel)**:

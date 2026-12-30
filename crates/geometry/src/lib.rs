@@ -50,7 +50,7 @@ pub use plan_lines::{PlanLine, PlanLineKind};
 pub use slab_body::{SLOPE_DIVIDER, SlabBody, SlabSlope};
 pub use solid::{FaceNames, Placement, Plane, Profile, Segment, Solid, circle_through};
 pub use wall_body::{LayerKind, WallBody, WallCorner, WallEnd, WallTee};
-pub use wall_opening::{Reveal, WallOpening};
+pub use wall_opening::{OpeningInWall, Reveal, WallOpening};
 pub use wall_pocket::OpeningPocket;
 pub use window_body::{CornerBody, DivisionBody, FieldBody, SillBody, WindowBody};
 

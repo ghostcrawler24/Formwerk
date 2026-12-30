@@ -26,6 +26,8 @@ import { withAppearances } from "./Appearance";
 import type { MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { withLegs } from "./Corner";
+import { mockPlanDisplay } from "./ModelViewOptions";
+import { openingLines } from "./OpeningLines";
 import { detachedErrors, openingsOf, withOpenings } from "./Openings";
 import { pocketErrors, pocketOf } from "./Pockets";
 import {
@@ -290,7 +292,7 @@ export function withMockPlan(
   const openings = openingsOf(scene);
   // The second leg of a corner window cuts its partner wall and has its area there (#441).
   const allHoles = withLegs(holes, scene.walls);
-  // The windows have their own lines in the core (#333), which the mock does not draw.
+  // Windows and doors have their own lines (#589, see `withOpeningLines`).
   const notWalls = new Set([
     ...slabs.map((slab) => slab.entityId),
     ...openings.map((opening) => opening.entityId),
@@ -657,13 +659,15 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  * the plan of its wall). The meshes of walls on a Layer shown as wireframe are wireframe. The
  * diagnostics are those of the project, the warnings of the slopes (see `slopeWarnings`) and
  * those of the openings that no longer touch their walls (see `detachedErrors`, ADR 0018).
- * The state names the Umbau-Filter `renovationFilter`, like the core.
+ * The state names the Umbau-Filter `renovationFilter`, like the core, and its floor plans are
+ * drawn with the Modellansichtsoptionen `modelViewOptions` (#589), without any in detail.
  */
 export function derivedState(
   state: MockProjectState,
   planPenSets: ReadonlyMap<string, string>,
   renovationFilter: string | null,
   history: Pick<ProjectState, "undo" | "undoSteps" | "redo">,
+  modelViewOptions?: MockAttributeEntry,
 ): ProjectState {
   const copy = structuredClone(state.project);
   // Slabs lie on a Layer too (#306): on a hidden one they are left out, on a locked one marked;
@@ -717,6 +721,9 @@ export function derivedState(
           (slabId) => slabContour(state, slabId),
         ),
       )
+      .map((scene, index) =>
+        withOpeningLines(state, scene, copy.scenes[index].walls, modelViewOptions),
+      )
       .map((scene) =>
         withPlanPens(state, planPenSets, renovationFilter, withLineTypes(state, scene)),
       ),
@@ -738,6 +745,40 @@ export function derivedState(
       name: String(values.name ?? ""),
     })),
   };
+}
+
+/**
+ * `scene` with the lines of its windows and doors after the others (#589, see `openingLines`),
+ * each in its wall of `walls`, also one hidden, drawn in detail or simplified as
+ * `modelViewOptions` say, in the pen of the contour, the leaves of a door in that of its swing
+ * symbol. Its outlines, which a click hits, stay as they are.
+ */
+function withOpeningLines(
+  state: MockProjectState,
+  scene: StoreyScene,
+  walls: readonly SceneWall[],
+  modelViewOptions: MockAttributeEntry | undefined,
+): StoreyScene {
+  const lines = withLegs(openingsOf(scene), walls).flatMap((opening) => {
+    const wall = walls.find(({ entityId }) => entityId === opening.hostId);
+    const values = openingParameters(state, opening.entityId);
+    if (wall === undefined || values === null) {
+      return [];
+    }
+    const plane = MOCK_CUT_PLANE - Number(state.parameters.get(wall.entityId)?.baseOffset ?? 0);
+    const display = mockPlanDisplay(modelViewOptions, opening.kind);
+    const symbolPen = values["swingSymbol.pen"];
+    return openingLines(opening, values, wall, plane, display).map(({ kind, points }) => ({
+      entityId: opening.entityId,
+      points,
+      pen:
+        kind === "symbol" && typeof symbolPen === "number" ? symbolPen : MOCK_CONTOUR_PEN.number,
+      kind,
+      layer: null,
+      lineType: null,
+    }));
+  });
+  return { ...scene, lines: [...scene.lines, ...lines] };
 }
 
 /**

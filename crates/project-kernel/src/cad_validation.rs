@@ -28,7 +28,9 @@ use crate::component::renovation::STATUSES as RENOVATION_STATUSES;
 use crate::component::types::{all_types, types_of_attribute, value_errors};
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
-use crate::model_view_options::{ASSEMBLIES, ASSEMBLY_DISPLAYS, HATCHES};
+use crate::model_view_options::{
+    ASSEMBLIES, ASSEMBLY_DISPLAYS, DISPLAY, HATCHES, kinds_with_plan_displays,
+};
 use crate::object_parameters::ParameterDefinition;
 use crate::parameter_schema::ParameterSchema;
 use crate::renovation_filters::{LINE_TYPE, VISIBLE};
@@ -479,11 +481,9 @@ impl<'a> EntryCheck<'a> {
         }
     }
 
-    /// A Layer: `visible`, `wireframe` (standard `false`), `intersectionGroup` (#173, standard
-    /// 1), `locked` (#171, standard `false`: open) and `folder` (#174, standard `""`: at the
-    /// top).
-    /// Modellansichtsoptionen (#588): `hatches` a switch, `assemblies` one of its values;
-    /// both may be missing.
+    /// Modellansichtsoptionen (#588): `hatches` a switch, `assemblies` one of its values, for
+    /// each kind with stages an object whose `display` is one of them (#589); each may be
+    /// missing.
     fn model_view_options(&mut self, entry: &Value) {
         self.optional_boolean(entry, HATCHES);
         let known = |value: &Value| {
@@ -494,6 +494,31 @@ impl<'a> EntryCheck<'a> {
         if entry.get(ASSEMBLIES).is_some_and(|value| !known(value)) {
             let [(full, _), (core, _)] = ASSEMBLY_DISPLAYS;
             self.error(format_args!(r#"{ASSEMBLIES} must be "{full}" or "{core}""#));
+        }
+        for (kind, displays) in kinds_with_plan_displays() {
+            let kind = kind.record_text();
+            let Some(options) = entry.get(kind) else {
+                continue;
+            };
+            if !options.is_object() {
+                self.error(format_args!("{kind} must be an object"));
+                continue;
+            }
+            let known = |value: &Value| {
+                displays
+                    .iter()
+                    .any(|display| value.as_str() == Some(display.value()))
+            };
+            if options.get(DISPLAY).is_some_and(|value| !known(value)) {
+                let values: Vec<String> = displays
+                    .iter()
+                    .map(|display| format!(r#""{}""#, display.value()))
+                    .collect();
+                self.error(format_args!(
+                    "{kind}.{DISPLAY} must be {}",
+                    values.join(" or ")
+                ));
+            }
         }
     }
 
@@ -530,6 +555,9 @@ impl<'a> EntryCheck<'a> {
         }
     }
 
+    /// A Layer: `visible`, `wireframe` (standard `false`), `intersectionGroup` (#173, standard
+    /// 1), `locked` (#171, standard `false`: open) and `folder` (#174, standard `""`: at the
+    /// top).
     fn layer(&mut self, entry: &Value) {
         self.boolean(entry, "visible");
         self.optional_boolean(entry, "wireframe");

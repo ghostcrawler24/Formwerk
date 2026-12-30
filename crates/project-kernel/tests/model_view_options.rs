@@ -1,12 +1,14 @@
 //! The Modellansichtsoptionen as named entries (#588): the entries of
-//! `cad/model-view-options.json`, a kind of CAD Attribute of „Attribute ändern“, with `hatches`
-//! and `assemblies`, the supplied ones and a project from before without the file, at Seam A
+//! `cad/model-view-options.json`, a kind of CAD Attribute of „Attribute ändern“, with `hatches`,
+//! `assemblies` and how detailed the kinds are drawn whose Component Module names stages for it
+//! (#589), the supplied ones and a project from before without the file, at Seam A
 //! (ADR 0001).
 
 use project_kernel::{
-    CadAttributeEdit, CadAttributeKind, ChangeOutcome, ChangeStatus, MergeInfo, MergeSession,
-    ModelViewSettings, ParameterSetting, ParameterValue, ProjectChange, ValidationSeverity,
-    apply_change, create_project, load_project, model_view_options, model_view_settings,
+    CadAttributeEdit, CadAttributeKind, ChangeOutcome, ChangeStatus, ComponentKind, MergeInfo,
+    MergeSession, ModelViewSettings, ParameterKind, ParameterSetting, ParameterValue, PlanDisplay,
+    ProjectChange, ValidationSeverity, apply_change, cad_attribute_parameter_list,
+    component_module, create_project, load_project, model_view_options, model_view_settings,
     validate_project,
 };
 use serde_json::{Value, json};
@@ -18,14 +20,26 @@ use project_fixture::ProjectFixture;
 const FILE: &str = "cad/model-view-options.json";
 
 /// What the floor plan shows without any option: everything.
-const EVERYTHING: ModelViewSettings = ModelViewSettings {
-    hatches: true,
-    core_only: false,
-};
-const OVERVIEW: ModelViewSettings = ModelViewSettings {
-    hatches: false,
-    core_only: true,
-};
+fn everything() -> ModelViewSettings {
+    ModelViewSettings {
+        hatches: true,
+        core_only: false,
+        plan_displays: [].into(),
+    }
+}
+
+/// What „Übersicht“ shows: no hatches, the core only, windows and doors simplified.
+fn overview() -> ModelViewSettings {
+    ModelViewSettings {
+        hatches: false,
+        core_only: true,
+        plan_displays: [
+            (ComponentKind::Window, PlanDisplay::Simplified),
+            (ComponentKind::Door, PlanDisplay::Simplified),
+        ]
+        .into(),
+    }
+}
 
 fn new_project() -> ProjectFixture {
     let fixture = ProjectFixture::empty_folder("Musterhaus");
@@ -111,15 +125,20 @@ fn a_new_project_has_the_supplied_options_in_its_file() {
             "id": "model-view-options-002",
             "name": "Übersicht",
             "hatches": false,
-            "assemblies": "core"
+            "assemblies": "core",
+            "window": { "display": "simplified" },
+            "door": { "display": "simplified" }
         })
     );
-    assert_eq!(settings(&fixture, None), EVERYTHING);
-    assert_eq!(settings(&fixture, Some("model-view-options-002")), OVERVIEW);
+    assert_eq!(settings(&fixture, None), everything());
+    assert_eq!(
+        settings(&fixture, Some("model-view-options-002")),
+        overview()
+    );
     // Options the project does not have stand for the first.
     assert_eq!(
         settings(&fixture, Some("model-view-options-099")),
-        EVERYTHING
+        everything()
     );
 }
 
@@ -128,7 +147,10 @@ fn a_project_from_before_has_the_supplied_options_without_the_file() {
     let fixture = old_project();
 
     assert_eq!(options(&fixture), named(&SUPPLIED));
-    assert_eq!(settings(&fixture, Some("model-view-options-002")), OVERVIEW);
+    assert_eq!(
+        settings(&fixture, Some("model-view-options-002")),
+        overview()
+    );
     assert!(!fixture.path().join(FILE).exists());
 }
 
@@ -146,8 +168,8 @@ fn a_change_in_a_project_from_before_keeps_the_supplied_options() {
     assert_eq!(
         settings(&fixture, Some("model-view-options-003")),
         ModelViewSettings {
-            hatches: true,
-            core_only: true
+            core_only: true,
+            ..everything()
         }
     );
 
@@ -174,6 +196,78 @@ fn a_change_in_a_project_from_before_keeps_the_supplied_options() {
 }
 
 #[test]
+fn a_component_module_names_the_stages_its_kind_is_drawn_in() {
+    // A kind only names its stages in its module; field, check and settings follow from it.
+    let staged: Vec<ComponentKind> = ComponentKind::KNOWN
+        .into_iter()
+        .filter(|kind| !component_module(kind).unwrap().plan_displays().is_empty())
+        .collect();
+    assert_eq!(staged, [ComponentKind::Window, ComponentKind::Door]);
+
+    let fixture = new_project();
+    let parameters = cad_attribute_parameter_list(CadAttributeKind::ModelViewOptions);
+    let fields: Vec<(String, String)> = parameters
+        .iter()
+        .filter(|parameter| parameter.key.ends_with(".display"))
+        .map(|parameter| {
+            let ParameterKind::Choice(options) = &parameter.kind else {
+                panic!("{} is a choice", parameter.key);
+            };
+            let labels: Vec<&str> = options.iter().map(|option| option.label.as_str()).collect();
+            assert_eq!(labels, ["Detailliert", "Vereinfacht"]);
+            (parameter.key.clone(), parameter.label.clone())
+        })
+        .collect();
+    assert_eq!(
+        fields,
+        named(&[("window.display", "Fenster"), ("door.display", "Türen")])
+    );
+
+    let changed = change(
+        &fixture,
+        CadAttributeEdit::Change {
+            id: "model-view-options-001".to_string(),
+            settings: vec![set(
+                "door.display",
+                ParameterValue::Text("simplified".to_string()),
+            )],
+        },
+    );
+    assert_eq!(changed.status(), ChangeStatus::Accepted);
+    let settings = settings(&fixture, None);
+    assert_eq!(
+        settings.plan_display(&ComponentKind::Door),
+        PlanDisplay::Simplified
+    );
+    assert_eq!(
+        settings.plan_display(&ComponentKind::Window),
+        PlanDisplay::Detailed
+    );
+    // A kind without stages is drawn as ever.
+    assert_eq!(
+        settings.plan_display(&ComponentKind::Slab),
+        PlanDisplay::Detailed
+    );
+}
+
+#[test]
+fn an_entry_from_before_the_stages_draws_windows_and_doors_detailed() {
+    let fixture = new_project();
+    fixture.write(
+        FILE,
+        json!({ "recordSchemaVersion": 1, "entries": [{
+            "id": "model-view-options-001", "name": "Alt",
+            "hatches": true, "assemblies": "full"
+        }] })
+        .to_string(),
+    );
+
+    assert_eq!(settings(&fixture, None), everything());
+    let report = validate_project(&load_project(fixture.path()).unwrap());
+    assert_eq!(report.diagnostics_of(ValidationSeverity::Error).count(), 0);
+}
+
+#[test]
 fn validation_wants_an_entry_a_switch_and_a_known_choice() {
     let fixture = new_project();
     let errors = |fixture: &ProjectFixture| -> Vec<String> {
@@ -187,7 +281,8 @@ fn validation_wants_an_entry_a_switch_and_a_known_choice() {
         FILE,
         json!({ "recordSchemaVersion": 1, "entries": [{
             "id": "model-view-options-001", "name": "Kaputt",
-            "hatches": "no", "assemblies": "kern"
+            "hatches": "no", "assemblies": "kern",
+            "window": { "display": "simple" }, "door": "simplified"
         }] })
         .to_string(),
     );
@@ -196,6 +291,8 @@ fn validation_wants_an_entry_a_switch_and_a_known_choice() {
         [
             "Model View Options model-view-options-001 hatches must be true or false",
             r#"Model View Options model-view-options-001 assemblies must be "full" or "core""#,
+            r#"Model View Options model-view-options-001 window.display must be "detailed" or "simplified""#,
+            "Model View Options model-view-options-001 door must be an object",
         ]
     );
 

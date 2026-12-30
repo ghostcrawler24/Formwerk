@@ -262,11 +262,12 @@ fn play(
             .map(|_| Value::Null)
             .map_err(ErrorMessage::from);
     }
-    // Choosing Modellansichtsoptionen (#588) answers with the state of the project.
+    // Choosing Modellansichtsoptionen (#588) answers with the state of the project, and of each
+    // scene also with the lines of its windows and doors (#589).
     if method == "chooseModelViewOptions" {
         return orchestrator
             .choose_model_view_options(&arg::<String>(args, 0))
-            .map(|state| state_view(&state))
+            .map(|state| opening_lines_view(&state))
             .map_err(ErrorMessage::from);
     }
     // The Working Changes (#357) answer as they are.
@@ -828,6 +829,34 @@ fn looks_view(state: &ProjectState) -> Value {
             .expect("the Line Types are an array")
             .iter()
             .map(|line_type| line_type["id"].clone())
+            .collect();
+    }
+    view
+}
+
+/// [`state_view`], and of each scene with windows or doors their `openingLines` in the floor
+/// plan (#589): the kind and the points of each line, by opening.
+fn opening_lines_view(state: &ProjectState) -> Value {
+    let value = serde_json::to_value(state).expect("a project state is JSON");
+    let mut view = state_view(state);
+    let scenes = view["scenes"]
+        .as_array_mut()
+        .expect("the scenes are an array");
+    for (scene, full) in scenes.iter_mut().zip(value["scenes"].as_array().unwrap()) {
+        let Some(openings) = full["openings"].as_array().filter(|all| !all.is_empty()) else {
+            continue;
+        };
+        let lines = full["lines"].as_array().expect("the lines are an array");
+        scene["openingLines"] = openings
+            .iter()
+            .map(|opening| {
+                let drawn: Vec<Value> = lines
+                    .iter()
+                    .filter(|line| line["entityId"] == opening["entityId"])
+                    .map(|line| json!({ "kind": line["kind"], "points": line["points"] }))
+                    .collect();
+                json!({ "entityId": opening["entityId"], "lines": drawn })
+            })
             .collect();
     }
     view

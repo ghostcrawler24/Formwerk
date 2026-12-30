@@ -13,6 +13,7 @@ use crate::component::types::{self, ComponentTypes};
 use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::connection::RecordEdits;
 use crate::derived_outputs::BoundingBox;
+use crate::model_view_options::PlanDisplay;
 use crate::object_parameters::{
     ParameterDefinition, ParameterSetting, ParameterValue, check_condition, component, values_of,
 };
@@ -173,6 +174,11 @@ impl<O: Opening> ComponentModule for O {
 
     fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
         plan_parts(snapshot, json)
+    }
+
+    /// With the profile of its frame, or as the opening with its glass or leaf only (#589).
+    fn plan_displays(&self) -> &'static [PlanDisplay] {
+        &[PlanDisplay::Detailed, PlanDisplay::Simplified]
     }
 
     fn quantities(

@@ -64,7 +64,7 @@ impl MeshCache {
             sources,
             pen_sets,
             ref renovation,
-            options,
+            ref options,
             view,
             profiler,
         } = painter;
@@ -125,7 +125,7 @@ impl MeshCache {
         components: &[&dyn ComponentSource],
         pen_sets: &PlanPenSets,
         renovation: &RenovationDisplay,
-        options: ModelViewSettings,
+        options: &ModelViewSettings,
     ) -> ProjectScenes {
         let built = |component: &dyn ComponentSource| &self.built[component.cache_key()];
         // From the Layers as they are now, not from the cache (#171, #172).
@@ -183,7 +183,7 @@ impl MeshCache {
                     let appearances =
                         component_appearances(snapshot, pen_set_id, renovation, &shown);
                     let plan = PlanAttributes::of(snapshot, pen_set_id)
-                        .with_options(options)
+                        .with_options(options.clone())
                         .plan(&shown, storey.elevation() + CUT_PLANE_HEIGHT, &appearances);
                     StoreyScene {
                         pen_set_id: pen_set_id.map(str::to_string),

@@ -38,6 +38,7 @@ use types::ComponentTypes;
 
 use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::derived_outputs::BoundingBox;
+use crate::model_view_options::PlanDisplay;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::plan_area::PlanPart;
 use crate::polygon::Vertex;
@@ -282,6 +283,14 @@ pub trait ComponentModule: Sync {
             .iter()
             .map(PlanPart::of_box)
             .collect()
+    }
+
+    /// How detailed the floor plan can draw the components of the kind (#589), in the order of
+    /// the choice the Modellansichtsoptionen offer for it (`model_view_options.rs`);
+    /// [`PlanDisplay::Detailed`] is among them and the standard. The lines of each stage make
+    /// the geometry. None for a kind that is always drawn the same.
+    fn plan_displays(&self) -> &'static [PlanDisplay] {
+        &[]
     }
 
     /// The quantities of the component `json` by name, e.g. `length` and `volume` of a wall,

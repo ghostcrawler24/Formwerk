@@ -3397,7 +3397,8 @@ export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" |
 /**
  * Modellansichtsoptionen, in `cad/model-view-options.json` (#588): a name, whether the
  * floor plan hatches (`hatches`) and whether an Assembly shows all layers or its core
- * only (`assemblies`: `full`, `core`).
+ * only (`assemblies`: `full`, `core`), and how it draws windows and doors
+ * (`window.display`, `door.display`: `detailed`, `simplified`, #589).
  */
 "modelViewOptions"
 /**

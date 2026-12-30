@@ -388,14 +388,23 @@ Anders als der Profil-Manager von Archicad entsteht ein Profil aus dem einfachen
 **Gebaut mit [#588](https://github.com/ghostcrawler24/Formwerk/issues/588) (M24).** Modellansichtsoptionen sind ein Eintrag in `cad/model-view-options.json` (ID-Präfix `model-view-options`), der nur ändert, wie ein Grundriss gezeichnet wird; Bauteile, 3D und Mengen bleiben:
 
 ```json
-{ "id": "model-view-options-002", "name": "Übersicht", "hatches": false, "assemblies": "core" }
+{
+  "id": "model-view-options-002",
+  "name": "Übersicht",
+  "hatches": false,
+  "assemblies": "core",
+  "window": { "display": "simplified" },
+  "door": { "display": "simplified" }
+}
 ```
 
-- **Felder:** `hatches` (Schalter „Schraffuren“; fehlt das Feld, wird schraffiert). `assemblies` (Auswahl „Aufbauten“: `full` voll, `core` nur Kern; fehlt das Feld, voll). Was ein Component Module für seine Bauteile ergänzt (#589), kommt als Objekt je Bauteilart dazu.
+- **Felder:** `hatches` (Schalter „Schraffuren“; fehlt das Feld, wird schraffiert). `assemblies` (Auswahl „Aufbauten“: `full` voll, `core` nur Kern; fehlt das Feld, voll). Seit [#589](https://github.com/ghostcrawler24/Formwerk/issues/589) dazu je Bauteilart ein Objekt mit ihrer Darstellung: `window.display` (Auswahl „Fenster“) und `door.display` („Türen“), je `detailed` detailliert oder `simplified` vereinfacht; fehlt das Feld, detailliert.
+- **Stufen je Bauteilart:** Welche Stufen eine Art kennt, nennt ihr Component Module (`ComponentModule::plan_displays`, heute Fenster und Tür; ohne Angabe keine). Eine weitere Art, z. B. die Treppe, nennt dort ihre Stufen und bekommt ihr Feld `<art>.display` in `model_view_options_fields`; die Linien je Stufe zeichnet `crates/geometry`.
 - **Ohne Schraffuren:** Schnittflächen und Deckschraffuren fehlen; Linien und Umrisse bleiben, ein Klick trifft wie vorher.
-- **Nur Kern:** Ein Aufbau zeigt seine Schichten der Schichtart `core`, so wie die ganze Wand an Ecken, Anschlüssen und Öffnungen geschnitten ist; die Flächen neben einer weggelassenen Schicht sind Kontur. Ein Aufbau ohne Kern bleibt voll. Laibungen, Rahmen, Schwellen, Fensterbänke, Taschen und die Umrisse der Löcher von Fenstern und Türen enden ebenso an den gezeichneten Flächen der Wand; was dort ganz außerhalb liegt, fehlt. Öffnungsbogen und Schiebepfeil bleiben ganz.
-- **Mitgeliefert** (`data/model-view-options.json`): „Detailliert“ (alles) und „Übersicht“ (ohne Schraffuren, nur Kern). Ein neues Projekt bekommt sie in die Datei; ein Projekt ohne die Datei hat sie trotzdem (`model-view-options-001` und `-002`), ohne dass beim Öffnen etwas geschrieben wird; die erste Änderung schreibt sie mit.
-- **Prüfung:** mindestens ein Eintrag; `hatches` Schalter, `assemblies` `full` oder `core`.
+- **Nur Kern:** Ein Aufbau zeigt seine Schichten der Schichtart `core`, so wie die ganze Wand an Ecken, Anschlüssen und Öffnungen geschnitten ist; die Flächen neben einer weggelassenen Schicht sind Kontur. Ein Aufbau ohne Kern bleibt voll. Was zur Wand gehört, endet an ihren gezeichneten Flächen: Laibungen, Fensterbänke, Wandtaschen und der Umriss der Öffnung; was davon ganz außerhalb liegt, fehlt. Das Bauteil selbst (Rahmen, Zarge, Teilung, Glas, Türblatt, Aufschlag, Schiebepfeil) wird immer ganz und an seiner echten Lage gezeichnet, auch neben dem Kern, z. B. ein Fenster in der Dämmebene (#589). Ein Klick trifft Fenster und Tür deshalb wie im vollen Plan über die ganze Wanddicke, die Wand nur an ihrem gezeichneten Kern.
+- **Vereinfacht:** Die Öffnung ist ein Umriss von Laibung zu Laibung; das Fenster hat darin eine Glaslinie, die Tür Blatt und Aufschlag wie detailliert. Rahmen, Zarge, Teilung, Flügel und Fensterbänke fehlen. Mit „nur Kern“ endet der Umriss an den gezeichneten Flächen der Wand; Glas, Blatt und Aufschlag bleiben an ihrer echten Lage. Ein Klick trifft und ein Fangpunkt liegt in beiden Stufen gleich. Näheres in [Fenster und Tür](fenster-tuer.md#darstellung).
+- **Mitgeliefert** (`data/model-view-options.json`): „Detailliert“ (alles) und „Übersicht“ (ohne Schraffuren, nur Kern, Fenster und Türen vereinfacht). Ein neues Projekt bekommt sie in die Datei; ein Projekt ohne die Datei hat sie trotzdem (`model-view-options-001` und `-002`), ohne dass beim Öffnen etwas geschrieben wird; die erste Änderung schreibt sie mit.
+- **Prüfung:** mindestens ein Eintrag; `hatches` Schalter, `assemblies` `full` oder `core`; `window` und `door`, wenn vorhanden, je ein Objekt mit `display` `detailed` oder `simplified`.
 - **Wahl:** Die Liste „Modellansichtsoptionen“ am Grundriss zeigt die Einträge des Projekts. Die Wahl gilt für die Sitzung, bis die Saved View sie hält (#593); ohne Wahl gilt der erste Eintrag. Ein Merge zeigt immer alles.
 - **Editor:** *Attribute → Modellansichtsoptionen*.
 

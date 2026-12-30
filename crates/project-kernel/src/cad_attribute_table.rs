@@ -16,7 +16,9 @@ use crate::component::types::{read_type_value, type_fields, types_of_attribute, 
 use crate::criteria::{FIELDS as CRITERION_FIELDS, OPERATORS as CRITERION_OPERATORS};
 use crate::hatch_orientation::{HATCH_ORIENTATION, HatchOrientation};
 use crate::intersection_group::DEFAULT_INTERSECTION_GROUP;
-use crate::model_view_options::{ASSEMBLIES, ASSEMBLY_DISPLAYS, HATCHES};
+use crate::model_view_options::{
+    ASSEMBLIES, ASSEMBLY_DISPLAYS, DISPLAY, HATCHES, PlanDisplay, kinds_with_plan_displays,
+};
 use crate::object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,
     ParameterOption, ParameterSetting, ParameterValue, TableGrid,
@@ -780,11 +782,11 @@ fn renovation_filter_fields() -> Vec<SchemaField> {
         .collect()
 }
 
-/// The fields of Modellansichtsoptionen. Those a Component Module adds for how its components
-/// are drawn (#589) join them, below the object of their kind (e.g. `window.…`).
+/// The fields of Modellansichtsoptionen: `hatches` and `assemblies`, then for each kind whose
+/// Component Module names stages how its components are drawn (#589), e.g. `window.display`.
 fn model_view_options_fields() -> Vec<SchemaField> {
     let [(full, _), _] = ASSEMBLY_DISPLAYS;
-    vec![
+    let mut fields = vec![
         SchemaField::new(parameter(HATCHES, "Schraffuren", ParameterKind::Switch))
             // Missing: hatched.
             .standard(switch(true))
@@ -801,7 +803,24 @@ fn model_view_options_fields() -> Vec<SchemaField> {
         ))
         .standard(text(full))
         .initial(value(text(full))),
-    ]
+    ];
+    fields.extend(kinds_with_plan_displays().map(|(kind, displays)| {
+        // Missing: detailed.
+        let standard = text(PlanDisplay::default().value());
+        SchemaField::new(parameter(
+            &format!("{}.{DISPLAY}", kind.record_text()),
+            kind.display_name_plural(),
+            ParameterKind::Choice(
+                displays
+                    .iter()
+                    .map(|display| ParameterOption::new(display.value(), display.label()))
+                    .collect(),
+            ),
+        ))
+        .standard(standard.clone())
+        .initial(value(standard))
+    }));
+    fields
 }
 
 /// The first entry of `snapshot` that the reference `parameter` offers, by its kind and

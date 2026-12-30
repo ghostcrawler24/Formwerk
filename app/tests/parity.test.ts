@@ -119,7 +119,9 @@ async function played(golden: GoldenFile, backend: MockBackendClient): Promise<G
               ? historyView(data as HistoryCommit[])
               : call === "chooseRenovationFilter"
                 ? looksView(data as ProjectState)
-              : call === "switchBranch" || call === "mergeFinish" || call === "chooseModelViewOptions"
+              : call === "chooseModelViewOptions"
+                ? openingLinesView(data as ProjectState)
+              : call === "switchBranch" || call === "mergeFinish"
                 ? stateView(data as ProjectState)
                 : call === "branchScene"
                   ? sceneView(data as StoreyScene)
@@ -342,6 +344,32 @@ function looksView(state: ProjectState): unknown {
       appearances: state.scenes[index].appearances ?? [],
       lineTypes: state.scenes[index].lineTypes.map(({ id }) => id),
     })),
+  };
+}
+
+/**
+ * {@link stateView}, and of each scene with windows or doors their `openingLines` in the floor
+ * plan (#589): the kind and the points of each line, by opening.
+ */
+function openingLinesView(state: ProjectState): unknown {
+  const view = stateView(state) as { scenes: object[] };
+  return {
+    ...view,
+    scenes: view.scenes.map((scene, index) => {
+      const { lines } = state.scenes[index];
+      const openings = state.scenes[index].openings ?? [];
+      return openings.length === 0
+        ? scene
+        : {
+            ...scene,
+            openingLines: openings.map(({ entityId }) => ({
+              entityId,
+              lines: lines
+                .filter((line) => line.entityId === entityId)
+                .map(({ kind, points }) => ({ kind, points })),
+            })),
+          };
+    }),
   };
 }
 

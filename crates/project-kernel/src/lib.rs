@@ -187,7 +187,7 @@ pub use merge::{
 };
 pub use merge::{MergePart, OtherFiles};
 pub use model_view_options::{
-    ModelViewSettings, model_view_option, model_view_options, model_view_settings,
+    ModelViewSettings, PlanDisplay, model_view_option, model_view_options, model_view_settings,
 };
 pub use note::{NewNote, Note, NoteEdit};
 pub use object_parameters::{

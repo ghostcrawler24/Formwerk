@@ -5383,6 +5383,46 @@ fn modellansichtsoptionen() {
 }
 
 #[test]
+fn fenster_und_tueren_vereinfacht() {
+    let leaves = |kind: &str| json!([{ "key": "doorKind", "value": kind }]);
+    check_parity(
+        "fenster-und-tueren-vereinfacht",
+        "Fenster und Türen vereinfacht oder detailliert (#589): ein Fenster, eine einflügelige \
+         und eine zweiflügelige Tür in „Übersicht“, in „Detailliert“ und mit eigenen \
+         Modellansichtsoptionen, die nur die Türen vereinfachen.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [8.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            call(
+                "createDoor",
+                json!([door_with("wall-001", 3.5, leaves("single"))]),
+            ),
+            call(
+                "createDoor",
+                json!([door_with("wall-001", 6.0, leaves("double"))]),
+            ),
+            call("chooseModelViewOptions", json!(["model-view-options-002"])),
+            call("chooseModelViewOptions", json!(["model-view-options-001"])),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "modelViewOptions",
+                    "settings": [
+                        { "key": "name", "value": "Türen vereinfacht" },
+                        { "key": "door.display", "value": "simplified" },
+                    ],
+                }]]),
+            ),
+            call("chooseModelViewOptions", json!(["model-view-options-003"])),
+        ],
+    );
+}
+
+#[test]
 fn umbau_filter() {
     let text = |key: &str, value: &str| json!({ "key": key, "value": value });
     check_parity(

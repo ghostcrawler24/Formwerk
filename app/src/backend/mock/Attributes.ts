@@ -17,6 +17,7 @@ import renovationFilters from "../../../../crates/project-kernel/data/renovation
 import modelViewOptions from "../../../../crates/project-kernel/data/model-view-options.json";
 import surfaceCatalog from "../../../../crates/project-kernel/data/surface-catalog.json";
 import { criterionProblem } from "./Criteria";
+import { MOCK_DISPLAYED_KINDS } from "./ModelViewOptions";
 
 /** An entry of a CAD Attribute in the mock: its ID and its values by parameter key. */
 export interface MockAttributeEntry {
@@ -424,6 +425,15 @@ export function mockAttributeParameters(
             { value: "core", label: "Nur Kern" },
           ],
         }),
+        // How detailed the kinds are drawn whose module names stages (#589).
+        ...MOCK_DISPLAYED_KINDS.map(([kind, label]) =>
+          parameter(`${kind}.display`, label, "choice", {
+            options: [
+              { value: "detailed", label: "Detailliert" },
+              { value: "simplified", label: "Vereinfacht" },
+            ],
+          }),
+        ),
       ];
     case "layerCombination":
       return [
@@ -681,6 +691,9 @@ export function mockStandardAttributeValue(kind: CadAttributeKind, key: string):
       return true;
     case "modelViewOptions.assemblies":
       return "full";
+    case "modelViewOptions.window.display":
+    case "modelViewOptions.door.display":
+      return "detailed";
     case "layer.intersectionGroup":
       return 1;
     case "lineType.scale":
@@ -781,7 +794,12 @@ export function mockNewAttributeValues(
         ...Object.fromEntries(MOCK_FILTERED_STATUSES.map(([status]) => [`${status}.visible`, true])),
       };
     case "modelViewOptions":
-      return { name: "Neue Modellansichtsoptionen", hatches: true, assemblies: "full" };
+      return {
+        name: "Neue Modellansichtsoptionen",
+        hatches: true,
+        assemblies: "full",
+        ...Object.fromEntries(MOCK_DISPLAYED_KINDS.map(([kind]) => [`${kind}.display`, "detailed"])),
+      };
   }
 }
 
@@ -915,7 +933,14 @@ export const MOCK_ATTRIBUTES: MockAttributes = {
   // The supplied Modellansichtsoptionen of a new project (#588), likewise.
   modelViewOptions: modelViewOptions.map((entry, index) => ({
     id: `model-view-options-${String(index + 1).padStart(3, "0")}`,
-    values: { ...entry },
+    values: {
+      name: entry.name,
+      hatches: entry.hatches,
+      assemblies: entry.assemblies,
+      ...Object.fromEntries(
+        MOCK_DISPLAYED_KINDS.map(([kind]) => [`${kind}.display`, entry[kind].display]),
+      ),
+    },
   })),
 };
 

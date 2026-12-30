@@ -7,7 +7,12 @@
 //! plane passes through it. An arched or round window (#439) cuts a hole of its outline,
 //! upright in the wall, with a straight reveal or a rebate; in the floor plan its notch is as
 //! wide as the outline at the cut plane. The pocket of a pocket door (#443, `wall_pocket.rs`)
-//! is cut out with the hole.
+//! is cut out with the hole. The outline of the hole in a simplified floor plan (#589) stands
+//! in `wall_opening/simplified.rs`.
+
+mod simplified;
+
+pub use simplified::OpeningInWall;
 
 use project_kernel::{OpeningParameters, OpeningReveal, OutlineKind, ShapeOutline, WallSide};
 
@@ -139,14 +144,9 @@ impl WallOpening {
     /// The area of the opening in the floor plan of `wall` (#332), which a click hits: the
     /// rectangle between its ends along their chord, from the right face of the wall to its
     /// left one, counter-clockwise from the right of the end nearer the start. In an arc wall
-    /// it lies on the chord like the hole.
+    /// it lies on the chord like the hole. It spans the whole wall also where the floor plan
+    /// shows its core only (#588), as the window or door may stand beside the core (#589).
     pub fn plan_outline(&self, wall: &WallBody) -> Vec<[f64; 2]> {
-        self.plan_outline_shown(wall, false)
-    }
-
-    /// [`WallOpening::plan_outline`] across what [`WallBody::plan_cut_shown`] shows of `wall`
-    /// (#588).
-    pub fn plan_outline_shown(&self, wall: &WallBody, core_only: bool) -> Vec<[f64; 2]> {
         let [from, to] = self.ends;
         let chord = [to[0] - from[0], to[1] - from[1]];
         let length = chord[0].hypot(chord[1]);
@@ -157,9 +157,7 @@ impl WallOpening {
         let side = |point: [f64; 2], across: f64| {
             [point[0] + left[0] * across, point[1] + left[1] * across]
         };
-        let whole = wall.faces_across_axis();
-        let cut_off = wall.plan_faces_cut_off(core_only);
-        let [right_face, left_face] = [0, 1].map(|face| cut_off[face].unwrap_or(whole[face]));
+        let [right_face, left_face] = wall.faces_across_axis();
         vec![
             side(from, right_face),
             side(to, right_face),

@@ -287,10 +287,11 @@ fn polyline(path: &[PathPoint]) -> Vec<[f64; 2]> {
     points
 }
 
-/// The `lines` of what stands in a wall, such as a window, as far as they lie between the
-/// faces `cut_off`, right then left across the chord from `ends[0]` to `ends[1]` (see
-/// [`WallBody::plan_faces_cut_off`](crate::WallBody::plan_faces_cut_off)). Symbol lines, such
-/// as the swing of a door, stay whole.
+/// The `lines` of what belongs to a wall at an opening, the sills of a window and the pocket of
+/// a door, as far as they lie between the faces `cut_off`, right then left across the chord from
+/// `ends[0]` to `ends[1]` (see
+/// [`WallBody::plan_faces_cut_off`](crate::WallBody::plan_faces_cut_off)). The window and the
+/// door themselves are never cut off (#589).
 pub(crate) fn between_faces(
     lines: Vec<PlanLine>,
     ends: [[f64; 2]; 2],
@@ -311,10 +312,6 @@ pub(crate) fn between_faces(
         .collect();
     let mut kept = Vec::new();
     for line in lines {
-        if line.kind == PlanLineKind::Symbol {
-            kept.push(line);
-            continue;
-        }
         let closed = line.points.len() > 2 && line.points.first() == line.points.last();
         if closed {
             let mut points = line.points[1..].to_vec();
