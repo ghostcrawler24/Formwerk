@@ -108,7 +108,7 @@ pub use branch_codes::{
 pub use cad_attribute_change::{
     CadAttributeEdit, cad_attribute_parameter_list, cad_attribute_record_path,
     cad_attribute_usages, cad_attribute_values, new_cad_attribute_values, objects_on_hidden_layers,
-    objects_on_layers_hidden_in, objects_on_locked_layers, objects_on_wireframe_layers,
+    objects_on_layers_hidden_in, objects_on_locked_layers, objects_on_wireframe_layers, own_values,
     supplied_cad_attribute_values,
 };
 pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
@@ -229,7 +229,7 @@ pub use record_files::RecordFiles;
 pub use record_replacement::RecordReplacement;
 pub use renovation_filters::{
     hidden_renovation_statuses, renovation_filter, renovation_filter_appearances,
-    renovation_filters,
+    renovation_filters, statuses_hidden_by,
 };
 pub use representation::load_other_files;
 pub use representation::{
@@ -239,8 +239,8 @@ pub use representation::{
 };
 pub use restoration::RecordRestoration;
 pub use saved_view::{
-    DisplayStyle, NewSavedView, SavedView, SavedViewEdit, SavedViewSetting, SavedViewSettings,
-    ViewRegion, saved_view_of,
+    DisplayStyle, NewSavedView, SavedView, SavedViewCombination, SavedViewEdit, SavedViewSetting,
+    SavedViewSettings, ViewRegion, saved_view_of,
 };
 pub use side_surfaces::SurfaceSide;
 pub use slab_cutout::NewSlabCutout;

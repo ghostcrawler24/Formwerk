@@ -43,3 +43,25 @@
   gap: 4px;
   padding-top: 4px;
 }
+
+/* Hinter einer Auswahl die Knöpfe der eigenen Einstellungen (#594). */
+.saved-view-choice {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.saved-view-choice .saved-view-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.saved-view-rules-head {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.saved-view-rules-head .saved-view-field-label {
+  flex: 1;
+}

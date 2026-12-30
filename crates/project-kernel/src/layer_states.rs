@@ -74,17 +74,25 @@ impl LayerState {
 /// What the Layer Combination `id` of `snapshot` says of the Layers; `None` if the project has
 /// no such combination, so that its Layers count.
 pub fn layer_states(snapshot: &ProjectSnapshot, id: &str) -> Option<LayerStates> {
-    let combination = snapshot.cad_attribute_of(CadAttributeKind::LayerCombination, id)?;
-    let rows = combination.json().get("layers").and_then(Value::as_array);
-    let states = rows
-        .into_iter()
-        .flatten()
-        .filter_map(|row| {
-            let layer = string_field(row, "layerRef")?;
-            Some((layer.to_string(), LayerState::of(row)))
-        })
-        .collect();
-    Some(LayerStates(states))
+    snapshot
+        .cad_attribute_of(CadAttributeKind::LayerCombination, id)
+        .map(|combination| LayerStates::of(combination.json()))
+}
+
+impl LayerStates {
+    /// What `combination`, the fields of a Layer Combination, says of the Layers.
+    pub fn of(combination: &Value) -> Self {
+        let rows = combination.get("layers").and_then(Value::as_array);
+        let states = rows
+            .into_iter()
+            .flatten()
+            .filter_map(|row| {
+                let layer = string_field(row, "layerRef")?;
+                Some((layer.to_string(), LayerState::of(row)))
+            })
+            .collect();
+        Self(states)
+    }
 }
 
 impl ProjectSnapshot {

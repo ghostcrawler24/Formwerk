@@ -1,7 +1,7 @@
 //! Umbau-Filter, Modellansichtsoptionen, Override-Regeln and style of a view (#593) at Seam B
 //! (ADR 0001): each open view is drawn with its own, and selection, Compare Mode, the view of
 //! another branch and the preview of the AI go by the view they are seen in; 3D keeps the
-//! Umbau-Filter of the session. With a temporary project folder, the real Project Kernel and real
+//! Umbau-Filter of the session. Own values of a Saved View (#594) act in it alone. With a temporary project folder, the real Project Kernel and real
 //! libgit2, and a fake geometry engine.
 
 use std::path::Path;
@@ -231,6 +231,104 @@ fn a_changed_combination_changes_every_view_that_refers_to_it() {
     assert_eq!(shown.combinations[0].id, NEW_AND_EXISTING);
 }
 
+/// „Eigene Einstellungen“ and „Als Kombination speichern…“ (#594) are one Undo Step each, and
+/// what is edited between them changes no other view and no entry of the project.
+#[test]
+fn own_values_change_only_their_saved_view_until_they_become_a_combination() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_views(&user_data, &folder);
+    let kind = CadAttributeKind::RenovationFilter;
+    for id in [UMBAU, OVERVIEW] {
+        orchestrator.open_saved_view(id).unwrap();
+        change(&mut orchestrator, id, filter(NEW_AND_EXISTING));
+        assert_accepted(&orchestrator.save_saved_view(id).unwrap());
+    }
+    let switch = |key: &str, value: bool| ParameterSetting {
+        key: key.to_string(),
+        value: Some(ParameterValue::Switch(value)),
+    };
+    let own = |settings: Vec<ParameterSetting>| SavedViewSetting::Own {
+        kind,
+        entries: vec![settings],
+    };
+    // Without own values there is nothing to edit, and a floor plan View has none.
+    let demolished = own(vec![switch("demolish.visible", true)]);
+    assert!(
+        orchestrator
+            .change_saved_view(UMBAU, std::slice::from_ref(&demolished))
+            .is_err()
+    );
+    assert!(orchestrator.use_own_settings("view-001", kind).is_err());
+    // What is set but not saved goes into the own values; other settings stay unsaved.
+    change(&mut orchestrator, UMBAU, filter(DEMOLITION_AND_EXISTING));
+    change(&mut orchestrator, UMBAU, style(DisplayStyle::Wireframe));
+
+    let used = orchestrator.use_own_settings(UMBAU, kind).unwrap();
+
+    assert_accepted(&used);
+    assert_eq!(used.state.undo.as_deref(), Some("Eigene Einstellungen"));
+    let saved_view = &used.state.saved_views[0];
+    assert_eq!(saved_view.saved.combinations, []);
+    assert_eq!(saved_view.saved.own.len(), 1);
+    assert_eq!(saved_view.shown.display_style, DisplayStyle::Wireframe);
+    assert_eq!(saved_view.saved.display_style, DisplayStyle::HiddenLine);
+    let existing = ["wall-002", "wall-003"];
+    assert_eq!(walls(&used.state.view_scenes[0].scene), existing);
+
+    let edited = change(
+        &mut orchestrator,
+        UMBAU,
+        own(vec![switch("existing.visible", false)]),
+    );
+    assert!(edited.saved_views[0].unsaved);
+    assert_eq!(walls(&edited.view_scenes[0].scene), ["wall-003"]);
+    assert_eq!(edited.view_scenes[1], used.state.view_scenes[1]);
+    assert_eq!(edited.scenes, used.state.scenes);
+    assert_eq!(
+        changed_files(folder.path()),
+        [
+            "saved-views/saved-view-001.json",
+            "saved-views/saved-view-002.json"
+        ]
+    );
+
+    // The unsaved values become the entry; the copy made before keeps its own.
+    assert_accepted(&orchestrator.save_saved_view(UMBAU).unwrap());
+    assert_accepted(&orchestrator.duplicate_saved_view(UMBAU).unwrap());
+    let names = ["Nur Abbruch".to_string()];
+    let saved = orchestrator
+        .save_as_combination(UMBAU, kind, &names)
+        .unwrap();
+    assert_accepted(&saved);
+    assert_eq!(
+        saved.state.undo.as_deref(),
+        Some("Als Kombination speichern")
+    );
+    let shown = &saved.state.saved_views[0].shown;
+    assert_eq!(shown.own, []);
+    let entry = saved
+        .state
+        .renovation_filters
+        .iter()
+        .find(|entry| entry.id == shown.combinations[0].id)
+        .unwrap();
+    assert_eq!(entry.name, "Nur Abbruch");
+    assert_eq!(walls(&saved.state.view_scenes[0].scene), ["wall-003"]);
+    assert_eq!(saved.state.saved_views[2].saved.own.len(), 1);
+
+    let undone = orchestrator.undo().unwrap();
+    assert_eq!(undone.state.saved_views[0].saved.own.len(), 1);
+    assert_eq!(walls(&undone.state.view_scenes[0].scene), ["wall-003"]);
+    assert!(
+        undone
+            .state
+            .renovation_filters
+            .iter()
+            .all(|entry| entry.name != "Nur Abbruch")
+    );
+}
+
 /// The preview of an open AI Change Set shows in each view what the view would show of it, also
 /// after the view is shown otherwise, opened or closed.
 #[test]
@@ -372,6 +470,7 @@ fn with_saved_views(user_data: &UserDataFolder, folder: &ProjectFixture) -> Orch
             region: None,
             combinations: Vec::new(),
             override_rules: Vec::new(),
+            own_of: None,
             display_style: DisplayStyle::default(),
         };
         assert_accepted(&orchestrator.create_saved_view(&saved_view).unwrap());

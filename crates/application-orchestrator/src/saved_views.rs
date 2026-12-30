@@ -14,20 +14,29 @@
 //! chosen moves to the View then. An open Saved View has a scene of its own; what a view is drawn
 //! with is in `plan_views.rs`.
 //!
+//! For a combination or the Override-Regeln a Saved View may have own values (#594,
+//! [`OwnSettings`]) instead of naming an entry: „Eigene Einstellungen“ gives it those it is shown
+//! with, one Undo Step. Editing them is a setting like the others, shown at once and written with
+//! „Speichern“. „Als Kombination speichern…“ makes an entry of the project of them, which the
+//! Saved View names from then on, one Undo Step.
+//!
 //! The region (Ausschnitt, #584) is a setting like the others: the UI takes it from the plan
 //! shown only when the user says so. Zooming and moving stay in the viewport and never come here.
 
 use std::collections::HashMap;
 
 use project_kernel::{
-    IdAlias, ProjectChange, ProjectKernelError, ProjectSnapshot, SavedView, SavedViewEdit,
-    saved_view_of,
+    IdAlias, ProjectChange, ProjectKernelError, ProjectSnapshot, SavedView, SavedViewCombination,
+    SavedViewEdit, saved_view_of,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::plan_views::{OpenView, PlanDisplay, PlanViews};
 use crate::projects::kernel_error;
-use crate::{CadAttributeKind, ChangeResult, Orchestrator, OrchestratorError, ProjectState};
+use crate::{
+    CadAttributeKind, ChangeResult, ChangeStatus, Orchestrator, OrchestratorError,
+    ParameterSetting, ProjectState,
+};
 
 /// Input of „Saved View anlegen“, as the UI sends it.
 #[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
@@ -52,6 +61,11 @@ pub struct NewSavedView {
     #[serde(default)]
     #[specta(optional)]
     pub override_rules: Vec<String>,
+    /// The Saved View whose own values (#594), as it is shown now, it gets too, e.g. the one of
+    /// the plan shown; left out, none.
+    #[serde(default)]
+    #[specta(optional)]
+    pub own_of: Option<String>,
     /// The style it is drawn in (#593); left out, `hiddenLine`.
     #[serde(default)]
     #[specta(optional)]
@@ -127,6 +141,39 @@ pub struct ViewCombination {
     pub id: String,
 }
 
+/// Values of its own a Saved View has instead of naming an entry of the project (#594).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnSettings {
+    /// What they stand for: the kind of a combination, e.g. `penSet`, or `overrideRule`.
+    pub kind: CadAttributeKind,
+    /// The values of the one combination, by the keys of the parameters of such an entry without
+    /// the name; of the Override-Regeln those of each in their order, with its name.
+    pub entries: Vec<Vec<ParameterSetting>>,
+}
+
+/// The own values `settings` have, each kind with its entries.
+fn own_settings(settings: &project_kernel::SavedViewSettings) -> Vec<OwnSettings> {
+    settings
+        .own
+        .iter()
+        .map(|(kind, _)| OwnSettings {
+            kind: (*kind).into(),
+            entries: settings
+                .own_entries(*kind)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|entry| {
+                    project_kernel::own_values(*kind, entry)
+                        .into_iter()
+                        .map(ParameterSetting::from)
+                        .collect()
+                })
+                .collect(),
+        })
+        .collect()
+}
+
 impl From<&NewSavedView> for project_kernel::NewSavedView {
     fn from(saved_view: &NewSavedView) -> Self {
         use project_kernel::SavedViewSetting;
@@ -195,6 +242,11 @@ pub struct SavedViewSettings {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[specta(optional)]
     pub override_rules: Vec<String>,
+    /// Its own values (#594), at most once per kind, which is neither in `combinations` nor in
+    /// `overrideRules` then. Left out for none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    pub own: Vec<OwnSettings>,
     /// The style it is drawn in (#593); left out for the standard, `hiddenLine`.
     #[serde(skip_serializing_if = "DisplayStyle::is_standard")]
     #[specta(optional)]
@@ -204,6 +256,7 @@ pub struct SavedViewSettings {
 impl From<project_kernel::SavedViewSettings> for SavedViewSettings {
     fn from(settings: project_kernel::SavedViewSettings) -> Self {
         Self {
+            own: own_settings(&settings),
             scale: settings.scale,
             region: settings.region.map(ViewRegion::from),
             combinations: settings
@@ -236,21 +289,40 @@ pub enum SavedViewSetting {
     /// The Override-Regeln that draw, by their IDs in their order (#593); one named twice counts
     /// where it stands first.
     OverrideRules { ids: Vec<String> },
+    /// Other own values of a kind the Saved View has some of (#594), see [`OwnSettings`]: for a
+    /// combination the values that change, for the Override-Regeln all values of each, those
+    /// that draw from then on.
+    Own {
+        kind: CadAttributeKind,
+        entries: Vec<Vec<ParameterSetting>>,
+    },
     /// The style it is drawn in (#593).
     Style { value: DisplayStyle },
 }
 
-impl From<&SavedViewSetting> for project_kernel::SavedViewSetting {
-    fn from(setting: &SavedViewSetting) -> Self {
-        match setting {
-            SavedViewSetting::Scale { value } => Self::Scale(*value),
-            SavedViewSetting::Region { value } => Self::Region(value.map(Into::into)),
-            SavedViewSetting::Combination { kind, id } => {
-                Self::Combination((*kind).into(), id.clone())
+impl SavedViewSetting {
+    /// The setting of the kernel for a view shown with `shown`; an invalid change for own values
+    /// it does not have or that are no values of the kind.
+    fn on(
+        &self,
+        shown: &project_kernel::SavedViewSettings,
+    ) -> Result<project_kernel::SavedViewSetting, ProjectKernelError> {
+        use project_kernel::SavedViewSetting as Setting;
+
+        Ok(match self {
+            Self::Scale { value } => Setting::Scale(*value),
+            Self::Region { value } => Setting::Region(value.map(Into::into)),
+            Self::Combination { kind, id } => Setting::Combination((*kind).into(), id.clone()),
+            Self::OverrideRules { ids } => Setting::OverrideRules(ids.clone()),
+            Self::Own { kind, entries } => {
+                let entries: Vec<Vec<project_kernel::ParameterSetting>> = entries
+                    .iter()
+                    .map(|settings| settings.iter().cloned().map(Into::into).collect())
+                    .collect();
+                shown.edited_own((*kind).into(), &entries)?
             }
-            SavedViewSetting::OverrideRules { ids } => Self::OverrideRules(ids.clone()),
-            SavedViewSetting::Style { value } => Self::Style((*value).into()),
-        }
+            Self::Style { value } => Setting::Style((*value).into()),
+        })
     }
 }
 
@@ -366,7 +438,8 @@ impl ViewSessions {
 
     /// Goes over to the state `snapshot` of the project: forgets a view it has no more, and
     /// every value that is the saved one now, e.g. after „Speichern“, or that it cannot have any
-    /// more, e.g. a Pen Set that is gone; of the Override-Regeln the others stay. A Saved View
+    /// more, e.g. a Pen Set that is gone or own values after „Eigene Einstellungen“ was undone
+    /// (#594); of the Override-Regeln the others stay. A Saved View
     /// whose floor plan is gone is closed. What was set under the ID of a Storey goes to the View
     /// it has since (#579).
     pub(crate) fn settle(&mut self, snapshot: &ProjectSnapshot) {
@@ -386,7 +459,7 @@ impl ViewSessions {
             *settings = settings
                 .iter()
                 .filter_map(|setting| setting.left_in(snapshot))
-                .filter(|setting| saved.with(setting) != saved)
+                .filter(|setting| saved.can_have(setting) && saved.with(setting) != saved)
                 .collect();
             !settings.is_empty()
         });
@@ -399,6 +472,17 @@ impl ViewSessions {
     /// Closes every view and forgets everything set, e.g. when a project is opened.
     pub(crate) fn clear(&mut self) {
         *self = Self::default();
+    }
+
+    /// Forgets what was set of `kind` for the view `id`, a named entry or own values.
+    fn forget(&mut self, id: &str, kind: project_kernel::CadAttributeKind) {
+        let of_kind = project_kernel::SavedViewSetting::Own(kind, Default::default());
+        if let Some(settings) = self.unsaved.get_mut(id) {
+            settings.retain(|setting| !setting.sets_same(&of_kind));
+            if settings.is_empty() {
+                self.unsaved.remove(id);
+            }
+        }
     }
 
     fn unsaved_of(&self, id: &str) -> &[project_kernel::SavedViewSetting] {
@@ -461,13 +545,107 @@ impl Orchestrator {
     /// and the other settings of the plan shown, also its region. Accepted, it is the Undo Step
     /// „Saved View anlegen“. An error means there is no open project, the kernel refuses the
     /// change (an empty name, an ID that is no View, a scale or a width of the region that is not
-    /// above 0, an unknown combination or rule) or the project folder could not be read or
-    /// written.
+    /// above 0, an unknown combination or rule), `own_of` is no Saved View or the project folder
+    /// could not be read or written.
     pub fn create_saved_view(
         &mut self,
         saved_view: &NewSavedView,
     ) -> Result<ChangeResult, OrchestratorError> {
-        self.apply(&ProjectChange::CreateSavedView(saved_view.into()))
+        let mut new = project_kernel::NewSavedView::from(saved_view);
+        if let Some(own_of) = &saved_view.own_of {
+            let own = self.shown_saved_view(own_of)?.own;
+            let own = own
+                .into_iter()
+                .map(|(kind, values)| project_kernel::SavedViewSetting::Own(kind, values));
+            new.settings.extend(own);
+        }
+        self.apply(&ProjectChange::CreateSavedView(new))
+    }
+
+    /// What the Saved View `id` is shown with now. An error means there is no open project or `id`
+    /// is no Saved View.
+    fn shown_saved_view(
+        &self,
+        id: &str,
+    ) -> Result<project_kernel::SavedViewSettings, OrchestratorError> {
+        let snapshot = &self.current_project()?.snapshot;
+        let saved =
+            saved_view_of(snapshot, id).map_err(|error| kernel_error(snapshot.root(), error))?;
+        Ok(self.view_sessions.shown(id, saved.settings()))
+    }
+
+    /// „Eigene Einstellungen“ (#594): gives the Saved View `id` values of its own of `kind`, those
+    /// it is shown with now: of the entry it names, also one not saved yet, or of the standard, or
+    /// of the Override-Regeln that draw it. Accepted, it is the Undo Step „Eigene Einstellungen“;
+    /// what else is unsaved of it stays unsaved. From then on it no longer follows that entry. An
+    /// error means there is no open project, `id` is no Saved View, `kind` is none it can have or
+    /// has own values of already, or the project folder could not be read or written.
+    pub fn use_own_settings(
+        &mut self,
+        id: &str,
+        kind: CadAttributeKind,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let shown = self.shown_saved_view(id)?;
+        let snapshot = &self.current_project()?.snapshot;
+        let own = shown
+            .made_own(snapshot, kind.into())
+            .map_err(|error| kernel_error(snapshot.root(), error))?;
+        let change = ProjectChange::ChangeSavedView(SavedViewEdit {
+            id: id.to_string(),
+            settings: vec![own],
+        });
+        self.apply_to_kind(id, kind, |orchestrator| {
+            orchestrator.apply_as(
+                &change,
+                "Eigene Einstellungen",
+                "Die Saved View bekam keine eigenen Einstellungen",
+            )
+        })
+    }
+
+    /// „Als Kombination speichern…“ (#594): makes an entry of the project of the own values of
+    /// `kind` the Saved View `id` is shown with now, also of those not saved yet, with the name in
+    /// `names`; of the Override-Regeln one each, `names` in their order. The Saved View names it
+    /// from then on. Accepted, it is the Undo Step „Als Kombination speichern“, and `created` in
+    /// the Change Entries names the new entries; what else is unsaved stays unsaved. An error means
+    /// there is no open project, `id` is no Saved View, it has no own values of `kind`, `names` are
+    /// not one per entry or one is empty, or the project folder could not be read or written.
+    pub fn save_as_combination(
+        &mut self,
+        id: &str,
+        kind: CadAttributeKind,
+        names: &[String],
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let shown = self.shown_saved_view(id)?;
+        let change = ProjectChange::SaveAsCombination(SavedViewCombination {
+            id: id.to_string(),
+            kind: kind.into(),
+            values: shown.own_values(kind.into()).cloned().unwrap_or_default(),
+            names: names.to_vec(),
+        });
+        self.apply_to_kind(id, kind, |orchestrator| orchestrator.apply(&change))
+    }
+
+    /// Runs `apply`, which writes what the Saved View `id` is shown with of `kind`: accepted,
+    /// nothing of `kind` is unsaved any more; otherwise what was set stays.
+    fn apply_to_kind(
+        &mut self,
+        id: &str,
+        kind: CadAttributeKind,
+        apply: impl FnOnce(&mut Self) -> Result<ChangeResult, OrchestratorError>,
+    ) -> Result<ChangeResult, OrchestratorError> {
+        let unsaved = self.view_sessions.unsaved.get(id).cloned();
+        // Before the change, so that the state it gives is drawn as it is saved.
+        self.view_sessions.forget(id, kind.into());
+        let mut result = apply(self);
+        let accepted = matches!(&result, Ok(result) if result.status == ChangeStatus::Accepted);
+        if !accepted && let Some(unsaved) = unsaved {
+            self.view_sessions.unsaved.insert(id.to_string(), unsaved);
+            if let Ok(blocked) = &mut result {
+                blocked.state = self.redraw()?;
+            }
+        }
+        result
     }
 
     /// „Saved View umbenennen“ (#582): gives the Saved View `id` the name `name`. Accepted, it is
@@ -542,8 +720,9 @@ impl Orchestrator {
     /// Step, and no component is built that no view showed. `id` may also be a floor plan View
     /// (#583), or a Storey that has none yet (#579), which takes every setting but the scale and
     /// the region, e.g. the Pen Set or the Umbau-Filter (#593), in place of the standards until
-    /// the project is closed; those two are up to its tab. An error means there is no open
-    /// project, `id` is none of them or a value is one it cannot have.
+    /// the project is closed; those two are up to its tab. Own values (#594) are edited only
+    /// where a Saved View has some. An error means there is no open project, `id` is none of them
+    /// or a value is one it cannot have.
     pub fn change_saved_view(
         &mut self,
         id: &str,
@@ -552,10 +731,12 @@ impl Orchestrator {
         let snapshot = &self.current_project()?.snapshot;
         let refused = |error| kernel_error(snapshot.root(), error);
         let saved = saved_settings(snapshot, id).map_err(refused)?;
+        let shown = self.view_sessions.shown(id, saved.clone());
         let settings = settings
             .iter()
-            .map(project_kernel::SavedViewSetting::from)
-            .collect::<Vec<_>>();
+            .map(|setting| setting.on(&shown))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(refused)?;
         let of_saved_view_only = settings.iter().any(|setting| {
             matches!(
                 setting,

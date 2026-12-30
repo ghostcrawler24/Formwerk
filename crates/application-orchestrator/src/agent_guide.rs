@@ -201,8 +201,11 @@ Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien sch
   sie zeigt) und `scale` (50 für 1:50, größer als 0). Dürfen fehlen: `region` (`center` `[x, y]` und
   `width` in Metern), `penSetRef`, `layerCombinationRef`, `renovationFilterRef`,
   `modelViewOptionsRef`, `overrideRuleRefs` (Liste von IDs, die spätere Regel gewinnt) und
-  `display.style` (`hiddenLine` oder `wireframe`, nur Linien). Wird das Geschoss gelöscht, löscht
-  Formwerk auch die Saved Views seiner View.
+  `display.style` (`hiddenLine` oder `wireframe`, nur Linien). Statt eines Verweises kann sie eigene
+  Werte nur für sich haben: `penSet`, `layerCombination`, `renovationFilter` und `modelViewOptions`
+  mit den Feldern eines solchen Eintrags ohne `id` und `name`, `overrideRules` als Liste von Regeln
+  ohne `id`; Verweis und eigene Werte für dasselbe zugleich sind ein Validation Error. Wird das
+  Geschoss gelöscht, löscht Formwerk auch die Saved Views seiner View.
 - `assets/<ID>/`: eine importierte Datei mit ihrer `asset.json`, auf die ein Objekt verweist.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
   Aufbauten …).

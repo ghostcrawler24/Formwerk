@@ -473,20 +473,20 @@ impl MeshCache {
                 .into_iter()
                 .filter(|component| built(*component).is_ok())
                 .collect();
-            let pen_set_id = display.pen_set(snapshot);
+            let pen_set = display.pen_set(snapshot);
             let appearances = component_appearances(
                 snapshot,
-                pen_set_id,
+                pen_set.values,
                 &display.renovation,
                 looks.by(&display.overrides),
                 &drawn,
             );
-            let plan = PlanAttributes::of(snapshot, pen_set_id)
+            let plan = PlanAttributes::of(snapshot, pen_set.values)
                 .with_options(display.options.clone())
                 .with_style(display.style)
                 .plan(&drawn, storey.elevation() + CUT_PLANE_HEIGHT, &appearances);
             StoreyScene {
-                pen_set_id: pen_set_id.map(str::to_string),
+                pen_set_id: pen_set.id.map(str::to_string),
                 cut_polygons: plan.cut_polygons,
                 outlines: plan.outlines,
                 hatch_patterns: plan.hatch_patterns,

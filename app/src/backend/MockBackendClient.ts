@@ -1707,11 +1707,15 @@ export class MockBackendClient implements BackendClient {
 
   /** „Saved View anlegen“ (#580), see {@link createSavedView}. */
   createSavedView(savedView: NewSavedView): Promise<Result<ChangeResult, ErrorMessage>> {
-    return this.#apply(
-      createSavedView(savedView),
-      "Saved View anlegen",
-      "Die Saved View wurde nicht angelegt",
-    );
+    return this.#result((project) => {
+      const { ownOf = null } = savedView;
+      const own = ownOf === null ? [] : project.viewSessions.ownOf(project.state.project, ownOf);
+      return project.apply(
+        typeof own === "string" ? () => invalid(own) : createSavedView(savedView, own),
+        "Saved View anlegen",
+        "Die Saved View wurde nicht angelegt",
+      );
+    });
   }
 
   /** Shows a Saved View, or a floor plan View (#583), with other settings for the session (#581). */
@@ -1734,6 +1738,51 @@ export class MockBackendClient implements BackendClient {
       "Saved View speichern",
       "Die Saved View wurde nicht gespeichert",
     );
+  }
+
+  /** „Eigene Einstellungen“ of a Saved View (#594). */
+  useOwnSettings(id: string, kind: CadAttributeKind): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#ofKind((project) =>
+      project.viewSessions.useOwn(project.state.project, id, kind, (change) =>
+        project.apply(
+          change,
+          "Eigene Einstellungen",
+          "Die Saved View bekam keine eigenen Einstellungen",
+        ),
+      ),
+    );
+  }
+
+  /** „Als Kombination speichern…“ of a Saved View (#594). */
+  saveAsCombination(
+    id: string,
+    kind: CadAttributeKind,
+    names: string[],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#ofKind((project) =>
+      project.viewSessions.saveAsCombination(project.state.project, id, kind, names, (change) =>
+        project.apply(
+          change,
+          "Als Kombination speichern",
+          "Die Kombination wurde nicht gespeichert",
+        ),
+      ),
+    );
+  }
+
+  /**
+   * What `answer` gives, a change of one kind of a Saved View (#594); blocked, the state has what
+   * was unsaved again.
+   */
+  #ofKind(
+    answer: (project: MockProject) => Result<ChangeResult, ErrorMessage>,
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#result((project) => {
+      const result = answer(project);
+      return result.status === "ok" && result.data.status === "blocked"
+        ? { status: "ok", data: { ...result.data, state: project.answer() } }
+        : result;
+    });
   }
 
   /** „Zurücksetzen“ of a Saved View (#581). */

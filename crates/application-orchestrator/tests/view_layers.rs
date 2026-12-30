@@ -582,6 +582,7 @@ fn saved_view(name: &str) -> NewSavedView {
         region: None,
         combinations: Vec::new(),
         override_rules: Vec::new(),
+        own_of: None,
         display_style: Default::default(),
     }
 }

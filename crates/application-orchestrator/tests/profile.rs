@@ -276,6 +276,7 @@ fn a_component_is_built_once_however_many_saved_views_are_open() {
                     region: None,
                     combinations: Vec::new(),
                     override_rules: Vec::new(),
+                    own_of: None,
                     display_style: Default::default(),
                 })
                 .unwrap(),

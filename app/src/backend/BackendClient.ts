@@ -95,6 +95,7 @@ export type { ProjectRenovationFilter } from "./bindings";
 export type { ProjectModelViewOptions } from "./bindings";
 export type {
   NewSavedView,
+  OwnSettings,
   ProjectSavedView,
   SavedViewSetting,
   SavedViewSettings,

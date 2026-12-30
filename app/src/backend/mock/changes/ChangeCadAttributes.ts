@@ -7,13 +7,12 @@ import type {
 import {
   MOCK_ATTRIBUTE_KINDS,
   mockAttributeErrors,
-  mockSettingProblem,
   withoutRowPositions,
   type MockAttributeEntry,
 } from "../Attributes";
 import {
   isTypeKind,
-  mockKindParameters,
+  mockSettingsProblem,
   nextTypeCode,
   typeErrors,
   withoutDeletedTypes,
@@ -36,7 +35,7 @@ import {
   withSlabValues,
   type MockSlabParameters,
 } from "../SlabParameters";
-import { savedViews } from "../SavedViews";
+import { savedViewErrors, savedViews } from "../SavedViews";
 import { slopeErrors } from "../SlabSlopes";
 import {
   attributeUsages,
@@ -77,19 +76,6 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     const counters = new Map(numbers.attributes);
     const kindOf = (id: string) =>
       MOCK_ATTRIBUTE_KINDS.find(({ kind }) => before[kind].some((entry) => entry.id === id));
-    // Like the kernel, each setting in its order: its key and the kind of its value.
-    const settingProblem = (kind: CadAttributeKind, settings: ParameterSetting[]) => {
-      const list = mockKindParameters(kind, before);
-      const label = MOCK_ATTRIBUTE_KINDS.find((entry) => entry.kind === kind)?.label ?? kind;
-      const owner = `${kind === "assembly" || kind === "overrideRule" ? "an" : "a"} ${label}`;
-      for (const setting of settings) {
-        const problem = mockSettingProblem(list, setting, owner);
-        if (problem !== null) {
-          return `invalid change: ${problem}`;
-        }
-      }
-      return null;
-    };
     const withSettings = (
       values: MockAttributeEntry["values"],
       settings: ParameterSetting[],
@@ -100,7 +86,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     const deleted: string[] = [];
     for (const edit of edits) {
       if (edit.action === "create") {
-        const problem = settingProblem(edit.kind, edit.settings);
+        const problem = mockSettingsProblem(edit.kind, edit.settings, before);
         if (problem !== null) {
           return invalid(problem);
         }
@@ -125,7 +111,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
         return invalid(`invalid change: ${edit.id} is no CAD Attribute of the project`);
       }
       if (edit.action === "change") {
-        const problem = settingProblem(found.kind, edit.settings);
+        const problem = mockSettingsProblem(found.kind, edit.settings, before);
         if (problem !== null) {
           return invalid(problem);
         }
@@ -142,7 +128,8 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
 
     const usages = attributeUsages(state);
     // The slabs, the Override-Regeln (#590) and the View Overrides (#591) have errors of their
-    // own, see below; a Saved View whose combination goes only warns (#583).
+    // own, see below, as do own values of a Saved View (#594); one whose combination goes only
+    // warns (#583).
     const isOverride = (id: string) =>
       before.overrideRule.some((rule) => rule.id === id) ||
       viewOverrides(state.project).some((override) => override.id === id);
@@ -157,6 +144,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     );
     errors.push(...mockAttributeErrors(after));
     errors.push(...typeErrors(after));
+    errors.push(...savedViewErrors(state.project, after));
     errors.push(...viewOverrideErrors(state.project, after));
     errors.push(...wallAssemblyErrors(state, after));
     errors.push(...slabReferenceErrors(state, after));

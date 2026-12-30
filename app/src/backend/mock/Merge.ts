@@ -48,7 +48,7 @@ import { fittedOpening } from "./changes/FitOpenings";
 import { commentThreadOf, commentThreads } from "./Comments";
 import { idForm } from "./Ids";
 import { noteOf, notes } from "./Notes";
-import { MERGE_PLANS, savedViewOf, savedViews } from "./SavedViews";
+import { EXCLUSIVE_FIELDS, MERGE_PLANS, savedViewOf, savedViews } from "./SavedViews";
 import type { MockProjectState } from "./MockProject";
 import { findOpening } from "./OpeningSettings";
 import { openingEnds } from "./Openings";
@@ -1232,13 +1232,27 @@ function merged3(
   }
   if (isObject(target) && isObject(incoming) && (base === undefined || isObject(base))) {
     const old = (base ?? {}) as { [key: string]: JsonValue };
+    // A reference and own values of a Saved View are one value (#594).
+    const oneValue =
+      path.length > 0
+        ? []
+        : EXCLUSIVE_FIELDS.filter(([, own]) => own in target !== own in incoming);
     const keys = [
       ...Object.keys(target),
       ...Object.keys(incoming).filter((key) => !(key in target)),
       ...Object.keys(old).filter((key) => !(key in target) && !(key in incoming)),
     ];
     const out: { [key: string]: JsonValue } = {};
+    const taken = new Set<string>();
     for (const key of keys) {
+      const fields = oneValue.find((fields) => fields.includes(key));
+      if (fields !== undefined) {
+        if (!taken.has(fields[0])) {
+          taken.add(fields[0]);
+          Object.assign(out, mergedOne(fields, old, target, incoming, conflicts, takesIncoming));
+        }
+        continue;
+      }
       const value = merged3(old[key], target[key], incoming[key], [...path, key], conflicts, takesIncoming);
       if (value !== undefined) {
         out[key] = value;
@@ -1255,6 +1269,40 @@ function merged3(
     answer: null,
   });
   return takesIncoming(key) ? incoming : target;
+}
+
+/**
+ * The field and the value the sides have in one of `fields`, a reference and own values, merged as
+ * one value like {@link merged3}; a contradiction has the path of the reference.
+ */
+function mergedOne(
+  [reference, own]: readonly [string, string],
+  base: Record<string, JsonValue>,
+  target: Record<string, JsonValue>,
+  incoming: Record<string, JsonValue>,
+  conflicts: ParameterConflict[],
+  takesIncoming: (path: string) => boolean,
+): Record<string, JsonValue> {
+  const side = (record: Record<string, JsonValue>): Record<string, JsonValue> => {
+    const field = [own, reference].find((field) => field in record);
+    return field === undefined ? {} : { [field]: record[field] };
+  };
+  const [old, mine, theirs] = [side(base), side(target), side(incoming)];
+  if (sameJson(theirs, old)) {
+    return mine;
+  }
+  if (sameJson(mine, old)) {
+    return theirs;
+  }
+  const state = (of: Record<string, JsonValue>) => stateOf(Object.values(of)[0]);
+  conflicts.push({
+    path: reference,
+    base: state(old),
+    target: state(mine),
+    incoming: state(theirs),
+    answer: null,
+  });
+  return takesIncoming(reference) ? theirs : mine;
 }
 
 function isObject(value: JsonValue | undefined): value is { [key: string]: JsonValue } {

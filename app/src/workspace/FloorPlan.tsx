@@ -13,6 +13,7 @@ import type {
   CompareScene,
   DisplayStyle,
   ModelBranch,
+  OwnSettings,
   ProjectPenSet,
   ProjectModelViewOptions,
   ProjectOverrideRule,
@@ -48,7 +49,7 @@ import { paperScaleOptions } from "./PaperScales";
 import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
-import { DISPLAY_STYLES } from "./SavedViews";
+import { DISPLAY_STYLES, ownRuleNames, type OwnKind } from "./SavedViews";
 import { SegmentPalette } from "./SegmentPalette";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { branchColour } from "./BranchViews";
@@ -59,6 +60,8 @@ import { useOpenViewAppearance } from "./ViewAppearanceDialog";
 import { ViewChoice } from "./ViewChoice";
 import { ViewHead } from "./ViewHead";
 import "./FloorPlan.css";
+
+const NO_OWN: readonly OwnSettings[] = [];
 
 /** Title of the floor plan of `storey`, e.g. „Grundriss Erdgeschoss“. */
 export function floorPlanTitle(storey: ProjectStorey): string {
@@ -91,7 +94,8 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * with `onModelViewOptionsChange` (#588), the choice „Darstellungsstil“ `displayStyle` with
  * `onDisplayStyleChange` (#593), and the choice „Override-Regeln“ `overrideRules` with
  * `onOverrideRulesChange` (#590, see {@link OverrideRulesChoice}). All of them are those of the
- * view shown, a Saved View or the floor plan of the Storey (#593). Its tools hand the
+ * view shown, a Saved View or the floor plan of the Storey (#593); what a Saved View has `own` values
+ * of shows as „Eigene Einstellungen“ (#594). Its tools hand the
  * input aids `aids` (Eingabehilfen, e.g. the switch „Fang“, which the caller holds for every
  * tab) on unchanged to the drawing aid; it draws the construction grid of their working
  * environment while it is visible. The Eingabefeld
@@ -151,6 +155,7 @@ export function FloorPlan({
   onDisplayStyleChange,
   overrideRules,
   activeOverrideRules,
+  own = NO_OWN,
   onOverrideRulesChange,
   paperScale,
   onPaperScaleChange,
@@ -202,6 +207,8 @@ export function FloorPlan({
   /** The Override-Regeln of the project and the IDs of those that draw, in their order (#590). */
   overrideRules: readonly ProjectOverrideRule[];
   activeOverrideRules: readonly string[];
+  /** The own values of its Saved View instead of an entry or the rules (#594); left out, none. */
+  own?: readonly OwnSettings[];
   /** Takes the rules that draw from now on; the plan drawn with them comes back. */
   onOverrideRulesChange: (ruleIds: readonly string[]) => Promise<void>;
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
@@ -233,6 +240,7 @@ export function FloorPlan({
 }) {
   const contract = useLayoutContract();
   const [marquee, setMarquee] = useMarquee(storey.id);
+  const hasOwn = (kind: OwnKind) => own.some((settings) => settings.kind === kind);
   // The View of this Storey, whose View Overrides „Darstellung in dieser View…“ sets (#592).
   const view = project.views?.find(({ id }) => id === floorPlanViewId(project.views, storey.id));
   const openAppearance = useOpenViewAppearance();
@@ -440,9 +448,13 @@ export function FloorPlan({
             thin={lineWeight === "thin"}
             onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}
           />
-          <PenSetChoice
-            penSets={penSets}
+          <ViewChoice
+            label="Stiftset"
+            title="Stiftset, mit dem der Grundriss gezeichnet wird"
+            className="floor-plan-pen-set"
+            entries={penSets}
             chosen={scene.penSetId ?? penSets[0]?.id ?? ""}
+            own={hasOwn("penSet")}
             onChoose={onPenSetChange}
           />
           <ViewChoice
@@ -450,6 +462,7 @@ export function FloorPlan({
             title="Umbau-Filter, nach dem Bauteile im Grundriss gezeigt werden"
             entries={renovationFilters}
             chosen={renovationFilter}
+            own={hasOwn("renovationFilter")}
             onChoose={onRenovationFilterChange}
           />
           <ViewChoice
@@ -457,6 +470,7 @@ export function FloorPlan({
             title="Modellansichtsoptionen, mit denen der Grundriss gezeichnet wird"
             entries={modelViewOptions}
             chosen={modelViewOptionsId}
+            own={hasOwn("modelViewOptions")}
             onChoose={onModelViewOptionsChange}
           />
           <ViewChoice
@@ -469,6 +483,7 @@ export function FloorPlan({
           <OverrideRulesChoice
             rules={overrideRules}
             active={activeOverrideRules}
+            own={ownRuleNames({ own: [...own] })}
             onChange={onOverrideRulesChange}
           />
           {marquee !== null && (
@@ -527,36 +542,5 @@ function ThinLinesSwitch({ thin, onToggle }: { thin: boolean; onToggle: () => vo
         <line x1="2" y1="11" x2="14" y2="11" stroke="currentColor" strokeWidth="3" />
       </svg>
     </button>
-  );
-}
-
-/**
- * The choice „Stiftset“ at the plan (#185): the Pen Sets of the project by name, `chosen`
- * the one the plan is drawn with; another goes to `onChoose`. A Saved View keeps it (#583); for the
- * floor plan of a Storey the choice holds for the session, not in the project.
- */
-function PenSetChoice({
-  penSets,
-  chosen,
-  onChoose,
-}: {
-  penSets: readonly ProjectPenSet[];
-  chosen: string;
-  onChoose: (penSetId: string) => void;
-}) {
-  return (
-    <select
-      className="field-input floor-plan-pen-set"
-      aria-label="Stiftset"
-      title="Stiftset, mit dem der Grundriss gezeichnet wird"
-      value={chosen}
-      onChange={(event) => onChoose(event.target.value)}
-    >
-      {penSets.map((penSet) => (
-        <option key={penSet.id} value={penSet.id}>
-          {penSet.name}
-        </option>
-      ))}
-    </select>
   );
 }

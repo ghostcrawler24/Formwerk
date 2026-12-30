@@ -714,7 +714,7 @@ export function derivedState(
   // Hidden in 3D by a Layer or by its Umbau-Filter (#326).
   const modelScenes = scenesOf(null, shownComponents(state, renovation, NO_LOOKS).inModel);
   const planned = (display: MockPlanDisplay) => {
-    const { layers, options, penSetId, style } = display;
+    const { layers, options, style } = display;
     const looks = overrideLooks(state, display.rules);
     // Hidden by a Layer, by the Umbau-Filter of the view, by a rule (#590) or a View Override (#591).
     const { inPlan } = shownComponents(withLayerStates(state, layers), display.renovation, looks);
@@ -731,7 +731,7 @@ export function derivedState(
       .map((scene) => withLineTypes(state, scene))
       // Lines only (#593).
       .map((scene) => (style === "wireframe" ? { ...scene, cutPolygons: [] } : scene))
-      .map((scene) => withPlanPens(state, penSetId, display.renovation, looks.byComponent, scene));
+      .map((scene) => withPlanPens(state, display, display.renovation, looks.byComponent, scene));
     return { scenes, inPlan };
   };
   // Each display once: most Storeys have the standards.
@@ -966,21 +966,21 @@ function windowMeshes(state: MockProjectState, scene: StoreyScene): SceneMesh[] 
 }
 
 /**
- * `scene` drawn with the Pen Set of its floor plan, like the core (#185): `penSetId` if `state`
- * has it, else the first; its pens are those of
+ * `scene` drawn with the Pen Set of its floor plan, like the core (#185): the own one of
+ * `display` (#594), else its `penSetId` if `state` has it, else the first; its pens are those of
  * that Pen Set which its outlines and lines use. Its components are drawn as that Pen Set and
  * the Umbau-Filter `renovation` say (#587, see `Appearance.ts`), and as the Override-Regeln and the
  * View Overrides say of them, `looks` (#590, #591).
  */
 function withPlanPens(
   state: MockProjectState,
-  penSetId: string | null,
+  { penSetId, ownPenSet }: Pick<MockPlanDisplay, "penSetId" | "ownPenSet">,
   renovation: MockAttributeEntry | undefined,
   looks: ReadonlyMap<string, MockAppearance>,
   scene: StoreyScene,
 ): StoreyScene {
   const penSets = state.attributes.penSet;
-  const penSet = penSets.find((entry) => entry.id === penSetId) ?? penSets[0];
+  const penSet = ownPenSet ?? penSets.find((entry) => entry.id === penSetId) ?? penSets[0];
   if (penSet === undefined) {
     return { ...scene, pens: [], penSetId: null };
   }
@@ -1003,7 +1003,7 @@ function withPlanPens(
   return {
     ...drawn,
     lineTypes: lineTypesOf(state, drawn.lines),
-    penSetId: penSet.id,
+    penSetId: ownPenSet === undefined ? penSet.id : null,
     pens: [...used].sort((a, b) => a - b).flatMap((number) =>
       pens
         .filter((pen) => cell(pen, "number") === number)

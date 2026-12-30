@@ -7,6 +7,7 @@ use project_kernel::{
     Appearance, ComponentKind, DisplayStyle, ModelViewSettings, PlanDisplay, ProjectSnapshot,
     derive_cut_fills, derive_hatch_patterns, derive_line_types, derive_pens,
 };
+use serde_json::Value;
 
 use super::source::ComponentSource;
 use super::types::{
@@ -43,13 +44,12 @@ pub struct PlanAttributes {
 }
 
 impl PlanAttributes {
-    /// Those of `snapshot`, with the pens of the Pen Set `pen_set_id`, of the first without
-    /// one.
-    pub(super) fn of(snapshot: &ProjectSnapshot, pen_set_id: Option<&str>) -> Self {
+    /// Those of `snapshot`, with the pens of `pen_set`, the fields of a Pen Set; none without one.
+    pub(super) fn of(snapshot: &ProjectSnapshot, pen_set: Option<&Value>) -> Self {
         Self {
             cut_fills: derive_cut_fills(snapshot),
             hatch_patterns: derive_hatch_patterns(snapshot),
-            pens: derive_pens(snapshot, pen_set_id),
+            pens: pen_set.map(derive_pens).unwrap_or_default(),
             line_types: derive_line_types(snapshot),
             options: ModelViewSettings::default(),
             style: DisplayStyle::default(),

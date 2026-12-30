@@ -38,7 +38,7 @@ use crate::reference_side_switch::switch_reference_sides;
 use crate::restoration::restore_records;
 use crate::saved_view::{
     change_saved_view, create_saved_view, delete_saved_view, duplicate_saved_view,
-    rename_saved_view,
+    rename_saved_view, save_as_combination,
 };
 use crate::slab_creation::create_slab;
 use crate::slab_cutout::create_slab_cutout;
@@ -559,6 +559,13 @@ impl ProjectChange {
                 "Saved View speichern",
                 "Die Saved View wurde nicht gespeichert",
                 move |snapshot| change_saved_view(snapshot, edit),
+            )
+            .exempt()
+            .blocked_by_new_errors(),
+            Self::SaveAsCombination(combination) => ChangeDescription::new(
+                "Als Kombination speichern",
+                "Die Kombination wurde nicht gespeichert",
+                move |snapshot| save_as_combination(snapshot, combination),
             )
             .exempt()
             .blocked_by_new_errors(),

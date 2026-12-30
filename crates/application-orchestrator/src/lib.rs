@@ -197,7 +197,7 @@ pub use remote::{
     pull_remote, push_remote, update_branch,
 };
 pub use saved_views::{
-    DisplayStyle, NewSavedView, ProjectSavedView, SavedViewSetting, SavedViewSettings,
+    DisplayStyle, NewSavedView, OwnSettings, ProjectSavedView, SavedViewSetting, SavedViewSettings,
     ViewCombination, ViewRegion,
 };
 pub use scene::SceneFaceGroup;

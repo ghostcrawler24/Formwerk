@@ -1088,7 +1088,8 @@ async createSavedView(savedView: NewSavedView) : Promise<Result<ChangeResult, Er
  * value it cannot have („invalid change: …“); then nothing is set. `id` may also be a floor
  * plan View (#583), or a Storey that has none yet (#579), which takes every setting but the
  * scale and the region, e.g. the Pen Set or the Umbau-Filter (#593), until the project is
- * closed; `ProjectState.views` and `storeys` name what is shown.
+ * closed; `ProjectState.views` and `storeys` name what is shown. Own values (#594) are
+ * edited only where a Saved View has some of the kind.
  */
 async changeSavedView(id: string, settings: SavedViewSetting[]) : Promise<Result<ProjectState, ErrorMessage>> {
     try {
@@ -1106,6 +1107,39 @@ async changeSavedView(id: string, settings: SavedViewSetting[]) : Promise<Result
 async saveSavedView(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("save_saved_view", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Eigene Einstellungen“ (#594): gives the Saved View `id` values of its own of `kind`, a
+ * Pen Set, Layer Combination, Umbau-Filter, Modellansichtsoptionen or the Override-Regeln,
+ * starting with those it is shown with now; it no longer follows the entry it named then.
+ * One Undo Step „Eigene Einstellungen“; what else is unsaved stays unsaved. An error without
+ * an open project, for an ID that is no Saved View and for a kind it cannot have or has own
+ * values of already.
+ */
+async useOwnSettings(id: string, kind: CadAttributeKind) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("use_own_settings", { id, kind }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Als Kombination speichern…“ (#594): the own values of `kind` the Saved View `id` is shown
+ * with now, also those not saved yet, become an entry of the project named as in `names`, of
+ * the Override-Regeln one each, `names` in their order; the Saved View names it from then
+ * on, and the created Change Entries do. One Undo Step „Als Kombination speichern“; blocked,
+ * `message` reads „Die Kombination wurde nicht gespeichert: …“. An error without an open
+ * project, for an ID that is no Saved View, without own values of `kind` and without a name
+ * per entry.
+ */
+async saveAsCombination(id: string, kind: CadAttributeKind, names: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_as_combination", { id, kind, names }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -4608,6 +4642,11 @@ combinations?: ViewCombination[];
  */
 overrideRules?: string[]; 
 /**
+ * The Saved View whose own values (#594), as it is shown now, it gets too, e.g. the one of
+ * the plan shown; left out, none.
+ */
+ownOf?: string | null; 
+/**
  * The style it is drawn in (#593); left out, `hiddenLine`.
  */
 displayStyle?: DisplayStyle }
@@ -4934,6 +4973,19 @@ edgeAngle?: number | null }
  * `placement.cutouts`, from 0 (cut-out k = index + 1).
  */
 export type OutlineRing = { kind: "outline" } | { kind: "cutout"; index: number }
+/**
+ * Values of its own a Saved View has instead of naming an entry of the project (#594).
+ */
+export type OwnSettings = { 
+/**
+ * What they stand for: the kind of a combination, e.g. `penSet`, or `overrideRule`.
+ */
+kind: CadAttributeKind; 
+/**
+ * The values of the one combination, by the keys of the parameters of such an entry without
+ * the name; of the Override-Regeln those of each in their order, with its name.
+ */
+entries: ParameterSetting[][] }
 /**
  * A lower or upper bound of a number.
  */
@@ -5570,6 +5622,12 @@ export type SavedViewSetting =
  */
 { setting: "overrideRules"; ids: string[] } | 
 /**
+ * Other own values of a kind the Saved View has some of (#594), see [`OwnSettings`]: for a
+ * combination the values that change, for the Override-Regeln all values of each, those
+ * that draw from then on.
+ */
+{ setting: "own"; kind: CadAttributeKind; entries: ParameterSetting[][] } | 
+/**
  * The style it is drawn in (#593).
  */
 { setting: "style"; value: DisplayStyle }
@@ -5596,6 +5654,11 @@ combinations: ViewCombination[];
  * none.
  */
 overrideRules?: string[]; 
+/**
+ * Its own values (#594), at most once per kind, which is neither in `combinations` nor in
+ * `overrideRules` then. Left out for none.
+ */
+own?: OwnSettings[]; 
 /**
  * The style it is drawn in (#593); left out for the standard, `hiddenLine`.
  */
@@ -6406,7 +6469,8 @@ lines: SceneLine[];
 lineTypes: SceneLineType[]; 
 /**
  * ID of the Pen Set whose pens `pens` are: the one the view of the floor plan
- * is shown with, else the first of the project (#185); `null` without a Pen Set. Optional in
+ * is shown with, else the first of the project (#185); `null` without a Pen Set and for own
+ * values of a Saved View (#594). Optional in
  * TypeScript, so that a scene without it is drawn with the first.
  */
 penSetId?: string | null; 

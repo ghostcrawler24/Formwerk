@@ -5,7 +5,7 @@
  */
 
 import type { ParameterValue } from "../BackendClient";
-import type { MockAttributes } from "./Attributes";
+import type { MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 
 /** The values it gives a Layer, by their keys; one it does not have stays as in the project. */
@@ -17,9 +17,8 @@ export type MockLayerStates = ReadonlyMap<string, MockLayerState>;
 /** The kind of each value a view takes from a combination: not `locked`. */
 const VALUES = { visible: "boolean", wireframe: "boolean", intersectionGroup: "number" } as const;
 
-/** What the Layer Combination `id` of the project says; `null` without one it has. */
-export function layerStates(attributes: MockAttributes, id: string | null): MockLayerStates | null {
-  const combination = attributes.layerCombination.find((entry) => entry.id === id);
+/** What the Layer Combination `combination` says; `null` without one. */
+export function layerStates(combination: MockAttributeEntry | undefined): MockLayerStates | null {
   if (combination === undefined) {
     return null;
   }

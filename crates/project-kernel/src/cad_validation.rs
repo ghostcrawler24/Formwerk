@@ -101,25 +101,41 @@ pub(crate) fn validate_cad_records(
                 diagnostics,
             };
             check.string(entry, "name");
-            match kind {
-                CadAttributeKind::Layer => check.layer(entry),
-                CadAttributeKind::PenSet => check.pen_set(entry),
-                CadAttributeKind::HatchPattern => check.hatch_pattern(entry),
-                CadAttributeKind::Surface => check.surface(entry),
-                CadAttributeKind::BuildingMaterial => check.building_material(entry),
-                CadAttributeKind::Assembly => check.assembly(entry),
-                CadAttributeKind::LineType => check.line_type(entry),
-                CadAttributeKind::CriteriaSet => check.criteria_set(entry),
-                CadAttributeKind::LayerCombination => check.layer_combination(entry),
-                CadAttributeKind::WindowType | CadAttributeKind::DoorType => {
-                    check.opening_type(entry, kind);
-                }
-                CadAttributeKind::RenovationFilter => check.renovation_filter(entry),
-                CadAttributeKind::ModelViewOptions => check.model_view_options(entry),
-                CadAttributeKind::OverrideRule => check.override_rule(entry),
-            }
-            check.use_with(entry, kind);
+            check.fields_of(entry, kind);
         }
+    }
+}
+
+/// The own values of `kind` that the Saved View `id` in `record` has in its field `field` (#594),
+/// `entries`: by the rules of an entry of the kind, but only an Override-Regel has a name.
+pub(crate) fn validate_own_values(
+    snapshot: &ProjectSnapshot,
+    record: &ProjectRecord,
+    id: &str,
+    kind: CadAttributeKind,
+    field: &str,
+    entries: &[&Value],
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    let schema = kind.table().schema();
+    let is_rule = kind == CadAttributeKind::OverrideRule;
+    for (index, entry) in entries.iter().enumerate() {
+        let mut check = EntryCheck {
+            snapshot,
+            record,
+            schema: &schema,
+            id,
+            subject: if is_rule {
+                format!("Saved View {id} {field} {}", index + 1)
+            } else {
+                format!("Saved View {id} {field}")
+            },
+            diagnostics,
+        };
+        if is_rule {
+            check.string(entry, "name");
+        }
+        check.fields_of(entry, kind);
     }
 }
 
@@ -357,6 +373,28 @@ pub(crate) fn validate_look(
 }
 
 impl<'a> EntryCheck<'a> {
+    /// Checks the fields of `entry` that an entry of `kind` has beside its ID and its name.
+    fn fields_of(&mut self, entry: &Value, kind: CadAttributeKind) {
+        match kind {
+            CadAttributeKind::Layer => self.layer(entry),
+            CadAttributeKind::PenSet => self.pen_set(entry),
+            CadAttributeKind::HatchPattern => self.hatch_pattern(entry),
+            CadAttributeKind::Surface => self.surface(entry),
+            CadAttributeKind::BuildingMaterial => self.building_material(entry),
+            CadAttributeKind::Assembly => self.assembly(entry),
+            CadAttributeKind::LineType => self.line_type(entry),
+            CadAttributeKind::CriteriaSet => self.criteria_set(entry),
+            CadAttributeKind::LayerCombination => self.layer_combination(entry),
+            CadAttributeKind::WindowType | CadAttributeKind::DoorType => {
+                self.opening_type(entry, kind);
+            }
+            CadAttributeKind::RenovationFilter => self.renovation_filter(entry),
+            CadAttributeKind::ModelViewOptions => self.model_view_options(entry),
+            CadAttributeKind::OverrideRule => self.override_rule(entry),
+        }
+        self.use_with(entry, kind);
+    }
+
     /// The definition of the field `key` of the entry, of a column of a table as
     /// `table.column`, e.g. `pens.width`: its bounds are the ones checked.
     fn definition(&self, key: &str) -> &'a ParameterDefinition {

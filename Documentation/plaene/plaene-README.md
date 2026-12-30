@@ -27,7 +27,7 @@ Pläne halten das Modell in einer **bestimmten Darstellung** fest und machen es 
 
 - Eine Saved View hält **Ausschnitt, Maßstab und Darstellung** fest. Jede hat ihren **eigenen Maßstab**.
 - **Branch** (beschlossen am 23.10.2026, präzisiert am 23.11.2026): Eine Saved View **auf einem Layout** hält ihren Model Branch fest und zeigt dessen neuesten Stand; optional ist sie auf einen Commit fixiert. So stehen zwei Varianten aus verschiedenen Branches nebeneinander auf einem Layout (M14). Nur das liegt im Projekt: Auf welchem Branch eine offene View steht, ist **nutzerlokal** und kein Teil des Projekts. Offene Views halten ihren Branch schon ab M8 (siehe [Vergleich und Kommentare](../git-struktur/git-struktur-README.md#vergleich-und-kommentare)).
-- **Darstellung wie in ArchiCAD:** Die Saved View verweist auf **benannte Kombinationen** (Layer-Kombination, Stiftset, Override-Regeln, siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)). Ändert man eine Kombination, ändern sich alle Saved Views, die sie nutzen. Alternativ hat eine Saved View **eigene** Einstellungen nur für sich.
+- **Darstellung wie in ArchiCAD:** Die Saved View verweist auf **benannte Kombinationen** (Layer-Kombination, Stiftset, Override-Regeln, siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)). Ändert man eine Kombination, ändern sich alle Saved Views, die sie nutzen. Alternativ hat eine Saved View **eigene** Einstellungen nur für sich ([#594](https://github.com/ghostcrawler24/Formwerk/issues/594), siehe [Eigene Einstellungen](#eigene-einstellungen)).
 - **Ändern heißt speichern:** Man kann die Darstellung einer geöffneten Saved View jederzeit umstellen. Behalten wird die neue Kombination aber nur, wenn man sie **ausdrücklich speichert**. Ebenso der **Maßstab** (präzisiert am 22.10.2026, wie in Archicad): Die Saved View legt ihn als Standard fest; ein geänderter Maßstab gilt beim Arbeiten, beim nächsten Öffnen gilt wieder der Standard. Er ist ein Papiermaßstab, unabhängig vom Zoom, und Bezug für Stiftdicken und papiergebundene Muster (siehe [Darstellung im Grundriss](../ui/ui-README.md#m34-darstellung-im-grundriss)).
 
 ## Darstellung nach Archicad
@@ -122,6 +122,17 @@ Views, Saved Views, Layouts und Plansets stehen im **Navigator** im linken Panel
 - **Hinweis zur neuen Wand:** „Die neue Wand liegt auf dem ausgeblendeten Layer …“ richtet sich nach der Saved View, in der gezeichnet wird (`create_wall` und `create_walls` bekommen ihre ID).
 - **Ohne View:** Wartet in einem Projekt von vor den Views noch die Frage der Umstellung ([#579](https://github.com/ghostcrawler24/Formwerk/issues/579)), steht das Geschoss für seine View; seine Wahl nennt bis dahin `ProjectState.storeys` und geht dann auf die View über.
 
+### Eigene Einstellungen
+
+**Gebaut mit [#594](https://github.com/ghostcrawler24/Formwerk/issues/594)** (`SavedViewFields.tsx`, `OwnSettingsDialog.tsx`, `SaveAsCombinationDialog.tsx`). Statt auf eine Kombination zu verweisen, trägt eine Saved View auf Wunsch eigene Werte nur für sich, je für *Stiftset*, *Layer-Kombination*, *Umbau-Filter*, *Optionen* und *Override-Regeln*:
+
+- **Eigene Einstellungen** (Knopf neben der Auswahl im Navigator) beginnt mit den Werten, mit denen sie gerade gezeigt wird: denen der gewählten Kombination, auch einer ungespeicherten, sonst denen des Standards; bei der Layer-Kombination „keine“ mit den Layern des Projekts, bei den Override-Regeln mit den eingeschalteten in ihrer Reihenfolge. Das ist ein Undo Step „Eigene Einstellungen“; anderes Ungespeichertes bleibt ungespeichert. Danach folgt sie der Kombination nicht mehr, und die Auswahl zeigt „Eigene Einstellungen“, auch am Grundriss.
+- **Bearbeiten…** öffnet dieselben Felder wie der Editor unter *Attribute*, ohne Name; die Override-Regeln stehen als Liste mit *Neu*, *Duplizieren*, *Löschen* und Reihenfolge. OK stellt sie um wie jede andere Einstellung: gezeigt, aber ungespeichert bis *Speichern*. Keine andere View und kein Eintrag des Projekts ändert sich.
+- **Als Kombination speichern…** fragt nach dem Namen (bei Regeln je einem), macht daraus einen Eintrag des Projekts, auch aus ungespeicherten Werten, und verweist darauf: ein Undo Step „Als Kombination speichern“.
+- **Zurück zu einer Kombination:** einen Eintrag wählen, bei den Regeln *Regeln des Projekts*; ungespeichert wie jede Umstellung.
+- **Duplizieren**, „Saved View anlegen…“ aus ihrem Tab und der **Merge** nehmen eigene Werte mit. Hat im Merge eine Seite eigene Werte und die andere einen anderen Verweis, ist das **ein** Widerspruch; beides zugleich entsteht nie.
+- Der **Grundriss eines Geschosses** hat keine eigenen Einstellungen, nur seine Wahl für die Sitzung.
+
 ### Umbenennen, duplizieren und löschen
 
 **Gebaut mit [#582](https://github.com/ghostcrawler24/Formwerk/issues/582)** (`app/src/workspace/NavigatorMenu.ts`, `RenameSavedViewDialog.tsx`). Das Kontextmenü eines Eintrags im Navigator wählt ihn und bietet *Öffnen*, bei einer Saved View dazu drei Befehle, je ein Undo Step mit dem Namen des Befehls. Sie gelten auf dem **aktuellen Branch**; ein anderer Branch bekommt sie erst mit dem Merge.
@@ -156,9 +167,9 @@ Views, Saved Views, Layouts und Plansets stehen im **Navigator** im linken Panel
 
 Eine weitere **benannte Kombination** braucht:
 
-1. im Kernel (`crates/project-kernel/src/saved_view.rs`) eine Zeile in `COMBINATIONS`, im Mock (`app/src/backend/mock/SavedViews.ts`) dieselbe; Prüfen, Umstellen, Schreiben und die Warnung bei fehlendem Eintrag kommen damit,
+1. im Kernel (`crates/project-kernel/src/saved_view.rs`) eine Zeile in `COMBINATIONS` mit dem Feld für den Verweis und dem für eigene Werte, im Mock (`app/src/backend/mock/SavedViews.ts`) dieselbe in `CHOICES`; Prüfen, Umstellen, Schreiben, eigene Werte, der Merge und die Warnung bei fehlendem Eintrag kommen damit,
 2. ihre Wirkung auf die Szene: ein Feld in `PlanDisplay` (`crates/application-orchestrator/src/plan_views.rs`), das `scene/mesh_cache.rs` beim Zeichnen liest, und dasselbe in `MockPlanDisplay`,
-3. in der Oberfläche ein Feld in `SavedViewFields.tsx`, das `{ setting: "combination", kind, id }` setzt (`id: null` = Standard).
+3. in der Oberfläche ein Feld in `SavedViewFields.tsx`, das `{ setting: "combination", kind, id }` setzt (`id: null` = Standard), und der Name in `OWN_KINDS` (`SavedViews.ts`).
 
 Eine Einstellung anderer Art (wie Maßstab, Ausschnitt, Override-Regeln und Stil) ist im Kernel ein Feld in `SavedViewSettings` und eine Variante von `SavedViewSetting` mit Prüfung und Feld im Record, dazu dasselbe Paar im Orchestrator und im Mock.
 
@@ -180,7 +191,7 @@ projekt/
 - Die Darstellung steht **nicht in `view.json`**, sondern in der Saved View (bestätigt am 23.11.2026; im Prototyp des alten Repos stand sie noch in der View). Die View behält Typ, Geschoss bzw. Schnittlinie und ihre Annotationen.
 - **IDs:** Views, Saved Views, Layouts und Plansets sind Project Entities mit Main- oder Branch-ID nach [ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md), z. B. `view-001`, `layout-001`.
 - **Grundriss-View** (gebaut mit #577): `id`, `viewType` `floorPlan`, `name` (folgt dem Namen des Geschosses, solange er gleich ist) und `storeyRef`. Genau eine je Geschoss; ein älteres Projekt bekommt sie beim Öffnen ([#579](https://github.com/ghostcrawler24/Formwerk/issues/579)).
-- **Saved View** (gebaut mit #578): `name`, `viewRef`, `scale`, `region`, `penSetRef`, `layerCombinationRef`, `renovationFilterRef`, `modelViewOptionsRef`, `overrideRuleRefs` und `display.style`, siehe [saved-views/](../text-basiertes-speichern/ordnerstruktur.md#saved-views).
+- **Saved View** (gebaut mit #578): `name`, `viewRef`, `scale`, `region`, `penSetRef`, `layerCombinationRef`, `renovationFilterRef`, `modelViewOptionsRef`, `overrideRuleRefs` und `display.style`, dazu eigene Werte statt eines Verweises ([#594](https://github.com/ghostcrawler24/Formwerk/issues/594)), siehe [saved-views/](../text-basiertes-speichern/ordnerstruktur.md#saved-views).
 - Die übrigen Feldnamen werden beim Bauen festgelegt (siehe [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md)).
 
 ## Stand und Widersprüche

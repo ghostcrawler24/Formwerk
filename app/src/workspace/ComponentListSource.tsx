@@ -175,7 +175,10 @@ async function undrawnOf(
   const { renovationFilter, renovationFilters = [] } = project;
   const filtered = (renovationFilter ?? "") !== "" && renovationFilter !== renovationFilters[0]?.id;
   const differs = (shown: SavedViewSettings | null | undefined) =>
-    filtered || (shown?.combinations.length ?? 0) > 0 || (shown?.overrideRules ?? []).length > 0;
+    filtered ||
+    (shown?.combinations.length ?? 0) > 0 ||
+    (shown?.overrideRules ?? []).length > 0 ||
+    (shown?.own ?? []).length > 0;
   const storeyIds = [...new Set(undrawn.map(storeyOf))].filter((id) => id !== null);
   const views = [
     ...storeyIds

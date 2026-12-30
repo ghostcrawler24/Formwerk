@@ -327,7 +327,7 @@ Anders als der Profil-Manager von Archicad entsteht ein Profil aus dem einfachen
 
 - **255 Stifte pro Set**, wie in Archicad. Stiftnummern sind damit zwischen Sets und Projekten austauschbar. Jeder Stift hat Farbe, Dicke und eine **Beschreibung** („Schnitt dick“).
 - **Mitgeliefert:** die Sets **Standard**, **Graustufen**, **Entwurf** (farbig) und **Umbau** (zeichnet nach Umbau-Status, siehe unten). Die Saved View wählt das Set ([#583](https://github.com/ghostcrawler24/Formwerk/issues/583)).
-- **Bearbeiten** (anders als Archicad): Man bearbeitet **direkt das Set**. Alle Saved Views, die es nutzen, ändern sich sofort, wie beim Baustoff.
+- **Bearbeiten** (anders als Archicad): Man bearbeitet **direkt das Set**. Alle Saved Views, die es nutzen, ändern sich sofort, wie beim Baustoff. Soll sich nur eine ändern, bekommt sie [eigene Einstellungen](../plaene/plaene-README.md#eigene-einstellungen) ([#594](https://github.com/ghostcrawler24/Formwerk/issues/594)).
 - **Ansicht:** Raster aller 255 Stifte als Farbfelder, mit Beschreibung; daneben die Werte des gewählten Stifts.
 - **Austausch:** Export und Import eines Sets als JSON zwischen Formwerk-Projekten (über `trait Exporter`); STB-Dateien von Archicad später.
 - **Speichern:** 255 Einträge pro Set, je eine Zeile, damit Git-Diffs nur den geänderten Stift zeigen.

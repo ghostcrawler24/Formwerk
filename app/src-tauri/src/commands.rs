@@ -41,8 +41,8 @@ use application_orchestrator::{
     BranchCodeSuggestion, HistoryCommit, MergeAnswer, MergeFix, MergeModelScene, MergeSceneSide,
     MergeScenes, MergeState, ModelBranch, ProjectRemote, SwitchChoice,
 };
+use application_orchestrator::{CadAttributeKind, NewSavedView, SavedViewSetting};
 use application_orchestrator::{CompareBase, CompareModelScene, CompareScene};
-use application_orchestrator::{NewSavedView, SavedViewSetting};
 use application_orchestrator::{OpeningTypeSave, OpeningTypeValue};
 use tauri::async_runtime::block_on;
 use tauri::{AppHandle, State, Window};
@@ -669,7 +669,8 @@ backend_commands! {
     /// value it cannot have („invalid change: …“); then nothing is set. `id` may also be a floor
     /// plan View (#583), or a Storey that has none yet (#579), which takes every setting but the
     /// scale and the region, e.g. the Pen Set or the Umbau-Filter (#593), until the project is
-    /// closed; `ProjectState.views` and `storeys` name what is shown.
+    /// closed; `ProjectState.views` and `storeys` name what is shown. Own values (#594) are
+    /// edited only where a Saved View has some of the kind.
     fn change_saved_view(id: String, settings: Vec<SavedViewSetting>)
         -> Result<ProjectState, ErrorMessage>
         => change_saved_view(&id, &settings);
@@ -678,6 +679,26 @@ backend_commands! {
     /// Step „Saved View speichern“; only its file changes. Blocked, what was set stays. An error
     /// without an open project, for an ID that is no Saved View and with nothing unsaved.
     fn save_saved_view(id: String) -> Result<ChangeResult, ErrorMessage> => save_saved_view(&id);
+
+    /// „Eigene Einstellungen“ (#594): gives the Saved View `id` values of its own of `kind`, a
+    /// Pen Set, Layer Combination, Umbau-Filter, Modellansichtsoptionen or the Override-Regeln,
+    /// starting with those it is shown with now; it no longer follows the entry it named then.
+    /// One Undo Step „Eigene Einstellungen“; what else is unsaved stays unsaved. An error without
+    /// an open project, for an ID that is no Saved View and for a kind it cannot have or has own
+    /// values of already.
+    fn use_own_settings(id: String, kind: CadAttributeKind) -> Result<ChangeResult, ErrorMessage>
+        => use_own_settings(&id, kind);
+
+    /// „Als Kombination speichern…“ (#594): the own values of `kind` the Saved View `id` is shown
+    /// with now, also those not saved yet, become an entry of the project named as in `names`, of
+    /// the Override-Regeln one each, `names` in their order; the Saved View names it from then
+    /// on, and the created Change Entries do. One Undo Step „Als Kombination speichern“; blocked,
+    /// `message` reads „Die Kombination wurde nicht gespeichert: …“. An error without an open
+    /// project, for an ID that is no Saved View, without own values of `kind` and without a name
+    /// per entry.
+    fn save_as_combination(id: String, kind: CadAttributeKind, names: Vec<String>)
+        -> Result<ChangeResult, ErrorMessage>
+        => save_as_combination(&id, kind, &names);
 
     /// „Zurücksetzen“ (#581): shows the Saved View `id` as it is
     /// saved. An ID with nothing unsaved changes nothing. An error without an open project.

@@ -12,6 +12,13 @@
 //!  "display":{"style":"hiddenLine"}}
 //! ```
 //!
+//! Instead of naming a combination it may have values of its own (#594), in the field without
+//! `Ref`: `penSet`, `layerCombination`, `renovationFilter` and `modelViewOptions` each an object
+//! with the fields of such an entry but its `id` and `name`, `overrideRules` a list of rules, each
+//! without `id`. They count for this Saved View only. Having both the reference and the own values
+//! of the same is a Validation Error, and so is what would be one in an entry
+//! (`cad_validation.rs`); the merge takes the two as one value (`merge/three_way.rs`).
+//!
 //! A View may have any number of them. `name`, `viewRef` and `scale` are always there;
 //! without `region` it shows the whole View, without a reference or `display.style` the
 //! standard counts; without `overrideRuleRefs` no Override-Regel draws, and of two in it the later
@@ -25,11 +32,17 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
+use crate::cad_attribute_change::{
+    add_cad_attributes, check_settings, new_cad_attribute_values, write_settings,
+};
 use crate::cad_attributes::CadAttributeKind;
+use crate::cad_validation::validate_own_values;
 use crate::id_counters::IdAssignment;
-use crate::model_view_options::model_view_options;
+use crate::model_view_options::{model_view_option, model_view_options};
+use crate::object_parameters::ParameterSetting;
+use crate::override_rules::{OverrideRule, chosen_override_rules, override_rule_of};
 use crate::record_folder::SAVED_VIEWS;
-use crate::renovation_filters::renovation_filters;
+use crate::renovation_filters::{renovation_filter, renovation_filters};
 use crate::representation::{CadAttribute, EntityKind, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::writing::format_project_record;
@@ -42,16 +55,48 @@ const COPY: &str = " Kopie";
 /// The scale of a View without a Saved View, 1:100.
 pub(crate) const STANDARD_SCALE: f64 = 100.0;
 
-/// The fields that name one combination each, with the kind of entry under `cad/`. A kind here
-/// can be read, checked, set and saved ([`SavedViewSetting::Combination`]).
-const COMBINATIONS: [(&str, CadAttributeKind); 4] = [
-    ("penSetRef", CadAttributeKind::PenSet),
-    ("layerCombinationRef", CadAttributeKind::LayerCombination),
-    ("renovationFilterRef", CadAttributeKind::RenovationFilter),
-    ("modelViewOptionsRef", CadAttributeKind::ModelViewOptions),
+/// Where a Saved View has its choice of a kind of entry under `cad/`: either in `reference`, by
+/// ID, or in `own`, with values of its own (#594).
+#[derive(Debug, Clone, Copy)]
+struct Choice {
+    reference: &'static str,
+    own: &'static str,
+    kind: CadAttributeKind,
+}
+
+/// The fields that name one combination each. A kind here can be read, checked, set, saved
+/// ([`SavedViewSetting::Combination`]) and given own values ([`SavedViewSetting::Own`]).
+const COMBINATIONS: [Choice; 4] = [
+    Choice {
+        reference: "penSetRef",
+        own: "penSet",
+        kind: CadAttributeKind::PenSet,
+    },
+    Choice {
+        reference: "layerCombinationRef",
+        own: "layerCombination",
+        kind: CadAttributeKind::LayerCombination,
+    },
+    Choice {
+        reference: "renovationFilterRef",
+        own: "renovationFilter",
+        kind: CadAttributeKind::RenovationFilter,
+    },
+    Choice {
+        reference: "modelViewOptionsRef",
+        own: "modelViewOptions",
+        kind: CadAttributeKind::ModelViewOptions,
+    },
 ];
-/// The field with the IDs of the Override-Regeln that draw, in their order.
-const OVERRIDE_RULES: &str = "overrideRuleRefs";
+/// The Override-Regeln that draw, in their order: a list of IDs, or of own rules.
+const OVERRIDE_RULES: Choice = Choice {
+    reference: "overrideRuleRefs",
+    own: "overrideRules",
+    kind: CadAttributeKind::OverrideRule,
+};
+/// The fields of an entry that own values do not have; own rules keep their name.
+const OF_ENTRY_ONLY: [&str; 2] = ["id", "branchId"];
+const NAME: &str = "name";
 /// The object with the [`STYLE`].
 const DISPLAY: &str = "display";
 /// The field of [`DISPLAY`] with the [`DisplayStyle`].
@@ -113,6 +158,9 @@ pub struct SavedViewSettings {
     /// The Override-Regeln that draw (#593), by their IDs, each once and whether the project has
     /// it or not; where two say something different, the later one wins.
     pub override_rules: Vec<String>,
+    /// The values of its own it has instead of a named entry (#594), by the kind: the object of
+    /// a combination, the list of the Override-Regeln. A kind here is not in the two above.
+    pub own: Vec<(CadAttributeKind, Value)>,
     /// The style it is drawn in (#593).
     pub style: DisplayStyle,
 }
@@ -125,6 +173,7 @@ impl Default for SavedViewSettings {
             region: None,
             combinations: Vec::new(),
             override_rules: Vec::new(),
+            own: Vec::new(),
             style: DisplayStyle::default(),
         }
     }
@@ -136,9 +185,167 @@ impl SavedViewSettings {
         reference(&self.combinations, kind)
     }
 
-    /// These settings with `setting` in its place.
+    /// Its own values of `kind` (#594); `None` if it names an entry or has the standard.
+    pub fn own_values(&self, kind: CadAttributeKind) -> Option<&Value> {
+        self.own
+            .iter()
+            .find(|(own, _)| *own == kind)
+            .map(|(_, values)| values)
+    }
+
+    /// The entries its own values of `kind` stand for: one of a combination, of the
+    /// Override-Regeln each; `None` without own values.
+    pub fn own_entries(&self, kind: CadAttributeKind) -> Option<Vec<&Value>> {
+        self.own_values(kind).map(entries_of)
+    }
+
+    /// The values of the combination of `kind` it is shown with in `snapshot`: its own, those of
+    /// the entry it names, or those of the standard, the first entry. `None` for no Layer
+    /// Combination, whose standard is the Layers as the project has them, and without an entry.
+    pub fn applied(&self, snapshot: &ProjectSnapshot, kind: CadAttributeKind) -> Option<Value> {
+        if let Some(own) = self.own_values(kind) {
+            return Some(own.clone());
+        }
+        let named = self.combination(kind);
+        let json = |entry: &CadAttribute| entry.json().clone();
+        match kind {
+            CadAttributeKind::RenovationFilter => {
+                renovation_filter(snapshot, named).as_ref().map(json)
+            }
+            CadAttributeKind::ModelViewOptions => {
+                model_view_option(snapshot, named).as_ref().map(json)
+            }
+            CadAttributeKind::LayerCombination => snapshot.cad_attribute_of(kind, named?).map(json),
+            _ => named
+                .and_then(|id| snapshot.cad_attribute_of(kind, id))
+                .or_else(|| {
+                    snapshot
+                        .cad_attributes()
+                        .iter()
+                        .find(|entry| entry.kind() == kind)
+                })
+                .map(json),
+        }
+    }
+
+    /// The Override-Regeln that draw it in `snapshot`, its own or those it names, ready to draw
+    /// with, in their order; without those that hit nothing.
+    pub fn applied_rules(&self, snapshot: &ProjectSnapshot) -> Vec<OverrideRule> {
+        let rules = self
+            .own_entries(CadAttributeKind::OverrideRule)
+            .unwrap_or_else(|| {
+                chosen_override_rules(snapshot, &self.override_rules)
+                    .into_iter()
+                    .map(CadAttribute::json)
+                    .collect()
+            });
+        rules
+            .into_iter()
+            .filter_map(|rule| override_rule_of(snapshot, rule))
+            .collect()
+    }
+
+    /// „Eigene Einstellungen“ (#594): the setting that gives it own values of `kind`, those it is
+    /// shown with in `snapshot`: of the entry it names or the standard, for the Layers those of
+    /// the project, and of each Override-Regel that draws. An invalid change for a kind it has
+    /// own values of already and for one it cannot have.
+    pub fn made_own(
+        &self,
+        snapshot: &ProjectSnapshot,
+        kind: CadAttributeKind,
+    ) -> Result<SavedViewSetting, ProjectKernelError> {
+        let choice = choice_of(kind)?;
+        if self.own_values(kind).is_some() {
+            return Err(ProjectKernelError::invalid_change(format!(
+                "the Saved View has own values of the {} already",
+                kind.label()
+            )));
+        }
+        let values = if choice.kind == OVERRIDE_RULES.kind {
+            chosen_override_rules(snapshot, &self.override_rules)
+                .into_iter()
+                .map(|rule| without(rule.json(), &OF_ENTRY_ONLY))
+                .collect()
+        } else {
+            let entry = self.applied(snapshot, kind).unwrap_or_else(|| {
+                let mut entry = json!({});
+                write_settings(&mut entry, kind, &new_cad_attribute_values(snapshot, kind));
+                entry
+            });
+            without(&without(&entry, &OF_ENTRY_ONLY), &[NAME])
+        };
+        Ok(SavedViewSetting::Own(kind, values))
+    }
+
+    /// The setting that edits its own values of `kind` (#594): `entries` are the settings of the
+    /// one combination, which keeps every other value, or all settings of each Override-Regel in
+    /// their order. An invalid change without own values of `kind`, for another number of
+    /// combinations than one and for a setting that is no field of such an entry; a combination
+    /// has no name.
+    pub fn edited_own(
+        &self,
+        kind: CadAttributeKind,
+        entries: &[Vec<ParameterSetting>],
+    ) -> Result<SavedViewSetting, ProjectKernelError> {
+        let own = self.own_values(kind).ok_or_else(|| no_own_values(kind))?;
+        let is_combination = place_of_kind(kind).is_some();
+        if is_combination && entries.len() != 1 {
+            return Err(ProjectKernelError::invalid_change(format!(
+                "a Saved View has one {}, not {}",
+                kind.label(),
+                entries.len()
+            )));
+        }
+        let edited = entries
+            .iter()
+            .map(|settings| {
+                check_settings(&kind.table().schema(), settings)?;
+                if is_combination && settings.iter().any(|setting| setting.key == NAME) {
+                    return Err(ProjectKernelError::invalid_change(format!(
+                        "own values of the {} have no name",
+                        kind.label()
+                    )));
+                }
+                let mut entry = if is_combination {
+                    own.clone()
+                } else {
+                    json!({})
+                };
+                write_settings(&mut entry, kind, settings);
+                Ok(entry)
+            })
+            .collect::<Result<Vec<Value>, _>>()?;
+        let values = if is_combination {
+            edited.into_iter().next().unwrap_or_default()
+        } else {
+            Value::Array(edited)
+        };
+        Ok(SavedViewSetting::Own(kind, values))
+    }
+
+    /// Whether what `setting` sets still makes sense on these settings as the saved ones: own
+    /// values only while they have some of the kind, which „Eigene Einstellungen“ gives them, so
+    /// that Rückgängig of that takes back what was edited since.
+    pub fn can_have(&self, setting: &SavedViewSetting) -> bool {
+        match setting {
+            SavedViewSetting::Own(kind, _) => self.own_values(*kind).is_some(),
+            _ => true,
+        }
+    }
+
+    /// These settings with `setting` in its place; own values take the place of the reference
+    /// of their kind, and the other way round.
     pub fn with(&self, setting: &SavedViewSetting) -> Self {
         let mut settings = self.clone();
+        match setting {
+            SavedViewSetting::Combination(kind, _) | SavedViewSetting::Own(kind, _) => {
+                settings.own.retain(|(own, _)| own != kind);
+            }
+            SavedViewSetting::OverrideRules(_) => {
+                settings.own.retain(|(own, _)| *own != OVERRIDE_RULES.kind);
+            }
+            _ => {}
+        }
         match setting {
             SavedViewSetting::Scale(scale) => settings.scale = *scale,
             SavedViewSetting::Region(region) => settings.region = *region,
@@ -162,6 +369,14 @@ impl SavedViewSettings {
                 }
             }
             SavedViewSetting::OverrideRules(ids) => settings.override_rules = each_once(ids),
+            SavedViewSetting::Own(kind, values) => {
+                settings.combinations.retain(|(named, _)| named != kind);
+                if *kind == OVERRIDE_RULES.kind {
+                    settings.override_rules.clear();
+                }
+                settings.own.push((*kind, values.clone()));
+                settings.own.sort_by_key(|(kind, _)| place_of_choice(*kind));
+            }
             SavedViewSetting::Style(style) => settings.style = *style,
         }
         settings
@@ -182,6 +397,10 @@ pub enum SavedViewSetting {
     Combination(CadAttributeKind, Option<String>),
     /// The Override-Regeln that draw, by their IDs in their order (#593); empty for none.
     OverrideRules(Vec<String>),
+    /// Values of its own for a combination or the Override-Regeln (#594) instead of an entry, as
+    /// they stand in its record; see [`SavedViewSettings::made_own`] and
+    /// [`SavedViewSettings::edited_own`].
+    Own(CadAttributeKind, Value),
     /// The style it is drawn in (#593).
     Style(DisplayStyle),
 }
@@ -194,7 +413,13 @@ impl SavedViewSetting {
             | (Self::Region(_), Self::Region(_))
             | (Self::OverrideRules(_), Self::OverrideRules(_))
             | (Self::Style(_), Self::Style(_)) => true,
-            (Self::Combination(kind, _), Self::Combination(other, _)) => kind == other,
+            // Naming an entry and own values are two ways of the same.
+            (
+                Self::Combination(kind, _) | Self::Own(kind, _),
+                Self::Combination(other, _) | Self::Own(other, _),
+            ) => kind == other,
+            (Self::OverrideRules(_), Self::Own(kind, _))
+            | (Self::Own(kind, _), Self::OverrideRules(_)) => *kind == OVERRIDE_RULES.kind,
             _ => false,
         }
     }
@@ -215,17 +440,24 @@ impl SavedViewSetting {
                 ))
             }
             Self::Region(_) => Ok(()),
-            Self::Combination(kind, _) if combination_field(*kind).is_none() => {
-                Err(ProjectKernelError::invalid_change(format!(
-                    "a Saved View names no {}",
-                    kind.label()
-                )))
-            }
+            Self::Combination(kind, _) if place_of_kind(*kind).is_none() => Err(names_no(*kind)),
             Self::Combination(kind, Some(id)) => known(snapshot, *kind, id),
             Self::Combination(_, None) => Ok(()),
             Self::OverrideRules(ids) => ids
                 .iter()
                 .try_for_each(|id| known(snapshot, CadAttributeKind::OverrideRule, id)),
+            Self::Own(kind, values) => {
+                let choice = choice_of(*kind)?;
+                if is_own_value(choice, values) {
+                    Ok(())
+                } else {
+                    Err(ProjectKernelError::invalid_change(format!(
+                        "own values of the {} must be {}",
+                        kind.label(),
+                        own_format(choice)
+                    )))
+                }
+            }
             Self::Style(_) => Ok(()),
         }
     }
@@ -244,7 +476,8 @@ impl SavedViewSetting {
         }
     }
 
-    /// Writes the value into the `fields` of the record.
+    /// Writes the value into the `fields` of the record; of a reference and the own values of the
+    /// same kind only the one set stays.
     fn write(&self, fields: &mut Map<String, Value>) {
         let (field, value) = match self {
             Self::Scale(scale) => ("scale", Some(scale_number(*scale))),
@@ -254,14 +487,27 @@ impl SavedViewSetting {
                     |ViewRegion { center, width }| json!({ "center": center, "width": width }),
                 ),
             ),
-            Self::Combination(kind, id) => match combination_field(*kind) {
-                Some(field) => (field, id.clone().map(Value::from)),
-                None => return,
+            Self::Combination(kind, id) => match choice_of(*kind) {
+                Ok(choice) => {
+                    fields.shift_remove(choice.own);
+                    (choice.reference, id.clone().map(Value::from))
+                }
+                Err(_) => return,
             },
-            Self::OverrideRules(ids) => (
-                OVERRIDE_RULES,
-                (!ids.is_empty()).then(|| json!(each_once(ids))),
-            ),
+            Self::OverrideRules(ids) => {
+                fields.shift_remove(OVERRIDE_RULES.own);
+                (
+                    OVERRIDE_RULES.reference,
+                    (!ids.is_empty()).then(|| json!(each_once(ids))),
+                )
+            }
+            Self::Own(kind, values) => match choice_of(*kind) {
+                Ok(choice) => {
+                    fields.shift_remove(choice.reference);
+                    (choice.own, Some(values.clone()))
+                }
+                Err(_) => return,
+            },
             Self::Style(style) => {
                 let mut display = fields
                     .get(DISPLAY)
@@ -274,7 +520,7 @@ impl SavedViewSetting {
         };
         match value {
             Some(value) => fields.insert(field.to_string(), value),
-            None => fields.remove(field),
+            None => fields.shift_remove(field),
         };
     }
 }
@@ -316,14 +562,82 @@ fn each_once(ids: &[String]) -> Vec<String> {
     once
 }
 
-/// The place of `kind` in [`COMBINATIONS`], the order in which a Saved View has them.
+/// The place of `kind` in [`COMBINATIONS`], the order in which a Saved View has them; `None` for
+/// a kind it has no combination of.
 fn place_of_kind(kind: CadAttributeKind) -> Option<usize> {
-    COMBINATIONS.iter().position(|(_, named)| *named == kind)
+    COMBINATIONS.iter().position(|choice| choice.kind == kind)
 }
 
-/// The field of the record that names the combination of `kind`; `None` for a kind that is none.
-fn combination_field(kind: CadAttributeKind) -> Option<&'static str> {
-    place_of_kind(kind).map(|place| COMBINATIONS[place].0)
+/// Everything a Saved View either names or has own values of: the combinations, then the
+/// Override-Regeln.
+fn choices() -> impl Iterator<Item = Choice> {
+    COMBINATIONS.into_iter().chain([OVERRIDE_RULES])
+}
+
+/// The place of `kind` in [`choices`].
+fn place_of_choice(kind: CadAttributeKind) -> Option<usize> {
+    choices().position(|choice| choice.kind == kind)
+}
+
+/// Where a Saved View has its choice of `kind`; an invalid change for a kind it has none of.
+fn choice_of(kind: CadAttributeKind) -> Result<Choice, ProjectKernelError> {
+    choices()
+        .find(|choice| choice.kind == kind)
+        .ok_or_else(|| names_no(kind))
+}
+
+fn names_no(kind: CadAttributeKind) -> ProjectKernelError {
+    ProjectKernelError::invalid_change(format!("a Saved View names no {}", kind.label()))
+}
+
+fn no_own_values(kind: CadAttributeKind) -> ProjectKernelError {
+    ProjectKernelError::invalid_change(format!(
+        "the Saved View has no own values of the {}",
+        kind.label()
+    ))
+}
+
+/// The fields of the record of a Saved View of which it has only one: the reference and the own
+/// values of the same kind.
+pub(crate) fn exclusive_fields() -> impl Iterator<Item = [&'static str; 2]> {
+    choices().map(|choice| [choice.reference, choice.own])
+}
+
+/// Whether `values` have the form of the own values of `choice`, see [`own_format`].
+fn is_own_value(choice: Choice, values: &Value) -> bool {
+    if choice.kind == OVERRIDE_RULES.kind {
+        values
+            .as_array()
+            .is_some_and(|rules| rules.iter().all(Value::is_object))
+    } else {
+        values.is_object()
+    }
+}
+
+/// The form of the own values of `choice` in the words of a message.
+fn own_format(choice: Choice) -> &'static str {
+    if choice.kind == OVERRIDE_RULES.kind {
+        "a list of rules, each an object"
+    } else {
+        "an object"
+    }
+}
+
+/// The entries the own values `values` stand for: the elements of a list, else the one object.
+fn entries_of(values: &Value) -> Vec<&Value> {
+    match values {
+        Value::Array(entries) => entries.iter().collect(),
+        entry => vec![entry],
+    }
+}
+
+/// `entry` without the `fields`.
+fn without(entry: &Value, fields: &[&str]) -> Value {
+    let mut entry = entry.clone();
+    if let Some(entry) = entry.as_object_mut() {
+        entry.retain(|field, _| !fields.contains(&field.as_str()));
+    }
+    entry
 }
 
 /// The ID of the combination of `kind` among `combinations`.
@@ -343,6 +657,19 @@ pub struct SavedViewEdit {
     pub settings: Vec<SavedViewSetting>,
 }
 
+/// Input of „Als Kombination speichern…“ (#594).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedViewCombination {
+    /// ID of the Saved View, e.g. `saved-view-001`.
+    pub id: String,
+    /// The kind of its own values, e.g. a Pen Set.
+    pub kind: CadAttributeKind,
+    /// The own values to save, as in [`SavedViewSetting::Own`].
+    pub values: Value,
+    /// The name of the new entry, of the Override-Regeln one of each in their order.
+    pub names: Vec<String>,
+}
+
 /// A Saved View as the project has it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavedView {
@@ -354,6 +681,7 @@ pub struct SavedView {
     region: Option<ViewRegion>,
     combinations: Vec<(CadAttributeKind, String)>,
     override_rules: Vec<String>,
+    own: Vec<(CadAttributeKind, Value)>,
     display_style: Option<String>,
 }
 
@@ -407,6 +735,7 @@ impl SavedView {
             region: self.region,
             combinations: self.combinations.clone(),
             override_rules: self.override_rules.clone(),
+            own: self.own.clone(),
             style: self
                 .display_style()
                 .and_then(DisplayStyle::of)
@@ -446,6 +775,14 @@ pub(crate) fn parse_saved_views(records: &[ProjectRecord]) -> Vec<SavedView> {
     SAVED_VIEWS
         .records(records)
         .filter_map(|(record, json)| {
+            let own: Vec<(CadAttributeKind, Value)> = choices()
+                .filter_map(|choice| {
+                    let values = json.get(choice.own)?;
+                    is_own_value(choice, values).then(|| (choice.kind, values.clone()))
+                })
+                .collect();
+            // With both, a Validation Error, the own values count.
+            let has_own = |kind| own.iter().any(|(own, _)| *own == kind);
             Some(SavedView {
                 id: string_field(json, "id")?.to_string(),
                 record_path: record.relative_path().to_path_buf(),
@@ -458,15 +795,19 @@ pub(crate) fn parse_saved_views(records: &[ProjectRecord]) -> Vec<SavedView> {
                 region: json.get("region").and_then(region),
                 combinations: COMBINATIONS
                     .into_iter()
-                    .filter_map(|(field, kind)| {
-                        Some((kind, string_field(json, field)?.to_string()))
+                    .filter(|choice| !has_own(choice.kind))
+                    .filter_map(|choice| {
+                        let id = string_field(json, choice.reference)?;
+                        Some((choice.kind, id.to_string()))
                     })
                     .collect(),
                 override_rules: json
-                    .get(OVERRIDE_RULES)
+                    .get(OVERRIDE_RULES.reference)
+                    .filter(|_| !has_own(OVERRIDE_RULES.kind))
                     .and_then(ids)
                     .map(|ids| each_once(&ids))
                     .unwrap_or_default(),
+                own,
                 display_style: json
                     .get(DISPLAY)
                     .and_then(|display| string_field(display, STYLE))
@@ -536,6 +877,73 @@ pub(crate) fn change_saved_view(
         path,
         Some(format_project_record(&json)),
     )])
+}
+
+/// „Als Kombination speichern…“ (#594): the IDs of the new entries, one of a combination, one per
+/// Override-Regel, with the own values of the edit under its names, and the changed records: the
+/// file of the kind and the Saved View, which names the new entries instead. An ID that is no
+/// Saved View, one without own values of the kind, no rule to save, another number of names than
+/// entries and a name of only spaces are an invalid change.
+pub(crate) fn save_as_combination(
+    snapshot: &ProjectSnapshot,
+    combination: &SavedViewCombination,
+) -> Result<(Vec<String>, Vec<ChangedRecord>), ProjectKernelError> {
+    let SavedViewCombination {
+        id,
+        kind,
+        values,
+        names,
+    } = combination;
+    let saved = saved_view_of(snapshot, id)?.settings();
+    if saved.own_values(*kind).is_none() {
+        return Err(no_own_values(*kind));
+    }
+    SavedViewSetting::Own(*kind, values.clone()).check(snapshot)?;
+    let entries = entries_of(values);
+    if entries.is_empty() || entries.len() != names.len() {
+        return Err(ProjectKernelError::invalid_change(format!(
+            "{} names for {} new {}",
+            names.len(),
+            entries.len(),
+            kind.label()
+        )));
+    }
+    if names.iter().any(|name| name.trim().is_empty()) {
+        return Err(ProjectKernelError::invalid_change(format!(
+            "a new {} needs a name",
+            kind.label()
+        )));
+    }
+    let named = entries
+        .into_iter()
+        .zip(names)
+        .map(|(entry, name)| {
+            let mut fields = Map::new();
+            fields.insert(NAME.to_string(), Value::from(name.as_str()));
+            for (field, value) in entry.as_object().into_iter().flatten() {
+                if field != NAME {
+                    fields.insert(field.clone(), value.clone());
+                }
+            }
+            fields
+        })
+        .collect();
+    let (ids, mut records) = add_cad_attributes(snapshot, *kind, named)?;
+    let setting = if *kind == OVERRIDE_RULES.kind {
+        SavedViewSetting::OverrideRules(ids.clone())
+    } else {
+        SavedViewSetting::Combination(*kind, ids.first().cloned())
+    };
+    let (path, mut json) = SAVED_VIEWS
+        .existing(snapshot, id)
+        .ok_or_else(|| no_saved_view(id))?;
+    setting.write(json.as_object_mut().ok_or_else(|| no_saved_view(id))?);
+    records.push(ChangedRecord::new(
+        snapshot,
+        path,
+        Some(format_project_record(&json)),
+    ));
+    Ok((ids, records))
 }
 
 /// „Saved View umbenennen“ (#582): the record of the Saved View `id` with `name`, its other fields
@@ -762,7 +1170,38 @@ pub(crate) fn validate_saved_views(
             diagnostics.push(ValidationDiagnostic::error(path(), message).with_code("viewMissing"));
         }
 
-        for (field, kind) in COMBINATIONS {
+        for choice in choices() {
+            let Choice {
+                reference,
+                own,
+                kind,
+            } = choice;
+            let Some(values) = json.get(own) else {
+                continue;
+            };
+            let mut error = |message: String| {
+                diagnostics.push(ValidationDiagnostic::error(
+                    path(),
+                    format!("Saved View {id} {message}"),
+                ));
+            };
+            if json.get(reference).is_some() {
+                error(format!("must have either {reference} or {own}, not both"));
+            }
+            if !is_own_value(choice, values) {
+                error(format!("{own} must be {}", own_format(choice)));
+                continue;
+            }
+            let entries = entries_of(values);
+            validate_own_values(snapshot, record, id, kind, own, &entries, diagnostics);
+        }
+
+        for Choice {
+            reference: field,
+            kind,
+            ..
+        } in COMBINATIONS
+        {
             let Some(value) = json.get(field) else {
                 continue;
             };
@@ -790,15 +1229,19 @@ pub(crate) fn validate_saved_views(
             }
         }
 
-        let Some(value) = json.get(OVERRIDE_RULES) else {
+        let Choice {
+            reference: field,
+            kind,
+            ..
+        } = OVERRIDE_RULES;
+        let Some(value) = json.get(field) else {
             continue;
         };
-        let kind = CadAttributeKind::OverrideRule;
         let Some(rules) = ids(value) else {
             diagnostics.push(ValidationDiagnostic::error(
                 path(),
                 format!(
-                    "Saved View {id} {OVERRIDE_RULES} must be a list of the IDs of {}",
+                    "Saved View {id} {field} must be a list of the IDs of {}",
                     kind.label()
                 ),
             ));

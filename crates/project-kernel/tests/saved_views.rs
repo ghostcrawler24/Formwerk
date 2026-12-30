@@ -3,7 +3,7 @@
 //! does not fit, the Generated View Geometry takes its style from them, they go with their
 //! Storey, and the merge takes them per field. „Saved View anlegen“ (#580) writes one,
 //! „Saved View speichern“ (#581) changes only what was set, and one is renamed, duplicated and
-//! deleted by its ID (#582).
+//! deleted by its ID (#582). Instead of naming a combination it may have own values (#594).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -11,8 +11,8 @@ use std::path::PathBuf;
 use project_kernel::{
     CadAttributeEdit, CadAttributeKind, ChangeOperation, ChangeStatus, DisplayStyle, EntityKind,
     MergeAnswer, MergeInfo, MergeItemKind, MergePart, MergeSession, NewSavedView, ParameterSetting,
-    ParameterState, ParameterValue, ProjectChange, ProjectSnapshot, SavedViewEdit,
-    SavedViewSetting, StoreyEntry, ValidationSeverity, ViewRegion, apply_change,
+    ParameterState, ParameterValue, ProjectChange, ProjectSnapshot, SavedViewCombination,
+    SavedViewEdit, SavedViewSetting, StoreyEntry, ValidationSeverity, ViewRegion, apply_change,
     cad_attribute_usages, create_project, derive_project_outputs, load_project,
     summarize_project_change, validate_project, write_merge_outcome,
 };
@@ -984,6 +984,9 @@ fn rich_saved_view(fixture: &ProjectFixture) -> Value {
     record["branchId"] = json!("saved-view~DV-02smkj");
     record["region"] = json!({"center": [4.0, 3.0], "width": 12.0});
     record["penSetRef"] = json!("pen-set-001");
+    // Own values go over too (#594).
+    record["modelViewOptions"] = json!({"hatches": false});
+    record["overrideRules"] = json!([]);
     record["display"] = json!({"style": "wireframe"});
     fixture.write(SAVED_VIEW, record.to_string());
     record
@@ -1195,6 +1198,313 @@ fn the_combinations_of_the_saved_views_count_as_uses_of_every_kind() {
     assert_eq!(usages.get("pen-set-001"), None);
     assert_eq!(usages.get("pen-set-002"), Some(&2));
     assert_eq!(usages.get("layer-combination-001"), Some(&1));
+}
+
+/// Own values (#594) of every kind have the rules of an entry of the kind, without its name.
+#[test]
+fn a_reference_and_own_values_of_the_same_and_own_values_no_entry_could_have_are_errors() {
+    let fixture = new_project();
+    let mut record = saved_view_json("saved-view-001", "Umbau", 50);
+    for (reference, own, values) in [
+        ("penSetRef", "penSet", json!({"pens": []})),
+        ("layerCombinationRef", "layerCombination", json!([])),
+        (
+            "renovationFilterRef",
+            "renovationFilter",
+            json!({"demolish": {"visible": "nein"}}),
+        ),
+        ("modelViewOptionsRef", "modelViewOptions", json!({})),
+    ] {
+        record[own] = values;
+        if own == "modelViewOptions" {
+            record[reference] = json!("model-view-options-001");
+        }
+    }
+    record["overrideRuleRefs"] = json!([]);
+    record["overrideRules"] = json!([{"name": "Rot", "height": 3}]);
+    fixture.write(SAVED_VIEW, record.to_string());
+
+    let found = diagnostics(&load(&fixture));
+
+    let at = |field: &str| {
+        let start = format!("error {SAVED_VIEW}: Saved View saved-view-001 {field}");
+        found.iter().any(|line| line.starts_with(&start))
+    };
+    for field in [
+        "must have either modelViewOptionsRef or modelViewOptions, not both",
+        "must have either overrideRuleRefs or overrideRules, not both",
+        "layerCombination must be an object",
+        "penSet ",
+        "renovationFilter ",
+        "overrideRules 1 height is no field of a rule",
+    ] {
+        assert!(at(field), "{field}: {found:#?}");
+    }
+    assert!(!at("must have either penSetRef"), "{found:#?}");
+}
+
+#[test]
+fn own_values_start_with_those_shown_and_become_a_combination_in_one_step_each() {
+    let fixture = new_project();
+    create_rule(&fixture, "Grau");
+    let named = |kind, id: &str| SavedViewSetting::Combination(kind, Some(id.to_string()));
+    let created = ProjectChange::CreateSavedView(NewSavedView {
+        view_id: "view-001".to_string(),
+        name: "Umbau".to_string(),
+        scale: 50.0,
+        settings: vec![
+            named(CadAttributeKind::RenovationFilter, "renovation-filter-002"),
+            SavedViewSetting::OverrideRules(vec!["override-rule-001".to_string()]),
+        ],
+    });
+    apply_change(fixture.path(), &created).unwrap();
+    let before = files(&fixture);
+    let without = |path: &str, index: usize, fields: &[&str]| {
+        let mut entry = json_of(&fixture, path)["entries"][index].clone();
+        for field in fields {
+            entry.as_object_mut().unwrap().remove(*field);
+        }
+        entry
+    };
+
+    for (kind, reference, own, values) in [
+        (
+            CadAttributeKind::PenSet,
+            "penSetRef",
+            "penSet",
+            without("cad/pen-sets.json", 0, &["id", "name"]),
+        ),
+        (
+            CadAttributeKind::RenovationFilter,
+            "renovationFilterRef",
+            "renovationFilter",
+            without("cad/renovation-filters.json", 1, &["id", "name"]),
+        ),
+        (
+            CadAttributeKind::ModelViewOptions,
+            "modelViewOptionsRef",
+            "modelViewOptions",
+            without("cad/model-view-options.json", 0, &["id", "name"]),
+        ),
+        (
+            CadAttributeKind::OverrideRule,
+            "overrideRuleRefs",
+            "overrideRules",
+            json!([without("cad/override-rules.json", 0, &["id"])]),
+        ),
+    ] {
+        let project = load(&fixture);
+        let settings = project.saved_views()[0].settings();
+        let made_own = settings.made_own(&project, kind).unwrap();
+        let outcome = apply_change(fixture.path(), &edit(made_own)).unwrap();
+        assert_eq!(outcome.status(), ChangeStatus::Accepted, "{own}");
+        let record = json_of(&fixture, SAVED_VIEW);
+        assert_eq!(record[own], values, "{own}");
+        assert_eq!(record.get(reference), None, "{own}");
+        let project = load(&fixture);
+        assert_eq!(diagnostics(&project), NONE);
+        let settings = project.saved_views()[0].settings();
+        let again = settings.made_own(&project, kind).unwrap_err().to_string();
+        assert!(again.contains("has own values of the"), "{again}");
+
+        let combination = ProjectChange::SaveAsCombination(SavedViewCombination {
+            id: "saved-view-001".to_string(),
+            kind,
+            values: settings.own_values(kind).unwrap().clone(),
+            names: vec!["Nur hier".to_string()],
+        });
+        let saved = apply_change(fixture.path(), &combination).unwrap();
+        assert_eq!(saved.status(), ChangeStatus::Accepted, "{own}");
+        let [id] = saved.new_entity_ids() else {
+            panic!("{own}: one new entry expected, got {saved:?}");
+        };
+        let record = json_of(&fixture, SAVED_VIEW);
+        assert_eq!(record.get(own), None, "{own}");
+        let names = if kind == CadAttributeKind::OverrideRule {
+            json!([id])
+        } else {
+            json!(id)
+        };
+        assert_eq!(record[reference], names, "{own}");
+        let project = load(&fixture);
+        assert_eq!(diagnostics(&project), NONE);
+        let entry = project
+            .cad_attributes()
+            .iter()
+            .find(|entry| entry.id() == id)
+            .unwrap();
+        assert_eq!((entry.kind(), entry.name()), (kind, "Nur hier"));
+
+        apply_change(fixture.path(), saved.undo().unwrap()).unwrap();
+        assert_eq!(json_of(&fixture, SAVED_VIEW)[own], values, "{own}");
+        apply_change(fixture.path(), outcome.undo().unwrap()).unwrap();
+        assert_eq!(files(&fixture), before, "{own}");
+    }
+}
+
+/// Without a Layer Combination the Layers count as the project has them.
+#[test]
+fn an_own_layer_combination_starts_with_the_layers_of_the_project() {
+    let fixture = new_project();
+    apply_change(fixture.path(), &create("view-001", "Umbau", 50.0)).unwrap();
+    let project = load(&fixture);
+    let layers = CadAttributeKind::LayerCombination;
+
+    let settings = project.saved_views()[0].settings();
+    let own = settings.made_own(&project, layers).unwrap();
+    apply_change(fixture.path(), &edit(own)).unwrap();
+
+    let project = load(&fixture);
+    assert_eq!(diagnostics(&project), NONE);
+    let record = json_of(&fixture, SAVED_VIEW);
+    let of_project = project
+        .cad_attributes()
+        .iter()
+        .filter(|entry| entry.kind() == CadAttributeKind::Layer)
+        .count();
+    let rows = record["layerCombination"]["layers"].as_array().unwrap();
+    assert_eq!(rows.len(), of_project);
+}
+
+#[test]
+fn own_values_are_edited_by_the_parameters_of_their_kind_and_count_as_uses() {
+    let fixture = new_project();
+    create_rule(&fixture, "Grau");
+    apply_change(fixture.path(), &create("view-001", "Umbau", 50.0)).unwrap();
+    let text = |key: &str, value: &str| ParameterSetting {
+        key: key.to_string(),
+        value: Some(ParameterValue::Text(value.to_string())),
+    };
+    let hidden = vec![ParameterSetting {
+        key: "existing.visible".to_string(),
+        value: Some(ParameterValue::Switch(false)),
+    }];
+    let filter = CadAttributeKind::RenovationFilter;
+    let rules = CadAttributeKind::OverrideRule;
+
+    let project = load(&fixture);
+    let settings = project.saved_views()[0].settings();
+    assert_eq!(
+        settings
+            .edited_own(filter, &[hidden.clone()])
+            .unwrap_err()
+            .to_string(),
+        "invalid change: the Saved View has no own values of the Umbau-Filter"
+            .replace("Umbau-Filter", filter.label())
+    );
+    let settings = settings
+        .with(&settings.made_own(&project, filter).unwrap())
+        .with(&settings.made_own(&project, rules).unwrap());
+
+    let edited = settings.edited_own(filter, &[hidden]).unwrap();
+    let SavedViewSetting::Own(_, values) = &edited else {
+        panic!("own values expected, got {edited:?}");
+    };
+    assert_eq!(values["existing"]["visible"], json!(false));
+    assert_eq!(
+        values["demolish"],
+        settings.own_values(filter).unwrap()["demolish"]
+    );
+    for entries in [
+        vec![],
+        vec![vec![text("name", "Bad")]],
+        vec![vec![text("height", "3")]],
+    ] {
+        assert!(
+            settings.edited_own(filter, &entries).is_err(),
+            "{entries:?}"
+        );
+    }
+
+    let rule = vec![
+        text("name", "Schwarz"),
+        text("criteriaSetRef", "criteria-001"),
+    ];
+    let edited = settings.edited_own(rules, &[rule]).unwrap();
+    apply_change(fixture.path(), &edit(edited)).unwrap();
+    let project = load(&fixture);
+    assert_eq!(
+        project.saved_views()[0]
+            .settings()
+            .applied_rules(&project)
+            .len(),
+        1
+    );
+    // The rule of the project and the own one, so that the Criteria Set cannot be deleted.
+    assert_eq!(cad_attribute_usages(&project).get("criteria-001"), Some(&2));
+    let two_names = ProjectChange::SaveAsCombination(SavedViewCombination {
+        id: "saved-view-001".to_string(),
+        kind: rules,
+        values: json!([{"name": "Schwarz"}]),
+        names: vec!["Eins".to_string(), "Zwei".to_string()],
+    });
+    assert!(apply_change(fixture.path(), &two_names).is_err());
+}
+
+/// The merge brings own values along and never gives a Saved View with both.
+#[test]
+fn own_values_of_a_branch_come_along_and_against_another_reference_are_one_contradiction() {
+    let base = new_project();
+    let field = "renovationFilterRef";
+    let filter = |number: u32| json!(format!("renovation-filter-00{number}"));
+    write_saved_view(&base, "saved-view-001", "Umbau", field, filter(2));
+    let own = json!({"demolish": {"visible": false}});
+    for (main_changes, answer) in [
+        (false, None),
+        (true, Some(MergeAnswer::Incoming)),
+        (true, Some(MergeAnswer::Target)),
+    ] {
+        let (main, branch) = (copy_of(&base), copy_of(&base));
+        write_saved_view(
+            &branch,
+            "saved-view-001",
+            "Umbau",
+            "renovationFilter",
+            own.clone(),
+        );
+        if main_changes {
+            write_saved_view(&main, "saved-view-001", "Umbau", field, filter(3));
+        }
+
+        let mut session = start(&base, &main, &branch);
+        session.keep_all();
+        session.take_all_without_conflict();
+        let state = session.state();
+        let conflicts = state.step2()[0]
+            .conflicts()
+            .iter()
+            .map(|conflict| conflict.path().to_string())
+            .collect::<Vec<_>>();
+        match answer {
+            None => assert_eq!(conflicts, NONE),
+            Some(answer) => {
+                assert_eq!(conflicts, [field]);
+                let key = format!("{}|{field}", state.step2()[0].key());
+                session.answer(&key, answer).unwrap();
+            }
+        }
+        let outcome = session
+            .finish_into_main("2026-12-30T10:00:00Z", "a1a1", &BTreeMap::new())
+            .unwrap();
+        write_merge_outcome(main.path(), &outcome).unwrap();
+
+        let record = json_of(&main, SAVED_VIEW);
+        if answer == Some(MergeAnswer::Target) {
+            assert_eq!(record[field], filter(3));
+            assert_eq!(record.get("renovationFilter"), None);
+        } else {
+            assert_eq!(record["renovationFilter"], own);
+            assert_eq!(record.get(field), None);
+        }
+        assert_eq!(diagnostics(&load(&main)), NONE);
+    }
+}
+
+fn edit(setting: SavedViewSetting) -> ProjectChange {
+    ProjectChange::ChangeSavedView(SavedViewEdit {
+        id: "saved-view-001".to_string(),
+        settings: vec![setting],
+    })
 }
 
 fn new_project() -> ProjectFixture {

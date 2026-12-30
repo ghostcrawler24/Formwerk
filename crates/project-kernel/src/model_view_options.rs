@@ -87,6 +87,27 @@ impl ModelViewSettings {
     pub fn plan_display(&self, kind: &ComponentKind) -> PlanDisplay {
         self.plan_displays.get(kind).copied().unwrap_or_default()
     }
+
+    /// What `options`, the fields of Modellansichtsoptionen, set.
+    pub fn of(options: &Value) -> Self {
+        let displayed = |kind: &ComponentKind, displays: &[PlanDisplay]| {
+            let value = options.get(kind.record_text())?.get(DISPLAY)?.as_str()?;
+            displays
+                .iter()
+                .copied()
+                .find(|display| display.value() == value)
+        };
+        Self {
+            hatches: options.get(HATCHES).and_then(Value::as_bool) != Some(false),
+            core_only: options.get(ASSEMBLIES).and_then(Value::as_str) == Some(CORE),
+            plan_displays: kinds_with_plan_displays()
+                .filter_map(|(kind, displays)| {
+                    let display = displayed(&kind, displays)?;
+                    (display != PlanDisplay::default()).then_some((kind, display))
+                })
+                .collect(),
+        }
+    }
 }
 
 impl Default for ModelViewSettings {
@@ -165,28 +186,7 @@ pub fn model_view_option(snapshot: &ProjectSnapshot, chosen: Option<&str>) -> Op
 
 /// What the entry [`model_view_option`] gives sets.
 pub fn model_view_settings(snapshot: &ProjectSnapshot, chosen: Option<&str>) -> ModelViewSettings {
-    let Some(entry) = model_view_option(snapshot, chosen) else {
-        return ModelViewSettings::default();
-    };
-    let displayed = |kind: &ComponentKind, displays: &[PlanDisplay]| {
-        let value = entry
-            .json()
-            .get(kind.record_text())?
-            .get(DISPLAY)?
-            .as_str()?;
-        displays
-            .iter()
-            .copied()
-            .find(|display| display.value() == value)
-    };
-    ModelViewSettings {
-        hatches: entry.json().get(HATCHES).and_then(Value::as_bool) != Some(false),
-        core_only: entry.json().get(ASSEMBLIES).and_then(Value::as_str) == Some(CORE),
-        plan_displays: kinds_with_plan_displays()
-            .filter_map(|(kind, displays)| {
-                let display = displayed(&kind, displays)?;
-                (display != PlanDisplay::default()).then_some((kind, display))
-            })
-            .collect(),
-    }
+    model_view_option(snapshot, chosen)
+        .map(|entry| ModelViewSettings::of(entry.json()))
+        .unwrap_or_default()
 }

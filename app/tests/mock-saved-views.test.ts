@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import type {
   ErrorMessage,
+  ParameterSetting,
   ProjectSavedView,
   ProjectState,
   Result,
@@ -14,7 +15,7 @@ import { MockViewSessions, mockSavedView } from "../src/backend/mock/SavedViews"
 
 // Die Saved Views des Mocks (#580) im Merge, wie im Kern (`project-kernel/tests/saved_views.rs`):
 // je Feld wie eine Notiz, eine neue aus dem Branch bekommt in `main` ihre Main ID. Dazu
-// Umbenennen, Duplizieren und Löschen (#582).
+// Umbenennen, Duplizieren und Löschen (#582) und eigene Werte statt einer Kombination (#594).
 
 const FOLDER = "/projekte/musterhaus";
 
@@ -208,4 +209,136 @@ test("until a Storey has its View, its ID takes the Pen Set, which goes to the V
   expect(sessions.plans(migrated, []).storeys.get("storey-ground")?.penSetId).toBe("pen-set-003");
   sessions.reset("view-001");
   expect(sessions.plans(migrated, []).storeys.get("storey-ground")?.penSetId).toBeNull();
+});
+
+test("own values change only their Saved View, a copy has them too, and both ways are one Undo Step each (#594)", async () => {
+  const backend = await withUmbau();
+  const shown = async (index: number) => (await savedViewsOf(backend))?.[index].shown;
+  const names = async () => {
+    const lists = await ok(backend.cadAttributes());
+    const filters = lists.find(({ kind }) => kind === "renovationFilter");
+    return filters?.entries.map(({ id, name }) => `${id} ${name}`);
+  };
+  const supplied = await names();
+  await ok(
+    backend.changeSavedView("saved-view-001", [
+      { setting: "combination", kind: "renovationFilter", id: "renovation-filter-002" },
+    ]),
+  );
+
+  // It starts with the values of the filter chosen, although that was not saved.
+  const used = await ok(backend.useOwnSettings("saved-view-001", "renovationFilter"));
+  expect(used.state.undo).toBe("Eigene Einstellungen");
+  expect(used.state.savedViews?.[0]).toMatchObject({ unsaved: false, shown: { combinations: [] } });
+  const own = used.state.savedViews?.[0].saved.own;
+  expect(own?.map(({ kind }) => kind)).toEqual(["renovationFilter"]);
+  expect(own?.[0].entries).toHaveLength(1);
+  expect(own?.[0].entries[0]).toContainEqual({ key: "demolish.visible", value: false });
+  expect(own?.[0].entries[0].map(({ key }) => key)).not.toContain("name");
+
+  // Edited it is unsaved; the values not sent stay.
+  await ok(
+    backend.changeSavedView("saved-view-001", [
+      {
+        setting: "own",
+        kind: "renovationFilter",
+        entries: [[{ key: "existing.visible", value: false }]],
+      },
+    ]),
+  );
+  expect((await savedViewsOf(backend))?.[0].unsaved).toBe(true);
+  expect((await shown(0))?.own?.[0].entries[0]).toEqual(
+    expect.arrayContaining([
+      { key: "existing.visible", value: false },
+      { key: "demolish.visible", value: false },
+    ]),
+  );
+  await ok(backend.saveSavedView("saved-view-001"));
+  await ok(backend.duplicateSavedView("saved-view-001"));
+  expect((await savedViewsOf(backend))?.[1].saved).toEqual((await savedViewsOf(backend))?.[0].saved);
+  expect(await names()).toEqual(supplied);
+
+  const saved = await ok(
+    backend.saveAsCombination("saved-view-001", "renovationFilter", ["Nur Neubau"]),
+  );
+  expect(saved.state.undo).toBe("Als Kombination speichern");
+  const id = `renovation-filter-${String((supplied?.length ?? 0) + 1).padStart(3, "0")}`;
+  expect(await names()).toEqual([...(supplied ?? []), `${id} Nur Neubau`]);
+  expect((await savedViewsOf(backend))?.[0].saved).toEqual({
+    scale: 50,
+    combinations: [{ kind: "renovationFilter", id }],
+  });
+  expect((await shown(1))?.own).toHaveLength(1);
+
+  // One step back it has its own values again and the project no new filter.
+  await ok(backend.undo());
+  expect(await names()).toEqual(supplied);
+  expect((await shown(0))?.own).toHaveLength(1);
+});
+
+test("own values the kernel refuses stay unsaved, and what no entry can have is an error (#594)", async () => {
+  const backend = await withUmbau();
+  const set = (kind: "penSet" | "overrideRule", ...entries: ParameterSetting[][]) =>
+    backend.changeSavedView("saved-view-001", [{ setting: "own", kind, entries }]);
+  expect(await refusal(set("overrideRule"))).toBe(
+    "invalid change: the Saved View has no own values of the Override Rule",
+  );
+  expect(await refusal(backend.useOwnSettings("saved-view-009", "penSet"))).toBe(
+    "invalid change: saved-view-009 is no Saved View",
+  );
+  expect(await refusal(backend.useOwnSettings("saved-view-001", "layer"))).toBe(
+    "invalid change: a Saved View names no Layer",
+  );
+  await ok(backend.useOwnSettings("saved-view-001", "overrideRule"));
+  expect((await savedViewsOf(backend))?.[0].saved.own).toEqual([
+    { kind: "overrideRule", entries: [] },
+  ]);
+  expect(await refusal(backend.useOwnSettings("saved-view-001", "overrideRule"))).toBe(
+    "invalid change: the Saved View has own values of the Override Rule already",
+  );
+  expect(await refusal(set("overrideRule", [{ key: "height", value: 3 }]))).toBe(
+    "invalid change: height is no parameter of an Override Rule",
+  );
+  expect(await refusal(backend.saveAsCombination("saved-view-001", "overrideRule", []))).toBe(
+    "invalid change: 0 names for 0 new Override Rule",
+  );
+
+  const missing = { key: "lineTypeRef", value: "line-type-999" };
+  await ok(set("overrideRule", [{ key: "name", value: "Rot" }, missing]));
+  for (const change of [
+    backend.saveSavedView("saved-view-001"),
+    backend.saveAsCombination("saved-view-001", "overrideRule", ["Rot"]),
+  ]) {
+    const blocked = await ok(change);
+    expect(blocked.status).toBe("blocked");
+    expect(blocked.message).toContain("lineTypeRef references missing Line Type line-type-999");
+    expect(blocked.state.savedViews?.[0].unsaved).toBe(true);
+  }
+});
+
+test("own values of a branch come along with the merge; against another filter in main they are one contradiction (#594)", async () => {
+  const backend = await withUmbau();
+  await ok(backend.createBranch("variante", "VA"));
+  await ok(backend.useOwnSettings("saved-view-001", "renovationFilter"));
+  await ok(backend.useOwnSettings("saved-view-001", "overrideRule"));
+  const own = (await savedViewsOf(backend))?.[0].saved.own;
+  await ok(backend.modelCommit("Variante", ""));
+  await ok(backend.switchBranch("main", null));
+  await ok(
+    backend.changeSavedView("saved-view-001", [
+      { setting: "combination", kind: "renovationFilter", id: "renovation-filter-003" },
+    ]),
+  );
+  await ok(backend.saveSavedView("saved-view-001"));
+  await ok(backend.modelCommit("Main", ""));
+
+  await ok(backend.mergeStart("variante"));
+  await ok(backend.mergeKeepAll());
+  const { step2 } = await ok(backend.mergeTakeAllWithoutConflict());
+  const [entry] = step2.filter(({ entityId }) => entityId === "saved-view-001");
+  expect(entry.conflicts.map(({ path }) => path)).toEqual(["renovationFilterRef"]);
+  await ok(backend.mergeAnswer(`${entry.key}|renovationFilterRef`, "incoming"));
+  await ok(backend.mergeFinish());
+
+  expect((await savedViewsOf(backend))?.[0].saved).toEqual({ scale: 50, combinations: [], own });
 });

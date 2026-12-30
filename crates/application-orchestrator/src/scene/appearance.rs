@@ -11,6 +11,7 @@ use project_kernel::{
     colors_by_renovation_status, renovation_plan_status, select_by_criteria,
     view_override_appearances,
 };
+use serde_json::Value;
 
 use super::source::ComponentSource;
 use super::types::SceneAppearance;
@@ -27,9 +28,16 @@ pub(crate) struct RenovationDisplay {
 impl RenovationDisplay {
     /// That of the filter `chosen` of `snapshot`, see [`project_kernel::renovation_filter`].
     pub(crate) fn of(snapshot: &ProjectSnapshot, chosen: Option<&str>) -> Self {
+        project_kernel::renovation_filter(snapshot, chosen)
+            .map(|filter| Self::of_filter(filter.json()))
+            .unwrap_or_default()
+    }
+
+    /// That of `filter`, the fields of an Umbau-Filter.
+    pub(crate) fn of_filter(filter: &Value) -> Self {
         Self {
-            hidden: project_kernel::hidden_renovation_statuses(snapshot, chosen),
-            appearances: project_kernel::renovation_filter_appearances(snapshot, chosen),
+            hidden: project_kernel::statuses_hidden_by(filter),
+            appearances: project_kernel::renovation_filter_appearances(filter),
         }
     }
 }
@@ -76,10 +84,9 @@ impl Looks {
 }
 
 impl OverrideDisplay {
-    /// The rules `chosen` of `snapshot`, see [`project_kernel::override_rules`], and the View
-    /// Overrides.
-    pub(crate) fn of(snapshot: &ProjectSnapshot, chosen: &[String], aliases: &[IdAlias]) -> Self {
-        let rules = project_kernel::override_rules(snapshot, chosen);
+    /// The `rules` of a view, see [`project_kernel::SavedViewSettings::applied_rules`], and the
+    /// View Overrides.
+    pub(crate) fn of(rules: Vec<OverrideRule>, aliases: &[IdAlias]) -> Self {
         let aliases = if rules.is_empty() {
             Vec::new()
         } else {
@@ -147,19 +154,19 @@ fn overlay(lower: &mut Appearance, upper: &Appearance) {
     lower.visible = upper.visible.or(lower.visible);
 }
 
-/// The look of each of `components` drawn with the Pen Set `pen_set_id`, the Umbau-Filter
+/// The look of each of `components` drawn with the Pen Set `pen_set`, its fields, the Umbau-Filter
 /// `renovation` and what the Override-Regeln and the View Overrides say of it, `looks`
 /// ([`OverrideDisplay::looks`]), by its ID; a component without the field of the Renovation
 /// Status is new.
 pub(super) fn component_appearances(
     snapshot: &ProjectSnapshot,
-    pen_set_id: Option<&str>,
+    pen_set: Option<&Value>,
     renovation: &RenovationDisplay,
     looks: &Looks,
     components: &[&dyn ComponentSource],
 ) -> BTreeMap<String, Appearance> {
     // „Umbau“ draws by the Renovation Status (#327).
-    let by_status = colors_by_renovation_status(snapshot, pen_set_id);
+    let by_status = pen_set.is_some_and(colors_by_renovation_status);
     components
         .iter()
         .map(|component| {

@@ -5889,6 +5889,113 @@ fn the_mock_draws_each_view_with_its_own_filter_rules_and_style() {
     );
 }
 
+/// The mock gives a Saved View own values, edits them and makes entries of them like the backend
+/// (#594).
+#[test]
+fn the_mock_gives_a_saved_view_values_of_its_own() {
+    let text = |key: &str, value: &str| json!({ "key": key, "value": value });
+    let id = "saved-view-001";
+    let use_own = |id: &str, kind: &str| call("useOwnSettings", json!([id, kind]));
+    let own = |kind: &str, entries: Value| {
+        draw_with(
+            id,
+            json!({ "setting": "own", "kind": kind, "entries": entries }),
+        )
+    };
+    let save_as = |kind: &str, names: &[&str]| call("saveAsCombination", json!([id, kind, names]));
+    let hides_existing = json!([[{ "key": "existing.visible", "value": false }]]);
+    check_parity(
+        "saved-view-eigene-werte",
+        "Eigene Einstellungen einer Saved View (#594): eine neue und eine abzubrechende Wand. \
+         Ohne eigene Werte lässt sich keiner ändern; „Eigene Einstellungen“ beginnt mit dem \
+         gewählten Umbau-Filter, ein zweites Mal, für einen Grundriss und für eine Art, die eine \
+         Saved View nicht hat, ist es abgelehnt. Ein geänderter Wert ist ungespeichert, ein \
+         Name und eine unbekannte Angabe sind abgelehnt; Speichern, Duplizieren, eine neue Saved \
+         View mit denselben Werten. „Als Kombination speichern…“ braucht einen Namen. Eigene \
+         Override-Regeln: erst keine, dann eine, daraus eine Regel des Projekts; Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call(
+                "changeObjectParameters",
+                json!([["wall-002"], [text("renovationStatus", "demolish")]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "criteriaSet",
+                    "settings": [
+                        text("name", "Wände"),
+                        {
+                            "key": "criteria",
+                            "value": [[
+                                text("field", "type"),
+                                text("operator", "is"),
+                                text("value", "wall")
+                            ]]
+                        }
+                    ]
+                }]]),
+            ),
+            call(
+                "createSavedView",
+                json!([{ "viewId": "view-001", "name": "Umbau", "scale": 50.0 }]),
+            ),
+            call("modelCommit", json!(["Start", ""])),
+            call("openSavedView", json!([id])),
+            own("renovationFilter", hides_existing.clone()),
+            draw_with(id, combination("renovationFilter", "renovation-filter-002")),
+            use_own(id, "renovationFilter"),
+            use_own(id, "renovationFilter"),
+            use_own(id, "layer"),
+            use_own("view-001", "renovationFilter"),
+            own(
+                "renovationFilter",
+                json!([[
+                    { "key": "new.visible", "value": false },
+                    { "key": "demolish.visible", "value": true }
+                ]]),
+            ),
+            own("renovationFilter", json!([])),
+            own("renovationFilter", json!([[text("name", "Bad")]])),
+            own(
+                "renovationFilter",
+                json!([[{ "key": "height", "value": 3.0 }]]),
+            ),
+            call("saveSavedView", json!([id])),
+            call("duplicateSavedView", json!([id])),
+            call(
+                "createSavedView",
+                json!([{
+                    "viewId": "view-001",
+                    "name": "Abbruch",
+                    "scale": 100.0,
+                    "ownOf": id
+                }]),
+            ),
+            save_as("renovationFilter", &[" "]),
+            save_as("renovationFilter", &["Nur Abbruch"]),
+            save_as("renovationFilter", &["Nur Abbruch"]),
+            use_own(id, "overrideRule"),
+            save_as("overrideRule", &[]),
+            own(
+                "overrideRule",
+                json!([[
+                    text("name", "Rot"),
+                    text("criteriaSetRef", "criteria-001"),
+                    text("color", "#ff0000")
+                ]]),
+            ),
+            save_as("overrideRule", &["Wände rot"]),
+            call("workingChanges", json!([])),
+            call("undo", json!([])),
+            call("undo", json!([])),
+            call("undo", json!([])),
+        ],
+    );
+}
+
 /// The mock shows each open Saved View with its Layer Combination like the backend (#599).
 #[test]
 fn the_mock_shows_each_open_saved_view_by_its_layer_combination() {

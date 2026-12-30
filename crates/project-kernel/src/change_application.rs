@@ -423,6 +423,12 @@ pub enum ProjectChange {
     /// cannot have and settings it has already are an invalid change. Locks and blocking as
     /// [`ProjectChange::CreateNote`].
     ChangeSavedView(crate::SavedViewEdit),
+    /// „Als Kombination speichern…“ (#594): the own values a Saved View has of a kind become an
+    /// entry of the project, the Override-Regeln one each, with their new IDs in
+    /// [`ChangeOutcome::new_entity_ids`], and the Saved View names it instead. An ID that is no
+    /// Saved View, one without own values of the kind and a name of only spaces are an invalid
+    /// change. Locks and blocking as [`ProjectChange::CreateNote`].
+    SaveAsCombination(crate::SavedViewCombination),
     /// „Saved View umbenennen“ (#582): gives the Saved View `id` the name `name`; only its record
     /// changes. An ID that is no Saved View, a name of only spaces and the name it has already
     /// are an invalid change. Locks and blocking as [`ProjectChange::CreateNote`].

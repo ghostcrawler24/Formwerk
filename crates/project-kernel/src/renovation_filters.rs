@@ -136,15 +136,19 @@ pub fn hidden_renovation_statuses(
     snapshot: &ProjectSnapshot,
     chosen: Option<&str>,
 ) -> Vec<&'static str> {
-    let Some(filter) = renovation_filter(snapshot, chosen) else {
-        return Vec::new();
-    };
+    renovation_filter(snapshot, chosen)
+        .map(|filter| statuses_hidden_by(filter.json()))
+        .unwrap_or_default()
+}
+
+/// The Renovation Statuses whose components `filter`, the fields of an Umbau-Filter, does not
+/// show.
+pub fn statuses_hidden_by(filter: &Value) -> Vec<&'static str> {
     STATUSES
         .iter()
         .map(|(status, _)| *status)
         .filter(|status| {
             filter
-                .json()
                 .get(status)
                 .and_then(|shown| shown.get(VISIBLE))
                 .and_then(Value::as_bool)
@@ -153,17 +157,11 @@ pub fn hidden_renovation_statuses(
         .collect()
 }
 
-/// How the Umbau-Filter [`renovation_filter`] gives draws the components of each Renovation
-/// Status (#587); nothing for a status it gives no look.
-pub fn renovation_filter_appearances(
-    snapshot: &ProjectSnapshot,
-    chosen: Option<&str>,
-) -> Vec<(&'static str, Appearance)> {
-    let Some(filter) = renovation_filter(snapshot, chosen) else {
-        return Vec::new();
-    };
+/// How `filter`, the fields of an Umbau-Filter, draws the components of each Renovation Status
+/// (#587); nothing for a status it gives no look.
+pub fn renovation_filter_appearances(filter: &Value) -> Vec<(&'static str, Appearance)> {
     STATUSES
         .iter()
-        .filter_map(|(status, _)| Some((*status, Appearance::of(filter.json().get(status)?))))
+        .filter_map(|(status, _)| Some((*status, Appearance::of(filter.get(status)?))))
         .collect()
 }

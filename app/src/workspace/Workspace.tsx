@@ -11,6 +11,7 @@ import type {
   ProjectState,
   ProjectRenovationFilter,
   ProjectModelViewOptions,
+  OwnSettings,
   ProjectOverrideRule,
   ProjectStorey,
   ProjectSavedView,
@@ -115,6 +116,7 @@ const NO_RENOVATION_FILTERS: readonly ProjectRenovationFilter[] = [];
 const NO_MODEL_VIEW_OPTIONS: readonly ProjectModelViewOptions[] = [];
 const NO_OVERRIDE_RULES: readonly ProjectOverrideRule[] = [];
 const NO_RULE_IDS: readonly string[] = [];
+const NO_OWN_SETTINGS: readonly OwnSettings[] = [];
 
 /**
  * The open project: registers its components with the layout contract and leaves their
@@ -457,14 +459,16 @@ export function Workspace({
       return { impossible: "Der Grundriss hat in diesem Projekt keine gespeicherte View." };
     }
     const tabId = lastFloorPlanTab() ?? floorPlanId(view.id);
+    const savedView = savedViewOfTab(project, tabId);
     return {
       viewId: view.id,
       storey,
       scale: paperScaleOf(project, paperScales, tabId),
-      region: () => shownRegion.current() ?? savedViewOfTab(project, tabId)?.shown.region ?? null,
+      region: () => shownRegion.current() ?? savedView?.shown.region ?? null,
       settings: capturedSettings(
         project,
-        shownSettings(project, savedViewOfTab(project, tabId), storey.id),
+        shownSettings(project, savedView, storey.id),
+        savedView?.id,
       ),
     };
   }, [project, shownBranch, lastStoreyId, lastFloorPlanTab, paperScales, shownRegion]);
@@ -1088,6 +1092,7 @@ function workspaceRegistrations({
             onDisplayStyleChange={(value) => void set({ setting: "style", value })}
             overrideRules={project.overrideRules ?? NO_OVERRIDE_RULES}
             activeOverrideRules={shown.overrideRules ?? NO_RULE_IDS}
+            own={shown.own ?? NO_OWN_SETTINGS}
             onOverrideRulesChange={(ids) => set({ setting: "overrideRules", ids: [...ids] })}
             paperScale={paperScaleOf(project, paperScales, viewId)}
             onPaperScaleChange={(paperScale) => setPaperScale(viewId, paperScale)}

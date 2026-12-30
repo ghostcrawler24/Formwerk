@@ -49,7 +49,8 @@ pub struct StoreyScene {
     /// The Line Types the lines name, each once, in the order of first use (#178).
     pub line_types: Vec<SceneLineType>,
     /// ID of the Pen Set whose pens `pens` are: the one the view of the floor plan
-    /// is shown with, else the first of the project (#185); `null` without a Pen Set. Optional in
+    /// is shown with, else the first of the project (#185); `null` without a Pen Set and for own
+    /// values of a Saved View (#594). Optional in
     /// TypeScript, so that a scene without it is drawn with the first.
     #[specta(optional)]
     pub pen_set_id: Option<String>,

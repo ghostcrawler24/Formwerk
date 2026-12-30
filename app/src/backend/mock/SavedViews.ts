@@ -4,27 +4,38 @@
  * and counter `saved-view`. The mock keeps them in the project state like the Views, so
  * Rückgängig and the branches take them along, always as saved; what is set and not saved (#581)
  * and which are open (#583)
- * is in {@link MockViewSessions}, which the answers of the mock show.
+ * is in {@link MockViewSessions}, which the answers of the mock show. Own values (#594) instead of a
+ * combination or the Override-Regeln are in `OwnSettings.ts`.
  */
 
 import type {
   CadAttributeKind,
+  ChangeResult,
   DisplayStyle,
+  ErrorMessage,
   NewSavedView,
+  OwnSettings,
   ProjectDiagnostic,
   ProjectIdAlias,
   ProjectSavedView,
   ProjectState,
   ProjectStorey,
+  Result,
   SavedViewSetting,
   SavedViewSettings,
   ViewCombination,
   ViewRegion,
 } from "../BackendClient";
 import type { JsonValue } from "../bindings";
-import { MOCK_ATTRIBUTE_KINDS, type MockAttributeEntry, type MockAttributes } from "./Attributes";
+import {
+  MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS,
+  type MockAttributeEntry,
+  type MockAttributes,
+} from "./Attributes";
+import { changeCadAttributes } from "./changes/ChangeCadAttributes";
 import { layerStates, type MockLayerStates } from "./LayerStates";
 import {
+  blockedBy,
   changedTo,
   highestNumber,
   invalid,
@@ -33,7 +44,19 @@ import {
   type MockProjectState,
 } from "./MockProject";
 import { mockModelViewOptions } from "./ModelViewOptions";
+import { mockNewKindValues } from "./OpeningTypes";
 import { mockRuleDisplay, NO_OVERRIDES, type MockRuleDisplay } from "./OverrideRules";
+import {
+  answeredOwn,
+  editedOwn,
+  labelOf,
+  noOwnValues,
+  ownDiagnostics,
+  ownEntries,
+  ownOfRecord,
+  ownRecord,
+  ownSettings,
+} from "./OwnSettings";
 import { mockRenovationFilter } from "./RenovationFilter";
 import { views } from "./Views";
 
@@ -43,24 +66,37 @@ export const SAVED_VIEW_PREFIX = "saved-view";
 /** The scale of a Saved View whose record has none, like the kernel. */
 const STANDARD_SCALE = 100;
 
+/** Where a record has its choice of a kind: the ID of an entry, or own values (#594). */
+type Choice = readonly [reference: string, own: string, kind: CadAttributeKind];
+
 /**
- * The fields of a record that name a combination, with its kind, like the kernel's table; a
- * further combination is a row here.
+ * The fields of a record that name a combination or have its own values, with its kind, like the
+ * kernel's table; a further combination is a row here.
  */
-const COMBINATIONS: readonly (readonly [field: string, kind: CadAttributeKind])[] = [
-  ["penSetRef", "penSet"],
-  ["layerCombinationRef", "layerCombination"],
-  ["renovationFilterRef", "renovationFilter"],
-  ["modelViewOptionsRef", "modelViewOptions"],
+const COMBINATIONS: readonly Choice[] = [
+  ["penSetRef", "penSet", "penSet"],
+  ["layerCombinationRef", "layerCombination", "layerCombination"],
+  ["renovationFilterRef", "renovationFilter", "renovationFilter"],
+  ["modelViewOptionsRef", "modelViewOptions", "modelViewOptions"],
 ];
 
-/** The field of a record with the IDs of its Override-Regeln (#593). */
-const OVERRIDE_RULES = "overrideRuleRefs";
+/** The fields of a record with the IDs of its Override-Regeln (#593) or with its own rules. */
+const OVERRIDE_RULES: Choice = ["overrideRuleRefs", "overrideRules", "overrideRule"];
+
+/** Everything a Saved View names or has own values of, in the order it has them. */
+const CHOICES: readonly Choice[] = [...COMBINATIONS, OVERRIDE_RULES];
+
+/** The fields of a record of which it has only one, for the merge. */
+export const EXCLUSIVE_FIELDS: readonly (readonly [string, string])[] = CHOICES.map(
+  ([reference, own]) => [reference, own],
+);
 
 /** What a floor plan is drawn with, like `PlanDisplay` of the core. */
 export interface MockPlanDisplay {
   /** The Pen Set named, `null` for the standard. */
   readonly penSetId: string | null;
+  /** The own Pen Set of a Saved View (#594), which goes before. */
+  readonly ownPenSet?: MockAttributeEntry;
   /** What the Layer Combination named says of the Layers (#599), `null` for them as they are. */
   readonly layers: MockLayerStates | null;
   /** The Umbau-Filter that applies (#593); without one everything is shown, as in a merge. */
@@ -102,12 +138,64 @@ function displayOf(
 ): MockPlanDisplay {
   return {
     penSetId: combinationOf(settings, "penSet"),
-    layers: layerStates(attributes, combinationOf(settings, "layerCombination")),
-    renovation: mockRenovationFilter(attributes, combinationOf(settings, "renovationFilter")),
-    options: mockModelViewOptions(attributes, combinationOf(settings, "modelViewOptions")),
-    rules: mockRuleDisplay(attributes, rulesOf(settings), aliases),
+    ownPenSet: ownEntriesOf(settings, "penSet")?.[0],
+    layers: layerStates(appliedEntry(attributes, settings, "layerCombination")),
+    renovation: appliedEntry(attributes, settings, "renovationFilter"),
+    options: appliedEntry(attributes, settings, "modelViewOptions"),
+    rules: mockRuleDisplay(attributes, appliedRules(attributes, settings), aliases),
     style: styleOf(settings),
   };
+}
+
+/** The own values of `kind` in `settings` (#594); `undefined` without. */
+function ownOf({ own = [] }: SavedViewSettings, kind: CadAttributeKind): OwnSettings | undefined {
+  return own.find((settings) => settings.kind === kind);
+}
+
+/** The entries the own values of `kind` in `settings` stand for; `undefined` without. */
+function ownEntriesOf(
+  settings: SavedViewSettings,
+  kind: CadAttributeKind,
+): MockAttributeEntry[] | undefined {
+  const own = ownOf(settings, kind);
+  return own && ownEntries(own);
+}
+
+/**
+ * The combination of `kind` a view with `settings` is shown with: its own values, the entry it
+ * names or the standard; `undefined` for no Layer Combination.
+ */
+function appliedEntry(
+  attributes: MockAttributes,
+  settings: SavedViewSettings,
+  kind: CadAttributeKind,
+): MockAttributeEntry | undefined {
+  const own = ownEntriesOf(settings, kind);
+  if (own !== undefined) {
+    return own[0];
+  }
+  const id = combinationOf(settings, kind);
+  switch (kind) {
+    case "renovationFilter":
+      return mockRenovationFilter(attributes, id);
+    case "modelViewOptions":
+      return mockModelViewOptions(attributes, id);
+    default: {
+      const named = attributes[kind].find((entry) => entry.id === id);
+      return named ?? (kind === "layerCombination" ? undefined : attributes[kind][0]);
+    }
+  }
+}
+
+/** The Override-Regeln a view with `settings` is drawn with: its own or those it names. */
+function appliedRules(
+  attributes: MockAttributes,
+  settings: SavedViewSettings,
+): readonly MockAttributeEntry[] {
+  return (
+    ownEntriesOf(settings, "overrideRule") ??
+    rulesOf(settings).flatMap((id) => attributes.overrideRule.find((rule) => rule.id === id) ?? [])
+  );
 }
 
 /**
@@ -119,7 +207,7 @@ export function displayBelow(
   display: MockPlanDisplay,
   own: MockPlanDisplay,
 ): MockPlanDisplay | null {
-  const below = { ...display, penSetId: own.penSetId };
+  const below = { ...display, penSetId: own.penSetId, ownPenSet: own.ownPenSet };
   const text = ({ layers, renovation, options, rules, style }: MockPlanDisplay) =>
     JSON.stringify([layers && [...layers], renovation, options, rules, style]);
   return text(below) === text(own) ? null : below;
@@ -133,11 +221,6 @@ function rulesOf({ overrideRules = [] }: SavedViewSettings): readonly string[] {
 /** The style of `settings`. */
 function styleOf({ displayStyle = "hiddenLine" }: SavedViewSettings): DisplayStyle {
   return displayStyle;
-}
-
-/** The label of `kind` in the kernel's messages, e.g. „Pen Set“. */
-function labelOf(kind: CadAttributeKind): string {
-  return MOCK_ATTRIBUTE_KINDS.find((entry) => entry.kind === kind)?.label ?? kind;
 }
 
 /** The ID of the combination of `kind` in `settings`; `null` for the standard. */
@@ -190,9 +273,13 @@ export function savedViewRecordPath(id: string): string {
 
 /** The Saved View `savedView` as the kernel compares its record. */
 export function savedViewRecord({ name, viewId, saved }: ProjectSavedView): JsonValue {
-  const references = COMBINATIONS.flatMap(([field, kind]) => {
+  const references = COMBINATIONS.flatMap(([field, , kind]) => {
     const id = combinationOf(saved, kind);
     return id === null ? [] : [[field, id] as const];
+  });
+  const own = CHOICES.flatMap(([, field, kind]) => {
+    const values = ownOf(saved, kind);
+    return values === undefined ? [] : [[field, ownRecord(values)] as const];
   });
   return {
     name,
@@ -200,7 +287,8 @@ export function savedViewRecord({ name, viewId, saved }: ProjectSavedView): Json
     scale: saved.scale,
     ...regionField(saved.region ?? null),
     ...Object.fromEntries(references),
-    ...(rulesOf(saved).length === 0 ? {} : { [OVERRIDE_RULES]: [...rulesOf(saved)] }),
+    ...(rulesOf(saved).length === 0 ? {} : { [OVERRIDE_RULES[0]]: [...rulesOf(saved)] }),
+    ...Object.fromEntries(own),
     ...(styleOf(saved) === "hiddenLine" ? {} : { display: { style: styleOf(saved) } }),
   };
 }
@@ -217,11 +305,14 @@ export function savedViewOf(id: string, record: JsonValue): ProjectSavedView {
     region?: ViewRegion;
     display?: { style?: DisplayStyle };
   } & Record<string, unknown>;
-  const combinations = COMBINATIONS.flatMap(([field, kind]) => {
+  const own = CHOICES.flatMap(([, field, kind]) =>
+    field in references ? [ownOfRecord(kind, references[field] as JsonValue)] : [],
+  );
+  const combinations = COMBINATIONS.flatMap(([field, , kind]) => {
     const named = references[field];
     return typeof named === "string" ? [{ kind, id: named }] : [];
   });
-  const rules = references[OVERRIDE_RULES];
+  const rules = references[OVERRIDE_RULES[0]];
   const others = [
     { setting: "region" as const, value: region ?? null },
     { setting: "overrideRules" as const, ids: Array.isArray(rules) ? (rules as string[]) : [] },
@@ -229,7 +320,12 @@ export function savedViewOf(id: string, record: JsonValue): ProjectSavedView {
   ].reduce(withSetting, standardSettings());
   return asSaved(
     { id, name: name ?? "", viewId: viewRef ?? null },
-    { ...others, scale: scale ?? STANDARD_SCALE, combinations },
+    {
+      ...others,
+      scale: scale ?? STANDARD_SCALE,
+      combinations,
+      ...(own.length === 0 ? {} : { own }),
+    },
   );
 }
 
@@ -252,19 +348,23 @@ export function savedViewsAfter(
 
 /**
  * „Saved View anlegen“ like the core: a new Saved View of a View with a name, a scale, a region
- * and the other settings of the plan shown, the next ID of the counter `saved-view`. A name of only
+ * and the other settings of the plan shown, also own values `own` (#594), the next ID of the
+ * counter `saved-view`. A name of only
  * spaces, an ID that is no View and a setting it cannot have are an invalid change, in the kernel's
  * words.
  */
-export function createSavedView({
-  viewId,
-  name,
-  scale,
-  region = null,
-  combinations = [],
-  overrideRules = [],
-  displayStyle = "hiddenLine",
-}: NewSavedView): MockChange {
+export function createSavedView(
+  {
+    viewId,
+    name,
+    scale,
+    region = null,
+    combinations = [],
+    overrideRules = [],
+    displayStyle = "hiddenLine",
+  }: NewSavedView,
+  own: readonly OwnSettings[] = [],
+): MockChange {
   return (state, numbers) => {
     const { project } = state;
     if (name.trim() === "") {
@@ -288,8 +388,12 @@ export function createSavedView({
     const number = highestSavedView(project, numbers) + 1;
     const created = asSaved(
       { id: numberedId(SAVED_VIEW_PREFIX, number), name, viewId },
-      settings.reduce(withSetting, standardSettings()),
+      own.reduce(withOwn, settings.reduce(withSetting, standardSettings())),
     );
+    const errors = ownErrors(created, state.attributes);
+    if (errors.length > 0) {
+      return blockedBy(errors);
+    }
     return changedTo(
       { ...state, project: { ...project, savedViews: [...all, created] } },
       { numbers: { [SAVED_VIEW_PREFIX]: number } },
@@ -396,7 +500,16 @@ function standardSettings(): SavedViewSettings {
 
 /** What `setting` sets: two settings with the same key set the same. */
 function keyOf(setting: SavedViewSetting): string {
-  return setting.setting === "combination" ? setting.kind : setting.setting;
+  switch (setting.setting) {
+    case "combination":
+    case "own":
+      // Naming an entry and own values are two ways of the same.
+      return setting.kind;
+    case "overrideRules":
+      return "overrideRule";
+    default:
+      return setting.setting;
+  }
 }
 
 /** What `settings` have where `setting` sets something, to compare. */
@@ -409,19 +522,55 @@ function valueIn(settings: SavedViewSettings, setting: SavedViewSetting): number
       return region === null ? null : JSON.stringify([...region.center, region.width]);
     }
     case "combination":
-      return combinationOf(settings, setting.kind);
+      return JSON.stringify([
+        combinationOf(settings, setting.kind),
+        ownOf(settings, setting.kind) ?? null,
+      ]);
     case "overrideRules":
-      return JSON.stringify(rulesOf(settings));
+      return JSON.stringify([rulesOf(settings), ownOf(settings, "overrideRule") ?? null]);
+    case "own":
+      return JSON.stringify(ownOf(settings, setting.kind) ?? null);
     case "style":
       return styleOf(settings);
   }
 }
 
+/** `settings` with the own values `own` instead of the entry or the rules it named (#594). */
+function withOwn(settings: SavedViewSettings, own: OwnSettings): SavedViewSettings {
+  const { overrideRules, ...others } = withoutOwn(settings, own.kind);
+  const all = [...(others.own ?? []), own];
+  return {
+    ...others,
+    ...(overrideRules === undefined || own.kind === "overrideRule" ? {} : { overrideRules }),
+    combinations: others.combinations.filter(({ kind }) => kind !== own.kind),
+    own: CHOICES.flatMap(([, , kind]) => all.filter((settings) => settings.kind === kind)),
+  };
+}
+
+/** `settings` without own values of `kind`. */
+function withoutOwn(
+  { own = [], ...settings }: SavedViewSettings,
+  kind: CadAttributeKind,
+): SavedViewSettings {
+  const left = own.filter((settings) => settings.kind !== kind);
+  return left.length === 0 ? settings : { ...settings, own: left };
+}
+
 /**
  * `settings` with `setting` in its place: the combinations in the order of the table, each
- * Override-Regel once; no rule and the standard style are left out, like in the core.
+ * Override-Regel once; no rule and the standard style are left out, like in the core. Own values
+ * are all of them here, see {@link editedOwn}.
  */
-function withSetting(settings: SavedViewSettings, setting: SavedViewSetting): SavedViewSettings {
+function withSetting(before: SavedViewSettings, setting: SavedViewSetting): SavedViewSettings {
+  if (setting.setting === "own") {
+    return withOwn(before, setting);
+  }
+  const settings =
+    setting.setting === "combination"
+      ? withoutOwn(before, setting.kind)
+      : setting.setting === "overrideRules"
+        ? withoutOwn(before, "overrideRule")
+        : before;
   const { region, overrideRules, displayStyle, ...others } = settings;
   const withRegion = regionField(region ?? null);
   const withRules = overrideRules === undefined ? {} : { overrideRules };
@@ -434,7 +583,7 @@ function withSetting(settings: SavedViewSettings, setting: SavedViewSetting): Sa
     case "combination":
       return {
         ...settings,
-        combinations: COMBINATIONS.flatMap(([, kind]) => {
+        combinations: COMBINATIONS.flatMap(([, , kind]) => {
           const id = kind === setting.kind ? setting.id : combinationOf(settings, kind);
           return id === null ? [] : [{ kind, id }];
         }),
@@ -477,7 +626,8 @@ function settingRefusal(state: MockProjectState, setting: SavedViewSetting): str
       ? null
       : "invalid change: the region of a Saved View must have a center and a width above 0";
   }
-  if (setting.setting === "style") {
+  // Own values were checked as they were edited, see `editedOwn`.
+  if (setting.setting === "style" || setting.setting === "own") {
     return null;
   }
   if (setting.setting === "overrideRules") {
@@ -487,12 +637,17 @@ function settingRefusal(state: MockProjectState, setting: SavedViewSetting): str
       : `invalid change: ${missing} is no ${labelOf("overrideRule")}`;
   }
   const { kind, id } = setting;
-  if (!COMBINATIONS.some(([, named]) => named === kind)) {
-    return `invalid change: a Saved View names no ${labelOf(kind)}`;
+  if (!COMBINATIONS.some(([, , named]) => named === kind)) {
+    return namesNo(kind);
   }
   return id === null || hasEntry(state.attributes, kind, id)
     ? null
     : `invalid change: ${id} is no ${labelOf(kind)}`;
+}
+
+/** The kernel's error for a `kind` a Saved View cannot name. */
+function namesNo(kind: CadAttributeKind): string {
+  return `invalid change: a Saved View names no ${labelOf(kind)}`;
 }
 
 /** Whether the project with `attributes` has the entry `id` of `kind`. */
@@ -525,27 +680,61 @@ function settingsRefusal(
 
 /**
  * The warnings of the Saved Views of `state` that name a combination or an Override-Regel it
- * lacks, like the kernel.
+ * lacks, and those of its own values (#594), like the kernel.
  */
 export function savedViewWarnings({ project, attributes }: MockProjectState): ProjectDiagnostic[] {
-  return savedViews(project).flatMap(({ id, saved }) =>
-    [
-      ...saved.combinations.map((named) => ({ ...named, effect: "the standard counts" })),
-      ...rulesOf(saved).map((rule) => ({
-        kind: "overrideRule" as const,
-        id: rule,
-        effect: "it is drawn without it",
-      })),
-    ]
-      .filter(({ kind, id: named }) => !hasEntry(attributes, kind, named))
-      .map(({ kind, id: named, effect }) => ({
-        severity: "warning" as const,
-        entityId: null,
-        recordPath: savedViewRecordPath(id),
-        message: `Saved View ${id} references missing ${labelOf(kind)} ${named}; ${effect}`,
-        code: "combinationMissing",
-      })),
-  );
+  return savedViews(project).flatMap((savedView) => [
+    ...ownDiagnosticsOf(savedView, attributes).filter(({ severity }) => severity === "warning"),
+    ...missingWarnings(savedView, attributes),
+  ]);
+}
+
+/** The Validation Errors of the own values of the Saved Views of `project` (#594). */
+export function savedViewErrors(
+  project: ProjectState,
+  attributes: MockAttributes,
+): ProjectDiagnostic[] {
+  return savedViews(project).flatMap((savedView) => ownErrors(savedView, attributes));
+}
+
+/** The Validation Errors of the own values `savedView` has saved. */
+function ownErrors(savedView: ProjectSavedView, attributes: MockAttributes): ProjectDiagnostic[] {
+  return ownDiagnosticsOf(savedView, attributes).filter(({ severity }) => severity === "error");
+}
+
+/** What the validation says of the own values `savedView` has saved. */
+function ownDiagnosticsOf(
+  { id, saved }: ProjectSavedView,
+  attributes: MockAttributes,
+): ProjectDiagnostic[] {
+  return CHOICES.flatMap(([, field, kind]) => {
+    const own = ownOf(saved, kind);
+    const record = { id, recordPath: savedViewRecordPath(id) };
+    return own === undefined ? [] : ownDiagnostics(own, field, record, attributes);
+  });
+}
+
+/** The warnings of the entries `savedView` names that `attributes` lacks. */
+function missingWarnings(
+  { id, saved }: ProjectSavedView,
+  attributes: MockAttributes,
+): ProjectDiagnostic[] {
+  return [
+    ...saved.combinations.map((named) => ({ ...named, effect: "the standard counts" })),
+    ...rulesOf(saved).map((rule) => ({
+      kind: "overrideRule" as const,
+      id: rule,
+      effect: "it is drawn without it",
+    })),
+  ]
+    .filter(({ kind, id: named }) => !hasEntry(attributes, kind, named))
+    .map(({ kind, id: named, effect }) => ({
+      severity: "warning" as const,
+      entityId: null,
+      recordPath: savedViewRecordPath(id),
+      message: `Saved View ${id} references missing ${labelOf(kind)} ${named}; ${effect}`,
+      code: "combinationMissing",
+    }));
 }
 
 /**
@@ -563,15 +752,122 @@ function saveSavedView(id: string, settings: readonly SavedViewSetting[]): MockC
       return invalid(`invalid change: nothing of ${id} is unsaved`);
     }
     const changed = asSaved(savedView, settings.reduce(withSetting, savedView.saved));
-    return changedTo({
-      ...state,
-      project: {
-        ...project,
-        savedViews: savedViews(project).map((other) => (other === savedView ? changed : other)),
-      },
-    });
+    const errors = ownErrors(changed, state.attributes);
+    return errors.length > 0
+      ? blockedBy(errors)
+      : changedTo({ ...state, project: withSavedView(project, changed) });
   };
 }
+
+/** `project` with `changed` in the place of the Saved View with its ID. */
+function withSavedView(project: ProjectState, changed: ProjectSavedView): ProjectState {
+  const all = savedViews(project).map((other) => (other.id === changed.id ? changed : other));
+  return { ...project, savedViews: all };
+}
+
+/**
+ * „Eigene Einstellungen“ (#594) like the core: the Saved View `id`, shown with `shown`, gets own
+ * values of `kind`, those it is shown with: of its combination, for no Layer Combination the
+ * Layers as they are, or of its Override-Regeln. An ID that is no Saved View (`shown` is `null`),
+ * a kind it cannot have and one it has own values of are an invalid change.
+ */
+function useOwnSettings(
+  id: string,
+  kind: CadAttributeKind,
+  shown: SavedViewSettings | null,
+): MockChange {
+  return (state, numbers) => {
+    if (shown === null) {
+      return invalid(`invalid change: ${id} is no Saved View`);
+    }
+    if (!CHOICES.some(([, , named]) => named === kind)) {
+      return invalid(namesNo(kind));
+    }
+    if (ownOf(shown, kind) !== undefined) {
+      const label = labelOf(kind);
+      return invalid(`invalid change: the Saved View has own values of the ${label} already`);
+    }
+    const { attributes } = state;
+    const entries =
+      kind === "overrideRule"
+        ? appliedRules(attributes, shown).map(({ values }) => values)
+        : [
+            appliedEntry(attributes, shown, kind)?.values ?? mockNewKindValues(kind, attributes),
+          ];
+    const own = ownSettings(kind, entries);
+    return saveSavedView(id, [{ setting: "own", ...own }])(state, numbers);
+  };
+}
+
+/**
+ * „Als Kombination speichern…“ (#594) like the core: the own values of `kind` that the Saved View
+ * `id` is shown with (`shown`) become an entry of the project with the name in `names`, the
+ * Override-Regeln one each, and the Saved View names them instead.
+ */
+function saveAsCombination(
+  id: string,
+  kind: CadAttributeKind,
+  names: readonly string[],
+  shown: SavedViewSettings | null,
+): MockChange {
+  return (state, numbers) => {
+    const savedView = savedViews(state.project).find((savedView) => savedView.id === id);
+    if (savedView === undefined || shown === null) {
+      return invalid(`invalid change: ${id} is no Saved View`);
+    }
+    const own = ownOf(shown, kind);
+    if (ownOf(savedView.saved, kind) === undefined || own === undefined) {
+      return invalid(noOwnValues(kind));
+    }
+    const label = labelOf(kind);
+    const entries = ownEntries(own);
+    if (entries.length === 0 || entries.length !== names.length) {
+      return invalid(
+        `invalid change: ${names.length} names for ${entries.length} new ${label}`,
+      );
+    }
+    if (names.some((name) => name.trim() === "")) {
+      return invalid(`invalid change: a new ${label} needs a name`);
+    }
+    const marker = Object.keys(MOCK_PEN_SET_COLORED_BY_RENOVATION_STATUS)[0];
+    const outcome = changeCadAttributes(
+      entries.map(({ values }, index) => ({
+        action: "create",
+        kind,
+        settings: Object.entries({ ...values, name: names[index] })
+          .filter(([key, value]) => key !== marker && value !== null)
+          .map(([key, value]) => ({ key, value })),
+      })),
+    )(state, numbers);
+    if (outcome.status !== "changed") {
+      return outcome;
+    }
+    const { attributes, project } = outcome.state;
+    const before = attributes[kind].slice(0, -entries.length);
+    const created = attributes[kind].slice(-entries.length).map((entry, index) => ({
+      ...entry,
+      values: { ...entries[index].values, ...entry.values },
+    }));
+    const setting: SavedViewSetting =
+      kind === "overrideRule"
+        ? { setting: "overrideRules", ids: created.map((entry) => entry.id) }
+        : { setting: "combination", kind, id: created[0].id };
+    return {
+      ...outcome,
+      state: {
+        ...outcome.state,
+        attributes: { ...attributes, [kind]: [...before, ...created] },
+        project: withSavedView(project, asSaved(savedView, withSetting(savedView.saved, setting))),
+      },
+    };
+  };
+}
+
+/** What a change of the mock answers. */
+type Answer = Result<ChangeResult, ErrorMessage>;
+
+/** Makes a change of the open project. */
+type Apply = (change: MockChange) => Answer;
 
 /**
  * The views of the open project in the session, like `ViewSessions` of the orchestrator: which
@@ -587,13 +883,27 @@ export class MockViewSessions {
    * Shows the view `id` of `state` with `settings`, all or, with one it cannot have, none; the
    * core's message then.
    */
-  set(state: MockProjectState, id: string, settings: readonly SavedViewSetting[]): string | null {
+  set(state: MockProjectState, id: string, given: readonly SavedViewSetting[]): string | null {
+    const saved = savedSettings(state.project, id);
+    const settings: SavedViewSetting[] = [];
+    for (const setting of given) {
+      if (saved === null || setting.setting !== "own") {
+        settings.push(setting);
+        continue;
+      }
+      const { kind, entries } = setting;
+      const own = editedOwn(ownOf(this.#shown(id, saved), kind), kind, entries, state.attributes);
+      if (typeof own === "string") {
+        return own;
+      }
+      settings.push({ setting: "own", ...own });
+    }
     const isSavedView = savedViews(state.project).some((savedView) => savedView.id === id);
     // Only a Saved View has a scale and a region.
     const ofSavedViewOnly = settings.some(
       ({ setting }) => setting === "scale" || setting === "region",
     );
-    if (savedSettings(state.project, id) === null || (ofSavedViewOnly && !isSavedView)) {
+    if (saved === null || (ofSavedViewOnly && !isSavedView)) {
       return `invalid change: ${id} is no Saved View`;
     }
     const refusal = settingsRefusal(state, settings);
@@ -605,6 +915,50 @@ export class MockViewSessions {
     );
     this.#unsaved.set(id, [...others, ...settings]);
     return null;
+  }
+
+  /** The own values the Saved View `id` of `project` is shown with; the core's message without it. */
+  ownOf(project: ProjectState, id: string): readonly OwnSettings[] | string {
+    const shown = this.#shownSavedView(project, id);
+    return shown === null ? `invalid change: ${id} is no Saved View` : (shown.own ?? []);
+  }
+
+  /** „Eigene Einstellungen“ (#594), see {@link useOwnSettings}; made by `apply`. */
+  useOwn(project: ProjectState, id: string, kind: CadAttributeKind, apply: Apply): Answer {
+    const change = useOwnSettings(id, kind, this.#shownSavedView(project, id));
+    return this.#applyToKind(id, kind, () => apply(change));
+  }
+
+  /** „Als Kombination speichern…“ (#594), see {@link saveAsCombination}; made by `apply`. */
+  saveAsCombination(
+    project: ProjectState,
+    id: string,
+    kind: CadAttributeKind,
+    names: readonly string[],
+    apply: Apply,
+  ): Answer {
+    const change = saveAsCombination(id, kind, names, this.#shownSavedView(project, id));
+    return this.#applyToKind(id, kind, () => apply(change));
+  }
+
+  /**
+   * What `apply` answers, which writes what the Saved View `id` is shown with of `kind`: accepted,
+   * nothing of `kind` is unsaved any more; otherwise what was set stays.
+   */
+  #applyToKind(id: string, kind: CadAttributeKind, apply: () => Answer): Answer {
+    const unsaved = this.#unsaved.get(id);
+    if (unsaved !== undefined) {
+      this.#unsaved.set(
+        id,
+        unsaved.filter((setting) => keyOf(setting) !== kind),
+      );
+    }
+    const answer = apply();
+    const accepted = answer.status === "ok" && answer.data.status === "accepted";
+    if (!accepted && unsaved !== undefined) {
+      this.#unsaved.set(id, unsaved);
+    }
+    return answer;
   }
 
   /** „Zurücksetzen“ of the view `id`. */
@@ -659,6 +1013,11 @@ export class MockViewSessions {
           ? []
           : settings
               .flatMap((setting) => leftIn(state, setting) ?? [])
+              // Own values are edited only while it has some of the kind (#594).
+              .filter(
+                (setting) =>
+                  setting.setting !== "own" || ownOf(saved, setting.kind) !== undefined,
+              )
               .filter((setting) => isNew(saved, setting));
       if (left.length === 0) {
         this.#unsaved.delete(id);
@@ -736,13 +1095,29 @@ export class MockViewSessions {
       ...(savedViews === undefined
         ? {}
         : {
-            savedViews: savedViews.map((savedView) =>
-              chosen(savedView.id)
-                ? { ...savedView, shown: this.#shown(savedView.id, savedView.saved), unsaved: true }
-                : savedView,
-            ),
+            savedViews: savedViews
+              .map((savedView) =>
+                chosen(savedView.id)
+                  ? {
+                      ...savedView,
+                      shown: this.#shown(savedView.id, savedView.saved),
+                      unsaved: true,
+                    }
+                  : savedView,
+              )
+              .map((savedView) => ({
+                ...savedView,
+                saved: answered(savedView.saved),
+                shown: answered(savedView.shown),
+              })),
           }),
     };
+  }
+
+  /** What the Saved View `id` of `project` is shown with; `null` without it. */
+  #shownSavedView(project: ProjectState, id: string): SavedViewSettings | null {
+    const savedView = savedViews(project).find((savedView) => savedView.id === id);
+    return savedView === undefined ? null : this.#shown(id, savedView.saved);
   }
 
   #unsavedOf(id: string): readonly SavedViewSetting[] {
@@ -753,6 +1128,13 @@ export class MockViewSessions {
   #shown(id: string, saved: SavedViewSettings): SavedViewSettings {
     return this.#unsavedOf(id).reduce(withSetting, saved);
   }
+}
+
+/** `settings` as the core answers them, see {@link answeredOwn}. */
+function answered(settings: SavedViewSettings): SavedViewSettings {
+  return settings.own === undefined
+    ? settings
+    : { ...settings, own: settings.own.map(answeredOwn) };
 }
 
 /**

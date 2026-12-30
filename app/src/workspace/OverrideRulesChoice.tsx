@@ -3,6 +3,7 @@ import { useCallback, useId, useRef, useState, type KeyboardEvent } from "react"
 import type { ProjectOverrideRule } from "../backend/BackendClient";
 import { useLockReason } from "../backend/BackendContext";
 import { useDismiss } from "../layout/useDismiss";
+import { LockableButton } from "./LockableButton";
 import "./OverrideRulesChoice.css";
 
 interface OverrideRulesProps {
@@ -22,13 +23,25 @@ function named(
   return ids.flatMap((id) => rules.find((rule) => rule.id === id) ?? []);
 }
 
+/** {@link OverrideRulesProps} of a view that may have own rules. */
+interface OverrideRulesChoiceProps extends OverrideRulesProps {
+  /** The names of the own rules of a Saved View (#594), which draw instead; `null` without. */
+  readonly own?: readonly string[] | null;
+}
+
 /**
  * The choice „Override-Regeln“ at the plan (#590): a button with the number of the rules that
  * are on, which opens a small popup with the {@link OverrideRulesList}. The rules change only how
  * the view is drawn: a Saved View keeps them (#593), for the floor plan of a Storey they hold for
- * the session. Escape and a click elsewhere close the popup.
+ * the session. Own rules of a Saved View (#594) show as {@link OwnOverrideRules} instead. Escape and
+ * a click elsewhere close the popup.
  */
-export function OverrideRulesChoice({ rules, active, onChange }: OverrideRulesProps) {
+export function OverrideRulesChoice({
+  rules,
+  active,
+  own = null,
+  onChange,
+}: OverrideRulesChoiceProps) {
   const [open, setOpen] = useState(false);
   const element = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -36,7 +49,7 @@ export function OverrideRulesChoice({ rules, active, onChange }: OverrideRulesPr
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, element, close, { escape: false });
 
-  const count = named(rules, active).length;
+  const count = (own ?? named(rules, active)).length;
   const onKeyDown = (event: KeyboardEvent) => {
     if (open && event.key === "Escape") {
       event.stopPropagation();
@@ -57,7 +70,11 @@ export function OverrideRulesChoice({ rules, active, onChange }: OverrideRulesPr
         aria-controls={open ? popupId : undefined}
         onClick={() => setOpen(!open)}
       >
-        {count === 0 ? "Override-Regeln" : `Override-Regeln (${count})`}
+        {own !== null
+          ? `Eigene Override-Regeln (${count})`
+          : count === 0
+            ? "Override-Regeln"
+            : `Override-Regeln (${count})`}
       </button>
       {open ? (
         <div
@@ -66,10 +83,50 @@ export function OverrideRulesChoice({ rules, active, onChange }: OverrideRulesPr
           role="dialog"
           aria-label="Override-Regeln"
         >
-          <OverrideRulesList rules={rules} active={active} onChange={onChange} />
+          {own === null ? (
+            <OverrideRulesList rules={rules} active={active} onChange={onChange} />
+          ) : (
+            <OwnOverrideRules names={own} onLeave={() => void onChange([])} />
+          )}
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The own Override-Regeln of a Saved View (#594) by their `names`, in the order they draw, and
+ * „Regeln des Projekts“, which goes back to those of the project, none of them on, with `onLeave`.
+ */
+export function OwnOverrideRules({
+  names,
+  onLeave,
+}: {
+  names: readonly string[];
+  onLeave: () => void;
+}) {
+  return (
+    <>
+      {names.length === 0 ? (
+        <p className="override-rules-note">Keine eigene Regel: Nichts wird anders gezeichnet.</p>
+      ) : (
+        <ol className="override-rules-list" aria-label="Eigene Override-Regeln">
+          {names.map((name, index) => (
+            <li key={index} className="override-rules-entry">
+              <span className="override-rules-name">{name}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <LockableButton
+        type="button"
+        className="btn"
+        title="Statt der eigenen Regeln wieder aus denen des Projekts wählen"
+        onClick={onLeave}
+      >
+        Regeln des Projekts
+      </LockableButton>
+    </>
   );
 }
 

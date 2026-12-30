@@ -547,9 +547,15 @@ export function attributeUsages(state: MockProjectState): Map<string, string[]> 
       }
     }
   }
-  // The combinations the Saved Views name (#583), of every kind.
+  // The combinations the Saved Views name (#583), of every kind, and what their own values name
+  // like such an entry (#594), each counted once.
   for (const { id: savedViewId, saved } of state.project.savedViews ?? []) {
-    for (const { id } of saved.combinations) {
+    const own = (saved.own ?? [])
+      .filter(({ kind }) => kind === "renovationFilter" || kind === "overrideRule")
+      .flatMap(({ entries }) => entries.flat())
+      .filter(({ key }) => /(^|\.)(lineTypeRef|criteriaSetRef)$/.test(key))
+      .flatMap(({ value }) => (typeof value === "string" ? [value] : []));
+    for (const id of new Set([...saved.combinations.map((named) => named.id), ...own])) {
       usages.set(id, [...(usages.get(id) ?? []), savedViewId]);
     }
   }

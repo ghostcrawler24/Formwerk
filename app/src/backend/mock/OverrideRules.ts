@@ -30,18 +30,15 @@ export interface MockRuleDisplay {
 export const NO_OVERRIDES: MockRuleDisplay = { rules: [], aliases: [], viewOverrides: false };
 
 /**
- * The rules `chosen` of `attributes`, ready to draw with, in their order; without an ID the
- * project lacks and without those that hit nothing.
+ * The rules `chosen`, ready to draw with, in their order, by the Criteria Sets of `attributes`;
+ * without those that hit nothing.
  */
 export function mockRuleDisplay(
   attributes: MockAttributes,
-  chosen: readonly string[],
+  chosen: readonly MockAttributeEntry[],
   aliases: readonly ProjectIdAlias[],
 ): MockRuleDisplay {
-  const named = chosen.flatMap(
-    (id) => attributes.overrideRule.find((rule) => rule.id === id) ?? [],
-  );
-  const rules = named.flatMap(({ values }) => {
+  const rules = chosen.flatMap(({ values }) => {
     const set = attributes.criteriaSet.find(({ id }) => id === values.criteriaSetRef);
     return set === undefined ? [] : [{ criteria: criteriaOf(set), look: lookOf(values) }];
   });

@@ -1,6 +1,7 @@
 import type {
   CadAttributeKind,
   DisplayStyle,
+  OwnSettings,
   ProjectSavedView,
   ProjectState,
   ProjectStorey,
@@ -115,6 +116,35 @@ export function shownLayerCombination(
   return layerCombinations.find(({ id }) => id === named)?.id ?? null;
 }
 
+/** What a Saved View can have own values of (#594), with their names. */
+export const OWN_KINDS = {
+  penSet: "Stiftset",
+  layerCombination: "Layer-Kombination",
+  renovationFilter: "Umbau-Filter",
+  modelViewOptions: "Modellansichtsoptionen",
+  overrideRule: "Override-Regeln",
+} as const satisfies Partial<Record<CadAttributeKind, string>>;
+
+export type OwnKind = keyof typeof OWN_KINDS;
+
+/** The own values of `kind` a Saved View with `settings` has; `undefined` if it has none. */
+export function ownSettingsOf(
+  { own = [] }: Pick<SavedViewSettings, "own">,
+  kind: OwnKind,
+): OwnSettings | undefined {
+  return own.find((settings) => settings.kind === kind);
+}
+
+/** The names of the own Override-Regeln of a Saved View in their order; `null` without own ones. */
+export function ownRuleNames(
+  settings: Pick<SavedViewSettings, "own">,
+): readonly string[] | null {
+  const rules = ownSettingsOf(settings, "overrideRule")?.entries;
+  const nameOf = (rule: OwnSettings["entries"][number]) =>
+    String(rule.find(({ key }) => key === "name")?.value ?? "");
+  return rules === undefined ? null : rules.map(nameOf);
+}
+
 /** The styles a view can be drawn in (#593) with their names, the standard first. */
 export const DISPLAY_STYLES: readonly { readonly value: DisplayStyle; readonly label: string }[] = [
   { value: "hiddenLine", label: "Flächen und Schraffuren" },
@@ -126,16 +156,23 @@ export function shownStyle({ displayStyle }: SavedViewSettings): DisplayStyle {
   return displayStyle ?? DISPLAY_STYLES[0].value;
 }
 
-/** What a new Saved View keeps of a view beside its scale (#583, #593). */
-export type CapturedSettings = Omit<SavedViewSettings, "scale">;
+/**
+ * What a new Saved View keeps of a view beside its scale (#583, #593); `ownOf` names the Saved View
+ * whose own values it gets too (#594).
+ */
+export type CapturedSettings = Omit<SavedViewSettings, "scale" | "own"> & {
+  readonly ownOf?: string;
+};
 
 /**
  * What a new Saved View of a plan shown with `settings` keeps: its combinations, Override-Regeln
- * and style, without an entry the project no longer has, which the core would refuse.
+ * and style, without an entry the project no longer has, which the core would refuse; of the plan
+ * of the Saved View `savedViewId` also its own values.
  */
 export function capturedSettings(
   project: ProjectCombinations & Pick<ProjectState, "overrideRules">,
-  { combinations, overrideRules = [], displayStyle }: SavedViewSettings,
+  { combinations, overrideRules = [], own = [], displayStyle }: SavedViewSettings,
+  savedViewId?: string,
 ): CapturedSettings {
   const known = new Set(
     [
@@ -148,6 +185,7 @@ export function capturedSettings(
   return {
     combinations: combinations.filter(({ id }) => known.has(id)),
     ...(rules.length === 0 ? {} : { overrideRules: rules }),
+    ...(own.length === 0 || savedViewId === undefined ? {} : { ownOf: savedViewId }),
     ...(displayStyle === undefined ? {} : { displayStyle }),
   };
 }

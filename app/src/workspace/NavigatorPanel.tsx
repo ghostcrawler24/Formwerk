@@ -214,6 +214,7 @@ export function NavigatorPanel({
             savedView={selectedSavedView}
             shownRegion={selected === shownTabId ? shownRegion : null}
             onSet={(setting) => onSetSavedView(selectedSavedView.id, setting)}
+            answers={answers}
           />
         </NavigatorSection>
       )}

@@ -248,6 +248,15 @@ impl From<ParameterSetting> for project_kernel::ParameterSetting {
     }
 }
 
+impl From<project_kernel::ParameterSetting> for ParameterSetting {
+    fn from(setting: project_kernel::ParameterSetting) -> Self {
+        Self {
+            key: setting.key,
+            value: setting.value.map(Into::into),
+        }
+    }
+}
+
 /// The value of a parameter across the components asked for.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -662,14 +671,7 @@ impl From<project_kernel::ParameterValue> for ParameterValue {
             project_kernel::ParameterValue::Switch(switch) => Self::Switch(switch),
             project_kernel::ParameterValue::Rows(rows) => Self::Rows(
                 rows.into_iter()
-                    .map(|row| {
-                        row.into_iter()
-                            .map(|cell| ParameterSetting {
-                                key: cell.key,
-                                value: cell.value.map(Into::into),
-                            })
-                            .collect()
-                    })
+                    .map(|row| row.into_iter().map(Into::into).collect())
                     .collect(),
             ),
         }

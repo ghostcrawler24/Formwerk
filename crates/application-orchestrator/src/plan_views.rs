@@ -13,14 +13,18 @@
 //! (#593) act in its scene alone: they hide components or draw them otherwise, with the same
 //! bodies. 3D has the Umbau-Filter of the session (`renovation_filter.rs`) and none of the others.
 //!
+//! For a combination or the Override-Regeln a Saved View may have values of its own (#594), which
+//! draw here like those of an entry.
+//!
 //! A further setting that changes the drawing is a field of [`PlanDisplay`].
 
 use std::collections::HashMap;
 
 use project_kernel::{
-    CadAttributeKind, DisplayStyle, IdAlias, LayerStates, ModelViewSettings, ProjectSnapshot,
-    SavedViewSettings, Storey, layer_states, model_view_settings,
+    CadAttribute, CadAttributeKind, DisplayStyle, IdAlias, LayerStates, ModelViewSettings,
+    ProjectSnapshot, SavedViewSettings, Storey,
 };
+use serde_json::Value;
 
 use crate::progress::Progress;
 use crate::projects::kernel_error;
@@ -28,11 +32,31 @@ use crate::scene::{OverrideDisplay, ProjectScenes, RenovationDisplay};
 use crate::state_scene::StatePainter;
 use crate::{OpenProject, Orchestrator, OrchestratorError, ProjectState};
 
+/// The Pen Set a view chose.
+#[derive(Debug, Clone, Default, PartialEq)]
+enum PenSetChoice {
+    /// The first of the state drawn.
+    #[default]
+    Standard,
+    /// The one with this ID, if the state drawn has it, else the first.
+    Named(String),
+    /// Own values of a Saved View (#594), which draw every state.
+    Own(Value),
+}
+
+/// The Pen Set a floor plan of a state is drawn with.
+pub(crate) struct PlanPenSet<'s> {
+    /// The ID of the entry; `None` for own values and without a Pen Set.
+    pub(crate) id: Option<&'s str>,
+    /// Its fields; `None` without a Pen Set.
+    pub(crate) values: Option<&'s Value>,
+}
+
 /// What a floor plan is drawn with; by default it shows everything, as in a merge.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct PlanDisplay {
-    /// The ID of the Pen Set named, if one is; see [`Self::pen_set`].
-    pen_set: Option<String>,
+    /// See [`Self::pen_set`].
+    pen_set: PenSetChoice,
     /// What the Layer Combination named says of the Layers (#599); `None` for the Layers as the
     /// project has them, also with one the project lacks. From the open project, so that it
     /// holds for another state too, e.g. a commit from before the combination.
@@ -57,38 +81,52 @@ impl PlanDisplay {
         settings: &SavedViewSettings,
         aliases: &[IdAlias],
     ) -> Self {
+        let own_pen_set = settings.own_values(CadAttributeKind::PenSet);
+        let named_pen_set = settings.combination(CadAttributeKind::PenSet);
         Self {
-            pen_set: settings
-                .combination(CadAttributeKind::PenSet)
-                .map(str::to_string),
+            pen_set: match (own_pen_set, named_pen_set) {
+                (Some(own), _) => PenSetChoice::Own(own.clone()),
+                (None, Some(id)) => PenSetChoice::Named(id.to_string()),
+                (None, None) => PenSetChoice::Standard,
+            },
             layers: settings
-                .combination(CadAttributeKind::LayerCombination)
-                .and_then(|id| layer_states(snapshot, id)),
-            renovation: RenovationDisplay::of(
-                snapshot,
-                settings.combination(CadAttributeKind::RenovationFilter),
-            ),
-            options: model_view_settings(
-                snapshot,
-                settings.combination(CadAttributeKind::ModelViewOptions),
-            ),
-            overrides: OverrideDisplay::of(snapshot, &settings.override_rules, aliases),
+                .applied(snapshot, CadAttributeKind::LayerCombination)
+                .map(|combination| LayerStates::of(&combination)),
+            renovation: settings
+                .applied(snapshot, CadAttributeKind::RenovationFilter)
+                .map(|filter| RenovationDisplay::of_filter(&filter))
+                .unwrap_or_default(),
+            options: settings
+                .applied(snapshot, CadAttributeKind::ModelViewOptions)
+                .map(|options| ModelViewSettings::of(&options))
+                .unwrap_or_default(),
+            overrides: OverrideDisplay::of(settings.applied_rules(snapshot), aliases),
             style: settings.style,
         }
     }
 
-    /// ID of the Pen Set of `snapshot` the plan is drawn with (#185): the one named if the
-    /// project has it, else the first; `None` without a Pen Set.
-    pub(crate) fn pen_set<'s>(&self, snapshot: &'s ProjectSnapshot) -> Option<&'s str> {
-        let mut pen_sets = snapshot
-            .cad_attributes()
-            .iter()
-            .filter(|entry| entry.kind() == CadAttributeKind::PenSet)
-            .map(|entry| entry.id());
-        let first = pen_sets.clone().next();
-        match &self.pen_set {
-            Some(named) => pen_sets.find(|id| id == named).or(first),
-            None => first,
+    /// The Pen Set the plan of `snapshot` is drawn with (#185): the own values of the Saved View,
+    /// the one named if the project has it, else the first.
+    pub(crate) fn pen_set<'s>(&'s self, snapshot: &'s ProjectSnapshot) -> PlanPenSet<'s> {
+        let entry = match &self.pen_set {
+            PenSetChoice::Own(values) => {
+                return PlanPenSet {
+                    id: None,
+                    values: Some(values),
+                };
+            }
+            PenSetChoice::Named(id) => snapshot.cad_attribute_of(CadAttributeKind::PenSet, id),
+            PenSetChoice::Standard => None,
+        };
+        let entry = entry.or_else(|| {
+            snapshot
+                .cad_attributes()
+                .iter()
+                .find(|entry| entry.kind() == CadAttributeKind::PenSet)
+        });
+        PlanPenSet {
+            id: entry.map(CadAttribute::id),
+            values: entry.map(CadAttribute::json),
         }
     }
 }
