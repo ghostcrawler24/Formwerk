@@ -19,7 +19,8 @@
 //! ([`Orchestrator::reload_after_checkout`]): a branch of the Remote at its first checkout, one
 //! whose question was aborted when it is switched to again, and what a Pull brings. A new branch
 //! at a commit from before gets its code first and then its Branch IDs
-//! ([`Orchestrator::create_branch_at`]).
+//! ([`Orchestrator::create_branch_at`]). One made from a branch that waits for the question
+//! takes the Working Changes along and waits as well ([`Orchestrator::create_branch`]).
 //!
 //! After it the old Freeforms are migrated (`freeform_migration.rs`, #553), in commits of their
 //! own.
@@ -213,13 +214,46 @@ impl Orchestrator {
             .chain(waiting.map(str::to_string))
             .collect();
         let codes = self.codes_for(folder, &all, main_text.as_deref())?;
+        self.list_codes_on_main(folder, main_text, &codes)?;
+        for (name, code) in codes.iter().filter(|(name, _)| names.contains(name)) {
+            self.migrate_branch_to_code(folder, name, code, &main_tip)?;
+        }
+        Ok(())
+    }
 
+    /// Lists the code `code` of the branch `name`, which is from before, in `branch-codes.json`
+    /// of `main`: its migration takes it from there.
+    pub(crate) fn list_code_on_main(
+        &self,
+        folder: &Path,
+        name: &str,
+        code: &str,
+    ) -> Result<(), OrchestratorError> {
+        let version_control = self.version_control.as_ref();
+        let Some(main_tip) = branch_tip(version_control, folder, MAIN)? else {
+            return Ok(());
+        };
+        let main_text = version_control
+            .file_at_commit(folder, &main_tip, BRANCH_CODES_RECORD)
+            .map_err(version_control_error)?;
+        let codes = BTreeMap::from([(name.to_string(), code.to_string())]);
+        self.list_codes_on_main(folder, main_text, &codes)
+    }
+
+    /// Adds `codes`, by branch, to `branch-codes.json` of `main`, whose text is `main_text`, in
+    /// one commit; none if it lists them already.
+    fn list_codes_on_main(
+        &self,
+        folder: &Path,
+        main_text: Option<String>,
+        codes: &BTreeMap<String, String>,
+    ) -> Result<(), OrchestratorError> {
         let mut text = main_text.clone();
-        for (name, code) in &codes {
+        for (name, code) in codes {
             text = Some(codes_text_with(text.as_deref(), name, code)?);
         }
         if text != main_text {
-            version_control
+            self.version_control
                 .commit_files_to_branch(
                     folder,
                     MAIN,
@@ -227,9 +261,6 @@ impl Orchestrator {
                     &[(BRANCH_CODES_RECORD.to_string(), text)],
                 )
                 .map_err(version_control_error)?;
-        }
-        for (name, code) in codes.iter().filter(|(name, _)| names.contains(name)) {
-            self.migrate_branch_to_code(folder, name, code, &main_tip)?;
         }
         Ok(())
     }

@@ -94,7 +94,7 @@ pub(super) struct ProvenanceHead<'a> {
 }
 
 impl<'a> ProvenanceHead<'a> {
-    /// Of the merge, the take-over, the arrival or the migration `info`.
+    /// Of the merge or the take-over `info`.
     pub(super) fn new(kind: MergeLogKind, stamp: ProvenanceStamp<'a>, info: &'a MergeInfo) -> Self {
         Self {
             kind,
@@ -104,6 +104,24 @@ impl<'a> ProvenanceHead<'a> {
             base_commit: &info.base_commit,
             target_commit: &info.target_commit,
             source_commit: &info.source_commit,
+        }
+    }
+
+    /// Of an arrival in `main` or the migration of the old Freeforms, which have no source and
+    /// no commits.
+    pub(super) fn without_commits(
+        kind: MergeLogKind,
+        target: &'a str,
+        stamp: ProvenanceStamp<'a>,
+    ) -> Self {
+        Self {
+            kind,
+            time: stamp.time,
+            target,
+            source: "",
+            base_commit: "",
+            target_commit: "",
+            source_commit: "",
         }
     }
 }

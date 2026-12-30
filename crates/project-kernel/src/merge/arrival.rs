@@ -13,7 +13,6 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::MergeInfo;
 use super::outcome::{records_between, switch_to_main_ids};
 use super::provenance::{MainId, MergeLogKind, ProvenanceHead, ProvenanceStamp};
 use crate::writing::{format_project_record, write_changed_records};
@@ -104,18 +103,11 @@ fn provenance_record(
     main_ids: &[MainId],
     stamp: ProvenanceStamp<'_>,
 ) -> ChangedRecord {
-    let info = MergeInfo {
-        target: target.to_string(),
-        source: String::new(),
-        base_commit: String::new(),
-        target_commit: String::new(),
-        source_commit: String::new(),
-    };
     ChangedRecord::new(
         snapshot,
         stamp.record_path(),
         Some(format_project_record(&ArrivalProvenance {
-            head: ProvenanceHead::new(kind, stamp, &info),
+            head: ProvenanceHead::without_commits(kind, target, stamp),
             main_ids,
         })),
     )
