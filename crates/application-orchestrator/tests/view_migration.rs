@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 mod support;
 use support::{
     ProjectFixture, UserDataFolder, assert_accepted, fixture_as_it_is,
-    hide_machine_git_configuration, pen_set, set_test_author,
+    hide_machine_git_configuration, pen_set, set_author, set_test_author,
 };
 
 const MESSAGE: &str = "Grundriss-Views anlegen\n";
@@ -295,12 +295,18 @@ fn a_remote_branch_is_migrated_when_first_checked_out() {
 }
 
 /// Two computers that open the same project each for itself make the same Views, so what one
-/// pulls from the other has no contradiction.
+/// pulls from the other has no contradiction. Each has its own author: with the same one, both
+/// commits made in the same second would be one and the same, and there would be nothing to pull.
 #[test]
 fn two_computers_give_the_same_views() {
     let folder = old_project();
     let remote = remote_of(&folder, &["main"]);
     let second = clone_of(&remote);
+    set_author(
+        second.path(),
+        Some("Max Beispiel"),
+        Some("max@example.invalid"),
+    );
     let user_data = UserDataFolder::new();
     let mut orchestrator = support::orchestrator(&user_data);
     open(&mut orchestrator, &folder);
