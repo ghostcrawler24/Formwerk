@@ -189,6 +189,7 @@ afterAll(async () => {
 test("the demo of M24: a Saved View keeps scale, Stiftset and Umbau-Filter over a restart and changes only its file, a View Override takes a colour but no geometry, and a view on a branch is there again after a restart", async () => {
   let groundView = "";
   let westWall = "";
+  let southWall = "";
 
   await step("„Neues Projekt“ and the popup „Geschosse“: Erdgeschoss and Obergeschoss each have a floor plan View of their own, in `views/` and in the Navigator", async () => {
     await browser().$("button=Neues Projekt").click();
@@ -247,6 +248,8 @@ test("the demo of M24: a Saved View keeps scale, Stiftset and Umbau-Filter over 
     }
     westWall = GROUND_WALLS.find((id) => axisOf(id).every(([x]) => Math.abs(x + 5) < 0.5)) ?? "";
     expect(westWall, "the outer wall in the west").not.toBe("");
+    southWall = GROUND_WALLS.find((id) => axisOf(id).every(([, y]) => Math.abs(y + 4) < 0.5)) ?? "";
+    expect(southWall, "the outer wall in the south").not.toBe("");
 
     await drawWall(plan, DEMOLISHED, "demolish");
     for (const wall of NEW_WALLS) {
@@ -279,6 +282,7 @@ test("the demo of M24: a Saved View keeps scale, Stiftset and Umbau-Filter over 
       expect(drawn(scene, id), id).toBe(true);
     }
     expect(scene.appearances ?? [], "colours without a choice").toEqual([]);
+    expect(cutAreas(scene, southWall), "the wall beside its window").toBe(2);
     await savePicture("1-erdgeschoss");
     await commit(HOUSE_COMMIT);
   });
@@ -299,10 +303,15 @@ test("the demo of M24: a Saved View keeps scale, Stiftset and Umbau-Filter over 
       .toEqual([CONVERSION.name, DEMOLITION.name]);
   });
 
-  await step("„Abbruch 1:50“ with the Umbau-Filter „Abbruch und Bestand“: the partition is there in yellow, the new walls are not; saved, both go into a Model Commit", async () => {
+  await step("„Abbruch 1:50“ with the Umbau-Filter „Abbruch und Bestand“: the partition is there in yellow, the new walls are not, and the outer wall is whole where the new window comes; saved, both go into a Model Commit", async () => {
     await openSavedView(DEMOLITION);
     await setUp(DEMOLITION);
     await expectDemolitionPlan();
+    // The window is new, so the Bestand has no hole for it yet: a click there hits the wall.
+    expect(cutAreas(savedViewScene(await projectState<State>(), DEMOLITION), southWall)).toBe(1);
+    const plan = await planOf(DEMOLITION.name);
+    await selectAt(plan, offsetOf(await readFrame(plan), WINDOW.at), southWall);
+    await deselect();
     await saveInNavigator();
     await savePicture("2-abbruch");
     await commit(VIEWS_COMMIT);
@@ -489,7 +498,7 @@ interface State {
 /** The parts of the scene of a floor plan the demo reads. */
 interface Scene {
   storeyId: string;
-  outlines: { entityId: string }[];
+  outlines: { entityId: string; kind: string }[];
   appearances?: { entityId: string; color?: string | null }[] | null;
   openings?: { entityId: string }[] | null;
 }
@@ -532,6 +541,12 @@ function savedViewScene(state: State, { id, name }: DemoSavedView): Scene {
 /** Whether `scene` draws the component `entityId`. */
 function drawn(scene: Scene, entityId: string): boolean {
   return scene.outlines.some((outline) => outline.entityId === entityId);
+}
+
+/** In how many pieces `scene` cuts the wall `entityId`: two beside one opening, one without. */
+function cutAreas(scene: Scene, entityId: string): number {
+  return scene.outlines.filter((outline) => outline.entityId === entityId && outline.kind === "cut")
+    .length;
 }
 
 /** The colour `scene` draws the component `entityId` in; `undefined` for that of its pens. */
