@@ -5,7 +5,7 @@
 
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, ChangeStatus, NewWall, OrchestratorError, ParameterSetting,
-    ParameterValue, ProjectPenSet, SavedViewSetting, SceneAppearance, ScenePen, StoreyEntry,
+    ParameterValue, ProjectCadAttribute, SavedViewSetting, SceneAppearance, ScenePen, StoreyEntry,
     StoreyScene,
 };
 
@@ -58,19 +58,19 @@ fn the_floor_plan_is_drawn_with_the_pens_of_the_chosen_pen_set_and_without_a_cho
     assert_eq!(
         created.pen_sets,
         [
-            ProjectPenSet {
+            ProjectCadAttribute {
                 id: "pen-set-001".to_string(),
                 name: "Standard".to_string(),
             },
-            ProjectPenSet {
+            ProjectCadAttribute {
                 id: "pen-set-002".to_string(),
                 name: "Graustufen".to_string(),
             },
-            ProjectPenSet {
+            ProjectCadAttribute {
                 id: "pen-set-003".to_string(),
                 name: "Entwurf".to_string(),
             },
-            ProjectPenSet {
+            ProjectCadAttribute {
                 id: "pen-set-004".to_string(),
                 name: "Umbau".to_string(),
             },

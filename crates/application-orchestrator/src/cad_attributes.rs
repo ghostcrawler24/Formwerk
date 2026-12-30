@@ -137,7 +137,7 @@ pub(crate) fn cad_attributes_of(snapshot: &ProjectSnapshot) -> Vec<CadAttributeL
                 .map(|parameter| definition(snapshot, parameter))
                 .collect(),
             new_values: shown(project_kernel::new_cad_attribute_values(snapshot, kind)),
-            entries: entries_of(snapshot, kind)
+            entries: project_kernel::cad_attributes_of(snapshot, kind)
                 .iter()
                 .map(|entry| CadAttributeEntry {
                     id: entry.id().to_string(),
@@ -151,28 +151,6 @@ pub(crate) fn cad_attributes_of(snapshot: &ProjectSnapshot) -> Vec<CadAttributeL
             supplied: supplied(kind, shown),
         })
         .collect()
-}
-
-/// The entries of `kind` in `snapshot`; a project without their file has the supplied
-/// Umbau-Filters and Modellansichtsoptionen all the same (#586, #588).
-fn entries_of(
-    snapshot: &ProjectSnapshot,
-    kind: project_kernel::CadAttributeKind,
-) -> Vec<project_kernel::CadAttribute> {
-    match kind {
-        project_kernel::CadAttributeKind::RenovationFilter => {
-            project_kernel::renovation_filters(snapshot)
-        }
-        project_kernel::CadAttributeKind::ModelViewOptions => {
-            project_kernel::model_view_options(snapshot)
-        }
-        _ => snapshot
-            .cad_attributes()
-            .iter()
-            .filter(|entry| entry.kind() == kind)
-            .cloned()
-            .collect(),
-    }
 }
 
 /// The change „Attribute ändern“ of the Project Kernel for `edits`.

@@ -85,14 +85,19 @@ export type {
   WallSplit,
   WallTrim,
   ProjectIdAlias,
-  ProjectPenSet,
   TableGrid,
   ValueOrigin,
 } from "./bindings";
 
 export type { AiAccess, ComponentEntry } from "./bindings";
-export type { ProjectRenovationFilter } from "./bindings";
-export type { ProjectModelViewOptions } from "./bindings";
+// What the project has of a kind of CAD Attribute to choose for a view, the same for each kind.
+export type {
+  ProjectCadAttribute as ProjectLayerCombination,
+  ProjectCadAttribute as ProjectModelViewOptions,
+  ProjectCadAttribute as ProjectOverrideRule,
+  ProjectCadAttribute as ProjectPenSet,
+  ProjectCadAttribute as ProjectRenovationFilter,
+} from "./bindings";
 export type {
   NewSavedView,
   OwnSettings,
@@ -103,7 +108,6 @@ export type {
   ViewRegion,
   ViewScene,
 } from "./bindings";
-export type { ProjectLayerCombination, ProjectOverrideRule } from "./bindings";
 export type { ProjectViewOverride } from "./bindings";
 export type { BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
 export type { MovedId, ProjectRemote, PullOutcome, RemotePage } from "./bindings";

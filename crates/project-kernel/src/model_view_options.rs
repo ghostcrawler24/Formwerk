@@ -172,14 +172,3 @@ pub fn model_view_options(snapshot: &ProjectSnapshot) -> Vec<CadAttribute> {
         })
         .collect()
 }
-
-/// The entry of `snapshot` that applies with `chosen` chosen: that one if the project has it,
-/// else the first; `None` without an entry.
-pub fn model_view_option(snapshot: &ProjectSnapshot, chosen: Option<&str>) -> Option<CadAttribute> {
-    let mut entries = model_view_options(snapshot);
-    let index = entries
-        .iter()
-        .position(|entry| Some(entry.id()) == chosen)
-        .unwrap_or(0);
-    (index < entries.len()).then(|| entries.swap_remove(index))
-}

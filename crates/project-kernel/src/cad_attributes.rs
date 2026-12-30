@@ -16,13 +16,13 @@ use crate::component::types::{StandardMaterials, all_types, standard_entries};
 use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
 use crate::line_types::{complete_line_types, standard_line_types};
-use crate::model_view_options::supplied_model_view_options_entries;
+use crate::model_view_options::{model_view_options, supplied_model_view_options_entries};
 use crate::pen_sets::{complete_pen_sets, supplied_pen_set_entries};
-use crate::renovation_filters::supplied_renovation_filter_entries;
+use crate::renovation_filters::{renovation_filters, supplied_renovation_filter_entries};
 use crate::representation::string_field;
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, format_project_record_one_line_from};
-use crate::{ChangedRecord, ProjectSnapshot};
+use crate::{CadAttribute, ChangedRecord, ProjectSnapshot};
 
 /// Name of the one Layer of the standard set, on which new 3D Objects of every kind go.
 const STANDARD_LAYER_NAME: &str = "Wand";
@@ -205,6 +205,36 @@ impl LayerKind {
     pub fn from_value(value: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.value() == value)
     }
+}
+
+/// The entries of `kind` in `snapshot`, in the order of their file. A project without the file of
+/// the Umbau-Filters or the Modellansichtsoptionen has the supplied ones all the same (#586, #588).
+pub fn cad_attributes_of(snapshot: &ProjectSnapshot, kind: CadAttributeKind) -> Vec<CadAttribute> {
+    match kind {
+        CadAttributeKind::RenovationFilter => renovation_filters(snapshot),
+        CadAttributeKind::ModelViewOptions => model_view_options(snapshot),
+        _ => snapshot
+            .cad_attributes()
+            .iter()
+            .filter(|entry| entry.kind() == kind)
+            .cloned()
+            .collect(),
+    }
+}
+
+/// The entry of `kind` in `snapshot` that applies with `chosen` chosen: that one if the project
+/// has it, else the first; `None` without an entry.
+pub(crate) fn chosen_or_first(
+    snapshot: &ProjectSnapshot,
+    kind: CadAttributeKind,
+    chosen: Option<&str>,
+) -> Option<CadAttribute> {
+    let mut entries = cad_attributes_of(snapshot, kind);
+    let index = entries
+        .iter()
+        .position(|entry| Some(entry.id()) == chosen)
+        .unwrap_or(0);
+    (index < entries.len()).then(|| entries.swap_remove(index))
 }
 
 /// The files of the standard set with their texts, in the order of

@@ -12,7 +12,6 @@ use project_kernel::{
 };
 use serde::Deserialize;
 
-use super::catalogues::entries_of;
 use super::change_set::label;
 use super::saved_views::{missing, unknown_view};
 use crate::working_changes::cad_attribute_label;
@@ -103,7 +102,7 @@ impl ProposedViewOverride {
                 Some(ParameterValue::Text(id)) => Some(id),
                 _ => None,
             })?;
-        let known = entries_of(snapshot, CadAttributeKind::LineType);
+        let known = project_kernel::cad_attributes_of(snapshot, CadAttributeKind::LineType);
         known.iter().all(|entry| entry.id() != line_type).then(|| {
             missing(
                 cad_attribute_label(CadAttributeKind::LineType),

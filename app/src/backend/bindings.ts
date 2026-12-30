@@ -5214,6 +5214,18 @@ export type ProgressAction =
  */
 "takeOver"
 /**
+ * A CAD Attribute of the open project to choose, e.g. a Pen Set or an Umbau-Filter for a view.
+ */
+export type ProjectCadAttribute = { 
+/**
+ * ID of the entry, e.g. `pen-set-001`.
+ */
+id: string; 
+/**
+ * Name of the entry, e.g. „Standard“.
+ */
+name: string }
+/**
  * A Validation Error or Warning of the Project Kernel.
  */
 export type ProjectDiagnostic = { 
@@ -5258,54 +5270,6 @@ current: string;
  */
 pending: boolean }
 /**
- * A Layer Combination of the open project, to choose for a Saved View.
- */
-export type ProjectLayerCombination = { 
-/**
- * ID of the combination, e.g. `layer-combination-001`.
- */
-id: string; 
-/**
- * Name of the combination, e.g. „Umbau“.
- */
-name: string }
-/**
- * Modellansichtsoptionen of the open project, to choose for the session.
- */
-export type ProjectModelViewOptions = { 
-/**
- * ID of the entry, e.g. `model-view-options-001`.
- */
-id: string; 
-/**
- * Name of the entry, e.g. „Übersicht“.
- */
-name: string }
-/**
- * An Override-Regel of the open project, to switch on for the session.
- */
-export type ProjectOverrideRule = { 
-/**
- * ID of the rule, e.g. `override-rule-001`.
- */
-id: string; 
-/**
- * Name of the rule, e.g. „Tragende Wände schwarz“.
- */
-name: string }
-/**
- * A Pen Set of the open project, to choose for a floor plan.
- */
-export type ProjectPenSet = { 
-/**
- * ID of the Pen Set, e.g. `pen-set-001`.
- */
-id: string; 
-/**
- * Name of the Pen Set, e.g. „Standard“.
- */
-name: string }
-/**
  * The Remote of the open project.
  */
 export type ProjectRemote = { 
@@ -5317,18 +5281,6 @@ address: string;
  * Its page on GitHub (#410), which the panel „Git“ links; none for an address elsewhere.
  */
 page?: RemotePage | null }
-/**
- * An Umbau-Filter of the open project, to choose for the session.
- */
-export type ProjectRenovationFilter = { 
-/**
- * ID of the Umbau-Filter, e.g. `renovation-filter-001`.
- */
-id: string; 
-/**
- * Name of the Umbau-Filter, e.g. „Alle“.
- */
-name: string }
 /**
  * A Saved View of the open project (#580) with its settings as saved and as shown (#581).
  */
@@ -5426,7 +5378,7 @@ redo: string | null;
  * of each Storey can be drawn (#185). Optional in TypeScript, so that a state without
  * them offers none.
  */
-penSets?: ProjectPenSet[]; 
+penSets?: ProjectCadAttribute[]; 
 /**
  * ID of the Umbau-Filter that applies in 3D (#326, #586): the one chosen for the session,
  * else the first of `renovation_filters`; the UI shows it from here. A floor plan has the
@@ -5438,22 +5390,22 @@ renovationFilter?: string;
  * The project's Umbau-Filters in the order of `cad/renovation-filters.json`; the
  * supplied ones for a project without the file. Optional in TypeScript, like `pen_sets`.
  */
-renovationFilters?: ProjectRenovationFilter[]; 
+renovationFilters?: ProjectCadAttribute[]; 
 /**
  * The project's Modellansichtsoptionen, like `renovation_filters`; a floor plan has those of
  * its view (#593), without any the first.
  */
-modelViewOptions?: ProjectModelViewOptions[]; 
+modelViewOptions?: ProjectCadAttribute[]; 
 /**
  * The project's Override-Regeln in the order of `cad/override-rules.json`; a floor plan is
  * drawn with those of its view (#593).
  */
-overrideRules?: ProjectOverrideRule[]; 
+overrideRules?: ProjectCadAttribute[]; 
 /**
  * The project's Layer Combinations in the order of `cad/layer-combinations.json`, of which a
  * Saved View can name one (#599).
  */
-layerCombinations?: ProjectLayerCombination[]; 
+layerCombinations?: ProjectCadAttribute[]; 
 /**
  * The current branch, from before the ID system of ADR 0019, that opening did not migrate
  * because it has Working Changes (#465): the UI asks as before a switch (*Erst

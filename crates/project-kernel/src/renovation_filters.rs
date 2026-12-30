@@ -14,6 +14,7 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
+use crate::cad_attributes::chosen_or_first;
 use crate::component::renovation::STATUSES;
 use crate::{Appearance, CadAttribute, CadAttributeKind, ProjectSnapshot};
 
@@ -122,12 +123,7 @@ pub fn renovation_filters(snapshot: &ProjectSnapshot) -> Vec<CadAttribute> {
 /// The Umbau-Filter of `snapshot` that applies with `chosen` chosen: that entry if the
 /// project has it, else the first; `None` without an entry.
 pub fn renovation_filter(snapshot: &ProjectSnapshot, chosen: Option<&str>) -> Option<CadAttribute> {
-    let mut filters = renovation_filters(snapshot);
-    let index = filters
-        .iter()
-        .position(|filter| Some(filter.id()) == chosen)
-        .unwrap_or(0);
-    (index < filters.len()).then(|| filters.swap_remove(index))
+    chosen_or_first(snapshot, CadAttributeKind::RenovationFilter, chosen)
 }
 
 /// The Renovation Statuses whose components `filter`, the fields of an Umbau-Filter, does not

@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use project_kernel::{
-    CadAttributeKind, ValidationDiagnostic, ValidationReport, ValidationSeverity,
+    CadAttribute, CadAttributeKind, ValidationDiagnostic, ValidationReport, ValidationSeverity,
     format_project_record_path,
 };
 use serde::Serialize;
@@ -59,7 +59,7 @@ pub struct ProjectState {
     /// of each Storey can be drawn (#185). Optional in TypeScript, so that a state without
     /// them offers none.
     #[specta(optional)]
-    pub pen_sets: Vec<ProjectPenSet>,
+    pub pen_sets: Vec<ProjectCadAttribute>,
     /// ID of the Umbau-Filter that applies in 3D (#326, #586): the one chosen for the session,
     /// else the first of `renovation_filters`; the UI shows it from here. A floor plan has the
     /// one of its view (#593), without one the first. Optional in TypeScript, so that a state
@@ -69,19 +69,19 @@ pub struct ProjectState {
     /// The project's Umbau-Filters in the order of `cad/renovation-filters.json`; the
     /// supplied ones for a project without the file. Optional in TypeScript, like `pen_sets`.
     #[specta(optional)]
-    pub renovation_filters: Vec<ProjectRenovationFilter>,
+    pub renovation_filters: Vec<ProjectCadAttribute>,
     /// The project's Modellansichtsoptionen, like `renovation_filters`; a floor plan has those of
     /// its view (#593), without any the first.
     #[specta(optional)]
-    pub model_view_options: Vec<ProjectModelViewOptions>,
+    pub model_view_options: Vec<ProjectCadAttribute>,
     /// The project's Override-Regeln in the order of `cad/override-rules.json`; a floor plan is
     /// drawn with those of its view (#593).
     #[specta(optional)]
-    pub override_rules: Vec<ProjectOverrideRule>,
+    pub override_rules: Vec<ProjectCadAttribute>,
     /// The project's Layer Combinations in the order of `cad/layer-combinations.json`, of which a
     /// Saved View can name one (#599).
     #[specta(optional)]
-    pub layer_combinations: Vec<ProjectLayerCombination>,
+    pub layer_combinations: Vec<ProjectCadAttribute>,
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
     /// because it has Working Changes (#465): the UI asks as before a switch (*Erst
     /// committen…*, *Verwerfen*, *Abbrechen*) and answers with
@@ -161,54 +161,23 @@ pub struct ProjectIdAlias {
     pub pending: bool,
 }
 
-/// A Pen Set of the open project, to choose for a floor plan.
+/// A CAD Attribute of the open project to choose, e.g. a Pen Set or an Umbau-Filter for a view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct ProjectPenSet {
-    /// ID of the Pen Set, e.g. `pen-set-001`.
+pub struct ProjectCadAttribute {
+    /// ID of the entry, e.g. `pen-set-001`.
     pub id: String,
-    /// Name of the Pen Set, e.g. „Standard“.
+    /// Name of the entry, e.g. „Standard“.
     pub name: String,
 }
 
-/// An Umbau-Filter of the open project, to choose for the session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ProjectRenovationFilter {
-    /// ID of the Umbau-Filter, e.g. `renovation-filter-001`.
-    pub id: String,
-    /// Name of the Umbau-Filter, e.g. „Alle“.
-    pub name: String,
-}
-
-/// Modellansichtsoptionen of the open project, to choose for the session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ProjectModelViewOptions {
-    /// ID of the entry, e.g. `model-view-options-001`.
-    pub id: String,
-    /// Name of the entry, e.g. „Übersicht“.
-    pub name: String,
-}
-
-/// An Override-Regel of the open project, to switch on for the session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ProjectOverrideRule {
-    /// ID of the rule, e.g. `override-rule-001`.
-    pub id: String,
-    /// Name of the rule, e.g. „Tragende Wände schwarz“.
-    pub name: String,
-}
-
-/// A Layer Combination of the open project, to choose for a Saved View.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ProjectLayerCombination {
-    /// ID of the combination, e.g. `layer-combination-001`.
-    pub id: String,
-    /// Name of the combination, e.g. „Umbau“.
-    pub name: String,
+impl From<&CadAttribute> for ProjectCadAttribute {
+    fn from(entry: &CadAttribute) -> Self {
+        Self {
+            id: entry.id().to_string(),
+            name: entry.name().to_string(),
+        }
+    }
 }
 
 /// A Storey of the open project.
@@ -273,6 +242,13 @@ impl ProjectState {
         renovation_filter: Option<&str>,
         view_sessions: &ViewSessions,
     ) -> Self {
+        let listed = |kind: CadAttributeKind| -> Vec<ProjectCadAttribute> {
+            let entries = project.snapshot.cad_attributes().iter();
+            entries
+                .filter(|entry| entry.kind() == kind)
+                .map(Into::into)
+                .collect()
+        };
         Self {
             folder: project.snapshot.root().to_path_buf(),
             name: project
@@ -317,16 +293,7 @@ impl ProjectState {
             undo: history.next_name(Direction::Undo).map(String::from),
             undo_steps: history.names(Direction::Undo),
             redo: history.next_name(Direction::Redo).map(String::from),
-            pen_sets: project
-                .snapshot
-                .cad_attributes()
-                .iter()
-                .filter(|entry| entry.kind() == CadAttributeKind::PenSet)
-                .map(|entry| ProjectPenSet {
-                    id: entry.id().to_string(),
-                    name: entry.name().to_string(),
-                })
-                .collect(),
+            pen_sets: listed(CadAttributeKind::PenSet),
             renovation_filter: project_kernel::renovation_filter(
                 &project.snapshot,
                 renovation_filter,
@@ -335,38 +302,14 @@ impl ProjectState {
             .unwrap_or_default(),
             renovation_filters: project_kernel::renovation_filters(&project.snapshot)
                 .iter()
-                .map(|filter| ProjectRenovationFilter {
-                    id: filter.id().to_string(),
-                    name: filter.name().to_string(),
-                })
+                .map(Into::into)
                 .collect(),
             model_view_options: project_kernel::model_view_options(&project.snapshot)
                 .iter()
-                .map(|entry| ProjectModelViewOptions {
-                    id: entry.id().to_string(),
-                    name: entry.name().to_string(),
-                })
+                .map(Into::into)
                 .collect(),
-            override_rules: project
-                .snapshot
-                .cad_attributes()
-                .iter()
-                .filter(|entry| entry.kind() == CadAttributeKind::OverrideRule)
-                .map(|entry| ProjectOverrideRule {
-                    id: entry.id().to_string(),
-                    name: entry.name().to_string(),
-                })
-                .collect(),
-            layer_combinations: project
-                .snapshot
-                .cad_attributes()
-                .iter()
-                .filter(|entry| entry.kind() == CadAttributeKind::LayerCombination)
-                .map(|entry| ProjectLayerCombination {
-                    id: entry.id().to_string(),
-                    name: entry.name().to_string(),
-                })
-                .collect(),
+            override_rules: listed(CadAttributeKind::OverrideRule),
+            layer_combinations: listed(CadAttributeKind::LayerCombination),
             id_migration_pending: project.id_migration_pending.clone(),
             arrived_in_main: project.arrival.main_ids.clone(),
             moved_ids: project.moved_ids.clone(),

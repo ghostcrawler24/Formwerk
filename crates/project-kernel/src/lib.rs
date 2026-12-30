@@ -111,7 +111,9 @@ pub use cad_attribute_change::{
     objects_on_layers_hidden_in, objects_on_locked_layers, objects_on_wireframe_layers, own_values,
     supplied_cad_attribute_values,
 };
-pub use cad_attributes::{BUILTIN_TEXTURES, CadAttributeKind, LayerKind, wall_layer};
+pub use cad_attributes::{
+    BUILTIN_TEXTURES, CadAttributeKind, LayerKind, cad_attributes_of, wall_layer,
+};
 pub use change_application::{
     ChangeCheck, ChangeOutcome, ChangeSource, ChangeStatus, ChangedRecord, NewSlab, NewWall,
     ProjectChange, apply_change, apply_change_from, apply_change_to, apply_change_with_scheme,
@@ -191,9 +193,7 @@ pub use merge::{
     revert_merge_outcome, write_merge_outcome,
 };
 pub use merge::{MergePart, OtherFiles};
-pub use model_view_options::{
-    ModelViewSettings, PlanDisplay, model_view_option, model_view_options,
-};
+pub use model_view_options::{ModelViewSettings, PlanDisplay, model_view_options};
 pub use note::{NewNote, Note, NoteEdit};
 pub use object_parameters::{
     ParameterBound, ParameterCondition, ParameterDefinition, ParameterGroup, ParameterKind,

@@ -35,14 +35,12 @@ use serde_json::{Map, Value, json};
 use crate::cad_attribute_change::{
     add_cad_attributes, check_settings, new_cad_attribute_values, write_settings,
 };
-use crate::cad_attributes::CadAttributeKind;
+use crate::cad_attributes::{CadAttributeKind, cad_attributes_of, chosen_or_first};
 use crate::cad_validation::validate_own_values;
 use crate::id_counters::IdAssignment;
-use crate::model_view_options::{model_view_option, model_view_options};
 use crate::object_parameters::ParameterSetting;
 use crate::override_rules::{OverrideRule, chosen_override_rules, override_rule_of};
 use crate::record_folder::SAVED_VIEWS;
-use crate::renovation_filters::{renovation_filter, renovation_filters};
 use crate::representation::{CadAttribute, EntityKind, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::writing::format_project_record;
@@ -208,24 +206,10 @@ impl SavedViewSettings {
         }
         let named = self.combination(kind);
         let json = |entry: &CadAttribute| entry.json().clone();
-        match kind {
-            CadAttributeKind::RenovationFilter => {
-                renovation_filter(snapshot, named).as_ref().map(json)
-            }
-            CadAttributeKind::ModelViewOptions => {
-                model_view_option(snapshot, named).as_ref().map(json)
-            }
-            CadAttributeKind::LayerCombination => snapshot.cad_attribute_of(kind, named?).map(json),
-            _ => named
-                .and_then(|id| snapshot.cad_attribute_of(kind, id))
-                .or_else(|| {
-                    snapshot
-                        .cad_attributes()
-                        .iter()
-                        .find(|entry| entry.kind() == kind)
-                })
-                .map(json),
+        if kind == CadAttributeKind::LayerCombination {
+            return snapshot.cad_attribute_of(kind, named?).map(json);
         }
+        chosen_or_first(snapshot, kind, named).as_ref().map(json)
     }
 
     /// The Override-Regeln that draw it in `snapshot`, its own or those it names, ready to draw
@@ -543,12 +527,11 @@ fn known(
 /// Whether `snapshot` has the entry `id` of `kind`, also a supplied Umbau-Filter or supplied
 /// Modellansichtsoptionen of a project without their file.
 fn has_entry(snapshot: &ProjectSnapshot, kind: CadAttributeKind, id: &str) -> bool {
-    let has = |entries: Vec<CadAttribute>| entries.iter().any(|entry| entry.id() == id);
-    match kind {
-        CadAttributeKind::RenovationFilter => has(renovation_filters(snapshot)),
-        CadAttributeKind::ModelViewOptions => has(model_view_options(snapshot)),
-        _ => snapshot.cad_attribute_of(kind, id).is_some(),
-    }
+    // Most entries are in the files, which gives them without a copy.
+    snapshot.cad_attribute_of(kind, id).is_some()
+        || cad_attributes_of(snapshot, kind)
+            .iter()
+            .any(|entry| entry.id() == id)
 }
 
 /// `ids` in their order, each only where it comes first.

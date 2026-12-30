@@ -3,9 +3,7 @@
 //! part of the context (`context.rs`): the text depends on the files under `cad/` alone, never
 //! on the components, and names the entries in the order of their file.
 
-use project_kernel::{
-    CadAttribute, CadAttributeKind, ProjectSnapshot, model_view_options, renovation_filters,
-};
+use project_kernel::{CadAttribute, CadAttributeKind, ProjectSnapshot, cad_attributes_of};
 use serde_json::{Value, json};
 
 use crate::working_changes::cad_attribute_label;
@@ -46,22 +44,6 @@ fn listing(kind: CadAttributeKind) -> Listing {
     }
 }
 
-/// The entries of `kind` of `snapshot` in the order of their file; of the Umbau-Filters and the
-/// Modellansichtsoptionen the supplied ones in a project without their file, as a Saved View can
-/// name them too.
-pub(super) fn entries_of(snapshot: &ProjectSnapshot, kind: CadAttributeKind) -> Vec<CadAttribute> {
-    match kind {
-        CadAttributeKind::RenovationFilter => renovation_filters(snapshot),
-        CadAttributeKind::ModelViewOptions => model_view_options(snapshot),
-        _ => snapshot
-            .cad_attributes()
-            .iter()
-            .filter(|entry| entry.kind() == kind)
-            .cloned()
-            .collect(),
-    }
-}
-
 /// The catalogues of `snapshot`: how an entry is named, then a line per kind with its entries
 /// as JSON, the pens by their numbers, and a line with the kinds that have none. A catalogue
 /// with more than [`MAX_ENTRIES`] says how many there are and, if the order offers the tool
@@ -76,7 +58,7 @@ pub(super) fn catalogues(snapshot: &ProjectSnapshot, reader: Option<&str>) -> St
         let Listing::Entries(details) = listing(kind) else {
             continue;
         };
-        let entries = entries_of(snapshot, kind);
+        let entries = cad_attributes_of(snapshot, kind);
         let label = cad_attribute_label(kind);
         if entries.is_empty() {
             empty.push(label);

@@ -9,12 +9,11 @@
 
 use project_kernel::{
     CadAttributeKind, ProjectChange, ProjectKernelError, ProjectSnapshot, SavedView, SavedViewEdit,
-    SavedViewSettings, View, saved_view_of,
+    SavedViewSettings, View, cad_attributes_of, saved_view_of,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::catalogues::entries_of;
 use super::change_set::label;
 use crate::SavedViewSetting;
 use crate::saved_views::AppliedSettings;
@@ -181,7 +180,7 @@ fn unknown_entry(setting: &SavedViewSetting, snapshot: &ProjectSnapshot) -> Opti
     {
         return None;
     }
-    let entries = entries_of(snapshot, kind);
+    let entries = cad_attributes_of(snapshot, kind);
     let id = ids
         .iter()
         .find(|id| entries.iter().all(|entry| entry.id() != id.as_str()))?;
