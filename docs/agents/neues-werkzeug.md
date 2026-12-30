@@ -24,7 +24,7 @@ Checkliste der Regel *Werkzeug-Muster* in [`docs/plan.md`](../plan.md#regeln). Z
 
 - **Stelle:** Variante `Create<Art>` von `ProjectChange` in `crates/project-kernel/src/change_application.rs`; Name des Undo-Schritts und Text der Ablehnung in `ProjectChange::describe` in `crates/project-kernel/src/change_description.rs` (ein `match` ohne Auffangzweig); der Befehl in einer eigenen Datei; `pub use` in `crates/project-kernel/src/lib.rs`.
 - **Vorbild:** `crates/project-kernel/src/door_creation.rs`, mit Umriss `crates/project-kernel/src/slab_creation.rs`.
-- **Bearbeiten:** *Löschen* und *Auf Geschoss* gelten für jede Art, *Einstellungen ändern* über `write` des Moduls. *Verschieben*, *Drehen* und *Spiegeln* brauchen eine Achse oder einen Umriss in `placement`.
+- **Bearbeiten:** *Löschen* und *Auf Geschoss* gelten für jede Art, *Einstellungen ändern* über `write` des Moduls. *Verschieben*, *Drehen* und *Spiegeln* brauchen eine Achse (`axis`), einen Umriss (`outline`) oder eine Lauflinie (`walkingLine`) in `placement`. Ein eigener Befehl zum Bearbeiten kommt nur dazu, wenn keiner davon passt, z. B. `editWalkingLine` (`crates/project-kernel/src/walking_line_edit.rs`): Ein Punkt der Lauflinie ist keine Einstellung.
 - **Test:** `crates/project-kernel/tests/change_description.rs`, dazu eigene wie `crates/project-kernel/tests/door_creation.rs`.
 
 ### 3. Operation im Orchestrator und Anbindung
@@ -108,6 +108,7 @@ Alle stehen in der Werkzeugdatei aus Schritt 7 oder werden von dort aufgerufen.
 | **Typ** | nur für eine Art mit [Typen](#typen): Typ wählen, übernehmen, zurücksetzen | `app/src/workspace/WindowInfobox.ts`, `app/src/workspace/SaveAsTypeAction.tsx` |
 | **Kürzel** | `shortcut` der Beschreibung, frei unter allen Werkzeugen und Edit Actions | `app/src/workspace/DoorTool.ts` |
 | **Symbol** | Name in `ActionIcon` in `app/src/layout/contract.ts`, Zeichnung in `app/src/layout/icons.tsx` | `door` |
+| **Hotspots** | nur für eine Art, deren Form sich an Punkten oder Kanten im Grundriss ziehen lässt: Hotspot-Art und Treffer in `app/src/viewport/HitTest.ts`, Zeichnung in `app/src/viewport/Viewport.ts` | die Lauflinie der Treppe (`walkingLinePoint`, `stairEdge`) |
 
 ## Verschneidung
 
@@ -135,6 +136,8 @@ Der Schlüssel hält alles, wovon das Ergebnis abhängt ([ADR 0004](../adr/0004-
 - `searched_components`: die IDs der Bauteile darunter, die kein Record nennt, sondern eine Suche findet (z. B. die Öffnungen einer Wand samt ihren geförderten Details, die Decke unter einer Tür); sonst bemerkt `DerivedModel::after` nach einer Änderung kein neues Suchergebnis. Was im Bauteil sitzt und seine Form ändert, nennt `hosted_ids`, passend zu `hosted_inputs`. **Test:** `crates/project-kernel/tests/derived_after_change.rs`;
 - `output_inputs`: was Hüllquader und Mengen bestimmt. Die Vorgabe kennt nur die CAD-Attribute, die der Record nennt, und alle Hosts bis zum obersten Block; lesen `bounding_box` oder `quantities` auch das Geschoss, den Typ oder andere Bauteile, überschreibe sie (Vorbild `crates/project-kernel/src/component/wall/mod.rs`), sonst bleibt nach deren Änderung ein alter Wert im Cache;
 - `shapes_host`: ob ein Subblock der Art die Form seines Hosts ändert (z. B. das Loch eines Fensters in der Wand). Dann steht er mit seinen `shape_inputs` im Schlüssel des Hosts und, wenn auch der seinen Host ändert, in dem darüber.
+
+Für die Prüfungen der Art (`validate`) gibst du nichts an: Der Kernel zeichnet auf, wonach sie den `ProjectSnapshot` fragen, und prüft nach einer Änderung nur Betroffene neu (`crates/project-kernel/src/snapshot_reads.rs`). Darum lesen sie nur über den `ProjectSnapshot` und fragen gezielt (`last_object`, `objects_hosted_by`, `first_storey`, `cad_attribute_of`): Eine Prüfung, die eine ganze Liste wie `objects()` liest, läuft nach jeder Änderung. Braucht die Art eine neue Suche, bekommt sie einen `LookUp` und ihren Fall in `ChangedReads::between`. **Test:** ein Fall je Suche ohne Verweis in `crates/project-kernel/tests/validation_after_change.rs`.
 
 **Test:** `crates/project-kernel/tests/cache_keys.rs`, das Golden aller Schlüssel. Ergänze ein Bauteil der Art; die Schlüssel der übrigen Arten bleiben gleich. Texte und Reihenfolge der Eingaben gehören zum Schlüssel.
 

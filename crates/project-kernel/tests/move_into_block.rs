@@ -4,9 +4,10 @@
 
 use project_kernel::{
     AiAccess, AiLock, CadAttributeEdit, CadAttributeKind, ChangeOperation, ChangeOutcome,
-    ChangeSource, ChangeStatus, MergeInfo, MergeSession, MoveIntoBlock, NewWall, NewWindow,
-    OpeningAnchor, ParameterSetting, ParameterValue, ProjectChange, ProjectKernelError, TakeOver,
-    ValidationSeverity, WallSide, apply_change, apply_change_from, load_project,
+    ChangeSource, ChangeStatus, Criterion, MergeInfo, MergeSession, MoveIntoBlock, NewStair,
+    NewWall, NewWindow, ObjectTransform, OpeningAnchor, ParameterSetting, ParameterValue,
+    ProjectChange, ProjectKernelError, StoreyEntry, TakeOver, Transformation, ValidationSeverity,
+    WallSide, apply_change, apply_change_from, load_project, select_by_criteria,
     summarize_project_change, validate_project_path, write_merge_outcome,
 };
 use serde_json::{Value, json};
@@ -245,6 +246,101 @@ fn a_freeform_goes_into_a_window_with_its_chain_and_out_again_onto_the_storey_of
 
     assert_eq!(fixture.files(), before);
     assert_undo_and_redo(&fixture, &released, &inside);
+}
+
+/// A stair (#603) hosts like every other Block (ADR 0022): what sits in it is found with it, goes
+/// along with its copy and is deleted with it.
+#[test]
+fn a_freeform_goes_into_a_stair_and_from_then_on_along_with_it() {
+    let fixture = project();
+    let storey = |id: Option<&str>, name: &str, elevation: f64| StoreyEntry {
+        id: id.map(str::to_string),
+        name: name.to_string(),
+        elevation,
+        height: 2.8,
+    };
+    accept(
+        &fixture,
+        &ProjectChange::ChangeStoreys(vec![
+            storey(Some("storey-ground"), "EG", 0.0),
+            storey(None, "OG", 2.8),
+        ]),
+    );
+    accept(
+        &fixture,
+        &ProjectChange::CreateStair(NewStair {
+            base_storey: "storey-ground".to_string(),
+            top_storey: "storey-001".to_string(),
+            walking_line: vec![[10.0, 1.0], [14.2, 1.0]],
+            parameters: vec![],
+        }),
+    );
+    let alone = fixture.files();
+
+    let taken = accept(&fixture, &into(&["freeform-002"], "stair-001"));
+
+    assert_eq!(
+        placed(&fixture),
+        [
+            "freeform-001/object.json: block on storey-ground",
+            "generic-001/object.json: block on storey-ground",
+            "stair-001/freeform-002.json: subblock in stair-001",
+            "stair-001/freeform-003.json: subblock in freeform-002",
+        ]
+    );
+    assert_valid(&fixture);
+    assert_undo_and_redo(&fixture, &taken, &alone);
+    let found = |field: &str| {
+        let criterion = Criterion {
+            field: field.to_string(),
+            operator: "is".to_string(),
+            value: json!("stair-001"),
+        };
+        let snapshot = load_project(fixture.path()).unwrap();
+        select_by_criteria(&snapshot, &[criterion], Some("storey-ground")).unwrap()
+    };
+    assert_eq!(found("host"), ["freeform-002"]);
+    assert_eq!(
+        found("block"),
+        ["freeform-002", "freeform-003", "stair-001"]
+    );
+
+    // Out onto the Storey of the stair, and in again.
+    accept(&fixture, &out(&["freeform-002"]));
+    assert_eq!(
+        placed(&fixture)[1..3],
+        [
+            "freeform-002/freeform-003.json: subblock in freeform-002",
+            "freeform-002/object.json: block on storey-ground",
+        ]
+    );
+    accept(&fixture, &into(&["freeform-002"], "stair-001"));
+
+    // Copied together with what is listed beside it, and the original deleted.
+    let copied = accept(
+        &fixture,
+        &ProjectChange::TransformObjects(ObjectTransform {
+            entity_ids: vec!["stair-001".to_string(), "freeform-003".to_string()],
+            transformation: Transformation::Move { offset: [0.0, 3.0] },
+            copies: 1,
+        }),
+    );
+    assert_eq!(
+        copied.new_entity_ids(),
+        ["stair-002", "freeform-004", "freeform-005"]
+    );
+    accept(
+        &fixture,
+        &ProjectChange::DeleteObjects(vec!["stair-001".to_string()]),
+    );
+    assert_eq!(
+        placed(&fixture)[2..],
+        [
+            "stair-002/freeform-004.json: subblock in stair-002",
+            "stair-002/freeform-005.json: subblock in freeform-004",
+        ]
+    );
+    assert_valid(&fixture);
 }
 
 #[test]

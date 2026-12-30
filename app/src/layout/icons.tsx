@@ -486,4 +486,6 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   "release-from-block": (
     <path d="M10 5.5H2.5v10h10V8M4.8 13.2h4M7.5 10.5l8-8M11.8 2.5h3.7v3.7" strokeLinejoin="round" />
   ),
+  // Steps up to the right (Treppe, #609).
+  stair: <path d="M2 15h3.5v-3.5H9V8h3.5V4.5H16" strokeLinejoin="round" />,
 };

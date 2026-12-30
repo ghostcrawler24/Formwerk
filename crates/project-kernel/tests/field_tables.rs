@@ -44,6 +44,7 @@ fn reading_a_field_does_not_build_the_table_of_its_kind() {
         (ComponentKind::Slab, "baseOffset"),
         (ComponentKind::Window, "installationGap"),
         (ComponentKind::Door, "installationGap"),
+        (ComponentKind::Stair, "baseOffset"),
     ] {
         let module = component_module(&kind).unwrap();
         let record = json!({ "type": kind.record_text(), "parameters": { key: 0.5 } });

@@ -16,9 +16,10 @@ use super::registry::RegisteredAiTool;
 use super::schema::json_schema;
 use crate::{
     CadAttributeEdit, CornerMove, MoveIntoBlock, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout,
-    NewWall, NewWindow, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost, OpeningTypeSave,
-    OpeningTypeValue, ParameterSetting, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
-    WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    NewStair, NewWall, NewWindow, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost,
+    OpeningTypeSave, OpeningTypeValue, ParameterSetting, SlabFromWalls, SlabOutlineEdit,
+    SlabSlopeEdit, StoreyEntry, WalkingLineEdit, WallAdjust, WallChain, WallCurve, WallSplit,
+    WallTrim,
 };
 
 /// The name of the tool „Änderung vorschlagen“.
@@ -275,6 +276,29 @@ pub enum ProposedChange {
     /// genericObject, the host is unknown, is the component itself or sits in it, a component
     /// to take out sits in none, or the host is locked, though its file does not change.
     MoveIntoBlock(MoveIntoBlock),
+    /// „Treppe anlegen“: a new stair from `baseStorey` up to the higher Storey `topStorey` along
+    /// `walkingLine`, its points [x, y] from the Antritt at the bottom to the Austritt at the top;
+    /// every corner of it is a landing. The kernel computes the risers from the height between
+    /// the Storeys and the going from the length of the line: 2.8 m up need 16 risers of 0.175 m
+    /// and so 15 treads, with the usual 0.28 m a straight line of 4.2 m. Parameters by the keys of
+    /// the stair's parameter list (describe_type stair), e.g. width, walkingLineSide, riserMode,
+    /// construction, tread.materialRef, handrail.enabled or layerRef; what you leave out gets its
+    /// usual value. One that applies only with another needs that one too, e.g. stepRule
+    /// riserMode stepRule and stringer.height construction stringer. A Layer the project lacks
+    /// gives the first Layer, a Building Material it lacks none. Blocked when a Storey is unknown
+    /// or topStorey not higher, a parameter is unknown, computed, of the wrong kind or outside
+    /// its bounds, or the line has no room for the landings and treads. The hole in the slab above is a command of its own
+    /// (createSlabCutout).
+    CreateStair(NewStair),
+    /// „Lauflinie bearbeiten“: one operation on the Walking Line of the stair `stairId`, by the
+    /// `kind` of the `operation`: insertPoint (a new corner at `point` on the piece `segment`),
+    /// movePoint (point `index` goes to `to`) and deletePoint (point `index` goes), named after
+    /// them „Knick einfügen“, „Punkt der Lauflinie verschieben“, „Knick löschen“. Points and
+    /// pieces are counted from 0 from the Antritt; piece i runs from point i to point i + 1. The
+    /// width and the other values stay (changeObjectParameters changes them), risers, going and
+    /// landings follow. Blocked when it is no stair, the line lacks the point or piece or would
+    /// lose one of its last two points, or it then has no room for the landings and treads.
+    EditWalkingLine(WalkingLineEdit),
 }
 
 /// The input of the tool „Änderung vorschlagen“.
@@ -343,6 +367,7 @@ impl ProposedChange {
             Self::CreateSlab(slab) => slab.for_kernel(snapshot).1,
             Self::CreateSlabFromWalls(slab_from_walls) => slab_from_walls.for_kernel(snapshot).1,
             Self::CreateDoor(door) => door.for_kernel(snapshot).1,
+            Self::CreateStair(stair) => stair.for_kernel(snapshot).1,
             _ => None,
         }
     }
@@ -429,6 +454,8 @@ impl ProposedChange {
                 ProjectChange::ChangeOpeningTypes(edits.iter().map(Into::into).collect())
             }
             Self::MoveIntoBlock(change) => ProjectChange::MoveIntoBlock(change.into()),
+            Self::CreateStair(stair) => ProjectChange::CreateStair(stair.for_kernel(snapshot).0),
+            Self::EditWalkingLine(edit) => ProjectChange::EditWalkingLine(edit.for_kernel()),
         }
     }
 }

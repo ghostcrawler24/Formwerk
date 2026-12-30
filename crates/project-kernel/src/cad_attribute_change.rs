@@ -16,14 +16,16 @@ use serde_json::{Map, Value};
 
 use crate::cad_attribute_table::USE_WITH;
 use crate::cad_attributes::{CadAttributeKind, cad_record_text, lists_use};
-use crate::component::opening::details::{
-    edit_values, material_references, type_material_references,
-};
+use crate::component::component_module;
+use crate::component::opening::details::edit_values;
 use crate::component::types::{TYPE_REF, all_types, assign, next_code_among, types_of_attribute};
+use crate::component_kind::ComponentKind;
 use crate::connection::RecordEdits;
 use crate::host_chain::attribute_holder;
 use crate::id_counters::IdAssignment;
-use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::object_parameters::{
+    ParameterDefinition, ParameterKind, ParameterSetting, ParameterValue,
+};
 use crate::parameter_schema::ParameterSchema;
 use crate::representation::string_field;
 use crate::side_surfaces::side_surface_ids;
@@ -121,13 +123,13 @@ pub fn supplied_cad_attribute_values(kind: CadAttributeKind) -> Vec<Vec<Paramete
 
 /// How often each CAD Attribute entry of `snapshot` is used, by its ID: the number of 3D
 /// Objects (`layerRef`, the type of a window or door `references.typeRef` (#344),
-/// `parameters.materialRef`, `parameters.assemblyRef`,
+/// `parameters.materialRef`, the Building Materials the record names for the parts of a
+/// window, door or stair (those of a promoted detail in its `part`), `parameters.assemblyRef`,
 /// `parameters.cutContourLineTypeRef`, `parameters.boundaryLineTypeRef`, the Surfaces of
-/// `parameters.sideSurfaces` and `parameters.surface`, the Building Materials of the details of
-/// a window or door, e.g. `parameters.frame.materialRef`) and of other entries (a Building
+/// `parameters.sideSurfaces` and `parameters.surface`) and of other entries (a Building
 /// Material's `cutHatchRef` and `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and
-/// `endLineTypeRef` of an Assembly's layers, the Building Materials of a type) that
-/// reference it, each counted once. An unused entry is missing.
+/// `endLineTypeRef` of an Assembly's layers, the Building Materials of the parts of a Window or
+/// Door Type) that reference it, each counted once. An unused entry is missing.
 pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usize> {
     let mut usages = BTreeMap::new();
     let mut count = |references: BTreeSet<&str>| {
@@ -135,10 +137,22 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
             *usages.entry(id.to_string()).or_insert(0) += 1;
         }
     };
+    // By Component Kind, so that the parameter list is made once per kind and not per component.
+    let mut part_materials: BTreeMap<Option<&str>, Vec<String>> = BTreeMap::new();
     for record in snapshot.object_records() {
         let Some(json) = record.json() else {
             continue;
         };
+        let part_materials = part_materials
+            .entry(string_field(json, "type"))
+            .or_insert_with(|| {
+                component_module(&ComponentKind::of_record(json))
+                    .map(|module| {
+                        let list = module.parameter_list().unwrap_or_default();
+                        material_pointers(list, |key| module.record_path(key))
+                    })
+                    .unwrap_or_default()
+            });
         let parameters = json.get("parameters");
         let parameter = |key| parameters.and_then(|parameters| string_field(parameters, key));
         // The type of a window or door (#344).
@@ -162,11 +176,7 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
                     .into_iter()
                     .map(|(_, surface)| surface),
             )
-            .chain(
-                material_references(json)
-                    .into_iter()
-                    .map(|(_, material)| material),
-            )
+            .chain(texts_at(json, part_materials))
             .collect(),
         );
     }
@@ -194,17 +204,37 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
                         .collect()
                 })
                 .unwrap_or_default(),
-            // The Building Materials of the frame, the leaf etc. of a Window or Door Type (#638).
-            kind => types_of_attribute(kind)
-                .map(|types| type_material_references(types, json))
-                .unwrap_or_default()
-                .into_iter()
-                .map(|(_, material)| material)
-                .collect(),
+            kind => {
+                let list = cad_attribute_parameter_list(kind);
+                let pointers = material_pointers(list, |key| cad_attribute_record_path(kind, key));
+                texts_at(json, &pointers).collect()
+            }
         };
         count(references);
     }
     usages
+}
+
+/// The JSON pointers to the Building Materials among the parameters `list`, whose values stand
+/// in the record at `record_path` of their key.
+fn material_pointers(
+    list: Vec<ParameterDefinition>,
+    record_path: impl Fn(&str) -> Option<String>,
+) -> Vec<String> {
+    list.iter()
+        .filter(|parameter| {
+            parameter.kind == ParameterKind::CadAttribute(CadAttributeKind::BuildingMaterial)
+        })
+        .filter_map(|parameter| record_path(&parameter.key))
+        .map(|path| format!("/{}", path.replace('.', "/")))
+        .collect()
+}
+
+/// The texts that stand in `json` at `pointers`.
+fn texts_at<'j>(json: &'j Value, pointers: &[String]) -> impl Iterator<Item = &'j str> {
+    pointers
+        .iter()
+        .filter_map(|pointer| json.pointer(pointer).and_then(Value::as_str))
 }
 
 /// IDs of the 3D Objects of `snapshot` whose `layerRef` names a Layer that is hidden

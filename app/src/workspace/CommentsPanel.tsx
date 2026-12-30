@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 
-import type { CommentThread, ProjectState } from "../backend/BackendClient";
+import type { CommentThread } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useAnswerEffect, useLoad } from "../project/ProjectContext";
+import { COMMENT_THREADS } from "../project/questions";
+import { useKeptState } from "../project/useKeptState";
 import { useReferenceIndex, type ReferenceIndex } from "./AiReferences";
-import { useBranchReload } from "./BranchFollow";
 import type { ChangeHandler } from "./Changes";
 import { ThreadIssue, issueText } from "./CommentIssue";
 import { useRemoteOnGithub } from "./IssuesPanel";
@@ -40,21 +42,19 @@ export const COMPONENT_DELETED = "Bauteil gelöscht";
  * the button *Erledigt* / *Wieder öffnen*; both are changes of the project, which go to
  * `handleChange`. A component the project no longer has is marked „Bauteil gelöscht“, the
  * thread stays. The list can be filtered to open, done or all threads and to those at the
- * selection of the view shown. It loads the threads anew with every new `project`, e.g. after
+ * selection of the view shown. It loads the threads anew whenever they may have changed, e.g. after
  * „Kommentar anlegen“ or Rückgängig. A click on a thread selects its components in the view
  * shown and moves the view to the first. With a `branch` (#393) it lists the Comment Threads of
  * that Model Branch instead, those of its last commit (`branchCommentThreads`), anew with every
  * Model Commit: the panel beside a view only to look at, for the branch it shows. Those are
  * only to look at, without the field „Antwort“ and the buttons *Erledigt* / *Wieder öffnen*.
  */
-export function CommentsPanel({
-  project,
+export const CommentsPanel = memo(function CommentsPanel({
   targets,
   handleChange,
   shown = null,
   branch = null,
 }: {
-  project: ProjectState;
   targets: SelectionTargets;
   handleChange: ChangeHandler;
   /**
@@ -67,18 +67,20 @@ export function CommentsPanel({
 }) {
   const backend = useBackend();
   const target = useCurrentSelectionTarget(targets);
-  const index = useReferenceIndex(project);
+  const index = useReferenceIndex();
   // `null` until loaded; a failed load shows nothing.
-  const [threads, setThreads] = useState<readonly CommentThread[] | null>(null);
+  const [threads, setThreads] = useKeptState<readonly CommentThread[] | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [onlySelection, setOnlySelection] = useState(false);
-  const onGithub = useRemoteOnGithub(project);
+  const onGithub = useRemoteOnGithub();
 
-  const loadAgain = useBranchReload(project);
-  useEffect(() => {
+  const load = useLoad();
+  // Those of a branch are the ones of its last commit, but the titles of their issues are too.
+  useAnswerEffect(branch === null ? ["comments"] : ["comments", "repository"], () => {
     let current = true;
-    const load = branch === null ? backend.commentThreads() : backend.branchCommentThreads(branch);
-    void load.then((result) => {
+    const loading =
+      branch === null ? load(COMMENT_THREADS) : backend.branchCommentThreads(branch);
+    void loading.then((result) => {
       if (current && result.status === "ok") {
         setThreads(result.data);
       }
@@ -86,7 +88,7 @@ export function CommentsPanel({
     return () => {
       current = false;
     };
-  }, [backend, branch, loadAgain]);
+  }, [backend, load, branch]);
 
   const show = (thread: CommentThread) => {
     target?.select(thread.objectRefs, "replace");
@@ -157,7 +159,7 @@ export function CommentsPanel({
       )}
     </>
   );
-}
+});
 
 /** One thread of the panel: head, entries, the reply field and *Erledigt* / *Wieder öffnen*. */
 function ThreadItem({

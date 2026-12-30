@@ -141,3 +141,71 @@ test("a host on a locked Layer takes nothing in", async () => {
   });
   expect(await places(backend)).toEqual(START);
 });
+
+test("a stair hosts like every other component: what sits in it goes along with it", async () => {
+  const backend = await openBackend();
+  const storeys = accepted(
+    await backend.changeStoreys([
+      { id: "storey-ground", name: "Erdgeschoss", elevation: 0, height: 2.8 },
+      { id: null, name: "Obergeschoss", elevation: 2.8, height: 2.8 },
+      { id: null, name: "Dachgeschoss", elevation: 5.6, height: 2.8 },
+    ]),
+  ).state.storeys;
+  const upper = storeys[1];
+  accepted(
+    await backend.createStair({
+      baseStorey: "storey-ground",
+      topStorey: upper.id,
+      walkingLine: [
+        [10, 1],
+        [14.2, 1],
+      ],
+      parameters: [],
+    }),
+  );
+
+  const taken = accepted(
+    await backend.moveIntoBlock({ entityIds: ["freeform-001"], hostRef: "stair-001" }),
+  );
+  expect(taken.entries.map(({ recordPath }) => recordPath)).toEqual([
+    "objects/stair-001/freeform-001.json",
+    "objects/stair-001/freeform-002.json",
+  ]);
+  const hits = async (field: string, value: string) => {
+    const found = await backend.selectByCriteria(
+      [{ field, operator: "is", value }],
+      "storey-ground",
+    );
+    return found.status === "ok" ? found.data.sort() : found.error.message;
+  };
+  expect(await hits("host", "stair-001")).toEqual(["freeform-001"]);
+  expect(await hits("block", "stair-001")).toEqual(["freeform-001", "freeform-002", "stair-001"]);
+
+  // Listed beside the stair, it goes along with it and not twice.
+  const both = ["stair-001", "freeform-001"];
+  accepted(await backend.moveObjects(both, [0, 1]));
+  accepted(await backend.moveToStoreys(both, [upper.id], false));
+  const listed = await backend.componentList();
+  const nested = listed.status === "ok" ? listed.data.find(({ id }) => id === "freeform-002") : null;
+  expect(nested?.storeyId).toBe(upper.id);
+
+  accepted(
+    await backend.transformObjects({
+      entityIds: both,
+      transformation: { kind: "move", offset: [0, 3] },
+      copies: 1,
+    }),
+  );
+  const copies = ["stair-002 on storey-001", "freeform-003 in stair-002", "freeform-004 in freeform-003"];
+  expect(await places(backend)).toEqual(expect.arrayContaining(copies));
+  await backend.copyToClipboard(["stair-002", "freeform-003"]);
+  accepted(await backend.pasteFromClipboard("storey-ground"));
+  const pasted = ["stair-003 on storey-ground", "freeform-005 in stair-003", "freeform-006 in freeform-005"];
+  expect(await places(backend)).toEqual(expect.arrayContaining(pasted));
+
+  accepted(await backend.deleteObjects(both));
+  accepted(await backend.deleteObjects(["stair-003"]));
+  expect((await places(backend)).sort()).toEqual([START[2], ...copies].sort());
+  accepted(await backend.moveIntoBlock({ entityIds: ["freeform-003"], hostRef: null }));
+  expect(await places(backend)).toContain("freeform-003 on storey-001");
+});

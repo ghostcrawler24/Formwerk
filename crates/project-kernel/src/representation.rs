@@ -7,7 +7,8 @@
 //! owns record classification, reference interpretation, record attribution,
 //! and the intentionally distinct first- and last-match identity lookups used
 //! by consumers. Where they stand in the collections, the positions of
-//! `snapshot_index.rs` tell (#495).
+//! `snapshot_index.rs` tell (#495). Every method that answers from the lists of a
+//! snapshot notes what it is asked for (`snapshot_reads.rs`, #632).
 //!
 //! Validation still owns rules, diagnostics, and report construction. Change
 //! summarization still owns comparison and diagnostic attachment by path, and
@@ -36,6 +37,7 @@ use crate::numerical_interpretation::round_coordinate;
 use crate::plane::Point;
 use crate::provenance::{self, InvalidProvenanceLine, ProvenanceEntry};
 use crate::snapshot_index::{Kept, SnapshotIndex};
+use crate::snapshot_reads::{LookUp, note};
 use crate::{ChangedRecord, format_project_record_path};
 
 pub fn load_project(source: impl AsRef<Path>) -> Result<ProjectSnapshot, ProjectKernelError> {
@@ -293,6 +295,7 @@ impl ProjectSnapshot {
     /// [`Self::from_records`] makes of all records, but only `texts` are read, and what they
     /// leave as it was is shared (#631).
     fn with_texts(&self, texts: HashMap<&Path, Option<&str>>) -> Self {
+        note(LookUp::Lists);
         let mut changed: Vec<&Path> = texts.keys().copied().collect();
         changed.sort_unstable();
         let written: Vec<ProjectRecord> = changed
@@ -423,6 +426,7 @@ impl ProjectSnapshot {
     /// [`with_id_scheme`](Self::with_id_scheme) set another.
     pub fn id_scheme(&self) -> &IdScheme {
         static MAIN: IdScheme = IdScheme::Main;
+        note(LookUp::IdScheme);
         self.id_scheme.as_ref().unwrap_or(&MAIN)
     }
 
@@ -430,20 +434,24 @@ impl ProjectSnapshot {
     /// Application Orchestrator does for the open state on `main`; only then is a Branch ID an
     /// error (`branchIdOnMain`). A loaded state, e.g. a merge result, has no scheme.
     pub fn is_explicitly_main(&self) -> bool {
+        note(LookUp::IsMain);
         matches!(self.id_scheme, Some(IdScheme::Main))
     }
 
     pub fn root(&self) -> &Path {
+        note(LookUp::Root);
         &self.root
     }
 
     pub fn records(&self) -> &[ProjectRecord] {
+        note(LookUp::Lists);
         &self.records
     }
 
     /// Whether this state has the same Project Records as `other`, by path and text: then
     /// both are the same state of the project, up to their ID-Schema.
     pub fn has_records_of(&self, other: &Self) -> bool {
+        note(LookUp::Lists);
         self.records.len() == other.records.len()
             && self
                 .records
@@ -477,43 +485,53 @@ impl ProjectSnapshot {
     }
 
     pub fn record_count(&self) -> usize {
+        note(LookUp::Lists);
         self.records.len()
     }
 
     pub fn record(&self, relative_path: impl AsRef<Path>) -> Option<&ProjectRecord> {
+        note(LookUp::Record(relative_path.as_ref()));
         let position = self.positions.records(relative_path.as_ref()).first()?;
         Some(&self.records[*position])
     }
 
     pub fn project_metadata(&self) -> Option<&ProjectMetadata> {
+        note(LookUp::Record(Path::new(PROJECT_RECORD)));
         (*self.projections.project_metadata).as_ref()
     }
 
     pub fn storeys(&self) -> &[Storey] {
+        note(LookUp::Lists);
         &self.projections.storeys
     }
 
     pub fn assets(&self) -> &[Asset] {
+        note(LookUp::Assets);
         &self.projections.assets
     }
 
     pub fn objects(&self) -> &[Object3d] {
+        note(LookUp::Lists);
         &self.projections.objects
     }
 
     pub fn views(&self) -> &[View] {
+        note(LookUp::Lists);
         &self.projections.views
     }
 
     pub fn annotation_objects(&self) -> &[AnnotationObject] {
+        note(LookUp::Lists);
         &self.projections.annotation_objects
     }
 
     pub fn view_overrides(&self) -> &[ViewOverride] {
+        note(LookUp::Lists);
         &self.projections.view_overrides
     }
 
     pub fn provenance_logs(&self) -> &[ProvenanceLog] {
+        note(LookUp::Lists);
         &self.projections.provenance_logs
     }
 
@@ -521,26 +539,30 @@ impl ProjectSnapshot {
     /// [`CadAttributeKind::ALL`] and in file order within a file. Entries without an `id`
     /// are left out.
     pub fn cad_attributes(&self) -> &[CadAttribute] {
+        note(LookUp::Lists);
         &self.projections.cad_attributes
     }
 
     /// The Comment Threads under `comments/` (#383), by path. Records without an `id` are
     /// left out.
     pub fn comment_threads(&self) -> &[CommentThread] {
+        note(LookUp::Lists);
         &self.projections.comment_threads
     }
 
     /// The Notes under `notes/` (#384), by path. Records without an `id` are left out.
     pub fn notes(&self) -> &[Note] {
+        note(LookUp::Lists);
         &self.projections.notes
     }
 
     pub fn index(&self) -> &ProjectIndex {
+        note(LookUp::Lists);
         &self.index
     }
 
     pub(crate) fn json_records(&self) -> impl Iterator<Item = &ProjectRecord> {
-        self.records
+        self.records()
             .iter()
             .filter(|record| record.classification().is_json())
     }
@@ -566,13 +588,14 @@ impl ProjectSnapshot {
     }
 
     fn records_of_kind(&self, kind: ProjectRecordKind) -> impl Iterator<Item = &ProjectRecord> {
-        self.records
+        self.records()
             .iter()
             .filter(move |record| record.classification().kind == kind)
     }
 
     /// Resolves the first matching Storey projection, preserving collection order.
     pub fn first_storey(&self, id: &str) -> Option<&Storey> {
+        note(LookUp::Storey(id));
         let position = self.positions.storeys(id).first()?;
         Some(&self.projections.storeys[*position])
     }
@@ -591,6 +614,7 @@ impl ProjectSnapshot {
     }
 
     fn cad_attributes_with_id(&self, id: &str) -> impl Iterator<Item = &CadAttribute> {
+        note(LookUp::CadAttribute(id));
         self.positions
             .cad_attributes(id)
             .iter()
@@ -615,6 +639,7 @@ impl ProjectSnapshot {
 
     /// Whether every 3D Object has an ID of its own; two with the same are a Validation Error.
     pub(crate) fn object_ids_are_unique(&self) -> bool {
+        note(LookUp::Lists);
         self.positions.object_ids_are_unique()
     }
 
@@ -628,6 +653,7 @@ impl ProjectSnapshot {
     /// Every 3D Object projection with the ID `id`, in collection order; more than one only
     /// with a duplicate ID, which is a Validation Error.
     pub fn objects_with_id(&self, id: &str) -> impl DoubleEndedIterator<Item = &Object3d> {
+        note(LookUp::Objects(id));
         self.positions
             .objects(id)
             .iter()
@@ -642,6 +668,7 @@ impl ProjectSnapshot {
     ) -> impl Iterator<Item = &Object3d> {
         let positions: BTreeSet<usize> = hosts
             .into_iter()
+            .inspect(|host| note(LookUp::HostedBy(host)))
             .flat_map(|host| self.positions.hosted_objects(host))
             .copied()
             .collect();
@@ -657,6 +684,7 @@ impl ProjectSnapshot {
         storey_id: &str,
         point: Point,
     ) -> impl Iterator<Item = &Object3d> {
+        note(LookUp::Slabs(storey_id));
         self.positions
             .slabs_near(storey_id, point)
             .map(|position| &self.projections.objects[position])
@@ -665,6 +693,7 @@ impl ProjectSnapshot {
     /// Attributes a record only when its indexed entity is unique at that path.
     /// Ambiguous paths then fall back to the raw record's top-level ID, if present.
     pub(crate) fn project_entity_id_for_record_path(&self, path: &Path) -> Option<String> {
+        note(LookUp::Lists);
         if let Some(id) = self.positions.only_entity(path) {
             return Some(id.to_string());
         }
@@ -683,6 +712,7 @@ pub struct ProjectRecord(Arc<RecordContent>);
 
 #[derive(Debug)]
 struct RecordContent {
+    classification: ProjectRecordClassification,
     relative_path: PathBuf,
     text: String,
     json: Option<Value>,
@@ -703,6 +733,7 @@ impl ProjectRecord {
         };
 
         Self(Arc::new(RecordContent {
+            classification: ProjectRecordClassification::for_path(&relative_path),
             relative_path,
             text,
             json,
@@ -727,12 +758,17 @@ impl ProjectRecord {
             || (self.0.text == other.0.text && self.0.relative_path == other.0.relative_path)
     }
 
+    /// Whether it is the record of a 3D Object, as those of [`ProjectSnapshot::object_records`].
+    pub(crate) fn is_object_record(&self) -> bool {
+        self.classification().kind == ProjectRecordKind::Object
+    }
+
     pub(crate) fn is_main_object_record(&self) -> bool {
         self.classification().is_main_object
     }
 
     fn classification(&self) -> ProjectRecordClassification {
-        ProjectRecordClassification::for_path(self.relative_path())
+        self.0.classification
     }
 }
 

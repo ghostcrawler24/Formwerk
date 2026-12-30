@@ -10,7 +10,7 @@ Die Stand-Angaben sind in der [Übersicht](../Documentation-README.md#stand-begr
 
 ### Welche Werkzeuge gibt es
 <!-- Stichwörter: Werkzeugleiste, Funktionen, Bauteile, Überblick -->
-Im Grundriss ist immer genau ein Werkzeug aktiv: **Auswahl** (Taste Q), **Wand** (W), **Decke** (F), **Fenster** (N), **Tür** (D), **Messen** (M) und **Markierungsbereich** (ohne Taste). Ein Klick auf den Knopf in der Werkzeugleiste oder die Taste schaltet es ein, Escape führt Schritt für Schritt zurück zur Auswahl. Fenster und Tür sitzen immer in einer Wand. Andere Bauteile wie Treppe, Dach oder Stütze lassen sich noch nicht zeichnen.
+Im Grundriss ist immer genau ein Werkzeug aktiv: **Auswahl** (Taste Q), **Wand** (W), **Decke** (F), **Fenster** (N), **Tür** (D), **Treppe** (T), **Messen** (M) und **Markierungsbereich** (ohne Taste). Ein Klick auf den Knopf in der Werkzeugleiste oder die Taste schaltet es ein, Escape führt Schritt für Schritt zurück zur Auswahl. Fenster und Tür sitzen immer in einer Wand. Andere Bauteile wie Dach oder Stütze lassen sich noch nicht zeichnen.
 
 ## 3D-Werkzeuge
 
@@ -23,7 +23,7 @@ Im Grundriss ist immer genau ein Werkzeug aktiv: **Auswahl** (Taste Q), **Wand**
 | Fenster | `window` | Subblock (in Wand) | 1 | Gebaut (M5, Formen und KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [fenster-tuer.md](fenster-tuer.md) |
 | Tür | `door` | Subblock (in Wand) | 1 | Gebaut (M5, Formen und KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [fenster-tuer.md](fenster-tuer.md) |
 | Gefördertes Detail (kein Werkzeug) | `part` | Subblock (in Fenster oder Tür) | 1 | Im Kernel gebaut (M7, [#643](https://github.com/ghostcrawler24/Formwerk/issues/643)) | [detail.md](detail.md) |
-| Treppe | – | Block | 1 | Beschlossen, kommt mit M6 | [treppe.md](treppe.md) |
+| Treppe | `stair` | Block | 1 | Massive Treppe und Wangentreppe mit Podesten und Handlauf, Grundriss und Werkzeug gebaut (M6, [#609](https://github.com/ghostcrawler24/Formwerk/issues/609)); Lauflinie bearbeiten ([#610](https://github.com/ghostcrawler24/Formwerk/issues/610)); gewendelte Stufen und Spindeltreppe experimentell ([#611](https://github.com/ghostcrawler24/Formwerk/issues/611)) | [treppe.md](treppe.md) |
 | Freiform | `freeform` | Block | 2 | Bauteilart mit Quader gebaut (M5.3), Nodes und Werkzeug mit M11 ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)) | [freiform.md](freiform.md) |
 | Dach | – | Block | 2 | Beschlossen, kommt mit M12 | [dach.md](dach.md) |
 | Objekt (importiertes Mesh, Bibliothek) | `genericObject` | Block | 2 | Prototyp; Node *Objekt* mit M11, Werkzeug und Bibliothek mit M12 | [objekt.md](objekt.md) |

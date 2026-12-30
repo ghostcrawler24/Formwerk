@@ -64,7 +64,7 @@ Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
 **Component Kind (Bauteilart)**:
-Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform), `genericObject` (Object) und `part` (Promoted Detail). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (z. B. Parameterliste, Prüfung, Mengen, Typen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform), `genericObject` (Object), `part` (Promoted Detail) und `stair` (Treppe). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (z. B. Parameterliste, Prüfung, Mengen, Typen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
 **Component Module (Bauteilmodul)**:
@@ -105,6 +105,22 @@ _Avoid_: Bauteil im Fenster, Teil (allein)
 **Library (Bibliothek)**:
 Katalog der Freiform-Vorlagen und Objects mit Kategorien, Schlagworten, Vorschaubild und Suche, in drei Ablagen: mitgeliefert mit der App, im Projekt (versioniert) und persönlich über alle Projekte. Was man daraus platziert, kommt als Kopie ins Projekt. Ergänzungs-Vorlagen sind keine Einträge der Library, sondern Node Templates ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)).
 _Avoid_: Objektbibliothek, GDL
+
+**Stair (Treppe)**:
+Block, der von seinem Base Storey zu einem höheren Top Storey führt, je mit Versatz. Feld `type` `stair`, IDs `stair-001`. Gezeichnet wird ihre Walking Line; Anzahl und Höhe der Steigungen (Riser), Auftritt (Going), Läufe und Podeste (Landing, eines an jedem Knick) berechnet der Kernel daraus und aus den Geschosshöhen und speichert sie nie. Massiv mit Laufplatte oder mit Wangen (Stringer) innerhalb der Laufbreite. Experimentell auch gewendelt (`winder`: Keilstufen statt des Podests am Knick) und als Spindeltreppe (`spiral`: Stufen rund um eine Säule, mit Drehsinn und Drehwinkel) ([Treppe](Documentation/zeichenwerkzeuge/treppe.md), Kernel gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603), Anlegen mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604)).
+_Avoid_: Staircase, Treppenhaus (das ist der Raum)
+
+**Walking Line (Lauflinie)**:
+Polylinie einer Stair vom Antritt unten zum Austritt oben, Feld `placement.walkingLine`, Punkte `[x, y]` in Metern. Sie liegt in der Mitte des Laufs oder an seiner linken oder rechten Kante (`walkingLineSide`, aufwärts gesehen). Ihre Punkte zwischen Anfang und Ende heißen Knicke; „Lauflinie bearbeiten“ verschiebt einen Punkt, fügt einen Knick ein oder löscht ihn, die letzten zwei Punkte bleiben. Bei einer Spindeltreppe hat sie genau zwei Punkte, den Antritt und die Mitte der Säule; ihr Abstand ist der Radius der Lauflinie ([Festlegung](Documentation/zeichenwerkzeuge/treppe.md#spindeltreppe)).
+_Avoid_: Achse, Reference Line
+
+**Riser Ratio (Steigungsverhältnis)**:
+Steigungshöhe und Auftritt einer Stair, z. B. 17,5 / 28 cm. Der Kernel berechnet beide (`riserHeight`, `going`) und speichert sie nie; die KI liest sie in der Übersicht und mit `read_component`. Man ändert sie über `targetRiser` oder `stepRule`, mit `riserCountOverride` oder `goingOverride` ([Treppe](Documentation/zeichenwerkzeuge/treppe.md#ki)).
+_Avoid_: Steigmaß, Schrittmaß (das ist 2 Steigungen + 1 Auftritt)
+
+**Break Line (Bruchlinie)**:
+Linie quer über eine Stair im Grundriss, wo sie die Schnitthöhe erreicht: davor ist die Treppe durchgezogen, darüber gestrichelt ([Treppe](Documentation/zeichenwerkzeuge/treppe.md#grundriss)).
+_Avoid_: Schnittlinie
 
 **Object Component**:
 Inneres Detail eines Bauteils ohne eigene ID: Wandschicht, Rahmen, Glas, Loch.
@@ -325,7 +341,7 @@ Abmachung, über die sich jede Komponente der Oberfläche (Panel, Tab, Dialog, T
 _Avoid_: Layout (für die Anordnung der Oberfläche), Panel-Layout
 
 **Hotspot**:
-Stelle eines Bauteils, die ein Klick im Viewport treffen kann: bei der Wand der Körper (die Längskanten gehören dazu, eine, die nicht die Bezugslinie ist, bis 3 px außerhalb), ein Endpunkt der Achse (eine Ecke) oder die Bezugslinie zwischen den Enden (ein schmaler Streifen um die angezeigte Linie). Der Viewport meldet sie, was ein Klick dort startet, entscheidet die UI.
+Stelle eines Bauteils, die ein Klick im Viewport treffen kann: bei der Wand der Körper (die Längskanten gehören dazu, eine, die nicht die Bezugslinie ist, bis 3 px außerhalb), ein Endpunkt der Achse (eine Ecke) oder die Bezugslinie zwischen den Enden (ein schmaler Streifen um die angezeigte Linie). Bei der Treppe dazu ein Punkt der Lauflinie, die Lauflinie dazwischen und eine Laufkante neben ihr. Der Viewport meldet sie, was ein Klick dort startet, entscheidet die UI.
 _Avoid_: Griff, Handle
 
 **Pet Palette**:

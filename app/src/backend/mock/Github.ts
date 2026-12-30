@@ -427,7 +427,16 @@ function commentsOf(issue: MockGithubIssue, ids: ReadonlySet<string>): GithubIss
 }
 
 /** The prefixes of the IDs of the Component Kinds, as `ComponentModule::id_prefix` gives them. */
-const COMPONENT_PREFIXES = ["wall", "slab", "window", "door", "freeform", "generic", "part"];
+const COMPONENT_PREFIXES = [
+  "wall",
+  "slab",
+  "window",
+  "door",
+  "freeform",
+  "generic",
+  "part",
+  "stair",
+];
 
 /**
  * A `#` that no letter or digit precedes and an ID (letters, digits, `-`, `_` and the `~` of a

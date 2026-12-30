@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 
 import type {
   ComponentEntry,
   ParameterDefinition,
   ProjectIdAlias,
-  ProjectState,
   ProjectStorey,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
-import { useComponentListLoader } from "./ComponentListSource";
+import { useAnswerEffect, useLoad, useProject } from "../project/ProjectContext";
+import { COMPONENT_LIST, parameterListOf } from "../project/questions";
+import { useKeptState } from "../project/useKeptState";
 import { componentLabel } from "./ComponentOrder";
 import { shownId } from "./IdAliases";
 
@@ -68,10 +68,16 @@ export function splitReferences(text: string): TextPiece[] {
   return pieces;
 }
 
+/** What a reference needs of a component: not its quantities, which every change of it changes. */
+export type ReferenceComponent = Pick<ComponentEntry, "id" | "name" | "objectType">;
+
+/** What a reference needs of a parameter. */
+export type ReferenceParameter = Pick<ParameterDefinition, "key" | "label">;
+
 /** What references can name in the open project. */
 export interface ReferenceIndex {
   readonly storeys: readonly ProjectStorey[];
-  readonly components: readonly ComponentEntry[];
+  readonly components: readonly ReferenceComponent[];
   /**
    * The entities shown under another ID than the one written in a text (#461): a Branch ID
    * names the entity under its Main ID, and in a branch not updated yet a Main ID the one
@@ -82,7 +88,7 @@ export interface ReferenceIndex {
    * The parameter list by type of the components (only walls have one); `null` while it is
    * loading, when no key can be called unknown yet.
    */
-  readonly parameters: ReadonlyMap<string, readonly ParameterDefinition[]> | null;
+  readonly parameters: ReadonlyMap<string, readonly ReferenceParameter[]> | null;
 }
 
 /** Whether the project has what `reference` names: the Storey or component, its parameter. */
@@ -179,36 +185,59 @@ export function suggestReferences(query: string, index: ReferenceIndex): Suggest
   return suggestions.slice(0, MAX_SUGGESTIONS);
 }
 
+/** What the core answers for a {@link ReferenceIndex}. */
+interface LoadedIndex {
+  readonly components: readonly ReferenceComponent[];
+  readonly parameters: Readonly<Record<string, readonly ReferenceParameter[]>> | null;
+}
+
+const NOTHING_LOADED: LoadedIndex = { components: [], parameters: null };
+
+const NO_ALIASES: readonly ProjectIdAlias[] = [];
+
 /**
- * What the references of the open project can name, loaded anew whenever it has a new
- * state (after every change): its Storeys, the components of the core's list and the
- * parameter lists of their types.
+ * What the references of the open project can name: its Storeys, the components of the core's
+ * list and the parameter lists of their types, loaded anew whenever the components may have
+ * changed. The same object until one of them is created, deleted or renamed.
  */
-export function useReferenceIndex(project: ProjectState): ReferenceIndex {
-  const backend = useBackend();
-  const loadComponents = useComponentListLoader();
-  const [loaded, setLoaded] = useState<Pick<ReferenceIndex, "components" | "parameters">>({
-    components: [],
-    parameters: null,
-  });
-  useEffect(() => {
-    let current = true;
-    void (async () => {
-      const result = await loadComponents();
-      const components = result.status === "ok" ? result.data : [];
-      const parameters = new Map<string, readonly ParameterDefinition[]>();
-      for (const type of new Set(components.map((entry) => entry.objectType))) {
-        // A type without a parameter list is an error of the core: it has none.
-        const list = await backend.parameterList(type);
-        parameters.set(type, list.status === "ok" ? list.data : []);
-      }
-      if (current) {
-        setLoaded({ components, parameters });
-      }
-    })();
-    return () => {
-      current = false;
-    };
-  }, [backend, loadComponents]);
-  return { storeys: project.storeys, aliases: project.idAliases ?? [], ...loaded };
+export function useReferenceIndex(): ReferenceIndex {
+  const load = useLoad();
+  const storeys = useProject((project) => project.storeys);
+  const aliases = useProject((project) => project.idAliases) ?? NO_ALIASES;
+  const [loaded, setLoaded] = useKeptState(NOTHING_LOADED);
+  useAnswerEffect(
+    ["components"],
+    () => {
+      let current = true;
+      void (async () => {
+        const result = await load(COMPONENT_LIST);
+        const components = (result.status === "ok" ? result.data : []).map(
+          ({ id, name, objectType }): ReferenceComponent => ({ id, name, objectType }),
+        );
+        const parameters: Record<string, readonly ReferenceParameter[]> = {};
+        for (const type of new Set(components.map((entry) => entry.objectType))) {
+          // A type without a parameter list is an error of the core: it has none.
+          const list = await load(parameterListOf(type));
+          parameters[type] =
+            list.status === "ok" ? list.data.map(({ key, label }) => ({ key, label })) : [];
+        }
+        if (current) {
+          setLoaded({ components, parameters });
+        }
+      })();
+      return () => {
+        current = false;
+      };
+    },
+    [load],
+  );
+  return useMemo(
+    () => ({
+      storeys,
+      aliases,
+      components: loaded.components,
+      parameters: loaded.parameters === null ? null : new Map(Object.entries(loaded.parameters)),
+    }),
+    [storeys, aliases, loaded],
+  );
 }

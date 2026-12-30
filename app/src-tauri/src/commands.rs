@@ -11,8 +11,8 @@
 //! The few with logic of their own are written by hand: here [`pick_folder`] and
 //! [`change_cad_attributes`], the orders to the AI and *Prüfen* in [`crate::ai_commands`],
 //! „Mit Remote verbinden“, Fetch, Push and Pull in [`crate::remote_commands`], the GitHub account in
-//! [`crate::github_commands`]; [`app_version`] needs no orchestrator, [`check_for_update`] and
-//! [`install_update`] wait for the network beside the queue. [`meshes`] answers raw bytes and so
+//! [`crate::github_commands`]; [`app_version`] and [`check_for_update`] need no orchestrator,
+//! [`install_update`] waits for the network beside the queue. [`meshes`] answers raw bytes and so
 //! stands outside of the bindings; [`with_meshes`] adds it to the others.
 //! [`all`] lists every command of the bindings, in their order. The jobs of the commands here run
 //! as an action with a profile ([`crate::profile_log`], #491).
@@ -24,7 +24,9 @@ use application_orchestrator::CommentThread;
 use application_orchestrator::ComponentIssue;
 use application_orchestrator::GithubIssue;
 use application_orchestrator::MoveIntoBlock;
+use application_orchestrator::NewStair;
 use application_orchestrator::Note;
+use application_orchestrator::WalkingLineEdit;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
     AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiDirectiveScope, AiLockAnswer, AiMemory,
@@ -63,14 +65,15 @@ use crate::{
 ///   of the orchestrator, where an input may use the arguments (`&argument`,
 ///   `argument.as_deref()`). With the answer `Result<T, ErrorMessage>` the error of the
 ///   operation becomes the [`ErrorMessage`]; without an answer the command answers nothing.
-/// - `use path;` puts a command written by hand into the list.
+/// - `use path;` puts a command written by hand into the list; one for every runtime names that
+///   of the app (`use path::<tauri::Wry>;`).
 ///
 /// The order of the entries is the order of the commands in the bindings. Each entry is
 /// expanded on its own by `backend_command!`, so the list may grow without reaching the
 /// recursion limit of the compiler.
 macro_rules! backend_commands {
     ($(
-        $(use $($segment:ident)::+)?
+        $(use $($segment:ident)::+ $(::<$runtime:ty>)?)?
         $(
             $(#[$($doc:tt)*])*
             fn $name:ident($($argument:ident: $type:ty),*)
@@ -88,7 +91,7 @@ macro_rules! backend_commands {
 
         /// Every command of `BackendClient` but [`meshes`], for the app and for the bindings.
         pub fn all() -> tauri_specta::Commands<tauri::Wry> {
-            tauri_specta::collect_commands![$($($($segment)::+)? $($name)?),*]
+            tauri_specta::collect_commands![$($($($segment)::+ $(::<$runtime>)?)? $($name)?),*]
         }
     };
 }
@@ -1289,9 +1292,34 @@ backend_commands! {
     fn move_into_block(change: MoveIntoBlock) -> Result<ChangeResult, ErrorMessage>
         => move_into_block(&change);
 
+    /// „Treppe anlegen“ (#604): creates a stair on the Storey `stair.baseStorey` up to the higher
+    /// Storey `stair.topStorey`, along the Walking Line `stair.walkingLine` from the Antritt to
+    /// the Austritt (points `[x, y]` in metres), with the parameters `stair.parameters` over the
+    /// standard values, e.g. the Werkzeug-Voreinstellungen of the tool `stair` (`tool_presets`);
+    /// what they name and the project lacks falls back, and `notice` says so. Accepted, it is the
+    /// Undo Step „Treppe anlegen“ and writes `objects/<stair>/object.json`. A Walking Line no
+    /// stair can be built on, and Storeys that are missing or not one above the other, are
+    /// `blocked`: nothing is written, and `message` reads „Die Treppe wurde nicht angelegt: …“.
+    /// An error means there is no open project, a parameter is unknown, computed, of the wrong
+    /// kind or does not apply, or the project folder could not be read or written.
+    fn create_stair(stair: NewStair) -> Result<ChangeResult, ErrorMessage>
+        => create_stair(&stair);
+
+    /// „Lauflinie bearbeiten“ (#610): one operation of the Pet Palette on the Walking Line of the
+    /// stair `edit.stairId`, by its `kind`: „Knick einfügen“ (`insertPoint` on the piece
+    /// `segment`), „Punkt der Lauflinie verschieben“ (`movePoint`) or „Knick löschen“
+    /// (`deletePoint`); points and pieces are counted from 0 from the Antritt. Accepted, it is
+    /// the Undo Step of that name and writes `objects/<stair>/object.json`; the width stays. A
+    /// Walking Line no stair can be built on is `blocked`: nothing is written. An error means
+    /// there is no open project, `stairId` is no stair, its Walking Line lacks the point or piece
+    /// or would lose one of its last two points, or the project folder could not be read or
+    /// written.
+    fn edit_walking_line(edit: WalkingLineEdit) -> Result<ChangeResult, ErrorMessage>
+        => edit_walking_line(&edit);
+
     use app_version;
 
-    use check_for_update;
+    use check_for_update::<tauri::Wry>;
 
     use install_update;
 }
@@ -1349,23 +1377,16 @@ pub fn app_version() -> String {
 /// build never asks; the check at start says nothing about it.
 #[tauri::command]
 #[specta::specta]
-pub fn check_for_update(
-    app: AppHandle,
-    backend: State<'_, BackendThread>,
+pub async fn check_for_update<R: Runtime>(
+    app: AppHandle<R>,
     overrides: State<'_, TestOverrides>,
-) -> Answer<Result<Option<AvailableUpdate>, ErrorMessage>> {
-    // By hand: beside the queue, so the window and the other commands never wait for the server.
+) -> Result<Option<AvailableUpdate>, ErrorMessage> {
+    // Async and without the backend thread: it needs nothing of the orchestrator, so it does
+    // not stand behind a project that takes long to open (#614).
     let source = UpdateSource::of(Build::CURRENT, &overrides);
-    Answer::beside(
-        &backend,
-        move |_| block_on(updates::check_for_update(&app, &source)).map_err(ErrorMessage::from),
-        || {
-            Err(ErrorMessage {
-                message: "Die Suche nach Updates ist abgebrochen.".to_string(),
-            })
-        },
-        reply_of_result,
-    )
+    updates::check_for_update(&app, &source)
+        .await
+        .map_err(ErrorMessage::from)
 }
 
 /// *Installieren und neu starten* (#530): loads the new version, checks its signature, installs
@@ -1380,7 +1401,8 @@ pub fn install_update(
     backend: State<'_, BackendThread>,
     overrides: State<'_, TestOverrides>,
 ) -> Answer<Result<(), ErrorMessage>> {
-    // By hand like `check_for_update`. Not behind `OffTheLock`: it waits for that itself.
+    // By hand: it begins in its turn in the queue and runs beside it. Not behind `OffTheLock`:
+    // it waits for that itself.
     let source = UpdateSource::of(Build::CURRENT, &overrides);
     Answer::beside(
         &backend,

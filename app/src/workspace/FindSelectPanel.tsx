@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 
 import type {
   CadAttributeEdit,
@@ -13,8 +13,10 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { LongSelect } from "../preview";
+import { useProject } from "../project/ProjectContext";
+import { useCadAttributeLists } from "./AttributePreviews";
 import { createdIds, type ChangeHandler } from "./Changes";
-import { useComponentListLoader } from "./ComponentListSource";
+import { useComponentList } from "./ComponentListPanel";
 import { valueOf } from "./ParameterForm";
 import type { SelectionUpdate } from "./Selection";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
@@ -166,6 +168,7 @@ const TYPES: readonly { readonly value: string; readonly label: string }[] = [
   { value: "door", label: "Tür" },
   { value: "freeform", label: "Freiform" },
   { value: "part", label: "Detail" },
+  { value: "stair", label: "Treppe" },
 ];
 
 /** The Renovation Statuses (#319) a criterion on `renovationStatus` can name, as the kernel lists them. */
@@ -207,7 +210,7 @@ interface Choices {
  * rows of field, operator (Vergleich) and value, which all hold together; a row is added
  * with „Kriterium hinzufügen“ and taken out with its „Entfernen“. The values of Layer,
  * Aufbau and Baustoff are chosen from the entries of the project (`cadAttributes`, loaded
- * anew with every new `project`, so they follow „Attribute ändern“), with „keiner“ for
+ * anew whenever they may have changed, so they follow „Attribute ändern“), with „keiner“ for
  * none; those of Geschoss from its Storeys; Höhe and Dicke are typed in the length unit of
  * the project, Name as a text. Host is chosen from the walls and whatever else hosts a
  * component, Block from the Blocks of the project; Block finds the Block itself and all that
@@ -237,37 +240,23 @@ interface Choices {
  * It offers the command „Suchen & Auswählen“, which shows the panel (and its side, if
  * hidden) and goes to its first field.
  */
-export function FindSelectPanel({
-  project,
+export const FindSelectPanel = memo(function FindSelectPanel({
   targets,
   handleChange,
 }: {
-  project: ProjectState;
   targets: SelectionTargets;
   handleChange: ChangeHandler;
 }) {
   const backend = useBackend();
   const units = useUnits();
   const target = useCurrentSelectionTarget(targets);
-  const attributes = useCadAttributes(project);
-  const components = useComponents();
-  const walls = project.scenes.flatMap((scene) => scene.walls.map((wall) => wall.entityId));
-  const slabs = project.scenes.flatMap((scene) =>
-    (scene.slabs ?? []).map((slab) => slab.entityId),
+  const attributes = useCadAttributes();
+  const components = useComponentList();
+  const ofProject = useProject(drawnBlocksOf);
+  const choices = useMemo(
+    (): Choices => ({ attributes, ...choicesOf(ofProject, components) }),
+    [attributes, ofProject, components],
   );
-  // What no scene draws, e.g. a Freiform, only the Bauteil-Liste has.
-  const choices: Choices = {
-    attributes,
-    storeys: project.storeys,
-    hosts: [...new Set([...walls, ...components.flatMap(({ hostId }) => hostId ?? [])])],
-    blocks: [
-      ...new Set([
-        ...walls,
-        ...slabs,
-        ...components.filter(({ hostId }) => hostId == null).map(({ id }) => id),
-      ]),
-    ],
-  };
   const nextKey = useRef(0);
   const newKey = () => nextKey.current++;
   const [rows, setRows] = useState<readonly CriterionRow[]>(() =>
@@ -480,6 +469,34 @@ export function FindSelectPanel({
       </p>
     </div>
   );
+});
+
+/** What the {@link Choices} take of the state of the project. */
+const drawnBlocksOf = (project: ProjectState) => ({
+  storeys: project.storeys,
+  walls: project.scenes.flatMap((scene) => scene.walls.map((wall) => wall.entityId)),
+  slabs: project.scenes.flatMap((scene) => (scene.slabs ?? []).map((slab) => slab.entityId)),
+});
+
+/**
+ * The {@link Choices} of the drawn blocks and of the Bauteil-Liste `components`, which alone has
+ * what no scene draws, e.g. a Freiform.
+ */
+function choicesOf(
+  { storeys, walls, slabs }: ReturnType<typeof drawnBlocksOf>,
+  components: readonly ComponentEntry[],
+): Omit<Choices, "attributes"> {
+  return {
+    storeys,
+    hosts: [...new Set([...walls, ...components.flatMap(({ hostId }) => hostId ?? [])])],
+    blocks: [
+      ...new Set([
+        ...walls,
+        ...slabs,
+        ...components.filter(({ hostId }) => hostId == null).map(({ id }) => id),
+      ]),
+    ],
+  };
 }
 
 /** The field, operator and value of one row. */
@@ -498,6 +515,8 @@ function CriterionEditor({
 }) {
   const field = fieldOf(row.field);
   const value = field.value;
+  // With a wall per option there can be thousands.
+  const options = useMemo(() => optionsOf(value, choices), [value, choices]);
   return (
     <>
       <select
@@ -549,7 +568,7 @@ function CriterionEditor({
           className="field-input"
           label="Wert"
           value={row.value}
-          options={optionsOf(value, choices)}
+          options={options}
           onChoose={(chosen) => onChange((current) => ({ ...current, value: chosen }))}
         />
       ) : (
@@ -562,7 +581,7 @@ function CriterionEditor({
             onChange((current) => ({ ...current, value: chosen }));
           }}
         >
-          {optionsOf(value, choices).map((option) => (
+          {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
             </option>
@@ -719,42 +738,13 @@ function criteriaRows(criteria: readonly Criterion[]): ParameterSetting[][] {
   ]);
 }
 
-/** The Bauteil-Liste of the open project; empty until loaded or if the core cannot give it. */
-function useComponents(): readonly ComponentEntry[] {
-  const load = useComponentListLoader();
-  const [components, setComponents] = useState<readonly ComponentEntry[]>([]);
-  useEffect(() => {
-    let current = true;
-    void load().then((listed) => {
-      if (current) {
-        setComponents(listed.status === "ok" ? listed.data : []);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [load]);
-  return components;
+/**
+ * The CAD Attributes of the open project (`cadAttributes`), loaded anew whenever they may have
+ * changed; none until loaded or if the backend cannot give them. The panels „Ebenen“ (#174) and
+ * „Oberflächen-Katalog“ read theirs through it as well, and the core is asked once for all.
+ */
+export function useCadAttributes(): readonly CadAttributeList[] {
+  return useCadAttributeLists(true) ?? NO_ATTRIBUTES;
 }
 
-/**
- * The CAD Attributes of the open project (`cadAttributes`), loaded anew with every new
- * `project`; none until loaded or if the backend cannot give them. The panel „Ebenen“
- * (#174) reads its Layers through it as well.
- */
-export function useCadAttributes(project: ProjectState): readonly CadAttributeList[] {
-  const backend = useBackend();
-  const [attributes, setAttributes] = useState<readonly CadAttributeList[]>([]);
-  useEffect(() => {
-    let current = true;
-    void backend.cadAttributes().then((loaded) => {
-      if (current) {
-        setAttributes(loaded.status === "ok" ? loaded.data : []);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [backend, project]);
-  return attributes;
-}
+const NO_ATTRIBUTES: readonly CadAttributeList[] = [];

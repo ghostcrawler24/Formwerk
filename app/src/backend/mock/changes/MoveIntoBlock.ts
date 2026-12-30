@@ -9,6 +9,7 @@ import {
 } from "../MockProject";
 import { findOpening, openingParameters } from "../OpeningSettings";
 import { slabParameters } from "../SlabParameters";
+import { findStair } from "../Stairs";
 import {
   blockOf,
   hostsAbove,
@@ -136,6 +137,10 @@ function findHost(state: MockProjectState, id: string): Host | undefined {
   if (opening !== undefined) {
     const name = opening.kind === "door" ? "Die Tür" : "Das Fenster";
     return { name, layerRef: openingParameters(state, id)?.layerRef };
+  }
+  const stair = findStair(state, id);
+  if (stair !== undefined) {
+    return { name: "Die Treppe", layerRef: stair.values.layerRef };
   }
   const entry = undrawnAmong(state.components).find((listed) => listed.id === id);
   return entry === undefined

@@ -16,7 +16,7 @@ export const MULTIPLY_ACTION: EditActionDescription = {
   name: "Multiplizieren",
   icon: "multiply",
   shortcut: "Ctrl+U",
-  kinds: ["wall", "slab"],
+  kinds: ["wall", "slab", "stair"],
   hotspots: ["body"],
   use: useMultiplyAction,
 };

@@ -26,7 +26,7 @@ export const MOVE_ACTION: EditActionDescription = {
   name: "Verschieben",
   icon: "move",
   shortcut: null,
-  kinds: ["wall", "slab"],
+  kinds: ["wall", "slab", "stair"],
   hotspots: ["endpoint", "referenceLine", "body"],
   multiply: "move",
   use: useMoveAction,

@@ -45,6 +45,7 @@ import { useUnits } from "./Units";
 import { ViewHead } from "./ViewHead";
 import { readOnlyField } from "./ReadOnlyField";
 import { slabFields } from "./SlabInfobox";
+import { stairFields } from "./StairInfobox";
 import { infoboxLengthFormat, wallFields } from "./WallInfobox";
 import { windowFields } from "./WindowInfobox";
 // The bar „Alles zeigen“ over the top right corner, as in every floor plan.
@@ -54,8 +55,8 @@ import "./BranchFloorPlan.css";
 /**
  * The floor plan of the Storey `storey` on the Model Branch `branch` (#385), a view on a branch
  * other than the current one, only to look at: the core draws it from the state of the last
- * commit of the branch, without a checkout (`branchScene`), anew with every `reload` (a new
- * state of the project, e.g. another Pen Set or Umbau-Filter of the session) and with every
+ * commit of the branch, without a checkout (`branchScene`), anew with every new
+ * state of the project (e.g. another Pen Set or Umbau-Filter of the session) and with every
  * Model Commit (#393). The head of the view ({@link ViewHead}) holds the band „Nur lesbar:
  * <branch>“ with the button „Zu <branch> wechseln“, the switch of the list of branches with
  * its question about Working Changes (see {@link requestBranchSwitch}); once the switch took
@@ -93,7 +94,6 @@ export function BranchFloorPlan({
   storey,
   branch,
   aids,
-  reload,
   handleChange,
   selectionTargets,
   branches,
@@ -105,7 +105,6 @@ export function BranchFloorPlan({
   storey: ProjectStorey;
   branch: string;
   aids: InputAids;
-  reload: unknown;
   handleChange: ChangeHandler;
   selectionTargets: SelectionTargets;
   /** The Model Branches of the project, empty until the core answered. */
@@ -120,7 +119,7 @@ export function BranchFloorPlan({
   const backend = useBackend();
   const meshStore = useMeshStore();
   const contract = useLayoutContract();
-  const loadAgain = useBranchReload(reload);
+  const loadAgain = useBranchReload();
   const target = currentBranch(branches);
   useReturnWhenDeleted(branch, floorPlanId(storey.id));
   const [loaded, setLoaded] = useState<StoreyScene | null>(null);
@@ -146,7 +145,7 @@ export function BranchFloorPlan({
   const empty = useMemo(() => emptyScene(storey.id), [storey.id]);
   const scene = loaded ?? empty;
 
-  const overlays = useOverlays({ storeyId: storey.id, overlaid, seen: seenBranches, reload });
+  const overlays = useOverlays({ storeyId: storey.id, overlaid, seen: seenBranches });
   // Only to look at: nothing in the dialog changes the project.
   const openDialog = useObjectSettingsDialog(() => {});
   const openSettings = (entityIds: readonly string[]) =>
@@ -501,7 +500,9 @@ function useBranchInfobox({
               format,
               { parameter: () => undefined },
             )
-          : windowFields(shown.parameters, shown.values, format, () => undefined);
+          : selected.kind === "stair"
+            ? stairFields(shown, units, { parameter: () => undefined })
+            : windowFields(shown.parameters, shown.values, format, () => undefined);
   useInfobox(fields.map((field) => readOnlyField(field, note)));
 }
 

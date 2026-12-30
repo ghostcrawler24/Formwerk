@@ -18,6 +18,7 @@ projekt/                                = Git-Repository
 │   ├── freeform-001/
 │   │   └── object.json                 Freiform: Quader, ab M11 Haupt-Node + Nodes  Gebaut
 │   ├── generic-001/object.json         Objekt: verweist auf ein Asset               Gebaut
+│   ├── stair-001/object.json           Treppe: Lauflinie und Parameter (#603)       Gebaut
 │   ├── zone-001/object.json            Zone: Innenpunkt oder Umriss (21.10.2026)    Beschlossen
 │   └── slab-001/
 │       ├── object.json                 Decke (Block)                                Gebaut

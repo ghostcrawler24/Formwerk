@@ -14,7 +14,9 @@ pub type Records = BTreeMap<String, Value>;
 /// `slab-002` by itself; in `wall-001` the window `window-001` with a type, the corner window
 /// `window-002` over the corner into `wall-002` and the pocket door `door-001` with a type,
 /// measured from the top of `slab-001`; a freeform and a generic object of the Asset
-/// `asset-001`. The entries named `…-009` nothing refers to.
+/// `asset-001`; the stair `stair-001` from the ground to the upper Storey, solid, its treads of
+/// a Building Material and its stringers, which it does not have, of another. The entries named
+/// `…-009` nothing refers to.
 pub fn records() -> Records {
     let object = |kind: &str, id: &str, storey: &str| {
         json!({
@@ -60,6 +62,14 @@ pub fn records() -> Records {
     generic["parameters"] = json!({ "kind": "assetReference", "assetRef": "asset-001" });
     let mut freeform = object("freeform", "freeform-001", "storey-ground");
     freeform["parameters"] = json!({ "size": [1.0, 1.0, 1.0] });
+    let mut stair = object("stair", "stair-001", "storey-ground");
+    stair["references"]["topStorey"] = json!("storey-upper");
+    stair["placement"] =
+        json!({ "coordinateFrame": "project", "walkingLine": [[20.0, 0.0], [24.2, 0.0]] });
+    stair["parameters"] = json!({
+        "tread": { "materialRef": "material-002" },
+        "stringer": { "materialRef": "material-003" }
+    });
     let entries = |entries: Value| json!({ "recordSchemaVersion": 1, "entries": entries });
     let surface = |id: &str| {
         json!({
@@ -261,6 +271,7 @@ pub fn records() -> Records {
         ),
         ("objects/freeform-001/object.json", freeform),
         ("objects/generic-001/object.json", generic),
+        ("objects/stair-001/object.json", stair),
     ];
     files
         .into_iter()
@@ -324,7 +335,8 @@ pub fn records_of_every_kind() -> Records {
 /// [`records_of_every_kind`] with chains of hosts (ADR 0022): the frame of the corner window
 /// `window-002`, whose second leg lies in `wall-002`, promoted as `part-002`, in it
 /// `freeform-002` and in that `generic-002`; the leaf of the pocket door `door-001`, as thick as
-/// its pocket is made for, as `part-003`.
+/// its pocket is made for, as `part-003`; in the stair `stair-001` `freeform-003` and in that
+/// `generic-003`.
 #[allow(dead_code)] // Not every test binary needs the chains.
 pub fn with_chains() -> Records {
     let mut records = records_of_every_kind();
@@ -350,16 +362,18 @@ pub fn with_chains() -> Records {
         "leaf",
         json!({ "thickness": 0.05 }),
     );
-    for (from, id, host) in [
-        ("freeform-001", "freeform-002", "part-002"),
-        ("generic-001", "generic-002", "freeform-002"),
+    for (from, id, host, block) in [
+        ("freeform-001", "freeform-002", "part-002", "wall-001"),
+        ("generic-001", "generic-002", "freeform-002", "wall-001"),
+        ("freeform-001", "freeform-003", "stair-001", "stair-001"),
+        ("generic-001", "generic-003", "freeform-003", "stair-001"),
     ] {
         let mut nested = records[&format!("objects/{from}/object.json")].clone();
         nested["id"] = json!(id);
         nested["name"] = json!(id);
         nested["role"] = json!("subblock");
         nested["references"] = json!({ "hostRef": host });
-        records.insert(format!("objects/wall-001/{id}.json"), nested);
+        records.insert(format!("objects/{block}/{id}.json"), nested);
     }
     records
 }

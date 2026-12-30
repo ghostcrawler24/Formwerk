@@ -19,6 +19,7 @@ mod freeform;
 mod general;
 mod opening;
 mod slab;
+mod stair;
 mod wall;
 mod window;
 
@@ -206,6 +207,7 @@ static REGISTRATIONS: &[&AiRegistration] = &[
     &door::DOOR,
     &opening::OPENING,
     &freeform::FREEFORM,
+    &stair::STAIR,
     &WITHOUT_COMMANDS,
 ];
 

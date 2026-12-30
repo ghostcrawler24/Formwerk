@@ -13,7 +13,8 @@
 //! the open project, like „Wand anlegen“, and Rückgängig and Wiederholen; „Decke anlegen“ in
 //! `slab_creation.rs`, „Aussparung anlegen“ in `slab_cutout.rs`, „Umriss bearbeiten“ in
 //! `slab_edit.rs`, „Decke aus Wänden“ in `slab_from_walls.rs`, the operations on the slope
-//! of a slab in `slab_slope.rs`, „Fenster anlegen“ in `window_creation.rs`, „Tür anlegen“ in `door_creation.rs`),
+//! of a slab in `slab_slope.rs`, „Fenster anlegen“ in `window_creation.rs`, „Tür anlegen“ in `door_creation.rs`,
+//! „Treppe anlegen“ in `stair_creation.rs`, „Lauflinie bearbeiten“ in `walking_line_edit.rs`),
 //! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`), `parameters.rs`
 //! (parameter lists and „Einstellungen ändern“, on the same path), `project_settings.rs`
 //! (the Project Settings and „Projekt-Einstellungen ändern“, on the same path),
@@ -115,6 +116,7 @@ mod slab_cutout;
 mod slab_edit;
 mod slab_from_walls;
 mod slab_slope;
+mod stair_creation;
 mod state;
 mod state_on_disk;
 mod state_scene;
@@ -123,6 +125,7 @@ mod storey_move;
 mod take_over;
 mod tool_presets;
 mod transform;
+mod walking_line_edit;
 mod wall_adjust;
 mod wall_creation;
 mod wall_curve;
@@ -196,8 +199,8 @@ pub use scene::SceneHatchOrientation;
 pub use scene::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneCutPolygon,
     SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
-    ScenePlanKey, SceneRenovationColor, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface,
-    SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
+    ScenePlanKey, SceneRenovationColor, SceneSlab, SceneSlope, SceneSlopeDivider, SceneStair,
+    SceneSurface, SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
 pub use scene::{ComponentMesh, ComponentSource, PlanAttributes, PlanPieces};
 pub use scene::{FoundMeshes, MeshBytesError, MeshGeometry, MeshStore};
@@ -205,15 +208,18 @@ pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
 pub use scene::{OpeningKind, Protrusion, SceneCorner, SceneOpening, SceneReveal};
 pub use scene::{SceneFaceGroup, SceneMeshPart};
+pub use scene::{SceneStairRise, SceneStairShape, SceneStairSpiral};
 pub use slab_creation::{NewSlab, OutlinePoint};
 pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
+pub use stair_creation::NewStair;
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use state::{ProjectIdAlias, ProjectPenSet};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
+pub use walking_line_edit::{WalkingLineEdit, WalkingLineOperation};
 pub use wall_adjust::WallAdjust;
 pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;

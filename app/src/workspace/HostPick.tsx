@@ -3,6 +3,7 @@ import { createContext, useContext, useMemo, useRef, useState, type ReactNode } 
 import { useBackend } from "../backend/BackendContext";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import type { ChangeHandler } from "./Changes";
+import { useCancelInputSignal, type InputCancelling } from "./InputCancelling";
 
 /**
  * Choosing the host of „In Block aufnehmen“ (#642): the components to take in wait until a
@@ -45,7 +46,7 @@ export function useHostPick(): HostPick {
   return useContext(HostPickContext);
 }
 
-/** The components that wait for their host, begun at a `cancelInputSignal`. */
+/** The components that wait for their host, begun at a signal of the {@link InputCancelling}. */
 interface Waiting {
   readonly entityIds: readonly string[];
   readonly signal: number;
@@ -53,19 +54,20 @@ interface Waiting {
 
 /**
  * Gives the components inside the one {@link HostPick}. The answer of the backend goes to
- * `handleChange`. Each new `cancelInputSignal` (Rückgängig and Wiederholen) ends the choice, as
- * the components may be gone in the other state.
+ * `handleChange`. Each signal of `inputCancelling` (Rückgängig and Wiederholen) ends the choice,
+ * as the components may be gone in the other state; it renders nothing inside anew (#627).
  */
 export function HostPickProvider({
   handleChange,
-  cancelInputSignal,
+  inputCancelling,
   children,
 }: {
   handleChange: ChangeHandler;
-  cancelInputSignal: number;
+  inputCancelling: InputCancelling;
   children: ReactNode;
 }) {
   const backend = useBackend();
+  const cancelInputSignal = useCancelInputSignal(inputCancelling);
   const [begun, setBegun] = useState<Waiting | null>(null);
   const waiting = begun?.signal === cancelInputSignal ? begun : null;
   // The choice whose change the backend works on, so that a double click sends it once.

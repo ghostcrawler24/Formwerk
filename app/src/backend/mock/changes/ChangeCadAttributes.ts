@@ -11,6 +11,7 @@ import {
   withoutRowPositions,
   type MockAttributeEntry,
 } from "../Attributes";
+import { attributeUsages } from "../AttributeUsages";
 import {
   isTypeKind,
   mockKindParameters,
@@ -30,7 +31,6 @@ import {
   type MockProjectState,
 } from "../MockProject";
 import {
-  isSlab,
   slabLayers,
   slabParameters,
   slabReferenceError,
@@ -39,8 +39,8 @@ import {
   type MockSlabParameters,
 } from "../SlabParameters";
 import { slopeErrors } from "../SlabSlopes";
+import { stairErrors } from "../Stairs";
 import {
-  attributeUsages,
   referenceLineError,
   wallAssemblyErrors,
   wallParameters,
@@ -138,8 +138,15 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     }
 
     const usages = attributeUsages(state);
+    const walls = new Set(
+      state.project.scenes.flatMap((scene) => scene.walls.map(({ entityId }) => entityId)),
+    );
     const errors: ProjectDiagnostic[] = deleted.flatMap((id) =>
-      (usages.get(id) ?? []).filter((entityId) => !isSlab(state, entityId)).map((entityId) => ({
+      (usages.get(id) ?? [])
+        // Only the walls: the checks below are those of the slabs and stairs, and the kernel
+        // has none of the materials of windows, doors and their types.
+        .filter((entityId) => walls.has(entityId))
+        .map((entityId) => ({
         severity: "error" as const,
         entityId,
         recordPath: `objects/${entityId}/object.json`,
@@ -150,6 +157,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     errors.push(...typeErrors(after));
     errors.push(...wallAssemblyErrors(state, after));
     errors.push(...slabReferenceErrors(state, after));
+    errors.push(...stairErrors({ ...state, attributes: after }));
     const layered = withChangedAssemblies({ ...state, attributes: after }, before);
     errors.push(...layered.errors);
     // Deleting a used Window or Door Type gives its windows and doors its values, in the same

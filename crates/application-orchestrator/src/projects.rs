@@ -101,9 +101,11 @@ impl Orchestrator {
         self.clipboard = None;
     }
 
-    /// The state of the open project.
+    /// The state of the open project. Its Working Changes are those of the project folder now, so
+    /// also what was edited there by hand shows in them.
     pub fn project_state(&self) -> Result<ProjectState, OrchestratorError> {
-        self.current_project().map(|project| self.state_of(project))
+        let project = self.current_project()?;
+        Ok(self.state_of(project, self.is_on_disk(&project.snapshot)))
     }
 
     fn ensure_repository(&self, folder: &Path) -> Result<(), OrchestratorError> {
@@ -132,7 +134,7 @@ impl Orchestrator {
         project.agent_guide_failure = agent_guide_failure;
         project.id_migration_pending = id_migration_pending;
         project.arrival = arrival;
-        let state = self.state_of(&project);
+        let state = self.state_of(&project, true);
         self.remember_project(&state.folder, &state.name);
         self.open_project = Some(project);
         state
@@ -174,8 +176,9 @@ impl Orchestrator {
         project.agent_guide_failure = failure;
         project.id_migration_pending = pending;
         project.arrival = Arrival::default();
+        let state = self.state_of(&project, true);
         self.open_project = Some(project);
-        self.project_state()
+        Ok(state)
     }
 }
 

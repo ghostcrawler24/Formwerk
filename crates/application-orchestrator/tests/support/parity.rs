@@ -309,7 +309,12 @@ fn play(
         return orchestrator
             .object_parameters(&arg::<Vec<String>>(args, 0))
             .map(|mut values| {
+                // A stair (#604) has none; it answers with all its values but the CAD Attributes.
+                let stair = values.iter().any(|value| value.key == "walkingLineSide");
                 values.retain(|value| {
+                    if stair {
+                        return !value.key.ends_with("Ref");
+                    }
                     ["surface", "separateSides"].contains(&value.key.as_str())
                         || value.key.starts_with("sideSurfaces.")
                 });
@@ -559,6 +564,8 @@ fn play(
         },
         "createWindow" => orchestrator.create_window(&arg(args, 0)),
         "createDoor" => orchestrator.create_door(&arg(args, 0)),
+        "createStair" => orchestrator.create_stair(&arg(args, 0)),
+        "editWalkingLine" => orchestrator.edit_walking_line(&arg(args, 0)),
         "takeIntoType" => orchestrator.take_into_type(&arg(args, 0)),
         "resetToType" => orchestrator.reset_to_type(&arg(args, 0)),
         "saveAsType" => orchestrator.save_as_type(&arg(args, 0)),
@@ -892,7 +899,7 @@ fn state_view(state: &ProjectState) -> Value {
 }
 
 /// What the mock must answer of the floor plan of a Storey the same, in a project state or
-/// on its own (#385): its walls and outlines, its slabs and openings where there are some.
+/// on its own (#385): its walls and outlines, its slabs, openings and stairs where there are some.
 fn scene_view(scene: &Value) -> Value {
     let mut view = json!({
         "storeyId": scene["storeyId"],
@@ -912,6 +919,13 @@ fn scene_view(scene: &Value) -> Value {
         .is_some_and(|openings| !openings.is_empty())
     {
         view["openings"] = each(&scene["openings"], slab_view);
+    }
+    // The stairs only where there are some, likewise (#609).
+    if scene["stairs"]
+        .as_array()
+        .is_some_and(|stairs| !stairs.is_empty())
+    {
+        view["stairs"] = each(&scene["stairs"], slab_view);
     }
     view
 }

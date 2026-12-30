@@ -22,7 +22,8 @@ use std::sync::Arc;
 
 use project_kernel::{
     ChangeOutcome, ChangeSource, DerivedModel, IdRandom, ProjectChange, ProjectKernelError,
-    ProjectSnapshot, ProvenanceEntry, ValidationReport, apply_change_to, write_ai_provenance_to,
+    ProjectSnapshot, ProvenanceEntry, ValidationReport, apply_change_with_report,
+    write_ai_provenance_to,
 };
 
 use crate::id_scheme::{replaying, same_id_scheme};
@@ -40,9 +41,11 @@ pub(crate) type AfterChange =
 pub(crate) struct StateOnDisk {
     /// The state, with the ID-Schema the changes on it use.
     snapshot: ProjectSnapshot,
-    /// The kernel's validation of `snapshot` if a change made it; `None` for a state nobody
-    /// validated yet.
-    report: Option<ValidationReport>,
+    /// A validation of the kernel to make that of `snapshot` from (#632): of the last state that
+    /// was validated, at first the open project; `None` without one.
+    known: Option<ValidationReport>,
+    /// Whether `known` is the validation of `snapshot` itself, as after a change.
+    is_validated: bool,
     /// The source of the random parts of the Branch IDs in the ID-Schema of `snapshot`, which
     /// gives those of an entry of an AI Change Set again; `None` without Branch IDs.
     random: Option<IdRandom>,
@@ -59,7 +62,7 @@ impl StateOnDisk {
     ) -> Result<(), ProjectKernelError> {
         let written = write_ai_provenance_to(&self.snapshot, file_stem, entry);
         self.snapshot = self.noting_failure(written)?;
-        self.report = None;
+        self.is_validated = false;
         Ok(())
     }
 
@@ -83,15 +86,16 @@ impl Orchestrator {
     /// Loads the project in `folder` as it is on disk now for changes with the ID-Schema of
     /// the open state; if it is the open project, only the files that changed are read.
     pub(crate) fn load_for_change(&self, folder: &Path) -> Result<StateOnDisk, ProjectKernelError> {
-        let (snapshot, scheme) = match &self.open_project {
+        let (snapshot, scheme, known) = match &self.open_project {
             Some(project) if project.snapshot.root() == folder => (
                 self.load_changed(&project.snapshot)?,
                 self.id_scheme_of(&project.snapshot),
+                Some(project.report.clone()),
             ),
             _ => {
                 let snapshot = self.load_snapshot(folder)?;
                 let scheme = self.id_scheme_of(&snapshot);
-                (snapshot, scheme)
+                (snapshot, scheme, None)
             }
         };
         let (scheme, random) = match scheme.as_ref().and_then(replaying) {
@@ -100,7 +104,8 @@ impl Orchestrator {
         };
         Ok(StateOnDisk {
             snapshot: snapshot.with_optional_id_scheme(scheme),
-            report: None,
+            known,
+            is_validated: false,
             random,
             write_failed: false,
         })
@@ -134,13 +139,14 @@ impl Orchestrator {
         if let Some(random) = &disk.random {
             random.replay(parts);
         }
-        let applied = apply_change_to(&disk.snapshot, change, source);
+        let applied = apply_change_with_report(&disk.snapshot, disk.known.as_ref(), change, source);
         let check = disk.noting_failure(applied)?;
         self.profiler.validated(check.validations());
         let (outcome, after) = check.into_parts();
         if let Some(after) = after {
             disk.snapshot = after;
-            disk.report = Some(outcome.report().clone());
+            disk.known = Some(outcome.report().clone());
+            disk.is_validated = true;
         }
         Ok(outcome)
     }
@@ -170,7 +176,11 @@ impl Orchestrator {
         {
             return Ok(self.keep_open(open));
         }
-        let report = disk.report.unwrap_or_else(|| self.validated(&snapshot));
+        let report = match disk.known {
+            Some(report) if disk.is_validated => report,
+            Some(known) => self.validated_after(&known, &snapshot),
+            None => self.validated(&snapshot),
+        };
         Ok(self.make_open(CheckedSnapshot { snapshot, report }, action))
     }
 
@@ -208,7 +218,7 @@ impl Orchestrator {
         action: Option<ProgressAction>,
     ) -> ProjectState {
         let project = self.load_checked(checked, action);
-        let state = self.state_of(&project);
+        let state = self.state_of(&project, true);
         self.changed(&project);
         self.open_project = Some(project);
         self.recheck_ai_set();
@@ -220,7 +230,7 @@ impl Orchestrator {
     /// `main`, which a Fetch may have moved.
     fn keep_open(&mut self, mut open: OpenProject) -> ProjectState {
         open.id_aliases = self.aliases_of(&open.snapshot);
-        let state = self.state_of(&open);
+        let state = self.state_of(&open, true);
         self.changed(&open);
         self.open_project = Some(open);
         state

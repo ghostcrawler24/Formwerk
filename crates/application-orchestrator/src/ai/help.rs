@@ -133,11 +133,14 @@ fn score(query: &BTreeSet<String>, section: &Section) -> Option<usize> {
     let keywords = words(section.keywords);
     let text = words(&section.text);
     let found = |word: &str, of: &BTreeSet<String>| of.iter().any(|other| matches(word, other));
-    // A word counts once, in the heading before the further words.
+    // A word counts once, in the heading before the further words; there it counts more as a word
+    // of its own than as a part of another: „Treppe“ asks for the stair before the „Spindeltreppe“.
     let named: usize = query
         .iter()
         .map(|word| {
-            if found(word, &title) {
+            if title.contains(word) {
+                130
+            } else if found(word, &title) {
                 100
             } else if found(word, &keywords) {
                 60

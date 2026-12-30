@@ -27,6 +27,8 @@ use support::{
 const NESTED: &str = "valid-wall-nested-subblocks";
 /// The same with `freeform-001` standing alone, `freeform-002` still in it.
 const ALONE: &str = "ai-example-projects/freiform-und-fenster";
+/// `window-001` with its frame promoted as `part-001`.
+const PROMOTED: &str = "valid-part";
 
 /// Writes the records in `folder` the way Formwerk does. The fixtures keep short lists on one
 /// line, and a change that is taken back would still leave that difference.
@@ -319,6 +321,77 @@ fn a_freeform_goes_into_a_window_with_the_window_and_its_wall_marked_in_the_prev
         let path = format!("objects/wall-001/{id}.json");
         assert!(project.path().join(&path).exists(), "{path}");
     }
+}
+
+/// (path, label, before, after) of the parameters of the first change of the first entry.
+fn shown_parameters(set: &AiOpenSet) -> Vec<(String, Option<String>, Value, Value)> {
+    set.entries[0].changes[0]
+        .parameters
+        .iter()
+        .map(|parameter| {
+            let shown = serde_json::to_value(parameter).unwrap();
+            (
+                parameter.path.clone(),
+                parameter.label.clone(),
+                shown["before"]["value"].clone(),
+                shown["after"]["value"].clone(),
+            )
+        })
+        .collect()
+}
+
+/// The user sees in the proposal where the Freiform comes from and where it goes (#612), each
+/// field by its name.
+#[test]
+fn a_proposed_move_into_a_block_shows_the_old_and_the_new_place_by_name() {
+    let user_data = UserDataFolder::new();
+    let calls = [into_block("freeform-001", Some("window-001"))];
+    let (orchestrator, _project, provider) = open_with(&user_data, ALONE, &calls);
+    order(&orchestrator, &provider, AiMode::Approval, "Ins Fenster");
+
+    let parameters = shown_parameters(&open_set(&orchestrator));
+    let find = |path: &str| {
+        parameters
+            .iter()
+            .find(|(of, ..)| of == path)
+            .unwrap_or_else(|| panic!("{path}: {parameters:?}"))
+    };
+    let (_, label, before, after) = find("references.hostRef");
+    assert_eq!(label.as_deref(), Some("Host"));
+    assert_eq!((before, after), (&Value::Null, &json!("window-001")));
+    let (_, label, before, after) = find("references.baseStorey");
+    assert_eq!(label.as_deref(), Some("Geschoss"));
+    assert_eq!((before, after), (&json!("storey-ground"), &Value::Null));
+    let (_, label, before, after) = find("role");
+    assert_eq!(label.as_deref(), Some("Rolle"));
+    assert_eq!((before, after), (&json!("block"), &json!("subblock")));
+    for (path, label, ..) in &parameters {
+        assert!(label.is_some(), "{path} has no name");
+    }
+}
+
+/// So it does for a promoted detail (#643), whose values the settings of its window change too.
+#[test]
+fn a_proposed_change_of_a_promoted_detail_shows_its_old_and_its_new_value_by_name() {
+    let user_data = UserDataFolder::new();
+    let calls = [propose(json!({
+        "type": "changeObjectParameters",
+        "entityIds": ["part-001"],
+        "settings": [{ "key": "frame.width", "value": 0.12 }]
+    }))];
+    let (orchestrator, _project, provider) = open_with(&user_data, PROMOTED, &calls);
+    order(&orchestrator, &provider, AiMode::Approval, "Rahmen breiter");
+
+    let set = open_set(&orchestrator);
+    assert_eq!(set.entries[0].changes[0].entity_id, "part-001");
+    let parameters = shown_parameters(&set);
+    let [(path, label, before, after)] = parameters.as_slice() else {
+        panic!("{parameters:?}");
+    };
+    assert_eq!(path, "parameters.frame.width");
+    assert_eq!(label.as_deref(), Some("Ansichtsbreite"));
+    assert!(before.is_number(), "{before}");
+    assert_eq!(after, &json!(0.12));
 }
 
 /// The chain it leaves is marked as well: the wall may look different without it.

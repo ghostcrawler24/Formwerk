@@ -18,6 +18,7 @@ import type {
   ProjectStorey,
   SceneOpening,
   SceneSlab,
+  SceneStair,
   SceneWall,
 } from "../backend/BackendClient";
 import { useBackendActivity } from "../backend/BackendContext";
@@ -74,6 +75,12 @@ import { SLOPE_TURN_ACTION } from "./SlopeTurnAction";
 import { FIT_ACTION } from "./FitAction";
 import { SPLIT_ACTION } from "./SplitAction";
 import { SPLIT_LINE_ACTION } from "./SplitLineAction";
+import {
+  STAIR_POINT_DELETE_ACTION,
+  STAIR_POINT_INSERT_ACTION,
+  STAIR_POINT_MOVE_ACTION,
+  STAIR_WIDTH_ACTION,
+} from "./StairActions";
 import { STOREY_MOVE_ACTION } from "./StoreyMoveDialog";
 import type { EditAction, ToolEdits } from "./ToolRegistry";
 import { POLYGON_ADD_ACTION, POLYGON_SUBTRACT_ACTION } from "./SlabPolygonActions";
@@ -84,6 +91,9 @@ const NO_SLABS: readonly SceneSlab[] = [];
 
 /** No openings, the same list on every render. */
 const NO_OPENINGS: readonly SceneOpening[] = [];
+
+/** No stairs, the same list on every render. */
+const NO_STAIRS: readonly SceneStair[] = [];
 
 /**
  * The Edit Actions in their order, which is the order of the Pet Palette on each kind of
@@ -141,6 +151,11 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   // #642: of Freiformen and Objekte, which no tool draws.
   TAKE_INTO_BLOCK_ACTION,
   RELEASE_FROM_BLOCK_ACTION,
+  // #610: at the Walking Line and the edges of a stair.
+  STAIR_POINT_MOVE_ACTION,
+  STAIR_POINT_DELETE_ACTION,
+  STAIR_POINT_INSERT_ACTION,
+  STAIR_WIDTH_ACTION,
 ];
 
 /**
@@ -215,6 +230,8 @@ export interface RefusalPlace {
   readonly openings?: readonly SceneOpening[];
   /** The Freiformen and Objekte of the project (#642), which decide likewise. */
   readonly nestable?: NestableComponents;
+  /** The stairs of the view (#609), which decide it as well. */
+  readonly stairs?: readonly SceneStair[];
 }
 
 /** A click on a hotspot of the selection, from which an Edit Action starts. */
@@ -254,6 +271,8 @@ export interface EditActionContext {
   readonly openings?: readonly SceneOpening[];
   /** The Freiformen and Objekte of the project (#642), of which no scene has a part. */
   readonly nestable?: NestableComponents;
+  /** The stairs of the Storey of the view (#609). */
+  readonly stairs?: readonly SceneStair[];
   /** The input aids (Eingabehilfen) with the track of the view, for the drawing aid. */
   readonly aids: InputAids;
   /** Takes the answer of the backend to its change, the end of a tool, which clears the track. */
@@ -306,8 +325,8 @@ function offered(
 }
 
 /**
- * How many of `selection` no tool draws, i.e. are none of `walls` and of the slabs and openings
- * at `place`; none where `place` is not given and so the slabs are not known.
+ * How many of `selection` no tool draws, i.e. are none of `walls` and of the slabs, openings and
+ * stairs at `place`; none where `place` is not given and so the slabs are not known.
  */
 function withoutTool(
   selection: ReadonlySet<string>,
@@ -317,7 +336,7 @@ function withoutTool(
   if (place === undefined) {
     return "none";
   }
-  const scene = { walls, slabs: place.slabs, openings: place.openings };
+  const scene = { walls, slabs: place.slabs, openings: place.openings, stairs: place.stairs };
   const count = [...selection].filter((id) => componentOf(scene, id) === null).length;
   return count === 0 ? "none" : count === selection.size ? "all" : "some";
 }
@@ -336,6 +355,12 @@ function selectedOpenings(
     kinds: new Set(kindOf.values()),
     only: selection.size > 0 && kindOf.size === selection.size,
   };
+}
+
+/** Whether `selection` holds stairs of `place` and nothing else. */
+function onlyStairs(selection: ReadonlySet<string>, place: RefusalPlace | undefined): boolean {
+  const stairs = new Set((place?.stairs ?? []).map(({ entityId }) => entityId));
+  return selection.size > 0 && [...selection].every((id) => stairs.has(id));
 }
 
 /** Whether `action` is for windows or doors only. */
@@ -402,10 +427,13 @@ export function petPaletteActions(
     ];
   }
   const openings = selectedOpenings(selection, place);
+  const stairs = onlyStairs(selection, place);
   const drawn = offered(
     others.filter(
       (action) =>
         action.hotspots.includes(kind) &&
+        // On stairs alone nothing of the walls and slabs, e.g. „Versetzen“ (#609).
+        (!stairs || action.kinds.includes("stair")) &&
         (openings.only ? isForAll(action, openings.kinds) : !isForOpenings(action)),
     ),
     selection,
@@ -504,6 +532,8 @@ const BY_NUMBER: ReadonlySet<HotspotKind> = new Set<HotspotKind>([
   "edge",
   "slopeArrow",
   "slopeDivider",
+  "walkingLinePoint",
+  "walkingLine",
 ]);
 
 /**
@@ -533,6 +563,7 @@ export function useEditActions({
   slabs = NO_SLABS,
   openings = NO_OPENINGS,
   nestable,
+  stairs = NO_STAIRS,
   aids,
   handleChange,
   handleCommand,
@@ -567,6 +598,7 @@ export function useEditActions({
     slabs,
     openings,
     nestable,
+    stairs,
     aids,
     handleChange,
     handleCommand,
@@ -616,7 +648,13 @@ export function useEditActions({
 
   // What the keys start transforms the selection, which the kernel refuses for a component
   // without an axis or an outline.
-  const body: RefusalPlace = { hotspot: { kind: "body", entityId: "" }, slabs, openings, nestable };
+  const body: RefusalPlace = {
+    hotspot: { kind: "body", entityId: "" },
+    slabs,
+    openings,
+    nestable,
+    stairs,
+  };
   const transformable = withoutTool(selection.ids, walls, body) === "none";
   const keys: Shortcuts = Object.fromEntries(
     EDIT_ACTIONS.flatMap((action) =>
@@ -654,6 +692,7 @@ export function useEditActions({
           slabs,
           openings,
           nestable,
+          stairs,
         }).map(
           ({ action, reason }, index): PetPaletteEntry => ({
             name: action.name,
@@ -707,6 +746,7 @@ export function useEditActions({
         slabs,
         openings,
         nestable,
+        stairs,
       });
       const started =
         first !== undefined &&

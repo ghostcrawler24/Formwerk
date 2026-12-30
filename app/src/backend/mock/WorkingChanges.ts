@@ -48,7 +48,7 @@ export interface MockRecord {
  * `item`, a changed parameter or a contradiction at its path in `record`, with the label and
  * kind of its field, like the orchestrator names it after the kernel's parameter lists (#354):
  * for the paths the mock's records have, a wall's parameters under `parameters`, its axis and
- * its connections (#375), the host of a component no scene draws (#642) and a CAD Attribute
+ * its connections (#375), the place of a component no scene draws (#642) and a CAD Attribute
  * entry's fields.
  */
 export function namedParameter<T extends { readonly path: string }>(record: MockRecord, item: T): T {
@@ -72,6 +72,11 @@ export function workingChanges(
   committed: MockProjectState | null,
   current: MockProjectState,
 ): WorkingChanges {
+  const blocked = commitBlocked(current.project);
+  const commit = blocked === null ? {} : { commitBlocked: blocked };
+  if (committed === current) {
+    return { entries: [], ...commit };
+  }
   const before = committed === null ? new Map<string, MockRecord>() : mockRecords(committed);
   const after = mockRecords(current);
   const entries: (WorkingChange & { recordPath: string })[] = [];
@@ -124,10 +129,9 @@ export function workingChanges(
       order(left.recordPath, right.recordPath) ||
       order(left.entityId, right.entityId),
   );
-  const blocked = commitBlocked(current.project);
   return {
     entries: entries.map(({ recordPath: _recordPath, ...change }) => change),
-    ...(blocked === null ? {} : { commitBlocked: blocked }),
+    ...commit,
   };
 }
 
@@ -143,20 +147,29 @@ export function commitBlocked(project: ProjectState): string | null {
   return errorCount > 0 ? `Kein Model Commit möglich: Das Projekt hat ${errorCount} Fehler.` : null;
 }
 
+/** What the kernel calls a component the scenes do not list, by the prefix of its ID. */
+const UNDRAWN_NAMES: Readonly<Record<string, string>> = {
+  freeform: "Freiform",
+  part: "Detail",
+  stair: "Treppe",
+};
+
 /** The Project Entities of `state` as {@link MockRecord}s, by ID; the merge (#363) uses them too. */
 export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
   const { project, attributes } = state;
   const records = new Map<string, MockRecord>();
   const entities = mockEntities(state);
-  const walls = project.scenes.flatMap((scene) => scene.walls);
-  const openings = project.scenes.flatMap((scene) => scene.openings ?? []);
+  // Of several with the same ID the first one counts.
+  const byId = <Shape extends { readonly entityId: string }>(shapes: readonly Shape[]) =>
+    new Map(shapes.map((shape) => [shape.entityId, shape] as const).reverse());
+  const walls = byId(project.scenes.flatMap((scene) => scene.walls));
+  const openings = byId(project.scenes.flatMap((scene) => scene.openings ?? []));
+  const slabs = byId(project.scenes.flatMap((scene) => scene.slabs ?? []));
   const undrawn = new Map(undrawnAmong(state.components).map((entry) => [entry.id, entry]));
   for (const [entityId, entity] of entities) {
-    const wall = walls.find((candidate) => candidate.entityId === entityId);
-    const opening = openings.find((candidate) => candidate.entityId === entityId);
-    const slab = project.scenes.some((scene) =>
-      (scene.slabs ?? []).some((candidate) => candidate.entityId === entityId),
-    );
+    const wall = walls.get(entityId);
+    const opening = openings.get(entityId);
+    const slab = slabs.has(entityId);
     const object = (name: string, hostId: string | null, record: JsonValue | null) =>
       records.set(entityId, {
         entityKind: "object3d",
@@ -194,7 +207,7 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
       // The scene has at most the mesh of a component no tool draws, whose ID names the kind; its
       // host stands in the Bauteil-Liste.
       const prefix = idForm(entityId)?.prefix;
-      const named = prefix === "freeform" ? "Freiform" : prefix === "part" ? "Detail" : "Bauteil";
+      const named = UNDRAWN_NAMES[prefix ?? ""] ?? "Bauteil";
       const listed = undrawn.get(entityId);
       const drawn = project.scenes.some((scene) =>
         scene.meshes.some((mesh) => mesh.entityId === entityId),
@@ -292,6 +305,9 @@ const WALL_RECORD_FIELDS: Readonly<Record<string, { label: string; kind: Paramet
 
 /** Likewise the fields of the record of a component no scene draws. */
 const UNDRAWN_RECORD_FIELDS: Readonly<Record<string, { label: string; kind: ParameterKind }>> = {
+  role: { label: "Rolle", kind: "text" },
+  "placement.coordinateFrame": { label: "Koordinatensystem", kind: "text" },
+  "references.baseStorey": { label: "Geschoss", kind: "storey" },
   "references.hostRef": { label: "Host", kind: "text" },
 };
 

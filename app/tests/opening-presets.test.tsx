@@ -419,8 +419,8 @@ test("a type of the presets the project lacks leaves the values changeable, and 
 
 // Like `tool_preset_components.rs` of the core (#551).
 test.each([
-  ["window", "frame", "window-type-099", "das Fenster", "„Baustoff Rahmen“ des Fensters"],
-  ["door", "leaf", "door-type-099", "die Tür", "„Baustoff Türblatt“ der Tür"],
+  ["window", "frame", "window-type-099", "das Fenster", "Baustoff Rahmen"],
+  ["door", "leaf", "door-type-099", "die Tür", "Baustoff Türblatt"],
 ] as const)(
   "a new %s replaces the Building Material of a part, the Layer and the type of the presets the project lacks",
   async (tool, part, typeRef, subject, material) => {
@@ -445,7 +445,7 @@ test.each([
         : await backend.createDoor({ ...place, hingeSide: "left", swingSide: "left" });
 
     expect(result.status === "ok" && result.data.notice).toBe(
-      `Den Baustoff „material-099“ der Voreinstellung gibt es im Projekt nicht; ${material} bleibt leer. ` +
+      `Den Baustoff „material-099“ der Voreinstellung gibt es im Projekt nicht; ${subject} hat keinen „${material}“. ` +
         `Den Layer „layer-099“ der Voreinstellung gibt es im Projekt nicht; ${subject} liegt auf „Wand“. ` +
         `Den Typ „${typeRef}“ der Voreinstellung gibt es im Projekt nicht; ${subject} trägt seine Werte selbst.`,
     );

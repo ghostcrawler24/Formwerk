@@ -27,7 +27,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Musterhaus with wall-001 on y = 0, 4 m long, and a box from (1, 2) to (3, 3) no tool draws. */
+/**
+ * Musterhaus with wall-001 on y = 0, 4 m long, and a box from (1, 2) to (3, 3) no tool draws, the
+ * Freiform.
+ */
 function freeformBackend(): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
   const scene = mockStoreyScene("storey-ground", [
@@ -134,6 +137,30 @@ test("the Working Changes and an issue name it like the core", async () => {
   expect(issueTextParts(`Zu #${FREEFORM}`, new Set())).toEqual([
     { kind: "text", text: "Zu " },
     { kind: "component", id: FREEFORM, current: null },
+  ]);
+});
+
+test("the Working Changes and an issue name a stair like the core (#603)", async () => {
+  const project = mockProject(FOLDER, "Musterhaus");
+  project.storeys.push({ id: "storey-001", name: "Obergeschoss", elevation: 3, height: 3 });
+  const backend = new MockBackendClient({ folders: { [FOLDER]: { project } } });
+  await backend.openProject(FOLDER);
+  await backend.createStair({
+    baseStorey: "storey-ground",
+    topStorey: "storey-001",
+    walkingLine: [
+      [0, 0],
+      [4, 0],
+    ],
+    parameters: [],
+  });
+
+  expect(await backend.workingChanges()).toMatchObject({
+    data: { entries: [{ entityId: "stair-001", name: "Treppe", operation: "created" }] },
+  });
+  expect(issueTextParts("Zu #stair-001", new Set())).toEqual([
+    { kind: "text", text: "Zu " },
+    { kind: "component", id: "stair-001", current: null },
   ]);
 });
 

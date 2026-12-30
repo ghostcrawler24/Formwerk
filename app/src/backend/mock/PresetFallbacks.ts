@@ -1,5 +1,5 @@
 /*
- * What a new wall, slab, window or door gets from the Werkzeug-Voreinstellungen in the mock,
+ * What a new wall, slab, window, door or stair gets from the Werkzeug-Voreinstellungen in the mock,
  * as in the core's `tool_presets.rs`: a reference the project lacks falls back, with a notice
  * for the UI, and only the settings that apply with the others stay.
  */
@@ -56,6 +56,10 @@ const KINDS = {
     genitive: "der Tür",
     typeKind: "doorType",
   },
+  stair: {
+    subject: "die Treppe",
+    genitive: "der Treppe",
+  },
 } as const satisfies Record<string, PresetKind>;
 
 /**
@@ -63,9 +67,10 @@ const KINDS = {
  * and the notice in the core's words if one of them fell back, because the project in `state`
  * lacks what it names: a Top Storey to none, a Layer to the first one, an Assembly to the
  * standard thickness without Building Material (one that is not for walls to the thickness of
- * `parameters`), a Building Material, also that of a part of a window or door (#638), and the
- * Surface of a side to none, a Line Type as {@link lineTypeFallback} says, a type to none, so
- * that the opening carries the values of the presets itself (#344).
+ * `parameters`), a Building Material, also that of a part of a window or door (#638) or of a
+ * stair (#604), and the Surface of a side to none, a Line Type as {@link lineTypeFallback} says,
+ * a type to none, so that the opening carries the values of the presets itself (#344). The
+ * Building Material of a part the component does not have stays as it is, without a notice.
  */
 export function newParameters(
   tool: keyof typeof KINDS,
@@ -130,12 +135,15 @@ export function newParameters(
       notices.push(`${missing("Den Layer")}; ${subject} liegt auf „${String(first.values.name)}“.`);
       value = first.id;
     } else if (kind === "buildingMaterial") {
-      // Of a part the label says whose it is, e.g. „Baustoff Rahmen“ (#638).
-      const without =
-        key === "materialRef"
-          ? `${subject} hat keinen Baustoff`
-          : `„${definition.label}“ ${genitive} bleibt leer`;
-      notices.push(`${missing("Den Baustoff")}; ${without}.`);
+      if (key === "materialRef") {
+        notices.push(`${missing("Den Baustoff")}; ${subject} hat keinen Baustoff.`);
+      } else if (applicableSettings(list, settings).some((setting) => setting.key === key)) {
+        // Of a part the label says whose it is, e.g. „Baustoff Rahmen“ (#638).
+        const { label } = definition;
+        notices.push(`${missing("Den Baustoff")}; ${subject} hat keinen „${label}“.`);
+      } else {
+        continue;
+      }
     } else if (kind === "surface") {
       notices.push(`${missing("Die Oberfläche")}; die Seite zeigt die Oberfläche des Baustoffs.`);
     } else if (kind === "lineType") {

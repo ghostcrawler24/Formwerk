@@ -200,6 +200,25 @@ fn thickness_outline_and_slopes_of_a_slab_have_each_their_command() {
 }
 
 #[test]
+fn the_width_and_the_walking_line_of_a_stair_have_each_their_command() {
+    let stair = "objects/stair-001/object.json";
+    assert_command(
+        "valid-stair",
+        stair,
+        "/parameters/width",
+        json!(1.2),
+        Some("changeObjectParameters"),
+    );
+    assert_command(
+        "valid-stair",
+        stair,
+        "/placement/walkingLine/1",
+        json!([5.6, 2.0]),
+        Some("editWalkingLine"),
+    );
+}
+
+#[test]
 fn the_fields_of_a_storey_have_the_command_for_storeys() {
     let command = Some("changeStoreys");
     assert_command(

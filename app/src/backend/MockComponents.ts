@@ -4,6 +4,7 @@ import type {
   ProjectState,
   SceneSlab,
 } from "./BackendClient";
+import { stairQuantities, stairStorey, type MockStair } from "./mock/Stairs";
 import { blockOf, type MockListedComponent } from "./mock/Undrawn";
 import { perimeter as ringPerimeter, pieceLength, ringPieces, signedArea } from "../plan/Polygon";
 
@@ -12,12 +13,14 @@ import { perimeter as ringPerimeter, pieceLength, ringPieces, signedArea } from 
  * names and further object types, which the mock otherwise lacks), else the walls, slabs,
  * windows and doors of the scenes of `project`, without names, each on the Storey whose scene
  * has it. A Subblock stands on the Storey of its topmost Block (#640).
+ * The stairs `stairs` the changes made (#604) follow, with their name.
  * The components among `lockedForAi` are locked for the AI, the others free (#225).
  */
 export function mockComponentList(
   project: ProjectState,
   listed: readonly ComponentEntry[] | undefined,
   lockedForAi: ReadonlySet<string> = new Set(),
+  stairs: readonly MockStair[] = [],
 ): ComponentEntry[] {
   const entries =
     listed !== undefined
@@ -41,7 +44,19 @@ export function mockComponentList(
             storeyId: scene.storeyId,
           })),
         ]);
-  const state = { project, components: listed };
+  const known = new Set(entries.map(({ id }) => id));
+  entries.push(
+    ...stairs
+      .filter(({ id }) => !known.has(id))
+      .map((stair): ComponentEntry => ({
+        id: stair.id,
+        objectType: "stair",
+        name: "Treppe",
+        storeyId: stairStorey(stair),
+        quantities: stairQuantities({ project }, stair),
+      })),
+  );
+  const state = { project, components: listed, stairs };
   // The core's list names neither the Layer nor the detail of a `part`.
   return entries.map(({ layerRef: _, detail: _detail, ...entry }: MockListedComponent) => {
     const storeyId = entry.hostId == null ? entry.storeyId : blockOf(state, entry.id).storeyId;

@@ -334,6 +334,8 @@
               "parameters": [
                 {
                   "path": "role",
+                  "label": "Rolle",
+                  "kind": "text",
                   "before": {
                     "state": "set",
                     "value": "block"
@@ -345,6 +347,8 @@
                 },
                 {
                   "path": "references.baseStorey",
+                  "label": "Geschoss",
+                  "kind": "storey",
                   "before": {
                     "state": "set",
                     "value": "storey-ground"
@@ -367,6 +371,8 @@
                 },
                 {
                   "path": "placement.coordinateFrame",
+                  "label": "Koordinatensystem",
+                  "kind": "text",
                   "before": {
                     "state": "set",
                     "value": "project"

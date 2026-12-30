@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, test, vi } from "vitest";
 
@@ -317,4 +317,25 @@ test("while an update is installed, „Nach Updates suchen…“ is disabled at 
   expect(startButton()).toBeDisabled();
   await openProject();
   expect(await menuEntry()).toBeDisabled();
+});
+
+test("a new version shows the bar while a project is still being opened (#614)", async () => {
+  const { backend, check } = backendWith(newVersion);
+  type Check = Awaited<ReturnType<typeof backend.checkForUpdate>>;
+  let answer: (result: Check) => void = () => {};
+  check.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  vi.spyOn(backend, "openProject").mockReturnValue(new Promise(() => {}));
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  await screen.findByRole("progressbar");
+
+  await act(async () => answer({ status: "ok", data: newVersion.available }));
+
+  expect(screen.getByText(notice)).toBeInTheDocument();
+  expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  // The lock of the opening does not hold for a search on demand either.
+  fireEvent.click(startButton());
+  await waitFor(() => expect(startButton()).toBeEnabled());
+  expect(check).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

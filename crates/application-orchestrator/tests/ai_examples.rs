@@ -77,6 +77,8 @@ fn command_name(change: &ProposedChange) -> &'static str {
         ProposedChange::SaveAsType(_) => "saveAsType",
         ProposedChange::ChangeOpeningTypes { .. } => "changeOpeningTypes",
         ProposedChange::MoveIntoBlock(_) => "moveIntoBlock",
+        ProposedChange::CreateStair(_) => "createStair",
+        ProposedChange::EditWalkingLine(_) => "editWalkingLine",
     }
 }
 
@@ -92,6 +94,7 @@ const COMMANDS: &[&str] = &[
     "createSlab",
     "createSlabCutout",
     "createSlabFromWalls",
+    "createStair",
     "createWall",
     "createWalls",
     "createWindow",
@@ -99,6 +102,7 @@ const COMMANDS: &[&str] = &[
     "deleteObjects",
     "editSlabOutline",
     "editSlabSlope",
+    "editWalkingLine",
     "fitOpenings",
     "flipOpenings",
     "joinCorners",

@@ -25,9 +25,8 @@ import "./BranchThreeDView.css";
 /**
  * The 3D view on the Model Branch `branch` (#393), only to look at: the core draws it from the
  * state of the last commit of the branch, without a checkout (`branchModelScene`), anew with
- * every `reload` and with every Model Commit, and shown once the mesh store has its meshes
- * (#622). As the floor plan on a branch (see
- * `BranchFloorPlan`) it has the band „Nur lesbar: <branch>“ with the button „Zu <branch>
+ * every new state of the project and with every Model Commit, and shown once the mesh store
+ * has its meshes (#622). As the floor plan on a branch (see `BranchFloorPlan`) it has the band „Nur lesbar: <branch>“ with the button „Zu <branch>
  * wechseln“ in its head (once switched, the 3D view of the current branch is shown), stays on
  * its branch (shown as the 3D view of the current branch while its branch is current) and is
  * dropped by the workspace once the branch is deleted, with the 3D view of the current branch
@@ -43,7 +42,6 @@ import "./BranchThreeDView.css";
 export function BranchThreeDView({
   branch,
   branches,
-  reload,
   pointerStyle,
   compareColors,
   compare,
@@ -51,7 +49,6 @@ export function BranchThreeDView({
   branch: string;
   /** The Model Branches of the project, empty until the core answered. */
   branches: readonly ModelBranch[];
-  reload: unknown;
   pointerStyle: ViewportPointerStyle;
   /** The colours of the Compare Mode, from the working environment (#391). */
   compareColors: ViewportCompareColours;
@@ -61,7 +58,7 @@ export function BranchThreeDView({
   const backend = useBackend();
   const meshStore = useMeshStore();
   const contract = useLayoutContract();
-  const loadAgain = useBranchReload(reload);
+  const loadAgain = useBranchReload();
   useReturnWhenDeleted(branch, THREE_D_VIEW);
   const [loaded, setLoaded] = useState<AllStoreysScene | null>(null);
   // Why the core gives no 3D view, e.g. a branch deleted meanwhile.

@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -13,6 +14,7 @@ use serde_json::Value;
 use crate::branch_codes::BRANCH_CODES_RECORD;
 use crate::cad_attributes::CadAttributeKind;
 use crate::cad_validation::{validate_cad_records, validate_object_cad_references};
+use crate::checked_objects::CheckedObjects;
 use crate::comment_thread::validate_comment_threads;
 use crate::component::component_module;
 use crate::component_kind::{ComponentKind, ComponentRole};
@@ -29,7 +31,7 @@ use crate::representation::{
     STOREYS_RECORD, block_folder_path, documentation_object_reference, object_host_reference,
     string_field,
 };
-use crate::{Object3d, ProjectRecord, ProjectSnapshot, Storey, format_project_record_path};
+use crate::{Object3d, ProjectRecord, ProjectSnapshot, format_project_record_path};
 
 pub(crate) const RECORD_SCHEMA_VERSION: i64 = 1;
 /// How far a Storey height may be from the distance to the next Storey, in metres.
@@ -63,17 +65,34 @@ pub struct ValidationRuns {
 }
 
 impl ValidationRuns {
-    /// [`validate_project`] of `snapshot` as one more run.
-    pub(crate) fn validate(&mut self, snapshot: &ProjectSnapshot) -> ValidationReport {
+    /// The validation of `snapshot` as one more run: [`ValidationReport::after`] the report
+    /// `known` of another state of the project, or without one [`validate_project`].
+    pub(crate) fn validate(
+        &mut self,
+        snapshot: &ProjectSnapshot,
+        known: Option<&ValidationReport>,
+    ) -> ValidationReport {
         let start = Instant::now();
-        let report = validate_project(snapshot);
+        let report = match known {
+            Some(known) => known.after(snapshot),
+            None => validate_project(snapshot),
+        };
         self.count += 1;
         self.duration += start.elapsed();
         report
     }
 }
 
+/// Checks every rule on all of `snapshot`. Where another state of the project is validated
+/// already, [`ValidationReport::after`] gives the same report with fewer checks.
 pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
+    report_of(snapshot, CheckedObjects::of(snapshot))
+}
+
+/// The report of `snapshot`, whose 3D Objects have the checks `objects`: these and the rules of
+/// everything else, which always run on the whole project. They look at whole lists or at the
+/// few records that are no 3D Object.
+fn report_of(snapshot: &ProjectSnapshot, objects: CheckedObjects) -> ValidationReport {
     let mut diagnostics = Vec::new();
 
     for relative_path in REQUIRED_PROJECT_RECORDS {
@@ -86,7 +105,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_branch_codes_record(snapshot, &mut diagnostics);
     validate_cad_records(snapshot, &mut diagnostics);
     validate_asset_records(snapshot, &mut diagnostics);
-    validate_object_records(snapshot, &mut diagnostics);
+    diagnostics.extend(objects.diagnostics().cloned());
     validate_entity_id_forms(snapshot, &mut diagnostics);
     validate_view_records(snapshot, &mut diagnostics);
     validate_annotation_object_records(snapshot, &mut diagnostics);
@@ -104,7 +123,10 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
         .map(|diagnostic| diagnostic.with_project_context(snapshot))
         .collect();
 
-    ValidationReport { diagnostics }
+    ValidationReport {
+        diagnostics,
+        objects: Arc::new(objects),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,12 +135,40 @@ pub enum ValidationStatus {
     Invalid,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The diagnostics of a state of the project. Two reports are equal if these are.
+#[derive(Debug, Clone)]
 pub struct ValidationReport {
     diagnostics: Vec<ValidationDiagnostic>,
+    /// The checks of the 3D Objects with the state they belong to, for [`Self::after`].
+    objects: Arc<CheckedObjects>,
 }
 
+impl PartialEq for ValidationReport {
+    fn eq(&self, other: &Self) -> bool {
+        self.diagnostics == other.diagnostics
+    }
+}
+
+impl Eq for ValidationReport {}
+
 impl ValidationReport {
+    /// The report of `after`, exactly as [`validate_project`] gives it, made from this one of
+    /// another state of the project (#632): a 3D Object is checked again only if something its
+    /// checks looked up is another now (`checked_objects.rs`). What changed the project from the
+    /// one state to the other does not count; they may also be many changes apart or in the
+    /// other order.
+    pub fn after(&self, after: &ProjectSnapshot) -> Self {
+        report_of(after, self.objects.after(after))
+    }
+
+    /// The paths of the records of the 3D Objects that were checked for this report, in their
+    /// order; [`Self::after`] took over the checks of all others.
+    pub fn checked_objects(&self) -> impl Iterator<Item = &Path> {
+        self.objects
+            .checked_again()
+            .map(ProjectRecord::relative_path)
+    }
+
     pub fn status(&self) -> ValidationStatus {
         if self
             .diagnostics_of(ValidationSeverity::Error)
@@ -525,42 +575,39 @@ fn validate_asset_id(
     }
 }
 
-fn validate_object_records(
+/// The checks of the 3D Object in `record`, in the order of their diagnostics; none for a record
+/// without readable JSON. What they depend on beside the record they look up in `snapshot`
+/// alone, which notes it (`checked_objects.rs`).
+pub(crate) fn check_object(
     snapshot: &ProjectSnapshot,
-    diagnostics: &mut Vec<ValidationDiagnostic>,
-) {
-    let storey_ids = snapshot
-        .storeys()
-        .iter()
-        .map(Storey::id)
-        .collect::<BTreeSet<_>>();
+    record: &ProjectRecord,
+) -> Vec<ValidationDiagnostic> {
+    let mut diagnostics = Vec::new();
+    let Some(json) = record.json() else {
+        return diagnostics;
+    };
 
-    for record in snapshot.object_records() {
-        let Some(json) = record.json() else {
-            continue;
-        };
-
-        require_schema_version(record, json, diagnostics);
-        validate_object_id(record, json, diagnostics);
-        validate_object_cad_references(record, json, snapshot, diagnostics);
-        validate_object_type(record, json, diagnostics);
-        validate_id_prefix(record, json, diagnostics);
-        validate_id_form(record, json, "3D Object", snapshot, diagnostics);
-        validate_object_role(record, json, diagnostics);
-        validate_role_compatibility(record, json, diagnostics);
-        validate_storey_references(record, json, &storey_ids, diagnostics);
-        validate_host_relationship(record, json, snapshot, diagnostics);
-        validate_host_chain(record, json, snapshot, diagnostics);
-        // The description, of every kind alike (#283).
-        diagnostics.extend(crate::component::description::validate(record, json));
-        // The Renovation Status, of every kind alike (#319).
-        diagnostics.extend(crate::component::renovation::validate(record, json));
-        // The checks of its kind, e.g. „Öffnung passt in die Wand“ (#261).
-        if let Some(module) = component_module(&ComponentKind::of_record(json)) {
-            diagnostics.extend(module.validate(snapshot, record, json));
-        }
-        diagnostics.extend(crate::ai_access::ai_access_error(record, json));
+    require_schema_version(record, json, &mut diagnostics);
+    validate_object_id(record, json, &mut diagnostics);
+    validate_object_cad_references(record, json, snapshot, &mut diagnostics);
+    validate_object_type(record, json, &mut diagnostics);
+    validate_id_prefix(record, json, &mut diagnostics);
+    validate_id_form(record, json, "3D Object", snapshot, &mut diagnostics);
+    validate_object_role(record, json, &mut diagnostics);
+    validate_role_compatibility(record, json, &mut diagnostics);
+    validate_storey_references(record, json, snapshot, &mut diagnostics);
+    validate_host_relationship(record, json, snapshot, &mut diagnostics);
+    validate_host_chain(record, json, snapshot, &mut diagnostics);
+    // The description, of every kind alike (#283).
+    diagnostics.extend(crate::component::description::validate(record, json));
+    // The Renovation Status, of every kind alike (#319).
+    diagnostics.extend(crate::component::renovation::validate(record, json));
+    // The checks of its kind, e.g. „Öffnung passt in die Wand“ (#261).
+    if let Some(module) = component_module(&ComponentKind::of_record(json)) {
+        diagnostics.extend(module.validate(snapshot, record, json));
     }
+    diagnostics.extend(crate::ai_access::ai_access_error(record, json));
+    diagnostics
 }
 
 fn validate_object_id(
@@ -667,7 +714,10 @@ fn validate_entity_id_forms(
     snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
-    for record in snapshot.records() {
+    // Almost all records are 3D Objects, and comparing the path of each with all of these was
+    // half of a validation after a change (#632).
+    let others = (snapshot.records().iter()).filter(|record| !record.is_object_record());
+    for record in others {
         let path = record.relative_path();
         let Some(json) = record.json() else {
             continue;
@@ -797,7 +847,7 @@ fn validate_role_compatibility(
 fn validate_storey_references(
     record: &ProjectRecord,
     json: &Value,
-    storey_ids: &BTreeSet<&str>,
+    snapshot: &ProjectSnapshot,
     diagnostics: &mut Vec<ValidationDiagnostic>,
 ) {
     if string_field(json, "role") != Some(ComponentRole::Block.record_text()) {
@@ -816,7 +866,7 @@ fn validate_storey_references(
         return;
     };
 
-    if !storey_ids.contains(base_storey) {
+    if snapshot.first_storey(base_storey).is_none() {
         diagnostics.push(ValidationDiagnostic::error(
             Some(record.relative_path().to_path_buf()),
             format!("baseStorey references missing Storey {base_storey}"),
@@ -827,7 +877,7 @@ fn validate_storey_references(
         .get("references")
         .and_then(|references| string_field(references, "topStorey"))
     {
-        if !storey_ids.contains(top_storey) {
+        if snapshot.first_storey(top_storey).is_none() {
             diagnostics.push(ValidationDiagnostic::error(
                 Some(record.relative_path().to_path_buf()),
                 format!("topStorey references missing Storey {top_storey}"),

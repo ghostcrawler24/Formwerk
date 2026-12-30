@@ -1,9 +1,10 @@
 //! The Werkzeug-Voreinstellungen: the start values of a tool's new components, per user, in
 //! the user-local folder beside the recently used projects, so they never land in Git and
-//! outlast a restart. „Wand anlegen“, „Decke anlegen“, „Fenster anlegen“ and „Tür anlegen“ take
-//! them, and a reference the open project lacks falls back with a notice instead of blocking
-//! the component ([`new_parameters`], one way for every kind over its parameter list; where a
-//! kind wants something else, its [`project_kernel::ComponentModule`] says so).
+//! outlast a restart. „Wand anlegen“, „Decke anlegen“, „Fenster anlegen“, „Tür anlegen“ and
+//! „Treppe anlegen“ take them, and a reference the open project lacks falls back with a notice
+//! instead of blocking the component ([`new_parameters`], one way for every kind over its
+//! parameter list; where a kind wants something else, its [`project_kernel::ComponentModule`]
+//! says so).
 //!
 //! `tool-presets.json` holds one object per tool, with the keys of its parameter list
 //! and `null` for none; the description of a component is never one
@@ -304,17 +305,18 @@ fn fallback(
             (Some(ParameterValue::Text(first.id().to_string())), notice)
         }
         CadAttributeKind::BuildingMaterial => {
-            // Of a part the label says whose it is, e.g. „Baustoff Rahmen“.
-            let without = if definition.key == "materialRef" {
-                format!("{subject} hat keinen Baustoff")
+            let reason = missing("Den Baustoff");
+            // That of a part, e.g. „Baustoff Stufe“ of a stair (#604) or „Baustoff Rahmen“ of a
+            // window (#638), by its label; of a part the component does not have it counts for
+            // nothing.
+            let notice = if definition.key == "materialRef" {
+                format!("{reason}; {subject} hat keinen Baustoff.")
+            } else if applies(definition, parameters) {
+                format!("{reason}; {subject} hat keinen „{}“.", definition.label)
             } else {
-                format!(
-                    "„{}“ {} bleibt leer",
-                    definition.label,
-                    kind.display_name_genitive()
-                )
+                return None;
             };
-            (None, format!("{}; {without}.", missing("Den Baustoff")))
+            (None, notice)
         }
         CadAttributeKind::Surface => {
             let notice = format!(
@@ -338,6 +340,17 @@ fn fallback(
         _ => return None,
     };
     Some((Fallback::Value(value), notice))
+}
+
+/// Whether the parameter `definition` applies with the values `parameters` give; a condition on a
+/// parameter they lack is no reason against it.
+fn applies(definition: &ParameterDefinition, parameters: &[ParameterSetting]) -> bool {
+    definition.condition.as_ref().is_none_or(|condition| {
+        parameters
+            .iter()
+            .find(|other| other.key == condition.key)
+            .is_none_or(|other| condition.holds(other.value.clone().map(Into::into).as_ref()))
+    })
 }
 
 /// The kind `kind` in the middle of a sentence, e.g. „die Wand“, „das Fenster“.

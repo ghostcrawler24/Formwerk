@@ -5,6 +5,7 @@
 
 import type { ComponentEntry, Criterion, ProjectState } from "../BackendClient";
 import type { MockProjectState } from "./MockProject";
+import { stairsOf, stairStorey } from "./Stairs";
 import {
   criterionHolds,
   idProperties,
@@ -20,7 +21,7 @@ export type MockListedComponent = ComponentEntry & {
 };
 
 /** The kinds the scenes of the mock have; the others stand only in its Bauteil-Liste. */
-const KINDS_IN_SCENES: readonly string[] = ["wall", "slab", "window", "door"];
+const KINDS_IN_SCENES: readonly string[] = ["wall", "slab", "window", "door", "stair"];
 
 /** Those of `listed` of a kind no scene draws. */
 export function undrawnAmong(
@@ -30,7 +31,7 @@ export function undrawnAmong(
 }
 
 /** What of the state of the mock says which component sits in which. */
-type Hosting = Pick<MockProjectState, "components"> & { readonly project: ProjectState };
+type Hosting = Pick<MockProjectState, "components" | "stairs"> & { readonly project: ProjectState };
 
 /**
  * The hosts above the component `id` in `state`, from its own up to its topmost Block, like the
@@ -56,7 +57,7 @@ export function hostsAbove({ project, components }: Hosting, id: string): string
 /**
  * The topmost Block of the component `id` in `state`, itself for a Block, and the Storey that
  * stands on, like `HostChain::top` and `HostChain::base_storey` in the core (#640); without a
- * Storey where neither a scene nor the Bauteil-Liste says one.
+ * Storey where no scene, no stair and not the Bauteil-Liste says one.
  */
 export function blockOf(
   state: Hosting,
@@ -66,8 +67,16 @@ export function blockOf(
   const scene = state.project.scenes.find((scene) =>
     [...scene.walls, ...(scene.slabs ?? [])].some(({ entityId }) => entityId === block),
   );
+  const stair = stairsOf(state).find((other) => other.id === block);
   const listed = state.components?.find((entry) => entry.id === block);
-  return { id: block, storeyId: scene?.storeyId ?? listed?.storeyId ?? null };
+  return {
+    id: block,
+    storeyId:
+      scene?.storeyId ??
+      (stair === undefined ? undefined : stairStorey(stair)) ??
+      listed?.storeyId ??
+      null,
+  };
 }
 
 /** The path of the record of the component `id`, in the folder of its topmost Block. */

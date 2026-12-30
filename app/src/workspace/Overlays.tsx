@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { ModelBranch, StoreyScene } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useAnswerEffect } from "../project/ProjectContext";
 import type { ViewportOverlay } from "../viewport";
 import { branchColour } from "./BranchViews";
 import "./Overlays.css";
@@ -21,24 +22,23 @@ export function overlayBranches(branches: readonly ModelBranch[], own: string | 
 /**
  * The floor plans of the Storey `storeyId` on the branches `overlaid`, as the overlays of a
  * viewport, each in the colour of its branch (see {@link branchColour} with `seen`): from the
- * state of the last commit of the branch (`branchScene`, no checkout), anew with every new
- * `reload`. A branch the core gives no plan for, e.g. one without that Storey, draws nothing.
+ * state of the last commit of the branch (`branchScene`, no checkout), anew whenever that
+ * may be another one. A branch the core gives no plan for, e.g. one without that Storey,
+ * draws nothing.
  */
 export function useOverlays({
   storeyId,
   overlaid,
   seen,
-  reload,
 }: {
   storeyId: string;
   overlaid: readonly string[];
   seen: readonly string[];
-  reload: unknown;
 }): readonly ViewportOverlay[] {
   const backend = useBackend();
   const [scenes, setScenes] = useState<ReadonlyMap<string, StoreyScene>>(() => new Map());
   const wanted = overlaid.join("\n");
-  useEffect(() => {
+  useAnswerEffect(["repository"], () => {
     let current = true;
     const branches = wanted === "" ? [] : wanted.split("\n");
     void Promise.all(
@@ -58,7 +58,7 @@ export function useOverlays({
     return () => {
       current = false;
     };
-  }, [backend, storeyId, wanted, reload]);
+  }, [backend, storeyId, wanted]);
   return useMemo(
     () =>
       overlaid.flatMap((branch): ViewportOverlay[] => {

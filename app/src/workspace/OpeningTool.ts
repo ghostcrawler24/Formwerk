@@ -169,7 +169,7 @@ export function useOpeningTool(
   const [anchor, setAnchor] = useSessionSetting(description.anchor);
   const toolPresets = useToolPresets({ tool, label, title, context });
   // The types with their values, and the previews of the fields.
-  const attributes = useCadAttributeLists(on, scene);
+  const attributes = useCadAttributeLists(on);
   const { loaded } = toolPresets;
   const next = useMemo(
     () => (loaded === null ? null : nextOpening(description, loaded, attributes)),

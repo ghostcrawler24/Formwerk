@@ -6,9 +6,9 @@
 use std::fs;
 
 use application_orchestrator::{
-    CadAttributeEdit, ChangeOperation, ChangeValidation, NewSlab, Orchestrator, OutlinePoint,
-    ParameterKind, ParameterSetting, ParameterState, ParameterValue, WallEnd, WallEndRef,
-    WorkingChange,
+    CadAttributeEdit, ChangeOperation, ChangeValidation, NewSlab, NewStair, Orchestrator,
+    OutlinePoint, ParameterKind, ParameterSetting, ParameterState, ParameterValue, StoreyEntry,
+    WallEnd, WallEndRef, WorkingChange,
 };
 use serde_json::{Value, json};
 
@@ -465,6 +465,59 @@ fn each_level_deleted_with_a_wall_has_an_entry_of_its_own() {
             ("wall-001", "Wand", None),
             ("window-001", "Fenster", Some("wall-001")),
         ]
+    );
+}
+
+/// The Walking Line of a moved stair is named „Lauflinie“ and shown like an axis (#609).
+#[test]
+fn the_walking_line_of_a_stair_has_a_label_and_kind() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    let storey = |id: Option<&str>, name: &str, elevation: f64| StoreyEntry {
+        id: id.map(str::to_string),
+        name: name.to_string(),
+        elevation,
+        height: 2.8,
+    };
+    assert_accepted(
+        &orchestrator
+            .change_storeys(&[
+                storey(Some("storey-ground"), "Erdgeschoss", 0.0),
+                storey(None, "Obergeschoss", 2.8),
+            ])
+            .unwrap(),
+    );
+    let parameters = orchestrator.tool_presets("stair").unwrap();
+    assert_accepted(
+        &orchestrator
+            .create_stair(&NewStair {
+                base_storey: "storey-ground".to_string(),
+                top_storey: "storey-001".to_string(),
+                walking_line: vec![[1.0, 2.0], [5.2, 2.0]],
+                parameters,
+            })
+            .unwrap(),
+    );
+    orchestrator.model_commit("Treppe", "").unwrap();
+
+    assert_accepted(
+        &orchestrator
+            .move_objects(&["stair-001".to_string()], [0.0, 1.0])
+            .unwrap(),
+    );
+
+    let changes = orchestrator.working_changes().unwrap();
+    let [line] = &entry(&changes.entries, "stair-001").parameters[..] else {
+        panic!("expected only the Walking Line, got {changes:?}");
+    };
+    assert_eq!(
+        (line.path.as_str(), line.label.as_deref(), line.kind),
+        (
+            "placement.walkingLine",
+            Some("Lauflinie"),
+            Some(ParameterKind::Axis)
+        )
     );
 }
 

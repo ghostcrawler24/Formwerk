@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type {
   CadAttributeList,
@@ -8,6 +8,8 @@ import type {
   SceneOpening,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useAnswerEffect, useLoad } from "../project/ProjectContext";
+import { parameterListOf } from "../project/questions";
 import {
   useInfobox,
   type InfoboxField,
@@ -158,7 +160,7 @@ export interface InfoboxTypeValues {
  * The fields of the infobox for the selected window (#332) or door (#335): with exactly one
  * component selected and that one an opening of `openings`, the fields of {@link windowFields}
  * for it by the parameter list of its kind, in
- * the units of the project, loaded anew with every new scene; a change goes to the core as
+ * the units of the project, loaded anew with every new state; a change goes to the core as
  * `changeObjectParameters` (the Undo Step „Einstellungen ändern“), after `onChange`, and the
  * answer to `handleChange`; „In Typ übernehmen“ and „Auf Typ zurücksetzen“ at a value the
  * opening overrides (#345) likewise. Otherwise nothing, and nothing while `hidden` (the tool
@@ -178,6 +180,7 @@ export function useWindowInfobox({
   handleChange: ChangeHandler;
 }): void {
   const backend = useBackend();
+  const load = useLoad();
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [selectedId] = !hidden && selection.ids.size === 1 ? selection.ids : [];
@@ -189,12 +192,12 @@ export function useWindowInfobox({
     parameters: ParameterDefinition[];
     values: ObjectParameter[];
   } | null>(null);
-  useEffect(() => {
+  useAnswerEffect(["components"], () => {
     if (windowId === null) {
       return;
     }
     let current = true;
-    void Promise.all([backend.parameterList(kind), backend.objectParameters([windowId])]).then(
+    void Promise.all([load(parameterListOf(kind)), backend.objectParameters([windowId])]).then(
       ([parameters, values]) => {
         if (current) {
           setLoaded(
@@ -208,9 +211,9 @@ export function useWindowInfobox({
     return () => {
       current = false;
     };
-  }, [backend, windowId, kind, openings]);
-  // The types to choose with their previews (#344), anew with every new scene.
-  const attributes = useCadAttributeLists(windowId !== null, openings);
+  }, [backend, load, windowId, kind]);
+  // The types to choose with their previews (#344), anew with every new state.
+  const attributes = useCadAttributeLists(windowId !== null);
   const fields =
     windowId === null || loaded === null || loaded.windowId !== windowId
       ? []

@@ -139,7 +139,7 @@ impl ChangedEntities {
 }
 
 /// The CAD Attributes of `snapshot` with their kind and ID, by which a reference names them.
-fn cad_entries_of(
+pub(crate) fn cad_entries_of(
     snapshot: &ProjectSnapshot,
 ) -> impl Iterator<Item = ((CadAttributeKind, &str), &CadAttribute)> {
     snapshot
@@ -150,7 +150,7 @@ fn cad_entries_of(
 
 /// Adds the ID (`id_of` its key) of each entity that is not the same among `before` and `after`,
 /// of several with one key the first, to `changed`, and of one that was not there to `new`.
-fn compare<'s, K: Copy + Eq + Hash, T: PartialEq + 's>(
+pub(crate) fn compare<'s, K: Copy + Eq + Hash, T: PartialEq + 's>(
     before: impl Iterator<Item = (K, &'s T)>,
     after: impl Iterator<Item = (K, &'s T)>,
     id_of: impl Fn(K) -> &'s str,

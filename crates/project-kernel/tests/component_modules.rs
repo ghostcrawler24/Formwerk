@@ -317,7 +317,7 @@ fn a_door_has_its_bounding_box_in_the_wall_and_its_quantities() {
 
 #[test]
 fn every_known_kind_names_its_checks_across_records_as_short_sentences() {
-    assert_eq!(ComponentKind::KNOWN.len(), 7);
+    assert_eq!(ComponentKind::KNOWN.len(), 8);
     for kind in ComponentKind::KNOWN {
         let rules = module(kind.clone()).rules();
         assert!(!rules.is_empty(), "{kind:?} names no rule");
@@ -358,7 +358,11 @@ fn every_kind_names_its_roles_its_connections_and_whether_the_list_shows_its_qua
     );
     assert_eq!(
         kinds_where(|module| module.roles() == [ComponentRole::Block]),
-        [ComponentKind::Wall, ComponentKind::Slab]
+        [
+            ComponentKind::Wall,
+            ComponentKind::Slab,
+            ComponentKind::Stair
+        ]
     );
     assert_eq!(
         kinds_where(|module| { module.roles() == [ComponentRole::Block, ComponentRole::Subblock] }),
@@ -388,7 +392,8 @@ fn every_kind_names_its_roles_its_connections_and_whether_the_list_shows_its_qua
         [
             ComponentKind::Slab,
             ComponentKind::Window,
-            ComponentKind::Door
+            ComponentKind::Door,
+            ComponentKind::Stair
         ]
     );
 }

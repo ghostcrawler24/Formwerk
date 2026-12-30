@@ -1,5 +1,8 @@
-import type { GeometryHint, ProjectDiagnostic } from "../backend/BackendClient";
+import { memo, useMemo } from "react";
+
+import type { ProjectDiagnostic, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useProject } from "../project/ProjectContext";
 import type { ChangeHandler } from "./Changes";
 import { useCurrentSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import type { HintEnvironment } from "./WorkEnvironment";
@@ -68,18 +71,19 @@ export const SUBBLOCK_DETACHED_CODE = "subblockDetached";
  * the button „In Wand einpassen“, which sends that change for the opening and gives the
  * answer to `handleChange`.
  */
-export function ValidationPanel({
-  diagnostics,
-  geometryHints,
+export const ValidationPanel = memo(function ValidationPanel({
+  hints,
   targets,
   handleChange,
 }: {
-  diagnostics: readonly ProjectDiagnostic[];
-  geometryHints: readonly GeometryHint[];
+  /** The group „Hinweise“ of the working environment, see {@link shownDiagnostics}. */
+  hints: HintEnvironment;
   targets: SelectionTargets;
   handleChange: ChangeHandler;
 }) {
   const backend = useBackend();
+  const { diagnostics: all, geometryHints } = useProject(findingsOf);
+  const diagnostics = useMemo(() => shownDiagnostics(all, hints), [all, hints]);
   const target = useCurrentSelectionTarget(targets);
   const show = (entityId: string) => {
     target?.select([entityId], "replace");
@@ -144,7 +148,12 @@ export function ValidationPanel({
       </tbody>
     </table>
   );
-}
+});
+
+const findingsOf = ({ diagnostics, geometryHints }: ProjectState) => ({
+  diagnostics,
+  geometryHints,
+});
 
 /** Whether `diagnostic` is a hint of the group „Hinweise“ of the working environment. */
 function isHint(diagnostic: ProjectDiagnostic): boolean {

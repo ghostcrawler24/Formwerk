@@ -74,9 +74,14 @@ pub(crate) fn field_definition(
 fn record_field(path: &str) -> Option<(String, ParameterKind)> {
     let (label, kind) = match path {
         "name" => ("Name", ParameterKind::Text),
+        "role" => ("Rolle", ParameterKind::Text),
+        "placement.coordinateFrame" => ("Koordinatensystem", ParameterKind::Text),
         "placement.axis" => ("Achse", ParameterKind::Axis),
         "placement.outline" => ("Umriss", ParameterKind::Outline),
+        "placement.walkingLine" => ("Lauflinie", ParameterKind::Axis),
+        "references.baseStorey" => ("Geschoss", ParameterKind::Storey),
         "references.hostRef" => ("Host", ParameterKind::Text),
+        "parameters.hostPosition" => ("Stelle im Host", ParameterKind::Integer),
         "references.connections" => ("Anschlüsse", ParameterKind::Connections),
         "references.connections.start" => ("Anschluss Anfang", ParameterKind::Connection),
         "references.connections.end" => ("Anschluss Ende", ParameterKind::Connection),

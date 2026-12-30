@@ -117,12 +117,10 @@ export function onBranchDeleted(listener: (name: string) => void): () => void {
  * greyed out with the reason (#503); the list still shows.
  */
 export function GitBranches({
-  project,
   onChanged,
   onMergeStarted,
   onOpenView,
 }: {
-  project: ProjectState;
   onChanged: (state: ProjectState) => void;
   onMergeStarted: (merge: MergeState, moved?: readonly MovedId[]) => void;
   onOpenView: (branch: string) => string | null;
@@ -131,7 +129,7 @@ export function GitBranches({
   const activity = useBackendActivity();
   const locked = useLockReason();
   const contract = useLayoutContract();
-  const { loaded, set } = useBranches(project);
+  const { loaded, set } = useBranches();
   // A new branch changes no file; the state of the project anew lets everything that shows
   // the current branch, like the status bar, load it again.
   const created = (branches: readonly ModelBranch[]) => {
@@ -1075,12 +1073,12 @@ function ChangeBranchCodeDialog({
 /**
  * The current branch in the status bar (#360): a button with its name that shows the panel
  * „Git“ (`panel`) with the list of its branch button folded out (#376), the same list. It
- * loads anew with every new `project`; without a current branch (a repository on no branch) or
+ * loads anew with every new state; without a current branch (a repository on no branch) or
  * before the answer it shows nothing.
  */
-export function CurrentBranchButton({ project, panel }: { project: ProjectState; panel: string }) {
+export function CurrentBranchButton({ panel }: { panel: string }) {
   const contract = useLayoutContract();
-  const { loaded } = useBranches(project);
+  const { loaded } = useBranches();
   const current =
     loaded.kind === "loaded" ? loaded.branches.find((branch) => branch.current) : undefined;
   if (current === undefined) {

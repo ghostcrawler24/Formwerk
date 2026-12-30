@@ -1,7 +1,7 @@
 //! Das abgeleitete Modell eines Stands (M26, #496, #497): the typed parameters of all walls,
-//! slabs and openings of a [`ProjectSnapshot`] and the bodies that decide which of them are cut
-//! against each other, derived together once (ADR 0004). Whoever needs more than one kind of
-//! them, or needs them at several places, derives the model once and shares it, e.g. all
+//! slabs, stairs and openings of a [`ProjectSnapshot`] and the bodies that decide which of them
+//! are cut against each other, derived together once (ADR 0004). Whoever needs more than one
+//! kind of them, or needs them at several places, derives the model once and shares it, e.g. all
 //! component sources of a scene in an `Arc`, the geometry and the quantities of the
 //! Bauteil-Liste ([`crate::component_quantities`]). The snapshot does not keep it:
 //! another snapshot has another model. The one of the state after a change is made from the
@@ -24,21 +24,24 @@ use crate::component::component_module;
 use crate::component::opening::corner::OpeningCorner;
 use crate::component::opening::typed::{OpeningParameters, OpeningsByWall, opening_with_inputs};
 use crate::component::slab::typed::{SlabParameters, slab_with_inputs};
+use crate::component::stair::typed::{StairParameters, stair_with_inputs};
 use crate::component_kind::ComponentKind;
 use crate::derivation::{WallParameters, wall_with_inputs};
 use crate::host_chain::HostChain;
 use crate::intersection_group::{JoinBodies, JoinBody};
 
-/// The typed parameters of every wall, slab and opening of a snapshot whose values are
+/// The typed parameters of every wall, slab, stair and opening of a snapshot whose values are
 /// readable, each kind as its own function gives it and in the same order:
-/// [`crate::derive_wall_parameters`], [`crate::derive_slab_parameters`] and
-/// [`crate::derive_opening_parameters`], which stay for a caller that needs only one kind.
+/// [`crate::derive_wall_parameters`], [`crate::derive_slab_parameters`],
+/// [`crate::derive_stair_parameters`] and [`crate::derive_opening_parameters`], which stay for a
+/// caller that needs only one kind.
 ///
 /// The default is the model of a state without any 3D Object.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DerivedModel {
     walls: ById<WallParameters>,
     slabs: ById<SlabParameters>,
+    stairs: ById<StairParameters>,
     openings: ById<OpeningParameters>,
     join_bodies: JoinBodies,
     /// By the position of the 3D Object in the snapshot; none in a model without some of its
@@ -63,7 +66,7 @@ impl DerivedAgain {
         self.model
     }
 
-    /// The IDs of the walls, slabs, windows and doors that were derived for it, also of those
+    /// The IDs of the walls, slabs, stairs, windows and doors that were derived for it, also of those
     /// whose values are not readable, in the order of the snapshot's 3D Objects. All others are
     /// taken from the model before.
     pub fn components(&self) -> &[String] {
@@ -196,17 +199,19 @@ impl DerivedModel {
         }
 
         let by_wall = OpeningsByWall::of(&openings.entries);
-        let (mut walls, mut slabs) = (Vec::new(), Vec::new());
+        let (mut walls, mut slabs, mut stairs) = (Vec::new(), Vec::new(), Vec::new());
         for (position, object) in objects() {
-            let is_wall = match object.kind() {
-                ComponentKind::Wall => true,
-                ComponentKind::Slab => false,
-                _ => continue,
-            };
+            if !matches!(
+                object.kind(),
+                ComponentKind::Wall | ComponentKind::Slab | ComponentKind::Stair
+            ) {
+                continue;
+            }
             if let Some(kept) = kept[position] {
                 dependencies[position] = Arc::clone(&self.dependencies[kept]);
                 walls.extend(self.walls.at(kept).map(|wall| (position, wall.clone())));
                 slabs.extend(self.slabs.at(kept).map(|slab| (position, slab.clone())));
+                stairs.extend(self.stairs.at(kept).map(|stair| (position, stair.clone())));
                 continue;
             }
             let (Some(module), Some((record, json))) = (
@@ -218,14 +223,21 @@ impl DerivedModel {
             let partners = join_bodies.all_partners(position);
             let inputs = module.cache_inputs(snapshot, json, &partners);
             dependencies[position] = Arc::new(Dependencies::of(snapshot, object, &inputs));
-            if is_wall {
-                let met = join_bodies.partners(position, &ComponentKind::Slab);
-                let wall = wall_with_inputs(snapshot, record, json, &by_wall, met, &inputs);
-                walls.extend(wall.map(|wall| (position, wall)));
-            } else {
-                let met = join_bodies.partners(position, &ComponentKind::Wall);
-                let slab = slab_with_inputs(snapshot, record, json, met, &inputs);
-                slabs.extend(slab.map(|slab| (position, slab)));
+            match object.kind() {
+                ComponentKind::Wall => {
+                    let met = join_bodies.partners(position, &ComponentKind::Slab);
+                    let wall = wall_with_inputs(snapshot, record, json, &by_wall, met, &inputs);
+                    walls.extend(wall.map(|wall| (position, wall)));
+                }
+                ComponentKind::Slab => {
+                    let met = join_bodies.partners(position, &ComponentKind::Wall);
+                    let slab = slab_with_inputs(snapshot, record, json, met, &inputs);
+                    slabs.extend(slab.map(|slab| (position, slab)));
+                }
+                _ => {
+                    let stair = stair_with_inputs(snapshot, record, json, &inputs);
+                    stairs.extend(stair.map(|stair| (position, stair)));
+                }
             }
         }
 
@@ -238,6 +250,7 @@ impl DerivedModel {
             model: Self {
                 walls: ById::of(walls, WallParameters::entity_id),
                 slabs: ById::of(slabs, SlabParameters::entity_id),
+                stairs: ById::of(stairs, StairParameters::entity_id),
                 openings,
                 join_bodies,
                 dependencies,
@@ -257,6 +270,7 @@ impl DerivedModel {
         Self {
             walls: ById::of(walls.collect(), WallParameters::entity_id),
             slabs: self.slabs.clone(),
+            stairs: self.stairs.clone(),
             openings: self.openings.clone(),
             join_bodies: self.join_bodies.clone(),
             dependencies: Vec::new(),
@@ -270,6 +284,11 @@ impl DerivedModel {
 
     pub fn slabs(&self) -> &[SlabParameters] {
         &self.slabs.entries
+    }
+
+    /// The stairs whose layout can be made ([`crate::StairLayout::of`]).
+    pub fn stairs(&self) -> &[StairParameters] {
+        &self.stairs.entries
     }
 
     /// The windows and doors of all walls.
@@ -286,6 +305,11 @@ impl DerivedModel {
     /// The slab with the ID `id`, like [`Self::wall`].
     pub fn slab(&self, id: &str) -> Option<&SlabParameters> {
         self.slabs.get(id)
+    }
+
+    /// The stair with the ID `id`, like [`Self::wall`].
+    pub fn stair(&self, id: &str) -> Option<&StairParameters> {
+        self.stairs.get(id)
     }
 
     /// The window or door with the ID `id`, like [`Self::wall`].

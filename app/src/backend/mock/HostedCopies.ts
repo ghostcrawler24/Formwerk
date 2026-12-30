@@ -6,9 +6,9 @@
 
 import { idForm } from "./Ids";
 import {
-  entityIdsOf,
   highestNumber,
   numberedId,
+  objectIdsOf,
   type MockIdNumbers,
   type MockProjectState,
 } from "./MockProject";
@@ -17,7 +17,7 @@ import { slabsOf } from "./Slabs";
 import { undrawnAmong, type MockListedComponent } from "./Undrawn";
 
 /** What of a state of the mock is copied: that of the open project, or that of the Zwischenablage. */
-export type MockCopySource = Pick<MockProjectState, "project" | "parameters" | "components">;
+export type MockCopySource = Pick<MockProjectState, "project" | "parameters" | "components" | "stairs">;
 
 /**
  * The new IDs of `rounds` copies of the components `entityIds` of `source` and of what sits in
@@ -32,13 +32,14 @@ export function idsOfCopies(
   rounds: number,
   numbers: MockIdNumbers,
 ): { renamed: ReadonlyMap<string, string>[]; numbers: Partial<MockIdNumbers> } {
-  const ids = [...entityIdsOf(state.project), ...(state.components ?? []).map(({ id }) => id)];
+  const ids = [...objectIdsOf(state), ...(state.components ?? []).map(({ id }) => id)];
   const counted = new Map<string, number>(
     Object.entries({
       wall: numbers.wall,
       slab: numbers.slab,
       window: numbers.window ?? 0,
       door: numbers.door ?? 0,
+      stair: numbers.stair ?? 0,
     }),
   );
   const nextId = (id: string, kind: string): string => {
@@ -70,6 +71,7 @@ export function idsOfCopies(
       slab: counted.get("slab"),
       window: counted.get("window"),
       door: counted.get("door"),
+      stair: counted.get("stair"),
     },
   };
 }

@@ -96,9 +96,9 @@ pub fn objects_locked_for_ai(snapshot: &ProjectSnapshot) -> BTreeSet<String> {
         .collect()
 }
 
-/// The text of `record` as an input of a wall, a slab or an opening (their cache keys): without
-/// the AI Access, which shapes no component, as „AI Access ändern“ writes the record when it
-/// frees it. So neither locking nor freeing a component the kernel wrote builds it anew (#618).
+/// The text of `record` as an input of a wall, a slab, a stair or an opening (their cache keys):
+/// without the AI Access, which shapes no component, as „AI Access ändern“ writes the record when
+/// it frees it. So neither locking nor freeing a component the kernel wrote builds it anew (#618).
 pub(crate) fn text_without_ai_access(record: &ProjectRecord) -> Cow<'_, str> {
     match record.json().and_then(Value::as_object) {
         Some(json) if json.contains_key(FIELD) => {

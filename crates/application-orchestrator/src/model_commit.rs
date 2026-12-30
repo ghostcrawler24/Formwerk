@@ -44,7 +44,7 @@ impl Orchestrator {
         let on_disk = self.is_on_disk_read_anew(&project.snapshot);
         let other = self.state_in_folder(project, on_disk)?;
         let (snapshot, report) = project.state_or(other.as_deref());
-        if let Some(blocked) = commit_blocked(&self.report_for_commit(snapshot, report)?) {
+        if let Some(blocked) = commit_blocked(&self.report_for_commit(project, snapshot, report)) {
             return Err(blocked);
         }
         if !self
