@@ -6,12 +6,18 @@
  */
 
 import type { SceneMesh, SceneStair, StoreyScene } from "../BackendClient";
-import { StairLayoutError, stairOutlines, type StairLayout } from "../../plan/StairLayout";
+import {
+  StairLayoutError,
+  stairLayout,
+  stairOutlines,
+  type StairLayout,
+  type StairShape,
+} from "../../plan/StairLayout";
 import type { MockProjectState } from "./MockProject";
 import { mockSlabMesh } from "./Scene";
 import { handrailAxes } from "./StairHandrail";
 import { stairPlan } from "./StairPlan";
-import { layoutOf, stairStorey, stairsOf, type MockStair } from "./Stairs";
+import { shapeOf, stairStorey, stairsOf, type MockStair } from "./Stairs";
 
 /** The Line Type of what lies above the cut plane, which the scene brings along like the core. */
 export const HIDDEN_LINE_TYPE = "builtin:hidden";
@@ -22,16 +28,24 @@ const SOLID_FILL = "builtin:solid";
 /** Height of the cut plane of the floor plan above the Storey in the mock (metres). */
 const CUT_PLANE = 1.1;
 
-/** The stairs on the Storey `storeyId` whose layout can be made, each with it. */
+/** The stairs on the Storey `storeyId` whose layout can be made, each with it and its shape. */
 function laidOut(
   state: MockProjectState,
   storeyId: string,
-): { readonly stair: MockStair; readonly layout: StairLayout }[] {
+): {
+  readonly stair: MockStair;
+  readonly shape: StairShape;
+  readonly layout: StairLayout;
+}[] {
   return stairsOf(state)
     .filter((stair) => stairStorey(stair) === storeyId)
     .flatMap((stair) => {
-      const layout = layoutOf(state, stair);
-      return layout === null || layout instanceof StairLayoutError ? [] : [{ stair, layout }];
+      const shape = shapeOf(state, stair);
+      if (shape === null) {
+        return [];
+      }
+      const layout = stairLayout(shape);
+      return layout instanceof StairLayoutError ? [] : [{ stair, shape, layout }];
     });
 }
 
@@ -42,9 +56,10 @@ export function stairParts(
 ): { stairs: SceneStair[]; meshes: SceneMesh[] } {
   const found = laidOut(state, storeyId);
   return {
-    stairs: found.map(({ stair: { id, walkingLine } }) => ({
+    stairs: found.map(({ stair: { id }, shape: { walkingLine, ...shape } }) => ({
       entityId: id,
       walkingLine: walkingLine.map(([x, y]) => [x, y]),
+      shape,
     })),
     meshes: found.map(({ stair, layout }) => stairMesh(state, stair, layout)),
   };

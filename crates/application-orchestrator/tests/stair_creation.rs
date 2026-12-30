@@ -120,6 +120,18 @@ fn the_scene_of_its_base_storey_has_the_stair_with_its_walking_line() {
         json!([{
             "entityId": "stair-001",
             "walkingLine": line,
+            // What decides its layout, for the preview of the Pet Palette (#610).
+            "shape": {
+                "form": "landing",
+                "walkingLineSide": "center",
+                "width": 1.0,
+                "base": 0.0,
+                "top": 2.8,
+                "landingLength": null,
+                "rise": { "kind": "targetRiser", "length": 0.175 },
+                "riserCount": null,
+                "going": null
+            },
             "locked": false,
             "aiAccess": "free"
         }])

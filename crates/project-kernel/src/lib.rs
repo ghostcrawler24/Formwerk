@@ -81,6 +81,7 @@ mod storey_move;
 mod surface_catalog;
 mod transform;
 mod validation;
+mod walking_line_edit;
 mod wall_adjust;
 mod wall_creation;
 mod wall_curve;
@@ -242,6 +243,7 @@ pub use validation::{
     ValidationDiagnostic, ValidationReport, ValidationRuns, ValidationSeverity, ValidationStatus,
     validate_project,
 };
+pub use walking_line_edit::{WalkingLineEdit, WalkingLineOperation};
 pub use wall_adjust::{WallAdjust, parallel_to_target};
 pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;

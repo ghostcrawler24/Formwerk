@@ -403,6 +403,12 @@ pub enum ProjectChange {
     /// Storey that is not above the Base Storey and entries the project lacks are Validation
     /// Errors that block it.
     CreateStair(crate::NewStair),
+    /// „Lauflinie bearbeiten“ (#610): an edit of the Walking Line of a stair, with the operation
+    /// as data (see [`crate::WalkingLineOperation`]): „Knick einfügen“, „Punkt der Lauflinie
+    /// verschieben“ or „Knick löschen“, which also names its Undo Step. A point the Walking Line
+    /// lacks and one of the last two deleted are an invalid change; a Walking Line on which no
+    /// stair can be built is a Validation Error that blocks it.
+    EditWalkingLine(crate::WalkingLineEdit),
 }
 
 /// Input of „Wand anlegen“, in metres.

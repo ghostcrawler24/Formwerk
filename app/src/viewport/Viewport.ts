@@ -45,6 +45,7 @@ import {
   WebGLRenderer,
 } from "three";
 
+import { StairLayoutError, stairEdges, stairLayout } from "../plan/StairLayout";
 import { axisArc, referenceLinePoints } from "../plan/WallPlan";
 import { measured, PROFILE_MEASURES } from "../profile";
 import { leavesKeysAlone } from "../shortcuts/useShortcuts";
@@ -67,7 +68,7 @@ import {
   type GesturePointer,
   type GestureState,
 } from "./Gestures";
-import { hitInRectangle, hitTest, type Hit, type HitBody } from "./HitTest";
+import { hitInRectangle, hitTest, type Hit, type HitBody, type HitStair } from "./HitTest";
 import { PointerLayer } from "./PointerLayer";
 import {
   AREA_OPACITY,
@@ -100,6 +101,7 @@ import type {
   ViewportOverlay,
   ViewportScene,
   ViewportSlab,
+  ViewportStair,
   ViewportWall,
 } from "./ViewportTypes";
 
@@ -189,6 +191,8 @@ export class Viewport {
   #walls: readonly ViewportWall[] = [];
   /** The slabs of the scene in plan, whose points, edges (#309) and slope arrows (#314) a click can hit. */
   #slabs: readonly ViewportSlab[] = [];
+  /** The stairs of the scene in plan, whose Walking Line and edges (#610) a click can hit. */
+  #stairs: readonly HitStair[] = [];
   readonly #fillMaterial: MeshBasicMaterial;
   readonly #outlineMaterial: LineBasicMaterial;
   readonly #highlightFillMaterial: MeshBasicMaterial;
@@ -221,7 +225,10 @@ export class Viewport {
   /** The floor plan's cut of the scene; `null` for a scene that shows its meshes. */
   #plan:
     | (Required<
-        Omit<ViewportScene, "meshes" | "walls" | "slabs" | "lines" | "renovationColors">
+        Omit<
+          ViewportScene,
+          "meshes" | "walls" | "slabs" | "stairs" | "lines" | "renovationColors"
+        >
       > & {
         readonly lines: readonly ViewportLine[] | null;
         readonly renovationColors: readonly ViewportRenovationColor[] | null;
@@ -445,6 +452,7 @@ export class Viewport {
   #showScene(scene: ViewportScene): void {
     this.#walls = structuredClone(scene.walls ?? []);
     this.#slabs = structuredClone(scene.slabs ?? []);
+    this.#stairs = (scene.stairs ?? []).map(hitStair);
     if (scene.outlines !== undefined) {
       this.#plan = structuredClone({
         cutPolygons: scene.cutPolygons ?? [],
@@ -842,6 +850,7 @@ export class Viewport {
       comparison: this.#comparisonShapes.content(),
       referenceLines: this.#referenceLines(),
       slabHandles: this.#slabHandles(),
+      stairHandles: this.#stairHandles(),
       plan: this.#planContent,
       grid: this.#gridContent,
       pointer: this.#pointer.shape(),
@@ -1233,10 +1242,16 @@ export class Viewport {
 
   /**
    * What a click at `point` hits: the topmost component, or none, every hotspot there and all
-   * components there, see {@link hitTest}; of the walls and slabs only those with a display mesh.
+   * components there, see {@link hitTest}; of the walls, slabs and stairs only those
+   * with a display mesh.
    */
   #hitAt(point: ProjectPoint): Hit {
-    const shapes = { walls: this.#shownWalls(), slabs: this.#shownSlabs(), bodies: this.#bodies };
+    const shapes = {
+      walls: this.#shownWalls(),
+      slabs: this.#shownSlabs(),
+      stairs: this.#shownStairs(),
+      bodies: this.#bodies,
+    };
     return hitTest(shapes, point, this.#pixelsPerMetre);
   }
 
@@ -1244,6 +1259,12 @@ export class Viewport {
   #shownSlabs(): ViewportSlab[] {
     const shown = new Set(this.#objects.children.map((object) => object.name));
     return this.#slabs.filter((slab) => shown.has(slab.entityId));
+  }
+
+  /** The stairs of the scene that are shown; one without shows nothing to hit. */
+  #shownStairs(): HitStair[] {
+    const shown = new Set(this.#objects.children.map((object) => object.name));
+    return this.#stairs.filter((stair) => shown.has(stair.entityId));
   }
 
   /** Reports `entityIds` to {@link ViewportOptions.onHover} if they are other than before. */
@@ -1786,7 +1807,7 @@ export class Viewport {
         overScene(new Points(handles, this.#handleMaterial)),
       );
     }
-    for (const { points } of this.#slabHandles()) {
+    for (const { points } of [...this.#slabHandles(), ...this.#stairHandles()]) {
       const handles = new BufferGeometry().setFromPoints(
         points.map((point) => new Vector3(point.x, point.y, 0)),
       );
@@ -1806,6 +1827,16 @@ export class Viewport {
         points: [slab.outline, ...(slab.cutouts ?? [])].flatMap((ring) =>
           ring.map(({ point: [x, y] }) => ({ x, y })),
         ),
+      }));
+  }
+
+  /** The handles of the highlighted stairs that have a display mesh (#610): the line's points. */
+  #stairHandles(): { entityId: string; points: ProjectPoint[] }[] {
+    return this.#shownStairs()
+      .filter((stair) => this.#highlighted.has(stair.entityId))
+      .map(({ entityId, walkingLine }) => ({
+        entityId,
+        points: walkingLine.map(([x, y]) => ({ x, y })),
       }));
   }
 
@@ -1934,6 +1965,16 @@ export function createRenderer(
     console.error("The viewport cannot draw: WebGL 2 is not available.", error);
     return null;
   }
+}
+
+/** What a click can hit of `stair` (#610); one without a layout has no edges. */
+function hitStair({ entityId, walkingLine, shape }: ViewportStair): HitStair {
+  const layout = stairLayout({ ...shape, walkingLine });
+  return {
+    entityId,
+    walkingLine: structuredClone(walkingLine),
+    edges: layout instanceof StairLayoutError ? [] : stairEdges(layout),
+  };
 }
 
 function clampScale(pixelsPerMetre: number): number {

@@ -46,6 +46,7 @@ use crate::stair_creation::create_stair;
 use crate::storey_change::change_storeys;
 use crate::storey_move::move_to_storeys;
 use crate::transform::{Transformation, transform_objects};
+use crate::walking_line_edit::edit_walking_line;
 use crate::wall_adjust::adjust_walls;
 use crate::wall_creation::{create_wall, create_walls};
 use crate::wall_curve::curve_wall;
@@ -537,6 +538,12 @@ impl ProjectChange {
                 "Die Treppe wurde nicht angelegt",
                 move |snapshot| create_stair(snapshot, stair),
             ),
+            Self::EditWalkingLine(edit) => {
+                let (title, failure) = edit.operation.title_and_failure();
+                ChangeDescription::new(title, failure, move |snapshot| {
+                    edit_walking_line(snapshot, edit)
+                })
+            }
         }
     }
 }

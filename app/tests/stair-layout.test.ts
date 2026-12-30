@@ -4,6 +4,7 @@ import {
   StairLayoutError,
   builtWalkingLine,
   runOutline,
+  stairEdges,
   stairLayout,
   type StairLayout,
   type StairShape,
@@ -110,4 +111,25 @@ test("without room for its landings there is no stair, with the reason", () => {
     reason: "pieceTooShort",
     message: "placement.walkingLine is too short after point 1 for the landings of its width",
   });
+});
+
+test("the edges run beside the Walking Line along runs and landings, and none lies on the line (#610)", () => {
+  expect(stairEdges(layout(shape([[1, 2], [5.2, 2]])))).toEqual([
+    { side: "right", from: [1, 1.5], to: [5.2, 1.5], outwards: [0, -1] },
+    { side: "left", from: [1, 2.5], to: [5.2, 2.5], outwards: [-0, 1] },
+  ]);
+  // With the line on the left edge only the right one is beside it.
+  expect(stairEdges(layout(shape([[1, 2], [5.2, 2]], { walkingLineSide: "left" })))).toEqual([
+    { side: "right", from: [1, 1], to: [5.2, 1], outwards: [0, -1] },
+  ]);
+  // Around a corner to the left the right edge goes on over the landing.
+  const right = stairEdges(layout(shape([[0, 0], [2.6, 0], [2.6, 2.6]]))).filter(
+    ({ side }) => side === "right",
+  );
+  const directions = right.map(({ outwards: [x, y] }) => [Math.round(x), Math.round(y) + 0]);
+  expect(directions).toHaveLength(4);
+  const outside = right.every(
+    ({ from, to }) => from[1] === -0.5 || from[0] === 3.1 || to[0] === 3.1,
+  );
+  expect(outside).toBe(true);
 });

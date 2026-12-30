@@ -11,6 +11,7 @@ import {
   StairLayoutError,
   stairLayout,
   type StairLayout,
+  type StairShape,
 } from "../../plan/StairLayout";
 import { roundCoordinate } from "../../plan/WallPlan";
 import type { MockAttributeEntry, MockAttributes } from "./Attributes";
@@ -86,13 +87,10 @@ function extentOf(state: MockProjectState, { values }: MockStair): [number, numb
 }
 
 /**
- * The layout of `stair` in the project of `state`, or why it has none; `null` without a Storey
- * at its base or its top.
+ * What decides the layout of `stair` in the project of `state`; `null` without a Storey at its
+ * base or its top.
  */
-export function layoutOf(
-  state: MockProjectState,
-  stair: MockStair,
-): StairLayout | StairLayoutError | null {
+export function shapeOf(state: MockProjectState, stair: MockStair): StairShape | null {
   const { walkingLine, values } = stair;
   const extent = extentOf(state, stair);
   if (extent === null) {
@@ -101,7 +99,7 @@ export function layoutOf(
   const [base, top] = extent;
   const optional = (key: string) => (typeof values[key] === "number" ? Number(values[key]) : null);
   const stepRule = values.riserMode === "stepRule";
-  return stairLayout({
+  return {
     form: String(values.form),
     walkingLine,
     walkingLineSide: String(values.walkingLineSide),
@@ -115,7 +113,19 @@ export function layoutOf(
     },
     riserCount: optional("riserCountOverride"),
     going: optional("goingOverride"),
-  });
+  };
+}
+
+/**
+ * The layout of `stair` in the project of `state`, or why it has none; `null` without a Storey
+ * at its base or its top.
+ */
+export function layoutOf(
+  state: MockProjectState,
+  stair: MockStair,
+): StairLayout | StairLayoutError | null {
+  const shape = shapeOf(state, stair);
+  return shape === null ? null : stairLayout(shape);
 }
 
 /** The values of the stair `id` with the computed ones; `null` if it is no stair. */

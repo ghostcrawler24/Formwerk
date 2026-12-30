@@ -160,6 +160,59 @@ export function builtWalkingLine({ runs, landings }: StairLayout): Point[] {
   ];
 }
 
+/** A straight piece of an edge of a stair. */
+export interface StairEdge {
+  /** Seen upwards. */
+  readonly side: "left" | "right";
+  readonly from: Point;
+  readonly to: Point;
+  /** Away from the stair across the edge, of length 1. */
+  readonly outwards: Point;
+}
+
+/**
+ * The edges of the runs and landings of `layout` beside its Walking Line, from the bottom to the
+ * top; none on a side where the Walking Line is the edge (`walkingLineSide`).
+ */
+export function stairEdges({ edgeDistances, runs, landings }: StairLayout): StairEdge[] {
+  const [left, right] = edgeDistances;
+  const along = (
+    [dx, dy]: Point,
+    onRight: [Point, Point],
+    onLeft: [Point, Point],
+  ): StairEdge[] => {
+    const edges: StairEdge[] = [];
+    if (right > 0) {
+      edges.push({ side: "right", from: onRight[0], to: onRight[1], outwards: [dy, -dx] });
+    }
+    if (left > 0) {
+      edges.push({ side: "left", from: onLeft[0], to: onLeft[1], outwards: [-dy, dx] });
+    }
+    return edges;
+  };
+  return [
+    ...runs.flatMap((run) => {
+      const outline = runOutline(run);
+      return outline === null
+        ? []
+        : along(run.direction, [outline[0], outline[1]], [outline[3], outline[2]]);
+    }),
+    ...landings.flatMap(({ path, sides: [rights, lefts] }) =>
+      path.slice(1).flatMap((to, index) => {
+        const from = path[index];
+        const length = distance(from, to);
+        return length <= PLANE_TOLERANCE
+          ? []
+          : along(
+              [(to[0] - from[0]) / length, (to[1] - from[1]) / length],
+              [rights[index], rights[index + 1]],
+              [lefts[index], lefts[index + 1]],
+            );
+      }),
+    ),
+  ];
+}
+
 function layoutOf(shape: StairShape): StairLayout {
   if (shape.form !== "landing") {
     throw new StairLayoutError("form", `parameters.form ${shape.form} cannot be built yet, only landing`);

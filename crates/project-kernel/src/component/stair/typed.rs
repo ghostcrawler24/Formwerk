@@ -35,9 +35,7 @@ pub struct StairParameters {
     entity_id: String,
     base_storey: String,
     top_storey: String,
-    width: f64,
-    walking_line: Vec<Point>,
-    walking_line_side: WalkingLineSide,
+    shape: StairShape,
     layout: StairLayout,
     construction: StairConstruction,
     tread: StairTread,
@@ -134,16 +132,15 @@ pub fn derive_stair_parameters(snapshot: &ProjectSnapshot) -> Vec<StairParameter
         .filter_map(|object| {
             let record = snapshot.record(object.record_path())?;
             let json = record.json()?;
-            let layout = stair_layout(snapshot, json).ok()?;
+            let shape = stair_shape(snapshot, json);
+            let layout = StairLayout::of(&shape).ok()?;
             let references = json.get("references")?;
             let inputs = component_module(object.kind())?.cache_inputs(snapshot, json, &[]);
             Some(StairParameters {
                 entity_id: object.id().to_string(),
                 base_storey: string_field(references, "baseStorey")?.to_string(),
                 top_storey: string_field(references, "topStorey")?.to_string(),
-                width: length_of(WIDTH, json),
-                walking_line: walking_line(json)?,
-                walking_line_side: walking_line_side(json),
+                shape,
                 layout,
                 construction: construction(snapshot, json),
                 tread: StairTread {
@@ -302,17 +299,23 @@ impl StairParameters {
 
     /// The width of its runs and landings (metres).
     pub fn width(&self) -> f64 {
-        self.width
+        self.shape.width
     }
 
     /// The Walking Line in plan as drawn, from the Antritt up to the Austritt; how it is built
     /// says [`StairLayout::walking_line`].
     pub fn walking_line(&self) -> &[Point] {
-        &self.walking_line
+        &self.shape.walking_line
     }
 
     pub fn walking_line_side(&self) -> WalkingLineSide {
-        self.walking_line_side
+        self.shape.walking_line_side
+    }
+
+    /// What its layout is made from: its Walking Line, its width, its heights and what decides
+    /// its risers.
+    pub fn shape(&self) -> &StairShape {
+        &self.shape
     }
 
     /// Its runs, landings and steps with their heights.

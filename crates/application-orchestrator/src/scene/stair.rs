@@ -6,14 +6,16 @@
 use std::sync::Arc;
 
 use geometry::{GeometryEngine, StairBody};
-use project_kernel::{DerivedModel, StairConstruction, StairMaterial, StairParameters};
+use project_kernel::{
+    DerivedModel, StairConstruction, StairMaterial, StairParameters, StairRise, StairShape,
+};
 
 use super::plan::{HIDDEN_LINE_TYPE, PlanAttributes, SOLID_FILL};
 use super::source::{ComponentSource, PlanPieces};
 use super::stair_plan::StairPlan;
 use super::types::{
     GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
-    SceneLine, SceneMesh, SceneOutline, SceneStair,
+    SceneLine, SceneMesh, SceneOutline, SceneStair, SceneStairRise, SceneStairShape,
 };
 use crate::AiAccess;
 
@@ -151,9 +153,29 @@ impl ComponentSource for StairSource {
         Some(SceneStair {
             entity_id: self.entity_id().to_string(),
             walking_line: self.stair().walking_line().to_vec(),
+            shape: self.stair().shape().into(),
             locked: false,
             ai_access: AiAccess::Free,
         })
+    }
+}
+
+impl From<&StairShape> for SceneStairShape {
+    fn from(shape: &StairShape) -> Self {
+        Self {
+            form: shape.form.record_text().to_string(),
+            walking_line_side: shape.walking_line_side.record_text().to_string(),
+            width: shape.width,
+            base: shape.base,
+            top: shape.top,
+            landing_length: shape.landing_length,
+            rise: match shape.rise {
+                StairRise::TargetRiser(length) => SceneStairRise::TargetRiser { length },
+                StairRise::StepRule(length) => SceneStairRise::StepRule { length },
+            },
+            riser_count: shape.riser_count,
+            going: shape.going,
+        }
     }
 }
 

@@ -18,7 +18,7 @@ use crate::{
     CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewStair,
     NewWall, NewWindow, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost, OpeningTypeSave,
     OpeningTypeValue, ParameterSetting, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
-    WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
+    WalkingLineEdit, WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
 
 /// The name of the tool „Änderung vorschlagen“.
@@ -280,6 +280,15 @@ pub enum ProposedChange {
     /// its bounds, or the line has no room for the landings and treads. The hole in the slab above is a command of its own
     /// (createSlabCutout).
     CreateStair(NewStair),
+    /// „Lauflinie bearbeiten“: one operation on the Walking Line of the stair `stairId`, by the
+    /// `kind` of the `operation`: insertPoint (a new corner at `point` on the piece `segment`),
+    /// movePoint (point `index` goes to `to`) and deletePoint (point `index` goes), named after
+    /// them „Knick einfügen“, „Punkt der Lauflinie verschieben“, „Knick löschen“. Points and
+    /// pieces are counted from 0 from the Antritt; piece i runs from point i to point i + 1. The
+    /// width and the other values stay (changeObjectParameters changes them), risers, going and
+    /// landings follow. Blocked when it is no stair, the line lacks the point or piece or would
+    /// lose one of its last two points, or it then has no room for the landings and treads.
+    EditWalkingLine(WalkingLineEdit),
 }
 
 /// The input of the tool „Änderung vorschlagen“.
@@ -435,6 +444,7 @@ impl ProposedChange {
                 ProjectChange::ChangeOpeningTypes(edits.iter().map(Into::into).collect())
             }
             Self::CreateStair(stair) => ProjectChange::CreateStair(stair.for_kernel(snapshot).0),
+            Self::EditWalkingLine(edit) => ProjectChange::EditWalkingLine(edit.for_kernel()),
         }
     }
 }

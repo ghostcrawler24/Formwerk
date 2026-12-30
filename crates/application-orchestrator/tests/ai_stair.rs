@@ -117,6 +117,7 @@ fn describe_type_explains_the_rules_and_the_terms_of_the_stair() {
         "riserCountOverride (ganze Zahl ab 2) gewinnt",
         "An jedem Knick der Lauflinie liegt ein Podest",
         "createStair legt eine Treppe",
+        "editWalkingLine ändert die Lauflinie",
     ] {
         assert!(stair.contains(said), "{said}\n{stair}");
     }
@@ -175,4 +176,54 @@ fn the_ai_creates_a_stair_and_makes_it_wider_in_one_undo_step() {
     let undone = orchestrator.undo().unwrap();
     assert_eq!(undone.state.undo_steps, Vec::<String>::new());
     assert!(!path.exists());
+}
+
+/// An order without a network connection in Full Access: a corner in the straight Walking Line of
+/// `stair-001`, then its end moved, so that the stair has a landing.
+#[test]
+fn the_ai_gives_a_stair_a_corner_in_one_undo_step() {
+    hide_machine_git_configuration();
+    let edit = |operation: Value| {
+        json!({ "name": "propose_change", "arguments": { "change": {
+            "type": "editWalkingLine",
+            "stairId": "stair-001",
+            "operation": operation
+        } } })
+    };
+    let script = json!([
+        { "toolCalls": [edit(json!({
+            "kind": "insertPoint", "segment": 0, "point": [3.5, 2.0]
+        }))] },
+        { "toolCalls": [edit(json!({ "kind": "movePoint", "index": 2, "to": [3.5, 5.0] }))] },
+        { "text": "Die Treppe hat jetzt ein Podest an der Ecke." }
+    ])
+    .to_string();
+    let user_data = UserDataFolder::new();
+    let project = fixture_project("valid-stair");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    let provider = Arc::new(ScriptedProvider::from_json(&script).unwrap());
+    orchestrator.add_ai_provider("fake", "Fake", provider);
+    let orchestrator = Mutex::new(orchestrator);
+    let order = AiOrder {
+        max_rounds: None,
+        text: "Führe die Treppe um die Ecke".to_string(),
+        mode: AiMode::FullAccess,
+        provider: None,
+        model: None,
+    };
+    let path = project.path().join("objects/stair-001/object.json");
+    let walking_line = || -> Value {
+        let stair: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        stair["placement"]["walkingLine"].clone()
+    };
+
+    let end = run_ai_order(&orchestrator, &order, &AiCancel::new());
+
+    assert_eq!(end.status, AiOrderStatus::Answered, "{:?}", end.lines);
+    assert_eq!(walking_line(), json!([[1.0, 2.0], [3.5, 2.0], [3.5, 5.0]]));
+    let mut orchestrator = orchestrator.into_inner().unwrap();
+    let undone = orchestrator.undo().unwrap();
+    assert_eq!(undone.state.undo_steps, Vec::<String>::new());
+    assert_eq!(walking_line(), json!([[1.0, 2.0], [5.2, 2.0]]));
 }

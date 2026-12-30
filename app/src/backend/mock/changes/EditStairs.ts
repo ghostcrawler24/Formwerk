@@ -64,7 +64,7 @@ function listed(state: MockProjectState, ids: readonly string[]): MockStair[] | 
  * The outcome with the stairs `changed` in place of those with their IDs: nothing if all are as
  * they were, and blocked by a locked Layer or the kernel's Validation Errors of one of them.
  */
-function withChanged(
+export function withChanged(
   state: MockProjectState,
   changed: readonly MockStair[],
   notice: string | null = null,

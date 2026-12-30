@@ -14,7 +14,7 @@
 //! `slab_creation.rs`, „Aussparung anlegen“ in `slab_cutout.rs`, „Umriss bearbeiten“ in
 //! `slab_edit.rs`, „Decke aus Wänden“ in `slab_from_walls.rs`, the operations on the slope
 //! of a slab in `slab_slope.rs`, „Fenster anlegen“ in `window_creation.rs`, „Tür anlegen“ in `door_creation.rs`,
-//! „Treppe anlegen“ in `stair_creation.rs`),
+//! „Treppe anlegen“ in `stair_creation.rs`, „Lauflinie bearbeiten“ in `walking_line_edit.rs`),
 //! `storey_change.rs` („Geschosse ändern“, on the path of `changes.rs`), `parameters.rs`
 //! (parameter lists and „Einstellungen ändern“, on the same path), `project_settings.rs`
 //! (the Project Settings and „Projekt-Einstellungen ändern“, on the same path),
@@ -124,6 +124,7 @@ mod storey_move;
 mod take_over;
 mod tool_presets;
 mod transform;
+mod walking_line_edit;
 mod wall_adjust;
 mod wall_creation;
 mod wall_curve;
@@ -204,6 +205,7 @@ pub use scene::{ComponentSource, PlanAttributes, PlanPieces};
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
 pub use scene::{OpeningKind, Protrusion, SceneCorner, SceneOpening, SceneReveal};
+pub use scene::{SceneStairRise, SceneStairShape};
 pub use slab_creation::{NewSlab, OutlinePoint};
 pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
@@ -214,6 +216,7 @@ pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStor
 pub use state::{ProjectIdAlias, ProjectPenSet};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
+pub use walking_line_edit::{WalkingLineEdit, WalkingLineOperation};
 pub use wall_adjust::WallAdjust;
 pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;

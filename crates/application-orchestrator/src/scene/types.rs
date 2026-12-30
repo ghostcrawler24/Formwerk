@@ -334,6 +334,38 @@ impl SceneSlab {
     }
 }
 
+/// What the layout of a stair is made from beside its Walking Line (#610), as the kernel reads it
+/// from the parameters and the Storeys of the stair (`StairShape`); lengths in metres.
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneStairShape {
+    /// Its form (`parameters.form`), e.g. `landing`.
+    pub form: String,
+    /// Where the Walking Line lies in the run, seen upwards: `center`, `left` or `right`.
+    pub walking_line_side: String,
+    /// The width of its runs and landings.
+    pub width: f64,
+    /// The heights above the project zero at which it begins and ends.
+    pub base: f64,
+    pub top: f64,
+    /// The length of its landings, `null` for that of the standard.
+    pub landing_length: Option<f64>,
+    pub rise: SceneStairRise,
+    /// Its number of risers where it overrides the computed one, else `null`.
+    pub riser_count: Option<u32>,
+    /// Its going where it overrides the computed one, else `null`.
+    pub going: Option<f64>,
+}
+
+/// What the number of risers of a stair follows from: a target riser or the step rule, with its
+/// length in metres.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SceneStairRise {
+    TargetRiser { length: f64 },
+    StepRule { length: f64 },
+}
+
 /// A stair of a Storey's scene (#609), as the tools work with it.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -343,6 +375,9 @@ pub struct SceneStair {
     /// The Walking Line in plan as drawn (`placement.walkingLine`), `[x, y]` in metres: from the
     /// Antritt at the bottom to the Austritt at the top.
     pub walking_line: Vec<[f64; 2]>,
+    /// What decides its layout beside the Walking Line, for the preview while the Pet Palette
+    /// changes the line or the width (#610).
+    pub shape: SceneStairShape,
     /// Whether the stair's Layer is locked (#171). Optional in TypeScript, so that a stair
     /// without it is open.
     #[specta(optional)]

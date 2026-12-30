@@ -66,6 +66,12 @@ import { SLOPE_TURN_ACTION } from "./SlopeTurnAction";
 import { FIT_ACTION } from "./FitAction";
 import { SPLIT_ACTION } from "./SplitAction";
 import { SPLIT_LINE_ACTION } from "./SplitLineAction";
+import {
+  STAIR_POINT_DELETE_ACTION,
+  STAIR_POINT_INSERT_ACTION,
+  STAIR_POINT_MOVE_ACTION,
+  STAIR_WIDTH_ACTION,
+} from "./StairActions";
 import { STOREY_MOVE_ACTION } from "./StoreyMoveDialog";
 import type { EditAction, ToolEdits } from "./ToolRegistry";
 import { POLYGON_ADD_ACTION, POLYGON_SUBTRACT_ACTION } from "./SlabPolygonActions";
@@ -133,6 +139,11 @@ export const EDIT_ACTIONS: readonly EditActionDescription[] = [
   FIT_ACTION,
   // #345: a new type of the values of a window or door.
   SAVE_AS_TYPE_ACTION,
+  // #610: at the Walking Line and the edges of a stair.
+  STAIR_POINT_MOVE_ACTION,
+  STAIR_POINT_DELETE_ACTION,
+  STAIR_POINT_INSERT_ACTION,
+  STAIR_WIDTH_ACTION,
 ];
 
 /**
@@ -467,6 +478,8 @@ const BY_NUMBER: ReadonlySet<HotspotKind> = new Set<HotspotKind>([
   "edge",
   "slopeArrow",
   "slopeDivider",
+  "walkingLinePoint",
+  "walkingLine",
 ]);
 
 /**

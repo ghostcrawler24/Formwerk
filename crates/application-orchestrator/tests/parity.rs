@@ -5361,6 +5361,84 @@ fn change_stair(settings: serde_json::Value) -> (String, serde_json::Value) {
 
 const STRAIGHT_STAIR: [[f64; 2]; 2] = [[1.0, 2.0], [5.2, 2.0]];
 
+/// „Lauflinie bearbeiten“ of the object `id` with `operation` (#610).
+fn edit_walking_line(id: &str, operation: serde_json::Value) -> (String, serde_json::Value) {
+    call(
+        "editWalkingLine",
+        json!([{ "stairId": id, "operation": operation }]),
+    )
+}
+
+#[test]
+fn treppe_lauflinie() {
+    let insert = |segment: u32, point: [f64; 2]| {
+        edit_walking_line(
+            "stair-001",
+            json!({ "kind": "insertPoint", "segment": segment, "point": point }),
+        )
+    };
+    let move_point = |index: u32, to: [f64; 2]| {
+        edit_walking_line(
+            "stair-001",
+            json!({ "kind": "movePoint", "index": index, "to": to }),
+        )
+    };
+    let delete = |index: u32| {
+        edit_walking_line(
+            "stair-001",
+            json!({ "kind": "deletePoint", "index": index }),
+        )
+    };
+    check_parity(
+        "treppe-lauflinie",
+        "„Lauflinie bearbeiten“ (#610): Knick einfügen, Punkte verschieben, bis die Treppe um eine \
+         Ecke führt, Breite ändern bei liegender Lauflinie; ungültig: ein Punkt und ein Stück, die \
+         es nicht gibt, eine Wand; blockiert: zurück auf sich selbst, zwei gleiche Punkte, kein \
+         Platz für das Podest. Dann den Knick und den Antritt löschen, die letzten zwei Punkte \
+         bleiben; Rückgängig und Wiederholen, auf einem gesperrten Layer blockiert.",
+        &[
+            three_storeys(),
+            call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
+            stair("storey-001", &STRAIGHT_STAIR, json!([])),
+            insert(0, [3.5, 2.0]),
+            stair_values(1),
+            move_point(2, [3.5, 5.0]),
+            stair_values(1),
+            change_stair(json!([{ "key": "width", "value": 1.2 }])),
+            stair_values(1),
+            move_point(3, [0.0, 0.0]),
+            delete(3),
+            insert(2, [0.0, 0.0]),
+            edit_walking_line("wall-001", json!({ "kind": "deletePoint", "index": 0 })),
+            edit_walking_line("stair-009", json!({ "kind": "deletePoint", "index": 0 })),
+            move_point(2, [2.0, 2.0]),
+            move_point(1, [1.0, 2.0]),
+            insert(0, [1.2, 2.2]),
+            insert(1, [3.5, 6.0]),
+            delete(1),
+            insert(0, [2.0, 3.0]),
+            delete(0),
+            delete(0),
+            delete(1),
+            stair_values(1),
+            call("undo", json!([])),
+            call("redo", json!([])),
+            call(
+                "changeCadAttributes",
+                json!([
+                    [{
+                        "action": "change",
+                        "id": "layer-001",
+                        "settings": [{ "key": "locked", "value": true }],
+                    }],
+                    "Layer sperren",
+                ]),
+            ),
+            move_point(1, [6.0, 6.0]),
+        ],
+    );
+}
+
 #[test]
 fn treppe_anlegen() {
     check_parity(

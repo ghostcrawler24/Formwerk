@@ -188,6 +188,7 @@ const CHANGES: Record<AnswersWith<ChangeResult>, true> = {
   decideAiEntries: true,
   answerAiLock: true,
   createStair: true,
+  editWalkingLine: true,
 };
 
 /**
@@ -234,10 +235,14 @@ const LOCKED_TOO: readonly Method[] = [
 
 /**
  * The changes that name a part by its place in the scene shown: the number of a point, an edge,
- * a slope arrow or a slope divider. While another change is on its way, the scene shown is the
- * one before it, and the number may mean another part afterwards.
+ * a piece of a Walking Line, a slope arrow or a slope divider. While another change is on its
+ * way, the scene shown is the one before it, and the number may mean another part afterwards.
  */
-const BY_PLACE: ReadonlySet<Method> = new Set<Method>(["editSlabOutline", "editSlabSlope"]);
+const BY_PLACE: ReadonlySet<Method> = new Set<Method>([
+  "editSlabOutline",
+  "editSlabSlope",
+  "editWalkingLine",
+]);
 
 /**
  * The methods with a state of the project in their answer that run beside the queue of the

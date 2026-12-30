@@ -69,6 +69,15 @@ pub enum WalkingLineSide {
 }
 
 impl WalkingLineSide {
+    /// The value of `parameters.walkingLineSide`.
+    pub const fn record_text(self) -> &'static str {
+        match self {
+            Self::Center => "center",
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+
     /// How far a stair of `width` reaches to the left and to the right of its Walking Line.
     fn edge_distances(self, width: f64) -> [f64; 2] {
         match self {

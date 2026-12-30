@@ -6,6 +6,7 @@
 
 use project_kernel::{ComponentKind, ProjectSnapshot};
 
+use crate::WalkingLineEdit;
 use crate::tool_presets::new_parameters;
 use crate::{
     CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewStair,
@@ -159,6 +160,16 @@ impl NewStair {
             parameters: parameters.into_iter().map(Into::into).collect(),
         };
         (stair, notice)
+    }
+}
+
+impl WalkingLineEdit {
+    /// This edit of a Walking Line for the kernel.
+    pub(crate) fn for_kernel(&self) -> project_kernel::WalkingLineEdit {
+        project_kernel::WalkingLineEdit {
+            stair_id: self.stair_id.clone(),
+            operation: self.operation.into(),
+        }
     }
 }
 

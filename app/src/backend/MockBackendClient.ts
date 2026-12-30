@@ -65,6 +65,7 @@ import type {
   SlopeOperation,
   StoreyEntry,
   StoreyScene,
+  WalkingLineEdit,
   WallAdjust,
   WallChain,
   WallCurve,
@@ -178,6 +179,7 @@ import { createSlab } from "./mock/changes/CreateSlab";
 import { createWindow } from "./mock/changes/CreateWindow";
 import { createDoor } from "./mock/changes/CreateDoor";
 import { createStair } from "./mock/changes/CreateStair";
+import { editWalkingLine } from "./mock/changes/EditWalkingLine";
 import {
   changeStairs,
   deleteStairs,
@@ -2008,6 +2010,19 @@ export class MockBackendClient implements BackendClient {
   /** „Treppe anlegen“ (#604), see {@link createStair}. */
   createStair(stair: NewStair): Promise<Result<ChangeResult, ErrorMessage>> {
     return this.#apply(createStair(stair), "Treppe anlegen", "Die Treppe wurde nicht angelegt");
+  }
+
+  /** „Lauflinie bearbeiten“ (#610), named after its operation, see {@link editWalkingLine}. */
+  editWalkingLine(edit: WalkingLineEdit): Promise<Result<ChangeResult, ErrorMessage>> {
+    const [title, failure] = {
+      insertPoint: ["Knick einfügen", "Der Knick wurde nicht eingefügt"],
+      movePoint: [
+        "Punkt der Lauflinie verschieben",
+        "Der Punkt der Lauflinie wurde nicht verschoben",
+      ],
+      deletePoint: ["Knick löschen", "Der Knick wurde nicht gelöscht"],
+    }[edit.operation.kind];
+    return this.#apply(editWalkingLine(edit), title, failure);
   }
 
   /** „In Wand einpassen“ (#347), see {@link fitOpenings}. */

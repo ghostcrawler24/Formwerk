@@ -9,12 +9,9 @@ import type {
 import { useBackendActivity } from "../backend/BackendContext";
 import type { ActionIcon, InfoboxField } from "../layout/contract";
 import { samePoint } from "../plan/Plane";
-import { arrowHead } from "../plan/SlopeArrow";
 import {
   StairLayoutError,
-  builtWalkingLine,
   stairLayout,
-  stairOutlines,
   type StairLayout,
 } from "../plan/StairLayout";
 import { roundCoordinate } from "../plan/WallPlan";
@@ -26,7 +23,8 @@ import { drawingAid } from "./DrawingAid";
 import { valueOf } from "./ParameterForm";
 import { usePointerField } from "./PointerField";
 import { sessionSetting, useSessionSetting } from "./SessionSettings";
-import { risersText, stairFields, stepText } from "./StairInfobox";
+import { stairFields } from "./StairInfobox";
+import { noStairText, stairPreview, stepsText } from "./StairPreview";
 import { toolMethod, type MethodOption } from "./ToolMethod";
 import { useToolPresets } from "./ToolPresets";
 import type { ToolContext, ToolDescription, ToolInstance } from "./ToolRegistry";
@@ -247,7 +245,7 @@ function useStairInstance(context: ToolContext): ToolInstance {
 
   const endPreview = typed?.preview ?? aidPreview;
   const preview: readonly PreviewShape[] = [
-    ...(drawn === null ? [] : stairPreview(drawn, layout)),
+    ...(drawn === null ? [] : stairPreview(drawn.walkingLine, layout)),
     ...endPreview.filter((shape) => drawing || shape.kind !== "label"),
   ];
 
@@ -261,7 +259,7 @@ function useStairInstance(context: ToolContext): ToolInstance {
   const risers =
     layout === null || layout instanceof StairLayoutError
       ? null
-      : `${risersText(layout.riserCount, layout.riserHeight, units)}, Auftritt ${stepText(layout.going, units)}`;
+      : stepsText(layout, units);
   const problem = layout instanceof StairLayoutError ? noStairText(layout, units) : null;
   const step = rectangle
     ? "Gegenüberliegende Ecke klicken, Escape bricht ab."
@@ -428,74 +426,7 @@ function layoutWith(
   });
 }
 
-/**
- * The preview of `stair`: with its layout the outlines of its runs and landings, its risers and
- * its Walking Line as built with the arrow at the Austritt; without one the Walking Line alone.
- */
-function stairPreview(
-  stair: DrawnStair,
-  layout: StairLayout | StairLayoutError | null,
-): readonly PreviewShape[] {
-  const point = ([x, y]: readonly [number, number]): ProjectPoint => ({ x, y });
-  const lines = (polyline: readonly (readonly [number, number])[]): PreviewShape[] =>
-    polyline.slice(1).map((to, index) => ({
-      kind: "line",
-      start: point(polyline[index]),
-      end: point(to),
-    }));
-  if (layout === null || layout instanceof StairLayoutError) {
-    return lines(stair.walkingLine);
-  }
-  const walkingLine = builtWalkingLine(layout);
-  return [
-    ...stairOutlines(layout).map(
-      (outline): PreviewShape => ({ kind: "polygon", points: outline.map(point) }),
-    ),
-    // The first riser of a run is an edge of its outline.
-    ...layout.runs.flatMap(({ steps }) =>
-      steps.slice(1).flatMap(({ outline }) => lines([outline[0], outline[3]])),
-    ),
-    ...lines(walkingLine),
-    ...lines(
-      arrowHead(
-        walkingLine[walkingLine.length - 1],
-        layout.runs[layout.runs.length - 1].direction,
-      ),
-    ),
-  ];
-}
-
 /** The width of the stair in the hint, e.g. „: Laufbreite 1.00 m“; nothing while unknown. */
 function widthText(width: ParameterValue | null, units: ProjectUnits): string {
   return typeof width === "number" ? `: Laufbreite ${lengthWithSymbol(width, units)}` : "";
-}
-
-/** Why no stair is possible, in words for the one who draws; the kernel's own are for the record. */
-function noStairText({ reason, needed }: StairLayoutError, units: ProjectUnits): string {
-  const none = "Hier ist keine Treppe möglich";
-  switch (reason) {
-    case "form":
-      return `${none}: Diese Form lässt sich noch nicht bauen, nur „Mit Podest“`;
-    case "walkingLine":
-    case "samePoint":
-      return `${none}: Die Lauflinie braucht zwei verschiedene Punkte`;
-    case "reversal":
-      return `${none}: Die Lauflinie läuft auf sich selbst zurück`;
-    case "height":
-      return `${none}: Sie endet nicht höher, als sie beginnt; die Versätze prüfen`;
-    case "notPositive":
-      return `${none}: Laufbreite, Steigung und Auftritt müssen größer als 0 sein`;
-    case "landingTooShort":
-      return `${none}: Das Podest muss für diesen Knick mindestens ${stepText(needed ?? 0, units)} lang sein`;
-    case "pieceTooShort":
-      return `${none}: Ein Stück der Lauflinie ist zu kurz für das Podest in Laufbreite`;
-    case "tooFewRisers":
-      return `${none}: Mit diesen Podesten braucht sie mindestens ${needed ?? 0} Steigungen`;
-    case "tooManyRisers":
-      return `${none}: Es wären zu viele Steigungen; die Steigung in der Voreinstellung prüfen`;
-    case "goingBeyondStepRule":
-      return `${none}: Der Auftritt muss kleiner sein als das Schrittmaß`;
-    case "noRoomForTreads":
-      return `${none}: Die Lauflinie ist zu kurz für die Stufen`;
-  }
 }

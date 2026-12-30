@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 
-import type { ChangeResult, ErrorMessage, NewStair, Result } from "../src/backend/BackendClient";
+import type {
+  ChangeResult,
+  ErrorMessage,
+  NewStair,
+  Result,
+  WalkingLineOperation,
+} from "../src/backend/BackendClient";
 import { MockBackendClient } from "../src/backend/MockBackendClient";
 
 /*
@@ -237,4 +243,30 @@ test("the floor plan draws the stair up to the cut plane solid, beyond it dashed
     backend.changeObjectParameters(["stair-001"], [{ key: "plan.numbers", value: true }]),
   );
   expect((await scene()).lines).toHaveLength(without + 21);
+});
+
+test("„Lauflinie bearbeiten“ changes only the line, each operation one Undo Step (#610)", async () => {
+  const backend = await withStair();
+  const edit = (operation: WalkingLineOperation) =>
+    backend.editWalkingLine({ stairId: "stair-001", operation });
+  const line = (result: ChangeResult) => result.state.scenes[0].stairs?.[0].walkingLine;
+
+  const inserted = await accepted(edit({ kind: "insertPoint", segment: 0, point: [3.5, 2] }));
+  expect(line(inserted)).toEqual([[1, 2], [3.5, 2], [5.2, 2]]);
+  expect(inserted.state.undo).toBe("Knick einfügen");
+  const moved = await accepted(edit({ kind: "movePoint", index: 2, to: [3.5, 5] }));
+  expect(line(moved)).toEqual([[1, 2], [3.5, 2], [3.5, 5]]);
+  expect(moved.state.undo).toBe("Punkt der Lauflinie verschieben");
+  const deleted = await accepted(edit({ kind: "deletePoint", index: 1 }));
+  expect(line(deleted)).toEqual([[1, 2], [3.5, 5]]);
+  expect(deleted.state.undo).toBe("Knick löschen");
+
+  expect(await edit({ kind: "deletePoint", index: 0 })).toMatchObject({
+    status: "error",
+    error: { message: expect.stringContaining("at least 2 points must stay") },
+  });
+  const blocked = await data(edit({ kind: "movePoint", index: 1, to: [1, 2] }));
+  expect(blocked.status).toBe("blocked");
+  expect(blocked.message).toMatch(/^Der Punkt der Lauflinie wurde nicht verschoben: /);
+  expect(line(blocked)).toEqual([[1, 2], [3.5, 5]]);
 });

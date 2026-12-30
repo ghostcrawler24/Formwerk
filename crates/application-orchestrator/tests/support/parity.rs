@@ -477,6 +477,7 @@ fn play(
         "createWindow" => orchestrator.create_window(&arg(args, 0)),
         "createDoor" => orchestrator.create_door(&arg(args, 0)),
         "createStair" => orchestrator.create_stair(&arg(args, 0)),
+        "editWalkingLine" => orchestrator.edit_walking_line(&arg(args, 0)),
         "takeIntoType" => orchestrator.take_into_type(&arg(args, 0)),
         "resetToType" => orchestrator.reset_to_type(&arg(args, 0)),
         "saveAsType" => orchestrator.save_as_type(&arg(args, 0)),

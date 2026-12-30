@@ -43,3 +43,4 @@ pub use types::{
     SceneReveal, SceneSlab, SceneSlope, SceneSlopeDivider, SceneStair, SceneSurface, SceneWall,
     StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
+pub use types::{SceneStairRise, SceneStairShape};

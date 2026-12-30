@@ -1,6 +1,6 @@
 # Treppe (`stair`)
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026; als Bauteilart gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603) (Felder, Steigungen, Prüfung, Mengen), Körper der massiven Treppe mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605), Grundriss mit [#606](https://github.com/ghostcrawler24/Formwerk/issues/606), Wangentreppe mit [#607](https://github.com/ghostcrawler24/Formwerk/issues/607); anlegen und bearbeiten mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604); Zeichenwerkzeug und Infobox mit [#609](https://github.com/ghostcrawler24/Formwerk/issues/609); Handlauf mit [#608](https://github.com/ghostcrawler24/Formwerk/issues/608)
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026; als Bauteilart gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603) (Felder, Steigungen, Prüfung, Mengen), Körper der massiven Treppe mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605), Grundriss mit [#606](https://github.com/ghostcrawler24/Formwerk/issues/606), Wangentreppe mit [#607](https://github.com/ghostcrawler24/Formwerk/issues/607); anlegen und bearbeiten mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604); Zeichenwerkzeug und Infobox mit [#609](https://github.com/ghostcrawler24/Formwerk/issues/609); Lauflinie, Knicke und Laufbreite in der Pet Palette mit [#610](https://github.com/ghostcrawler24/Formwerk/issues/610); Handlauf mit [#608](https://github.com/ghostcrawler24/Formwerk/issues/608)
 
 Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein importiertes Objekt oder einen Grundkörper ersetzt werden (ADR [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md)). Der ADR wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
 
@@ -33,6 +33,8 @@ Der Grundriss zeigt die Treppe bis zur Bruchlinie durchgezogen und darüber gest
 ### Treppe einstellen und bearbeiten
 <!-- Stichwörter: Breite, Konstruktion, massiv, Wangentreppe, Wange, Setzstufe, Unterschneidung, Handlauf, Stufennummern, überschreiben -->
 Lage der Lauflinie, Laufbreite, Geschosse, Steigung und Konstruktionsart (massiv oder Wangentreppe) der ausgewählten Treppe stehen in der Infobox, alle Werte im Einstellungsdialog (Strg+T): auch Stufen, Podest, Wangen, Handlauf (Seite, Höhe, Abstand zur Wand), Baustoffe und Stufennummern. Dort überschreiben zwei Felder die berechneten Steigungen und den Auftritt; ein leeres Feld setzt sie zurück. Verschieben, Drehen, Spiegeln, Erhöhen und Multiplizieren wirken wie bei der Wand.
+
+Im Grundriss zeigt eine ausgewählte Treppe Griffe an den Punkten ihrer Lauflinie. Klicke einen Punkt an und dann seine neue Lage, oder wähle in der Pet Palette *Knick löschen*. Ein Klick auf die Lauflinie dazwischen fügt einen Knick mit Podest ein. Ein Klick auf eine Laufkante ändert die Breite, auch getippt; die Lauflinie bleibt dabei liegen. Der Hinweis unten nennt Steigungen und Auftritt oder sagt, warum dort keine Treppe möglich ist.
 
 ## Normprüfung
 
@@ -200,6 +202,8 @@ Gebaut mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) im Kern
 
 - **Verschieben, Drehen, Spiegeln** (auch als Kopie und beim Multiplizieren) bewegen die Lauflinie. Spiegeln tauscht links und rechts bei der Lage der Lauflinie, der Wange und dem Handlauf; der Antritt bleibt der Antritt.
 - **Erhöhen** ändert nur den Versatz unten (`baseOffset`), wie bei der [Wand](wand.md) mit oberem Geschoss: Das obere Ende bleibt an seinem Geschoss.
+- **Lauflinie bearbeiten** ([#610](https://github.com/ghostcrawler24/Formwerk/issues/610)): Befehl `editWalkingLine` (Kernel `ProjectChange::EditWalkingLine`, [`walking_line_edit.rs`](../../crates/project-kernel/src/walking_line_edit.rs)) mit `insertPoint`, `movePoint` oder `deletePoint`; Punkte und Strecken zählen ab 0 vom Antritt. Je ein Undo-Schritt „Knick einfügen“, „Punkt der Lauflinie verschieben“, „Knick löschen“. Die letzten zwei Punkte bleiben.
+- **Laufbreite an der Kante** ([#610](https://github.com/ghostcrawler24/Formwerk/issues/610)): ändert `width` über *Einstellungen ändern*, die Lauflinie bleibt liegen. Liegt sie in der Mitte, wächst der Lauf nach beiden Seiten, sonst nur zur Seite der Kante; die Kante auf der Lauflinie selbst lässt sich nicht ziehen.
 - **Auf Geschoss** verschieben und kopieren sowie *Einfügen* nehmen das obere Geschoss um gleich viele Geschosse mit; gibt es dort keines, ist der Befehl ungültig.
 - **Einstellungen ändern:** Ein neues Bezugsgeschoss nimmt das obere mit, außer derselbe Schritt setzt es.
 - **Löschen:** Die ID wird nie wieder vergeben.
@@ -209,7 +213,7 @@ Gebaut mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) im Kern
 Gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603), mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) auch zum Anlegen.
 
 - **Anlegen:** `createStair` mit derselben Eingabe wie oben; Beispiel [`fixtures/ai-examples/createStair/`](../../fixtures/ai-examples/createStair/input.json).
-- **Ändern:** `changeObjectParameters` ändert alle Felder der Tabelle; `moveObjects`, `transformObjects`, `moveToStoreys` und `deleteObjects` wirken wie unter [Bearbeiten](#bearbeiten).
+- **Ändern:** `changeObjectParameters` ändert alle Felder der Tabelle, `editWalkingLine` die Lauflinie (Beispiel [`fixtures/ai-examples/editWalkingLine/`](../../fixtures/ai-examples/editWalkingLine/input.json)); `moveObjects`, `transformObjects`, `moveToStoreys` und `deleteObjects` wirken wie unter [Bearbeiten](#bearbeiten).
 - **Erkennen:** Die Übersicht nennt Geschosse mit Versatz, Lauflinie, Lage, Form, Konstruktionsart, Laufbreite, Gesamthöhe, Steigungsverhältnis (`riserCount`, `riserHeight`, `going`), Lauflänge und Anzahl Podeste. `select_by_criteria` findet Treppen mit `type` `stair`, auch nach `height` (Gesamthöhe), `buildingMaterial` (Baustoffe der Teile, die sie hat) und der Lage im Grundriss (`insideArea`, `touchesArea`: ihre Läufe mit Unterschneidung und ihre Podeste, das Treppenauge zählt nicht).
 - **Verständnis:** `describe_type stair` und der Agent Guide nennen Felder und Regeln.
 - **Im Panel:** *Suchen & Auswählen* bietet beim Kriterium *Typ* auch „Treppe“ an.
