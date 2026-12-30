@@ -331,7 +331,6 @@
               "name": "Freiform",
               "operation": "updated",
               "hostId": "wall-001",
-              "deletedSubblocks": [],
               "parameters": [
                 {
                   "path": "role",
@@ -386,7 +385,6 @@
               "name": "Freiform",
               "operation": "updated",
               "hostId": "freeform-001",
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             },
@@ -396,7 +394,6 @@
               "name": "Wand",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             }

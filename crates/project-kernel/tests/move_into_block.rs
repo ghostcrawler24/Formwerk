@@ -615,14 +615,8 @@ fn a_merge_gives_the_file_the_name_its_new_role_asks_for() {
         accept(&fixture, &into(&["freeform-001"], "wall-002"));
         fixture
     };
-    let cases: [(
-        &dyn Fn() -> ProjectFixture,
-        &str,
-        &str,
-        ProjectChange,
-        &str,
-        &str,
-    ); 2] = [
+    type Start<'a> = &'a dyn Fn() -> ProjectFixture;
+    let cases: [(Start, &str, &str, ProjectChange, &str, &str); 2] = [
         (
             &project,
             "freeform-001",
