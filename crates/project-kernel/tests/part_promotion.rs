@@ -897,20 +897,6 @@ fn a_part_has_the_box_of_its_host_its_key_values_and_no_quantities() {
     assert!(!part.3);
 }
 
-#[test]
-fn a_part_is_not_deleted_alone_and_goes_with_its_window() {
-    let fixture = furnished();
-    applied(&fixture, &promotion("window-001", "frame"));
-    let delete =
-        |ids: &[&str]| ProjectChange::DeleteObjects(ids.iter().map(|id| id.to_string()).collect());
-
-    let message = refusal(&fixture, &delete(&["part-001"]));
-    assert!(message.contains("„Detail zurücknehmen“"), "{message}");
-
-    applied(&fixture, &delete(&["window-001", "part-001"]));
-    assert!(!fixture.path().join(PART).exists());
-}
-
 fn criterion(field: &str, value: &str) -> Criterion {
     Criterion {
         field: field.to_string(),

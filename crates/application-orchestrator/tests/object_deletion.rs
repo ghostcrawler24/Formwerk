@@ -40,6 +40,41 @@ fn deleting_a_wall_and_rueckgaengig_bring_it_back_into_the_scene_of_its_storey()
     assert_eq!(orchestrator.project_state(), Ok(undone.state));
 }
 
+/// A promoted detail (`part`, #644) goes back into its window, which stays in the scene; what
+/// sits in it goes.
+#[test]
+fn deleting_a_promoted_detail_and_rueckgaengig_are_one_step_and_the_window_stays() {
+    let user_data = UserDataFolder::new();
+    let project = fixture_project("valid-part");
+    let mut orchestrator = orchestrator(&user_data);
+    let opened = orchestrator.open_project(project.path()).unwrap();
+    let records = || {
+        let mut files = project.files();
+        files.retain(|(path, _)| path.starts_with("objects/"));
+        files
+    };
+    let before = records();
+
+    let deleted = orchestrator.delete_objects(&ids(&["part-001"])).unwrap();
+
+    assert_accepted(&deleted);
+    assert_eq!(history(&deleted.state), (Some("Löschen"), None));
+    assert_eq!(scene_walls(&deleted.state), scene_walls(&opened));
+    let after = records();
+    // The part and the freeform in it.
+    assert_eq!(after.len(), before.len() - 2);
+    let (_, window) = after
+        .iter()
+        .find(|(path, _)| path == "objects/wall-001/window-001.json")
+        .expect("the window stays");
+    assert!(window.contains("\"frame\""), "{window}");
+
+    assert_accepted(&orchestrator.undo().unwrap());
+    assert_eq!(records(), before);
+    assert_accepted(&orchestrator.redo().unwrap());
+    assert_eq!(records(), after);
+}
+
 #[test]
 fn deleting_in_a_project_with_an_error_is_allowed_since_only_a_new_error_blocks() {
     // Since #352 a project with an error can be mended by deleting.
