@@ -8,7 +8,7 @@ import type {
   ProjectStorey,
   StoreyScene,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useMeshStore } from "../backend/BackendContext";
 import { useAction, useInfobox, useLayoutContract } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
 import {
@@ -118,6 +118,7 @@ export function BranchFloorPlan({
   compare: ViewCompare<CompareScene & Compared>;
 }) {
   const backend = useBackend();
+  const meshStore = useMeshStore();
   const contract = useLayoutContract();
   const loadAgain = useBranchReload(reload);
   const target = currentBranch(branches);
@@ -245,6 +246,7 @@ export function BranchFloorPlan({
         <ViewportView
           label={branchViewTitle(storey, branch)}
           scene={scene}
+          geometryOf={(meshKey) => meshStore.geometry(meshKey)}
           overlays={overlays}
           preview={tools.preview}
           highlighted={tools.highlighted}

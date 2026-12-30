@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use application_orchestrator::{
     ActionProfile, ChangeStatus, NewWindow, OpeningAnchor, Orchestrator, PROFILE_PREFIX,
-    ParameterSetting, RenovationFilter, Stage, WallSide,
+    ParameterSetting, RenovationFilter, Stage, WallEnd, WallEndRef, WallSide,
 };
 use project_kernel::{complete_loaded_project, load_project};
 use serde_json::Value;
@@ -392,5 +392,43 @@ fn the_log_line_is_the_prefix_and_a_json_object_with_the_stages_in_order() {
         (&Value::from(0), &Value::from(2))
     );
     assert_eq!(stages[0].get("cacheHits"), None);
+    let records = load_project(folder.path()).unwrap().record_count();
+    assert_eq!(stages[0]["filesRead"], records);
+    assert_eq!(stages[3].get("filesRead"), None);
+    // Two walls.
+    assert_eq!(stages[2]["components"], 2);
+    assert_eq!(stages[3].get("components"), None);
     assert_eq!(stages[6]["ms"], 1.5);
+}
+
+/// A change of a wall derives it and the walls connected to it, not the others (#631).
+#[test]
+fn a_change_derives_only_the_components_it_concerns() {
+    let folder = project_with_two_walls();
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _) = opened(&folder, &user_data);
+    assert_eq!(orchestrator.last_profile().unwrap().derived_components(), 2);
+
+    let set_height = |orchestrator: &mut Orchestrator, height: f64| {
+        let outcome = orchestrator.profiled("change", |orchestrator| {
+            orchestrator.change_object_parameters(
+                &["wall-001".to_string()],
+                &[ParameterSetting::number("height", height)],
+            )
+        });
+        assert_accepted(&outcome.unwrap());
+        orchestrator.last_profile().unwrap().derived_components()
+    };
+    assert_eq!(set_height(&mut orchestrator, 2.5), 1);
+
+    // A wall from the end of the first one, connected to it.
+    let mut wall = wall_from([4.0, 0.0], [4.0, 3.0]);
+    wall.connections.start = vec![WallEndRef {
+        wall_id: "wall-001".to_string(),
+        end: WallEnd::End,
+    }];
+    let corner = orchestrator.profiled("create", |orchestrator| orchestrator.create_wall(&wall));
+    assert_accepted(&corner.unwrap());
+    assert_eq!(orchestrator.last_profile().unwrap().derived_components(), 2);
+    assert_eq!(set_height(&mut orchestrator, 2.6), 2);
 }

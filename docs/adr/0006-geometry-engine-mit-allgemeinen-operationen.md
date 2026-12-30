@@ -7,8 +7,11 @@
 ```rust
 pub trait GeometryEngine {
     fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError>;
+    fn geometry_version(&self) -> u32;
 }
 ```
+
+`geometry_version` kam mit den Modellkanten dazu ([#617](https://github.com/ghostcrawler24/Formwerk/issues/617)): eine Konstante der Engine (`OpenCascadeEngine::GEOMETRY_VERSION`), die mit jeder Änderung an Triangulierung oder Kanten steigt.
 
 `wall_mesh(&WallBody)` entfällt. Der Baum `Solid` hat fünf Operationen:
 
@@ -22,6 +25,10 @@ Exakte Geometrie für IFC und STEP kann später als zweite Methode auf demselben
 ## Bögen bleiben exakt
 
 Ein Bogen ist ein Segment aus drei Punkten (Anfang, ein Punkt auf dem Bogen, Ende), kein Vieleck. `OpenCascadeEngine` baut daraus einen echten Kreisbogen (`GC_MakeArcOfCircle`); die Feinheit legt erst die Triangulierung fest (1 mm Sehnenabstand, `LINEAR_DEFLECTION`). Für die Anzeige im Grundriss zerlegt `Profile::polyline` ein Profil mit derselben Regel in Sehnen, ohne Engine.
+
+## Modellkanten am Anzeige-Mesh
+
+Nachgetragen im Ticket [#617](https://github.com/ghostcrawler24/Formwerk/issues/617): `DisplayMesh.edges` hält die echten Kanten des Körpers als Liniensegmente in Projektkoordinaten, sechs Zahlen (x, y, z beider Enden) je Segment. Ausgenommen sind Kanten, an denen sich die beiden Flächen überall in weniger als 1° treffen (`contract::CREASE_ANGLE`): die Naht einer Vereinigung in einer Ebene, ein Bogen, der tangential in eine Gerade übergeht. `OpenCascadeEngine` liest sie aus der Topologie des Körpers, und zwar als die Punkte, in die die Triangulierung die Kante teilt; darum liegt jedes Ende auf dem Mesh, und ein Bogen hat dieselbe Sehnenabweichung (1 mm) wie die Dreiecke.
 
 ## Prüfungen vor OpenCascade
 
@@ -64,7 +71,7 @@ Eine geneigte Achse (Endpunkte unterschiedlich hoch) hat bis zur geneigten Wand 
 
 ## Consequences
 
-- **Neue Engine:** setzt `tessellate` für die fünf Operationen um und besteht die Vertragstests in `geometry::contract`: Extrusion senkrecht, schräg, mit Bögen und mit Profil im Uhrzeigersinn, eine Vereinigung, eine Differenz und zwei Schnitte mit einer Ebene (ein Quader unter einem Gefälle, das den Deckel schneidet, und einer mit abgeschnittener Ecke) und eine gesetzte Extrusion (ein Bogenprofil senkrecht in einer Wand), je mit Hüllquader, Volumen, Normalen, Indizes und ID; bei den Schnitten tragen die Eckpunkte der Schnittfläche die Normale der Ebene. Bei Bögen darf das Mesh Hüllquader und Volumen um `contract::CHORD_TOLERANCE` (1 mm Sehnenabstand) verfehlen. `geometry` erfüllt den Vertrag mit einer Test-Engine ohne OpenCascade (`tests/contract.rs`), die Booleans nur für die Fälle des Vertrags kann und Schnitte nur für Ebenen, die durch keine Ecke gehen und jede Fläche in einem Stück und ohne Loch lassen.
+- **Neue Engine:** setzt `tessellate` für die fünf Operationen um und besteht die Vertragstests in `geometry::contract`: Extrusion senkrecht, schräg, mit Bögen und mit Profil im Uhrzeigersinn, eine Vereinigung, eine Differenz und zwei Schnitte mit einer Ebene (ein Quader unter einem Gefälle, das den Deckel schneidet, und einer mit abgeschnittener Ecke) und eine gesetzte Extrusion (ein Bogenprofil senkrecht in einer Wand), je mit Hüllquader, Volumen, Normalen, Indizes, ID und Modellkanten (jedes Ende auf einem Dreieck, Gesamtlänge wie am Körper); bei den Schnitten tragen die Eckpunkte der Schnittfläche die Normale der Ebene. Bei Bögen darf das Mesh Hüllquader und Volumen um `contract::CHORD_TOLERANCE` (1 mm Sehnenabstand) verfehlen. `geometry` erfüllt den Vertrag mit einer Test-Engine ohne OpenCascade (`tests/contract.rs`), die Booleans nur für die Fälle des Vertrags kann und Schnitte nur für Ebenen, die durch keine Ecke gehen und jede Fläche in einem Stück und ohne Loch lassen.
 - **Neues Bauteil:** neuer neutraler Code in `geometry`, der einen `Solid` baut, in eigener Datei neben dem Körper der Wand (`wall_body.rs`, seit M3.6); keine Engine ändert sich, solange die Operationen reichen. Schnitte von Linien und Kreisen im Grundriss rechnet er mit der gemeinsamen 2D-Mathematik des Kernels (`project_kernel::plane`, eine Toleranz `plane::TOLERANCE`), wie der Kernel selbst.
 - **Tests des Orchestrators:** `FakeEngine` bekommt einen `Solid` statt einer Wand und prüft, wo der Grundriss liegt (`last_built_footprint`).
 - **Normalen:** `OpenCascadeEngine` gibt jedem Eckpunkt den flächengewichteten Mittelwert der Normalen seiner Dreiecke: exakt auf ebenen Flächen, glatt auf gekrümmten.

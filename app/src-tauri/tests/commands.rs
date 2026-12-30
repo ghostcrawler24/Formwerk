@@ -3,7 +3,8 @@
 //! backend thread as state of the app, they put a job into its queue, run the operation of the
 //! orchestrator there and answer its result, an error as the `ErrorMessage` of the UI; the
 //! caller waits for none of it (#501). The queue itself, and everything beyond, is tested at
-//! the orchestrator's seam (ADR 0001, Seam B).
+//! the orchestrator's seam (ADR 0001, Seam B). `meshes` is written by hand and answers raw bytes,
+//! beside the queue (#619).
 
 use std::fs;
 use std::path::PathBuf;
@@ -12,7 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use application_orchestrator::{BackendThread, Orchestrator};
+use application_orchestrator::{BackendThread, FoundMeshes, Orchestrator};
 use formwerk_desktop::commands;
 use geometry_occt::OpenCascadeEngine;
 use serde_json::{Value, json};
@@ -71,13 +72,14 @@ type Answer = Result<Value, Value>;
 impl TestApp {
     fn new(folders: &Folders) -> Self {
         let app = mock_builder()
-            .invoke_handler(tauri::generate_handler![
+            .invoke_handler(commands::with_meshes(tauri::generate_handler![
                 commands::recent_projects,
                 commands::create_project,
                 commands::project_state,
                 commands::close_project,
                 commands::change_cad_attributes,
-            ])
+                commands::create_wall,
+            ]))
             .build(mock_context(noop_assets()))
             .expect("the app should be built");
         app.manage(BackendThread::start(Orchestrator::new(
@@ -95,6 +97,39 @@ impl TestApp {
     /// `answered` gets its name and answer.
     fn send(&self, command: &str, arguments: Value, answered: &Sender<(String, Answer)>) {
         let answered = answered.clone();
+        self.invoke(command, arguments, move |command, response| {
+            let answer = match response {
+                InvokeResponse::Ok(InvokeResponseBody::Json(json)) => {
+                    Ok(serde_json::from_str(&json).expect("the answer is JSON"))
+                }
+                InvokeResponse::Ok(InvokeResponseBody::Raw(_)) => panic!("no JSON"),
+                InvokeResponse::Err(error) => Err(error.0),
+            };
+            let _ = answered.send((command, answer));
+        });
+    }
+
+    /// Calls `meshes` for `keys` and waits for its raw bytes.
+    fn meshes(&self, keys: &[&str]) -> Vec<u8> {
+        let (answered, answer) = channel();
+        self.invoke("meshes", json!({ "keys": keys }), move |_, response| {
+            let InvokeResponse::Ok(InvokeResponseBody::Raw(bytes)) = response else {
+                panic!("the answer is raw bytes");
+            };
+            let _ = answered.send(bytes);
+        });
+        answer
+            .recv_timeout(LIMIT / 2)
+            .expect("the command answers without waiting for the queue")
+    }
+
+    /// Calls `command` as the webview does; `respond` gets its name and what goes back.
+    fn invoke(
+        &self,
+        command: &str,
+        arguments: Value,
+        respond: impl FnOnce(String, InvokeResponse) + Send + 'static,
+    ) {
         let url = if cfg!(any(windows, target_os = "android")) {
             "http://tauri.localhost"
         } else {
@@ -112,16 +147,7 @@ impl TestApp {
         let webview: &tauri::Webview<MockRuntime> = self.window.as_ref();
         webview.clone().on_message(
             request,
-            Box::new(move |_, command, response, _, _| {
-                let answer = match response {
-                    InvokeResponse::Ok(InvokeResponseBody::Json(json)) => {
-                        Ok(serde_json::from_str(&json).expect("the answer is JSON"))
-                    }
-                    InvokeResponse::Ok(InvokeResponseBody::Raw(_)) => panic!("no JSON"),
-                    InvokeResponse::Err(error) => Err(error.0),
-                };
-                let _ = answered.send((command, answer));
-            }),
+            Box::new(move |_, command, response, _, _| respond(command, response)),
         );
     }
 
@@ -220,6 +246,48 @@ fn a_command_that_comes_after_the_app_began_to_close_is_refused() {
     assert_eq!(fs::read_dir(folders.project()).unwrap().count(), 0);
 }
 
+#[test]
+fn meshes_answers_the_bytes_of_the_mesh_store_while_a_long_command_runs() {
+    let folders = Folders::new();
+    let app = TestApp::new(&folders);
+    let folder = json!({ "folder": folders.project() });
+    app.call("create_project", folder).unwrap();
+    let wall = json!({
+        "baseStorey": "storey-ground",
+        "start": [0.0, 0.0],
+        "end": [4.0, 0.0],
+        "parameters": [
+            { "key": "height", "value": 2.8 },
+            { "key": "thickness", "value": 0.24 },
+        ],
+        "connections": { "start": [], "end": [] },
+    });
+    let created = app.call("create_wall", json!({ "wall": wall })).unwrap();
+    assert_eq!(created["status"], "accepted", "{}", created["message"]);
+    let mesh = &created["state"]["allStoreysScene"]["meshes"][0];
+    let key = mesh["meshKey"].as_str().expect("the wall has a mesh");
+    for numbers in ["positions", "normals", "indices", "groups"] {
+        assert!(
+            mesh.get(numbers).is_none(),
+            "the state only names it: {mesh}"
+        );
+    }
+
+    let release = app.hold_the_backend();
+    let bytes = app.meshes(&[key, "unknown"]);
+    drop(release);
+
+    let found = FoundMeshes::from_bytes(&bytes).unwrap();
+    assert_eq!(found.missing, ["unknown"]);
+    let [(found_key, geometry)] = &found.meshes[..] else {
+        panic!("one key gives one mesh: {found:?}");
+    };
+    assert_eq!(found_key, key);
+    // A box: six faces of two triangles, twelve edges.
+    assert_eq!(geometry.indices.len(), 36);
+    assert_eq!(geometry.edges.len(), 12 * 6);
+}
+
 /// Runs [`a_few_commands`] in a process of its own with `FORMWERK_PROFILE` as `profile` and
 /// gives the entries of the profile lines on its stderr.
 fn profile_of_a_few_commands(profile: Option<&str>) -> Vec<Value> {
@@ -256,6 +324,7 @@ fn a_few_commands() {
     let edits = json!({ "edits": [], "stepName": null });
     assert!(app.call("change_cad_attributes", edits).is_ok());
     assert_eq!(app.call("close_project", json!({})), Ok(Value::Null));
+    assert_eq!(app.meshes(&[]).len(), 40);
 }
 
 #[test]
@@ -272,7 +341,8 @@ fn with_the_profile_each_command_writes_a_line_with_the_size_of_its_answer() {
             "project_state",
             "create_project",
             "change_cad_attributes",
-            "close_project"
+            "close_project",
+            "meshes"
         ]
     );
     let bytes = |index: usize| entries[index]["answerBytes"].as_u64().unwrap();
@@ -283,6 +353,7 @@ fn with_the_profile_each_command_writes_a_line_with_the_size_of_its_answer() {
     );
     assert!(bytes(2) > 500, "a project state is longer: {}", bytes(2));
     assert_eq!(bytes(4), "null".len() as u64);
+    assert_eq!(bytes(5), 40, "12 bytes and a header of 26, filled up");
     let stages = entries[2]["stages"].as_array().unwrap();
     assert_eq!(stages[6]["stage"], "json");
     assert_eq!(stages[6]["count"], 1);

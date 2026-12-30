@@ -3,11 +3,12 @@
 //! the scenes (#146).
 
 use application_orchestrator::{
-    ChangeOperation, ChangeStatus, ObjectTransform, ProjectState, SceneMesh, Transformation,
+    ChangeOperation, ChangeStatus, ObjectTransform, Orchestrator, ProjectState, SceneMesh,
+    Transformation,
 };
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, geometry_of, orchestrator_with};
 
 /// „Erhöhen“ of `entity_ids` by `difference` metres, without copies.
 fn raising(entity_ids: &[&str], difference: f64) -> ObjectTransform {
@@ -40,7 +41,7 @@ fn a_raised_wall_goes_up_in_the_scene_of_its_storey_as_the_undo_step_erhoehen_an
     );
     assert_eq!(raised.state.undo.as_deref(), Some("Erhöhen"));
     assert_eq!(
-        mesh_of(&raised.state, "wall-003").positions,
+        positions_of(&orchestrator, &raised.state, "wall-003"),
         [4.0, 0.0, 0.5, 4.0, 3.0, 0.5, 4.0, 3.0, 3.3]
     );
     assert_eq!(
@@ -105,4 +106,10 @@ fn mesh_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneMesh {
         .flat_map(|scene| &scene.meshes)
         .find(|mesh| mesh.entity_id == entity_id)
         .unwrap_or_else(|| panic!("no mesh of {entity_id}"))
+}
+
+/// The vertex positions of the mesh of `entity_id` in `state`, which `orchestrator` answered.
+fn positions_of(orchestrator: &Orchestrator, state: &ProjectState, entity_id: &str) -> Vec<f32> {
+    let geometry = geometry_of(&orchestrator.mesh_store(), mesh_of(state, entity_id));
+    geometry.positions.clone()
 }

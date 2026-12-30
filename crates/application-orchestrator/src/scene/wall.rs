@@ -8,11 +8,12 @@ use std::sync::Arc;
 use geometry::{DisplayMesh, GeometryEngine, PlanCut, PlanLineKind, SlabBody, WallBody};
 use project_kernel::{DerivedModel, ProjectSnapshot, WallParameters};
 
+use super::mesh_store::{ComponentMesh, MeshGeometry};
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
 use super::types::{
     GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
-    SceneLine, SceneMesh, SceneOutline, SceneWall,
+    SceneLine, SceneOutline, SceneWall,
 };
 use crate::AiAccess;
 
@@ -81,7 +82,7 @@ impl ComponentSource for WallSource {
     }
 
     /// One display mesh per layer, cut by the slabs the wall meets.
-    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
+    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<ComponentMesh>, GeometryHint> {
         let wall = self.wall();
         self.body()
             .display_meshes_meeting(&SlabBody::meeting(wall, &self.derived), engine)
@@ -89,7 +90,7 @@ impl ComponentSource for WallSource {
                 meshes
                     .into_iter()
                     .enumerate()
-                    .map(|(index, mesh)| SceneMesh::of_layer(mesh, wall, index))
+                    .map(|(index, mesh)| ComponentMesh::of_layer(mesh, wall, index))
                     .collect()
             })
             .map_err(|error| GeometryHint {
@@ -179,8 +180,8 @@ impl From<&WallParameters> for SceneWall {
     }
 }
 
-impl SceneMesh {
-    /// The scene mesh of the display mesh of `wall`'s layer `layer_index`.
+impl ComponentMesh {
+    /// The mesh of the scene of the display mesh of `wall`'s layer `layer_index`.
     fn of_layer(mesh: DisplayMesh, wall: &WallParameters, layer_index: usize) -> Self {
         let surface_id = wall
             .layers()
@@ -188,17 +189,14 @@ impl SceneMesh {
             .and_then(|layer| layer.surface())
             .map(str::to_string);
         Self {
-            groups: face_groups(&mesh, wall, surface_id.as_deref()),
-            entity_id: mesh.entity_id,
-            positions: mesh.positions,
-            normals: mesh.normals,
-            indices: mesh.indices,
-            layer_index: u32::try_from(layer_index).unwrap_or(u32::MAX),
+            geometry: MeshGeometry {
+                groups: face_groups(&mesh, wall, surface_id.as_deref()),
+                positions: mesh.positions,
+                normals: mesh.normals,
+                indices: mesh.indices,
+                edges: mesh.edges,
+            },
             surface_id,
-            wireframe: false,
-            locked: false,
-            ai_access: AiAccess::Free,
-            proposed: None,
         }
     }
 }

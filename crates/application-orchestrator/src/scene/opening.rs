@@ -24,11 +24,12 @@ use project_kernel::{
     DerivedModel, OpeningParameters, OpeningReveal, OpeningShape, WallParameters,
 };
 
+use super::mesh_store::{ComponentMesh, MeshGeometry};
 use super::plan::PlanAttributes;
 use super::source::{ComponentSource, PlanPieces};
 use super::types::{
     GeometryHint, LineKind, OpeningKind, OutlineKind, SceneCorner, SceneFaceGroup, SceneLine,
-    SceneMesh, SceneOpening, SceneOutline, SceneReveal, WallEnd,
+    SceneOpening, SceneOutline, SceneReveal, WallEnd,
 };
 use crate::AiAccess;
 
@@ -104,7 +105,7 @@ impl ComponentSource for OpeningSource {
 
     /// The one mesh of a window with its frame, glass and sills (#333), none for an empty
     /// window without sills; of a door with its frame and leaf (#335). The hole is the wall's.
-    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<SceneMesh>, GeometryHint> {
+    fn bodies(&self, engine: &dyn GeometryEngine) -> Result<Vec<ComponentMesh>, GeometryHint> {
         let mesh = if self.opening().window().is_some() {
             WindowBody::from(self.opening()).display_mesh(engine)
         } else if self.opening().door().is_some() {
@@ -113,7 +114,7 @@ impl ComponentSource for OpeningSource {
             return Ok(Vec::new());
         };
         mesh.map(|mesh| {
-            mesh.map(|mesh| SceneMesh::of_opening(mesh, self.opening()))
+            mesh.map(|mesh| ComponentMesh::of_opening(mesh, self.opening()))
                 .into_iter()
                 .collect()
         })
@@ -246,8 +247,8 @@ fn scene_reveal(reveal: &OpeningReveal) -> Option<SceneReveal> {
     })
 }
 
-impl SceneMesh {
-    /// The scene mesh of the display mesh of the window or door `opening`: each group with
+impl ComponentMesh {
+    /// The mesh of the scene of the display mesh of the window or door `opening`: each group with
     /// the Surface of the Building Material of its part (the glass transparent by its
     /// Surface), none for a part without one.
     fn of_opening(mesh: geometry::DisplayMesh, opening: &OpeningParameters) -> Self {
@@ -267,30 +268,27 @@ impl SceneMesh {
             .map(str::to_string)
         };
         Self {
-            groups: mesh
-                .groups
-                .iter()
-                .map(|group| SceneFaceGroup {
-                    name: group.name.clone(),
-                    start: group.start,
-                    count: group.count,
-                    surface_id: surface_of(&group.name),
-                })
-                .collect(),
-            entity_id: mesh.entity_id,
-            positions: mesh.positions,
-            normals: mesh.normals,
-            indices: mesh.indices,
-            layer_index: 0,
+            geometry: MeshGeometry {
+                groups: mesh
+                    .groups
+                    .iter()
+                    .map(|group| SceneFaceGroup {
+                        name: group.name.clone(),
+                        start: group.start,
+                        count: group.count,
+                        surface_id: surface_of(&group.name),
+                    })
+                    .collect(),
+                positions: mesh.positions,
+                normals: mesh.normals,
+                indices: mesh.indices,
+                edges: mesh.edges,
+            },
             surface_id: surface_of(if door.is_some() {
                 "door-frame"
             } else {
                 "frame"
             }),
-            wireframe: false,
-            locked: false,
-            ai_access: AiAccess::Free,
-            proposed: None,
         }
     }
 }

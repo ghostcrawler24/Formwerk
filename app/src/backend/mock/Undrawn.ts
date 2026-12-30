@@ -3,7 +3,7 @@
  * Objekt (`genericObject`): they stand only in the Bauteil-Liste of the project (#554).
  */
 
-import type { ComponentEntry, Criterion } from "../BackendClient";
+import type { ComponentEntry, Criterion, ProjectState } from "../BackendClient";
 import type { MockProjectState } from "./MockProject";
 import {
   criterionHolds,
@@ -15,6 +15,8 @@ import {
 export type MockListedComponent = ComponentEntry & {
   /** The Layer of a component no scene draws, as its file names it; the core's list has none. */
   readonly layerRef?: string;
+  /** Of a promoted detail (`part`) the name of the detail, e.g. `frame` (#646). */
+  readonly detail?: string;
 };
 
 /** The kinds the scenes of the mock have; the others stand only in its Bauteil-Liste. */
@@ -28,7 +30,7 @@ export function undrawnAmong(
 }
 
 /** What of the state of the mock says which component sits in which. */
-type Hosting = Pick<MockProjectState, "project" | "components">;
+type Hosting = Pick<MockProjectState, "components"> & { readonly project: ProjectState };
 
 /**
  * The hosts above the component `id` in `state`, from its own up to its topmost Block, like the

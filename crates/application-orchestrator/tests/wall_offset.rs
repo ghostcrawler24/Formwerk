@@ -2,10 +2,12 @@
 //! and the distance on to the Project Kernel, keeps the change as the Undo Step
 //! „Versetzen“, reports a Change Entry per wall and reloads the scenes.
 
-use application_orchestrator::{ChangeOperation, ChangeStatus, ProjectState, SceneMesh};
+use application_orchestrator::{
+    ChangeOperation, ChangeStatus, Orchestrator, ProjectState, SceneMesh,
+};
 
 mod support;
-use support::{FakeEngine, UserDataFolder, orchestrator_with};
+use support::{FakeEngine, UserDataFolder, geometry_of, orchestrator_with};
 
 fn ids(ids: &[&str]) -> Vec<String> {
     ids.iter().map(|id| id.to_string()).collect()
@@ -41,11 +43,11 @@ fn an_offset_wall_takes_its_corner_along_is_one_undo_step_versetzen_and_rueckgae
     assert_eq!(offset.state.undo.as_deref(), Some("Versetzen"));
     assert_eq!(offset.state.undo_steps, ["Versetzen", "Schnittpunkt"]);
     assert_eq!(
-        mesh_of(&offset.state, "wall-001").positions,
+        positions_of(&orchestrator, &offset.state, "wall-001"),
         [0.0, 0.5, 0.0, 4.0, 0.5, 0.0, 4.0, 0.5, 2.8]
     );
     assert_eq!(
-        mesh_of(&offset.state, "wall-003").positions,
+        positions_of(&orchestrator, &offset.state, "wall-003"),
         [4.0, 0.5, 0.0, 4.0, 3.0, 0.0, 4.0, 3.0, 2.8]
     );
     let mut entries = offset
@@ -92,4 +94,10 @@ fn mesh_of<'a>(state: &'a ProjectState, entity_id: &str) -> &'a SceneMesh {
         .flat_map(|scene| &scene.meshes)
         .find(|mesh| mesh.entity_id == entity_id)
         .unwrap_or_else(|| panic!("{entity_id} has no mesh"))
+}
+
+/// The vertex positions of the mesh of `entity_id` in `state`, which `orchestrator` answered.
+fn positions_of(orchestrator: &Orchestrator, state: &ProjectState, entity_id: &str) -> Vec<f32> {
+    let geometry = geometry_of(&orchestrator.mesh_store(), mesh_of(state, entity_id));
+    geometry.positions.clone()
 }

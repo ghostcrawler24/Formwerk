@@ -19,8 +19,8 @@ use serde_json::{Value, json};
 
 mod support;
 use support::{
-    ProjectFixture, UserDataFolder, fixture_project, hide_machine_git_configuration, history,
-    orchestrator_with, set_test_author,
+    ProjectFixture, UserDataFolder, fixture_project, geometry_of, hide_machine_git_configuration,
+    history, orchestrator_with, set_test_author,
 };
 
 #[test]
@@ -45,9 +45,10 @@ fn a_new_wall_appears_in_the_scene_of_the_ground_storey_as_a_box_of_opencascade(
     };
     assert_eq!(mesh.entity_id, "wall-001");
     // A straight wall is a box: 6 faces with 4 vertices and 2 triangles each.
-    assert_eq!(mesh.positions.len(), 24 * 3, "24 vertices");
-    assert_eq!(mesh.normals.len(), 24 * 3, "one normal per vertex");
-    assert_eq!(mesh.indices.len(), 12 * 3, "12 triangles");
+    let geometry = geometry_of(&orchestrator.mesh_store(), mesh);
+    assert_eq!(geometry.positions.len(), 24 * 3, "24 vertices");
+    assert_eq!(geometry.normals.len(), 24 * 3, "one normal per vertex");
+    assert_eq!(geometry.indices.len(), 12 * 3, "12 triangles");
 }
 
 #[test]
@@ -86,7 +87,8 @@ fn after_a_model_commit_and_reopening_from_the_recent_projects_the_wall_is_in_th
         );
     };
     assert_eq!(mesh.entity_id, "wall-001");
-    assert_eq!(mesh.indices.len(), 12 * 3, "a box of 12 triangles");
+    let geometry = geometry_of(&orchestrator.mesh_store(), mesh);
+    assert_eq!(geometry.indices.len(), 12 * 3, "a box of 12 triangles");
     assert_eq!(
         history(&Repository::open(folder.path()).unwrap()),
         ["Erste Wand\n"]
@@ -214,9 +216,17 @@ fn promoted_details_leave_the_scene_as_it_was() {
     let scenes = || {
         let user_data = UserDataFolder::new();
         let mut orchestrator = orchestrator(&user_data);
-        let state = orchestrator.open_project(folder.path()).unwrap();
+        let mut state = orchestrator.open_project(folder.path()).unwrap();
         assert_eq!(state.geometry_hints, []);
-        state.scenes
+        // The scenes only name the geometry, so it comes with them. The names are others with a
+        // detail promoted, as its record is in the cache key of its host (ADR 0022).
+        let store = orchestrator.mesh_store();
+        let meshes = state.scenes.iter().flat_map(|scene| &scene.meshes);
+        let geometry: Vec<_> = meshes.map(|mesh| geometry_of(&store, mesh)).collect();
+        for mesh in state.scenes.iter_mut().flat_map(|scene| &mut scene.meshes) {
+            mesh.mesh_key.clear();
+        }
+        (state.scenes, geometry)
     };
     let apply = |change: ProjectChange| {
         let outcome = apply_change(folder.path(), &change).unwrap();
@@ -229,9 +239,9 @@ fn promoted_details_leave_the_scene_as_it_was() {
     };
     let before = scenes();
     let groups: BTreeSet<&str> = before
+        .1
         .iter()
-        .flat_map(|scene| &scene.meshes)
-        .flat_map(|mesh| &mesh.groups)
+        .flat_map(|geometry| &geometry.groups)
         .map(|group| group.name.as_str())
         .collect();
     for detail in opening_details() {
@@ -255,7 +265,21 @@ fn promoted_details_leave_the_scene_as_it_was() {
             entity_id: host.to_string(),
             part: detail.name().to_string(),
         }));
-        assert_eq!(scenes(), before, "{} promoted", detail.name());
+        // Only `parts` names the detail (#646).
+        let mut promoted = scenes();
+        let parts: Vec<_> = promoted
+            .0
+            .iter_mut()
+            .flat_map(|scene| &mut scene.meshes)
+            .filter_map(|mesh| Some((mesh.entity_id.clone(), mesh.parts.take()?)))
+            .collect();
+        assert_eq!(promoted, before, "{} promoted", detail.name());
+        let named = parts
+            .iter()
+            .filter(|(id, _)| id == host)
+            .flat_map(|(_, parts)| parts.iter().flat_map(|part| &part.groups))
+            .any(|group| detail.mesh_groups().contains(&group.as_str()));
+        assert!(named, "{} has its groups: {parts:?}", detail.name());
     }
     for number in 1..=opening_details().len() {
         apply(ProjectChange::DemotePart(format!("part-{number:03}")));

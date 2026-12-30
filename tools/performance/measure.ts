@@ -1,5 +1,6 @@
 /**
- * Measures how long the desktop app takes to open a project and to draw a wall in it (#493),
+ * Measures how long the desktop app takes to open a project, to draw a wall in it (#493) and to
+ * move one until it is drawn again (#616),
  * per project and build, and writes the table of the stages t1–t9 in Markdown. The call is
  * described in app/README.md, „Zeiten messen mit dem Mess-Skript“.
  *
@@ -30,7 +31,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import type { PhaseName, SessionInput, SessionMessage } from "./session.ts";
-import { measurementTable, type MeasuredPhase, type MeasuredRun } from "./table.ts";
+import { measurementTable, MOVES, type MeasuredPhase, type MeasuredRun } from "./table.ts";
 
 const REPOSITORY = fileURLToPath(new URL("../../", import.meta.url));
 const SESSION = fileURLToPath(new URL("session.ts", import.meta.url));
@@ -54,6 +55,7 @@ const DOING: Record<PhaseName | "start", string> = {
   open: "beim Öffnen",
   model: "beim Öffnen des Tabs 3D",
   change: "beim Anlegen der Wand",
+  move: "beim Verschieben der Wand",
 };
 
 /** How long a session may take to close the app after its last phase. */
@@ -163,7 +165,8 @@ async function measureOnce(
   };
   copyProject(source, input.projectFolder, temporary);
 
-  const phases: Partial<Record<PhaseName, MeasuredPhase>> = {};
+  const phases: Partial<Record<Exclude<PhaseName, "move">, MeasuredPhase>> = {};
+  const moves: MeasuredPhase[] = [];
   let doing: PhaseName | "start" = "start";
   let failure: string | null = null;
   const notes: string[] = [];
@@ -187,7 +190,11 @@ async function measureOnce(
     } else if (message.kind === "begins") {
       doing = message.phase;
     } else if (message.kind === "measured") {
-      phases[message.phase] = message.result;
+      if (message.phase === "move") {
+        moves[message.move!] = message.result;
+      } else {
+        phases[message.phase] = message.result;
+      }
     } else if (message.kind === "note") {
       notes.push(message.text);
       console.log(`  ${message.text}`);
@@ -201,9 +208,12 @@ async function measureOnce(
   });
   const done = await within(ended, limitMs);
   if (done === undefined) {
-    const last = phases[options["open-only"] ? "model" : "change"];
+    const last = options["open-only"] ? phases.model : moves[MOVES - 1];
     if (last === undefined || last.quietAt === null) {
-      const shown = doing !== "start" && phases[doing] !== undefined;
+      // Assigned in the listener above, which the narrowing of the type does not see.
+      const phase = doing as PhaseName | "start";
+      const current = phase === "move" ? moves.at(-1) : phase === "start" ? undefined : phases[phase];
+      const shown = current !== undefined && current.shownAt !== null;
       failure ??= `Zeitlimit von ${limitMs / 1000} s ${shown ? "in den Folgeaufrufen " : ""}${DOING[doing]}`;
     }
   } else if (done !== 0) {
@@ -226,7 +236,7 @@ async function measureOnce(
     project: label(project),
     build: BUILDS[build].label,
     log: readFileSync(logFile, "utf8"),
-    phases,
+    phases: { ...phases, ...(moves.length > 0 ? { moves } : {}) },
     failure,
     notes,
   };
@@ -325,7 +335,7 @@ function circumstances(builds: readonly BuildName[], repeat: number, limitMs: nu
       `${build} vom ${statSync(path.join(REPOSITORY, BUILDS[build].program)).mtime.toLocaleString("de-CH")}`,
   );
   return [
-    `- **Gemessen:** ${new Date().toLocaleString("de-CH")}, bis zu ${repeat} Läufe (Median, in Klammern die Spanne; nach einem Zeitlimit keine Wiederholung), Zeitlimit ${limitMs / 1000} s je Lauf${options["open-only"] ? ", nur Öffnen (*Wand anlegen* nicht gemessen)" : ""}`,
+    `- **Gemessen:** ${new Date().toLocaleString("de-CH")}, bis zu ${repeat} Läufe (Median, in Klammern die Spanne; nach einem Zeitlimit keine Wiederholung), Zeitlimit ${limitMs / 1000} s je Lauf${options["open-only"] ? ", nur Öffnen (*Wand anlegen* und *Wand verschieben* nicht gemessen)" : ""}`,
     `- **Rechner:** ${cpu?.model.trim()}, ${cpus().length} Threads, ${Math.round(totalmem() / 2 ** 30)} GB RAM, ${version()} (${release()}, ${arch()})`,
     `- **Commit:** ${git("rev-parse", "--short=8", "HEAD")}${changed}; Programme: ${built.join(", ")}`,
   ].join("\n");
@@ -336,6 +346,7 @@ const NOTES = `¹ Wie ausgeliefert optimiert; nur das Crate \`formwerk-desktop\`
 - „fehlt“: Der Lauf hat dafür keinen Wert hinterlassen. „n×“: so oft lief die Stufe.
 - t5 + t6: Zeit vom Aufruf bis zur gelesenen Antwort ohne *Backend gesamt*. Darin stecken das Serialisieren der Antwort (eigene Zeile *davon t5*), die Übertragung, das Parsen und eine Wartezeit in der Schlange des Backends; außer dem Serialisieren sind sie nicht trennbar.
 - t7 läuft beim Öffnen nicht, sondern erst, wenn der Tab *3D* gezeigt wird; er zählt nicht zu *Gesamt*.
+- *Wand verschieben*: je Lauf ${MOVES} Verschiebungen derselben Wand um 0,1 m quer zu ihrer Achse, jede danach mit *Rückgängig* zurück (nicht gemessen); Mittel und Spanne über alle. *Senden bis gezeichnet* ist die Zeit vom Senden des Commands bis zum Animation Frame nach dem, der die neue Szene gerendert hat. \`meshes()\` fehlt, solange es den Command nicht gibt.
 - t9: vom Ende des Parsens bis nach dem ersten Bild mit dem Grundriss, ohne \`setScene\`; das Zeichnen auf der GPU danach ist nicht enthalten.
 - *Folgeaufrufe*: was die Oberfläche danach vom Backend verlangt (z. B. Working Changes); beim Öffnen bis zum Anlegen der Wand.
 - **Vergleich mit „Vor M26“** (performance.md, Abschnitt 12): Damals serialisierte das Profil die Antwort zusätzlich zu Tauri, seit #501 serialisiert die App sie nur einmal. *t5 + t6* enthält damals wie heute ein Serialisieren und ist vergleichbar, ebenso die übrigen Zeilen, bis auf zwei: *Gesamt vom Aufruf bis zum Bild* enthielt damals auch die *JSON-Messung des Profils* (für den Vergleich dort abziehen), und diese Zeile gibt es nicht mehr; *davon t5* ist heute ein Teil von *t5 + t6*, damals kam sie dazu.`;

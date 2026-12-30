@@ -1,6 +1,7 @@
-import type { ProjectState, SceneMesh, SceneSlab, WallEndRef } from "../../BackendClient";
+import type { ProjectState, SceneSlab, WallEndRef } from "../../BackendClient";
 import { withoutConnections } from "../Connections";
 import { idForm } from "../Ids";
+import type { MockContent, MockMesh } from "../Meshes";
 import { slabsOf } from "../Slabs";
 import {
   changedTo,
@@ -63,7 +64,7 @@ export function moveToStoreys(selected: string[], storeys: string[], copy: boole
 
     const elevationOf = (storeyId: string) =>
       project.storeys.find((storey) => storey.id === storeyId)?.elevation ?? 0;
-    const raised = (mesh: SceneMesh, by: number): SceneMesh => ({
+    const raised = (mesh: MockMesh, by: number): MockMesh => ({
       ...mesh,
       positions: mesh.positions.map((value, index) => (index % 3 === 2 ? value + by : value)),
     });
@@ -160,7 +161,7 @@ export function moveToStoreys(selected: string[], storeys: string[], copy: boole
  * Storey; new IDs, Storey by Storey, connected among themselves as their originals are.
  */
 export function copiesOnStoreys(
-  source: ProjectState,
+  source: MockContent,
   entityIds: readonly string[],
   storeys: readonly string[],
 ): MockChange {
@@ -178,7 +179,7 @@ export function copiesOnStoreys(
       project.storeys.find((storey) => storey.id === storeyId)?.elevation ?? 0;
     const sourceElevationOf = (storeyId: string) =>
       source.storeys.find((storey) => storey.id === storeyId)?.elevation ?? 0;
-    const raised = (mesh: SceneMesh, by: number): SceneMesh => ({
+    const raised = (mesh: MockMesh, by: number): MockMesh => ({
       ...mesh,
       positions: mesh.positions.map((value, index) => (index % 3 === 2 ? value + by : value)),
     });

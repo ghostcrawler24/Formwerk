@@ -14,6 +14,7 @@ import type {
   SceneOpening,
   SceneWall,
 } from "../backend/BackendClient";
+import { useMeshStore } from "../backend/BackendContext";
 import type { ActionIcon, InfoboxField, LengthFormat } from "../layout/contract";
 import {
   alongAndAcross,
@@ -162,6 +163,7 @@ export function useOpeningTool(
 ): OpeningToolState {
   const { tool, label, subject, title, onlyInAWall, bottomKey, standard, byClick } = description;
   const { scene, on, elevation, handleChange } = context;
+  const meshStore = useMeshStore();
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [anchor, setAnchor] = useSessionSetting(description.anchor);
@@ -202,7 +204,14 @@ export function useOpeningTool(
    * not tell the reference of the height there.
    */
   const edgesAt = (wall: SceneWall, centre: number): OpeningEdges | null => {
-    const above = referenceAboveFloor(value(HEIGHT_REFERENCE), wall, centre, scene, elevation);
+    const above = referenceAboveFloor(
+      value(HEIGHT_REFERENCE),
+      wall,
+      centre,
+      scene,
+      elevation,
+      (meshKey) => meshStore.geometry(meshKey),
+    );
     return above === null
       ? null
       : { bottom: roundCoordinate(bottom + above), top: roundCoordinate(top + above) };

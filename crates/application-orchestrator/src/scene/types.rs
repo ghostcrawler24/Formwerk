@@ -74,6 +74,24 @@ pub struct StoreyScene {
     /// the core always sends it.
     #[specta(optional)]
     pub openings: Option<Vec<SceneOpening>>,
+    /// The Plan Key of each component the floor plan shows (#624), in the order it draws them,
+    /// also of one without pieces, e.g. a wall above the cut plane. Optional in TypeScript, so
+    /// that a scene without it is drawn anew each time; the core always sends it.
+    #[specta(optional)]
+    pub plan_keys: Option<Vec<ScenePlanKey>>,
+}
+
+/// The Plan Key of a component in the floor plan of a Storey (#624).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ScenePlanKey {
+    /// ID of the component's 3D Object.
+    pub entity_id: String,
+    /// The same key means the same floor plan of the component, in every scene: its cut
+    /// polygons, outlines and lines, the Hatch Patterns, pens and Line Types they name, and
+    /// its colour by the Renovation Status. It changes with any of them and with nothing else;
+    /// no two components share one.
+    pub plan_key: String,
 }
 
 /// Which kind of opening: a window or a door.
@@ -763,20 +781,19 @@ impl SceneWall {
     }
 }
 
-/// Display mesh of one layer of a 3D Object as number sequences, in project coordinates
-/// (metres) with Z up. Every face has its own vertices; triangles run counter-clockwise
-/// seen from outside. A 3D Object has one mesh per layer.
+/// Display mesh of one layer of a 3D Object: names its geometry, which `meshes(keys)` gives
+/// (#623), and carries what does not depend on it. A 3D Object has one mesh per layer.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneMesh {
     /// ID of the 3D Object (a Project Entity ID).
     pub entity_id: String,
-    /// Vertex positions as consecutive x, y, z.
-    pub positions: Vec<f32>,
-    /// Unit normal per vertex as consecutive x, y, z.
-    pub normals: Vec<f32>,
-    /// Every three indices into the vertices form one triangle.
-    pub indices: Vec<u32>,
+    /// The Mesh Key (#618): names the geometry of this 3D Object and layer
+    /// ([`MeshGeometry`](super::MeshGeometry)), the triangles with the Surfaces of their faces
+    /// and the model edges. The same key is the same geometry, in every scene; what the Layer
+    /// or the AI Access say now (`wireframe`, `locked`, `aiAccess`) and `proposed` leave it as
+    /// it is.
+    pub mesh_key: String,
     /// Index of the layer the mesh shows, counted from 0 at the wall's left face (seen from
     /// the start to the end of its axis).
     pub layer_index: u32,
@@ -799,14 +816,46 @@ pub struct SceneMesh {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub proposed: Option<AiProposed>,
-    /// The triangles by the name of the faces they lie on (ADR 0007), each group with the
-    /// Surface it shows, like the groups of a three.js `BufferGeometry`: ranges of `indices`
-    /// one after the other that together hold every triangle once.
-    pub groups: Vec<SceneFaceGroup>,
+    /// The promoted details (`part`, ADR 0022) of a window or door (#646), each with its groups
+    /// of the geometry; every other group is of the 3D Object itself. They say who the faces
+    /// belong to, not where they lie, so they are not part of the geometry. Left out (`None`) for
+    /// a 3D Object without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub parts: Option<Vec<SceneMeshPart>>,
 }
 
-/// The triangles of a [`SceneMesh`] on the faces of one name, with their Surface.
+impl SceneMesh {
+    /// The IDs of the components it shows: its 3D Object and the promoted details in it.
+    pub(crate) fn components(&self) -> impl Iterator<Item = &str> {
+        let parts = self.parts.iter().flatten();
+        std::iter::once(self.entity_id.as_str()).chain(parts.map(|part| part.entity_id.as_str()))
+    }
+}
+
+/// A promoted detail (`part`, ADR 0022) in the mesh of its window or door (#646). Its Layer, and
+/// with it `locked` and `wireframe`, is that of the mesh.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneMeshPart {
+    /// ID of the 3D Object of the kind `part`.
+    pub entity_id: String,
+    /// The names of its groups in the geometry of the mesh
+    /// ([`MeshGeometry::groups`](super::MeshGeometry)), each once.
+    pub groups: Vec<String>,
+    /// Whether the AI may change it: its own lock or that of its window or door.
+    pub ai_access: AiAccess,
+    /// Only in the preview of an open AI Change Set, as [`SceneMesh::proposed`]. Without it, the
+    /// detail is shown as its window or door.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub proposed: Option<AiProposed>,
+}
+
+/// The triangles of a [`MeshGeometry`](super::MeshGeometry) on the faces of one name, with
+/// their Surface. It travels in the header of the binary answer of `meshes` (`mesh_bytes.rs`),
+/// which `MeshBytes.ts` reads, so the generated bindings do not have it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneFaceGroup {
     /// Name of the faces: a side of the wall (`left`, `right`, `start`, `end`, `top`,
@@ -832,33 +881,6 @@ pub struct GeometryHint {
     pub entity_id: String,
     /// Message of the engine (English in M1).
     pub message: String,
-}
-
-impl SceneMesh {
-    /// This mesh, locked if the ID of its 3D Object is among `locked`.
-    pub(super) fn with_lock(self, locked: &BTreeSet<String>) -> Self {
-        Self {
-            locked: locked.contains(&self.entity_id),
-            ..self
-        }
-    }
-
-    /// This mesh, locked for the AI if the ID of its 3D Object is among `locked_for_ai`.
-    pub(super) fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
-        Self {
-            ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
-            ..self
-        }
-    }
-
-    /// A copy of the mesh, kept in memory under its component's cache key, as the scene
-    /// shows it now: wireframe if its 3D Object is one of `wireframe_objects`.
-    pub(super) fn as_shown(&self, wireframe_objects: &BTreeSet<String>) -> Self {
-        Self {
-            wireframe: wireframe_objects.contains(&self.entity_id),
-            ..self.clone()
-        }
-    }
 }
 
 impl From<&project_kernel::LineType> for SceneLineType {

@@ -9,7 +9,8 @@ import type {
   ProjectStorey,
   SceneMesh,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
+import { useBackend, useMeshStore, useWithMeshes } from "../backend/BackendContext";
+import { keysOfMeshes, type MeshStore } from "../backend/MeshStore";
 import { SymbolButton } from "../layout/SymbolButton";
 import {
   ModelViewportView,
@@ -43,6 +44,15 @@ interface Kept<T> {
   readonly data: T;
 }
 
+/** The answers of the core: the floor plans by Storey and the 3D views by side. */
+interface Answers {
+  readonly plans: ReadonlyMap<string, Kept<MergeScenes>>;
+  readonly models: ReadonlyMap<MergeSceneSide, Kept<MergeModelScene | null>>;
+}
+
+/** Before the first answer. */
+const NO_ANSWERS: Answers = { plans: new Map(), models: new Map() };
+
 /**
  * The views of the tab „Merge“ (#368, ADR 0016), only to look at: the target and the incoming
  * branch after the answers so far, each coloured against the common state in the diff palette
@@ -60,7 +70,7 @@ interface Kept<T> {
  * to the middle of its components. A click on a component goes to `onPick`. The core draws
  * them anew after every answer (`merge`), and only what a view shows: the floor plans of a
  * Storey and the 3D view of a side once one view asks for them, then from memory until the
- * next answer.
+ * next answer; it shows them once the mesh store has their meshes (#622).
  */
 export function MergePlans({
   merge,
@@ -80,17 +90,14 @@ export function MergePlans({
   compareColors: ViewportCompareColours;
 }) {
   const backend = useBackend();
+  const meshStore = useMeshStore();
   const [chosen, setChosen] = useState<Record<MergeSceneSide, string>>(() => {
     const first = startStorey(storeys, storeyId);
     return { target: first, incoming: first, result: first };
   });
   // The floor plans by Storey and the 3D views by side, each of the merge it was asked for.
-  const [plans, setPlans] = useState<ReadonlyMap<string, Kept<MergeScenes>>>(() => new Map());
-  const [models, setModels] = useState<
-    ReadonlyMap<MergeSceneSide, Kept<MergeModelScene | null>>
-  >(
-    () => new Map(),
-  );
+  const [answers, setAnswers] = useState(NO_ANSWERS);
+  const { plans, models } = useWithMeshes(answers, meshKeysOf, NO_ANSWERS);
   const asked = useRef<{ merge: MergeState; keys: Set<string> }>({ merge, keys: new Set() });
   const [view, setView] = useState<ViewportCamera | null>(null);
   const [camera, setCamera] = useState<ModelCamera | null>(null);
@@ -130,14 +137,20 @@ export function MergePlans({
         const { storeyId } = item;
         void backend.mergeScene(storeyId).then((result) => {
           if (result.status === "ok" && latest.current.merge === merge) {
-            setPlans((before) => new Map(before).set(storeyId, { merge, data: result.data }));
+            setAnswers(({ plans, models }) => ({
+              plans: new Map(plans).set(storeyId, { merge, data: result.data }),
+              models,
+            }));
           }
         });
       } else {
         const { side } = item;
         void backend.mergeModelScene(side).then((result) => {
           if (result.status === "ok" && latest.current.merge === merge) {
-            setModels((before) => new Map(before).set(side, { merge, data: result.data }));
+            setAnswers(({ plans, models }) => ({
+              plans,
+              models: new Map(models).set(side, { merge, data: result.data }),
+            }));
           }
         });
       }
@@ -155,6 +168,7 @@ export function MergePlans({
         return scene === null ? [] : [...scene.scene.meshes, ...scene.deletedMeshes];
       }),
       focus.entityIds,
+      meshStore,
     );
     if (plan !== null) {
       setView({
@@ -168,6 +182,7 @@ export function MergePlans({
         return scene === null ? [] : [...scene.scene.meshes, ...scene.deletedMeshes];
       }),
       focus.entityIds,
+      meshStore,
     );
     if (model !== null && camera !== null) {
       const middle = (axis: 0 | 1 | 2) => (model.min[axis] + model.max[axis]) / 2;
@@ -260,6 +275,8 @@ function MergePlan({
   fullScreen: boolean;
   onFullScreen: (on: boolean) => void;
 }) {
+  const meshStore = useMeshStore();
+  const geometryOf = (meshKey: string) => meshStore.geometry(meshKey);
   const planMarks = useMemo(
     (): ViewportMarks | null =>
       plan === null
@@ -295,6 +312,7 @@ function MergePlan({
           <ModelViewportView
             label={`3D ${name}`}
             scene={model.scene}
+            geometryOf={geometryOf}
             marks={modelMarks}
             highlighted={highlighted}
             pointerStyle="arrow"
@@ -307,6 +325,7 @@ function MergePlan({
         <ViewportView
           label={`Grundriss ${name}`}
           scene={plan.scene}
+          geometryOf={geometryOf}
           marks={planMarks}
           highlighted={highlighted}
           pointerStyle="arrow"
@@ -355,22 +374,53 @@ function startStorey(storeys: readonly ProjectStorey[], storeyId: string | null)
   return (shown ?? lowestFirst.find((storey) => storey.elevation === 0) ?? lowestFirst[0])?.id ?? "";
 }
 
+/** The Mesh Keys of everything `answers` show, with the deleted components. */
+function meshKeysOf({ plans, models }: Answers): ReadonlySet<string> {
+  const scenes = [
+    ...[...plans.values()].flatMap(({ data }) => [data.target, data.incoming, data.result]),
+    ...[...models.values()].map(({ data }) => data),
+  ];
+  return keysOfMeshes(
+    ...scenes.flatMap((side) => (side === null ? [] : [side.scene.meshes, side.deletedMeshes])),
+  );
+}
+
 /**
- * The box around the meshes of the components `entityIds` among `meshes`, its corners in
- * project coordinates (metres); `null` if none of them has a mesh.
+ * The box around the meshes of the components `entityIds` among `meshes`, whose geometry
+ * `meshStore` has, its corners in project coordinates (metres), of a promoted detail around its
+ * own faces (#646); `null` if none of them has a mesh.
  */
 function boxOf(
   meshes: readonly SceneMesh[],
   entityIds: readonly string[],
+  meshStore: MeshStore,
 ): { min: Point; max: Point } | null {
   const min: Point = [Infinity, Infinity, Infinity];
   const max: Point = [-Infinity, -Infinity, -Infinity];
-  for (const mesh of meshes.filter(({ entityId }) => entityIds.includes(entityId))) {
-    for (let index = 0; index + 2 < mesh.positions.length; index += 3) {
-      for (const axis of [0, 1, 2] as const) {
-        min[axis] = Math.min(min[axis], mesh.positions[index + axis]);
-        max[axis] = Math.max(max[axis], mesh.positions[index + axis]);
+  const add = (positions: Float32Array, vertex: number) => {
+    for (const axis of [0, 1, 2] as const) {
+      min[axis] = Math.min(min[axis], positions[vertex * 3 + axis]);
+      max[axis] = Math.max(max[axis], positions[vertex * 3 + axis]);
+    }
+  };
+  for (const { entityId, meshKey, parts } of meshes) {
+    const geometry = meshStore.geometry(meshKey);
+    if (geometry === undefined) {
+      continue;
+    }
+    if (entityIds.includes(entityId)) {
+      for (let vertex = 0; vertex * 3 + 2 < geometry.positions.length; vertex += 1) {
+        add(geometry.positions, vertex);
       }
+      continue;
+    }
+    const names = (parts ?? [])
+      .filter((part) => entityIds.includes(part.entityId))
+      .flatMap((part) => part.groups);
+    for (const { start, count } of geometry.groups.filter(({ name }) => names.includes(name))) {
+      geometry.indices.slice(start, start + count).forEach((vertex) => {
+        add(geometry.positions, vertex);
+      });
     }
   }
   return min[0] > max[0] ? null : { min, max };

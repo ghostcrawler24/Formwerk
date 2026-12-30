@@ -63,6 +63,7 @@ import {
   withTakenOver,
   takeOver,
 } from "./Merge";
+import { MockMeshes, mockContent, type MockContent } from "./Meshes";
 import { NO_PROJECT_INFO, type MockProjectInfo } from "./ProjectSettings";
 import { detachedErrors } from "./Openings";
 import { pocketErrors } from "./Pockets";
@@ -123,7 +124,7 @@ export type MockFolder =
  * what the mock keeps of the project that the project state does not hold.
  */
 export interface MockProjectState {
-  readonly project: ProjectState;
+  readonly project: MockContent;
   /**
    * The parameter values the changes gave the walls, by wall ID, besides those the scenes
    * hold (see `wallParameters`).
@@ -135,6 +136,8 @@ export interface MockProjectState {
   readonly attributes: MockAttributes;
   /** The components locked for the AI (#225), by „AI Access ändern“. */
   readonly lockedForAi: ReadonlySet<string>;
+  /** The geometry of every mesh a scene of the open project named (#620). */
+  readonly meshes: MockMeshes;
   /** The Bauteil-Liste the folder gives (see {@link MockFolder}), without what was deleted. */
   readonly components?: readonly MockListedComponent[];
   /** The Comment Threads (#383), by ID; left out, none. */
@@ -219,13 +222,18 @@ export type MockChange = (state: MockProjectState, numbers: MockIdNumbers) => Mo
 
 /** The change made the project `state`, with the IDs up to `numbers` and `notice`. */
 export function changedTo(
-  state: MockProjectState,
+  state: Omit<MockProjectState, "project"> & { readonly project: ProjectState },
   {
     numbers = {},
     notice = null,
   }: { numbers?: Partial<MockIdNumbers>; notice?: string | null } = {},
 ): MockOutcome {
-  return { status: "changed", state, numbers, notice };
+  return {
+    status: "changed",
+    state: { ...state, project: mockContent(state.project) },
+    numbers,
+    notice,
+  };
 }
 
 /** The change changed nothing, with `notice`. */
@@ -426,11 +434,12 @@ export class MockProject {
     this.#counters = counters;
     this.#idRandom = idRandom;
     this.#state = {
-      project: contents.project,
+      project: mockContent(contents.project),
       parameters: new Map(),
       projectInfo: NO_PROJECT_INFO,
       attributes,
       lockedForAi: mockLockedForAi(contents.components),
+      meshes: new MockMeshes(),
       ...(contents.components === undefined ? {} : { components: contents.components }),
     };
     this.#committed = contents.workingChanges === true ? null : this.#state;
@@ -497,7 +506,7 @@ export class MockProject {
    * The project state now with every diagnostic the core checks it for: on `main` the Validation
    * Errors `branchIdOnMain` too, which block a Model Commit like every other (#544).
    */
-  get checked(): ProjectState {
+  get checked(): MockContent {
     const { project } = this.#state;
     return this.#currentBranch === "main"
       ? { ...project, diagnostics: [...project.diagnostics, ...branchIdsOnMain(project)] }

@@ -46,6 +46,7 @@ import { roundCoordinate } from "../../plan/WallPlan";
 import { fittedOpening } from "./changes/FitOpenings";
 import { commentThreadOf } from "./Comments";
 import { idForm } from "./Ids";
+import { shownIn, withTheirOpenings } from "./MeshParts";
 import { noteOf } from "./Notes";
 import type { MockProjectState } from "./MockProject";
 import { findOpening } from "./OpeningSettings";
@@ -335,10 +336,11 @@ export class MockMerge {
     }
     const scene = modelSceneOf(marked.state);
     const common = modelSceneOf(this.#sides.base);
-    const shown = new Set([...scene.meshes, ...common.meshes].map(({ entityId }) => entityId));
+    const shown = new Set([...scene.meshes, ...common.meshes].flatMap(shownIn));
     const marks = marked.marks.filter(({ entityId }) => shown.has(entityId));
-    const deleted = new Set(
-      marks.filter(({ change }) => change === "deleted").map(({ entityId }) => entityId),
+    const deleted = withTheirOpenings(
+      new Set(marks.filter(({ change }) => change === "deleted").map(({ entityId }) => entityId)),
+      common.meshes,
     );
     return {
       scene,
@@ -530,13 +532,14 @@ function modelSceneOf(state: MockProjectState): AllStoreysScene {
 /** The floor plan `scene` with the `marks` on its Storey; what it deleted from `common`. */
 function sideScene(scene: StoreyScene, common: StoreyScene, marks: MergeMark[]): MergeScene {
   const ids = (of: StoreyScene) => [
-    ...of.meshes.map(({ entityId }) => entityId),
+    ...of.meshes.flatMap(shownIn),
     ...of.walls.map(({ entityId }) => entityId),
   ];
   const onStorey = new Set([...ids(scene), ...ids(common)]);
   const shown = marks.filter(({ entityId }) => onStorey.has(entityId));
-  const deleted = new Set(
-    shown.filter(({ change }) => change === "deleted").map(({ entityId }) => entityId),
+  const deleted = withTheirOpenings(
+    new Set(shown.filter(({ change }) => change === "deleted").map(({ entityId }) => entityId)),
+    common.meshes,
   );
   return {
     scene,

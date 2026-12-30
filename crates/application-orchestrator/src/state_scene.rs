@@ -15,7 +15,7 @@ use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::progress::Progress;
 use crate::renovation_filter::RenovationFilter;
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
+use crate::scene::{ComponentSources, MeshCache, MeshStore, ProjectScenes};
 use crate::{
     AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
 };
@@ -98,12 +98,15 @@ pub(crate) struct StatePainter<'a> {
     pub(crate) pen_sets: &'a PlanPenSets,
     pub(crate) renovation_filter: RenovationFilter,
     pub(crate) view: Option<&'a ProjectSnapshot>,
+    /// Where the meshes of the scenes that go out are kept for the views (#618).
+    pub(crate) mesh_store: &'a MeshStore,
     /// Measures what it draws (`profile.rs`).
     pub(crate) profiler: &'a Profiler,
 }
 
 impl StatePainter<'_> {
-    /// The scenes of the state `snapshot`, its display meshes from `states` under `key`.
+    /// The scenes of the state `snapshot`, its display meshes from `states` under `key`, from
+    /// now on in the Mesh-Store.
     fn scenes(
         &self,
         states: &mut KeptStates,
@@ -111,17 +114,19 @@ impl StatePainter<'_> {
         snapshot: &ProjectSnapshot,
     ) -> ProjectScenes {
         let of_commit = matches!(key, StateKey::Commit(_) | StateKey::MigratedCommit(_));
-        let state = states.of(key);
+        let state = states.of(key.clone());
         let derived = match &state.derived {
             Some(derived) => Arc::clone(derived),
-            None => self.profiler.derived(snapshot),
+            None => self.profiler.derived(snapshot, None),
         };
         if of_commit {
             state.derived = Some(Arc::clone(&derived));
         }
-        state
+        let scenes = state
             .meshes
-            .scenes(self, snapshot, &derived, Progress::none())
+            .scenes(self, snapshot, &derived, Progress::none());
+        self.mesh_store.state_goes_out(&key, &scenes.geometry);
+        scenes
     }
 
     /// The floor plan of the Storey `storey_id` in the state `snapshot`, its display meshes
@@ -178,9 +183,9 @@ impl<M: SceneMark> StatePlan<M> {
     /// floor plan of the same Storey in the base state.
     pub(crate) fn marked(scene: StoreyScene, base: &StoreyScene, marks: Vec<M>) -> Self {
         let on_storey = |id: &str| {
-            scene.meshes.iter().any(|mesh| mesh.entity_id == id)
+            shows(&scene.meshes, id)
                 || scene.walls.iter().any(|wall| wall.entity_id == id)
-                || base.meshes.iter().any(|mesh| mesh.entity_id == id)
+                || shows(&base.meshes, id)
                 || base.walls.iter().any(|wall| wall.entity_id == id)
         };
         let marks: Vec<M> = marks
@@ -192,19 +197,21 @@ impl<M: SceneMark> StatePlan<M> {
                 .iter()
                 .any(|mark| mark.entity_id() == id && mark.drawn_from_base())
         };
+        let base_meshes = meshes_from_base(&base.meshes, drawn_from_base);
         StatePlan {
-            base_meshes: base
-                .meshes
-                .iter()
-                .filter(|mesh| drawn_from_base(&mesh.entity_id))
-                .cloned()
-                .collect(),
+            // The floor plan knows a promoted detail only as its opening.
             base_outlines: base
                 .outlines
                 .iter()
-                .filter(|outline| drawn_from_base(&outline.entity_id))
+                .filter(|outline| {
+                    drawn_from_base(&outline.entity_id)
+                        || base_meshes
+                            .iter()
+                            .any(|mesh| mesh.entity_id == outline.entity_id)
+                })
                 .cloned()
                 .collect(),
+            base_meshes,
             scene,
             marks,
         }
@@ -225,10 +232,7 @@ impl<M: SceneMark> StateModel<M> {
     /// The 3D view `scene` with the `marks` of the components shown in it or in `base`, the
     /// 3D view of the base state.
     pub(crate) fn marked(scene: AllStoreysScene, base: &AllStoreysScene, marks: Vec<M>) -> Self {
-        let shown = |id: &str| {
-            scene.meshes.iter().any(|mesh| mesh.entity_id == id)
-                || base.meshes.iter().any(|mesh| mesh.entity_id == id)
-        };
+        let shown = |id: &str| shows(&scene.meshes, id) || shows(&base.meshes, id);
         let marks: Vec<M> = marks
             .into_iter()
             .filter(|mark| shown(mark.entity_id()))
@@ -239,16 +243,31 @@ impl<M: SceneMark> StateModel<M> {
                 .any(|mark| mark.entity_id() == id && mark.drawn_from_base())
         };
         StateModel {
-            base_meshes: base
-                .meshes
-                .iter()
-                .filter(|mesh| drawn_from_base(&mesh.entity_id))
-                .cloned()
-                .collect(),
+            base_meshes: meshes_from_base(&base.meshes, drawn_from_base),
             scene,
             marks,
         }
     }
+}
+
+/// Whether one of `meshes` shows the component `id`, also as a promoted detail (#646).
+fn shows(meshes: &[SceneMesh], id: &str) -> bool {
+    meshes
+        .iter()
+        .any(|mesh| mesh.components().any(|component| component == id))
+}
+
+/// Those of `meshes`, the base's, that show a component `drawn_from_base`: an opening also for a
+/// promoted detail in it.
+fn meshes_from_base(
+    meshes: &[SceneMesh],
+    drawn_from_base: impl Fn(&str) -> bool,
+) -> Vec<SceneMesh> {
+    meshes
+        .iter()
+        .filter(|mesh| mesh.components().any(&drawn_from_base))
+        .cloned()
+        .collect()
 }
 
 impl Orchestrator {
@@ -313,6 +332,7 @@ impl Orchestrator {
             pen_sets: &self.plan_pen_sets,
             renovation_filter: self.renovation_filter,
             view: None,
+            mesh_store: &self.mesh_store,
             profiler: &self.profiler,
         };
         (painter, &mut self.kept_states)
@@ -332,6 +352,7 @@ impl Orchestrator {
             pen_sets: &self.plan_pen_sets,
             renovation_filter: self.renovation_filter,
             view: view.or_else(|| self.open_project.as_ref().map(|open| &open.snapshot)),
+            mesh_store: &self.mesh_store,
             profiler: &self.profiler,
         };
         (painter, &mut self.kept_states)

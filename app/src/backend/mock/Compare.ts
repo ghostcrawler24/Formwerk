@@ -17,6 +17,7 @@ import type {
   WorkingChange,
 } from "../BackendClient";
 import { storeyMissingOnBranch } from "./Branches";
+import { shownIn, withTheirOpenings } from "./MeshParts";
 import type { MockProjectState } from "./MockProject";
 import { derivedState } from "./Scene";
 import { workingChanges } from "./WorkingChanges";
@@ -78,7 +79,7 @@ export function compareScene(
   const base = committed === null ? undefined : sceneOf(withLayersOf(committed.state, subject.state));
   const changes = workingChanges(committed?.state ?? null, subject.state).entries;
   const ids = (of: StoreyScene | undefined) => [
-    ...(of?.meshes ?? []).map(({ entityId }) => entityId),
+    ...(of?.meshes ?? []).flatMap(shownIn),
     ...(of?.walls ?? []).map(({ entityId }) => entityId),
   ];
   const onStorey = new Set([...ids(scene), ...ids(base)]);
@@ -86,11 +87,12 @@ export function compareScene(
   const fromBase = new Set(
     marks.filter(({ change }) => change !== "added").map(({ entityId }) => entityId),
   );
+  const drawn = withTheirOpenings(fromBase, base?.meshes ?? []);
   return {
     baseCommitId: committed?.id ?? null,
     changes,
-    baseMeshes: (base?.meshes ?? []).filter(({ entityId }) => fromBase.has(entityId)),
-    baseOutlines: (base?.outlines ?? []).filter(({ entityId }) => fromBase.has(entityId)),
+    baseMeshes: (base?.meshes ?? []).filter(({ entityId }) => drawn.has(entityId)),
+    baseOutlines: (base?.outlines ?? []).filter(({ entityId }) => drawn.has(entityId)),
     marks,
   };
 }
@@ -112,17 +114,16 @@ export function compareModelScene(
   const scene = modelOf(current);
   const base = committed === null ? undefined : modelOf(withLayersOf(committed.state, current));
   const changes = workingChanges(committed?.state ?? null, current).entries;
-  const shown = new Set(
-    [...scene.meshes, ...(base?.meshes ?? [])].map(({ entityId }) => entityId),
-  );
+  const shown = new Set([...scene.meshes, ...(base?.meshes ?? [])].flatMap(shownIn));
   const marks = marksOf(changes).filter(({ entityId }) => shown.has(entityId));
   const fromBase = new Set(
     marks.filter(({ change }) => change !== "added").map(({ entityId }) => entityId),
   );
+  const drawn = withTheirOpenings(fromBase, base?.meshes ?? []);
   return {
     baseCommitId: committed?.id ?? null,
     changes,
-    baseMeshes: (base?.meshes ?? []).filter(({ entityId }) => fromBase.has(entityId)),
+    baseMeshes: (base?.meshes ?? []).filter(({ entityId }) => drawn.has(entityId)),
     marks,
   };
 }

@@ -87,7 +87,7 @@ Die fünf Hauptursachen:
 |---|---|---|
 | 1 | Tauri-Commands sind synchron und laufen im Haupt-Thread: das Fenster blockiert, solange OCCT rechnet (behoben mit #501, Abschnitt 3.2) | [commands.rs](../../app/src-tauri/src/commands.rs) |
 | 2 | Es läuft ein Debug-Build ohne Optimierung (`target/debug/formwerk-desktop.exe`, kein Profil im Workspace) | [Cargo.toml](../../Cargo.toml) |
-| 3 | Jede Aktion liefert den ganzen `ProjectState` mit allen Meshes zurück, als JSON-Zahlenlisten, jedes Mesh doppelt (Geschoss + 3D) | [state.rs:20-60](../../crates/application-orchestrator/src/state.rs#L20-L60), [changes.rs:114-135](../../crates/application-orchestrator/src/changes.rs#L114-L135) |
+| 3 | Jede Aktion liefert den ganzen `ProjectState` mit allen Meshes zurück, als JSON-Zahlenlisten, jedes Mesh doppelt (Geschoss + 3D) (behoben mit #623: der Zustand nennt die Meshes nur noch, Abschnitt 4.1) | [state.rs:20-60](../../crates/application-orchestrator/src/state.rs#L20-L60), [changes.rs:114-135](../../crates/application-orchestrator/src/changes.rs#L114-L135) |
 | 4 | Das Frontend verwirft bei jedem neuen Zustand alle three.js-Objekte und baut sie neu, inkl. `EdgesGeometry` und Schraffuren | [ModelViewport.ts:489](../../app/src/viewport/ModelViewport.ts#L489), [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) |
 | 5 | Der Grundriss baut sogar bei **jeder Zoom-Stufe** alles neu (Schraffuren, Strichlinien, Triangulierung, Materialien; seit #505 einmal nach dem Zoomen, Abschnitt 7.2), mit einem Mesh und Material pro Linie (Kapitel 7) | [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213), [Viewport.ts:1310](../../app/src/viewport/Viewport.ts#L1310) |
 
@@ -177,7 +177,7 @@ flowchart TD
     C --> D[change_summary<br/>lineare Suche pro Objekt]
     D --> E[schreiben]
     E --> F["Stand der Änderung übernehmen<br/>(#499, vorher laden + prüfen)"]
-    F --> G[DerivedModel::of<br/>für alle Elemente]
+    F --> G["DerivedModel::after<br/>nur Betroffene (#631),<br/>vorher alle Elemente"]
     G --> H{Cache-Key<br/>bekannt?}
     H -- ja: fast alle --> I[Mesh aus Cache]
     H -- nein: Wand + Partner + Decken --> J[OCCT]
@@ -495,7 +495,7 @@ flowchart TD
   einmal nach Wand. `derive_wall_parameters`, `derive_slab_parameters` und
   `derive_opening_parameters` bleiben für Aufrufer mit nur einem Bedarf.
 - **Wer es hält:** das offene Projekt neben seinem Snapshot (Pen Set und Umbau-Filter wechseln
-  leitet nicht neu ab), jeder gemerkte Commit (Vergleich und Ansicht eines Branches), und je
+  leitet nicht neu ab; nach einer Änderung entsteht es aus dem vorigen, siehe unten #631), jeder gemerkte Commit (Vergleich und Ansicht eines Branches), und je
   Vorschau eines AI Change Set und je Seite eines Merges eines beim Zeichnen. Der Snapshot
   selbst merkt sich nichts.
 - **Im Profil** ist das Bauen des Modells ein Lauf der Stufe `derive`: einer statt sechs beim
@@ -528,6 +528,48 @@ flowchart TD
   `ComponentSources`. Wird sie mit anderen verschnitten, gibt ihr Modul die Fläche dafür
   (`ComponentModule::join_plan`), und das der Art, deren Fuß oder Kopf in der anderen liegt,
   nennt die andere (`cut_against`, [#549](https://github.com/ghostcrawler24/Formwerk/issues/549)).
+  Der Trait hält auch das Ableiten nach einer Änderung richtig: Was der Schlüssel der Art nennt,
+  löst es neu aus; findet sie ein Bauteil durch Suchen statt über einen Verweis, nennt sie es in
+  `searched_components`.
+- **Nach einer Änderung nur Betroffene, gebaut (#631).** `DerivedModel::after(vorher, nachher)`
+  macht das Modell eines Stands aus dem des Stands davor. Das Ergebnis ist dasselbe wie
+  `DerivedModel::of(nachher)`; neu abgeleitet werden nur Bauteile, für die sich etwas geändert
+  hat. Es gibt dazu keine eigene Liste von Regeln: Die Eingaben des Cache-Key (`CacheInput`)
+  nennen die Entity, von der sie kommen, und das Modell merkt sich diese Namen je Bauteil
+  ([changed_entities.rs](../../crates/project-kernel/src/changed_entities.rs)).
+  - **Geändert** (`ChangedEntities`) ist jede Entity, die in den beiden Ständen nicht gleich ist:
+    3D Objects, Geschosse und CAD-Attribute einzeln, die Projekteinstellungen als Ganzes. Nur
+    Records mit anderem Text werden dafür angesehen; der übrige Inhalt ist geteilt und wird nicht
+    verglichen.
+  - **Ein Verweis, der ins Leere führte,** steht in keinem Schlüssel. Kommt eine Entity dazu, gilt
+    darum auch alles als geändert, dessen Record ihre ID nennt.
+  - **Suchen ohne Verweis** werden nach jeder Änderung wiederholt: die Öffnungen einer Wand samt
+    Eckfenstern aus der Nachbarwand und die Decke unter einer Öffnung mit `slabTop`. Findet die
+    Suche andere, wird das Bauteil neu abgeleitet.
+  - **Verschneidung:** Nur Körper betroffener Wände und Decken entstehen neu, und nur Paare mit
+    ihnen werden geprüft. Wer danach andere Partner hat, wird auch neu abgeleitet, ebenso jede
+    Wand, in der eine neu abgeleitete oder weggefallene Öffnung liegt.
+  - **Im Zweifel alles:** bei zwei 3D Objects mit derselben ID, bei geänderten
+    Projekteinstellungen ohne Projekt-ID und nach einem Modell, dem Wände fehlen (`with_walls`).
+  - **Wer es nutzt:** das offene Projekt nach jeder Änderung, auch nach Rückgängig und einem Laden
+    im selben Ordner, und die Vorschau eines AI Change Set. Stände von Commits leiten weiter ganz
+    ab. Das Profil zählt die abgeleiteten Bauteile (`components` an der Stufe `derive`).
+  - **Test:** `crates/project-kernel/tests/derived_after_change.rs` vergleicht Stand und Modell nach
+    jedem Schritt zufälliger Folgen (fester Startwert, alle Fixtures) mit frisch gebauten; der
+    Orchestrator der Tests vergleicht das Modell nach jeder Änderung in allen Testprogrammen.
+  - **Zeiten** (Release, Median aus 9, erzeugte Projekte, ohne OCCT; daneben liefen Builds anderer
+    Tickets, darum zwei Durchgänge). Höhe einer Wand geändert, 11 Bauteile neu abgeleitet:
+
+    | Bauteile | Stand vorher | Stand nachher | Ableiten vorher | Ableiten nachher |
+    |---|---|---|---|---|
+    | 1000 | 12,9 / 22,2 ms | 0,08 / 0,12 ms | 50 / 80 ms | 11 / 16 ms |
+    | 2500 | 45,6 / 56,9 ms | 0,14 / 0,17 ms | 200 / 251 ms | 29 / 34 ms |
+    | 5000 | 84,6 / 96,8 ms | 0,16 / 0,24 ms | 400 / 505 ms | 45 / 61 ms |
+
+    Eine Änderung an allen Baustoffen betrifft bei 5000 fast alles (4674 Bauteile) und dauert so
+    lange wie ganz ableiten. Ohne jede Änderung kostete das Übernehmen bei 5000 noch 31–36 ms;
+    seitdem teilen die Modelle die übernommenen Werte, statt sie zu kopieren. Danach ist nicht
+    neu gemessen.
 - **Die Prüfung** nutzt das Modell nicht: `validate_project` leitet nichts ab, sondern liest die
   Records selbst, weil es auch meldet, was nicht lesbar ist und im Modell fehlt.
 - **Richtwert zu #497** (Release, erzeugte Projekte, ohne OCCT): `component_list` bei 1000
@@ -540,7 +582,7 @@ flowchart TD
 | Ablauf | heute | Ziel |
 |---|---|---|
 | Öffnen | gebaut (#498): 1× / 1×; vorher 3× `load_project`, 3× `validate_project` | 1× / 1× |
-| Änderung | gebaut (#499): 1× / 1× (Löschen 1× / 3×); vorher 2× / 2× (2× / 4×) | 1× laden, danach weder laden noch prüfen |
+| Änderung | gebaut (#499): 1× / 1× (Löschen 1× / 3×), seit #630 liest das Laden nur geänderte Dateien; vorher 2× / 2× (2× / 4×) | 1× laden, danach weder laden noch prüfen |
 | `workingChanges()` nach jedem Zustand | gebaut (#500): 0× / 0×; vorher 2× / 2×, je Schritt zweimal gerufen | 0× / 0× |
 
 - **Änderung, gebaut (#499).** Vorher lud der Kernel das Projekt für die Änderung, prüfte den
@@ -565,15 +607,48 @@ flowchart TD
   - Weiter geladen wird, wo nicht der Kernel geschrieben hat: Branch-Wechsel, Merge, Pull,
     Migration der IDs, neues Kürzel (`branch-codes.json`).
   - Dass der Stand im Speicher der auf der Platte ist (Records mit Text und Reihenfolge,
-    Projektionen, Project Index, ID-Schema, Diagnosen), prüft der Orchestrator der Tests nach
+    Projektionen, Project Index, ID-Schema, Diagnosen, seit #631 das `DerivedModel`), prüft der Orchestrator der Tests nach
     **jeder** Änderung in allen Testprogrammen (`set_after_change`, `assert_as_on_disk` in
     `tests/support`).
   - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; Median aus zehn
     Wänden, in Klammern die Spanne): Wand anlegen bei 1000 Elementen 0,9 (0,7–1,7) → 0,5 s
     (0,4–0,6), bei 2500 2,7 (1,8–4,0) → 1,8 s (1,3–3,4). Im ruhigeren der beiden Durchgänge bei
     2500 verteilt sich das so: Laden 0,8–1,1 → 0,5–0,6 s, Prüfen 0,5–0,6 → 0,3 s, Ableiten
-    unverändert 0,3–0,4 s, Rest 0,1 s. Größter Posten bleibt das eine Laden: Es liest jede Datei
-    des Ordners (`collect_project_records` in `representation.rs`).
+    unverändert 0,3–0,4 s, Rest 0,1 s. Größter Posten blieb das eine Laden, das jede Datei des
+    Ordners las; seit #630 liest es nur die geänderten (nächster Punkt).
+- **Nur geänderte Dateien lesen, gebaut (#630).** Das Laden vor einer Änderung geht den Ordner
+  durch, liest aber nur Dateien, von denen nicht sicher ist, dass sie noch den Text ihres Records
+  im offenen Stand haben; die übrigen Records übernimmt es samt gelesenem JSON
+  (`RecordFiles::load(&snapshot)` in
+  [record_files.rs](../../crates/project-kernel/src/record_files.rs)). Das Ergebnis ist der Stand,
+  den `load_project` gibt. Es nennt dazu die Pfade der geänderten, neuen und fehlenden Records
+  (`LoadedRecords::changed`) und die Zahl der gelesenen Dateien (`files_read`, im Profil
+  `filesRead` an der Stufe `load`).
+  - **Auch im Speicher nur Geändertes (#631):** Ein Stand teilt mit dem davor den Inhalt jedes
+    unveränderten Records und jede Liste (3D Objects, Geschosse, CAD-Attribute …), die gleich
+    bleibt. Gelesen werden nur die geänderten Records, ihre Einträge kommen an ihren Platz in der
+    Reihenfolge der Pfade. Project Index und Positionen entstehen nur neu, wenn sich eine Liste
+    ändert, beim Verschieben einer Wand also nicht.
+  - **Woran eine unveränderte Datei erkannt wird** (`Stamp` in
+    [file_stamp.rs](../../crates/project-kernel/src/file_stamp.rs)): Größe, Zeit des letzten
+    Schreibens, Zeit der letzten Änderung an der Datei (`ctime`, unter Windows `ChangeTime`) und
+    Nummer der Datei auf dem Laufwerk. Größe und Schreibzeit allein reichen nicht: Entpacken und
+    Kopieren behalten die Zeit des Originals, manche Werkzeuge setzen sie zurück, und zwei gleich
+    große Dateien mit gleicher Zeit können die Namen tauschen.
+  - **Im Zweifel wird gelesen:** eine Datei, deren letzte Änderung beim Lesen keine 3 s her war
+    (eine zweite Änderung könnte dieselbe Zeit tragen, wie bei Git), eine mit einer Zeit in der
+    Zukunft, ein Link und eine, zu der das Dateisystem nichts sagt.
+  - **Gefragt wird die Datei, nicht ihr Ordner.** Windows führt Größe und Zeit auch im Ordner,
+    dort bleiben sie aber alt, wenn über einen Hardlink geschrieben wurde. Die Frage je Datei
+    kostet bei 5000 Elementen (5013 Dateien, Rechner unter Last) in einem Thread 0,5–0,8 s, in
+    acht rund 0,12 s; darum fragen bis zu acht Threads, und auch der Gang durch die Ordner läuft
+    so.
+  - **Unbemerkt** bleibt nur, was ein Programm in eine Datei geschrieben hat, die es noch offen
+    hält: Windows setzt die Zeiten erst beim Schließen. Danach wird sie gelesen.
+  - Das Öffnen liest jede Datei und merkt sie sich, sodass schon die erste Änderung danach nur
+    Geändertes liest. Ganz gelesen wird weiter nach einem Schreibfehler, einem Branch-Wechsel,
+    Merge und Pull und beim Schreiben von `branch-codes.json`. Auch die Working Changes lesen
+    nach einer Handänderung nur die geänderten Dateien.
 - **Öffnen, gebaut (#498).** Vorher lud `complete_cad_attributes` das Projekt für das ID-Schema
   und noch einmal für die Ergänzung und prüfte es davor und danach, auch wenn nichts fehlte;
   dann lud und prüfte das Öffnen selbst.
@@ -639,16 +714,13 @@ flowchart TD
   - **Änderungen von Hand im Projektordner** erscheinen wie vorher. `RecordFiles`
     ([record_files.rs](../../crates/project-kernel/src/record_files.rs)) sagt ohne Laden, ob der
     Ordner noch die Records des offenen Stands enthält: Es geht den Ordner durch und merkt sich
-    je gelesener Datei Größe, Änderungszeit und Hash des Texts. Nur Dateien, bei denen Größe
-    oder Zeit neu ist, liest es und vergleicht den Text mit dem Record; so braucht kein
-    Schreiben von Formwerk etwas zu melden. Eine Datei, deren letzte Änderung beim Hinsehen
-    keine 3 s her ist, merkt es sich nicht, denn eine zweite Änderung könnte dieselbe Zeit
-    tragen. Passt der Ordner nicht, wird er geladen und geprüft wie vorher, bis ihn die nächste
-    Änderung in den Zustand nimmt. Unbemerkt bleibt nur, was Größe **und** Zeit einer Datei
-    lässt, z. B. ein Werkzeug, das die Zeit zurücksetzt.
+    je gelesener Datei ihren `Stamp` und den Hash des Texts. Nur Dateien mit einem neuen `Stamp`
+    liest es und vergleicht den Text mit dem Record; so braucht kein Schreiben von Formwerk etwas
+    zu melden. Was der `Stamp` enthält und was unbemerkt bleibt, steht oben bei #630. Passt der
+    Ordner nicht, wird er geladen und geprüft, bis ihn die nächste Änderung in den Zustand nimmt.
   - **Der Model Commit** liest vor dem Commit jede Datei neu und vergleicht sie mit dem offenen
     Stand; nur wenn alle gleich sind, gilt dessen Prüfung. Sonst lädt und prüft er wie vorher.
-    Eine Handänderung mit Fehler kommt so auch mit gleicher Größe und Zeit nicht in die History.
+    Eine Handänderung mit Fehler kommt so in keinem Fall in die History.
   - Eine Branch ID auf `main` (`branchIdOnMain`) ist ein Fehler des offenen Stands und sperrt
     den Model Commit wie jeder andere (#544); auch ein neu geladener Ordner wird mit dem
     ID-Schema des aktuellen Branch geprüft. Bekommt ein `main` ohne Commit beim Öffnen Main IDs
@@ -707,6 +779,20 @@ durch die Kette; Ziel ist, dass nur das Geänderte fließt.
 
 ### 4.1 Szenen-Diff im Backend
 
+**Gebaut davon (#618): Mesh Key und Mesh-Store**, nach der Entscheidung in
+[Abschnitt 11](#stufe-2) statt des Deltas unten. Jedes `SceneMesh` nennt seine Geometrie mit
+`meshKey` (Cache-Key, Schicht und Geometrie-Version), und ein gemeinsamer Mesh-Store im
+Orchestrator hält sie für die zuletzt gelieferten Zustände, lesbar ohne den Backend-Thread
+([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md#mesh-key-und-mesh-store)).
+Holen lässt sie sich mit `meshes(keys)` ([4.2](#42-binär-statt-json)). Im Zustand steht sie seit
+[#623](https://github.com/ghostcrawler24/Formwerk/issues/623) nicht mehr: `SceneMesh` ist ein
+Verweis aus Bauteil-ID, Mesh Key, Schicht, Oberfläche und den Angaben des Layers
+([Größe vorher und nachher](#größe-des-projektzustands)). Der Mesh-Store der UI (#620, `app/src/backend/MeshStore.ts`) holt je Zustand
+in einem Aufruf nur die fehlenden Keys und gibt den Zustand erst weiter, wenn alle da sind; er hält
+die Meshes des gezeigten Zustands und nicht mehr benutzte, zusammen bis 512 MB. Vergleich, 3D-View
+eines anderen Branches, Merge und Vorschau der KI holen ihre Meshes seit #622 aus demselben Store
+([Meshes holen](../../app/README.md#meshes-holen)).
+
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart LR
@@ -734,6 +820,9 @@ flowchart LR
 
 ### 4.2 Binär statt JSON
 
+**Gebaut (#619):** der Command `meshes(keys)` und das Format unten. Er liest den Mesh-Store direkt,
+an der Warteschlange des Backend-Threads vorbei, und nennt unbekannte Keys als fehlend.
+
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart LR
@@ -750,11 +839,53 @@ flowchart LR
 
 - Tauri 2 kann rohe Bytes zurückgeben (`tauri::ipc::Response`); im Webview kommen sie als
   `ArrayBuffer` an.
-- Format: ein Header (JSON, klein) mit Entity-ID, Offsets und Längen, dazu ein Binärblock
-  mit allen `positions`/`normals`/`indices`.
+- Format: ein Header (JSON, klein) mit Mesh Key, Gruppen, Offsets und Längen, dazu ein Binärblock
+  mit allen Zahlen (siehe [Das Binärformat](#das-binärformat)).
 - Die Metadaten (Wände, Decken, Öffnungen für die Werkzeuge) bleiben JSON; nur die großen
   Zahlenarrays gehen binär.
 - **Wirkung:** etwa 3–4× weniger Bytes, kein Parsen von Zahlen-Text, keine Kopie in JS.
+
+#### Das Binärformat
+
+Formatversion 1, alles Little Endian, ohne Lücke hintereinander:
+
+| Teil | Größe | Inhalt |
+| --- | --- | --- |
+| Kennung | 4 Byte | `FWMB` in ASCII |
+| Formatversion | u32 | `1` |
+| Länge des Headers | u32 | in Byte, ohne das Auffüllen |
+| Header | wie angegeben | JSON in UTF-8 |
+| Auffüllen | 0–3 Byte | Nullen bis zum nächsten Vielfachen von 4 Byte ab dem Anfang |
+| Zahlen | je 4 Byte | je Mesh in der Reihenfolge des Headers: Positionen (f32), Normalen (f32), Indizes (u32), Kanten (f32) |
+
+```json
+{
+  "meshes": [
+    {
+      "meshKey": "3f…",
+      "groups": [{ "name": "left", "start": 0, "count": 6, "surfaceId": null }],
+      "positions": { "offset": 0, "length": 72 },
+      "normals": { "offset": 72, "length": 72 },
+      "indices": { "offset": 144, "length": 36 },
+      "edges": { "offset": 180, "length": 72 }
+    }
+  ],
+  "missing": []
+}
+```
+
+- `offset` und `length` zählen Zahlen, nicht Bytes; `offset` ab der ersten Zahl nach dem Header.
+  Die Abschnitte schließen aneinander an und füllen den Rest der Daten genau.
+- `positions` und `normals` haben je Ecke drei Zahlen und sind gleich lang, `indices` je Dreieck
+  drei, `edges` je Segment sechs (x, y, z beider Enden). `groups` sind die Flächen mit Namen und
+  Oberfläche ([ADR 0007](../../docs/adr/0007-flaechen-tragen-namen.md)), `start` und `count`
+  zählen Indizes des Mesh.
+- `missing` nennt die angefragten Mesh Keys, die der Mesh-Store nicht hält.
+- Jeder Abschnitt beginnt auf einem Vielfachen von 4 Byte, damit `Float32Array` und `Uint32Array`
+  ohne Kopie darauf zeigen.
+- Beide Leser (`mesh_bytes.rs` im Orchestrator, `app/src/backend/MeshBytes.ts`) lehnen eine fremde
+  Kennung, eine andere Version, abgeschnittene Daten und Längen, die nicht zusammenpassen, mit einer
+  Meldung ab. Wer das Format ändert, erhöht die Formatversion.
 
 ### 4.3 Inkrementelle Szene im Frontend
 
@@ -773,10 +904,21 @@ flowchart TD
   wird zu `applyDelta`: eine `Map<entityId, { group, geometry, edges, cacheKey }>` hält den
   Bestand.
 - `EdgesGeometry` nur für neue/geänderte Entities rechnen. Noch besser: die Kanten im Backend
-  aus den OCCT-Kanten liefern; die kennt OCCT ohnehin.
+  aus den OCCT-Kanten liefern; die kennt OCCT ohnehin. Die Geometry Engine liefert sie seit
+  [#617](https://github.com/ghostcrawler24/Formwerk/issues/617) am Anzeige-Mesh (`DisplayMesh.edges`).
+  **Gebaut** ([#621](https://github.com/ghostcrawler24/Formwerk/issues/621)), mit dem Mesh Key
+  statt eines Deltas: `setScene` vergleicht gegen eine Tabelle `meshKey` → Flächen und Kanten,
+  baut nur neue Keys und gibt weggefallene frei
+  ([Viewport](rendering-export.md#viewport-als-abgeschlossene-komponente)). Vergleich, Merge und
+  Vorschau der KI zeichnen aus derselben Tabelle
+  ([#622](https://github.com/ghostcrawler24/Formwerk/issues/622)).
 - `Viewport.setScene` ([Viewport.ts:429-451](../../app/src/viewport/Viewport.ts#L429-L451)):
   `structuredClone` streichen (die Daten gehören nach dem Empfang ohnehin dem Viewport),
-  Schraffuren und Linien-Meshes pro Entity cachen.
+  Schraffuren und Linien-Meshes pro Entity cachen. **Gebaut** ([#625](https://github.com/ghostcrawler24/Formwerk/issues/625)):
+  `PlanShapes` (`app/src/viewport/PlanShapes.ts`) behält die Teile eines Bauteils, solange sein
+  Plan Key gleich bleibt, und baut nur neue; `structuredClone` ist weg, der Viewport verändert die
+  Szene nicht. Das Durchscheinen eines Geschosses behält seine Linien ebenso
+  ([Zeiten](#setscene-des-grundrisses-nach-einer-geänderten-wand)).
 - Schraffuren nicht bei jeder Zoom-Stufe neu erzeugen; `#drawPlan` hängt heute am Zoom (siehe 7.2):
   Schraffur im Shader zeichnen oder erst nach Zoom-Ende neu erzeugen (debounce).
 
@@ -913,7 +1055,7 @@ flowchart TD
 - Der Cache-Key enthält heute schon alles, was die Geometrie bestimmt (Wand, Partner, Decken,
   Öffnungen). Er ist ein langer Text; als Dateiname dient sein Hash. Eine Versionsnummer der
   Geometrie gehört mit in den Hash, damit ein Update alte Einträge ungültig macht.
-- Format: dasselbe Binärformat wie für IPC (4.2), dann kann der Cache-Inhalt fast direkt
+- Format: dasselbe [Binärformat](#das-binärformat) wie für IPC (4.2), dann kann der Cache-Inhalt fast direkt
   weitergereicht werden.
 - `.cache/` ist schon in Git ignoriert (dort liegt `.cache/commits`); Aufräumen nach Alter bzw.
   Größe.
@@ -935,7 +1077,8 @@ flowchart TD
   merken ([scene/wall.rs:62-64](../../crates/application-orchestrator/src/scene/wall.rs#L62-L64),
   [scene/wall.rs:104-128](../../crates/application-orchestrator/src/scene/wall.rs#L104-L128)).
 - `plan_pieces` wie die Meshes unter dem Cache-Key cachen, statt bei jeder Änderung für alle
-  Wände neu zu rechnen.
+  Wände neu zu rechnen. **Gebaut ([#624](https://github.com/ghostcrawler24/Formwerk/issues/624))**, siehe
+  [7.7](#77-backend-grundriss-nur-für-das-was-man-sieht).
 
 ---
 
@@ -1023,7 +1166,8 @@ flowchart LR
   **Gebaut (#496).**
 - `HitTest.ts`: `shapeOf(body)` baut Strings mit `positions.join(",")`; durch Entity-ID +
   Cache-Key ersetzen.
-- `setComparison` im 3D nutzt `structuredClone`; prüfen, ob eine Referenz reicht.
+- `setComparison` im 3D nutzt `structuredClone`; prüfen, ob eine Referenz reicht. **Gebaut
+  (#622):** kopiert werden nur noch Farben und Marken, nicht die Meshes der Basis.
 
 ---
 
@@ -1065,16 +1209,17 @@ flowchart TD
     style F fill:#5c4214,stroke:#e0a040,color:#fff4e0
 ```
 
-Was den Grundriss heute **komplett** neu baut:
+Was den Grundriss bis M26 **komplett** neu baute (Spalte *Neu gebaut*) und was seit
+[#625](https://github.com/ghostcrawler24/Formwerk/issues/625) im Frontend noch gebaut wird:
 
-| Auslöser | Stelle | Neu gebaut |
-|---|---|---|
-| jede Änderung, Undo, Branch-Wechsel | `setScene` [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) | Backend + Frontend, alle Geschosse |
-| Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, einmal 150 ms nach dem letzten Ereignis (seit M26) |
-| Vergleichsmodus | `setComparison` | alles im Frontend |
-| Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend |
-| Papiermassstab | `setPaperScale` | alles im Frontend |
-| Stiftset, Umbau-Filter | Backend-Command → neuer Zustand | Backend + Frontend |
+| Auslöser | Stelle | Neu gebaut (bis M26) | Seit #625 im Frontend |
+|---|---|---|---|
+| jede Änderung, Undo, Branch-Wechsel | `setScene` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | Backend + Frontend, alle Geschosse | nur Bauteile mit neuem Plan Key |
+| Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, seit M26 einmal 150 ms nach dem letzten Ereignis | nur Linien, deren Breite sich ändert (dünner als 1 px, oder *Dünne Linien*) |
+| Vergleichsmodus | `setComparison` | alles im Frontend | nichts, nur andere Materialien |
+| Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend | die Linien, deren Breite sich ändert |
+| Papiermassstab | `setPaperScale` | alles im Frontend | Schraffuren und Striche mit Längen auf Papier, Linien mit neuer Breite; keine Flächen |
+| Stiftset, Umbau-Filter | Backend-Command → neuer Zustand | Backend + Frontend | Bauteile mit neuem Plan Key |
 
 Pan (Verschieben) baut nichts neu, nur das Raster. Das ist gut.
 
@@ -1134,9 +1279,9 @@ sequenceDiagram
 
 ### 7.3 Draw Calls, Materialien, Transparenz
 
-Heute bekommt jede Linie ein eigenes Mesh und ein eigenes `MeshBasicMaterial`
-(`planMaterial`, [Viewport.ts:1729](../../app/src/viewport/Viewport.ts#L1729)), alle mit
-`transparent: true`. three.js sortiert transparente Objekte in **jedem** Frame; bei Tausenden
+Heute bekommt jede Linie ein eigenes Mesh, seit #625 mit einem `MeshBasicMaterial` je Farbe und
+Deckkraft statt je Linie (`PlanShapes.ts`), alle mit `transparent: true`. Alle Striche einer Linie
+und alle Linien einer Schraffur sind je ein Mesh. three.js sortiert transparente Objekte in **jedem** Frame; bei Tausenden
 Teilen kostet schon das Sortieren Zeit, dazu kommen Tausende Draw Calls.
 
 ```mermaid
@@ -1193,7 +1338,7 @@ flowchart TD
 ```
 
 - **(a) Cache:** Die Segmente hängen nicht vom Zoom ab. Pro Entity, Muster und Massstab
-  cachen; neu nur, wenn sich eines davon ändert.
+  cachen; neu nur, wenn sich eines davon ändert. **Gebaut** ([#625](https://github.com/ghostcrawler24/Formwerk/issues/625)).
 - **(b) Schraffur im Shader:** Die Schnittfläche wird nur als Fläche gezeichnet. Der
   Fragment-Shader zeichnet die Linien aus `fract(dot(p, quer) / abstand)` mit Kantenglättung
   über `fwidth`. Winkel, Abstand, Versatz und Ausrichtung (lokal am Element) kommen als
@@ -1217,11 +1362,20 @@ oder Textur pro Linientyp). Dasselbe Prinzip nutzt die Vorschau schon mit `LineD
 
 - Jede Schnittfläche und jeder Umriss wird bei jedem Neuaufbau (auch beim Zoomen) mit
   `ShapeGeometry` (earcut) neu trianguliert. Die Dreiecke hängen nur vom Polygon ab: einmal
-  pro Entity rechnen, am besten gleich im Backend, und mit dem Cache-Key cachen.
+  pro Entity rechnen, am besten gleich im Backend, und mit dem Cache-Key cachen. **Gebaut davon**
+  ([#625](https://github.com/ghostcrawler24/Formwerk/issues/625)): einmal je Bauteil im Frontend, gemerkt unter dem Plan Key.
 - Pro Umriss wird eine unsichtbare Hairline (`LineSegments`) nur für die Vorschau gebaut.
   Sie erst bauen, wenn eine Vorschau sie braucht.
 
 ### 7.7 Backend: Grundriss nur für das, was man sieht
+
+**Gebaut davon ([#624](https://github.com/ghostcrawler24/Formwerk/issues/624)): gemerkte Teile und Plan Key.** Der
+Orchestrator merkt sich die Teile jedes Bauteils unter Cache-Key und Schnitthöhe und rechnet sie
+nur neu, wenn sich davon oder von den CAD-Attributen, nach denen das Bauteil fragt, etwas ändert;
+ein anderes Stiftset rechnet nichts neu. Jede Szene nennt je Bauteil einen `planKey`, der genau
+dann ein anderer ist, wenn der Grundriss des Bauteils anders aussieht
+([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md#plan-key-und-gemerkter-grundriss)).
+Der Absatz unten beschreibt den Stand davor.
 
 Heute berechnet `MeshCache::scenes` bei jedem Neuaufbau den Grundriss **aller** Geschosse
 ([mesh_cache.rs:111-150](../../crates/application-orchestrator/src/scene/mesh_cache.rs#L111-L150)),
@@ -1468,7 +1622,7 @@ als *Korrektur* markiert.
 | 3.1 Build | `opt-level = 2` im Dev-Profil für alle Fremd-Crates **und** `geometry` + `project-kernel`; Release mit `lto = "thin"`, `codegen-units = 1`. *Korrektur:* OpenCascade in `C:/Users/pswaa/occt-7.8.1` ist schon ein Release-Build; schneller wird nur der Rust-Anteil, nicht die Booleans/Tessellierung. |
 | 3.2 Thread | **Ein eigener Backend-Thread mit Warteschlange (FIFO)** statt `spawn_blocking` pro Command. *Korrektur:* Mit `spawn_blocking` entscheidet der `Mutex` die Reihenfolge; schnelle Folgen (Verschieben → Undo) könnten vertauscht ankommen. Im UI ein **Fortschrittsbalken** („120 / 501 Bauteile“) per Tauri-Event; Modelländerungen während einer laufenden Aktion gesperrt, Navigation bleibt möglich. |
 | 3.3 Index | `HashMap`-Index im `ProjectSnapshot` (Pfad, Objekt-ID, CAD-Attribut-ID → Position); die Liste bleibt für die Reihenfolge. Alle linearen Suchen im Kernel umstellen. |
-| 3.4 Ableiten | Explizites `DerivedModel` (Wände, Decken, Öffnungen nach Wand gruppiert, `JoinBody`), einmal pro Snapshot, per `Arc` an Wand-, Decken-, Öffnungsquellen und Validierung. Kein Lazy-Cache im Snapshot, kein inkrementelles Ableiten in Stufe 1. |
+| 3.4 Ableiten | Explizites `DerivedModel` (Wände, Decken, Öffnungen nach Wand gruppiert, `JoinBody`), einmal pro Snapshot, per `Arc` an Wand-, Decken-, Öffnungsquellen und Validierung. Kein Lazy-Cache im Snapshot, kein inkrementelles Ableiten in Stufe 1 (seit M27 leitet #631 nach einer Änderung nur Betroffene ab). |
 | 3.5 Laden | Alle drei Teile: (a) Snapshot des Kernels nach einer Änderung übernehmen statt `reload()` von der Platte, abgesichert durch einen Test „Speicher == frisch geladen“; (b) `complete_cad_attributes` beim Öffnen nur, wenn etwas fehlt; (c) Commit-Stand geparst im Orchestrator halten. Die **Working Changes kommen mit jedem Zustand mit**, das UI ruft `workingChanges()` nicht mehr separat auf. |
 | 3.6 Fang | Exakter Achsen-Filter: nur Wände, deren verlängerte Achse durch den Fangkreis läuft, paarweise schneiden. Gleiches Ergebnis wie heute. *Korrektur:* Vorberechnen aller Schnittpunkte pro Szene bleibt O(n²) pro Änderung (5000 Wände → 12,5 Mio. Punkte) und entfällt. |
 | 7.2 Zoom | Übergang: beim Zoomen nur die Kamera pro Frame bewegen, `#drawPlan()` einmal 150 ms nach dem letzten Event. Die Shader-Lösung bleibt im 2D-Block. |
@@ -1515,7 +1669,46 @@ als *Korrektur* markiert.
 
 ## 12. Messungen
 
-Gemessen mit dem Mess-Skript (`tools/performance/measure.ts`, Aufruf in [`app/README.md`](../../app/README.md#zeiten-messen-mit-dem-mess-skript)). Je Lauf: Projekt öffnen, Tab *3D* zeigen, im Grundriss eine Wand anlegen.
+Gemessen mit dem Mess-Skript (`tools/performance/measure.ts`, Aufruf in [`app/README.md`](../../app/README.md#zeiten-messen-mit-dem-mess-skript)). Je Lauf: Projekt öffnen, Tab *3D* zeigen, im Grundriss eine Wand anlegen; seit M27 danach die Strecke [Wand verschieben bis neu gezeichnet](#wand-verschieben-bis-neu-gezeichnet).
+
+### Wand verschieben bis neu gezeichnet
+
+Die Strecke, an der die Zielzeiten aus den [Abnahmekriterien](#10-abnahmekriterien) hängen ([#616](https://github.com/ghostcrawler24/Formwerk/issues/616)).
+
+- **Von – bis:** vom Senden des Commands (`moveObjects`) bis zum ersten gezeichneten Bild danach, also dem Animation Frame nach dem, in dem eine Ansicht die Szene der Antwort gerendert hat (`formwerk-profile:command-to-frame`). Das Zeichnen auf der GPU danach ist nicht enthalten.
+- **Wand:** per Regel aus den Records (`tools/performance/wall.ts`), in jeder Fixture dieselbe: unter den geraden Wänden des Erdgeschosses unter einer Decke eine, die mit beiden Enden an andere Wände stößt (sonst irgendeine), davon die mit der kleinsten ID (mit ihren Partnern an beiden Enden). Bei den erzeugten Projekten ist das die Trennwand `wall-005`; die ID steht als *Hinweis* in der Tabelle.
+- **Ablauf:** Nach dem Anlegen der Wand nimmt das Skript sie zurück, zoomt auf die Wand und verschiebt sie zehnmal um 0,1 m quer zu ihrer Achse (Abstand und Winkel getippt, gemessen ab Enter). Nach jeder Verschiebung stellt *Rückgängig* sie samt ihren Anschlüssen zurück; das zählt nicht mit.
+- **Je Verschiebung** außerdem: Backend gesamt, JSON/IPC/Parsen, `setScene` des Grundrisses, die Folgeaufrufe mit Zahl und Zeit sowie die Bytes der Antworten von Zustand und `meshes()` (diese, sobald es den Command gibt).
+- **Angaben:** Mittel und Spanne über alle Verschiebungen aller Läufe.
+
+### `setScene` des Grundrisses nach einer geänderten Wand
+
+Vor und nach [#625](https://github.com/ghostcrawler24/Formwerk/issues/625), 5000 Wände, jede mit drei Schnittflächen (eine schraffiert), einem Umriss und drei Linien (eine gestrichelt); Median je Lauf:
+
+| Schritt | vorher | nachher |
+| --- | --- | --- |
+| `setScene`, eine Wand geändert | 1,7–1,9 s | **58–128 ms** |
+| `setUnderlay` (Durchscheinen), eine Wand geändert | 98–121 ms | 10–15 ms |
+| Vergleich ein- und ausschalten | 1,3–1,5 s | 61–70 ms |
+| Neuzeichnen nach dem Zoomen | 1,5 s | 274–309 ms |
+
+- **Wie:** `Viewport` in Vitest mit jsdom, ohne WebGL, am 30.12.2026 auf dem Messrechner von Lane B; zwei Läufe vorher (Zoomen: einer), drei nachher. Der Rechner war nicht frei, der höchste Wert nachher stammt aus einem Lauf unter Last.
+- **Nicht gemessen:** die App selbst. Die Werte zeigen nur das Verhältnis; Zeiten der App stehen in den Tabellen unten und kommen nach M27 mit [#633](https://github.com/ghostcrawler24/Formwerk/issues/633).
+
+### Größe des Projektzustands
+
+Seit [#623](https://github.com/ghostcrawler24/Formwerk/issues/623) nennt der Zustand die Meshes nur noch, ihre Zahlen holt die Oberfläche mit `meshes(keys)`. Größe der Antwort beim Öffnen und nach einer Änderung (beide gleich groß):
+
+| Projekt | vorher | nachher | davon Verweise auf Meshes |
+| --- | --- | --- | --- |
+| `Test-8` | 12,6 MB | offen, mit [#633](https://github.com/ghostcrawler24/Formwerk/issues/633) | offen |
+| 1000 | 9,4 MB | **2,1 MB** | 0,3 MB |
+| 2500 | 23,6 MB | **5,2 MB** | 0,8 MB |
+| 5000 | 47,5 MB | **10,4 MB** | 1,6 MB |
+
+- **Vorher:** in der App gemessen, siehe [Nach M26](#nach-m26-30122026).
+- **Nachher:** ohne App im Orchestrator gemessen, als Länge der Antwort in JSON (Öffnen; Wand `wall-005` um 0,1 m verschoben), mit einer Test-Engine statt OpenCascade. Auf die Größe hat die Engine keinen Einfluss mehr, weil keine Zahl eines Mesh im Zustand steht. Zeiten sind dabei nicht gemessen.
+- **Der Rest** ist, was der Zustand sonst enthält, z. B. die Bauteile und der Grundriss-Schnitt; einzeln ist es nicht gemessen.
 
 ### Nach M26 (30.12.2026)
 

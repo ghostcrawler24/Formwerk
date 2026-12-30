@@ -11,7 +11,8 @@ use application_orchestrator::{
 
 mod support;
 use support::{
-    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, orchestrator_with, wall_from,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, geometry_of, orchestrator_with,
+    wall_from,
 };
 
 fn set(key: &str, value: ParameterValue) -> ParameterSetting {
@@ -95,7 +96,8 @@ fn a_window_is_one_mesh_of_its_own_with_frame_glass_and_sills_and_the_surfaces_o
     let [mesh] = meshes.as_slice() else {
         panic!("one mesh of the window: {meshes:?}");
     };
-    let groups: Vec<(&str, Option<&str>)> = mesh
+    let geometry = geometry_of(&orchestrator.mesh_store(), mesh);
+    let groups: Vec<(&str, Option<&str>)> = geometry
         .groups
         .iter()
         .map(|group| (group.name.as_str(), group.surface_id.as_deref()))
@@ -166,7 +168,8 @@ fn the_mullions_of_a_divided_window_are_cut_in_the_floor_plan_and_have_the_surfa
     // The two jambs, the two mullions and the glass of the three fields.
     assert_eq!(contours, 7);
     let meshes = meshes_of(&result.state, "window-001");
-    let groups: Vec<(&str, Option<&str>)> = meshes[0]
+    let geometry = geometry_of(&orchestrator.mesh_store(), meshes[0]);
+    let groups: Vec<(&str, Option<&str>)> = geometry
         .groups
         .iter()
         .map(|group| (group.name.as_str(), group.surface_id.as_deref()))

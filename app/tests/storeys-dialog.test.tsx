@@ -10,6 +10,7 @@ import {
   mockWallMesh,
 } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
+import { geometriesOf, heightsOf } from "./meshSupport";
 import { centerTabs, selectedCenterTab, toolButton } from "./shellButtons";
 import { clientPoint } from "./planSupport";
 
@@ -794,8 +795,8 @@ test("OK with a new height moves the walls of the Storeys above in the mock, as 
     [3.4, 2.8],
     [6.2, 2.5],
   ]);
-  const wall = state.data.scenes[1].meshes[0];
-  expect(Math.min(...wall.positions.filter((_, index) => index % 3 === 2))).toBeCloseTo(3.4, 9);
+  const [wall] = await geometriesOf(backend, state.data.scenes[1].meshes);
+  expect(Math.min(...heightsOf(wall))).toBeCloseTo(3.4, 6);
   expect(state.data.undo).toBe("Geschosse ändern");
 });
 

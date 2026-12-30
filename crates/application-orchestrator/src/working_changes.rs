@@ -188,7 +188,8 @@ impl Orchestrator {
     /// The state of the project folder with its validation, as the current branch sees it, where
     /// it is another one than that of `open`: with `on_disk`, which says that the folder holds
     /// the records of `open`, only if the ID-Schema of the branch is another one
-    /// ([`Self::rechecked`]); otherwise the folder is loaded and validated.
+    /// ([`Self::rechecked`]); otherwise the files that changed are
+    /// loaded, and the state is validated.
     pub(crate) fn state_in_folder(
         &self,
         open: &OpenProject,
@@ -197,10 +198,9 @@ impl Orchestrator {
         if on_disk {
             return Ok(self.rechecked(open));
         }
-        let folder = open.snapshot.root();
         let snapshot = self
-            .load_snapshot(folder)
-            .map_err(|error| kernel_error(folder, error))?;
+            .load_changed(&open.snapshot)
+            .map_err(|error| kernel_error(open.snapshot.root(), error))?;
         Ok(Some(Arc::new(self.checked(snapshot))))
     }
 
@@ -261,11 +261,10 @@ impl Orchestrator {
             .map(|last| Arc::clone(&last.snapshot))
     }
 
-    /// Forgets the last commit and the files read of the project folder, when a project is
-    /// opened or closed.
-    pub(crate) fn forget_compared_states(&mut self) {
+    /// Forgets the last commit, when a project is opened or closed. Not the files read of the
+    /// project folder: opening has just read them.
+    pub(crate) fn forget_last_commit(&mut self) {
         self.last_commit.replace(None);
-        self.record_files.borrow_mut().forget();
     }
 
     /// The project state of the commit `commit_id`, as [`Self::commit_state`] gives it, but made
@@ -336,7 +335,7 @@ impl Orchestrator {
                 .map_err(version_control_error)?;
             fs::rename(&partial, &state).map_err(io_error)?;
         }
-        self.load_snapshot(&state)
+        self.load_commit(&state)
             .map_err(|error| kernel_error(&state, error))
     }
 }

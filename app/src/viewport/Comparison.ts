@@ -2,18 +2,18 @@ import {
   BufferGeometry,
   Color,
   DoubleSide,
-  EdgesGeometry,
-  Float32BufferAttribute,
   Group,
   LineBasicMaterial,
   LineSegments,
   Mesh,
   MeshBasicMaterial,
-  Uint32BufferAttribute,
   Vector3,
 } from "three";
 
+import { hostsOfParts, withHostMarks } from "./MeshParts";
+import type { MeshTable } from "./MeshTable";
 import { edges } from "./PlanGeometry";
+import type { ViewportMesh } from "./ViewportTypes";
 
 /** What the state compared did to a component since the base of the Compare Mode (#386). */
 export type ViewportCompareChange = "added" | "deleted" | "changed";
@@ -48,12 +48,7 @@ export interface ViewportComparison {
   /** Whether a changed component shows its old state over the new one (#394). */
   readonly changedAsOverlay: boolean;
   readonly marks: readonly ViewportCompareMark[];
-  readonly baseMeshes: readonly {
-    readonly entityId: string;
-    readonly positions: readonly number[];
-    readonly normals: readonly number[];
-    readonly indices: readonly number[];
-  }[];
+  readonly baseMeshes: readonly ViewportMesh[];
   /** The outlines of the base, drawn instead of the edges of the meshes where there are some. */
   readonly baseOutlines: readonly {
     readonly entityId: string;
@@ -75,6 +70,23 @@ export interface ViewportModelComparison {
   readonly baseMeshes: ViewportComparison["baseMeshes"];
 }
 
+/** What a view keeps of a comparison: how it colours, without what the base has. */
+export type ComparisonColouring = Pick<
+  ViewportModelComparison,
+  "colours" | "changedAsOverlay" | "marks"
+>;
+
+/** The {@link ComparisonColouring} of `comparison`, a copy; `null` without one. */
+export function comparisonColouring(
+  comparison: ViewportModelComparison | null,
+): ComparisonColouring | null {
+  if (comparison === null) {
+    return null;
+  }
+  const { colours, changedAsOverlay, marks } = comparison;
+  return structuredClone({ colours, changedAsOverlay, marks });
+}
+
 /** What a view draws of a comparison, as plain data, for tests. */
 export interface ViewportComparisonContent {
   /** The marks as last set, in their order. */
@@ -94,24 +106,32 @@ const DELETED_OPACITY = 0.25;
 /**
  * What the Compare Mode draws from its base in a view (#386), apart from the scene: the outlines
  * of what was deleted, filled pale, and of the old state of what was changed, in the colour of
- * deleted components. Nothing of it can be clicked, so a deleted component cannot be selected
- * or changed.
+ * deleted components. The fills and the edges of a mesh without outlines come from the
+ * {@link MeshTable} of the view (#622). Nothing of it can be clicked, so a deleted component
+ * cannot be selected or changed.
  */
 export class ComparisonShapes {
   /** Add it to the scene of the view. */
   readonly group = new Group();
-  #comparison: ViewportComparison | null = null;
+  readonly #meshes: MeshTable;
+  /** The Mesh Keys of the meshes it draws from {@link #meshes}. */
+  readonly #meshKeys = new Set<string>();
+  /** The geometry of the outlines it draws, which is its own. */
+  #outlines: BufferGeometry[] = [];
+  #comparison: ComparisonColouring | null = null;
   #line: LineBasicMaterial | null = null;
   #fill: MeshBasicMaterial | null = null;
 
-  constructor() {
+  /** With `meshes`, the geometry of the view. */
+  constructor(meshes: MeshTable) {
+    this.#meshes = meshes;
     this.group.renderOrder = COMPARISON_ORDER;
   }
 
   /** Draws `comparison` instead of the previous one; `null`: none. */
   set(comparison: ViewportComparison | null): void {
     this.clear();
-    this.#comparison = comparison === null ? null : structuredClone(comparison);
+    this.#comparison = comparisonColouring(comparison);
     if (comparison === null) {
       return;
     }
@@ -126,7 +146,7 @@ export class ComparisonShapes {
     });
     // Only overlaid has a changed component its old state from the base (#394).
     const changes = new Map(
-      comparison.marks
+      withHostMarks(comparison.marks, hostsOfParts(comparison.baseMeshes), "changed")
         .filter(({ change }) => change !== "changed" || comparison.changedAsOverlay)
         .map((mark) => [mark.entityId, mark.change]),
     );
@@ -152,26 +172,27 @@ export class ComparisonShapes {
       const geometry = new BufferGeometry().setFromPoints(
         edges(outline.points).flatMap((segment) => segment.map(([x, y]) => new Vector3(x, y, 0))),
       );
+      this.#outlines.push(geometry);
       objectOf(outline.entityId).add(lineOf(geometry));
     }
     for (const mesh of comparison.baseMeshes) {
       const change = changes.get(mesh.entityId);
-      if (change === undefined) {
+      // Only what was deleted is filled; the old state of a changed one leaves its new one seen.
+      const filled = change === "deleted";
+      const edged = !outlined.has(mesh.entityId);
+      if (change === undefined || (!filled && !edged)) {
         continue;
       }
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position", new Float32BufferAttribute(mesh.positions, 3));
-      geometry.setAttribute("normal", new Float32BufferAttribute(mesh.normals, 3));
-      geometry.setIndex(new Uint32BufferAttribute(mesh.indices, 1));
+      const built = this.#meshes.get(mesh);
+      this.#meshKeys.add(mesh.meshKey);
       const object = objectOf(mesh.entityId);
-      // Only what was deleted is filled; the old state of a changed one leaves its new one seen.
-      if (change === "deleted") {
-        const fill = new Mesh(geometry, this.#fill);
+      if (filled) {
+        const fill = new Mesh(built.faces, this.#fill);
         fill.renderOrder = COMPARISON_ORDER;
         object.add(fill);
       }
-      if (!outlined.has(mesh.entityId)) {
-        object.add(lineOf(new EdgesGeometry(geometry)));
+      if (edged) {
+        object.add(lineOf(built.edges));
       }
     }
     this.group.updateMatrixWorld();
@@ -189,15 +210,16 @@ export class ComparisonShapes {
         };
   }
 
+  /** The Mesh Keys of what it draws from the {@link MeshTable}, which must keep them. */
+  get meshKeys(): ReadonlySet<string> {
+    return this.#meshKeys;
+  }
+
   /** Removes what it draws. */
   clear(): void {
-    for (const object of this.group.children) {
-      for (const part of object.children) {
-        if (part instanceof Mesh || part instanceof LineSegments) {
-          part.geometry.dispose();
-        }
-      }
-    }
+    this.#outlines.forEach((geometry) => geometry.dispose());
+    this.#outlines = [];
+    this.#meshKeys.clear();
     this.group.clear();
     this.#line?.dispose();
     this.#fill?.dispose();

@@ -107,6 +107,12 @@ pub struct DisplayMesh {
     /// they hold every triangle once. A name whose faces the solid lost (cut away by a
     /// difference) has no group.
     pub groups: Vec<FaceGroup>,
+    /// The model edges of the solid as line segments in project coordinates (metres): x, y, z
+    /// of both ends, six numbers per segment. An edge between two faces that meet at less than
+    /// [`contract::CREASE_ANGLE`] is left out (the seam a union leaves in a plane, an arc
+    /// running on into its tangent); a curved edge is split into chords as fine as the
+    /// triangles, so every end of a segment lies on the mesh.
+    pub edges: Vec<f32>,
 }
 
 /// The triangles of a [`DisplayMesh`] on the faces of one name: a range of its `indices`.
@@ -217,6 +223,11 @@ pub trait GeometryEngine {
     /// Builds the display mesh of `solid` and gives it the ID `entity_id` of the
     /// 3D Object it belongs to.
     fn tessellate(&self, solid: &Solid, entity_id: &str) -> Result<DisplayMesh, GeometryError>;
+
+    /// Version of what the engine makes of a solid, a constant of the engine. It rises whenever
+    /// the engine triangulates the same solid differently or gives it other edges, so a display
+    /// mesh kept under a key with this number is never taken for one of the engine as it is now.
+    fn geometry_version(&self) -> u32;
 }
 
 /// Builds every wall of `derived`, the derived model of a snapshot, and returns the

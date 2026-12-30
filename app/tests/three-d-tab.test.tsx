@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -293,4 +293,41 @@ test("a wall on a Layer with „3D als Drahtmodell“ shows in 3D only its edges
     { entityId: "wall-001", faces: false, edges: true },
     { entityId: "wall-002", faces: false, edges: true },
   ]);
+});
+
+test("the tab 3D draws the model edges the backend sends with the meshes, and a change builds only the new wall (#621)", async () => {
+  const backend = musterhausBackend();
+  const real = backend.meshes.bind(backend);
+  // Only the first edge of each mesh: what the view cannot have found in the faces itself.
+  const sent = new Map<string, number[]>();
+  vi.spyOn(backend, "meshes").mockImplementation(async (keys) => {
+    const found = await real(keys);
+    const meshes = new Map(
+      [...found.meshes].map(([key, mesh]) => [key, { ...mesh, edges: mesh.edges.slice(0, 6) }]),
+    );
+    meshes.forEach(({ edges }, key) => sent.set(key, [...edges]));
+    return { ...found, meshes };
+  });
+  await openMusterhaus(backend);
+  const view = await openThreeD();
+
+  const before = modelViewportContent(view)!.resources;
+  expect(Object.fromEntries(before.geometries.map(({ meshKey, edges }) => [meshKey, edges]))).toEqual(
+    Object.fromEntries(sent),
+  );
+  expect(before.built).toBe(2);
+
+  fireEvent.click(view, { button: 0, clientX: 400, clientY: 330 });
+  expect(modelViewportContent(view)!.highlightedIds).toHaveLength(1);
+  fireEvent.click(screen.getByRole("radio", { name: "Voll gerendert" }));
+  expect(modelViewportContent(view)!.resources.built).toBe(2);
+
+  // A copy of the wall: one more to build, the two others stay.
+  const copyToClipboard = vi.spyOn(backend, "copyToClipboard");
+  fireEvent.keyDown(document.body, { key: "c", ctrlKey: true });
+  await waitFor(() => expect(copyToClipboard).toHaveBeenCalledOnce());
+  await act(async () => void (await copyToClipboard.mock.results[0]!.value));
+  fireEvent.keyDown(document.body, { key: "v", ctrlKey: true });
+  await waitFor(() => expect(modelViewportContent(view)!.objectIds).toHaveLength(3));
+  expect(modelViewportContent(view)!.resources.built).toBe(3);
 });

@@ -7,8 +7,9 @@ use serde_json::Value;
 use super::corner::{corner_partner, legs_in};
 use super::slab_below::slab_below_inputs;
 use crate::ProjectSnapshot;
+use crate::ai_access::text_without_ai_access;
 use crate::component::cache_inputs::{
-    CacheInput, cad_inputs, hosted_inputs, material_inputs, met_inputs, storey_inputs,
+    CacheInput, cad_inputs, hosted_ids, hosted_inputs, material_inputs, met_inputs, storey_inputs,
 };
 use crate::component::door::pocket;
 use crate::component::types::type_input;
@@ -87,8 +88,9 @@ fn position_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> 
 }
 
 /// The corner windows whose second leg the wall `wall_id` cuts out of itself, being their partner
-/// wall (#440): the text of each Project Record with its type and what in the window changes its
-/// shape. Those it hosts are in its key like every Subblock that changes its shape
+/// wall (#440): the text of each Project Record with its [`shape_inputs`], since the leg lies as
+/// high as the window, also over a slab below it, and what in the window changes its shape.
+/// Those it hosts are in its key like every Subblock that changes its shape
 /// ([`hosted_inputs`]).
 pub(in crate::component) fn leg_inputs(
     snapshot: &ProjectSnapshot,
@@ -104,10 +106,25 @@ pub(in crate::component) fn leg_inputs(
         };
         inputs.push(CacheInput::new(
             object.id(),
-            format!("\n# leg of {}\n{}", object.id(), record.text()),
+            format!(
+                "\n# leg of {}\n{}",
+                object.id(),
+                text_without_ai_access(record)
+            ),
         ));
-        inputs.extend(type_input(snapshot, json));
+        inputs.extend(shape_inputs(snapshot, json));
         inputs.extend(hosted_inputs(snapshot, json));
     }
     inputs
+}
+
+/// The IDs of the components [`leg_inputs`] finds, in their order: each corner window with what
+/// sits in it.
+pub(in crate::component) fn leg_ids(snapshot: &ProjectSnapshot, wall_id: &str) -> Vec<String> {
+    legs_in(snapshot, wall_id)
+        .iter()
+        .flat_map(|(object, _)| {
+            std::iter::once(object.id().to_string()).chain(hosted_ids(snapshot, object.id()))
+        })
+        .collect()
 }

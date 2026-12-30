@@ -192,18 +192,19 @@ pub use remote::{
     pull_remote, push_remote, update_branch,
 };
 pub use renovation_filter::RenovationFilter;
-pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;
 pub use scene::{
     AllStoreysScene, GeometryHint, HatchKind, HatchScale, OutlineKind, SceneCutPolygon,
     SceneEmission, SceneHatchLine, SceneHatchPattern, SceneMesh, SceneOutline, ScenePen,
-    SceneRenovationColor, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall,
-    StoreyScene, WallConnections, WallEnd, WallEndRef,
+    ScenePlanKey, SceneRenovationColor, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface,
+    SceneWall, StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
-pub use scene::{ComponentSource, PlanAttributes, PlanPieces};
+pub use scene::{ComponentMesh, ComponentSource, PlanAttributes, PlanPieces};
+pub use scene::{FoundMeshes, MeshBytesError, MeshGeometry, MeshStore};
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
 pub use scene::{OpeningKind, Protrusion, SceneCorner, SceneOpening, SceneReveal};
+pub use scene::{SceneFaceGroup, SceneMeshPart};
 pub use slab_creation::{NewSlab, OutlinePoint};
 pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{OutlineOperation, OutlineRing, SlabOutlineEdit};
@@ -233,6 +234,9 @@ pub struct Orchestrator {
     open_project: Option<OpenProject>,
     /// Display meshes of the open project's components under their cache key.
     mesh_cache: MeshCache,
+    /// The geometry of every scene that went out, by Mesh Key, whichever mesh cache built it
+    /// (#618, `scene/mesh_store.rs`).
+    mesh_store: MeshStore,
     /// The Component Kinds beside the wall that the scene builds (#266).
     component_sources: ComponentSources,
     /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
@@ -260,7 +264,8 @@ pub struct Orchestrator {
     /// The state of the last commit the Working Changes compare with (#500,
     /// `working_changes.rs`). Behind a cell, because the Working Changes only read the project.
     last_commit: RefCell<Option<working_changes::LastCommit>>,
-    /// Tells whether the project folder still holds the open state (#500); behind a cell for
+    /// What is known of the files of the project folder without reading them again: whether it
+    /// still holds the open state (#500) and which files changed since (#630); behind a cell for
     /// the same reason.
     record_files: RefCell<RecordFiles>,
     /// The account at GitHub with the sign-in that runs (#409, `github.rs`).
@@ -353,6 +358,7 @@ impl Orchestrator {
             user_data_folder: user_data_folder.into(),
             open_project: None,
             mesh_cache: MeshCache::default(),
+            mesh_store: MeshStore::default(),
             component_sources: ComponentSources::default(),
             history: History::default(),
             plan_pen_sets: PlanPenSets::default(),
@@ -386,6 +392,13 @@ impl Orchestrator {
         sources: impl Fn(&ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> + Send + 'static,
     ) {
         self.component_sources.add(sources);
+    }
+
+    /// The Mesh-Store (#618): the geometry of the meshes of the scenes that went out, by their
+    /// Mesh Key. The same store for as long as the orchestrator lives, to be read also while it
+    /// is locked.
+    pub fn mesh_store(&self) -> MeshStore {
+        self.mesh_store.clone()
     }
 
     /// The open project, or [`OrchestratorError::NoOpenProject`] for an operation that
@@ -428,7 +441,7 @@ impl Orchestrator {
         let agent_guide_failure = same.and_then(|open| open.agent_guide_failure.clone());
         let id_migration_pending = same.and_then(|open| open.id_migration_pending.clone());
         let arrival = same.map(|open| open.arrival.clone()).unwrap_or_default();
-        let derived = self.profiler.derived(&snapshot);
+        let derived = self.profiler.derived(&snapshot, same);
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
@@ -443,6 +456,7 @@ impl Orchestrator {
                     pen_sets: &self.plan_pen_sets,
                     renovation_filter: self.renovation_filter,
                     view: None,
+                    mesh_store: &self.mesh_store,
                     profiler: &self.profiler,
                 },
                 &snapshot,
