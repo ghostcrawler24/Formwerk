@@ -27,6 +27,7 @@ mod plan;
 mod slab;
 mod source;
 mod stair;
+mod stair_plan;
 mod types;
 mod wall;
 

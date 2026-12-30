@@ -1,8 +1,9 @@
 //! The body of a stair in the scene (#605) at Seam B (ADR 0001): one mesh per stair with its own
 //! ID on its Base Storey, its groups of faces each with the Surface of the Building Material of
-//! its part, and the outline of its runs and landings in the floor plan.
+//! its part, and the areas of its runs and landings in the floor plan, which a click hits. What the
+//! floor plan draws of it: `stair_plan.rs`.
 
-use application_orchestrator::{LineKind, OutlineKind, ProjectState, SceneMesh, StoreyScene};
+use application_orchestrator::{OutlineKind, ProjectState, SceneMesh, StoreyScene};
 use serde_json::{Value, json};
 
 mod support;
@@ -123,7 +124,7 @@ fn between_the_treads_of_open_risers_the_waist_shows() {
 }
 
 #[test]
-fn the_floor_plan_shows_the_outline_of_runs_and_landings_on_the_base_storey() {
+fn in_the_floor_plan_a_click_hits_runs_and_landings_on_the_base_storey() {
     let state = state(l_shape(), json!({}));
 
     let ground = scene(&state, "storey-ground");
@@ -140,15 +141,6 @@ fn the_floor_plan_shows_the_outline_of_runs_and_landings_on_the_base_storey() {
             run([[2.96, 0.5], [2.96, 2.46], [1.96, 2.46], [1.96, 0.5]]),
             run([[1.96, -0.5], [2.96, -0.5], [2.96, 0.5], [1.96, 0.5]]),
         ]
-    );
-    assert_eq!(ground.lines.len(), 3);
-    assert!(
-        ground
-            .lines
-            .iter()
-            .all(|line| line.kind == LineKind::Contour
-                && line.points.len() == 5
-                && line.points[0] == line.points[4])
     );
     assert!(scene(&state, "storey-upper").outlines.is_empty());
 }

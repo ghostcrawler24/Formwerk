@@ -1,6 +1,6 @@
 # Treppe (`stair`)
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026; als Bauteilart gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603) (Felder, Steigungen, Prüfung, Mengen), Körper der massiven Treppe mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605); anlegen und bearbeiten mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604); Werkzeug, Grundriss, Wangen und Handlauf folgen mit M6
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026; als Bauteilart gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603) (Felder, Steigungen, Prüfung, Mengen), Körper der massiven Treppe mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605), Grundriss mit [#606](https://github.com/ghostcrawler24/Formwerk/issues/606); anlegen und bearbeiten mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604); Werkzeug, Wangen und Handlauf folgen mit M6
 
 Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein importiertes Objekt oder einen Grundkörper ersetzt werden (ADR [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md)). Der ADR wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
 
@@ -14,7 +14,7 @@ Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein 
 - **Podeste:** automatisch an jedem Knick der Lauflinie. Standardlänge = Laufbreite, einstellbar.
 - **Handlauf:** einfacher Handlauf als optionaler Node (Seite, Höhe, Profil, Abstand zur Wand, Baustoff). Das **Geländer** kommt später (siehe [Zurückgestellte Werkzeuge](zurueckgestellt.md)).
 - **Deckenausschnitt** (beschlossen am 23.11.2026, ersetzt den Knopf „Deckenausschnitt erzeugen“): Die Treppe schreibt nie in die Datei der Decke, und kein Node der Treppe ändert sie. In M6 zeichnet man den Ausschnitt **von Hand** als [Aussparung](decke.md#aussparungen-deckenausschnitt) der Decke, ohne Verknüpfung mit der Treppe. Mit M20 kommt er als [Durchbruch](oeffnung.md) **bei der Decke** mit einem *Element-Verweis* auf die Treppe und passt sich ihr dann an.
-- **Darstellung im Grundriss:** Bruchlinie auf Schnitthöhe der View, Lauflinie mit Pfeil und Punkt am Antritt, Teil oberhalb der Schnitthöhe gestrichelt, Stufennummern wählbar.
+- **Darstellung im Grundriss:** Bruchlinie auf Schnitthöhe der View, Lauflinie mit Pfeil und Punkt am Antritt, Teil oberhalb der Schnitthöhe gestrichelt, Stufennummern wählbar (siehe [Grundriss](#grundriss)).
 - **Verknüpfung** mit anderen Elementen wie bei allen Werkzeugen (siehe [Verknüpfung](zeichenwerkzeuge-README.md#verknüpfung)); mit der Decke darüber nicht in M6 (siehe *Deckenausschnitt*).
 - **Nodes:** alle Parameter unter [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#treppe).
 
@@ -94,6 +94,20 @@ Gebaut mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605) für di
 - **Podest:** eine Platte unter seiner Oberfläche; sie reicht nie unter den Boden, auf dem die Treppe beginnt.
 
 Wangen und Handlauf haben noch keinen Körper ([#607](https://github.com/ghostcrawler24/Formwerk/issues/607), [#608](https://github.com/ghostcrawler24/Formwerk/issues/608)); eine Wangentreppe zeigt bis dahin nur Stufen und Podeste.
+
+## Grundriss
+
+Gebaut mit [#606](https://github.com/ghostcrawler24/Formwerk/issues/606) ([`scene/stair_plan.rs`](../../crates/application-orchestrator/src/scene/stair_plan.rs)), auf dem Bezugsgeschoss. Alle Linien haben den Konturstift der Treppe.
+
+- **Bruchlinie:** quer über den Lauf, wo die Treppe die Schnitthöhe erreicht: 1,1 m über dem Bezugsgeschoss, bis M25 die Schnitthöhe der View bringt. Gerechnet wird mit der gleichmäßigen Steigung von Vorderkante zu Vorderkante. Liegt die Schnitthöhe zwischen einem Podest und der Stufe danach, liegt die Bruchlinie auf dem Podest, so weit auf seinem Weg, wie die Schnitthöhe zwischen beiden liegt. Endet die Treppe auf oder unter der Schnitthöhe, fehlt sie.
+- **Bis zur Bruchlinie:** Seiten der Läufe und Podeste und alle Stufenkanten im Linientyp der Treppe (ohne einen durchgezogen).
+- **Darüber:** dieselben Linien und die Lauflinie gestrichelt, immer mit denselben Strichen (auf Papier 1 mm Strich, 0,5 mm Lücke), auch wenn die Treppe einen eigenen Linientyp hat. Beginnt eine Treppe erst auf oder über der Schnitthöhe, ist sie ganz gestrichelt und hat keine Bruchlinie.
+- **Lauflinie:** vom Punkt am Antritt über die Podeste bis zum Pfeil am Austritt.
+- **Stufennummern** mit `plan.numbers`: jede Trittstufe und jedes Podest mit der Nummer der Steigung, die darauf führt, waagrecht im Plan neben der Lauflinie, höchstens 2 mm hoch auf Papier (1:100) und kleiner, wo der Auftritt es verlangt. Die letzte Steigung führt auf das obere Geschoss und hat keine Nummer.
+- **Auswahl:** Ein Klick trifft die Treppe auf der ganzen Fläche ihrer Läufe und Podeste, auch über der Bruchlinie.
+- **Compare Mode, Working Changes und Merge** zeigen die Treppe als ein Bauteil; ihr alter Stand erscheint als Umriss der Läufe und Podeste.
+
+Den gestrichelten Linientyp und die Füllung des Punkts bringt die Szene selbst mit (`builtin:hidden`, `builtin:solid` in [`scene/plan.rs`](../../crates/application-orchestrator/src/scene/plan.rs)); ein Projekt braucht dafür keine CAD-Attribute.
 
 ## Flächennamen
 

@@ -229,6 +229,7 @@ pub struct StairLanding {
     elevation: f64,
     path: Vec<Point>,
     outline: Vec<Point>,
+    sides: [Vec<Point>; 2],
 }
 
 impl StairLayout {
@@ -391,6 +392,12 @@ impl StairLanding {
     /// Its outline in plan, a ring counter-clockwise without doubled corners.
     pub fn outline(&self) -> &[Point] {
         &self.outline
+    }
+
+    /// Its right and its left side, seen upwards, each with one point beside every point of
+    /// [`Self::path`]; at the inner corner of a turn they can be the same.
+    pub fn sides(&self) -> &[Vec<Point>; 2] {
+        &self.sides
     }
 }
 
@@ -735,6 +742,7 @@ impl Line {
                     elevation: elevation(number),
                     path: edge(0.0),
                     outline: ring(edge(-right).into_iter().chain(edge(left).into_iter().rev())),
+                    sides: [edge(-right), edge(left)],
                 });
             }
             first_riser += risers;

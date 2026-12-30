@@ -163,6 +163,13 @@ fn a_corner_gets_a_landing_that_is_no_length_of_a_run() {
         landing.outline(),
         [[2.1, -0.5], [3.1, -0.5], [3.1, 0.5], [2.1, 0.5]]
     );
+    assert_eq!(
+        landing.sides(),
+        &[
+            vec![[2.1, -0.5], [3.1, -0.5], [3.1, 0.5]],
+            vec![[2.1, 0.5]; 3]
+        ]
+    );
     let upper = &layout.runs()[1];
     assert_eq!((upper.first_riser(), upper.start()), (9, [2.6, 0.5]));
     assert_eq!(upper.direction(), [0.0, 1.0]);

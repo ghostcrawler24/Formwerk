@@ -106,6 +106,10 @@ _Avoid_: Staircase, Treppenhaus (das ist der Raum)
 Polylinie einer Stair vom Antritt unten zum Austritt oben, Feld `placement.walkingLine`, Punkte `[x, y]` in Metern. Sie liegt in der Mitte des Laufs oder an seiner linken oder rechten Kante (`walkingLineSide`, aufwärts gesehen).
 _Avoid_: Achse, Reference Line
 
+**Break Line (Bruchlinie)**:
+Linie quer über eine Stair im Grundriss, wo sie die Schnitthöhe erreicht: davor ist die Treppe durchgezogen, darüber gestrichelt ([Treppe](Documentation/zeichenwerkzeuge/treppe.md#grundriss)).
+_Avoid_: Schnittlinie
+
 **Object Component**:
 Inneres Detail eines Bauteils ohne eigene ID: Wandschicht, Rahmen, Glas, Loch.
 _Avoid_: Part

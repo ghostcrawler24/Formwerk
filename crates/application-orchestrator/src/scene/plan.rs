@@ -10,9 +10,42 @@ use project_kernel::{
 
 use super::source::ComponentSource;
 use super::types::{
-    SceneCutPolygon, SceneHatchPattern, SceneLine, SceneLineType, SceneOutline, ScenePen,
-    SceneRenovationColor,
+    HatchKind, HatchScale, LineTypeKind, LineTypeScale, SceneCutPolygon, SceneDash,
+    SceneHatchPattern, SceneLine, SceneLineType, SceneOutline, ScenePen, SceneRenovationColor,
 };
+
+/// ID of the Line Type of lines above the cut plane (#606), which the scene brings along: no
+/// CAD Attribute of the project, so that a project needs none for it. The table of the scene
+/// describes it like any other.
+pub(super) const HIDDEN_LINE_TYPE: &str = "builtin:hidden";
+
+/// ID of the Hatch Pattern that fills an area with its pen, brought along like
+/// [`HIDDEN_LINE_TYPE`].
+pub(super) const SOLID_FILL: &str = "builtin:solid";
+
+/// The Line Type `id` the scene brings along: dashes of 1 mm on paper, 0.5 mm apart.
+fn builtin_line_type(id: &str) -> Option<SceneLineType> {
+    (id == HIDDEN_LINE_TYPE).then(|| SceneLineType {
+        id: id.to_string(),
+        kind: LineTypeKind::Dashed,
+        dashes: vec![SceneDash {
+            dash: 1.0,
+            gap: 0.5,
+        }],
+        scale: LineTypeScale::Paper,
+    })
+}
+
+/// The Hatch Pattern `id` the scene brings along.
+fn builtin_hatch_pattern(id: &str) -> Option<SceneHatchPattern> {
+    (id == SOLID_FILL).then(|| SceneHatchPattern {
+        id: id.to_string(),
+        kind: HatchKind::Solid,
+        lines: Vec::new(),
+        scale: HatchScale::Model,
+        opacity: 100.0,
+    })
+}
 
 /// The floor plan of a Storey's components with the tables it is drawn with.
 pub(super) struct StoreyPlan {
@@ -91,8 +124,9 @@ impl PlanAttributes {
                 .iter()
                 .map(|polygon| polygon.hatch_pattern_id.as_str()),
         )
-        .filter_map(|id| self.hatch_pattern(id))
-        .map(SceneHatchPattern::from)
+        .filter_map(|id| {
+            builtin_hatch_pattern(id).or_else(|| self.hatch_pattern(id).map(Into::into))
+        })
         .collect();
         let used_pens: HashSet<u32> = cut_polygons
             .iter()
@@ -136,8 +170,9 @@ impl PlanAttributes {
     /// The Line Types `lines` name, each once, in the order of first use.
     fn line_types_of(&self, lines: &[SceneLine]) -> Vec<SceneLineType> {
         first_uses(lines.iter().filter_map(|line| line.line_type.as_deref()))
-            .filter_map(|id| self.line_type(Some(id)))
-            .map(SceneLineType::from)
+            .filter_map(|id| {
+                builtin_line_type(id).or_else(|| self.line_type(Some(id)).map(Into::into))
+            })
             .collect()
     }
 

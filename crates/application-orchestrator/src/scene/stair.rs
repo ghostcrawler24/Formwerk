@@ -1,17 +1,19 @@
 //! The stair as a component of the scene (Bauteil-Quelle, #605), on its Base Storey: one body
 //! from the Project Kernel's typed stair parameters (`geometry::StairBody`), each group of its
-//! faces with the Surface of the Building Material of its part, and in the floor plan the
-//! outline of its runs and landings.
+//! faces with the Surface of the Building Material of its part, and in the floor plan its lines
+//! (`stair_plan.rs`, #606) and the areas of its runs and landings, which a click hits.
 
 use std::sync::Arc;
 
 use geometry::{GeometryEngine, StairBody};
 use project_kernel::{DerivedModel, StairConstruction, StairMaterial, StairParameters};
 
-use super::plan::PlanAttributes;
+use super::plan::{HIDDEN_LINE_TYPE, PlanAttributes, SOLID_FILL};
 use super::source::{ComponentSource, PlanPieces};
+use super::stair_plan::StairPlan;
 use super::types::{
-    GeometryHint, LineKind, OutlineKind, SceneFaceGroup, SceneLine, SceneMesh, SceneOutline,
+    GeometryHint, LineKind, OutlineKind, SceneCutPolygon, SceneFaceGroup, SceneHatchOrientation,
+    SceneLine, SceneMesh, SceneOutline,
 };
 use crate::AiAccess;
 
@@ -68,18 +70,46 @@ impl ComponentSource for StairSource {
             })
     }
 
-    /// The outline of each run and each landing in the contour pen and Line Type of the stair:
-    /// as the contour of a cut where the cut plane passes through the stair, seen from above
-    /// below it; nothing of a stair above it. Steps, break line and Walking Line come with #606.
+    /// Its lines ([`StairPlan`]), all in the contour pen of the stair: sides and risers before the
+    /// break line as view lines in its Line Type, the break line as contour, what lies beyond it
+    /// as dashed symbol lines, Walking Line, arrow and numbers as solid ones, the dot at the
+    /// Antritt as a filled area. The outlines are the areas of its runs and landings, all of
+    /// them, whatever the cut plane: a click hits the whole stair.
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
         let stair = self.stair();
         let layout = stair.layout();
-        let (outline_kind, line_kind) = if layout.top() <= cut_z {
-            (OutlineKind::View, LineKind::View)
-        } else if layout.base() < cut_z {
-            (OutlineKind::Cut, LineKind::Contour)
+        let plan = StairPlan::of(stair, cut_z);
+        let pen = stair.cut_contour_pen();
+        let line_type = attributes
+            .line_type(stair.cut_contour_line_type())
+            .map(|line_type| line_type.id());
+        let lines = |points: Vec<Vec<[f64; 2]>>, kind: LineKind, line_type: Option<&str>| {
+            points
+                .into_iter()
+                .map(|points| SceneLine {
+                    entity_id: stair.entity_id().to_string(),
+                    points,
+                    pen,
+                    kind,
+                    layer: None,
+                    line_type: line_type.map(str::to_string),
+                })
+                .collect::<Vec<_>>()
+        };
+        let break_line = plan.break_line.into_iter().collect();
+        let lines = [
+            lines(plan.visible, LineKind::View, line_type),
+            lines(plan.hidden, LineKind::Symbol, Some(HIDDEN_LINE_TYPE)),
+            lines(break_line, LineKind::Contour, None),
+            lines(plan.walking_line, LineKind::Symbol, None),
+            lines(plan.numbers, LineKind::Symbol, None),
+        ]
+        .concat();
+
+        let kind = if layout.base() < cut_z && cut_z < layout.top() {
+            OutlineKind::Cut
         } else {
-            return PlanPieces::default();
+            OutlineKind::View
         };
         let runs = layout.runs().iter().filter_map(|run| {
             let [right, _, _, left] = *run.steps().first()?.outline();
@@ -90,32 +120,30 @@ impl ComponentSource for StairSource {
             .landings()
             .iter()
             .map(|landing| landing.outline().to_vec());
-        let outlines: Vec<Vec<[f64; 2]>> = runs.chain(landings).collect();
-        let line_type = attributes
-            .line_type(stair.cut_contour_line_type())
-            .map(|line_type| line_type.id().to_string());
         PlanPieces {
-            lines: outlines
-                .iter()
-                .map(|outline| SceneLine {
-                    entity_id: stair.entity_id().to_string(),
-                    points: outline.iter().chain(outline.first()).copied().collect(),
-                    pen: stair.cut_contour_pen(),
-                    kind: line_kind,
-                    layer: None,
-                    line_type: line_type.clone(),
-                })
-                .collect(),
-            outlines: outlines
-                .into_iter()
+            cut_polygons: vec![SceneCutPolygon {
+                entity_id: stair.entity_id().to_string(),
+                layers: Vec::new(),
+                points: plan.dot,
+                hatch_pattern_id: SOLID_FILL.to_string(),
+                foreground_pen: pen,
+                background_pen: None,
+                hatch_orientation: SceneHatchOrientation {
+                    origin: [0.0, 0.0],
+                    x_axis: [1.0, 0.0],
+                    y_axis: [0.0, 1.0],
+                },
+            }],
+            outlines: runs
+                .chain(landings)
                 .map(|points| SceneOutline {
                     entity_id: stair.entity_id().to_string(),
                     points,
-                    pen: stair.cut_contour_pen(),
-                    kind: outline_kind,
+                    pen,
+                    kind,
                 })
                 .collect(),
-            ..PlanPieces::default()
+            lines,
         }
     }
 }
