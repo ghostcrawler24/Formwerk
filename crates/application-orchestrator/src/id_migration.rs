@@ -117,16 +117,15 @@ impl Orchestrator {
 
     /// Whether `snapshot`, the project folder after a checkout, may be from before: it has an old
     /// Freeform or lacks Views or supplied entries (#579), or its branch besides `main` has no
-    /// Branch Code.
+    /// Branch Code or cannot be read (#678): the migration looks itself.
     pub(crate) fn is_from_before(&self, snapshot: &ProjectSnapshot) -> bool {
         has_old_freeforms(snapshot)
             || needs_view_migration(snapshot)
-            || self
-                .version_control
-                .current_branch(snapshot.root())
-                .ok()
-                .flatten()
-                .is_some_and(|name| name != MAIN && branch_code_of(snapshot, &name).is_none())
+            || match self.version_control.current_branch(snapshot.root()) {
+                Ok(Some(name)) => name != MAIN && branch_code_of(snapshot, &name).is_none(),
+                Ok(None) => false,
+                Err(_) => true,
+            }
     }
 
     /// Migrates every local branch from before in the repository of `folder` (see the module),

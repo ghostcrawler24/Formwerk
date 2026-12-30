@@ -21,8 +21,9 @@ use project_kernel::{ProjectSnapshot, ViewIds, load_project, migrate_views, need
 use serde_json::{Value, json};
 
 mod support;
+use support::unreadable_branch::UnreadableBranch;
 use support::{
-    ProjectFixture, UserDataFolder, assert_accepted, fixture_as_it_is,
+    FakeEngine, ProjectFixture, UserDataFolder, assert_accepted, fixture_as_it_is,
     hide_machine_git_configuration, pen_set, set_author, set_test_author,
 };
 
@@ -246,6 +247,29 @@ fn the_question_comes_along_into_a_new_branch() {
         .unwrap();
     assert_migrated(&state, &orchestrator);
     assert_eq!(views_on(&folder, "main"), views_on(&folder, "variante"));
+}
+
+/// #678: the new branch cannot be read just then. The question still waits.
+#[test]
+fn the_question_comes_along_into_a_new_branch_that_cannot_be_read() {
+    let folder = old_project();
+    change_record(&folder, "project.json", |json| json["name"] = json!("Neu"));
+    let user_data = UserDataFolder::new();
+    let git = UnreadableBranch::new();
+    let mut orchestrator = support::orchestrator_over(FakeEngine::new(), git.clone(), &user_data);
+    open(&mut orchestrator, &folder);
+
+    let head = folder.path().join(".git/HEAD");
+    git.fails_when(move || {
+        std::fs::read_to_string(&head)
+            .unwrap()
+            .contains("refs/heads/variante")
+    });
+    orchestrator.create_branch("variante", None).unwrap();
+    git.is_readable_again();
+
+    let state = orchestrator.project_state().unwrap();
+    assert_eq!(state.id_migration_pending.as_deref(), Some("variante"));
 }
 
 /// The ID system, `main` with Branch IDs aside, the Freeforms and the Views, in this order.

@@ -193,7 +193,10 @@ impl Orchestrator {
             // version control cannot say whether they still wait.
             let pending = self
                 .freeforms_waiting_in_working_changes(&self.current_project()?.snapshot)
-                .map(|waiting| waiting.or_else(|| self.views_waiting(&folder)))
+                .and_then(|waiting| match waiting {
+                    Some(waiting) => Ok(Some(waiting)),
+                    None => self.views_waiting(&folder),
+                })
                 .unwrap_or_else(|_| Some(name.to_string()));
             if let Some(project) = &mut self.open_project {
                 project.id_migration_pending = pending;

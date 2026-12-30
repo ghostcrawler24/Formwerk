@@ -249,16 +249,21 @@ impl Orchestrator {
     }
 
     /// The current branch of `folder` if its last commit is from before the Views and it has
-    /// Working Changes: it waits for the question.
-    pub(crate) fn views_waiting(&self, folder: &Path) -> Option<String> {
+    /// Working Changes: it waits for the question. An error if version control cannot say whether
+    /// it waits (#678).
+    pub(crate) fn views_waiting(&self, folder: &Path) -> Result<Option<String>, OrchestratorError> {
         let version_control = self.version_control.as_ref();
-        let current = version_control.current_branch(folder).ok().flatten()?;
-        let tip = branch_tip(version_control, folder, &current)
-            .ok()
-            .flatten()?;
-        (self.lacks_views(folder, &tip).unwrap_or(false)
-            && self.has_blocking_working_changes(folder).unwrap_or(false))
-        .then_some(current)
+        let current = version_control
+            .current_branch(folder)
+            .map_err(version_control_error)?;
+        let Some(current) = current else {
+            return Ok(None);
+        };
+        let Some(tip) = branch_tip(version_control, folder, &current)? else {
+            return Ok(None);
+        };
+        let waits = self.lacks_views(folder, &tip)? && self.has_blocking_working_changes(folder)?;
+        Ok(waits.then_some(current))
     }
 
     /// `checked`, the project folder being opened, with its Views in place if it has no commit
@@ -276,7 +281,10 @@ impl Orchestrator {
             return checked;
         }
         match migrate_views_in_folder(snapshot) {
-            Ok(Some(migrated)) => self.checked(migrated),
+            Ok(Some(migrated)) => {
+                let scheme = self.kept_id_scheme(snapshot);
+                self.checked(migrated.with_optional_id_scheme(scheme))
+            }
             // The kernel took back what it had written.
             Ok(None) | Err(_) => checked,
         }
