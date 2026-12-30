@@ -14,6 +14,13 @@ import type { ComponentEntry, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
 import { AI_CHAT_PANEL } from "./AiChatPanel";
+import {
+  listRows,
+  nestRows,
+  withHosts,
+  type ComponentLine,
+  type Nested,
+} from "./ComponentListRows";
 import { useComponentListLoader } from "./ComponentListSource";
 import { componentLabel, groupComponents, type ComponentGroup } from "./ComponentOrder";
 import type { ChangeHandler } from "./Changes";
@@ -74,7 +81,7 @@ export function placedNextToChat(
  * whose answer goes to `handleChange`. It is the only change the panel makes.
  *
  * Only the visible rows are in the DOM (#626), with the row that has the focus and the rows
- * beside it, and for each row the heading of its group and, for a Subblock, its host; each
+ * beside it, and for each row the heading of its group and all its hosts; each
  * row says its position in its list. A selection that does not come from a click in the list
  * scrolls the group „Auswahl“ into view.
  *
@@ -129,16 +136,7 @@ export function ComponentListPanel({
           }
         }
       }
-      for (const index of [...shown]) {
-        const row = rows[index];
-        if (row?.kind === "component") {
-          shown.add(row.heading);
-          if (row.host !== null) {
-            shown.add(row.host);
-          }
-        }
-      }
-      return [...shown].sort((a, b) => a - b);
+      return withHosts(shown, rows);
     },
     [rows, focused],
   );
@@ -215,18 +213,16 @@ export function ComponentListPanel({
 
   // The rows that are in the DOM, again in their groups and under their hosts. Each stands as
   // far below the one before it as the rows left out between them are high.
-  const sections: { group: ComponentGroup; above: number; items: ShownItem[] }[] = [];
+  const sections: { group: ComponentGroup; above: number; lines: ShownLine[] }[] = [];
   let end = listTop;
   for (const { index, start, end: itemEnd } of virtualizer.getVirtualItems()) {
     const row = rows[index];
     const above = Math.max(start - end, 0);
     end = itemEnd;
     if (row.kind === "heading") {
-      sections.push({ group: row.group, above, items: [] });
-    } else if (row.host === null) {
-      sections.at(-1)?.items.push({ row, index, above, subblocks: [] });
+      sections.push({ group: row.group, above, lines: [] });
     } else {
-      sections.at(-1)?.items.at(-1)?.subblocks.push({ row, index, above, subblocks: [] });
+      sections.at(-1)?.lines.push({ row, index, above, depth: row.depth });
     }
   }
   const below = Math.max(listTop + virtualizer.getTotalSize() - end, 0);
@@ -236,7 +232,7 @@ export function ComponentListPanel({
       {content}
     </div>
   );
-  const renderItem = ({ row, index, above, subblocks }: ShownItem): ReactNode => (
+  const renderItem = ({ row, index, above, subblocks }: Nested<ShownLine>): ReactNode => (
     <li
       key={row.entry.id}
       className="component-list-item"
@@ -267,13 +263,13 @@ export function ComponentListPanel({
         Unter dem Chat
       </button>
       <div ref={list} style={{ paddingBottom: below }}>
-        {sections.map(({ group, above, items }) => (
+        {sections.map(({ group, above, lines }) => (
           <section key={group.key} className="component-list-group" style={{ paddingTop: above }}>
             {measured(
               rows.findIndex((row) => row.kind === "heading" && row.group === group),
               <h3 className="component-list-heading">{group.title}</h3>,
             )}
-            <ul className="component-list-rows">{items.map(renderItem)}</ul>
+            <ul className="component-list-rows">{nestRows(lines).map(renderItem)}</ul>
           </section>
         ))}
       </div>
@@ -287,62 +283,13 @@ const NOTHING: ReadonlySet<string> = new Set();
 const ROW_HEIGHT = 26;
 const HEADING_HEIGHT = 24;
 
-/**
- * A line of the list as it scrolls: the heading of a group, or a component with the index of
- * that heading and, for a Subblock, of its host, and its position in the `count` of its list.
- */
-type ListRow =
-  | { readonly kind: "heading"; readonly key: string; readonly group: ComponentGroup }
-  | ComponentLine;
-
-interface ComponentLine {
-  readonly kind: "component";
-  readonly key: string;
-  readonly entry: ComponentEntry;
-  readonly heading: number;
-  readonly host: number | null;
-  readonly position: number;
-  readonly count: number;
-}
-
-/** A component in the DOM, with those of its Subblocks that are. */
-interface ShownItem {
+/** A component in the DOM. */
+interface ShownLine {
   readonly row: ComponentLine;
   readonly index: number;
   /** The height of the rows left out above it, in px. */
   readonly above: number;
-  readonly subblocks: ShownItem[];
-}
-
-/** The lines of `groups` in the order they are shown: each Subblock after its host. */
-function listRows(groups: readonly ComponentGroup[]): ListRow[] {
-  const rows: ListRow[] = [];
-  for (const group of groups) {
-    const heading = rows.length;
-    rows.push({ kind: "heading", key: group.key, group });
-    group.rows.forEach(({ entry, subblocks }, at) => {
-      const host = rows.length;
-      const line = (
-        component: ComponentEntry,
-        under: number | null,
-        position: number,
-        count: number,
-      ): ComponentLine => ({
-        kind: "component",
-        key: `${group.key}/${component.id}`,
-        entry: component,
-        heading,
-        host: under,
-        position,
-        count,
-      });
-      rows.push(line(entry, null, at + 1, group.rows.length));
-      subblocks.forEach((subblock, n) => {
-        rows.push(line(subblock, host, n + 1, subblocks.length));
-      });
-    });
-  }
-  return rows;
+  readonly depth: number;
 }
 
 /**

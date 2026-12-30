@@ -808,8 +808,8 @@ flowchart TD
 (beide MIT, ohne weitere Abhängigkeiten):
 
 - **Bauteil-Liste:** Im DOM stehen die sichtbaren Zeilen, dazu die Zeile mit dem Fokus und ihre
-  Nachbarn (für Tab und Umschalt+Tab) sowie zu jeder Zeile die Überschrift ihrer Gruppe und bei
-  einem Subblock sein Host. Jede Zeile nennt Position und Zeilenzahl ihrer Liste
+  Nachbarn (für Tab und Umschalt+Tab) sowie zu jeder Zeile die Überschrift ihrer Gruppe und zu
+  jeder alle ihre Hosts. Jede Zeile nennt Position und Zeilenzahl ihrer Liste
   (`aria-posinset`, `aria-setsize`). Aufgeklappte Mengen merkt die Liste, nicht die Zeile. Eine
   Auswahl, die nicht aus der Liste kommt, rollt die Gruppe „Auswahl“ ins Bild.
 - **Suchen & Auswählen:** Die einzige Liste mit einer Zeile je Bauteil ist der Wert von „Wand“. Sie
