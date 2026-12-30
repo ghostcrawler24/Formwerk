@@ -21,13 +21,15 @@
 //! to an original.
 //!
 //! „Spiegeln“ (#145) changes more than x and y: it also reverses each axis, swaps the ends
-//! of the connections and counts the openings of a mirrored wall from its new start.
+//! of the connections, counts the openings of a mirrored wall from its new start and mirrors
+//! them (#654, `component/opening/mirror.rs`).
 
 use std::collections::BTreeSet;
 
 use serde_json::Value;
 
 use crate::component::component_module;
+use crate::component::opening::details::{edit_values, own_values};
 use crate::component::placement::{
     CoordinateFrame, has_plan_points, plan_directions_mut, plan_points_mut,
 };
@@ -69,7 +71,8 @@ pub enum Transformation {
     Raise { difference: f64 },
     /// „Spiegeln“: at the line through the two points of `axis`, `[[x, y]; 2]` in metres,
     /// which must differ. Start and end of each axis swap, and with them the connections and
-    /// where the windows and doors of a wall count from (`mirror_records`).
+    /// where the windows and doors of a wall count from, which are mirrored themselves
+    /// (`mirror_records`).
     Mirror { axis: [[f64; 2]; 2] },
 }
 
@@ -399,7 +402,7 @@ fn mirrored_point([[from_x, from_y], [to_x, to_y]]: [[f64; 2]; 2], [x, y]: [f64;
 /// swap places; every connection swaps its ends along, in both walls, so it stays at the same
 /// physical end; and what sits in a mirrored component, at any depth, follows as its own kind
 /// says ([`ComponentModule::mirror_hosted`]), e.g. a window counts from the new start of its
-/// wall.
+/// wall and mirrors its division.
 ///
 /// [`ComponentModule::mirror`]: crate::component::ComponentModule::mirror
 /// [`ComponentModule::mirror_hosted`]: crate::component::ComponentModule::mirror_hosted
@@ -421,11 +424,12 @@ fn mirror_records(snapshot: &ProjectSnapshot, edits: &mut RecordEdits, mirrored:
         let record = component_module(hosted.kind())
             .zip(json_of(hosted.id()))
             .zip(hosted.host_reference().and_then(json_of))
-            .and_then(|((module, json), host)| module.mirror_hosted(json, host));
-        if let Some(record) = record
-            && let Some(json) = edits.object_mut(hosted.id())
-        {
-            *json = record;
+            .and_then(|((module, json), host)| {
+                module.mirror_hosted(snapshot, &own_values(snapshot, json), host)
+            });
+        if let Some(record) = record {
+            // The values of a promoted detail go back into its `part`.
+            edit_values(edits, hosted.id(), |values| *values = record);
         }
     }
 }

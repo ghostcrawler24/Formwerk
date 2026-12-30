@@ -1,14 +1,15 @@
-import type { MockContent } from "../Meshes";
-import { entityIdsOf, invalid, type MockChange, type MockProjectState } from "../MockProject";
+import type { MockCopySource } from "../HostedCopies";
+import { entityIdsOf, invalid, type MockChange } from "../MockProject";
 import { listedComponents } from "../Undrawn";
 import { copiesOnStoreys } from "./MoveToStoreys";
 
 /**
- * The Zwischenablage of the mock (#325): the walls and slabs `entityIds` of `project`, the
- * project state when they were copied, so they paste as they were then.
+ * The Zwischenablage of the mock (#325): the walls and slabs `entityIds` of `source`, the
+ * state of the project when they were copied, so they paste as they were then with what sits in
+ * them.
  */
 export interface MockClipboard {
-  readonly project: MockContent;
+  readonly source: MockCopySource;
   readonly entityIds: readonly string[];
 }
 
@@ -17,7 +18,7 @@ export interface MockClipboard {
  * it cannot take: none, a Subblock without a host listed, or an ID the mock does not know.
  */
 export function copyToClipboard(
-  state: Pick<MockProjectState, "project" | "components">,
+  state: MockCopySource,
   selected: readonly string[],
 ): MockClipboard | string {
   if (selected.length === 0) {
@@ -33,7 +34,7 @@ export function copyToClipboard(
   if (unknown !== undefined) {
     return `invalid change: ${unknown} is no 3D Object of the project`;
   }
-  return { project, entityIds: [...new Set(entityIds)] };
+  return { source: state, entityIds: [...new Set(entityIds)] };
 }
 
 /**
@@ -46,6 +47,6 @@ export function pasteFromClipboard(clipboard: MockClipboard, storey: string): Mo
     if (!state.project.storeys.some((candidate) => candidate.id === storey)) {
       return invalid(`invalid change: there is no Storey ${storey}`);
     }
-    return copiesOnStoreys(clipboard.project, clipboard.entityIds, [storey])(state, numbers);
+    return copiesOnStoreys(clipboard.source, clipboard.entityIds, [storey])(state, numbers);
   };
 }

@@ -150,7 +150,8 @@ pub enum ProjectChange {
     /// transformation in plan, e.g. „Drehen“ about a centre by an angle in degrees
     /// counter-clockwise (see [`crate::Transformation`]). As with „Verschieben“, only x and y
     /// of their axes change, rounded to 1e-9 m, the arc angle stays, their Subblocks go
-    /// along unchanged, and a connection to a wall not transformed dissolves in both walls.
+    /// along unchanged, but for the windows and doors of a mirrored wall, which are mirrored
+    /// too, and a connection to a wall not transformed dissolves in both walls.
     /// A rotation by a multiple of 360° changes no record. With `copies` ≥ 1 the components
     /// stay and that many copies are written, copy `i` transformed `i` times, with new IDs
     /// and connected among themselves like the originals (see `transform.rs`). A Subblock

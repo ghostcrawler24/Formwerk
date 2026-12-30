@@ -152,9 +152,15 @@ pub trait ComponentModule: Sync {
     /// a side, e.g. the bulges of an outline.
     fn mirror(&self, _json: &mut Value) {}
 
-    /// The component `json` once its host is mirrored; `host` is the record of the host
+    /// The component `values` of `snapshot`, its record with the values of its promoted details
+    /// (`part`, ADR 0022), once its host is mirrored; `host` is the record of the host
     /// before. `None` if it stays as it is, also where a value it needs is unreadable.
-    fn mirror_hosted(&self, _json: &Value, _host: &Value) -> Option<Value> {
+    fn mirror_hosted(
+        &self,
+        _snapshot: &ProjectSnapshot,
+        _values: &Value,
+        _host: &Value,
+    ) -> Option<Value> {
         None
     }
 

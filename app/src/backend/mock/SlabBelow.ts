@@ -13,6 +13,9 @@ import { slabTopAt } from "../../plan/SlabTop";
 import { pointBeside, roundCoordinate } from "../../plan/WallPlan";
 import type { MockProjectState } from "./MockProject";
 
+/** What of a state of the mock says where the floor of a wall lies. */
+type MockHeights = Pick<MockProjectState, "project" | "parameters">;
+
 /**
  * How far the reference of the height of an opening `centre` metres along its wall `wall` in
  * `scene` lies above the floor of the wall, like the kernel (`bottom_above_floor`): for
@@ -20,7 +23,7 @@ import type { MockProjectState } from "./MockProject";
  * less the floor, for `storey` the elevation of the Storey less the floor (#302), else 0.
  */
 export function referenceAboveFloor(
-  state: MockProjectState,
+  state: MockHeights,
   scene: StoreyScene,
   wall: SceneWall,
   centre: number,
@@ -52,13 +55,13 @@ export function referenceAboveFloor(
 }
 
 /** The z of the floor of `wall` in `scene`: the elevation of its Storey plus its offset. */
-function wallFloor(state: MockProjectState, scene: StoreyScene, wall: SceneWall): number {
+function wallFloor(state: MockHeights, scene: StoreyScene, wall: SceneWall): number {
   return (
     storeyElevation(state, scene) + Number(state.parameters.get(wall.entityId)?.baseOffset ?? 0)
   );
 }
 
 /** The elevation of the Storey of `scene`, the Base Storey of its walls in the mock. */
-function storeyElevation(state: MockProjectState, scene: StoreyScene): number {
+function storeyElevation(state: MockHeights, scene: StoreyScene): number {
   return state.project.storeys.find((storey) => storey.id === scene.storeyId)?.elevation ?? 0;
 }

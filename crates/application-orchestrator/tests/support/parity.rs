@@ -539,6 +539,11 @@ fn play(
         "curveWall" => orchestrator.curve_wall(&arg(args, 0)),
         "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
         "deleteObjects" => orchestrator.delete_objects(&arg::<Vec<String>>(args, 0)),
+        "moveToStoreys" => orchestrator.move_to_storeys(
+            &arg::<Vec<String>>(args, 0),
+            &arg::<Vec<String>>(args, 1),
+            arg(args, 2),
+        ),
         "pasteFromClipboard" => orchestrator.paste_from_clipboard(&arg::<String>(args, 0)),
         "takeOverFromBranch" => orchestrator
             .take_over_from_branch(&arg::<String>(args, 0), &arg::<Vec<String>>(args, 1)),

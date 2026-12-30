@@ -1,0 +1,117 @@
+/*
+ * What sits in the components a change of the mock copies („Transformieren“ with copies, „Auf
+ * Geschoss kopieren“, „Einfügen“) goes along like in the kernel (`copy_round`): the windows and
+ * doors of a wall and the components no scene draws, at any depth, each with a new ID (#654).
+ */
+
+import { idForm } from "./Ids";
+import {
+  entityIdsOf,
+  highestNumber,
+  numberedId,
+  type MockIdNumbers,
+  type MockProjectState,
+} from "./MockProject";
+import { openingsOf } from "./Openings";
+import { slabsOf } from "./Slabs";
+import { undrawnAmong, type MockListedComponent } from "./Undrawn";
+
+/** What of a state of the mock is copied: that of the open project, or that of the Zwischenablage. */
+export type MockCopySource = Pick<MockProjectState, "project" | "parameters" | "components">;
+
+/**
+ * The new IDs of `rounds` copies of the components `entityIds` of `source` and of what sits in
+ * them, per round by the ID of the original, and the numbers given out. Each kind of component
+ * counts its own IDs in `state`, like the kernel's prefixes, round by round in the order of
+ * `entityIds`.
+ */
+export function idsOfCopies(
+  state: MockCopySource,
+  source: MockCopySource,
+  entityIds: readonly string[],
+  rounds: number,
+  numbers: MockIdNumbers,
+): { renamed: ReadonlyMap<string, string>[]; numbers: Partial<MockIdNumbers> } {
+  const ids = [...entityIdsOf(state.project), ...(state.components ?? []).map(({ id }) => id)];
+  const counted = new Map<string, number>(
+    Object.entries({
+      wall: numbers.wall,
+      slab: numbers.slab,
+      window: numbers.window ?? 0,
+      door: numbers.door ?? 0,
+    }),
+  );
+  const nextId = (id: string, kind: string): string => {
+    const prefix = idForm(id)?.prefix ?? kind;
+    const number = highestNumber(ids, prefix, counted.get(prefix) ?? 0) + 1;
+    counted.set(prefix, number);
+    return numberedId(prefix, number);
+  };
+  const slabIds = new Set(source.project.scenes.flatMap(slabsOf).map((slab) => slab.entityId));
+  const undrawn = new Map(undrawnAmong(source.components).map((entry) => [entry.id, entry]));
+  const kindOf = (id: string) =>
+    undrawn.get(id)?.objectType ?? (slabIds.has(id) ? "slab" : "wall");
+  const renamed = Array.from(
+    { length: rounds },
+    () =>
+      new Map(
+        entityIds.flatMap((id) => [
+          [id, nextId(id, kindOf(id))] as const,
+          ...hostedIn(source, id).map(
+            (hosted) => [hosted.id, nextId(hosted.id, hosted.kind)] as const,
+          ),
+        ]),
+      ),
+  );
+  return {
+    renamed,
+    numbers: {
+      wall: counted.get("wall"),
+      slab: counted.get("slab"),
+      window: counted.get("window"),
+      door: counted.get("door"),
+    },
+  };
+}
+
+/** The copies of the components of `source` no scene draws, with the IDs `renamed`. */
+export function undrawnCopies(
+  source: MockCopySource,
+  renamed: ReadonlyMap<string, string>,
+): MockListedComponent[] {
+  return undrawnAmong(source.components).flatMap((entry) => {
+    const id = renamed.get(entry.id);
+    if (id === undefined) {
+      return [];
+    }
+    const hostId = renamed.get(entry.hostId ?? "");
+    return [{ ...entry, id, ...(hostId === undefined ? {} : { hostId }) }];
+  });
+}
+
+/**
+ * The windows, doors and undrawn components in the component `id` of `source`, at any depth, like
+ * the kernel: level by level, each by its ID.
+ */
+function hostedIn(source: MockCopySource, id: string): { id: string; kind: string }[] {
+  const hosted = [
+    ...source.project.scenes
+      .flatMap(openingsOf)
+      .map(({ entityId, kind, hostId }) => ({ id: entityId, kind: kind as string, hostId })),
+    ...undrawnAmong(source.components).map(({ id, objectType, hostId }) => ({
+      id,
+      kind: objectType,
+      hostId,
+    })),
+  ].sort((a, b) => a.id.localeCompare(b.id));
+  const found: { id: string; kind: string }[] = [];
+  let level = [id];
+  while (level.length > 0) {
+    const inside = hosted.filter(
+      ({ hostId }) => typeof hostId === "string" && level.includes(hostId),
+    );
+    found.push(...inside.map(({ id, kind }) => ({ id, kind })));
+    level = inside.map(({ id }) => id);
+  }
+  return found;
+}

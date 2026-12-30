@@ -1,15 +1,21 @@
-import type { ProjectState, SceneSlab, WallEndRef } from "../../BackendClient";
+import type {
+  ProjectState,
+  SceneOpening,
+  SceneSlab,
+  StoreyScene,
+  WallEndRef,
+} from "../../BackendClient";
+import { roundCoordinate } from "../../../plan/WallPlan";
 import { withoutConnections } from "../Connections";
-import { idForm } from "../Ids";
-import type { MockContent, MockMesh } from "../Meshes";
+import { idsOfCopies, undrawnCopies, type MockCopySource } from "../HostedCopies";
+import type { MockMesh } from "../Meshes";
+import { inRecordOrder, openingsOf } from "../Openings";
+import { referenceAboveFloor } from "../SlabBelow";
 import { slabsOf } from "../Slabs";
 import {
   changedTo,
-  entityIdsOf,
-  highestNumber,
   invalid,
   noChange,
-  numberedId,
   type MockChange,
 } from "../MockProject";
 import { listedComponents, undrawnAmong } from "../Undrawn";
@@ -95,10 +101,24 @@ export function moveToStoreys(selected: string[], storeys: string[], copy: boole
             top: slab.top + elevationOf(target) - elevationOf(scene.storeyId),
           })),
       );
+      const targetScene = project.scenes.find((scene) => scene.storeyId === target);
+      const movedOpenings = project.scenes.flatMap((scene) =>
+        openingsOf(scene)
+          .filter((opening) => isMoving(opening.hostId))
+          .map((opening) => openingOnStorey(state, scene, opening, state, targetScene)),
+      );
       const changed: ProjectState = {
         ...project,
         scenes: project.scenes.map((scene) => ({
           ...scene,
+          ...(movedOpenings.length === 0
+            ? {}
+            : {
+                openings: inRecordOrder([
+                  ...openingsOf(scene).filter((opening) => !isMoving(opening.hostId)),
+                  ...(scene === targetScene ? movedOpenings : []),
+                ]),
+              }),
           ...(scene.slabs === undefined || scene.slabs === null
             ? {}
             : {
@@ -133,35 +153,48 @@ export function moveToStoreys(selected: string[], storeys: string[], copy: boole
       });
     }
 
-    const drawn = entityIds.filter((id) => !undrawn.has(id));
-    const outcome = copiesOnStoreys(project, drawn, storeys)(state, numbers);
-    if (drawn.length === entityIds.length || outcome.status !== "changed") {
-      return outcome;
-    }
-    // The copies of those no scene draws, each with the next number of its prefix.
-    const components = [...(state.components ?? [])];
-    for (const storeyId of storeys) {
-      for (const id of entityIds) {
-        const entry = undrawn.get(id);
-        if (entry !== undefined) {
-          const prefix = idForm(id)?.prefix ?? entry.objectType;
-          const number = highestNumber(components.map((other) => other.id), prefix, 0) + 1;
-          components.push({ ...entry, id: numberedId(prefix, number), storeyId });
-        }
-      }
-    }
-    return { ...outcome, state: { ...outcome.state, components } };
+    return copiesOnStoreys(state, entityIds, storeys)(state, numbers);
   };
 }
 
 /**
- * Copies of the walls and slabs `entityIds` of `source`, the project as it is or as it was
- * when they were copied („Einfügen“, #325), on each of `storeys`, like the kernel's „Auf
+ * `opening` of `scene` in `source`, on the scene `target` of `state` with its wall, which keeps its
+ * offset from the floor of the Storey: its height keeps its value, so it lies elsewhere above the
+ * floor of its wall where it is measured from something else.
+ */
+function openingOnStorey(
+  source: MockCopySource,
+  scene: StoreyScene,
+  opening: SceneOpening,
+  state: MockCopySource,
+  target: StoreyScene | undefined,
+): SceneOpening {
+  const wall = scene.walls.find(({ entityId }) => entityId === opening.hostId);
+  const reference = source.parameters.get(opening.entityId)?.heightReference;
+  if (wall === undefined || target === undefined) {
+    return opening;
+  }
+  // The offset of the wall is that of the original, which `state` need not have any more.
+  const there = { project: state.project, parameters: source.parameters };
+  const by =
+    referenceAboveFloor(there, target, wall, opening.centerDistance, reference) -
+    referenceAboveFloor(source, scene, wall, opening.centerDistance, reference);
+  return {
+    ...opening,
+    bottom: roundCoordinate(opening.bottom + by),
+    top: roundCoordinate(opening.top + by),
+  };
+}
+
+/**
+ * Copies of the components `entityIds` of `source`, the project as it is or as it was when they
+ * were copied („Einfügen“, #325), on each of `storeys`, like the kernel's „Auf
  * Geschoss kopieren“: at the same place, the meshes and slabs at the elevation of the new
- * Storey; new IDs, Storey by Storey, connected among themselves as their originals are.
+ * Storey; new IDs, Storey by Storey, connected among themselves as their originals are, with
+ * copies of what sits in them.
  */
 export function copiesOnStoreys(
-  source: MockContent,
+  source: MockCopySource,
   entityIds: readonly string[],
   storeys: readonly string[],
 ): MockChange {
@@ -169,7 +202,7 @@ export function copiesOnStoreys(
     const { project } = state;
     // The scene of a wall or a slab of `source`.
     const sceneOf = (wallId: string) =>
-      source.scenes.find(
+      source.project.scenes.find(
         (scene) =>
           scene.walls.some((wall) => wall.entityId === wallId) ||
           slabsOf(scene).some((slab) => slab.entityId === wallId),
@@ -178,26 +211,15 @@ export function copiesOnStoreys(
     const elevationOf = (storeyId: string) =>
       project.storeys.find((storey) => storey.id === storeyId)?.elevation ?? 0;
     const sourceElevationOf = (storeyId: string) =>
-      source.storeys.find((storey) => storey.id === storeyId)?.elevation ?? 0;
+      source.project.storeys.find((storey) => storey.id === storeyId)?.elevation ?? 0;
     const raised = (mesh: MockMesh, by: number): MockMesh => ({
       ...mesh,
       positions: mesh.positions.map((value, index) => (index % 3 === 2 ? value + by : value)),
     });
-    let wallNumber = highestNumber(entityIdsOf(project), "wall", numbers.wall);
-    let slabNumber = highestNumber(entityIdsOf(project), "slab", numbers.slab);
-    const slabIds = new Set(source.scenes.flatMap(slabsOf).map((slab) => slab.entityId));
-    const copies = storeys.map((target) => {
-      // Each kind of component counts its own IDs, like the kernel's prefixes.
-      const renamed = new Map(
-        entityIds.map((id) => {
-          if (slabIds.has(id)) {
-            slabNumber += 1;
-            return [id, numberedId("slab", slabNumber)] as const;
-          }
-          wallNumber += 1;
-          return [id, numberedId("wall", wallNumber)] as const;
-        }),
-      );
+    const ids = idsOfCopies(state, source, entityIds, storeys.length, numbers);
+    const parameters = new Map(state.parameters);
+    const copies = storeys.map((target, index) => {
+      const renamed = ids.renamed[index];
       const rename = (ends: WallEndRef[]) =>
         ends.flatMap(({ wallId, end }) => {
           const copied = renamed.get(wallId);
@@ -240,14 +262,40 @@ export function copiesOnStoreys(
               },
             ];
       });
-      return { target, walls, meshes, slabs };
+      const targetScene = project.scenes.find((scene) => scene.storeyId === target);
+      const openings = source.project.scenes.flatMap((scene) =>
+        openingsOf(scene).flatMap((opening) => {
+          const entityId = renamed.get(opening.entityId);
+          const hostId = renamed.get(opening.hostId);
+          if (entityId === undefined || hostId === undefined) {
+            return [];
+          }
+          const own = source.parameters.get(opening.entityId);
+          if (own !== undefined) {
+            parameters.set(entityId, own);
+          }
+          return [
+            { ...openingOnStorey(source, scene, opening, state, targetScene), entityId, hostId },
+          ];
+        }),
+      );
+      // Those no scene draws, by themselves or in a copied component.
+      const components = undrawnCopies(source, renamed).map((entry) => ({
+        ...entry,
+        storeyId: target,
+      }));
+      return { target, walls, meshes, slabs, openings, components };
     });
     const changed: ProjectState = {
       ...project,
       scenes: project.scenes.map((scene) => {
         const here = copies.filter(({ target }) => target === scene.storeyId);
+        const openings = here.flatMap((copy) => copy.openings);
         return {
           ...scene,
+          ...(openings.length === 0
+            ? {}
+            : { openings: inRecordOrder([...openingsOf(scene), ...openings]) }),
           walls: [...scene.walls, ...here.flatMap(({ walls }) => walls)],
           meshes: [...scene.meshes, ...here.flatMap(({ meshes }) => meshes)],
           ...(scene.slabs === undefined || scene.slabs === null
@@ -256,9 +304,17 @@ export function copiesOnStoreys(
         };
       }),
     };
+    const components = copies.flatMap((copy) => copy.components);
     return changedTo(
-      { ...state, project: changed },
-      { numbers: { wall: wallNumber, slab: slabNumber } },
+      {
+        ...state,
+        project: changed,
+        parameters,
+        ...(components.length === 0
+          ? {}
+          : { components: [...(state.components ?? []), ...components] }),
+      },
+      { numbers: ids.numbers },
     );
   };
 }

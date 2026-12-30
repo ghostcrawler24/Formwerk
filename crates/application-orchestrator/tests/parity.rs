@@ -1025,6 +1025,108 @@ fn fenster_spiegeln() {
     );
 }
 
+/// „Spiegeln“ of `ids` at the vertical line through `x`, themselves or `copies` copies.
+fn mirror(ids: &[&str], x: f64, copies: u32) -> (String, serde_json::Value) {
+    call(
+        "transformObjects",
+        json!([{
+            "entityIds": ids,
+            "transformation": { "kind": "mirror", "axis": [[x, 0.0], [x, 1.0]] },
+            "copies": copies,
+        }]),
+    )
+}
+
+#[test]
+fn wand_mit_oeffnungen_spiegeln() {
+    let sliding = json!([{ "key": "doorKind", "value": "sliding" }]);
+    check_parity(
+        "wand-mit-oeffnungen-spiegeln",
+        "„Spiegeln“ einer Wand mit Fenstern und Türen (#654): Bandseite, Schieberichtung und \
+         Teilung wechseln die Seite, der Aufschlag bleibt; ein Fenster mit seiner Wand gewählt \
+         zählt nicht extra, allein geht es nicht; zweimal gibt den Anfang, dann eine \
+         gespiegelte und zwei verschobene Kopien, Rückgängig.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door("wall-001", 1.0, "left", "right")]),
+            ),
+            call("createDoor", json!([door_with("wall-001", 3.0, sliding)])),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    5.0,
+                    json!([
+                        { "key": "division", "value": true },
+                        bars("division.mullions", &[[0.3, 0.08]]),
+                        division_fields(&[["turn", "left"], ["tiltTurn", "right"]])
+                    ])
+                )]),
+            ),
+            mirror(&["wall-001"], 8.0, 0),
+            mirror(&["window-001"], 8.0, 0),
+            mirror(&["window-001", "wall-001"], 8.0, 0),
+            mirror(&["wall-001"], 8.0, 1),
+            call(
+                "transformObjects",
+                json!([{
+                    "entityIds": ["wall-001"],
+                    "transformation": { "kind": "move", "offset": [0.0, 3.0] },
+                    "copies": 2,
+                }]),
+            ),
+            call("undo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn eckfenster_spiegeln() {
+    check_parity(
+        "eckfenster-spiegeln",
+        "„Spiegeln“ zweier verknüpfter Wände mit einem Eckfenster (#654): ein Pfosten des \
+         eigenen Schenkels außerhalb seines Rahmens ist blockiert; die Ecke liegt danach \
+         am anderen Wandende; dann eine gespiegelte Kopie; eine Wand allein ist blockiert, \
+         weil das Eckfenster seine Ecke verlöre.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWall",
+                json!([connected(
+                    wall([4.0, 0.0], [4.0, 3.0]),
+                    json!({ "start": [{ "wallId": "wall-001", "end": "end" }], "end": [] }),
+                )]),
+            ),
+            call(
+                "createWindow",
+                json!([corner_window(
+                    "wall-001",
+                    3.5,
+                    json!([
+                        { "key": "corner", "value": true },
+                        { "key": "corner.end", "value": "end" },
+                        { "key": "corner.legWidth", "value": 0.8 },
+                        { "key": "corner.division", "value": true },
+                        bars("corner.division.mullions", &[[0.3, 0.06]])
+                    ])
+                )]),
+            ),
+            change_window(
+                "window-001",
+                json!([
+                    { "key": "division", "value": true },
+                    bars("division.mullions", &[[3.0, 0.06]])
+                ]),
+            ),
+            mirror(&["wall-001", "wall-002"], 6.0, 0),
+            mirror(&["wall-001", "wall-002"], 6.0, 1),
+            mirror(&["wall-001"], 6.0, 0),
+        ],
+    );
+}
+
 #[test]
 fn fenster_loeschen() {
     check_parity(
@@ -3704,6 +3806,54 @@ fn einfuegen() {
             call("redo", json!([])),
             call("copyToClipboard", json!([["wall-009"]])),
             call("pasteFromClipboard", json!(["storey-cellar"])),
+        ],
+    );
+}
+
+#[test]
+fn geschoss_mit_oeffnungen() {
+    check_parity(
+        "geschoss-mit-oeffnungen",
+        "Wände mit Tür und Fenster auf andere Geschosse (#654): „Auf Geschoss kopieren“ nimmt \
+         die Öffnungen als Kopien mit eigenen Werten mit, die Brüstung ab Projektnull bleibt auf \
+         ihrer Höhe; die Kopie geändert, „Einfügen“ der Wand aus der Ablage, „Auf Geschoss \
+         verschieben“ mit ihren Öffnungen, Rückgängig und Wiederholen.",
+        &[
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 1.0 },
+                    { "id": null, "name": "Obergeschoss", "elevation": 1.0, "height": 3.0 }
+                ]]),
+            ),
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            call(
+                "createDoor",
+                json!([door("wall-001", 1.0, "left", "right")]),
+            ),
+            call(
+                "createWindow",
+                json!([window_with(
+                    "wall-001",
+                    4.0,
+                    json!([{ "key": "heightReference", "value": "projectZero" }])
+                )]),
+            ),
+            call("copyToClipboard", json!([["wall-001"]])),
+            call(
+                "moveToStoreys",
+                json!([["wall-001", "door-001"], ["storey-001"], true]),
+            ),
+            change_window("window-002", json!([{ "key": "width", "value": 0.8 }])),
+            call("deleteObjects", json!([["wall-002"]])),
+            call("pasteFromClipboard", json!(["storey-001"])),
+            call("deleteObjects", json!([["wall-003"]])),
+            call(
+                "moveToStoreys",
+                json!([["wall-001"], ["storey-001"], false]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
         ],
     );
 }

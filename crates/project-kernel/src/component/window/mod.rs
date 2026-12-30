@@ -107,7 +107,9 @@ impl Opening for Window {
         };
         let messages = fields::bound_errors(&resolved)
             .into_iter()
-            .chain(fields::division_errors(&resolved));
+            .chain(fields::division_errors(&opening::corner::own_parts_json(
+                &resolved,
+            )));
         diagnostics.extend(messages.map(|message| error(format!("window opening {id} {message}"))));
         diagnostics.extend(opening::shape::shape_errors(record, &resolved));
         diagnostics.extend(

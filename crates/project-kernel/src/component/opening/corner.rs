@@ -13,6 +13,8 @@
 //! (`typed.rs`, `derivation.rs`). The checks of the corner stand here, each a Validation Error
 //! that blocks the change after which it appears, with the window named in its message.
 
+use std::borrow::Cow;
+
 use serde_json::{Map, Value};
 
 use super::details::FRAME;
@@ -458,6 +460,18 @@ pub(super) fn parts_json(json: &Value, LegAtCorner { at, post }: LegAtCorner) ->
     parts
 }
 
+/// The window `json` as its division fits into its frame: of a corner window its own leg, read
+/// for its parts ([`parts_json`]), any other as it is.
+pub(in crate::component) fn own_parts_json(json: &Value) -> Cow<'_, Value> {
+    match CornerSpec::of(json) {
+        Some(CornerSpec { end, post, .. }) => {
+            let at = end_index(end);
+            Cow::Owned(parts_json(json, LegAtCorner { at, post }))
+        }
+        None => Cow::Borrowed(json),
+    }
+}
+
 /// The other wall of the corner of the corner window `json`; `None` for a window without
 /// corner or without an L corner at the end it names. For the tool (#441) and the AI (#445).
 pub(crate) fn corner_partner(snapshot: &ProjectSnapshot, json: &Value) -> Option<String> {
@@ -573,7 +587,7 @@ pub(in crate::component) fn corner_errors(
     }
     if let Some(leg) = corner.leg_json(snapshot, json) {
         diagnostics.extend(
-            division_errors(&leg)
+            division_errors(&parts_json(&leg, corner.second_leg()))
                 .into_iter()
                 .map(|message| error(format!("window opening {id} corner.{message}"))),
         );

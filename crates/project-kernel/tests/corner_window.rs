@@ -582,6 +582,38 @@ fn a_mullion_of_the_second_leg_outside_its_frame_is_blocked_with_the_corner_name
     );
 }
 
+/// The frame of each leg has an installation gap (0.01) at the wall only and runs up to the
+/// corner, so it is one gap narrower than its leg (#654): 0.99 and 0.79. At the corner stands
+/// half the post (0.05), at the wall the frame (0.07); seen from outside the corner lies on the
+/// right of the own leg and on the left of the second one.
+#[test]
+fn the_mullions_of_both_legs_may_reach_up_to_the_corner_post() {
+    let divided = |own: f64, second: f64| {
+        let fixture = corner();
+        let mut settings = corner_settings();
+        settings.push(switch("division", true));
+        settings.push(bars("division.mullions", &[[own, 0.04]]));
+        settings.push(switch("corner.division", true));
+        settings.push(bars("corner.division.mullions", &[[second, 0.04]]));
+        let outcome = apply_change(fixture.path(), &create_window(3.5, settings)).unwrap();
+        outcome
+            .report()
+            .diagnostics_of(ValidationSeverity::Error)
+            .map(|error| error.message().to_string())
+            .filter(|message| message.contains("inside the frame"))
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(divided(0.92, 0.07), Vec::<String>::new());
+    assert_eq!(
+        divided(0.93, 0.06),
+        [
+            "window opening window-001 division.mullions 1 must lie inside the frame from 0.07 to 0.94",
+            "window opening window-001 corner.division.mullions 1 must lie inside the frame from 0.05 to 0.72",
+        ]
+    );
+}
+
 #[test]
 fn the_division_of_the_second_leg_is_no_value_of_the_type_and_comes_with_the_corner_only() {
     let type_keys: Vec<String> =

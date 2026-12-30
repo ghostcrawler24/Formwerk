@@ -521,18 +521,26 @@ fn an_opening_counts_from_the_new_start_of_its_mirrored_wall() {
 
     for kind in [ComponentKind::Window, ComponentKind::Door] {
         let mirrored = module(kind.clone())
-            .mirror_hosted(door, wall)
+            .mirror_hosted(&snapshot, door, wall)
             .expect("an opening with a readable centre");
         let mut expected = door.clone();
         *expected.pointer_mut(centre).expect("the centre") = json!(3.3);
+        // It is mirrored itself, a door without a hinge side has its hinge on the left (#654).
+        expected["parameters"]["hingeSide"] = json!("right");
         assert_eq!(mirrored, expected);
 
         // Without a readable centre or length it stays, for validation to report.
-        assert_eq!(module(kind.clone()).mirror_hosted(&json!({}), wall), None);
-        assert_eq!(module(kind).mirror_hosted(door, &json!({})), None);
+        assert_eq!(
+            module(kind.clone()).mirror_hosted(&snapshot, &json!({}), wall),
+            None
+        );
+        assert_eq!(
+            module(kind).mirror_hosted(&snapshot, door, &json!({})),
+            None
+        );
     }
     assert_eq!(
-        module(ComponentKind::GenericObject).mirror_hosted(door, wall),
+        module(ComponentKind::GenericObject).mirror_hosted(&snapshot, door, wall),
         None
     );
 }

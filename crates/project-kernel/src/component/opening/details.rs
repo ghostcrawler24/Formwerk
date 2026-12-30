@@ -199,17 +199,7 @@ impl OpeningDetail {
         json.get("parameters")?.get(self.field)?.as_object()
     }
 
-    /// The same for editing.
-    pub(in crate::component) fn values_mut<'j>(
-        &self,
-        json: &'j mut Value,
-    ) -> Option<&'j mut Map<String, Value>> {
-        json.get_mut("parameters")?
-            .get_mut(self.field)?
-            .as_object_mut()
-    }
-
-    /// The same, an empty object where the opening has none; `None` without `parameters` and
+    /// The same for editing, an empty object where the opening has none; `None` without `parameters` and
     /// for a detail that is no object.
     pub(in crate::component) fn values_or_new<'j>(
         &self,

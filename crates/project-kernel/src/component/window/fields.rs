@@ -1167,32 +1167,87 @@ pub(in crate::component) fn frame_size(json: &Value) -> Option<[f64; 2]> {
     }))
 }
 
-/// Mirrors the window `json` left to right, as seen from outside (#342): the fields of every
-/// row swap places and their hinge (Anschlag), the mullions (Pfosten) stand the same distance
-/// from the right edge of the frame as they stood from the left (ascending again), and the
-/// frame widths of the left and right side swap. Mirroring twice gives back the file.
-pub(crate) fn mirror(json: &mut Value) {
-    let frame_width = frame_size(json).map(|[width, _]| width);
-    if let Some(widths) = FRAME
-        .values_mut(json)
-        .and_then(|frame| frame.get_mut("widths"))
-        .and_then(Value::as_object_mut)
-        && let (Some(left), Some(right)) =
-            (widths.get("left").cloned(), widths.get("right").cloned())
-    {
-        widths.insert("left".to_string(), right);
-        widths.insert("right".to_string(), left);
+/// What of the window `json`, with the values of its type, changes when it is mirrored left to
+/// right, as seen from outside (#342): each field with its mirrored value, `None` for one it
+/// then has none in. The frame widths of the left and right side swap, the mullions (Pfosten)
+/// stand the same distance from the right edge of the frame as they stood from the left
+/// (ascending again), and the fields of every row swap places and their hinge (Anschlag).
+pub(in crate::component) fn mirrored_values(json: &Value) -> Vec<(&'static str, Option<Value>)> {
+    let mut values = Vec::new();
+    if let Some(widths) = frame_widths(json) {
+        let [left, right] = ["left", "right"].map(|side| widths.get(side).cloned());
+        values.push(("frame.widths.left", right));
+        values.push(("frame.widths.right", left));
     }
-    let Some(division) = json
-        .pointer_mut("/parameters/division")
-        .and_then(Value::as_object_mut)
-    else {
-        return;
+    let division = json
+        .get("parameters")
+        .and_then(|parameters| parameters.get(DIVISION));
+    if let Some(mullions) = division.and_then(|division| division.get("mullions"))
+        && let Some(width) = leg_frame_width(json)
+    {
+        values.push((BARS[0], Some(mirrored_mullions(mullions, width))));
+    }
+    if let Some(fields) = division.and_then(|division| division.get("fields")) {
+        values.push((FIELDS, Some(mirrored_fields(fields))));
+    }
+    values
+}
+
+/// The width of the frame of the window `json` that its mullions count along: the frame size;
+/// of a corner window that of its own leg, which has a gap at the wall only and runs up to the
+/// corner.
+fn leg_frame_width(json: &Value) -> Option<f64> {
+    let [width, _] = frame_size(json)?;
+    Some(if corner_of(json).is_some() {
+        round_coordinate(width + installation_gap(json))
+    } else {
+        width
+    })
+}
+
+/// `parameters.corner` of the window `json`, if it is a corner window.
+fn corner_of(json: &Value) -> Option<&Value> {
+    json.get("parameters")?
+        .get(CORNER)
+        .filter(|corner| corner.is_object())
+}
+
+/// What of the corner of the window `json` changes when its wall is mirrored, like
+/// [`mirrored_values`]: the corner lies at the other end of the axis, which now runs the other
+/// way, and the mullions of the second leg stand mirrored in its frame, which reaches from its
+/// gap to the corner, too.
+pub(in crate::component) fn mirrored_corner_values(
+    json: &Value,
+) -> Vec<(&'static str, Option<Value>)> {
+    let Some(corner) = corner_of(json) else {
+        return Vec::new();
     };
-    if let (Some(frame_width), Some(mullions)) = (
-        frame_width,
-        division.get_mut("mullions").and_then(Value::as_array_mut),
-    ) {
+    let end = match corner.get("end").and_then(Value::as_str) {
+        Some("start") => "end",
+        _ => "start",
+    };
+    let mut values = vec![("corner.end", Some(Value::from(end)))];
+    if let Some(mullions) = corner
+        .get("division")
+        .and_then(|division| division.get("mullions"))
+    {
+        let leg_width = corner
+            .get("legWidth")
+            .and_then(Value::as_f64)
+            .unwrap_or(STANDARD_LEG_WIDTH);
+        let width = round_coordinate(leg_width - installation_gap(json));
+        values.push((
+            "corner.division.mullions",
+            Some(mirrored_mullions(mullions, width)),
+        ));
+    }
+    values
+}
+
+/// The mullions `mullions` in a frame `frame_width` wide, mirrored left to right.
+fn mirrored_mullions(mullions: &Value, frame_width: f64) -> Value {
+    let mut mirrored = mullions.clone();
+    if let Some(mullions) = mirrored.as_array_mut() {
         for mullion in mullions.iter_mut() {
             if let Some(position) = mullion.get_mut("position")
                 && let Some(from_left) = position.as_f64()
@@ -1202,20 +1257,28 @@ pub(crate) fn mirror(json: &mut Value) {
         }
         mullions.reverse();
     }
-    if let Some(rows) = division.get_mut("fields").and_then(Value::as_array_mut) {
-        for row in rows.iter_mut().filter_map(Value::as_array_mut) {
-            row.reverse();
-            for field in row.iter_mut() {
-                if let Some(hinge) = field.get_mut("hinge") {
-                    match hinge.as_str() {
-                        Some("left") => *hinge = Value::from("right"),
-                        Some("right") => *hinge = Value::from("left"),
-                        _ => {}
-                    }
-                }
+    mirrored
+}
+
+/// The rows of fields `fields` of a division, mirrored left to right.
+fn mirrored_fields(fields: &Value) -> Value {
+    let mut mirrored = fields.clone();
+    for row in mirrored
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_array_mut)
+    {
+        row.reverse();
+        for hinge in row.iter_mut().filter_map(|field| field.get_mut("hinge")) {
+            match hinge.as_str() {
+                Some("left") => *hinge = Value::from("right"),
+                Some("right") => *hinge = Value::from("left"),
+                _ => {}
             }
         }
     }
+    mirrored
 }
 
 /// `frame.sides`: `perSide` for a frame with `parameters.frame.widths`, else `coupled`; none

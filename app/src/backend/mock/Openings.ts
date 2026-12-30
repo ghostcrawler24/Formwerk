@@ -18,6 +18,8 @@ import type {
   SceneOpening,
   SceneWall,
   StoreyScene,
+  WallEnd,
+  WallSide,
 } from "../BackendClient";
 import { axisArc, pointBeside, roundCoordinate, wallLength } from "../../plan/WallPlan";
 import {
@@ -542,23 +544,37 @@ function withDivisionTable(
   return next;
 }
 
+/** The side the end `end` of an opening lies on, seen from outside on `exteriorSide` of its wall. */
+function sideOfEnd(end: WallEnd, exteriorSide: WallSide): WallSide {
+  return (end === "end") === (exteriorSide === "left") ? "left" : "right";
+}
+
 /**
  * The kernel's messages of what the division of `values` holds that does not fit its frame
  * (#341), after the window: mullions and transoms without width or outside the frame, fields
- * not wider (higher) than zero, a grid that does not fit them.
+ * not wider (higher) than zero, a grid that does not fit them. The frame of a leg of a corner
+ * window has its installation gap at the far end only and ends at the corner, on its side
+ * `cornerSide` seen from outside, with half the corner post, or with nothing for one all of glass.
  */
-function divisionErrors(values: MockWindowParameters, secondLeg = false): string[] {
+function divisionErrors(
+  values: MockWindowParameters,
+  cornerSide: WallSide | null,
+  secondLeg = false,
+): string[] {
   const on = secondLeg ? CORNER_DIVISION : DIVISION;
   if (values[on] !== true || (secondLeg && values[CORNER] !== true) || values[WINDOW_KIND] === "empty") {
     return [];
   }
   const read = windowValues(values);
-  const width = (side: string) => Number(read[`frame.widths.${side}`]);
+  const post = read["corner.post"] === true ? Number(read["corner.post.width"]) : 0;
+  const width = (side: string) =>
+    side === cornerSide ? post / 2 : Number(read[`frame.widths.${side}`]);
   // The second leg is as wide as its leg, not as the rough opening of the window.
   const gap = Number(values.installationGap ?? 0.01);
-  const frameWidth = secondLeg
-    ? roundCoordinate(Number(read["corner.legWidth"]) - 2 * gap)
-    : Number(read.frameWidth);
+  const frameWidth =
+    cornerSide === null
+      ? Number(read.frameWidth)
+      : roundCoordinate(Number(secondLeg ? read["corner.legWidth"] : values.width) - gap);
   const clear: [number, number][] = [
     [width("left"), frameWidth - width("right")],
     [width("bottom"), Number(read.frameHeight) - width("top")],
@@ -753,7 +769,13 @@ export function windowBoundErrors(
       }
     }
   }
-  messages.push(...divisionErrors(values));
+  const cornerEnd = values["corner.end"] === "start" ? "start" : "end";
+  messages.push(
+    ...divisionErrors(
+      values,
+      values[CORNER] === true ? sideOfEnd(cornerEnd, opening.exteriorSide ?? "left") : null,
+    ),
+  );
   return [
     ...messages.map(
       (message): ProjectDiagnostic => ({
@@ -808,7 +830,11 @@ export function cornerErrors(
         code: CORNER_WINDOW_NOT_AT_CORNER,
       });
     }
-    found.push(...divisionErrors(values, true).map((message) => ({ message })));
+    const cornerSide = sideOfEnd(
+      geometry.partnerEnd,
+      geometry.partnerExterior(opening.exteriorSide ?? "left"),
+    );
+    found.push(...divisionErrors(values, cornerSide, true).map((message) => ({ message })));
   }
   return found.map(({ message, code }) => ({
     severity: "error",

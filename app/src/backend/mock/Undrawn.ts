@@ -97,8 +97,9 @@ export function undrawnIn(
 }
 
 /**
- * The components `entityIds` a change works on, like the core's `listed_components`: what no
- * scene draws and sits, at any depth, in another one listed goes along with it and drops out.
+ * The components `entityIds` a change works on, like the core's `listed_components`: a window
+ * or door and what no scene draws that sits, at any depth, in another one listed goes along with
+ * it and drops out.
  * The core's text for one without a host listed, with `goes`, e.g. „moves“.
  */
 export function listedComponents(
@@ -106,10 +107,15 @@ export function listedComponents(
   entityIds: readonly string[],
   goes: string,
 ): string[] | string {
-  const undrawn = new Set(undrawnAmong(state.components).map(({ id }) => id));
+  const inside = new Set([
+    ...undrawnAmong(state.components).map(({ id }) => id),
+    ...state.project.scenes
+      .flatMap((scene) => scene.openings ?? [])
+      .map(({ entityId }) => entityId),
+  ]);
   const kept: string[] = [];
   for (const id of entityIds) {
-    const hosts = undrawn.has(id) ? hostsAbove(state, id) : [];
+    const hosts = inside.has(id) ? hostsAbove(state, id) : [];
     if (hosts.length === 0) {
       kept.push(id);
     } else if (!hosts.some((host) => entityIds.includes(host))) {

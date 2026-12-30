@@ -2105,15 +2105,22 @@ export function mockEntities(state: MockProjectState): MockEntities {
             (scene.slabs ?? [])
               .filter((slab) => slab.entityId === entityId)
               .map(({ thickness, top, ...slab }) => (layered ? slab : { ...slab, thickness, top })),
-            // Without its reveal, which follows from its values or those of its type: a change
-            // to the type is no change of the window (#345).
-            (scene.openings ?? [])
-              .filter((opening) => opening.entityId === entityId)
-              .map(({ reveal: _reveal, ...opening }) => opening),
           ];
           // Only its own Storey: another one more or less is no change of the 3D Object (#472).
           return shown.every((part) => part.length === 0) ? [] : [[scene.storeyId, shown]];
         }),
+        // A window or door wherever its wall stands: the Storey is that of the wall (#654).
+        // Without its reveal, which follows from its values or those of its type: a change to
+        // the type is no change of the window (#345); and without its height above the floor of
+        // the wall where its values measure it from something else.
+        project.scenes
+          .flatMap((scene) => scene.openings ?? [])
+          .filter((opening) => opening.entityId === entityId)
+          .map(({ reveal: _reveal, bottom, top, ...opening }) =>
+            (parameters.get(entityId)?.heightReference ?? "wallBase") === "wallBase"
+              ? { ...opening, bottom, top }
+              : opening,
+          ),
         project.geometryHints.filter((hint) => hint.entityId === entityId),
         parameters.get(entityId) ?? null,
       ]),

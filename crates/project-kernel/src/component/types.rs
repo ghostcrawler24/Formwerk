@@ -547,6 +547,66 @@ pub(crate) fn reset(types: &ComponentTypes, field: &SchemaField, json: &mut Valu
     }
 }
 
+/// Makes the component `json`, under edit, resolve to `value` in the field `key` (`None`: to
+/// none), e.g. a value mirrored from the one it resolved to: a value of its own, but none where
+/// its type has the same value (see [`reset`]), so that taking a change back gives back the
+/// file. Where it resolves to `value` already, nothing changes. A new value stands where the
+/// field table has its field among those the object holds.
+pub(crate) fn set_resolved(
+    snapshot: &ProjectSnapshot,
+    json: &mut Value,
+    key: &str,
+    value: Option<Value>,
+) {
+    let Some(types) = types_of_record(json) else {
+        return;
+    };
+    let Some(field) = types.schema().field(key) else {
+        return;
+    };
+    if value_at(&with_type(snapshot, json), &field.path) == value.as_ref() {
+        return;
+    }
+    let entry = type_of(snapshot, json).map(CadAttribute::json);
+    match (value, entry) {
+        (Some(value), Some(entry))
+            if value_at(&as_record(entry), &field.path) == Some(&value)
+                && types.holds(&field.definition) =>
+        {
+            reset(types, field, json, entry);
+        }
+        (Some(value), _) => put_at(types.schema(), json, &field.path, value),
+        (None, _) => remove_at(json, &field.path),
+    }
+}
+
+/// Puts `value` at `path` below `json`: in its place, else before the fields that come after it
+/// in `schema`, with the objects on the way.
+fn put_at(schema: &ParameterSchema, json: &mut Value, path: &[String], value: Value) {
+    let mut place = json;
+    for (depth, key) in path.iter().enumerate() {
+        let Some(object) = place.as_object_mut() else {
+            return;
+        };
+        if !object.contains_key(key) {
+            let later = schema
+                .fields()
+                .iter()
+                .filter(|field| field.path.starts_with(&path[..depth]))
+                .filter_map(|field| field.path.get(depth))
+                .skip_while(|other| *other != key)
+                .collect::<Vec<_>>();
+            let index = object
+                .keys()
+                .position(|other| other != key && later.contains(&other))
+                .unwrap_or(object.len());
+            object.shift_insert(index, key.clone(), Value::Object(Map::new()));
+        }
+        place = &mut object[key];
+    }
+    *place = value;
+}
+
 /// Removes the value at `path` below `json`, if it has one.
 fn remove_at(json: &mut Value, path: &[String]) {
     let Some((key, parent)) = path.split_last() else {

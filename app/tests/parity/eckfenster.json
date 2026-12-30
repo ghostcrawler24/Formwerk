@@ -1431,10 +1431,10 @@
               "severity": "error",
               "entityId": "window-001",
               "recordPath": "objects/wall-001/window-001.json",
-              "message": "window opening window-001 corner.division.mullions 1 must lie inside the frame from 0.07 to 0.71"
+              "message": "window opening window-001 corner.division.mullions 1 must lie inside the frame from 0.05 to 0.72"
             }
           ],
-          "message": "Die Einstellungen wurden nicht geändert: window opening window-001 corner.division.mullions 1 must lie inside the frame from 0.07 to 0.71.",
+          "message": "Die Einstellungen wurden nicht geändert: window opening window-001 corner.division.mullions 1 must lie inside the frame from 0.05 to 0.72.",
           "entries": [],
           "state": {
             "name": "eckfenster",
@@ -1691,10 +1691,10 @@
               "severity": "error",
               "entityId": "window-001",
               "recordPath": "objects/wall-001/window-001.json",
-              "message": "window opening window-001 corner.division.mullions 1 must lie inside the frame from 0.07 to -0.09"
+              "message": "window opening window-001 corner.division.mullions 1 must lie inside the frame from 0.05 to -0.08"
             }
           ],
-          "message": "Die Einstellungen wurden nicht geändert: window opening window-001 corner.legWidth must be greater than zero; window opening window-001 corner.division.mullions 1 must lie inside the frame from 0.07 to -0.09.",
+          "message": "Die Einstellungen wurden nicht geändert: window opening window-001 corner.legWidth must be greater than zero; window opening window-001 corner.division.mullions 1 must lie inside the frame from 0.05 to -0.08.",
           "entries": [],
           "state": {
             "name": "eckfenster",

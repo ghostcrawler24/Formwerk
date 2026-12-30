@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::details::{edit_values, lost_part, promoted_detail_stays};
-use super::{bounding_box, height, inputs, mirrored_in_host, plan_parts, quantities, slab_below};
+use super::mirror::mirrored_in_host;
+use super::{bounding_box, height, inputs, plan_parts, quantities, slab_below};
 use crate::component::ComponentModule;
 use crate::component::cache_inputs::{CacheInput, hosted_ids};
 use crate::component::types::{self, ComponentTypes};
@@ -188,8 +189,13 @@ impl<O: Opening> ComponentModule for O {
         inputs::output_inputs(snapshot, json)
     }
 
-    fn mirror_hosted(&self, json: &Value, host: &Value) -> Option<Value> {
-        mirrored_in_host(json, host)
+    fn mirror_hosted(
+        &self,
+        snapshot: &ProjectSnapshot,
+        values: &Value,
+        host: &Value,
+    ) -> Option<Value> {
+        mirrored_in_host(snapshot, values, host)
     }
 
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {

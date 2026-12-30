@@ -616,6 +616,16 @@ fn moved_mirrored_split_and_copied_openings_have_their_own_parts() {
     let along = Transformation::Move { offset: [0.0, 3.0] };
     same_as_without_parts(|_| transform(mirror, 0), 6);
     same_as_without_parts(|_| transform(mirror, 1), 12);
+    // The unequal widths of the frame swap in the `part`, also in that of a copy (#654).
+    let widths = json!({ "top": 0.08, "bottom": 0.08, "left": 0.1, "right": 0.06 });
+    let fixture = promoted();
+    let copied = applied(&fixture, &transform(mirror, 1));
+    let frame_of = |path: &str| record(&fixture, path)["parameters"]["frame"]["widths"].clone();
+    assert!(copied.new_entity_ids().contains(&"part-007".to_string()));
+    assert_eq!(frame_of("objects/wall-002/part-007.json"), widths);
+    assert_ne!(frame_of(&path_of("part-001")), widths);
+    applied(&fixture, &transform(mirror, 0));
+    assert_eq!(frame_of(&path_of("part-001")), widths);
     same_as_without_parts(|_| transform(along, 0), 6);
     same_as_without_parts(|_| transform(along, 2), 18);
     same_as_without_parts(
@@ -728,6 +738,12 @@ fn the_part_of_a_copy_is_changed_alone() {
         promote(&fixture, "window-001", "frame");
         put_freeform(&fixture, "freeform-001", "part-001");
         let original = record(&fixture, &path_of("part-001"));
+        let mut copied = original["parameters"].clone();
+        if wall == "wall-002" {
+            // The copy is the mirror image, its frame widths too (#654).
+            copied["frame"]["widths"] =
+                json!({ "top": 0.08, "bottom": 0.08, "left": 0.1, "right": 0.06 });
+        }
 
         applied_as_one_step(&fixture, &change);
 
@@ -738,7 +754,7 @@ fn the_part_of_a_copy_is_changed_alone() {
             .expect("a copy of the part");
         let copy = record(&fixture, &path(&part));
         assert_eq!(copy["references"], json!({ "hostRef": window }));
-        assert_eq!(copy["parameters"], original["parameters"]);
+        assert_eq!(copy["parameters"], copied);
         let snapshot = load(&fixture);
         let hosted: Vec<_> = snapshot
             .objects()
