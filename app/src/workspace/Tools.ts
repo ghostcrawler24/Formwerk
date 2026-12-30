@@ -228,6 +228,7 @@ export interface Tools {
  */
 export function useTools({
   storeyId,
+  savedViewId = null,
   scene,
   cancelInputSignal,
   aids,
@@ -237,6 +238,8 @@ export function useTools({
   onChanged,
 }: {
   storeyId: string;
+  /** The Saved View whose floor plan it is (#599); left out for that of a Storey. */
+  savedViewId?: string | null;
   scene: SelectableScene & {
     readonly meshes: readonly SceneMesh[];
     readonly outlines: readonly SceneOutline[];
@@ -277,7 +280,7 @@ export function useTools({
   const editable = REGISTRY[indexOf(tool)].editsSelection === true;
   const [selectionMethod] = useSessionSetting(SELECTION_METHOD);
   // What the project has on the Storey without a drawing, e.g. a Freiform (#554).
-  const undrawn = useUndrawnIds(storeyId);
+  const undrawn = useUndrawnIds(storeyId, savedViewId);
   const selection = useSelection(scene, selectionMethod, undrawn);
   const [marquee] = useMarquee(storeyId);
   // The track of this tab; the tools get it with the input aids.
@@ -596,6 +599,7 @@ export function useTools({
 
   const { comparable, selectSame } = useSelectSame({
     storeyId,
+    savedViewId,
     walls: scene.walls,
     selection,
     within,

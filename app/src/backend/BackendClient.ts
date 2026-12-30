@@ -100,7 +100,7 @@ export type {
   ViewCombination,
   ViewScene,
 } from "./bindings";
-export type { ProjectOverrideRule } from "./bindings";
+export type { ProjectLayerCombination, ProjectOverrideRule } from "./bindings";
 export type { BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
 export type { MovedId, ProjectRemote, PullOutcome, RemotePage } from "./bindings";
 export type { MergeIntoMain } from "./bindings";

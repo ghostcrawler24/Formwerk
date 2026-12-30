@@ -1,0 +1,4232 @@
+{
+  "about": "Layer-Kombination in der Saved View (#599): zwei Wände auf zwei Layern mit einer Ecke; „Tragwerk“ blendet den zweiten Layer aus, „Getrennt“ zeigt ihn in Verschneidungsgruppe 0. Umbau zeigt „Tragwerk“, Übersicht erst die Layer des Projekts, dann „Getrennt“, eine unbekannte ist abgelehnt; der Grundriss des Geschosses bleibt. Vergleich und Grundriss von main lassen weg, was die Saved View ausblendet, eine unbekannte Saved View ist ein Fehler. Eine geänderte Kombination ändert die Saved View, ohne sie gelten die Layer des Projekts mit einer Warnung; Rückgängig.",
+  "folder": "saved-view-layer-kombination",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "saved-view-layer-kombination",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "views": [
+        {
+          "id": "view-001",
+          "viewType": "floorPlan",
+          "name": "Erdgeschoss",
+          "storeyId": "storey-ground"
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "changeCadAttributes",
+      "args": [
+        [
+          {
+            "action": "create",
+            "kind": "layer",
+            "settings": [
+              {
+                "key": "name",
+                "value": "Vorsatzschale"
+              },
+              {
+                "key": "visible",
+                "value": true
+              }
+            ]
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "layer-002",
+              "operation": "created",
+              "recordPath": "cad/layers.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-layer-kombination",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            0.0
+          ],
+          "end": [
+            4.0,
+            0.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-layer-kombination",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            4.0,
+            0.0
+          ],
+          "end": [
+            4.0,
+            3.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-002"
+            }
+          ],
+          "connections": {
+            "start": [
+              {
+                "wallId": "wall-001",
+                "end": "end"
+              }
+            ],
+            "end": []
+          }
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/object.json"
+            },
+            {
+              "entityId": "wall-002",
+              "operation": "created",
+              "recordPath": "objects/wall-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-layer-kombination",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [
+                        {
+                          "wallId": "wall-001",
+                          "end": "end"
+                        }
+                      ],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        3.0
+                      ],
+                      [
+                        3.88,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeCadAttributes",
+      "args": [
+        [
+          {
+            "action": "create",
+            "kind": "layerCombination",
+            "settings": [
+              {
+                "key": "name",
+                "value": "Tragwerk"
+              },
+              {
+                "key": "layers",
+                "value": [
+                  [
+                    {
+                      "key": "layerRef",
+                      "value": "layer-001"
+                    },
+                    {
+                      "key": "visible",
+                      "value": true
+                    },
+                    {
+                      "key": "locked",
+                      "value": false
+                    },
+                    {
+                      "key": "wireframe",
+                      "value": false
+                    },
+                    {
+                      "key": "intersectionGroup",
+                      "value": 1.0
+                    }
+                  ],
+                  [
+                    {
+                      "key": "layerRef",
+                      "value": "layer-002"
+                    },
+                    {
+                      "key": "visible",
+                      "value": false
+                    },
+                    {
+                      "key": "locked",
+                      "value": false
+                    },
+                    {
+                      "key": "wireframe",
+                      "value": false
+                    },
+                    {
+                      "key": "intersectionGroup",
+                      "value": 1.0
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          {
+            "action": "create",
+            "kind": "layerCombination",
+            "settings": [
+              {
+                "key": "name",
+                "value": "Getrennt"
+              },
+              {
+                "key": "layers",
+                "value": [
+                  [
+                    {
+                      "key": "layerRef",
+                      "value": "layer-001"
+                    },
+                    {
+                      "key": "visible",
+                      "value": true
+                    },
+                    {
+                      "key": "locked",
+                      "value": false
+                    },
+                    {
+                      "key": "wireframe",
+                      "value": false
+                    },
+                    {
+                      "key": "intersectionGroup",
+                      "value": 1.0
+                    }
+                  ],
+                  [
+                    {
+                      "key": "layerRef",
+                      "value": "layer-002"
+                    },
+                    {
+                      "key": "visible",
+                      "value": true
+                    },
+                    {
+                      "key": "locked",
+                      "value": false
+                    },
+                    {
+                      "key": "wireframe",
+                      "value": true
+                    },
+                    {
+                      "key": "intersectionGroup",
+                      "value": 0.0
+                    }
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "layer-combination-001",
+              "operation": "created",
+              "recordPath": "cad/layer-combinations.json"
+            },
+            {
+              "entityId": "layer-combination-002",
+              "operation": "created",
+              "recordPath": "cad/layer-combinations.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-layer-kombination",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern",
+              "Wand anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [
+                        {
+                          "wallId": "wall-001",
+                          "end": "end"
+                        }
+                      ],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        3.0
+                      ],
+                      [
+                        3.88,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createSavedView",
+      "args": [
+        {
+          "viewId": "view-001",
+          "name": "Umbau",
+          "scale": 50.0,
+          "combinations": [
+            {
+              "kind": "layerCombination",
+              "id": "layer-combination-001"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-001",
+              "operation": "created",
+              "recordPath": "saved-views/saved-view-001.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-layer-kombination",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View anlegen",
+            "undoSteps": [
+              "Saved View anlegen",
+              "Attribute ändern",
+              "Wand anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [
+                        {
+                          "wallId": "wall-001",
+                          "end": "end"
+                        }
+                      ],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        3.0
+                      ],
+                      [
+                        3.88,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-001"
+                    }
+                  ]
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-001"
+                    }
+                  ]
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createSavedView",
+      "args": [
+        {
+          "viewId": "view-001",
+          "name": "Übersicht",
+          "scale": 50.0,
+          "combinations": []
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "saved-view-002",
+              "operation": "created",
+              "recordPath": "saved-views/saved-view-002.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-layer-kombination",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Saved View anlegen",
+            "undoSteps": [
+              "Saved View anlegen",
+              "Saved View anlegen",
+              "Attribute ändern",
+              "Wand anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [
+                        {
+                          "wallId": "wall-001",
+                          "end": "end"
+                        }
+                      ],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        3.0
+                      ],
+                      [
+                        3.88,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-001"
+                    }
+                  ]
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-001"
+                    }
+                  ]
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Übersicht",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "unsaved": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "modelCommit",
+      "args": [
+        "Start",
+        ""
+      ],
+      "answer": {
+        "status": "ok",
+        "data": null
+      }
+    },
+    {
+      "call": "openSavedView",
+      "args": [
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-layer-kombination",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen",
+            "Attribute ändern",
+            "Wand anlegen",
+            "Wand anlegen",
+            "Attribute ändern"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": [
+                      {
+                        "wallId": "wall-002",
+                        "end": "start"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "entityId": "wall-002",
+                  "axis": [
+                    [
+                      4.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      3.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [
+                      {
+                        "wallId": "wall-001",
+                        "end": "end"
+                      }
+                    ],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      4.12,
+                      -0.12
+                    ],
+                    [
+                      3.88,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "wall-002",
+                  "points": [
+                    [
+                      3.88,
+                      0.12
+                    ],
+                    [
+                      4.12,
+                      -0.12
+                    ],
+                    [
+                      4.12,
+                      3.0
+                    ],
+                    [
+                      3.88,
+                      3.0
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ]
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "layerCombination",
+                    "id": "layer-combination-001"
+                  }
+                ]
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "layerCombination",
+                    "id": "layer-combination-001"
+                  }
+                ]
+              },
+              "unsaved": false
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": false
+            }
+          ],
+          "viewScenes": [
+            {
+              "viewId": "saved-view-001",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "penSetId": "pen-set-001"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "openSavedView",
+      "args": [
+        "saved-view-002"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-layer-kombination",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen",
+            "Attribute ändern",
+            "Wand anlegen",
+            "Wand anlegen",
+            "Attribute ändern"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": [
+                      {
+                        "wallId": "wall-002",
+                        "end": "start"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "entityId": "wall-002",
+                  "axis": [
+                    [
+                      4.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      3.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [
+                      {
+                        "wallId": "wall-001",
+                        "end": "end"
+                      }
+                    ],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      4.12,
+                      -0.12
+                    ],
+                    [
+                      3.88,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "wall-002",
+                  "points": [
+                    [
+                      3.88,
+                      0.12
+                    ],
+                    [
+                      4.12,
+                      -0.12
+                    ],
+                    [
+                      4.12,
+                      3.0
+                    ],
+                    [
+                      3.88,
+                      3.0
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ]
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "layerCombination",
+                    "id": "layer-combination-001"
+                  }
+                ]
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "layerCombination",
+                    "id": "layer-combination-001"
+                  }
+                ]
+              },
+              "unsaved": false
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "unsaved": false
+            }
+          ],
+          "viewScenes": [
+            {
+              "viewId": "saved-view-001",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "penSetId": "pen-set-001"
+              }
+            },
+            {
+              "viewId": "saved-view-002",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [
+                        {
+                          "wallId": "wall-001",
+                          "end": "end"
+                        }
+                      ],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        3.0
+                      ],
+                      [
+                        3.88,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "penSetId": "pen-set-001"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-002",
+        [
+          {
+            "setting": "combination",
+            "kind": "layerCombination",
+            "id": "layer-combination-002"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "saved-view-layer-kombination",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Saved View anlegen",
+          "undoSteps": [
+            "Saved View anlegen",
+            "Saved View anlegen",
+            "Attribute ändern",
+            "Wand anlegen",
+            "Wand anlegen",
+            "Attribute ändern"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": [
+                      {
+                        "wallId": "wall-002",
+                        "end": "start"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "entityId": "wall-002",
+                  "axis": [
+                    [
+                      4.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      3.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [
+                      {
+                        "wallId": "wall-001",
+                        "end": "end"
+                      }
+                    ],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      4.12,
+                      -0.12
+                    ],
+                    [
+                      3.88,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "wall-002",
+                  "points": [
+                    [
+                      3.88,
+                      0.12
+                    ],
+                    [
+                      4.12,
+                      -0.12
+                    ],
+                    [
+                      4.12,
+                      3.0
+                    ],
+                    [
+                      3.88,
+                      3.0
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ]
+            }
+          ],
+          "savedViews": [
+            {
+              "id": "saved-view-001",
+              "name": "Umbau",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "layerCombination",
+                    "id": "layer-combination-001"
+                  }
+                ]
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "layerCombination",
+                    "id": "layer-combination-001"
+                  }
+                ]
+              },
+              "unsaved": false
+            },
+            {
+              "id": "saved-view-002",
+              "name": "Übersicht",
+              "viewId": "view-001",
+              "saved": {
+                "scale": 50.0,
+                "combinations": []
+              },
+              "shown": {
+                "scale": 50.0,
+                "combinations": [
+                  {
+                    "kind": "layerCombination",
+                    "id": "layer-combination-002"
+                  }
+                ]
+              },
+              "unsaved": true
+            }
+          ],
+          "viewScenes": [
+            {
+              "viewId": "saved-view-001",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "penSetId": "pen-set-001"
+              }
+            },
+            {
+              "viewId": "saved-view-002",
+              "scene": {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [
+                        {
+                          "wallId": "wall-001",
+                          "end": "end"
+                        }
+                      ],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        3.88,
+                        0.0
+                      ],
+                      [
+                        4.12,
+                        0.0
+                      ],
+                      [
+                        4.12,
+                        3.0
+                      ],
+                      [
+                        3.88,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "penSetId": "pen-set-001"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeSavedView",
+      "args": [
+        "saved-view-002",
+        [
+          {
+            "setting": "combination",
+            "kind": "layerCombination",
+            "id": "layer-combination-009"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: layer-combination-009 is no Layer Combination"
+        }
+      }
+    },
+    {
+      "call": "changeObjectParameters",
+      "args": [
+        [
+          "wall-001",
+          "wall-002"
+        ],
+        [
+          {
+            "key": "height",
+            "value": 3.0
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "updated",
+              "recordPath": "objects/wall-001/object.json"
+            },
+            {
+              "entityId": "wall-002",
+              "operation": "updated",
+              "recordPath": "objects/wall-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-layer-kombination",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Einstellungen ändern",
+            "undoSteps": [
+              "Einstellungen ändern",
+              "Saved View anlegen",
+              "Saved View anlegen",
+              "Attribute ändern",
+              "Wand anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 3.0,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 3.0,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [
+                        {
+                          "wallId": "wall-001",
+                          "end": "end"
+                        }
+                      ],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        3.0
+                      ],
+                      [
+                        3.88,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-001"
+                    }
+                  ]
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-001"
+                    }
+                  ]
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Übersicht",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-002"
+                    }
+                  ]
+                },
+                "unsaved": true
+              }
+            ],
+            "viewScenes": [
+              {
+                "viewId": "saved-view-001",
+                "scene": {
+                  "storeyId": "storey-ground",
+                  "walls": [
+                    {
+                      "entityId": "wall-001",
+                      "axis": [
+                        [
+                          0.0,
+                          0.0
+                        ],
+                        [
+                          4.0,
+                          0.0
+                        ]
+                      ],
+                      "arcAngle": 0.0,
+                      "thickness": 0.24,
+                      "height": 3.0,
+                      "referenceOffset": 0.12,
+                      "connections": {
+                        "start": [],
+                        "end": [
+                          {
+                            "wallId": "wall-002",
+                            "end": "start"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "outlines": [
+                    {
+                      "entityId": "wall-001",
+                      "points": [
+                        [
+                          0.0,
+                          -0.12
+                        ],
+                        [
+                          4.0,
+                          -0.12
+                        ],
+                        [
+                          4.0,
+                          0.12
+                        ],
+                        [
+                          0.0,
+                          0.12
+                        ]
+                      ],
+                      "pen": 1,
+                      "kind": "cut"
+                    }
+                  ],
+                  "penSetId": "pen-set-001"
+                }
+              },
+              {
+                "viewId": "saved-view-002",
+                "scene": {
+                  "storeyId": "storey-ground",
+                  "walls": [
+                    {
+                      "entityId": "wall-001",
+                      "axis": [
+                        [
+                          0.0,
+                          0.0
+                        ],
+                        [
+                          4.0,
+                          0.0
+                        ]
+                      ],
+                      "arcAngle": 0.0,
+                      "thickness": 0.24,
+                      "height": 3.0,
+                      "referenceOffset": 0.12,
+                      "connections": {
+                        "start": [],
+                        "end": [
+                          {
+                            "wallId": "wall-002",
+                            "end": "start"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "entityId": "wall-002",
+                      "axis": [
+                        [
+                          4.0,
+                          0.0
+                        ],
+                        [
+                          4.0,
+                          3.0
+                        ]
+                      ],
+                      "arcAngle": 0.0,
+                      "thickness": 0.24,
+                      "height": 3.0,
+                      "referenceOffset": 0.12,
+                      "connections": {
+                        "start": [
+                          {
+                            "wallId": "wall-001",
+                            "end": "end"
+                          }
+                        ],
+                        "end": []
+                      }
+                    }
+                  ],
+                  "outlines": [
+                    {
+                      "entityId": "wall-001",
+                      "points": [
+                        [
+                          0.0,
+                          -0.12
+                        ],
+                        [
+                          4.0,
+                          -0.12
+                        ],
+                        [
+                          4.0,
+                          0.12
+                        ],
+                        [
+                          0.0,
+                          0.12
+                        ]
+                      ],
+                      "pen": 1,
+                      "kind": "cut"
+                    },
+                    {
+                      "entityId": "wall-002",
+                      "points": [
+                        [
+                          3.88,
+                          0.0
+                        ],
+                        [
+                          4.12,
+                          0.0
+                        ],
+                        [
+                          4.12,
+                          3.0
+                        ],
+                        [
+                          3.88,
+                          3.0
+                        ]
+                      ],
+                      "pen": 1,
+                      "kind": "cut"
+                    }
+                  ],
+                  "penSetId": "pen-set-001"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "compareScene",
+      "args": [
+        "storey-ground",
+        {
+          "kind": "lastCommit"
+        },
+        null,
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "hasBaseCommit": true,
+          "changes": [
+            {
+              "entityId": "wall-001",
+              "entityKind": "object3d",
+              "name": "Wand",
+              "operation": "updated",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  },
+                  "label": "Höhe",
+                  "kind": "length"
+                }
+              ],
+              "validation": "valid"
+            },
+            {
+              "entityId": "wall-002",
+              "entityKind": "object3d",
+              "name": "Wand",
+              "operation": "updated",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  },
+                  "label": "Höhe",
+                  "kind": "length"
+                }
+              ],
+              "validation": "valid"
+            }
+          ],
+          "marks": [
+            {
+              "entityId": "wall-001",
+              "change": "changed"
+            }
+          ],
+          "fromBase": [
+            "wall-001"
+          ]
+        }
+      }
+    },
+    {
+      "call": "compareScene",
+      "args": [
+        "storey-ground",
+        {
+          "kind": "lastCommit"
+        },
+        null,
+        "saved-view-002"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "hasBaseCommit": true,
+          "changes": [
+            {
+              "entityId": "wall-001",
+              "entityKind": "object3d",
+              "name": "Wand",
+              "operation": "updated",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  },
+                  "label": "Höhe",
+                  "kind": "length"
+                }
+              ],
+              "validation": "valid"
+            },
+            {
+              "entityId": "wall-002",
+              "entityKind": "object3d",
+              "name": "Wand",
+              "operation": "updated",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  },
+                  "label": "Höhe",
+                  "kind": "length"
+                }
+              ],
+              "validation": "valid"
+            }
+          ],
+          "marks": [
+            {
+              "entityId": "wall-001",
+              "change": "changed"
+            },
+            {
+              "entityId": "wall-002",
+              "change": "changed"
+            }
+          ],
+          "fromBase": [
+            "wall-001",
+            "wall-002"
+          ]
+        }
+      }
+    },
+    {
+      "call": "compareScene",
+      "args": [
+        "storey-ground",
+        {
+          "kind": "lastCommit"
+        },
+        null,
+        null
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "hasBaseCommit": true,
+          "changes": [
+            {
+              "entityId": "wall-001",
+              "entityKind": "object3d",
+              "name": "Wand",
+              "operation": "updated",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  },
+                  "label": "Höhe",
+                  "kind": "length"
+                }
+              ],
+              "validation": "valid"
+            },
+            {
+              "entityId": "wall-002",
+              "entityKind": "object3d",
+              "name": "Wand",
+              "operation": "updated",
+              "hostId": null,
+              "deletedSubblocks": [],
+              "parameters": [
+                {
+                  "path": "parameters.height",
+                  "before": {
+                    "state": "set",
+                    "value": 2.8
+                  },
+                  "after": {
+                    "state": "set",
+                    "value": 3.0
+                  },
+                  "label": "Höhe",
+                  "kind": "length"
+                }
+              ],
+              "validation": "valid"
+            }
+          ],
+          "marks": [
+            {
+              "entityId": "wall-001",
+              "change": "changed"
+            },
+            {
+              "entityId": "wall-002",
+              "change": "changed"
+            }
+          ],
+          "fromBase": [
+            "wall-001",
+            "wall-002"
+          ]
+        }
+      }
+    },
+    {
+      "call": "compareScene",
+      "args": [
+        "storey-ground",
+        {
+          "kind": "lastCommit"
+        },
+        null,
+        "saved-view-009"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: saved-view-009 is no Saved View"
+        }
+      }
+    },
+    {
+      "call": "branchScene",
+      "args": [
+        "main",
+        "storey-ground",
+        "saved-view-001"
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "storeyId": "storey-ground",
+          "walls": [
+            {
+              "entityId": "wall-001",
+              "axis": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  4.0,
+                  0.0
+                ]
+              ],
+              "arcAngle": 0.0,
+              "thickness": 0.24,
+              "height": 2.8,
+              "referenceOffset": 0.12,
+              "connections": {
+                "start": [],
+                "end": [
+                  {
+                    "wallId": "wall-002",
+                    "end": "start"
+                  }
+                ]
+              }
+            }
+          ],
+          "outlines": [
+            {
+              "entityId": "wall-001",
+              "points": [
+                [
+                  0.0,
+                  -0.12
+                ],
+                [
+                  4.0,
+                  -0.12
+                ],
+                [
+                  4.0,
+                  0.12
+                ],
+                [
+                  0.0,
+                  0.12
+                ]
+              ],
+              "pen": 1,
+              "kind": "cut"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "branchScene",
+      "args": [
+        "main",
+        "storey-ground",
+        "saved-view-009"
+      ],
+      "answer": {
+        "status": "error",
+        "error": {
+          "message": "invalid change: saved-view-009 is no Saved View"
+        }
+      }
+    },
+    {
+      "call": "changeCadAttributes",
+      "args": [
+        [
+          {
+            "action": "change",
+            "id": "layer-combination-001",
+            "settings": [
+              {
+                "key": "layers",
+                "value": [
+                  [
+                    {
+                      "key": "layerRef",
+                      "value": "layer-001"
+                    },
+                    {
+                      "key": "visible",
+                      "value": false
+                    },
+                    {
+                      "key": "locked",
+                      "value": false
+                    },
+                    {
+                      "key": "wireframe",
+                      "value": false
+                    },
+                    {
+                      "key": "intersectionGroup",
+                      "value": 1.0
+                    }
+                  ],
+                  [
+                    {
+                      "key": "layerRef",
+                      "value": "layer-002"
+                    },
+                    {
+                      "key": "visible",
+                      "value": true
+                    },
+                    {
+                      "key": "locked",
+                      "value": false
+                    },
+                    {
+                      "key": "wireframe",
+                      "value": false
+                    },
+                    {
+                      "key": "intersectionGroup",
+                      "value": 1.0
+                    }
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "layer-combination-001",
+              "operation": "updated",
+              "recordPath": "cad/layer-combinations.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-layer-kombination",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern",
+              "Einstellungen ändern",
+              "Saved View anlegen",
+              "Saved View anlegen",
+              "Attribute ändern",
+              "Wand anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 3.0,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 3.0,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [
+                        {
+                          "wallId": "wall-001",
+                          "end": "end"
+                        }
+                      ],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        3.0
+                      ],
+                      [
+                        3.88,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-001"
+                    }
+                  ]
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-001"
+                    }
+                  ]
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Übersicht",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-002"
+                    }
+                  ]
+                },
+                "unsaved": true
+              }
+            ],
+            "viewScenes": [
+              {
+                "viewId": "saved-view-001",
+                "scene": {
+                  "storeyId": "storey-ground",
+                  "walls": [
+                    {
+                      "entityId": "wall-002",
+                      "axis": [
+                        [
+                          4.0,
+                          0.0
+                        ],
+                        [
+                          4.0,
+                          3.0
+                        ]
+                      ],
+                      "arcAngle": 0.0,
+                      "thickness": 0.24,
+                      "height": 3.0,
+                      "referenceOffset": 0.12,
+                      "connections": {
+                        "start": [
+                          {
+                            "wallId": "wall-001",
+                            "end": "end"
+                          }
+                        ],
+                        "end": []
+                      }
+                    }
+                  ],
+                  "outlines": [
+                    {
+                      "entityId": "wall-002",
+                      "points": [
+                        [
+                          3.88,
+                          0.0
+                        ],
+                        [
+                          4.12,
+                          0.0
+                        ],
+                        [
+                          4.12,
+                          3.0
+                        ],
+                        [
+                          3.88,
+                          3.0
+                        ]
+                      ],
+                      "pen": 1,
+                      "kind": "cut"
+                    }
+                  ],
+                  "penSetId": "pen-set-001"
+                }
+              },
+              {
+                "viewId": "saved-view-002",
+                "scene": {
+                  "storeyId": "storey-ground",
+                  "walls": [
+                    {
+                      "entityId": "wall-001",
+                      "axis": [
+                        [
+                          0.0,
+                          0.0
+                        ],
+                        [
+                          4.0,
+                          0.0
+                        ]
+                      ],
+                      "arcAngle": 0.0,
+                      "thickness": 0.24,
+                      "height": 3.0,
+                      "referenceOffset": 0.12,
+                      "connections": {
+                        "start": [],
+                        "end": [
+                          {
+                            "wallId": "wall-002",
+                            "end": "start"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "entityId": "wall-002",
+                      "axis": [
+                        [
+                          4.0,
+                          0.0
+                        ],
+                        [
+                          4.0,
+                          3.0
+                        ]
+                      ],
+                      "arcAngle": 0.0,
+                      "thickness": 0.24,
+                      "height": 3.0,
+                      "referenceOffset": 0.12,
+                      "connections": {
+                        "start": [
+                          {
+                            "wallId": "wall-001",
+                            "end": "end"
+                          }
+                        ],
+                        "end": []
+                      }
+                    }
+                  ],
+                  "outlines": [
+                    {
+                      "entityId": "wall-001",
+                      "points": [
+                        [
+                          0.0,
+                          -0.12
+                        ],
+                        [
+                          4.0,
+                          -0.12
+                        ],
+                        [
+                          4.0,
+                          0.12
+                        ],
+                        [
+                          0.0,
+                          0.12
+                        ]
+                      ],
+                      "pen": 1,
+                      "kind": "cut"
+                    },
+                    {
+                      "entityId": "wall-002",
+                      "points": [
+                        [
+                          3.88,
+                          0.0
+                        ],
+                        [
+                          4.12,
+                          0.0
+                        ],
+                        [
+                          4.12,
+                          3.0
+                        ],
+                        [
+                          3.88,
+                          3.0
+                        ]
+                      ],
+                      "pen": 1,
+                      "kind": "cut"
+                    }
+                  ],
+                  "penSetId": "pen-set-001"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeCadAttributes",
+      "args": [
+        [
+          {
+            "action": "delete",
+            "id": "layer-combination-001"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [
+            {
+              "severity": "warning",
+              "entityId": null,
+              "recordPath": "saved-views/saved-view-001.json",
+              "message": "Saved View saved-view-001 references missing Layer Combination layer-combination-001; the standard counts",
+              "code": "combinationMissing"
+            }
+          ],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "layer-combination-001",
+              "operation": "deleted",
+              "recordPath": "cad/layer-combinations.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-layer-kombination",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [
+              {
+                "severity": "warning",
+                "entityId": null,
+                "recordPath": "saved-views/saved-view-001.json",
+                "message": "Saved View saved-view-001 references missing Layer Combination layer-combination-001; the standard counts",
+                "code": "combinationMissing"
+              }
+            ],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern",
+              "Attribute ändern",
+              "Einstellungen ändern",
+              "Saved View anlegen",
+              "Saved View anlegen",
+              "Attribute ändern",
+              "Wand anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 3.0,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 3.0,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [
+                        {
+                          "wallId": "wall-001",
+                          "end": "end"
+                        }
+                      ],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        3.0
+                      ],
+                      [
+                        3.88,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-001"
+                    }
+                  ]
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-001"
+                    }
+                  ]
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Übersicht",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-002"
+                    }
+                  ]
+                },
+                "unsaved": true
+              }
+            ],
+            "viewScenes": [
+              {
+                "viewId": "saved-view-001",
+                "scene": {
+                  "storeyId": "storey-ground",
+                  "walls": [
+                    {
+                      "entityId": "wall-001",
+                      "axis": [
+                        [
+                          0.0,
+                          0.0
+                        ],
+                        [
+                          4.0,
+                          0.0
+                        ]
+                      ],
+                      "arcAngle": 0.0,
+                      "thickness": 0.24,
+                      "height": 3.0,
+                      "referenceOffset": 0.12,
+                      "connections": {
+                        "start": [],
+                        "end": [
+                          {
+                            "wallId": "wall-002",
+                            "end": "start"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "entityId": "wall-002",
+                      "axis": [
+                        [
+                          4.0,
+                          0.0
+                        ],
+                        [
+                          4.0,
+                          3.0
+                        ]
+                      ],
+                      "arcAngle": 0.0,
+                      "thickness": 0.24,
+                      "height": 3.0,
+                      "referenceOffset": 0.12,
+                      "connections": {
+                        "start": [
+                          {
+                            "wallId": "wall-001",
+                            "end": "end"
+                          }
+                        ],
+                        "end": []
+                      }
+                    }
+                  ],
+                  "outlines": [
+                    {
+                      "entityId": "wall-001",
+                      "points": [
+                        [
+                          0.0,
+                          -0.12
+                        ],
+                        [
+                          4.12,
+                          -0.12
+                        ],
+                        [
+                          3.88,
+                          0.12
+                        ],
+                        [
+                          0.0,
+                          0.12
+                        ]
+                      ],
+                      "pen": 1,
+                      "kind": "cut"
+                    },
+                    {
+                      "entityId": "wall-002",
+                      "points": [
+                        [
+                          3.88,
+                          0.12
+                        ],
+                        [
+                          4.12,
+                          -0.12
+                        ],
+                        [
+                          4.12,
+                          3.0
+                        ],
+                        [
+                          3.88,
+                          3.0
+                        ]
+                      ],
+                      "pen": 1,
+                      "kind": "cut"
+                    }
+                  ],
+                  "penSetId": "pen-set-001"
+                }
+              },
+              {
+                "viewId": "saved-view-002",
+                "scene": {
+                  "storeyId": "storey-ground",
+                  "walls": [
+                    {
+                      "entityId": "wall-001",
+                      "axis": [
+                        [
+                          0.0,
+                          0.0
+                        ],
+                        [
+                          4.0,
+                          0.0
+                        ]
+                      ],
+                      "arcAngle": 0.0,
+                      "thickness": 0.24,
+                      "height": 3.0,
+                      "referenceOffset": 0.12,
+                      "connections": {
+                        "start": [],
+                        "end": [
+                          {
+                            "wallId": "wall-002",
+                            "end": "start"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "entityId": "wall-002",
+                      "axis": [
+                        [
+                          4.0,
+                          0.0
+                        ],
+                        [
+                          4.0,
+                          3.0
+                        ]
+                      ],
+                      "arcAngle": 0.0,
+                      "thickness": 0.24,
+                      "height": 3.0,
+                      "referenceOffset": 0.12,
+                      "connections": {
+                        "start": [
+                          {
+                            "wallId": "wall-001",
+                            "end": "end"
+                          }
+                        ],
+                        "end": []
+                      }
+                    }
+                  ],
+                  "outlines": [
+                    {
+                      "entityId": "wall-001",
+                      "points": [
+                        [
+                          0.0,
+                          -0.12
+                        ],
+                        [
+                          4.0,
+                          -0.12
+                        ],
+                        [
+                          4.0,
+                          0.12
+                        ],
+                        [
+                          0.0,
+                          0.12
+                        ]
+                      ],
+                      "pen": 1,
+                      "kind": "cut"
+                    },
+                    {
+                      "entityId": "wall-002",
+                      "points": [
+                        [
+                          3.88,
+                          0.0
+                        ],
+                        [
+                          4.12,
+                          0.0
+                        ],
+                        [
+                          4.12,
+                          3.0
+                        ],
+                        [
+                          3.88,
+                          3.0
+                        ]
+                      ],
+                      "pen": 1,
+                      "kind": "cut"
+                    }
+                  ],
+                  "penSetId": "pen-set-001"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "undo",
+      "args": [],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "layer-combination-001",
+              "operation": "created",
+              "recordPath": "cad/layer-combinations.json"
+            }
+          ],
+          "state": {
+            "name": "saved-view-layer-kombination",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern",
+              "Einstellungen ändern",
+              "Saved View anlegen",
+              "Saved View anlegen",
+              "Attribute ändern",
+              "Wand anlegen",
+              "Wand anlegen",
+              "Attribute ändern"
+            ],
+            "redo": "Attribute ändern",
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 3.0,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": [
+                        {
+                          "wallId": "wall-002",
+                          "end": "start"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        4.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 3.0,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [
+                        {
+                          "wallId": "wall-001",
+                          "end": "end"
+                        }
+                      ],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        3.88,
+                        0.12
+                      ],
+                      [
+                        4.12,
+                        -0.12
+                      ],
+                      [
+                        4.12,
+                        3.0
+                      ],
+                      [
+                        3.88,
+                        3.0
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ],
+            "savedViews": [
+              {
+                "id": "saved-view-001",
+                "name": "Umbau",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-001"
+                    }
+                  ]
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-001"
+                    }
+                  ]
+                },
+                "unsaved": false
+              },
+              {
+                "id": "saved-view-002",
+                "name": "Übersicht",
+                "viewId": "view-001",
+                "saved": {
+                  "scale": 50.0,
+                  "combinations": []
+                },
+                "shown": {
+                  "scale": 50.0,
+                  "combinations": [
+                    {
+                      "kind": "layerCombination",
+                      "id": "layer-combination-002"
+                    }
+                  ]
+                },
+                "unsaved": true
+              }
+            ],
+            "viewScenes": [
+              {
+                "viewId": "saved-view-001",
+                "scene": {
+                  "storeyId": "storey-ground",
+                  "walls": [
+                    {
+                      "entityId": "wall-002",
+                      "axis": [
+                        [
+                          4.0,
+                          0.0
+                        ],
+                        [
+                          4.0,
+                          3.0
+                        ]
+                      ],
+                      "arcAngle": 0.0,
+                      "thickness": 0.24,
+                      "height": 3.0,
+                      "referenceOffset": 0.12,
+                      "connections": {
+                        "start": [
+                          {
+                            "wallId": "wall-001",
+                            "end": "end"
+                          }
+                        ],
+                        "end": []
+                      }
+                    }
+                  ],
+                  "outlines": [
+                    {
+                      "entityId": "wall-002",
+                      "points": [
+                        [
+                          3.88,
+                          0.0
+                        ],
+                        [
+                          4.12,
+                          0.0
+                        ],
+                        [
+                          4.12,
+                          3.0
+                        ],
+                        [
+                          3.88,
+                          3.0
+                        ]
+                      ],
+                      "pen": 1,
+                      "kind": "cut"
+                    }
+                  ],
+                  "penSetId": "pen-set-001"
+                }
+              },
+              {
+                "viewId": "saved-view-002",
+                "scene": {
+                  "storeyId": "storey-ground",
+                  "walls": [
+                    {
+                      "entityId": "wall-001",
+                      "axis": [
+                        [
+                          0.0,
+                          0.0
+                        ],
+                        [
+                          4.0,
+                          0.0
+                        ]
+                      ],
+                      "arcAngle": 0.0,
+                      "thickness": 0.24,
+                      "height": 3.0,
+                      "referenceOffset": 0.12,
+                      "connections": {
+                        "start": [],
+                        "end": [
+                          {
+                            "wallId": "wall-002",
+                            "end": "start"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "entityId": "wall-002",
+                      "axis": [
+                        [
+                          4.0,
+                          0.0
+                        ],
+                        [
+                          4.0,
+                          3.0
+                        ]
+                      ],
+                      "arcAngle": 0.0,
+                      "thickness": 0.24,
+                      "height": 3.0,
+                      "referenceOffset": 0.12,
+                      "connections": {
+                        "start": [
+                          {
+                            "wallId": "wall-001",
+                            "end": "end"
+                          }
+                        ],
+                        "end": []
+                      }
+                    }
+                  ],
+                  "outlines": [
+                    {
+                      "entityId": "wall-001",
+                      "points": [
+                        [
+                          0.0,
+                          -0.12
+                        ],
+                        [
+                          4.0,
+                          -0.12
+                        ],
+                        [
+                          4.0,
+                          0.12
+                        ],
+                        [
+                          0.0,
+                          0.12
+                        ]
+                      ],
+                      "pen": 1,
+                      "kind": "cut"
+                    },
+                    {
+                      "entityId": "wall-002",
+                      "points": [
+                        [
+                          3.88,
+                          0.0
+                        ],
+                        [
+                          4.12,
+                          0.0
+                        ],
+                        [
+                          4.12,
+                          3.0
+                        ],
+                        [
+                          3.88,
+                          3.0
+                        ]
+                      ],
+                      "pen": 1,
+                      "kind": "cut"
+                    }
+                  ],
+                  "penSetId": "pen-set-001"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

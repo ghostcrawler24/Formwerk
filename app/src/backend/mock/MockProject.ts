@@ -50,7 +50,13 @@ import { commentRecordPath, commentThreads } from "./Comments";
 import { branchCodeProblem, suggestBranchCode } from "./BranchCodes";
 import { compareModelScene, compareScene } from "./Compare";
 import { noteRecordPath, notes } from "./Notes";
-import { MockViewSessions, savedViewRecordPath, savedViews, type MockPlans } from "./SavedViews";
+import {
+  MockViewSessions,
+  savedViewRecordPath,
+  savedViews,
+  savedViewWithoutPlan,
+  type MockPlans,
+} from "./SavedViews";
 import {
   MockMerge,
   NOT_DONE,
@@ -536,9 +542,16 @@ export class MockProject {
   /**
    * The floor plan of the Storey `storeyId` compared with `base` (#386, #394), see
    * `mock/Compare.ts`; with `branch`, of a view on that branch: the state of its last commit
-   * instead of the state now. The core's message for a base or branch it cannot read.
+   * instead of the state now; with `savedView`, as that Saved View is shown (#599). The core's
+   * message for a base or branch it cannot read, and for a Saved View that does not exist or,
+   * without `branch`, is not open.
    */
-  compareScene(storeyId: string, base: CompareBase, branch: string | null): CompareScene | string {
+  compareScene(
+    storeyId: string,
+    base: CompareBase,
+    branch: string | null,
+    savedView: string | null,
+  ): CompareScene | string {
     const committed = this.#compareBase(base);
     if (typeof committed === "string") {
       return committed;
@@ -547,11 +560,22 @@ export class MockProject {
     if (typeof subject === "string") {
       return subject;
     }
+    const plans = this.#storeyPlans(storeyId, savedView);
+    if (typeof plans === "string") {
+      return plans;
+    }
+    if (
+      branch === null &&
+      savedView !== null &&
+      !this.viewSessions.plans(this.#state).open.some(({ viewId }) => viewId === savedView)
+    ) {
+      return savedViewWithoutPlan(savedView);
+    }
     return compareScene(
       storeyId,
       { state: subject, branch },
       committed,
-      this.#storeyPlans(),
+      plans,
       this.#renovationFilter,
       this.ruleDisplay,
     );
@@ -573,7 +597,7 @@ export class MockProject {
     return compareModelScene(
       subject,
       committed,
-      this.#storeyPlans(),
+      this.#storeysAsShown(),
       this.#renovationFilter,
       this.ruleDisplay,
     );
@@ -1397,18 +1421,23 @@ export class MockProject {
   /**
    * The floor plan of the Storey `storeyId` on the branch `name` (#385), like
    * `Orchestrator::branch_scene`: of the state of its last commit, drawn as the View of the
-   * Storey is shown and with the Umbau-Filter of the session, without a checkout; the core's message as for
-   * {@link branchState} and for a Storey the state lacks.
+   * Storey, or with `savedView` that Saved View (#599), is shown and with the Umbau-Filter of the
+   * session, without a checkout; the core's message as for {@link branchState}, for a Storey the
+   * state lacks and for an ID that is no Saved View.
    */
-  branchScene(name: string, storeyId: string): StoreyScene | string {
+  branchScene(name: string, storeyId: string, savedView: string | null): StoreyScene | string {
     const state = this.branchState(name);
     if (typeof state === "string") {
       return state;
     }
+    const plans = this.#storeyPlans(storeyId, savedView);
+    if (typeof plans === "string") {
+      return plans;
+    }
     // With the Modellansichtsoptionen of the session as the open project has them (#588).
     const scene = derivedState(
       state,
-      this.#storeyPlans(),
+      plans,
       this.#renovationFilter,
       this.ruleDisplay,
       NO_HISTORY,
@@ -1524,7 +1553,7 @@ export class MockProject {
     if (typeof state === "string") {
       return state;
     }
-    return derivedState(state, this.#storeyPlans(), this.#renovationFilter, this.ruleDisplay, {
+    return derivedState(state, this.#storeysAsShown(), this.#renovationFilter, this.ruleDisplay, {
       undo: null,
       undoSteps: [],
       redo: null,
@@ -1764,7 +1793,7 @@ export class MockProject {
               : reportAfter(
                   derivedState(
                     outcome.after,
-                    this.#storeyPlans(),
+                    this.#storeysAsShown(),
                     this.#renovationFilter,
                     this.ruleDisplay,
                     NO_HISTORY,
@@ -1879,8 +1908,23 @@ export class MockProject {
   }
 
   /** What the floor plan of each Storey is drawn with, for the same Storeys in another state. */
-  #storeyPlans(): MockPlans {
-    return { ...this.viewSessions.plans(this.#state.project), open: [] };
+  #storeysAsShown(): MockPlans {
+    return { ...this.viewSessions.plans(this.#state), open: [] };
+  }
+
+  /**
+   * As {@link MockProject.#storeysAsShown}, but the Storey `storeyId` as the Saved View
+   * `savedView` is shown, if one is given (#599); the core's message for an ID that is none.
+   */
+  #storeyPlans(storeyId: string, savedView: string | null): MockPlans | string {
+    const plans = this.#storeysAsShown();
+    if (savedView === null) {
+      return plans;
+    }
+    const display = this.viewSessions.display(this.#state, savedView);
+    return typeof display === "string"
+      ? display
+      : { ...plans, storeys: new Map([...plans.storeys, [storeyId, display]]) };
   }
 
   /** The Umbau-Filter of the session (#326), which the scenes and selections follow. */
@@ -1919,7 +1963,7 @@ export class MockProject {
    */
   answer(): ProjectState {
     this.viewSessions.settle(this.#state);
-    const plans = this.viewSessions.plans(this.#state.project);
+    const plans = this.viewSessions.plans(this.#state);
     const options = mockModelViewOptions(this.#state, this.#modelViewOptions);
     const state = derivedState(
       this.#state,

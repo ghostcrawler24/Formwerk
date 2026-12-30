@@ -392,7 +392,7 @@ fn select_by_criteria(
         .state()
         .map_err(|error| not_selected(error.to_string()))?;
     let hits = orchestrator
-        .select_by_criteria_in(snapshot, &criteria, storey)
+        .select_by_criteria_in(snapshot, &criteria, storey, None)
         .map_err(|error| not_selected(error.to_string()))?;
     let open = orchestrator
         .current_project()

@@ -312,7 +312,7 @@ fn a_rule_hides_a_wall_with_its_window_in_the_plan_only_and_no_selection_takes_t
     assert_eq!(only_in_model, ["window-001"]);
     let selected = |orchestrator: &Orchestrator| {
         let every: &[Criterion] = &[];
-        orchestrator.select_by_criteria(every, None).unwrap()
+        orchestrator.select_by_criteria(every, None, None).unwrap()
     };
     assert_eq!(selected(&orchestrator), ["wall-002"]);
 

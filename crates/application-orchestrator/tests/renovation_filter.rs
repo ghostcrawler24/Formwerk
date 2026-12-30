@@ -131,7 +131,7 @@ fn the_filter_hides_components_in_the_plan_and_in_3d_and_nothing_selects_them() 
     }
     assert!(has(&in_3d, "wall-001"));
     // Not selectable: „Nach Kriterien auswählen“ leaves them out.
-    let mut selectable = orchestrator.select_by_criteria(&[], None).unwrap();
+    let mut selectable = orchestrator.select_by_criteria(&[], None, None).unwrap();
     selectable.sort();
     assert_eq!(selectable, ["slab-001", "wall-001", "wall-002"]);
     let demolished = Criterion {
@@ -141,7 +141,7 @@ fn the_filter_hides_components_in_the_plan_and_in_3d_and_nothing_selects_them() 
     };
     assert!(
         orchestrator
-            .select_by_criteria(&[demolished], None)
+            .select_by_criteria(&[demolished], None, None)
             .unwrap()
             .is_empty()
     );
@@ -198,7 +198,7 @@ fn a_window_and_a_door_are_hidden_with_their_wall() {
         .unwrap();
     assert_accepted(&result);
     let selectable = |orchestrator: &application_orchestrator::Orchestrator| {
-        let mut ids = orchestrator.select_by_criteria(&[], None).unwrap();
+        let mut ids = orchestrator.select_by_criteria(&[], None, None).unwrap();
         ids.sort();
         ids
     };
@@ -286,7 +286,7 @@ fn an_own_filter_hides_and_a_changed_entry_takes_effect_at_once() {
     assert_eq!(plan, ["wall-002"]);
     assert!(!has(&in_3d, "wall-001"));
     assert_eq!(
-        orchestrator.select_by_criteria(&[], None).unwrap(),
+        orchestrator.select_by_criteria(&[], None, None).unwrap(),
         ["wall-002"]
     );
 
@@ -302,7 +302,7 @@ fn an_own_filter_hides_and_a_changed_entry_takes_effect_at_once() {
         .unwrap();
     assert_accepted(&changed);
     assert_eq!(shown(&changed.state).0, ["wall-002", "wall-003"]);
-    let mut selectable = orchestrator.select_by_criteria(&[], None).unwrap();
+    let mut selectable = orchestrator.select_by_criteria(&[], None, None).unwrap();
     selectable.sort();
     assert_eq!(selectable, ["wall-002", "wall-003"]);
 }

@@ -59,7 +59,7 @@ test("„Überlagern“ in the head draws the walls of the chosen branch as thin
   const [shown] = viewportContent(view)?.overlays ?? [];
   expect(shown).toMatchObject({ id: "variante", entityIds: ["wall-001"] });
   expect(shown.colour).toMatch(/^var\(--branch-\d\)$/);
-  expect(scene).toHaveBeenCalledWith("variante", "storey-ground");
+  expect(scene).toHaveBeenCalledWith("variante", "storey-ground", null);
   // The content stays as it is.
   expect(viewportContent(view)?.objectIds).toEqual(["wall-001", "wall-002"]);
 });

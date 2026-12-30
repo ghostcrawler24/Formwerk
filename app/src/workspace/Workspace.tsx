@@ -537,6 +537,7 @@ export function Workspace({
           key: floorPlanId(floorPlanViewId(project.views, storey.id)),
           storeyId: storey.id,
           branch: null,
+          savedViewId: null,
         })),
         ...branchViews.flatMap((view) => {
           const storey = branchViewStorey(project, view);
@@ -547,6 +548,7 @@ export function Workspace({
                   key: branchViewId(view),
                   storeyId: storey.id,
                   branch: view.branch === currentName ? null : view.branch,
+                  savedViewId: null,
                 },
               ];
         }),
@@ -554,7 +556,9 @@ export function Workspace({
           const key = savedViewTabId(id);
           const savedView = savedViewOfTab(project, key);
           const storey = savedView && savedViewStorey(project, savedView);
-          return storey === undefined ? [] : [{ key, storeyId: storey.id, branch: null }];
+          return storey === undefined
+            ? []
+            : [{ key, storeyId: storey.id, branch: null, savedViewId: id }];
         }),
       ]
         .filter(({ key }) => comparing.has(key))
@@ -1064,13 +1068,14 @@ function workspaceRegistrations({
         <FloorPlan
           label={label}
           storey={storey}
+          savedViewId={savedView?.id ?? null}
           storeys={project.storeys}
           scene={
             savedView === undefined
               ? sceneOf(project, storey.id)
               : viewSceneOf(project, savedView, storey.id)
           }
-          sceneBelow={sceneBelow(project, storey)}
+          sceneBelow={sceneBelow(project, storey, savedView)}
           cancelInputSignal={cancelInputSignal}
           aids={inputAids}
           onUserOriginChange={(userOrigin) => setInputAids((aids) => ({ ...aids, userOrigin }))}
@@ -1576,9 +1581,17 @@ function countersText(diagnostics: readonly ProjectDiagnostic[]): string {
 
 /**
  * The scene of the Storey directly below `storey` by elevation, whatever the order in the
- * file; `null` for the lowest.
+ * file; `null` for the lowest. Under a Saved View with a Layer Combination it goes by that (#599).
  */
-function sceneBelow(project: ProjectState, storey: ProjectStorey): StoreyScene | null {
+function sceneBelow(
+  project: ProjectState,
+  storey: ProjectStorey,
+  savedView: ProjectSavedView | undefined,
+): StoreyScene | null {
+  const own = project.viewScenes?.find(({ viewId }) => viewId === savedView?.id)?.sceneBelow;
+  if (own != null) {
+    return own;
+  }
   const below = project.storeys
     .filter((other) => other.elevation < storey.elevation)
     .reduce<ProjectStorey | null>(

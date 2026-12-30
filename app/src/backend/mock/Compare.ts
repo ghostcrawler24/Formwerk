@@ -3,7 +3,8 @@
  * `Orchestrator::compare_scene`: the state now, or the last commit of the branch of a view,
  * compared with the state of a Model Commit (#394), through the Working Changes of the mock
  * (see `WorkingChanges.ts`) and the scenes of both states, drawn with the Pen Sets, the
- * Umbau-Filter and the Override-Regeln of the session; the base by the Layers of the view.
+ * Umbau-Filter and the Override-Regeln of the session; the base by the Layers of the view. In a
+ * Saved View (#599) `plans` has the Storey as that is shown.
  */
 
 import type {

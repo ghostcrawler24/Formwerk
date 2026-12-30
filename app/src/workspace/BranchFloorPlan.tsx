@@ -130,7 +130,7 @@ export function BranchFloorPlan({
   const [refusal, setRefusal] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
-    void backend.branchScene(branch, storey.id).then((result) => {
+    void backend.branchScene(branch, storey.id, null).then((result) => {
       if (!current) {
         return;
       }

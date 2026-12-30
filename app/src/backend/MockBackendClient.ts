@@ -170,7 +170,8 @@ import {
   resolveComment,
 } from "./mock/Comments";
 import { changeNote, createNote, deleteNote, notes } from "./mock/Notes";
-import { createSavedView } from "./mock/SavedViews";
+import { withLayerStates } from "./mock/LayerStates";
+import { createSavedView, STANDARD_DISPLAY } from "./mock/SavedViews";
 import { adjustWalls } from "./mock/changes/AdjustWalls";
 import { changeAiAccess } from "./mock/changes/ChangeAiAccess";
 import { changeCadAttributes } from "./mock/changes/ChangeCadAttributes";
@@ -886,8 +887,11 @@ export class MockBackendClient implements BackendClient {
     storeyId: string,
     base: CompareBase,
     branch: string | null,
+    savedView: string | null,
   ): Promise<Result<CompareScene, ErrorMessage>> {
-    return this.#query((project) => orFailure(project.compareScene(storeyId, base, branch)));
+    return this.#query((project) =>
+      orFailure(project.compareScene(storeyId, base, branch, savedView)),
+    );
   }
 
   /** The Compare Mode of the 3D view (#390), see {@link MockProject.compareModelScene}. */
@@ -1541,8 +1545,12 @@ export class MockBackendClient implements BackendClient {
   }
 
   /** The floor plan of a Storey on a Model Branch (#385), see {@link MockProject.branchScene}. */
-  branchScene(branch: string, storeyId: string): Promise<Result<StoreyScene, ErrorMessage>> {
-    return this.#query((project) => orFailure(project.branchScene(branch, storeyId)));
+  branchScene(
+    branch: string,
+    storeyId: string,
+    savedView: string | null,
+  ): Promise<Result<StoreyScene, ErrorMessage>> {
+    return this.#query((project) => orFailure(project.branchScene(branch, storeyId, savedView)));
   }
 
   /** The floor plans of a Storey in the merge (#368), see {@link MockProject.mergeScene}. */
@@ -1852,15 +1860,21 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * „Nach Kriterien auswählen“ like the core, on what the mock knows of each component (see
-   * `ComponentProperties.ts`). Invalid criteria are an error in the kernel's words. Changes
-   * nothing.
+   * `ComponentProperties.ts`), with `savedView` only what the floor plan of that Saved View shows
+   * (#599). Invalid criteria are an error in the kernel's words. Changes nothing.
    */
   selectByCriteria(
     criteria: Criterion[],
     storey: string | null,
+    savedView: string | null,
   ): Promise<Result<string[], ErrorMessage>> {
     return this.#query((project) => {
       const { state } = project;
+      const display =
+        savedView === null ? STANDARD_DISPLAY : project.viewSessions.display(state, savedView);
+      if (typeof display === "string") {
+        return failure(display);
+      }
       for (const [index, criterion] of criteria.entries()) {
         const problem = criterionProblem(criterion);
         if (problem !== null) {
@@ -1877,7 +1891,8 @@ export class MockBackendClient implements BackendClient {
       // Like the core, only what the floor plan shows: nothing on a hidden Layer (#171) and
       // nothing the Umbau-Filter (#326) or an Override-Regel (#590) hides; and nothing locked.
       const looks = ruleLooks(state, project.ruleDisplay);
-      const { inPlan } = shownComponents(state, project.renovationFilter, looks);
+      const seen = withLayerStates(state, display.layers);
+      const { inPlan } = shownComponents(seen, project.renovationFilter, looks);
       const locked = componentsOnLayers(state, (layer) => layer.values.locked === true);
       return components
         .filter(({ storeyId }) => storey === null || storeyId === storey)

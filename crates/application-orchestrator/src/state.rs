@@ -81,6 +81,10 @@ pub struct ProjectState {
     /// The project's Override-Regeln in the order of `cad/override-rules.json`.
     #[specta(optional)]
     pub override_rules: Vec<ProjectOverrideRule>,
+    /// The project's Layer Combinations in the order of `cad/layer-combinations.json`, of which a
+    /// Saved View can name one (#599).
+    #[specta(optional)]
+    pub layer_combinations: Vec<ProjectLayerCombination>,
     /// The current branch, from before the ID system of ADR 0019, that opening did not migrate
     /// because it has Working Changes (#465): the UI asks as before a switch (*Erst
     /// committen…*, *Verwerfen*, *Abbrechen*) and answers with
@@ -182,6 +186,16 @@ pub struct ProjectOverrideRule {
     /// ID of the rule, e.g. `override-rule-001`.
     pub id: String,
     /// Name of the rule, e.g. „Tragende Wände schwarz“.
+    pub name: String,
+}
+
+/// A Layer Combination of the open project, to choose for a Saved View.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectLayerCombination {
+    /// ID of the combination, e.g. `layer-combination-001`.
+    pub id: String,
+    /// Name of the combination, e.g. „Umbau“.
     pub name: String,
 }
 
@@ -336,6 +350,16 @@ impl ProjectState {
                 .iter()
                 .filter(|entry| entry.kind() == CadAttributeKind::OverrideRule)
                 .map(|entry| ProjectOverrideRule {
+                    id: entry.id().to_string(),
+                    name: entry.name().to_string(),
+                })
+                .collect(),
+            layer_combinations: project
+                .snapshot
+                .cad_attributes()
+                .iter()
+                .filter(|entry| entry.kind() == CadAttributeKind::LayerCombination)
+                .map(|entry| ProjectLayerCombination {
                     id: entry.id().to_string(),
                     name: entry.name().to_string(),
                 })

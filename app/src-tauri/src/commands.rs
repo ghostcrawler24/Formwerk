@@ -382,10 +382,13 @@ backend_commands! {
     /// Summary as in `working_changes`, and the mark of every component of the Storey that was
     /// added, deleted or changed; what was deleted and the old state of what was changed come
     /// as the base has them, drawn like the floor plan (Pen Set, Umbau-Filter). It changes
-    /// nothing. An error without an open project, with an unknown Storey and for a branch that
-    /// does not exist or has no commit.
-    fn compare_scene(storey_id: String, base: CompareBase, branch: Option<String>) -> Result<CompareScene, ErrorMessage>
-        => compare_scene(&storey_id, &base, branch.as_deref());
+    /// nothing. With `saved_view`, the floor plan of that Saved View (#599): drawn as it is shown,
+    /// and without what its Layer Combination hides. An error without an open project, with an
+    /// unknown Storey, for a branch that does not exist or has no commit and for a Saved View that
+    /// does not exist or, without `branch`, is not open.
+    fn compare_scene(storey_id: String, base: CompareBase, branch: Option<String>, saved_view: Option<String>)
+        -> Result<CompareScene, ErrorMessage>
+        => compare_scene(&storey_id, &base, branch.as_deref(), saved_view.as_deref());
 
     /// The Compare Mode of the 3D view (#390): the open project compared with `base` like
     /// `compare_scene`, for all Storeys. The Change Summary, the
@@ -557,10 +560,13 @@ backend_commands! {
 
     /// The floor plan of the Storey `storey_id` on the Model Branch `branch` (#385), from the
     /// state of its last commit, without a checkout, only to look at; on the current branch
-    /// without its Working Changes. An error for a branch that does not exist or has no commit
-    /// yet, and for a Storey its state lacks.
-    fn branch_scene(branch: String, storey_id: String) -> Result<StoreyScene, ErrorMessage>
-        => branch_scene(&branch, &storey_id);
+    /// without its Working Changes. With `saved_view`, drawn as that Saved View of the open project
+    /// is shown, e.g. by its Layer Combination (#599), for what is laid over it. An error for a
+    /// branch that does not exist or has no commit yet, for a Storey its state lacks and for an ID
+    /// that is no Saved View.
+    fn branch_scene(branch: String, storey_id: String, saved_view: Option<String>)
+        -> Result<StoreyScene, ErrorMessage>
+        => branch_scene(&branch, &storey_id, saved_view.as_deref());
 
     /// The 3D view of the Model Branch `branch` (#393): all Storeys of the state of its last
     /// commit, without a checkout and without its Working Changes, as `allStoreysScene` of a
@@ -797,9 +803,11 @@ backend_commands! {
     /// no Provenance Log entry; *Suchen & Auswählen*, *Alle gleichen auswählen* and the AI of
     /// M10 use it. An error without an open project, or for invalid criteria with the Project
     /// Kernel's reason („invalid criteria: criterion 2: …“); a reference to a missing entry is
-    /// none, it hits nothing.
-    fn select_by_criteria(criteria: Vec<Criterion>, storey: Option<String>)
-        -> Result<Vec<String>, ErrorMessage> => select_by_criteria(&criteria, storey.as_deref());
+    /// none, it hits nothing. With `saved_view`, only what the floor plan of that Saved View shows,
+    /// by its Layer Combination (#599); a Layer is locked as the project has it.
+    fn select_by_criteria(criteria: Vec<Criterion>, storey: Option<String>, saved_view: Option<String>)
+        -> Result<Vec<String>, ErrorMessage>
+        => select_by_criteria(&criteria, storey.as_deref(), saved_view.as_deref());
 
     /// „Transformieren“ of the components `transform.entityIds` in plan, e.g. „Drehen“
     /// (`transformation.kind: "rotate"`): their axes turn about `centre`, `[x, y]` in metres,

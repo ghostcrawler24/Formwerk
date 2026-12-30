@@ -71,7 +71,7 @@ test("„View auf Branch öffnen“ shows the floor plan of the branch in a tab 
   const view = await findView();
   expect(tab(VIEW)).toHaveAttribute("aria-selected", "true");
   await waitFor(() => expect(viewportContent(view)?.objectIds).toEqual(["wall-001"]));
-  expect(scene).toHaveBeenCalledWith("variante", "storey-ground");
+  expect(scene).toHaveBeenCalledWith("variante", "storey-ground", null);
   expect(accentOf(VIEW)).not.toBe("");
   expect(accentOf(VIEW)).not.toBeNull();
   expect(accentOf(VIEW)).not.toBe(accentOf("Grundriss Erdgeschoss · main"));
@@ -225,7 +225,7 @@ test("*Suchen & Auswählen* also finds an empty window on another branch, which 
   await branchMenu("variante", "View auf Branch öffnen");
   const view = await findView();
   await waitFor(() => expect(viewportContent(view)?.objectIds).toContain("window-001"));
-  const drawn = await backend.branchScene("variante", "storey-ground");
+  const drawn = await backend.branchScene("variante", "storey-ground", null);
   const meshes = drawn.status === "ok" ? drawn.data.meshes : [];
   expect(meshes.map(({ entityId }) => entityId)).toEqual(["wall-001", "slab-001"]);
   await showOtherPanels();

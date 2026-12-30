@@ -24,6 +24,7 @@ import { trianglesOf } from "../../viewport/Triangulation";
 import { withAiAccess } from "../MockComponents";
 import { withAppearances, type MockAppearance } from "./Appearance";
 import type { MockAttributeEntry } from "./Attributes";
+import { withLayerStates, type MockLayerStates } from "./LayerStates";
 import type { MockProjectState } from "./MockProject";
 import { withLegs } from "./Corner";
 import { mockPlanDisplay } from "./ModelViewOptions";
@@ -38,7 +39,12 @@ import {
 } from "./OpeningSettings";
 import { MOCK_DEFAULT_UNITS } from "./ProjectSettings";
 import { slopeWarnings } from "./SlabSlopes";
-import { savedViewWarnings, type MockPlans } from "./SavedViews";
+import {
+  savedViewWarnings,
+  STANDARD_DISPLAY,
+  type MockPlanDisplay,
+  type MockPlans,
+} from "./SavedViews";
 import { floorPlanView, viewWarnings } from "./Views";
 import { overrideRuleWarnings } from "./OverrideRuleChecks";
 import { ruleLooks, type MockRuleDisplay } from "./OverrideRules";
@@ -665,7 +671,7 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  * The state names the Umbau-Filter `renovationFilter`, like the core. The floor plans are drawn
  * with the Modellansichtsoptionen `modelViewOptions` (#589), without any in detail, and with the
  * Override-Regeln `rules`, which may show and hide components there but not in 3D (#590, see
- * `Visibility.ts`).
+ * `Visibility.ts`). One whose view has a Layer Combination shows the Layers as that says (#599).
  */
 export function derivedState(
   state: MockProjectState,
@@ -677,13 +683,17 @@ export function derivedState(
 ): ProjectState {
   const copy = structuredClone(state.project);
   const looks = ruleLooks(state, rules);
-  // Hidden by a Layer, by the Umbau-Filter of the session (#326) or in the plan by a rule (#590).
-  const { inModel, inPlan } = shownComponents(state, renovationFilter, looks);
-  const wireframe = componentsOnLayers(state, (layer) => layer.values.wireframe === true);
   // Walls on a locked Layer stay, marked, like in the core (#171).
   const locked = componentsOnLayers(state, (layer) => layer.values.locked === true);
-  const scenesOf = (shown: (entityId: string) => boolean) =>
-    copy.scenes.map((scene) =>
+  // Hidden by a Layer, by the Umbau-Filter of the session (#326) or in the plan by a rule (#590).
+  const shownWith = (layers: MockLayerStates | null) =>
+    shownComponents(withLayerStates(state, layers), renovationFilter, looks);
+  const scenesOf = (layers: MockLayerStates | null, shown: (entityId: string) => boolean) => {
+    const wireframe = componentsOnLayers(
+      withLayerStates(state, layers),
+      (layer) => layer.values.wireframe === true,
+    );
+    return copy.scenes.map((scene) =>
       withSurfaces(state, {
         ...scene,
         meshes: [...scene.meshes, ...windowMeshes(state, withOpenings(scene))]
@@ -704,37 +714,51 @@ export function derivedState(
           .map((opening) => withAiAccess(withLock(opening, locked), state.lockedForAi)),
       }),
     );
-  const modelScenes = scenesOf(inModel);
-  const planned = scenesOf(inPlan)
-    .map((scene, index) =>
-      withMockPlan(
-        scene,
-        withOpenings(copy.scenes[index]).openings ?? [],
-        (wallId) => Number(state.parameters.get(wallId)?.baseOffset ?? 0),
-        (slabId) => slabContour(state, slabId),
-      ),
-    )
-    .map((scene, index) =>
-      withOpeningLines(state, scene, copy.scenes[index].walls, modelViewOptions),
-    )
-    .map((scene) => withLineTypes(state, scene));
+  };
+  const modelScenes = scenesOf(null, shownWith(null).inModel);
+  const planned = (layers: MockLayerStates | null) =>
+    scenesOf(layers, shownWith(layers).inPlan)
+      .map((scene, index) =>
+        withMockPlan(
+          scene,
+          withOpenings(copy.scenes[index]).openings ?? [],
+          (wallId) => Number(state.parameters.get(wallId)?.baseOffset ?? 0),
+          (slabId) => slabContour(state, slabId),
+        ),
+      )
+      .map((scene, index) =>
+        withOpeningLines(state, scene, copy.scenes[index].walls, modelViewOptions),
+      )
+      .map((scene) => withLineTypes(state, scene));
+  const asInProject = planned(null);
+  /** The floor plan of the Storey `storeyId` drawn with `display`. */
+  const planOf = (storeyId: string, { penSetId, layers }: MockPlanDisplay) =>
+    (layers === null ? asInProject : planned(layers))
+      .filter((scene) => scene.storeyId === storeyId)
+      .map((scene) =>
+        withPlanPens(state, penSetId, renovationFilter, looks, structuredClone(scene)),
+      );
+  const displayOf = (storeyId: string) => plans.storeys.get(storeyId) ?? STANDARD_DISPLAY;
   return {
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
     // Settings, like the kernel validates them anew after every change.
     diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state), ...slideBeyondWallHints(state), ...pocketErrors(state), ...viewWarnings(copy), ...overrideRuleWarnings(state.attributes), ...savedViewWarnings(state)],
-    scenes: planned.map((scene) =>
-      withPlanPens(state, plans.storeys.get(scene.storeyId) ?? null, renovationFilter, looks, scene),
+    scenes: copy.scenes.flatMap(({ storeyId }) => planOf(storeyId, displayOf(storeyId))),
+    viewScenes: plans.open.flatMap(({ viewId, storeyId, display }) =>
+      planOf(storeyId, display).map((scene) => {
+        // What shows through goes by the Layers of the view too (#599).
+        const below = display.layers === null ? null : storeyBelow(copy.storeys, storeyId);
+        const [sceneBelow] =
+          below === null ? [] : planOf(below, { ...displayOf(below), layers: display.layers });
+        return { viewId, scene, ...(sceneBelow === undefined ? {} : { sceneBelow }) };
+      }),
     ),
-    viewScenes: plans.open.flatMap(({ viewId, storeyId, penSetId }) =>
-      planned
-        .filter((scene) => scene.storeyId === storeyId)
-        .map((scene) => ({
-          viewId,
-          scene: withPlanPens(state, penSetId, renovationFilter, looks, structuredClone(scene)),
-        })),
+    allStoreysScene: withPlanHidden(
+      mockAllStoreysScene(modelScenes),
+      modelScenes,
+      (storeyId) => shownWith(displayOf(storeyId).layers).inPlan,
     ),
-    allStoreysScene: withPlanHidden(mockAllStoreysScene(modelScenes), modelScenes, inPlan),
     ...history,
     penSets: state.attributes.penSet.map(({ id, values }) => ({
       id,
@@ -757,21 +781,39 @@ export function derivedState(
       id,
       name: String(values.name ?? ""),
     })),
+    layerCombinations: state.attributes.layerCombination.map(({ id, values }) => ({
+      id,
+      name: String(values.name ?? ""),
+    })),
   };
+}
+
+/** The ID of the Storey directly below `storeyId` by elevation; `null` for the lowest. */
+function storeyBelow(storeys: ProjectState["storeys"], storeyId: string): string | null {
+  const elevation = storeys.find(({ id }) => id === storeyId)?.elevation ?? -Infinity;
+  const [below] = storeys
+    .filter((storey) => storey.elevation < elevation)
+    .sort((a, b) => b.elevation - a.elevation);
+  return below?.id ?? null;
 }
 
 /**
  * `scene`, the 3D view of the Storeys' `scenes`, with those of their slabs, windows and doors
- * that no floor plan shows (`inPlan`, #590), like the core; as it is without any.
+ * that the floor plan of their Storey does not show (`inPlanOf`, #590), like the core; as it is
+ * without any.
  */
 function withPlanHidden(
   scene: AllStoreysScene,
   scenes: readonly StoreyScene[],
-  inPlan: (entityId: string) => boolean,
+  inPlanOf: (storeyId: string) => (entityId: string) => boolean,
 ): AllStoreysScene {
-  const hidden = ({ entityId }: { entityId: string }) => !inPlan(entityId);
-  const planHiddenSlabs = scenes.flatMap(({ slabs }) => slabs ?? []).filter(hidden);
-  const planHiddenOpenings = scenes.flatMap(openingsOf).filter(hidden);
+  const hiddenOf = <Part extends { entityId: string }>(partsOf: (scene: StoreyScene) => Part[]) =>
+    scenes.flatMap((scene) => {
+      const inPlan = inPlanOf(scene.storeyId);
+      return partsOf(scene).filter(({ entityId }) => !inPlan(entityId));
+    });
+  const planHiddenSlabs = hiddenOf(({ slabs }) => slabs ?? []);
+  const planHiddenOpenings = hiddenOf((scene) => [...openingsOf(scene)]);
   return {
     ...scene,
     ...(planHiddenSlabs.length === 0 ? {} : { planHiddenSlabs }),

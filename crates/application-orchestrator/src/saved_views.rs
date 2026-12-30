@@ -185,7 +185,7 @@ impl ViewSessions {
                 // The first View of a Storey counts, as for its tab.
                 storeys
                     .entry(storey.to_string())
-                    .or_insert_with(|| PlanDisplay::of(&shown));
+                    .or_insert_with(|| PlanDisplay::of(snapshot, &shown));
             }
         }
         let open = self
@@ -196,11 +196,27 @@ impl ViewSessions {
                 Some(OpenView {
                     id: id.clone(),
                     storey_id: storey_of(snapshot, saved_view)?.to_string(),
-                    display: PlanDisplay::of(&self.shown(id, saved_view.settings())),
+                    display: PlanDisplay::of(snapshot, &self.shown(id, saved_view.settings())),
                 })
             })
             .collect();
-        PlanViews { storeys, open }
+        PlanViews {
+            storeys,
+            open,
+            kept: Vec::new(),
+        }
+    }
+
+    /// What the Saved View `id` of `snapshot` is drawn with, whether it is open or not. An ID
+    /// that is no Saved View is an invalid change.
+    pub(crate) fn display(
+        &self,
+        snapshot: &ProjectSnapshot,
+        id: &str,
+    ) -> Result<PlanDisplay, ProjectKernelError> {
+        let saved_view = saved_view_of(snapshot, id)?;
+        let shown = self.shown(id, saved_view.settings());
+        Ok(PlanDisplay::of(snapshot, &shown))
     }
 
     /// Goes over to the state `snapshot` of the project: forgets a view it has no more, and

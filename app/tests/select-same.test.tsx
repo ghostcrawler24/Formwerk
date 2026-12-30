@@ -117,6 +117,7 @@ test("„gleicher Typ“ selects every wall of the current Storey, as a normal s
   expect(selectByCriteria).toHaveBeenCalledExactlyOnceWith(
     [{ field: "type", operator: "is", value: "wall" }],
     "storey-ground",
+    null,
   );
   // wall-004 lies in the Obergeschoss.
   await waitFor(() =>
@@ -145,6 +146,7 @@ test("„gleicher Aufbau“ of a wall with direct thickness selects the walls of
         { field: "thickness", operator: "is", value: 0.24 },
       ],
       "storey-ground",
+      null,
     ),
   );
   // wall-003 is 0.3 m thick.
@@ -171,6 +173,7 @@ test("„gleicher Aufbau“ of a wall with an Assembly selects the components wi
     expect(selectByCriteria).toHaveBeenCalledExactlyOnceWith(
       [{ field: "assembly", operator: "is", value: "assembly-001" }],
       "storey-ground",
+      null,
     ),
   );
   await waitFor(() =>
@@ -189,6 +192,7 @@ test("„gleicher Layer“ selects the components of the current Storey on the w
     expect(selectByCriteria).toHaveBeenCalledExactlyOnceWith(
       [{ field: "layer", operator: "is", value: "layer-001" }],
       "storey-ground",
+      null,
     ),
   );
   await waitFor(() =>

@@ -228,6 +228,7 @@ test("the criterion Fenstertyp selects all windows of a type and Türtyp all doo
     expect(select).toHaveBeenCalledWith(
       [{ field: "windowType", operator: "is", value: "window-type-001" }],
       "storey-ground",
+      null,
     ),
   );
   await waitFor(() =>

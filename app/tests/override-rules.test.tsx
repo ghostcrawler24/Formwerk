@@ -288,6 +288,7 @@ test("a rule hides in the plan only, and shows what the Umbau-Filter hides", asy
   const selected = await backend.selectByCriteria(
     [{ field: "type", operator: "is", value: "wall" }],
     null,
+    null,
   );
   expect(selected).toEqual({ status: "ok", data: ["wall-002"] });
 

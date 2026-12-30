@@ -62,6 +62,18 @@ export function penSetSetting(
 }
 
 /**
+ * The ID of the Layer Combination a view with `settings` is shown with (#599): the one it names if
+ * the project has it, else `null`, the standard: the Layers as they are in the project.
+ */
+export function shownLayerCombination(
+  { layerCombinations = [] }: Pick<ProjectState, "layerCombinations">,
+  settings: SavedViewSettings,
+): string | null {
+  const named = settings.combinations.find(({ kind }) => kind === "layerCombination")?.id;
+  return layerCombinations.find(({ id }) => id === named)?.id ?? null;
+}
+
+/**
  * The combinations a new Saved View of the plan shown keeps (#583): all of `savedView`, or of the
  * floor plan of the Storey `storeyId` the Pen Set chosen for it, unless it is the standard.
  */

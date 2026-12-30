@@ -22,15 +22,17 @@ export function overlayBranches(branches: readonly ModelBranch[], own: string | 
  * The floor plans of the Storey `storeyId` on the branches `overlaid`, as the overlays of a
  * viewport, each in the colour of its branch (see {@link branchColour} with `seen`): from the
  * state of the last commit of the branch (`branchScene`, no checkout), anew with every new
- * `reload`. A branch the core gives no plan for, e.g. one without that Storey, draws nothing.
+ * `reload`; over the plan of a Saved View (`savedViewId`) as that is shown (#599). A branch the core gives no plan for, e.g. one without that Storey, draws nothing.
  */
 export function useOverlays({
   storeyId,
+  savedViewId = null,
   overlaid,
   seen,
   reload,
 }: {
   storeyId: string;
+  savedViewId?: string | null;
   overlaid: readonly string[];
   seen: readonly string[];
   reload: unknown;
@@ -43,7 +45,7 @@ export function useOverlays({
     const branches = wanted === "" ? [] : wanted.split("\n");
     void Promise.all(
       branches.map(async (branch) => {
-        const result = await backend.branchScene(branch, storeyId);
+        const result = await backend.branchScene(branch, storeyId, savedViewId);
         return [branch, result.status === "ok" ? result.data : null] as const;
       }),
     ).then((answers) => {
@@ -58,7 +60,7 @@ export function useOverlays({
     return () => {
       current = false;
     };
-  }, [backend, storeyId, wanted, reload]);
+  }, [backend, storeyId, savedViewId, wanted, reload]);
   return useMemo(
     () =>
       overlaid.flatMap((branch): ViewportOverlay[] => {

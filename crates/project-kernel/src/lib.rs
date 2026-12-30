@@ -40,6 +40,7 @@ mod id_rewrite;
 mod id_scheme;
 mod intersection_group;
 mod layer_lock;
+mod layer_states;
 mod line_types;
 mod merge;
 mod model_view_options;
@@ -177,6 +178,7 @@ pub use id_scheme::{
     is_branch_id,
 };
 pub use intersection_group::JoinBody;
+pub use layer_states::{LayerStates, layer_states};
 pub use line_types::{Dash, LineType, LineTypeKind, LineTypeScale, derive_line_types};
 pub use merge::{ArrivalInMain, IdMove, MainId, arrive_in_main};
 pub use merge::{

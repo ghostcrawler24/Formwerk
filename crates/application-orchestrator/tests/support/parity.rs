@@ -311,6 +311,7 @@ fn play(
                 &arg::<String>(args, 0),
                 &arg(args, 1),
                 arg::<Option<String>>(args, 2).as_deref(),
+                arg::<Option<String>>(args, 3).as_deref(),
             )
             .map(|compared| compare_scene_view(&compared))
             .map_err(ErrorMessage::from);
@@ -355,7 +356,11 @@ fn play(
     // The floor plan of a view on a Model Branch (#385) answers as a project state holds it.
     if method == "branchScene" {
         return orchestrator
-            .branch_scene(&arg::<String>(args, 0), &arg::<String>(args, 1))
+            .branch_scene(
+                &arg::<String>(args, 0),
+                &arg::<String>(args, 1),
+                arg::<Option<String>>(args, 2).as_deref(),
+            )
             .map(|scene| scene_view(&serde_json::to_value(scene).expect("a scene is JSON")))
             .map_err(ErrorMessage::from);
     }

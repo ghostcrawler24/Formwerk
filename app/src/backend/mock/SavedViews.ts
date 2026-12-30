@@ -19,7 +19,8 @@ import type {
   ViewCombination,
 } from "../BackendClient";
 import type { JsonValue } from "../bindings";
-import { MOCK_ATTRIBUTE_KINDS } from "./Attributes";
+import { MOCK_ATTRIBUTE_KINDS, type MockAttributes } from "./Attributes";
+import { layerStates, type MockLayerStates } from "./LayerStates";
 import {
   changedTo,
   highestNumber,
@@ -45,20 +46,39 @@ const COMBINATIONS: readonly (readonly [field: string, kind: CadAttributeKind])[
   ["layerCombinationRef", "layerCombination"],
 ];
 
+/** What a floor plan is drawn with, like `PlanDisplay` of the core. */
+export interface MockPlanDisplay {
+  /** The Pen Set named, `null` for the standard. */
+  readonly penSetId: string | null;
+  /** What the Layer Combination named says of the Layers (#599), `null` for them as they are. */
+  readonly layers: MockLayerStates | null;
+}
+
 /** What the floor plans of an answer are drawn with (#583), like `PlanViews` of the core. */
 export interface MockPlans {
-  /** The Pen Set named for the floor plan of a Storey, by the ID of the Storey. */
-  readonly storeys: ReadonlyMap<string, string>;
+  /** Of each Storey, by its ID; one that is missing has the standards. */
+  readonly storeys: ReadonlyMap<string, MockPlanDisplay>;
   /** The open Saved Views, in the order they were opened. */
   readonly open: readonly {
     readonly viewId: string;
     readonly storeyId: string;
-    readonly penSetId: string | null;
+    readonly display: MockPlanDisplay;
   }[];
 }
 
 /** Every floor plan with the standards and no Saved View open, e.g. for a merge. */
 export const STANDARD_PLANS: MockPlans = { storeys: new Map(), open: [] };
+
+/** A floor plan with the standards. */
+export const STANDARD_DISPLAY: MockPlanDisplay = { penSetId: null, layers: null };
+
+/** What a view with `settings` is drawn with, in the project with `attributes`. */
+function displayOf(attributes: MockAttributes, settings: SavedViewSettings): MockPlanDisplay {
+  return {
+    penSetId: combinationOf(settings, "penSet"),
+    layers: layerStates(attributes, combinationOf(settings, "layerCombination")),
+  };
+}
 
 /** The label of `kind` in the kernel's messages, e.g. „Pen Set“. */
 function labelOf(kind: CadAttributeKind): string {
@@ -92,6 +112,11 @@ function asSaved(
   saved: SavedViewSettings,
 ): ProjectSavedView {
   return { id, name, viewId, saved, shown: structuredClone(saved), unsaved: false };
+}
+
+/** The core's message for the Saved View `id` without a floor plan to show. */
+export function savedViewWithoutPlan(id: string): string {
+  return `Den Grundriss der Saved View „${id}“ gibt es nicht.`;
 }
 
 /** Path of the record of the Saved View `id`, as the kernel writes it. */
@@ -339,7 +364,7 @@ export class MockViewSessions {
       return `invalid change: ${id} is no Saved View`;
     }
     if (storeyOf(project, savedView) === null) {
-      return `Den Grundriss der Saved View „${id}“ gibt es nicht.`;
+      return savedViewWithoutPlan(id);
     }
     if (!this.#open.includes(id)) {
       this.#open = [...this.#open, id];
@@ -386,13 +411,12 @@ export class MockViewSessions {
     );
   }
 
-  /** What the floor plans of `project` are drawn with. */
-  plans(project: ProjectState): MockPlans {
-    const storeys = new Map<string, string>();
+  /** What the floor plans of the project `state` are drawn with. */
+  plans({ project, attributes }: MockProjectState): MockPlans {
+    const storeys = new Map<string, MockPlanDisplay>();
     for (const { id, storeyId } of views(project)) {
-      const penSetId = combinationOf(this.#shown(id, standardSettings()), "penSet");
-      if (storeyId !== null && penSetId !== null && !storeys.has(storeyId)) {
-        storeys.set(storeyId, penSetId);
+      if (storeyId !== null && !storeys.has(storeyId)) {
+        storeys.set(storeyId, displayOf(attributes, this.#shown(id, standardSettings())));
       }
     }
     const open = this.#open.flatMap((viewId) => {
@@ -400,9 +424,23 @@ export class MockViewSessions {
       const storeyId = savedView === undefined ? null : storeyOf(project, savedView);
       return savedView === undefined || storeyId === null
         ? []
-        : [{ viewId, storeyId, penSetId: combinationOf(this.#shown(viewId, savedView.saved), "penSet") }];
+        : [
+            {
+              viewId,
+              storeyId,
+              display: displayOf(attributes, this.#shown(viewId, savedView.saved)),
+            },
+          ];
     });
     return { storeys, open };
+  }
+
+  /** What the Saved View `id` of `state` is drawn with, open or not; the core's message without it. */
+  display({ project, attributes }: MockProjectState, id: string): MockPlanDisplay | string {
+    const savedView = savedViews(project).find((savedView) => savedView.id === id);
+    return savedView === undefined
+      ? `invalid change: ${id} is no Saved View`
+      : displayOf(attributes, this.#shown(id, savedView.saved));
   }
 
   /** `project` with its Saved Views as they are shown. */

@@ -281,7 +281,7 @@ test("where every component is drawn, the core is not asked what a selection may
   await openPlan(garden);
   await selectInPanel(FREEFORM);
   await expectHint(FREEFORM);
-  expect(askedInGarden).toHaveBeenCalledExactlyOnceWith([], null);
+  expect(askedInGarden).toHaveBeenCalledExactlyOnceWith([], null, null);
 });
 
 test("the infobox names the ID a Freiform had before as its earlier ID, not as a Branch ID (#553)", async () => {

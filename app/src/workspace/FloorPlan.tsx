@@ -114,6 +114,7 @@ export function floorPlanTitle(storey: ProjectStorey): string {
 export function FloorPlan({
   label,
   storey,
+  savedViewId = null,
   storeys,
   scene,
   sceneBelow = null,
@@ -150,6 +151,8 @@ export function FloorPlan({
   /** The name of the drawing; left out, the title of the floor plan of `storey`. */
   label?: string;
   storey: ProjectStorey;
+  /** The Saved View the plan shows, by whose Layers searches and overlays go (#599). */
+  savedViewId?: string | null;
   storeys: readonly ProjectStorey[];
   scene: StoreyScene;
   /** The scene of the Storey below, shown pale under `scene`; `null` or left out: none. */
@@ -210,6 +213,7 @@ export function FloorPlan({
   const proposal = useAiPreview()?.scenes.find((scene) => scene.storeyId === storey.id) ?? null;
   const tools = useTools({
     storeyId: storey.id,
+    savedViewId,
     scene,
     cancelInputSignal,
     aids,
@@ -220,7 +224,14 @@ export function FloorPlan({
   });
   // The components a panel or an entry of the AI last moved the plan to (#347, #522).
   const [revealed, reveal] = useReveal((entityId) => placeOf(scene, entityId));
-  useSelectionTarget(selectionTargets, storey.id, tools.selection, tools.within, reveal);
+  useSelectionTarget(
+    selectionTargets,
+    storey.id,
+    tools.selection,
+    tools.within,
+    reveal,
+    savedViewId,
+  );
   const { userOrigin } = aids;
   // Where the last click in the plan was, in px from its top left corner, for the Pet
   // Palette, which a click there opens; a click on the palette itself is none in the plan.
@@ -289,6 +300,7 @@ export function FloorPlan({
   // The overlaid branches as thin lines under the plan (#392), and the branches to choose.
   const overlays = useOverlays({
     storeyId: storey.id,
+    savedViewId,
     overlaid,
     seen: seenBranches,
     reload: scene,
@@ -355,7 +367,7 @@ export function FloorPlan({
         />
         <CommentBubbles
           project={project}
-          storey={storey}
+          scene={scene}
           camera={camera}
           onShow={(threadId) => {
             onShowThread(threadId);

@@ -3,7 +3,7 @@
 //! auswählen* and the AI selection of M10 use this one operation. It reads the open project
 //! only: no change, no Undo Step, no Provenance Log entry, so it is allowed in Ask Mode.
 
-use project_kernel::{IdAlias, ProjectSnapshot};
+use project_kernel::{IdAlias, LayerStates, ProjectSnapshot};
 use serde::{Deserialize, Serialize};
 
 use crate::projects::kernel_error;
@@ -49,13 +49,15 @@ impl Orchestrator {
     /// `criteria` hit, in the order of the project (none: every component); with `storey`,
     /// only those whose Base Storey it is. A component the floor plan does not show (on a hidden
     /// Layer, hidden by the Umbau-Filter or an Override-Regel) or on a locked Layer is not among
-    /// them (#171, #326, #590), though the kernel evaluates the criteria for it. It changes
+    /// them (#171, #326, #590), though the kernel evaluates the criteria for it. With
+    /// `saved_view`, what the floor plan of that Saved View shows counts, by its Layer
+    /// Combination (#599); a Layer is locked as the project has it all the same. It changes
     /// nothing and is no Undo Step.
     ///
-    /// An error without an open project, or for invalid criteria (an unknown field or
-    /// operator, an operator the field does not have, a value of the wrong kind) with the
-    /// kernel's reason („invalid criteria: criterion 2: …“). A Layer, Assembly, Building
-    /// Material or Storey that does not exist is no error; it hits nothing.
+    /// An error without an open project, for an ID that is no Saved View, or for invalid
+    /// criteria (an unknown field or operator, an operator the field does not have, a value of
+    /// the wrong kind) with the kernel's reason („invalid criteria: criterion 2: …“). A Layer,
+    /// Assembly, Building Material or Storey that does not exist is no error; it hits nothing.
     ///
     /// The AI also selects by `connectedTo`, `insideArea` and `touchesArea` (#520, see
     /// [`project_kernel::Criterion`]); *Suchen & Auswählen* does not offer them. A wall for
@@ -64,17 +66,25 @@ impl Orchestrator {
         &self,
         criteria: &[Criterion],
         storey: Option<&str>,
+        saved_view: Option<&str>,
     ) -> Result<Vec<String>, OrchestratorError> {
-        self.select_by_criteria_in(&self.current_project()?.snapshot, criteria, storey)
+        let snapshot = &self.current_project()?.snapshot;
+        let layers = match saved_view {
+            Some(id) => self.saved_view_display(id)?.layers,
+            None => None,
+        };
+        self.select_by_criteria_in(snapshot, criteria, storey, layers.as_ref())
     }
 
     /// [`Self::select_by_criteria`] in the state `snapshot` of the open project, e.g. with the
-    /// proposals of an order of the AI (#564).
+    /// proposals of an order of the AI (#564), for a view whose Layer Combination says `layers`
+    /// of the Layers.
     pub(crate) fn select_by_criteria_in(
         &self,
         snapshot: &ProjectSnapshot,
         criteria: &[Criterion],
         storey: Option<&str>,
+        layers: Option<&LayerStates>,
     ) -> Result<Vec<String>, OrchestratorError> {
         let project = self.current_project()?;
         let criteria: Vec<project_kernel::Criterion> = criteria
@@ -87,7 +97,8 @@ impl Orchestrator {
         // hidden by the Umbau-Filter (#326) or an Override-Regel (#590), and on no locked Layer.
         let hidden_statuses = self.hidden_renovation_statuses();
         let looks = self.rule_display().looks(snapshot);
-        let shown = ShownComponents::of(snapshot, None, &hidden_statuses, &looks);
+        let as_in_view = layers.and_then(|layers| snapshot.with_layer_states(layers));
+        let shown = ShownComponents::of(snapshot, as_in_view.as_ref(), &hidden_statuses, &looks);
         let locked = project_kernel::objects_on_locked_layers(snapshot);
         Ok(hits
             .into_iter()

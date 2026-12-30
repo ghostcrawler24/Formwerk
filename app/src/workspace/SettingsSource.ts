@@ -67,7 +67,9 @@ export function projectSource(
       }
       // Those only 3D shows too, since an Override-Regel hides them in the plan (#590).
       const { planHiddenSlabs: slabs, planHiddenOpenings: openings } = state.data.allStoreysScene;
-      return [...state.data.scenes, { slabs, openings }];
+      // And those of the open Saved Views: one shows what lies on a Layer hidden elsewhere (#599).
+      const ofViews = (state.data.viewScenes ?? []).map(({ scene }) => scene);
+      return [...state.data.scenes, { slabs, openings }, ...ofViews];
     },
   };
 }

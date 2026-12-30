@@ -4562,11 +4562,11 @@ fn branch_floor_plan() {
             call("modelCommit", json!(["Höher, ohne wall-002", ""])),
             call("switchBranch", json!(["main"])),
             call("createWall", json!([wall([0.0, 6.0], [4.0, 6.0])])),
-            call("branchScene", json!(["variante", "storey-ground"])),
-            call("branchScene", json!(["main", "storey-ground"])),
+            call("branchScene", json!(["variante", "storey-ground", null])),
+            call("branchScene", json!(["main", "storey-ground", null])),
             call("branches", json!([])),
-            call("branchScene", json!(["skizze", "storey-ground"])),
-            call("branchScene", json!(["variante", "storey-x"])),
+            call("branchScene", json!(["skizze", "storey-ground", null])),
+            call("branchScene", json!(["variante", "storey-x", null])),
         ],
     );
 }
@@ -4834,7 +4834,7 @@ fn vergleich_working_changes() {
             call("modelCommit", json!(["Drei Wände", ""])),
             call(
                 "compareScene",
-                json!(["storey-ground", last_commit(), null]),
+                json!(["storey-ground", last_commit(), null, null]),
             ),
             call(
                 "changeObjectParameters",
@@ -4844,14 +4844,17 @@ fn vergleich_working_changes() {
             call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
             call(
                 "compareScene",
-                json!(["storey-ground", last_commit(), null]),
+                json!(["storey-ground", last_commit(), null, null]),
             ),
             call("undo", json!([])),
             call(
                 "compareScene",
-                json!(["storey-ground", last_commit(), null]),
+                json!(["storey-ground", last_commit(), null, null]),
             ),
-            call("compareScene", json!(["storey-x", last_commit(), null])),
+            call(
+                "compareScene",
+                json!(["storey-x", last_commit(), null, null]),
+            ),
         ],
     );
 }
@@ -4882,7 +4885,7 @@ fn vergleich_gegen_branch() {
             call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
             call(
                 "compareScene",
-                json!(["storey-ground", { "kind": "branch", "name": "variante" }, null]),
+                json!(["storey-ground", { "kind": "branch", "name": "variante" }, null, null]),
             ),
             call(
                 "compareModelScene",
@@ -4890,16 +4893,16 @@ fn vergleich_gegen_branch() {
             ),
             call(
                 "compareScene",
-                json!(["storey-ground", last_commit(), "variante"]),
+                json!(["storey-ground", last_commit(), "variante", null]),
             ),
             call("compareModelScene", json!([last_commit(), "variante"])),
             call(
                 "compareScene",
-                json!(["storey-ground", { "kind": "branch", "name": "skizze" }, null]),
+                json!(["storey-ground", { "kind": "branch", "name": "skizze" }, null, null]),
             ),
             call(
                 "compareScene",
-                json!(["storey-x", last_commit(), "variante"]),
+                json!(["storey-x", last_commit(), "variante", null]),
             ),
         ],
     );
@@ -5664,6 +5667,130 @@ fn the_mock_draws_each_open_saved_view_with_its_own_pen_set() {
             close("saved-view-001"),
             close("saved-view-009"),
             open("saved-view-001"),
+        ],
+    );
+}
+
+/// The mock shows each open Saved View with its Layer Combination like the backend (#599).
+#[test]
+fn the_mock_shows_each_open_saved_view_by_its_layer_combination() {
+    let row = |layer: &str, visible: bool, wireframe: bool, group: f64| {
+        json!([
+            { "key": "layerRef", "value": layer },
+            { "key": "visible", "value": visible },
+            { "key": "locked", "value": false },
+            { "key": "wireframe", "value": wireframe },
+            { "key": "intersectionGroup", "value": group }
+        ])
+    };
+    let combination = |name: &str, facing: Value| {
+        json!({
+            "action": "create",
+            "kind": "layerCombination",
+            "settings": [
+                { "key": "name", "value": name },
+                { "key": "layers", "value": [row("layer-001", true, false, 1.0), facing] }
+            ]
+        })
+    };
+    let on_layer_002 = |mut wall: Value| {
+        let parameters = wall["parameters"].as_array_mut().expect("a list");
+        parameters.push(json!({ "key": "layerRef", "value": "layer-002" }));
+        wall
+    };
+    let create = |name: &str, combinations: Value| {
+        call(
+            "createSavedView",
+            json!([{ "viewId": "view-001", "name": name, "scale": 50.0, "combinations": combinations }]),
+        )
+    };
+    let set = |id: &str, combination: &str| {
+        call(
+            "changeSavedView",
+            json!([id, [{ "setting": "combination", "kind": "layerCombination", "id": combination }]]),
+        )
+    };
+    let compare = |saved_view: Value| {
+        call(
+            "compareScene",
+            json!(["storey-ground", last_commit(), null, saved_view]),
+        )
+    };
+    check_parity(
+        "saved-view-layer-kombination",
+        "Layer-Kombination in der Saved View (#599): zwei Wände auf zwei Layern mit einer Ecke; „Tragwerk“ blendet den zweiten Layer aus, „Getrennt“ zeigt ihn in Verschneidungsgruppe 0. Umbau zeigt „Tragwerk“, Übersicht erst die Layer des Projekts, dann „Getrennt“, eine unbekannte ist abgelehnt; der Grundriss des Geschosses bleibt. Vergleich und Grundriss von main lassen weg, was die Saved View ausblendet, eine unbekannte Saved View ist ein Fehler. Eine geänderte Kombination ändert die Saved View, ohne sie gelten die Layer des Projekts mit einer Warnung; Rückgängig.",
+        &[
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "layer",
+                    "settings": [
+                        { "key": "name", "value": "Vorsatzschale" },
+                        { "key": "visible", "value": true }
+                    ]
+                }]]),
+            ),
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call(
+                "createWall",
+                json!([on_layer_002(connected(
+                    wall([4.0, 0.0], [4.0, 3.0]),
+                    json!({ "start": [{ "wallId": "wall-001", "end": "end" }], "end": [] }),
+                ))]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[
+                    combination("Tragwerk", row("layer-002", false, false, 1.0)),
+                    combination("Getrennt", row("layer-002", true, true, 0.0))
+                ]]),
+            ),
+            create(
+                "Umbau",
+                json!([{ "kind": "layerCombination", "id": "layer-combination-001" }]),
+            ),
+            create("Übersicht", json!([])),
+            call("modelCommit", json!(["Start", ""])),
+            call("openSavedView", json!(["saved-view-001"])),
+            call("openSavedView", json!(["saved-view-002"])),
+            set("saved-view-002", "layer-combination-002"),
+            set("saved-view-002", "layer-combination-009"),
+            call(
+                "changeObjectParameters",
+                json!([["wall-001", "wall-002"], [{ "key": "height", "value": 3.0 }]]),
+            ),
+            compare(json!("saved-view-001")),
+            compare(json!("saved-view-002")),
+            compare(Value::Null),
+            compare(json!("saved-view-009")),
+            call(
+                "branchScene",
+                json!(["main", "storey-ground", "saved-view-001"]),
+            ),
+            call(
+                "branchScene",
+                json!(["main", "storey-ground", "saved-view-009"]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "change",
+                    "id": "layer-combination-001",
+                    "settings": [{
+                        "key": "layers",
+                        "value": [
+                            row("layer-001", false, false, 1.0),
+                            row("layer-002", true, false, 1.0)
+                        ]
+                    }]
+                }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{ "action": "delete", "id": "layer-combination-001" }]]),
+            ),
+            call("undo", json!([])),
         ],
     );
 }

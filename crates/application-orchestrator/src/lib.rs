@@ -218,7 +218,7 @@ pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
 pub use state::{DiagnosticSeverity, ProjectDiagnostic, ProjectState, ProjectStorey};
 pub use state::{ProjectIdAlias, ProjectPenSet, ProjectRenovationFilter, ProjectView};
-pub use state::{ProjectModelViewOptions, ProjectOverrideRule};
+pub use state::{ProjectLayerCombination, ProjectModelViewOptions, ProjectOverrideRule};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use wall_adjust::WallAdjust;

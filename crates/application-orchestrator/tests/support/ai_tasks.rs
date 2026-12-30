@@ -1350,7 +1350,7 @@ fn evaluate(
 ) -> AiTestCheck {
     let hits = |criteria: &[Criterion], storey: Option<&str>| {
         orchestrator
-            .select_by_criteria(criteria, storey)
+            .select_by_criteria(criteria, storey, None)
             .map_err(|error| error.to_string())
     };
     let (met, found) = match check {

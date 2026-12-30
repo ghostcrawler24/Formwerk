@@ -5,13 +5,20 @@
 //! what it has saved and what was set since. A closed Saved View has no scene and costs
 //! nothing; the bodies are shared by all scenes, so each is built once.
 //!
+//! The Layer Combination of a view (#599) makes another state of the project, with the Layers as
+//! it says: the scene of the view shows that state, and the bodies it needs besides stay in
+//! memory beside those of the others.
+//!
 //! A further setting that changes the drawing is a field of [`PlanDisplay`].
 
 use std::collections::HashMap;
 
-use project_kernel::{CadAttributeKind, ProjectSnapshot, SavedViewSettings};
+use project_kernel::{
+    CadAttributeKind, LayerStates, ProjectSnapshot, SavedViewSettings, layer_states,
+};
 
 use crate::progress::Progress;
+use crate::projects::kernel_error;
 use crate::scene::{ProjectScenes, RenovationDisplay, RuleDisplay};
 use crate::state_scene::StatePainter;
 use crate::{OpenProject, Orchestrator, OrchestratorError, ProjectState};
@@ -21,15 +28,22 @@ use crate::{OpenProject, Orchestrator, OrchestratorError, ProjectState};
 pub(crate) struct PlanDisplay {
     /// The ID of the Pen Set named, if one is; see [`Self::pen_set`].
     pen_set: Option<String>,
+    /// What the Layer Combination named says of the Layers (#599); `None` for the Layers as the
+    /// project has them, also with one the project lacks. From the open project, so that it
+    /// holds for another state too, e.g. a commit from before the combination.
+    pub(crate) layers: Option<LayerStates>,
 }
 
 impl PlanDisplay {
-    /// What a view with `settings` is drawn with.
-    pub(crate) fn of(settings: &SavedViewSettings) -> Self {
+    /// What a view of `snapshot` with `settings` is drawn with.
+    pub(crate) fn of(snapshot: &ProjectSnapshot, settings: &SavedViewSettings) -> Self {
         Self {
             pen_set: settings
                 .combination(CadAttributeKind::PenSet)
                 .map(str::to_string),
+            layers: settings
+                .combination(CadAttributeKind::LayerCombination)
+                .and_then(|id| layer_states(snapshot, id)),
         }
     }
 
@@ -66,6 +80,9 @@ pub(crate) struct PlanViews {
     pub(crate) storeys: HashMap<String, PlanDisplay>,
     /// The Saved Views open, in the order they were opened.
     pub(crate) open: Vec<OpenView>,
+    /// The Layers of further views, of which no scene is asked for now: what is in memory for
+    /// them stays there, so that going back to one of them builds nothing again (#599).
+    pub(crate) kept: Vec<LayerStates>,
 }
 
 impl PlanViews {
@@ -78,6 +95,33 @@ impl PlanViews {
     pub(crate) fn without_open(mut self) -> Self {
         self.open.clear();
         self
+    }
+
+    /// The floor plans of the Storeys, one of them with the display given for its ID; the Layers
+    /// of all others are kept.
+    fn seen_with(mut self, seen: Option<(&str, PlanDisplay)>) -> Self {
+        let mut unseen: Vec<PlanDisplay> = self.open.drain(..).map(|view| view.display).collect();
+        if let Some((storey_id, display)) = seen {
+            unseen.extend(self.storeys.insert(storey_id.to_string(), display));
+        }
+        self.kept
+            .extend(unseen.into_iter().filter_map(|display| display.layers));
+        self
+    }
+
+    /// What the Layer Combinations of the views to draw say of the Layers, each once.
+    pub(crate) fn layers(&self) -> Vec<&LayerStates> {
+        let displays = self
+            .storeys
+            .values()
+            .chain(self.open.iter().map(|view| &view.display));
+        let mut layers: Vec<&LayerStates> = Vec::new();
+        for states in displays.filter_map(|display| display.layers.as_ref()) {
+            if !layers.contains(&states) {
+                layers.push(states);
+            }
+        }
+        layers
     }
 }
 
@@ -120,12 +164,29 @@ impl Orchestrator {
     }
 
     /// What the floor plan of each Storey of the open project is drawn with, for the same
-    /// Storeys in another state, e.g. a commit; the standards without an open project.
-    pub(crate) fn storey_views(&self) -> PlanViews {
-        self.open_project
-            .as_ref()
-            .map_or_else(PlanViews::default, |open| {
-                self.view_sessions.plans(&open.snapshot).without_open()
-            })
+    /// Storeys in another state, e.g. a commit; with `seen_in`, the ID of a Storey and of a
+    /// Saved View, that Storey as the Saved View is shown (#599). An error means there is no open
+    /// project or the ID is no Saved View.
+    pub(crate) fn storey_views(
+        &self,
+        seen_in: Option<(&str, &str)>,
+    ) -> Result<PlanViews, OrchestratorError> {
+        let snapshot = &self.current_project()?.snapshot;
+        let seen = match seen_in {
+            Some((storey_id, saved_view)) => {
+                Some((storey_id, self.saved_view_display(saved_view)?))
+            }
+            None => None,
+        };
+        Ok(self.view_sessions.plans(snapshot).seen_with(seen))
+    }
+
+    /// What the Saved View `id` of the open project is drawn with now. An error means there is
+    /// no open project or `id` is no Saved View.
+    pub(crate) fn saved_view_display(&self, id: &str) -> Result<PlanDisplay, OrchestratorError> {
+        let snapshot = &self.current_project()?.snapshot;
+        self.view_sessions
+            .display(snapshot, id)
+            .map_err(|error| kernel_error(snapshot.root(), error))
     }
 }

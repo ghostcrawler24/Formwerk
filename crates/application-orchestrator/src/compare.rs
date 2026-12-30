@@ -9,7 +9,9 @@
 //! The 3D view (#390) marks the same way over all Storeys. The base can also be the last
 //! commit of another branch or a commit of the history, and a view on another branch compares
 //! the last commit of that branch instead of the open project (#394). A commit from before the
-//! migration of the old Freeforms (#553) is compared with the IDs they have since.
+//! migration of the old Freeforms (#553) is compared with the IDs they have since. In a Saved
+//! View the floor plan is compared as that is shown (#599): what its Layer Combination hides is
+//! neither marked nor drawn from the base.
 
 use std::sync::Arc;
 
@@ -105,24 +107,23 @@ impl Orchestrator {
     /// The floor plan of the Storey `storey_id` of the open project compared with `base`, as
     /// it is now, also after a change not committed; with `branch`, the floor plan of a view on
     /// that branch (#385): the state of its last commit compared, without the Working Changes.
-    /// An error for a branch that does not exist or has no commit, and for a Storey the state
-    /// compared does not have.
+    /// With `saved_view`, the floor plan of that Saved View, as it is shown now, with its Pen Set
+    /// and by its Layer Combination (#599).
+    /// An error for a branch that does not exist or has no commit, for a Storey the state
+    /// compared does not have, and for a Saved View that does not exist or, without `branch`,
+    /// is not open.
     pub fn compare_scene(
         &mut self,
         storey_id: &str,
         base: &CompareBase,
         branch: Option<&str>,
+        saved_view: Option<&str>,
     ) -> Result<CompareScene, OrchestratorError> {
         let compared = self.compared(base, branch)?;
+        let views = self.storey_views(saved_view.map(|id| (storey_id, id)))?;
         let scene = match &compared.subject {
-            Some((commit_id, _)) => self.commit_storey(commit_id, storey_id)?,
-            None => self
-                .current_project()?
-                .scenes
-                .per_storey
-                .iter()
-                .find(|scene| scene.storey_id == storey_id)
-                .cloned(),
+            Some((commit_id, _)) => self.commit_storey(commit_id, storey_id, saved_view)?,
+            None => self.drawn_storey(storey_id, saved_view)?.cloned(),
         }
         .ok_or_else(|| OrchestratorError::StoreyMissing {
             storey_id: storey_id.to_string(),
@@ -134,7 +135,7 @@ impl Orchestrator {
                     .subject
                     .as_ref()
                     .map(|(_, subject)| subject.as_ref());
-                let (painter, states) = self.base_painter(view);
+                let (painter, states) = self.base_painter(views, view);
                 painter.storey(states, key.clone(), base, storey_id)
             }
             None => None,
@@ -151,6 +152,32 @@ impl Orchestrator {
         })
     }
 
+    /// The scene of the Storey `storey_id` of the open project as its floor plan has it, or as
+    /// the open Saved View `saved_view` has it; `None` if there is no such Storey. An error for
+    /// a Saved View that is not open.
+    fn drawn_storey(
+        &self,
+        storey_id: &str,
+        saved_view: Option<&str>,
+    ) -> Result<Option<&StoreyScene>, OrchestratorError> {
+        let scenes = &self.current_project()?.scenes;
+        let scene = match saved_view {
+            Some(id) => {
+                let view = scenes
+                    .per_view
+                    .iter()
+                    .find(|view| view.view_id == id)
+                    .ok_or_else(|| OrchestratorError::ViewMissing { id: id.to_string() })?;
+                Some(&view.scene).filter(|scene| scene.storey_id == storey_id)
+            }
+            None => scenes
+                .per_storey
+                .iter()
+                .find(|scene| scene.storey_id == storey_id),
+        };
+        Ok(scene)
+    }
+
     /// The 3D view of the open project compared with `base` (#390, #394), as it is now, also
     /// after a change not committed: the marks of every component of all Storeys, what was
     /// deleted and the old state of what was changed drawn from the commit as its 3D view has
@@ -163,6 +190,7 @@ impl Orchestrator {
         branch: Option<&str>,
     ) -> Result<CompareModelScene, OrchestratorError> {
         let compared = self.compared(base, branch)?;
+        let views = self.storey_views(None)?;
         let scene = match &compared.subject {
             Some((commit_id, _)) => self.commit_model_scene(commit_id)?,
             None => self.current_project()?.scenes.all_storeys.clone(),
@@ -173,7 +201,7 @@ impl Orchestrator {
                     .subject
                     .as_ref()
                     .map(|(_, subject)| subject.as_ref());
-                let (painter, states) = self.base_painter(view);
+                let (painter, states) = self.base_painter(views, view);
                 painter.all_storeys(states, key.clone(), base)
             }
             None => AllStoreysScene::default(),

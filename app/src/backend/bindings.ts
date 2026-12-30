@@ -400,12 +400,14 @@ async workingChanges() : Promise<Result<WorkingChanges, ErrorMessage>> {
  * Summary as in `working_changes`, and the mark of every component of the Storey that was
  * added, deleted or changed; what was deleted and the old state of what was changed come
  * as the base has them, drawn like the floor plan (Pen Set, Umbau-Filter). It changes
- * nothing. An error without an open project, with an unknown Storey and for a branch that
- * does not exist or has no commit.
+ * nothing. With `saved_view`, the floor plan of that Saved View (#599): drawn as it is shown,
+ * and without what its Layer Combination hides. An error without an open project, with an
+ * unknown Storey, for a branch that does not exist or has no commit and for a Saved View that
+ * does not exist or, without `branch`, is not open.
  */
-async compareScene(storeyId: string, base: CompareBase, branch: string | null) : Promise<Result<CompareScene, ErrorMessage>> {
+async compareScene(storeyId: string, base: CompareBase, branch: string | null, savedView: string | null) : Promise<Result<CompareScene, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("compare_scene", { storeyId, base, branch }) };
+    return { status: "ok", data: await TAURI_INVOKE("compare_scene", { storeyId, base, branch, savedView }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -874,12 +876,14 @@ async createComment(objectRefs: string[], text: string) : Promise<Result<ChangeR
 /**
  * The floor plan of the Storey `storey_id` on the Model Branch `branch` (#385), from the
  * state of its last commit, without a checkout, only to look at; on the current branch
- * without its Working Changes. An error for a branch that does not exist or has no commit
- * yet, and for a Storey its state lacks.
+ * without its Working Changes. With `saved_view`, drawn as that Saved View of the open project
+ * is shown, e.g. by its Layer Combination (#599), for what is laid over it. An error for a
+ * branch that does not exist or has no commit yet, for a Storey its state lacks and for an ID
+ * that is no Saved View.
  */
-async branchScene(branch: string, storeyId: string) : Promise<Result<StoreyScene, ErrorMessage>> {
+async branchScene(branch: string, storeyId: string, savedView: string | null) : Promise<Result<StoreyScene, ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("branch_scene", { branch, storeyId }) };
+    return { status: "ok", data: await TAURI_INVOKE("branch_scene", { branch, storeyId, savedView }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1316,11 +1320,12 @@ async sprayToolPresets(entityId: string) : Promise<Result<ChangeResult, ErrorMes
  * no Provenance Log entry; *Suchen & Auswählen*, *Alle gleichen auswählen* and the AI of
  * M10 use it. An error without an open project, or for invalid criteria with the Project
  * Kernel's reason („invalid criteria: criterion 2: …“); a reference to a missing entry is
- * none, it hits nothing.
+ * none, it hits nothing. With `saved_view`, only what the floor plan of that Saved View shows,
+ * by its Layer Combination (#599); a Layer is locked as the project has it.
  */
-async selectByCriteria(criteria: Criterion[], storey: string | null) : Promise<Result<string[], ErrorMessage>> {
+async selectByCriteria(criteria: Criterion[], storey: string | null, savedView: string | null) : Promise<Result<string[], ErrorMessage>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("select_by_criteria", { criteria, storey }) };
+    return { status: "ok", data: await TAURI_INVOKE("select_by_criteria", { criteria, storey, savedView }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -5087,6 +5092,18 @@ current: string;
  */
 pending: boolean }
 /**
+ * A Layer Combination of the open project, to choose for a Saved View.
+ */
+export type ProjectLayerCombination = { 
+/**
+ * ID of the combination, e.g. `layer-combination-001`.
+ */
+id: string; 
+/**
+ * Name of the combination, e.g. „Umbau“.
+ */
+name: string }
+/**
  * Modellansichtsoptionen of the open project, to choose for the session.
  */
 export type ProjectModelViewOptions = { 
@@ -5273,6 +5290,11 @@ activeOverrideRules?: string[];
  * The project's Override-Regeln in the order of `cad/override-rules.json`.
  */
 overrideRules?: ProjectOverrideRule[]; 
+/**
+ * The project's Layer Combinations in the order of `cad/layer-combinations.json`, of which a
+ * Saved View can name one (#599).
+ */
+layerCombinations?: ProjectLayerCombination[]; 
 /**
  * The current branch, from before the ID system of ADR 0019, that opening did not migrate
  * because it has Working Changes (#465): the UI asks as before a switch (*Erst
@@ -6358,7 +6380,13 @@ export type ViewScene = {
 /**
  * ID of the Saved View, e.g. `saved-view-001`.
  */
-viewId: string; scene: StoreyScene }
+viewId: string; scene: StoreyScene; 
+/**
+ * The scene of the Storey directly below it with the Layers of its Layer Combination (#599),
+ * for what shows through; left out where the view has none, so that it is the one of
+ * `scenes`, and for the lowest Storey.
+ */
+sceneBelow?: StoreyScene | null }
 /**
  * The unit of volumes: cubic metres.
  */

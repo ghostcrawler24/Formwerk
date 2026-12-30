@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from "react";
 import type {
   CommentThread,
   ProjectState,
-  ProjectStorey,
   SceneOpening,
   SceneSlab,
   SceneWall,
@@ -23,12 +22,13 @@ import "./CommentBubbles.css";
  */
 export function CommentBubbles({
   project,
-  storey,
+  scene,
   camera,
   onShow,
 }: {
   project: ProjectState;
-  storey: ProjectStorey;
+  /** The scene the plan shows, in a Saved View that of its own (#599). */
+  scene: StoreyScene;
   /** What the plan shows now; `null` before it has reported. */
   camera: ViewportCamera | null;
   onShow: (threadId: string) => void;
@@ -48,8 +48,8 @@ export function CommentBubbles({
   }, [backend, project]);
 
   const bubbles = useMemo(
-    () => bubblesOf(threads, project.scenes, storey.id),
-    [threads, project.scenes, storey.id],
+    () => bubblesOf(threads, project.scenes, scene),
+    [threads, project.scenes, scene],
   );
   if (camera === null) {
     return null;
@@ -85,24 +85,20 @@ export function CommentBubbles({
 }
 
 /**
- * The bubbles on the Storey `storeyId`: of each open thread the first component in
- * `objectRefs` that any scene has, if the scene of this Storey has it, at its middle.
+ * The bubbles on the plan `here`: of each open thread the first component in `objectRefs` that it
+ * or any of `scenes` has, if it is the one of `here`, at its middle.
  */
 function bubblesOf(
   threads: readonly CommentThread[],
   scenes: readonly StoreyScene[],
-  storeyId: string,
+  here: StoreyScene,
 ): readonly { threadId: string; point: ProjectPoint }[] {
-  const here = scenes.find((scene) => scene.storeyId === storeyId);
-  if (here === undefined) {
-    return [];
-  }
   return threads.flatMap((thread) => {
     if (thread.resolved) {
       return [];
     }
     const first = thread.objectRefs.find((id) =>
-      scenes.some((scene) => placeOf(scene, id) !== null),
+      [here, ...scenes].some((scene) => placeOf(scene, id) !== null),
     );
     const point = first === undefined ? null : placeOf(here, first);
     return point === null ? [] : [{ threadId: thread.id, point }];

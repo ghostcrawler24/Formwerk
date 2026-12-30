@@ -87,14 +87,14 @@ test("a change of the filter hides the components in the plan and in 3D, and not
   const state = await choose.mock.results[0]?.value;
   expect(state.data.allStoreysScene.meshes.map((mesh: { entityId: string }) => mesh.entityId))
     .toEqual(["wall-001", "wall-002"]);
-  const selected = await backend.selectByCriteria([], null);
+  const selected = await backend.selectByCriteria([], null, null);
   expect(selected.status === "ok" && selected.data).toEqual(["wall-001", "wall-002"]);
 
   fireEvent.change(filterChoice(), { target: { value: "renovation-filter-003" } });
   await waitFor(() =>
     expect(viewportContent(plan)?.objectIds).toEqual(["wall-002", "wall-003"]),
   );
-  const demolition = await backend.selectByCriteria([], null);
+  const demolition = await backend.selectByCriteria([], null, null);
   expect(demolition.status === "ok" && demolition.data).toEqual(["wall-002", "wall-003"]);
 
   fireEvent.change(filterChoice(), { target: { value: "renovation-filter-001" } });
@@ -166,7 +166,7 @@ test("an own filter of the editor stands in the choice, hides, and a change of i
   );
   fireEvent.change(filterChoice(), { target: { value: "renovation-filter-004" } });
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-002"]));
-  const selected = await backend.selectByCriteria([], null);
+  const selected = await backend.selectByCriteria([], null, null);
   expect(selected.status === "ok" && selected.data).toEqual(["wall-002"]);
 
   dialog = await openEditor();
