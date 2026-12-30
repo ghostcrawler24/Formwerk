@@ -8,6 +8,7 @@
 //! round, with its checks in `shape.rs` (#439).
 
 pub(crate) mod corner;
+pub(crate) mod details;
 pub(in crate::component) mod fields;
 pub(crate) mod height;
 pub(in crate::component) mod inputs;

@@ -3862,6 +3862,32 @@ fn fenstertyp_zuweisen() {
 }
 
 #[test]
+fn baustoff_eines_details() {
+    let material = json!([{ "key": "frame.materialRef", "value": "material-001" }]);
+    let missing = json!([{ "key": "glazing.materialRef", "value": "material-099" }]);
+    check_parity(
+        "baustoff-eines-details",
+        "Baustoff eines Details (#638): ein Baustoff steht nur im Rahmen eines Fensters und eines \
+         Fenstertyps; ihn löschen (blockiert), dann ein Fenster und ein Typ mit einem Baustoff, \
+         den es nicht gibt (blockiert).",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [6.0, 0.0])])),
+            create_window_type("Holz", material.clone()),
+            call(
+                "createWindow",
+                json!([window_with("wall-001", 1.5, material)]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{ "action": "delete", "id": "material-001" }]]),
+            ),
+            change_window("window-001", missing.clone()),
+            create_window_type("Glas fehlt", missing),
+        ],
+    );
+}
+
+#[test]
 fn fenstertyp_loeschen() {
     check_parity(
         "fenstertyp-loeschen",

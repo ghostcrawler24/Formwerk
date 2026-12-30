@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::cad_attributes::cad_record_text;
 use crate::component::component_module;
+use crate::component::opening::details::{edit_values, own_values};
 use crate::component::types::{
     assign, next_code_among, overrides, read_type_value, reset, type_value_field,
     types_of_component, values_of_component, write_type_value,
@@ -70,14 +71,14 @@ pub(crate) fn save_as_type(
         "values": values_of_component(snapshot, types, json),
     }));
     let mut edits = RecordEdits::new(snapshot);
-    if let Some(json) = edits.object_mut(&save.entity_id) {
+    edit_values(&mut edits, &save.entity_id, |json| {
         assign(
             snapshot,
             types,
             json,
             Some(&ParameterValue::Text(id.clone())),
         );
-    }
+    });
     let mut records = vec![ChangedRecord::new(
         snapshot,
         path,
@@ -105,7 +106,7 @@ pub(crate) fn take_into_type(
     let OpeningTypeValue { entity_id, key } = value;
     let (types, field, entry) = type_value_field(snapshot, entity_id, key)?;
     let (_, _, json) = component(snapshot, entity_id)?;
-    if !overrides(types, &field, json, entry.json()) {
+    if !overrides(types, &field, &own_values(snapshot, json), entry.json()) {
         return Ok(Vec::new());
     }
     let setting = ParameterSetting {
@@ -145,9 +146,9 @@ pub(crate) fn take_into_type(
         )));
     }
     let mut edits = RecordEdits::new(snapshot);
-    if let Some(json) = edits.object_mut(entity_id) {
+    edit_values(&mut edits, entity_id, |json| {
         reset(types, &field, json, taken);
-    }
+    });
     let mut records = vec![ChangedRecord::new(
         snapshot,
         path,
@@ -167,9 +168,9 @@ pub(crate) fn reset_to_type(
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     let (types, field, entry) = type_value_field(snapshot, &value.entity_id, &value.key)?;
     let mut edits = RecordEdits::new(snapshot);
-    if let Some(json) = edits.object_mut(&value.entity_id) {
+    edit_values(&mut edits, &value.entity_id, |json| {
         reset(types, &field, json, entry.json());
-    }
+    });
     let mut records = edits.into_changed_records();
     records.retain(|record| record.before() != record.after());
     Ok(records)

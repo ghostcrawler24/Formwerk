@@ -199,3 +199,42 @@ test("a window gets its type in the infobox, a choice with preview, and takes it
   expect(value("division")).toBe(true);
   expect(value("width")).toBe(1.2);
 });
+
+// Like `opening_details.rs` of the kernel (#638).
+test("a Building Material only a part of a window or a type names is used and cannot be deleted", async () => {
+  const backend = musterhausBackend(WITH_A_TYPE);
+  await openPlan(backend);
+  const usages = async () => {
+    const lists = await backend.cadAttributes();
+    const materials =
+      lists.status === "ok" ? lists.data.find(({ kind }) => kind === "buildingMaterial") : null;
+    return materials?.entries.find(({ id }) => id === "material-001")?.usages;
+  };
+  expect(await usages()).toBe(0);
+
+  await backend.changeObjectParameters(
+    ["window-001"],
+    [
+      { key: "frame.materialRef", value: "material-001" },
+      { key: "glazing.materialRef", value: "material-001" },
+    ],
+  );
+  expect(await usages()).toBe(1);
+  await backend.changeCadAttributes([
+    {
+      action: "change",
+      id: "door-type-001",
+      settings: [{ key: "leaf.materialRef", value: "material-001" }],
+    },
+  ]);
+  expect(await usages()).toBe(2);
+
+  const deleted = await backend.changeCadAttributes([{ action: "delete", id: "material-001" }]);
+  expect(deleted.status === "ok" && deleted.data.status).toBe("blocked");
+  expect(deleted.status === "ok" && deleted.data.report.map(({ message }) => message)).toEqual(
+    expect.arrayContaining([
+      "window window-001 parameters.frame.materialRef references missing Building Material material-001",
+      "Door Type door-type-001 values.leaf.materialRef references missing Building Material material-001",
+    ]),
+  );
+});

@@ -223,9 +223,8 @@ enum Fallback {
 /// What the setting at `index` of `parameters`, the parameter `definition` of a new component
 /// of the kind `kind`, falls back to in `snapshot`, and the notice saying so; `None` if it stays
 /// as it is. A reference the project lacks is replaced: a Storey the component may lack, a
-/// Building Material (if the kind drops it, see
-/// [`project_kernel::ComponentModule::drops_missing_preset_material`]), the Surface of a side
-/// and a type by none, a Layer by the first Layer, a Line Type as [`line_type_fallback`] says
+/// Building Material, also that of a part of a window or door (#638), the Surface of a side and
+/// a type by none, a Layer by the first Layer, a Line Type as [`line_type_fallback`] says
 /// (#471), an Assembly by the standard thickness of the kind. An Assembly that is not for the
 /// kind (#181) is replaced too, by the thickness of the presets if the kind keeps it (see
 /// [`project_kernel::ComponentModule::keeps_preset_thickness`]). Every other reference stays for
@@ -304,12 +303,18 @@ fn fallback(
             );
             (Some(ParameterValue::Text(first.id().to_string())), notice)
         }
-        CadAttributeKind::BuildingMaterial if module.drops_missing_preset_material() => {
-            let notice = format!(
-                "{}; {subject} hat keinen Baustoff.",
-                missing("Den Baustoff")
-            );
-            (None, notice)
+        CadAttributeKind::BuildingMaterial => {
+            // Of a part the label says whose it is, e.g. „Baustoff Rahmen“.
+            let without = if definition.key == "materialRef" {
+                format!("{subject} hat keinen Baustoff")
+            } else {
+                format!(
+                    "„{}“ {} bleibt leer",
+                    definition.label,
+                    kind.display_name_genitive()
+                )
+            };
+            (None, format!("{}; {without}.", missing("Den Baustoff")))
         }
         CadAttributeKind::Surface => {
             let notice = format!(

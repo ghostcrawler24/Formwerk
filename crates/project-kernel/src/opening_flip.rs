@@ -9,6 +9,7 @@
 use serde_json::Value;
 
 use crate::component::door::fields::{self as door_fields, SLIDE_TO};
+use crate::component::opening::details::{edit_values, own_values};
 use crate::component::opening::typed::DoorKind;
 use crate::component::types;
 use crate::component::window::fields::mirror;
@@ -60,14 +61,14 @@ pub(crate) fn flip_openings(
         let kind = object.kind().clone();
         // Edited on a copy and written only if it differs, so that an opening with nothing to
         // flip is no change.
-        let mut json = snapshot
+        let before = snapshot
             .record(object.record_path())
             .and_then(|record| record.json())
-            .cloned()
+            .map(|json| own_values(snapshot, json))
             .ok_or_else(|| {
                 ProjectKernelError::invalid_change(format!("{entity_id} has no readable record"))
             })?;
-        let before = json.clone();
+        let mut json = before.clone().into_owned();
         match (kind, flip.flip) {
             (ComponentKind::Window, OpeningFlipKind::Hinge) => mirror(&mut json),
             (ComponentKind::Window, OpeningFlipKind::Swing) => {
@@ -82,10 +83,8 @@ pub(crate) fn flip_openings(
             (_, OpeningFlipKind::Swing) => swap_side(&mut json, entity_id, "swingSide")?,
         }
         // A window without a division or per-side frame widths stays as it is.
-        if json != before
-            && let Some(record) = edits.object_mut(entity_id)
-        {
-            *record = json;
+        if json != *before {
+            edit_values(&mut edits, entity_id, |values| *values = json);
         }
     }
     Ok(edits.into_changed_records())

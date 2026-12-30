@@ -17,6 +17,7 @@ use std::sync::LazyLock;
 
 use serde_json::{Map, Value};
 
+use super::super::opening::details::FRAME;
 use super::super::opening::fields::{
     installation_fields, installation_gap, reveal_fields, rough_opening_fields, type_field,
 };
@@ -1172,8 +1173,9 @@ pub(in crate::component) fn frame_size(json: &Value) -> Option<[f64; 2]> {
 /// frame widths of the left and right side swap. Mirroring twice gives back the file.
 pub(crate) fn mirror(json: &mut Value) {
     let frame_width = frame_size(json).map(|[width, _]| width);
-    if let Some(widths) = json
-        .pointer_mut("/parameters/frame/widths")
+    if let Some(widths) = FRAME
+        .values_mut(json)
+        .and_then(|frame| frame.get_mut("widths"))
         .and_then(Value::as_object_mut)
         && let (Some(left), Some(right)) =
             (widths.get("left").cloned(), widths.get("right").cloned())
@@ -1240,17 +1242,8 @@ fn write_frame_sides(
 ) {
     let typed = has_type(json);
     let widths = frame_widths(reads).cloned();
-    let coupled = reads.pointer("/parameters/frame/width").cloned();
-    let Some(frame) = json
-        .get_mut("parameters")
-        .and_then(Value::as_object_mut)
-        .map(|parameters| {
-            parameters
-                .entry("frame")
-                .or_insert_with(|| Value::Object(Map::new()))
-        })
-        .and_then(Value::as_object_mut)
-    else {
+    let coupled = coupled_width(reads).cloned();
+    let Some(frame) = FRAME.values_or_new(json) else {
         return;
     };
     let standard = Value::from(STANDARD_FRAME[0]);
@@ -1282,17 +1275,19 @@ fn write_frame_sides(
 fn read_frame_side(field: &SchemaField, json: &Value) -> Option<ParameterValue> {
     field_at(json, &field.path)
         .and_then(Value::as_f64)
-        .or_else(|| {
-            json.pointer("/parameters/frame/width")
-                .and_then(Value::as_f64)
-        })
+        .or_else(|| coupled_width(json).and_then(Value::as_f64))
         .map(number)
         .or_else(|| field.standard.clone())
 }
 
 /// `parameters.frame.widths` of the window `json`, if it is an object.
 fn frame_widths(json: &Value) -> Option<&Map<String, Value>> {
-    json.pointer("/parameters/frame/widths")?.as_object()
+    FRAME.values(json)?.get("widths")?.as_object()
+}
+
+/// `parameters.frame.width` of the window `json`, if it has one.
+fn coupled_width(json: &Value) -> Option<&Value> {
+    FRAME.values(json)?.get("width")
 }
 
 /// On adds the object of the sill, with no values of its own, which read as the standard

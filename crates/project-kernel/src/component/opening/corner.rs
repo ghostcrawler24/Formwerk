@@ -15,6 +15,7 @@
 
 use serde_json::{Map, Value};
 
+use super::details::FRAME;
 use super::height::bottom_above_floor;
 use super::protrusion::HostArea;
 use super::typed::{OpeningParameters, WallSide, exterior_side};
@@ -444,19 +445,15 @@ pub(super) fn parts_json(json: &Value, LegAtCorner { at, post }: LegAtCorner) ->
         widths.insert(key.to_string(), Value::from(value));
     }
     let gap = super::fields::installation_gap(json);
-    if let Some(parameters) = parts.get_mut("parameters").and_then(Value::as_object_mut) {
-        if let Some(frame) = parameters
-            .entry("frame")
-            .or_insert_with(|| Value::Object(Map::new()))
-            .as_object_mut()
-        {
-            frame.insert("widths".to_string(), Value::Object(widths));
-        }
-        if let Some(opening) = parameters.get_mut("opening").and_then(Value::as_object_mut)
-            && let Some(width) = opening.get("width").and_then(Value::as_f64)
-        {
-            opening.insert("width".to_string(), Value::from(width + gap));
-        }
+    if let Some(frame) = FRAME.values_or_new(&mut parts) {
+        frame.insert("widths".to_string(), Value::Object(widths));
+    }
+    if let Some(opening) = parts
+        .pointer_mut("/parameters/opening")
+        .and_then(Value::as_object_mut)
+        && let Some(width) = opening.get("width").and_then(Value::as_f64)
+    {
+        opening.insert("width".to_string(), Value::from(width + gap));
     }
     parts
 }
