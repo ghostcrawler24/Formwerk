@@ -1,5 +1,5 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 15 -->
+<!-- Version der Agent-Doku: 16 -->
 
 # Formwerk-Projekt für Agents
 
@@ -415,10 +415,10 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Jedes Stück der Lauflinie braucht Platz für die Podeste an seinen Enden, die Lauflinie läuft nicht auf sich selbst zurück, und neben den Podesten bleibt Länge für die Stufen.
 - Die Form (form) ist landing (Podest an jedem Knick); winder (gewendelt) und spiral (Spindel) sind experimentell und noch nicht gebaut, eine solche Treppe ist ein Fehler.
 - Die Konstruktionsart (construction) ist solid mit Laufplatte (waist) oder stringer mit Wangen (stringer); die Werte von waist gelten nur bei solid, die von stringer nur bei stringer, riser.thickness nur mit riser.closed und die übrigen von handrail nur mit handrail.enabled.
-- Dicken und Höhen von waist, stringer, tread, riser, landing und handrail sind größer als 0, tread.nosing (Unterschneidung) und handrail.wallOffset mindestens 0.
+- Dicken und Höhen von waist, stringer, tread, riser, landing und handrail sind größer als 0, tread.nosing (Unterschneidung) und handrail.wallOffset mindestens 0; tread.thickness ist kleiner als die Steigungshöhe (riserHeight), riser.thickness einer geschlossenen Setzstufe kleiner als der Auftritt (going).
 - Die Treppe liegt auf einem Layer des Projekts (layerRef), und die Baustoffe ihrer Teile (materialRef von tread, landing, waist, stringer und handrail) nennen bestehende Einträge; Profile gibt es im Projekt noch nicht, handrail.profileRef bleibt darum leer (Standardprofil).
 - Die Übersicht nennt bei der Treppe baseStorey und topStorey (mit baseOffset und topOffset, wenn nicht 0), walkingLine, walkingLineSide, form, construction, width und berechnet totalHeight, riserCount, riserHeight, going, runLength (Lauflänge ohne Podeste) und landings (Anzahl Podeste); die Länge der gezeichneten Lauflinie ist ohne goingOverride runLength plus die Podeste.
-- Kein Befehl legt eine Treppe an, ihr Werkzeug ist noch nicht gebaut; changeObjectParameters ändert ihre Werte, nicht die Lauflinie.
+- createStair legt eine Treppe aus Lauflinie, Base Storey und Top Storey an, ihre übrigen Werte sind Parameter. changeObjectParameters ändert ihre Werte, nicht die Lauflinie; Verschieben, Drehen und Spiegeln nehmen die Lauflinie mit, Spiegeln tauscht dabei links und rechts (walkingLineSide, stringer.side, handrail.side).
 - Normwerte prüft Formwerk nicht: Steile Steigungen und schmale Läufe sind weder Fehler noch Warnung. Den Ausschnitt in der Decke darüber macht die Treppe nicht, er ist eine Aussparung der Decke.
 
 ## Attributarten
@@ -4399,6 +4399,131 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
+### `createStair`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "createStair",
+    "baseStorey": "storey-ground",
+    "topStorey": "storey-upper",
+    "walkingLine": [[0.5, 0.5], [3.24, 0.5], [3.24, 3.24]],
+    "parameters": [
+      { "key": "width", "value": 1.0 },
+      { "key": "handrail.enabled", "value": true }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "stair": 1
+  }
+}
+```
+
+`objects/stair-001/object.json`
+
+```json
+{
+  "id": "stair-001",
+  "recordSchemaVersion": 1,
+  "type": "stair",
+  "role": "block",
+  "name": "Treppe",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "topStorey": "storey-upper"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "walkingLine": [
+      [
+        0.5,
+        0.5
+      ],
+      [
+        3.24,
+        0.5
+      ],
+      [
+        3.24,
+        3.24
+      ]
+    ]
+  },
+  "parameters": {
+    "form": "landing",
+    "walkingLineSide": "center",
+    "width": 1.0,
+    "baseOffset": 0.0,
+    "topOffset": 0.0,
+    "riserMode": "targetRiser",
+    "targetRiser": 0.175,
+    "stepRule": 0.63,
+    "construction": "solid",
+    "waist": {
+      "thickness": 0.18
+    },
+    "stringer": {
+      "side": "both",
+      "height": 0.3,
+      "thickness": 0.05
+    },
+    "tread": {
+      "thickness": 0.04,
+      "nosing": 0.03
+    },
+    "riser": {
+      "closed": true,
+      "thickness": 0.02
+    },
+    "landing": {
+      "thickness": 0.2
+    },
+    "handrail": {
+      "enabled": true,
+      "side": "both",
+      "height": 0.9,
+      "wallOffset": 0.05
+    },
+    "plan": {
+      "numbers": false
+    },
+    "cutContourPen": 1,
+    "cutContourLineTypeRef": "line-type-001"
+  }
+}
+```
+
 ## Begriffe
 
 **Project Entity**:
@@ -4494,7 +4619,7 @@ Katalog der Freiform-Vorlagen und Objects mit Kategorien, Schlagworten, Vorschau
 _Avoid_: Objektbibliothek, GDL
 
 **Stair (Treppe)**:
-Block, der von seinem Base Storey zu einem höheren Top Storey führt, je mit Versatz. Feld `type` `stair`, IDs `stair-001`. Gezeichnet wird ihre Walking Line; Anzahl und Höhe der Steigungen (Riser), Auftritt (Going), Läufe und Podeste (Landing, eines an jedem Knick) berechnet der Kernel daraus und aus den Geschosshöhen und speichert sie nie. Massiv mit Laufplatte oder mit Wangen ([Treppe](Documentation/zeichenwerkzeuge/treppe.md), Kernel gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603)).
+Block, der von seinem Base Storey zu einem höheren Top Storey führt, je mit Versatz. Feld `type` `stair`, IDs `stair-001`. Gezeichnet wird ihre Walking Line; Anzahl und Höhe der Steigungen (Riser), Auftritt (Going), Läufe und Podeste (Landing, eines an jedem Knick) berechnet der Kernel daraus und aus den Geschosshöhen und speichert sie nie. Massiv mit Laufplatte oder mit Wangen ([Treppe](Documentation/zeichenwerkzeuge/treppe.md), Kernel gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603), Anlegen mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604)).
 _Avoid_: Staircase, Treppenhaus (das ist der Raum)
 
 **Walking Line (Lauflinie)**:

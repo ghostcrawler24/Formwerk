@@ -36,6 +36,7 @@ import {
   switchSides,
 } from "./SideSurfaces";
 import { slabContour, slabSurfaces } from "./SlabParameters";
+import { stairAttributes, stairsOf } from "./Stairs";
 
 /** The parameter values of a wall in the mock, by key of {@link MOCK_WALL_PARAMETERS}. */
 export type MockWallParameters = Record<string, ParameterValue | null>;
@@ -500,7 +501,8 @@ export function wallsOnLayers(
 /**
  * The walls of the scenes of the open project in `state` on each Layer and with each Line
  * Type of their contour or of their boundaries (#180), by its ID, then the slabs with each
- * Line Type of their contour (#471) and with each Surface of their sides (#478).
+ * Line Type of their contour (#471) and with each Surface of their sides (#478), then the stairs
+ * with each CAD Attribute they name (#604).
  */
 export function attributeUsages(state: MockProjectState): Map<string, string[]> {
   const usages = new Map<string, string[]>();
@@ -520,6 +522,11 @@ export function attributeUsages(state: MockProjectState): Map<string, string[]> 
     const { lineType } = slabContour(state, entityId);
     for (const id of [...(lineType === null ? [] : [lineType]), ...slabSurfaces(state, entityId)]) {
       usages.set(id, [...(usages.get(id) ?? []), entityId]);
+    }
+  }
+  for (const stair of stairsOf(state)) {
+    for (const id of stairAttributes(stair)) {
+      usages.set(id, [...(usages.get(id) ?? []), stair.id]);
     }
   }
   return usages;

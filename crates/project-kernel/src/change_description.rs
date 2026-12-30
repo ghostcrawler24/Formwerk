@@ -42,6 +42,7 @@ use crate::slab_edit::edit_slab_outline;
 use crate::slab_from_walls::create_slab_from_walls;
 use crate::slab_slope::edit_slab_slope;
 use crate::split_objects::split_objects;
+use crate::stair_creation::create_stair;
 use crate::storey_change::change_storeys;
 use crate::storey_move::move_to_storeys;
 use crate::transform::{Transformation, transform_objects};
@@ -530,6 +531,11 @@ impl ProjectChange {
                 "Attribute ändern",
                 "Die Attribute wurden nicht geändert",
                 move |snapshot| change_opening_types(snapshot, edits),
+            ),
+            Self::CreateStair(stair) => ChangeDescription::new(
+                "Treppe anlegen",
+                "Die Treppe wurde nicht angelegt",
+                move |snapshot| create_stair(snapshot, stair),
             ),
         }
     }

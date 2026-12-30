@@ -37,6 +37,7 @@ import {
   type MockSlabParameters,
 } from "../SlabParameters";
 import { slopeErrors } from "../SlabSlopes";
+import { isStair, stairErrors } from "../Stairs";
 import {
   attributeUsages,
   referenceLineError,
@@ -137,7 +138,9 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
 
     const usages = attributeUsages(state);
     const errors: ProjectDiagnostic[] = deleted.flatMap((id) =>
-      (usages.get(id) ?? []).filter((entityId) => !isSlab(state, entityId)).map((entityId) => ({
+      (usages.get(id) ?? [])
+        .filter((entityId) => !isSlab(state, entityId) && !isStair(state, entityId))
+        .map((entityId) => ({
         severity: "error" as const,
         entityId,
         recordPath: `objects/${entityId}/object.json`,
@@ -148,6 +151,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     errors.push(...typeErrors(after));
     errors.push(...wallAssemblyErrors(state, after));
     errors.push(...slabReferenceErrors(state, after));
+    errors.push(...stairErrors({ ...state, attributes: after }));
     const layered = withChangedAssemblies({ ...state, attributes: after }, before);
     errors.push(...layered.errors);
     if (errors.length > 0) {

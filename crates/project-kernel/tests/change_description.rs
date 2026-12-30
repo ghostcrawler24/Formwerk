@@ -12,7 +12,7 @@ use project_kernel::{
 };
 use project_kernel::{
     CommentIssueLink, CommentReply, CommentResolution, MergeInfo, NewComment, NewCommentEntry,
-    NewNote, NoteEdit, OpeningTypeSave, OpeningTypeValue, TakeOver,
+    NewNote, NewStair, NoteEdit, OpeningTypeSave, OpeningTypeValue, TakeOver,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -116,6 +116,17 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             ProjectChange::ChangeOpeningTypes(Vec::new()),
             "Attribute ändern",
             "Die Attribute wurden nicht geändert",
+            false,
+        ),
+        (
+            ProjectChange::CreateStair(NewStair {
+                base_storey: "storey-001".to_string(),
+                top_storey: "storey-002".to_string(),
+                walking_line: vec![[0.0, 0.0], [4.0, 0.0]],
+                parameters: Vec::new(),
+            }),
+            "Treppe anlegen",
+            "Die Treppe wurde nicht angelegt",
             false,
         ),
         (
@@ -746,10 +757,11 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::TakeOverFromBranch(_) => 45,
         ProjectChange::LinkCommentToIssue(_) => 46,
         ProjectChange::ChangeOpeningTypes(_) => 47,
+        ProjectChange::CreateStair(_) => 48,
     }
 }
 
-const VARIANTS: usize = 48;
+const VARIANTS: usize = 49;
 
 #[test]
 fn every_variant_is_described() {

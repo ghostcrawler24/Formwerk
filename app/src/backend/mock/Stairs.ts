@@ -1,0 +1,359 @@
+/*
+ * The stairs of the mock (#604): what a stair is beside the scenes, which do not draw it, its
+ * values with the computed ones, the kernel's checks of it, and how a change of the other
+ * components takes the stairs of a selection along.
+ */
+
+import type { Criterion, ParameterValue, ProjectDiagnostic } from "../BackendClient";
+import { PLANE_TOLERANCE } from "../../plan/Plane";
+import { roundCoordinate } from "../../plan/WallPlan";
+import type { MockAttributeEntry, MockAttributes } from "./Attributes";
+import { criterionHolds, idProperties, type CriterionProperties } from "./Criteria";
+import {
+  changedTo,
+  noChange,
+  type MockChange,
+  type MockProjectState,
+} from "./MockProject";
+import { NO_WALKING_LINE, stairLayout, type MockStairLayout } from "./StairLayout";
+import {
+  stairApplies,
+  stairMaterials,
+  stairValueErrors,
+  type MockStairValues,
+} from "./StairParameters";
+
+/** A stair of the mock, like its record: its Walking Line and the value of every parameter. */
+export interface MockStair {
+  readonly id: string;
+  /** From the Antritt at the bottom to the Austritt at the top, in metres. */
+  readonly walkingLine: readonly (readonly [number, number])[];
+  /** By the keys of the parameter list, also its Storeys; the computed ones are left out. */
+  readonly values: MockStairValues;
+}
+
+/** The most characters a description may have, as in the kernel. */
+const MAX_DESCRIPTION = 500;
+
+/** The stairs of the project in `state`, by ID. */
+export function stairsOf(state: Pick<MockProjectState, "stairs">): readonly MockStair[] {
+  return state.stairs ?? [];
+}
+
+/** `stairs` as the stairs of `state`, by ID. */
+export function withStairs(state: MockProjectState, stairs: readonly MockStair[]): MockProjectState {
+  return {
+    ...state,
+    stairs: [...stairs].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)),
+  };
+}
+
+/** The stair `id` of the project in `state`, `undefined` if it is none. */
+export function findStair(state: MockProjectState, id: string): MockStair | undefined {
+  return stairsOf(state).find((stair) => stair.id === id);
+}
+
+export function isStair(state: MockProjectState, id: string): boolean {
+  return findStair(state, id) !== undefined;
+}
+
+/** The Base Storey of `stair`, on which it stands. */
+export function stairStorey(stair: MockStair): string {
+  return String(stair.values.baseStorey);
+}
+
+/** Where the record of the stair `id` lies. */
+export function stairRecordPath(id: string): string {
+  return `objects/${id}/object.json`;
+}
+
+/** The heights at which `stair` begins and ends, `null` without a Storey of the project there. */
+function extentOf(state: MockProjectState, { values }: MockStair): [number, number] | null {
+  const height = (storey: string, offset: string) => {
+    const found = state.project.storeys.find(({ id }) => id === values[storey]);
+    return found === undefined
+      ? null
+      : roundCoordinate(found.elevation + Number(values[offset] ?? 0));
+  };
+  const [base, top] = [height("baseStorey", "baseOffset"), height("topStorey", "topOffset")];
+  return base === null || top === null ? null : [base, top];
+}
+
+/**
+ * The layout of `stair` in the project of `state`, or the end of the kernel's message why it has
+ * none; `null` without a Storey at its base or its top.
+ */
+function layoutOf(state: MockProjectState, stair: MockStair): MockStairLayout | string | null {
+  const { walkingLine, values } = stair;
+  const extent = extentOf(state, stair);
+  if (extent === null) {
+    return null;
+  }
+  const [base, top] = extent;
+  const optional = (key: string) => (typeof values[key] === "number" ? Number(values[key]) : null);
+  const stepRule = values.riserMode === "stepRule";
+  return stairLayout({
+    form: String(values.form),
+    walkingLine,
+    walkingLineSide: String(values.walkingLineSide),
+    width: Number(values.width),
+    base,
+    top,
+    landingLength: optional("landing.length"),
+    rise: {
+      kind: stepRule ? "stepRule" : "targetRiser",
+      length: Number(values[stepRule ? "stepRule" : "targetRiser"]),
+    },
+    riserCount: optional("riserCountOverride"),
+    going: optional("goingOverride"),
+  });
+}
+
+/** The values of the stair `id` with the computed ones; `null` if it is no stair. */
+export function stairParameters(
+  state: MockProjectState,
+  id: string,
+): Record<string, ParameterValue | null> | null {
+  const stair = findStair(state, id);
+  if (stair === undefined) {
+    return null;
+  }
+  const layout = layoutOf(state, stair);
+  return { ...stair.values, ...(layout === null || typeof layout === "string" ? {} : layout) };
+}
+
+/**
+ * The IDs of the stairs in `state` that every one of `criteria` hits on the Storey `storey`
+ * (`null`: on all), like the core: by the height from base to top and the Building Materials of
+ * the parts a stair has as it is built; none of `unselectable`.
+ */
+export function stairHits(
+  state: MockProjectState,
+  criteria: readonly Criterion[],
+  storey: string | null,
+  aliases: Parameters<typeof idProperties>[1],
+  unselectable: ReadonlySet<string>,
+): string[] {
+  return stairsOf(state)
+    .filter((stair) => storey === null || stairStorey(stair) === storey)
+    .filter(({ id }) => !unselectable.has(id))
+    .filter((stair) => {
+      const { id, values } = stair;
+      const extent = extentOf(state, stair);
+      const materials = stairMaterials(values).flatMap(([path, material]) =>
+        stairApplies(path.replace("parameters.", ""), values) ? [material] : [],
+      );
+      const properties: CriterionProperties = {
+        ...idProperties(id, aliases),
+        type: "stair",
+        layer: typeof values.layerRef === "string" ? values.layerRef : null,
+        storey: stairStorey(stair),
+        height: extent === null ? null : roundCoordinate(extent[1] - extent[0]),
+        name: "Treppe",
+        renovationStatus: String(values.renovationStatus ?? "new"),
+      };
+      return criteria.every((criterion) => {
+        if (criterion.field !== "buildingMaterial") {
+          return criterionHolds(criterion, properties);
+        }
+        const has =
+          criterion.value === null
+            ? materials.length === 0
+            : materials.includes(String(criterion.value));
+        return has === (criterion.operator === "is");
+      });
+    })
+    .map(({ id }) => id);
+}
+
+/** The CAD Attributes `stair` names, each once. */
+export function stairAttributes({ values }: MockStair): string[] {
+  return [
+    ...new Set(
+      [
+        values.layerRef,
+        values.cutContourLineTypeRef,
+        ...stairMaterials(values).map(([, material]) => material),
+      ].filter((id): id is string => typeof id === "string"),
+    ),
+  ];
+}
+
+/** The IDs of the stairs in `state` on a Layer for which `which` holds. */
+export function stairsOnLayers(
+  state: MockProjectState,
+  which: (layer: MockAttributeEntry) => boolean,
+): Set<string> {
+  const layers = new Set(state.attributes.layer.filter(which).map(({ id }) => id));
+  return new Set(
+    stairsOf(state)
+      .filter(({ values }) => typeof values.layerRef === "string" && layers.has(values.layerRef))
+      .map(({ id }) => id),
+  );
+}
+
+/**
+ * The kernel's Validation Errors of the stairs `ids` of the project in `state`: a Layer or Line
+ * Type the project lacks, missing Storeys, then those of the stair itself (`stair/validation.rs`),
+ * its layout only once nothing else is wrong.
+ */
+export function stairErrors(
+  state: MockProjectState,
+  ids: readonly string[] = stairsOf(state).map(({ id }) => id),
+): ProjectDiagnostic[] {
+  const { attributes, project } = state;
+  const lacks = (kind: "layer" | "lineType" | "buildingMaterial", id: unknown) =>
+    typeof id === "string" && !attributes[kind].some((entry) => entry.id === id);
+  return stairsOf(state)
+    .filter(({ id }) => ids.includes(id))
+    .flatMap((stair) => {
+      const { id, values, walkingLine } = stair;
+      const general: string[] = [];
+      if (lacks("layer", values.layerRef)) {
+        general.push(`3D Object ${id} layerRef references missing Layer ${String(values.layerRef)}`);
+      }
+      if (lacks("lineType", values.cutContourLineTypeRef)) {
+        general.push(
+          `3D Object ${id} parameters.cutContourLineTypeRef references missing Line Type ${String(values.cutContourLineTypeRef)}`,
+        );
+      }
+      const storey = (key: string) => project.storeys.find((other) => other.id === values[key]);
+      for (const key of ["baseStorey", "topStorey"]) {
+        if (storey(key) === undefined) {
+          general.push(`${key} references missing Storey ${String(values[key])}`);
+        }
+      }
+      const description = values.description;
+      if (typeof description === "string" && [...description].length > MAX_DESCRIPTION) {
+        general.push(
+          `stair ${id} description must be a text of at most ${MAX_DESCRIPTION} characters`,
+        );
+      }
+      const own = stairValueErrors(values);
+      for (const [path, material] of stairMaterials(values)) {
+        if (lacks("buildingMaterial", material)) {
+          own.push(`${path} references missing Building Material ${material}`);
+        }
+      }
+      if (typeof values["handrail.profileRef"] === "string") {
+        own.push(
+          `parameters.handrail.profileRef references missing Profile ${values["handrail.profileRef"]}`,
+        );
+      }
+      const [base, top] = [storey("baseStorey"), storey("topStorey")];
+      if (base !== undefined && top !== undefined && top.elevation <= base.elevation) {
+        own.push("must have a Top Storey above its Base Storey");
+      }
+      if (walkingLine.some((point) => point.some((number) => !Number.isFinite(number)))) {
+        own.push(NO_WALKING_LINE);
+      }
+      const layout = own.length === 0 ? layoutOf(state, stair) : null;
+      if (typeof layout === "string") {
+        own.push(layout);
+      } else if (layout !== null) {
+        own.push(...stepErrors(layout, values));
+      }
+      return [...general, ...own.map((message) => `stair ${id} ${message}`)].map(
+        (message): ProjectDiagnostic => ({
+          severity: "error",
+          entityId: id,
+          recordPath: stairRecordPath(id),
+          message,
+        }),
+      );
+    });
+}
+
+/**
+ * What of the steps of a stair with `values` does not fit into its `layout` (#605): a tread that
+ * would reach down to the one below it, a riser board as thick as a tread is deep.
+ */
+function stepErrors(layout: MockStairLayout, values: MockStairValues): string[] {
+  const reaches = (key: string, limit: number) =>
+    Number(values[key] ?? 0) >= limit - PLANE_TOLERANCE;
+  return [
+    ...(reaches("tread.thickness", layout.riserHeight)
+      ? [`parameters.tread.thickness must be less than the riser height of ${layout.riserHeight} m`]
+      : []),
+    ...(values["riser.closed"] === true && reaches("riser.thickness", layout.going)
+      ? [`parameters.riser.thickness must be less than the going of ${layout.going} m`]
+      : []),
+  ];
+}
+
+/**
+ * Gesperrter Layer (#171) like the kernel, as `lockErrors` for walls: the first of the stairs
+ * `before` and `after` a change that is or will be on a locked Layer of `attributes`.
+ */
+export function stairLockErrors(
+  attributes: MockAttributes,
+  stairs: readonly MockStair[],
+): ProjectDiagnostic[] {
+  for (const { id, values } of stairs) {
+    const layer = attributes.layer.find(
+      (entry) => entry.id === values.layerRef && entry.values.locked === true,
+    );
+    if (layer !== undefined) {
+      return [
+        {
+          severity: "error",
+          entityId: id,
+          recordPath: stairRecordPath(id),
+          message: `Die Treppe ${id} liegt auf dem gesperrten Layer „${String(layer.values.name ?? "")}“`,
+        },
+      ];
+    }
+  }
+  return [];
+}
+
+/**
+ * A change of the components `entityIds` in which the stairs go through `stairs` and the others
+ * through `others`, as one change. An ID that is no stair is up to `others`.
+ */
+export function alsoStairs(
+  entityIds: readonly string[],
+  others: (entityIds: string[]) => MockChange,
+  stairs: (entityIds: string[]) => MockChange,
+): MockChange {
+  return (state, numbers) => {
+    const own = entityIds.filter((id) => isStair(state, id));
+    const rest = entityIds.filter((id) => !isStair(state, id));
+    const change =
+      own.length === 0
+        ? others(rest)
+        : rest.length === 0
+          ? stairs(own)
+          : together(others(rest), stairs(own));
+    return change(state, numbers);
+  };
+}
+
+/**
+ * `first` and then `second`, on what the first one made, as one change; the first of them that is
+ * not accepted is the outcome.
+ */
+export function together(first: MockChange, second: MockChange): MockChange {
+  return (state, numbers) => {
+    const before = first(state, numbers);
+    if (before.status !== "changed" && before.status !== "unchanged") {
+      return before;
+    }
+    const after = second(before.status === "changed" ? before.state : state, numbers);
+    if (after.status !== "changed" && after.status !== "unchanged") {
+      return after;
+    }
+    const notices = [before.notice, after.notice].filter((notice) => notice !== null);
+    const notice = notices.length === 0 ? null : notices.join(" ");
+    const last = after.status === "changed" ? after : before;
+    return last.status === "unchanged"
+      ? noChange(notice)
+      : changedTo(last.state, {
+          numbers: {
+            ...(before.status === "changed" ? before.numbers : {}),
+            ...(after.status === "changed" ? after.numbers : {}),
+          },
+          notice,
+        });
+  };
+}

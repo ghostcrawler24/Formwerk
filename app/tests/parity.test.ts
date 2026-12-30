@@ -224,6 +224,17 @@ const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
       };
     },
   },
+  {
+    name: "Treppe in der Szene",
+    why:
+      "Der Kern zeichnet Läufe und Podeste einer Treppe im Grundriss und ihren Körper in 3D " +
+      "(#605); der Mock hat für sie keinen Körper und führt sie neben den Szenen (Stairs.ts). " +
+      "Ihre Werte, auch die berechneten, vergleicht der Test.",
+    scene: (scene) => ({
+      ...scene,
+      outlines: scene.outlines.filter(({ entityId }) => !entityId.startsWith("stair-")),
+    }),
+  },
   // Differences no Golden File plays (#302): named so that none is silent, without `scene`.
   {
     name: "Knick der Laibung im Grundriss",
@@ -396,8 +407,14 @@ function mergeModelSceneView(scene: MergeModelScene | null): unknown {
       };
 }
 
-/** The values of components: those of the group „Oberflächen“, see `support/parity.rs`. */
+/**
+ * The values of components: those of the group „Oberflächen“, of a stair (#604) all but the CAD
+ * Attributes; see `support/parity.rs`.
+ */
 function surfacesView(values: ObjectParameter[]): unknown {
+  if (values.some(({ key }) => key === "walkingLineSide")) {
+    return values.filter(({ key }) => !key.endsWith("Ref"));
+  }
   return values.filter(
     ({ key }) => ["surface", "separateSides"].includes(key) || key.startsWith("sideSurfaces."),
   );

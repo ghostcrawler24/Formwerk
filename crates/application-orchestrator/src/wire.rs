@@ -8,8 +8,8 @@ use project_kernel::{ComponentKind, ProjectSnapshot};
 
 use crate::tool_presets::new_parameters;
 use crate::{
-    CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
-    NewWindow, ObjectTransform, OpeningFlip, OpeningFlipKind, OpeningMove, OpeningRehost,
+    CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewStair,
+    NewWall, NewWindow, ObjectTransform, OpeningFlip, OpeningFlipKind, OpeningMove, OpeningRehost,
     OpeningTypeSave, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry, WallAdjust,
     WallCurve, WallSplit, WallTrim,
 };
@@ -140,6 +140,25 @@ impl NewDoor {
             parameters: parameters.into_iter().map(Into::into).collect(),
         };
         (door, notice)
+    }
+}
+
+impl NewStair {
+    /// This stair for the kernel and the notice of its parameters that fell back: a Layer or the
+    /// Building Material of a part the `snapshot` lacks is replaced as for „Treppe anlegen“.
+    pub(crate) fn for_kernel(
+        &self,
+        snapshot: &ProjectSnapshot,
+    ) -> (project_kernel::NewStair, Option<String>) {
+        let (parameters, notice) =
+            new_parameters(snapshot, &ComponentKind::Stair, &self.parameters);
+        let stair = project_kernel::NewStair {
+            base_storey: self.base_storey.clone(),
+            top_storey: self.top_storey.clone(),
+            walking_line: self.walking_line.clone(),
+            parameters: parameters.into_iter().map(Into::into).collect(),
+        };
+        (stair, notice)
     }
 }
 

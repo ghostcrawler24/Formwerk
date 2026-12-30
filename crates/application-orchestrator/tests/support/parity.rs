@@ -239,7 +239,12 @@ fn play(
         return orchestrator
             .object_parameters(&arg::<Vec<String>>(args, 0))
             .map(|mut values| {
+                // A stair (#604) has none; it answers with all its values but the CAD Attributes.
+                let stair = values.iter().any(|value| value.key == "walkingLineSide");
                 values.retain(|value| {
+                    if stair {
+                        return !value.key.ends_with("Ref");
+                    }
                     ["surface", "separateSides"].contains(&value.key.as_str())
                         || value.key.starts_with("sideSurfaces.")
                 });
@@ -451,6 +456,11 @@ fn play(
         "curveWall" => orchestrator.curve_wall(&arg(args, 0)),
         "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
         "deleteObjects" => orchestrator.delete_objects(&arg::<Vec<String>>(args, 0)),
+        "moveToStoreys" => orchestrator.move_to_storeys(
+            &arg::<Vec<String>>(args, 0),
+            &arg::<Vec<String>>(args, 1),
+            arg::<bool>(args, 2),
+        ),
         "pasteFromClipboard" => orchestrator.paste_from_clipboard(&arg::<String>(args, 0)),
         "takeOverFromBranch" => orchestrator
             .take_over_from_branch(&arg::<String>(args, 0), &arg::<Vec<String>>(args, 1)),
@@ -466,6 +476,7 @@ fn play(
         },
         "createWindow" => orchestrator.create_window(&arg(args, 0)),
         "createDoor" => orchestrator.create_door(&arg(args, 0)),
+        "createStair" => orchestrator.create_stair(&arg(args, 0)),
         "takeIntoType" => orchestrator.take_into_type(&arg(args, 0)),
         "resetToType" => orchestrator.reset_to_type(&arg(args, 0)),
         "saveAsType" => orchestrator.save_as_type(&arg(args, 0)),

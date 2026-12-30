@@ -279,6 +279,11 @@ const EXAMPLES: &[Example] = &[
         after: ["objects/slab-001/object.json"],
         changed: ["objects/slab-001/object.json"]
     ),
+    example!(
+        "createStair",
+        after: ["id-counters.json", "objects/stair-001/object.json"],
+        changed: ["id-counters.json"]
+    ),
 ];
 
 /// All examples.

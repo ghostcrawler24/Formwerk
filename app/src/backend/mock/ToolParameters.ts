@@ -4,6 +4,7 @@ import { MOCK_DOOR_PARAMETERS } from "./Doors";
 import type { MockProjectState } from "./MockProject";
 import { MOCK_WINDOW_PARAMETERS } from "./Openings";
 import { MOCK_SLAB_PARAMETERS } from "./SlabParameters";
+import { MOCK_STAIR_PARAMETERS } from "./StairParameters";
 import { MOCK_WALL_PARAMETERS } from "./WallParameters";
 
 /** The parameters of the tools with settings. */
@@ -12,6 +13,7 @@ const TOOL_PARAMETERS: Readonly<Record<string, readonly ParameterDefinition[]>> 
   slab: MOCK_SLAB_PARAMETERS,
   window: MOCK_WINDOW_PARAMETERS,
   door: MOCK_DOOR_PARAMETERS,
+  stair: MOCK_STAIR_PARAMETERS,
 };
 
 /** The use a reference of `tool` to an entry of `kind` is for (#181, #320), `null` for any. */

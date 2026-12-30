@@ -187,6 +187,7 @@ const CHANGES: Record<AnswersWith<ChangeResult>, true> = {
   createIssueFromComment: true,
   decideAiEntries: true,
   answerAiLock: true,
+  createStair: true,
 };
 
 /**

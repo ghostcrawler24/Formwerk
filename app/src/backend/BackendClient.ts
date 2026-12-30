@@ -24,6 +24,7 @@ export type {
   NewSlab,
   NewSlabCutout,
   NewSlope,
+  NewStair,
   NewWall,
   NewWindow,
   ObjectParameter,

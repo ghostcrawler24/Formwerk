@@ -74,6 +74,7 @@ mod slab_polygon;
 mod slab_slope;
 mod snapshot_index;
 mod split_objects;
+mod stair_creation;
 mod storey_change;
 mod storey_move;
 mod surface_catalog;
@@ -229,6 +230,7 @@ pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{EdgeAngleSetting, OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
+pub use stair_creation::NewStair;
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use validation::{

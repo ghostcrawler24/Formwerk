@@ -12,8 +12,8 @@ use serde_json::Value;
 
 use super::schema::json_schema;
 use crate::{
-    CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
-    NewWindow, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost, OpeningTypeSave,
+    CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewStair,
+    NewWall, NewWindow, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost, OpeningTypeSave,
     OpeningTypeValue, ParameterSetting, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
     WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
@@ -263,6 +263,20 @@ pub enum ProposedChange {
     /// the wrong kind or outside its bounds, or deleting a type changes a window or door
     /// that is locked.
     ChangeOpeningTypes { edits: Vec<CadAttributeEdit> },
+    /// „Treppe anlegen“: a new stair from `baseStorey` up to the higher Storey `topStorey` along
+    /// `walkingLine`, its points [x, y] from the Antritt at the bottom to the Austritt at the top;
+    /// every corner of it is a landing. The kernel computes the risers from the height between
+    /// the Storeys and the going from the length of the line: 2.8 m up need 16 risers of 0.175 m
+    /// and so 15 treads, with the usual 0.28 m a straight line of 4.2 m. Parameters by the keys of
+    /// the stair's parameter list (describe_type stair), e.g. width, walkingLineSide, riserMode,
+    /// construction, tread.materialRef, handrail.enabled or layerRef; what you leave out gets its
+    /// usual value. One that applies only with another needs that one too, e.g. stepRule
+    /// riserMode stepRule and stringer.height construction stringer. A Layer the project lacks
+    /// gives the first Layer, a Building Material it lacks none. Blocked when a Storey is unknown
+    /// or topStorey not higher, a parameter is unknown, computed, of the wrong kind or outside
+    /// its bounds, or the line has no room for the landings and treads. The hole in the slab above is a command of its own
+    /// (createSlabCutout).
+    CreateStair(NewStair),
 }
 
 /// The input of the tool „Änderung vorschlagen“.
@@ -313,6 +327,7 @@ impl ProposedChange {
             Self::CreateSlab(slab) => slab.for_kernel(snapshot).1,
             Self::CreateSlabFromWalls(slab_from_walls) => slab_from_walls.for_kernel(snapshot).1,
             Self::CreateDoor(door) => door.for_kernel(snapshot).1,
+            Self::CreateStair(stair) => stair.for_kernel(snapshot).1,
             _ => None,
         }
     }
@@ -398,6 +413,7 @@ impl ProposedChange {
             Self::ChangeOpeningTypes { edits } => {
                 ProjectChange::ChangeOpeningTypes(edits.iter().map(Into::into).collect())
             }
+            Self::CreateStair(stair) => ProjectChange::CreateStair(stair.for_kernel(snapshot).0),
         }
     }
 }

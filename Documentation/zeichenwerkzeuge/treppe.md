@@ -1,6 +1,6 @@
 # Treppe (`stair`)
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026; als Bauteilart gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603) (Felder, Steigungen, Prüfung, Mengen), Körper der massiven Treppe mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605); Werkzeug, Grundriss, Wangen und Handlauf folgen mit M6
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026; als Bauteilart gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603) (Felder, Steigungen, Prüfung, Mengen), Körper der massiven Treppe mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605); anlegen und bearbeiten mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604); Werkzeug, Grundriss, Wangen und Handlauf folgen mit M6
 
 Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein importiertes Objekt oder einen Grundkörper ersetzt werden (ADR [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md)). Der ADR wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
 
@@ -104,11 +104,31 @@ Validation Errors sind: weniger als zwei Punkte, zwei gleiche Punkte hintereinan
 
 `riserCount`, `runLength` (ohne Podeste), `treadArea` (Auftritt × Laufbreite aller Trittstufen, ohne Unterschneidung), `landingArea`, `height` und `volume`, das Volumen des [Körpers](#körper) aus Stufen, Podesten und Laufplatte in m³. Eine Wangentreppe hat noch kein `volume`, weil die Wangen fehlen würden ([#607](https://github.com/ghostcrawler24/Formwerk/issues/607)).
 
+## Anlegen
+
+Gebaut mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) als Befehl `createStair` (Kernel `ProjectChange::CreateStair`, [`stair_creation.rs`](../../crates/project-kernel/src/stair_creation.rs)); das Zeichenwerkzeug folgt mit [#609](https://github.com/ghostcrawler24/Formwerk/issues/609). Ein Undo-Schritt „Treppe anlegen“.
+
+- **Eingabe:** `baseStorey`, `topStorey` (beide Pflicht, sie gewinnen über die Parameter), `walkingLine` vom Antritt zum Austritt und `parameters` mit den Schlüsseln der Parameterliste.
+- **Startwerte:** die Standardwerte der Tabelle, darüber die Parameter. Alle Werte stehen im Record, auch die eines Teils, das es gerade nicht gibt, damit es beim Einschalten seinen Baustoff hat. Ohne `layerRef` liegt die Treppe auf dem Layer „Wand“, sonst auf dem ersten.
+- **Voreinstellung:** Werkzeug `stair`. Fehlt ein Eintrag im Projekt, fällt er mit Hinweis zurück: der Layer auf den ersten, ein Baustoff auf keinen („…; die Treppe hat keinen „Baustoff Stufe“.“). Zu einem Teil, das die Treppe nicht hat, gibt es keinen Hinweis.
+- **Ungültig** ist ein unbekannter oder berechneter Wert und einer, der nicht gilt (z. B. `waist.thickness` bei einer Wangentreppe). Eine Lauflinie ohne Platz und falsche Geschosse blockieren mit „Die Treppe wurde nicht angelegt: …“.
+
+## Bearbeiten
+
+Gebaut mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) im Kern, für UI und KI; im Grundriss anfassen kann man sie erst mit dem Werkzeug.
+
+- **Verschieben, Drehen, Spiegeln** (auch als Kopie und beim Multiplizieren) bewegen die Lauflinie. Spiegeln tauscht links und rechts bei der Lage der Lauflinie, der Wange und dem Handlauf; der Antritt bleibt der Antritt.
+- **Erhöhen** ändert nur den Versatz unten (`baseOffset`), wie bei der [Wand](wand.md) mit oberem Geschoss: Das obere Ende bleibt an seinem Geschoss.
+- **Auf Geschoss** verschieben und kopieren sowie *Einfügen* nehmen das obere Geschoss um gleich viele Geschosse mit; gibt es dort keines, ist der Befehl ungültig.
+- **Einstellungen ändern:** Ein neues Bezugsgeschoss nimmt das obere mit, außer derselbe Schritt setzt es.
+- **Löschen:** Die ID wird nie wieder vergeben.
+
 ## KI
 
-Gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603), bis zum Werkzeug nur zum Finden, Verstehen und Ändern.
+Gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603), mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604) auch zum Anlegen.
 
-- **Anlegen:** noch kein Befehl; er kommt mit dem Werkzeug ([#604](https://github.com/ghostcrawler24/Formwerk/issues/604)). `changeObjectParameters` ändert alle Felder der Tabelle.
+- **Anlegen:** `createStair` mit derselben Eingabe wie oben; Beispiel [`fixtures/ai-examples/createStair/`](../../fixtures/ai-examples/createStair/input.json).
+- **Ändern:** `changeObjectParameters` ändert alle Felder der Tabelle; `moveObjects`, `transformObjects`, `moveToStoreys` und `deleteObjects` wirken wie unter [Bearbeiten](#bearbeiten).
 - **Erkennen:** Die Übersicht nennt Geschosse mit Versatz, Lauflinie, Lage, Form, Konstruktionsart, Laufbreite, Gesamthöhe, Steigungsverhältnis (`riserCount`, `riserHeight`, `going`), Lauflänge und Anzahl Podeste. `select_by_criteria` findet Treppen mit `type` `stair`, auch nach `height` (Gesamthöhe) und `buildingMaterial` (Baustoffe der Teile, die sie hat).
 - **Verständnis:** `describe_type stair` und der Agent Guide nennen Felder und Regeln.
 - **Im Panel:** *Suchen & Auswählen* bietet beim Kriterium *Typ* auch „Treppe“ an.

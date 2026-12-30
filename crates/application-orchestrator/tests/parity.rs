@@ -5319,3 +5319,249 @@ fn oberflaeche_aller_seiten_neben_einer_seite() {
         ],
     );
 }
+
+/// Three Storeys, 2.8 m each: `storey-ground`, `storey-001` and `storey-002`, for the stairs.
+fn three_storeys() -> (String, serde_json::Value) {
+    call(
+        "changeStoreys",
+        json!([[
+            { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 2.8 },
+            { "id": null, "name": "Obergeschoss", "elevation": 2.8, "height": 2.8 },
+            { "id": null, "name": "Dachgeschoss", "elevation": 5.6, "height": 2.8 }
+        ]]),
+    )
+}
+
+/// „Treppe anlegen“ from the ground Storey up to `top` along `line` with `parameters` (#604).
+fn stair(
+    top: &str,
+    line: &[[f64; 2]],
+    parameters: serde_json::Value,
+) -> (String, serde_json::Value) {
+    call(
+        "createStair",
+        json!([{
+            "baseStorey": "storey-ground",
+            "topStorey": top,
+            "walkingLine": line,
+            "parameters": parameters,
+        }]),
+    )
+}
+
+/// The values of `stair-…`, `number` of the counter.
+fn stair_values(number: u32) -> (String, serde_json::Value) {
+    call("objectParameters", json!([[format!("stair-{number:03}")]]))
+}
+
+/// „Einstellungen ändern“ of `stair-001`.
+fn change_stair(settings: serde_json::Value) -> (String, serde_json::Value) {
+    call("changeObjectParameters", json!([["stair-001"], settings]))
+}
+
+const STRAIGHT_STAIR: [[f64; 2]; 2] = [[1.0, 2.0], [5.2, 2.0]];
+
+#[test]
+fn treppe_anlegen() {
+    check_parity(
+        "treppe-anlegen",
+        "„Treppe anlegen“ (#604): gerade, mit einem Podest an der Ecke, um zwei Ecken (die Podeste \
+         zu kurz auseinander werden eines) nach der Schrittmaßregel, jede mit ihren berechneten \
+         Werten; dann blockiert: ein Punkt, gleiches und fehlendes oberes Geschoss, ein Lauf ohne \
+         Platz für sein Podest, eine Lauflinie zurück auf sich selbst, eine Form, die es noch \
+         nicht gibt; ungültig: unbekannt, berechnet, ohne Wirkung, null als Breite. Dann \
+         Rückgängig und Wiederholen.",
+        &[
+            three_storeys(),
+            stair("storey-001", &STRAIGHT_STAIR, json!([])),
+            stair_values(1),
+            stair(
+                "storey-001",
+                &[[0.0, 5.0], [2.5, 5.0], [2.5, 8.0]],
+                json!([
+                    { "key": "width", "value": 1.2 },
+                    { "key": "walkingLineSide", "value": "left" },
+                    { "key": "construction", "value": "stringer" },
+                    { "key": "stringer.side", "value": "right" },
+                    { "key": "renovationStatus", "value": "existing" }
+                ]),
+            ),
+            stair_values(2),
+            stair(
+                "storey-002",
+                &[[10.0, 0.0], [14.0, 0.0], [14.0, 1.2], [10.0, 1.2]],
+                json!([{ "key": "riserMode", "value": "stepRule" }]),
+            ),
+            stair_values(3),
+            stair("storey-001", &[[1.0, 2.0]], json!([])),
+            stair("storey-ground", &STRAIGHT_STAIR, json!([])),
+            stair("storey-099", &STRAIGHT_STAIR, json!([])),
+            stair(
+                "storey-001",
+                &[[0.0, 0.0], [0.4, 0.0], [0.4, 4.0]],
+                json!([]),
+            ),
+            stair(
+                "storey-001",
+                &[[0.0, 0.0], [4.0, 0.0], [1.0, 0.0]],
+                json!([]),
+            ),
+            stair(
+                "storey-001",
+                &STRAIGHT_STAIR,
+                json!([{ "key": "form", "value": "spiral" }]),
+            ),
+            stair(
+                "storey-001",
+                &STRAIGHT_STAIR,
+                json!([{ "key": "height", "value": 3.0 }]),
+            ),
+            stair(
+                "storey-001",
+                &STRAIGHT_STAIR,
+                json!([{ "key": "riserCount", "value": 15.0 }]),
+            ),
+            stair(
+                "storey-001",
+                &STRAIGHT_STAIR,
+                json!([{ "key": "stringer.height", "value": 0.4 }]),
+            ),
+            stair(
+                "storey-001",
+                &STRAIGHT_STAIR,
+                json!([{ "key": "width", "value": 0.0 }]),
+            ),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}
+
+#[test]
+fn treppe_voreinstellung_fehlt() {
+    check_parity(
+        "treppe-voreinstellung-fehlt",
+        "„Treppe anlegen“ mit Voreinstellungen, die das Projekt nicht hat (#604): Baustoff der \
+         Stufe, des Handlaufs, den sie nicht hat (kein Hinweis), Layer und Linientyp der Kontur; \
+         der Hinweis nennt jeden Rückfall.",
+        &[
+            three_storeys(),
+            stair(
+                "storey-001",
+                &STRAIGHT_STAIR,
+                json!([
+                    { "key": "tread.materialRef", "value": "material-099" },
+                    { "key": "handrail.enabled", "value": false },
+                    { "key": "handrail.materialRef", "value": "material-098" },
+                    { "key": "layerRef", "value": "layer-099" },
+                    { "key": "cutContourLineTypeRef", "value": "line-type-099" }
+                ]),
+            ),
+            stair_values(1),
+        ],
+    );
+}
+
+#[test]
+fn treppe_bearbeiten() {
+    let transform = |transformation: serde_json::Value, copies: u32| {
+        call(
+            "transformObjects",
+            json!([{
+                "entityIds": ["stair-001"],
+                "transformation": transformation,
+                "copies": copies,
+            }]),
+        )
+    };
+    check_parity(
+        "treppe-bearbeiten",
+        "Eine Treppe bearbeiten (#604): Verschieben, Drehen, Spiegeln (links und rechts tauschen), \
+         Erhöhen (nur der Versatz unten), Kopieren, Auf Geschoss kopieren und verschieben \
+         (ohne Geschoss für oben gesperrt), zusammen mit einer Wand verschieben, Einstellungen \
+         ändern (Breite, Schrittmaß, Auftritt, oberes Geschoss; berechnete und wirkungslose \
+         Angaben und ein Wert außerhalb der Grenzen), Geschosse ändern, Kopieren und Einfügen, Löschen mit einer \
+         Wand, Rückgängig und Wiederholen.",
+        &[
+            three_storeys(),
+            stair(
+                "storey-001",
+                &[[0.0, 0.0], [4.0, 0.0], [4.0, 4.0]],
+                json!([
+                    { "key": "walkingLineSide", "value": "left" },
+                    { "key": "handrail.enabled", "value": true },
+                    { "key": "handrail.side", "value": "right" }
+                ]),
+            ),
+            call("moveObjects", json!([["stair-001"], [1.0, 0.5]])),
+            transform(
+                json!({ "kind": "rotate", "centre": [1.0, 1.0], "angle": 90.0 }),
+                0,
+            ),
+            transform(
+                json!({ "kind": "mirror", "axis": [[0.0, 0.0], [0.0, 1.0]] }),
+                0,
+            ),
+            stair_values(1),
+            transform(json!({ "kind": "raise", "difference": 0.5 }), 0),
+            transform(json!({ "kind": "move", "offset": [6.0, 0.0] }), 2),
+            stair_values(3),
+            call(
+                "moveToStoreys",
+                json!([["stair-001"], ["storey-001"], true]),
+            ),
+            stair_values(4),
+            call(
+                "moveToStoreys",
+                json!([["stair-002"], ["storey-001"], false]),
+            ),
+            stair_values(2),
+            call(
+                "moveToStoreys",
+                json!([["stair-002"], ["storey-002"], false]),
+            ),
+            call("createWall", json!([wall([0.0, 9.0], [4.0, 9.0])])),
+            call(
+                "moveObjects",
+                json!([["stair-001", "wall-001"], [0.0, 1.0]]),
+            ),
+            change_stair(json!([
+                { "key": "width", "value": 1.3 },
+                { "key": "riserMode", "value": "stepRule" }
+            ])),
+            change_stair(json!([{ "key": "goingOverride", "value": 0.26 }])),
+            stair_values(1),
+            change_stair(json!([{ "key": "topStorey", "value": "storey-002" }])),
+            stair_values(1),
+            change_stair(json!([{ "key": "riserCount", "value": 15.0 }])),
+            change_stair(json!([{ "key": "waist.thickness", "value": 0.0 }])),
+            change_stair(json!([{ "key": "tread.thickness", "value": 0.3 }])),
+            change_stair(json!([{ "key": "riser.thickness", "value": 0.3 }])),
+            change_stair(json!([{ "key": "stringer.height", "value": 0.4 }])),
+            change_stair(json!([{ "key": "topStorey", "value": "storey-ground" }])),
+            // A higher top Storey gives new risers; one a stair leads to cannot go.
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 2.8 },
+                    { "id": "storey-001", "name": "1. Obergeschoss", "elevation": 2.8, "height": 3.2 },
+                    { "id": "storey-002", "name": "2. Obergeschoss", "elevation": 6.0, "height": 2.8 }
+                ]]),
+            ),
+            stair_values(1),
+            call(
+                "changeStoreys",
+                json!([[
+                    { "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 2.8 },
+                    { "id": "storey-001", "name": "1. Obergeschoss", "elevation": 2.8, "height": 3.2 }
+                ]]),
+            ),
+            call("copyToClipboard", json!([["stair-001"]])),
+            call("pasteFromClipboard", json!(["storey-ground"])),
+            stair_values(5),
+            call("deleteObjects", json!([["stair-001", "wall-001"]])),
+            call("undo", json!([])),
+            call("redo", json!([])),
+        ],
+    );
+}

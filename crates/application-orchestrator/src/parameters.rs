@@ -327,7 +327,8 @@ impl Orchestrator {
     /// Werkzeug-Voreinstellungen of its tool (see [`Orchestrator::tool_presets`]), without its
     /// place and geometry: of a wall its axis, its arc angle and its Storeys with their
     /// offsets stay, of a slab its outline, its Base Storey and the offset from it (#305), of a
-    /// window or door its place in the wall. A field of the presets that does not apply to the
+    /// stair its Walking Line and its Storeys with their offsets (#604), of a window or door its
+    /// place in the wall. A field of the presets that does not apply to the
     /// component as it then is (e.g. the height of a wall with a Top Storey, a thickness beside
     /// an Assembly) is left out, and a reference the project lacks falls back as for a new
     /// component of its kind, with [`ChangeResult::notice`] saying which. Only the fields whose

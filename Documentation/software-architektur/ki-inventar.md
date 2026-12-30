@@ -55,6 +55,7 @@ Die Änderungen von `propose_change` (`ProposedChange` in `crates/application-or
 | `changeStoreys` | Geschosse ändern |
 | `createWindow` | Fenster anlegen (Wand, Abstand mit Anker, Außenseite, Parameter inkl. `typeRef`; [#433](https://github.com/ghostcrawler24/Formwerk/issues/433)) |
 | `createDoor` | Tür anlegen (Wand, Abstand mit Anker, Bandseite, Aufschlagseite, Parameter inkl. `typeRef`; [#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
+| `createStair` | Treppe anlegen (Bezugs- und oberes Geschoss, Lauflinie, Parameter; [#604](https://github.com/ghostcrawler24/Formwerk/issues/604)) |
 | `moveOpenings` | Öffnung verschieben (entlang der Wand; [#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
 | `multiplyOpening` | Öffnung multiplizieren ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |
 | `rehostOpening` | Öffnung in andere Wand verschieben ([#434](https://github.com/ghostcrawler24/Formwerk/issues/434)) |

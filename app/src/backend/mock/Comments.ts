@@ -9,7 +9,7 @@ import type { CommentEntry, CommentIssue, CommentThread } from "../BackendClient
 import type { JsonValue } from "../bindings";
 import {
   changedTo,
-  entityIdsOf,
+  objectIdsOf,
   highestNumber,
   invalid,
   numberedId,
@@ -104,7 +104,7 @@ export function createComment(
     if (objectRefs.length === 0) {
       return invalid("invalid change: a comment needs at least one component");
     }
-    const components = new Set(entityIdsOf(state.project));
+    const components = new Set(objectIdsOf(state));
     const unknown = objectRefs.find((id) => !components.has(id));
     if (unknown !== undefined) {
       return invalid(`invalid change: ${unknown} is no 3D Object`);

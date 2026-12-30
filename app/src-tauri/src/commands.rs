@@ -22,6 +22,7 @@ use application_orchestrator::AllStoreysScene;
 use application_orchestrator::CommentThread;
 use application_orchestrator::ComponentIssue;
 use application_orchestrator::GithubIssue;
+use application_orchestrator::NewStair;
 use application_orchestrator::Note;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
@@ -1237,6 +1238,19 @@ backend_commands! {
     /// Takes every change of the user back, so the shipped prices count again; answers with the
     /// list.
     fn reset_ai_prices() -> Result<AiPriceList, ErrorMessage> => reset_ai_prices();
+
+    /// „Treppe anlegen“ (#604): creates a stair on the Storey `stair.baseStorey` up to the higher
+    /// Storey `stair.topStorey`, along the Walking Line `stair.walkingLine` from the Antritt to
+    /// the Austritt (points `[x, y]` in metres), with the parameters `stair.parameters` over the
+    /// standard values, e.g. the Werkzeug-Voreinstellungen of the tool `stair` (`tool_presets`);
+    /// what they name and the project lacks falls back, and `notice` says so. Accepted, it is the
+    /// Undo Step „Treppe anlegen“ and writes `objects/<stair>/object.json`. A Walking Line no
+    /// stair can be built on, and Storeys that are missing or not one above the other, are
+    /// `blocked`: nothing is written, and `message` reads „Die Treppe wurde nicht angelegt: …“.
+    /// An error means there is no open project, a parameter is unknown, computed, of the wrong
+    /// kind or does not apply, or the project folder could not be read or written.
+    fn create_stair(stair: NewStair) -> Result<ChangeResult, ErrorMessage>
+        => create_stair(&stair);
 
     use app_version;
 

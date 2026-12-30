@@ -397,6 +397,12 @@ pub enum ProjectChange {
     /// change of a type touches no 3D Object, deleting a type gives its values to the windows
     /// and doors that name it, and a locked one of them blocks it.
     ChangeOpeningTypes(Vec<CadAttributeEdit>),
+    /// „Treppe anlegen“ (#604): a new stair along its Walking Line from its Base Storey up to
+    /// its Top Storey, with a new ID `stair-<n>` (see [`crate::NewStair`]). A Walking Line on
+    /// which no stair can be built (e.g. fewer than two points, no room for a landing), a Top
+    /// Storey that is not above the Base Storey and entries the project lacks are Validation
+    /// Errors that block it.
+    CreateStair(crate::NewStair),
 }
 
 /// Input of „Wand anlegen“, in metres.

@@ -2224,6 +2224,26 @@ async resetAiPrices() : Promise<Result<AiPriceList, ErrorMessage>> {
 }
 },
 /**
+ * „Treppe anlegen“ (#604): creates a stair on the Storey `stair.baseStorey` up to the higher
+ * Storey `stair.topStorey`, along the Walking Line `stair.walkingLine` from the Antritt to
+ * the Austritt (points `[x, y]` in metres), with the parameters `stair.parameters` over the
+ * standard values, e.g. the Werkzeug-Voreinstellungen of the tool `stair` (`tool_presets`);
+ * what they name and the project lacks falls back, and `notice` says so. Accepted, it is the
+ * Undo Step „Treppe anlegen“ and writes `objects/<stair>/object.json`. A Walking Line no
+ * stair can be built on, and Storeys that are missing or not one above the other, are
+ * `blocked`: nothing is written, and `message` reads „Die Treppe wurde nicht angelegt: …“.
+ * An error means there is no open project, a parameter is unknown, computed, of the wrong
+ * kind or does not apply, or the project folder could not be read or written.
+ */
+async createStair(stair: NewStair) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_stair", { stair }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The version of Formwerk, e.g. „0.1.0“: that of the app's crate, the only place that names
  * it.
  */
@@ -4144,6 +4164,29 @@ slope: number;
  * slab.
  */
 layer: number | null }
+/**
+ * Input of „Treppe anlegen“, as the UI sends it; lengths in metres.
+ */
+export type NewStair = { 
+/**
+ * ID of the Storey the stair stands on, e.g. `storey-ground`.
+ */
+baseStorey: string; 
+/**
+ * ID of the Storey the stair leads to, higher than its Base Storey, e.g. `storey-upper`.
+ */
+topStorey: string; 
+/**
+ * The Walking Line in plan: at least two points `[x, y]` from the Antritt at the bottom to
+ * the Austritt at the top, a landing at every corner.
+ */
+walkingLine: ([number, number])[]; 
+/**
+ * The settings of the stair, by the keys of its parameter list, e.g. the
+ * Werkzeug-Voreinstellungen: width, riserMode, construction, Layer. `baseStorey` and
+ * `topStorey` among them do not count.
+ */
+parameters: ParameterSetting[] }
 /**
  * Input of „Wand anlegen“, as the UI sends it; lengths in metres.
  */
