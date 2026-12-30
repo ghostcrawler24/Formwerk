@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
-import type { ErrorMessage, Result } from "../src/backend/BackendClient";
+import type { ErrorMessage, ProjectState, Result } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { mockSavedView } from "../src/backend/mock/SavedViews";
 import { createBranch, expectCurrentBranch, switchToBranch } from "./branchSupport";
@@ -14,6 +14,10 @@ import { findToolButton, showLeftPanels } from "./shellButtons";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 const ASKED = "Ungespeichertes in Saved Views";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 async function ok<T>(result: Promise<Result<T, ErrorMessage>>): Promise<T> {
   const answer = await result;
@@ -135,4 +139,88 @@ test("„Erst speichern“ saves the Saved View on its branch, where it is a Wor
   const changes = await act(() => ok(backend.workingChanges()));
   expect(changes.entries).toHaveLength(1);
   expect((await ok(backend.projectState())).savedViews?.[1].saved.scale).toBe(10);
+});
+
+test("„Abbrechen“ while „Erst speichern“ still saves stops the switch", async () => {
+  const backend = await openDach(false);
+  const real = backend.saveSavedView.bind(backend);
+  let goOn: () => void = () => {};
+  vi.spyOn(backend, "saveSavedView").mockImplementation(async (id) => {
+    await new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    return real(id);
+  });
+  const switched = vi.spyOn(backend, "switchBranch");
+
+  await switchToBranch("main");
+  const asked = await question();
+  press(asked, "Erst speichern");
+  press(asked, "Abbrechen");
+  await act(async () => goOn());
+
+  await waitFor(() => expect(shownTab()).toHaveAccessibleName("Dach · variante"));
+  expect(switched).not.toHaveBeenCalled();
+  await expectCurrentBranch("variante");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+/** `state` after a merge that moved the Saved View `from` to the ID `to`, without an alias. */
+function withMoved(state: ProjectState, from: string, to: string): ProjectState {
+  return {
+    ...state,
+    savedViews: state.savedViews?.map((view) => (view.id === from ? { ...view, id: to } : view)),
+    viewScenes: state.viewScenes?.map((scene) =>
+      scene.viewId === from ? { ...scene, viewId: to } : scene,
+    ),
+    movedIds: [{ from, to }],
+  };
+}
+
+test("a Saved View whose ID a merge moved stays open and shown, and selected in the Navigator with its settings", async () => {
+  const backend = await openDach(false);
+  await showLeftPanels();
+  const navigator = screen.getByRole("region", { name: "Navigator" });
+  const dach = () => within(navigator).getByRole("button", { name: /^Dach 1:50/ });
+  fireEvent.click(dach());
+  within(navigator).getByRole("region", { name: "Einstellungen" });
+  const state = await ok(backend.projectState());
+  const id = state.savedViews?.find(({ name }) => name === "Dach")?.id ?? "";
+  // The next answer is the state after the merge.
+  vi.spyOn(backend, "changeSavedView").mockResolvedValueOnce({
+    status: "ok",
+    data: withMoved(state, id, "saved-view-009"),
+  });
+
+  fireEvent.change(paperScale(), { target: { value: "20" } });
+
+  await waitFor(() => expect(dach()).toHaveAttribute("aria-current", "true"));
+  expect(shownTab()).toHaveAccessibleName("Dach · variante ungespeichert");
+  expect(dach()).toHaveAttribute("aria-pressed", "true");
+  expect(within(navigator).getByRole("region", { name: "Einstellungen" })).toBeInTheDocument();
+});
+
+test("the View chosen in the Navigator stays chosen when a merge moves the ID of the Saved View shown", async () => {
+  const backend = await openDach(false);
+  await showLeftPanels();
+  const navigator = screen.getByRole("region", { name: "Navigator" });
+  fireEvent.click(within(navigator).getByRole("button", { name: "3D" }));
+  const overrides = within(navigator).getByRole("region", { name: "View Overrides" });
+  expect(overrides).toHaveTextContent("3D hat keine View Overrides.");
+  const state = await ok(backend.projectState());
+  const id = state.savedViews?.find(({ name }) => name === "Dach")?.id ?? "";
+  vi.spyOn(backend, "changeSavedView").mockResolvedValueOnce({
+    status: "ok",
+    data: withMoved(state, id, "saved-view-009"),
+  });
+
+  fireEvent.change(paperScale(), { target: { value: "20" } });
+
+  await waitFor(() =>
+    expect(within(navigator).getByRole("button", { name: /^Dach 1:50/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    ),
+  );
+  expect(overrides).toHaveTextContent("3D hat keine View Overrides.");
 });

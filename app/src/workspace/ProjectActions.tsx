@@ -15,6 +15,7 @@ import { useSelectionMethodAction } from "./SelectionTool";
 import { useSpecialSnapAction } from "./SpecialSnapDialog";
 import { useStoreysAction } from "./StoreysDialog";
 import { useThreeDAction } from "./ThreeDView";
+import { useCloseQuestion } from "./UnsavedLostDialog";
 import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
 
 /**
@@ -32,7 +33,7 @@ import { useWorkEnvironmentAction } from "./WorkEnvironmentDialog";
  * special snap is chosen, which opens its dialog; each switch, the Arbeitsumgebung and the
  * Sonderfang hand the new input aids to `onAidsChange`. The dialogs hand a new project state
  * to `onChanged`. „Projekt schließen“ at the end of the menu „Projekt“ hands on to
- * `onCloseProject` (#206). „Von GitHub öffnen…“ (#407), which clones a project and opens it
+ * `onCloseProject` (#206), after a question while one of `savedViews` has something unsaved. „Von GitHub öffnen…“ (#407), which clones a project and opens it
  * instead of this one, hands it to `onOpened`. „Saved View speichern“ and „Saved View
  * zurücksetzen“ (#581) are for `savedView`, the one of the tab shown, `null` for another tab. If the core names a branch from before the ID
  * system in `idMigrationPending` (#465), it asks about its Working Changes (see
@@ -53,6 +54,7 @@ export function ProjectActions({
   onOpened,
   idMigrationPending,
   savedView,
+  savedViews,
 }: {
   undo: string | null;
   undoSteps: readonly string[];
@@ -64,10 +66,11 @@ export function ProjectActions({
   storeys: readonly ProjectStorey[];
   aids: InputAids;
   onAidsChange: (update: (aids: InputAids) => InputAids) => void;
-  onCloseProject: () => void;
+  onCloseProject: () => Promise<void>;
   onOpened: (project: ProjectState) => void;
   idMigrationPending?: string | null;
   savedView: ProjectSavedView | null;
+  savedViews: readonly ProjectSavedView[];
 }): null {
   const { snapping, specialSnap } = aids;
   const grid = aids.environment.grid;
@@ -126,12 +129,13 @@ export function ProjectActions({
   useSpecialSnapAction(specialSnap, (chosen) =>
     onAidsChange((current) => ({ ...current, specialSnap: chosen })),
   );
+  const askBeforeClosing = useCloseQuestion({ savedViews }, onChanged);
   useAction({
     id: "close-project",
     label: "Projekt schließen",
     title: "Projekt schließen und zur Startseite",
     menu: "project",
-    run: onCloseProject,
+    run: () => void askBeforeClosing(onCloseProject),
   });
   return null;
 }

@@ -7,7 +7,7 @@ import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { mockSavedView } from "../src/backend/mock/SavedViews";
-import { findToolButton, showLeftPanels } from "./shellButtons";
+import { chooseFromMenu, findToolButton, showLeftPanels } from "./shellButtons";
 
 // „Ändern heißt speichern“ (#581): Was man an einer offenen Saved View umstellt, gilt, bis man
 // ihren Tab schließt; der Tab zeigt es als ungespeichert, *Speichern* schreibt es als einen Undo
@@ -235,6 +235,46 @@ test("„Saved View anlegen…“ from a changed Saved View keeps the scale it s
 
   const dialog = await screen.findByRole("dialog", { name: "Saved View anlegen" });
   expect(within(dialog).getByRole("combobox", { name: "Maßstab" })).toHaveDisplayValue("1:20");
+});
+
+const ASKED = "Ungespeichertes in Saved Views";
+
+test("„Projekt schließen“ asks while a Saved View has something unsaved; „Abbrechen“ keeps everything, „Verwerfen und schließen“ closes", async () => {
+  const { backend } = await openUmbau();
+  const closed = vi.spyOn(backend, "closeProject");
+  await chooseScale("20");
+
+  await chooseFromMenu("Projekt", "Projekt schließen");
+  const asked = await screen.findByRole("dialog", { name: ASKED });
+  expect(asked).toHaveTextContent(
+    "In der Saved View „Umbau“ ist etwas ungespeichert. Es geht beim Schließen des Projekts verloren.",
+  );
+  fireEvent.click(within(asked).getByRole("button", { name: "Abbrechen" }));
+  expect(closed).not.toHaveBeenCalled();
+  expect(tab("Umbau")).toHaveAccessibleName("Umbau · main ungespeichert");
+
+  await chooseFromMenu("Projekt", "Projekt schließen");
+  const again = await screen.findByRole("dialog", { name: ASKED });
+  fireEvent.click(within(again).getByRole("button", { name: "Verwerfen und schließen" }));
+
+  await screen.findByRole("heading", { name: "Zuletzt verwendet" });
+  expect(closed).toHaveBeenCalledOnce();
+});
+
+test("„Erst speichern“ before „Projekt schließen“ saves every Saved View with something unsaved, then closes", async () => {
+  const { backend, navigator } = await openUmbau();
+  const save = vi.spyOn(backend, "saveSavedView");
+  await chooseScale("20");
+  await open(navigator, "Übersicht", "200");
+  await chooseScale("500");
+
+  await chooseFromMenu("Projekt", "Projekt schließen");
+  const asked = await screen.findByRole("dialog", { name: ASKED });
+  expect(asked).toHaveTextContent("In den Saved Views „Umbau“, „Übersicht“ ist etwas ungespeichert.");
+  fireEvent.click(within(asked).getByRole("button", { name: "Erst speichern" }));
+
+  await screen.findByRole("heading", { name: "Zuletzt verwendet" });
+  expect(save.mock.calls).toEqual([["saved-view-001"], ["saved-view-002"]]);
 });
 
 test("Strg+S stands in the list of the shortcuts, and no other command there has the same keys", () => {

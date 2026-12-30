@@ -17,7 +17,7 @@ import { ParameterList } from "./ParameterList";
 import { RenovationFilterPreview } from "./RenovationFilterPreview";
 import { OWN_KINDS, ownSettingsOf, type OwnKind } from "./SavedViews";
 import type { SavedViewAnswers } from "./SavedViewSaving";
-import { useUnits } from "./Units";
+import { HeldUnits, useUnits } from "./Units";
 import "./AttributeEditor.css";
 import "./AttributeList.css";
 
@@ -41,7 +41,13 @@ export function useOwnSettingsDialog({
     id: OWN_SETTINGS_DIALOG,
     title: "Eigene Einstellungen",
     component: (target) =>
-      target === undefined ? <></> : <OwnSettingsDialog target={target} onChanged={onChanged} />,
+      target === undefined ? (
+        <></>
+      ) : (
+        <HeldUnits>
+          <OwnSettingsDialog target={target} onChanged={onChanged} />
+        </HeldUnits>
+      ),
   });
 }
 

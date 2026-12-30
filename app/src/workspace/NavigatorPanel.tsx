@@ -5,8 +5,10 @@ import type { ProjectState, SavedViewSetting, ViewRegion } from "../backend/Back
 import { useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
 import { UnsavedMark } from "../layout/UnsavedMark";
+import { currentTabId } from "./BranchViews";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { floorPlanTitle } from "./FloorPlan";
+import { useMovedIds } from "./MovedIds";
 import { useSavedViewItems, viewItems, VIEW_MISSING } from "./NavigatorMenu";
 import { NavigatorSection } from "./NavigatorSection";
 import { NavigatorViewOverrides, type OverridesOf } from "./NavigatorViewOverrides";
@@ -74,9 +76,23 @@ export function NavigatorPanel({
   // shown, whichever came last (#592).
   const [chosen, setChosen] = useState(shownTabId);
   const [lastShown, setLastShown] = useState(shownTabId);
-  if (lastShown !== shownTabId) {
+  // A view that got another ID (#579) stays selected, chosen and shown under the new one.
+  const { justMoved } = useMovedIds(project);
+  const idNow = (tabId: string | null) =>
+    tabId === null ? null : currentTabId(project, justMoved, tabId);
+  if (idNow(selected) !== selected) {
+    setSelected(idNow(selected));
+  }
+  if (idNow(lastShown) !== shownTabId) {
     setLastShown(shownTabId);
     setChosen(shownTabId);
+  } else {
+    if (lastShown !== shownTabId) {
+      setLastShown(shownTabId);
+    }
+    if (idNow(chosen) !== chosen) {
+      setChosen(idNow(chosen));
+    }
   }
   const select = (tabId: string) => {
     setSelected(tabId);
@@ -137,6 +153,8 @@ export function NavigatorPanel({
           ),
         };
   };
+  // Without a View of the entry chosen, e.g. of a Saved View deleted meanwhile, that of the tab shown.
+  const chosenOverrides = overridesOf(project, chosen);
   const shownMenu = menu === null ? null : menuOf(menu.tabId);
   const impossible = locked ?? ("impossible" in capture ? capture.impossible : null);
   return (
@@ -220,8 +238,8 @@ export function NavigatorPanel({
       )}
       <NavigatorViewOverrides
         project={project}
-        of={overridesOf(project, chosen) ?? overridesOf(project, shownTabId) ?? NO_VIEW}
-        readOnly={chosen === shownTabId ? shownBranch : null}
+        of={chosenOverrides ?? overridesOf(project, shownTabId) ?? NO_VIEW}
+        readOnly={chosenOverrides === null || chosen === shownTabId ? shownBranch : null}
         handleChange={answers.handleChange}
       />
       {menu === null || shownMenu === null ? null : (

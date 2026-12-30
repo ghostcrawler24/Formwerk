@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -274,4 +274,25 @@ test("„Regeln des Projekts“ at the plan leaves the own rules", async () => {
   const popup = openViewDisplay();
   fireEvent.click(await within(popup).findByRole("button", { name: "Regeln des Projekts" }));
   expect(await within(popup).findByRole("checkbox", { name: "Blau" })).not.toBeChecked();
+});
+
+test("what is typed in „Eigene Einstellungen“ stays when the project changes meanwhile", async () => {
+  const { navigator } = await openMusterhaus();
+  await open(navigator, "Umbau");
+  fireEvent.click(button(navigator, "Umbau-Filter: Eigene Einstellungen"));
+  await waitFor(() =>
+    expect(field(navigator, "Umbau-Filter")).toHaveDisplayValue("Eigene Einstellungen"),
+  );
+  const edit = "Umbau-Filter: Eigene Einstellungen bearbeiten…";
+  const dialog = await openDialog(navigator, edit, "Eigene Einstellungen");
+  const visible = () => within(dialog).getByRole("checkbox", { name: "Abbruch sichtbar" });
+  await within(dialog).findByRole("checkbox", { name: "Abbruch sichtbar" });
+  const before = (visible() as HTMLInputElement).checked;
+  fireEvent.click(visible());
+
+  choose(field(navigator, "Stil"), "wireframe");
+  await waitFor(() => expect(field(navigator, "Stil")).toHaveDisplayValue("Nur Linien"));
+  await act(async () => {});
+
+  expect((visible() as HTMLInputElement).checked).toBe(!before);
 });

@@ -1,17 +1,76 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import type { ProjectState } from "../backend/BackendClient";
+import type { ProjectSavedView, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
 import { LockableButton } from "./LockableButton";
 
-/** What {@link useUnsavedLostQuestion} asks about. */
+/** The id of the dialog before „Projekt schließen“ that loses something unsaved of a Saved View. */
+export const CLOSE_UNSAVED_DIALOG = "close-with-unsaved";
+
+/** What the dialog asks about. */
 interface Question {
-  /** The branch the project goes over to. */
-  readonly branch: string;
-  /** The Saved Views it does not have, each with something unsaved. */
+  /** The Saved Views whose unsaved settings would be lost. */
   readonly lost: readonly { readonly id: string; readonly name: string }[];
+  /** What is lost and when, for one Saved View and for several, by their names. */
+  readonly text: (names: readonly string[]) => string;
+  /** The button that goes on without saving. */
+  readonly discard: string;
+  /** Goes on; the core's message if it did not, else `null`. */
   readonly goOn: () => Promise<string | null>;
+}
+
+/** What the questions need of the open project. */
+interface SavedViews {
+  readonly savedViews?: readonly ProjectSavedView[];
+}
+
+/** Registers the dialog as `id`; the function returned opens it with a question. */
+function useUnsavedDialog(
+  id: string,
+  project: SavedViews,
+  onChanged: (state: ProjectState) => void,
+) {
+  return useDialogFor<Question | undefined>({
+    id,
+    title: "Ungespeichertes in Saved Views",
+    component: (question) =>
+      question === undefined ? (
+        <></>
+      ) : (
+        <UnsavedLostDialog
+          dialog={id}
+          question={question}
+          project={project}
+          onChanged={onChanged}
+        />
+      ),
+  });
+}
+
+/**
+ * The question before the project closes while a Saved View has something unsaved, which would be
+ * lost. The function returned runs `close`, after the question if there is one. `onChanged` gets the
+ * state after „Erst speichern“.
+ */
+export function useCloseQuestion(
+  project: SavedViews,
+  onChanged: (state: ProjectState) => void,
+): (close: () => Promise<void>) => Promise<void> {
+  const ask = useUnsavedDialog(CLOSE_UNSAVED_DIALOG, project, onChanged);
+  return async (close) => {
+    const lost = (project.savedViews ?? []).filter(({ unsaved }) => unsaved);
+    if (lost.length === 0) {
+      return close();
+    }
+    ask({
+      lost: lost.map(({ id, name }) => ({ id, name: name || id })),
+      text: (names) =>
+        `In ${names.length === 1 ? "der Saved View" : "den Saved Views"} ${names.join(", ")} ist etwas ungespeichert. Es geht beim Schließen des Projekts verloren.`,
+      discard: "Verwerfen und schließen",
+      goOn: () => close().then(() => null),
+    });
+  };
 }
 
 /**
@@ -27,21 +86,7 @@ export function useUnsavedLostQuestion(
   onChanged: (state: ProjectState) => void,
 ) {
   const backend = useBackend();
-  const ask = useDialogFor<Question | undefined>({
-    id,
-    title: "Ungespeichertes in Saved Views",
-    component: (question) =>
-      question === undefined ? (
-        <></>
-      ) : (
-        <UnsavedLostDialog
-          dialog={id}
-          question={question}
-          project={project}
-          onChanged={onChanged}
-        />
-      ),
-  });
+  const ask = useUnsavedDialog(id, project, onChanged);
   return async (
     branch: string,
     commitId: string | null,
@@ -55,7 +100,15 @@ export function useUnsavedLostQuestion(
       if (lost.data.length > 0) {
         const nameOf = (id: string) =>
           project.savedViews?.find((savedView) => savedView.id === id)?.name || id;
-        ask({ branch, lost: lost.data.map((id) => ({ id, name: nameOf(id) })), goOn });
+        ask({
+          lost: lost.data.map((id) => ({ id, name: nameOf(id) })),
+          text: (names) =>
+            names.length === 1
+              ? `Die Saved View ${names[0]} gibt es auf „${branch}“ nicht. Was in ihr ungespeichert ist, geht beim Wechsel verloren.`
+              : `Die Saved Views ${names.join(", ")} gibt es auf „${branch}“ nicht. Was in ihnen ungespeichert ist, geht beim Wechsel verloren.`,
+          discard: "Verwerfen und wechseln",
+          goOn,
+        });
         return null;
       }
     }
@@ -64,27 +117,37 @@ export function useUnsavedLostQuestion(
 }
 
 /**
- * The dialog of {@link useUnsavedLostQuestion}: „Erst speichern“ saves each of the Saved Views on
- * the current branch and goes on, where the change then counts as any Working Change; „Verwerfen
- * und wechseln“ goes on without; „Abbrechen“ leaves everything as it is. The core's message that one
- * could not be saved or that going on did not work stays in the dialog.
+ * The dialog of {@link useUnsavedLostQuestion} and {@link useCloseQuestion}: „Erst speichern“ saves
+ * each of the Saved Views on the current branch and goes on, where the change then counts as any
+ * Working Change; the button `discard` goes on without; „Abbrechen“ and Escape leave everything as
+ * it is, also while it still saves: what is saved by then stays saved, and it does not go on. The
+ * core's message that one could not be saved or that going on did not work stays in the dialog.
  */
 function UnsavedLostDialog({
   dialog,
-  question: { branch, lost, goOn },
+  question: { lost, text, discard, goOn },
   project,
   onChanged,
 }: {
   dialog: string;
   question: Question;
-  project: ProjectState;
+  project: SavedViews;
   onChanged: (state: ProjectState) => void;
 }) {
   const backend = useBackend();
   const contract = useLayoutContract();
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const names = lost.map(({ name }) => `„${name}“`);
+  // From when it goes on, „Abbrechen“ comes too late.
+  const [going, setGoing] = useState(false);
+  // Whether the dialog is still open: closed, nothing goes on any more.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   /** Saves the Saved Views; the core's message if one could not be saved. */
   async function save(): Promise<string | null> {
@@ -93,6 +156,9 @@ function UnsavedLostDialog({
       project.savedViews?.some((savedView) => savedView.id === id && savedView.unsaved),
     );
     for (const { id } of unsaved) {
+      if (!open.current) {
+        return null;
+      }
       const result = await backend.saveSavedView(id);
       if (result.status === "error") {
         return result.error.message;
@@ -109,7 +175,14 @@ function UnsavedLostDialog({
     setBusy(true);
     setRefusal(null);
     try {
-      const message = (await first()) ?? (await goOn());
+      let message = await first();
+      if (!open.current) {
+        return;
+      }
+      if (message === null) {
+        setGoing(true);
+        message = await goOn();
+      }
       if (message === null) {
         contract.closeDialog(dialog);
       } else {
@@ -117,16 +190,13 @@ function UnsavedLostDialog({
       }
     } finally {
       setBusy(false);
+      setGoing(false);
     }
   }
 
   return (
     <div className="dialog-ask">
-      <p>
-        {names.length === 1
-          ? `Die Saved View ${names[0]} gibt es auf „${branch}“ nicht. Was in ihr ungespeichert ist, geht beim Wechsel verloren.`
-          : `Die Saved Views ${names.join(", ")} gibt es auf „${branch}“ nicht. Was in ihnen ungespeichert ist, geht beim Wechsel verloren.`}
-      </p>
+      <p>{text(lost.map(({ name }) => `„${name}“`))}</p>
       {refusal === null ? null : (
         <p className="dialog-refusal" role="alert">
           {refusal}
@@ -147,9 +217,14 @@ function UnsavedLostDialog({
           disabled={busy}
           onClick={() => void leave(() => Promise.resolve(null))}
         >
-          Verwerfen und wechseln
+          {discard}
         </LockableButton>
-        <button type="button" className="btn" onClick={() => contract.closeDialog(dialog)}>
+        <button
+          type="button"
+          className="btn"
+          disabled={going}
+          onClick={() => contract.closeDialog(dialog)}
+        >
           Abbrechen
         </button>
       </div>

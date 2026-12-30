@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { choiceAtPlan } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -179,4 +180,20 @@ test("the intersection group starts at 1, takes whole numbers from 0, and an inv
   expect(change).toHaveBeenCalledWith([
     { action: "change", id: "layer-001", settings: [{ key: "intersectionGroup", value: 0 }] },
   ]);
+});
+
+test("what is typed stays when the project changes meanwhile", async () => {
+  const dialog = await openLayerEditor(musterhausBackend());
+  const name = () => within(dialog).getByRole("textbox", { name: "Name" });
+  fireEvent.change(name(), { target: { value: "Tragwand" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Neu" }));
+
+  fireEvent.change(choiceAtPlan("Umbau-Filter"), { target: { value: "renovation-filter-002" } });
+  await waitFor(() =>
+    expect(choiceAtPlan("Umbau-Filter")).toHaveDisplayValue("Neu und Bestand"),
+  );
+  await act(async () => {});
+
+  expect(within(dialog).getByRole("option", { name: /Tragwand/ })).toBeInTheDocument();
+  expect(name()).toHaveValue("Neuer Layer");
 });

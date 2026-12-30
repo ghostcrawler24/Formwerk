@@ -1,7 +1,8 @@
-import { fireEvent, screen, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 
 import { MockBackendClient, mockProject } from "../src/backend/MockBackendClient";
+import { createBranch } from "./branchSupport";
 import { choiceAtPlan, openFloorPlan, openViewDisplay, viewDisplayButton } from "./planSupport";
 
 /*
@@ -12,13 +13,13 @@ import { choiceAtPlan, openFloorPlan, openViewDisplay, viewDisplayButton } from 
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
-async function openMusterhaus(): Promise<void> {
-  await openFloorPlan(
-    new MockBackendClient({
-      recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
-      folders: { [FOLDER]: { project: mockProject(FOLDER, "Musterhaus") } },
-    }),
-  );
+async function openMusterhaus(): Promise<MockBackendClient> {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: mockProject(FOLDER, "Musterhaus") } },
+  });
+  await openFloorPlan(backend);
+  return backend;
 }
 
 test("the bar holds one button, which folds out every choice of the view", async () => {
@@ -58,4 +59,24 @@ test("Escape closes it and gives the focus back to the button, a click elsewhere
   const again = openViewDisplay();
   fireEvent.pointerDown(document.body);
   expect(again).not.toBeInTheDocument();
+});
+
+test("while a long action runs, the choices are greyed out with the reason", async () => {
+  const backend = await openMusterhaus();
+  let answer: () => void = () => {};
+  vi.spyOn(backend, "createBranch").mockReturnValue(
+    new Promise((resolve) => {
+      answer = () => resolve({ status: "error", error: { message: "Nein." } });
+    }),
+  );
+  await createBranch("variante");
+  openViewDisplay();
+
+  await waitFor(() => expect(choiceAtPlan("Umbau-Filter")).toBeDisabled());
+  expect(choiceAtPlan("Umbau-Filter").title).toBe(
+    "Gerade wird ein Branch angelegt. Änderungen sind danach wieder möglich.",
+  );
+
+  await act(async () => answer());
+  await waitFor(() => expect(choiceAtPlan("Umbau-Filter")).toBeEnabled());
 });

@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
 import type { ParameterSetting, ProjectState } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
+import { mockSavedView } from "../src/backend/mock/SavedViews";
 import { viewportContent } from "../src/viewport";
 import { branchMenu, createBranch, expectCurrentBranch, switchToBranch } from "./branchSupport";
 import { clientPoint, type Metres } from "./planSupport";
@@ -384,6 +385,29 @@ test("a view on another branch is only to look at: the entry and the Navigator s
     "true",
   );
   expect(setOverride).not.toHaveBeenCalled();
+});
+
+test("the Navigator falls back on the view on another branch, only to look at, once the Saved View chosen is gone", async () => {
+  const project = musterhaus();
+  project.savedViews = [mockSavedView("saved-view-001", "Umbau", "view-002", 50)];
+  const backend = backendWith(project);
+  await openPlan(backend);
+  await createBranch("variante");
+  await switchToBranch("main");
+  await expectCurrentBranch("main");
+  await branchMenu("variante", "View auf Branch öffnen");
+  await screen.findByRole("img", { name: "Grundriss Erdgeschoss · variante" });
+  const navigator = await openNavigator();
+  const section = within(navigator).getByRole("region", { name: "View Overrides" });
+  const umbau = within(navigator).getByRole("button", { name: /^Umbau 1:50/ });
+  fireEvent.click(umbau);
+  expect(section).toHaveTextContent("Keine View Overrides.");
+
+  fireEvent.contextMenu(umbau);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Löschen" }));
+
+  await waitFor(() => expect(umbau).not.toBeInTheDocument());
+  expect(section).toHaveTextContent("Nur lesbar: variante");
 });
 
 test("a project whose Storey has no View yet greys the entry out with the reason", async () => {

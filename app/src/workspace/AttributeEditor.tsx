@@ -25,7 +25,7 @@ import { changedSettings, fieldValue, initialForm, type ParameterForm } from "./
 import { ParameterList } from "./ParameterList";
 import { RenovationFilterPreview } from "./RenovationFilterPreview";
 import { SURFACE_CATALOG_PANEL } from "./SurfaceCatalogPanel";
-import { lengthSymbol, lengthText, useUnits } from "./Units";
+import { HeldUnits, lengthSymbol, lengthText, useUnits } from "./Units";
 import "./AttributeEditor.css";
 import "./AttributeList.css";
 
@@ -134,12 +134,14 @@ export function useAttributeActions(onChanged: (state: ProjectState) => void): v
       id: editor.id,
       title: editor.label,
       component: (start) => (
-        <AttributeEditor
-          kind={editor.kind}
-          dialogId={editor.id}
-          onChanged={onChanged}
-          start={start ?? null}
-        />
+        <HeldUnits>
+          <AttributeEditor
+            kind={editor.kind}
+            dialogId={editor.id}
+            onChanged={onChanged}
+            start={start ?? null}
+          />
+        </HeldUnits>
       ),
     });
     useAction({

@@ -210,8 +210,9 @@ const STATES: Record<AnswersWith<ProjectState>, "locked" | "free"> = {
   projectState: "free",
   chooseRenovationFilter: "locked",
   changeSavedView: "locked",
-  // „Zurücksetzen“ and the tabs of the Saved Views work whatever runs (#581, #583).
-  resetSavedView: "free",
+  // Draws the Saved View anew, like every other setting of it.
+  resetSavedView: "locked",
+  // The tabs of the Saved Views work whatever runs (#583).
   openSavedView: "free",
   closeSavedView: "free",
   createBranchAt: "locked",

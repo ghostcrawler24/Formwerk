@@ -90,6 +90,7 @@ const NOT_MEASURED: Readonly<Record<string, string>> = {
   ISSUE_DIALOG: "needs a Comment Thread and a project with a remote on GitHub",
   SWITCH_CHANGES_DIALOG: "needs a second branch and Working Changes when switching to it",
   SWITCH_UNSAVED_DIALOG: "needs a second branch without a Saved View that has something unsaved",
+  CLOSE_UNSAVED_DIALOG: "needs a Saved View that has something unsaved at „Projekt schließen“",
   DELETE_BRANCH_DIALOG: "needs a second branch, not the current one",
   NEW_BRANCH_AT_CHANGES_DIALOG: "needs Working Changes at „Branch hier anlegen“",
   NEW_BRANCH_AT_UNSAVED_DIALOG: "needs a commit without a Saved View that has something unsaved",

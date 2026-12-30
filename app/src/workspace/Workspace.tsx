@@ -35,7 +35,6 @@ import {
   branchViewTitle,
   currentTabId,
   formerViewIds,
-  sameMoves,
   viewStorey,
   withTabIds,
   withViewIds,
@@ -64,6 +63,7 @@ import { ComponentListProvider } from "./ComponentListSource";
 import { FIND_SELECT_PANEL, FIND_SELECT_TITLE, FindSelectPanel } from "./FindSelectPanel";
 import { COMMENTS_PANEL, COMMENTS_TITLE, CommentsPanel } from "./CommentsPanel";
 import { NAVIGATOR_PANEL, NAVIGATOR_TITLE, NavigatorPanel, type Capture } from "./NavigatorPanel";
+import { useMovedIds } from "./MovedIds";
 import { NOTES_PANEL, NOTES_TITLE, NotesPanel } from "./NotesPanel";
 import { FloorPlan, floorPlanTitle } from "./FloorPlan";
 import { BranchThreeDView } from "./BranchThreeDView";
@@ -114,7 +114,8 @@ import { ViewAppearanceDialogHost } from "./ViewAppearanceDialog";
 
 /** For a view without overlaid branches: the same empty list every render. */
 const NO_BRANCHES: readonly string[] = [];
-const NOTHING_MOVED: readonly MovedId[] = [];
+/** For a project without Saved Views. */
+const NO_SAVED_VIEWS: readonly ProjectSavedView[] = [];
 const NO_RENOVATION_FILTERS: readonly ProjectRenovationFilter[] = [];
 const NO_MODEL_VIEW_OPTIONS: readonly ProjectModelViewOptions[] = [];
 const NO_OVERRIDE_RULES: readonly ProjectOverrideRule[] = [];
@@ -487,15 +488,8 @@ export function Workspace({
   );
   // A view that gets another ID while the project is open (#579), in a merge, a switch of the
   // branch or when its Storey gets its View, gives its tabs another ID: what is kept for them goes
-  // along. The IDs a merge moved count once: a view may have an old one again afterwards.
-  const [movedIds, setMovedIds] = useState<readonly MovedId[]>(() => project.movedIds ?? []);
-  const justMoved =
-    project.movedIds !== undefined && !sameMoves(project.movedIds, movedIds)
-      ? project.movedIds
-      : NOTHING_MOVED;
-  if (justMoved !== NOTHING_MOVED) {
-    setMovedIds(justMoved);
-  }
+  // along.
+  const { movedIds, justMoved } = useMovedIds(project);
   const namedBranchViews = withViewIds(project, justMoved, branchViews);
   if (namedBranchViews !== branchViews) {
     setBranchViews(namedBranchViews);
@@ -519,6 +513,9 @@ export function Workspace({
   }
   if (lastFloorPlan !== null && tabIdNow(lastFloorPlan.id) !== lastFloorPlan.id) {
     setLastFloorPlan({ ...lastFloorPlan, id: tabIdNow(lastFloorPlan.id) });
+  }
+  if (shownView !== null && tabIdNow(shownView.id) !== shownView.id) {
+    setShownView({ ...shownView, id: tabIdNow(shownView.id) });
   }
   // Closing the tab of a view drops all that is kept for it: its paper scale, its Compare Mode
   // and what its head chose for it, its overlaid branches, and a view on a branch itself.
@@ -708,7 +705,7 @@ export function Workspace({
         project,
         onChanged,
         handleChange,
-        closeProject: () => void closeProject(),
+        closeProject,
         onOpened,
         showToast,
         cancelInputSignal,
@@ -804,6 +801,8 @@ export function Workspace({
       merge,
       mergeSelection,
       abortMerge,
+      movedInMerge,
+      movedIds,
       branchViews,
       branchThreeDs,
       branches,
@@ -963,7 +962,7 @@ function workspaceRegistrations({
   project: ProjectState;
   onChanged: (state: ProjectState) => void;
   handleChange: ChangeHandler;
-  closeProject: () => void;
+  closeProject: () => Promise<void>;
   onOpened: (project: ProjectState) => void;
   showToast: (message: string) => void;
   cancelInputSignal: number;
@@ -1189,6 +1188,7 @@ function workspaceRegistrations({
             savedView={
               shownTabId === null ? null : (savedViewOfTab(project, shownTabId) ?? null)
             }
+            savedViews={project.savedViews ?? NO_SAVED_VIEWS}
           />
           <StoreySwitching
             targets={selectionTargets}
