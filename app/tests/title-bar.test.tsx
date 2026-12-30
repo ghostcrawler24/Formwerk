@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -81,13 +81,30 @@ test("the window buttons go to the window adapter, and once it reports „maximi
 
   // E.g. a double click on the drag area or Windows itself maximises the window.
   act(() => appWindow.reportMaximized(true));
+  const restore = await within(bar).findByRole("button", { name: "Wiederherstellen" });
   expect(within(bar).queryByRole("button", { name: "Maximieren" })).toBeNull();
-  fireEvent.click(within(bar).getByRole("button", { name: "Wiederherstellen" }));
+  fireEvent.click(restore);
   expect(toggleMaximize).toHaveBeenCalledExactlyOnceWith();
   expect(await within(bar).findByRole("button", { name: "Maximieren" })).toBeInTheDocument();
 
   fireEvent.click(within(bar).getByRole("button", { name: "Schließen" }));
   expect(close).toHaveBeenCalledExactlyOnceWith();
+});
+
+test("a late answer to the first question does not undo what the window has reported since", async () => {
+  const appWindow = new MockAppWindow();
+  let answer: (maximized: boolean) => void = () => {};
+  const asked = vi
+    .spyOn(appWindow, "isMaximized")
+    .mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  await openMusterhaus(musterhausBackend(), appWindow);
+  const bar = titleBar();
+  await waitFor(() => expect(asked).toHaveBeenCalled());
+
+  act(() => appWindow.reportMaximized(true));
+  await act(async () => answer(false));
+
+  expect(within(bar).getByRole("button", { name: "Wiederherstellen" })).toBeInTheDocument();
 });
 
 test("a window that is maximised from the start shows „Wiederherstellen“", async () => {
