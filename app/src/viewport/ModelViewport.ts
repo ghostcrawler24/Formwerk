@@ -64,6 +64,7 @@ import {
   takeUnshown,
   type SentCommand,
 } from "../profile";
+import { arrange } from "./Arrange";
 import {
   BUILTIN_TEXTURE_PIXELS,
   builtinTextureName,
@@ -1276,28 +1277,6 @@ interface Fill {
   readonly surface: ResolvedSurface;
   readonly wireframe: boolean;
   readonly groups: readonly { readonly name: string; readonly surface: ResolvedSurface }[];
-}
-
-/** Makes `children` the children of `parent`, in their order; those it has already stay in it. */
-function arrange(parent: Object3D, children: readonly Object3D[]): void {
-  if (
-    children.length === parent.children.length &&
-    children.every((child, index) => child === parent.children[index])
-  ) {
-    return;
-  }
-  const places = new Map(children.map((child, index) => [child, index]));
-  for (const child of [...parent.children]) {
-    if (!places.has(child)) {
-      parent.remove(child);
-    }
-  }
-  for (const child of children) {
-    if (child.parent !== parent) {
-      parent.add(child);
-    }
-  }
-  parent.children.sort((one, other) => places.get(one)! - places.get(other)!);
 }
 
 /** A material in `colour` for a component of the scene. */

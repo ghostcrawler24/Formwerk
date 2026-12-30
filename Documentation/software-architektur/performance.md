@@ -914,7 +914,11 @@ flowchart TD
   ([#622](https://github.com/ghostcrawler24/Formwerk/issues/622)).
 - `Viewport.setScene` ([Viewport.ts:429-451](../../app/src/viewport/Viewport.ts#L429-L451)):
   `structuredClone` streichen (die Daten gehören nach dem Empfang ohnehin dem Viewport),
-  Schraffuren und Linien-Meshes pro Entity cachen.
+  Schraffuren und Linien-Meshes pro Entity cachen. **Gebaut** ([#625](https://github.com/ghostcrawler24/Formwerk/issues/625)):
+  `PlanShapes` (`app/src/viewport/PlanShapes.ts`) behält die Teile eines Bauteils, solange sein
+  Plan Key gleich bleibt, und baut nur neue; `structuredClone` ist weg, der Viewport verändert die
+  Szene nicht. Das Durchscheinen eines Geschosses behält seine Linien ebenso
+  ([Zeiten](#setscene-des-grundrisses-nach-einer-geänderten-wand)).
 - Schraffuren nicht bei jeder Zoom-Stufe neu erzeugen; `#drawPlan` hängt heute am Zoom (siehe 7.2):
   Schraffur im Shader zeichnen oder erst nach Zoom-Ende neu erzeugen (debounce).
 
@@ -1205,16 +1209,17 @@ flowchart TD
     style F fill:#5c4214,stroke:#e0a040,color:#fff4e0
 ```
 
-Was den Grundriss heute **komplett** neu baut:
+Was den Grundriss bis M26 **komplett** neu baute (Spalte *Neu gebaut*) und was seit
+[#625](https://github.com/ghostcrawler24/Formwerk/issues/625) im Frontend noch gebaut wird:
 
-| Auslöser | Stelle | Neu gebaut |
-|---|---|---|
-| jede Änderung, Undo, Branch-Wechsel | `setScene` [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) | Backend + Frontend, alle Geschosse |
-| Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, einmal 150 ms nach dem letzten Ereignis (seit M26) |
-| Vergleichsmodus | `setComparison` | alles im Frontend |
-| Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend |
-| Papiermassstab | `setPaperScale` | alles im Frontend |
-| Stiftset, Umbau-Filter | Backend-Command → neuer Zustand | Backend + Frontend |
+| Auslöser | Stelle | Neu gebaut (bis M26) | Seit #625 im Frontend |
+|---|---|---|---|
+| jede Änderung, Undo, Branch-Wechsel | `setScene` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | Backend + Frontend, alle Geschosse | nur Bauteile mit neuem Plan Key |
+| Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, seit M26 einmal 150 ms nach dem letzten Ereignis | nur Linien, deren Breite sich ändert (dünner als 1 px, oder *Dünne Linien*) |
+| Vergleichsmodus | `setComparison` | alles im Frontend | nichts, nur andere Materialien |
+| Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend | die Linien, deren Breite sich ändert |
+| Papiermassstab | `setPaperScale` | alles im Frontend | Schraffuren und Striche mit Längen auf Papier, Linien mit neuer Breite; keine Flächen |
+| Stiftset, Umbau-Filter | Backend-Command → neuer Zustand | Backend + Frontend | Bauteile mit neuem Plan Key |
 
 Pan (Verschieben) baut nichts neu, nur das Raster. Das ist gut.
 
@@ -1274,9 +1279,9 @@ sequenceDiagram
 
 ### 7.3 Draw Calls, Materialien, Transparenz
 
-Heute bekommt jede Linie ein eigenes Mesh und ein eigenes `MeshBasicMaterial`
-(`planMaterial`, [Viewport.ts:1729](../../app/src/viewport/Viewport.ts#L1729)), alle mit
-`transparent: true`. three.js sortiert transparente Objekte in **jedem** Frame; bei Tausenden
+Heute bekommt jede Linie ein eigenes Mesh, seit #625 mit einem `MeshBasicMaterial` je Farbe und
+Deckkraft statt je Linie (`PlanShapes.ts`), alle mit `transparent: true`. Alle Striche einer Linie
+und alle Linien einer Schraffur sind je ein Mesh. three.js sortiert transparente Objekte in **jedem** Frame; bei Tausenden
 Teilen kostet schon das Sortieren Zeit, dazu kommen Tausende Draw Calls.
 
 ```mermaid
@@ -1333,7 +1338,7 @@ flowchart TD
 ```
 
 - **(a) Cache:** Die Segmente hängen nicht vom Zoom ab. Pro Entity, Muster und Massstab
-  cachen; neu nur, wenn sich eines davon ändert.
+  cachen; neu nur, wenn sich eines davon ändert. **Gebaut** ([#625](https://github.com/ghostcrawler24/Formwerk/issues/625)).
 - **(b) Schraffur im Shader:** Die Schnittfläche wird nur als Fläche gezeichnet. Der
   Fragment-Shader zeichnet die Linien aus `fract(dot(p, quer) / abstand)` mit Kantenglättung
   über `fwidth`. Winkel, Abstand, Versatz und Ausrichtung (lokal am Element) kommen als
@@ -1357,7 +1362,8 @@ oder Textur pro Linientyp). Dasselbe Prinzip nutzt die Vorschau schon mit `LineD
 
 - Jede Schnittfläche und jeder Umriss wird bei jedem Neuaufbau (auch beim Zoomen) mit
   `ShapeGeometry` (earcut) neu trianguliert. Die Dreiecke hängen nur vom Polygon ab: einmal
-  pro Entity rechnen, am besten gleich im Backend, und mit dem Cache-Key cachen.
+  pro Entity rechnen, am besten gleich im Backend, und mit dem Cache-Key cachen. **Gebaut davon**
+  ([#625](https://github.com/ghostcrawler24/Formwerk/issues/625)): einmal je Bauteil im Frontend, gemerkt unter dem Plan Key.
 - Pro Umriss wird eine unsichtbare Hairline (`LineSegments`) nur für die Vorschau gebaut.
   Sie erst bauen, wenn eine Vorschau sie braucht.
 
@@ -1674,6 +1680,20 @@ Die Strecke, an der die Zielzeiten aus den [Abnahmekriterien](#10-abnahmekriteri
 - **Ablauf:** Nach dem Anlegen der Wand nimmt das Skript sie zurück, zoomt auf die Wand und verschiebt sie zehnmal um 0,1 m quer zu ihrer Achse (Abstand und Winkel getippt, gemessen ab Enter). Nach jeder Verschiebung stellt *Rückgängig* sie samt ihren Anschlüssen zurück; das zählt nicht mit.
 - **Je Verschiebung** außerdem: Backend gesamt, JSON/IPC/Parsen, `setScene` des Grundrisses, die Folgeaufrufe mit Zahl und Zeit sowie die Bytes der Antworten von Zustand und `meshes()` (diese, sobald es den Command gibt).
 - **Angaben:** Mittel und Spanne über alle Verschiebungen aller Läufe.
+
+### `setScene` des Grundrisses nach einer geänderten Wand
+
+Vor und nach [#625](https://github.com/ghostcrawler24/Formwerk/issues/625), 5000 Wände, jede mit drei Schnittflächen (eine schraffiert), einem Umriss und drei Linien (eine gestrichelt); Median je Lauf:
+
+| Schritt | vorher | nachher |
+| --- | --- | --- |
+| `setScene`, eine Wand geändert | 1,7–1,9 s | **58–128 ms** |
+| `setUnderlay` (Durchscheinen), eine Wand geändert | 98–121 ms | 10–15 ms |
+| Vergleich ein- und ausschalten | 1,3–1,5 s | 61–70 ms |
+| Neuzeichnen nach dem Zoomen | 1,5 s | 274–309 ms |
+
+- **Wie:** `Viewport` in Vitest mit jsdom, ohne WebGL, am 30.12.2026 auf dem Messrechner von Lane B; zwei Läufe vorher (Zoomen: einer), drei nachher. Der Rechner war nicht frei, der höchste Wert nachher stammt aus einem Lauf unter Last.
+- **Nicht gemessen:** die App selbst. Die Werte zeigen nur das Verhältnis; Zeiten der App stehen in den Tabellen unten und kommen nach M27 mit [#633](https://github.com/ghostcrawler24/Formwerk/issues/633).
 
 ### Größe des Projektzustands
 

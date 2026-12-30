@@ -33,7 +33,7 @@ export interface ViewportViewProps {
    * Shown pale under the scene, e.g. the scene of the Storey below, which nothing can hit
    * (see {@link Viewport.setUnderlay}); without it, none.
    */
-  underlay?: Pick<ViewportScene, "meshes" | "outlines"> | null;
+  underlay?: Pick<ViewportScene, "meshes" | "outlines" | "planKeys"> | null;
   /**
    * Model Branches laid over the scene as thin lines in their colours, under the components,
    * which nothing can hit (see {@link Viewport.setOverlays}, #392); without it, none.
