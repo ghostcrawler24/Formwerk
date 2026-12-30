@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -8,6 +9,7 @@ import {
 } from "react";
 
 import type { AttributePreview } from "./AttributePreview";
+import { placeBesides, useFloatingList } from "./floatingList";
 import { PreviewPicture } from "./PreviewPicture";
 import "./PreviewSelect.css";
 
@@ -61,29 +63,8 @@ export function PreviewSelect({
   const list = useRef<HTMLUListElement>(null);
   const chosen = options.find((option) => option.value === value) ?? null;
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    list.current?.focus();
-    const closeOutside = (event: PointerEvent) => {
-      if (!element.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    // The list stays where it was put; anything that scrolls under it folds it in.
-    const closeOnScroll = (event: Event) => {
-      if (!list.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", closeOutside);
-    document.addEventListener("scroll", closeOnScroll, true);
-    return () => {
-      document.removeEventListener("pointerdown", closeOutside);
-      document.removeEventListener("scroll", closeOnScroll, true);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  useFloatingList(open, element, list, close);
 
   useEffect(() => {
     if (open) {
@@ -93,15 +74,7 @@ export function PreviewSelect({
   }, [open, active, listId]);
 
   function unfold() {
-    const below = button.current?.getBoundingClientRect();
-    const room = below === undefined ? 0 : window.innerHeight - below.bottom;
-    setPlace(
-      below === undefined
-        ? {}
-        : room >= LIST_HEIGHT || room >= below.top
-          ? { left: below.left, top: below.bottom + 2 }
-          : { left: below.left, bottom: window.innerHeight - below.top + 2 },
-    );
+    setPlace(placeBesides(button.current, LIST_HEIGHT));
     setActive(chosen === null ? 0 : options.indexOf(chosen));
     setOpen(true);
   }

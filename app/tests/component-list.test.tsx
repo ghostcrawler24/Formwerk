@@ -685,3 +685,154 @@ test("a list the core could not give is asked for again, not kept for the projec
   ).findAllByRole("textbox");
   expect(asked).toHaveBeenCalledTimes(2);
 });
+
+/** `count` walls of the Erdgeschoss, named wall-0001 and so on, as the core would list them. */
+function manyWalls(count: number): ComponentEntry[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `wall-${String(index + 1).padStart(4, "0")}`,
+    objectType: "wall",
+    storeyId: "storey-ground",
+  }));
+}
+
+/** The panel „Bauteile“ of a project with `components`, once the first of them stands there. */
+async function openList(components: ComponentEntry[]): Promise<{
+  plan: HTMLElement;
+  region: HTMLElement;
+  scroller: HTMLElement;
+}> {
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus(), components } },
+  });
+  const plan = await openPlan(backend);
+  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
+  const region = within(right).getByRole("region", { name: "Bauteile" });
+  await within(region).findByRole("button", { name: components[0].id });
+  const scroller = region.querySelector<HTMLElement>(".component-list");
+  if (scroller === null) {
+    throw new Error("The panel has no list.");
+  }
+  return { plan, region, scroller };
+}
+
+/** Scrolls `scroller` to `top` px; jsdom lays nothing out, so it keeps the offset only here. */
+function scrollTo(scroller: HTMLElement, top: number): void {
+  Object.defineProperty(scroller, "scrollTop", { configurable: true, writable: true, value: top });
+  fireEvent.scroll(scroller);
+}
+
+/** The IDs of the rows of the list that are in the DOM. */
+function shownWalls(region: HTMLElement): string[] {
+  return within(region)
+    .queryAllByRole("button", { name: /^wall-/ })
+    .map((button) => button.textContent ?? "");
+}
+
+test("of 5000 components only the visible rows are in the DOM, each with its position, and after scrolling the ones there (#626)", async () => {
+  const { region, scroller } = await openList(manyWalls(5000));
+
+  const first = shownWalls(region);
+  expect(first.length).toBeLessThan(60);
+  expect(first[0]).toBe("wall-0001");
+  const item = within(region).getByRole("button", { name: "wall-0001" }).closest("li");
+  expect(item).toHaveAttribute("aria-posinset", "1");
+  expect(item).toHaveAttribute("aria-setsize", "5000");
+
+  // Far down: the heading of the group stays with its rows.
+  scrollTo(scroller, 60_000);
+
+  await waitFor(() => expect(shownWalls(region)).not.toContain("wall-0001"));
+  const later = shownWalls(region);
+  expect(later.length).toBeGreaterThan(5);
+  expect(later.length).toBeLessThan(60);
+  expect(Number(later[0].slice(5))).toBeGreaterThan(1000);
+  expect(
+    within(region).getByRole("button", { name: later[0] }).closest("li"),
+  ).toHaveAttribute("aria-posinset", String(Number(later[0].slice(5))));
+  expect(within(region).getByRole("heading", { name: "Erdgeschoss" })).toBeInTheDocument();
+});
+
+test("the row with the focus stays in the DOM when it is scrolled away, with its neighbours (#626)", async () => {
+  const { region, scroller } = await openList(manyWalls(5000));
+  const focused = within(region).getByRole("button", { name: "wall-0003" });
+  act(() => focused.focus());
+
+  scrollTo(scroller, 60_000);
+
+  await waitFor(() => expect(shownWalls(region)).not.toContain("wall-0001"));
+  expect(focused).toBeInTheDocument();
+  expect(focused).toHaveFocus();
+  // Tab and Shift+Tab find the rows beside it.
+  expect(shownWalls(region).slice(0, 3)).toEqual(["wall-0002", "wall-0003", "wall-0004"]);
+});
+
+test("a Subblock keeps its host and its place in the list of the host, and its quantities stay open over scrolling (#626)", async () => {
+  const components: ComponentEntry[] = [
+    {
+      id: "slab-001",
+      objectType: "slab",
+      name: "Decke EG",
+      storeyId: "storey-ground",
+      quantities: { areaNet: 11.25, volumeNet: 2.8125 },
+    },
+    ...manyWalls(500),
+    { id: "window-001", objectType: "window", hostId: "wall-0500" },
+  ];
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: { [FOLDER]: { project: musterhaus(), components } },
+  });
+  await openPlan(backend);
+  const right = screen.getByRole("complementary", { name: "Rechtes Panel" });
+  const region = within(right).getByRole("region", { name: "Bauteile" });
+  const scroller = region.querySelector<HTMLElement>(".component-list") as HTMLElement;
+  const line = () =>
+    within(region).getByRole("button", { name: "Fläche netto 11,25 m² · Volumen 2,81 m³" });
+  fireEvent.click(await within(region).findByRole("button", { name: /Fläche netto/ }));
+
+  scrollTo(scroller, 1_000_000);
+
+  const window = await within(region).findByRole("button", { name: "window-001" });
+  const host = within(region).getByRole("button", { name: "wall-0500" }).closest("li");
+  expect(host).toContainElement(window);
+  expect(window.closest("li")).toHaveAttribute("aria-setsize", "1");
+
+  scrollTo(scroller, 0);
+
+  await waitFor(() => expect(line()).toHaveAttribute("aria-expanded", "true"));
+});
+
+test("a selection made in the model scrolls the group „Auswahl“ into view, one by a click in the list does not (#626)", async () => {
+  const components = [
+    ...["wall-001", "wall-002", "wall-003"].map((id) => ({
+      id,
+      objectType: "wall",
+      storeyId: "storey-ground",
+    })),
+    ...manyWalls(500),
+  ];
+  const { plan, region, scroller } = await openList(components);
+  const scrolled = vi.fn();
+  scroller.scrollTo = scrolled;
+  scrollTo(scroller, 6_000);
+  await waitFor(() => expect(shownWalls(region)).not.toContain("wall-001"));
+
+  fireEvent.click(within(region).getByRole("button", { name: shownWalls(region)[3] }));
+  await waitFor(() => expect(within(region).queryByRole("heading", { name: "Erdgeschoss" })).toBeInTheDocument());
+  expect(scrolled).not.toHaveBeenCalled();
+
+  await showOtherPanels();
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Suchen & Auswählen" })).getByRole("button", {
+      name: "Auswählen",
+    }),
+  );
+  await waitFor(() =>
+    expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001", "wall-002", "wall-003"]),
+  );
+
+  await waitFor(() =>
+    expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ top: 0 })),
+  );
+});

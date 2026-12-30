@@ -801,8 +801,20 @@ flowchart TD
 - Panels bekommen nur ihre Slices und `React.memo`; teure Ableitungen
   (`FindSelectPanel.tsx:242`, `Workspace.tsx:279-289`, `CommentBubbles.tsx:51`) bekommen
   `useMemo` mit stabilen Abhängigkeiten.
-- Listen mit vielen Zeilen ([ComponentListPanel.tsx:86-111](../../app/src/workspace/ComponentListPanel.tsx#L86-L111),
+- Listen mit vielen Zeilen ([ComponentListPanel.tsx](../../app/src/workspace/ComponentListPanel.tsx),
   Find/Select) virtualisieren: nur sichtbare Zeilen im DOM.
+
+**Umgesetzt (#626)** mit `@tanstack/react-virtual` 3.15.5 und dessen `@tanstack/virtual-core` 3.22.3
+(beide MIT, ohne weitere Abhängigkeiten):
+
+- **Bauteil-Liste:** Im DOM stehen die sichtbaren Zeilen, dazu die Zeile mit dem Fokus und ihre
+  Nachbarn (für Tab und Umschalt+Tab) sowie zu jeder Zeile die Überschrift ihrer Gruppe und bei
+  einem Subblock sein Host. Jede Zeile nennt Position und Zeilenzahl ihrer Liste
+  (`aria-posinset`, `aria-setsize`). Aufgeklappte Mengen merkt die Liste, nicht die Zeile. Eine
+  Auswahl, die nicht aus der Liste kommt, rollt die Gruppe „Auswahl“ ins Bild.
+- **Suchen & Auswählen:** Die einzige Liste mit einer Zeile je Bauteil ist der Wert von „Wand“. Sie
+  ist statt eines `<select>` ein [`LongSelect`](../../app/src/preview/LongSelect.tsx) mit denselben
+  Tasten.
 
 ---
 
