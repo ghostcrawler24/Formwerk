@@ -81,7 +81,7 @@ impl Orchestrator {
         let renamed: String = arrival
             .main_ids()
             .iter()
-            .map(|id| renamed_id_line(id.branch_id(), id.main_id()))
+            .map(|id| renamed_id_line(id.earlier_id(), id.main_id()))
             .collect();
         let message = commit_message(ARRIVED, renamed.trim_end(), &report);
         if let Err(error) = self.version_control.commit(folder, &message) {
@@ -99,7 +99,7 @@ impl Orchestrator {
             .main_ids()
             .iter()
             .map(|id| MovedId {
-                from: id.branch_id().to_string(),
+                from: id.earlier_id().to_string(),
                 to: id.main_id().to_string(),
             })
             .collect();

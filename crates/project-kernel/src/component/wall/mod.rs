@@ -1,9 +1,10 @@
 //! Wand (`wall`): its fields as a table (`fields.rs`), „Einstellungen ändern“ and „Wand
-//! anlegen“ (`parameters.rs`), its checks (`validation.rs`) and its bounding box and
-//! quantities (`outputs.rs`). The typed wall parameters for the geometry (ADR 0004) stay in
-//! `derivation.rs`.
+//! anlegen“ (`parameters.rs`), its checks (`validation.rs`), its bounding box and quantities
+//! (`outputs.rs`) and the connected walls in its cache key (`inputs.rs`). The typed wall
+//! parameters for the geometry (ADR 0004) stay in `derivation.rs`.
 
 pub(crate) mod fields;
+mod inputs;
 mod outputs;
 mod parameters;
 mod validation;
@@ -12,14 +13,19 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::ComponentModule;
-use super::thickness::validate_thickness;
+use super::cache_inputs::{CacheInput, met_inputs, record_inputs, storey_output_inputs};
+use super::opening::inputs::hosted_inputs;
+use super::thickness::{thickness_criteria, validate_thickness};
+use super::{ComponentModule, CriteriaValues};
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
 use crate::hatch_orientation::validate_wall_hatch_orientation;
+use crate::numerical_interpretation::resolved_wall_height;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
 use crate::plan_area::PlanPart;
 use crate::polygon::Vertex;
+use crate::representation::string_field;
+use crate::side_surfaces::{SurfaceSide, swap_start_and_end};
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -64,7 +70,7 @@ impl ComponentModule for Wall {
         Some(fields::parameter_list())
     }
 
-    fn surface_sides(&self) -> &'static [(&'static str, &'static str)] {
+    fn surface_sides(&self) -> &'static [SurfaceSide] {
         &fields::WALL_SIDES
     }
 
@@ -76,8 +82,45 @@ impl ComponentModule for Wall {
         outputs::key_values(snapshot, json)
     }
 
+    fn criteria_values<'j>(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &'j Value,
+    ) -> CriteriaValues<'j> {
+        CriteriaValues {
+            height: resolved_wall_height(snapshot, json),
+            ..thickness_criteria(snapshot, json)
+        }
+    }
+
+    fn has_connections(&self) -> bool {
+        true
+    }
+
+    /// Start and end of the axis swap places, so that the left side becomes the right one
+    /// twice over and the Reference Side, the order of the layers and the sign of the arc
+    /// angle stay valid for the mirror image; the Surfaces of the sides `start` and `end`
+    /// swap along, while `left` and `right` stay with their layers (#187).
+    fn mirror(&self, json: &mut Value) {
+        if let Some(axis) = json
+            .pointer_mut("/placement/axis")
+            .and_then(Value::as_array_mut)
+        {
+            axis.reverse();
+        }
+        swap_start_and_end(json);
+    }
+
     fn standard_values(&self, snapshot: &ProjectSnapshot) -> Option<Vec<ParameterSetting>> {
         Some(fields::standard_values(snapshot))
+    }
+
+    fn keeps_preset_thickness(&self) -> bool {
+        true
+    }
+
+    fn without_line_type(&self, key: &str) -> Option<&'static str> {
+        (key == fields::BOUNDARY_LINE_TYPE_REF).then_some("haben den Linientyp ihres Aufbaus")
     }
 
     fn read(&self, snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
@@ -121,6 +164,39 @@ impl ComponentModule for Wall {
                 .into_iter()
                 .collect(),
         )
+    }
+
+    /// A wall whose foot or head lies in a slab (#316).
+    fn cut_against(&self) -> &'static [ComponentKind] {
+        static CUT_AGAINST: [ComponentKind; 1] = [ComponentKind::Slab];
+        &CUT_AGAINST
+    }
+
+    /// What its record refers to and the walls it is connected to, since its corners shape it.
+    fn shape_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+        let mut inputs = record_inputs(snapshot, json);
+        inputs.extend(inputs::connected_inputs(snapshot, json));
+        inputs
+    }
+
+    /// Its shape, the slabs it is cut against and the openings it hosts (#331).
+    fn cache_inputs(
+        &self,
+        snapshot: &ProjectSnapshot,
+        json: &Value,
+        partners: &[String],
+    ) -> Vec<CacheInput> {
+        let mut inputs = self.shape_inputs(snapshot, json);
+        inputs.extend(met_inputs(snapshot, partners));
+        if let Some(id) = string_field(json, "id") {
+            inputs.extend(hosted_inputs(snapshot, id));
+        }
+        inputs
+    }
+
+    /// Its z and height follow its Storeys too.
+    fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+        storey_output_inputs(snapshot, json)
     }
 
     fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {

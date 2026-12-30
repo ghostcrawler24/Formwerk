@@ -38,7 +38,7 @@ pub struct NewWall {
     pub start: [f64; 2],
     /// End point of the axis in plan, `[x, y]`.
     pub end: [f64; 2],
-    /// The parameters of the wall's Main Node, by the keys of its parameter list, e.g. the
+    /// The settings of the wall, by the keys of its parameter list, e.g. the
     /// Werkzeug-Voreinstellungen: height, Reference Side, thickness or Assembly, Layer.
     pub parameters: Vec<ParameterSetting>,
     /// The wall ends the new wall is connected to at its start and its end (Verknüpfung),

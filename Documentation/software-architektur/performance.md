@@ -381,9 +381,11 @@ sequenceDiagram
   `ProjectState` in der Antwort braucht dort einen Eintrag. Sichtbar wird es nach 200 ms, damit
   ein kurzes Öffnen nicht flackert: der Balken (`ActionProgress`), ausgegraute Aktionen
   (`changesProject` im Layout-Vertrag) und Infobox. Lesen, Auswählen, Messen und Navigieren
-  bleiben frei. Eine weitere lange Aktion ist ein Wert in `ProgressAction`, ein Text in
-  `ACTION_TEXTS` und ihre Methode in `LONG_ACTIONS`, mit dem Beginn der Sperre. Der Balken steht
-  in der Shell und, solange ein Dialog offen ist, in diesem, weil er über allem liegt.
+  bleiben frei. Gesperrt ist jedes Werkzeug, das zeichnet (`ToolDescription.draws`); seine
+  Voreinstellungen bleiben frei, sie gehören dem Nutzer und nicht dem Projekt. Eine weitere lange
+  Aktion ist ein Wert in `ProgressAction`, ein Text in `ACTION_TEXTS` und ihre Methode in
+  `LONG_ACTIONS`, mit dem Beginn der Sperre. Der Balken steht in der Shell und, solange ein Dialog
+  offen ist, in diesem, weil er über allem liegt.
 - **Sperre im Panel *Git* (#503, gebaut):** Was der Wächter ablehnt, ist auch dort ausgegraut,
   mit dem Grund als Tooltip: *Commit*, *Pull*, *Neuer Branch…*, die Branches der Liste, die
   Einträge der Kontextmenüs von Branch und Commit, die Knöpfe der Git-Dialoge, der Merge und das
@@ -524,7 +526,8 @@ flowchart TD
   ([ComponentListSource.tsx](../../app/src/workspace/ComponentListSource.tsx)).
 - **Eine neue Bauteilart** bekommt ihr typisiertes Feld im `DerivedModel` und eine Quelle in
   `ComponentSources`. Wird sie mit anderen verschnitten, gibt ihr Modul die Fläche dafür
-  (`ComponentModule::join_plan`), und `JoinBodies::of` nennt das Paar mit seiner Regel.
+  (`ComponentModule::join_plan`), und das der Art, deren Fuß oder Kopf in der anderen liegt,
+  nennt die andere (`cut_against`, [#549](https://github.com/ghostcrawler24/Formwerk/issues/549)).
 - **Die Prüfung** nutzt das Modell nicht: `validate_project` leitet nichts ab, sondern liest die
   Records selbst, weil es auch meldet, was nicht lesbar ist und im Modell fehlt.
 - **Richtwert zu #497** (Release, erzeugte Projekte, ohne OCCT): `component_list` bei 1000
@@ -589,6 +592,17 @@ flowchart TD
     Änderungen) und kopierte jeden Record; beides entfällt, wenn nichts fehlt.
   - Klonen öffnet über denselben Weg. Eine Migration lädt zusätzlich die Stände der Branches,
     die sie umstellt.
+  - **Alte Freiformen suchen (#553)** darf ein Projekt ohne sie fast nichts kosten. Die
+    Versionsverwaltung liest dafür mit `files_in_folders` über alle Branches nur die Ordner
+    `objects/generic…` der letzten Commits und jeden gleichen Ordner einmal; Stände lädt das
+    Öffnen erst, wenn dort eine liegt. Gemessen an 400 Bauteilen (davon 10 Objekte) und 20
+    Branches neben `main` (Debug-Profil, andere Läufe daneben, Median aus sechs Runden, in
+    Klammern die Spanne): Die Suche kostet 51 ms (41–67) statt 3,7 s (3,3–6,2) im ersten
+    Entwurf, der jeden Commit mit dem Ordner verglich, und liest 10 statt 210 Dateien. Dazu
+    kommt ein weiteres Auflisten der Branches mit 34 ms (27–54); das ganze Öffnen dauert so
+    0,61 s (0,54–0,87).
+  - Nach einem Wechsel des Branch und einem Pull prüft `reload_after_checkout` nur den Stand, den
+    es ohnehin lädt; die anderen Branches liest es erst, wenn dieser von vorher ist.
   - **Richtwert** (Release, erzeugte Projekte, ohne OCCT, andere Läufe daneben; die Messung nach
     M26 steht in Abschnitt 12): Öffnen im Orchestrator bei 1000 Elementen 1,1–1,8 → 0,5–0,6 s,
     bei 2500 3,1–4,9 → 1,5–2,2 s. Ohne den ersten Lauf nach dem Build: Er lud 8,6 s (1000) und

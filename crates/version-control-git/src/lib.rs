@@ -3,7 +3,7 @@
 //! user's machine needs no Git installation (ADR 0003). No type of `git2` leaves this
 //! crate; errors pass on as text in [`VersionControlError`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
@@ -144,6 +144,53 @@ impl VersionControl for GitVersionControl {
             .and_then(|object| object.peel_to_blob())
             .map_err(git_failed)?;
         Ok(Some(String::from_utf8_lossy(blob.content()).into_owned()))
+    }
+
+    fn files_in_folders(
+        &self,
+        project_folder: &Path,
+        commit_ids: &[String],
+        parent: &str,
+        name_prefix: &str,
+    ) -> Result<Vec<Vec<u8>>, VersionControlError> {
+        let repository = open_repository(project_folder)?;
+        // Branches share most of their folders and files: Git gives the same ones the same ID.
+        let mut seen = BTreeSet::new();
+        let mut contents = Vec::new();
+        for commit_id in commit_ids {
+            let failed = |error: git2::Error| VersionControlError::CommitState {
+                commit_id: commit_id.clone(),
+                message: error.message().to_string(),
+            };
+            let tree = repository
+                .find_commit(Oid::from_str(commit_id).map_err(failed)?)
+                .and_then(|commit| commit.tree())
+                .map_err(failed)?;
+            let Some(parent) = tree
+                .get_name(parent)
+                .filter(|entry| entry.kind() == Some(ObjectType::Tree))
+            else {
+                continue;
+            };
+            if !seen.insert(parent.id()) {
+                continue;
+            }
+            for folder in &repository.find_tree(parent.id()).map_err(failed)? {
+                if folder.kind() != Some(ObjectType::Tree)
+                    || !folder.name_bytes().starts_with(name_prefix.as_bytes())
+                    || !seen.insert(folder.id())
+                {
+                    continue;
+                }
+                for file in &repository.find_tree(folder.id()).map_err(failed)? {
+                    if file.kind() == Some(ObjectType::Blob) && seen.insert(file.id()) {
+                        let blob = repository.find_blob(file.id()).map_err(failed)?;
+                        contents.push(blob.content().to_vec());
+                    }
+                }
+            }
+        }
+        Ok(contents)
     }
 
     fn author_name(&self, project_folder: &Path) -> Result<Option<String>, VersionControlError> {

@@ -21,6 +21,7 @@ export const SLOPE_TURN_ACTION: EditActionDescription = {
   name: "Drehen",
   icon: "rotate",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["slopeArrow"],
   use: useSlopeTurnAction,
 };

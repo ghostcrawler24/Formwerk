@@ -1,4 +1,4 @@
-//! The settings of components: the parameter list of a tool's Main Node, the values of the
+//! The settings of components: the parameter list of a tool, the values of the
 //! selected components and „Einstellungen ändern“. The Project Kernel describes the
 //! parameters and decides what is valid; the orchestrator adds the project's CAD Attributes
 //! and Storeys as options of the fields that reference them, merges the values of several
@@ -12,7 +12,7 @@ use crate::projects::kernel_error;
 use crate::tool_presets::new_parameters;
 use crate::{Orchestrator, OrchestratorError};
 
-/// One parameter of a Main Node, from which the UI builds its field.
+/// One entry of a parameter list, from which the UI builds its field.
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ParameterDefinition {
@@ -272,7 +272,7 @@ impl From<project_kernel::ValueOrigin> for ValueOrigin {
 }
 
 impl Orchestrator {
-    /// The parameter list of the Main Node of the tool `tool` (by the type of its
+    /// The parameter list of the tool `tool` (by the type of its
     /// components, e.g. `wall`), with the CAD Attributes and Storeys of the open project as
     /// the options of the fields that reference them. An error without an open project or
     /// for a tool without a list.
@@ -284,7 +284,7 @@ impl Orchestrator {
     }
 
     /// The values of the components `entity_ids` of the open project, per parameter of
-    /// their Main Node's list: the value they all have, or „verschieden“ (`varied`) where
+    /// their parameter list: the value they all have, or „verschieden“ (`varied`) where
     /// they differ. No ID gives none. An error without an open project, for an ID that is
     /// no 3D Object or a component without parameter list, with the kernel's text.
     pub fn object_parameters(
@@ -317,41 +317,38 @@ impl Orchestrator {
         self.apply(&change)
     }
 
-    /// „Spritze“: gives the wall or slab `entity_id` of the open project the
+    /// „Spritze“: gives the component `entity_id` of the open project the
     /// Werkzeug-Voreinstellungen of its tool (see [`Orchestrator::tool_presets`]), without its
     /// place and geometry: of a wall its axis, its arc angle and its Storeys with their
-    /// offsets stay, of a slab its outline, its Base Storey and the offset from it (#305). A
-    /// field of the presets
-    /// that does not apply to the wall as it then is (e.g. the height of a wall with a Top
-    /// Storey, a thickness beside an Assembly) is left out, and a reference the project lacks
-    /// falls back as for „Wand anlegen“, with [`ChangeResult::notice`] saying which. Only
-    /// the fields whose value differs from the wall's go to the kernel, so an unchanged
-    /// Reference Side moves no axis; a new one keeps the body where it is, as with
-    /// „Einstellungen ändern“, whose rules apply otherwise. An accepted change is one Undo Step „Spritze“; a wall that already
-    /// has the presets is none.
+    /// offsets stay, of a slab its outline, its Base Storey and the offset from it (#305), of a
+    /// window or door its place in the wall. A field of the presets that does not apply to the
+    /// component as it then is (e.g. the height of a wall with a Top Storey, a thickness beside
+    /// an Assembly) is left out, and a reference the project lacks falls back as for a new
+    /// component of its kind, with [`ChangeResult::notice`] saying which. Only the fields whose
+    /// value differs from the component's go to the kernel, so an unchanged Reference Side moves
+    /// no axis; a new one keeps the body where it is, as with „Einstellungen ändern“, whose
+    /// rules apply otherwise. An accepted change is one Undo Step „Spritze“; a component that
+    /// already has the presets is none.
     ///
     /// A change the kernel blocks is a result with [`crate::ChangeStatus::Blocked`] („Die
     /// Voreinstellung wurde nicht übertragen: …“). An error means there is no open project,
-    /// `entity_id` names no wall, or the project folder could not be read or written.
+    /// `entity_id` names no component of it, its kind has no tool and so no presets
+    /// ([`OrchestratorError::NoParameterList`], e.g. a Freeform, #551), or the project folder
+    /// could not be read or written; nothing was changed.
     pub fn spray_tool_presets(
         &mut self,
         entity_id: &str,
     ) -> Result<ChangeResult, OrchestratorError> {
-        let tool = match self
-            .current_project()?
-            .snapshot
-            .objects()
-            .iter()
-            .find(|object| object.id() == entity_id)
-            .map(|object| object.kind())
-        {
-            Some(project_kernel::ComponentKind::Slab) => "slab",
-            Some(project_kernel::ComponentKind::Window) => "window",
-            Some(project_kernel::ComponentKind::Door) => "door",
-            _ => "wall",
-        };
-        let presets = self.tool_presets(tool)?;
         let snapshot = &self.current_project()?.snapshot;
+        let recorded = project_kernel::object_parameters(snapshot, entity_id)
+            .map_err(|error| kernel_error(snapshot.root(), error))?;
+        let kind = snapshot
+            .first_object(entity_id)
+            .expect("a component with parameters is in the project")
+            .kind();
+        // The tool of a kind has its text; a kind without a tool has no presets.
+        let tool = kind.record_text();
+        let presets = self.tool_presets(tool)?;
         let list = project_kernel::parameter_list(tool).expect("the tool has a parameter list");
         // Neither the arc nor the Storeys and the offsets from them, which give the place.
         let transferred = |key: &str| {
@@ -365,12 +362,10 @@ impl Orchestrator {
             .into_iter()
             .filter(|setting| transferred(&setting.key))
             .collect();
-        let (presets, notice) = new_parameters(snapshot, tool, &presets);
-        let recorded = project_kernel::object_parameters(snapshot, entity_id)
-            .map_err(|error| kernel_error(snapshot.root(), error))?;
+        let (presets, notice) = new_parameters(snapshot, kind, &presets);
         // A Surface of all sides beside that of a side counts as one per side, like in presets.
         let current = project_kernel::surfaces_by_side(tool, &recorded);
-        // The wall as it would be: its values, with those of the presets in their place.
+        // The component as it would be: its values, with those of the presets in their place.
         let merged: Vec<project_kernel::ParameterSetting> = current
             .iter()
             .map(|setting| {

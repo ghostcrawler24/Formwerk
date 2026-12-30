@@ -25,9 +25,10 @@ import {
   type MockWindowParameters,
 } from "../Openings";
 import { typeRefError, typeValues, withoutTypeValues } from "../OpeningTypes";
+import { newParameters } from "../PresetFallbacks";
 import { sceneReveal } from "../Reveal";
 import { sceneShape } from "../WindowShape";
-import { openingCentre, openingHost, openingParameterError } from "./CreateOpening";
+import { openingBottom, openingCentre, openingHost, openingParameterError } from "./CreateOpening";
 
 /**
  * „Fenster anlegen“ (#331) like the core: the next window ID, in the scene of the Storey of
@@ -37,7 +38,8 @@ import { openingCentre, openingHost, openingParameterError } from "./CreateOpeni
  * is no wall, an unknown key and a computed value (#333) are the kernel's errors; an overlap
  * with another opening of the wall and a value outside its bounds (#333) block it in the
  * kernel's wording. The hole in the wall is the geometry's; the mock draws it only in the plan
- * (`withMockPlan`, #332).
+ * (`withMockPlan`, #332). What the presets name and the project lacks falls back, with the
+ * core's notice (see `newParameters`).
  */
 export function createWindow(window: NewWindow): MockChange {
   return (state, numbers) => {
@@ -47,14 +49,20 @@ export function createWindow(window: NewWindow): MockChange {
       return invalid(host);
     }
     const { scene, wall } = host;
-    const error = openingParameterError("window", window.parameters, MOCK_WINDOW_PARAMETERS);
+    const { settings, notice } = newParameters(
+      "window",
+      MOCK_WINDOW_PARAMETERS,
+      window.parameters,
+      state,
+    );
+    const error = openingParameterError("window", settings, MOCK_WINDOW_PARAMETERS);
     if (error !== null) {
       return invalid(error);
     }
     // The presets with those of the window and its exterior side in their place, written in
     // the order of the fields like the core: a division before its tables (#341).
     const merged: MockWindowParameters = { ...MOCK_WINDOW_PRESETS };
-    for (const { key, value } of window.parameters) {
+    for (const { key, value } of settings) {
       merged[key] = value;
     }
     merged.exteriorSide = window.exteriorSide;
@@ -75,8 +83,8 @@ export function createWindow(window: NewWindow): MockChange {
       highestNumber(entityIdsOf(project), "window", numbers.window ?? 0) + 1;
     const entityId = numberedId("window", windowNumber);
     const width = Number(values.width);
-    const bottom = Number(values.sillHeight);
     const centre = openingCentre(window.anchor, window.distance, width);
+    const bottom = openingBottom(state, scene, wall, centre, values, "sillHeight");
     // The corner of a corner window (#441), with the partner wall as far as it has one.
     const read = windowValues(resolved);
     const corner =
@@ -129,7 +137,7 @@ export function createWindow(window: NewWindow): MockChange {
         project: { ...project, scenes },
         parameters: new Map(state.parameters).set(entityId, values),
       },
-      { numbers: { window: windowNumber } },
+      { numbers: { window: windowNumber }, notice },
     );
   };
 }

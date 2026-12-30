@@ -143,7 +143,7 @@ import { AliasedIds, MockGithub, type MockGithubIssue, type MockGithubState } fr
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
 import { newProject } from "./mock/Scene";
-import { hiddenByRenovationFilter } from "./mock/RenovationFilter";
+import { HIDES_NEW, hiddenByRenovationFilter } from "./mock/RenovationFilter";
 import {
   MOCK_DESCRIPTION,
   MOCK_WALL_PARAMETERS,
@@ -154,6 +154,7 @@ import {
   wallsOnLayers,
   type MockWallParameters,
 } from "./mock/WallParameters";
+import { undrawnHits } from "./mock/Undrawn";
 import { commitBlocked } from "./mock/WorkingChanges";
 import {
   AUTHOR_NAME_MISSING,
@@ -618,8 +619,15 @@ export class MockBackendClient implements BackendClient {
     );
   }
 
-  /** „Spritze“ with the saved presets of the wall, see {@link sprayToolPresets}. */
+  /**
+   * „Spritze“ with the saved presets of the tool that draws the component, see
+   * {@link sprayToolPresets}; an error for one no tool draws, like the core.
+   */
   sprayToolPresets(entityId: string): Promise<Result<ChangeResult, ErrorMessage>> {
+    const kind = this.#project === null ? undefined : kindOf(this.#project, entityId);
+    if (kind !== undefined && MOCK_PRESET_TOOLS[kind] === undefined) {
+      return error(`Das Werkzeug „${kind}“ hat keine Einstellungen.`);
+    }
     if (this.#project !== null && isOpening(this.#project.state, entityId)) {
       return this.#apply(
         sprayOpening(
@@ -1780,6 +1788,11 @@ export class MockBackendClient implements BackendClient {
         ),
         ...hiddenByRenovationFilter(state, project.renovationFilter),
       ]);
+      const unselectableLayers = new Set(
+        state.attributes.layer
+          .filter(({ values }) => values.visible === false || values.locked === true)
+          .map(({ id }) => id),
+      );
       const lockedOpenings = openingsOnLayers(
         state,
         (layer) => layer.values.visible === false || layer.values.locked === true,
@@ -1872,6 +1885,11 @@ export class MockBackendClient implements BackendClient {
                 })
                 .map((opening) => opening.entityId),
             ),
+        )
+        .concat(
+          HIDES_NEW.includes(project.renovationFilter)
+            ? []
+            : undrawnHits(criteria, project.components, storey, aliases, unselectableLayers),
         );
     });
   }
@@ -2607,6 +2625,13 @@ function objectParameters(
       ...(origin === null ? {} : { origin }),
     };
   });
+}
+
+/** The Component Kind of `entityId` in the Bauteil-Liste of `project`, `undefined` if it is none. */
+function kindOf({ state, components }: MockProject, entityId: string): string | undefined {
+  return mockComponentList(state.project, components, state.lockedForAi).find(
+    ({ id }) => id === entityId,
+  )?.objectType;
 }
 
 /** `answer`, or a failure with the core's message `answer`. */

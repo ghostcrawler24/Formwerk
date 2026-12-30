@@ -1,9 +1,9 @@
 //! Beschreibung (`description`, #283): a free text at the top of the record of every 3D
 //! Object, beside `name`, e.g. „Aussenwand Nord, tragend“, written by the user or the AI. It
-//! is a parameter of the Main Node of every Component Kind, once here for all of them and not
-//! in the module of each (ADR 0010): [`crate::parameter_list`] adds it to the list of the
-//! kind, reading and „Einstellungen ändern“ take it from here, and validation checks it for
-//! every 3D Object.
+//! is a field of the element in every Component Kind, not a parameter of its Main Node
+//! (ADR 0020), once here for all of them and not in the module of each (ADR 0010):
+//! [`crate::parameter_list`] shows it after the list of the kind, reading and „Einstellungen
+//! ändern“ take it from here, and validation checks it for every 3D Object.
 //!
 //! It belongs to one component, not to a tool: the Werkzeug-Voreinstellungen, the Pipette
 //! and the Spritze leave it out (see [`crate::check_tool_setting`]).

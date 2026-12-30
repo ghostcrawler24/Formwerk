@@ -226,3 +226,38 @@ test("with the kind Schiebetür in its presets the tool shows an arrow instead o
     expect(value("doorKind")).toBe("sliding");
   });
 });
+
+test("a double door shows both leaves with their swing arcs: the active one at the hinge side, the standing one at the other jamb", async () => {
+  const backend = musterhausBackend();
+  await backend.saveToolPresets("door", [
+    { key: "doorKind", value: "double" },
+    { key: "activeLeafShare", value: 0.75 },
+  ]);
+  const plan = await openDoorTool(backend);
+  await findAnchorGroup();
+
+  click(plan, 2, 0);
+  move(plan, 1.8, 0.6);
+
+  // Between the jambs from 1.56 to 2.44 m: 0.66 m for the active leaf, 0.22 m for the other.
+  await waitFor(() => expect(previewLines(plan)).toHaveLength(4));
+  const shown = () => previewLines(plan).map(({ start, end }) => [rounded(start), rounded(end)]);
+  expect(shown()).toEqual([
+    [{ x: 1.56, y: 0.05 }, { x: 1.56, y: 0.71 }],
+    [{ x: 1.56, y: 0.71 }, { x: 2.22, y: 0.05 }],
+    [{ x: 2.44, y: 0.05 }, { x: 2.44, y: 0.27 }],
+    [{ x: 2.44, y: 0.27 }, { x: 2.22, y: 0.05 }],
+  ]);
+  const [, active, , standing] = previewLines(plan);
+  // Both open to the same side, so their arcs turn against each other.
+  expect(active.arcAngle).toBe(-(standing.arcAngle ?? 0));
+
+  // From the other quadrant the active leaf hangs at the right jamb and opens to the right.
+  move(plan, 2.3, -0.6);
+  await waitFor(() =>
+    expect(shown().filter((_, index) => index % 2 === 0)).toEqual([
+      [{ x: 2.44, y: -0.05 }, { x: 2.44, y: -0.71 }],
+      [{ x: 1.56, y: -0.05 }, { x: 1.56, y: -0.27 }],
+    ]),
+  );
+});

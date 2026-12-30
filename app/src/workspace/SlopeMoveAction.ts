@@ -24,6 +24,7 @@ export const SLOPE_MOVE_ACTION: EditActionDescription = {
   name: "Verschieben",
   icon: "move",
   shortcut: null,
+  kinds: ["slab"],
   hotspots: ["slopeArrow"],
   use: useSlopeMoveAction,
 };

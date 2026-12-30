@@ -2,12 +2,14 @@ import type {
   OpeningAnchor,
   ParameterDefinition,
   ParameterSetting,
+  ParameterValue,
   SceneWall,
   StoreyScene,
 } from "../../BackendClient";
 import { roundCoordinate } from "../../../plan/WallPlan";
 import type { MockProjectState } from "../MockProject";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "../RenovationStatus";
+import { referenceAboveFloor } from "../SlabBelow";
 
 /**
  * What „Fenster anlegen“ (`CreateWindow.ts`) and „Tür anlegen“ (`CreateDoor.ts`) share, like
@@ -64,5 +66,30 @@ export function openingParameterError(
 export function openingCentre(anchor: OpeningAnchor, distance: number, width: number): number {
   return roundCoordinate(
     anchor === "left" ? distance + width / 2 : anchor === "right" ? distance - width / 2 : distance,
+  );
+}
+
+/**
+ * The height of the bottom edge of a new opening with `values`, whose centre lies `centre` along
+ * `wall`, above the floor of the wall, like the kernel's `bottom_above_floor`: the height of the
+ * bottom edge `edge`, or with the anchor at the top the head height less the height of the
+ * opening, from its reference. The head height without a value is that of the bottom edge plus
+ * the height.
+ */
+export function openingBottom(
+  state: MockProjectState,
+  scene: StoreyScene,
+  wall: SceneWall,
+  centre: number,
+  values: Readonly<Record<string, ParameterValue | null>>,
+  edge: "sillHeight" | "thresholdHeight",
+): number {
+  const { headHeight } = values;
+  const fixed =
+    values.heightAnchor === "top" && typeof headHeight === "number"
+      ? headHeight - Number(values.height)
+      : Number(values[edge]);
+  return roundCoordinate(
+    fixed + referenceAboveFloor(state, scene, wall, centre, values.heightReference),
   );
 }

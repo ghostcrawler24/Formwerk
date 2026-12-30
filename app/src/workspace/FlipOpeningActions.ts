@@ -13,8 +13,8 @@ export const FLIP_HINGE_ACTION: EditActionDescription = {
   name: "Links/rechts spiegeln",
   icon: "flip-hinge",
   shortcut: null,
+  kinds: ["window", "door"],
   hotspots: ["body"],
-  forOpenings: true,
   use: useFlipHingeAction,
 };
 
@@ -28,9 +28,8 @@ export const FLIP_SWING_ACTION: EditActionDescription = {
   name: "Aufschlag wechseln",
   icon: "flip-swing",
   shortcut: null,
+  kinds: ["door"],
   hotspots: ["body"],
-  forOpenings: true,
-  openingKind: "door",
   use: useFlipSwingAction,
 };
 

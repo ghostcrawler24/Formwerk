@@ -39,9 +39,18 @@ pub(crate) const ALL_SIDES: &str = "surface";
 /// sides in [`SIDE_SURFACES`].
 pub(crate) const SEPARATE_SIDES: &str = "separateSides";
 
+/// A side of a component that can have a Surface of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SurfaceSide {
+    /// Its name in [`SIDE_SURFACES`], e.g. `left`.
+    pub name: &'static str,
+    /// The label of its field, e.g. „Links“.
+    pub label: &'static str,
+}
+
 /// The sides of the component `json` that can have a Surface of their own, those of its kind;
 /// none for an unknown kind.
-pub(crate) fn sides_of(json: &Value) -> &'static [(&'static str, &'static str)] {
+pub(crate) fn sides_of(json: &Value) -> &'static [SurfaceSide] {
     component_module(&ComponentKind::of_record(json)).map_or(&[], |module| module.surface_sides())
 }
 
@@ -50,7 +59,7 @@ pub(crate) fn sides_of(json: &Value) -> &'static [(&'static str, &'static str)] 
 /// of `sides`, those of the kind, a field `sideSurfaces.<side>`, each with the ID of a
 /// Surface, empty for the Surface of the Building Material. Which side of a wall is „außen“
 /// follows the Reference Side; the UI labels them so.
-pub(crate) fn side_surface_parameters(sides: &[(&str, &str)]) -> Vec<ParameterDefinition> {
+pub(crate) fn side_surface_parameters(sides: &[SurfaceSide]) -> Vec<ParameterDefinition> {
     let surface = |key: String, label: &str, separate: bool| ParameterDefinition {
         key,
         label: label.to_string(),
@@ -81,7 +90,7 @@ pub(crate) fn side_surface_parameters(sides: &[(&str, &str)]) -> Vec<ParameterDe
         .chain(
             sides
                 .iter()
-                .map(|(side, label)| surface(format!("{SIDE_SURFACES}.{side}"), label, true)),
+                .map(|side| surface(format!("{SIDE_SURFACES}.{}", side.name), side.label, true)),
         )
         .collect()
 }
@@ -113,13 +122,13 @@ pub(crate) fn all_sides_surface_id(json: &Value) -> Option<&str> {
 /// The sides of the record `json` that its kind has and that name a Surface by a text, with that text,
 /// in the order of the record. What else stands there is up to validation.
 pub(crate) fn side_surface_ids(json: &Value) -> Vec<(&str, &str)> {
-    let names = sides_of(json);
+    let known = sides_of(json);
     json.get("parameters")
         .and_then(|parameters| parameters.get(SIDE_SURFACES))
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
-        .filter(|(side, _)| names.iter().any(|(name, _)| name == side))
+        .filter(|(side, _)| known.iter().any(|known| known.name == side.as_str()))
         .filter_map(|(side, surface)| Some((side.as_str(), surface.as_str()?)))
         .collect()
 }
@@ -129,7 +138,7 @@ pub(crate) fn side_surface_ids(json: &Value) -> Vec<(&str, &str)> {
 /// follows it among those of the kind, so the sides keep their order whichever is set first.
 /// The object comes with the first side and goes with the last.
 pub(crate) fn write_side_surface(json: &mut Value, key: &str, value: Option<&ParameterValue>) {
-    let names = sides_of(json);
+    let known = sides_of(json);
     let (Some(side), Some(parameters)) = (
         key.strip_prefix(SIDE_SURFACES)
             .and_then(|side| side.strip_prefix('.')),
@@ -157,15 +166,15 @@ pub(crate) fn write_side_surface(json: &mut Value, key: &str, value: Option<&Par
         *sides = Value::Object(Map::new());
     }
     if let Some(sides) = sides.as_object_mut() {
-        insert_in_order(sides, names, side, surface);
+        insert_in_order(sides, known, side, surface);
     }
 }
 
 /// Sets `side` of `sides` to `surface` in its place, or as a new side before the first side
-/// that follows it in `names`, the sides of the kind.
+/// that follows it in `known`, the sides of the kind.
 fn insert_in_order(
     sides: &mut Map<String, Value>,
-    names: &[(&str, &str)],
+    known: &[SurfaceSide],
     side: &str,
     surface: Value,
 ) {
@@ -173,7 +182,7 @@ fn insert_in_order(
         *value = surface;
         return;
     }
-    let order = |name: &str| names.iter().position(|(side, _)| *side == name);
+    let order = |name: &str| known.iter().position(|side| side.name == name);
     let index = sides
         .keys()
         .position(|name| order(name) > order(side))
@@ -185,7 +194,7 @@ fn insert_in_order(
 /// `start` and `end` swap along and stay at the same physical end. `left` and `right` stay:
 /// the order of the layers stays too, and each override stays with its layer.
 pub(crate) fn swap_start_and_end(json: &mut Value) {
-    let names = sides_of(json);
+    let known = sides_of(json);
     let Some(sides) = json
         .get_mut("parameters")
         .and_then(|parameters| parameters.get_mut(SIDE_SURFACES))
@@ -196,9 +205,9 @@ pub(crate) fn swap_start_and_end(json: &mut Value) {
     let start = sides.shift_remove("start");
     let end = sides.shift_remove("end");
     if let Some(surface) = end {
-        insert_in_order(sides, names, "start", surface);
+        insert_in_order(sides, known, "start", surface);
     }
     if let Some(surface) = start {
-        insert_in_order(sides, names, "end", surface);
+        insert_in_order(sides, known, "end", surface);
     }
 }

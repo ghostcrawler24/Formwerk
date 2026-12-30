@@ -1,0 +1,19 @@
+{
+  "id": "generic-002",
+  "recordSchemaVersion": 1,
+  "type": "genericObject",
+  "role": "block",
+  "name": "Gartenstuhl",
+  "layerRef": "layer-002",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "kind": "assetReference",
+    "assetRef": "asset-chair-001",
+    "scale": [1.0, 1.0, 1.0]
+  }
+}

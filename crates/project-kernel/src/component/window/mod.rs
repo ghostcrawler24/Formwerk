@@ -7,36 +7,44 @@
 
 pub(crate) mod fields;
 
-use std::collections::BTreeMap;
-
 use serde_json::{Value, json};
 
-use super::ComponentModule;
-use super::opening::{self, corner, typed, types};
+use super::opening::module::Opening;
+use super::opening::{self, corner, typed};
 use super::shape::round_length;
+use super::types::{self, ComponentTypes, FieldTable};
+use crate::cad_attributes::CadAttributeKind;
 use crate::component_kind::ComponentKind;
-use crate::connection::RecordEdits;
-use crate::derived_outputs::BoundingBox;
-use crate::object_parameters::{
-    ParameterDefinition, ParameterSetting, ParameterValue, check_condition, component, values_of,
-};
-use crate::plan_area::PlanPart;
+use crate::object_parameters::ParameterValue;
 use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
-use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
+use crate::{ProjectRecord, ProjectSnapshot};
+
+/// The Window Types (#344).
+pub(crate) static TYPES: ComponentTypes = ComponentTypes {
+    component: ComponentKind::Window,
+    kind: CadAttributeKind::WindowType,
+    code_pattern: "F{nn}",
+    fields: FieldTable {
+        schema: fields::window_fields,
+        record_path: fields::record_path,
+        read: fields::value_of,
+        write: fields::write,
+        bound_errors: fields::bound_errors,
+    },
+    own_groups: &opening::OWN_GROUPS,
+    own_keys: &[fields::EXTERIOR_SIDE],
+    standard: opening::standard_types::window_types,
+};
 
 pub(super) struct Window;
 
-impl ComponentModule for Window {
-    fn kind(&self) -> ComponentKind {
-        ComponentKind::Window
+impl Opening for Window {
+    fn types() -> &'static ComponentTypes {
+        &TYPES
     }
 
-    fn id_prefix(&self) -> &'static str {
-        "window"
-    }
-
-    fn rules(&self) -> &'static [&'static str] {
+    fn opening_rules() -> &'static [&'static str] {
         &[
             "Das Fenster ist ein Subblock einer bestehenden Wand (references.hostRef) und liegt in deren Koordinaten (placement.coordinateFrame host).",
             "Die Öffnung darf über Länge und Höhe ihrer Wand hinausragen; das ist weder Fehler noch Warnung, nur der abgeleitete Wert protrudes (Richtungen top, bottom, start, end) und nichts, das zu reparieren ist. Ein Validation Error (Code subblockDetached), der jede Änderung blockiert, nach der er auftritt, ist nur eine Öffnung, deren Rohbaumaß (Länge entlang der Achse, Höhe über der Wandunterkante) keinen Punkt mit der Wand gemeinsam hat; Berühren an einer Kante oder Ecke genügt.",
@@ -55,67 +63,18 @@ impl ComponentModule for Window {
         ]
     }
 
-    fn criteria(&self) -> &'static [&'static str] {
+    fn opening_criteria() -> &'static [&'static str] {
         &["windowType", "typeRef", "host"]
     }
 
-    fn parameter_list(&self) -> Option<Vec<ParameterDefinition>> {
-        Some(fields::window_fields().parameter_list())
-    }
-
-    fn record_path(&self, key: &str) -> Option<String> {
-        fields::record_path(key)
-    }
-
-    fn standard_values(&self, snapshot: &ProjectSnapshot) -> Option<Vec<ParameterSetting>> {
-        Some(fields::standard_values(snapshot))
-    }
-
-    /// The value of the window, else of its type, else the standard value (#344).
-    fn read(&self, snapshot: &ProjectSnapshot, json: &Value, key: &str) -> Option<ParameterValue> {
-        fields::value_of(key, &types::resolved(snapshot, json))
-    }
-
-    /// The settings written into the records of the windows at the paths of their fields,
-    /// the type as „Typ zuweisen“ (see [`types::assign`]); a setting whose condition does not
-    /// hold afterwards is an invalid change.
-    fn write(
-        &self,
-        snapshot: &ProjectSnapshot,
-        entity_ids: &[String],
-        settings: &[ParameterSetting],
-    ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
-        let mut edits = RecordEdits::new(snapshot);
-        for id in entity_ids {
-            let (_, list, _) = component(snapshot, id)?;
-            let json = edits
-                .object_mut(id)
-                .expect("a component with a readable record can be edited");
-            opening::height::keep_fixed_edge(json, settings);
-            for setting in fields::in_field_order(settings) {
-                if setting.key == types::TYPE_REF {
-                    types::assign(snapshot, &self.kind(), json, setting.value.as_ref());
-                } else {
-                    // What the window holds by the values with its type (#345), e.g. the sill
-                    // of the type whose thickness the window overrides.
-                    let reads = types::resolved(snapshot, json).into_owned();
-                    fields::write_reading(json, setting, &reads);
-                }
-            }
-            let values = values_of(self, snapshot, &list, json);
-            for setting in settings.iter().filter(|setting| setting.value.is_some()) {
-                check_condition(&list, &values, id, &setting.key)?;
-            }
-        }
-        let mut records = edits.into_changed_records();
-        records.retain(|record| record.before() != record.after());
-        Ok(records)
+    fn part_materials(resolved: &Value) -> Vec<String> {
+        fields::materials(resolved)
     }
 
     /// The Kennwerte of an opening and `exteriorDirection`, the direction of its exterior
     /// side (#433); of a corner window `cornerPartner`, the ID of its partner wall if it has
     /// its L corner, and `cornerLegWidth`, the width of its second leg (#445).
-    fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
+    fn opening_key_values(snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
         let mut values = opening::key_values(snapshot, json);
         let side = typed::exterior_side(json);
         if let Some(direction) = opening::exterior_direction(snapshot, json, side) {
@@ -132,8 +91,7 @@ impl ComponentModule for Window {
         values
     }
 
-    fn validate(
-        &self,
+    fn check(
         snapshot: &ProjectSnapshot,
         record: &ProjectRecord,
         json: &Value,
@@ -142,7 +100,7 @@ impl ComponentModule for Window {
         // reveal of the type in the rough opening of the window.
         let resolved = types::resolved(snapshot, json);
         let mut diagnostics =
-            opening::validate(snapshot, record, &resolved, &self.kind(), "sillHeight");
+            opening::validate(snapshot, record, &resolved, &TYPES.component, "sillHeight");
         let id = string_field(json, "id").unwrap_or("<unknown>");
         let error = |message: String| {
             ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
@@ -159,22 +117,5 @@ impl ComponentModule for Window {
         );
         diagnostics.extend(opening::corner::corner_errors(snapshot, record, &resolved));
         diagnostics
-    }
-
-    fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
-        opening::bounding_box(snapshot, json)
-    }
-
-    fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
-        opening::plan_parts(snapshot, json)
-    }
-
-    fn quantities(
-        &self,
-        snapshot: &ProjectSnapshot,
-        json: &Value,
-        derived: &DerivedModel,
-    ) -> BTreeMap<String, f64> {
-        opening::quantities(snapshot, json, derived)
     }
 }

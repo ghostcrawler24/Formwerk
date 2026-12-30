@@ -7,12 +7,13 @@ import {
   invalid,
   type MockChange,
 } from "../MockProject";
+import { undrawnAmong } from "../Undrawn";
 
 /**
  * Deletes the walls, slabs, windows and doors `entityIds`, the components the mock knows (from
- * the scenes and the geometry hints), with the kernel's texts for no ID and an unknown one.
- * The windows and doors of a deleted wall go with it (#332); a deleted window leaves its wall
- * as it is. Every deletion is accepted.
+ * the scenes and the geometry hints), and those no scene draws (from the Bauteil-Liste), with
+ * the kernel's texts for no ID and an unknown one. The windows and doors of a deleted wall go
+ * with it (#332); a deleted window leaves its wall as it is. Every deletion is accepted.
  */
 export function deleteObjects(entityIds: string[]): MockChange {
   return (state, numbers) => {
@@ -20,7 +21,8 @@ export function deleteObjects(entityIds: string[]): MockChange {
     if (entityIds.length === 0) {
       return invalid("invalid change: nothing to delete: no ID given");
     }
-    const known = new Set(entityIdsOf(project));
+    const undrawn = undrawnAmong(state.components).map(({ id }) => id);
+    const known = new Set([...entityIdsOf(project), ...undrawn]);
     const unknown = entityIds.find((id) => !known.has(id));
     if (unknown !== undefined) {
       return invalid(`invalid change: cannot delete ${unknown}: no Project Entity has this ID`);
@@ -47,6 +49,14 @@ export function deleteObjects(entityIds: string[]): MockChange {
     const wall = highestNumber(entityIdsOf(project), "wall", numbers.wall);
     const slab = highestNumber(entityIdsOf(project), "slab", numbers.slab);
     const window = highestNumber(entityIdsOf(project), "window", numbers.window ?? 0);
-    return changedTo({ ...state, project: changed }, { numbers: { wall, slab, window } });
+    const components = state.components?.filter(
+      ({ id, hostId }) => !deleted.has(id) && (hostId == null || !deleted.has(hostId)),
+    );
+    const next = {
+      ...state,
+      project: changed,
+      ...(components === undefined ? {} : { components }),
+    };
+    return changedTo(next, { numbers: { wall, slab, window } });
   };
 }

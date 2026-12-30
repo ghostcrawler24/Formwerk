@@ -5,12 +5,13 @@ import { App } from "../src/App";
 import {
   MockBackendClient,
   mockProject,
+  mockStoreyScene,
   type MockBackendState,
 } from "../src/backend/MockBackendClient";
 import { MOCK_ATTRIBUTES } from "../src/backend/mock/Attributes";
 import { viewportContent } from "../src/viewport";
-import { findToolButton } from "./shellButtons";
-import { clientPoint } from "./planSupport";
+import { chooseFromMenu, chooseMethod, findToolButton } from "./shellButtons";
+import { clientPoint, type Metres } from "./planSupport";
 
 const FOLDER = "C:\\Projekte\\Musterhaus";
 
@@ -126,13 +127,12 @@ test("two clicks on two tools at different places switch to the second, without 
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("„Einstellungen › Werkzeug-Voreinstellungen“ and Strg+T with the wall tool on open the same dialog; Abbrechen saves nothing", async () => {
+test("„Einstellungen › Werkzeug-Voreinstellungen: Wand“ and Strg+T with the wall tool on open the same dialog; Abbrechen saves nothing", async () => {
   const backend = musterhausBackend();
   const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
   await openPlan(backend);
 
-  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Einstellungen" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Werkzeug-Voreinstellungen" }));
+  await chooseFromMenu("Einstellungen", "Werkzeug-Voreinstellungen: Wand");
   fireEvent.click(within(await presetsDialog()).getByRole("button", { name: "Abbrechen" }));
   expect(screen.queryByRole("dialog")).toBeNull();
 
@@ -415,3 +415,102 @@ test("an Assembly of the presets that the project lacks or that is not for the c
   expect(await valuesOf(backend, "slab-002")).toMatchObject({ ...none, thickness: 0.25 });
   expect(await valuesOf(backend, "wall-001")).toMatchObject({ ...none, thickness: 0.3 });
 });
+
+test("the menu „Einstellungen“ names the Werkzeug-Voreinstellungen of all four tools, in the order of the toolbar (#555)", async () => {
+  await openPlan(musterhausBackend());
+
+  fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Einstellungen" }));
+
+  const entries = within(screen.getByRole("menu", { name: "Einstellungen" }))
+    .getAllByRole("menuitem", { name: /^Werkzeug-Voreinstellungen/ })
+    .map((entry) => entry.textContent);
+  expect(entries).toEqual([
+    "Werkzeug-Voreinstellungen: Wand",
+    "Werkzeug-Voreinstellungen: Decke",
+    "Werkzeug-Voreinstellungen: Fenster",
+    "Werkzeug-Voreinstellungen: Tür",
+  ]);
+});
+
+test.each([
+  { name: "Wand", tool: "wall", field: "Höhe (m)", key: "height" },
+  { name: "Decke", tool: "slab", field: "Dicke (m)", key: "thickness" },
+  { name: "Fenster", tool: "window", field: "Höhe (m)", key: "height" },
+  { name: "Tür", tool: "door", field: "Höhe (m)", key: "height" },
+])(
+  "the menu entry of $name saves the presets of its tool, with „Auswahl“ still on (#555)",
+  async ({ name, tool, field, key }) => {
+    const backend = musterhausBackend();
+    const saveToolPresets = vi.spyOn(backend, "saveToolPresets");
+    await openPlan(backend);
+
+    await chooseFromMenu("Einstellungen", `Werkzeug-Voreinstellungen: ${name}`);
+    await changePreset(field, "1.75");
+
+    expect(saveToolPresets).toHaveBeenCalledExactlyOnceWith(tool, [{ key, value: 1.75 }]);
+    expect(await findToolButton("Auswahl")).toHaveAttribute("aria-pressed", "true");
+  },
+);
+
+/** Types `text` into the field `name` of the open dialog of the presets and saves it with OK. */
+async function changePreset(name: string, text: string): Promise<void> {
+  const dialog = await screen.findByRole("dialog", { name: "Werkzeug-Voreinstellungen" });
+  fireEvent.change(await within(dialog).findByRole("textbox", { name }), {
+    target: { value: text },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
+
+test.each([
+  { name: "Decke", entityId: "slab-001", field: "Dicke (m)", at: { x: 2, y: 1.5 } },
+  { name: "Fenster", entityId: "window-001", field: "Höhe (m)", at: { x: 2, y: 0.05 } },
+  { name: "Tür", entityId: "door-001", field: "Höhe (m)", at: { x: 2, y: 0.05 } },
+] as const)(
+  "the presets of $name saved in the dialog count as picked up: only then the Spritze gives them to a component (#555)",
+  async ({ name, entityId, field, at }) => {
+    // Musterhaus with wall-001 from (0, 0) to (4, 0), and nothing saved in any presets.
+    const centre = { x: 2, y: 0 };
+    const project = mockProject(FOLDER, "Musterhaus");
+    project.scenes = [
+      mockStoreyScene("storey-ground", [
+        { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 4, y: 0 } },
+      ]),
+    ];
+    const backend = new MockBackendClient({
+      recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+      folders: { [FOLDER]: { project } },
+    });
+    const sprayToolPresets = vi.spyOn(backend, "sprayToolPresets");
+    const plan = await openPlan(backend);
+    const click = (point: Metres, keys: { altKey?: boolean; ctrlKey?: boolean } = {}) => {
+      const pointer = clientPoint(plan, point, centre);
+      fireEvent.pointerMove(plan, { ...pointer, ...keys, pointerId: 1 });
+      fireEvent.click(plan, { ...pointer, ...keys });
+    };
+    fireEvent.click(await findToolButton(name));
+    if (name === "Decke") {
+      await chooseMethod("Rechteck");
+      click({ x: 1, y: 1 });
+      click({ x: 3, y: 2 });
+    } else {
+      await within(screen.getByRole("banner")).findByRole("group", { name: "Ankerpunkt" });
+      click({ x: 2, y: 0 });
+      click({ x: 2.3, y: 0.6 });
+    }
+    await waitFor(() => expect(viewportContent(plan)?.objectIds).toContain(entityId));
+
+    fireEvent.click(await findToolButton("Auswahl"));
+    click(at, { altKey: true, ctrlKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sprayToolPresets).not.toHaveBeenCalled();
+
+    fireEvent.click(await findToolButton(name));
+    fireEvent.keyDown(document.body, { key: "t", ctrlKey: true });
+    await changePreset(field, "1.10");
+    fireEvent.click(await findToolButton("Auswahl"));
+    click(at, { altKey: true, ctrlKey: true });
+
+    await waitFor(() => expect(sprayToolPresets).toHaveBeenCalledExactlyOnceWith(entityId));
+  },
+);

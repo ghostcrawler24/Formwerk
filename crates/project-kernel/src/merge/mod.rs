@@ -31,7 +31,9 @@
 //! at the take-over, so that only real contradictions remain. An entity one state has under its
 //! Main ID with a `branchId` is recognised by it on the states that still have the Branch ID
 //! (#459): before the three-way comparison they get the Main ID too, so it is one component
-//! and no pair of „gelöscht“ and „angelegt“. Only a merge into `main`
+//! and no pair of „gelöscht“ and „angelegt“. A Freeform from before it was a kind of its own
+//! (#553) is recognised in the same way, by the Zuordnungstabelle: whatever state still has it as
+//! an Object with a primitive, usually the common state, is read migrated. Only a merge into `main`
 //! ([`MergeSession::start_into_main`], a Pull) moves the target's own new Main IDs that the
 //! incoming branch gave out for other entities up to the next free numbers instead (#463),
 //! after recognising. Finishing a merge into `main`
@@ -59,12 +61,13 @@ mod provenance;
 mod take_over;
 mod three_way;
 
+pub(crate) use arrival::main_ids_record;
 pub use arrival::{ArrivalInMain, arrive_in_main};
 pub use provenance::{
     IdMove, MainId, MergeLog, MergeLogKind, Renumbering, current_id, read_merge_logs,
     resolve_old_id,
 };
-pub(crate) use provenance::{is_merge_log_path, merge_log_warnings};
+pub(crate) use provenance::{ProvenanceStamp, is_merge_log_path, later_ids, merge_log_warnings};
 pub(crate) use take_over::take_over_from_branch;
 pub use take_over::{TakeOver, base_with_take_overs};
 
@@ -75,6 +78,9 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::component_kind::ComponentKind;
+use crate::freeform_migration::{
+    freeform_ids, known_freeform_ids, listed_freeform_ids, with_new_ids,
+};
 use crate::id_counters::ID_COUNTERS_RECORD;
 use crate::id_rewrite::{OldId, main_ids_by_branch_id, rename_ids, with_renamed_ids};
 use crate::record_diff::{ParameterChange, ParameterState};
@@ -122,9 +128,13 @@ pub struct MergeSession {
     parts: parts::Parts,
     /// The own new Main IDs of the target that moved up to the next free number (#463).
     moved: Vec<IdMove>,
+    /// The new IDs of old Freeforms (#553) that the Zuordnungstabelle of neither side lists yet,
+    /// e.g. of a branch pulled that nobody migrated: the finish lists them.
+    freeforms: Vec<MainId>,
     /// The target as it lies in the project folder when the start gave it other IDs
-    /// (recognised by `branchId`, #459, or moved up, #463), against which the finish gives the
-    /// records to write; `None` when it kept them (then it is `target_snapshot`).
+    /// (recognised by `branchId`, #459, an old Freeform, #553, or moved up, #463), against which
+    /// the finish gives the records to write; `None` when it kept them (then it is
+    /// `target_snapshot`).
     loaded_target: Option<ProjectSnapshot>,
 }
 
@@ -639,25 +649,45 @@ impl MergeSession {
         Self::begin([base, target, incoming], info, true)
     }
 
-    /// The start of both: recognising by `branchId` (#459), then into `main` moving up the own
-    /// new Main IDs (#463), then the three states per component.
+    /// The start of both: the old Freeforms with their new IDs (#553), recognising by `branchId`
+    /// (#459), then into `main` moving up the own new Main IDs (#463), then the three states per
+    /// component.
     fn begin(
         [base, target, incoming]: [ProjectSnapshot; 3],
         info: MergeInfo,
         into_main: bool,
     ) -> Result<Self, MergeError> {
+        let mut target = target;
+        let mut loaded_target = None;
+        let listed = listed_freeform_ids(&[&target, &incoming]);
+        let mut new_ids = freeform_ids(&[&target, &incoming]);
+        let freeforms = new_ids
+            .iter()
+            .filter(|(old, _)| !listed.contains_key(*old))
+            .map(|(old, new)| MainId::new(old.clone(), new.clone()))
+            .collect();
+        // One that both sides deleted needs no new ID.
+        for (old, new) in known_freeform_ids(&[&base]) {
+            new_ids.entry(old).or_insert(new);
+        }
+        let base = base.with_changes(&with_new_ids(&base, &new_ids));
+        let incoming = incoming.with_changes(&with_new_ids(&incoming, &new_ids));
+        let migrated = with_new_ids(&target, &new_ids);
+        if !migrated.is_empty() {
+            let after = target.with_changes(&migrated);
+            loaded_target = Some(std::mem::replace(&mut target, after));
+        }
         let main_ids: BTreeMap<String, String> = [&base, &target, &incoming]
             .into_iter()
             .flat_map(main_ids_by_branch_id)
             .collect();
         let base = with_renamed_ids(&base, &main_ids, OldId::AsBranchId);
         let incoming = with_renamed_ids(&incoming, &main_ids, OldId::AsBranchId);
-        let mut target = target;
-        let mut loaded_target = None;
         let recognised = rename_ids(&target, &main_ids, OldId::AsBranchId);
         if !recognised.is_empty() {
             let renamed = target.with_changes(&recognised);
-            loaded_target = Some(std::mem::replace(&mut target, renamed));
+            let before = std::mem::replace(&mut target, renamed);
+            loaded_target.get_or_insert(before);
         }
         let mut moved = Vec::new();
         if into_main {
@@ -702,6 +732,7 @@ impl MergeSession {
             notes: Vec::new(),
             parts,
             moved,
+            freeforms,
             loaded_target,
         })
     }
@@ -860,9 +891,9 @@ impl MergeSession {
             &self.info,
             &state,
             None,
+            &self.freeforms,
             &self.moved,
-            time,
-            short_id,
+            ProvenanceStamp { time, short_id },
         )))
     }
 
@@ -887,15 +918,15 @@ impl MergeSession {
             &self.info,
             &state,
             Some(creation_times),
+            &self.freeforms,
             &self.moved,
-            time,
-            short_id,
+            ProvenanceStamp { time, short_id },
         )))
     }
 
     /// `outcome` with its records against the target as it lies in the project folder, once the
-    /// start gave it other IDs (recognised by `branchId`, moved up): the renamed records are
-    /// deleted at their old paths and written at their new ones.
+    /// start gave it other IDs (recognised by `branchId`, an old Freeform, moved up): the renamed
+    /// records are deleted at their old paths and written at their new ones.
     fn against_loaded_target(&self, mut outcome: MergeOutcome) -> MergeOutcome {
         let Some(loaded) = &self.loaded_target else {
             return outcome;
@@ -1172,7 +1203,7 @@ fn other_entities(left: &Record, right: &Record) -> bool {
     left.is_none() || left != right.json.get("branchId").and_then(Value::as_str)
 }
 
-/// The component kind of a record, `GenericObject`-like for an unknown type.
+/// The component kind of a record, [`ComponentKind::Other`] for an unknown type.
 fn kind_of(record: &Record) -> ComponentKind {
     ComponentKind::of_record(&record.json)
 }

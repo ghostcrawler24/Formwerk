@@ -306,6 +306,59 @@ test("eine begonnene Wand geht nach der Aktion weiter, ein Klick währenddessen 
   expect(createWall.mock.calls[0][0]).toMatchObject({ start: [1, 3.5], end: [4, 3.5] });
 });
 
+test.each([
+  ["Fenster", "n", "createWindow"],
+  ["Tür", "d", "createDoor"],
+] as const)(
+  "der gesetzte Ort von „%s“ bleibt während der Aktion; erst ein Klick danach legt an",
+  async (_, shortcut, method) => {
+    const backend = musterhausBackend();
+    const plan = await openPlan(backend);
+    const create = vi.spyOn(backend, method);
+    key(shortcut);
+    fireEvent.click(plan, at(plan, { x: 0.25, y: 2 }));
+    const clone = await openAnotherMeanwhile(backend);
+
+    fireEvent.click(plan, at(plan, { x: 0.25, y: 2.05 }));
+    await clone.answer(failed("Keine Verbindung."));
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.click(plan, at(plan, { x: 0.25, y: 2.05 }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  },
+);
+
+test.each([
+  ["Wand", "w", "wall", "Dicke", "thickness"],
+  ["Decke", "f", "slab", "Dicke", "thickness"],
+  ["Fenster", "n", "window", "Breite", "width"],
+  ["Tür", "d", "door", "Breite", "width"],
+] as const)(
+  "die Voreinstellung von „%s“ ändert das Projekt nicht und bleibt während der Aktion in Infobox und Menü frei",
+  async (label, shortcut, tool, field, parameter) => {
+    const backend = musterhausBackend();
+    await openPlan(backend);
+    const save = vi.spyOn(backend, "saveToolPresets");
+    key(shortcut);
+    await screen.findByRole("textbox", { name: field });
+    await openAnotherMeanwhile(backend);
+
+    const input = screen.getByRole("textbox", { name: field });
+    expect(input).not.toHaveAttribute("readonly");
+    fireEvent.change(input, { target: { value: "0.40" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(tool, [{ key: parameter, value: 0.4 }]),
+    );
+    fireEvent.click(
+      within(screen.getByRole("banner")).getByRole("button", { name: "Einstellungen" }),
+    );
+    expect(
+      screen.getByRole("menuitem", { name: `Werkzeug-Voreinstellungen: ${label}` }),
+    ).toBeEnabled();
+  },
+);
+
 test("Enter im Eingabefeld am Zeiger verwirft während der Aktion nichts: die Eingabe steht danach noch da", async () => {
   const backend = musterhausBackend();
   const plan = await openPlan(backend);
@@ -384,6 +437,55 @@ test.each(["Klick", "Enter"])(
     close();
 
     await waitFor(() => expect(createSlab).toHaveBeenCalledOnce());
+  },
+);
+
+test.each([
+  ["Fenster", "n", "createWindow"],
+  ["Tür", "d", "createDoor"],
+] as const)(
+  "der gesetzte Ort von „%s“ bleibt, wenn ein Klick im ersten Moment der Aktion anlegen soll",
+  async (_, shortcut, method) => {
+    const backend = musterhausBackend();
+    const plan = await openPlan(backend);
+    const create = vi.spyOn(backend, method);
+    key(shortcut);
+    fireEvent.click(plan, at(plan, { x: 0.25, y: 2 }));
+    const side = () => fireEvent.click(plan, at(plan, { x: 0.25, y: 2.05 }));
+    const clone = await openAnotherMeanwhile(backend, side);
+    await clone.answer(failed("Keine Verbindung."));
+    expect(create).not.toHaveBeenCalled();
+
+    side();
+
+    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  },
+);
+
+test.each([
+  ["Fenster", "n", "createWindow"],
+  ["Tür", "d", "createDoor"],
+] as const)(
+  "der getippte Abstand von „%s“ steht nach der Aktion noch da, wenn Enter ihn im ersten Moment übernehmen soll",
+  async (_, shortcut, method) => {
+    const backend = musterhausBackend();
+    const plan = await openPlan(backend);
+    const create = vi.spyOn(backend, method);
+    key(shortcut);
+    fireEvent.pointerMove(plan, { ...at(plan, { x: 0.25, y: 2 }), pointerId: 1 });
+    const distance = () => screen.getByRole("textbox", { name: "Länge" });
+    await screen.findByRole("textbox", { name: "Länge" });
+    fireEvent.change(distance(), { target: { value: "0.3" } });
+    const enter = () => fireEvent.keyDown(distance(), { key: "Enter" });
+    const clone = await openAnotherMeanwhile(backend, enter);
+    await clone.answer(failed("Keine Verbindung."));
+    expect(distance()).toHaveValue("0.3");
+
+    enter();
+    fireEvent.click(plan, at(plan, { x: 0.25, y: 2.05 }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+    expect(create.mock.calls[0][0]).toMatchObject({ distance: 0.3 });
   },
 );
 
@@ -484,6 +586,45 @@ test("Rückgängig gleich nach dem Zeichnen kommt nach der Wand, die noch ihre V
 
   await waitFor(() => expect(sent).toEqual(["createWall", "undo"]));
 });
+
+test.each([
+  ["Fenster", "n", "window", "createWindow"],
+  ["Tür", "d", "door", "createDoor"],
+] as const)(
+  "Rückgängig gleich nach „%s“ kommt nach dem Anlegen, das noch seine Voreinstellungen liest",
+  async (_, shortcut, kind, method) => {
+    const backend = musterhausBackend();
+    const plan = await openPlan(backend);
+    const sent: string[] = [];
+    const undo = backend.undo.bind(backend);
+    vi.spyOn(backend, method).mockImplementation(async () => {
+      sent.push(method);
+      return { status: "error" as const, error: { message: "Kein Platz." } };
+    });
+    vi.spyOn(backend, "undo").mockImplementation(() => {
+      sent.push("undo");
+      return undo();
+    });
+    let loaded: () => void = () => {};
+    const toolPresets = backend.toolPresets.bind(backend);
+    vi.spyOn(backend, "toolPresets").mockImplementation(async (tool) => {
+      if (tool === kind) {
+        await new Promise<void>((resolve) => {
+          loaded = resolve;
+        });
+      }
+      return toolPresets(tool);
+    });
+
+    key(shortcut);
+    fireEvent.click(plan, at(plan, { x: 0.25, y: 2 }));
+    fireEvent.click(plan, at(plan, { x: 0.25, y: 2.05 }));
+    key("z", true);
+    await act(async () => loaded());
+
+    await waitFor(() => expect(sent).toEqual([method, "undo"]));
+  },
+);
 
 test("„Installieren und neu starten“ gleich nach dem Zeichnen kommt nach der Wand, die noch ihre Voreinstellungen liest", async () => {
   const backend = musterhausBackend();

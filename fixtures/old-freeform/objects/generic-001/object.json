@@ -1,0 +1,22 @@
+{
+  "id": "generic-001",
+  "recordSchemaVersion": 1,
+  "type": "genericObject",
+  "role": "block",
+  "name": "Pflanzentrog",
+  "layerRef": "layer-002",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "origin": [1.0, 2.0, 0.0]
+  },
+  "parameters": {
+    "kind": "primitive",
+    "primitiveType": "box",
+    "size": [2.0, 0.5, 0.75],
+    "bepflanzung": "Lavendel"
+  },
+  "lieferant": "Gartenbau Muster"
+}

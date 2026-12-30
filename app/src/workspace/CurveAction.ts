@@ -35,6 +35,7 @@ export const CURVE_ACTION: EditActionDescription = {
   name: "Kante krümmen",
   icon: "curve",
   shortcut: null,
+  kinds: ["wall"],
   hotspots: ["referenceLine"],
   use: useCurveAction,
 };

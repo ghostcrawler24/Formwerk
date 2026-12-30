@@ -17,6 +17,7 @@ export const RAISE_ACTION: EditActionDescription = {
   name: "Erhöhen",
   icon: "raise",
   shortcut: null,
+  kinds: ["wall", "slab"],
   hotspots: ["body"],
   multiply: "raise",
   use: useRaiseAction,

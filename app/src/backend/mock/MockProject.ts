@@ -15,7 +15,6 @@ import type {
   CompareModelScene,
   CompareScene,
   Note,
-  ComponentEntry,
   ErrorMessage,
   HistoryCommit,
   MergeAnswer,
@@ -85,6 +84,7 @@ import {
   nextBranchId,
   type MockBranchIdScheme,
 } from "./Ids";
+import { undrawnAmong, type MockListedComponent } from "./Undrawn";
 import type { MockWallParameters } from "./WallParameters";
 import { mockRecords, workingChanges } from "./WorkingChanges";
 
@@ -102,7 +102,7 @@ export type MockFolder =
        * The Bauteil-Liste the core gives for the project (`componentList`, #224), with windows,
        * doors and names; left out, the walls of its scenes.
        */
-      components?: ComponentEntry[];
+      components?: MockListedComponent[];
       /**
        * The history of the project (#362), the newest commit first, each with the names of the
        * branches at it (`main` at the head if none names it); left out, a project without
@@ -135,6 +135,8 @@ export interface MockProjectState {
   readonly attributes: MockAttributes;
   /** The components locked for the AI (#225), by „AI Access ändern“. */
   readonly lockedForAi: ReadonlySet<string>;
+  /** The Bauteil-Liste the folder gives (see {@link MockFolder}), without what was deleted. */
+  readonly components?: readonly MockListedComponent[];
   /** The Comment Threads (#383), by ID; left out, none. */
   readonly comments?: readonly CommentThread[];
   /** The Notes (#384), by ID; left out, none. */
@@ -355,8 +357,6 @@ interface MockUndoStep {
  */
 export class MockProject {
   readonly folder: string;
-  /** The Bauteil-Liste the folder gives (see {@link MockFolder}). */
-  readonly components: readonly ComponentEntry[] | undefined;
   readonly #folders: Map<string, MockFolder>;
   readonly #counters: MockIdCounters;
   /** Where the random parts of Branch IDs come from (#456); the client shares it. */
@@ -422,7 +422,6 @@ export class MockProject {
       throw new Error(`„${folder}“ holds no project of the mock.`);
     }
     this.folder = folder;
-    this.components = contents.components;
     this.#folders = folders;
     this.#counters = counters;
     this.#idRandom = idRandom;
@@ -432,6 +431,7 @@ export class MockProject {
       projectInfo: NO_PROJECT_INFO,
       attributes,
       lockedForAi: mockLockedForAi(contents.components),
+      ...(contents.components === undefined ? {} : { components: contents.components }),
     };
     this.#committed = contents.workingChanges === true ? null : this.#state;
     if (contents.idMigrationPending !== undefined) {
@@ -1624,6 +1624,11 @@ export class MockProject {
     return this.answer();
   }
 
+  /** The Bauteil-Liste of the project as it is, if its folder gives one (see {@link MockFolder}). */
+  get components(): readonly MockListedComponent[] | undefined {
+    return this.#state.components;
+  }
+
   /** „Abbrechen“ (#363): forgets the merge; nothing was written. */
   mergeAbort(): void {
     this.#merge = null;
@@ -2104,6 +2109,15 @@ export function mockEntities(state: MockProjectState): MockEntities {
         parameters.get(entityId) ?? null,
       ]),
     });
+  }
+  // A component no scene draws, by its entry in the Bauteil-Liste (#554).
+  for (const entry of undrawnAmong(state.components)) {
+    if (!entities.has(entry.id)) {
+      entities.set(entry.id, {
+        recordPath: `objects/${entry.id}/object.json`,
+        contents: JSON.stringify(entry),
+      });
+    }
   }
   for (const storey of project.storeys) {
     entities.set(storey.id, { recordPath: "storeys.json", contents: JSON.stringify(storey) });

@@ -1,71 +1,135 @@
-//! Fenster- und Türtypen (#344, ADR 0015 „Typen mit Überschreibung“): CAD Attributes in
-//! `cad/window-types.json` and `cad/door-types.json`, each entry with `id`, `code` (Kürzel,
-//! e.g. `F01`), `name` and `values`, the values of a window or door below `values` at the paths
-//! they have below `parameters` of its record. A window or door names its type in
-//! `references.typeRef` and takes from it every value its own record lacks: the value of the
-//! window before the value of the type before the standard value of the field.
+//! Typen mit Überschreibung (ADR 0015, for every Component Kind since #550, ADR 0020): a type
+//! is a CAD Attribute, e.g. a Window Type in `cad/window-types.json` (#344), its entry with
+//! `id`, `code` (Kürzel, e.g. `F01`), `name` and `values`, the values of a component below
+//! `values` at the paths they have below `parameters` of its record. A component names its
+//! type in `references.typeRef` and takes from it every value its own record lacks: the value
+//! of the component before the value of the type before the standard value of the field.
 //!
-//! Which fields a type holds follows from the field table of the window or door, so a field a
-//! later ticket adds there is a value of the type without a line here: every field but those
-//! of the groups Lage, Maße and Höhe, the sides, what is computed and what is no parameter of
-//! the record (the Layer, the type itself).
+//! The module of a Component Kind registers its types as [`ComponentTypes`]
+//! ([`ComponentModule::types`]); a kind that registers none has none. Whoever needs to know
+//! which kind of CAD Attribute belongs to which Component Kind asks the registration
+//! ([`types_of_kind`], [`types_of_attribute`]).
+//!
+//! Which fields a type holds follows from the field table of the kind, so a field a later
+//! ticket adds there is a value of the type without a line here: every field but those of the
+//! groups and with the keys that stay with the component, what is computed and what is no
+//! parameter of the record (the Layer, the type itself).
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
+#[cfg(doc)]
+use super::ComponentModule;
+use super::cache_inputs::CacheInput;
+use super::component_module;
 use crate::cad_attributes::CadAttributeKind;
-use crate::component::component_module;
-use crate::component::door::fields::{self as door, HINGE_SIDE, SLIDE_TO, SWING_SIDE};
-use crate::component::window::fields::{self as window, EXTERIOR_SIDE};
 use crate::component_kind::ComponentKind;
+use crate::id_counters::IdAssignment;
 use crate::object_parameters::{
     ParameterDefinition, ParameterGroup, ParameterKind, ParameterSetting, ParameterValue, component,
 };
 use crate::parameter_schema::{ParameterSchema, SchemaField};
 use crate::{CadAttribute, ProjectKernelError, ProjectSnapshot};
 
-/// Key of the type of a window or door, at `references.typeRef`.
+/// Key of the type of a component, at `references.typeRef`.
 pub(crate) const TYPE_REF: &str = "typeRef";
 
-/// The keys of the sides of a window or door, which stay with it.
-const SIDES: [&str; 4] = [EXTERIOR_SIDE, HINGE_SIDE, SWING_SIDE, SLIDE_TO];
+/// The types of a Component Kind, as its module registers them ([`ComponentModule::types`]).
+pub struct ComponentTypes {
+    /// The Component Kind whose components have these types.
+    pub(crate) component: ComponentKind,
+    /// The kind of CAD Attribute whose entries are the types.
+    pub(crate) kind: CadAttributeKind,
+    /// The pattern of their codes (Kürzel), e.g. `F{nn}`: a prefix and the digits of the
+    /// number, at least as many as `n` stand in braces. M21 replaces it by its numbering.
+    pub(crate) code_pattern: &'static str,
+    /// The field table of the component, whose fields the types have too.
+    pub(crate) fields: FieldTable,
+    /// The groups of the fields that stay with the component, e.g. its position and size.
+    pub(crate) own_groups: &'static [ParameterGroup],
+    /// The keys of further fields that stay with it, e.g. its sides.
+    pub(crate) own_keys: &'static [&'static str],
+    /// The types of a new project (#346), made of its Building Materials.
+    pub(crate) standard: fn(&StandardMaterials) -> Vec<StandardType>,
+}
 
-/// The groups of the fields that stay with a window or door: its position (with the
-/// installation position), its size (with the installation gap), its height, its Layer and the
-/// corner of a corner window (M5.1).
-const OWN_GROUPS: [ParameterGroup; 5] = [
-    ParameterGroup::Placement,
-    ParameterGroup::Dimensions,
-    ParameterGroup::Height,
-    ParameterGroup::Display,
-    ParameterGroup::Corner,
-];
+/// The Building Materials of the standard set: their IDs by their names.
+pub(crate) type StandardMaterials = BTreeMap<String, String>;
 
-/// The schema of the fields of the window or door `kind`.
-fn schema_of(kind: &ComponentKind) -> &'static ParameterSchema {
-    match kind {
-        ComponentKind::Door => door::door_fields(),
-        _ => window::window_fields(),
+/// A type of the standard set: its name and its values, by the keys of the field table.
+pub(crate) type StandardType = (&'static str, Vec<ParameterSetting>);
+
+/// The field table of a Component Kind, as its types read and write it.
+pub(crate) struct FieldTable {
+    /// The fields, in the order of the parameter list.
+    pub(crate) schema: fn() -> &'static ParameterSchema,
+    /// Where the value of a key stands in the record, with dots; `None` for one that does not
+    /// stand there ([`ComponentModule::record_path`]).
+    pub(crate) record_path: fn(&str) -> Option<String>,
+    /// The value of a key in a record, else its standard value.
+    pub(crate) read: fn(&str, &Value) -> Option<ParameterValue>,
+    /// Writes a setting into the first record; what the record holds before and the condition
+    /// of the field it reads from the second, the record as it resolves with its type.
+    pub(crate) write: fn(&mut Value, &ParameterSetting, &Value),
+    /// What a record holds outside the bounds of its fields, as ends of messages.
+    pub(crate) bound_errors: fn(&Value) -> Vec<String>,
+}
+
+impl ComponentTypes {
+    /// The kind of CAD Attribute whose entries are the types.
+    pub fn kind(&self) -> CadAttributeKind {
+        self.kind
+    }
+
+    /// The fields of the component.
+    pub(crate) fn schema(&self) -> &'static ParameterSchema {
+        (self.fields.schema)()
+    }
+
+    /// Writes `setting` into the record `json` of a component without a type.
+    pub(crate) fn write(&self, json: &mut Value, setting: &ParameterSetting) {
+        let reads = json.clone();
+        (self.fields.write)(json, setting, &reads);
+    }
+
+    /// Whether the field `definition` of the component is a value of its type.
+    fn holds(&self, definition: &ParameterDefinition) -> bool {
+        !definition.read_only
+            && !self.own_groups.contains(&definition.group)
+            && !self.own_keys.contains(&definition.key.as_str())
+            && definition.key != TYPE_REF
     }
 }
 
-/// Whether the field `definition` of a window or door is a value of its type.
-fn is_type_value(definition: &ParameterDefinition) -> bool {
-    !definition.read_only
-        && !OWN_GROUPS.contains(&definition.group)
-        && !SIDES.contains(&definition.key.as_str())
-        && definition.key != TYPE_REF
+/// The types of every Component Kind that has some, in the order of [`ComponentKind::KNOWN`].
+pub(crate) fn all_types() -> impl Iterator<Item = &'static ComponentTypes> {
+    ComponentKind::KNOWN
+        .into_iter()
+        .filter_map(|kind| types_of_kind(&kind))
 }
 
-/// The fields of a type of the window or door `kind`, in the order of its parameter list,
+/// The types of the Component Kind `kind`; `None` for one without.
+pub(crate) fn types_of_kind(kind: &ComponentKind) -> Option<&'static ComponentTypes> {
+    component_module(kind)?.types()
+}
+
+/// The types whose entries are the CAD Attributes of `kind`; `None` for a kind of CAD
+/// Attribute that is no type of a component.
+pub(crate) fn types_of_attribute(kind: CadAttributeKind) -> Option<&'static ComponentTypes> {
+    all_types().find(|types| types.kind == kind)
+}
+
+/// The fields of a type of `types`, in the order of the parameter list of the component,
 /// each at its path below `values` instead of below `parameters`, and each optional: a value
 /// the type lacks is the standard value of the field.
-pub(crate) fn type_fields(kind: &ComponentKind) -> Vec<SchemaField> {
-    schema_of(kind)
+pub(crate) fn type_fields(types: &ComponentTypes) -> Vec<SchemaField> {
+    types
+        .schema()
         .fields()
         .iter()
-        .filter(|field| is_type_value(&field.definition))
+        .filter(|field| types.holds(&field.definition))
         .map(|field| {
             let mut field = field.clone();
             field.definition.optional = true;
@@ -77,15 +141,14 @@ pub(crate) fn type_fields(kind: &ComponentKind) -> Vec<SchemaField> {
         .collect()
 }
 
-/// The keys below `parameters` that hold the values of a type of the window or door `kind`,
-/// e.g. `frame` and `glazing`, in the order of its fields: below `values` of a type only they
+/// The keys below `parameters` that hold the values of a type of `types`, e.g. `frame` and `glazing`, in the order of its fields: below `values` of a type only they
 /// may stand, and the value of the type below each fills what the record of a window lacks.
-pub(crate) fn type_keys(kind: &ComponentKind) -> Vec<String> {
+pub(crate) fn type_keys(types: &ComponentTypes) -> Vec<String> {
     let mut keys: Vec<String> = Vec::new();
-    for field in schema_of(kind).fields() {
+    for field in types.schema().fields() {
         if let ["parameters", key, ..] =
             field.path.iter().map(String::as_str).collect::<Vec<_>>()[..]
-            && is_type_value(&field.definition)
+            && types.holds(&field.definition)
             && !keys.iter().any(|known| known == key)
         {
             keys.push(key.to_string());
@@ -94,29 +157,25 @@ pub(crate) fn type_keys(kind: &ComponentKind) -> Vec<String> {
     keys
 }
 
-/// The kind of type the window or door `json` may name: a Window Type for a window, a Door
-/// Type for a door; `None` for another record.
-fn type_kind_of(json: &Value) -> Option<(ComponentKind, CadAttributeKind)> {
-    match json.get("type")?.as_str()? {
-        "window" => Some((ComponentKind::Window, CadAttributeKind::WindowType)),
-        "door" => Some((ComponentKind::Door, CadAttributeKind::DoorType)),
-        _ => None,
-    }
+/// The types the component `json` may name one of; `None` for a kind without types.
+fn types_of_record(json: &Value) -> Option<&'static ComponentTypes> {
+    types_of_kind(&ComponentKind::from_record_text(
+        json.get("type")?.as_str()?,
+    ))
 }
 
-/// The type the window or door `json` names in `references.typeRef`, if `snapshot` has it.
+/// The type the component `json` names in `references.typeRef`, if `snapshot` has it.
 pub(crate) fn type_of<'s>(snapshot: &'s ProjectSnapshot, json: &Value) -> Option<&'s CadAttribute> {
-    let (_, kind) = type_kind_of(json)?;
     let id = json.get("references")?.get(TYPE_REF)?.as_str()?;
-    snapshot.cad_attribute_of(kind, id)
+    snapshot.cad_attribute_of(types_of_record(json)?.kind, id)
 }
 
-/// The window or door `json` as its values resolve: below `parameters`, what its record lacks
+/// The component `json` as its values resolve: below `parameters`, what its record lacks
 /// of the values of its type filled in from the type, object by object, so that the value of
-/// the window wins over the value of the type and the standard value of a field reads where
+/// the component wins over the value of the type and the standard value of a field reads where
 /// both lack it. The record itself without a type (or with one `snapshot` lacks).
 pub(crate) fn resolved<'j>(snapshot: &ProjectSnapshot, json: &'j Value) -> Cow<'j, Value> {
-    let (Some((kind, _)), Some(entry)) = (type_kind_of(json), type_of(snapshot, json)) else {
+    let (Some(types), Some(entry)) = (types_of_record(json), type_of(snapshot, json)) else {
         return Cow::Borrowed(json);
     };
     let Some(values) = entry.json().get("values").and_then(Value::as_object) else {
@@ -134,7 +193,7 @@ pub(crate) fn resolved<'j>(snapshot: &ProjectSnapshot, json: &'j Value) -> Cow<'
     else {
         return Cow::Borrowed(json);
     };
-    for key in type_keys(&kind) {
+    for key in type_keys(types) {
         if let Some(value) = values.get(&key) {
             fill(parameters, &key, value);
         }
@@ -159,20 +218,20 @@ fn fill(object: &mut Map<String, Value>, key: &str, value: &Value) {
     }
 }
 
-/// Gives the window or door `json` of `kind` in `snapshot` the type `value` (Typ zuweisen):
+/// Gives the component `json` of `types` in `snapshot` the type `value` (Typ zuweisen):
 /// with a type it names the type in `references.typeRef` and loses every value of a type, so
 /// that it takes them all from the type; without one it keeps the values it resolved to with
 /// its former type, in its own record, and loses `typeRef`.
 pub(crate) fn assign(
     snapshot: &ProjectSnapshot,
-    kind: &ComponentKind,
+    types: &ComponentTypes,
     json: &mut Value,
     value: Option<&ParameterValue>,
 ) {
     match value {
         Some(ParameterValue::Text(id)) => {
             if let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut) {
-                for key in type_keys(kind) {
+                for key in type_keys(types) {
                     parameters.shift_remove(&key);
                 }
             }
@@ -187,7 +246,7 @@ pub(crate) fn assign(
             }
             // A sill or division switched off over the type is off without it (#345).
             if let Some(parameters) = json.get_mut("parameters").and_then(Value::as_object_mut) {
-                for key in type_keys(kind) {
+                for key in type_keys(types) {
                     match parameters.get(&key).map(without_nulls) {
                         Some(Some(value)) => {
                             parameters.insert(key, value);
@@ -203,50 +262,51 @@ pub(crate) fn assign(
     }
 }
 
-/// The derivation input of the type the window or door `json` names in `snapshot`: the ID
-/// and the JSON of its entry, so that a change to the type changes the cache key of every
-/// window or door of it and of its wall; empty without a type.
-pub(crate) fn type_derivation_input(snapshot: &ProjectSnapshot, json: &Value) -> String {
-    type_of(snapshot, json).map_or_else(String::new, |entry| {
-        format!("\n# type {}\n{}", entry.id(), entry.json())
+/// The type the component `json` names in `snapshot`: the ID and the JSON of its entry, so
+/// that a change to the type changes the cache key of every component of it and of the wall of
+/// an opening; `None` without a type.
+pub(crate) fn type_input(snapshot: &ProjectSnapshot, json: &Value) -> Option<CacheInput> {
+    type_of(snapshot, json).map(|entry| {
+        CacheInput::new(
+            entry.id(),
+            format!("\n# type {}\n{}", entry.id(), entry.json()),
+        )
     })
 }
 
-/// What is wrong with `values` of the type `entry` of the window or door `kind`, as the end
+/// What is wrong with `values` of the type `entry` of `types`, as the end
 /// of a message after the type, e.g. `values.sillHeight is no value of a Window Type`:
 /// `values` is an object (a type without it has no values), each of its keys one of
 /// [`type_keys`], and each number within the bounds of its field, as the field table checks a
-/// window or door.
-pub(crate) fn value_errors(kind: &ComponentKind, label: &str, entry: &Value) -> Vec<String> {
+/// component.
+pub(crate) fn value_errors(types: &ComponentTypes, entry: &Value) -> Vec<String> {
     let Some(values) = entry.get("values") else {
         return Vec::new();
     };
     let Some(values) = values.as_object() else {
         return vec!["values must be an object".to_string()];
     };
-    let keys = type_keys(kind);
+    let keys = type_keys(types);
+    let label = types.kind.label();
     let record = as_record(entry);
     values
         .keys()
         .filter(|key| !keys.contains(key))
         .map(|key| format!("values.{key} is no value of a {label}"))
         .chain(
-            match kind {
-                ComponentKind::Door => door::bound_errors(&record),
-                _ => window::bound_errors(&record),
-            }
-            .into_iter()
-            .map(|message| format!("values.{message}")),
+            (types.fields.bound_errors)(&record)
+                .into_iter()
+                .map(|message| format!("values.{message}")),
         )
         .collect()
 }
 
-/// What is wrong with the type the window or door `json` names, as the end of a message
+/// What is wrong with the type the component `json` names, as the end of a message
 /// after it, e.g. `references.typeRef references missing Window Type window-type-009`; none
 /// without `typeRef`.
 pub(crate) fn reference_errors(snapshot: &ProjectSnapshot, json: &Value) -> Vec<String> {
-    let (Some((_, kind)), Some(reference)) = (
-        type_kind_of(json),
+    let (Some(kind), Some(reference)) = (
+        types_of_record(json).map(ComponentTypes::kind),
         json.get("references")
             .and_then(|references| references.get(TYPE_REF)),
     ) else {
@@ -265,43 +325,36 @@ pub(crate) fn reference_errors(snapshot: &ProjectSnapshot, json: &Value) -> Vec<
     }
 }
 
-/// The type `entry` as the record of a window or door that has its values as parameters.
+/// The type `entry` as the record of a component that has its values as parameters.
 pub(crate) fn as_record(entry: &Value) -> Value {
     json!({ "parameters": entry.get("values").cloned().unwrap_or_else(|| json!({})) })
 }
 
-/// The value `key` of the type `entry` of the window or door `kind`, as its field table reads
-/// it from a window or door with these values.
+/// The value `key` of the type `entry` of `types`, as the field table reads it from a
+/// component with these values.
 pub(crate) fn read_type_value(
-    kind: &ComponentKind,
+    types: &ComponentTypes,
     entry: &Value,
     key: &str,
 ) -> Option<ParameterValue> {
-    let record = as_record(entry);
-    match kind {
-        ComponentKind::Door => door::value_of(key, &record),
-        _ => window::value_of(key, &record),
-    }
+    (types.fields.read)(key, &as_record(entry))
 }
 
-/// Writes `setting` into `values` of the type `entry` of the window or door `kind`, as its
-/// field table writes it into a window or door.
+/// Writes `setting` into `values` of the type `entry` of `types`, as the field table writes
+/// it into a component.
 pub(crate) fn write_type_value(
-    kind: &ComponentKind,
+    types: &ComponentTypes,
     entry: &mut Value,
     setting: &ParameterSetting,
 ) {
     let mut record = as_record(entry);
-    match kind {
-        ComponentKind::Door => door::write(&mut record, setting),
-        _ => window::write(&mut record, setting),
-    }
+    types.write(&mut record, setting);
     if let (Some(entry), Some(values)) = (entry.as_object_mut(), record.get_mut("parameters")) {
         entry.insert("values".to_string(), values.take());
     }
 }
 
-/// Where a value of a window or door with a type comes from (#345): from its type, or from
+/// Where a value of a component with a type comes from (#345): from its type, or from
 /// its own file, which overrides the type („überschrieben“: the field stands in the file).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ValueOrigin {
@@ -309,9 +362,9 @@ pub enum ValueOrigin {
     Override,
 }
 
-/// For each value of a type of the window or door `entity_id` of `snapshot`, in the order of
-/// its parameter list, whether it comes from its type or is overridden (see [`ValueOrigin`]);
-/// none for a window or door without a type and for another component. A switch whose object
+/// For each value of a type of the component `entity_id` of `snapshot`, in the order of its
+/// parameter list, whether it comes from its type or is overridden (see [`ValueOrigin`]);
+/// none for a component without a type. A switch whose object
 /// holds further values (a sill, the division) is overridden while the window has it off
 /// (`null`) or on where the type has it off. An ID that is no 3D Object with a readable record
 /// is a [`ProjectKernelError::InvalidChange`].
@@ -320,13 +373,12 @@ pub fn parameter_origins(
     entity_id: &str,
 ) -> Result<Vec<(String, ValueOrigin)>, ProjectKernelError> {
     let (module, _, json) = component(snapshot, entity_id)?;
-    let kind = module.kind();
-    let Some(entry) = type_of(snapshot, json) else {
+    let (Some(types), Some(entry)) = (module.types(), type_of(snapshot, json)) else {
         return Ok(Vec::new());
     };
     let of_type = as_record(entry.json());
-    let schema = schema_of(&kind);
-    Ok(own_fields(&kind)
+    let schema = types.schema();
+    Ok(own_fields(types)
         .into_iter()
         .map(|field| {
             let origin = if is_overridden(schema, &field, json, &of_type) {
@@ -339,17 +391,17 @@ pub fn parameter_origins(
         .collect())
 }
 
-/// The fields of the window or door `kind` that are values of a type and stand in its record
-/// (not `frame.sides`), at their paths below `parameters`.
-fn own_fields(kind: &ComponentKind) -> Vec<SchemaField> {
-    let module = component_module(kind);
-    schema_of(kind)
+/// The fields of the component of `types` that are values of a type and stand in its record
+/// (not `frame.sides` of a window), at their paths below `parameters`.
+fn own_fields(types: &ComponentTypes) -> Vec<SchemaField> {
+    types
+        .schema()
         .fields()
         .iter()
         .filter(|field| {
-            is_type_value(&field.definition)
+            types.holds(&field.definition)
                 && field.path.first().map(String::as_str) == Some("parameters")
-                && module.is_some_and(|module| module.record_path(&field.definition.key).is_some())
+                && (types.fields.record_path)(&field.definition.key).is_some()
         })
         .cloned()
         .collect()
@@ -365,7 +417,7 @@ fn is_switch_object(schema: &ParameterSchema, field: &SchemaField) -> bool {
             .any(|other| other.path.len() > field.path.len() && other.path.starts_with(&field.path))
 }
 
-/// Whether the window `own` overrides the value of `field` of its type, the record `of_type`
+/// Whether the component `own` overrides the value of `field` of its type, the record `of_type`
 /// (see [`as_record`]): whether the field stands in its file; a switch of `schema` with an
 /// object of values (see [`is_switch_object`]) only while it is off there or on where the
 /// type has it off.
@@ -388,68 +440,68 @@ fn value_at<'v>(json: &'v Value, path: &[String]) -> Option<&'v Value> {
     path.iter().try_fold(json, |json, key| json.get(key))
 }
 
-/// The kind of the window or door `entity_id` of `snapshot`, with the kind of its types; an ID
-/// that is no window or door is a [`ProjectKernelError::InvalidChange`].
-pub(crate) fn opening_kind(
+/// The types of the component `entity_id` of `snapshot`; an ID that is no component of a kind
+/// with types is a [`ProjectKernelError::InvalidChange`].
+pub(crate) fn types_of_component(
     snapshot: &ProjectSnapshot,
     entity_id: &str,
-) -> Result<(ComponentKind, CadAttributeKind), ProjectKernelError> {
+) -> Result<&'static ComponentTypes, ProjectKernelError> {
     snapshot
         .first_object(entity_id)
-        .and_then(|object| match object.kind() {
-            ComponentKind::Window => Some((ComponentKind::Window, CadAttributeKind::WindowType)),
-            ComponentKind::Door => Some((ComponentKind::Door, CadAttributeKind::DoorType)),
-            _ => None,
-        })
+        .and_then(|object| types_of_kind(object.kind()))
         .ok_or_else(|| {
+            let kinds: Vec<&str> = all_types()
+                .map(|types| types.component.record_text())
+                .collect();
             ProjectKernelError::invalid_change(format!(
-                "{entity_id} is no window or door of the project"
+                "{entity_id} is no {} of the project",
+                kinds.join(" or ")
             ))
         })
 }
 
-/// For a command on the value `key` of the type of the window or door `entity_id` of
-/// `snapshot` (#345): its kind, the field of `key` and the entry of its type. A key that is
-/// no value of a type standing in the record, an ID that is no window or door and one without
-/// a type are a [`ProjectKernelError::InvalidChange`].
+/// For a command on the value `key` of the type of the component `entity_id` of `snapshot`
+/// (#345): its types, the field of `key` and the entry of its type. A key that is
+/// no value of a type standing in the record, an ID that is no component of a kind with types
+/// and one without a type are a [`ProjectKernelError::InvalidChange`].
 pub(crate) fn type_value_field<'s>(
     snapshot: &'s ProjectSnapshot,
     entity_id: &str,
     key: &str,
-) -> Result<(ComponentKind, SchemaField, &'s CadAttribute), ProjectKernelError> {
-    let (kind, type_kind) = opening_kind(snapshot, entity_id)?;
-    let field = own_fields(&kind)
+) -> Result<(&'static ComponentTypes, SchemaField, &'s CadAttribute), ProjectKernelError> {
+    let types = types_of_component(snapshot, entity_id)?;
+    let field = own_fields(types)
         .into_iter()
         .find(|field| field.definition.key == key)
         .ok_or_else(|| {
             ProjectKernelError::invalid_change(format!(
                 "{key} is no value of a {}",
-                type_kind.label()
+                types.kind.label()
             ))
         })?;
     let (_, _, json) = component(snapshot, entity_id)?;
     let entry = type_of(snapshot, json)
         .ok_or_else(|| ProjectKernelError::invalid_change(format!("{entity_id} has no type")))?;
-    Ok((kind, field, entry))
+    Ok((types, field, entry))
 }
 
-/// Whether the window or door `json` of `kind` overrides the value of `field` of its type
+/// Whether the component `json` of `types` overrides the value of `field` of its type
 /// `entry` (see [`parameter_origins`]).
 pub(crate) fn overrides(
-    kind: &ComponentKind,
+    types: &ComponentTypes,
     field: &SchemaField,
     json: &Value,
     entry: &Value,
 ) -> bool {
-    is_overridden(schema_of(kind), field, json, &as_record(entry))
+    is_overridden(types.schema(), field, json, &as_record(entry))
 }
 
-/// Auf Typ zurücksetzen (#345): removes the value of `field` from the window or door `json`
-/// of `kind` if it overrides its type `entry`, so that it reads the value of the type; an
+/// Auf Typ zurücksetzen (#345): removes the value of `field` from the component `json`
+/// of `types` if it overrides its type `entry`, so that it reads the value of the type; an
 /// object left empty on the way goes too, but not the object of a switch the type has off (a
 /// sill the window switches on).
-pub(crate) fn reset(kind: &ComponentKind, field: &SchemaField, json: &mut Value, entry: &Value) {
-    let schema = schema_of(kind);
+pub(crate) fn reset(types: &ComponentTypes, field: &SchemaField, json: &mut Value, entry: &Value) {
+    let schema = types.schema();
     let of_type = as_record(entry);
     if !is_overridden(schema, field, json, &of_type) {
         return;
@@ -486,18 +538,18 @@ fn remove_at(json: &mut Value, path: &[String]) {
     }
 }
 
-/// The values of a new type made of the window or door `json` of `kind` in `snapshot`
+/// The values of a new type made of the component `json` of `types` in `snapshot`
 /// („Als Typ speichern“, #345): every value of a type it has, its own or its type's, at its
 /// path below `parameters`; a sill or a division it has off (`null`) the type lacks.
-pub(crate) fn values_of_window(
+pub(crate) fn values_of_component(
     snapshot: &ProjectSnapshot,
-    kind: &ComponentKind,
+    types: &ComponentTypes,
     json: &Value,
 ) -> Value {
     let resolved = resolved(snapshot, json);
     let parameters = resolved.get("parameters").and_then(Value::as_object);
     let mut values = Map::new();
-    for key in type_keys(kind) {
+    for key in type_keys(types) {
         if let Some(value) = parameters.and_then(|parameters| parameters.get(&key))
             && let Some(value) = without_nulls(value)
         {
@@ -521,33 +573,13 @@ fn without_nulls(value: &Value) -> Option<Value> {
     }
 }
 
-/// The pattern of the codes (Kürzel) of each kind of type, as data: a prefix and the digits
-/// of the number, at least as many as `n` stand in braces. M21 replaces it by its numbering.
-const CODE_PATTERNS: [(CadAttributeKind, &str); 2] = [
-    (CadAttributeKind::WindowType, "F{nn}"),
-    (CadAttributeKind::DoorType, "T{nn}"),
-];
-
-/// The code of a new Window Type: the next free one after the pattern `F{nn}`.
-pub(crate) fn next_window_type_code(
-    snapshot: &ProjectSnapshot,
-    _definition: &ParameterDefinition,
-) -> Option<ParameterValue> {
-    next_code(snapshot, CadAttributeKind::WindowType)
-}
-
-/// The code of a new Door Type: the next free one after the pattern `T{nn}`.
-pub(crate) fn next_door_type_code(
-    snapshot: &ProjectSnapshot,
-    _definition: &ParameterDefinition,
-) -> Option<ParameterValue> {
-    next_code(snapshot, CadAttributeKind::DoorType)
-}
-
 /// The next free code of an entry of `kind` in `snapshot`: the number after the highest of
 /// the codes of the pattern of the kind, e.g. `F08` after `F01` and `F07`, `F01` without one.
 /// Like IDs, a gap is not filled; a code not of the pattern counts for nothing.
-fn next_code(snapshot: &ProjectSnapshot, kind: CadAttributeKind) -> Option<ParameterValue> {
+pub(crate) fn next_code(
+    snapshot: &ProjectSnapshot,
+    kind: CadAttributeKind,
+) -> Option<ParameterValue> {
     let entries: Vec<&Value> = snapshot
         .cad_attributes()
         .iter()
@@ -558,11 +590,10 @@ fn next_code(snapshot: &ProjectSnapshot, kind: CadAttributeKind) -> Option<Param
 }
 
 /// The next free code of an entry of `kind` among `entries`, the entries of its kind (see
-/// [`next_window_type_code`]); `None` for a kind without codes. „Attribute ändern“ gives it a
+/// [`next_code`]); `None` for a kind without codes. „Attribute ändern“ gives it a
 /// new type without one, so that two new types of one change get two codes.
 pub(crate) fn next_code_among(kind: CadAttributeKind, entries: &[&Value]) -> Option<String> {
-    let (_, pattern) = CODE_PATTERNS.iter().find(|(of, _)| *of == kind)?;
-    let (prefix, digits) = pattern.split_once('{')?;
+    let (prefix, digits) = types_of_attribute(kind)?.code_pattern.split_once('{')?;
     let digits = digits.trim_end_matches('}').len();
     let highest = entries
         .iter()
@@ -572,4 +603,29 @@ pub(crate) fn next_code_among(kind: CadAttributeKind, entries: &[&Value]) -> Opt
         .max()
         .unwrap_or(0);
     Some(format!("{prefix}{:0digits$}", highest + 1))
+}
+
+/// The entries of the standard set (#346) of `types`, with IDs from `ids` and the first codes
+/// of their pattern, e.g. `F01`–`F03`, made of the Building Materials `materials`. Their
+/// values are written like one a user enters in the editor ([`write_type_value`]), so they
+/// stand in the file in the form the component reads.
+pub(crate) fn standard_entries(
+    types: &ComponentTypes,
+    materials: &StandardMaterials,
+    ids: &mut IdAssignment<'_>,
+) -> Vec<Value> {
+    let mut entries: Vec<Value> = Vec::new();
+    for (name, settings) in (types.standard)(materials) {
+        let mut entry = json!({
+            "id": ids.next_id(types.kind.id_prefix()),
+            "code": next_code_among(types.kind, &entries.iter().collect::<Vec<_>>()),
+            "name": name,
+            "values": {}
+        });
+        for setting in &settings {
+            write_type_value(types, &mut entry, setting);
+        }
+        entries.push(entry);
+    }
+    entries
 }

@@ -23,13 +23,13 @@ Im Grundriss ist immer genau ein Werkzeug aktiv: **Auswahl** (Taste Q), **Wand**
 | Fenster | `window` | Subblock (in Wand) | 1 | Gebaut (M5, Formen und KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [fenster-tuer.md](fenster-tuer.md) |
 | Tür | `door` | Subblock (in Wand) | 1 | Gebaut (M5, Formen und KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [fenster-tuer.md](fenster-tuer.md) |
 | Treppe | – | Block | 1 | Beschlossen, kommt mit M6 | [treppe.md](treppe.md) |
-| Freiform | `freeform` | Block | 2 | Beschlossen, kommt mit M11 (im Code heute `genericObject`, [ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)) | [freiform.md](freiform.md) |
+| Freiform | `freeform` | Block | 2 | Bauteilart mit Quader gebaut (M5.3), Nodes und Werkzeug mit M11 ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)) | [freiform.md](freiform.md) |
 | Dach | – | Block | 2 | Beschlossen, kommt mit M12 | [dach.md](dach.md) |
 | Objekt (importiertes Mesh, Bibliothek) | `genericObject` | Block | 2 | Prototyp; Node *Objekt* mit M11, Werkzeug und Bibliothek mit M12 | [objekt.md](objekt.md) |
 | Zone / Raum | `zone` | Block | 3 | Beschlossen am 21.10.2026, kommt mit M19 | [zone.md](zone.md) |
 | Durchbruch (bis 23.11.2026 „Öffnung“) | `penetration` | Subblock (in Wand, Decke, Dach) | 3 | Beschlossen am 21.10.2026, kommt mit M20 | [oeffnung.md](oeffnung.md) |
 | Verschneidung (kein Bauteil, Beziehung) | – | – | 3 | Beschlossen am 21.10.2026; Element-Verweis und Schnittmenge mit M11, Werkzeug mit M20 | [verschneidung.md](verschneidung.md) |
-| Stütze, Balken | `column`, `beam` | Block | – | Prototyp, aber **Später** (seit 13.10.2026, bestätigt am 21.10.2026) | [stuetze-balken.md](stuetze-balken.md) |
+| Stütze, Balken | `column`, `beam` | Block | – | **Später** (seit 13.10.2026, bestätigt am 21.10.2026); nicht im Kernel | [stuetze-balken.md](stuetze-balken.md) |
 | Geländer, Dachfenster, Vorhangfassade, Gelände, Haustechnik | – | – | – | Später | [zurueckgestellt.md](zurueckgestellt.md) |
 
 **Priorität 3** (seit 21.10.2026, [Archicad-Kernfunktionen](../archicad-funktionen.md)): im MVP, gebaut nach Priorität 1 und 2. `type` der Zone ist ein Vorschlag, fest wird er im Spec; der Durchbruch heißt `penetration` (beschlossen am 23.11.2026). „Öffnung“ ist der Oberbegriff für Fenster und Tür.

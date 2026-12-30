@@ -1,4 +1,4 @@
-//! The parameter list of the wall's Main Node and „Einstellungen ändern“
+//! The parameter list of the wall and „Einstellungen ändern“
 //! (`ChangeObjectParameters`): the kernel describes the parameters of a wall as data, reads
 //! their values from a wall's record and sets only the named ones, at Seam A (ADR 0001).
 

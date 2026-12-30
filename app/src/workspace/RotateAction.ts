@@ -27,6 +27,7 @@ export const ROTATE_ACTION: EditActionDescription = {
   name: "Drehen",
   icon: "rotate",
   shortcut: "Ctrl+E",
+  kinds: ["wall", "slab"],
   hotspots: ["body"],
   multiply: "rotate",
   use: useRotateAction,

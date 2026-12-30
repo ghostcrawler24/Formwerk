@@ -14,7 +14,7 @@ Single-context: ein `GLOSSARY.md` und `docs/adr/` im Repo-Root. See `docs/agents
 
 ### Issue workflow
 
-Bevor du ein Ticket umsetzt, auf einen anderen Branch wechselst oder fragst, was als Nächstes dran ist: Blocker prüfen, Ticket claimen, auf den Branch des Meilensteins wechseln, ein Commit mit Test pro Ticket, danach die Frontier melden. See `docs/agents/workflow.md`. Meilensteine und Reihenfolge: `docs/plan.md`.
+Bevor du ein Ticket umsetzt, auf einen anderen Branch wechselst oder fragst, was als Nächstes dran ist: Blocker prüfen, Ticket claimen, auf den Branch des Meilensteins wechseln, ein Commit mit Test pro Ticket, danach die Frontier melden. See `docs/agents/workflow.md`. Meilensteine und Reihenfolge: `docs/plan.md`. Neues Werkzeug oder neue Bauteilart: Rezept `docs/agents/neues-werkzeug.md` Schritt für Schritt.
 
 ### Autopilot
 

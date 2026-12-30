@@ -22,8 +22,7 @@ use super::super::opening::fields::{
 };
 use super::super::opening::height::{head_height as head_height_of, height_fields};
 use super::super::opening::shape::shape_fields;
-use super::super::opening::types::TYPE_REF;
-use crate::ProjectSnapshot;
+use super::super::types::TYPE_REF;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::numerical_interpretation::{json_number, round_coordinate};
 use crate::object_parameters::{
@@ -159,12 +158,6 @@ pub(super) fn record_path(key: &str) -> Option<String> {
         .map(|field| field.field.path.join("."))
 }
 
-/// The standard value of each parameter of the window in `snapshot`, in the order of its
-/// list: on the Layer „Wand“ of the project, else its first.
-pub(super) fn standard_values(snapshot: &ProjectSnapshot) -> Vec<ParameterSetting> {
-    window_fields().preset_values(snapshot)
-}
-
 /// The value of the window parameter `key` in the record `json`, `None` for none and for a
 /// key that is no field of the window.
 pub(in crate::component) fn value_of(key: &str, json: &Value) -> Option<ParameterValue> {
@@ -172,18 +165,32 @@ pub(in crate::component) fn value_of(key: &str, json: &Value) -> Option<Paramete
     (field.read)(&field.field, json)
 }
 
-/// Writes `setting` into the record `json` of a window; a key that is no field is passed
-/// over.
-pub(crate) fn write(json: &mut Value, setting: &ParameterSetting) {
-    let reads = json.clone();
-    write_reading(json, setting, &reads);
+/// The Building Materials of the parts of the window `json`, in the order frame, glazing, sill
+/// inside, sill outside, for its cache key; those of the frame and the glazing not for an empty
+/// window, that of a sill only while it is there.
+pub(super) fn materials(json: &Value) -> Vec<String> {
+    let standard = value_of(WINDOW_KIND, json) != Some(text("empty"));
+    let sills = SILLS
+        .into_iter()
+        .filter(|sill| value_of(sill, json) == Some(ParameterValue::Switch(true)));
+    ["frame", "glazing"]
+        .into_iter()
+        .filter(|_| standard)
+        .chain(sills)
+        .filter_map(
+            |part| match value_of(&format!("{part}.materialRef"), json) {
+                Some(ParameterValue::Text(material)) => Some(material),
+                _ => None,
+            },
+        )
+        .collect()
 }
 
-/// Writes `setting` into the record `json` of a window like [`write`], what it holds before
-/// read from `reads`: the window as its values resolve with its type (#345), so that a value
-/// of a sill, a division or a frame per side that the type switches on is written at the
-/// window.
-pub(crate) fn write_reading(json: &mut Value, setting: &ParameterSetting, reads: &Value) {
+/// Writes `setting` into the record `json` of a window, what it holds before read from
+/// `reads`: the window as its values resolve with its type (#345), so that a value of a sill,
+/// a division or a frame per side that the type switches on is written at the window. A key
+/// that is no field is passed over.
+pub(super) fn write(json: &mut Value, setting: &ParameterSetting, reads: &Value) {
     if let Some(field) = field(&setting.key) {
         (field.write)(&field.field, json, reads, setting.value.as_ref());
     }
@@ -487,7 +494,7 @@ fn field_table() -> Vec<WindowField> {
             wall_layer(snapshot).map(ParameterValue::Text)
         })),
     ));
-    fields.push(WindowField::new(type_field(CadAttributeKind::WindowType)));
+    fields.push(WindowField::new(type_field(&super::TYPES)));
     fields
 }
 
@@ -1064,12 +1071,6 @@ fn write_bars(
             }
         }
     }
-}
-
-/// The settings `settings` in the order of the fields of the window, so that the mullions
-/// and transoms of a division are written before its fields, which take their places.
-pub(crate) fn in_field_order(settings: &[ParameterSetting]) -> Vec<&ParameterSetting> {
-    window_fields().in_field_order(settings)
 }
 
 /// What the division of the window `json` holds that does not fit its frame (#341), as the

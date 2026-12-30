@@ -149,7 +149,7 @@ async splitWall(wallSplit: WallSplit) : Promise<Result<ChangeResult, ErrorMessag
 }
 },
 /**
- * The parameter list of the Main Node of the tool `tool` (e.g. `wall`): per parameter its
+ * The parameter list of the component of the tool `tool` (e.g. `wall`): per parameter its
  * key, label, group, kind, bounds and the condition under which its field applies, with
  * the CAD Attributes and Storeys of the open project as the options of the fields that
  * reference them. The settings dialog is built from it. An error without an open project
@@ -232,7 +232,7 @@ async changeProjectSettings(settings: ParameterSetting[]) : Promise<Result<Chang
 },
 /**
  * The Werkzeug-Voreinstellungen of the tool `tool` (e.g. `wall`), per user in the
- * user-local folder, not in the project: a value for each parameter of its Main Node's
+ * user-local folder, not in the project: a value for each parameter of the component's
  * list (`parameter_list`), as saved, else the standard value (for the wall height 2.80 m,
  * thickness 0.24 m, Reference Side centre, straight, on the Layer „Wand“). A reference the
  * open project lacks is given as saved; „Wand anlegen“ replaces it. An error without an
@@ -4346,7 +4346,7 @@ hingeSide: WallSide;
  */
 swingSide: WallSide; 
 /**
- * The parameters of the door's Main Node, by the keys of its parameter list, e.g. the
+ * The settings of the door, by the keys of its parameter list, e.g. the
  * Werkzeug-Voreinstellungen: width, height, leaf, frame, Layer.
  */
 parameters: ParameterSetting[] }
@@ -4363,7 +4363,7 @@ baseStorey: string;
  */
 outline: OutlinePoint[]; 
 /**
- * The parameters of the slab's Main Node, by the keys of its parameter list, e.g. the
+ * The settings of the slab, by the keys of its parameter list, e.g. the
  * Werkzeug-Voreinstellungen: thickness or Assembly, Layer.
  */
 parameters: ParameterSetting[] }
@@ -4417,7 +4417,7 @@ start: [number, number];
  */
 end: [number, number]; 
 /**
- * The parameters of the wall's Main Node, by the keys of its parameter list, e.g. the
+ * The settings of the wall, by the keys of its parameter list, e.g. the
  * Werkzeug-Voreinstellungen: height, Reference Side, thickness or Assembly, Layer.
  */
 parameters: ParameterSetting[]; 
@@ -4449,7 +4449,7 @@ anchor: OpeningAnchor;
  */
 exteriorSide: WallSide; 
 /**
- * The parameters of the window's Main Node, by the keys of its parameter list, e.g. the
+ * The settings of the window, by the keys of its parameter list, e.g. the
  * Werkzeug-Voreinstellungen: width, height, sill height, Layer.
  */
 parameters: ParameterSetting[] }
@@ -4723,7 +4723,7 @@ kind?: ParameterKind | null; base: ParameterState; target: ParameterState; incom
  */
 answer: MergeAnswer | null }
 /**
- * One parameter of a Main Node, from which the UI builds its field.
+ * One entry of a parameter list, from which the UI builds its field.
  */
 export type ParameterDefinition = { 
 /**

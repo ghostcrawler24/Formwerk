@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::cad_attributes::wall_layer;
 use crate::component::renovation::{self, RENOVATION_STATUS};
 use crate::component::wall::write_new_wall;
-use crate::component_kind::ComponentKind;
+use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::connection::{RecordEdits, WallEnd, WallEndRef};
 use crate::id_counters::IdAssignment;
 use crate::object_parameters::{ParameterValue, check_setting};
@@ -106,7 +106,7 @@ fn new_wall_record(
         id,
         record_schema_version: RECORD_SCHEMA_VERSION,
         record_type: "wall",
-        role: "block",
+        role: ComponentRole::Block.record_text(),
         name: ComponentKind::Wall.display_name(),
         layer_ref: wall_layer(snapshot),
         references: WallReferencesJson {

@@ -75,27 +75,20 @@ fn derives_lightweight_cache_only_outputs_from_project_records() {
 }
 
 #[test]
-fn derives_representative_bounds_for_generic_primitive_fixture_objects() {
+fn derives_representative_bounds_for_generic_object_fixture_objects() {
     let snapshot = load_project(fixture_path("valid-generic-object-asset-reference"))
         .expect("fixture should load");
 
     let outputs = derive_project_outputs(&snapshot);
-    let primitive = outputs
-        .bounding_geometry()
-        .iter()
-        .find(|geometry| geometry.entity_id() == "generic-box-001")
-        .expect("primitive box bounds should be derived from fixture parameters");
+    let chair = find_bounds(&outputs, "generic-chair-001")
+        .expect("asset bounds should be derived from the scale of the fixture");
 
-    assert_eq!(primitive.object_type(), "genericObject");
-    assert_eq!(primitive.bounding_box().min(), &[0.0, 0.0, 0.0]);
-    assert_eq!(primitive.bounding_box().max(), &[1.0, 1.0, 1.0]);
-
-    let quantities = outputs
-        .quantity_summaries()
-        .iter()
-        .find(|summary| summary.entity_id() == "generic-box-001")
-        .expect("primitive box quantity summary should be derived");
-    assert_eq!(quantities.quantity("volume"), Some(1.0));
+    assert_eq!(chair.object_type(), "genericObject");
+    assert_bounds(chair, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]);
+    assert_quantities(
+        find_quantities(&outputs, "generic-chair-001"),
+        &[("count", 1.0), ("volume", 1.0)],
+    );
 }
 
 #[test]
@@ -445,8 +438,8 @@ fn degenerate_and_malformed_numerical_inputs_preserve_partial_results_and_defaul
         r#"{"id":"asset-malformed-scale","recordSchemaVersion":1,"type":"genericObject","role":"block","layerRef":"layer-001","parameters":{"kind":"assetReference","assetRef":"missing-asset","scale":[2,"wide",4]}}"#,
     );
     fixture.write(
-        "objects/primitive-incomplete-size/object.json",
-        r#"{"id":"primitive-incomplete-size","recordSchemaVersion":1,"type":"genericObject","role":"block","layerRef":"layer-001","parameters":{"kind":"primitive","primitiveType":"box","size":[2,3]}}"#,
+        "objects/freeform-incomplete-size/object.json",
+        r#"{"id":"freeform-incomplete-size","recordSchemaVersion":1,"type":"freeform","role":"block","layerRef":"layer-001","parameters":{"size":[2,3]}}"#,
     );
 
     let snapshot = load_project(fixture.path()).unwrap();
@@ -500,9 +493,9 @@ fn degenerate_and_malformed_numerical_inputs_preserve_partial_results_and_defaul
         &[("count", 1.0), ("volume", 1.0)],
     );
 
-    assert!(find_bounds(&outputs, "primitive-incomplete-size").is_none());
+    assert!(find_bounds(&outputs, "freeform-incomplete-size").is_none());
     assert_quantities(
-        find_quantities(&outputs, "primitive-incomplete-size"),
+        find_quantities(&outputs, "freeform-incomplete-size"),
         &[("count", 1.0)],
     );
 }
@@ -575,221 +568,6 @@ fn hosted_openings_use_sill_height_before_falling_back_to_threshold_height() {
             ]
         );
     }
-}
-
-#[test]
-fn column_without_parameters_omits_bounds_but_retains_count_quantity() {
-    let fixture = ProjectFixture::new();
-    fixture.write(
-        "objects/column-no-parameters/object.json",
-        r#"{"id":"column-no-parameters","recordSchemaVersion":1,"type":"column","role":"block","layerRef":"layer-001"}"#,
-    );
-
-    let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
-
-    assert!(find_bounds(&outputs, "column-no-parameters").is_none());
-    let quantities = find_quantities(&outputs, "column-no-parameters");
-    assert_eq!(quantities.object_type(), "column");
-    assert_quantities(quantities, &[("count", 1.0)]);
-    assert_metadata(
-        quantities.metadata(),
-        "column-no-parameters",
-        DerivedOutputKind::QuantitySummary,
-        "94a17a6076931d96",
-    );
-}
-
-#[test]
-fn column_missing_height_and_profile_uses_current_defaults() {
-    let fixture = ProjectFixture::new();
-    fixture.write(
-        "objects/column-defaults/object.json",
-        r#"{"id":"column-defaults","recordSchemaVersion":1,"type":"column","role":"block","layerRef":"layer-001","parameters":{}}"#,
-    );
-
-    let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
-
-    assert_bounds(
-        find_bounds(&outputs, "column-defaults").unwrap(),
-        [-0.15, -0.15, 0.0],
-        [0.15, 0.15, 3.0],
-    );
-    assert_quantities(
-        find_quantities(&outputs, "column-defaults"),
-        &[("count", 1.0), ("volume", 0.27)],
-    );
-    assert_output_metadata(&outputs, "column-defaults", "column", "054f18b62c9d7004");
-}
-
-#[test]
-fn column_size_precedes_profile_size_and_ignores_extra_coordinates() {
-    let fixture = ProjectFixture::new();
-    fixture.write(
-        "objects/column-size-precedence/object.json",
-        r#"{"id":"column-size-precedence","recordSchemaVersion":1,"type":"column","role":"block","layerRef":"layer-001","parameters":{"height":4,"size":[2,4,99],"profileSize":[8,10]}}"#,
-    );
-
-    let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
-
-    assert_bounds(
-        find_bounds(&outputs, "column-size-precedence").unwrap(),
-        [-1.0, -2.0, 0.0],
-        [1.0, 2.0, 4.0],
-    );
-    assert_quantities(
-        find_quantities(&outputs, "column-size-precedence"),
-        &[("count", 1.0), ("volume", 32.0)],
-    );
-    assert_output_metadata(
-        &outputs,
-        "column-size-precedence",
-        "column",
-        "3d7b9def2c106caf",
-    );
-}
-
-#[test]
-fn column_insufficient_size_falls_back_to_profile_size_with_extra_coordinates() {
-    let fixture = ProjectFixture::new();
-    fixture.write(
-        "objects/column-profile-fallback/object.json",
-        r#"{"id":"column-profile-fallback","recordSchemaVersion":1,"type":"column","role":"block","layerRef":"layer-001","parameters":{"height":5,"size":[2],"profileSize":[6,8,10]}}"#,
-    );
-
-    let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
-
-    assert_bounds(
-        find_bounds(&outputs, "column-profile-fallback").unwrap(),
-        [-3.0, -4.0, 0.0],
-        [3.0, 4.0, 5.0],
-    );
-    assert_quantities(
-        find_quantities(&outputs, "column-profile-fallback"),
-        &[("count", 1.0), ("volume", 240.0)],
-    );
-    assert_output_metadata(
-        &outputs,
-        "column-profile-fallback",
-        "column",
-        "1b2642070765a8bc",
-    );
-}
-
-#[test]
-fn beam_without_parameters_or_axis_uses_current_defaults() {
-    let fixture = ProjectFixture::new();
-    fixture.write(
-        "objects/beam-defaults/object.json",
-        r#"{"id":"beam-defaults","recordSchemaVersion":1,"type":"beam","role":"block","layerRef":"layer-001"}"#,
-    );
-
-    let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
-
-    assert_bounds(
-        find_bounds(&outputs, "beam-defaults").unwrap(),
-        [-0.15, -0.15, -0.15],
-        [1.15, 0.15, 0.15],
-    );
-    assert_quantities(
-        find_quantities(&outputs, "beam-defaults"),
-        &[("count", 1.0), ("volume", 0.117)],
-    );
-    assert_output_metadata(&outputs, "beam-defaults", "beam", "4aeee5e871507560");
-}
-
-#[test]
-fn beam_malformed_axes_use_the_current_default_axis() {
-    let fixture = ProjectFixture::new();
-    let cases = [
-        (
-            "beam-axis-not-array",
-            r#""not-an-axis""#,
-            "a4cbfda09ddb6257",
-        ),
-        ("beam-axis-one-endpoint", r#"[[5,6,7]]"#, "81d3ba627c474c61"),
-        (
-            "beam-axis-insufficient-coordinates",
-            r#"[[5,6],[7,8,9]]"#,
-            "f4de7de6239cd99d",
-        ),
-        (
-            "beam-axis-extra-coordinates",
-            r#"[[5,6,7,8],[9,10,11]]"#,
-            "f1532fd16d11c375",
-        ),
-    ];
-    for (id, axis, _) in cases {
-        fixture.write(
-            &format!("objects/{id}/object.json"),
-            format!(
-                r#"{{"id":"{id}","recordSchemaVersion":1,"type":"beam","role":"block","layerRef":"layer-001","placement":{{"axis":{axis}}},"parameters":{{"size":[2,4]}}}}"#
-            ),
-        );
-    }
-
-    let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
-
-    for (id, _, input_hash) in cases {
-        assert_bounds(
-            find_bounds(&outputs, id).unwrap(),
-            [-1.0, -1.0, -2.0],
-            [2.0, 1.0, 2.0],
-        );
-        assert_quantities(
-            find_quantities(&outputs, id),
-            &[("count", 1.0), ("volume", 24.0)],
-        );
-        assert_output_metadata(&outputs, id, "beam", input_hash);
-    }
-}
-
-#[test]
-fn beam_reversed_endpoints_keep_axis_extents_and_size_precedence() {
-    let fixture = ProjectFixture::new();
-    fixture.write(
-        "objects/beam-reversed/object.json",
-        r#"{"id":"beam-reversed","recordSchemaVersion":1,"type":"beam","role":"block","layerRef":"layer-001","placement":{"axis":[[4,6,8],[1,2,3]]},"parameters":{"size":[2,4],"profileSize":[8,10]}}"#,
-    );
-
-    let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
-
-    assert_bounds(
-        find_bounds(&outputs, "beam-reversed").unwrap(),
-        [0.0, 1.0, 1.0],
-        [5.0, 7.0, 10.0],
-    );
-    assert_quantities(
-        find_quantities(&outputs, "beam-reversed"),
-        &[("count", 1.0), ("volume", 270.0)],
-    );
-    assert_output_metadata(&outputs, "beam-reversed", "beam", "b804d63463d19514");
-}
-
-#[test]
-fn beam_insufficient_size_falls_back_to_profile_size_with_extra_coordinates() {
-    let fixture = ProjectFixture::new();
-    fixture.write(
-        "objects/beam-profile-fallback/object.json",
-        r#"{"id":"beam-profile-fallback","recordSchemaVersion":1,"type":"beam","role":"block","layerRef":"layer-001","placement":{"axis":[[0,0,0],[2,0,0]]},"parameters":{"size":[2],"profileSize":[4,6,8]}}"#,
-    );
-
-    let outputs = derive_project_outputs(&load_project(fixture.path()).unwrap());
-
-    assert_bounds(
-        find_bounds(&outputs, "beam-profile-fallback").unwrap(),
-        [-2.0, -2.0, -3.0],
-        [4.0, 2.0, 3.0],
-    );
-    assert_quantities(
-        find_quantities(&outputs, "beam-profile-fallback"),
-        &[("count", 1.0), ("volume", 144.0)],
-    );
-    assert_output_metadata(
-        &outputs,
-        "beam-profile-fallback",
-        "beam",
-        "80bcbdf617c17a0d",
-    );
 }
 
 #[test]
@@ -973,35 +751,6 @@ fn assert_quantities(summary: &QuantitySummary, expected: &[(&str, f64)]) {
             .map(|(name, value)| (name.as_str(), *value))
             .collect::<Vec<_>>(),
         expected
-    );
-}
-
-fn assert_output_metadata(
-    outputs: &DerivedProjectOutputs,
-    entity_id: &str,
-    object_type: &str,
-    input_hash: &str,
-) {
-    let bounds = find_bounds(outputs, entity_id).expect("bounds should exist");
-    let quantities = find_quantities(outputs, entity_id);
-    assert_eq!(bounds.object_type(), object_type);
-    assert_eq!(quantities.object_type(), object_type);
-    assert_metadata(
-        bounds.metadata(),
-        entity_id,
-        DerivedOutputKind::ObjectBoundingGeometry,
-        input_hash,
-    );
-    assert_metadata(
-        quantities.metadata(),
-        entity_id,
-        DerivedOutputKind::QuantitySummary,
-        input_hash,
-    );
-    assert_eq!(
-        bounds.metadata().input_hash(),
-        quantities.metadata().input_hash(),
-        "bounds and quantities currently hash the same object input"
     );
 }
 

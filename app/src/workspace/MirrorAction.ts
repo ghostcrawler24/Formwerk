@@ -25,6 +25,7 @@ export const MIRROR_ACTION: EditActionDescription = {
   name: "Spiegeln",
   icon: "mirror",
   shortcut: "Ctrl+M",
+  kinds: ["wall", "slab"],
   hotspots: ["body"],
   multiply: "mirror",
   use: useMirrorAction,

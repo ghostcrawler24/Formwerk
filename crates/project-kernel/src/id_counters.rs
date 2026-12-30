@@ -151,7 +151,7 @@ impl<'a> IdAssignment<'a> {
 
     /// The counter of `prefix` in `id-counters.json`; 0 without the record or the counter,
     /// and for a counter that is no integer of at least 0, which validation reports.
-    fn counter(&self, prefix: &str) -> u64 {
+    pub(crate) fn counter(&self, prefix: &str) -> u64 {
         self.snapshot
             .record(ID_COUNTERS_RECORD)
             .and_then(|record| record.json())

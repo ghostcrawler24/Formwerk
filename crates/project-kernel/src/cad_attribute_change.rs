@@ -1,6 +1,6 @@
 //! „Attribute ändern“ (`ChangeCadAttributes`): creating, changing and deleting entries of
 //! the CAD Attributes under `cad/`, any number of them and of any kind, in one change. Like
-//! the Main Node of a tool, each kind is described as a parameter list, whose keys are the
+//! a tool, each kind is described as a parameter list, whose keys are the
 //! fields of an entry; the attribute editor of the UI is built from it. It also says how
 //! often each entry is used, so the editor can grey out deleting it.
 //!
@@ -16,8 +16,7 @@ use serde_json::{Map, Value};
 
 use crate::cad_attribute_table::USE_WITH;
 use crate::cad_attributes::{CadAttributeKind, cad_record_text, lists_use};
-use crate::component::opening::types::{TYPE_REF, assign, next_code_among};
-use crate::component_kind::ComponentKind;
+use crate::component::types::{TYPE_REF, all_types, assign, next_code_among, types_of_attribute};
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
@@ -273,7 +272,7 @@ pub(crate) fn change_cad_attributes(
     let mut ids = IdAssignment::new(snapshot);
     let mut files: BTreeMap<CadAttributeKind, Value> = BTreeMap::new();
     let mut new_ids = Vec::new();
-    let mut openings = RecordEdits::new(snapshot);
+    let mut components = RecordEdits::new(snapshot);
     for edit in edits {
         match edit {
             CadAttributeEdit::Create { kind, settings } => {
@@ -312,7 +311,7 @@ pub(crate) fn change_cad_attributes(
                     return Err(no_cad_attribute(id));
                 }
                 ids.retire(id);
-                give_type_values_to_openings(snapshot, &mut openings, kind, id);
+                give_type_values_to_components(snapshot, &mut components, kind, id);
             }
         }
     }
@@ -328,7 +327,7 @@ pub(crate) fn change_cad_attributes(
         })
         .filter(|record| record.before() != record.after())
         .collect();
-    records.extend(openings.into_changed_records());
+    records.extend(components.into_changed_records());
     records.extend(ids.changed_record());
     Ok((new_ids, records))
 }
@@ -348,41 +347,38 @@ pub(crate) fn change_opening_types(
                 kind_of(snapshot, id)?
             }
         };
-        if !matches!(
-            kind,
-            CadAttributeKind::WindowType | CadAttributeKind::DoorType
-        ) {
+        if types_of_attribute(kind).is_none() {
             let entry = match edit {
                 CadAttributeEdit::Create { .. } => "a new entry".to_string(),
                 CadAttributeEdit::Change { id, .. } | CadAttributeEdit::Delete { id } => id.clone(),
             };
+            let types: Vec<&str> = all_types().map(|types| types.kind().label()).collect();
             return Err(ProjectKernelError::invalid_change(format!(
-                "{entry} is of the kind {}, not a Window Type or Door Type",
-                kind.label()
+                "{entry} is of the kind {}, not a {}",
+                kind.label(),
+                types.join(" or ")
             )));
         }
     }
     change_cad_attributes(snapshot, edits)
 }
 
-/// Deleting the Window or Door Type `type_id` (#346): each window or door that names it gets
+/// Deleting the type `type_id` (#346), e.g. a Window Type: each component that names it gets
 /// the values it resolved to into its own record and loses `typeRef`, as „Kein Typ“ does
 /// (`assign`), so that deleting a used type breaks nothing. Nothing for another kind.
-fn give_type_values_to_openings(
+fn give_type_values_to_components(
     snapshot: &ProjectSnapshot,
-    openings: &mut RecordEdits<'_>,
+    components: &mut RecordEdits<'_>,
     kind: CadAttributeKind,
     type_id: &str,
 ) {
-    let component_kind = match kind {
-        CadAttributeKind::WindowType => ComponentKind::Window,
-        CadAttributeKind::DoorType => ComponentKind::Door,
-        _ => return,
+    let Some(types) = types_of_attribute(kind) else {
+        return;
     };
     let users: Vec<String> = snapshot
         .objects()
         .iter()
-        .filter(|object| *object.kind() == component_kind)
+        .filter(|object| *object.kind() == types.component)
         .filter(|object| {
             snapshot
                 .record(object.record_path())
@@ -393,8 +389,8 @@ fn give_type_values_to_openings(
         .map(|object| object.id().to_string())
         .collect();
     for id in users {
-        if let Some(json) = openings.object_mut(&id) {
-            assign(snapshot, &component_kind, json, None);
+        if let Some(json) = components.object_mut(&id) {
+            assign(snapshot, types, json, None);
         }
     }
 }

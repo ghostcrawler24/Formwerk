@@ -1,6 +1,6 @@
 //! The description of a component (`description`, #283) at Seam A (ADR 0001): a free text at
-//! the top of the record of every 3D Object, beside `name`, a parameter of the Main Node of
-//! every Component Kind, read and written through „Einstellungen ändern“ like any other.
+//! the top of the record of every 3D Object, beside `name`, a field of the element in the
+//! parameter list of every Component Kind, read and written through „Einstellungen ändern“ like any other.
 
 use project_kernel::{
     ChangeStatus, ParameterGroup, ParameterKind, ParameterSetting, ParameterValue, ProjectChange,
@@ -89,14 +89,13 @@ fn description(fixture: &ProjectFixture, id: &str) -> Option<ParameterValue> {
 }
 
 #[test]
-fn the_main_node_of_every_kind_has_the_description_once() {
+fn the_parameter_list_of_every_kind_has_the_description_once() {
     for tool in [
         "wall",
         "slab",
-        "column",
-        "beam",
         "window",
         "door",
+        "freeform",
         "genericObject",
     ] {
         let list = parameter_list(tool).expect("every kind has a parameter list");

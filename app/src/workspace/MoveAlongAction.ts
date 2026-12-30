@@ -25,8 +25,8 @@ export const MOVE_ALONG_ACTION: EditActionDescription = {
   name: "Entlang der Wand verschieben",
   icon: "move-along",
   shortcut: null,
+  kinds: ["window", "door"],
   hotspots: ["body"],
-  forOpenings: true,
   use: useMoveAlongAction,
 };
 
@@ -275,8 +275,7 @@ function snappedMoves(
   const found = snapOpening({
     centre: opening.centerDistance + first.along,
     width: opening.width,
-    bottom: opening.bottom,
-    top: opening.top,
+    edgesAt: () => opening,
     wallLength: wallLength(wall),
     neighbours: staying,
   });

@@ -4,9 +4,9 @@
 //! the second click as hinge side and swing side; only the centre and the two sides are
 //! stored.
 
-use crate::component::door::fields::{self, HINGE_SIDE, SLIDE_TO, SWING_SIDE, door_fields};
+use crate::component::door::TYPES;
+use crate::component::door::fields::{self, HINGE_SIDE, SLIDE_TO, SWING_SIDE};
 use crate::component::opening::typed::{DoorKind, WallSide};
-use crate::component_kind::ComponentKind;
 use crate::object_parameters::ParameterSetting;
 use crate::opening_creation::{NewOpening, OpeningAnchor, create_opening, side_setting};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
@@ -28,7 +28,7 @@ pub struct NewDoor {
     /// The side of the wall the leaf opens to (`parameters.swingSide`); it wins over a
     /// `swingSide` of the parameters.
     pub swing_side: WallSide,
-    /// The parameters of the door's Main Node, by the keys of its parameter list (see
+    /// The settings of the door, by the keys of its parameter list (see
     /// [`crate::parameter_list`]), written over the standard values of a new door, e.g.
     /// `width`, `height` and `leaf.thickness`. Without `layerRef` the door goes on the Layer
     /// „Wand“, else on the first. An unknown key, a computed value or a value of the wrong kind
@@ -60,9 +60,7 @@ pub(crate) fn create_door(
     create_opening(
         snapshot,
         NewOpening {
-            kind: ComponentKind::Door,
-            schema: door_fields(),
-            write: fields::write,
+            types: &TYPES,
             host_ref: &door.host_ref,
             distance: door.distance,
             anchor: door.anchor,

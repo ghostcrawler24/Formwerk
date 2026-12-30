@@ -22,8 +22,8 @@ export const REHOST_ACTION: EditActionDescription = {
   name: "In andere Wand verschieben",
   icon: "rehost",
   shortcut: null,
+  kinds: ["window", "door"],
   hotspots: ["body"],
-  forOpenings: true,
   refusal: (selection) =>
     selection.size === 1 ? null : "Nur eine Öffnung lässt sich in eine andere Wand verschieben.",
   use: useRehostAction,

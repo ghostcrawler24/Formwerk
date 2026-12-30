@@ -4,9 +4,9 @@
 //! so the conversions live here. What does not fit into a plain `From` – a new wall or
 //! window, whose parameters fall back on the project – is a method of its own.
 
-use project_kernel::ProjectSnapshot;
+use project_kernel::{ComponentKind, ProjectSnapshot};
 
-use crate::tool_presets::{new_parameters, new_slab_parameters, new_wall_parameters};
+use crate::tool_presets::new_parameters;
 use crate::{
     CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
     NewWindow, ObjectTransform, OpeningFlip, OpeningFlipKind, OpeningMove, OpeningRehost,
@@ -21,7 +21,7 @@ impl NewWall {
         &self,
         snapshot: &ProjectSnapshot,
     ) -> (project_kernel::NewWall, Option<String>) {
-        let (parameters, notice) = new_wall_parameters(snapshot, &self.parameters);
+        let (parameters, notice) = new_parameters(snapshot, &ComponentKind::Wall, &self.parameters);
         let wall = project_kernel::NewWall {
             base_storey: self.base_storey.clone(),
             start: self.start,
@@ -40,7 +40,8 @@ impl NewWindow {
         &self,
         snapshot: &ProjectSnapshot,
     ) -> (project_kernel::NewWindow, Option<String>) {
-        let (parameters, notice) = new_parameters(snapshot, "window", &self.parameters);
+        let (parameters, notice) =
+            new_parameters(snapshot, &ComponentKind::Window, &self.parameters);
         let window = project_kernel::NewWindow {
             host_ref: self.host_ref.clone(),
             distance: self.distance,
@@ -59,7 +60,7 @@ impl NewSlab {
         &self,
         snapshot: &ProjectSnapshot,
     ) -> (project_kernel::NewSlab, Option<String>) {
-        let (parameters, notice) = new_slab_parameters(snapshot, &self.parameters);
+        let (parameters, notice) = new_parameters(snapshot, &ComponentKind::Slab, &self.parameters);
         let slab = project_kernel::NewSlab {
             base_storey: self.base_storey.clone(),
             outline: self.outline.iter().map(Into::into).collect(),
@@ -77,7 +78,7 @@ impl SlabFromWalls {
         snapshot: &ProjectSnapshot,
     ) -> (project_kernel::SlabFromWalls, Option<String>) {
         let (parameters, notice) = match self.slab_id {
-            None => new_slab_parameters(snapshot, &self.parameters),
+            None => new_parameters(snapshot, &ComponentKind::Slab, &self.parameters),
             Some(_) => (Vec::new(), None),
         };
         let slab_from_walls = project_kernel::SlabFromWalls {
@@ -129,7 +130,7 @@ impl NewDoor {
         &self,
         snapshot: &ProjectSnapshot,
     ) -> (project_kernel::NewDoor, Option<String>) {
-        let (parameters, notice) = new_parameters(snapshot, "door", &self.parameters);
+        let (parameters, notice) = new_parameters(snapshot, &ComponentKind::Door, &self.parameters);
         let door = project_kernel::NewDoor {
             host_ref: self.host_ref.clone(),
             distance: self.distance,

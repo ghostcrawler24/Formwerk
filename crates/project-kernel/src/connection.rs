@@ -32,6 +32,7 @@ use std::path::PathBuf;
 use serde_json::{Map, Value};
 
 use crate::axis_arc::AxisArc;
+use crate::component::component_module;
 use crate::component::placement::CoordinateFrame;
 use crate::component::slab::outline::write_old_outline;
 use crate::component_kind::ComponentKind;
@@ -246,11 +247,17 @@ pub(crate) fn on_reference_line(point: [f64; 2], through: &Value) -> bool {
         && round_coordinate(length - along) > CONNECTION_TOLERANCE
 }
 
+/// Whether the 3D Object `json` is of a kind whose components can be connected to one
+/// another ([`ComponentModule::has_connections`](crate::component::ComponentModule::has_connections)).
+pub(crate) fn has_connections(json: &Value) -> bool {
+    component_module(&ComponentKind::of_record(json)).is_some_and(|module| module.has_connections())
+}
+
 /// Renames the walls the wall record `json` is connected to, for a copy: each connection to
 /// a wall for which `renamed` gives a new ID names that one instead, every other connection
-/// is removed. Nothing if `json` is no wall or its connections are unreadable.
+/// is removed. Nothing if the kind of `json` has no connections or they are unreadable.
 pub(crate) fn rename_connections(json: &mut Value, renamed: impl Fn(&str) -> Option<String>) {
-    if ComponentKind::of_record(json) != ComponentKind::Wall {
+    if !has_connections(json) {
         return;
     }
     let Ok(connections) = wall_connections(json) else {

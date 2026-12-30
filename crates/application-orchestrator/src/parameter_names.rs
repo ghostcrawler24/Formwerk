@@ -15,7 +15,7 @@ use crate::ParameterKind;
 /// Whose parameter a path is, for the list it is looked up in.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum ParameterOwner<'a> {
-    /// A 3D Object of this kind: the list of its Main Node, by the path of each field.
+    /// A 3D Object of this kind: its parameter list, by the path of each field.
     Component(&'a ComponentKind),
     /// An entry of a CAD Attribute file by its fields; with `pen` a pen of a Pen Set, by the
     /// columns of its pens.

@@ -3,11 +3,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde_json::Value;
 
 use crate::DerivedModel;
+use crate::component::cache_inputs::{input_text, output_inputs};
 use crate::component::component_module;
 use crate::component_kind::ComponentKind;
-use crate::derivation::{
-    DerivedOutputKind, DerivedOutputMetadata, cad_derivation_input, storey_derivation_input,
-};
+use crate::derivation::{DerivedOutputKind, DerivedOutputMetadata};
 use crate::representation::{
     Object3d, ProjectRecord, ProjectSnapshot, deduplicate_preserving_order, string_field,
     view_object_reference_groups,
@@ -270,31 +269,20 @@ fn derive_object_quantities(
     quantities
 }
 
+/// The text whose hash is the cache key of the bounding box and the quantities of `object`: its
+/// Project Record and what the module of its kind names; an unknown kind has what every
+/// component has.
 fn object_derivation_input(snapshot: &ProjectSnapshot, object: &Object3d) -> String {
-    let mut input = String::new();
-    if let Some(record) = snapshot.record(object.record_path()) {
-        input.push_str(record.text());
-        if let Some(json) = record.json() {
-            input.push_str(&cad_derivation_input(snapshot, json));
-            if object.kind() == &ComponentKind::Wall {
-                input.push_str(&storey_derivation_input(snapshot, json));
-            }
-        }
-    }
-
-    if let Some(host_reference) = object.host_reference() {
-        if let Some(host) = snapshot.first_object(host_reference) {
-            if let Some(host_record) = snapshot.record(host.record_path()) {
-                input.push_str("\n# host\n");
-                input.push_str(host_record.text());
-                if let Some(host_json) = host_record.json() {
-                    input.push_str(&cad_derivation_input(snapshot, host_json));
-                }
-            }
-        }
-    }
-
-    input
+    let Some(record) = snapshot.record(object.record_path()) else {
+        return String::new();
+    };
+    let inputs = record.json().map_or_else(Vec::new, |json| {
+        component_module(object.kind()).map_or_else(
+            || output_inputs(snapshot, json),
+            |module| module.output_inputs(snapshot, json),
+        )
+    });
+    input_text(record.text(), &inputs)
 }
 
 fn view_derivation_input(

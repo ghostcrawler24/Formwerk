@@ -34,7 +34,6 @@ use super::super::opening::fields::{
     installation_fields, installation_gap, reveal_fields, rough_opening_fields, type_field,
 };
 use super::super::opening::height::{head_height as head_height_of, height_fields};
-use crate::ProjectSnapshot;
 use crate::cad_attribute_table::pen;
 use crate::cad_attributes::{CadAttributeKind, wall_layer};
 use crate::component::opening::typed::{DoorKind, SlidingKind};
@@ -189,12 +188,6 @@ pub(super) fn record_path(key: &str) -> Option<String> {
         .map(|field| field.field.path.join("."))
 }
 
-/// The standard value of each parameter of the door in `snapshot`, in the order of its list:
-/// on the Layer „Wand“ of the project, else its first.
-pub(super) fn standard_values(snapshot: &ProjectSnapshot) -> Vec<ParameterSetting> {
-    door_fields().preset_values(snapshot)
-}
-
 /// The value of the door parameter `key` in the record `json`, `None` for none and for a key
 /// that is no field of the door.
 pub(crate) fn value_of(key: &str, json: &Value) -> Option<ParameterValue> {
@@ -203,17 +196,11 @@ pub(crate) fn value_of(key: &str, json: &Value) -> Option<ParameterValue> {
 }
 
 /// Writes `setting` into the record `json` of a door at the path of its field, in the objects
-/// on the way, which it creates; a computed value, a field whose condition does not hold in
-/// `json` (see [`in_field_order`]) and a key that is no field are passed over.
-pub(crate) fn write(json: &mut Value, setting: &ParameterSetting) {
-    let reads = json.clone();
-    write_reading(json, setting, &reads);
-}
-
-/// Writes `setting` into the record `json` of a door like [`write`], its condition read from
-/// `reads`: the door as its values resolve with its type (#344), so that a field the type
-/// switches on can be written at the door.
-pub(crate) fn write_reading(json: &mut Value, setting: &ParameterSetting, reads: &Value) {
+/// on the way, which it creates. A computed value, a key that is no field and a field whose
+/// condition does not hold are passed over; the condition is read from `reads`: the door as its
+/// values resolve with its type (#344), so that a field the type switches on can be written at
+/// the door.
+pub(super) fn write(json: &mut Value, setting: &ParameterSetting, reads: &Value) {
     let Some(field) = field(&setting.key).filter(|field| field.in_record) else {
         return;
     };
@@ -225,13 +212,6 @@ pub(crate) fn write_reading(json: &mut Value, setting: &ParameterSetting, reads:
     field
         .field
         .write(json, setting.value.as_ref(), EmptyObjects::Keep);
-}
-
-/// `settings` in the order of the fields of the door, those of no field at the end: so a field
-/// is written after the one its condition reads, e.g. the share of the active leaf after
-/// `doorKind`.
-pub(crate) fn in_field_order(settings: &[ParameterSetting]) -> Vec<&ParameterSetting> {
-    door_fields().in_field_order(settings)
 }
 
 /// The fields of the door, in the order of the dialog. The table is built once: every
@@ -694,7 +674,7 @@ fn field_table() -> Vec<DoorField> {
             wall_layer(snapshot).map(ParameterValue::Text)
         })),
     ));
-    fields.push(DoorField::new(type_field(CadAttributeKind::DoorType)));
+    fields.push(DoorField::new(type_field(&super::TYPES)));
     fields
 }
 
@@ -806,6 +786,20 @@ pub(in crate::component) fn material_of(key: &str, json: &Value) -> Option<Strin
         Some(ParameterValue::Text(material)) => Some(material),
         _ => None,
     }
+}
+
+/// The Building Materials of the parts of the door `json`, leaf, glazing of its cutout, then
+/// frame, for its cache key.
+pub(super) fn materials(json: &Value) -> Vec<String> {
+    let cutout = value_of(LEAF_KIND, json) == Some(text("glazedCutout"));
+    [
+        material_of("leaf.materialRef", json),
+        material_of("leaf.cutout.glazing", json).filter(|_| cutout),
+        material_of("doorFrame.materialRef", json),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// What the record `json` of a door holds outside the bounds of its fields, as the end of a

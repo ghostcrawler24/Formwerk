@@ -24,7 +24,7 @@ fn every_entity_with_a_branch_id_gets_its_main_id_and_the_provenance_file_lists_
     let main_ids: Vec<_> = arrival
         .main_ids()
         .iter()
-        .map(|id| (id.branch_id(), id.main_id()))
+        .map(|id| (id.earlier_id(), id.main_id()))
         .collect();
     assert_eq!(
         main_ids,

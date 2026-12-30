@@ -12,10 +12,10 @@ use serde_json::Value;
 use super::OpeningPlacement;
 use super::height::HeightReference;
 use crate::ProjectSnapshot;
+use crate::component::cache_inputs::{CacheInput, met_inputs};
 use crate::component::slab::typed::slab_top_at;
-use crate::derivation::met_derivation_input;
 use crate::numerical_interpretation::{resolved_wall_height, wall_axis, wall_axis_arc};
-use crate::representation::string_field;
+use crate::representation::{object_host_reference, string_field};
 
 /// The slab below an opening and the height of its top at the centre of the opening.
 pub(super) struct SlabBelow {
@@ -53,24 +53,24 @@ pub(super) fn slab_below(
         .min_by(|a, b| (a.top - floor).abs().total_cmp(&(b.top - floor).abs()))
 }
 
-/// The derivation input of the slab the opening `json` in its wall `host_json` measures its
-/// height from: that of [`met_derivation_input`] for the slab below it with the reference
-/// `slabTop`, else nothing, so that the cache key of an opening with another reference stays
-/// as it was.
-pub(super) fn slab_below_derivation_input(
-    snapshot: &ProjectSnapshot,
-    host_json: &Value,
-    json: &Value,
-) -> String {
+/// The slab the opening `json` measures its height from with the reference `slabTop`, as
+/// [`met_inputs`] gives it, else nothing, so that the cache key of an opening with another
+/// reference stays as it was.
+pub(super) fn slab_below_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
     if HeightReference::of(json) != Some(HeightReference::SlabTop) {
-        return String::new();
+        return Vec::new();
     }
-    slab_below(snapshot, host_json, json).map_or_else(String::new, |slab| {
-        format!(
-            "\n# below {}",
-            met_derivation_input(snapshot, std::slice::from_ref(&slab.id))
-        )
-    })
+    let Some(slab) = object_host_reference(json)
+        .and_then(|host| snapshot.first_object(host))
+        .and_then(|host| snapshot.record(host.record_path())?.json())
+        .and_then(|host_json| slab_below(snapshot, host_json, json))
+    else {
+        return Vec::new();
+    };
+    let below = CacheInput::new(&slab.id, "\n# below ".to_string());
+    std::iter::once(below)
+        .chain(met_inputs(snapshot, std::slice::from_ref(&slab.id)))
+        .collect()
 }
 
 /// The point `center_distance` along the axis of the wall `host_json` in plan, on the arc of

@@ -2,12 +2,13 @@
 //! e.g. `wall`. The kernel reads the text once, when it loads the project or looks at a
 //! record, and asks the kind from then on; only this module knows the texts (#260).
 //!
-//! The kind also knows what messages call it („Die Wand“) and the Layer its objects go on
-//! by default. An unknown kind keeps its text: validation reports it as before, every other
-//! rule treats it like a kind it has nothing for.
+//! The kind also knows what messages call it („Die Wand“). An unknown kind keeps its
+//! text: validation reports it as before, every other rule treats it like a kind it has
+//! nothing for.
 
 use serde_json::Value;
 
+use crate::component::component_module;
 use crate::representation::string_field;
 
 /// The kind of a 3D Object; the known ones are the MVP object type set.
@@ -17,30 +18,46 @@ pub enum ComponentKind {
     Wall,
     /// Decke (`slab`).
     Slab,
-    /// Stütze (`column`).
-    Column,
-    /// Unterzug (`beam`).
-    Beam,
     /// Fenster (`window`), a Subblock of a wall.
     Window,
     /// Tür (`door`), a Subblock of a wall.
     Door,
-    /// Freeform (`genericObject`).
+    /// Freiform (`freeform`), which no tool draws.
+    Freeform,
+    /// Object (`genericObject`), an imported mesh.
     GenericObject,
     /// Any other text, also an empty one for a record without `type`.
     Other(String),
 }
 
+/// The role of a 3D Object, the field `role` of its record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComponentRole {
+    /// A Block, which stands on its own on a Storey.
+    Block,
+    /// A Subblock, which sits in its host.
+    Subblock,
+}
+
+impl ComponentRole {
+    /// The text of the field `role`.
+    pub const fn record_text(self) -> &'static str {
+        match self {
+            Self::Block => "block",
+            Self::Subblock => "subblock",
+        }
+    }
+}
+
 impl ComponentKind {
     /// Every known kind, the MVP object type set, in the order of the enum: for whoever lists
     /// them, e.g. the documentation for the AI (#286).
-    pub const KNOWN: [ComponentKind; 7] = [
+    pub const KNOWN: [ComponentKind; 6] = [
         Self::Wall,
         Self::Slab,
-        Self::Column,
-        Self::Beam,
         Self::Window,
         Self::Door,
+        Self::Freeform,
         Self::GenericObject,
     ];
 
@@ -49,10 +66,9 @@ impl ComponentKind {
         match text {
             "wall" => Self::Wall,
             "slab" => Self::Slab,
-            "column" => Self::Column,
-            "beam" => Self::Beam,
             "window" => Self::Window,
             "door" => Self::Door,
+            "freeform" => Self::Freeform,
             "genericObject" => Self::GenericObject,
             other => Self::Other(other.to_string()),
         }
@@ -69,10 +85,9 @@ impl ComponentKind {
         match self {
             Self::Wall => "wall",
             Self::Slab => "slab",
-            Self::Column => "column",
-            Self::Beam => "beam",
             Self::Window => "window",
             Self::Door => "door",
+            Self::Freeform => "freeform",
             Self::GenericObject => "genericObject",
             Self::Other(text) => text,
         }
@@ -83,38 +98,90 @@ impl ComponentKind {
         !matches!(self, Self::Other(_))
     }
 
-    /// Whether the kind is an opening hosted by a wall: a window or a door.
-    pub fn is_hosted_opening(&self) -> bool {
-        matches!(self, Self::Window | Self::Door)
+    /// Whether a component of the kind sits in a host, as its module says, e.g. a window.
+    pub(crate) fn is_subblock(&self) -> bool {
+        component_module(self).is_some_and(|module| module.role() == ComponentRole::Subblock)
     }
 
-    /// What the UI and the chat call an object of this kind, e.g. „Wand“; „Bauteil“ for a
-    /// kind without a name of its own yet.
+    /// What the UI and the chat call an object of this kind, e.g. „Wand“; `None` for a kind
+    /// without a name of its own.
+    pub fn own_name(&self) -> Option<&'static str> {
+        self.own_names().map(|names| names.name)
+    }
+
+    /// [`ComponentKind::own_name`], „Bauteil“ for a kind without one.
     pub fn display_name(&self) -> &'static str {
-        match self {
-            Self::Wall => "Wand",
-            Self::Slab => "Decke",
-            Self::Window => "Fenster",
-            Self::Door => "Tür",
-            _ => "Bauteil",
-        }
+        self.names().name
     }
 
     /// [`ComponentKind::display_name`] with its article, for the start of a message, e.g.
     /// „Die Wand“.
     pub fn display_name_with_article(&self) -> &'static str {
-        match self {
-            Self::Wall => "Die Wand",
-            Self::Slab => "Die Decke",
-            Self::Window => "Das Fenster",
-            Self::Door => "Die Tür",
-            _ => "Das Bauteil",
-        }
+        self.names().with_article
     }
 
-    /// Name of the Layer an object of this kind goes on when it has none: „Wand“, the one
-    /// Layer of the standard set, for every kind so far.
-    pub fn default_layer_name(&self) -> &'static str {
-        "Wand"
+    /// [`ComponentKind::display_name`] in the plural, e.g. „Wände“ in „nicht für Wände“.
+    pub fn display_name_plural(&self) -> &'static str {
+        self.names().plural
     }
+
+    /// [`ComponentKind::display_name`] in the genitive with its article, e.g. „der Wand“ in
+    /// „die Kontur der Wand“.
+    pub fn display_name_genitive(&self) -> &'static str {
+        self.names().genitive
+    }
+
+    fn names(&self) -> &'static KindNames {
+        self.own_names().unwrap_or(&KindNames {
+            name: "Bauteil",
+            with_article: "Das Bauteil",
+            plural: "Bauteile",
+            genitive: "des Bauteils",
+        })
+    }
+
+    /// The names of the kind; `None` for one without names of its own.
+    fn own_names(&self) -> Option<&'static KindNames> {
+        match self {
+            Self::Wall => Some(&KindNames {
+                name: "Wand",
+                with_article: "Die Wand",
+                plural: "Wände",
+                genitive: "der Wand",
+            }),
+            Self::Slab => Some(&KindNames {
+                name: "Decke",
+                with_article: "Die Decke",
+                plural: "Decken",
+                genitive: "der Decke",
+            }),
+            Self::Window => Some(&KindNames {
+                name: "Fenster",
+                with_article: "Das Fenster",
+                plural: "Fenster",
+                genitive: "des Fensters",
+            }),
+            Self::Door => Some(&KindNames {
+                name: "Tür",
+                with_article: "Die Tür",
+                plural: "Türen",
+                genitive: "der Tür",
+            }),
+            Self::Freeform => Some(&KindNames {
+                name: "Freiform",
+                with_article: "Die Freiform",
+                plural: "Freiformen",
+                genitive: "der Freiform",
+            }),
+            Self::GenericObject | Self::Other(_) => None,
+        }
+    }
+}
+
+/// What messages call an object of a kind, in the forms their sentences need.
+struct KindNames {
+    name: &'static str,
+    with_article: &'static str,
+    plural: &'static str,
+    genitive: &'static str,
 }

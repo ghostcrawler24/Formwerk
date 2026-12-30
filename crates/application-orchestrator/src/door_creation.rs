@@ -27,7 +27,7 @@ pub struct NewDoor {
     pub hinge_side: WallSide,
     /// The side of the wall the leaf opens to, from the quadrant of the second click.
     pub swing_side: WallSide,
-    /// The parameters of the door's Main Node, by the keys of its parameter list, e.g. the
+    /// The settings of the door, by the keys of its parameter list, e.g. the
     /// Werkzeug-Voreinstellungen: width, height, leaf, frame, Layer.
     pub parameters: Vec<ParameterSetting>,
 }

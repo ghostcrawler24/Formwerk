@@ -298,11 +298,11 @@ fn hosted_openings_rotate_with_their_wall_and_their_files_stay_unchanged() {
 
 /// A Block in the coordinate frame of a host, but without one (`references.hostRef`).
 const BLOCK_IN_HOST_FRAME: &str = r#"{
-  "id": "column-001",
+  "id": "wall-002",
   "recordSchemaVersion": 1,
-  "type": "column",
+  "type": "wall",
   "role": "block",
-  "name": "Column without host",
+  "name": "Wall without host",
   "layerRef": "layer-001",
   "references": {
     "baseStorey": "storey-ground"
@@ -323,21 +323,21 @@ const BLOCK_IN_HOST_FRAME: &str = r#"{
 #[test]
 fn a_subblock_is_a_3d_object_with_a_host_for_every_change_of_a_list_of_components() {
     let fixture = project_with_hosted_openings();
-    fixture.write("objects/column-001/object.json", BLOCK_IN_HOST_FRAME);
+    fixture.write("objects/wall-002/object.json", BLOCK_IN_HOST_FRAME);
 
-    // A host makes a Subblock, not the coordinate frame: the column has none, so it is no
+    // A host makes a Subblock, not the coordinate frame: the wall has none, so it is no
     // Subblock but a component without an axis in the project's frame.
     for (change, reason) in [
         (
-            rotate(&["column-001"], [0.0, 0.0], 90.0),
-            "column-001 has no axis in plan to rotate",
+            rotate(&["wall-002"], [0.0, 0.0], 90.0),
+            "wall-002 has no axis in plan to rotate",
         ),
         (
             ProjectChange::MoveObjects {
-                entity_ids: vec!["column-001".to_string()],
+                entity_ids: vec!["wall-002".to_string()],
                 offset: [1.0, 0.0],
             },
-            "column-001 has no axis in plan to move",
+            "wall-002 has no axis in plan to move",
         ),
         (
             ProjectChange::MoveObjects {

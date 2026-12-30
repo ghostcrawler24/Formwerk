@@ -91,7 +91,8 @@ export function windowFields(
         ];
       }
       if (kind === "cadAttribute" && hasPreviews(definition)) {
-        const none = definition.optional ? [{ value: "", label: "Kein Typ", preview: null }] : [];
+        const empty = key === "typeRef" ? "Kein Typ" : "–";
+        const none = definition.optional ? [{ value: "", label: empty, preview: null }] : [];
         return [
           {
             kind: "choice",
@@ -160,23 +161,26 @@ export interface InfoboxTypeValues {
  * the units of the project, loaded anew with every new scene; a change goes to the core as
  * `changeObjectParameters` (the Undo Step „Einstellungen ändern“), after `onChange`, and the
  * answer to `handleChange`; „In Typ übernehmen“ and „Auf Typ zurücksetzen“ at a value the
- * opening overrides (#345) likewise. Otherwise nothing.
+ * opening overrides (#345) likewise. Otherwise nothing, and nothing while `hidden` (the tool
+ * „Fenster“ or „Tür“ is on and shows the next one, see `useOpeningTool`).
  */
 export function useWindowInfobox({
   selection,
   openings,
+  hidden,
   onChange,
   handleChange,
 }: {
   selection: Selection;
   openings: readonly SceneOpening[] | null | undefined;
+  hidden: boolean;
   onChange: () => void;
   handleChange: ChangeHandler;
 }): void {
   const backend = useBackend();
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
-  const [selectedId] = selection.ids.size === 1 ? selection.ids : [];
+  const [selectedId] = !hidden && selection.ids.size === 1 ? selection.ids : [];
   const selected = openings?.find((candidate) => candidate.entityId === selectedId);
   const windowId = selected === undefined ? null : selected.entityId;
   const kind = selected?.kind ?? "window";

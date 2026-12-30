@@ -27,6 +27,7 @@ export const SPLIT_LINE_ACTION: EditActionDescription = {
   name: "Teilen",
   icon: "split",
   shortcut: null,
+  kinds: ["wall"],
   hotspots: ["referenceLine"],
   topbarOrder: 1,
   use: useSplitLineAction,

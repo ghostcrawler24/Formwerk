@@ -28,6 +28,7 @@ mod derivation;
 mod derived_model;
 mod derived_outputs;
 mod door_creation;
+mod freeform_migration;
 mod general_material;
 mod hatch_orientation;
 mod id_aliases;
@@ -116,6 +117,7 @@ pub use comment_thread::{
     CommentEntry, CommentIssueLink, CommentReply, CommentResolution, CommentThread, NewComment,
     NewCommentEntry,
 };
+pub use component::cache_inputs::CacheInput;
 pub use component::description::{
     MAX_CHARACTERS as MAX_DESCRIPTION_CHARACTERS, object_description,
 };
@@ -129,7 +131,6 @@ pub use component::opening::typed::{
     Sliding, SlidingKind, SwingArc, SwingSymbol, WallPocket, WallSide, WindowDivision, WindowFrame,
     WindowGlazing, WindowParts, WindowSill, derive_opening_parameters,
 };
-pub use component::opening::types::{ValueOrigin, parameter_origins};
 pub use component::renovation::{
     PLAN_COLORS as RENOVATION_PLAN_COLORS, objects_with_renovation_status,
     plan_status as renovation_plan_status,
@@ -138,9 +139,10 @@ pub use component::slab::cover_hatch::{CoverHatch, CoverHatchOrientation};
 pub use component::slab::outline::{OutlinePoint, vertices as outline_vertices};
 pub use component::slab::slopes::SlabSlope;
 pub use component::slab::typed::{SlabParameters, derive_slab_parameters};
+pub use component::types::{ComponentTypes, ValueOrigin, parameter_origins};
 pub use component::wall::fields::wall_fields;
-pub use component::{ComponentModule, component_module};
-pub use component_kind::ComponentKind;
+pub use component::{ComponentModule, CriteriaValues, component_module};
+pub use component_kind::{ComponentKind, ComponentRole};
 pub use connection::{WallConnections, WallEnd, WallEndRef};
 pub use corner_move::CornerMove;
 pub use creation::create_project;
@@ -155,6 +157,10 @@ pub use derived_outputs::{
     QuantitySummary, component_quantities, derive_project_outputs,
 };
 pub use door_creation::NewDoor;
+pub use freeform_migration::{
+    freeform_ids, has_old_freeforms, is_old_freeform, migrate_freeforms,
+    migrate_freeforms_in_folder, with_freeforms_as_in, with_migrated_freeforms,
+};
 pub use hatch_orientation::{HatchFrame, HatchOrientation};
 pub use id_aliases::{IdAlias, id_aliases};
 pub use id_migration::migrate_to_branch_ids;
@@ -213,6 +219,7 @@ pub use representation::{
     ProvenanceLog, Storey, View, ViewOverride, is_project_record, load_project,
 };
 pub use restoration::RecordRestoration;
+pub use side_surfaces::SurfaceSide;
 pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{EdgeAngleSetting, OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
