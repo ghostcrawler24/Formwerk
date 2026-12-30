@@ -21,7 +21,7 @@
  * As in the other demos, the project lives in a temporary folder.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,7 +30,14 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { Key, type ChainablePromiseElement } from "webdriverio";
 
 import { startDesktopApp, type DesktopApp, type DesktopAppOptions } from "./desktopApp";
-import { chooseFromMenu, chooseLeftTab, methodButton, snapButton, titleBar } from "./shellButtons";
+import {
+  chooseFromMenu,
+  chooseLeftTab,
+  methodButton,
+  panelSwitch,
+  snapButton,
+  titleBar,
+} from "./shellButtons";
 import { step } from "./step";
 import {
   WAIT_TIMEOUT_MS,
@@ -54,7 +61,6 @@ import {
   selectAt,
   tabTitles,
   typeOver,
-  wallIds,
   type PlanFrame,
 } from "./support";
 
@@ -189,6 +195,7 @@ test("the demo of M24: a Saved View keeps scale, Stiftset and Umbau-Filter over 
     await titleBar(browser()).$(`h1=${PROJECT_NAME}`).waitForDisplayed();
     git("config", "user.name", AUTHOR.name);
     git("config", "user.email", AUTHOR.email);
+    await hideRightPanel();
 
     await chooseFromMenu(browser(), "Projekt", "Geschosse");
     const dialog = browser().$("dialog[open]");
@@ -322,10 +329,12 @@ test("the demo of M24: a Saved View keeps scale, Stiftset and Umbau-Filter over 
     await clickTab(`${DEMOLITION.name} · ${MAIN}`);
     await planOf(DEMOLITION.name);
     await expectDemolitionPlan();
+    await expectSetting("Umbau-Filter", DEMOLITION.filter);
     await savePicture("4a-nebeneinander-abbruch");
     await clickTab(`${CONVERSION.name} · ${MAIN}`);
     await planOf(CONVERSION.name);
     await expectConversionPlan();
+    await expectSetting("Umbau-Filter", CONVERSION.filter);
     await savePicture("4b-nebeneinander-umbau");
   });
 
@@ -384,7 +393,13 @@ test("the demo of M24: a Saved View keeps scale, Stiftset and Umbau-Filter over 
     expect(colourOf(groundScene(state), westWall)).toBe(OVERRIDE_COLOUR);
     expect(colourOf(savedViewScene(state, CONVERSION), westWall)).toBe(OVERRIDE_COLOUR);
     expect(folderContents()[wallFile], "the record of the wall").toBe(wallBefore);
+    // Without the selection, which would lie over the colour.
+    await deselect();
     await savePicture("6b-tragende-wand-blau");
+    await clickTab(`${CONVERSION.name} · ${MAIN}`);
+    await planOf(CONVERSION.name);
+    await savePicture("6c-auch-in-der-saved-view");
+    await clickTab(GROUND_TAB);
   });
 
   await step("a View Override of the geometry is refused: the dialog has no field for it, the core names the reason, and no file changes", async () => {
@@ -420,18 +435,15 @@ test("the demo of M24: a Saved View keeps scale, Stiftset and Umbau-Filter over 
     await dialog.waitForExist({ reverse: true });
     await expectCurrentBranch(VARIANT);
 
-    const known = wallIds();
     await drawWithTool(await floorPlan(), "new", "Einzeln", [VARIANT_WALL.start, VARIANT_WALL.end]);
     await expectHistory({ undo: "Wand anlegen", redo: null });
-    const added = () => wallIds().filter((id) => !known.includes(id));
-    await expect.poll(added, { timeout: WAIT_TIMEOUT_MS }).toHaveLength(1);
-    await chooseTool("Auswahl");
+    await expect.poll(branchWalls, { timeout: WAIT_TIMEOUT_MS }).toHaveLength(1);
     await commit(VARIANT_COMMIT);
 
     await openBranchList();
     await branchOption(MAIN).click();
     await expectCurrentBranch(MAIN);
-    await expect.poll(added, { timeout: WAIT_TIMEOUT_MS }).toEqual([]);
+    await expect.poll(branchWalls, { timeout: WAIT_TIMEOUT_MS }).toEqual([]);
   });
 
   await step(`„View auf Branch öffnen“ of ${VARIANT}: its floor plan in a tab beside that of ${MAIN}, only to look at`, async () => {
@@ -611,7 +623,8 @@ async function planOf(label: string): Promise<WebdriverIO.Element> {
 
 /**
  * „Wand“ with the Umbau-Status `status` in the infobox, which the next walls take, and the method
- * `method`: clicks the `points`.
+ * `method`: clicks the `points`. „Auswahl“ is the tool afterwards: a click on an active tool
+ * would put it away.
  */
 async function drawWithTool(
   plan: WebdriverIO.Element,
@@ -627,6 +640,7 @@ async function drawWithTool(
   await methodButton(browser(), method).click();
   const frame = await readFrame(plan);
   await clickPoints(plan, ...points.map((point) => offsetOf(frame, point)));
+  await chooseTool("Auswahl");
 }
 
 /** The four outer walls of the {@link HOUSE} as Bestand: the Undo Step „Wände anlegen“. */
@@ -731,6 +745,33 @@ async function clickTab(title: string): Promise<void> {
   await expect.poll(() => tab.getAttribute("aria-selected"), { timeout: WAIT_TIMEOUT_MS }).toBe("true");
 }
 
+/** Two Escapes: nothing is begun and nothing selected; the infobox goes with the selection. */
+async function deselect(): Promise<void> {
+  await browser().keys(Key.Escape);
+  await browser().keys(Key.Escape);
+  await browser()
+    .$('[role="group"][aria-label="Infobox"]')
+    .waitForDisplayed({ reverse: true });
+}
+
+/** The right panel makes room for the plan and the tabs. */
+async function hideRightPanel(): Promise<void> {
+  const toggle = panelSwitch(browser(), "Rechtes Panel");
+  await toggle.waitForDisplayed();
+  if ((await toggle.getAttribute("aria-pressed")) === "true") {
+    await toggle.click();
+  }
+  await browser().$("aside.shell-right").waitForDisplayed({ reverse: true });
+}
+
+/** The IDs of the walls drawn on a branch (`wall~…`, ADR 0019) in the project folder. */
+function branchWalls(): string[] {
+  return readdirSync(path.join(projectFolder, "objects")).filter(
+    (name) =>
+      name.startsWith("wall~") && existsSync(path.join(projectFolder, "objects", name, "object.json")),
+  );
+}
+
 /** Closes the app, starts it again and opens the project from „Zuletzt verwendet“. */
 async function restart(): Promise<void> {
   await app?.close();
@@ -743,6 +784,7 @@ async function restart(): Promise<void> {
   await titleBar(browser()).$(`h1=${PROJECT_NAME}`).waitForDisplayed();
   // The branch in the titles comes with the branches, a moment after the project.
   await expect.poll(tabTitles, { timeout: WAIT_TIMEOUT_MS }).toContain(GROUND_TAB);
+  await hideRightPanel();
 }
 
 /** A Model Commit from the tab „Git“ at the left. */
@@ -758,11 +800,7 @@ async function commit(title: string): Promise<void> {
 async function openAppearance(entityId: string): Promise<WebdriverIO.Element> {
   const plan = await planOf(`Grundriss ${GROUND}`);
   // Without a selection first: a click on the body of the selected wall would start moving it.
-  await browser().keys(Key.Escape);
-  await browser().keys(Key.Escape);
-  await browser()
-    .$('[role="group"][aria-label="Infobox"]')
-    .waitForDisplayed({ reverse: true });
+  await deselect();
   await chooseTool("Auswahl");
   const offset = offsetOf(await readFrame(plan), ON_WEST_WALL);
   await selectAt(plan, offset, entityId);
