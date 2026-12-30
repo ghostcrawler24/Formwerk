@@ -220,7 +220,7 @@ Eine **Node-Vorlage** (*Node Template*) ist ein gespeicherter Ausschnitt eines N
 
 ## Freier Node-Workflow
 
-**Stand:** Beschlossen am 12.10.2026 für das MVP, nicht gebaut; kommt mit M11 (die 2D-Freiform nach den Views aus M24)
+**Stand:** Beschlossen am 12.10.2026 für das MVP, nicht gebaut; kommt mit M11 (auch die 2D-Freiform; die Views dafür gibt es seit M24)
 
 Statt von Hand zu zeichnen, baut man eine [Freiform](../zeichenwerkzeuge/freiform.md) als **Kette aus einfachen Nodes**. Der Ausgang eines Nodes ist der Eingang des nächsten. Der Graph ist **immer sichtbar und editierbar** und auch ohne KI baubar.
 

@@ -1,6 +1,6 @@
 # Views, Layouts und Plansets
 
-**Stand:** Beschlossen am 13.10.2026 für das MVP, erst in Ansätzen gebaut: Grundriss je Geschoss und 3D als Tabs ohne eigene Datei (auch [auf einem anderen Branch](../git-struktur/git-struktur-README.md#vergleich-und-kommentare)), Stiftset, Layer-Kombinationen und Umbau-Filter, die Grundriss-Views als Project Records und Saved Views mit Name, Ausschnitt, Maßstab, Stiftset, Layer-Kombination, Umbau-Filter, Modellansichtsoptionen, Override-Regeln und Stil im Navigator ([#580](https://github.com/ghostcrawler24/Formwerk/issues/580), [#584](https://github.com/ghostcrawler24/Formwerk/issues/584), [#583](https://github.com/ghostcrawler24/Formwerk/issues/583), [#599](https://github.com/ghostcrawler24/Formwerk/issues/599), [#593](https://github.com/ghostcrawler24/Formwerk/issues/593), [#581](https://github.com/ghostcrawler24/Formwerk/issues/581), [#582](https://github.com/ghostcrawler24/Formwerk/issues/582)). Schnitt, Ansicht, Layouts, Plansets, Planindex und Export sind nicht gebaut. Reihenfolge seit 23.11.2026: Views als Project Records und Saved Views mit **M24**, Schnitt und Ansicht mit **M25**, Layouts, Plansets und Planindex mit **M14** (nach M24 und M25; M14 setzt die Saved Views nur auf Layouts).
+**Stand:** Beschlossen am 13.10.2026 für das MVP. **Gebaut mit M24** sind die Grundriss-Views als Project Records, die Saved Views mit Ausschnitt, Maßstab, Kombinationen, eigenen Einstellungen und Stil im Navigator, die View Overrides und die Befehle der [KI](#ki) dazu; schon vorher gebaut waren 3D als Tab und Views [auf einem anderen Branch](../git-struktur/git-struktur-README.md#vergleich-und-kommentare). Schnitt, Ansicht, Layouts, Plansets, Planindex und Export sind nicht gebaut: Schnitt und Ansicht kommen mit **M25**, Layouts, Plansets und Planindex mit **M14** (nach M25; M14 setzt die Saved Views auf Layouts). Warum die Darstellung in der Saved View liegt: [ADR 0023](../../docs/adr/0023-darstellung-in-der-saved-view.md).
 
 Pläne halten das Modell in einer **bestimmten Darstellung** fest und machen es als **präsentierbare Pläne mit Plankopf** exportierbar. Der Aufbau folgt ArchiCAD: Gezeichnet wird einmal in der View, gezeigt wird es in beliebig vielen gespeicherten Ausschnitten, und diese werden auf Blättern angeordnet.
 
@@ -19,15 +19,16 @@ Pläne halten das Modell in einer **bestimmten Darstellung** fest und machen es 
 
 - **Typen:** Grundriss, Schnitt, Ansicht und 3D; seit 21.10.2026 dazu die **Liste** (siehe [BIM-Daten](../bim-daten/bim-daten-README.md#listen)). Innenansicht, Detail, Arbeitsblatt und 3D-Dokument kommen später.
 - **Schnitt und Ansicht** (M25) entstehen über eine **Linie, die man im Grundriss zeichnet**. Daraus entsteht die View.
+- **Grundriss:** Jedes Geschoss hat genau eine Grundriss-View; sie entsteht, heißt und verschwindet mit ihm ([#577](https://github.com/ghostcrawler24/Formwerk/issues/577)). 3D hat keine Datei.
 - **Annotationen gehören zur View**, z. B. zum Grundriss EG, und erscheinen in allen Saved Views dieser View. Ein- und ausgeblendet werden sie **über Layer**. Eine Bemaßung, die im Grundriss 1:100 und im Möblierungsplan 1:50 vorkommt, zeichnet man also nur einmal.
 
 ## Saved Views
 
-**Stand:** Kommen mit M24 (vorher M14); M14 setzt sie auf Layouts. Gebaut sind die Datei mit Prüfung und Merge ([#578](https://github.com/ghostcrawler24/Formwerk/issues/578)) sowie Anlegen und Öffnen im Navigator mit Name und Maßstab ([#580](https://github.com/ghostcrawler24/Formwerk/issues/580), siehe [In der Oberfläche](#in-der-oberfläche)) und das ausdrückliche Speichern von Änderungen ([#581](https://github.com/ghostcrawler24/Formwerk/issues/581), siehe [Ändern und speichern](#ändern-und-speichern)), das Stiftset ([#583](https://github.com/ghostcrawler24/Formwerk/issues/583)), die Layer-Kombination ([#599](https://github.com/ghostcrawler24/Formwerk/issues/599)), der Ausschnitt ([#584](https://github.com/ghostcrawler24/Formwerk/issues/584)) sowie Umbau-Filter, Modellansichtsoptionen, Override-Regeln und Stil ([#593](https://github.com/ghostcrawler24/Formwerk/issues/593)).
+**Stand:** Gebaut mit M24: die Datei mit Prüfung und Merge ([#578](https://github.com/ghostcrawler24/Formwerk/issues/578)), Anlegen und Öffnen im Navigator ([#580](https://github.com/ghostcrawler24/Formwerk/issues/580), siehe [In der Oberfläche](#in-der-oberfläche)), das ausdrückliche Speichern ([#581](https://github.com/ghostcrawler24/Formwerk/issues/581), siehe [Ändern und speichern](#ändern-und-speichern)), Umbenennen, Duplizieren und Löschen ([#582](https://github.com/ghostcrawler24/Formwerk/issues/582)), Stiftset ([#583](https://github.com/ghostcrawler24/Formwerk/issues/583)), Ausschnitt ([#584](https://github.com/ghostcrawler24/Formwerk/issues/584)), Umbau-Filter, Modellansichtsoptionen, Override-Regeln und Stil ([#593](https://github.com/ghostcrawler24/Formwerk/issues/593)), eigene Einstellungen ([#594](https://github.com/ghostcrawler24/Formwerk/issues/594)), Layer-Kombination ([#599](https://github.com/ghostcrawler24/Formwerk/issues/599)) und die Befehle der KI ([#595](https://github.com/ghostcrawler24/Formwerk/issues/595)). M14 setzt sie auf Layouts.
 
 - Eine Saved View hält **Ausschnitt, Maßstab und Darstellung** fest. Jede hat ihren **eigenen Maßstab**.
-- **Branch** (beschlossen am 23.10.2026, präzisiert am 23.11.2026): Eine Saved View **auf einem Layout** hält ihren Model Branch fest und zeigt dessen neuesten Stand; optional ist sie auf einen Commit fixiert. So stehen zwei Varianten aus verschiedenen Branches nebeneinander auf einem Layout (M14). Nur das liegt im Projekt: Auf welchem Branch eine offene View steht, ist **nutzerlokal** und kein Teil des Projekts. Offene Views halten ihren Branch schon ab M8 (siehe [Vergleich und Kommentare](../git-struktur/git-struktur-README.md#vergleich-und-kommentare)).
-- **Darstellung wie in ArchiCAD:** Die Saved View verweist auf **benannte Kombinationen** (Layer-Kombination, Stiftset, Override-Regeln, siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)). Ändert man eine Kombination, ändern sich alle Saved Views, die sie nutzen. Alternativ hat eine Saved View **eigene** Einstellungen nur für sich ([#594](https://github.com/ghostcrawler24/Formwerk/issues/594), siehe [Eigene Einstellungen](#eigene-einstellungen)).
+- **Branch** (beschlossen am 23.10.2026, präzisiert am 23.11.2026): Eine Saved View **auf einem Layout** hält ihren Model Branch fest und zeigt dessen neuesten Stand; optional ist sie auf einen Commit fixiert. So stehen zwei Varianten aus verschiedenen Branches nebeneinander auf einem Layout (M14). Nur das liegt im Projekt: Auf welchem Branch eine offene View steht, ist **nutzerlokal** und kein Teil des Projekts. Offene Views halten ihren Branch seit M8, seit M24 ([#585](https://github.com/ghostcrawler24/Formwerk/issues/585)) auch über einen Neustart hinweg (`view-branches.json` im nutzerlokalen Ordner, siehe [Vergleich und Kommentare](../git-struktur/git-struktur-README.md#vergleich-und-kommentare)).
+- **Darstellung wie in ArchiCAD:** Die Saved View verweist auf **benannte Kombinationen** (Layer-Kombination, Stiftset, Umbau-Filter, Modellansichtsoptionen, Override-Regeln, siehe [CAD-Attribute](../zeichenwerkzeuge/cad-attribute.md)). Ändert man eine Kombination, ändern sich alle Saved Views, die sie nutzen. Alternativ hat eine Saved View **eigene** Einstellungen nur für sich ([#594](https://github.com/ghostcrawler24/Formwerk/issues/594), siehe [Eigene Einstellungen](#eigene-einstellungen)).
 - **Ändern heißt speichern:** Man kann die Darstellung einer geöffneten Saved View jederzeit umstellen. Behalten wird die neue Kombination aber nur, wenn man sie **ausdrücklich speichert**. Ebenso der **Maßstab** (präzisiert am 22.10.2026, wie in Archicad): Die Saved View legt ihn als Standard fest; ein geänderter Maßstab gilt beim Arbeiten, beim nächsten Öffnen gilt wieder der Standard. Er ist ein Papiermaßstab, unabhängig vom Zoom, und Bezug für Stiftdicken und papiergebundene Muster (siehe [Darstellung im Grundriss](../ui/ui-README.md#m34-darstellung-im-grundriss)).
 
 ## Darstellung nach Archicad
@@ -38,9 +39,11 @@ Die Saved View wählt neben Layer-Kombination und Stiftset weitere **benannte Ko
 
 | Kombination | Was sie festlegt |
 | --- | --- |
-| **Modellansichtsoptionen** (F5) | Detailgrad der Darstellung, z. B. Fenster/Türen vereinfacht oder detailliert, Treppen mit oder ohne Stufennummern, Schraffuren an/aus, Aufbauten voll oder „nur Kern“, Zonen mit oder ohne Füllung |
+| **Modellansichtsoptionen** (F5) | Detailgrad der Darstellung. Gebaut ([#588](https://github.com/ghostcrawler24/Formwerk/issues/588), [#589](https://github.com/ghostcrawler24/Formwerk/issues/589)): Schraffuren an oder aus, Aufbauten voll oder „nur Kern“, Fenster und Türen je detailliert oder vereinfacht, siehe [Modellansichtsoptionen](../zeichenwerkzeuge/cad-attribute.md#modellansichtsoptionen). Mit ihrer Bauteilart kommen Treppen mit oder ohne Stufennummern (M6) und Zonen mit oder ohne Füllung (M19). |
 | **Override-Regeln** (F6) | Regeln nach Kriterien, z. B. „alle tragenden Wände: Schnittfläche schwarz“. Die Kriterien sind dieselben wie bei *Suchen & Auswählen* ([UI](../ui/ui-README.md#auswahl-nach-archicad)). Sie ändern **nur die Darstellung**, nie das Bauteil (wie der [View Override](../zeichenwerkzeuge/2d-annotationen.md#view-overrides)). Gebaut mit [#590](https://github.com/ghostcrawler24/Formwerk/issues/590), je Saved View mit [#593](https://github.com/ghostcrawler24/Formwerk/issues/593), siehe [Override-Regeln](../zeichenwerkzeuge/cad-attribute.md#override-regeln). |
-| **Umbau-Filter** (F2) | Welche Bauteile mit Umbau-Status Bestand, Abbruch, Neu sichtbar sind und wie: Bestand schwarz, Abbruch gelb, Neu rot nach SIA (so gebaut im Stiftset „Umbau“, [#327](https://github.com/ghostcrawler24/Formwerk/issues/327); der Filter „Alle“, „Neu und Bestand“, „Abbruch und Bestand“ ist gebaut mit [#326](https://github.com/ghostcrawler24/Formwerk/issues/326), Stift, Farbe und Linientyp je Status mit [#587](https://github.com/ghostcrawler24/Formwerk/issues/587), je Saved View mit [#593](https://github.com/ghostcrawler24/Formwerk/issues/593), siehe [Umbau-Filter](../zeichenwerkzeuge/cad-attribute.md#umbau-filter)), z. B. „Bestand“, „Umbauplan“, „Neuer Zustand“. Seit 23.10.2026: Der Filter legt je Status Stift, Farbe und Linientyp fest und wirkt **zusätzlich zum Stiftset**; zu Standard, Graustufen und Entwurf gibt es je einen passenden mitgelieferten Umbau-Filter (z. B. in Graustufen Abbruch gestrichelt statt gelb). Der Umbau-Status ist keine Ebene (siehe [Gemeinsam für alle 3D-Bauteile](../zeichenwerkzeuge/zeichenwerkzeuge-README.md#gemeinsam-für-alle-3d-bauteile)). |
+| **Umbau-Filter** (F2) | Welche Bauteile mit Umbau-Status Bestand, Abbruch, Neu sichtbar sind und mit welchem Stift, welcher Farbe und welchem Linientyp, **zusätzlich zum Stiftset**. Gebaut ([#326](https://github.com/ghostcrawler24/Formwerk/issues/326), [#587](https://github.com/ghostcrawler24/Formwerk/issues/587), je View [#593](https://github.com/ghostcrawler24/Formwerk/issues/593)); mitgeliefert sind „Alle“, „Neu und Bestand“ und „Abbruch und Bestand“ in SIA-Farben (Bestand schwarz, Abbruch gelb, Neu rot), je auch als Graustufen und Entwurf, siehe [Umbau-Filter](../zeichenwerkzeuge/cad-attribute.md#umbau-filter). Das Stiftset „Umbau“ ([#327](https://github.com/ghostcrawler24/Formwerk/issues/327)) färbt ohne Filter nach demselben Status. Der Umbau-Status ist keine Ebene (siehe [Gemeinsam für alle 3D-Bauteile](../zeichenwerkzeuge/zeichenwerkzeuge-README.md#gemeinsam-für-alle-3d-bauteile)). |
+
+**Reihenfolge der Darstellung:** Stiftset, Umbau-Filter, Override-Regeln (die spätere vor der früheren), [View Override](../zeichenwerkzeuge/2d-annotationen.md#view-overrides). Jede Stufe gilt Feld für Feld vor den Stufen davor. Was auf einem ausgeblendeten Layer liegt, zeigt keine Stufe. Die Stelle im Code ist `scene/appearance.rs`, für das Ausblenden `scene/visibility.rs`.
 
 - **Darstellen auf Geschossen und Schnittebene** (F3): Jedes Bauteil legt fest, auf welchen Geschossen es erscheint (siehe [Gemeinsam für alle 3D-Bauteile](../zeichenwerkzeuge/zeichenwerkzeuge-README.md#gemeinsam-für-alle-3d-bauteile)). Die **Schnitthöhe des Grundrisses** gilt pro Projekt, pro Geschoss überschreibbar; Teile über der Schnittebene erscheinen gestrichelt.
 - **Trace & Reference** (F4): Hinter die aktuelle View lässt sich eine andere View blass legen, verschieben und drehen, z. B. das Geschoss darunter oder ein Schnitt. Nur lokal, nicht im Projekt. Idee für später: einen anderen Git-Stand als Referenz zeigen.
@@ -154,6 +157,25 @@ Views, Saved Views, Layouts und Plansets stehen im **Navigator** im linken Panel
 - **Die KI** setzt und entfernt View Overrides auf Zuruf ([#596](https://github.com/ghostcrawler24/Formwerk/issues/596)), z. B. „Zeichne #wall-001 im Grundriss rot“, außer bei Bauteilen, die für sie gesperrt sind. Eine Geometrie nur für eine View lehnt sie mit Grund ab.
 - **Nur lesbar:** In einer View auf einem anderen Branch ist der Eintrag im Kontextmenü ausgegraut und nennt den Branch im Tooltip, ebenso der Abschnitt im Navigator.
 
+### KI
+
+**Gebaut mit [#595](https://github.com/ghostcrawler24/Formwerk/issues/595) und [#596](https://github.com/ghostcrawler24/Formwerk/issues/596).** Die KI hat fünf Befehle, alle über `propose_change`: im Approval Mode ein Vorschlag, je ein Undo Step, und die Datei ist dieselbe wie von Hand.
+
+| Befehl | Eingabe | Was er tut |
+| --- | --- | --- |
+| `createSavedView` | `viewId`, `name`, `scale`, `settings` | legt eine Saved View an; ohne `settings` mit den Standards |
+| `changeSavedView` | `savedViewId`, `settings` | ändert ihre Einstellungen und speichert sie gleich |
+| `createFloorPlanView` | `storeyId` | gibt einem Geschoss ohne View seine Grundriss-View |
+| `setViewOverride` | `viewId`, `entityIds`, `settings` | setzt Felder des View Override, `null` nimmt eines weg |
+| `resetViewOverrides` | `viewId`, `entityIds` | entfernt die View Overrides der Bauteile |
+
+- **`settings` einer Saved View** sind Einträge mit `setting`: `scale` und `region` (`value`), `combination` (`kind`, `id`), `overrideRules` (`ids`), `own` (`kind`, `entries`) und `style` (`value`). `settings` eines View Override sind `key` und `value`, `key` eines von `visibility`, `pen`, `color`, `fill`, `lineTypeRef`.
+- **Was es nicht gibt**, z. B. ein unbekanntes Stiftset, lehnt Formwerk mit den vorhandenen Einträgen ab. Eine Geometrie nur für eine View lehnt es mit Grund ab.
+- **Sperren:** Ein für die KI gesperrtes Bauteil und eines auf einem gesperrten Layer behalten ihre Darstellung in der View. Views und Saved Views ändern kein Bauteil; dafür gelten Sperren nicht.
+- **Nicht über die KI:** Umbenennen, Duplizieren und Löschen einer Saved View, „Als Kombination speichern…“ und die Wahl am Grundriss eines Geschosses, die nur für die Sitzung gilt.
+
+Wie Vorschau, Ablehnung und Beispiele gebaut sind, steht im [KI-Änderungsablauf](../software-architektur/ki-aenderungsablauf.md#prüfen-im-modell).
+
 ### Ändern und speichern
 
 **Gebaut mit [#581](https://github.com/ghostcrawler24/Formwerk/issues/581)** für den Maßstab, mit [#583](https://github.com/ghostcrawler24/Formwerk/issues/583) für das Stiftset, mit [#599](https://github.com/ghostcrawler24/Formwerk/issues/599) für die Layer-Kombination, mit [#584](https://github.com/ghostcrawler24/Formwerk/issues/584) für den Ausschnitt und mit [#593](https://github.com/ghostcrawler24/Formwerk/issues/593) für Umbau-Filter, Optionen, Regeln und Stil.
@@ -163,17 +185,17 @@ Views, Saved Views, Layouts und Plansets stehen im **Navigator** im linken Panel
 - **Tab schließen** verwirft Ungespeichertes ohne Frage, wie in Archicad; das × sagt es im Tooltip. Beim nächsten Öffnen gilt der gespeicherte Stand. Soll die Umstellung als eigene Saved View bleiben, hält „Saved View anlegen…“ alles Gezeigte fest.
 - **Änderung von außen** (Rückgängig, Wiederholen, Pull, Merge, Branch-Wechsel, KI): Was man umgestellt hat, bleibt gezeigt und ungespeichert, jede andere Einstellung folgt dem neuen gespeicherten Stand. Ist der neue gespeicherte Wert derselbe wie der umgestellte, ist er nicht mehr ungespeichert. Gibt es die Saved View nicht mehr, schließt ihr Tab, und das Ungespeicherte ist weg, auch wenn sie später zurückkommt.
 - **Projekt schließen** oder ein anderes öffnen verwirft Ungespeichertes ebenso.
-- **Die KI** legt Saved Views an und stellt sie ein ([#595](https://github.com/ghostcrawler24/Formwerk/issues/595)), z. B. „Leg eine Saved View Umbau 1:50 mit Stiftset Umbau und Filter Neu und Bestand an“; im Approval Mode als Vorschlag. Sie setzt alles, was man von Hand einstellt, und speichert es gleich mit. Details: [KI-Änderungsablauf](../software-architektur/ki-aenderungsablauf.md#prüfen-im-modell).
+- **Die KI** legt Saved Views an und stellt sie ein ([#595](https://github.com/ghostcrawler24/Formwerk/issues/595)), z. B. „Leg eine Saved View Umbau 1:50 mit Stiftset Umbau und Filter Neu und Bestand an“; im Approval Mode als Vorschlag. Sie setzt alles, was man von Hand einstellt, und speichert es gleich mit. Alle Befehle: [KI](#ki).
 
 **Eine Stelle für alle Einstellungen:** Der Orchestrator hält für die Sitzung die offenen Saved Views und je View die Liste der umgestellten Einstellungen (`ViewSessions` in `crates/application-orchestrator/src/saved_views.rs`). `ProjectState.savedViews` nennt je Saved View `saved` (gespeicherter Stand), `shown` (Stand der Sitzung) und `unsaved`. Dieselbe Stelle trägt die Wahl am Grundriss eines Geschosses: Seine View hat die Standards, `change_saved_view` nimmt auch ihre ID und alles außer Maßstab und Ausschnitt, `ProjectState.views` nennt ihre Wahl als `shown`, speichern lässt sie sich nicht.
 
 Eine weitere **benannte Kombination** braucht:
 
-1. im Kernel (`crates/project-kernel/src/saved_view.rs`) eine Zeile in `COMBINATIONS` mit dem Feld für den Verweis und dem für eigene Werte, im Mock (`app/src/backend/mock/SavedViews.ts`) dieselbe in `CHOICES`; Prüfen, Umstellen, Schreiben, eigene Werte, der Merge und die Warnung bei fehlendem Eintrag kommen damit,
+1. im Kernel (`crates/project-kernel/src/saved_view.rs`) eine Zeile in `COMBINATIONS` mit dem Feld für den Verweis und dem für eigene Werte, im Mock (`app/src/backend/mock/SavedViews.ts`) dieselbe in `COMBINATIONS`; Prüfen, Umstellen, Schreiben, eigene Werte, der Merge und die Warnung bei fehlendem Eintrag kommen damit,
 2. ihre Wirkung auf die Szene: ein Feld in `PlanDisplay` (`crates/application-orchestrator/src/plan_views.rs`), das `scene/mesh_cache.rs` beim Zeichnen liest, und dasselbe in `MockPlanDisplay`,
-3. in der Oberfläche ein Feld in `SavedViewFields.tsx`, das `{ setting: "combination", kind, id }` setzt (`id: null` = Standard), und der Name in `OWN_KINDS` (`SavedViews.ts`).
+3. in der Oberfläche ein Feld in `SavedViewFields.tsx`, das `{ setting: "combination", kind, id }` setzt (`id: null` = Standard), ihre Einträge in `CHOICES`, wenn wie beim Stiftset der erste der Standard ist, und der Name in `OWN_KINDS` (beide `app/src/workspace/SavedViews.ts`).
 
-Eine Einstellung anderer Art (wie Maßstab, Ausschnitt, Override-Regeln und Stil) ist im Kernel ein Feld in `SavedViewSettings` und eine Variante von `SavedViewSetting` mit Prüfung und Feld im Record, dazu dasselbe Paar im Orchestrator und im Mock.
+Eine Einstellung anderer Art (wie Maßstab, Ausschnitt, Override-Regeln und Stil) ist im Kernel ein Feld in `SavedViewSettings` und eine Variante von `SavedViewSetting` mit Prüfung und Feld im Record, dazu dasselbe Paar im Orchestrator und im Mock. Alle Stellen zum Andocken, auch für Modellansichtsoptionen, Regeln und View Overrides, nennt das [Rezept](../../docs/agents/neues-werkzeug.md#darstellung-und-views).
 
 Zeichen, Speichern, Zurücksetzen, Schließen und Änderungen von außen kommen damit von selbst.
 
@@ -181,19 +203,24 @@ Zeichen, Speichern, Zurücksetzen, Schließen und Änderungen von außen kommen 
 
 ```text
 projekt/
-├── views/<view-id>/                 View (Original) mit ihren Annotationen       Gebaut (Grundriss, M24)
+├── views/<view-id>/
+│   ├── view.json                    View (Original)                              Gebaut (Grundriss, M24)
+│   ├── overrides/*.json             View Overrides                               Gebaut (M24)
+│   └── annotations/*.json           Annotationen der View                        Beschlossen
 ├── saved-views/<saved-view-id>.json Ausschnitt, Maßstab, Verweise auf Kombinationen   Gebaut (M24)
 ├── layouts/<layout-id>/
 │   ├── layout.json                  Format, Plankopf-Vorlage, platzierte Saved Views   Beschlossen
 │   └── annotations/*.json           2D-Elemente direkt auf dem Blatt              Beschlossen
 ├── plansets/<planset-id>.json       Reihenfolge und Nummerierung der Layouts      Beschlossen
-└── cad/                             auch Layer-Kombinationen und Plankopf-Vorlagen    Beschlossen
+└── cad/                             die Kombinationen                             Gebaut
+                                     Plankopf-Vorlagen                            Beschlossen
 ```
 
 - Die Darstellung steht **nicht in `view.json`**, sondern in der Saved View (bestätigt am 23.11.2026; im Prototyp des alten Repos stand sie noch in der View). Die View behält Typ, Geschoss bzw. Schnittlinie und ihre Annotationen.
 - **IDs:** Views, Saved Views, Layouts und Plansets sind Project Entities mit Main- oder Branch-ID nach [ADR 0019](../../docs/adr/0019-id-system-branch-id-und-main-id.md), z. B. `view-001`, `layout-001`.
 - **Grundriss-View** (gebaut mit #577): `id`, `viewType` `floorPlan`, `name` (folgt dem Namen des Geschosses, solange er gleich ist) und `storeyRef`. Genau eine je Geschoss; ein älteres Projekt bekommt sie beim Öffnen ([#579](https://github.com/ghostcrawler24/Formwerk/issues/579)).
 - **Saved View** (gebaut mit #578): `name`, `viewRef`, `scale`, `region`, `penSetRef`, `layerCombinationRef`, `renovationFilterRef`, `modelViewOptionsRef`, `overrideRuleRefs` und `display.style`, dazu eigene Werte statt eines Verweises ([#594](https://github.com/ghostcrawler24/Formwerk/issues/594)), siehe [saved-views/](../text-basiertes-speichern/ordnerstruktur.md#saved-views).
+- **View Override** (gebaut mit #591): `overrideType` `graphical`, `references.viewRef`, `references.targetObjectRef` und unter `parameters` `visibility`, `pen`, `color`, `fill`, `lineTypeRef`, siehe [View Overrides](../zeichenwerkzeuge/2d-annotationen.md#view-overrides).
 - Die übrigen Feldnamen werden beim Bauen festgelegt (siehe [Ordnerstruktur](../text-basiertes-speichern/ordnerstruktur.md)).
 
 ## Stand und Widersprüche

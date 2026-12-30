@@ -1024,7 +1024,7 @@ flowchart LR
 ## 7. 2D-Ansichten: Darstellung und Berechnung
 
 Heute gibt es als 2D-Ansicht nur den Grundriss. Schnitt und Ansicht kommen mit **M25** (als
-Views aus M24), Layouts mit **M14**. Der Grundriss hat eigene Kosten, die mit dem 3D nichts zu
+weitere Views), Layouts mit **M14**. Der Grundriss hat eigene Kosten, die mit dem 3D nichts zu
 tun haben, und er wird **viel öfter** neu gebaut als das 3D: nicht nur bei jeder Änderung,
 sondern auch bei jeder Zoom-Stufe.
 

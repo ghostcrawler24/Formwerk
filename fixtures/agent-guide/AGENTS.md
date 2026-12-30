@@ -561,7 +561,7 @@ Die Einträge stehen in `cad/layer-combinations.json`, unter `entries`, mit IDs 
 ### Begriff
 
 **Layer Combination (Layer-Kombination)**:
-Benannter Zustand aller Layer (sichtbar, gesperrt, Drahtmodell, Verschneidungsgruppe), den eine Saved View wählt.
+Benannter Zustand aller Layer (sichtbar, gesperrt, Drahtmodell, Verschneidungsgruppe), den eine Saved View wählt (`layerCombinationRef`) und zeigt, ohne ihn auf die Layer anzuwenden; die Sperre bleibt die des Projekts.
 
 ## Attributart `windowType` (Window Type)
 
@@ -687,7 +687,7 @@ Die Einträge stehen in `cad/renovation-filters.json`, unter `entries`, mit IDs 
 ### Begriff
 
 **Renovation Filter (Umbau-Filter)**:
-Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“ in SIA-Farben, je auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Der gewählte Filter gilt für die Sitzung, die Saved View speichert ihn, sobald sie ihn hält; was er ausblendet, fehlt in 2D und 3D und wird nicht ausgewählt.
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“ in SIA-Farben, je auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt.
 _Avoid_: Filter, Phasenfilter
 
 ## Attributart `modelViewOptions` (Model View Options)
@@ -705,7 +705,7 @@ Die Einträge stehen in `cad/model-view-options.json`, unter `entries`, mit IDs 
 ### Begriff
 
 **Model View Options (Modellansichtsoptionen)**:
-Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll), dazu je Bauteilart, deren Component Module Stufen nennt, `display` (`window.display`, `door.display`: `detailed` detailliert, `simplified` vereinfacht). Mitgeliefert: „Detailliert“ und „Übersicht“; ein älteres Projekt bekommt sie beim Öffnen (#579). Die gewählten Optionen gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält; 3D und Mengen ändern sie nie.
+Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll), dazu je Bauteilart, deren Component Module Stufen nennt, `display` (`window.display`, `door.display`: `detailed` detailliert, `simplified` vereinfacht). Mitgeliefert: „Detailliert“ und „Übersicht“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`modelViewOptionsRef`), gewählt je View; am Grundriss eines Geschosses gilt die Wahl für die Sitzung. 3D und Mengen ändern sie nie.
 _Avoid_: Detail Level, LOD, Detailgrad, Model View Settings
 
 ## Attributart `overrideRule` (Override Rule)
@@ -725,7 +725,7 @@ Die Einträge stehen in `cad/override-rules.json`, unter `entries`, mit IDs wie 
 ### Begriff
 
 **Override Rule (Override-Regel)**:
-Eintrag in `cad/override-rules.json`, der ein Criteria Set (`criteriaSetRef`) mit einer Darstellung verbindet: Stift (`pen`), Farbe (`color`), Füllung (`fill`), Linientyp (`lineTypeRef`), Sichtbarkeit (`visibility`), je nur wenn genannt. Ändert nur die Darstellung im Grundriss, nie das Bauteil, seine Geometrie oder 3D. Mehrere gelten in fester Reihenfolge, die spätere gewinnt Feld für Feld; sie kommen nach Stiftset und Umbau-Filter und vor dem View Override. Die gewählten Regeln gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält.
+Eintrag in `cad/override-rules.json`, der ein Criteria Set (`criteriaSetRef`) mit einer Darstellung verbindet: Stift (`pen`), Farbe (`color`), Füllung (`fill`), Linientyp (`lineTypeRef`), Sichtbarkeit (`visibility`), je nur wenn genannt. Ändert nur die Darstellung im Grundriss, nie das Bauteil, seine Geometrie oder 3D. Mehrere gelten in fester Reihenfolge, die spätere gewinnt Feld für Feld; sie kommen nach Stiftset und Umbau-Filter und vor dem View Override. Eine Saved View speichert ihre Regeln mit der Reihenfolge (`overrideRuleRefs`); am Grundriss eines Geschosses gilt die Wahl für die Sitzung.
 _Avoid_: Graphic Override Rule, Override-Kombination
 
 ## Projekt-Dateien
@@ -817,7 +817,7 @@ Einstellungen. Sie ändert kein Bauteil; ein Eintrag, den sie nennt, muss im Pro
 ### Begriff
 
 **Saved View (Ausschnitt)**:
-View mit festgehaltenem Ausschnitt, Maßstab und Darstellung (Layer-Kombination, Stiftset, Override-Regeln, View Overrides); statt auf eine benannte Kombination zu verweisen, kann sie eigene Werte nur für sich haben („Eigene Einstellungen“). Eine View hat beliebig viele, je eine Datei unter `saved-views/`; auch die KI legt sie an und stellt sie ein. M14 setzt sie auf Layouts. Nur eine Saved View auf einem Layout hält einen Model Branch im Projekt; die Branch-Wahl einer offenen View ist nutzerlokal.
+View mit festgehaltenem Ausschnitt, Maßstab und Darstellung: Stiftset, Layer-Kombination, Umbau-Filter, Modellansichtsoptionen, Override-Regeln und Stil. Die View Overrides gehören zur View und gelten in allen ihren Saved Views. Eine Umstellung bleibt erst, wenn man sie speichert; statt auf eine benannte Kombination zu verweisen, kann sie eigene Werte nur für sich haben („Eigene Einstellungen“). Eine View hat beliebig viele, je eine Datei unter `saved-views/`; auch die KI legt sie an und stellt sie ein. M14 setzt sie auf Layouts. Nur eine Saved View auf einem Layout hält einen Model Branch im Projekt; die Branch-Wahl einer offenen View ist nutzerlokal.
 
 ## `viewOverride`: View Overrides
 
@@ -5143,7 +5143,7 @@ Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. 
 _Avoid_: Phase
 
 **Renovation Filter (Umbau-Filter)**:
-Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“ in SIA-Farben, je auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Der gewählte Filter gilt für die Sitzung, die Saved View speichert ihn, sobald sie ihn hält; was er ausblendet, fehlt in 2D und 3D und wird nicht ausgewählt.
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“ in SIA-Farben, je auch „· Graustufen“ und „· Entwurf“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`renovationFilterRef`), gewählt je View: Die Saved View speichert die Wahl, am Grundriss eines Geschosses und in 3D gilt sie für die Sitzung. Was er ausblendet, fehlt dort und wird dort nicht ausgewählt.
 _Avoid_: Filter, Phasenfilter
 
 **CAD Attribute**:
@@ -5195,7 +5195,7 @@ _Avoid_: Pen Table
 Zahl eines Layers; nur Bauteile, deren Layer dieselbe Zahl haben, verschneiden sich an Anschlüssen.
 
 **Layer Combination (Layer-Kombination)**:
-Benannter Zustand aller Layer (sichtbar, gesperrt, Drahtmodell, Verschneidungsgruppe), den eine Saved View wählt.
+Benannter Zustand aller Layer (sichtbar, gesperrt, Drahtmodell, Verschneidungsgruppe), den eine Saved View wählt (`layerCombinationRef`) und zeigt, ohne ihn auf die Layer anzuwenden; die Sperre bleibt die des Projekts.
 
 **Profile (Profil)**:
 CAD Attribute mit einem eigenen Querschnitt, auf den Bauteile verweisen.
@@ -5206,11 +5206,11 @@ Gespeicherte Bedingungen, welche Bauteile gemeint sind, z. B. „alle tragenden 
 _Avoid_: Filter, Query
 
 **Model View Options (Modellansichtsoptionen)**:
-Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll), dazu je Bauteilart, deren Component Module Stufen nennt, `display` (`window.display`, `door.display`: `detailed` detailliert, `simplified` vereinfacht). Mitgeliefert: „Detailliert“ und „Übersicht“; ein älteres Projekt bekommt sie beim Öffnen (#579). Die gewählten Optionen gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält; 3D und Mengen ändern sie nie.
+Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll), dazu je Bauteilart, deren Component Module Stufen nennt, `display` (`window.display`, `door.display`: `detailed` detailliert, `simplified` vereinfacht). Mitgeliefert: „Detailliert“ und „Übersicht“; ein älteres Projekt bekommt sie beim Öffnen (#579). Eine der Kombinationen einer Saved View (`modelViewOptionsRef`), gewählt je View; am Grundriss eines Geschosses gilt die Wahl für die Sitzung. 3D und Mengen ändern sie nie.
 _Avoid_: Detail Level, LOD, Detailgrad, Model View Settings
 
 **Override Rule (Override-Regel)**:
-Eintrag in `cad/override-rules.json`, der ein Criteria Set (`criteriaSetRef`) mit einer Darstellung verbindet: Stift (`pen`), Farbe (`color`), Füllung (`fill`), Linientyp (`lineTypeRef`), Sichtbarkeit (`visibility`), je nur wenn genannt. Ändert nur die Darstellung im Grundriss, nie das Bauteil, seine Geometrie oder 3D. Mehrere gelten in fester Reihenfolge, die spätere gewinnt Feld für Feld; sie kommen nach Stiftset und Umbau-Filter und vor dem View Override. Die gewählten Regeln gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält.
+Eintrag in `cad/override-rules.json`, der ein Criteria Set (`criteriaSetRef`) mit einer Darstellung verbindet: Stift (`pen`), Farbe (`color`), Füllung (`fill`), Linientyp (`lineTypeRef`), Sichtbarkeit (`visibility`), je nur wenn genannt. Ändert nur die Darstellung im Grundriss, nie das Bauteil, seine Geometrie oder 3D. Mehrere gelten in fester Reihenfolge, die spätere gewinnt Feld für Feld; sie kommen nach Stiftset und Umbau-Filter und vor dem View Override. Eine Saved View speichert ihre Regeln mit der Reihenfolge (`overrideRuleRefs`); am Grundriss eines Geschosses gilt die Wahl für die Sitzung.
 _Avoid_: Graphic Override Rule, Override-Kombination
 
 **View**:
@@ -5230,7 +5230,7 @@ Die Linie im Grundriss, aus der eine Section oder Elevation entsteht, mit Verwei
 _Avoid_: Schnittlinie (allein), Section Line
 
 **Saved View (Ausschnitt)**:
-View mit festgehaltenem Ausschnitt, Maßstab und Darstellung (Layer-Kombination, Stiftset, Override-Regeln, View Overrides); statt auf eine benannte Kombination zu verweisen, kann sie eigene Werte nur für sich haben („Eigene Einstellungen“). Eine View hat beliebig viele, je eine Datei unter `saved-views/`; auch die KI legt sie an und stellt sie ein. M14 setzt sie auf Layouts. Nur eine Saved View auf einem Layout hält einen Model Branch im Projekt; die Branch-Wahl einer offenen View ist nutzerlokal.
+View mit festgehaltenem Ausschnitt, Maßstab und Darstellung: Stiftset, Layer-Kombination, Umbau-Filter, Modellansichtsoptionen, Override-Regeln und Stil. Die View Overrides gehören zur View und gelten in allen ihren Saved Views. Eine Umstellung bleibt erst, wenn man sie speichert; statt auf eine benannte Kombination zu verweisen, kann sie eigene Werte nur für sich haben („Eigene Einstellungen“). Eine View hat beliebig viele, je eine Datei unter `saved-views/`; auch die KI legt sie an und stellt sie ein. M14 setzt sie auf Layouts. Nur eine Saved View auf einem Layout hält einen Model Branch im Projekt; die Branch-Wahl einer offenen View ist nutzerlokal.
 
 **Layout (Plan)**:
 Blatt mit Title Block, auf dem Saved Views platziert sind. „Plan“ meint in der UI immer das Layout.
@@ -5296,7 +5296,7 @@ _Avoid_: Mode, Modus (das ist der AI Interaction Mode), Bearbeitungsmodus
 Auswahl der gerade gezeigten View, die eine Komponente außerhalb der Views liest und ändert, z. B. das Panel *Suchen & Auswählen*, mit dem Storey, den die View zeigt (`SelectionTarget`).
 
 **Navigator**:
-Panel links mit den *Views* und *Saved Views* des Projekts und den *View Overrides* der gewählten View, später auch Layouts und Plansets. Ein Klick wählt einen Eintrag, ein Doppelklick öffnet ihn als Tab in der Mitte; jede Saved View hat ihren eigenen. Das Kontextmenü benennt eine Saved View um, dupliziert und löscht sie (`app/src/workspace/NavigatorPanel.tsx`).
+Panel links mit den *Views* und *Saved Views* des Projekts und den *View Overrides* der gewählten View, darunter die Einstellungen der gewählten Saved View; Layouts und Plansets kommen mit M14. Ein Klick wählt einen Eintrag, ein Doppelklick öffnet ihn als Tab in der Mitte; jede Saved View hat ihren eigenen. Das Kontextmenü benennt eine Saved View um, dupliziert und löscht sie (`app/src/workspace/NavigatorPanel.tsx`).
 _Avoid_: Projektbaum, Ausschnitt-Mappe
 
 **Infobox**:
@@ -5404,7 +5404,7 @@ Fetch, dann den Upstream in den aktuellen Model Branch bringen: ohne eigene neue
 _Avoid_: Download, Sync
 
 **View auf einem Branch**:
-View, die einen Model Branch ohne Checkout zeigt. Ist er nicht der aktuelle, ist sie nur lesbar und zeigt den Stand seines letzten Commits.
+View, die einen Model Branch ohne Checkout zeigt. Ist er nicht der aktuelle, ist sie nur lesbar und zeigt den Stand seines letzten Commits. Welcher Branch zu welcher View offen ist, bleibt nutzerlokal und über einen Neustart erhalten.
 
 **Aus Branch übernehmen**:
 Ausgewählte Bauteile aus einer View auf einem anderen Branch in den aktuellen holen; eine Änderung des Project Kernel mit Undo Step, kein Merge.
