@@ -33,6 +33,7 @@ import { useHostPick } from "./HostPick";
 import type { InputAids } from "./InputAids";
 import { useLayerEntries } from "./LayerEntries";
 import { markedOf, touchedBy, useMarquee, useMarqueeSubjects } from "./Marquee";
+import { usePartInfobox } from "./PartInfobox";
 import type { PetPaletteEntry } from "./PetPalette";
 import { useObjectSettingsDialog, useToolPresetsDialog } from "./ObjectSettingsDialog";
 import { REFERENCE_SIDE_ACTION } from "./ReferenceSide";
@@ -382,7 +383,7 @@ export function useTools({
     return keptPoints.length > 0;
   };
   /** Opens the settings dialog for the components `entityIds`, e.g. walls, slabs, windows. */
-  const openSettings = useObjectSettingsDialog(onChanged);
+  const openSettings = useObjectSettingsDialog(onChanged, selection.select);
   // The dialog „Werkzeug-Voreinstellungen“, which each tool opens for its own.
   useToolPresetsDialog();
   /** Opens the dialog „Kommentar“ for the components `entityIds` (#383). */
@@ -669,6 +670,14 @@ export function useTools({
   useWindowInfobox({
     selection,
     openings: scene.openings,
+    hidden: hidden.includes("window"),
+    onChange: cancelEdit,
+    handleChange,
+  });
+
+  // The fields of the infobox for the selected detail promoted out of a window or door (#648).
+  usePartInfobox({
+    selection,
     hidden: hidden.includes("window"),
     onChange: cancelEdit,
     handleChange,

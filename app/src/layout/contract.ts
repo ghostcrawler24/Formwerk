@@ -470,6 +470,8 @@ export interface InfoboxLengthField {
   /** Whether it cannot be changed here; `note` then says why, e.g. „Dicke aus dem Aufbau“. */
   readonly readOnly?: boolean;
   readonly note?: string;
+  /** Whether it has its value from the type of a window or door (#648): marked; `note` names it. */
+  readonly inherited?: boolean;
   /** Whether it takes 0 and less as well, e.g. „Versatz“ to the Storey. */
   readonly signed?: boolean;
   /** For a value that overrides the type of a window or door (#345): marked, see {@link InfoboxOverride}. */
@@ -528,6 +530,8 @@ export interface InfoboxChoiceField {
    */
   readonly readOnly?: boolean;
   readonly note?: string;
+  /** Whether it has its value from the type of a window or door (#648): marked; `note` names it. */
+  readonly inherited?: boolean;
   /** For a value that overrides the type of a window or door (#345): marked, see {@link InfoboxOverride}. */
   readonly override?: InfoboxOverride;
 }
@@ -544,6 +548,8 @@ export interface InfoboxLinksField {
   /** Name of the field, e.g. „Issues“. */
   readonly label: string;
   readonly links: readonly InfoboxLink[];
+  /** Whether the infobox breaks into rows while it shows the field, instead of scrolling (#648). */
+  readonly wraps?: boolean;
   readonly onOpen: (key: string) => void;
 }
 

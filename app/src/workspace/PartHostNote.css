@@ -1,0 +1,7 @@
+/* The host of a promoted detail and its type (#648), above the fields of the settings dialog. */
+.part-host {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+}

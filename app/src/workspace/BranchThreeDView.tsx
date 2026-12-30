@@ -16,6 +16,7 @@ import { branchThreeDTitle } from "./BranchViews";
 import { CompareHead } from "./CompareHead";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { requestBranchSwitch } from "./GitBranches";
+import { useBranchPartInfobox } from "./PartInfobox";
 import { ReadOnlyBand } from "./ReadOnlyBand";
 import { useSelection } from "./Selection";
 import { THREE_D_VIEW } from "./ThreeDView";
@@ -33,7 +34,8 @@ import "./BranchThreeDView.css";
  * dropped by the workspace once the branch is deleted, with the 3D view of the current branch
  * shown instead. A click selects like in the 3D view (Shift adds or takes
  * out), shown highlighted and in the hint text; nothing changes the project, there is no
- * settings dialog and no Edit Action. Its selection is its own.
+ * settings dialog and no Edit Action. The infobox shows a promoted detail as the 3D view does, read
+ * only (#648). Its selection is its own.
  *
  * Its head has the parts of the Compare Mode as the 3D view has (#394, {@link CompareHead}):
  * while `compare` is on, the model is drawn in `compareColors` by its comparison, the last commit
@@ -90,6 +92,7 @@ export function BranchThreeDView({
     contract.setStatus("hint", selection.hint);
     return () => contract.setStatus("hint", null);
   }, [contract, selection.hint]);
+  useBranchPartInfobox({ branch, selection, meshes: scene.meshes });
   const viewportComparison = useViewportComparison(compare, compareColors);
 
   return (

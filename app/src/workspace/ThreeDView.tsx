@@ -29,6 +29,7 @@ import { useDetailActions, useDetailMenu } from "./DetailActions";
 import { useHostPick } from "./HostPick";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
+import { usePartInfobox } from "./PartInfobox";
 import { useSelection } from "./Selection";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { ViewHead } from "./ViewHead";
@@ -86,6 +87,9 @@ const DISPLAY_MODES: readonly { mode: ModelDisplayMode; label: string }[] = [
  * on a window or door with its details to promote, the one under the pointer first, on a promoted
  * detail with „Detail zurücknehmen“, on every one with „Eigenschaften“. On a component on a locked
  * Layer it opens nothing.
+ *
+ * The infobox shows the values of the one promoted detail selected (#648, see
+ * {@link usePartInfobox}), and of no other component.
  *
  * Over the view it draws the pointer of the floor plan (#276), `pointerStyle`, the one the
  * working environment chose.
@@ -154,7 +158,7 @@ export function ThreeDView({
   // What „Kopieren“ and „Ausschneiden“ take of the selection.
   const limited = useMarqueeSubjects(selection, within, marked);
   /** Opens the settings dialog for the components `entityIds`. */
-  const openSettings = useObjectSettingsDialog(onChanged);
+  const openSettings = useObjectSettingsDialog(onChanged, selection.select);
   // No tool to stop here before „Ausschneiden“ or „Einfügen“.
   useClipboardActions({
     storeyId: pasteStoreyId,
@@ -190,6 +194,7 @@ export function ThreeDView({
   const nestable = useNestableComponents();
   const hostPick = useHostPick();
   useBlockMoveActions({ ids: selection.ids, nestable, before: hostPick.cancel, handleChange });
+  usePartInfobox({ selection, onChange: hostPick.cancel, handleChange });
   const details = useDetailComponents();
   useDetailActions({
     ids: selection.ids,

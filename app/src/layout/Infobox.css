@@ -27,6 +27,15 @@
   overflow-y: hidden;
 }
 
+/* The fields of a promoted detail (#648) break into rows, each as high as the one row. */
+.infobox.infobox-rows {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  height: auto;
+  min-height: 32px;
+  padding: 3px 12px;
+}
+
 /* A low bar, so that it cuts off no field of the row, whose height stays the same with it. */
 .infobox::-webkit-scrollbar {
   height: 6px;
@@ -106,6 +115,12 @@
   gap: 2px;
   align-items: center;
   border-bottom: 2px solid var(--accent);
+}
+
+/* A value from the type of a window or door (#648), marked weaker than one that overrides it. */
+.infobox-inherited {
+  flex: none;
+  border-bottom: 2px dotted var(--dim);
 }
 
 /* Links after their label (#413), e.g. the issues of the selected component: plain text like a

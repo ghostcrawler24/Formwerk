@@ -6,7 +6,8 @@
 //!   Laibungsflächen zählen ebenso beide Schenkel, die Laibung je nur am fernen Ende. Die
 //!   Fläche beim Bogen- und Rundfenster die echte unter dem Bogen bzw. im Kreis (#439), ebenso
 //!   `openingArea`.
-//! - `frameWidth`, `frameHeight`: das Rahmenmaß, das Rohbaumaß abzüglich der Einbaufuge ringsum.
+//! - `frameWidth`, `frameHeight`: das Rahmenmaß, das Rohbaumaß abzüglich der Einbaufuge ringsum;
+//!   beim Eckfenster beider Schenkel, je ohne Fuge an der Ecke, die Breite als Summe.
 //! - `glassArea`: bei einem Fenster die Summe seiner Felder (Glas ohne Flügelrahmen), soweit sie
 //!   unter dem Bogen bzw. im Kreis liegen (#439), bei einer
 //!   Tür die der Glasausschnitte aller Blätter bzw. der Blätter bei Ganzglas; leeres Fenster und
@@ -73,7 +74,8 @@ pub(super) fn add_typed(
     // The true area under an arch or of a circle (#439).
     let rough_area: f64 = legs.iter().map(|leg| leg.outline().area()).sum();
     let glass: f64 = legs.iter().map(|leg| glass_area(leg)).sum();
-    let [frame_width, frame_height] = opening.frame_size();
+    let frame_width: f64 = legs.iter().map(|leg| leg.frame_size()[0]).sum();
+    let [_, frame_height] = opening.frame_size();
     let has_frame = opening
         .window()
         .is_none_or(|window| window.frame().is_some());

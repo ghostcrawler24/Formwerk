@@ -31,6 +31,7 @@ import type { InputAids } from "./InputAids";
 import { MEASURE_TOOL, useMeasureTool } from "./MeasureTool";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { OverlayChoice, overlayBranches, useOverlays } from "./Overlays";
+import { useBranchPartInfobox } from "./PartInfobox";
 import type { PointerField } from "./PointerField";
 import { PointerInput } from "./PointerInput";
 import { ReadOnlyBand } from "./ReadOnlyBand";
@@ -75,7 +76,8 @@ import "./BranchFloorPlan.css";
  * M; the others stand greyed out in the toolbar and their keys do nothing, nor do Entf and the
  * Edit Actions but „Kopieren“. With exactly one component selected, the infobox shows its values
  * on the branch (`branchObjectParameters`), every field read only (see
- * {@link useBranchInfobox}). A double click on a component, Strg+T with a selection and
+ * {@link useBranchInfobox}, for a promoted detail {@link useBranchPartInfobox}). A double click on
+ * a component, Strg+T with a selection and
  * „Eigenschaften“ open the settings dialog with the values on the branch, only to look at
  * (#472, see {@link useObjectSettingsDialog}). „Alles zeigen“ and Pos1 show the whole plan.
  * While it is shown, its selection is the one `selectionTargets` hands to the panels (#385,
@@ -148,7 +150,10 @@ export function BranchFloorPlan({
 
   const overlays = useOverlays({ storeyId: storey.id, overlaid, seen: seenBranches, reload });
   // Only to look at: nothing in the dialog changes the project.
-  const openDialog = useObjectSettingsDialog(() => {});
+  const openDialog = useObjectSettingsDialog(
+    () => {},
+    (entityIds) => tools.selection.select(entityIds),
+  );
   const openSettings = (entityIds: readonly string[]) =>
     openDialog(entityIds, { name: branch, scene });
   const tools = useReadOnlyTools({ scene, aids, openSettings });
@@ -163,6 +168,7 @@ export function BranchFloorPlan({
     reveal,
   );
   useBranchInfobox({ branch, selection: tools.selection, scene });
+  useBranchPartInfobox({ branch, selection: tools.selection, meshes: scene.meshes });
   const pointer = usePointerState({ aids, preview: tools.preview, tool: null });
   const [showAllSignal, setShowAllSignal] = useState(0);
   const showAll = () => setShowAllSignal((signal) => signal + 1);
