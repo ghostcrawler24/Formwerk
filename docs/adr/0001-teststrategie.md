@@ -10,7 +10,7 @@ Fachlogik wird **über den Project Kernel mit Fixture-Projekten** getestet (Seam
 
 Unter dem Kernel gibt es eine Seam für die Geometrie, aber nur für das, was die Engine selbst entscheidet: die **Prüfungen vor OpenCascade** (Mindest- und Höchstmaße, waagerechte Achse), ohne die eine Ausnahme von OpenCascade den Prozess beendet ([ADR 0002](0002-opencascade-binding-und-build.md#triangulierung-und-ausnahmen)). Die Tests in `crates/geometry-occt/tests/` laden ein Fixture-Projekt über den Kernel, bauen die Wände mit `OpenCascadeEngine` und vergleichen sie mit dem, was der Kernel für dieselbe Wand ableitet; jede Prüfung vor OpenCascade hat einen Test mit ungültiger Eingabe. Was gültig ist, legt weiter der Kernel fest. Beschlossen am 17.10.2026 in der Spec von M1 ([#15](https://github.com/ghostcrawler24/Formwerk/issues/15)), mit der Aufteilung der Geometrie nach [ADR 0003](0003-trait-und-umsetzung-in-getrennten-crates.md).
 
-Dazu kommen **Vertragstests** in `geometry` (`geometry::contract`), die jede Engine bestehen muss: Bauteil-ID am Mesh, Indizes im Bereich, Normalen mit Länge 1, Hüllquader und Volumen passend zur Wand. `geometry` führt sie mit einer Test-Engine ohne OpenCascade aus, `geometry-occt` mit `OpenCascadeEngine`, eine spätere Engine in ihrem eigenen Crate mit sich selbst.
+Dazu kommen **Vertragstests** in `geometry` (`geometry::contract`), die jede Engine bestehen muss: Bauteil-ID am Mesh, Indizes im Bereich, Normalen mit Länge 1, Hüllquader und Volumen passend zur Wand, Modellkanten auf dem Mesh. `geometry` führt sie mit einer Test-Engine ohne OpenCascade aus, `geometry-occt` mit `OpenCascadeEngine`, eine spätere Engine in ihrem eigenen Crate mit sich selbst.
 
 ## Seam D: End-to-End der laufenden Tauri-App, nur „Fertig, wenn“
 

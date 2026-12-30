@@ -318,7 +318,17 @@ impl GeometryEngine for FakeEngine {
                 .collect(),
             indices: [0, 1, 2].repeat(groups.len()),
             groups,
+            // The three sides of the triangle.
+            edges: [start, end, end, top, top, start]
+                .concat()
+                .iter()
+                .map(|&value| value as f32)
+                .collect(),
         })
+    }
+
+    fn geometry_version(&self) -> u32 {
+        1
     }
 }
 

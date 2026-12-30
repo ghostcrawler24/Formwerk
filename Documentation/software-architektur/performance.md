@@ -773,7 +773,8 @@ flowchart TD
   wird zu `applyDelta`: eine `Map<entityId, { group, geometry, edges, cacheKey }>` hält den
   Bestand.
 - `EdgesGeometry` nur für neue/geänderte Entities rechnen. Noch besser: die Kanten im Backend
-  aus den OCCT-Kanten liefern; die kennt OCCT ohnehin.
+  aus den OCCT-Kanten liefern; die kennt OCCT ohnehin. Die Geometry Engine liefert sie seit
+  [#617](https://github.com/ghostcrawler24/Formwerk/issues/617) am Anzeige-Mesh (`DisplayMesh.edges`).
 - `Viewport.setScene` ([Viewport.ts:429-451](../../app/src/viewport/Viewport.ts#L429-L451)):
   `structuredClone` streichen (die Daten gehören nach dem Empfang ohnehin dem Viewport),
   Schraffuren und Linien-Meshes pro Entity cachen.

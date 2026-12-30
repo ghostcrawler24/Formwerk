@@ -3,7 +3,8 @@
 //! neutral wall code.
 
 use geometry::{
-    DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Plane, Profile, Solid, contract,
+    DisplayMesh, FaceGroup, GeometryEngine, GeometryError, Plane, Profile, Segment, Solid,
+    circle_through, contract,
 };
 
 /// Largest distance between two points of a trim's cut that count as one corner of its cut
@@ -15,14 +16,17 @@ const CORNER_TOLERANCE: f64 = 1e-9;
 /// arc: one rectangle or parallelogram per chord, in the group of its segment's name, then
 /// the bottom face and the top face. Every face has its own vertices, corners run
 /// counter-clockwise seen from outside, normals point outwards, and each face is
-/// triangulated by ear clipping.
+/// triangulated by ear clipping. Its model edges are the chords at the bottom and the top and
+/// one edge along the vector at each corner of the profile where the faces on either side meet
+/// at [`contract::CREASE_ANGLE`] or more.
 ///
 /// Booleans only for the cases of the contract: a union of solids that do not touch
 /// keeps both meshes, and a difference whose subtracted solid lies inside the other adds
 /// the subtracted mesh turned inside out, as the faces of a cavity. A trim clips every face
 /// at the plane and closes the cut with the cut face, for planes through no corner of the
-/// solid that leave every face in one piece and cut it without a hole. A placed solid moves
-/// the corners of its faces into place.
+/// solid that leave every face in one piece and cut it without a hole; its edges are clipped
+/// too, and the outline of the cut face adds its own. A placed solid moves the corners of its
+/// faces and the ends of its edges into place.
 pub struct PrismEngine;
 
 impl GeometryEngine for PrismEngine {
@@ -33,13 +37,28 @@ impl GeometryEngine for PrismEngine {
                 .collect(),
             ..GroupedMesh::default()
         };
-        let mut faces = Vec::new();
-        add_solid(&mut faces, solid, false, contract::CHORD_TOLERANCE / 10.0);
-        for face in &faces {
+        let mut body = Body::default();
+        add_solid(&mut body, solid, false, contract::CHORD_TOLERANCE / 10.0);
+        for face in &body.faces {
             mesh.add_face(face);
         }
+        mesh.edges = (body.edges.iter())
+            .flat_map(|&(from, to)| [from, to].concat())
+            .map(|value| value as f32)
+            .collect();
         Ok(mesh.finish(entity_id))
     }
+
+    fn geometry_version(&self) -> u32 {
+        1
+    }
+}
+
+/// The faces and the model edges of a solid.
+#[derive(Default)]
+struct Body {
+    faces: Vec<Face>,
+    edges: Vec<Edge>,
 }
 
 /// A plane face of the solid: the name of its group and its corners, counter-clockwise
@@ -52,13 +71,14 @@ struct Face {
 /// A straight edge from its first point to its second.
 type Edge = ([f64; 3], [f64; 3]);
 
-/// A display mesh being built: its vertices and, per name in the order of
-/// [`Solid::face_names`], the triangles of that name.
+/// A display mesh being built: its vertices, per name in the order of
+/// [`Solid::face_names`] the triangles of that name, and its model edges.
 #[derive(Default)]
 struct GroupedMesh {
     positions: Vec<f32>,
     normals: Vec<f32>,
     groups: Vec<(String, Vec<u32>)>,
+    edges: Vec<f32>,
 }
 
 impl GroupedMesh {
@@ -105,12 +125,13 @@ impl GroupedMesh {
             normals: self.normals,
             indices,
             groups,
+            edges: self.edges,
         }
     }
 }
 
-/// Adds the faces of `solid` to `faces`, turned inside out if `inverted`.
-fn add_solid(faces: &mut Vec<Face>, solid: &Solid, inverted: bool, chord_tolerance: f64) {
+/// Adds the faces of `solid`, turned inside out if `inverted`, and its edges to `body`.
+fn add_solid(body: &mut Body, solid: &Solid, inverted: bool, chord_tolerance: f64) {
     match solid {
         Solid::Extrude {
             profile,
@@ -146,7 +167,7 @@ fn add_solid(faces: &mut Vec<Face>, solid: &Solid, inverted: bool, chord_toleran
                 if inverted {
                     corners.reverse();
                 }
-                faces.push(Face {
+                body.faces.push(Face {
                     name: name.to_string(),
                     corners,
                 });
@@ -159,20 +180,33 @@ fn add_solid(faces: &mut Vec<Face>, solid: &Solid, inverted: bool, chord_toleran
                 );
             }
             add_face(&names.bottom, bottom.iter().rev().copied().collect());
-            add_face(&names.top, top);
+            add_face(&names.top, top.clone());
+            for corner in 0..corners.len() {
+                let next = (corner + 1) % corners.len();
+                body.edges.push((bottom[corner], bottom[next]));
+                body.edges.push((top[corner], top[next]));
+            }
+            for [x, y] in creases(profile, *vector) {
+                let foot = [x, y, profile.z];
+                body.edges.push((foot, add(foot, *vector)));
+            }
         }
         Solid::Union(first, second) => {
-            add_solid(faces, first, inverted, chord_tolerance);
-            add_solid(faces, second, inverted, chord_tolerance);
+            add_solid(body, first, inverted, chord_tolerance);
+            add_solid(body, second, inverted, chord_tolerance);
         }
         Solid::Difference(kept, subtracted) => {
-            add_solid(faces, kept, inverted, chord_tolerance);
-            add_solid(faces, subtracted, !inverted, chord_tolerance);
+            add_solid(body, kept, inverted, chord_tolerance);
+            add_solid(body, subtracted, !inverted, chord_tolerance);
         }
         Solid::Placed { solid, placement } => {
-            let mut placed = Vec::new();
+            let mut placed = Body::default();
             add_solid(&mut placed, solid, inverted, chord_tolerance);
-            faces.extend(placed.into_iter().map(|face| {
+            body.edges.extend(
+                (placed.edges.into_iter())
+                    .map(|(from, to)| (placement.point(from), placement.point(to))),
+            );
+            body.faces.extend(placed.faces.into_iter().map(|face| {
                 Face {
                     corners: face
                         .corners
@@ -184,12 +218,12 @@ fn add_solid(faces: &mut Vec<Face>, solid: &Solid, inverted: bool, chord_toleran
             }));
         }
         Solid::Trim { solid, plane, name } => {
-            let mut trimmed = Vec::new();
+            let mut trimmed = Body::default();
             add_solid(&mut trimmed, solid, inverted, chord_tolerance);
             // The cut runs along the plane from where a face leaves the kept side to where
             // it comes back; the cut face runs the other way round along the same edges.
             let mut cut_edges = Vec::new();
-            for face in trimmed {
+            for face in trimmed.faces {
                 let (corners, edges) = clipped(&face.corners, plane);
                 cut_edges.extend(
                     edges
@@ -197,16 +231,61 @@ fn add_solid(faces: &mut Vec<Face>, solid: &Solid, inverted: bool, chord_toleran
                         .map(|(leaving, entering)| (entering, leaving)),
                 );
                 if corners.len() >= 3 {
-                    faces.push(Face { corners, ..face });
+                    body.faces.push(Face { corners, ..face });
                 }
             }
+            body.edges
+                .extend((trimmed.edges.into_iter()).filter_map(|edge| clipped_edge(edge, plane)));
+            body.edges.extend(&cut_edges);
             for corners in loops(cut_edges) {
-                faces.push(Face {
+                body.faces.push(Face {
                     name: name.clone(),
                     corners,
                 });
             }
         }
+    }
+}
+
+/// The corners of the profile where the faces its two segments sweep along `vector` meet at
+/// [`contract::CREASE_ANGLE`] or more, measured on the arcs themselves rather than their chords.
+fn creases(profile: &Profile, vector: [f64; 3]) -> Vec<[f64; 2]> {
+    let segments: Vec<([f64; 2], Segment)> = profile.edges().collect();
+    let normal = |(from, segment): ([f64; 2], Segment), at: [f64; 2]| {
+        let direction = match segment {
+            Segment::Line { end } => [end[0] - from[0], end[1] - from[1]],
+            Segment::Arc { through, end } => {
+                let side = turn(from, through, end).signum();
+                match circle_through(from, through, end) {
+                    Some(([x, y], _)) => [(y - at[1]) * side, (at[0] - x) * side],
+                    None => [end[0] - from[0], end[1] - from[1]],
+                }
+            }
+        };
+        try_unit(cross([direction[0], direction[1], 0.0], vector)).unwrap_or_default()
+    };
+    let count = segments.len();
+    (0..count)
+        .filter(|&index| {
+            let at = segments[index].0;
+            let before = normal(segments[(index + count - 1) % count], at);
+            let after = normal(segments[index], at);
+            // The chord between two unit vectors at the angle φ is 2 sin(φ / 2) long.
+            distance(before, after) >= 2.0 * (contract::CREASE_ANGLE.to_radians() / 2.0).sin()
+        })
+        .map(|index| segments[index].0)
+        .collect()
+}
+
+/// The part of the edge behind the plane, if any.
+fn clipped_edge((from, to): Edge, plane: &Plane) -> Option<Edge> {
+    let (a, b) = (plane.signed_distance(from), plane.signed_distance(to));
+    let crossing = [0, 1, 2].map(|axis| from[axis] + (to[axis] - from[axis]) * a / (a - b));
+    match (a <= 0.0, b <= 0.0) {
+        (true, true) => Some((from, to)),
+        (true, false) => Some((from, crossing)),
+        (false, true) => Some((crossing, to)),
+        (false, false) => None,
     }
 }
 
