@@ -1375,7 +1375,7 @@ backend_commands! {
     fn set_view_override(
         view_id: String,
         entity_ids: Vec<String>,
-        settings: Vec<ParameterSetting>,
+        settings: Vec<ParameterSetting>
     ) -> Result<ChangeResult, ErrorMessage>
         => set_view_override(&view_id, &entity_ids, settings);
 
