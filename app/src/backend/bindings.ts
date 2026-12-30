@@ -3507,7 +3507,11 @@ export type ChangedEntityKind = "project" | "object3d" | "storey" | "asset" | "v
 /**
  * A Note under `notes/` (#384).
  */
-"note"
+"note" | 
+/**
+ * A Saved View under `saved-views/` (#578).
+ */
+"savedView"
 /**
  * One entry of a [`CommentThread`].
  */
