@@ -1,0 +1,7 @@
+{
+  "change": {
+    "type": "moveIntoBlock",
+    "entityIds": ["freeform-001"],
+    "hostRef": "window-001"
+  }
+}

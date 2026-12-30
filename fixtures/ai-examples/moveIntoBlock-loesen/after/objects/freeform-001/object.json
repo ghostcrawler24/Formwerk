@@ -1,0 +1,21 @@
+{
+  "id": "freeform-001",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "block",
+  "name": "Flower Box In The Window",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "size": [
+      0.8,
+      0.2,
+      0.2
+    ]
+  }
+}

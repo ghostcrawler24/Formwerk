@@ -38,6 +38,7 @@ impl ComponentModule for GenericObject {
             "Das Objekt sitzt als Subblock (role subblock) in einem Bauteil beliebiger Art (references.hostRef), ohne eigenen Base Storey; die Datei liegt im Ordner seines obersten Blocks (sonst subblockOutsideBlockFolder), und die Hosts bilden keine Schleife (sonst hostCycle).",
             "Das Objekt liegt auf einem Layer des Projekts (layerRef).",
             "Das Objekt ist ein importiertes Mesh (parameters.kind assetReference) und nennt ein bestehendes Asset des Projekts (parameters.assetRef); einen Grundkörper (primitive) kennt es nicht, das ist eine Freiform (freeform).",
+            "In ein Bauteil aufnehmen und herauslösen geht mit moveIntoBlock.",
         ]
     }
 

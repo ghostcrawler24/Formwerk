@@ -7,6 +7,7 @@
 //! shows them as chips, but sends the text as the user wrote it, so what the AI reads is
 //! what the user sees.
 
+use project_kernel::HostChain;
 use serde_json::{Map, Value, json};
 
 use super::ids::record_id;
@@ -107,6 +108,7 @@ pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
             if reference.key.is_some() {
                 unknown.push(reference.text());
             } else {
+                // A Subblock names no Storey: it stands on that of its topmost Block.
                 let on_storey: Vec<&str> = snapshot
                     .objects()
                     .iter()
@@ -115,6 +117,7 @@ pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
                             .storey_references()
                             .iter()
                             .any(|id| id == storey.id())
+                            || HostChain::of(snapshot, object).base_storey() == Some(storey.id())
                     })
                     .map(|object| object.id())
                     .collect();

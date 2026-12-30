@@ -338,7 +338,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Die Freiform sitzt als Subblock (role subblock) in einem Bauteil beliebiger Art (references.hostRef), ohne eigenen Base Storey; die Datei liegt im Ordner ihres obersten Blocks (sonst subblockOutsideBlockFolder), und die Hosts bilden keine Schleife (sonst hostCycle).
 - Die Freiform liegt auf einem Layer des Projekts (layerRef).
 - Die Freiform ist ein Quader: parameters.size nennt Breite, Tiefe und Höhe in Metern, jede größer als 0.
-- Kein Befehl legt eine Freiform an, verschiebt sie im Grundriss oder ändert ihre Größe; ihr Werkzeug ist noch nicht gebaut.
+- Kein Befehl legt eine Freiform an, verschiebt sie im Grundriss oder ändert ihre Größe; ihr Werkzeug ist noch nicht gebaut. In ein Bauteil aufnehmen und herauslösen geht mit moveIntoBlock.
 
 ## Bauteilart `genericObject`
 
@@ -355,6 +355,7 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Das Objekt sitzt als Subblock (role subblock) in einem Bauteil beliebiger Art (references.hostRef), ohne eigenen Base Storey; die Datei liegt im Ordner seines obersten Blocks (sonst subblockOutsideBlockFolder), und die Hosts bilden keine Schleife (sonst hostCycle).
 - Das Objekt liegt auf einem Layer des Projekts (layerRef).
 - Das Objekt ist ein importiertes Mesh (parameters.kind assetReference) und nennt ein bestehendes Asset des Projekts (parameters.assetRef); einen Grundkörper (primitive) kennt es nicht, das ist eine Freiform (freeform).
+- In ein Bauteil aufnehmen und herauslösen geht mit moveIntoBlock.
 
 ## Attributarten
 
@@ -4223,6 +4224,127 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
+### `moveIntoBlock`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "moveIntoBlock",
+    "entityIds": ["freeform-001"],
+    "hostRef": "window-001"
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/freeform-001/freeform-002.json`
+
+```json
+{
+  "id": "freeform-002",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Hook On The Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "freeform-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [0.05, 0.05, 0.1]
+  }
+}
+```
+
+`objects/freeform-001/object.json`
+
+```json
+{
+  "id": "freeform-001",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "block",
+  "name": "Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "size": [0.8, 0.2, 0.2]
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/wall-001/freeform-001.json`
+
+```json
+{
+  "id": "freeform-001",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "window-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [
+      0.8,
+      0.2,
+      0.2
+    ]
+  }
+}
+```
+
+`objects/wall-001/freeform-002.json`
+
+```json
+{
+  "id": "freeform-002",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Hook On The Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "freeform-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [
+      0.05,
+      0.05,
+      0.1
+    ]
+  }
+}
+```
+
+Gelöschte Dateien:
+
+- `objects/freeform-001/freeform-002.json`
+- `objects/freeform-001/object.json`
+
 ### `changeObjectParameters`
 
 #### Beispiel
@@ -4334,6 +4456,127 @@ Dateien nachher (neue und geänderte, vollständig):
 }
 ```
 
+### `moveIntoBlock`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "moveIntoBlock",
+    "entityIds": ["freeform-001"],
+    "hostRef": null
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`objects/wall-001/freeform-001.json`
+
+```json
+{
+  "id": "freeform-001",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Flower Box In The Window",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "window-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [0.8, 0.2, 0.2]
+  }
+}
+```
+
+`objects/wall-001/freeform-002.json`
+
+```json
+{
+  "id": "freeform-002",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Hook On The Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "freeform-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [0.05, 0.05, 0.1]
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`objects/freeform-001/freeform-002.json`
+
+```json
+{
+  "id": "freeform-002",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "subblock",
+  "name": "Hook On The Flower Box",
+  "layerRef": "layer-001",
+  "references": {
+    "hostRef": "freeform-001"
+  },
+  "placement": {
+    "coordinateFrame": "host"
+  },
+  "parameters": {
+    "size": [
+      0.05,
+      0.05,
+      0.1
+    ]
+  }
+}
+```
+
+`objects/freeform-001/object.json`
+
+```json
+{
+  "id": "freeform-001",
+  "recordSchemaVersion": 1,
+  "type": "freeform",
+  "role": "block",
+  "name": "Flower Box In The Window",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground"
+  },
+  "placement": {
+    "coordinateFrame": "project"
+  },
+  "parameters": {
+    "size": [
+      0.8,
+      0.2,
+      0.2
+    ]
+  }
+}
+```
+
+Gelöschte Dateien:
+
+- `objects/wall-001/freeform-001.json`
+- `objects/wall-001/freeform-002.json`
+
 ## Begriffe
 
 **Project Entity**:
@@ -4417,7 +4660,7 @@ _Avoid_: Host Object
 _Avoid_: Child Object
 
 **hostRef**:
-Feld `references.hostRef` eines Subblocks mit der ID seines Hosts, eines Bauteils beliebiger Art. Von Host zu Host führt es zum obersten Block (Host-Kette). Eine Schleife ist der Validation Error `hostCycle`, eine Datei außerhalb des Ordners des obersten Blocks `subblockOutsideBlockFolder`, ein Block mit `hostRef` `blockWithHost`. „In Block aufnehmen“ setzt es bei Freiform und Objekt, „Aus Block lösen“ entfernt es ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
+Feld `references.hostRef` eines Subblocks mit der ID seines Hosts, eines Bauteils beliebiger Art. Von Host zu Host führt es zum obersten Block (Host-Kette). Eine Schleife ist der Validation Error `hostCycle`, eine Datei außerhalb des Ordners des obersten Blocks `subblockOutsideBlockFolder`, ein Block mit `hostRef` `blockWithHost`. „In Block aufnehmen“ setzt es bei Freiform und Objekt, „Aus Block lösen“ entfernt es (Befehl `moveIntoBlock`; ein Fenster oder eine Tür hängt `rehostOpening` um) ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
 _Avoid_: Parent, parentRef
 
 **Freeform (Freiform)**:

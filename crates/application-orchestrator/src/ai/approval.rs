@@ -28,7 +28,7 @@ use serde_json::Value;
 
 use super::AiMode;
 use super::change_set::{
-    AiEntryChange, AiEntryStatus, AiSetEntry, ChangeSet, EntryCheck, SetEntry,
+    AiEntryChange, AiEntryStatus, AiSetEntry, ChangeSet, EntryCheck, SetEntry, host_references,
 };
 use super::chat::SetOutcome;
 use super::lock_question::AiLockQuestion;
@@ -431,7 +431,7 @@ impl Orchestrator {
             &self.plan_pen_sets,
             self.renovation_filter,
             &self.component_sources,
-            &project.scenes,
+            (&project.snapshot, &project.scenes),
             &undecided,
             &self.profiler,
         );
@@ -548,8 +548,8 @@ impl OpenSet {
     }
 
     /// Builds the preview of the valid ones of the entries `undecided`, checked on the
-    /// project with the scenes `scenes`, its components those of the walls and of the kinds
-    /// among `sources`.
+    /// project `before` with its scenes `scenes`, its components those of the walls and of the
+    /// kinds among `sources`.
     // The profiler comes on top of everything the scenes are made of.
     #[allow(clippy::too_many_arguments)]
     fn build_preview(
@@ -558,7 +558,7 @@ impl OpenSet {
         pen_sets: &PlanPenSets,
         renovation_filter: RenovationFilter,
         sources: &ComponentSources,
-        scenes: &ProjectScenes,
+        (before, scenes): (&ProjectSnapshot, &ProjectScenes),
         undecided: &[usize],
         profiler: &Profiler,
     ) {
@@ -568,6 +568,7 @@ impl OpenSet {
             .checked_snapshot(profiler)
             .expect("the set was just checked")
             .clone();
+        mark_hosts(&mut proposed, [&after, before]);
         let after = self.meshes.scenes(
             &StatePainter {
                 engine,
@@ -581,7 +582,7 @@ impl OpenSet {
             &profiler.derived(&after),
             Progress::none(),
         );
-        mark_hosts(&mut proposed, [&after, scenes]);
+        mark_partners(&mut proposed, [&after, scenes]);
         let shown = |id: &str| match proposed.get(id) {
             Some(AiProposed::Deleted) | None => None,
             Some(&kind) => Some(kind),
@@ -656,23 +657,32 @@ fn proposed(entries: &[SetEntry], undecided: &[usize]) -> BTreeMap<String, AiPro
     proposed
 }
 
-/// Marks the walls of the proposed windows and doors among the openings of `scenes` (after
-/// and before) changed, unless they are proposed themselves: a window or door changes the
-/// hole in its wall and, as a corner window, in its partner wall, so the preview shows them
-/// as they would be (Story 32).
-fn mark_hosts(proposed: &mut BTreeMap<String, AiProposed>, scenes: [&ProjectScenes; 2]) {
-    let hosts: Vec<String> = scenes
+/// Marks the hosts of the proposed components in `snapshots` (after and before), up to the
+/// topmost Block, changed, unless they are proposed themselves: what sits in a component
+/// changes it, as a window the hole in its wall, so the preview shows them as they would be
+/// (Story 32, #649).
+fn mark_hosts(proposed: &mut BTreeMap<String, AiProposed>, snapshots: [&ProjectSnapshot; 2]) {
+    let hosts = snapshots.map(|snapshot| {
+        let ids = proposed.keys().map(String::as_str);
+        host_references(snapshot, ids)
+    });
+    for host in hosts.into_iter().flatten() {
+        proposed.entry(host).or_insert(AiProposed::Updated);
+    }
+}
+
+/// Marks the partner walls of the proposed corner windows among the openings of `scenes` (after
+/// and before) changed, unless they are proposed themselves: the hole goes through them too.
+fn mark_partners(proposed: &mut BTreeMap<String, AiProposed>, scenes: [&ProjectScenes; 2]) {
+    let partners: Vec<String> = scenes
         .iter()
         .flat_map(|scenes| &scenes.per_storey)
         .flat_map(|scene| scene.openings.iter().flatten())
         .filter(|opening| proposed.contains_key(&opening.entity_id))
-        .flat_map(|opening| {
-            let partner = opening.corner.as_ref().map(|corner| &corner.partner_id);
-            std::iter::once(&opening.host_id).chain(partner).cloned()
-        })
+        .filter_map(|opening| Some(opening.corner.as_ref()?.partner_id.clone()))
         .collect();
-    for host in hosts {
-        proposed.entry(host).or_insert(AiProposed::Updated);
+    for partner in partners {
+        proposed.entry(partner).or_insert(AiProposed::Updated);
     }
 }
 

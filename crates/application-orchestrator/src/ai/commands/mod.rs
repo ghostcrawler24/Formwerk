@@ -15,6 +15,7 @@
 //! registration.
 
 mod door;
+mod freeform;
 mod general;
 mod opening;
 mod slab;
@@ -204,13 +205,14 @@ static REGISTRATIONS: &[&AiRegistration] = &[
     &slab::SLAB,
     &door::DOOR,
     &opening::OPENING,
+    &freeform::FREEFORM,
     &WITHOUT_COMMANDS,
 ];
 
-/// The kinds with no command of their own yet: the AI changes their components with the
+/// The kinds with no command of their own yet, at present none: the AI changes their components with the
 /// general ones. A kind that gets a command leaves this list for a file of its own.
 static WITHOUT_COMMANDS: AiRegistration = AiRegistration {
-    kinds: &[ComponentKind::Freeform, ComponentKind::GenericObject],
+    kinds: &[],
     listed_first: false,
     commands: &[],
 };

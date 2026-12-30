@@ -16,6 +16,10 @@ use support::{FakeEngine, UserDataFolder, orchestrator_with};
 const OPENINGS: &str = "ai-example-projects/raum-mit-oeffnungen";
 /// The same room with slab-001 and without openings.
 const SLAB: &str = "ai-example-projects/raum-mit-decke";
+/// freeform-001 standing alone beside wall-001 with window-001.
+const FREEFORM: &str = "ai-example-projects/freiform-und-fenster";
+/// generic-chair-001, an Objekt standing alone.
+const OBJECT: &str = "valid-generic-object-asset-reference";
 
 /// What the AI gets for the patch `operations` on the file `path` of the project `fixture`.
 fn patched(fixture: &str, path: &str, operations: Value) -> AiToolResult {
@@ -136,6 +140,22 @@ fn nested_values_of_window_and_door_have_a_command_and_their_place_in_the_wall_a
     let centre = "/parameters/opening/centerDistanceAlongHost";
     assert_command(OPENINGS, window, centre, json!(2.1), Some("moveOpenings"));
     assert_command(OPENINGS, door, "/name", json!("Haustür"), None);
+}
+
+/// A window or door goes into another wall, a Freiform or an Objekt into any component (#649).
+#[test]
+fn the_host_of_an_opening_has_another_command_than_that_of_a_freeform_or_an_object() {
+    let host = "/references/hostRef";
+    let rehost = Some("rehostOpening");
+    let window = "objects/wall-001/window-001.json";
+    assert_command(OPENINGS, window, host, json!("wall-004"), rehost);
+    let door = "objects/wall-002/door-001.json";
+    assert_command(OPENINGS, door, host, json!("wall-004"), rehost);
+    let into_block = Some("moveIntoBlock");
+    let freeform = "objects/freeform-001/object.json";
+    assert_command(FREEFORM, freeform, host, json!("wall-001"), into_block);
+    let object = "objects/generic-chair-001/object.json";
+    assert_command(OBJECT, object, host, json!("wall-001"), into_block);
 }
 
 #[test]

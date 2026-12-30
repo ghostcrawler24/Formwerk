@@ -15,8 +15,8 @@ use super::change_set::{EntryProposal, Proposal};
 use super::registry::RegisteredAiTool;
 use super::schema::json_schema;
 use crate::{
-    CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
-    NewWindow, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost, OpeningTypeSave,
+    CadAttributeEdit, CornerMove, MoveIntoBlock, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout,
+    NewWall, NewWindow, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost, OpeningTypeSave,
     OpeningTypeValue, ParameterSetting, SlabFromWalls, SlabOutlineEdit, SlabSlopeEdit, StoreyEntry,
     WallAdjust, WallChain, WallCurve, WallSplit, WallTrim,
 };
@@ -266,6 +266,15 @@ pub enum ProposedChange {
     /// the wrong kind or outside its bounds, or deleting a type changes a window or door
     /// that is locked.
     ChangeOpeningTypes { edits: Vec<CadAttributeEdit> },
+    /// „In Block aufnehmen“ (`hostRef` names the host) or „Aus Block lösen“ (`hostRef` null) of
+    /// the Freiformen and Objekte `entityIds`, each with all that sits in it. The host is a
+    /// component of any kind, a Block or a Subblock. They become Subblocks without a Storey of
+    /// their own, or Blocks on that of their topmost Block; IDs and values stay, the files go
+    /// into the folder of the topmost Block or into their own. A window or door goes into
+    /// another wall with rehostOpening. Blocked when no ID is given, an ID is no freeform or
+    /// genericObject, the host is unknown, is the component itself or sits in it, a component
+    /// to take out sits in none, or the host is locked, though its file does not change.
+    MoveIntoBlock(MoveIntoBlock),
 }
 
 /// The input of the tool „Änderung vorschlagen“.
@@ -419,6 +428,7 @@ impl ProposedChange {
             Self::ChangeOpeningTypes { edits } => {
                 ProjectChange::ChangeOpeningTypes(edits.iter().map(Into::into).collect())
             }
+            Self::MoveIntoBlock(change) => ProjectChange::MoveIntoBlock(change.into()),
         }
     }
 }

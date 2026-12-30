@@ -204,7 +204,8 @@ fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
          eine Main ID hat, verstehen die Werkzeuge auch und antworten mit der aktuellen ID. Neue \
          Bauteile bekommen ihre ID von Formwerk: Du gibst keine ID vor und erfindest keine. \
          Die Übersicht unten nennt Storeys \
-         und Bauteile mit ID, Typ, Name, Beschreibung und Host-Baum (Subblöcke unter ihrem Host) \
+         und Bauteile mit ID, Typ, Name, Beschreibung und Host-Baum (Subblöcke unter ihrem Host; \
+         hostChain nennt die Hosts eines Subblocks vom direkten bis zum obersten Block) \
          und je Bauteil die wichtigsten Kennwerte (keyValues); alle Parameter eines Bauteils \
          liefert das Werkzeug read_component. connections nennt, womit eine Wand an ihrem Anfang \
          (start), ihrem Ende (end) und dazwischen (body) verbunden ist: corner ist eine Ecke, \
@@ -225,7 +226,7 @@ fn rules(mode: AiMode, offered: &[Arc<RegisteredAiTool>]) -> String {
 
 /// The compact overview of the model as JSON: the Storeys (ID, name, elevation, height) and
 /// the 3D Objects with ID, type, name and Storeys, each Subblock under its host
-/// (`subblocks`); with the description and the Kennwerte (`keyValues`, from the module of the
+/// (`subblocks`) and with its hosts up to the topmost Block ([`host_chain`]); with the description and the Kennwerte (`keyValues`, from the module of the
 /// Component Kind) of each, but not all parameters. A 3D Object that the Validation Report
 /// has messages for carries them as `findings` (`severity`, `code` if it has one, `message`),
 /// as the panel Prüfung shows them, but without the filters of the user's workspace; a
@@ -262,6 +263,13 @@ pub(crate) fn overview(snapshot: &ProjectSnapshot, report: &ValidationReport) ->
         }
     }
     json!({ "storeys": storeys, "components": components }).to_string()
+}
+
+/// The IDs of the hosts of `object` from its own up to the topmost Block (`hostChain`); empty for
+/// a Block. In a circle of hosts each other host of it once.
+pub(crate) fn host_chain<'a>(snapshot: &'a ProjectSnapshot, object: &'a Object3d) -> Vec<&'a str> {
+    let chain = HostChain::of(snapshot, object);
+    chain.hosts().iter().map(|host| host.id()).collect()
 }
 
 /// The Kennwerte of `object`, from the module of its Component Kind.
@@ -325,6 +333,10 @@ fn component<'a>(
     }
     if !object.storey_references().is_empty() {
         entry.insert("storeys".to_string(), json!(object.storey_references()));
+    }
+    let hosts = host_chain(snapshot, object);
+    if !hosts.is_empty() {
+        entry.insert("hostChain".to_string(), json!(hosts));
     }
     let mut subblocks = Vec::new();
     for other in snapshot.objects_hosted_by([object.id()]) {

@@ -1,0 +1,2 @@
+objects/freeform-001/freeform-002.json
+objects/freeform-001/object.json

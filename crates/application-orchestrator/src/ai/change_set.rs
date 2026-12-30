@@ -18,7 +18,7 @@ use std::path::PathBuf;
 
 use ai_provider::{AiToolCall, AiToolResult};
 use project_kernel::{
-    ChangeOutcome, ChangeSource, IdRandom, LockedForAi, ProjectChange, ProjectSnapshot,
+    ChangeOutcome, ChangeSource, HostChain, IdRandom, LockedForAi, ProjectChange, ProjectSnapshot,
     ValidationReport, ValidationSeverity, check_change, validate_project,
 };
 use serde::{Deserialize, Serialize};
@@ -150,7 +150,8 @@ pub(crate) struct SetEntry {
     /// user that names them.
     omitted: Option<String>,
     /// The earlier entries it depends on, by index: entries that create a component it
-    /// changes or puts something into (host before Subblock).
+    /// changes or puts something into (host before Subblock), or change the host of one whose
+    /// host it changes again.
     pub(crate) depends_on: Vec<usize>,
     /// The random parts of the Branch IDs it created when checked, in their order; every
     /// later check and applying it take them again.
@@ -168,6 +169,11 @@ pub(crate) enum EntryCheck {
         changes: Vec<AiEntryChange>,
         /// The Validation Warnings it adds.
         warnings: Vec<String>,
+        /// The IDs of the hosts of its components after it, up to the topmost Block.
+        hosts: BTreeSet<String>,
+        /// The IDs of its components that sit in another host after it than before, or in one
+        /// only before or after.
+        moved: BTreeSet<String>,
     },
     /// Invalid or blocked, with the kernel's message: the AI may repair it once.
     Invalid { message: String },
@@ -652,7 +658,8 @@ impl ChangeSet {
     }
 
     /// Sets [`SetEntry::depends_on`] of every entry: an earlier valid entry it depends on
-    /// created one of the components among its Change Entries, or the host of one of them.
+    /// created one of the components among its Change Entries, or a host of one of them at any
+    /// level, or changed the host of one whose host it changes again.
     fn find_dependencies(&mut self) {
         let all: Vec<usize> = (0..self.entries.len()).collect();
         self.find_dependencies_of(&all);
@@ -673,33 +680,37 @@ impl ChangeSet {
                 EntryCheck::Invalid { .. } | EntryCheck::Locked { .. } => BTreeSet::new(),
             })
             .collect();
-        let hosts = self
-            .state
-            .as_ref()
-            .map(|state| host_references(&state.snapshot))
-            .unwrap_or_default();
+        let moved: Vec<BTreeSet<String>> = self
+            .entries
+            .iter()
+            .map(|entry| match &entry.check {
+                EntryCheck::Valid { moved, .. } => moved.clone(),
+                EntryCheck::Invalid { .. } | EntryCheck::Locked { .. } => BTreeSet::new(),
+            })
+            .collect();
         for &index in which {
             let entry = &mut self.entries[index];
-            let EntryCheck::Valid { entries, .. } = &entry.check else {
+            let EntryCheck::Valid {
+                entries,
+                hosts,
+                moved: moved_again,
+                ..
+            } = &entry.check
+            else {
                 entry.depends_on.clear();
                 continue;
             };
             let named: BTreeSet<&str> = entries
                 .iter()
-                .flat_map(|change| {
-                    let id = change.entity_id();
-                    let host = hosts
-                        .iter()
-                        .find(|(hosted, _)| hosted == id)
-                        .map(|(_, host)| host.as_str());
-                    std::iter::once(id).chain(host)
-                })
+                .map(|change| change.entity_id())
+                .chain(hosts.iter().map(String::as_str))
                 .collect();
             entry.depends_on = (0..index)
                 .filter(|&earlier| {
                     created[earlier]
                         .iter()
                         .any(|id| named.contains(id.as_str()) && !own(entries, id))
+                        || !moved[earlier].is_disjoint(moved_again)
                 })
                 .collect();
         }
@@ -782,16 +793,34 @@ fn own(entries: &[project_kernel::ChangeEntry], id: &str) -> bool {
     })
 }
 
-/// Each 3D Object of `snapshot` with a host, with the ID of the host.
-fn host_references(snapshot: &ProjectSnapshot) -> Vec<(String, String)> {
-    snapshot
-        .objects()
+/// The IDs of the hosts of the 3D Objects `ids` in `snapshot`, of each up to its topmost Block.
+pub(super) fn host_references<'i>(
+    snapshot: &ProjectSnapshot,
+    ids: impl IntoIterator<Item = &'i str>,
+) -> BTreeSet<String> {
+    ids.into_iter()
+        .filter_map(|id| snapshot.first_object(id))
+        .flat_map(|object| HostChain::of(snapshot, object).hosts().to_vec())
+        .map(|host| host.id().to_string())
+        .collect()
+}
+
+/// The IDs of the 3D Objects among `entries` that `before` and `after` have with another host.
+fn moved_between_hosts(
+    before: &ProjectSnapshot,
+    after: &ProjectSnapshot,
+    entries: &[project_kernel::ChangeEntry],
+) -> BTreeSet<String> {
+    entries
         .iter()
-        .filter_map(|object| {
-            object
-                .host_reference()
-                .map(|host| (object.id().to_string(), host.to_string()))
+        .map(|entry| entry.entity_id())
+        .filter(|id| {
+            before
+                .first_object(id)
+                .zip(after.first_object(id))
+                .is_some_and(|(old, new)| old.host_reference() != new.host_reference())
         })
+        .map(str::to_string)
         .collect()
 }
 
@@ -865,6 +894,10 @@ fn check(
         return not_applied(change, patch, blocked(&outcome), notice);
     };
     let warnings = new_warnings(report, outcome.report());
+    let hosts = host_references(
+        &after,
+        outcome.entries().iter().map(|entry| entry.entity_id()),
+    );
     let changes = outcome
         .entries()
         .iter()
@@ -877,6 +910,8 @@ fn check(
             entries: outcome.entries().to_vec(),
             changes,
             warnings,
+            hosts,
+            moved: moved_between_hosts(snapshot, &after, outcome.entries()),
         },
         notice,
         after: Some(CheckedState {
