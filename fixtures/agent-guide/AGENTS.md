@@ -515,7 +515,7 @@ Die Einträge stehen in `cad/criteria.json`, unter `entries`, mit IDs wie `crite
 
 - `name` (Name): Text
 - `criteria` (Kriterien): Tabelle, eine Zeile je Zeile mit diesen Spalten
-  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status), `function` (Funktion), `windowType` (Fenstertyp), `doorType` (Türtyp), `typeRef` (Fenster-/Türtyp), `host` (Wand), `id` (ID)
+  - `field` (Feld): eins von `type` (Typ), `layer` (Layer), `assembly` (Aufbau), `buildingMaterial` (Baustoff), `storey` (Geschoss), `height` (Höhe), `thickness` (Dicke), `name` (Name), `renovationStatus` (Umbau-Status), `function` (Funktion), `windowType` (Fenstertyp), `doorType` (Türtyp), `typeRef` (Fenster-/Türtyp), `host` (Host), `block` (Block), `id` (ID)
   - `operator` (Vergleich): eins von `is` (ist), `isNot` (ist nicht), `lessThan` (kleiner als), `greaterThan` (größer als), `contains` (enthält)
   - `value` (Wert): Wert eines Kriteriums, Zahl oder Text je nach Feld; darf leer sein
 

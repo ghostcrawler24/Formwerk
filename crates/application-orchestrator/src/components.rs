@@ -7,7 +7,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use project_kernel::{
-    ComponentKind, ProjectSnapshot, component_module, component_quantities, objects_locked_for_ai,
+    ComponentKind, HostChain, ProjectSnapshot, component_module, component_quantities,
+    objects_locked_for_ai,
 };
 use serde::Serialize;
 
@@ -24,8 +25,8 @@ pub struct ComponentEntry {
     /// The name of the component; the list shows its ID without one.
     #[specta(optional)]
     pub name: Option<String>,
-    /// The ID of the Base Storey. A Subblock has none of its own: it stands on that of its
-    /// host.
+    /// The ID of the Base Storey; for a Subblock at any depth that of its topmost Block, none
+    /// if its hosts lead to no Block.
     #[specta(optional)]
     pub storey_id: Option<String>,
     /// The ID of the host of a Subblock, e.g. the wall of a window.
@@ -85,7 +86,9 @@ fn entries(snapshot: &ProjectSnapshot, quantities: &ListedQuantities) -> Vec<Com
             id: object.id().to_string(),
             object_type: object.object_type().to_string(),
             name: object.name().map(str::to_string),
-            storey_id: object.storey_references().first().cloned(),
+            storey_id: HostChain::of(snapshot, object)
+                .base_storey()
+                .map(str::to_string),
             host_id: object.host_reference().map(str::to_string),
             ai_access: AiAccess::locked_if(locked.contains(object.id())),
             quantities: lists_quantities(object.kind())

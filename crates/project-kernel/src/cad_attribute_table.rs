@@ -663,7 +663,8 @@ fn criteria_set_fields() -> Vec<SchemaField> {
         "Fenstertyp",
         "Türtyp",
         "Fenster-/Türtyp",
-        "Wand",
+        "Host",
+        "Block",
         "ID",
     ];
     let operator_labels: [&str; CRITERION_OPERATORS.len()] =

@@ -145,6 +145,11 @@ impl<O: Opening> ComponentModule for O {
         O::check(snapshot, record, json)
     }
 
+    /// Its hole is in the body of the wall (#331).
+    fn shapes_host(&self) -> bool {
+        true
+    }
+
     fn shape_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
         inputs::shape_inputs(snapshot, json)
     }

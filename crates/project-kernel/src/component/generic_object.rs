@@ -28,6 +28,10 @@ impl ComponentModule for GenericObject {
         &[ComponentRole::Block, ComponentRole::Subblock]
     }
 
+    fn criteria(&self) -> &'static [&'static str] {
+        &["host"]
+    }
+
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Das Objekt steht als Block (role block) auf einem Base Storey des Projekts (references.baseStorey).",

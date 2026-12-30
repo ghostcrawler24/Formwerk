@@ -16,7 +16,9 @@ use super::ComponentModule;
 use super::component_module;
 use crate::ProjectSnapshot;
 use crate::cad_attributes::CadAttributeKind;
+use crate::component_kind::ComponentRole;
 use crate::derivation::assembly_layers;
+use crate::host_chain::{HostChain, hosted_where};
 use crate::intersection_group::layer_derivation_input;
 use crate::numerical_interpretation::wall_top_storey;
 use crate::representation::{
@@ -186,7 +188,7 @@ pub(crate) fn met_inputs(snapshot: &ProjectSnapshot, ids: &[String]) -> Vec<Cach
 }
 
 /// What the bounding box and the quantities of any component `json` depend on: its CAD
-/// Attributes, and for one with a host the Project Record and the CAD Attributes of that.
+/// Attributes, and for one with a host those of [`host_inputs`].
 pub(crate) fn output_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
     let mut inputs = cad_inputs(snapshot, json);
     inputs.extend(host_inputs(snapshot, json));
@@ -202,23 +204,50 @@ pub(crate) fn storey_output_inputs(snapshot: &ProjectSnapshot, json: &Value) -> 
     inputs
 }
 
-/// The host of the component `json` with its CAD Attributes; nothing without one.
+/// Every host of the component `json` from its own up to its topmost Block (#640), each its
+/// Project Record's text and its CAD Attributes; nothing without one.
 pub(crate) fn host_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
-    let Some((host, record)) = object_host_reference(json)
-        .and_then(|id| snapshot.first_object(id))
-        .and_then(|host| Some((host, snapshot.record(host.record_path())?)))
-    else {
+    let Some(host) = object_host_reference(json).and_then(|id| snapshot.first_object(id)) else {
         return Vec::new();
     };
-    let mut inputs = vec![CacheInput::new(
-        host.id(),
-        format!("\n# host\n{}", record.text()),
-    )];
-    inputs.extend(
-        record
-            .json()
-            .into_iter()
-            .flat_map(|json| cad_inputs(snapshot, json)),
-    );
-    inputs
+    let above = HostChain::of(snapshot, host);
+    std::iter::once(host)
+        .chain(above.hosts().iter().copied())
+        .filter_map(|host| Some((host, snapshot.record(host.record_path())?)))
+        .flat_map(|(host, record)| {
+            let text = CacheInput::new(host.id(), format!("\n# host\n{}", record.text()));
+            let attributes = record
+                .json()
+                .into_iter()
+                .flat_map(|json| cad_inputs(snapshot, json));
+            std::iter::once(text).chain(attributes)
+        })
+        .collect()
+}
+
+/// What sits in the component `json` and changes its shape, at any depth (#640), as the modules
+/// say ([`ComponentModule::shapes_host`]), level by level in the order of the snapshot's 3D
+/// Objects: the text of each Project Record, its values readable or not, with its
+/// [`ComponentModule::shape_inputs`], e.g. the windows and doors of a wall. Nothing for a
+/// component without any, so that its cache key stays as it was.
+pub(crate) fn hosted_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
+    let Some(host_id) = string_field(json, "id") else {
+        return Vec::new();
+    };
+    hosted_where(snapshot, [host_id], |object| {
+        object.role() == ComponentRole::Subblock.record_text()
+            && component_module(object.kind()).is_some_and(|module| module.shapes_host())
+    })
+    .into_iter()
+    .filter_map(|object| {
+        let record = snapshot.record(object.record_path())?;
+        let hosted = CacheInput::new(
+            object.id(),
+            format!("\n# hosts {}\n{}", object.id(), record.text()),
+        );
+        let shape = component_module(object.kind())?.shape_inputs(snapshot, record.json()?);
+        Some(std::iter::once(hosted).chain(shape))
+    })
+    .flatten()
+    .collect()
 }

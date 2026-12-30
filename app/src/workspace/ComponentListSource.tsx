@@ -129,12 +129,8 @@ async function undrawnOf(
     return null;
   }
   const allowed = new Set(selectable.data);
-  const entries = new Map(listed.data.map((entry) => [entry.id, entry]));
-  // A Subblock stands on the Storey of its host.
-  const storeyOf = (entry: ComponentEntry): string | null =>
-    entry.storeyId ?? (entry.hostId == null ? null : (entries.get(entry.hostId)?.storeyId ?? null));
   return new Map(
-    undrawn.filter(({ id }) => allowed.has(id)).map((entry) => [entry.id, storeyOf(entry)]),
+    undrawn.filter(({ id }) => allowed.has(id)).map(({ id, storeyId }) => [id, storeyId ?? null]),
   );
 }
 

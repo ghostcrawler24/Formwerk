@@ -33,7 +33,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use cache_inputs::{CacheInput, met_inputs, record_inputs};
+use cache_inputs::{CacheInput, hosted_inputs, met_inputs, record_inputs};
 use types::ComponentTypes;
 
 use crate::component_kind::{ComponentKind, ComponentRole};
@@ -252,11 +252,19 @@ pub trait ComponentModule: Sync {
         record_inputs(snapshot, json)
     }
 
+    /// Whether a Subblock of the kind changes the shape of its host, e.g. a window by its hole in
+    /// the wall (#640): it is then in the cache key of the host, and in those of the hosts
+    /// above as long as each of them changes the shape of its own.
+    fn shapes_host(&self) -> bool {
+        false
+    }
+
     /// Everything the cache key of the typed parameters of the component `json` holds after
     /// its own Project Record, in its order (ADR 0004, #549): the key changes when one of them
     /// changes and with no other. `partners` are the IDs of the components it is cut against
-    /// ([`crate::JoinBody`]). By default its [`ComponentModule::shape_inputs`] and the
-    /// partners with theirs.
+    /// ([`crate::JoinBody`]). By default its [`ComponentModule::shape_inputs`], the
+    /// partners with theirs and what in it changes its shape
+    /// ([`ComponentModule::shapes_host`]).
     fn cache_inputs(
         &self,
         snapshot: &ProjectSnapshot,
@@ -265,11 +273,13 @@ pub trait ComponentModule: Sync {
     ) -> Vec<CacheInput> {
         let mut inputs = self.shape_inputs(snapshot, json);
         inputs.extend(met_inputs(snapshot, partners));
+        inputs.extend(hosted_inputs(snapshot, json));
         inputs
     }
 
     /// The same for the cache keys of its bounding box and its quantities
-    /// ([`crate::derive_project_outputs`]): by default its CAD Attributes and its host.
+    /// ([`crate::derive_project_outputs`]): by default its CAD Attributes and
+    /// its hosts up to its topmost Block.
     fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
         cache_inputs::output_inputs(snapshot, json)
     }

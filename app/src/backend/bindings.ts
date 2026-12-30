@@ -3617,8 +3617,8 @@ objectType: string;
  */
 name?: string | null; 
 /**
- * The ID of the Base Storey. A Subblock has none of its own: it stands on that of its
- * host.
+ * The ID of the Base Storey; for a Subblock at any depth that of its topmost Block, none
+ * if its hosts lead to no Block.
  */
 storeyId?: string | null; 
 /**
@@ -3689,13 +3689,15 @@ staying?: string[] }
  * 
  * - `field`: `type` (the object type, e.g. `wall`), `layer` (Layer ID), `assembly`
  * (Assembly ID), `buildingMaterial` (Building Material ID, directly or in a layer of the
- * Assembly), `storey` (the Base Storey's ID), `height` and `thickness` (the total
- * thickness), both in metres, `name`, and `id` (the ID of the component: its Main ID or the
- * Branch ID it had before, #461).
+ * Assembly), `storey` (the Base Storey's ID, for a Subblock that of its topmost Block),
+ * `height` and `thickness` (the total thickness), both in metres, `name`, `host` (the ID of
+ * the component it sits in directly), `block` (the ID of its topmost Block, for a Block its
+ * own, #640), and `id` (the ID of the component: its Main ID or the Branch ID it had before,
+ * #461); the others of [`project_kernel::Criterion`] too.
  * - `operator`: `is` and `isNot`; for `height` and `thickness` also `lessThan` and
  * `greaterThan`; for `name` and `id` also `contains` (regardless of case).
  * - `value`: a text for `type`, `storey` and `name`; an ID for `layer`, `assembly` and
- * `buildingMaterial`, or `null` for none (`assembly is null`: direct thickness); a
+ * `buildingMaterial`, `host` and `block`, or `null` for none (`assembly is null`: direct thickness); a
  * number for `height` and `thickness`. Any JSON value comes through to the Project
  * Kernel, which names one of the wrong kind as the reason („invalid criteria: criterion
  * 2: the value of "thickness" needs to be a number in metres, not true“), so that the AI
