@@ -707,6 +707,13 @@ durch die Kette; Ziel ist, dass nur das Geänderte fließt.
 
 ### 4.1 Szenen-Diff im Backend
 
+**Gebaut davon (#618): Mesh Key und Mesh-Store**, nach der Entscheidung in
+[Abschnitt 11](#stufe-2) statt des Deltas unten. Jedes `SceneMesh` nennt seine Geometrie mit
+`meshKey` (Cache-Key, Schicht und Geometrie-Version), und ein gemeinsamer Mesh-Store im
+Orchestrator hält sie für die zuletzt gelieferten Zustände, lesbar ohne den Backend-Thread
+([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md#mesh-key-und-mesh-store)).
+Die Geometrie reist bis auf Weiteres noch im Zustand mit.
+
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
 flowchart LR

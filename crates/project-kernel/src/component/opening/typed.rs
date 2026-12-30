@@ -21,6 +21,7 @@ use super::height::bottom_above_floor;
 use super::protrusion::protrudes;
 use super::reveal::OpeningReveal;
 use super::shape::{OpeningShape, ShapeOutline, arch_rise};
+use crate::ai_access::text_without_ai_access;
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::component::cache_inputs::input_text;
 use crate::component::component_module;
@@ -273,7 +274,7 @@ fn parameters_in_wall(
         metadata: DerivedOutputMetadata::new(
             object.id(),
             DerivedOutputKind::OpeningParameters,
-            &input_text(record.text(), &inputs),
+            &input_text(&text_without_ai_access(record), &inputs),
         ),
         reveal: OpeningReveal::of(json),
         corner: None,

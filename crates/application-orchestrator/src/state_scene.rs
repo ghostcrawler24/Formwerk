@@ -15,7 +15,7 @@ use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::progress::Progress;
 use crate::renovation_filter::RenovationFilter;
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
+use crate::scene::{ComponentSources, MeshCache, MeshStore, ProjectScenes};
 use crate::{
     AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
 };
@@ -98,12 +98,15 @@ pub(crate) struct StatePainter<'a> {
     pub(crate) pen_sets: &'a PlanPenSets,
     pub(crate) renovation_filter: RenovationFilter,
     pub(crate) view: Option<&'a ProjectSnapshot>,
+    /// Where the meshes of the scenes that go out are kept for the views (#618).
+    pub(crate) mesh_store: &'a MeshStore,
     /// Measures what it draws (`profile.rs`).
     pub(crate) profiler: &'a Profiler,
 }
 
 impl StatePainter<'_> {
-    /// The scenes of the state `snapshot`, its display meshes from `states` under `key`.
+    /// The scenes of the state `snapshot`, its display meshes from `states` under `key`, from
+    /// now on in the Mesh-Store.
     fn scenes(
         &self,
         states: &mut KeptStates,
@@ -111,7 +114,7 @@ impl StatePainter<'_> {
         snapshot: &ProjectSnapshot,
     ) -> ProjectScenes {
         let of_commit = matches!(key, StateKey::Commit(_) | StateKey::MigratedCommit(_));
-        let state = states.of(key);
+        let state = states.of(key.clone());
         let derived = match &state.derived {
             Some(derived) => Arc::clone(derived),
             None => self.profiler.derived(snapshot),
@@ -119,9 +122,11 @@ impl StatePainter<'_> {
         if of_commit {
             state.derived = Some(Arc::clone(&derived));
         }
-        state
+        let scenes = state
             .meshes
-            .scenes(self, snapshot, &derived, Progress::none())
+            .scenes(self, snapshot, &derived, Progress::none());
+        self.mesh_store.state_goes_out(&key, &scenes.geometry);
+        scenes
     }
 
     /// The floor plan of the Storey `storey_id` in the state `snapshot`, its display meshes
@@ -313,6 +318,7 @@ impl Orchestrator {
             pen_sets: &self.plan_pen_sets,
             renovation_filter: self.renovation_filter,
             view: None,
+            mesh_store: &self.mesh_store,
             profiler: &self.profiler,
         };
         (painter, &mut self.kept_states)
@@ -332,6 +338,7 @@ impl Orchestrator {
             pen_sets: &self.plan_pen_sets,
             renovation_filter: self.renovation_filter,
             view: view.or_else(|| self.open_project.as_ref().map(|open| &open.snapshot)),
+            mesh_store: &self.mesh_store,
             profiler: &self.profiler,
         };
         (painter, &mut self.kept_states)

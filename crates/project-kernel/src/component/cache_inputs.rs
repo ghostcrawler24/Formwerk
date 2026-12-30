@@ -6,6 +6,8 @@
 //! stand the inputs several kinds have; those only one kind has stand with it, e.g. the walls
 //! connected to a wall in `wall/inputs.rs`.
 //!
+//! AI Access shapes nothing, so the texts of the records are without it (#618).
+//!
 //! The texts and their order are part of every cache key: a change to them gives every
 //! component of every project a new key, so all of them are built again.
 
@@ -15,6 +17,7 @@ use serde_json::Value;
 use super::ComponentModule;
 use super::component_module;
 use crate::ProjectSnapshot;
+use crate::ai_access::text_without_ai_access;
 use crate::cad_attributes::CadAttributeKind;
 use crate::derivation::assembly_layers;
 use crate::intersection_group::layer_derivation_input;
@@ -177,7 +180,10 @@ pub(crate) fn met_inputs(snapshot: &ProjectSnapshot, ids: &[String]) -> Vec<Cach
         .filter_map(|id| {
             let object = snapshot.first_object(id)?;
             let record = snapshot.record(object.record_path())?;
-            let met = CacheInput::new(id, format!("\n# meets {id}\n{}", record.text()));
+            let met = CacheInput::new(
+                id,
+                format!("\n# meets {id}\n{}", text_without_ai_access(record)),
+            );
             let shape = component_module(object.kind())?.shape_inputs(snapshot, record.json()?);
             Some(std::iter::once(met).chain(shape))
         })

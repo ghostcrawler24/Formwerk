@@ -15,13 +15,15 @@
 //! pieces of the floor plan at the cut plane. The wall is one (`wall.rs`); a further kind is
 //! an adapter of its own beside it. The parts: `types.rs` (the data types the UI gets),
 //! `source.rs` (the interface), `mesh_cache.rs` (the bodies in memory and the scenes built
-//! with them), `plan.rs` (the floor plan of a Storey from the pieces of its components).
+//! with them), `mesh_store.rs` (the geometry of the scenes that went out, by Mesh Key),
+//! `plan.rs` (the floor plan of a Storey from the pieces of its components).
 //!
 //! Only changed components are built again (ADR 0004): the meshes stay in memory under the
 //! cache key of the component, for a wall the kernel's, and only a component with a key the
 //! orchestrator does not know yet goes to the engine. `.cache/` on disk comes later.
 
 mod mesh_cache;
+mod mesh_store;
 mod opening;
 mod plan;
 mod slab;
@@ -30,6 +32,8 @@ mod types;
 mod wall;
 
 pub(crate) use mesh_cache::{MeshCache, ProjectScenes};
+pub(crate) use mesh_store::SceneGeometry;
+pub use mesh_store::{ComponentMesh, FoundMeshes, MeshGeometry, MeshStore};
 pub use plan::PlanAttributes;
 pub(crate) use source::ComponentSources;
 pub use source::{ComponentSource, PlanPieces};

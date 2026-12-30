@@ -316,6 +316,7 @@ function changedModel(): CompareModelScene {
     baseMeshes: [
       {
         entityId: "wall-001",
+        meshKey: "mesh-wall-001",
         positions: [0, 0, 0, 4, 0, 0, 4, 0, 3],
         normals: [0, -1, 0, 0, -1, 0, 0, -1, 0],
         indices: [0, 1, 2],

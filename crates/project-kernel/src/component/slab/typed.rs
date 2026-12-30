@@ -14,6 +14,7 @@ use super::cutouts::slab_cutouts;
 use super::outline::{OutlinePoint, outline_area, slab_outline, vertices};
 use super::reference::slab_reference_offset;
 use super::slopes::{SlabSlope, slab_dividers, typed_slopes};
+use crate::ai_access::text_without_ai_access;
 use crate::component_kind::ComponentKind;
 use crate::derivation::{
     DEFAULT_CUT_CONTOUR_PEN, DerivedOutputKind, DerivedOutputMetadata, WallLayer, cut_contour_pen,
@@ -87,7 +88,7 @@ pub(crate) fn slab_parameters(
                 metadata: DerivedOutputMetadata::new(
                     object.id(),
                     DerivedOutputKind::SlabParameters,
-                    &input_text(record.text(), &inputs),
+                    &input_text(&text_without_ai_access(record), &inputs),
                 ),
                 intersected_walls,
             })

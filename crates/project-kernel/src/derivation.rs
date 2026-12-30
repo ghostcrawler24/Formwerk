@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use crate::ai_access::text_without_ai_access;
 use crate::cad_attributes::{CadAttributeKind, LayerKind};
 use crate::component::cache_inputs::input_text;
 use crate::component::component_module;
@@ -91,7 +92,7 @@ pub(crate) fn wall_parameters(
                 metadata: DerivedOutputMetadata::new(
                     object.id(),
                     DerivedOutputKind::WallParameters,
-                    &input_text(record.text(), &inputs),
+                    &input_text(&text_without_ai_access(record), &inputs),
                 ),
                 openings: openings.of_wall(object.id()),
                 connections,

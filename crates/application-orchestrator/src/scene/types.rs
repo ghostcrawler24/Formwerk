@@ -771,6 +771,11 @@ impl SceneWall {
 pub struct SceneMesh {
     /// ID of the 3D Object (a Project Entity ID).
     pub entity_id: String,
+    /// The Mesh Key (#618): names the geometry, `positions` to `indices` and `groups`, for
+    /// this 3D Object and layer. The same key is the same geometry, in every scene; what the
+    /// Layer or the AI Access say now (`wireframe`, `locked`, `aiAccess`) and `proposed`
+    /// leave it as it is.
+    pub mesh_key: String,
     /// Vertex positions as consecutive x, y, z.
     pub positions: Vec<f32>,
     /// Unit normal per vertex as consecutive x, y, z.
@@ -832,33 +837,6 @@ pub struct GeometryHint {
     pub entity_id: String,
     /// Message of the engine (English in M1).
     pub message: String,
-}
-
-impl SceneMesh {
-    /// This mesh, locked if the ID of its 3D Object is among `locked`.
-    pub(super) fn with_lock(self, locked: &BTreeSet<String>) -> Self {
-        Self {
-            locked: locked.contains(&self.entity_id),
-            ..self
-        }
-    }
-
-    /// This mesh, locked for the AI if the ID of its 3D Object is among `locked_for_ai`.
-    pub(super) fn with_ai_access(self, locked_for_ai: &BTreeSet<String>) -> Self {
-        Self {
-            ai_access: AiAccess::locked_if(locked_for_ai.contains(&self.entity_id)),
-            ..self
-        }
-    }
-
-    /// A copy of the mesh, kept in memory under its component's cache key, as the scene
-    /// shows it now: wireframe if its 3D Object is one of `wireframe_objects`.
-    pub(super) fn as_shown(&self, wireframe_objects: &BTreeSet<String>) -> Self {
-        Self {
-            wireframe: wireframe_objects.contains(&self.entity_id),
-            ..self.clone()
-        }
-    }
 }
 
 impl From<&project_kernel::LineType> for SceneLineType {

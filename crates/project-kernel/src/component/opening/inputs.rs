@@ -7,6 +7,7 @@ use serde_json::Value;
 use super::corner::{corner_partner, legs_in};
 use super::slab_below::slab_below_inputs;
 use crate::ProjectSnapshot;
+use crate::ai_access::text_without_ai_access;
 use crate::component::cache_inputs::{
     CacheInput, cad_inputs, material_inputs, met_inputs, storey_inputs,
 };
@@ -110,7 +111,11 @@ pub(in crate::component) fn hosted_inputs(
         };
         inputs.push(CacheInput::new(
             object.id(),
-            format!("\n# hosts {}\n{}", object.id(), record.text()),
+            format!(
+                "\n# hosts {}\n{}",
+                object.id(),
+                text_without_ai_access(record)
+            ),
         ));
         inputs.extend(module.shape_inputs(snapshot, json));
     }
@@ -123,7 +128,11 @@ pub(in crate::component) fn hosted_inputs(
         };
         inputs.push(CacheInput::new(
             object.id(),
-            format!("\n# leg of {}\n{}", object.id(), record.text()),
+            format!(
+                "\n# leg of {}\n{}",
+                object.id(),
+                text_without_ai_access(record)
+            ),
         ));
         inputs.extend(type_input(snapshot, json));
     }

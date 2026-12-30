@@ -5367,6 +5367,13 @@ export type SceneMesh = {
  */
 entityId: string; 
 /**
+ * The Mesh Key (#618): names the geometry, `positions` to `indices` and `groups`, for
+ * this 3D Object and layer. The same key is the same geometry, in every scene; what the
+ * Layer or the AI Access say now (`wireframe`, `locked`, `aiAccess`) and `proposed`
+ * leave it as it is.
+ */
+meshKey: string; 
+/**
  * Vertex positions as consecutive x, y, z.
  */
 positions: number[]; 

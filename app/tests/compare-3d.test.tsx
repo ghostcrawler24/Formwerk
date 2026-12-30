@@ -114,6 +114,7 @@ function comparison(): CompareModelScene {
     ],
     baseMeshes: ["wall-001", "wall-009"].map((entityId) => ({
       entityId,
+      meshKey: `mesh-${entityId}`,
       positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
       normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
       indices: [0, 1, 2],

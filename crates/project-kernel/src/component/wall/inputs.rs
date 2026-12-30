@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::super::cache_inputs::{CacheInput, record_inputs};
 use crate::ProjectSnapshot;
+use crate::ai_access::text_without_ai_access;
 use crate::connection::wall_connections;
 
 /// The walls the wall `json` is connected to (L and T), each once in the order of its ID: its
@@ -22,7 +23,10 @@ pub(super) fn connected_inputs(snapshot: &ProjectSnapshot, json: &Value) -> Vec<
         .filter_map(|id| {
             let object = snapshot.first_object(id)?;
             let record = snapshot.record(object.record_path())?;
-            let partner = CacheInput::new(id, format!("\n# partner {id}\n{}", record.text()));
+            let partner = CacheInput::new(
+                id,
+                format!("\n# partner {id}\n{}", text_without_ai_access(record)),
+            );
             Some(std::iter::once(partner).chain(record_inputs(snapshot, record.json()?)))
         })
         .flatten()

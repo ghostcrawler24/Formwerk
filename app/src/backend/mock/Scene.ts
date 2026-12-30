@@ -89,6 +89,29 @@ export function mockAllStoreysScene(scenes: readonly StoreyScene[]): AllStoreysS
   return { meshes, surfaces: used.flatMap((id) => surfaces.get(id) ?? []) };
 }
 
+/**
+ * `mesh` with the Mesh Key (#618) of its geometry as it is now: made of its component, its layer
+ * and its content, so that like in the core the same component and geometry have the same key in
+ * every scene, whatever its marks say, and another geometry has another one. {@link derivedState}
+ * gives every mesh of an answer its key; the changes of the mock need not keep it.
+ */
+function withMeshKey<Mesh extends Omit<SceneMesh, "meshKey">>(mesh: Mesh): Mesh & { meshKey: string } {
+  const { entityId, layerIndex, positions, normals, indices, groups } = mesh;
+  const content = JSON.stringify([entityId, layerIndex, positions, normals, indices, groups]);
+  // FNV-1a from four starting values: 128 bits as hex, like the key of the core.
+  const hashes = [0x811c9dc5, 0x050c5d1f, 0x9e3779b9, 0x7f4a7c15];
+  for (let index = 0; index < content.length; index++) {
+    const code = content.charCodeAt(index);
+    for (let part = 0; part < hashes.length; part++) {
+      hashes[part] = Math.imul(hashes[part] ^ code, 0x01000193);
+    }
+  }
+  return {
+    ...mesh,
+    meshKey: hashes.map((hash) => (hash >>> 0).toString(16).padStart(8, "0")).join(""),
+  };
+}
+
 /** The Surfaces `meshes` and their groups name, each once, in the order of first use. */
 function usedSurfaces(meshes: readonly SceneMesh[]): string[] {
   return [
@@ -203,7 +226,7 @@ export function mockWallMesh(
   const top = elevation + height;
   const corner = (point: Point, z: number): [number, number, number] => [point.x, point.y, z];
 
-  const mesh: SceneMesh = {
+  const mesh: Omit<SceneMesh, "meshKey"> = {
     entityId,
     positions: [],
     normals: [],
@@ -247,7 +270,7 @@ export function mockWallMesh(
       [(to.y - from.y) / side, -(to.x - from.x) / side, 0],
     );
   });
-  return mesh;
+  return withMeshKey(mesh);
 }
 
 /** The floor plan of a scene without any wall. */
@@ -427,7 +450,7 @@ export function mockSlabMesh(
   { edges, cutouts = [] }: { edges?: readonly number[]; cutouts?: readonly MockRing[] } = {},
 ): SceneMesh {
   const bottom = top - thickness;
-  const mesh: SceneMesh = {
+  const mesh: Omit<SceneMesh, "meshKey"> = {
     entityId,
     positions: [],
     normals: [],
@@ -494,7 +517,7 @@ export function mockSlabMesh(
   };
   sides("", around);
   holes.forEach((hole, index) => sides(`cutout-${index + 1}-`, hole));
-  return mesh;
+  return withMeshKey(mesh);
 }
 
 /** Height of the cut plane of the floor plan above the Storey in the mock (metres). */
@@ -694,7 +717,7 @@ export function derivedState(
         .filter((mesh) => !hidden.has(mesh.entityId))
         .flatMap((mesh) => slabMeshes(state, scene.slabs ?? [], mesh))
         .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked))
-        .map((mesh) => withAiAccess(mesh, state.lockedForAi)),
+        .map((mesh) => withMeshKey(withAiAccess(mesh, state.lockedForAi))),
       walls: scene.walls
         .filter((wall) => !hidden.has(wall.entityId))
         .map((wall) => withAiAccess(withLock(wall, locked), state.lockedForAi)),

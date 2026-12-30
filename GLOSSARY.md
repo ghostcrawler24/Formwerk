@@ -481,6 +481,14 @@ Die einzige Stelle, die Project Records liest, prüft und ändert.
 **Cache Key (Cache-Key)**:
 Schlüssel eines abgeleiteten Ergebnisses aus ID, Generator-Version und Hash der Project Records, von denen es abhängt; er ändert sich genau dann, wenn neu gerechnet werden muss.
 
+**Mesh Key**:
+Schlüssel der Geometrie eines Anzeige-Mesh (`meshKey`): Hash aus Cache Key des Bauteils, Schichtindex und Geometrie-Version der Geometry Engine, 128 Bit als Hex. Gleicher Mesh Key heißt gleiche Geometrie, in jeder Szene; Sperre, Drahtmodell, AI Access und die Kennzeichnung eines Vorschlags der KI ändern ihn nicht ([ADR 0004](docs/adr/0004-typisierte-wandparameter-vom-kernel.md#mesh-key-und-mesh-store)).
+_Avoid_: Cache Key (gilt für das Bauteil, nicht für ein Mesh), Mesh-ID
+
+**Mesh-Store**:
+Speicher der Geometrie der zuletzt gelieferten Szenen unter ihrem Mesh Key, einer für Projekt, Compare Mode, Branches, Merge und Vorschau der KI. Ein unbekannter Mesh Key ist kein Fehler, er wird als fehlend genannt.
+_Avoid_: Mesh-Cache (rechnet und behält die Meshes eines Zustands)
+
 ## KI
 
 **AI Interaction Mode**:

@@ -12,9 +12,11 @@ use project_kernel::{
     objects_on_locked_layers, objects_on_wireframe_layers,
 };
 
+use super::mesh_store::{KeptMesh, SceneGeometry};
 use super::plan::{PlanAttributes, renovation_colors};
 use super::source::ComponentSource;
 use super::types::{AllStoreysScene, GeometryHint, SceneMesh, SceneSurface, StoreyScene};
+use crate::AiAccess;
 use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Stage;
 use crate::progress::Progress;
@@ -29,13 +31,15 @@ pub(crate) struct ProjectScenes {
     /// The components the engine rejected, in the order of the project's walls and then of
     /// the other components.
     pub(crate) geometry_hints: Vec<GeometryHint>,
+    /// The geometry of their meshes, for the Mesh-Store once they go out.
+    pub(crate) geometry: Arc<SceneGeometry>,
 }
 
 /// The bodies of each component in memory, or the hint why they could not be built, under
 /// the component's cache key.
 #[derive(Default)]
 pub(crate) struct MeshCache {
-    built: HashMap<String, Result<Vec<SceneMesh>, GeometryHint>>,
+    built: HashMap<String, Result<Vec<KeptMesh>, GeometryHint>>,
 }
 
 impl MeshCache {
@@ -63,6 +67,7 @@ impl MeshCache {
             pen_sets,
             renovation_filter,
             view,
+            mesh_store,
             profiler,
         } = painter;
         let storeys = snapshot.storeys();
@@ -88,12 +93,21 @@ impl MeshCache {
             .collect();
         self.built
             .retain(|key, _| current_keys.contains(key.as_str()));
+        let geometry_version = engine.geometry_version();
         progress.report(0, components.len());
         for (index, component) in components.iter().enumerate() {
             match self.built.entry(component.cache_key().to_string()) {
                 Entry::Occupied(_) => profiler.cache_hit(),
                 Entry::Vacant(entry) => {
-                    entry.insert(profiler.time(Stage::Occt, || component.bodies(engine)));
+                    let built = profiler.time(Stage::Occt, || component.bodies(engine));
+                    entry.insert(built.map(|meshes| {
+                        KeptMesh::of_component(
+                            meshes,
+                            component.cache_key(),
+                            geometry_version,
+                            mesh_store,
+                        )
+                    }));
                 }
             }
             progress.report(index + 1, components.len());
@@ -128,12 +142,17 @@ impl MeshCache {
         let meshes_of = |components: &[&dyn ComponentSource]| -> Vec<SceneMesh> {
             components
                 .iter()
-                .filter_map(|component| built(*component).as_ref().ok())
-                .flatten()
-                .map(|mesh| {
-                    mesh.as_shown(&wireframe)
-                        .with_lock(&locked)
-                        .with_ai_access(&locked_for_ai)
+                .filter_map(|component| {
+                    let meshes = built(*component).as_ref().ok()?;
+                    Some((component.entity_id(), meshes))
+                })
+                .flat_map(|(id, meshes)| {
+                    let wireframe = wireframe.contains(id);
+                    let locked = locked.contains(id);
+                    let ai_access = AiAccess::locked_if(locked_for_ai.contains(id));
+                    meshes
+                        .iter()
+                        .map(move |mesh| mesh.as_shown(id, wireframe, locked, ai_access))
                 })
                 .collect()
         };
@@ -197,6 +216,12 @@ impl MeshCache {
                 .iter()
                 .filter_map(|component| built(*component).as_ref().err().cloned())
                 .collect(),
+            geometry: Arc::new(SceneGeometry::of(
+                components
+                    .iter()
+                    .filter_map(|component| built(*component).as_ref().ok())
+                    .flatten(),
+            )),
         }
     }
 

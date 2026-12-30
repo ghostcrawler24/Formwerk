@@ -198,7 +198,8 @@ pub use scene::{
     SceneRenovationColor, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface, SceneWall,
     StoreyScene, WallConnections, WallEnd, WallEndRef,
 };
-pub use scene::{ComponentSource, PlanAttributes, PlanPieces};
+pub use scene::{ComponentMesh, ComponentSource, PlanAttributes, PlanPieces};
+pub use scene::{FoundMeshes, MeshGeometry, MeshStore};
 pub use scene::{LineKind, SceneLine};
 pub use scene::{LineTypeKind, LineTypeScale, SceneDash, SceneLineType};
 pub use scene::{OpeningKind, Protrusion, SceneCorner, SceneOpening, SceneReveal};
@@ -231,6 +232,9 @@ pub struct Orchestrator {
     open_project: Option<OpenProject>,
     /// Display meshes of the open project's components under their cache key.
     mesh_cache: MeshCache,
+    /// The geometry of every scene that went out, by Mesh Key, whichever mesh cache built it
+    /// (#618, `scene/mesh_store.rs`).
+    mesh_store: MeshStore,
     /// The Component Kinds beside the wall that the scene builds (#266).
     component_sources: ComponentSources,
     /// Undo Steps of the open project. Kept here, not in [`OpenProject`], which every
@@ -351,6 +355,7 @@ impl Orchestrator {
             user_data_folder: user_data_folder.into(),
             open_project: None,
             mesh_cache: MeshCache::default(),
+            mesh_store: MeshStore::default(),
             component_sources: ComponentSources::default(),
             history: History::default(),
             plan_pen_sets: PlanPenSets::default(),
@@ -384,6 +389,13 @@ impl Orchestrator {
         sources: impl Fn(&ProjectSnapshot) -> Vec<Box<dyn ComponentSource>> + Send + 'static,
     ) {
         self.component_sources.add(sources);
+    }
+
+    /// The Mesh-Store (#618): the geometry of the meshes of the scenes that went out, by their
+    /// Mesh Key. The same store for as long as the orchestrator lives, to be read also while it
+    /// is locked.
+    pub fn mesh_store(&self) -> MeshStore {
+        self.mesh_store.clone()
     }
 
     /// The open project, or [`OrchestratorError::NoOpenProject`] for an operation that
@@ -441,6 +453,7 @@ impl Orchestrator {
                     pen_sets: &self.plan_pen_sets,
                     renovation_filter: self.renovation_filter,
                     view: None,
+                    mesh_store: &self.mesh_store,
                     profiler: &self.profiler,
                 },
                 &snapshot,

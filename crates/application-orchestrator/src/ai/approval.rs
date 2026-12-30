@@ -20,6 +20,7 @@
 //! questions alone.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use geometry::GeometryEngine;
 use project_kernel::{ChangeOperation as KernelOperation, ProjectSnapshot, ProvenanceResultEntry};
@@ -38,7 +39,7 @@ use crate::plan_pen_sets::PlanPenSets;
 use crate::profile::Profiler;
 use crate::progress::Progress;
 use crate::renovation_filter::RenovationFilter;
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes};
+use crate::scene::{ComponentSources, MeshCache, MeshStore, ProjectScenes, SceneGeometry};
 use crate::state_scene::StatePainter;
 use crate::{
     AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, Orchestrator, OrchestratorError,
@@ -141,6 +142,8 @@ pub(crate) struct OpenSet {
     /// logged as blocked.
     was_open: Vec<bool>,
     preview: AiPreview,
+    /// The geometry of the meshes of the preview, for the Mesh-Store once it goes out.
+    preview_geometry: Arc<SceneGeometry>,
     /// The display meshes of the preview, apart from those of the project.
     meshes: MeshCache,
 }
@@ -186,6 +189,7 @@ impl Orchestrator {
     /// The open AI Change Set of the project with its preview; `None` without one.
     pub fn ai_open_set(&self) -> Option<AiOpenSet> {
         let open = self.ai.open_set.as_ref()?;
+        self.mesh_store.preview_goes_out(&open.preview_geometry);
         let entries = open
             .set
             .entries()
@@ -365,6 +369,7 @@ impl Orchestrator {
             logged,
             was_open,
             preview: AiPreview::default(),
+            preview_geometry: Arc::default(),
             meshes: MeshCache::default(),
         });
         self.recheck_ai_set();
@@ -433,6 +438,7 @@ impl Orchestrator {
             &self.component_sources,
             &project.scenes,
             &undecided,
+            &self.mesh_store,
             &self.profiler,
         );
         self.ai.open_set = Some(open);
@@ -550,7 +556,7 @@ impl OpenSet {
     /// Builds the preview of the valid ones of the entries `undecided`, checked on the
     /// project with the scenes `scenes`, its components those of the walls and of the kinds
     /// among `sources`.
-    // The profiler comes on top of everything the scenes are made of.
+    // The Mesh-Store and the profiler come on top of everything the scenes are made of.
     #[allow(clippy::too_many_arguments)]
     fn build_preview(
         &mut self,
@@ -560,6 +566,7 @@ impl OpenSet {
         sources: &ComponentSources,
         scenes: &ProjectScenes,
         undecided: &[usize],
+        mesh_store: &MeshStore,
         profiler: &Profiler,
     ) {
         let mut proposed = proposed(self.set.entries(), undecided);
@@ -575,6 +582,7 @@ impl OpenSet {
                 pen_sets,
                 renovation_filter,
                 view: None,
+                mesh_store,
                 profiler,
             },
             &after,
@@ -622,6 +630,10 @@ impl OpenSet {
                 AllStoreysScene { meshes, surfaces }
             },
         };
+        self.preview_geometry = Arc::new(SceneGeometry::from_scenes(
+            &self.preview.all_storeys_scene.meshes,
+            [&after.geometry, &scenes.geometry],
+        ));
     }
 }
 
