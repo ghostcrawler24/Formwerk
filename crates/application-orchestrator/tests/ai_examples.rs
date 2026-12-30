@@ -460,8 +460,10 @@ fn assert_shows(name: &str, example: &str) {
         .replace("\r\n", "\n");
     assert!(example.contains(input.trim_end()), "{name}:\n{example}");
     let held = written(name);
-    let (before, after) = example
-        .split_once("Dateien nachher")
+    // A command that only deletes, e.g. resetViewOverrides, has no files after it.
+    let (before, after) = ["Dateien nachher", "Gelöschte Dateien"]
+        .into_iter()
+        .find_map(|heading| example.split_once(heading))
         .unwrap_or((example, ""));
     for (path, text) in &held.previous {
         assert!(
