@@ -22,7 +22,11 @@ Werkzeug **Auswahl** (Q): Klick wählt, Shift+Klick nimmt dazu oder heraus, Zieh
 
 ### Löschen, Rückgängig, Zwischenablage
 <!-- Stichwörter: entfernen, undo, wiederholen, kopieren, einfügen, ausschneiden -->
-Entf oder Backspace löscht die Auswahl (Fenster und Türen gehen mit ihrer Wand). Strg+Z macht rückgängig, Strg+Shift+Z wiederholt, bis 100 Schritte, bis das Projekt geschlossen wird. Strg+C kopiert, Strg+X schneidet aus, Strg+V fügt an derselben Stelle ein, auch auf einem anderen Geschoss. Alt+Klick ist die Pipette (Werte übernehmen), Strg+Alt+Klick die Spritze (Werte übertragen).
+Entf oder Backspace löscht die Auswahl (was in einem Bauteil sitzt, geht mit, z. B. Fenster und Türen mit ihrer Wand). Strg+Z macht rückgängig, Strg+Shift+Z wiederholt, bis 100 Schritte, bis das Projekt geschlossen wird. Strg+C kopiert, Strg+X schneidet aus, Strg+V fügt an derselben Stelle ein, auch auf einem anderen Geschoss. Alt+Klick ist die Pipette (Werte übernehmen), Strg+Alt+Klick die Spritze (Werte übertragen).
+
+### In Block aufnehmen und aus Block lösen
+<!-- Stichwörter: verschachteln, Host, Subblock, hineinsetzen, herausnehmen -->
+Bauteile lassen sich ineinander setzen, beliebig tief. Aufnehmen kann man Freiformen und Objekte: wählen (in den Ansichten haben sie noch keinen Körper, also im Panel *Bauteile* oder über *Suchen & Auswählen*), dann **In Block aufnehmen** in der Topbar, im Kontextmenü oder in der Pet Palette und den Host anklicken: im Grundriss, in 3D oder in der Liste *Bauteile*. Escape bricht ab. **Aus Block lösen** stellt sie wieder allein auf das Geschoss des obersten Blocks. Was darin sitzt, geht mit. Fenster und Türen hängt man stattdessen mit *In andere Wand verschieben* um. Die Liste *Bauteile* zeigt jede Ebene eingerückt unter ihrem Host.
 
 ### Geschosse verwalten
 <!-- Stichwörter: Stockwerk, Etage, Höhenlage, Geschosshöhe, Auf Geschoss -->

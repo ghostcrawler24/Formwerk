@@ -72,6 +72,7 @@ Alle Namen, die `geometry` heute vergibt. Ein neues Bauteil trägt seine hier ei
 | Fenster | `frame` (Rahmen, auch der Eckpfosten), `mullion`, `transom`, `sash`, `glass`, `sill-interior`, `sill-exterior` | `window_body.rs` |
 | Tür | `door-frame` (Zarge), `leaf` (Türblatt), `leaf-glass`, `handle` | `door_body.rs`, `door_body/sliding.rs` |
 | Freiform, Objekt | keine, sie haben noch keinen Körper | – |
+| Gefördertes Detail (`part`) | keine eigenen: die Gruppen seines Details im Mesh von Fenster oder Tür, z. B. `frame`, `mullion`, `transom`, `sash` beim Rahmen ([Seite](../../Documentation/zeichenwerkzeuge/detail.md#flächennamen)) | wie Fenster und Tür |
 
 - **Zwei Arten von Namen:** Wand und Decke benennen jede Seite für sich, weil eine Seite eine eigene Oberfläche haben kann. Fenster und Tür benennen das **Teil**; alle seine Flächen heißen gleich, weil es genau einen Baustoff hat ([Fenster und Tür](../../Documentation/zeichenwerkzeuge/fenster-tuer.md#flächennamen)).
 - **Schnittmenge `Intersection` (geplant, M11):** Für sie gilt die Regel von Union und Difference: Jede Fläche des Ergebnisses behält den Namen der Fläche eines Operanden, auf der sie liegt. Fallen Flächen beider Körper zusammen, gewinnt die erste in der Reihenfolge des Baums.

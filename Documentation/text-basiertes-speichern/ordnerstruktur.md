@@ -13,7 +13,7 @@ projekt/                                = Git-Repository
 │   │   ├── window-001.json             Fenster (Subblock, liegt beim Host)          Gebaut
 │   │   ├── door-001.json               Tür (Subblock)                               Gebaut
 │   │   ├── part-001.json               gefördertes Detail, z. B. Rahmen (M7)        Gebaut
-│   │   └── sash-001.json               tieferer Subblock, flach (hostRef: window)   Beschlossen
+│   │   └── freeform-002.json           tieferer Subblock, flach (hostRef: part)     Gebaut
 │   ├── wall~DV-7f3k9q/                 nur in einem Branch: Branch-ID (ADR 0019)    Gebaut
 │   ├── freeform-001/
 │   │   └── object.json                 Freiform: Quader, ab M11 Haupt-Node + Nodes  Gebaut

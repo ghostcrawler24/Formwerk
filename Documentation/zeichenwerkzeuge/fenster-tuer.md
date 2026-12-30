@@ -51,6 +51,17 @@ Auswählen (Klick, sonst Tab zum Durchschalten). Breite, Höhe und Brüstung ste
   - **Blockzarge:** Ansichtsbreite und Tiefe frei.
   - **Umfassungszarge:** umgreift die Wand, ihre Tiefe ist automatisch die Wanddicke.
 
+## Förderbare Details
+
+Seit M7 lässt sich ein Detail zu einem eigenen Bauteil der Art `part` machen ([Gefördertes Detail](detail.md), [ADR 0022](../../docs/adr/0022-verschachtelung-und-promotion.md)): *Detail fördern*, zurück mit *Detail zurücknehmen*. Danach kann es selbst Host sein.
+
+| Bauteil | Detail (`parameters.part`) | Feld |
+| --- | --- | --- |
+| Fenster | `frame` (Rahmen), `glazing` (Verglasung), `sill-interior`, `sill-exterior` (Fensterbank innen, außen) | `frame`, `glazing`, `sillInterior`, `sillExterior` |
+| Tür | `door-frame` (Zarge), `leaf` (Türblatt) | `doorFrame`, `leaf` |
+
+Der Griff bleibt bei der Tür. Ein leeres Fenster hat weder Rahmen noch Verglasung, eine Fensterbank gibt es nur, wenn sie an ist.
+
 ## Prüfung und Wandänderungen
 
 - **Nodes:** Die Parameter bilden den Haupt-Node. Dazu gehören die Pflicht-Teile als werkzeugspezifische Nodes: Rahmen, Verglasung und Flügel beim Fenster, Türblatt, Zarge und Aufschlag-Symbol bei der Tür. Optionale Teile wie Laibungsbekleidung oder Oberlicht hängen als Ergänzungs-Nodes außen (M11.2) (siehe [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#fenster)).

@@ -37,7 +37,7 @@ Diese ADRs werden an die Beschlüsse ab dem 12.10.2026 **angepasst**. Sie liegen
 | Ungültig machende Wandänderung | Blockiert (0022) | Erlaubt: Ein Fenster oder eine Tür darf aus der Wand ragen (weder Fehler noch Warnung, nur eine Benachrichtigung im Einstellungsdialog); blockiert wird erst, wenn es die Wand nicht mehr berührt | [ADR 0014](../docs/adr/0014-warnung-statt-sperre.md) (geändert durch [ADR 0016](../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md) und [ADR 0018](../docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)) |
 | Verglasung, Rahmen, Aufschlag, Flügel | Später | Im MVP Pflicht; Türen im MVP nur einflügelig | – |
 | Import in Formwerk-Bauteile | Späterer Schritt | Im MVP, wo möglich | – |
-| Verschachtelte Subblöcke | Subblock nur in einem Block; Promotion nach dem MVP | Beliebig tief, flach im Ordner des Blocks abgelegt; Promotion im MVP bei Bedarf | – |
+| Verschachtelte Subblöcke | Subblock nur in einem Block; Promotion nach dem MVP | Beliebig tief, flach im Ordner des Blocks abgelegt; Promotion im MVP bei Bedarf, gebaut mit M7 für die Details von Fenster und Tür | [ADR 0022](../docs/adr/0022-verschachtelung-und-promotion.md) |
 | Grundkörper | `genericObject` mit `kind: primitive` (0061) | Neues Element *Freeform* (Freiform) | [ADR 0020](../docs/adr/0020-grundsaetze-des-node-graphen.md) (Freiform `freeform`, Objekt `genericObject`) |
 | Bezugsseite Wand / Decke | Nur Kanten und Mitte (0068, 0080) | Dazu **Schicht** und **frei**; Mitte bei beiden `center` (ADR 0068: `centered`) | [ADR 0013](../docs/adr/0013-decke-als-umriss-mit-bulges.md) (für 0080) |
 | Routinen | Ein Graph-Schema mit Node Workflows in `workflows/` (0032) | Eigenes Format in `routines/` | – |
