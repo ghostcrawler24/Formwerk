@@ -124,7 +124,9 @@ fn the_tool_is_offered_in_ask_mode_after_the_reading_tools() {
             "read_component",
             "select_by_criteria",
             "read_project_file",
-            "describe_type"
+            "describe_type",
+            "read_help",
+            "recall"
         ]
     );
 }
@@ -272,9 +274,90 @@ fn the_tool_selects_the_windows_of_a_wall_and_names_all_fields_of_a_criterion() 
             "doorType",
             "typeRef",
             "host",
-            "id"
+            "id",
+            "connectedTo",
+            "insideArea",
+            "touchesArea"
         ]
     );
     assert!(tool.description.contains("typeRef") && tool.description.contains("host"));
     assert!(tool.description.contains("id (ID des Bauteils"));
+    for field in ["connectedTo", "insideArea", "touchesArea"] {
+        assert!(tool.description.contains(field), "{}", tool.description);
+    }
+}
+
+/// Runs an order in which the AI calls the tool once with `criteria`, on the project
+/// `valid-multilayer-joints`: `wall-exterior-001` from (0, 0) to (4, 0), a corner at its end
+/// with `wall-corner-001` up to (4, 3), `wall-inner-001` down onto its body at x 3.76, and
+/// `wall-exterior-002` from (7, 1.5) onto the body of `wall-corner-001`.
+fn select_in_joints(criteria: &str) -> (AiOrderEnd, String) {
+    let user_data = UserDataFolder::new();
+    let script = format!(
+        r#"[
+            {{ "toolCalls": [{{ "name": "select_by_criteria",
+                "arguments": {{ "criteria": {criteria} }} }}] }},
+            {{ "text": "Fertig." }}
+        ]"#
+    );
+    let provider = Arc::new(ScriptedProvider::from_json(&script).unwrap());
+    let project = support::fixture_project("valid-multilayer-joints");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    orchestrator.open_project(project.path()).unwrap();
+    orchestrator.add_ai_provider("fake", "Fake", provider.clone());
+    let end = run(&Mutex::new(orchestrator), &order("Wähle aus."));
+    let results = tool_results(&provider);
+    (end, results)
+}
+
+#[test]
+fn the_walls_that_join_a_wall_are_selected_with_one_call() {
+    let (end, _) = select_in_joints(
+        r#"[
+            { "field": "type", "operator": "is", "value": "wall" },
+            { "field": "connectedTo", "operator": "is", "value": "wall-exterior-001" }
+        ]"#,
+    );
+
+    assert_eq!(end.select, ["wall-corner-001", "wall-inner-001"]);
+}
+
+#[test]
+fn an_area_in_plan_selects_the_components_in_it_or_touching_it() {
+    let (end, _) = select_in_joints(
+        r#"[{ "field": "insideArea", "operator": "is", "value": [[3, 1], [8, 2]] }]"#,
+    );
+    assert_eq!(end.select, ["wall-exterior-002"]);
+
+    let (end, _) = select_in_joints(
+        r#"[{ "field": "touchesArea", "operator": "is", "value": [[3, 1], [8, 1], [8, 2]] }]"#,
+    );
+    assert_eq!(
+        end.select,
+        ["wall-corner-001", "wall-exterior-002", "wall-inner-001"]
+    );
+}
+
+#[test]
+fn an_unknown_id_and_an_unusable_area_go_back_to_the_ai_as_an_error() {
+    for (criteria, reason) in [
+        (
+            r#"[{ "field": "connectedTo", "operator": "is", "value": "wall-999" }]"#,
+            "there is no component \"wall-999\"",
+        ),
+        (
+            r#"[{ "field": "insideArea", "operator": "is", "value": [[0, 0], [0, 5]] }]"#,
+            "must enclose an area",
+        ),
+    ] {
+        let (end, results) = select_in_joints(criteria);
+
+        assert!(end.select.is_empty(), "{:?}", end.select);
+        assert!(results.contains(reason), "{results}");
+        assert!(
+            matches!(&end.lines[0], AiChatLine::System { ok: false, .. }),
+            "{:?}",
+            end.lines
+        );
+    }
 }

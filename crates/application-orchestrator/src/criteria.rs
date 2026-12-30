@@ -54,20 +54,34 @@ impl Orchestrator {
     /// operator, an operator the field does not have, a value of the wrong kind) with the
     /// kernel's reason („invalid criteria: criterion 2: …“). A Layer, Assembly, Building
     /// Material or Storey that does not exist is no error; it hits nothing.
+    ///
+    /// The AI also selects by `connectedTo`, `insideArea` and `touchesArea` (#520, see
+    /// [`project_kernel::Criterion`]); *Suchen & Auswählen* does not offer them. A wall for
+    /// `connectedTo` that does not exist is an error.
     pub fn select_by_criteria(
         &self,
         criteria: &[Criterion],
         storey: Option<&str>,
     ) -> Result<Vec<String>, OrchestratorError> {
+        self.select_by_criteria_in(&self.current_project()?.snapshot, criteria, storey)
+    }
+
+    /// [`Self::select_by_criteria`] in the state `snapshot` of the open project, e.g. with the
+    /// proposals of an order of the AI (#564).
+    pub(crate) fn select_by_criteria_in(
+        &self,
+        snapshot: &project_kernel::ProjectSnapshot,
+        criteria: &[Criterion],
+        storey: Option<&str>,
+    ) -> Result<Vec<String>, OrchestratorError> {
         let project = self.current_project()?;
-        let snapshot = &project.snapshot;
         let criteria: Vec<project_kernel::Criterion> = criteria
             .iter()
             .map(|criterion| {
                 let mut criterion = project_kernel::Criterion::from(criterion);
-                // `id` and `host` name an object by its ID: either form finds it (#461), also
-                // in a branch whose records still have the Branch ID.
-                if matches!(criterion.field.as_str(), "id" | "host")
+                // `id`, `host` and `connectedTo` name an object by its ID: either form finds it
+                // (#461), also in a branch whose records still have the Branch ID.
+                if matches!(criterion.field.as_str(), "id" | "host" | "connectedTo")
                     && criterion.operator != "contains"
                     && let Some(id) = criterion.value.as_str()
                     && let Some(alias) = project_kernel::IdAlias::find(&project.id_aliases, id)

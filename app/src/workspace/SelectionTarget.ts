@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import type { ProjectPoint, ViewportReveal } from "../viewport/ViewportTypes";
 import type { Selection, SelectionUpdate } from "./Selection";
 
 /**
@@ -26,15 +27,15 @@ export interface SelectionTarget {
    */
   readonly within: (entityIds: readonly string[]) => readonly string[];
   /**
-   * Moves the view to the component `entityId` (#347), e.g. for a click on a row of the panel
-   * *Prüfung*; missing where the view cannot, e.g. in 3D.
+   * Moves the view to the components `entityIds` (#347, #522), e.g. for a click on a row of
+   * the panel *Prüfung*; missing where the view cannot.
    */
-  readonly reveal?: (entityId: string) => void;
+  readonly reveal?: (entityIds: readonly string[]) => void;
   /**
-   * Selects the component `entityId` and moves the view to it, on the floor plan of its
-   * Storey if it lies on another one ({@link SelectionTargets.show}, Story 42).
+   * Selects the components and moves the view to them, on the floor plan of their Storey if
+   * they lie on another one ({@link SelectionTargets.show}, Story 42).
    */
-  readonly show: (entityId: string) => void;
+  readonly show: (entityIds: string | readonly string[]) => void;
 }
 
 /** How the workspace finds the Storey of a component and shows its floor plan (Story 42). */
@@ -54,8 +55,8 @@ export class SelectionTargets {
   #target: SelectionTarget | null = null;
   readonly #listeners = new Set<() => void>();
   #storeys: StoreySwitch | null = null;
-  /** The component to select once the floor plan of its Storey is shown ({@link show}). */
-  #pending: { readonly entityId: string; readonly storeyId: string } | null = null;
+  /** The components to select once the floor plan of their Storey is shown ({@link show}). */
+  #pending: { readonly entityIds: readonly string[]; readonly storeyId: string } | null = null;
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
@@ -76,22 +77,30 @@ export class SelectionTargets {
   }
 
   /**
-   * Selects the component `entityId` in the view shown and moves the view to it, e.g. for a
-   * click on `#wall-001` in the chat with the AI, the Notizblock or an issue (Story 42): a
-   * component of another Storey than the floor plan shown on the floor plan of its Storey,
-   * which is shown first. The tab 3D shows every Storey.
+   * Selects the components `entityIds` (one ID or a list) in the view shown and moves the view
+   * to them, e.g. for a click on `#wall-001` in the chat with the AI, the Notizblock or an
+   * issue (Story 42), or on an entry of the AI (#522). The floor plan shown stays if one of
+   * them lies on its Storey; otherwise that of the Storey of the first is shown first. The tab
+   * 3D shows every Storey.
    */
-  show(entityId: string): void {
-    const target = this.#target;
-    const storeyId = this.#storeys?.storeyOf(entityId) ?? null;
-    if (target !== null && (target.storeyId === null || storeyId === null || target.storeyId === storeyId)) {
-      target.select([entityId], "replace");
-      target.reveal?.(entityId);
+  show(entityIds: string | readonly string[]): void {
+    const ids = typeof entityIds === "string" ? [entityIds] : entityIds;
+    if (ids.length === 0) {
       return;
     }
-    if (storeyId !== null && this.#storeys !== null) {
-      this.#pending = { entityId, storeyId };
-      this.#storeys.showFloorPlan(storeyId);
+    const target = this.#target;
+    const storeyIds = ids.flatMap((id) => this.#storeys?.storeyOf(id) ?? []);
+    if (
+      target !== null &&
+      (target.storeyId === null || storeyIds.length === 0 || storeyIds.includes(target.storeyId))
+    ) {
+      target.select(ids, "replace");
+      target.reveal?.(ids);
+      return;
+    }
+    if (storeyIds.length > 0 && this.#storeys !== null) {
+      this.#pending = { entityIds: ids, storeyId: storeyIds[0] };
+      this.#storeys.showFloorPlan(storeyIds[0]);
     }
   }
 
@@ -101,8 +110,8 @@ export class SelectionTargets {
     const pending = this.#pending;
     if (pending !== null && pending.storeyId === target.storeyId) {
       this.#pending = null;
-      target.select([pending.entityId], "replace");
-      target.reveal?.(pending.entityId);
+      target.select(pending.entityIds, "replace");
+      target.reveal?.(pending.entityIds);
     }
     return () => {
       if (this.#target === target) {
@@ -136,7 +145,7 @@ export function useSelectionTarget(
   storeyId: string | null,
   selection: Selection,
   within: (entityIds: readonly string[]) => readonly string[] = (entityIds) => entityIds,
-  reveal?: (entityId: string) => void,
+  reveal?: (entityIds: readonly string[]) => void,
 ): void {
   const ids = selection.ids;
   const canReveal = reveal !== undefined;
@@ -151,11 +160,29 @@ export function useSelectionTarget(
         ids,
         select: (ids, how) => latest.current.selection.select(ids, how),
         within: (ids) => latest.current.within(ids),
-        reveal: canReveal ? (id) => latest.current.reveal?.(id) : undefined,
-        show: (id) => targets.show(id),
+        reveal: canReveal ? (ids) => latest.current.reveal?.(ids) : undefined,
+        show: (ids) => targets.show(ids),
       }),
     [targets, storeyId, ids, canReveal],
   );
+}
+
+/**
+ * What a view hands to its viewport to bring components into view, and the function that
+ * asks for it, the `reveal` of {@link useSelectionTarget}. A floor plan says with `placeOf`
+ * where a component lies.
+ */
+export function useReveal(
+  placeOf: (entityId: string) => ProjectPoint | null = () => null,
+): [ViewportReveal | null, (entityIds: readonly string[]) => void] {
+  const [request, setRequest] = useState<ViewportReveal | null>(null);
+  const reveal = (entityIds: readonly string[]) =>
+    setRequest((last) => ({
+      entityIds,
+      places: entityIds.flatMap((id) => placeOf(id) ?? []),
+      signal: (last?.signal ?? 0) + 1,
+    }));
+  return [request, reveal];
 }
 
 /** The selection of the view shown, anew when the view changes. */

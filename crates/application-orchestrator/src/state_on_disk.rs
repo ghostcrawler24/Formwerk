@@ -100,6 +100,18 @@ impl Orchestrator {
         })
     }
 
+    /// The state of the project `disk` the next change goes on; after a write that failed the
+    /// folder is loaded again.
+    pub(crate) fn state_of_disk<'d>(
+        &self,
+        disk: &'d mut StateOnDisk,
+    ) -> Result<&'d ProjectSnapshot, ProjectKernelError> {
+        if disk.write_failed {
+            *disk = self.load_for_change(disk.snapshot.root())?;
+        }
+        Ok(&disk.snapshot)
+    }
+
     /// Applies `change` with the Herkunft `source` to the project `disk`, which has the state
     /// after it then; blocked or refused, it stays as it was. Its Branch IDs take the random
     /// parts `parts` first, in their order: those its check drew, so an entry of an AI Change
@@ -111,9 +123,7 @@ impl Orchestrator {
         source: &ChangeSource,
         parts: &[String],
     ) -> Result<ChangeOutcome, ProjectKernelError> {
-        if disk.write_failed {
-            *disk = self.load_for_change(disk.snapshot.root())?;
-        }
+        self.state_of_disk(disk)?;
         if let Some(random) = &disk.random {
             random.replay(parts);
         }

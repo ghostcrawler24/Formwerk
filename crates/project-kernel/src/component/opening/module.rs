@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::{bounding_box, height, inputs, mirrored_in_host, quantities};
+use super::{bounding_box, height, inputs, mirrored_in_host, plan_parts, quantities};
 use crate::component::ComponentModule;
 use crate::component::cache_inputs::CacheInput;
 use crate::component::types::{self, ComponentTypes};
@@ -16,6 +16,7 @@ use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{
     ParameterDefinition, ParameterSetting, ParameterValue, check_condition, component, values_of,
 };
+use crate::plan_area::PlanPart;
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
@@ -26,6 +27,9 @@ pub(in crate::component) trait Opening: Sync {
 
     /// See [`ComponentModule::rules`].
     fn opening_rules() -> &'static [&'static str];
+
+    /// See [`ComponentModule::criteria`].
+    fn opening_criteria() -> &'static [&'static str];
 
     /// The Building Materials of the parts of the opening `resolved` (with the values of its
     /// type), for its cache key.
@@ -58,6 +62,10 @@ impl<O: Opening> ComponentModule for O {
 
     fn rules(&self) -> &'static [&'static str] {
         O::opening_rules()
+    }
+
+    fn criteria(&self) -> &'static [&'static str] {
+        O::opening_criteria()
     }
 
     fn types(&self) -> Option<&'static ComponentTypes> {
@@ -161,6 +169,10 @@ impl<O: Opening> ComponentModule for O {
 
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         bounding_box(snapshot, json)
+    }
+
+    fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
+        plan_parts(snapshot, json)
     }
 
     fn quantities(

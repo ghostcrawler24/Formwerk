@@ -147,6 +147,7 @@ pub fn check_ai_key(orchestrator: &Mutex<Orchestrator>, provider: &str) -> AiKey
     let request = AiRequest {
         model: server.model().map(str::to_string),
         system: String::new(),
+        stable_system_len: 0,
         messages: vec![AiMessage::User {
             text: "Antworte nur mit OK.".to_string(),
             attachments: Vec::new(),

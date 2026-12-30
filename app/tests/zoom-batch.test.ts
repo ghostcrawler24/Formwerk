@@ -124,6 +124,20 @@ test("eine gekoppelte Ansicht, deren Maßstab gesetzt wird, baut ebenso erst dan
   expect(builtAt()).toBeCloseTo(100, 9);
 });
 
+test("ein Sprung zu einem Bauteil während des Wartens baut sofort im neuen Maßstab, danach nicht noch einmal", () => {
+  const { viewport, host, content, builtAt } = openPlan();
+
+  wheel(host);
+  // Ein Punkt weit weg gehört dazu: die Ansicht muss herauszoomen.
+  viewport.reveal(["wall-001"], [{ x: 400, y: 300 }]);
+  const rebuilt = content().plan;
+  expect(content().pixelsPerMetre).toBeLessThan(50);
+  expect(builtAt()).toBeCloseTo(content().pixelsPerMetre, 9);
+
+  vi.advanceTimersByTime(1000);
+  expect(content().plan).toBe(rebuilt);
+});
+
 test("ein geschlossener Viewport baut nicht mehr nach", () => {
   const { viewport, host } = openPlan();
 

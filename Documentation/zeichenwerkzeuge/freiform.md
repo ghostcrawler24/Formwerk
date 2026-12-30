@@ -31,6 +31,8 @@ Gebaut mit [#554](https://github.com/ghostcrawler24/Formwerk/issues/554); wie di
 - **Verständnis:** `describe_type freeform` und der Agent Guide nennen Felder und Regeln, getrennt vom [Objekt](objekt.md) (`genericObject`).
 - **Im Panel:** *Suchen & Auswählen* bietet beim Kriterium *Typ* auch „Freiform“ an.
 
+<!-- read_help geplant: Freiform -->
+
 ## Offen
 
 - **Felder** der Datei ab M11 (Haupt-Node und Nodes) sind nicht festgelegt.

@@ -3,12 +3,14 @@
 //! Kernel and real libgit2. Like `model_commit.rs`, this test program hides the machine's
 //! Git configuration and sets the author in each repository.
 
+use std::fs;
+
 use application_orchestrator::{
     CadAttributeEdit, ChangeOperation, ChangeValidation, NewSlab, Orchestrator, OutlinePoint,
     ParameterKind, ParameterSetting, ParameterState, ParameterValue, WallEnd, WallEndRef,
     WorkingChange,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 mod support;
 use support::{
@@ -215,6 +217,56 @@ fn each_changed_parameter_has_the_label_and_kind_of_its_field() {
             "locked".to_string(),
             Some("Gesperrt".to_string()),
             Some(ParameterKind::Switch)
+        )]
+    );
+}
+
+/// Beside the fields of the lists: the name of a component, which is in none, and a value of a
+/// Window Type, which stands below `values` in its entry.
+#[test]
+fn a_component_name_and_a_window_type_value_have_the_label_of_their_field() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = committed_project_with_a_wall(&user_data, &folder);
+    assert_accepted(
+        &orchestrator
+            .change_cad_attributes(&[CadAttributeEdit::Change {
+                id: "window-type-001".to_string(),
+                settings: vec![ParameterSetting::number("frame.depth", 0.095)],
+            }])
+            .unwrap(),
+    );
+    // No command names a wall; the Working Changes also show what was written by hand.
+    let record = folder.path().join("objects/wall-001/object.json");
+    let mut wall: Value = serde_json::from_str(&fs::read_to_string(&record).unwrap()).unwrap();
+    wall["name"] = json!("Südwand");
+    fs::write(&record, serde_json::to_string_pretty(&wall).unwrap()).unwrap();
+
+    let changes = orchestrator.working_changes().unwrap();
+
+    let named = |entity_id: &str| {
+        entry(&changes.entries, entity_id)
+            .parameters
+            .iter()
+            .map(|parameter| {
+                (
+                    parameter.path.as_str(),
+                    parameter.label.as_deref(),
+                    parameter.kind,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        named("wall-001"),
+        [("name", Some("Name"), Some(ParameterKind::Text))]
+    );
+    assert_eq!(
+        named("window-type-001"),
+        [(
+            "values.frame.depth",
+            Some("Rahmentiefe"),
+            Some(ParameterKind::Length)
         )]
     );
 }

@@ -13,6 +13,7 @@ import type {
   ProjectState,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { useAiMemory, type AiMemoryStore } from "./AiMemory";
 import { useAiProviders } from "./AiModels";
 import type { TestChatSummary } from "./AiTestRuns";
 import type { SelectionTargets } from "./SelectionTarget";
@@ -27,8 +28,8 @@ export const DEFAULT_MAX_ROUNDS = 10;
 export const START_MODE: AiMode = "approval";
 
 /**
- * What the panel shows (#282): the chat, the list of the earlier conversations, or one of
- * them to read (`record`), without a field to write in.
+ * What the panel shows (#282): the chat, the list of the earlier conversations, one of them
+ * to read (`record`), or the list of the AI Directives (#518), without a field to write in.
  */
 export type ChatView =
   | { readonly kind: "chat" }
@@ -38,7 +39,8 @@ export type ChatView =
       readonly record: AiChatRecord;
       /** The other runs of the same test order (#297), the newest first; none for a chat. */
       readonly others: readonly TestChatSummary[];
-    };
+    }
+  | { readonly kind: "memory" };
 
 /** The chat of the panel „KI“: its lines, its choice of provider, model and mode. */
 export interface AiChat {
@@ -83,6 +85,16 @@ export interface AiChat {
   cancel(): void;
   /** Adds `line` to the chat, a line of the system about the open AI Change Set (#223). */
   note(line: ChatLine): void;
+  /**
+   * Answers the question about the AI Directive `id` (#517), *Merken* or *Verwerfen*; its line
+   * keeps the decision. Gives why the directive could not be kept, the question then stays
+   * open; `null` once decided.
+   */
+  answerDirective(id: string, remember: boolean): Promise<string | null>;
+  /** The AI Directives that hold in the open project (#518). */
+  readonly memory: AiMemoryStore;
+  /** *Vorgaben*: shows the list of the AI Directives, read anew. */
+  openMemory(): void;
   /** What the panel shows (#282). */
   readonly view: ChatView;
   /** *Verlauf*: shows the list of the earlier conversations, read anew. */
@@ -90,7 +102,7 @@ export interface AiChat {
   /** Reads the conversation `id` of the list, to look at it only. */
   read(id: string): void;
   /** *Zurück zum Chat*: shows the current conversation again. */
-  closeHistory(): void;
+  closeView(): void;
   /**
    * Deletes the conversations `ids` (one, or those of a test run, #297) and takes them out of
    * the list. The current one empties the chat. Answers whether all went.
@@ -138,7 +150,9 @@ const CANCELLED: ChatLine = { kind: "system", ok: false, text: "Abgebrochen" };
  * The order carries the provider, model and mode chosen (#220). The chat lies in the
  * user-local folder per project, never in the project: it is loaded when the chat opens and
  * saved with every change, together with the provider and model (not the mode: a chat that
- * comes back starts in the Approval Mode, so Full Access is never on by itself).
+ * comes back starts in the Approval Mode, so Full Access is never on by itself). The core
+ * gives the AI the earlier orders of the conversation from there (#565), so an order goes out
+ * only once the chat is saved with it.
  */
 export function useAiChat(
   targets: SelectionTargets,
@@ -146,6 +160,8 @@ export function useAiChat(
 ): AiChat {
   const backend = useBackend();
   const [lines, setLines] = useState<readonly ChatLine[]>([]);
+  // The lines as last changed: an order saves them before React shows them (#565).
+  const latest = useRef<readonly ChatLine[]>([]);
   const [working, setWorking] = useState(false);
   const { providers } = useAiProviders();
   const [choice, setChoice] = useState<Choice>({ provider: null, model: null });
@@ -153,9 +169,15 @@ export function useAiChat(
   const [usage, setUsage] = useState<AiOrderUsage | null>(null);
   const [maxRounds, setMaxRoundsState] = useState(DEFAULT_MAX_ROUNDS);
   const [view, setView] = useState<ChatView>({ kind: "chat" });
+  const memory = useAiMemory();
   // Whether the saved chat is loaded, and the last chat loaded or saved (as text).
   const [loaded, setLoaded] = useState(false);
+  const isLoaded = useRef(false);
   const saved = useRef("");
+  // The first load on its way.
+  const loading = useRef<Promise<unknown>>(Promise.resolve());
+  // The last save on its way.
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
   const running = useRef<RunningOrder | null>(null);
   // Ends whose order had no ID yet, by its ID.
   const early = useRef(new Map<number, AiOrderEnd>());
@@ -165,6 +187,12 @@ export function useAiChat(
 
   const provider = providers.find((other) => other.id === choice.provider) ?? providers[0];
   const model = choice.model ?? provider?.defaultModel ?? "";
+
+  /** Changes the lines of the chat. */
+  function changeLines(change: (before: readonly ChatLine[]) => readonly ChatLine[]) {
+    latest.current = change(latest.current);
+    setLines(latest.current);
+  }
 
   /**
    * Takes the current conversation of the backend over as the chat. On the first load the lines
@@ -177,14 +205,15 @@ export function useAiChat(
     }
     const { provider, model, lines } = result.data;
     saved.current = JSON.stringify({ provider: provider ?? null, model: model ?? null, lines });
-    setLines((sent) => (keepSent ? [...lines, ...sent] : lines));
+    changeLines((sent) => (keepSent ? [...lines, ...sent] : lines));
     setChoice({ provider: provider ?? null, model: model ?? null });
+    isLoaded.current = true;
     setLoaded(true);
   }
 
   useEffect(() => {
     let current = true;
-    void load(() => current, true);
+    loading.current = load(() => current, true);
     return () => {
       current = false;
     };
@@ -203,27 +232,34 @@ export function useAiChat(
     };
   }, [backend]);
 
-  useEffect(() => {
-    if (!loaded) {
+  /** Saves the chat with its latest lines, unless it is saved already or not loaded yet. */
+  function save() {
+    if (!isLoaded.current) {
       return;
     }
+    const lines = latest.current;
     const id = provider?.id ?? null;
     const text = JSON.stringify({ provider: id, model: id === null ? null : model, lines });
     if (text === saved.current) {
       return;
     }
     saved.current = text;
-    void backend.saveAiChat({
+    saving.current = backend.saveAiChat({
       ...(id === null ? {} : { provider: id, model }),
       lines: [...lines],
     });
-  }, [backend, loaded, lines, provider?.id, model]);
+  }
+
+  useEffect(save, [backend, loaded, lines, provider?.id, model]);
+  // With the choice as last shown, for an order that waited for the chat to load.
+  const latestSave = useRef(save);
+  latestSave.current = save;
 
   function finish(end: AiOrderEnd) {
     running.current = null;
     early.current.clear();
     setWorking(false);
-    setLines((before) => [...before, ...end.lines]);
+    changeLines((before) => [...before, ...end.lines]);
     setUsage(end.usage ?? null);
     if (end.select !== undefined && end.select.length > 0) {
       targets.current()?.select(end.select, "replace");
@@ -273,7 +309,7 @@ export function useAiChat(
     running.current = null;
     early.current.clear();
     setWorking(false);
-    setLines((before) => [...before, CANCELLED]);
+    changeLines((before) => [...before, CANCELLED]);
   }
 
   async function deleteChats(ids: readonly string[]): Promise<boolean> {
@@ -322,7 +358,7 @@ export function useAiChat(
     newChat() {
       cancel();
       void backend.newAiChat();
-      setLines([]);
+      changeLines(() => []);
       setChoice({ provider: provider?.id ?? null, model: null });
       setMode(START_MODE);
       setUsage(null);
@@ -363,7 +399,12 @@ export function useAiChat(
         setView({ kind: "reading", record, others });
       })();
     },
-    closeHistory: () => setView({ kind: "chat" }),
+    closeView: () => setView({ kind: "chat" }),
+    memory,
+    openMemory() {
+      setView({ kind: "memory" });
+      void memory.reload();
+    },
     deleteChats,
     send(text, attachments) {
       if (running.current !== null || text.trim() === "") {
@@ -376,7 +417,7 @@ export function useAiChat(
         attachments === undefined
           ? []
           : [...(attachments.files ?? []).map((file) => file.name), ...(attachments.links ?? [])];
-      setLines((before) => [
+      changeLines((before) => [
         ...before,
         {
           kind: "user",
@@ -392,11 +433,23 @@ export function useAiChat(
         // Left out for the standard: the core then takes its 10 (#452).
         ...(maxRounds === DEFAULT_MAX_ROUNDS ? {} : { maxRounds }),
       };
-      const sending =
-        attachments === undefined || attached.length === 0
+      void (async () => {
+        // The core takes the earlier orders of the conversation from its file (#565): the chat
+        // is saved with the line of this order before the order goes out.
+        await Promise.allSettled([loading.current]);
+        if (running.current !== order) {
+          return;
+        }
+        latestSave.current();
+        // Not saved, the order only knows less of the conversation.
+        await Promise.allSettled([saving.current]);
+        if (running.current !== order) {
+          // Cancelled before it went out.
+          return;
+        }
+        const orderId = await (attachments === undefined || attached.length === 0
           ? backend.sendAiOrder(request)
-          : backend.sendAiOrder(request, attachments);
-      void sending.then((orderId) => {
+          : backend.sendAiOrder(request, attachments));
         if (running.current !== order) {
           // Cancelled before its ID came.
           void backend.cancelAiOrder(orderId);
@@ -407,9 +460,30 @@ export function useAiChat(
         if (end !== undefined) {
           finish(end);
         }
-      });
+      })();
     },
     cancel,
-    note: (line) => setLines((before) => [...before, line]),
+    note: (line) => changeLines((before) => [...before, line]),
+    async answerDirective(id, remember) {
+      if (remember) {
+        // The core keeps the text of the question as the conversation is saved; a click right
+        // after the question appeared comes before the effect that saves it.
+        save();
+        await saving.current;
+        const result = await backend.rememberAiDirective(id);
+        if (result.status === "error") {
+          return result.error.message;
+        }
+        // Before the line says „gemerkt“: it looks up whether the directive holds.
+        await memory.reload();
+      }
+      const state = remember ? "remembered" : "rejected";
+      changeLines((before) =>
+        before.map((line) =>
+          line.kind === "directive" && line.id === id ? { ...line, state } : line,
+        ),
+      );
+      return null;
+    },
   };
 }

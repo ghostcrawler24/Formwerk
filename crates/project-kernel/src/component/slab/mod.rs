@@ -37,6 +37,7 @@ use crate::component_kind::ComponentKind;
 use crate::derivation::wall_layers;
 use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::plan_area::PlanPart;
 use crate::representation::string_field;
 use crate::side_surfaces::{
     ALL_SIDES, SIDE_SURFACES, SurfaceSide, all_sides_surface_id, side_surface_ids,
@@ -81,7 +82,7 @@ impl ComponentModule for Slab {
     fn rules(&self) -> &'static [&'static str] {
         &[
             "Die Decke steht auf einem Base Storey des Projekts (references.baseStorey); ihre Bezugslinie liegt auf dessen Höhe plus baseOffset, und die Bezugsseite sagt, welche Fläche der Decke das ist.",
-            "Die Decke über einem Raum liegt auf dem Geschoss darüber (baseStorey das Geschoss darüber, Bezugsseite top: ihre Oberkante auf dessen Höhe) oder auf dem Geschoss des Raums mit baseOffset gleich der Geschosshöhe (height des Storeys). Wo eine Decke liegt, nennt die Übersicht als top: die Höhe ihrer Oberkante über der Projektnull, ohne Gefälle.",
+            "Die Decke über einem Raum liegt auf dem Geschoss darüber (baseStorey das Geschoss darüber, Bezugsseite top: ihre Oberkante auf dessen Höhe) oder auf dem Geschoss des Raums mit baseOffset gleich der Geschosshöhe (height des Storeys). Wo eine Decke liegt, nennt die Übersicht als top und bottom: die Höhen ihrer Oberkante und ihrer Unterkante über der Projektnull, mit Gefälle die am Startpunkt des Pfeils.",
             "Die Bezugsseite der Decke ist top, bottom, center, layer oder free (fehlt sie: top); layer braucht einen Aufbau, referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten (von oben gezählt), und referenceOffset liegt zwischen 0 und der Gesamtdicke, gemessen ab der Oberkante.",
             "Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge des Abschnitts zum nächsten Punkt (0 gerade, sonst ein Bogen: Tangens eines Viertels des Zentriwinkels, positiv gegen den Uhrzeigersinn; ein Kreis sind zwei Punkte mit bulge 1), der sich nicht selbst schneidet oder berührt; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.",
             "Die Aussparungen (placement.cutouts) sind Ringe im Format des Umrisses und gehen durch alle Schichten; jede liegt innerhalb des Umrisses, ohne ihn zu berühren, und überlappt oder berührt keine andere.",
@@ -95,11 +96,16 @@ impl ComponentModule for Slab {
         ]
     }
 
+    fn criteria(&self) -> &'static [&'static str] {
+        &["assembly", "buildingMaterial", "thickness", "function"]
+    }
+
     /// What the overview of the AI names of the slab (#435): its outline, each point `[x, y]`,
     /// one where an arc starts `{ point, bulge }`; the number of its cut-outs; its thickness
-    /// or Assembly; the height of its top above the project zero without slope (`top`); its
-    /// slopes with ratio and direction, only if it has any; the pen of its contour, its Line
-    /// Type only if it is not the standard, and the Surface of all sides (`surface`) or of its
+    /// or Assembly; the heights of its top and its bottom above the project zero without slope
+    /// (`top`, `bottom`, #564), which with a slope are those at the start of its arrow; its
+    /// slopes with start, direction and ratio, only if it has any; the pen of its contour, its
+    /// Line Type only if it is not the standard, and the Surface of all sides (`surface`) or of its
     /// sides (`sideSurfaces`), only if it has any (#480); and its net area and net volume
     /// (#318). Lengths rounded to the millimetre; nothing of it is stored.
     fn key_values(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<(&'static str, Value)> {
@@ -111,12 +117,18 @@ impl ComponentModule for Slab {
             values.push(("cutouts", json!(cutouts.len())));
         }
         values.extend(thickness_or_assembly(snapshot, json));
-        values.push(("top", json!(round_length(slab_top(snapshot, json)))));
+        let top = slab_top(snapshot, json);
+        let height = |value: f64| json!(round_length(value) + 0.0);
+        values.push(("top", height(top)));
+        if let Some(thickness) = object_thickness(snapshot, json) {
+            values.push(("bottom", height(top - thickness)));
+        }
         let slopes: Vec<Value> = slab_slopes(json)
             .unwrap_or_default()
             .iter()
             .filter_map(|slope| {
                 Some(json!({
+                    "start": plan_point(slope.start),
                     "direction": plan_point(slope.unit_direction()?),
                     "slope": slope.slope,
                 }))
@@ -274,6 +286,18 @@ impl ComponentModule for Slab {
     /// Its top follows its Base Storey too.
     fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
         storey_output_inputs(snapshot, json)
+    }
+
+    /// The outline without the cut-outs; how far its edges lean out (#313) does not count.
+    fn plan_parts(&self, _snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
+        let cutouts = slab_cutouts(json).unwrap_or_default();
+        slab_outline(json)
+            .map(|outline| {
+                let cutouts = cutouts.iter().map(|ring| vertices(ring)).collect();
+                PlanPart::new(vertices(&outline), cutouts)
+            })
+            .into_iter()
+            .collect()
     }
 
     /// The quantities of `quantities.rs` (#318): `areaGross`, `areaNet`, `perimeter`,

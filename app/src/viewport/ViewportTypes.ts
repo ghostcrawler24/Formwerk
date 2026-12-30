@@ -779,3 +779,12 @@ export interface ViewportPointerShape {
   readonly colour: string;
   readonly point: ProjectPoint | null;
 }
+
+/** A wish to bring components into view; each new one moves the view (#522). */
+export interface ViewportReveal {
+  readonly entityIds: readonly string[];
+  /** Points of them the floor plan shows too (see `Viewport.reveal`). */
+  readonly places?: readonly ProjectPoint[];
+  /** Counts up, so that the same components are brought into view again. */
+  readonly signal: number;
+}

@@ -120,12 +120,14 @@ test("the chosen provider, model and mode go with the order, and Full Access sta
   });
   fireEvent.click(within(chat()).getByRole("button", { name: "Senden" }));
 
-  expect(send).toHaveBeenCalledExactlyOnceWith({
-    text: "Hallo?",
-    mode: "fullAccess",
-    provider: "local",
-    model: "llama-lokal",
-  });
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      text: "Hallo?",
+      mode: "fullAccess",
+      provider: "local",
+      model: "llama-lokal",
+    }),
+  );
   await waitFor(() => expect(lines()).toEqual(["Hallo?", "Fertig."]));
 });
 

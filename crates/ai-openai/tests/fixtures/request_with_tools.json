@@ -1,5 +1,5 @@
 {
-  "model": "gpt-5",
+  "model": "llama3.1",
   "messages": [
     { "role": "system", "content": "Du bist der Assistent von Formwerk." },
     {

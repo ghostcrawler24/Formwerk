@@ -18,6 +18,14 @@ Wie die *Solid Element Operations* in Archicad verändert eine Verschneidung den
 - **Operator ausblenden:** Ein Operator, der nur zum Schneiden dient (z. B. eine Freiform als Schnittkörper), liegt auf einem eigenen Layer und wird über den Layer ausgeblendet. Ausgeblendete Operatoren schneiden weiter.
 - **Unabhängig von der Verschneidungsgruppe der Layer:** Die Gruppe steuert nur die automatische Verschneidung an Anschlüssen (siehe [Layer](cad-attribute.md#layer)); eine ausdrücklich angelegte Verschneidung gilt immer.
 
+## Bedienung
+
+### Wände und Decken verschneiden
+<!-- Stichwörter: Anschluss, Ecke, Verschneidung, Priorität -->
+Wände und Decken verschneiden sich von selbst, wenn sie sich berühren und ihre Layer dieselbe *Verschneidungsgruppe* über 0 haben (Panel *Ebenen* oder Menü *Attribute*). Welche Schicht durchläuft, entscheidet die Priorität ihres Baustoffs. Gruppe 0 verschneidet nie. Ein eigenes Werkzeug zum Verschneiden beliebiger Körper gibt es noch nicht.
+
+<!-- read_help geplant: Solid Element Operation, Schnittmenge -->
+
 ## Speichern
 
 - Gespeichert wird die Verschneidung **beim Ziel, nur als Nodes** in seinem Graphen (beschlossen am 23.11.2026, [ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)): ein Node *Boolean* mit der Operation und ein Node *Element-Verweis* auf den Operator (siehe [Im Node-Flow](#im-node-flow)). Eine Liste in `references` gibt es nicht. Der Operator bleibt unverändert. So ändert eine neue Verschneidung nur die Datei des Ziels, und ein Merge bleibt pro Bauteil und, weil `nodes` ein Objekt je Node-ID ist, pro Node (siehe [Leitplanken](../archicad-funktionen.md#git)).

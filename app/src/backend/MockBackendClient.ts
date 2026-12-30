@@ -4,8 +4,10 @@ import type {
   AiChatRecord,
   AiChatSummary,
   AiDecision,
+  AiDirectiveScope,
   AiKeyCheck,
   AiLockAnswer,
+  AiMemory,
   AllStoreysScene,
   BranchCodeSuggestion,
   AiOpenSet,
@@ -14,6 +16,7 @@ import type {
   AiOrderEnded,
   AiPriceList,
   AiProviderInfo,
+  AiRates,
   AiUsage,
   AvailableUpdate,
   BackendClient,
@@ -2364,6 +2367,41 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve(this.#ai.deleteChat(this.#project?.folder ?? null, id));
   }
 
+  rememberAiDirective(id: string): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#ai.rememberDirective(this.#project?.folder ?? null, id));
+  }
+
+  aiMemory(): Promise<Result<AiMemory, ErrorMessage>> {
+    return Promise.resolve(this.#ai.memory(this.#project?.folder ?? null));
+  }
+
+  editAiDirective(
+    scope: AiDirectiveScope,
+    id: string,
+    text: string,
+  ): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(
+      this.#ai.editDirective(this.#project?.folder ?? null, scope, id, text),
+    );
+  }
+
+  moveAiDirective(
+    scope: AiDirectiveScope,
+    id: string,
+    to: AiDirectiveScope,
+  ): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#ai.moveDirective(this.#project?.folder ?? null, scope, id, to));
+  }
+
+  deleteAiDirective(scope: AiDirectiveScope, id: string): Promise<Result<null, ErrorMessage>> {
+    return Promise.resolve(this.#ai.deleteDirective(this.#project?.folder ?? null, scope, id));
+  }
+
+  /** For tests (#517): the texts of the AI Directives kept for the open project. */
+  aiDirectives(): string[] {
+    return this.#ai.directives(this.#project?.folder ?? null);
+  }
+
   setAiServer(provider: string, address: string, model: string): Promise<Result<AiAccount, ErrorMessage>> {
     return Promise.resolve(this.#ai.setServer(provider, address, model));
   }
@@ -2396,12 +2434,8 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve(this.#ai.prices());
   }
 
-  setAiPrice(
-    model: string,
-    input: number,
-    output: number,
-  ): Promise<Result<AiPriceList, ErrorMessage>> {
-    return Promise.resolve(this.#ai.setPrice(model, input, output));
+  setAiPrice(model: string, rates: AiRates): Promise<Result<AiPriceList, ErrorMessage>> {
+    return Promise.resolve(this.#ai.setPrice(model, rates));
   }
 
   resetAiPrices(): Promise<Result<AiPriceList, ErrorMessage>> {

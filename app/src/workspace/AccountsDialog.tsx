@@ -5,6 +5,7 @@ import type {
   AiKeyCheck,
   AiPrice,
   AiProviderInfo,
+  AiRates,
   AiServer,
   AiUsageRow,
 } from "../backend/BackendClient";
@@ -139,7 +140,8 @@ function UsageTables({ usage }: { usage: AiUsageAndPrices }) {
           <UsageTable label="Verbrauch pro Tag" first="Tag" rows={usage.usage.days} />
           <UsageTable label="Verbrauch pro Monat" first="Monat" rows={usage.usage.months} />
           <p className="accounts-default-model-note">
-            Die Kosten sind Schätzungen nach der Preisliste; ein Tag ist ein Tag in UTC.
+            Die Kosten sind Schätzungen nach der Preisliste; ein Tag ist ein Tag in UTC. „Tokens
+            ein“ enthält die aus dem Cache des Anbieters gelesenen und in ihn geschriebenen.
           </p>
         </>
       )}
@@ -155,6 +157,8 @@ function UsageTable({ label, first, rows }: { label: string; first: string; rows
           <th scope="col">{first}</th>
           <th scope="col">Anbieter</th>
           <th scope="col">Tokens ein</th>
+          <th scope="col">aus Cache</th>
+          <th scope="col">in Cache</th>
           <th scope="col">Tokens aus</th>
           <th scope="col">Kosten</th>
         </tr>
@@ -165,6 +169,8 @@ function UsageTable({ label, first, rows }: { label: string; first: string; rows
             <td>{row.period}</td>
             <td>{row.providerName}</td>
             <td>{formatTokens(row.input)}</td>
+            <td>{formatTokens(row.cacheRead ?? 0)}</td>
+            <td>{formatTokens(row.cacheWrite ?? 0)}</td>
             <td>{formatTokens(row.output)}</td>
             <td>{formatCost(row.cost)}</td>
           </tr>
@@ -174,10 +180,19 @@ function UsageTable({ label, first, rows }: { label: string; first: string; rows
   );
 }
 
+/** The prices of a model in the price list, with the name of each field. */
+const PRICE_FIELDS = [
+  ["input", "ein"],
+  ["output", "aus"],
+  ["cacheRead", "Cache lesen"],
+  ["cacheWrite", "Cache schreiben"],
+] as const;
+
 /**
- * The section „Preisliste“ (#231): per model what a million tokens cost in and out, in US
- * dollars. The prices are shipped with the day they were checked; „Übernehmen“ sets a price,
- * „Preisliste zurücksetzen“ takes every change back.
+ * The section „Preisliste“ (#231): per model what a million tokens cost in and out, read from
+ * the provider's cache and written to it (#516), in US dollars. The prices are shipped with the
+ * day they were checked; „Übernehmen“ sets a price, „Preisliste zurücksetzen“ takes every change
+ * back.
  */
 function PriceList({ usage }: { usage: AiUsageAndPrices }) {
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -190,6 +205,8 @@ function PriceList({ usage }: { usage: AiUsageAndPrices }) {
       <h3 className="accounts-heading">Preisliste</h3>
       <p className="accounts-default-model-note">
         US-Dollar je Million Tokens, Stand {prices.asOf}. Ein Modell ohne Preis kostet nichts.
+        Sehr lange Anfragen kosten bei manchen Modellen mehr; die Schätzung rechnet das mit. Ein
+        geänderter Preis gilt für jede Länge.
       </p>
       {prices.prices.map((price) => (
         <PriceRow key={price.model} price={price} usage={usage} onRefusal={setRefusal} />
@@ -221,43 +238,41 @@ function PriceRow({
   usage: AiUsageAndPrices;
   onRefusal: (message: string | null) => void;
 }) {
-  // What the user typed; `null`: the price as the core has it.
-  const [input, setInput] = useState<string | null>(null);
-  const [output, setOutput] = useState<string | null>(null);
-  const dirty = input !== null || output !== null;
+  // What the user typed into each field; without an entry the price as the core has it.
+  const [typed, setTyped] = useState<Partial<Record<keyof AiRates, string>>>({});
+  const dirty = Object.keys(typed).length > 0;
 
   async function apply() {
-    const message = await usage.setPrice(
-      price.model,
-      Number((input ?? priceText(price.input)).replace(",", ".")),
-      Number((output ?? priceText(price.output)).replace(",", ".")),
-    );
+    const value = (key: keyof AiRates) =>
+      Number((typed[key] ?? priceText(price.rates[key])).replace(",", "."));
+    const message = await usage.setPrice(price.model, {
+      input: value("input"),
+      output: value("output"),
+      cacheRead: value("cacheRead"),
+      cacheWrite: value("cacheWrite"),
+    });
     onRefusal(message);
     if (message === null) {
-      setInput(null);
-      setOutput(null);
+      setTyped({});
     }
   }
 
   return (
     <div role="group" aria-label={`Preis ${price.name}`} className="accounts-price">
       <span className="accounts-default-model-name">{price.name}</span>
-      <input
-        className="field-input accounts-price-field"
-        aria-label={`Preis ein für ${price.name}`}
-        inputMode="decimal"
-        autoComplete="off"
-        value={input ?? priceText(price.input)}
-        onChange={(event) => setInput(event.target.value)}
-      />
-      <input
-        className="field-input accounts-price-field"
-        aria-label={`Preis aus für ${price.name}`}
-        inputMode="decimal"
-        autoComplete="off"
-        value={output ?? priceText(price.output)}
-        onChange={(event) => setOutput(event.target.value)}
-      />
+      {PRICE_FIELDS.map(([key, label]) => (
+        <label key={key} className="accounts-price-label">
+          {label}
+          <input
+            className="field-input accounts-price-field"
+            aria-label={`Preis ${label} für ${price.name}`}
+            inputMode="decimal"
+            autoComplete="off"
+            value={typed[key] ?? priceText(price.rates[key])}
+            onChange={(event) => setTyped({ ...typed, [key]: event.target.value })}
+          />
+        </label>
+      ))}
       <button type="button" className="btn" disabled={!dirty} onClick={() => void apply()}>
         Übernehmen
       </button>

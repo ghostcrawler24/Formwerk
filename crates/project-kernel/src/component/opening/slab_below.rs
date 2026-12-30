@@ -14,7 +14,6 @@ use super::height::HeightReference;
 use crate::ProjectSnapshot;
 use crate::component::cache_inputs::{CacheInput, met_inputs};
 use crate::component::slab::typed::slab_top_at;
-use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::{resolved_wall_height, wall_axis, wall_axis_arc};
 use crate::representation::{object_host_reference, string_field};
 
@@ -39,15 +38,9 @@ pub(super) fn slab_below(
         .get("references")
         .and_then(|references| string_field(references, "baseStorey"))?;
     snapshot
-        .objects()
-        .iter()
-        .filter(|object| object.kind() == &ComponentKind::Slab)
+        .slabs_near(base_storey, centre)
         .filter_map(|object| {
             let slab = snapshot.record(object.record_path())?.json()?;
-            let storey = slab
-                .get("references")
-                .and_then(|references| string_field(references, "baseStorey"));
-            (storey == Some(base_storey)).then_some(())?;
             let top = slab_top_at(snapshot, slab, centre)?;
             wall_top
                 .is_none_or(|wall_top| top < wall_top)

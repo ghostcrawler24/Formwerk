@@ -1,6 +1,7 @@
 //! Usage and costs (#231): the tokens each order took, as the provider reported them, summed
 //! by day for each provider and model in `usage.json` of the user-local store, never in the
-//! project. The costs are estimates: the tokens at the prices of the price list
+//! project. The tokens read from and written to the provider's cache (#516) are parts of the
+//! input, kept beside it. The costs are estimates: the tokens at the prices of the price list
 //! ([`super::prices`]) when they are asked for, so a changed price changes them for the whole
 //! history.
 //!
@@ -15,7 +16,7 @@ use std::time::SystemTime;
 use ai_provider::TokenUsage;
 use serde::{Deserialize, Serialize};
 
-use super::prices::cost;
+use super::prices::{cost, cost_of_sum, is_long};
 use crate::Orchestrator;
 use crate::calendar::utc_date;
 
@@ -31,13 +32,45 @@ pub(super) type Clock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
 struct Tokens {
     input: u64,
     output: u64,
+    cache_read: u64,
+    cache_write: u64,
+}
+
+/// The tokens of one model on one day, and of them those of long requests (#566), which may
+/// cost more. A file written before names none.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Booked {
+    #[serde(flatten)]
+    all: Tokens,
+    long: Tokens,
+}
+
+impl Tokens {
+    fn add(&mut self, tokens: TokenUsage) {
+        self.input += tokens.input;
+        self.output += tokens.output;
+        self.cache_read += tokens.cache_read;
+        self.cache_write += tokens.cache_write;
+    }
+}
+
+impl From<Tokens> for TokenUsage {
+    fn from(tokens: Tokens) -> Self {
+        Self {
+            input: tokens.input,
+            output: tokens.output,
+            cache_read: tokens.cache_read,
+            cache_write: tokens.cache_write,
+        }
+    }
 }
 
 /// The file: day (`YYYY-MM-DD`) → provider ID → model → tokens.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct UsageFile {
-    days: BTreeMap<String, BTreeMap<String, BTreeMap<String, Tokens>>>,
+    days: BTreeMap<String, BTreeMap<String, BTreeMap<String, Booked>>>,
 }
 
 /// Tokens and costs of a period for one provider, as *Konten* shows them.
@@ -54,6 +87,14 @@ pub struct AiUsageRow {
     pub input: u32,
     /// Tokens of the answers.
     pub output: u32,
+    /// Of `input`: read from the provider's cache; left out without any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub cache_read: Option<u32>,
+    /// Of `input`: written to the provider's cache.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub cache_write: Option<u32>,
     /// Estimated costs in USD at the price list of now.
     pub cost: f64,
 }
@@ -69,15 +110,28 @@ pub struct AiUsage {
 }
 
 /// What an order took, shown under the chat.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AiOrderUsage {
     /// Tokens of all requests of the order.
     pub input: u32,
     /// Tokens of all answers of the order.
     pub output: u32,
+    /// Of `input`: read from the provider's cache (#516).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub cache_read: Option<u32>,
+    /// Of `input`: written to the provider's cache.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub cache_write: Option<u32>,
     /// Estimated costs in USD; 0 for a model without a price.
     pub cost: f64,
+}
+
+/// `tokens` of the cache as they go out: left out if there are none.
+fn cached(tokens: u64) -> Option<u32> {
+    (tokens > 0).then(|| saturate(tokens))
 }
 
 fn saturate(tokens: u64) -> u32 {
@@ -87,8 +141,7 @@ fn saturate(tokens: u64) -> u32 {
 /// Tokens and costs of a period for one provider while they are summed.
 #[derive(Default)]
 struct Sum {
-    input: u64,
-    output: u64,
+    tokens: TokenUsage,
     cost: f64,
 }
 
@@ -125,11 +178,12 @@ impl Orchestrator {
             let month = day.get(..7).unwrap_or(day).to_string();
             for (provider, models) in providers {
                 for (model, tokens) in models {
-                    let costs = cost(self.ai_price(model), tokens.input, tokens.output);
+                    let long = TokenUsage::from(tokens.long);
+                    let tokens = TokenUsage::from(tokens.all);
+                    let costs = cost_of_sum(self.ai_price(model), tokens, long);
                     for (sums, period) in [(&mut days, day), (&mut months, &month)] {
                         let sum = sums.entry((period.clone(), provider.clone())).or_default();
-                        sum.input += tokens.input;
-                        sum.output += tokens.output;
+                        sum.tokens += tokens;
                         sum.cost += costs;
                     }
                 }
@@ -142,8 +196,10 @@ impl Orchestrator {
                     provider_name: names.get(&provider).cloned().unwrap_or(provider.clone()),
                     period,
                     provider,
-                    input: saturate(sum.input),
-                    output: saturate(sum.output),
+                    input: saturate(sum.tokens.input),
+                    output: saturate(sum.tokens.output),
+                    cache_read: cached(sum.tokens.cache_read),
+                    cache_write: cached(sum.tokens.cache_write),
                     cost: sum.cost,
                 })
                 .collect();
@@ -156,7 +212,7 @@ impl Orchestrator {
         }
     }
 
-    /// Books `tokens` of an order on the provider `provider` with the model `model` (the
+    /// Books the tokens of the `requests` of an order on the provider `provider` with the model `model` (the
     /// one the order named, else the standard model of the provider) to today, and returns
     /// what the order took. Nothing for an order that took no tokens. A usage file that
     /// cannot be written loses the booking, not the order.
@@ -164,8 +220,12 @@ impl Orchestrator {
         &self,
         provider: &str,
         model: Option<&str>,
-        tokens: TokenUsage,
+        requests: &[TokenUsage],
     ) -> Option<AiOrderUsage> {
+        let mut tokens = TokenUsage::default();
+        for request in requests {
+            tokens += *request;
+        }
         if tokens.input == 0 && tokens.output == 0 {
             return None;
         }
@@ -189,13 +249,22 @@ impl Orchestrator {
             .or_default()
             .entry(model.clone())
             .or_default();
-        sum.input += tokens.input;
-        sum.output += tokens.output;
+        for &request in requests {
+            sum.all.add(request);
+            if is_long(&model, request) {
+                sum.long.add(request);
+            }
+        }
         let _ = store.write(USAGE_FILE, &file);
         Some(AiOrderUsage {
             input: saturate(tokens.input),
             output: saturate(tokens.output),
-            cost: cost(self.ai_price(&model), tokens.input, tokens.output),
+            cache_read: cached(tokens.cache_read),
+            cache_write: cached(tokens.cache_write),
+            cost: {
+                let price = self.ai_price(&model);
+                requests.iter().map(|&one| cost(price, &model, one)).sum()
+            },
         })
     }
 }
