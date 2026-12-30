@@ -46,10 +46,13 @@ fn hosts(orchestrator: &mut Orchestrator) -> Vec<(String, String)> {
     hosts
 }
 
+/// The block whose folder holds a Subblock, the ID of the Subblock, its host.
+type Placed = (&'static str, &'static str, &'static str);
+
 #[test]
 fn each_action_takes_the_chain_along_in_one_undo_step() {
     type Action = fn(&mut Orchestrator) -> application_orchestrator::ChangeResult;
-    let actions: [(&str, Action, &[(&str, &str, &str)]); 4] = [
+    let actions: [(&str, Action, &[Placed]); 4] = [
         (
             "Öffnung in andere Wand verschieben",
             |orchestrator| {
