@@ -10,16 +10,12 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   closeSync,
-  cpSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
-  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -30,14 +26,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import {
+  copyProject,
+  folderHash,
+  REPOSITORY,
+  requireOutside,
+  TEST_8_VARIABLE,
+} from "./project.ts";
 import type { PhaseName, SessionInput, SessionMessage } from "./session.ts";
 import { measurementTable, MOVES, type MeasuredPhase, type MeasuredRun } from "./table.ts";
 
-const REPOSITORY = fileURLToPath(new URL("../../", import.meta.url));
 const SESSION = fileURLToPath(new URL("session.ts", import.meta.url));
 
-/** The variable with the folder of `Test-8`, which is not in the repository. */
-const TEST_8_VARIABLE = "FORMWERK_MEASURE_TEST_8";
 /** The variable with the folder that holds the generated projects `1000`, `2500`, `5000`. */
 const GENERATED_VARIABLE = "FORMWERK_MEASURE_GENERATED";
 
@@ -256,56 +256,6 @@ async function within<T>(promise: Promise<T>, limitMs: number): Promise<T | unde
   }
 }
 
-/**
- * Copies the project `source` to `target`. A project without a repository gets one with a
- * commit, so that not every component is a Working Change; one with a repository loses its
- * remotes in the copy, so that no run can reach GitHub.
- */
-function copyProject(source: string, target: string, temporary: string): void {
-  cpSync(source, target, { recursive: true, preserveTimestamps: true });
-  const configuration = path.join(temporary, "gitconfig");
-  writeFileSync(configuration, "");
-  const git = (...args: string[]) => {
-    const result = spawnSync("git", ["-C", target, ...args], {
-      encoding: "utf8",
-      env: { ...process.env, GIT_CONFIG_GLOBAL: configuration, GIT_CONFIG_NOSYSTEM: "1" },
-    });
-    if (result.status !== 0) {
-      throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-    }
-    return result.stdout;
-  };
-  const repository = path.join(target, ".git");
-  if (!existsSync(repository)) {
-    git("init", "--quiet", "--initial-branch=main");
-    git("config", "user.name", "Formwerk Messung");
-    git("config", "user.email", "messung@formwerk.invalid");
-    git("add", "--all");
-    git("commit", "--quiet", "--message", "Ausgangsstand der Messung");
-  } else if (lstatSync(repository).isDirectory()) {
-    for (const remote of git("remote").split(/\r?\n/).filter(Boolean)) {
-      git("remote", "remove", remote);
-    }
-  } else {
-    // The .git file of a worktree leads back to the repository of the source.
-    throw new Error(`${source} ist ein Worktree; gemessen wird nur ein eigenes Repository.`);
-  }
-}
-
-/** The hash of all files in `folder`, by their paths and contents, with .git. */
-function folderHash(folder: string): string {
-  const hash = createHash("sha256");
-  const files = readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter((entry) => !entry.isDirectory())
-    .map((entry) => path.join(entry.parentPath, entry.name))
-    .sort();
-  for (const file of files) {
-    const contents = createHash("sha256").update(readFileSync(file)).digest("hex");
-    hash.update(`${path.relative(folder, file)}\0${contents}\n`);
-  }
-  return `${files.length} Dateien, sha256 ${hash.digest("hex")}`;
-}
-
 /** The folder of the project `name`, from the variables. */
 function sourceOf(name: string): string {
   const variable = name === "Test-8" ? TEST_8_VARIABLE : GENERATED_VARIABLE;
@@ -378,10 +328,7 @@ async function main(): Promise<void> {
   }
   const out = options.out ?? mkdtempSync(path.join(tmpdir(), "formwerk-messwerte-"));
   mkdirSync(out, { recursive: true });
-  const relative = path.relative(REPOSITORY, path.resolve(out));
-  if (!relative.startsWith("..") && !path.isAbsolute(relative)) {
-    throw new Error("Die Roh-Logs gehören nicht ins Repo: --out auf einen Ordner außerhalb setzen.");
-  }
+  requireOutside(out, "Die Roh-Logs gehören nicht ins Repo: --out auf einen Ordner außerhalb setzen.");
 
   const above = circumstances(builds, repeat, limitMs);
   const runs: MeasuredRun[] = [];

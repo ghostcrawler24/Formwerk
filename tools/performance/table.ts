@@ -396,12 +396,13 @@ function cell(row: Row, runs: readonly MeasuredRun[]): string {
 }
 
 /** The median of `sorted`, which is not empty. */
-function median(sorted: readonly number[]): number {
+export function median(sorted: readonly number[]): number {
   const middle = sorted.length / 2;
   return (sorted[Math.ceil(middle) - 1]! + sorted[Math.floor(middle)]!) / 2;
 }
 
-function timeText(ms: number): string {
+/** `ms` for a cell, in seconds from one on. */
+export function timeText(ms: number): string {
   if (Math.abs(ms) >= 1000) {
     return `${decimal(ms / 1000, 1)} s`;
   }

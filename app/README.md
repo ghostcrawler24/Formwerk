@@ -439,9 +439,42 @@ node tools/performance/measure.ts --out <Ordner außerhalb des Repos>
 - Ein Release-Build liest die Test-Variablen nicht. Der Build zum Messen hat deshalb `debug-assertions`, aber nur im Crate `formwerk-desktop` und nur in diesem Aufruf; alles andere ist wie ausgeliefert optimiert.
 - `--projects Test-8,1000,2500,5000`, `--builds debug,release`, `--repeat 3` (Median und Spanne) und `--limit 600` (Sekunden je Lauf; nach einem Zeitlimit wird nicht wiederholt) sind die Vorgaben, `--open-only` lässt *Wand anlegen* und *Wand verschieben* weg. Zeitlimit, Absturz und eine Meldung der App stehen als Ergebnis mit Grund in der Tabelle, eine Stufe ohne Wert als „fehlt“.
 - Jeder Lauf hat eine frische Kopie des Projekts (ohne Repository mit einem ersten Commit, sonst ohne Remotes), eigene nutzerlokale Daten und einen eigenen WebView-Ordner; danach beendet das Skript, was der Lauf gestartet hat. Die Quelle liest es nur und vergleicht vorher und nachher den Hash aller Dateien.
-- Einen Dialog, den die App nach dem Öffnen von selbst zeigt, schließt das Skript ohne Änderung am Projekt, wenn es ihn kennt (`KNOWN_DIALOGS` in `session.ts`, z. B. die Frage der ID-Umstellung bei Working Changes mit *Abbrechen*), und nennt das in der Tabelle; ein unbekannter bricht den Lauf mit seinem Titel ab.
+- Einen Dialog, den die App nach dem Öffnen von selbst zeigt, schließt das Skript ohne Änderung am Projekt, wenn es ihn kennt (`KNOWN_DIALOGS` in `dialogs.ts`, z. B. die Frage der ID-Umstellung bei Working Changes mit *Abbrechen*), und nennt das in der Tabelle; ein unbekannter bricht den Lauf mit seinem Titel ab.
 - In `--out` liegen `tabelle.md`, `laeufe.json` und je Lauf das Log der App; nach jedem Lauf neu geschrieben. `--combine <Ordner>,<Ordner>` misst nicht, sondern gibt eine gemeinsame Tabelle mehrerer solcher Ordner aus; nur für Läufe seit [#501](https://github.com/ghostcrawler24/Formwerk/issues/501), weil das Profil die Antwort davor ein zweites Mal serialisierte. Welche Zeilen sich mit der Messung vor M26 vergleichen lassen, steht unter jeder Tabelle.
 - Die Auswertung (`tools/performance/table.ts`) prüft `tests/measurement-table.test.ts`. Das Präfix der Zeilen und die Namen der Messungen im Webview kommen aus `src/profile.ts`.
+
+### Grundriss messen und vergleichen
+
+Für Umbauten am Zeichnen des Grundrisses (M29, [#658](https://github.com/ghostcrawler24/Formwerk/issues/658)) nimmt `e2e/plan-baseline.e2e.ts` in der laufenden App auf, womit verglichen wird. Es arbeitet auf einer Kopie von `Test-8`, liest die Quelle nur und vergleicht ihren Hash vorher und nachher. Ohne `FORMWERK_PLAN_OUT` wird es übersprungen, auch bei `npm run e2e`. Voraussetzungen und Programme wie beim Mess-Skript oben; in `app/`:
+
+```sh
+export FORMWERK_MEASURE_TEST_8=<Ordner von Test-8>
+export FORMWERK_PLAN_OUT=<leerer Ordner außerhalb des Repos>
+export MSEDGEDRIVER=<Pfad zu msedgedriver.exe>
+export FORMWERK_E2E_APP=<Repo>/target/messung/release/formwerk-desktop.exe
+npm run e2e -- e2e/plan-baseline.e2e.ts              # alles
+npm run e2e -- e2e/plan-baseline.e2e.ts -t Bilder    # nur ein Teil: Zeiten, Zähler oder Bilder
+```
+
+- **Zeiten** (`zeiten.md`, `zeiten.json`): Zoom, Geschosswechsel, Stiftset, Umbau-Filter und Vergleich, je fünfmal hin und zurück. Von wo bis wo gemessen wird, steht in [Performance](../Documentation/software-architektur/performance.md#grundriss-vor-m29), Abschnitt 12.
+- **Zähler** (`zaehler.md`, `zaehler.json`): [Draw Calls je Geschoss](../Documentation/software-architektur/performance.md#was-als-draw-call-je-geschoss-zählt) und die Geometrien, die jeder Wechsel neu baut. Der Lauf schlägt fehl, wenn die erwarteten Draw Calls nicht die sind, die der Renderer zählt.
+- **Bilder** (`bilder/*.png`, bei drei Geschossen 144): jedes Geschoss ganz und nah, je in Standard, Graustufen, Umbau und im Vergleich mit dem letzten Commit, bei 1:50, 1:100 und 1:200, mit Stift und mit dünnen Linien. Zu sehen ist nur die Zeichenfläche, ohne Zeiger und Knöpfe, im Fenster in der Größe, in der die App es öffnet; aufgenommen wird, bis zwei Bilder nacheinander gleich sind.
+- `bedingungen.md` nennt Commit, Größe des Grundrisses, Gerätepixel und den Hash der Quelle. Vergleichbar sind nur Bilder mit gleicher Größe, gleichen Gerätepixeln und gleicher Quelle: für vorher und nachher denselben unveränderten Stand von `Test-8` nehmen.
+
+In Tests und in der App zählt dieselbe Klasse (`src/viewport/DrawCount.ts`). Tests nehmen `viewportDrawCount(element)` wie `viewportContent`, ohne WebGL; mit `FORMWERK_PROFILE=1` hat das Fenster sie als `__FORMWERK_DRAW_COUNT__`. `reset()` beginnt die neu gebauten Geometrien von vorn, `read()` nennt Teile, Draw Calls und Neubauten je Quelle und je Rolle. Gezählt wird erst, wenn jemand danach fragt. Eine Geometrie, deren Zahlen am Ort überschrieben werden, gilt nicht als neu gebaut.
+
+#### Bilder vergleichen
+
+`tools/performance/compare-pictures.ts` vergleicht zwei Ordner mit PNG gleichen Namens oder zwei einzelne PNG. Im Wurzelordner des Repos:
+
+```sh
+node tools/performance/compare-pictures.ts <vorher>/bilder <nachher>/bilder --differences <Ordner>
+```
+
+- Ein Bild besteht, wenn höchstens 0,5 % seiner Pixel in einem Farbkanal um mehr als 8 von 255 abweichen. Eine andere Bildgröße oder ein Bild, das auf einer Seite fehlt, besteht nicht; dann endet das Skript mit 1.
+- `--differences` legt zu jedem Bild, das überhaupt abweicht, eines mit den abweichenden Pixeln in Rot ab.
+- **Die Grenze gilt für das ganze Bild:** Eine einzelne Linie, die in einem großen Bild um wenige Pixel verrutscht, bleibt darunter. Die Spalte *Abweichung* und die Bilder der Unterschiede deshalb auch ansehen, wenn alles besteht.
+- Zwei Läufe mit demselben Programm sollen 0 % ergeben; das ist die Probe, ob die Bilder wiederholbar sind.
 
 ## End-to-End-Test
 

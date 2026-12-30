@@ -13,6 +13,7 @@ import path from "node:path";
 import { startDesktopApp, type DesktopApp } from "../../app/e2e/desktopApp.ts";
 import { toolButton } from "../../app/e2e/shellButtons.ts";
 import { PROFILE_MEASURES, type ProfileMeasure } from "../../app/src/profile.ts";
+import { closeDialog } from "./dialogs.ts";
 import { FENCE_COMMAND, MOVES, type MeasuredPhase } from "./table.ts";
 import { projectRecords, wallToMove, type WallToMove } from "./wall.ts";
 
@@ -50,16 +51,6 @@ const POLL_MS = 500;
 const APP_ENDED =
   /invalid session|no such window|disconnected|not connected|crash|not reachable|ECONNREFUSED|ECONNRESET|socket hang up/i;
 
-/**
- * The dialogs the app may show by itself after opening a project, by their titles, with the
- * button that closes them without a change to the project.
- */
-const KNOWN_DIALOGS: Readonly<Record<string, string>> = {
-  // The question of the ID migration (#465), for a branch from before the ID system with
-  // Working Changes; the branch then stays in the old format.
-  "Du hast Änderungen, die nicht committet sind": "Abbrechen",
-};
-
 /** The state of the watching in the webview, on `window`. */
 interface Watched {
   __formwerkMeasuring?: { from: number; shownAt: number | null; quietAt: number | null };
@@ -82,7 +73,10 @@ async function main(input: SessionInput): Promise<void> {
 
     const inPlan = { receives: true, scene: PROFILE_MEASURES.setScenePlan };
     await measurePhase(browser, "open", inPlan, () => open.click());
-    await closeDialog(browser);
+    const closed = await closeDialog(browser);
+    if (closed !== null) {
+      send({ kind: "note", text: closed });
+    }
     const inModel = { receives: false, scene: PROFILE_MEASURES.setSceneModel };
     await measurePhase(browser, "model", inModel, () =>
       browser.$("button.shell-tab*=3D").click(),
@@ -338,24 +332,6 @@ async function movePointer(
     { interval: 100, timeoutMsg: "die Statusleiste zeigt nicht, wo der Zeiger ist" },
   );
   return last;
-}
-
-/** Closes the dialog the app shows, if it is a known one; fails with its title otherwise. */
-async function closeDialog(browser: WebdriverIO.Browser): Promise<void> {
-  const title = await browser.execute(
-    () => document.querySelector("dialog[open] .dialog-title")?.textContent ?? null,
-  );
-  if (title === null) {
-    return;
-  }
-  const button = KNOWN_DIALOGS[title];
-  if (button === undefined) {
-    throw new Error(`Unbekannter Dialog „${title}“`);
-  }
-  const dialog = browser.$("dialog[open]");
-  await dialog.$(`button=${button}`).click();
-  await dialog.waitForExist({ reverse: true });
-  send({ kind: "note", text: `Dialog „${title}“ nach dem Öffnen mit „${button}“ geschlossen` });
 }
 
 /** The app says with a toast that it did not do what the script asked for. */

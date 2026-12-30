@@ -79,6 +79,7 @@ import {
   ComparisonShapes,
   type ViewportComparison,
 } from "./Comparison";
+import { DrawCount } from "./DrawCount";
 import { MarkShapes, type ViewportMarks } from "./Marks";
 import { MeshTable } from "./MeshTable";
 import { hairlineOf, type PlanScene, PlanShapes, type PlanStyle } from "./PlanShapes";
@@ -160,6 +161,23 @@ export function viewportScene(element: Element): Scene | undefined {
     }
   }
   return undefined;
+}
+
+/**
+ * The counter of what the viewport in `element` (or `element` itself) draws and builds (#658);
+ * `undefined` if there is no viewport in it. It counts from the first call on.
+ */
+export function viewportDrawCount(element: Element): DrawCount | undefined {
+  for (const [host, viewport] of live) {
+    if (element.contains(host)) {
+      return viewport.drawCount;
+    }
+  }
+  return undefined;
+}
+
+if (window.__FORMWERK_PROFILE__ === true) {
+  window.__FORMWERK_DRAW_COUNT__ = viewportDrawCount;
 }
 
 /**
@@ -257,6 +275,8 @@ export class Viewport {
   #comparison: ComparisonColouring | null = null;
   /** What the Compare Mode draws from its base, over the scene. */
   readonly #comparisonShapes: ComparisonShapes;
+  /** Counts what it draws, once somebody asked for it. */
+  #drawCount: DrawCount | undefined;
 
   /** What the view shows: the project point in its middle and the scale. */
   #centre: ProjectPoint = { x: 0, y: 0 };
@@ -825,6 +845,22 @@ export class Viewport {
     return this.#scene;
   }
 
+  /** Counts what it draws and builds, from the first time it is asked for. */
+  get drawCount(): DrawCount {
+    this.#drawCount ??= new DrawCount(this.#scene, this.#camera, this.#renderer, {
+      storey: this.#objects,
+      grid: this.#gridShapes,
+      underlay: this.#underlay,
+      overlays: this.#overlays,
+      proposed: this.#proposed.group,
+      marks: this.#marks.group,
+      comparison: this.#comparisonShapes.group,
+      referenceLines: this.#referenceShapes,
+      preview: this.#previewShapes,
+    });
+    return this.#drawCount;
+  }
+
   /** What the viewport shows, as plain data. */
   content(): ViewportContent {
     return {
@@ -1362,8 +1398,9 @@ export class Viewport {
     }
   }
 
-  /** Draws once at the next frame, if there is a renderer. */
+  /** After every change of what it draws: draws once at the next frame, if there is a renderer. */
   #requestRender(): void {
+    this.#drawCount?.look();
     if (this.#renderer !== null) {
       this.#requestFrame();
     }

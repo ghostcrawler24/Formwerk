@@ -1346,7 +1346,10 @@ sequenceDiagram
 Heute bekommt jede Linie ein eigenes Mesh, seit #625 mit einem `MeshBasicMaterial` je Farbe und
 Deckkraft statt je Linie (`PlanShapes.ts`), alle mit `transparent: true`. Alle Striche einer Linie
 und alle Linien einer Schraffur sind je ein Mesh. three.js sortiert transparente Objekte in **jedem** Frame; bei Tausenden
-Teilen kostet schon das Sortieren Zeit, dazu kommen Tausende Draw Calls.
+Teilen kostet schon das Sortieren Zeit, dazu kommen Tausende Draw Calls. Dazu zeichnet three.js jedes
+Mesh, dessen Material durchsichtig und zweiseitig ist (`DoubleSide` ohne `forceSinglePass`),
+**zweimal**, erst die Rück-, dann die Vorderseite: Heute kostet jedes Teil des Grundrisses zwei Draw
+Calls. Ein `ShaderMaterial` hat `forceSinglePass` von Haus aus.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
@@ -1378,6 +1381,26 @@ flowchart LR
 - **Auswahl und Hover** als eigener Overlay-Batch mit den Bereichen der ausgewählten
   Entities, statt Materialien pro Objekt zu tauschen (`#applyHighlight`,
   [Viewport.ts:1265](../../app/src/viewport/Viewport.ts#L1265)).
+
+#### Was als „Draw Call je Geschoss“ zählt
+
+Festgelegt mit [#658](https://github.com/ghostcrawler24/Formwerk/issues/658); gezählt in
+[DrawCount.ts](../../app/src/viewport/DrawCount.ts), Quelle `storey`:
+
+- **Es zählen** alle Aufrufe, mit denen der Renderer den Grundriss des gezeigten Geschosses in einem
+  Bild zeichnet: Füllungen, Schraffuren, Pick-Flächen (auch unsichtbare, sie werden gezeichnet) und
+  Linien. Ein Mesh, das three.js zweimal zeichnet, zählt zweimal.
+- **Es zählen nicht**, sondern stehen je für sich daneben: Raster, Unterlage, überlagerte Branches,
+  Approval-Vorschau, Marken eines Merge, was der Vergleich aus der Basis zeichnet, Bezugslinien mit
+  Griffen und die Vorschau der Werkzeuge.
+- **Unabhängig vom Ausschnitt:** Auch was gerade außerhalb der Ansicht liegt, zählt. Die Zahl hängt
+  so nicht am Zoom. Der Renderer lässt es weg; für den Abgleich mit `renderer.info.render.calls`
+  nennt der Zähler deshalb zusätzlich die Aufrufe aller Quellen im Ausschnitt.
+- **Neu gebaute Geometrien** sind alle, die seit dem letzten Rücksetzen dazugekommen sind, auch
+  wieder verworfene. Zahlen, die in einem Puffer am Ort überschrieben werden, sieht der Zähler nicht.
+
+Ohne WebGL (Vitest) ist es dieselbe Zählung, nur ohne den Abgleich. Den Stand vor M29 hält
+`app/tests/plan-draw-count.test.ts` fest.
 
 ### 7.4 Schraffuren
 
@@ -1762,6 +1785,24 @@ Vor und nach [#625](https://github.com/ghostcrawler24/Formwerk/issues/625), 5000
 
 - **Wie:** `Viewport` in Vitest mit jsdom, ohne WebGL, am 30.12.2026 auf dem Messrechner von Lane B; zwei Läufe vorher (Zoomen: einer), drei nachher. Der Rechner war nicht frei, der höchste Wert nachher stammt aus einem Lauf unter Last.
 - **Nicht gemessen:** die App selbst. Die Werte zeigen nur das Verhältnis; Zeiten der App stehen in den Tabellen unten und kommen nach M27 mit [#633](https://github.com/ghostcrawler24/Formwerk/issues/633).
+
+### Grundriss vor M29
+
+Die Strecke für die Abnahmekriterien des Grundrisses ([#658](https://github.com/ghostcrawler24/Formwerk/issues/658)), aufgenommen mit `app/e2e/plan-baseline.e2e.ts` (Aufruf in [`app/README.md`](../../app/README.md#grundriss-messen-und-vergleichen)). **Noch nicht gemessen:** Die Tabellen kommen aus `zeiten.md` und `zaehler.md` des Laufs, die Umstände aus `bedingungen.md`.
+
+- **Zoom:** 60 Ereignisse des Mausrads über der Mitte, eines je Bild, zehn Läufe abwechselnd hinein und hinaus. Gemessen ist der Abstand zweier Animation Frames, dazu der längste Abstand je Lauf und der längste in der Sekunde danach, in der die Linien neu gebaut werden. Die Ereignisse erzeugt das Skript in der Seite.
+- **Geschosswechsel:** vom Klick im Geschoss-Umschalter bis zum Animation Frame nach dem, der die Szene gerendert hat.
+- **Stiftset und Umbau-Filter:** von der Auswahl bis zum Ende von `formwerk-profile:command-to-frame`.
+- **Vergleich:** vom Klick auf *Vergleich* bis zum Animation Frame nach dem, der ihn gerendert hat, also mit der Antwort des Backends.
+- Das Zeichnen auf der GPU nach dem letzten Animation Frame ist nirgends enthalten.
+
+**Umstände:** offen
+
+**Zeiten:** offen
+
+**Draw Calls je Geschoss** (Ausschnitt *Alles zeigen*, Stiftset *Standard*, 1:100, Stiftbreiten): offen
+
+**Neu gebaute Geometrien je Wechsel:** offen
 
 ### Größe des Projektzustands
 

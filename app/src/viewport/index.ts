@@ -9,7 +9,8 @@
  * app/README.md.
  */
 
-export { Viewport, viewportContent } from "./Viewport";
+export { Viewport, viewportContent, viewportDrawCount } from "./Viewport";
+export type { DrawCount, DrawCounts, DrawSource, DrawTally } from "./DrawCount";
 export { EDGE_PIXELS, HOTSPOT_PIXELS, REFERENCE_LINE_PIXELS } from "./HitTest";
 // All types of the floor plan, whatever their name: a new one needs no line here.
 export type * from "./ViewportTypes";
