@@ -47,10 +47,11 @@ struct BranchState {
 
 impl Orchestrator {
     /// Migrates the old Freeforms of every local branch in the repository of `folder` (see the
-    /// module), but the current one if it has Working Changes; returns its name then.
+    /// module), but `current`, the current one, if it has Working Changes; returns its name then.
     pub(crate) fn migrate_freeforms(
         &self,
         folder: &Path,
+        current: Option<&str>,
     ) -> Result<Option<String>, OrchestratorError> {
         let version_control = self.version_control.as_ref();
         let mut tips: Vec<(String, String)> = version_control
@@ -65,17 +66,14 @@ impl Orchestrator {
         }
         let waiting_for_ids = self.branches_from_before(folder)?;
         tips.retain(|(name, _)| !waiting_for_ids.contains(name));
-        let current = version_control
-            .current_branch(folder)
-            .map_err(version_control_error)?;
-        let waits = match &current {
+        let waits = match current {
             Some(_) => self.has_blocking_working_changes(folder)?,
             None => false,
         };
-        if let Some(current) = current.as_ref().filter(|_| waits)
+        if let Some(current) = current.filter(|_| waits)
             && self.only_waits(folder, &tips, &unknown, current)?
         {
-            return Ok(Some(current.clone()));
+            return Ok(Some(current.to_string()));
         }
 
         // `main` first, then by name: the order in which the numbers are given out.
@@ -114,10 +112,10 @@ impl Orchestrator {
             && to_migrate.iter().any(|branch| branch.name == current)
         {
             if current == MAIN {
-                return Ok(Some(current));
+                return Ok(Some(current.to_string()));
             }
             to_migrate.retain(|branch| branch.name != current);
-            pending = Some(current);
+            pending = Some(current.to_string());
         }
 
         let time = rfc3339_utc(self.merge_now());
@@ -213,19 +211,14 @@ impl Orchestrator {
         Ok(migrate_freeforms_in_folder(&snapshot, &time, &short_id(&time))?.unwrap_or(snapshot))
     }
 
-    /// The current branch if only its Working Changes have an old Freeform: it waits for the
-    /// question as well. `snapshot` is the project folder being opened.
+    /// Whether only the Working Changes of the current branch have an old Freeform: it waits for the
+    /// question as well. `snapshot` is the project folder being opened. An error if version control
+    /// cannot tell the Working Changes (#678).
     pub(crate) fn freeforms_waiting_in_working_changes(
         &self,
         snapshot: &ProjectSnapshot,
-    ) -> Option<String> {
-        let folder = snapshot.root();
-        if !has_old_freeforms(snapshot)
-            || !self.has_blocking_working_changes(folder).unwrap_or(false)
-        {
-            return None;
-        }
-        self.version_control.current_branch(folder).ok().flatten()
+    ) -> Result<bool, OrchestratorError> {
+        Ok(has_old_freeforms(snapshot) && self.has_blocking_working_changes(snapshot.root())?)
     }
 
     /// The Validation Report that says whether `snapshot`, whose own report is `report`, may be

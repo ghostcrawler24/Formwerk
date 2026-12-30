@@ -49,7 +49,8 @@ impl Orchestrator {
     }
 
     /// The aliases of `snapshot` (see [`project_kernel::id_aliases`]), with the merge logs of
-    /// `main` where `snapshot` is a branch that has Branch IDs left.
+    /// `main` where `snapshot` is a branch that has Branch IDs left. A branch that cannot be read
+    /// counts as one (#678), so that it keeps its aliases.
     pub(crate) fn aliases_of(&mut self, snapshot: &ProjectSnapshot) -> Vec<IdAlias> {
         let folder = snapshot.root();
         let current = self.version_control.current_branch(folder);

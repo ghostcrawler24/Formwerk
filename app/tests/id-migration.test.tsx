@@ -91,6 +91,65 @@ test("Verwerfen und umstellen stellt den Branch um, mit dem Commit „ID-System 
   expect(await codeOf(backend, "variante")).toBe("VA");
 });
 
+const NO_AUTHOR =
+  "Für den Autor des Model Commits fehlen in der Git-Konfiguration user.name und user.email.";
+
+/** Musterhaus mit dem Branch `variante`, dessen Umstellung an {@link NO_AUTHOR} scheiterte (#678). */
+function failedBackend(): MockBackendClient {
+  const project = mockProject(FOLDER, "Musterhaus");
+  return new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: {
+      [FOLDER]: { project, idMigrationPending: "variante", idMigrationFailure: NO_AUTHOR },
+    },
+  });
+}
+
+async function openFailed(backend: MockBackendClient): Promise<HTMLElement> {
+  render(<App backend={backend} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Musterhaus/ }));
+  return screen.findByRole("dialog", { name: "Der Branch ist noch im alten Format" });
+}
+
+test("scheiterte die Umstellung, nennt der Dialog den Grund statt der Working Changes (#678)", async () => {
+  const dialog = await openFailed(failedBackend());
+
+  expect(within(dialog).getByRole("alert")).toHaveTextContent(NO_AUTHOR);
+  expect(within(dialog).queryByRole("button", { name: "Erst committen…" })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Verwerfen und umstellen" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+});
+
+test("Erneut versuchen fragt danach nach den Working Changes, die noch im Weg stehen (#678)", async () => {
+  const backend = failedBackend();
+  const migrate = vi.spyOn(backend, "migrateCurrentBranch");
+  const dialog = await openFailed(backend);
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Erneut versuchen" }));
+
+  const question = await screen.findByRole("dialog", {
+    name: "Du hast Änderungen, die nicht committet sind",
+  });
+  expect(await within(question).findByText(QUESTION)).toBeInTheDocument();
+  expect(migrate).toHaveBeenCalledExactlyOnceWith(null);
+});
+
+test("scheitert der neue Versuch, bleibt der Dialog mit dem neuen Grund offen (#678)", async () => {
+  const backend = failedBackend();
+  const dialog = await openFailed(backend);
+  vi.spyOn(backend, "migrateCurrentBranch").mockResolvedValue({
+    status: "error",
+    error: { message: "Der Branch ließ sich nicht lesen." },
+  });
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Erneut versuchen" }));
+
+  await waitFor(() =>
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Der Branch ließ sich nicht lesen."),
+  );
+});
+
 /** Lässt `backend` beim Umstellen jedem Geschoss seine View geben, wie der Kern (#579). */
 function givesViews(backend: MockBackendClient): void {
   const original = backend.migrateCurrentBranch.bind(backend);

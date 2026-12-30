@@ -310,8 +310,11 @@ impl ChangeSet {
             Err(message) => return result(message, true),
         };
         if self.base.is_none() {
-            match orchestrator.current_project() {
-                Ok(project) => self.set_base(orchestrator.with_id_scheme(project.snapshot.clone())),
+            let base = orchestrator
+                .current_project()
+                .and_then(|project| orchestrator.with_id_scheme(project.snapshot.clone()));
+            match base {
+                Ok(base) => self.set_base(base),
                 Err(error) => return result(error.to_string(), true),
             }
         }

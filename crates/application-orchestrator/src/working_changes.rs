@@ -201,11 +201,10 @@ impl Orchestrator {
         if on_disk {
             return Ok(self.rechecked(open));
         }
-        let folder = open.snapshot.root();
-        let snapshot = self
-            .load_snapshot(folder)
-            .map_err(|error| kernel_error(folder, error))?;
-        Ok(Some(Arc::new(self.checked(snapshot))))
+        let checked = self
+            .checked_again(&open.snapshot)
+            .map_err(|error| kernel_error(open.snapshot.root(), error))?;
+        Ok(Some(Arc::new(checked)))
     }
 
     /// Whether the project folder holds the records of the open state `snapshot`, see

@@ -21,8 +21,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use project_kernel::{
-    ChangeOutcome, ChangeSource, IdRandom, ProjectChange, ProjectKernelError, ProjectSnapshot,
-    ProvenanceEntry, ValidationReport, apply_change_to, write_ai_provenance_to,
+    ChangeOutcome, ChangeSource, IdRandom, IdScheme, ProjectChange, ProjectKernelError,
+    ProjectSnapshot, ProvenanceEntry, ValidationReport, apply_change_to, write_ai_provenance_to,
 };
 
 use crate::id_scheme::{replaying, same_id_scheme};
@@ -49,6 +49,20 @@ pub(crate) struct StateOnDisk {
 }
 
 impl StateOnDisk {
+    /// The state `snapshot`, just loaded, for changes with the ID-Schema `scheme`.
+    fn loaded(snapshot: ProjectSnapshot, scheme: Option<IdScheme>) -> Self {
+        let (scheme, random) = match scheme.as_ref().and_then(replaying) {
+            Some((scheme, random)) => (Some(scheme), Some(random)),
+            None => (scheme, None),
+        };
+        Self {
+            snapshot: snapshot.with_optional_id_scheme(scheme),
+            report: None,
+            random,
+            write_failed: false,
+        }
+    }
+
     /// Writes `entry` as the Provenance Log `file_stem` of the AI; the state has it then.
     pub(crate) fn write_ai_provenance(
         &mut self,
@@ -79,35 +93,43 @@ impl Orchestrator {
     }
 
     /// Loads the project in `folder` as it is on disk now for changes with the ID-Schema of
-    /// the open state.
-    pub(crate) fn load_for_change(&self, folder: &Path) -> Result<StateOnDisk, ProjectKernelError> {
-        let snapshot = self.load_snapshot(folder)?;
+    /// the open state; an error if the branch cannot be read (#678).
+    pub(crate) fn load_for_change(&self, folder: &Path) -> Result<StateOnDisk, OrchestratorError> {
+        self.load_on_disk(folder, |state| self.id_scheme_of(state))
+    }
+
+    /// [`Self::load_for_change`] for a Provenance Log: it gives out no ID, so it is written also
+    /// if the branch cannot be read.
+    pub(crate) fn load_for_log(&self, folder: &Path) -> Result<StateOnDisk, OrchestratorError> {
+        self.load_on_disk(folder, |state| Ok(self.id_scheme_or_kept(state)))
+    }
+
+    /// Loads the project in `folder` with the ID-Schema `scheme_of` gives for the open state, or
+    /// for the loaded one if another project is open.
+    fn load_on_disk(
+        &self,
+        folder: &Path,
+        scheme_of: impl Fn(&ProjectSnapshot) -> Result<Option<IdScheme>, OrchestratorError>,
+    ) -> Result<StateOnDisk, OrchestratorError> {
+        let snapshot = self
+            .load_snapshot(folder)
+            .map_err(|error| kernel_error(folder, error))?;
         let scheme = match &self.open_project {
-            Some(project) if project.snapshot.root() == folder => {
-                self.id_scheme_of(&project.snapshot)
-            }
-            _ => self.id_scheme_of(&snapshot),
-        };
-        let (scheme, random) = match scheme.as_ref().and_then(replaying) {
-            Some((scheme, random)) => (Some(scheme), Some(random)),
-            None => (scheme, None),
-        };
-        Ok(StateOnDisk {
-            snapshot: snapshot.with_optional_id_scheme(scheme),
-            report: None,
-            random,
-            write_failed: false,
-        })
+            Some(project) if project.snapshot.root() == folder => scheme_of(&project.snapshot),
+            _ => scheme_of(&snapshot),
+        }?;
+        Ok(StateOnDisk::loaded(snapshot, scheme))
     }
 
     /// The state of the project `disk` the next change goes on; after a write that failed the
-    /// folder is loaded again.
+    /// folder is loaded again, with the ID-Schema the changes before had.
     pub(crate) fn state_of_disk<'d>(
         &self,
         disk: &'d mut StateOnDisk,
     ) -> Result<&'d ProjectSnapshot, ProjectKernelError> {
         if disk.write_failed {
-            *disk = self.load_for_change(disk.snapshot.root())?;
+            let snapshot = self.load_snapshot(disk.snapshot.root())?;
+            *disk = StateOnDisk::loaded(snapshot, self.kept_id_scheme(&disk.snapshot));
         }
         Ok(&disk.snapshot)
     }
@@ -139,7 +161,8 @@ impl Orchestrator {
     }
 
     /// Makes `disk` the open project and gives its state. The ID-Schema is the one of this
-    /// state, whose `branch-codes.json` may be another than before. A state that is the open
+    /// state, whose `branch-codes.json` may be another than before; if the branch cannot be read,
+    /// the one of the changes stays, because they are written. A state that is the open
     /// one already changes nothing; one no change made is validated, and after a write that
     /// failed the folder is loaded again.
     pub(crate) fn adopt(&mut self, disk: StateOnDisk) -> Result<ProjectState, OrchestratorError> {
@@ -154,9 +177,10 @@ impl Orchestrator {
         action: Option<ProgressAction>,
     ) -> Result<ProjectState, OrchestratorError> {
         if disk.write_failed {
-            return self.reload(disk.snapshot.root());
+            return self.reload(&disk.snapshot);
         }
-        let snapshot = self.with_id_scheme(disk.snapshot);
+        let scheme = self.id_scheme_or_kept(&disk.snapshot);
+        let snapshot = disk.snapshot.with_optional_id_scheme(scheme);
         if let Some(open) = self
             .open_project
             .take_if(|open| is_state_of(open, &snapshot))
@@ -182,13 +206,12 @@ impl Orchestrator {
         error
     }
 
-    /// Reloads the open project from `folder` through the kernel and gives its state; if
-    /// that fails, the open project stays as it was.
-    fn reload(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
-        let snapshot = self
-            .load_snapshot(folder)
-            .map_err(|error| kernel_error(folder, error))?;
-        let checked = self.checked(snapshot);
+    /// Reloads the open project from the folder of `before` through the kernel and gives its
+    /// state; if that fails, the open project stays as it was.
+    fn reload(&mut self, before: &ProjectSnapshot) -> Result<ProjectState, OrchestratorError> {
+        let checked = self
+            .checked_again(before)
+            .map_err(|error| kernel_error(before.root(), error))?;
         Ok(self.make_open(checked, None))
     }
 

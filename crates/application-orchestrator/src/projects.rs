@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use project_kernel::{ProjectKernelError, ProjectSnapshot, complete_loaded_project};
 
 use crate::arrival_in_main::Arrival;
+use crate::id_migration::PendingMigration;
 use crate::{
     CheckedSnapshot, Orchestrator, OrchestratorError, ProgressAction, ProjectState, agent_guide,
 };
@@ -38,7 +39,8 @@ impl Orchestrator {
     /// an earlier Formwerk wrote into the folder goes (see [`agent_guide`]). Branch IDs in a `main`
     /// without a commit, e.g. in a copy of the folder of a branch, get Main IDs last (#544, see
     /// `arrival_in_main.rs`). After the migration the project is loaded once, and a project that
-    /// lacks nothing is validated once (#498).
+    /// lacks nothing is validated once (#498). If the current branch cannot be read, the project
+    /// does not open (#678).
     pub fn open_project(&mut self, folder: &Path) -> Result<ProjectState, OrchestratorError> {
         let folder = absolute(folder);
         let missing_records = match project_kernel::missing_required_records(&folder) {
@@ -59,17 +61,23 @@ impl Orchestrator {
         }
 
         self.ensure_repository(&folder)?;
-        let pending = self.migrate_from_before(&folder);
+        // Once and before anything is written or committed (#678).
+        let branch = self.branch_for_ids(&folder)?;
+        let branch = branch.as_deref();
+        let left = self.migrate_from_before(&folder, branch);
         let failure = agent_guide::remove(&folder).err();
-        let checked = self
+        let snapshot = self
             .load_snapshot(&folder)
-            .and_then(|snapshot| self.migrate_freeforms_without_commit(snapshot))
+            .map_err(|error| kernel_error(&folder, error))?;
+        let scheme = self.id_scheme_in(branch, &snapshot);
+        let checked = self
+            .migrate_freeforms_without_commit(snapshot)
+            .map(|snapshot| snapshot.with_optional_id_scheme(scheme))
             .and_then(|snapshot| self.complete_cad_attributes(snapshot))
             .map_err(|error| kernel_error(&folder, error))?;
         let checked = self.migrate_views_without_commit(checked);
         let (checked, arrival) = self.arrive_in_main(checked);
-        let pending =
-            pending.or_else(|| self.freeforms_waiting_in_working_changes(&checked.snapshot));
+        let pending = self.pending_migration(left, branch, &checked.snapshot);
         Ok(self.open(checked, failure, pending, arrival))
     }
 
@@ -115,13 +123,13 @@ impl Orchestrator {
     /// Makes the loaded and validated project the open one, with its scenes and
     /// without Undo Steps, and the most recently used. `agent_guide_failure` is why the
     /// Agent-Doku could not be removed, if it could not (see [`agent_guide`]);
-    /// `id_migration_pending` the current branch whose migration waits for the question
+    /// `id_migration_pending` the question about the current branch whose migration waits
     /// (#465, #553, #579); `arrival` what became of Branch IDs in a `main` without a commit (#544).
     fn open(
         &mut self,
         checked: CheckedSnapshot,
         agent_guide_failure: Option<String>,
-        id_migration_pending: Option<String>,
+        id_migration_pending: Option<PendingMigration>,
         arrival: Arrival,
     ) -> ProjectState {
         self.leave_project();
@@ -136,10 +144,11 @@ impl Orchestrator {
         state
     }
 
-    /// Loads the open project again after version control wrote another state of it into
-    /// the project folder (a switch of Model Branch, later the end of a merge), as opening
-    /// it does: validated by the kernel, with its scenes and without Undo Steps. Unlike
-    /// opening, the Zwischenablage and the choices of the session (Pen Sets, Umbau-Filter, what is
+    /// Loads the open project again after version control wrote another state of it into the
+    /// project folder (a switch of Model Branch, later the end of a merge), as opening it does.
+    /// The caller knows `branch`, the current one, so it is not read again: the migration, the
+    /// question and the ID-Schema do not depend on whether it can be (#678). It is validated by the
+    /// kernel, with its scenes and without Undo Steps. Unlike opening, the Zwischenablage and the choices of the session (Pen Sets, Umbau-Filter, what is
     /// unsaved of the Saved Views the other state has too) stay, and no missing CAD Attributes
     /// are written. As on opening, the Agent-Doku an earlier Formwerk wrote goes, also when the
     /// other state has it committed (#403), and a state from before the ID system, with an old
@@ -150,6 +159,7 @@ impl Orchestrator {
     /// (#503), once and after the migration; `None` if that action reported them already.
     pub(crate) fn reload_after_checkout(
         &mut self,
+        branch: Option<&str>,
         action: Option<ProgressAction>,
     ) -> Result<ProjectState, OrchestratorError> {
         let folder = self.current_project()?.snapshot.root().to_path_buf();
@@ -161,15 +171,16 @@ impl Orchestrator {
         let mut failure = agent_guide::remove(&folder).err();
         let mut snapshot = load(self)?;
         let mut pending = None;
-        if self.is_from_before(&snapshot) {
-            pending = self.migrate_from_before(&folder);
+        if self.is_from_before(&snapshot, branch) {
+            let left = self.migrate_from_before(&folder, branch);
             // The look for Working Changes puts files Formwerk wrote itself back.
             failure = agent_guide::remove(&folder).err();
             snapshot = load(self)?;
-            pending = pending.or_else(|| self.freeforms_waiting_in_working_changes(&snapshot));
+            pending = self.pending_migration(left, branch, &snapshot);
         }
         self.history.clear();
-        let mut project = self.load(snapshot, action);
+        let scheme = self.id_scheme_in(branch, &snapshot);
+        let mut project = self.load(snapshot.with_optional_id_scheme(scheme), action);
         project.agent_guide_failure = failure;
         project.id_migration_pending = pending;
         project.arrival = Arrival::default();
@@ -180,22 +191,21 @@ impl Orchestrator {
 }
 
 impl Orchestrator {
-    /// Completes the loaded project `snapshot` from M1 or M2 through the Project Kernel, and gives
-    /// the state the project has then, without loading it again: without `cad/` it gets
-    /// the standard set of CAD Attributes, with IDs after the ID-Schema of its branch, and
-    /// every 3D Object without `layerRef` the Layer „Wand“. This is no Undo Step; the written
-    /// records show as Working Changes until the next Model Commit. A project that has both
-    /// stays unchanged. Other Validation Errors of the project do not stop it; they stay and
-    /// its state shows them. If the completion would add an error, the project opens as it is, and
-    /// if the kernel cannot write it, as it is on disk then.
+    /// Completes the loaded project `snapshot`, which has its ID-Schema, from M1 or M2 through the
+    /// Project Kernel, and gives the state the project has then, without loading it again: without
+    /// `cad/` it gets the standard set of CAD Attributes, with IDs after the ID-Schema of its
+    /// branch, and every 3D Object without `layerRef` the Layer „Wand“. This is no Undo Step; the
+    /// written records show as Working Changes until the next Model Commit. A project that has both
+    /// stays unchanged. Other Validation Errors of the project do not stop it; they stay and its
+    /// state shows them. If the completion would add an error, the project opens as it is, and if
+    /// the kernel cannot write it, as it is on disk then.
     fn complete_cad_attributes(
         &self,
         snapshot: ProjectSnapshot,
     ) -> Result<CheckedSnapshot, ProjectKernelError> {
-        let snapshot = self.with_id_scheme(snapshot);
         let completion = match complete_loaded_project(&snapshot) {
             Ok(completion) => completion,
-            Err(_) => return Ok(self.checked(self.load_snapshot(snapshot.root())?)),
+            Err(_) => return self.checked_again(&snapshot),
         };
         let Some(completion) = completion else {
             return Ok(self.checked(snapshot));
