@@ -1,7 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type { BackendClient, ProjectState } from "./backend/BackendClient";
-import { BackendProvider, useBackend } from "./backend/BackendContext";
+import { BackendProvider, useBackend, useMeshStore } from "./backend/BackendContext";
 import { TitleBar } from "./layout/TitleBar";
 import { UpdateBar } from "./layout/UpdateBar";
 import { UpdatesContext, useUpdateCheck } from "./layout/updates";
@@ -38,18 +38,35 @@ export function App({ backend, appWindow }: { backend: BackendClient; appWindow?
  * title bar, both show a new version (#529), asked for once and on demand (#531), so it lives
  * here too, with the toast that answers the demand. It asks through the `BackendProvider`,
  * which keeps the order of the installing and the changes (#502).
+ *
+ * It shows a state only with all its meshes (#620): one whose meshes could not be fetched leaves
+ * the last picture, with the reason as a toast, until the next state.
  */
 function OpenProjectOrStart() {
   const backend = useBackend();
   const [project, setProject] = useState<ProjectState | null>(null);
   const { toast, showToast } = useToast();
   const updates = useUpdateCheck(backend, showToast);
+  const meshStore = useMeshStore();
+  useEffect(() => meshStore.onFailure(showToast), [meshStore, showToast]);
   const closed = useCallback(() => setProject(null), []);
   // A state that arrives after its project was closed opens nothing again.
   const changed = useCallback(
-    (state: ProjectState) =>
-      setProject((open) => (open !== null && open.folder === state.folder ? state : open)),
-    [],
+    (state: ProjectState) => {
+      if (meshStore.holds(state)) {
+        setProject((open) => (open !== null && open.folder === state.folder ? state : open));
+      }
+    },
+    [meshStore],
+  );
+  // The backend has this project open now: without its meshes, the picture of another one, whose
+  // changes would go to this one, must not stay either.
+  const opened = useCallback(
+    (state: ProjectState) => {
+      const complete = meshStore.holds(state);
+      setProject((open) => (complete ? state : open?.folder === state.folder ? open : null));
+    },
+    [meshStore],
   );
 
   return (
@@ -58,7 +75,7 @@ function OpenProjectOrStart() {
         <div className="start-frame">
           <TitleBar />
           <UpdateBar />
-          <StartScreen onProjectOpened={setProject} />
+          <StartScreen onProjectOpened={opened} />
         </div>
       ) : (
         // Keyed by the folder: a project cloned from GitHub replaces this one with fresh tabs.
@@ -67,7 +84,7 @@ function OpenProjectOrStart() {
           project={project}
           onChanged={changed}
           onClosed={closed}
-          onOpened={setProject}
+          onOpened={opened}
         />
       )}
       {toast}

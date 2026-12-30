@@ -29,6 +29,7 @@ Seit [#618](https://github.com/ghostcrawler24/Formwerk/issues/618) (Spec [#487](
 - **Mesh-Store:** Die Geometrie aller Mesh-Speicher liegt geteilt (`Arc`) in einem Store unter dem Mesh Key (`MeshStore`, `crates/application-orchestrator/src/scene/mesh_store.rs`). Er hat eine eigene Sperre und liegt neben der Warteschlange des Backend-Threads (`BackendThread::mesh_store`); wer Meshes liest, wartet nicht auf eine laufende Änderung.
 - **Haltedauer:** die Meshes der letzten zwei gelieferten Zustände des Projekts. Geliefert heißt: Der Zustand ging als Antwort hinaus; ein Zustand mit denselben Meshes (blockierte Änderung, anderes Pen Set, Sperre) zählt nicht als weiterer. Getrennt davon, damit keine Ansicht einer anderen die Meshes nimmt: die letzten zwei Vorschauen der KI und die 16 zuletzt gezeichneten anderen Zustände, von einem Commit alles, was je davon gezeigt wurde (jede Ansicht blendet andere Layer aus), von einem Stand des Merge die letzten zwei. Beim Schließen des Projekts leert er sich.
 - **Unbekannter Schlüssel:** kein Fehler. Der Store nennt ihn als fehlend; sein Zustand ist dann älter als die gehaltenen.
+- **In der Oberfläche** ([#620](https://github.com/ghostcrawler24/Formwerk/issues/620)): Ein eigener Mesh-Store (`app/src/backend/MeshStore.ts`) holt nur die Schlüssel, die ihm fehlen, und hält neben den Meshes des gezeigten Zustands die zuletzt benutzten, zusammen bis 512 MB. Ein Zustand erreicht die Ansichten erst mit allen seinen Meshes.
 
 ## Considered Options
 

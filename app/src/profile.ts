@@ -66,6 +66,11 @@ export function receivedState(sent: SentCommand): void {
   unshown.push(sent);
 }
 
+/** The scene of `sent`, taken with {@link takeUnshown} while its meshes were missing, is complete. */
+export function showLater(sent: readonly SentCommand[]): void {
+  unshown.push(...sent);
+}
+
 /** The commands whose scene a view got just now; each is given to one view only. */
 export function takeUnshown(): SentCommand[] {
   return unshown.splice(0);

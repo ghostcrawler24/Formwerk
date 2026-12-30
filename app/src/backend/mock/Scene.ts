@@ -686,6 +686,9 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  * diagnostics are those of the project, the warnings of the slopes (see `slopeWarnings`) and
  * those of the openings that no longer touch their walls (see `detachedErrors`, ADR 0018).
  * The state names the Umbau-Filter `renovationFilter`, like the core.
+ *
+ * Every scene of the mock comes from here, so this is the one place where a mesh gets its Mesh
+ * Key and its geometry goes into the mesh store of the mock (#620).
  */
 export function derivedState(
   state: MockProjectState,
@@ -717,7 +720,7 @@ export function derivedState(
         .filter((mesh) => !hidden.has(mesh.entityId))
         .flatMap((mesh) => slabMeshes(state, scene.slabs ?? [], mesh))
         .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked))
-        .map((mesh) => withMeshKey(withAiAccess(mesh, state.lockedForAi))),
+        .map((mesh) => state.meshes.hold(withMeshKey(withAiAccess(mesh, state.lockedForAi)))),
       walls: scene.walls
         .filter((wall) => !hidden.has(wall.entityId))
         .map((wall) => withAiAccess(withLock(wall, locked), state.lockedForAi)),

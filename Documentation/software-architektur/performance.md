@@ -738,7 +738,10 @@ durch die Kette; Ziel ist, dass nur das Geänderte fließt.
 Orchestrator hält sie für die zuletzt gelieferten Zustände, lesbar ohne den Backend-Thread
 ([ADR 0004](../../docs/adr/0004-typisierte-wandparameter-vom-kernel.md#mesh-key-und-mesh-store)).
 Holen lässt sie sich mit `meshes(keys)` ([4.2](#42-binär-statt-json)); bis auf Weiteres reist sie
-noch im Zustand mit.
+noch im Zustand mit. Der Mesh-Store der UI (#620, `app/src/backend/MeshStore.ts`) holt je Zustand
+in einem Aufruf nur die fehlenden Keys und gibt den Zustand erst weiter, wenn alle da sind; er hält
+die Meshes des gezeigten Zustands und nicht mehr benutzte, zusammen bis 512 MB
+([Meshes holen](../../app/README.md#meshes-holen)).
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%

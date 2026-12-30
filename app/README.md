@@ -210,10 +210,17 @@ Seit M3.3 ([#137](https://github.com/ghostcrawler24/Formwerk/issues/137)) trägt
 
 `meshes(keys)` ([#619](https://github.com/ghostcrawler24/Formwerk/issues/619)) gibt die Geometrie der Anzeige-Meshes zu ihren Mesh Keys (`SceneMesh.meshKey`): `FoundMeshes` mit `meshes`, einer `Map` von Mesh Key zu `MeshGeometry` (`positions`, `normals` und `edges` als `Float32Array`, `indices` als `Uint32Array`, `groups`), und `missing`, den Keys, die der Mesh-Store des Orchestrators nicht (mehr) hält. Ein fehlender Key ist kein Fehler; Daten, die nicht zu lesen sind (fremd, andere Formatversion, abgeschnitten, beschädigt), lehnen das Promise mit einer Meldung ab.
 
-- Die Antwort reist als rohe Bytes; das Format beschreibt [performance.md, 4.2](../Documentation/software-architektur/performance.md#42-binär-statt-json). Rust schreibt und liest es in `crates/application-orchestrator/src/scene/mesh_bytes.rs`, die UI liest es in `src/backend/MeshBytes.ts`. Die typisierten Arrays zeigen ohne Kopie in den einen `ArrayBuffer` der Antwort; er bleibt im Speicher, solange eines seiner Meshes gebraucht wird.
+- Die Antwort reist als rohe Bytes; das Format beschreibt [performance.md, 4.2](../Documentation/software-architektur/performance.md#42-binär-statt-json). Rust schreibt und liest es in `crates/application-orchestrator/src/scene/mesh_bytes.rs`, die UI liest es in `src/backend/MeshBytes.ts`. Die typisierten Arrays zeigen ohne Kopie in den einen `ArrayBuffer` der Antwort; er bliebe im Speicher, solange eines seiner Meshes gebraucht wird. Der Mesh-Store der UI legt darum je Mesh eigene Arrays an.
 - Der Command steht von Hand in `commands.rs`, nicht in der Liste `all` und damit nicht in den Bindings, weil tauri-specta rohe Bytes nicht typisiert; `with_meshes` hängt ihn an den Invoke-Handler. Seinen Typ trägt `BackendClient`.
 - Er läuft an der Warteschlange des Backend-Threads vorbei, ein langer Command hält ihn nicht auf. `BackendGuard` reicht ihn deshalb sofort durch, auch während einer langen Aktion.
-- Der Mock hält noch keine Meshes unter ihren Keys und nennt jeden als fehlend; seinen Store bringt [#620](https://github.com/ghostcrawler24/Formwerk/issues/620).
+- Der Mock antwortet im selben Binärformat aus seinem eigenen Store (`MockMeshes`, `src/backend/mock/Meshes.ts`). Gefüllt wird er an einer Stelle, in `derivedState` (`mock/Scene.ts`), aus der jede Szene des Mocks kommt; die Kanten rechnet er dabei aus dem Mesh, mit dem Knickwinkel der 3D-View (1°).
+
+**Mesh-Store der UI** ([#620](https://github.com/ghostcrawler24/Formwerk/issues/620)): `MeshStore` (`src/backend/MeshStore.ts`), ein Modul außerhalb von React, gehört dem `BackendGuard`; Komponenten bekommen ihn mit `useMeshStore()` und lesen mit `geometry(meshKey)`.
+
+- **Nur Fehlendes:** Jede Antwort mit einem Projektzustand geht durch `ready(state)`. Der Store holt in einem Aufruf die Keys, die er nicht hat und die nicht schon unterwegs sind; die Antwort erreicht den Aufrufer erst, wenn alle da sind. So verschwindet die Vorschau eines Werkzeugs erst, wenn die Ansichten das Ergebnis zeigen können.
+- **Überholt:** Kommt währenddessen ein neuerer Zustand, tragen beide Antworten den neueren; der ältere erreicht die Ansichten nie, und es gibt keine Meldung.
+- **Fehlgeschlagen:** Lehnt `meshes` ab, zeigt `App` die Meldung (`onFailure`). Kennt auch das Backend einen Key nicht, bleibt es still. In beiden Fällen sagt `holds(state)` nein, `App` lässt das letzte gute Bild stehen, und der nächste Zustand holt erneut. Die Änderung selbst hat stattgefunden, ihre Antwort bleibt darum `ok`. Ein Projekt, von dem es noch kein Bild gibt, öffnet dann nicht; der Startbildschirm sagt warum.
+- **Speicher:** Die Meshes des gezeigten Zustands bleiben immer. Nicht mehr benutzte bleiben, bis alle zusammen 512 MB überschreiten; dann gehen die am längsten unbenutzten zuerst. Beim Schließen des Projekts ist keines mehr in Benutzung.
 
 ### Der Mock
 

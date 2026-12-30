@@ -14,6 +14,7 @@ import {
   type BackendActivity,
   type RunningAction,
 } from "./BackendGuard";
+import type { MeshStore } from "./MeshStore";
 
 const BackendContext = createContext<BackendGuard | null>(null);
 
@@ -35,11 +36,20 @@ export function BackendProvider({
 
 /** The {@link BackendClient} of the app, the only way for a component to reach the core. */
 export function useBackend(): BackendClient {
+  return useGuard().client;
+}
+
+/** The geometry of the display meshes by their Mesh Keys (#620). */
+export function useMeshStore(): MeshStore {
+  return useGuard().meshStore;
+}
+
+function useGuard(): BackendGuard {
   const guard = useContext(BackendContext);
   if (guard === null) {
-    throw new Error("useBackend needs a BackendProvider around the component");
+    throw new Error("useBackend and useMeshStore need a BackendProvider around the component");
   }
-  return guard.client;
+  return guard;
 }
 
 /** What runs in the backend, to ask at the moment of a click or key (see {@link BackendActivity}). */

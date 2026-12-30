@@ -486,7 +486,7 @@ Schlüssel der Geometrie eines Anzeige-Mesh (`meshKey`): Hash aus Cache Key des 
 _Avoid_: Cache Key (gilt für das Bauteil, nicht für ein Mesh), Mesh-ID
 
 **Mesh-Store**:
-Speicher der Geometrie der zuletzt gelieferten Szenen unter ihrem Mesh Key, einer für Projekt, Compare Mode, Branches, Merge und Vorschau der KI. Ein unbekannter Mesh Key ist kein Fehler, er wird als fehlend genannt.
+Speicher der Geometrie der zuletzt gelieferten Szenen unter ihrem Mesh Key, einer für Projekt, Compare Mode, Branches, Merge und Vorschau der KI. Ein unbekannter Mesh Key ist kein Fehler, er wird als fehlend genannt. Die Oberfläche hat ihren eigenen: Er holt nur, was ihm fehlt, und gibt einen Zustand erst weiter, wenn alle seine Meshes da sind.
 _Avoid_: Mesh-Cache (rechnet und behält die Meshes eines Zustands)
 
 ## KI

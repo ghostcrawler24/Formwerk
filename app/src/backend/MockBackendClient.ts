@@ -128,6 +128,8 @@ import {
   type MockIdNumbers,
   type MockProjectState,
 } from "./mock/MockProject";
+import { meshesFromBytes } from "./MeshBytes";
+import { MockMeshes } from "./mock/Meshes";
 import { branchMissing } from "./mock/Branches";
 import { MockIdRandom } from "./mock/Ids";
 import { emptyRemote, REMOTE_UNREACHABLE, type MockRemote } from "./mock/Remote";
@@ -450,9 +452,9 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve(this.#recentProjects.map((project) => ({ ...project })));
   }
 
-  // The meshes of the mock lie in its scenes; it holds none by their keys.
-  meshes(keys: readonly string[]): Promise<FoundMeshes> {
-    return Promise.resolve({ meshes: new Map(), missing: [...new Set(keys)] });
+  // Through the binary format of the core, so its reader is part of every UI test (#620).
+  async meshes(keys: readonly string[]): Promise<FoundMeshes> {
+    return meshesFromBytes((this.#project?.state.meshes ?? new MockMeshes()).bytes(keys));
   }
 
   // No build behind the mock, so no number that would have to follow the crate's.
