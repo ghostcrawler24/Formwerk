@@ -9,7 +9,10 @@
 //! above the steps. The next run stands a riser higher, so that the band begins to rise one
 //! going before its first riser. Where one of its two sides has no room for that before or
 //! after the turn, e.g. at the inner edge of a stair, it is a post on the landing: from the
-//! lower edge of the band that arrives up to the upper edge of the one that leaves.
+//! lower edge of the band that arrives up to the upper edge of the one that leaves. Where the one
+//! that leaves is so low that it would begin above the landing beside the first riser, it stands
+//! on the landing with a foot as long as it is thick: post and riser board would otherwise touch
+//! in a line only, and the stair be no closed body.
 //!
 //! **Floors.** Nothing of it lies below the floor the stair begins on or above the one it leads
 //! to; at the Austritt it ends upright.
@@ -53,6 +56,8 @@ struct Joint {
     heights: [f64; 2],
     /// Whether both edges run on level from the runs.
     level: bool,
+    /// The height of the landing where the run after begins on it with a foot.
+    foot: Option<f64>,
 }
 
 impl Band<'_> {
@@ -134,11 +139,14 @@ impl Band<'_> {
         } else {
             (0.0, 0.0, [from.lower.at(from.length), to.upper.at(0.0)])
         };
+        let gap = to.lower.at(0.0) - landing.elevation();
+        let riser = to.lower.rise * to.going;
         Joint {
             tail,
             lead,
             heights: heights.map(|height| self.between_floors(height)),
             level,
+            foot: (!level && gap > NO_LENGTH && gap < riser).then_some(landing.elevation()),
         }
     }
 
@@ -190,7 +198,18 @@ impl Band<'_> {
                 .chain([at(end)])
                 .collect::<Vec<Point>>()
         };
-        let corners = along(&edges.lower, lower)
+        let mut under = along(&edges.lower, lower);
+        if let Some(landing) = before.and_then(|joint| joint.foot) {
+            let thickness = self.across[1] - self.across[0];
+            let foot = begin + thickness.min(edges.going).min(end - begin);
+            let feet = [
+                [begin, landing],
+                [foot, landing],
+                [foot, edges.lower.at(foot)],
+            ];
+            under.splice(..1, feet);
+        }
+        let corners = under
             .into_iter()
             .chain(along(&edges.upper, upper).into_iter().rev());
         Some(StairPart::Section(StairSection {

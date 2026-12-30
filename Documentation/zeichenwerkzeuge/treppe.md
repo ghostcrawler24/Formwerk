@@ -107,7 +107,7 @@ Die Wangen liegen **innerhalb der Laufbreite**, wie bei einer Wangentreppe übli
 - **Höhe:** quer zur Neigung gemessen, auf dem Podest senkrecht. Die Stufen liegen in der Mitte dieser Höhe: Über den Vorderkanten der Trittstufen steht gleich viel vor wie unter ihren tiefsten Ecken.
 - **Am Lauf** ist die Wange geneigt wie die Stufen. Sie beginnt am Antritt mit der Vorderkante der ersten Trittstufe.
 - **Am Podest** läuft sie waagrecht und an den Knicken lückenlos auf Gehrung um die Ecke, ihre Oberkante so hoch über dem Podest wie über den Stufen. Einen Auftritt vor der ersten Steigung des nächsten Laufs steigt sie wieder an.
-- **Pfosten:** Ist am Podest auf einer Seite dafür kein Platz, meist an der Innenecke, steht dort ein Pfosten so dick wie die Wange. Er reicht von der Unterkante der ankommenden bis zur Oberkante der weiterführenden Wange, die eine Steigung höher liegt.
+- **Pfosten:** Ist am Podest auf einer Seite dafür kein Platz, meist an der Innenecke, steht dort ein Pfosten so dick wie die Wange. Er reicht von der Unterkante der ankommenden bis zur Oberkante der weiterführenden Wange, die eine Steigung höher liegt. Ist die Wange so niedrig, dass sie danach erst über dem Podest beginnt, steht sie mit einem Fuß so lang wie ihre Dicke auf dem Podest.
 - **An den Geschossen** ist sie abgeschnitten: Sie reicht nie unter den Boden, auf dem die Treppe beginnt, und nie über die Höhe des Austritts; dort endet sie senkrecht.
 
 Wie ein Teil an einer Seite der Treppe über Läufe und Podeste läuft, steht nur in [`stair/band.rs`](../../crates/project-kernel/src/component/stair/band.rs). Der Handlauf hat noch keinen Körper ([#608](https://github.com/ghostcrawler24/Formwerk/issues/608)).

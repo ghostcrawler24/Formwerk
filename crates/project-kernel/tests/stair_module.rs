@@ -8,9 +8,10 @@ use std::path::Path;
 
 use project_kernel::{
     ChangeStatus, ComponentKind, Criterion, DerivedModel, ParameterSetting, ParameterValue,
-    ProjectChange, ProjectSnapshot, StairConstruction, StairSides, apply_change,
-    cad_attribute_usages, component_module, criterion_fields, derive_project_outputs, load_project,
-    object_parameters, parameter_list, select_by_criteria, tool_standard_values, validate_project,
+    ProjectChange, ProjectSnapshot, StairConstruction, StairFace, StairPart, StairSides,
+    apply_change, cad_attribute_usages, component_module, criterion_fields, derive_project_outputs,
+    derive_stair_parameters, load_project, object_parameters, parameter_list, select_by_criteria,
+    tool_standard_values, validate_project,
 };
 use serde_json::{Value, json};
 
@@ -211,6 +212,42 @@ fn the_quantities_of_a_stair_with_stringers_are_those_of_the_steps_between_them(
     let outputs = derive_project_outputs(&corner);
     let area = outputs.quantity_summaries()[0].quantity("landingArea");
     assert_eq!(area, Some(0.9));
+}
+
+/// Low stringers begin after a landing above it. At the inner edge the left one stands on the
+/// landing with a foot, so that its post and the first riser board do not touch in a line only.
+#[test]
+fn a_low_stringer_stands_on_the_landing_it_leaves() {
+    let snapshot = load(&stair_project(2.8, |stair| {
+        stair["placement"]["walkingLine"] = json!([[0.0, 0.0], [2.46, 0.0], [2.46, 2.46]]);
+        stair["parameters"]["construction"] = json!("stringer");
+        stair["parameters"]["stringer"] = json!({ "height": 0.1, "thickness": 0.02 });
+    }));
+    let stairs = derive_stair_parameters(&snapshot);
+    let parts = stairs[0].parts();
+    let second_run: Vec<Vec<[f64; 2]>> = parts
+        .iter()
+        .filter_map(|part| match part {
+            StairPart::Section(section)
+                if section.sides == StairFace::StringerLeft && section.origin[1] > 0.4 =>
+            {
+                Some(section.corners.iter().map(|&(corner, _)| corner).collect())
+            }
+            _ => None,
+        })
+        .collect();
+
+    let [corners] = &second_run[..] else {
+        panic!("one left stringer along the second run: {second_run:?}");
+    };
+    // The landing lies at 1.4 m, the lower edge of the stringer rises by 0.625 from 1.411663 m.
+    let expected = [[0.0, 1.4], [0.02, 1.4], [0.02, 1.424163]];
+    for (corner, expected) in corners.iter().zip(expected) {
+        assert!(
+            (corner[0] - expected[0]).abs() < 1e-6 && (corner[1] - expected[1]).abs() < 1e-6,
+            "{corners:?} should begin with {expected:?}"
+        );
+    }
 }
 
 #[test]
