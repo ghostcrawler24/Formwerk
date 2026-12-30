@@ -210,7 +210,11 @@ static REGISTRATIONS: &[&AiRegistration] = &[
 /// The kinds with no command of their own yet: the AI changes their components with the
 /// general ones. A kind that gets a command leaves this list for a file of its own.
 static WITHOUT_COMMANDS: AiRegistration = AiRegistration {
-    kinds: &[ComponentKind::Freeform, ComponentKind::GenericObject],
+    kinds: &[
+        ComponentKind::Freeform,
+        ComponentKind::GenericObject,
+        ComponentKind::Part,
+    ],
     listed_first: false,
     commands: &[],
 };

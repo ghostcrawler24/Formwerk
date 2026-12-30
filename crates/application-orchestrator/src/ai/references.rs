@@ -129,7 +129,7 @@ pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
         } else if let Some(object) = snapshot.first_object(&id) {
             let has_key = |key: &str| {
                 orchestrator
-                    .parameter_list(object.object_type())
+                    .object_parameter_list(object.id())
                     .is_ok_and(|list| list.iter().any(|parameter| parameter.key == key))
             };
             if reference.key.as_deref().is_some_and(|key| !has_key(key)) {

@@ -8,9 +8,14 @@
 //! temporary repository, and this test program hides the machine's Git configuration from
 //! libgit2 (see [`hide_machine_git_configuration`]).
 
+use std::collections::BTreeSet;
+use std::fs;
+
 use application_orchestrator::{ChangeStatus, NewWall, Orchestrator};
 use geometry_occt::OpenCascadeEngine;
 use git2::Repository;
+use project_kernel::{ComponentKind, PartPromotion, ProjectChange, apply_change, opening_details};
+use serde_json::{Value, json};
 
 mod support;
 use support::{
@@ -171,4 +176,89 @@ fn ground_storey_wall() -> NewWall {
         ],
         connections: Default::default(),
     }
+}
+
+/// „Detail fördern“ (#643, ADR 0022) changes no shape: with every detail of a window with a type
+/// and of a door promoted, each with values of its own, the scenes have the same meshes, outlines
+/// and lines as before, and so they do once all are taken back.
+#[test]
+fn promoted_details_leave_the_scene_as_it_was() {
+    let folder = fixture_project("valid-wall-hosted-opening");
+    let record = |path: &str| -> Value {
+        serde_json::from_str(&fs::read_to_string(folder.path().join(path)).unwrap()).unwrap()
+    };
+    let window_path = "objects/wall-001/window-001.json";
+    let mut window = record(window_path);
+    window["references"]["typeRef"] = json!("window-type-001");
+    window["parameters"]["frame"] = json!({ "width": 0.09, "depth": 0.1 });
+    window["parameters"]["glazing"] = json!({ "thickness": 0.05 });
+    window["parameters"]["sillExterior"] = json!({ "projection": 0.07 });
+    window["parameters"]["division"] = json!({ "mullions": [{ "position": 0.5, "width": 0.08 }] });
+    folder.write(window_path, window.to_string());
+    folder.write(
+        "cad/window-types.json",
+        json!({ "recordSchemaVersion": 1, "entries": [{
+            "id": "window-type-001", "code": "F01", "name": "Holz", "values": {
+                "frame": { "depth": 0.12 }, "sillInterior": { "projection": 0.2 }
+            }
+        }] })
+        .to_string(),
+    );
+    let door_path = "objects/wall-001/door-001.json";
+    let mut door = record(door_path);
+    door["parameters"]["doorFrame"] = json!({ "width": 0.07 });
+    door["parameters"]["leaf"] = json!({ "kind": "glazedCutout", "thickness": 0.05 });
+    folder.write(door_path, door.to_string());
+
+    // Each time without the meshes of the other state.
+    let scenes = || {
+        let user_data = UserDataFolder::new();
+        let mut orchestrator = orchestrator(&user_data);
+        let state = orchestrator.open_project(folder.path()).unwrap();
+        assert_eq!(state.geometry_hints, []);
+        state.scenes
+    };
+    let apply = |change: ProjectChange| {
+        let outcome = apply_change(folder.path(), &change).unwrap();
+        let report = outcome.report().diagnostics();
+        assert_eq!(
+            outcome.status(),
+            project_kernel::ChangeStatus::Accepted,
+            "{report:?}"
+        );
+    };
+    let before = scenes();
+    let groups: BTreeSet<&str> = before
+        .iter()
+        .flat_map(|scene| &scene.meshes)
+        .flat_map(|mesh| &mesh.groups)
+        .map(|group| group.name.as_str())
+        .collect();
+    for detail in opening_details() {
+        assert!(
+            detail
+                .mesh_groups()
+                .iter()
+                .any(|group| groups.contains(group)),
+            "{} is drawn: {groups:?}",
+            detail.name()
+        );
+    }
+
+    for detail in opening_details() {
+        let host = if *detail.host() == ComponentKind::Window {
+            "window-001"
+        } else {
+            "door-001"
+        };
+        apply(ProjectChange::PromotePart(PartPromotion {
+            entity_id: host.to_string(),
+            part: detail.name().to_string(),
+        }));
+        assert_eq!(scenes(), before, "{} promoted", detail.name());
+    }
+    for number in 1..=opening_details().len() {
+        apply(ProjectChange::DemotePart(format!("part-{number:03}")));
+    }
+    assert_eq!(scenes(), before);
 }

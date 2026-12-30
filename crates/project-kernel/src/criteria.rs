@@ -12,7 +12,7 @@ use crate::component::renovation::{self, RENOVATION_STATUS, STATUSES};
 use crate::component::types::{ComponentTypes, TYPE_REF, types_of_kind};
 use crate::component_kind::ComponentKind;
 use crate::connection::wall_connections;
-use crate::host_chain::HostChain;
+use crate::host_chain::{HostChain, attribute_holder};
 use crate::plan_area::{NoArea, PlanArea, PlanPart};
 use crate::representation::{Object3d, ProjectKernelError, ProjectSnapshot, string_field};
 
@@ -245,6 +245,8 @@ impl<'a> Properties<'a> {
             .map(|(json, module)| module.criteria_values(snapshot, json))
             .unwrap_or_default();
         let chain = HostChain::of(snapshot, object);
+        // Its Layer and Renovation Status, for a promoted detail those of its host.
+        let holder = json.and_then(|json| attribute_holder(snapshot, json));
         let type_kind = types_of_kind(object.kind()).map(ComponentTypes::kind);
         Self {
             snapshot,
@@ -253,14 +255,14 @@ impl<'a> Properties<'a> {
             id: object.id(),
             branch_id: json.and_then(|json| string_field(json, "branchId")),
             object_type: object.object_type(),
-            layer: json.and_then(|json| string_field(json, "layerRef")),
+            layer: holder.and_then(|holder| string_field(holder, "layerRef")),
             assembly: parameters.and_then(|parameters| string_field(parameters, "assemblyRef")),
             materials: values.materials,
             storey: chain.base_storey(),
             height: values.height,
             thickness: values.thickness,
             name: object.name(),
-            renovation_status: json.and_then(renovation::status),
+            renovation_status: holder.and_then(renovation::status),
             function: values.function,
             type_kind,
             type_ref: type_kind.and_then(|_| string_field(json?.get("references")?, TYPE_REF)),

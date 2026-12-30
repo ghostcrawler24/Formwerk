@@ -356,6 +356,56 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 - Das Objekt liegt auf einem Layer des Projekts (layerRef).
 - Das Objekt ist ein importiertes Mesh (parameters.kind assetReference) und nennt ein bestehendes Asset des Projekts (parameters.assetRef); einen Grundkörper (primitive) kennt es nicht, das ist eine Freiform (freeform).
 
+## Bauteilart `part` (Detail)
+
+### Felder
+
+- `part` (Detail), im Record `parameters.part`: eins von `frame` (Rahmen), `glazing` (Verglasung), `sill-interior` (Fensterbank innen), `sill-exterior` (Fensterbank außen), `door-frame` (Zarge), `leaf` (Türblatt)
+- `frame.sides` (Ansichtsbreiten), kein Feld des Records (folgt aus anderen Feldern): eins von `coupled` (Gekoppelt), `perSide` (Je Seite); nur mit part = frame
+- `frame.width` (Ansichtsbreite), im Record `parameters.frame.width`: Länge in m; Grenzen: > 0; nur mit frame.sides = coupled
+- `frame.widths.top` (Ansichtsbreite oben), im Record `parameters.frame.widths.top`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.bottom` (Ansichtsbreite unten), im Record `parameters.frame.widths.bottom`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.left` (Ansichtsbreite links), im Record `parameters.frame.widths.left`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.widths.right` (Ansichtsbreite rechts), im Record `parameters.frame.widths.right`: Länge in m; Grenzen: > 0; nur mit frame.sides = perSide
+- `frame.depth` (Rahmentiefe), im Record `parameters.frame.depth`: Länge in m; Grenzen: > 0; nur mit part = frame
+- `frame.materialRef` (Baustoff Rahmen), im Record `parameters.frame.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit part = frame
+- `glazing.thickness` (Glasdicke), im Record `parameters.glazing.thickness`: Länge in m; Grenzen: > 0; nur mit part = glazing
+- `glazing.materialRef` (Baustoff Glas), im Record `parameters.glazing.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit part = glazing
+- `glazing.panes` (Scheiben), im Record `parameters.glazing.panes`: ganze Zahl; Grenzen: ≥ 1, ≤ 3; nur mit part = glazing
+- `sillInterior.projection` (Ausladung innen), im Record `parameters.sillInterior.projection`: Länge in m; Grenzen: ≥ 0; nur mit part = sill-interior
+- `sillInterior.thickness` (Dicke innen), im Record `parameters.sillInterior.thickness`: Länge in m; Grenzen: > 0; nur mit part = sill-interior
+- `sillInterior.sideOverhang` (Seitlicher Überstand innen), im Record `parameters.sillInterior.sideOverhang`: Länge in m; Grenzen: ≥ 0; nur mit part = sill-interior
+- `sillInterior.materialRef` (Baustoff innen), im Record `parameters.sillInterior.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit part = sill-interior
+- `sillExterior.projection` (Ausladung außen), im Record `parameters.sillExterior.projection`: Länge in m; Grenzen: ≥ 0; nur mit part = sill-exterior
+- `sillExterior.thickness` (Dicke außen), im Record `parameters.sillExterior.thickness`: Länge in m; Grenzen: > 0; nur mit part = sill-exterior
+- `sillExterior.sideOverhang` (Seitlicher Überstand außen), im Record `parameters.sillExterior.sideOverhang`: Länge in m; Grenzen: ≥ 0; nur mit part = sill-exterior
+- `sillExterior.materialRef` (Baustoff außen), im Record `parameters.sillExterior.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit part = sill-exterior
+- `doorFrame.kind` (Zargenart), im Record `parameters.doorFrame.kind`: eins von `block` (Blockzarge), `wraparound` (Umfassungszarge); nur mit part = door-frame
+- `doorFrame.width` (Ansichtsbreite), im Record `parameters.doorFrame.width`: Länge in m; Grenzen: > 0; nur mit part = door-frame
+- `doorFrame.depth` (Zargentiefe), im Record `parameters.doorFrame.depth`: Länge in m; Grenzen: > 0; nur mit doorFrame.kind = block
+- `doorFrame.materialRef` (Baustoff Zarge), im Record `parameters.doorFrame.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit part = door-frame
+- `leaf.kind` (Blattart), im Record `parameters.leaf.kind`: eins von `plain` (Glatt), `glazedCutout` (Mit Glasausschnitt), `allGlass` (Ganzglas), `panelled` (Kassetten); nur mit part = leaf
+- `leaf.thickness` (Blattdicke), im Record `parameters.leaf.thickness`: Länge in m; Grenzen: > 0; nur mit part = leaf
+- `leaf.materialRef` (Baustoff Türblatt), im Record `parameters.leaf.materialRef`: ID eines Eintrags Building Material; darf leer sein; nur mit part = leaf
+- `leaf.cutout.x` (Ausschnitt ab Bandkante), im Record `parameters.leaf.cutout.x`: Länge in m; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.y` (Ausschnitt ab Blattunterkante), im Record `parameters.leaf.cutout.y`: Länge in m; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.width` (Breite Ausschnitt), im Record `parameters.leaf.cutout.width`: Länge in m; Grenzen: > 0; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.height` (Höhe Ausschnitt), im Record `parameters.leaf.cutout.height`: Länge in m; Grenzen: > 0; nur mit leaf.kind = glazedCutout
+- `leaf.cutout.glazing` (Verglasung Ausschnitt), im Record `parameters.leaf.cutout.glazing`: ID eines Eintrags Building Material; darf leer sein; nur mit leaf.kind = glazedCutout
+- `leaf.panels.rows` (Kassettenzeilen), im Record `parameters.leaf.panels.rows`: ganze Zahl; Grenzen: ≥ 1; nur mit leaf.kind = panelled
+- `leaf.panels.columns` (Kassettenspalten), im Record `parameters.leaf.panels.columns`: ganze Zahl; Grenzen: ≥ 1; nur mit leaf.kind = panelled
+- `leaf.panels.stileWidth` (Friesbreite), im Record `parameters.leaf.panels.stileWidth`: Länge in m; Grenzen: > 0; nur mit leaf.kind = panelled
+- `leaf.panels.depth` (Kassettentiefe), im Record `parameters.leaf.panels.depth`: Länge in m; Grenzen: > 0; nur mit leaf.kind = panelled
+- `description` (Beschreibung), im Record `description`: Text; darf leer sein
+
+### Regeln
+
+- Das Detail (part) ist ein gefördertes Teil eines Fensters oder einer Tür mit eigener ID und Datei: parameters.part nennt es, beim Fenster frame (Rahmen), glazing (Verglasung), sill-interior oder sill-exterior (Fensterbank innen, außen), bei der Tür door-frame (Zarge) oder leaf (Türblatt).
+- Es sitzt als Subblock (role subblock) in genau dem Fenster oder der Tür, aus dem es gefördert wurde (references.hostRef); die Datei liegt im Ordner des obersten Blocks. Nur ein Detail, das der Host hat, und jedes nur einmal (sonst duplicatePart).
+- Die eigenen Werte des Details stehen nur noch im part, unter demselben Pfad wie vorher im Host (parameters.frame.width), auch ohne Werte als leeres Objekt; der Host hat das Feld nicht mehr (sonst detailInHost). Es gilt der Wert im part vor dem Wert im Typ des Hosts vor dem Standardwert. Einstellungen am Host und am part ändern dieselben Werte.
+- Layer, Geschoss, Typ, Umbau-Status und AI Access des Hosts gelten auch für das Detail; layerRef, renovationStatus, baseStorey, topStorey und typeRef stehen nie im part.
+- Ein gefördertes Detail lässt sich nicht wegnehmen (Fensterbank aus, leeres Fenster, Löschen); erst „Detail zurücknehmen“ gibt seine Werte dem Host zurück. Es geht nur ohne eigene Subblocks.
+
 ## Attributarten
 
 ## Attributart `layer` (Layer)
@@ -4394,7 +4444,7 @@ Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
 **Component Kind (Bauteilart)**:
-Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform) und `genericObject` (Object). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (z. B. Parameterliste, Prüfung, Mengen, Typen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform), `genericObject` (Object) und `part` (Promoted Detail). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (z. B. Parameterliste, Prüfung, Mengen, Typen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
 **Component Module (Bauteilmodul)**:
@@ -4413,7 +4463,7 @@ _Avoid_: Kommentar, Notiz
 _Avoid_: Host Object
 
 **Subblock**:
-3D Object, das nur in seinem Host existiert, z. B. ein Fenster (`role` `subblock`). Fenster und Tür sind immer Subblock, Freiform und Objekt dürfen Block oder Subblock sein. Kann selbst Subblocks haben, ohne Tiefenbegrenzung; seine Datei liegt immer im Ordner des obersten Blocks ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)). Darf aus seinem Host herausragen (kein Fehler, keine Warnung), muss ihn aber immer berühren ([ADR 0018](docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)).
+3D Object, das nur in seinem Host existiert, z. B. ein Fenster (`role` `subblock`). Fenster, Tür und Promoted Detail sind immer Subblock, Freiform und Objekt dürfen Block oder Subblock sein. Kann selbst Subblocks haben, ohne Tiefenbegrenzung; seine Datei liegt immer im Ordner des obersten Blocks ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)). Darf aus seinem Host herausragen (kein Fehler, keine Warnung), muss ihn aber immer berühren ([ADR 0018](docs/adr/0018-subblock-darf-herausragen-muss-beruehren.md)).
 _Avoid_: Child Object
 
 **hostRef**:
@@ -4427,6 +4477,10 @@ _Avoid_: Base, Grundkörper, genericObject (das ist das Object)
 **Object (Objekt)**:
 3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form (`parameters.kind` `assetReference`; ein Grundkörper `primitive` ist ein Validation Error, das ist eine Freeform). Liegt wie die Freiform-Vorlagen in der Library. Darf wie die Freeform in einem Bauteil sitzen und selbst Subblocks aufnehmen ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
 _Avoid_: Bibliotheksobjekt (für mitgelieferte parametrische Elemente, das sind Freeforms), Asset (das ist die Datei)
+
+**Promoted Detail (Gefördertes Detail)**:
+Detail eines Fensters oder einer Tür (Rahmen, Verglasung, Fensterbank innen oder außen, Zarge, Türblatt), das durch Promotion ein Subblock mit eigener ID und Datei ist, Feld `type` `part`, IDs `part-001`. `parameters.part` nennt das Detail, seine eigenen Werte stehen daneben unter demselben Pfad wie vorher im Host und gelten vor dessen Typ. Layer, Geschoss, Umbau-Status, Sichtbarkeit und AI-Lock hat es vom Host. *Detail zurücknehmen* gibt die Werte zurück ([ADR 0022](docs/adr/0022-verschachtelung-und-promotion.md)).
+_Avoid_: Bauteil im Fenster, Teil (allein)
 
 **Library (Bibliothek)**:
 Katalog der Freiform-Vorlagen und Objects mit Kategorien, Schlagworten, Vorschaubild und Suche, in drei Ablagen: mitgeliefert mit der App, im Projekt (versioniert) und persönlich über alle Projekte. Was man daraus platziert, kommt als Kopie ins Projekt. Ergänzungs-Vorlagen sind keine Einträge der Library, sondern Node Templates ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)).

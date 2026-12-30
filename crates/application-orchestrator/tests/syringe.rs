@@ -188,12 +188,25 @@ fn the_description_of_a_wall_is_no_preset_and_the_syringe_keeps_that_of_the_wall
 /// without a tool must not take it from them (#551).
 #[test]
 fn the_syringe_on_a_component_without_a_tool_is_an_error_and_changes_nothing() {
-    for (fixture, id, kind) in [
-        ("valid-freeform", "freeform-001", "freeform"),
+    for (fixture, id, path, kind) in [
+        (
+            "valid-freeform",
+            "freeform-001",
+            "objects/freeform-001/object.json",
+            "freeform",
+        ),
         (
             "valid-generic-object-asset-reference",
             "generic-chair-001",
+            "objects/generic-chair-001/object.json",
             "genericObject",
+        ),
+        // A Subblock, in the folder of its wall.
+        (
+            "valid-part",
+            "part-001",
+            "objects/wall-001/part-001.json",
+            "part",
         ),
     ] {
         let user_data = UserDataFolder::new();
@@ -203,7 +216,7 @@ fn the_syringe_on_a_component_without_a_tool_is_an_error_and_changes_nothing() {
         orchestrator
             .save_tool_presets("wall", &[set("renovationStatus", text("demolish"))])
             .unwrap();
-        let before = record(folder.path(), id);
+        let before = fs::read_to_string(folder.path().join(path)).unwrap();
         let undo_before = orchestrator.project_state().unwrap().undo;
 
         let error = orchestrator.spray_tool_presets(id).unwrap_err();
@@ -218,7 +231,10 @@ fn the_syringe_on_a_component_without_a_tool_is_an_error_and_changes_nothing() {
             error.to_string(),
             format!("Das Werkzeug „{kind}“ hat keine Einstellungen.")
         );
-        assert_eq!(record(folder.path(), id), before);
+        assert_eq!(
+            fs::read_to_string(folder.path().join(path)).unwrap(),
+            before
+        );
         assert_eq!(orchestrator.project_state().unwrap().undo, undo_before);
     }
 }

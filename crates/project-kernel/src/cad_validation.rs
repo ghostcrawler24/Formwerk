@@ -22,9 +22,11 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::cad_attribute_table::pen_number_definition;
+use crate::component::component_module;
 use crate::component::contour::CUT_CONTOUR_LINE_TYPE_REF;
 use crate::component::opening::details::{material_references, type_material_references};
 use crate::component::types::{all_types, types_of_attribute, value_errors};
+use crate::component_kind::ComponentKind;
 use crate::criteria::{CriterionReference, check_criterion};
 use crate::hatch_orientation::{HATCH_ORIENTATION, is_hatch_orientation};
 use crate::object_parameters::ParameterDefinition;
@@ -104,7 +106,8 @@ pub(crate) fn validate_cad_records(
 }
 
 /// Checks the references of the 3D Object in `record` to CAD Attributes: `layerRef`,
-/// which every 3D Object has, and `parameters.materialRef`, `parameters.assemblyRef`,
+/// which every 3D Object has but for one that has it from its host, and
+/// `parameters.materialRef`, `parameters.assemblyRef`,
 /// `parameters.cutContourPen`, `parameters.boundaryPen` (#180), the Line Types
 /// (`parameters.cutContourLineTypeRef`, #178, `parameters.boundaryLineTypeRef`, #180) and
 /// `parameters.surface` (#196), `parameters.sideSurfaces` and the Building Materials of the
@@ -119,7 +122,11 @@ pub(crate) fn validate_object_cad_references(
     let error = |message: String| {
         ValidationDiagnostic::error(Some(record.relative_path().to_path_buf()), message)
     };
+    // A kind that has its Layer from its host says itself that it must have none.
+    let inherits = component_module(&ComponentKind::of_record(json))
+        .is_some_and(|module| module.inherits_from_host());
     match json.get("layerRef") {
+        _ if inherits => {}
         None => diagnostics.push(error(format!("3D Object {id} must declare layerRef"))),
         Some(layer) => match layer.as_str() {
             Some(layer) if resolves(snapshot, layer, CadAttributeKind::Layer) => {}

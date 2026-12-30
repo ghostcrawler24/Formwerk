@@ -33,6 +33,7 @@ use crate::opening_move::move_openings;
 use crate::opening_multiply::multiply_opening;
 use crate::opening_rehost::rehost_opening;
 use crate::opening_type_values::{reset_to_type, save_as_type, take_into_type};
+use crate::part_promotion::{demote_part, promote_part};
 use crate::project_settings::change_project_settings;
 use crate::record_replacement::replace_records;
 use crate::reference_side_switch::switch_reference_sides;
@@ -560,6 +561,17 @@ impl ProjectChange {
                 .into_host(change.host_ref.as_deref())
                 .blocked_by_new_errors()
             }
+            Self::PromotePart(promotion) => ChangeDescription::new(
+                "Detail fördern",
+                "Das Detail wurde nicht gefördert",
+                move |snapshot| promote_part(snapshot, promotion),
+            ),
+            Self::DemotePart(id) => ChangeDescription::new(
+                "Detail zurücknehmen",
+                "Das Detail wurde nicht zurückgenommen",
+                move |snapshot| demote_part(snapshot, id),
+            )
+            .blocked_by_new_errors(),
         }
     }
 }

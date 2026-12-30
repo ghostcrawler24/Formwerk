@@ -11,8 +11,10 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::component::component_module;
 use crate::component::slab::outline::{has_old_outline, write_old_outline};
 use crate::component::types::{StandardMaterials, all_types, standard_entries};
+use crate::component_kind::ComponentKind;
 use crate::general_material::{complete_general_material, general_entries};
 use crate::id_counters::IdAssignment;
 use crate::line_types::{complete_line_types, standard_line_types};
@@ -474,7 +476,10 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
         let Some(json) = record.json() else {
             continue;
         };
-        let lacks_layer = layer.is_some() && json.get("layerRef").is_none();
+        // A promoted detail has the Layer of its host and none of its own (ADR 0022).
+        let inherits = component_module(&ComponentKind::of_record(json))
+            .is_some_and(|module| module.inherits_from_host());
+        let lacks_layer = layer.is_some() && !inherits && json.get("layerRef").is_none();
         if !lacks_layer && !has_old_outline(json) {
             continue;
         }
@@ -483,10 +488,7 @@ pub(crate) fn complete_cad_attributes(snapshot: &ProjectSnapshot) -> Vec<Changed
             continue;
         };
         let mut completed = false;
-        if let Some(layer) = layer
-            .as_deref()
-            .filter(|_| !fields.contains_key("layerRef"))
-        {
+        if let Some(layer) = layer.as_deref().filter(|_| lacks_layer) {
             let index = fields
                 .keys()
                 .position(|key| key == "references" || key == "placement")

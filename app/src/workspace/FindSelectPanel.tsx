@@ -165,6 +165,7 @@ const TYPES: readonly { readonly value: string; readonly label: string }[] = [
   { value: "window", label: "Fenster" },
   { value: "door", label: "Tür" },
   { value: "freeform", label: "Freiform" },
+  { value: "part", label: "Detail" },
 ];
 
 /** The Renovation Statuses (#319) a criterion on `renovationStatus` can name, as the kernel lists them. */

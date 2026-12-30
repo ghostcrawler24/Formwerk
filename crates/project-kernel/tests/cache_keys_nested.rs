@@ -118,9 +118,49 @@ fn a_freeform_changes_the_key_of_no_host() {
     }
 }
 
+/// The promoted frame (#643) is in the shape of its window, and that in the shape of the wall.
+#[test]
+fn the_keys_of_window_and_wall_follow_a_promoted_detail() {
+    let mut records = nested();
+    let part = json!({
+        "id": "part-001",
+        "recordSchemaVersion": 1,
+        "type": "part",
+        "role": "subblock",
+        "references": { "hostRef": "window-001" },
+        "parameters": { "part": "frame", "frame": { "width": 0.09 } }
+    });
+    records.push(("objects/wall-001/part-001.json", part));
+    let mut hook = records[3].1.clone();
+    hook["id"] = json!("freeform-003");
+    hook["references"]["hostRef"] = json!("part-001");
+    records.push(("objects/wall-001/freeform-003.json", hook));
+
+    assert_eq!(
+        following(&records, "part-001", true),
+        ["wall-001", "window-001"]
+    );
+    // What sits in the part follows it too; the Freiform in the window does not.
+    assert_eq!(
+        following(&records, "part-001", false),
+        ["freeform-003", "part-001", "window-001"]
+    );
+    // The part has the box of its host, which hangs on its wall.
+    assert_eq!(
+        following(&records, "wall-001", false),
+        [
+            "freeform-001",
+            "freeform-002",
+            "freeform-003",
+            "part-001",
+            "wall-001",
+            "window-001"
+        ]
+    );
+}
+
 /// The hole a window or door cuts is in the shape of its host, so its kind says that it changes
-/// it. A window in a window is an error of the project, but the only component today that
-/// changes the shape of a Subblock; the promoted detail (#643) is the valid one.
+/// it. A window in a window is an error of the project, but shows a chain of them.
 #[test]
 fn the_key_of_a_host_follows_what_changes_its_shape_at_any_depth() {
     let mut records = nested();
@@ -158,4 +198,43 @@ fn a_circle_of_hosts_has_keys_too() {
         following(&records, "freeform-001", false),
         ["freeform-001", "freeform-002"]
     );
+}
+
+/// A View of a Storey shows what stands on it with all that sits in it, at any depth.
+#[test]
+fn a_view_of_a_storey_follows_what_sits_in_its_components() {
+    let view_key = |records: &Records, view: &Value| {
+        let mut records = records.clone();
+        records.push(("views/view-001/view.json", view.clone()));
+        let snapshot = load(&records);
+        let outputs = derive_project_outputs(&snapshot);
+        let geometry = outputs.generated_view_geometry()[0].clone();
+        geometry.metadata().cache_key().to_string()
+    };
+    let view = |excluded: &[&str]| {
+        json!({
+            "id": "view-001",
+            "recordSchemaVersion": 1,
+            "type": "view",
+            "viewType": "plan",
+            "dependencies": { "objectRefs": [], "storeyRefs": ["storey-ground"] },
+            "filters": { "includeObjectRefs": [], "excludeObjectRefs": excluded }
+        })
+    };
+    let records = nested();
+    for position in 1..4 {
+        let mut changed = records.clone();
+        changed[position].1["name"] = json!("Umbenannt");
+        assert_ne!(
+            view_key(&records, &view(&[])),
+            view_key(&changed, &view(&[])),
+            "{}",
+            records[position].0
+        );
+        // With the wall excluded, nothing in it is shown.
+        assert_eq!(
+            view_key(&records, &view(&["wall-001"])),
+            view_key(&changed, &view(&["wall-001"]))
+        );
+    }
 }

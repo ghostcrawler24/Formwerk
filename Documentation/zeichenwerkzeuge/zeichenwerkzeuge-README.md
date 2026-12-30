@@ -22,6 +22,7 @@ Im Grundriss ist immer genau ein Werkzeug aktiv: **Auswahl** (Taste Q), **Wand**
 | Decke / Boden, mit Aussparungen | `slab` | Block | 1 | Gebaut (M5, KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [decke.md](decke.md) |
 | Fenster | `window` | Subblock (in Wand) | 1 | Gebaut (M5, Formen und KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [fenster-tuer.md](fenster-tuer.md) |
 | Tür | `door` | Subblock (in Wand) | 1 | Gebaut (M5, Formen und KI seit M5.1); Ergänzungs-Nodes mit M11.2 | [fenster-tuer.md](fenster-tuer.md) |
+| Gefördertes Detail (kein Werkzeug) | `part` | Subblock (in Fenster oder Tür) | 1 | Im Kernel gebaut (M7, [#643](https://github.com/ghostcrawler24/Formwerk/issues/643)) | [detail.md](detail.md) |
 | Treppe | – | Block | 1 | Beschlossen, kommt mit M6 | [treppe.md](treppe.md) |
 | Freiform | `freeform` | Block | 2 | Bauteilart mit Quader gebaut (M5.3), Nodes und Werkzeug mit M11 ([ADR 0020](../../docs/adr/0020-grundsaetze-des-node-graphen.md)) | [freiform.md](freiform.md) |
 | Dach | – | Block | 2 | Beschlossen, kommt mit M12 | [dach.md](dach.md) |

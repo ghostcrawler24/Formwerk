@@ -10,10 +10,12 @@ use serde_json::{Value, json};
 
 use crate::cad_attributes::cad_record_text;
 use crate::component::component_module;
-use crate::component::opening::details::{edit_values, own_values};
+use crate::component::opening::details::{
+    edit_values, lost_part, own_values, promoted_detail_stays,
+};
 use crate::component::types::{
     assign, next_code_among, overrides, read_type_value, reset, type_value_field,
-    types_of_component, values_of_component, write_type_value,
+    types_of_component, values_of_component, with_type, write_type_value,
 };
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
@@ -161,16 +163,21 @@ pub(crate) fn take_into_type(
 
 /// The records of „Auf Typ zurücksetzen“ `value`: the file of the window without the value,
 /// none if it does not override it. A key that is no value of a type, an ID that is no window
-/// or door and one without a type are a [`ProjectKernelError::InvalidChange`].
+/// or door and one without a type are a [`ProjectKernelError::InvalidChange`]; switching off a
+/// promoted sill the type lacks is refused.
 pub(crate) fn reset_to_type(
     snapshot: &ProjectSnapshot,
     value: &OpeningTypeValue,
 ) -> Result<Vec<ChangedRecord>, ProjectKernelError> {
     let (types, field, entry) = type_value_field(snapshot, &value.entity_id, &value.key)?;
     let mut edits = RecordEdits::new(snapshot);
-    edit_values(&mut edits, &value.entity_id, |json| {
+    let lost = edit_values(&mut edits, &value.entity_id, |json| {
         reset(types, &field, json, entry.json());
+        lost_part(snapshot, &value.entity_id, &with_type(snapshot, json))
     });
+    if let Some((detail, part)) = lost.flatten() {
+        return Err(promoted_detail_stays(&value.entity_id, detail, &part));
+    }
     let mut records = edits.into_changed_records();
     records.retain(|record| record.before() != record.after());
     Ok(records)

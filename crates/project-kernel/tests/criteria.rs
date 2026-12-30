@@ -338,8 +338,12 @@ fn each_field_of_a_criterion_belongs_to_every_component_or_to_a_kind() {
         "touchesArea",
     ];
     assert_eq!(criterion_fields([]), common);
-    // A Freiform may sit in a host (#637), a wall never does.
-    for kind in [ComponentKind::Freeform, ComponentKind::GenericObject] {
+    // A Freiform may sit in a host (#637), a promoted detail always does, a wall never.
+    for kind in [
+        ComponentKind::Freeform,
+        ComponentKind::GenericObject,
+        ComponentKind::Part,
+    ] {
         let mut fields = common.to_vec();
         fields.insert(5, "host");
         assert_eq!(criterion_fields([&kind]), fields);

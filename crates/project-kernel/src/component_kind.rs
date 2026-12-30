@@ -25,6 +25,8 @@ pub enum ComponentKind {
     Freeform,
     /// Object (`genericObject`), an imported mesh.
     GenericObject,
+    /// Gefördertes Detail (`part`) of a window or door (ADR 0022), e.g. its frame.
+    Part,
     /// Any other text, also an empty one for a record without `type`.
     Other(String),
 }
@@ -51,13 +53,14 @@ impl ComponentRole {
 impl ComponentKind {
     /// Every known kind, the MVP object type set, in the order of the enum: for whoever lists
     /// them, e.g. the documentation for the AI (#286).
-    pub const KNOWN: [ComponentKind; 6] = [
+    pub const KNOWN: [ComponentKind; 7] = [
         Self::Wall,
         Self::Slab,
         Self::Window,
         Self::Door,
         Self::Freeform,
         Self::GenericObject,
+        Self::Part,
     ];
 
     /// The kind the field `type` of a record names, e.g. [`ComponentKind::Wall`] for `wall`.
@@ -69,6 +72,7 @@ impl ComponentKind {
             "door" => Self::Door,
             "freeform" => Self::Freeform,
             "genericObject" => Self::GenericObject,
+            "part" => Self::Part,
             other => Self::Other(other.to_string()),
         }
     }
@@ -88,6 +92,7 @@ impl ComponentKind {
             Self::Door => "door",
             Self::Freeform => "freeform",
             Self::GenericObject => "genericObject",
+            Self::Part => "part",
             Self::Other(text) => text,
         }
     }
@@ -172,6 +177,12 @@ impl ComponentKind {
                 with_article: "Die Freiform",
                 plural: "Freiformen",
                 genitive: "der Freiform",
+            }),
+            Self::Part => Some(&KindNames {
+                name: "Detail",
+                with_article: "Das Detail",
+                plural: "Details",
+                genitive: "des Details",
             }),
             Self::GenericObject | Self::Other(_) => None,
         }

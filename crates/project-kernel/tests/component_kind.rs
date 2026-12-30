@@ -30,6 +30,7 @@ fn loading_reads_the_kind_from_the_text_in_the_record() {
         ("door-001", "door"),
         ("freeform-001", "freeform"),
         ("generic-001", "genericObject"),
+        ("part-001", "part"),
         ("chair-001", "chair"),
     ] {
         fixture.write(
@@ -52,6 +53,7 @@ fn loading_reads_the_kind_from_the_text_in_the_record() {
             ("door-001", ComponentKind::Door),
             ("freeform-001", ComponentKind::Freeform),
             ("generic-001", ComponentKind::GenericObject),
+            ("part-001", ComponentKind::Part),
             ("slab-001", ComponentKind::Slab),
             ("wall-001", ComponentKind::Wall),
             ("window-001", ComponentKind::Window),
@@ -61,7 +63,7 @@ fn loading_reads_the_kind_from_the_text_in_the_record() {
 
 #[test]
 fn a_kind_names_itself() {
-    let names: Vec<(&str, &str)> = ["wall", "window", "door", "slab", "freeform"]
+    let names: Vec<(&str, &str)> = ["wall", "window", "door", "slab", "freeform", "part"]
         .into_iter()
         .map(|text| {
             let kind = ComponentKind::from_record_text(text);
@@ -79,19 +81,23 @@ fn a_kind_names_itself() {
             ("Decke", "Die Decke"),
             // Since the Freiform is a kind of its own (#552).
             ("Freiform", "Die Freiform"),
+            // The promoted detail (#643).
+            ("Detail", "Das Detail"),
         ]
     );
 }
 
 #[test]
 fn a_kind_names_itself_in_the_plural_and_the_genitive_for_a_notice() {
-    let names: Vec<(&str, &str)> = ["wall", "slab", "window", "door", "freeform", "chair"]
-        .into_iter()
-        .map(|text| {
-            let kind = ComponentKind::from_record_text(text);
-            (kind.display_name_plural(), kind.display_name_genitive())
-        })
-        .collect();
+    let names: Vec<(&str, &str)> = [
+        "wall", "slab", "window", "door", "freeform", "part", "chair",
+    ]
+    .into_iter()
+    .map(|text| {
+        let kind = ComponentKind::from_record_text(text);
+        (kind.display_name_plural(), kind.display_name_genitive())
+    })
+    .collect();
 
     assert_eq!(
         names,
@@ -101,6 +107,7 @@ fn a_kind_names_itself_in_the_plural_and_the_genitive_for_a_notice() {
             ("Fenster", "des Fensters"),
             ("Türen", "der Tür"),
             ("Freiformen", "der Freiform"),
+            ("Details", "des Details"),
             ("Bauteile", "des Bauteils"),
         ]
     );
@@ -122,6 +129,7 @@ fn an_unknown_kind_keeps_its_text_and_is_not_one_of_the_known_kinds() {
         "door",
         "freeform",
         "genericObject",
+        "part",
     ] {
         let kind = ComponentKind::from_record_text(text);
         assert!(kind.is_known(), "{text} is one of the MVP kinds");

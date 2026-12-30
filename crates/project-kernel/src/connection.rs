@@ -362,6 +362,11 @@ impl<'a> RecordEdits<'a> {
         }
     }
 
+    /// The project state whose records are edited.
+    pub(crate) fn snapshot(&self) -> &'a ProjectSnapshot {
+        self.snapshot
+    }
+
     /// Adds the record `json` of the new 3D Object `entity_id` at `path`; a slab in the old
     /// format is written as an outline (US 78).
     pub(crate) fn add(&mut self, entity_id: &str, path: impl Into<PathBuf>, mut json: Value) {
