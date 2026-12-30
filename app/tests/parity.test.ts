@@ -601,6 +601,8 @@ function stateView(state: ProjectState): unknown {
           })),
         }
       : {}),
+    // The View Overrides only where there are some (#591).
+    ...((state.viewOverrides ?? []).length === 0 ? {} : { viewOverrides: state.viewOverrides }),
   };
 }
 

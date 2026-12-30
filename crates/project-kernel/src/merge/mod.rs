@@ -1151,12 +1151,21 @@ impl MergeSession {
                 &self.parts.incoming,
                 &part_items,
             );
-            let parts = self
-                .parts
-                .result(&self.target_snapshot, &part_records, &state);
+            let parts_with = |records: &Records| {
+                self.parts
+                    .result(&self.target_snapshot, &part_records, &state, |id| {
+                        !records.contains_key(id)
+                            && sides.iter().any(|side| side.records.contains_key(id))
+                    })
+            };
+            let mut parts = parts_with(&records);
             let check =
                 outcome::Unfixed::of(&self.target_snapshot, sides, records, parts.records.clone());
             let (records, fixes) = check.fixed(&self.target_snapshot, sides, &self.fixes);
+            // A component a repair left out takes its View Overrides along.
+            if !fixes.is_empty() {
+                parts = parts_with(&records);
+            }
             state.result = Some(outcome::result(
                 &self.target_snapshot,
                 sides,

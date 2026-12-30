@@ -33,7 +33,7 @@ projekt/                                = Git-Repository
 │   └── view-001/
 │       ├── view.json                   View: `viewType`, `name`, `storeyRef` (#577) Gebaut
 │       ├── annotations/*.json          Bemaßungen, Texte, 2D-Freiformen …           Beschlossen
-│       └── overrides/*.json            View Overrides, nur Darstellung              Beschlossen
+│       └── overrides/*.json            View Overrides, nur Darstellung (#591)       Gebaut
 ├── saved-views/saved-view-001.json     Ausschnitt, Maßstab, Darstellung (#578)      Gebaut
 ├── layouts/
 │   └── layout-001/

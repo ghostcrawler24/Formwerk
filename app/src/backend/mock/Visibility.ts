@@ -1,14 +1,15 @@
 /*
  * Which components the scenes of a state show, like the core (`scene/visibility.rs`, #590): in
  * 3D those on a shown Layer that the Umbau-Filter keeps, and in the floor plans besides what the
- * Override-Regeln say. A rule also brings back what the filter hides, never what a Layer hides.
+ * Override-Regeln and the View Overrides (#591) say. Both also bring back what the filter hides,
+ * never what a Layer hides.
  */
 
-import type { MockAppearance } from "./Appearance";
 import type { MockAttributeEntry } from "./Attributes";
 import type { MockProjectState } from "./MockProject";
 import { openingsOf } from "./Openings";
 import { openingsOnLayers } from "./OpeningSettings";
+import type { MockLooks } from "./OverrideRules";
 import { hiddenStatuses, mockRenovationStatus } from "./RenovationFilter";
 import { slabsOnLayers } from "./Slabs";
 import { undrawnOnLayers } from "./Undrawn";
@@ -29,7 +30,7 @@ export function componentsOnLayers(
   ]);
 }
 
-/** What the Layers, the Umbau-Filter and the Override-Regeln show of a state. */
+/** What the Layers, the Umbau-Filter, the Override-Regeln and the View Overrides show. */
 export interface MockShownComponents {
   /** Whether the 3D view shows the component. */
   inModel(entityId: string): boolean;
@@ -38,14 +39,16 @@ export interface MockShownComponents {
 }
 
 /**
- * What `state` shows with the Umbau-Filter of `renovationFilter` and what the rules say, `looks`
- * (see `ruleLooks`): as the last rule says that names the visibility of the component; else as
- * the filter says for its own status; else like its host, so that a window goes with its wall.
+ * What `state` shows with the Umbau-Filter of `renovationFilter` and what the rules and the View
+ * Overrides say, `looks` (see `overrideLooks`): as the View Override of the component says, else
+ * that of its host, also against a rule; else as the last rule says that names its visibility;
+ * else as the filter says for its own status; else like its host, so that a window goes with its
+ * wall.
  */
 export function shownComponents(
   state: MockProjectState,
   renovationFilter: string | null,
-  looks: ReadonlyMap<string, MockAppearance>,
+  looks: MockLooks,
 ): MockShownComponents {
   const onHiddenLayers = componentsOnLayers(state, (layer) => layer.values.visible === false);
   const statuses = hiddenStatuses(state, renovationFilter);
@@ -53,7 +56,7 @@ export function shownComponents(
     state.project.scenes.flatMap(openingsOf).map(({ entityId, hostId }) => [entityId, hostId]),
   );
   const kept = (entityId: string, byRules: boolean): boolean => {
-    const visible = byRules ? looks.get(entityId)?.visible : undefined;
+    const visible = byRules ? looks.byComponent.get(entityId)?.visible : undefined;
     if (visible !== undefined) {
       return visible;
     }
@@ -63,8 +66,14 @@ export function shownComponents(
       (host === undefined || kept(host, byRules))
     );
   };
+  const byView = (entityId: string): boolean | undefined => {
+    const host = hostOf.get(entityId);
+    return (
+      looks.byView.get(entityId)?.visible ?? (host === undefined ? undefined : byView(host))
+    );
+  };
   return {
     inModel: (entityId) => !onHiddenLayers.has(entityId) && kept(entityId, false),
-    inPlan: (entityId) => !onHiddenLayers.has(entityId) && kept(entityId, true),
+    inPlan: (entityId) => !onHiddenLayers.has(entityId) && (byView(entityId) ?? kept(entityId, true)),
   };
 }

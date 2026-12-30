@@ -7,7 +7,7 @@
 use project_kernel::{
     CadAttributeKind, ComponentKind, ParameterDefinition, cad_attribute_parameter_list,
     cad_attribute_record_path, parameter_list, parameter_record_path,
-    project_settings_parameter_list,
+    project_settings_parameter_list, view_override_parameter_list, view_override_record_path,
 };
 
 use crate::ParameterKind;
@@ -22,6 +22,8 @@ pub(crate) enum ParameterOwner<'a> {
     CadAttribute { kind: CadAttributeKind, pen: bool },
     /// The Project Settings in `project.json`.
     ProjectSettings,
+    /// A View Override (#591).
+    ViewOverride,
     /// Anything without a parameter list, e.g. a Storey or a file.
     None,
 }
@@ -65,6 +67,9 @@ pub(crate) fn field_definition(
                 _ => None,
             }),
         ParameterOwner::ProjectSettings => by_key(project_settings_parameter_list(), path),
+        ParameterOwner::ViewOverride => view_override_parameter_list()
+            .into_iter()
+            .find(|definition| view_override_record_path(&definition.key).as_deref() == Some(path)),
         ParameterOwner::None => None,
     }
 }

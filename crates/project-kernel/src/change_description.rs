@@ -46,6 +46,7 @@ use crate::split_objects::split_objects;
 use crate::storey_change::change_storeys;
 use crate::storey_move::move_to_storeys;
 use crate::transform::{Transformation, transform_objects};
+use crate::view_override::{reset_view_overrides, set_view_override};
 use crate::wall_adjust::adjust_walls;
 use crate::wall_creation::{create_wall, create_walls};
 use crate::wall_curve::curve_wall;
@@ -521,6 +522,18 @@ impl ProjectChange {
                 move |snapshot| delete_note(snapshot, id),
             )
             .exempt()
+            .blocked_by_new_errors(),
+            Self::SetViewOverride(setting) => ChangeDescription::new(
+                "Darstellung in View ändern",
+                "Die Darstellung wurde nicht geändert",
+                move |snapshot| set_view_override(snapshot, setting),
+            ),
+            Self::ResetViewOverrides(reset) => ChangeDescription::new(
+                "Darstellung in View zurücksetzen",
+                "Die Darstellung wurde nicht zurückgesetzt",
+                move |snapshot| reset_view_overrides(snapshot, reset),
+            )
+            // So one of several invalid overrides can go by itself.
             .blocked_by_new_errors(),
             Self::TakeOverFromBranch(take_over) => ChangeDescription::new(
                 "Aus Branch übernehmen",

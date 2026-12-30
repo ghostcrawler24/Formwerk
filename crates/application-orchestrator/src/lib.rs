@@ -61,7 +61,9 @@ use crate::history::History;
 use crate::profile::Profiler;
 use crate::progress::{Progress, ProgressListener};
 use crate::saved_views::ViewSessions;
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay, RuleDisplay};
+use crate::scene::{
+    ComponentSources, MeshCache, OverrideDisplay, ProjectScenes, RenovationDisplay,
+};
 use crate::state_scene::StatePainter;
 
 mod agent_guide;
@@ -128,6 +130,7 @@ mod take_over;
 mod tool_presets;
 mod transform;
 mod view_branches;
+mod view_overrides;
 mod wall_adjust;
 mod wall_creation;
 mod wall_curve;
@@ -221,6 +224,7 @@ pub use state::{ProjectIdAlias, ProjectPenSet, ProjectRenovationFilter, ProjectV
 pub use state::{ProjectLayerCombination, ProjectModelViewOptions, ProjectOverrideRule};
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
+pub use view_overrides::ProjectViewOverride;
 pub use wall_adjust::WallAdjust;
 pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;
@@ -449,7 +453,7 @@ impl Orchestrator {
         let options =
             project_kernel::model_view_settings(&snapshot, self.model_view_options.as_deref());
         let id_aliases = self.aliases_of(&snapshot);
-        let rules = RuleDisplay::of(&snapshot, &self.override_rules, &id_aliases);
+        let overrides = OverrideDisplay::of(&snapshot, &self.override_rules, &id_aliases);
         OpenProject {
             agent_guide_failure,
             id_migration_pending,
@@ -463,7 +467,7 @@ impl Orchestrator {
                     sources: &self.component_sources,
                     views: self.view_sessions.plans(&snapshot),
                     renovation,
-                    rules,
+                    overrides,
                     options,
                     view: None,
                     profiler: &self.profiler,

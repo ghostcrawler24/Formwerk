@@ -21,7 +21,9 @@ use crate::calendar::rfc3339_utc;
 use crate::model_commit::version_control_error;
 use crate::parameter_names::{ParameterOwner, parameter_name};
 use crate::projects::kernel_error;
-use crate::working_changes::{cad_attribute_label, record_without_host_label, saved_view_name};
+use crate::working_changes::{
+    cad_attribute_label, record_without_host_label, saved_view_name, view_override_name,
+};
 use crate::{
     Orchestrator, OrchestratorError, ParameterChange, ParameterKind, ParameterState,
     ProgressAction, ProjectDiagnostic, ProjectState,
@@ -618,6 +620,7 @@ fn owner<'a>(kind: &'a ComponentKind, part: Option<&MergePart>) -> ParameterOwne
             pen: pen.is_some(),
         },
         Some(MergePart::ProjectSettings) => ParameterOwner::ProjectSettings,
+        Some(MergePart::ViewOverride { .. }) => ParameterOwner::ViewOverride,
         Some(
             MergePart::Storey
             | MergePart::RecordWithoutHost { .. }
@@ -729,7 +732,7 @@ impl From<project_kernel::MergeFix> for MergeFix {
 /// What the UI calls an entry of a merge that is no 3D Object: „Geschoss“, a CAD Attribute
 /// like the Working Changes („Layer Wand“, „Stift 3 von Stiftset Standard“),
 /// „Projekteinstellungen“, a Project Record without host like the Working Changes
-/// („Kommentar“, „Notiz“, „Saved View Umbau 1:50“), „Datei“.
+/// („Kommentar“, „Notiz“, „Saved View Umbau 1:50“, „View Override wall-001“), „Datei“.
 fn part_name(part: &MergePart) -> String {
     match part {
         MergePart::Storey => "Geschoss".to_string(),
@@ -743,6 +746,7 @@ fn part_name(part: &MergePart) -> String {
         MergePart::ProjectSettings => "Projekteinstellungen".to_string(),
         MergePart::RecordWithoutHost { kind } => record_without_host_label(*kind).to_string(),
         MergePart::SavedView { name } => saved_view_name(name),
+        MergePart::ViewOverride { entity_id } => view_override_name(entity_id),
         MergePart::File => "Datei".to_string(),
     }
 }

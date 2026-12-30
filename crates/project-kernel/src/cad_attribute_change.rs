@@ -126,8 +126,9 @@ pub fn supplied_cad_attribute_values(kind: CadAttributeKind) -> Vec<Vec<Paramete
 /// `parameters.sideSurfaces` and `parameters.surface`) and of other entries (a Building Material's `cutHatchRef` and
 /// `surfaceRef`, the `materialRef`, `boundaryLineTypeRef` and `endLineTypeRef` of an
 /// Assembly's layers, the Line Types of an Umbau-Filter, the Criteria Set and the Line Type of
-/// an Override-Regel) and of Saved Views (the combination of each kind they name, e.g. the Pen
-/// Set, as saved) that reference it, each counted once.
+/// an Override-Regel), of Saved Views (the combination of each kind they name, e.g. the Pen Set,
+/// as saved, #583) and of View Overrides (their Line Type, #591) that reference it, each counted
+/// once.
 /// An unused entry is missing.
 pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usize> {
     let mut usages = BTreeMap::new();
@@ -208,6 +209,16 @@ pub fn cad_attribute_usages(snapshot: &ProjectSnapshot) -> BTreeMap<String, usiz
     for saved_view in snapshot.saved_views() {
         let combinations = saved_view.settings().combinations;
         count(combinations.iter().map(|(_, id)| id.as_str()).collect());
+    }
+    for view_override in snapshot.view_overrides() {
+        count(
+            view_override
+                .appearance()
+                .line_type
+                .as_deref()
+                .into_iter()
+                .collect(),
+        );
     }
     usages
 }

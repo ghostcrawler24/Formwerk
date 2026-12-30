@@ -87,6 +87,7 @@ mod storey_move;
 mod surface_catalog;
 mod transform;
 mod validation;
+mod view_override;
 mod wall_adjust;
 mod wall_creation;
 mod wall_curve;
@@ -250,6 +251,10 @@ pub use transform::{ObjectTransform, Transformation};
 pub use validation::{
     ValidationDiagnostic, ValidationReport, ValidationRuns, ValidationSeverity, ValidationStatus,
     validate_project,
+};
+pub use view_override::{
+    ViewOverrideReset, ViewOverrideSetting, view_override_appearances,
+    view_override_parameter_list, view_override_record_path, view_override_values,
 };
 pub use wall_adjust::{WallAdjust, parallel_to_target};
 pub use wall_creation::WallChain;

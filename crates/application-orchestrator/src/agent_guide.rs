@@ -192,6 +192,11 @@ Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien sch
 - `views/<ID>/view.json`: die Grundriss-View eines Geschosses mit `viewType` `floorPlan`, `name`
   und `storeyRef`. Jedes Geschoss hat genau eine: Formwerk legt sie mit dem Geschoss an und löscht
   sie mit ihm. Ältere Projekte haben keine.
+- `views/<ID>/overrides/<ID>.json`: ein View Override mit `type` `viewOverride`, `overrideType`
+  `graphical` und `references` mit `viewRef` und `targetObjectRef` (das Bauteil). Er ändert nur,
+  wie die View das Bauteil zeichnet, nie seine Geometrie: Unter `parameters` stehen `visibility`
+  (`visible` oder `hidden`), `pen`, `color`, `fill` (`#rrggbb`) und `lineTypeRef`, je nur wenn
+  gesetzt; jedes andere Feld ist ein Validation Error. Er geht mit seinem Bauteil.
 - `saved-views/<ID>.json`: eine Saved View mit `type` `savedView`, `name`, `viewRef` (die View, die
   sie zeigt) und `scale` (50 für 1:50, größer als 0). Dürfen fehlen: `region` (`center` `[x, y]` und
   `width` in Metern), `penSetRef`, `layerCombinationRef` und `display.style` (`hiddenLine` oder

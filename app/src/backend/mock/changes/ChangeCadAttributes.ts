@@ -45,6 +45,7 @@ import {
   wallParameters,
   type MockWallParameters,
 } from "../WallParameters";
+import { viewOverrideErrors, viewOverrides } from "../ViewOverrides";
 import { withWallValues } from "./ChangeParameters";
 
 /**
@@ -140,12 +141,14 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     }
 
     const usages = attributeUsages(state);
-    // The slabs and the Override-Regeln (#590) have errors of their own, see below; a Saved View
-    // whose combination goes only warns (#583).
-    const isRule = (id: string) => before.overrideRule.some((rule) => rule.id === id);
+    // The slabs, the Override-Regeln (#590) and the View Overrides (#591) have errors of their
+    // own, see below; a Saved View whose combination goes only warns (#583).
+    const isOverride = (id: string) =>
+      before.overrideRule.some((rule) => rule.id === id) ||
+      viewOverrides(state.project).some((override) => override.id === id);
     const isSavedView = (id: string) => savedViews(state.project).some((view) => view.id === id);
     const errors: ProjectDiagnostic[] = deleted.flatMap((id) =>
-      (usages.get(id) ?? []).filter((entityId) => !isSlab(state, entityId) && !isRule(entityId) && !isSavedView(entityId)).map((entityId) => ({
+      (usages.get(id) ?? []).filter((entityId) => !isSlab(state, entityId) && !isOverride(entityId) && !isSavedView(entityId)).map((entityId) => ({
         severity: "error" as const,
         entityId,
         recordPath: `objects/${entityId}/object.json`,
@@ -154,6 +157,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     );
     errors.push(...mockAttributeErrors(after));
     errors.push(...typeErrors(after));
+    errors.push(...viewOverrideErrors(state.project, after));
     errors.push(...wallAssemblyErrors(state, after));
     errors.push(...slabReferenceErrors(state, after));
     const layered = withChangedAssemblies({ ...state, attributes: after }, before);

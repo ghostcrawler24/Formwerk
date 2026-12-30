@@ -17,8 +17,9 @@
  * instead ({@link moveOwnNewIds}, a Pull, #463). Finishing a merge into `main` gives every object
  * of the result with a Branch ID its Main ID ({@link switchToMainIds}, #458).
  *
- * A Comment Thread (#395) and a Note (#384) are an entry without host after the 3D Objects,
- * merged per field like their record (`entries` by key).
+ * A Comment Thread (#395), a Note (#384) and a View Override (#591) are an entry without host after
+ * the 3D Objects, merged per field like their record (`entries` by key). The views of a merge draw
+ * without View Overrides, so they show everything.
  */
 
 import type {
@@ -51,8 +52,9 @@ import { STANDARD_PLANS, savedViewOf, savedViews } from "./SavedViews";
 import type { MockProjectState } from "./MockProject";
 import { findOpening } from "./OpeningSettings";
 import { openingEnds } from "./Openings";
-import { NO_RULES } from "./OverrideRules";
+import { NO_OVERRIDES } from "./OverrideRules";
 import { derivedState, rebuiltMesh } from "./Scene";
+import { viewOverrideOf, viewOverrides, withoutOverrides, withViewOverrides } from "./ViewOverrides";
 import {
   mockRecords,
   namedParameter,
@@ -100,7 +102,7 @@ interface RawEntry {
  */
 interface RecordWithoutHost {
   readonly kind: ChangedEntityKind;
-  readonly prefix: "comment" | "note" | "saved-view";
+  readonly prefix: "comment" | "note" | "saved-view" | "override";
   readonly withRecords: (
     state: MockProjectState,
     records: readonly (readonly [string, JsonValue])[],
@@ -148,8 +150,9 @@ function recordWithoutHost<T>({
 
 /**
  * The kinds of Project Record without host, like `RECORD_FOLDERS` of the kernel: the Comment
- * Threads (#395), their `objectRefs` following renamed components, the Notes (#384) and the
- * Saved Views (#580), their View following its new ID.
+ * Threads (#395), their `objectRefs` following renamed components, the Notes (#384), the Saved
+ * Views (#580), their View following its new ID, and the View Overrides (#591), which follow
+ * their View and their component.
  */
 export const RECORDS_WITHOUT_HOST_KINDS: readonly RecordWithoutHost[] = [
   recordWithoutHost({
@@ -182,6 +185,22 @@ export const RECORDS_WITHOUT_HOST_KINDS: readonly RecordWithoutHost[] = [
       ...savedView,
       id: rename(savedView.id),
       viewId: viewId === null ? null : rename(viewId),
+    }),
+  }),
+  recordWithoutHost({
+    kind: "viewOverride",
+    prefix: "override",
+    items: ({ project }) => viewOverrides(project),
+    withItems: (state, overrides) => ({
+      ...state,
+      project: withViewOverrides(state.project, overrides),
+    }),
+    of: viewOverrideOf,
+    renamed: (override, rename) => ({
+      ...override,
+      id: rename(override.id),
+      viewId: rename(override.viewId),
+      entityId: override.entityId === null ? null : rename(override.entityId),
     }),
   }),
 ];
@@ -498,7 +517,10 @@ export class MockMerge {
     let view: MergeState["result"] = null;
     let unfixed: Unfixed | null = null;
     if (step2Done) {
-      const records = resultRecords(base, afterStep1, incoming, step2);
+      const records = withoutOverridesOfGone(
+        resultRecords(base, afterStep1, incoming, step2),
+        [base, target, incoming],
+      );
       const unfixedState = resultState(this.#sides, target, records);
       unfixed = {
         state: unfixedState,
@@ -522,7 +544,7 @@ export class MockMerge {
         fixes.length === 0 ? records : objects(fixedState, "target");
       const shown = new Set([...step1, ...step2].flatMap((entry) => entry.shown));
       // Checked like the kernel checks the project after a change.
-      const report = derivedState(fixedState, STANDARD_PLANS, "all", NO_RULES, NO_HISTORY).diagnostics;
+      const report = derivedState(fixedState, STANDARD_PLANS, "all", NO_OVERRIDES, NO_HISTORY).diagnostics;
       const errors = errorsOf(fixedState);
       // The 3D Objects first, then the records without host, like the kernel.
       const withoutHost = (id: string) =>
@@ -562,14 +584,14 @@ export class MockMerge {
 
 /** The scene of the Storey `storeyId` in `state`, as the mock draws it. */
 function sceneOf(state: MockProjectState, storeyId: string): StoreyScene {
-  return derivedState(state, STANDARD_PLANS, "all", NO_RULES, NO_HISTORY).scenes.find(
+  return derivedState(state, STANDARD_PLANS, "all", NO_OVERRIDES, NO_HISTORY).scenes.find(
     (scene) => scene.storeyId === storeyId,
   )!;
 }
 
 /** All Storeys of `state` for the 3D view (#379). */
 function modelSceneOf(state: MockProjectState): AllStoreysScene {
-  return derivedState(state, STANDARD_PLANS, "all", NO_RULES, NO_HISTORY).allStoreysScene;
+  return derivedState(state, STANDARD_PLANS, "all", NO_OVERRIDES, NO_HISTORY).allStoreysScene;
 }
 
 /** The floor plan `scene` with the `marks` on its Storey; what it deleted from `common`. */
@@ -623,7 +645,7 @@ const FIX_LABELS: Record<MergeFix["kind"], string> = {
 /** The components with a Validation Error in `state`, as the kernel checks it. */
 function errorsOf(state: MockProjectState): Set<string> {
   return new Set(
-    derivedState(state, STANDARD_PLANS, "all", NO_RULES, NO_HISTORY)
+    derivedState(state, STANDARD_PLANS, "all", NO_OVERRIDES, NO_HISTORY)
       .diagnostics.filter(({ severity }) => severity === "error")
       .flatMap(({ entityId }) => (entityId === null ? [] : [entityId])),
   );
@@ -652,7 +674,11 @@ function withFix(state: MockProjectState, entityId: string, fix: MergeFix): Mock
       openings: scene.openings?.filter((opening) => !gone.has(opening.entityId)),
     }));
     const geometryHints = state.project.geometryHints.filter((hint) => !gone.has(hint.entityId));
-    return { ...state, project: { ...state.project, scenes, geometryHints }, parameters };
+    const project = withoutOverrides(
+      state.project,
+      (override) => override.entityId !== null && gone.has(override.entityId),
+    );
+    return { ...state, project: { ...project, scenes, geometryHints }, parameters };
   }
   const found = findOpening(state, entityId);
   if (found === null) {
@@ -1131,6 +1157,27 @@ function resultState(
   );
 }
 
+/**
+ * `records`, the result, without the View Overrides of the components it no longer has although
+ * one of `sides` does: they go with them, like in the kernel (#591).
+ */
+function withoutOverridesOfGone(
+  records: Map<string, ResultRecord>,
+  sides: readonly Records[],
+): Map<string, ResultRecord> {
+  return new Map(
+    [...records].filter(([id, { record, merged }]) => {
+      if (record.entityKind !== "viewOverride") {
+        return true;
+      }
+      const { entityId } = viewOverrideOf(id, merged ?? record.record!);
+      return (
+        entityId === null || records.has(entityId) || !sides.some((side) => side.has(entityId))
+      );
+    }),
+  );
+}
+
 /** The scene data of a wall both sides changed, field by field like its record. */
 function mergedWall(
   base: SceneWall | undefined,
@@ -1498,7 +1545,7 @@ export function takeOver(
     records.set(id, other.get(id)!);
   }
   return {
-    state: resultState(sides, current, records),
+    state: resultState(sides, current, withoutOverridesOfGone(records, [current])),
     created: taken.filter((id) => !current.has(id)),
   };
 }

@@ -13,7 +13,7 @@ use project_kernel::{
 use project_kernel::{
     CommentIssueLink, CommentReply, CommentResolution, MergeInfo, NewComment, NewCommentEntry,
     NewNote, NewSavedView, NoteEdit, OpeningTypeSave, OpeningTypeValue, SavedViewEdit,
-    SavedViewSetting, TakeOver,
+    SavedViewSetting, TakeOver, ViewOverrideReset, ViewOverrideSetting,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -693,6 +693,25 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             true,
         ),
         (
+            ProjectChange::SetViewOverride(ViewOverrideSetting {
+                view_id: "view-001".to_string(),
+                entity_ids: ids(),
+                settings: Vec::new(),
+            }),
+            "Darstellung in View ändern",
+            "Die Darstellung wurde nicht geändert",
+            false,
+        ),
+        (
+            ProjectChange::ResetViewOverrides(ViewOverrideReset {
+                view_id: "view-001".to_string(),
+                ids: ids(),
+            }),
+            "Darstellung in View zurücksetzen",
+            "Die Darstellung wurde nicht zurückgesetzt",
+            false,
+        ),
+        (
             ProjectChange::TakeOverFromBranch(Box::new(TakeOver {
                 other: load_project(ProjectFixture::new().path()).unwrap(),
                 common: load_project(ProjectFixture::new().path()).unwrap(),
@@ -769,10 +788,12 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::ChangeOpeningTypes(_) => 47,
         ProjectChange::CreateSavedView(_) => 48,
         ProjectChange::ChangeSavedView(_) => 49,
+        ProjectChange::SetViewOverride(_) => 50,
+        ProjectChange::ResetViewOverrides(_) => 51,
     }
 }
 
-const VARIANTS: usize = 50;
+const VARIANTS: usize = 52;
 
 #[test]
 fn every_variant_is_described() {

@@ -354,6 +354,7 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
                 pen: entry.pen().is_some(),
             },
             (EntityKind::Project, _) => ParameterOwner::ProjectSettings,
+            (EntityKind::ViewOverride, _) => ParameterOwner::ViewOverride,
             _ => ParameterOwner::None,
         };
         let (entity_kind, name) = match entry.entity_kind() {
@@ -371,9 +372,10 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
                 ChangedEntityKind::AnnotationObject,
                 "Beschriftung".to_string(),
             ),
-            EntityKind::ViewOverride => {
-                (ChangedEntityKind::ViewOverride, "View Override".to_string())
-            }
+            EntityKind::ViewOverride => (
+                ChangedEntityKind::ViewOverride,
+                view_override_name(entry.record_name().unwrap_or_default()),
+            ),
             EntityKind::CadAttribute(kind) => (
                 ChangedEntityKind::CadAttribute,
                 cad_attribute_name(kind, entry),
@@ -450,6 +452,14 @@ pub(crate) fn record_without_host_label(kind: EntityKind) -> &'static str {
 /// „Saved View“.
 pub(crate) fn saved_view_name(name: &str) -> String {
     format!("{} {name}", EntityKind::SavedView.label())
+        .trim_end()
+        .to_string()
+}
+
+/// What the UI calls the View Override of the component `entity_id` (#591): „View Override
+/// wall-001“, without a component only „View Override“.
+pub(crate) fn view_override_name(entity_id: &str) -> String {
+    format!("{} {entity_id}", EntityKind::ViewOverride.label())
         .trim_end()
         .to_string()
 }

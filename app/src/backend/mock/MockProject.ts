@@ -71,7 +71,7 @@ import {
 } from "./Merge";
 import { mockModelViewOptions } from "./ModelViewOptions";
 import {
-  NO_RULES,
+  NO_OVERRIDES,
   chosenOverrideRules,
   mockRuleDisplay,
   type MockRuleDisplay,
@@ -98,6 +98,7 @@ import {
   type MockBranchIdScheme,
 } from "./Ids";
 import { undrawnAmong, type MockListedComponent } from "./Undrawn";
+import { viewOverrideRecordPath, viewOverrides } from "./ViewOverrides";
 import { viewRecordPath, views } from "./Views";
 import type { MockWallParameters } from "./WallParameters";
 import { mockRecords, workingChanges } from "./WorkingChanges";
@@ -180,6 +181,8 @@ export interface MockIdNumbers {
   readonly view?: number;
   /** Of the Saved Views of the folder (#580); left out, none were given out. */
   readonly "saved-view"?: number;
+  /** Of the View Overrides of the folder (#591); left out, none were given out. */
+  readonly override?: number;
   /** Of the CAD Attributes, per ID prefix. */
   readonly attributes: ReadonlyMap<string, number>;
 }
@@ -205,6 +208,8 @@ export interface MockIdCounters {
   readonly views?: Map<string, number>;
   /** The Saved Views per folder (#580); left out, none were given out. */
   readonly savedViews?: Map<string, number>;
+  /** The View Overrides per folder (#591); left out, none were given out. */
+  readonly overrides?: Map<string, number>;
   readonly attributes: Map<string, number>;
 }
 
@@ -345,6 +350,7 @@ const FOLDER_NUMBERS = [
   "note",
   "view",
   "saved-view",
+  "override",
 ] as const;
 
 /** The branch into which an object arrives with its Main ID (#458, ADR 0019). */
@@ -693,6 +699,7 @@ export class MockProject {
     this.#counters.notes?.set(this.folder, numbers.note ?? 0);
     this.#counters.views?.set(this.folder, numbers.view ?? 0);
     this.#counters.savedViews?.set(this.folder, numbers["saved-view"] ?? 0);
+    this.#counters.overrides?.set(this.folder, numbers.override ?? 0);
   }
 
   /**
@@ -1758,6 +1765,7 @@ export class MockProject {
       note: this.#counters.notes?.get(this.folder) ?? 0,
       view: this.#counters.views?.get(this.folder) ?? 0,
       "saved-view": this.#counters.savedViews?.get(this.folder) ?? 0,
+      override: this.#counters.overrides?.get(this.folder) ?? 0,
       attributes: new Map(this.#counters.attributes),
     };
   }
@@ -1839,6 +1847,7 @@ export class MockProject {
           note,
           view,
           "saved-view": savedView,
+          override,
           attributes,
         } = scheme === null ? outcome.numbers : {};
         if (wall !== undefined) {
@@ -1867,6 +1876,9 @@ export class MockProject {
         }
         if (savedView !== undefined) {
           this.#counters.savedViews?.set(this.folder, savedView);
+        }
+        if (override !== undefined) {
+          this.#counters.overrides?.set(this.folder, override);
         }
         for (const [prefix, number] of attributes ?? []) {
           this.#counters.attributes.set(prefix, number);
@@ -1950,10 +1962,13 @@ export class MockProject {
     this.#overrideRules = [...new Set(ruleIds)];
   }
 
-  /** The Override-Regeln of the session as the open project has them, for every state drawn. */
+  /**
+   * The Override-Regeln of the session as the open project has them, for every state drawn, which
+   * its own View Overrides draw too (#591).
+   */
   get ruleDisplay(): MockRuleDisplay {
     return this.#overrideRules.length === 0
-      ? NO_RULES
+      ? { ...NO_OVERRIDES, viewOverrides: true }
       : mockRuleDisplay(this.#state.attributes, this.#overrideRules, this.idAliases());
   }
 
@@ -2008,6 +2023,7 @@ export class MockProject {
       ...state.project.storeys.map(({ id }) => id),
       ...views(state.project).map(({ id }) => id),
       ...savedViews(state.project).map(({ id }) => id),
+      ...viewOverrides(state.project).map(({ id }) => id),
       ...commentThreads(state).map(({ id }) => id),
       ...notes(state).map(({ id }) => id),
     ]);
@@ -2147,6 +2163,7 @@ function withBranchIds<T>(
       ...state.project.storeys.map(({ id }) => id),
       ...views(state.project).map(({ id }) => id),
       ...savedViews(state.project).map(({ id }) => id),
+      ...viewOverrides(state.project).map(({ id }) => id),
       ...commentThreads(state).map(({ id }) => id),
       ...notes(state).map(({ id }) => id),
     ]),
@@ -2266,6 +2283,13 @@ export function mockEntities(state: MockProjectState): MockEntities {
   }
   for (const view of views(project)) {
     entities.set(view.id, { recordPath: viewRecordPath(view.id), contents: JSON.stringify(view) });
+  }
+  // Each View Override a record of its own beside its View (#591).
+  for (const override of viewOverrides(project)) {
+    entities.set(override.id, {
+      recordPath: viewOverrideRecordPath(override),
+      contents: JSON.stringify(override),
+    });
   }
   for (const kind of Object.keys(attributes) as CadAttributeKind[]) {
     for (const entry of attributes[kind]) {

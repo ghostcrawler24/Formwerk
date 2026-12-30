@@ -53,7 +53,25 @@ Jede Saved View legt ihr **Stiftset** fest (siehe [CAD-Attribute](cad-attribute.
 
 ## View Overrides
 
-**View Overrides** ändern nur die Darstellung in einer View: Stift, Farbe, Füllung, Linientyp, Sichtbarkeit. Seit 21.10.2026 auch als **Override-Regeln** nach Kriterien (gebaut, siehe [Override-Regeln](cad-attribute.md#override-regeln)).
+**View Overrides** ändern nur die Darstellung eines Bauteils in einer View: Stift, Farbe, Füllung, Linientyp, Sichtbarkeit. Seit 21.10.2026 auch als **Override-Regeln** nach Kriterien (gebaut, siehe [Override-Regeln](cad-attribute.md#override-regeln)).
+
+**Gebaut mit [#591](https://github.com/ghostcrawler24/Formwerk/issues/591) (M24).** Ein View Override ist ein Project Record neben seiner View, `views/<view-id>/overrides/<id>.json` (ID-Präfix und Zähler `override`):
+
+```json
+{ "id": "override-001", "recordSchemaVersion": 1, "type": "viewOverride", "overrideType": "graphical",
+  "references": { "viewRef": "view-001", "targetObjectRef": "wall-001" },
+  "parameters": { "color": "#ff0000", "visibility": "visible" } }
+```
+
+- **Felder** unter `parameters`, je nur wenn genannt: `visibility` (`visible`, `hidden`), `pen` (1–255), `color` und `fill` (`#rrggbb`), `lineTypeRef` (Linientyp). Sie zeichnen wie bei einer [Override-Regel](cad-attribute.md#override-regeln) und gelten Feld für Feld vor den Regeln, dem Umbau-Filter und dem Stiftset (siehe [Reihenfolge](cad-attribute.md#umbau-filter)).
+- **Wirkung:** in allen Saved Views dieser View und in keiner anderen View. 3D ändert sich nie.
+- **Sichtbarkeit** gilt vor den Regeln und dem Umbau-Filter; was auf einem ausgeblendeten Layer liegt, bleibt verborgen. Fenster und Türen gehen mit ihrer Wand, auch gegen eine Regel, wenn sie keinen eigenen View Override mit `visibility` haben. Was der Grundriss nicht zeigt, trifft auch „nach Kriterien auswählen“ nicht.
+- **Prüfung:** Ein anderer `overrideType` als `graphical` und jedes andere Feld, z. B. `offset`, ist ein Validation Error mit Grund und wird schon beim Setzen abgelehnt; geschrieben wird dann nichts. Ein Fehler sind auch ein falscher Wert, ein `lineTypeRef` ohne Linientyp und ein `viewRef` auf eine andere View als die des Ordners. Einen Linientyp, den ein View Override nennt, kann man nicht löschen.
+- **Änderungen:** „Darstellung in View ändern“ (`SetViewOverride`) setzt die genannten Felder für ein oder mehrere Bauteile des Geschosses der View; ein leerer Wert nimmt das Feld weg, und ohne Feld verschwindet der View Override. „Darstellung in View zurücksetzen“ (`ResetViewOverrides`) entfernt ihn, nach der ID des Bauteils oder nach seiner eigenen. Beides ist je ein Undo-Schritt.
+- **Mit dem Bauteil:** Wird ein Bauteil gelöscht, gehen seine View Overrides und die seiner Fenster und Türen im selben Undo-Schritt mit, mit einem Geschoss die seiner View. Kopien eines Bauteils haben keinen. Kommt ein Bauteil auf ein anderes Geschoss, bleibt der View Override und zeichnet nichts, bis es zurück ist oder man ihn entfernt; eine Warnung sagt es.
+- **Warnungen** gibt es auch für einen View Override ohne Bauteil oder mit einem fehlenden und für den zweiten desselben Bauteils in einer View. Zwei entstehen, wenn zwei Branches je einen anlegen: Beide zeichnen, der spätere nach Dateiname gewinnt Feld für Feld, und das nächste Ändern macht einen daraus.
+- **Branches:** In den Working Changes und im Merge ist er eine eigene Zeile „View Override wall-001“ und wird Feld für Feld gemischt. Löscht der Merge das Bauteil, geht er mit. Compare Mode und Views auf andere Branches zeichnen jeden Stand mit seinen eigenen View Overrides; die Pläne eines Merge zeichnen ohne und zeigen alles.
+- **Feldnamen:** `view_override.rs` im Kernel, `view_overrides.rs` im Orchestrator; Commands `view_override_parameters`, `set_view_override` und `reset_view_overrides`; im Projektzustand `viewOverrides` mit `id`, `viewId`, `entityId` und `values`.
 
 **Im MVP nur Darstellung** (beschlossen am 12.10.2026): Geometrische Overrides, die in einer View die Geometrie ändern, kommen später. So zeigt ein Plan immer das echte Modell. Das entspricht ADR [0006](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0006-generated-view-geometry-is-not-directly-editable.md); ADR [0114](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0114-mvp-view-overrides-support-graphical-and-limited-geometric-overrides.md), der eingeschränkte geometrische Overrides erlaubte, wird angepasst.
 

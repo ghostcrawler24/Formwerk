@@ -8,8 +8,10 @@
 //! - **Storeys** per entry of `storeys.json` and per field.
 //! - The **Project Settings**, `project.json` per field, under the ID `project.json`.
 //! - Each **Project Record without host** (a Comment Thread under `comments/`, #395, a View,
-//!   #577) per field, an entry without host under its ID: objects go key by key, so the replies two
-//!   branches added to a thread (`entries` by key) come together without a contradiction.
+//!   #577, a View Override, #591) per field, an entry without host under its ID: objects go key
+//!   by key, so the replies two branches added to a thread (`entries` by key) come together without a contradiction.
+//! - A **View Override** goes with its component: if the result lacks the component one of the
+//!   three states has, it lacks the override too, whatever the steps said ([`Parts::result`]).
 //! - **Every other file** as a whole, by its path, whether it is a Project Record the merge has
 //!   no rules for (an Annotation Object, an Asset, a JSON file the kernel does not know) or a
 //!   file that is no Project Record at all ([`MergeSession::with_other_files`](super::MergeSession)): the side
@@ -44,8 +46,11 @@ use crate::branch_codes::{BRANCH_CODES_RECORD, merged_branch_codes};
 use crate::cad_attributes::{CadAttributeKind, cad_record_text};
 use crate::record_diff::parameter_changes;
 use crate::record_folder::RECORD_FOLDERS;
-use crate::representation::{EntityKind, STOREYS_RECORD, is_view_record_path, string_field};
+use crate::representation::{
+    EntityKind, STOREYS_RECORD, is_view_override_record_path, is_view_record_path, string_field,
+};
 use crate::validation::RECORD_SCHEMA_VERSION;
+use crate::view_override::target_of;
 use crate::writing::format_project_record;
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -68,6 +73,9 @@ pub enum MergePart {
     RecordWithoutHost { kind: EntityKind },
     /// A Saved View (#578), a Project Record without host with its name.
     SavedView { name: String },
+    /// A View Override (#591), a Project Record without host with the ID of its component;
+    /// empty if it names none.
+    ViewOverride { entity_id: String },
     /// A file merged as a whole, by its path.
     File,
 }
@@ -196,6 +204,9 @@ impl Parts {
                 (EntityKind::SavedView, Some(record)) => MergePart::SavedView {
                     name: string_field(&record.json, "name").unwrap_or("").to_string(),
                 },
+                (EntityKind::ViewOverride, Some(record)) => MergePart::ViewOverride {
+                    entity_id: target_of(&record.json).unwrap_or("").to_string(),
+                },
                 _ => MergePart::RecordWithoutHost { kind: *kind },
             });
         }
@@ -229,19 +240,32 @@ impl Parts {
 
     /// The parts of the result against the common state, and what to write against the
     /// target: each file whose parts changed, the Provenance files only the incoming branch
-    /// added.
+    /// added. `result` has the parts by the steps; the View Overrides of a component that
+    /// `is_gone` from the result go with it (#591).
     pub(super) fn result(
         &self,
         target_snapshot: &ProjectSnapshot,
         result: &Records,
         state: &MergeState,
+        is_gone: impl Fn(&str) -> bool,
     ) -> PartsResult {
+        let overrides_gone: BTreeSet<&String> = result
+            .iter()
+            .filter(|(id, _)| self.records_without_host.get(*id) == Some(&EntityKind::ViewOverride))
+            .filter(|(_, record)| target_of(&record.json).is_some_and(&is_gone))
+            .map(|(id, _)| id)
+            .collect();
+        let mut result = result.clone();
+        result.retain(|id, _| !overrides_gone.contains(id));
+        let result = &result;
+
         let mut operations = BTreeMap::new();
         for id in state
             .step1
             .iter()
             .chain(&state.step2)
             .flat_map(|item| &item.members)
+            .chain(overrides_gone.iter().copied())
             .filter(|id| self.has(id))
         {
             let operation = match (self.base.get(id), result.get(id)) {
@@ -568,10 +592,12 @@ fn cad_kind(path: &Path) -> Option<CadAttributeKind> {
         .find(|kind| path == Path::new(kind.record_path()))
 }
 
-/// Whether at `path` lies a Project Record without host: a Comment Thread, a Note, a Saved View
-/// or a View.
+/// Whether at `path` lies a Project Record without host: a Comment Thread, a Note, a Saved
+/// View, a View or a View Override.
 fn is_record_without_host(path: &Path) -> bool {
-    RECORD_FOLDERS.iter().any(|folder| folder.holds(path)) || is_view_record_path(path)
+    RECORD_FOLDERS.iter().any(|folder| folder.holds(path))
+        || is_view_record_path(path)
+        || is_view_override_record_path(path)
 }
 
 /// The field with the entries of the file at `path`, if it holds parts by ID.

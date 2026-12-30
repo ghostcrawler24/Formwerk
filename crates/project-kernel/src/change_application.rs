@@ -380,6 +380,19 @@ pub enum ProjectChange {
     /// „Notiz löschen“ (#384): removes the record of the Note with this ID, which is not given
     /// out again. An ID that is no note is an invalid change.
     DeleteNote(String),
+    /// „View Override setzen“ (#591): another look of components in one floor plan View (see
+    /// [`crate::ViewOverrideSetting`]). Each has at most one override there, a Project Record
+    /// `views/<view-id>/overrides/<id>.json`: the first setting makes it, with a new ID in
+    /// [`ChangeOutcome::new_entity_ids`], the next ones change it, and removing its last field
+    /// removes it. A field that is not about the drawing, e.g. `offset`, an unknown View or
+    /// component, one on another Storey and no component are an invalid change. No component
+    /// changes, so the Layer lock leaves it alone.
+    SetViewOverride(crate::ViewOverrideSetting),
+    /// „View Override zurücksetzen“ (#591): removes the overrides of components in one View,
+    /// also those of a component that is missing (see [`crate::ViewOverrideReset`]); their IDs
+    /// are not given out again. An unknown View or ID and no ID are an invalid change, and only
+    /// an error it would add blocks it.
+    ResetViewOverrides(crate::ViewOverrideReset),
 
     /// „Aus Branch übernehmen“ (#389): the components of a read-only view of another Model
     /// Branch come into the current one, with the state of that branch and the common state of

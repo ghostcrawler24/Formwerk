@@ -553,6 +553,13 @@ export function attributeUsages(state: MockProjectState): Map<string, string[]> 
       usages.set(id, [...(usages.get(id) ?? []), savedViewId]);
     }
   }
+  // The Line Type of the View Overrides (#591).
+  for (const override of state.project.viewOverrides ?? []) {
+    const id = override.values.find(({ key }) => key === "lineTypeRef")?.value;
+    if (typeof id === "string") {
+      usages.set(id, [...(usages.get(id) ?? []), override.id]);
+    }
+  }
   return usages;
 }
 

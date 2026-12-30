@@ -5,16 +5,16 @@
 //! of the project.
 
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use geometry::CUT_PLANE_HEIGHT;
 use project_kernel::{
-    Appearance, DerivedModel, LayerStates, ProjectSnapshot, Storey, derive_surfaces,
-    objects_locked_for_ai, objects_on_locked_layers, objects_on_wireframe_layers,
+    DerivedModel, LayerStates, ProjectSnapshot, Storey, derive_surfaces, objects_locked_for_ai,
+    objects_on_locked_layers, objects_on_wireframe_layers,
 };
 
-use super::appearance::{component_appearances, scene_appearances};
+use super::appearance::{Looks, component_appearances, scene_appearances};
 use super::plan::PlanAttributes;
 use super::source::ComponentSource;
 use super::types::{
@@ -74,14 +74,14 @@ struct DrawnState<'s> {
 impl<'s> DrawnState<'s> {
     /// Of `snapshot` with its derived model `derived`: only components whose Base Storey is a
     /// Storey of the project and that are not on a hidden Layer (with `view`, of that state) nor
-    /// hidden by the Umbau-Filter of the session (#326), or that an Override-Regel shows in the
-    /// plan, as `looks` say (#590).
+    /// hidden by the Umbau-Filter of the session (#326), or that an Override-Regel or a View
+    /// Override shows in the plan, as `looks` say (#590, #591).
     fn of(
         painter: &'s StatePainter<'_>,
         snapshot: &'s ProjectSnapshot,
         derived: &Arc<DerivedModel>,
         view: Option<&ProjectSnapshot>,
-        looks: &'s BTreeMap<String, Appearance>,
+        looks: &'s Looks,
     ) -> Self {
         let storeys: HashSet<&str> = snapshot.storeys().iter().map(Storey::id).collect();
         let shown = ShownComponents::of(snapshot, view, &painter.renovation.hidden, looks);
@@ -151,13 +151,14 @@ impl MeshCache {
     /// The scenes and geometry hints of `snapshot`, whose derived model is `derived`: the
     /// components of the kinds among `sources`, the walls first. Only components whose Base
     /// Storey is a Storey of the project and whose Layer is shown and that the Umbau-Filter
-    /// `renovation` keeps are built, and those an Override-Regel of `rules` shows in the plan all
-    /// the same (#590, see [`ShownComponents`]), and only those with a new cache key go to the
-    /// engine; a rejection is kept like a mesh until the component changes. Components that no
-    /// longer exist or have changed leave the memory. The floor plan of each Storey, and
-    /// of each open Saved View (#583), is drawn as the `views` of the painter say, e.g. with its
-    /// Pen Set (#185), as `renovation` draws each status (#587) and as `rules` say of what their
-    /// criteria hit; all with the same bodies. One with a Layer Combination (#599) shows the
+    /// `renovation` keeps are built, and those an Override-Regel or a View Override of
+    /// `overrides` shows in the plan all the same (#590, #591, see [`ShownComponents`]), and
+    /// only those with a new cache key go to the engine; a rejection is kept like a mesh until
+    /// the component changes. Components that no longer exist or have changed leave the memory.
+    /// The floor plan of each Storey, and of each open Saved View (#583), is drawn as the `views`
+    /// of the painter say, e.g. with its Pen Set (#185), as `renovation` draws each status (#587)
+    /// and as `overrides` say of what the rules hit and the View Overrides name; all with the
+    /// same bodies. One with a Layer Combination (#599) shows the
     /// state with the Layers as that says, with bodies of its own only where a component joins
     /// others there. With `view`, the Layers of that state count for what is hidden instead of
     /// those of `snapshot`, e.g. for the commit a view compares with (#386). The floor plans are
@@ -173,7 +174,7 @@ impl MeshCache {
     ) -> ProjectScenes {
         let &StatePainter {
             engine,
-            ref rules,
+            ref overrides,
             view,
             profiler,
             ..
@@ -181,7 +182,7 @@ impl MeshCache {
         // What the Layer Combinations of the views show, beside the state itself.
         self.layer(painter, snapshot, derived);
         let layers_drawn = painter.views.layers();
-        let looks = rules.looks(snapshot);
+        let looks = overrides.looks(snapshot);
         let states = DrawnStates {
             own: DrawnState::of(painter, snapshot, derived, view, &looks),
             layered: self
@@ -280,13 +281,13 @@ impl MeshCache {
     }
 
     /// The scenes and geometry hints of the `states` from the bodies in memory of their
-    /// `components`; the plan with the `looks` of the Override-Regeln.
+    /// `components`; the plan with the `looks` of the Override-Regeln and View Overrides.
     fn put_together(
         &self,
         painter: &StatePainter<'_>,
         states: &DrawnStates<'_>,
         components: &[&dyn ComponentSource],
-        looks: &BTreeMap<String, Appearance>,
+        looks: &Looks,
     ) -> ProjectScenes {
         let own = &states.own;
         let snapshot = own.snapshot;

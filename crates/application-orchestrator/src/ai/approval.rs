@@ -37,7 +37,9 @@ use super::provenance::{OrderRecord, lapsed_entries, log_failure, result_entries
 use crate::plan_views::PlanViews;
 use crate::profile::Profiler;
 use crate::progress::Progress;
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay, RuleDisplay};
+use crate::scene::{
+    ComponentSources, MeshCache, OverrideDisplay, ProjectScenes, RenovationDisplay,
+};
 use crate::state_scene::StatePainter;
 use crate::{
     AllStoreysScene, ChangeEntry, ChangeResult, ChangeStatus, Orchestrator, OrchestratorError,
@@ -572,7 +574,7 @@ impl OpenSet {
             .expect("the set was just checked")
             .clone();
         let renovation = RenovationDisplay::of(&after, renovation_filter);
-        let rules = RuleDisplay::of(&after, override_rules, id_aliases);
+        let overrides = OverrideDisplay::of(&after, override_rules, id_aliases);
         let options = project_kernel::model_view_settings(&after, model_view_options);
         let after = self.meshes.scenes(
             &StatePainter {
@@ -580,7 +582,7 @@ impl OpenSet {
                 sources,
                 views,
                 renovation,
-                rules,
+                overrides,
                 options,
                 view: None,
                 profiler,

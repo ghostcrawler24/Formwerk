@@ -45,9 +45,10 @@ import {
   type MockPlanDisplay,
   type MockPlans,
 } from "./SavedViews";
+import { viewOverrideErrors, viewOverrideWarnings } from "./ViewOverrides";
 import { floorPlanView, viewWarnings } from "./Views";
 import { overrideRuleWarnings } from "./OverrideRuleChecks";
-import { ruleLooks, type MockRuleDisplay } from "./OverrideRules";
+import { overrideLooks, type MockRuleDisplay } from "./OverrideRules";
 import { mockRenovationFilter, mockRenovationStatus } from "./RenovationFilter";
 import { revealSides } from "./Reveal";
 import { atPlane } from "./WindowShape";
@@ -670,8 +671,9 @@ function withLock<Part extends { entityId: string; locked?: boolean }>(
  * those of the openings that no longer touch their walls (see `detachedErrors`, ADR 0018).
  * The state names the Umbau-Filter `renovationFilter`, like the core. The floor plans are drawn
  * with the Modellansichtsoptionen `modelViewOptions` (#589), without any in detail, and with the
- * Override-Regeln `rules`, which may show and hide components there but not in 3D (#590, see
- * `Visibility.ts`). One whose view has a Layer Combination shows the Layers as that says (#599).
+ * Override-Regeln `rules` and the View Overrides, which may show and hide components there but not
+ * in 3D (#590, #591, see `Visibility.ts`). One whose view has a Layer Combination shows the Layers
+ * as that says (#599).
  */
 export function derivedState(
   state: MockProjectState,
@@ -682,10 +684,11 @@ export function derivedState(
   modelViewOptions?: MockAttributeEntry,
 ): ProjectState {
   const copy = structuredClone(state.project);
-  const looks = ruleLooks(state, rules);
+  const looks = overrideLooks(state, rules);
   // Walls on a locked Layer stay, marked, like in the core (#171).
   const locked = componentsOnLayers(state, (layer) => layer.values.locked === true);
-  // Hidden by a Layer, by the Umbau-Filter of the session (#326) or in the plan by a rule (#590).
+  // Hidden by a Layer, by the Umbau-Filter of the session (#326) or in the plan by a rule (#590)
+  // or a View Override (#591).
   const shownWith = (layers: MockLayerStates | null) =>
     shownComponents(withLayerStates(state, layers), renovationFilter, looks);
   const scenesOf = (layers: MockLayerStates | null, shown: (entityId: string) => boolean) => {
@@ -736,14 +739,14 @@ export function derivedState(
     (layers === null ? asInProject : planned(layers))
       .filter((scene) => scene.storeyId === storeyId)
       .map((scene) =>
-        withPlanPens(state, penSetId, renovationFilter, looks, structuredClone(scene)),
+        withPlanPens(state, penSetId, renovationFilter, looks.byComponent, structuredClone(scene)),
       );
   const displayOf = (storeyId: string) => plans.storeys.get(storeyId) ?? STANDARD_DISPLAY;
   return {
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
     // Settings, like the kernel validates them anew after every change.
-    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state), ...slideBeyondWallHints(state), ...pocketErrors(state), ...viewWarnings(copy), ...overrideRuleWarnings(state.attributes), ...savedViewWarnings(state)],
+    diagnostics: [...copy.diagnostics, ...slopeWarnings(state), ...detachedErrors(state), ...narrowDoorHints(state), ...slideBeyondWallHints(state), ...pocketErrors(state), ...viewWarnings(copy), ...overrideRuleWarnings(state.attributes), ...savedViewWarnings(state), ...viewOverrideErrors(copy, state.attributes), ...viewOverrideWarnings(state)],
     scenes: copy.scenes.flatMap(({ storeyId }) => planOf(storeyId, displayOf(storeyId))),
     viewScenes: plans.open.flatMap(({ viewId, storeyId, display }) =>
       planOf(storeyId, display).map((scene) => {
@@ -965,7 +968,7 @@ function windowMeshes(state: MockProjectState, scene: StoreyScene): SceneMesh[] 
  * has it, else the first; its pens are those of
  * that Pen Set which its outlines and lines use. Its components are drawn as that Pen Set and
  * the Umbau-Filter `renovationFilter` say (#587, see `Appearance.ts`), and as the Override-Regeln
- * say of them, `looks` (#590).
+ * and the View Overrides say of them, `looks` (#590, #591).
  */
 function withPlanPens(
   state: MockProjectState,

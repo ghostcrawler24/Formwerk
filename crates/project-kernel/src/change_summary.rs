@@ -36,6 +36,7 @@ use crate::representation::{
 use crate::validation::{
     ValidationDiagnostic, ValidationReport, ValidationRuns, ValidationSeverity, ValidationStatus,
 };
+use crate::view_override::target_of;
 
 /// The Change Summary from `before` to `after`, e.g. the Working Changes since the last
 /// commit. Unlike the Change Entries of one change ([`crate::ChangeOutcome::entries`]), which
@@ -331,8 +332,9 @@ impl ChangeEntry {
         self.attribute_name.as_deref()
     }
 
-    /// `name` of a Saved View, e.g. `Umbau 1:50` (#578), empty if its record has none; `None`
-    /// for other entities.
+    /// `name` of a Saved View, e.g. `Umbau 1:50` (#578), or the ID of the component of a View
+    /// Override, e.g. `wall-001` (#591), empty if its record has none; `None` for other
+    /// entities.
     pub fn record_name(&self) -> Option<&str> {
         self.record_name.as_deref()
     }
@@ -468,12 +470,15 @@ fn entity_json<'s>(snapshot: &'s ProjectSnapshot, entry: &ProjectIndexEntry) -> 
     }
 }
 
-/// The `name` in the record of a Saved View; `None` for other entities.
+/// The `name` in the record of a Saved View, the component of a View Override; `None` for other
+/// entities.
 fn record_name(snapshot: &ProjectSnapshot, entry: &ProjectIndexEntry) -> Option<String> {
-    if entry.kind() != EntityKind::SavedView {
-        return None;
-    }
-    let name = string_field(entity_json(snapshot, entry)?, "name");
+    let json = entity_json(snapshot, entry)?;
+    let name = match entry.kind() {
+        EntityKind::SavedView => string_field(json, "name"),
+        EntityKind::ViewOverride => target_of(json),
+        _ => return None,
+    };
     Some(name.unwrap_or("").to_string())
 }
 

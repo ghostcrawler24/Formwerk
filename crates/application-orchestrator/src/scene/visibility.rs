@@ -1,17 +1,20 @@
 //! Which components the scenes of a state show (#590): in 3D those on a shown Layer that the
-//! Umbau-Filter keeps, and in the floor plans besides what the Override-Regeln say. A rule
-//! comes after the filter, so it also brings back what the filter hides, but it only changes the
-//! drawing of the plan: 3D goes by the Layers and the filter alone, and a hidden Layer stays
-//! hidden.
+//! Umbau-Filter keeps, and in the floor plans besides what the Override-Regeln and the View
+//! Overrides (#591) say. A rule comes after the filter, so it also brings back what the filter
+//! hides, and a View Override after the rules, but they only change the drawing of the plan: 3D
+//! goes by the Layers and the filter alone, and a hidden Layer stays hidden.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use project_kernel::{
-    Appearance, ProjectSnapshot, objects_on_hidden_layers, objects_on_layers_hidden_in,
+    ProjectSnapshot, objects_on_hidden_layers, objects_on_layers_hidden_in,
     objects_with_renovation_status, renovation_plan_status,
 };
 
-/// What the Layers, the Umbau-Filter and the Override-Regeln show of `snapshot`.
+use super::appearance::Looks;
+
+/// What the Layers, the Umbau-Filter, the Override-Regeln and the View Overrides show of
+/// `snapshot`.
 pub(crate) struct ShownComponents<'s> {
     snapshot: &'s ProjectSnapshot,
     /// On a hidden Layer.
@@ -20,8 +23,8 @@ pub(crate) struct ShownComponents<'s> {
     filtered: BTreeSet<String>,
     /// The Renovation Statuses the Umbau-Filter hides.
     hidden_statuses: &'s [&'static str],
-    /// What the Override-Regeln say, by component.
-    looks: &'s BTreeMap<String, Appearance>,
+    /// What the Override-Regeln and the View Overrides say.
+    looks: &'s Looks,
 }
 
 impl<'s> ShownComponents<'s> {
@@ -31,7 +34,7 @@ impl<'s> ShownComponents<'s> {
         snapshot: &'s ProjectSnapshot,
         view: Option<&ProjectSnapshot>,
         hidden_statuses: &'s [&'static str],
-        looks: &'s BTreeMap<String, Appearance>,
+        looks: &'s Looks,
     ) -> Self {
         Self {
             snapshot,
@@ -54,17 +57,22 @@ impl<'s> ShownComponents<'s> {
         !self.on_hidden_layers.contains(id) && !self.filtered.contains(id)
     }
 
-    /// Whether the floor plan shows the component `id`: as the last rule says that names its
-    /// visibility; else as the filter says for its own status; else like its host, so that a
-    /// window goes with its wall.
+    /// Whether the floor plan shows the component `id`: as its View Override says, else that of
+    /// its host, also against a rule; else as the last rule says that names its visibility; else
+    /// as the filter says for its own status; else like its host, so that a window goes with its
+    /// wall.
     pub(crate) fn in_plan(&self, id: &str) -> bool {
         if self.on_hidden_layers.contains(id) {
             return false;
         }
-        let mut seen = BTreeSet::new();
-        let mut current = id;
-        loop {
-            if let Some(visible) = self.looks.get(current).and_then(|look| look.visible) {
+        if let Some(visible) = self
+            .with_hosts(id)
+            .find_map(|id| self.looks.shown_by_view(id))
+        {
+            return visible;
+        }
+        for current in self.with_hosts(id) {
+            if let Some(visible) = self.looks.of(current).and_then(|look| look.visible) {
                 return visible;
             }
             if self.filtered.contains(current)
@@ -74,15 +82,17 @@ impl<'s> ShownComponents<'s> {
             {
                 return false;
             }
-            let host = self
-                .snapshot
-                .first_object(current)
-                .and_then(|object| object.host_reference());
-            match host {
-                // A project with an error may have hosts in a circle.
-                Some(host) if seen.insert(current) => current = host,
-                _ => return true,
-            }
         }
+        true
+    }
+
+    /// The component `id`, its host, the host of that and so on.
+    fn with_hosts<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a str> {
+        // A project with an error may have hosts in a circle.
+        let mut seen = BTreeSet::from([id]);
+        std::iter::successors(Some(id), move |id| {
+            let host = self.snapshot.first_object(id)?.host_reference()?;
+            seen.insert(host).then_some(host)
+        })
     }
 }

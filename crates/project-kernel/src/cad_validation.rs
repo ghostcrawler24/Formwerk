@@ -335,6 +335,27 @@ struct EntryCheck<'a> {
     diagnostics: &'a mut Vec<ValidationDiagnostic>,
 }
 
+/// How the View Override `id` in `record` draws, its `parameters` (#591), by the rules of an
+/// Override-Regel; `schema` has the fields.
+pub(crate) fn validate_look(
+    snapshot: &ProjectSnapshot,
+    record: &ProjectRecord,
+    schema: &ParameterSchema,
+    id: &str,
+    parameters: &Value,
+    diagnostics: &mut Vec<ValidationDiagnostic>,
+) {
+    EntryCheck {
+        snapshot,
+        record,
+        schema,
+        id,
+        subject: format!("View Override {id}"),
+        diagnostics,
+    }
+    .look(parameters);
+}
+
 impl<'a> EntryCheck<'a> {
     /// The definition of the field `key` of the entry, of a column of a table as
     /// `table.column`, e.g. `pens.width`: its bounds are the ones checked.
@@ -559,8 +580,7 @@ impl<'a> EntryCheck<'a> {
     }
 
     /// An Override-Regel (#590): only the fields of a rule, so none of the geometry; its
-    /// Criteria Set, whose lack is a warning; `visibility` one of its values, `pen` a pen
-    /// number, `color` and `fill` colours and `lineTypeRef` a Line Type, each if it has it.
+    /// Criteria Set, whose lack is a warning; and how it draws ([`Self::look`]).
     fn override_rule(&mut self, entry: &Value) {
         let foreign = entry
             .as_object()
@@ -590,6 +610,13 @@ impl<'a> EntryCheck<'a> {
             }
             Some(Some(_)) => {}
         }
+        self.look(entry);
+    }
+
+    /// What an Override-Regel (#590) or a View Override (#591) says about the drawing:
+    /// `visibility` one of its values, `pen` a pen number, `color` and `fill` colours and
+    /// `lineTypeRef` a Line Type, each if `entry` has it.
+    fn look(&mut self, entry: &Value) {
         let known = |value: &Value| {
             VISIBILITIES
                 .iter()

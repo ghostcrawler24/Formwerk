@@ -19,7 +19,7 @@ use project_kernel::{
 
 use crate::progress::Progress;
 use crate::projects::kernel_error;
-use crate::scene::{ProjectScenes, RenovationDisplay, RuleDisplay};
+use crate::scene::{OverrideDisplay, ProjectScenes, RenovationDisplay};
 use crate::state_scene::StatePainter;
 use crate::{OpenProject, Orchestrator, OrchestratorError, ProjectState};
 
@@ -149,7 +149,7 @@ impl Orchestrator {
                 sources: &self.component_sources,
                 views: self.view_sessions.plans(snapshot),
                 renovation: RenovationDisplay::of(snapshot, self.renovation_filter.as_deref()),
-                rules: RuleDisplay::of(snapshot, &self.override_rules, &project.id_aliases),
+                overrides: OverrideDisplay::of(snapshot, &self.override_rules, &project.id_aliases),
                 options: project_kernel::model_view_settings(
                     snapshot,
                     self.model_view_options.as_deref(),

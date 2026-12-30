@@ -531,6 +531,14 @@ fn play(
         "deleteNote" => orchestrator.delete_note(&arg::<String>(args, 0)),
         "createSavedView" => orchestrator.create_saved_view(&arg(args, 0)),
         "saveSavedView" => orchestrator.save_saved_view(&arg::<String>(args, 0)),
+        "setViewOverride" => orchestrator.set_view_override(
+            &arg::<String>(args, 0),
+            &arg::<Vec<String>>(args, 1),
+            arg(args, 2),
+        ),
+        "resetViewOverrides" => {
+            orchestrator.reset_view_overrides(&arg::<String>(args, 0), &arg::<Vec<String>>(args, 1))
+        }
         "undo" => orchestrator.undo(),
         "redo" => orchestrator.redo(),
         other => panic!("the parity test cannot play {other}"),
@@ -850,6 +858,10 @@ fn state_view(state: &ProjectState) -> Value {
             json!({ "viewId": view["viewId"], "scene": scene })
         });
         view.insert("viewScenes".to_string(), scenes);
+    }
+    // The View Overrides only where there are some (#591), so the other files stay.
+    if !state.view_overrides.is_empty() {
+        view.insert("viewOverrides".to_string(), value["viewOverrides"].clone());
     }
     Value::Object(view)
 }

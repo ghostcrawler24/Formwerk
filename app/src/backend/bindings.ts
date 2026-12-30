@@ -2448,6 +2448,49 @@ async rememberViewBranch(viewId: string, branch: string) : Promise<void> {
  */
 async forgetViewBranch(viewId: string, branch: string) : Promise<void> {
     await TAURI_INVOKE("forget_view_branch", { viewId, branch });
+},
+/**
+ * The fields of a View Override (#591): Sichtbarkeit, Stift, Farbe, Füllung and Linientyp,
+ * each optional, with the Line Types of the open project as options. An error without an
+ * open project.
+ */
+async viewOverrideParameters() : Promise<Result<ParameterDefinition[], ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("view_override_parameters") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Darstellung in View ändern“ (#591): draws the components `entity_ids` by `settings` in
+ * the floor plan View `view_id` and in no other, one Undo Step. A field without a value
+ * leaves the View Override, the others stay; one that keeps no field is removed. `blocked`
+ * for a value a drawing cannot have. An error, which writes nothing, for a field that is
+ * not about the drawing (e.g. `offset`), an unknown View or component, one on another
+ * Storey, or no component.
+ */
+async setViewOverride(viewId: string, entityIds: string[], settings: ParameterSetting[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_view_override", { viewId, entityIds, settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Darstellung in View zurücksetzen“ (#591): removes the View Overrides in the View
+ * `view_id` that `ids` name, by their components or by their own IDs, e.g. where the
+ * component is missing; one Undo Step. A component without one stays as it is. An error for
+ * an unknown View or ID and for no ID.
+ */
+async resetViewOverrides(viewId: string, ids: string[]) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reset_view_overrides", { viewId, ids }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -5327,7 +5370,11 @@ views?: ProjectView[];
  * own, for the *Navigator*, each as saved and as shown (#581). Optional in TypeScript like
  * `views`.
  */
-savedViews?: ProjectSavedView[] }
+savedViews?: ProjectSavedView[]; 
+/**
+ * The project's View Overrides (#591) by record path.
+ */
+viewOverrides?: ProjectViewOverride[] }
 /**
  * A Storey of the open project.
  */
@@ -5376,6 +5423,26 @@ name: string;
  * The Storey a floor plan View shows; `null` for a View in the format from before.
  */
 storeyId: string | null }
+/**
+ * A View Override of the open project (#591).
+ */
+export type ProjectViewOverride = { 
+/**
+ * ID of the override, e.g. `override-001`.
+ */
+id: string; 
+/**
+ * ID of its View, e.g. `view-001`.
+ */
+viewId: string; 
+/**
+ * ID of the component it draws; the project may lack it. `null` if its record names none.
+ */
+entityId: string | null; 
+/**
+ * The fields it has, by the keys of [`Orchestrator::view_override_parameters`].
+ */
+values: ParameterSetting[] }
 /**
  * A direction in which an opening reaches beyond its wall (ADR 0018): above its top, below
  * its bottom, before the start or past the end of its axis.

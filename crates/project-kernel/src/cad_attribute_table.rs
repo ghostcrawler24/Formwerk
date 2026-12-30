@@ -839,14 +839,21 @@ fn model_view_options_fields() -> Vec<SchemaField> {
 /// drawn, each optional: an empty one leaves what the Pen Set, the Umbau-Filter and the rules
 /// before it say.
 fn override_rule_fields() -> Vec<SchemaField> {
+    // Empty in a project without Criteria Sets: the rule hits nothing, with a warning.
+    let criteria_set = SchemaField::new(optional(parameter(
+        CRITERIA_SET,
+        "Kriterien-Set",
+        ParameterKind::CadAttribute(CadAttributeKind::CriteriaSet),
+    )))
+    .initial(InitialValue::FromProject(first_entry));
+    std::iter::once(criteria_set)
+        .chain(drawing_fields())
+        .collect()
+}
+
+/// How an Override-Regel (#590) or a View Override (#591) draws a component, each optional.
+pub(crate) fn drawing_fields() -> Vec<SchemaField> {
     vec![
-        // Empty in a project without Criteria Sets: the rule hits nothing, with a warning.
-        SchemaField::new(optional(parameter(
-            CRITERIA_SET,
-            "Kriterien-Set",
-            ParameterKind::CadAttribute(CadAttributeKind::CriteriaSet),
-        )))
-        .initial(InitialValue::FromProject(first_entry)),
         SchemaField::new(optional(parameter(
             VISIBILITY,
             "Sichtbarkeit",

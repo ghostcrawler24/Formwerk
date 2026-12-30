@@ -1,15 +1,15 @@
 //! How the floor plan draws each component beside what its pieces say (#587): the one place
 //! with the order of what changes the drawing, stage by stage: Pen Set, Umbau-Filter,
-//! Override-Regeln (#590); the View Override (#591) follows them here. A later stage goes
-//! before an earlier one, field by field, and among the rules a later rule before an earlier
-//! one. It never touches a component or its geometry. What the stages hide is in
-//! `visibility.rs`.
+//! Override-Regeln (#590), View Overrides (#591). A later stage goes before an earlier one,
+//! field by field, and among the rules a later rule before an earlier one. It never touches a
+//! component or its geometry. What the stages hide is in `visibility.rs`.
 
 use std::collections::BTreeMap;
 
 use project_kernel::{
     Appearance, IdAlias, OverrideRule, ProjectSnapshot, RENOVATION_PLAN_COLORS,
     colors_by_renovation_status, renovation_plan_status, select_by_criteria,
+    view_override_appearances,
 };
 
 use super::source::ComponentSource;
@@ -34,30 +34,57 @@ impl RenovationDisplay {
     }
 }
 
-/// The Override-Regeln switched on (#590), as the open project has them, in their order. A scene
-/// of another state (a commit, a branch) goes by them too: their criteria are evaluated in the
-/// state drawn.
+/// What a scene draws by after the Umbau-Filter: the Override-Regeln switched on (#590), as the
+/// open project has them, in their order, and the View Overrides (#591). A scene of another
+/// state (a commit, a branch) goes by the same rules, whose criteria are evaluated in the state
+/// drawn, and by the View Overrides that state has itself. The default draws by none, as a merge
+/// does, which shows everything.
 #[derive(Default)]
-pub(crate) struct RuleDisplay {
+pub(crate) struct OverrideDisplay {
     rules: Vec<OverrideRule>,
     /// The IDs a criterion may name an object by beside the one of its record (#461).
     aliases: Vec<IdAlias>,
+    /// Whether the View Overrides draw.
+    view_overrides: bool,
 }
 
-impl RuleDisplay {
-    /// Those of the rules `chosen` of `snapshot`, see [`project_kernel::override_rules`].
+/// What an [`OverrideDisplay`] says of the components of a state.
+#[derive(Default)]
+pub(crate) struct Looks {
+    /// The look of each component one of them names, by its ID.
+    by_component: BTreeMap<String, Appearance>,
+    /// Whether the plan shows a component, by its ID, where its View Override says so.
+    shown_by_view: BTreeMap<String, bool>,
+}
+
+impl Looks {
+    pub(super) fn of(&self, id: &str) -> Option<&Appearance> {
+        self.by_component.get(id)
+    }
+
+    /// Whether the View Override of the component `id` shows it, if it says so.
+    pub(super) fn shown_by_view(&self, id: &str) -> Option<bool> {
+        self.shown_by_view.get(id).copied()
+    }
+}
+
+impl OverrideDisplay {
+    /// The rules `chosen` of `snapshot`, see [`project_kernel::override_rules`], and the View
+    /// Overrides.
     pub(crate) fn of(snapshot: &ProjectSnapshot, chosen: &[String], aliases: &[IdAlias]) -> Self {
         Self {
             rules: project_kernel::override_rules(snapshot, chosen),
             aliases: aliases.to_vec(),
+            view_overrides: true,
         }
     }
 
-    /// What the rules say of each component of `snapshot` they hit, by its ID: the criteria of
-    /// each rule are evaluated once for the whole state. Criteria that are not valid (a
-    /// Validation Error names them) hit nothing.
-    pub(crate) fn looks(&self, snapshot: &ProjectSnapshot) -> BTreeMap<String, Appearance> {
-        let mut looks: BTreeMap<String, Appearance> = BTreeMap::new();
+    /// What they say of the components of `snapshot`: the criteria of each rule are evaluated
+    /// once for the whole state, and the View Overrides are gone through once. Criteria that
+    /// are not valid (a Validation Error names them) hit nothing. A component is drawn in the
+    /// floor plan of one Storey only, so the look by its ID is that of one View.
+    pub(crate) fn looks(&self, snapshot: &ProjectSnapshot) -> Looks {
+        let mut looks = Looks::default();
         for rule in &self.rules {
             let criteria: Vec<_> = rule
                 .criteria
@@ -65,7 +92,18 @@ impl RuleDisplay {
                 .map(|criterion| with_record_id(criterion.clone(), &self.aliases, snapshot))
                 .collect();
             for id in select_by_criteria(snapshot, &criteria, None).unwrap_or_default() {
-                overlay(looks.entry(id).or_default(), &rule.appearance);
+                overlay(looks.by_component.entry(id).or_default(), &rule.appearance);
+            }
+        }
+        if self.view_overrides {
+            for (id, appearance) in view_override_appearances(snapshot) {
+                overlay(
+                    looks.by_component.entry(id.to_string()).or_default(),
+                    appearance,
+                );
+                if let Some(visible) = appearance.visible {
+                    looks.shown_by_view.insert(id.to_string(), visible);
+                }
             }
         }
         looks
@@ -92,13 +130,14 @@ fn overlay(lower: &mut Appearance, upper: &Appearance) {
 }
 
 /// The look of each of `components` drawn with the Pen Set `pen_set_id`, the Umbau-Filter
-/// `renovation` and what the Override-Regeln say of it, `looks` ([`RuleDisplay::looks`]), by its
-/// ID; a component without the field of the Renovation Status is new.
+/// `renovation` and what the Override-Regeln and the View Overrides say of it, `looks`
+/// ([`OverrideDisplay::looks`]), by its ID; a component without the field of the Renovation
+/// Status is new.
 pub(super) fn component_appearances(
     snapshot: &ProjectSnapshot,
     pen_set_id: Option<&str>,
     renovation: &RenovationDisplay,
-    looks: &BTreeMap<String, Appearance>,
+    looks: &Looks,
     components: &[&dyn ComponentSource],
 ) -> BTreeMap<String, Appearance> {
     // „Umbau“ draws by the Renovation Status (#327).
@@ -118,8 +157,8 @@ pub(super) fn component_appearances(
             if let Some((_, filter)) = renovation.appearances.iter().find(|(of, _)| *of == status) {
                 overlay(&mut appearance, filter);
             }
-            if let Some(rules) = looks.get(id) {
-                overlay(&mut appearance, rules);
+            if let Some(look) = looks.of(id) {
+                overlay(&mut appearance, look);
             }
             (id.to_string(), appearance)
         })

@@ -14,7 +14,9 @@ use project_kernel::{DerivedModel, MergeSide, ProjectSnapshot};
 use crate::plan_views::PlanViews;
 use crate::profile::Profiler;
 use crate::progress::Progress;
-use crate::scene::{ComponentSources, MeshCache, ProjectScenes, RenovationDisplay, RuleDisplay};
+use crate::scene::{
+    ComponentSources, MeshCache, OverrideDisplay, ProjectScenes, RenovationDisplay,
+};
 use crate::{
     AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
 };
@@ -89,8 +91,8 @@ impl KeptStates {
 
 /// How the scenes of a state, also of the open project, are drawn: by `engine`, with the
 /// components of `sources`, each floor plan as `views` say, without what `renovation`
-/// (Umbau-Filter) hides, drawn as it and then `rules` say, and what is on a hidden Layer: of the
-/// state itself, or with `view` of the state a view shows, e.g. for the base of the Compare
+/// (Umbau-Filter) hides, drawn as it and then `overrides` say, and what is on a hidden Layer: of
+/// the state itself, or with `view` of the state a view shows, e.g. for the base of the Compare
 /// Mode (#386).
 pub(crate) struct StatePainter<'a> {
     pub(crate) engine: &'a dyn GeometryEngine,
@@ -98,8 +100,8 @@ pub(crate) struct StatePainter<'a> {
     /// What each floor plan is drawn with, and the open Saved Views (#583).
     pub(crate) views: PlanViews,
     pub(crate) renovation: RenovationDisplay,
-    /// The Override-Regeln (#590).
-    pub(crate) rules: RuleDisplay,
+    /// The Override-Regeln (#590) and the View Overrides (#591).
+    pub(crate) overrides: OverrideDisplay,
     /// What the Modellansichtsoptionen set (#588).
     pub(crate) options: project_kernel::ModelViewSettings,
     pub(crate) view: Option<&'a ProjectSnapshot>,
@@ -319,14 +321,14 @@ impl Orchestrator {
         views: PlanViews,
     ) -> (StatePainter<'_>, &mut KeptStates) {
         let renovation = self.renovation_display();
-        let rules = self.rule_display();
+        let overrides = self.override_display();
         let options = self.model_view_settings();
         let painter = StatePainter {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,
             views,
             renovation,
-            rules,
+            overrides,
             options,
             view: None,
             profiler: &self.profiler,
@@ -344,14 +346,14 @@ impl Orchestrator {
         view: Option<&'a ProjectSnapshot>,
     ) -> (StatePainter<'a>, &'a mut KeptStates) {
         let renovation = self.renovation_display();
-        let rules = self.rule_display();
+        let overrides = self.override_display();
         let options = self.model_view_settings();
         let painter = StatePainter {
             engine: self.geometry_engine.as_ref(),
             sources: &self.component_sources,
             views,
             renovation,
-            rules,
+            overrides,
             options,
             view: view.or_else(|| self.open_project.as_ref().map(|open| &open.snapshot)),
             profiler: &self.profiler,

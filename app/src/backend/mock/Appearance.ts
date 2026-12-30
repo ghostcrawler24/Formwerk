@@ -1,8 +1,8 @@
 /*
  * How the floor plan draws each component beside what its pieces say, like the core
  * (`scene/appearance.rs`): its pen, colour, fill and Line Type, stage by stage in the order
- * Stiftset, Umbau-Filter, Override-Regeln (#590); a later stage goes before an earlier one, field
- * by field. What the stages hide is in `Visibility.ts`.
+ * Stiftset, Umbau-Filter, Override-Regeln (#590), View Override (#591); a later stage goes before
+ * an earlier one, field by field. What the stages hide is in `Visibility.ts`.
  */
 
 import type { ParameterValue, StoreyScene } from "../BackendClient";
@@ -37,6 +37,23 @@ export function over(lower: MockAppearance, upper: MockAppearance): MockAppearan
   };
 }
 
+/** What an Override-Regel or a View Override with the values `values` says of a component. */
+export function lookOf(values: MockAttributeEntry["values"]): MockAppearance {
+  const text = (key: string) => {
+    const value = values[key];
+    return typeof value === "string" ? value : undefined;
+  };
+  return {
+    pen: typeof values.pen === "number" ? values.pen : undefined,
+    color: text("color"),
+    fill: text("fill"),
+    lineType: text("lineTypeRef"),
+    visible: values.visibility === undefined || values.visibility === null
+      ? undefined
+      : values.visibility === "visible",
+  };
+}
+
 /** What the Umbau-Filter with the values `values` says about components of `status`. */
 function filterStage(
   values: MockAttributeEntry["values"] | undefined,
@@ -56,8 +73,9 @@ function filterStage(
 /**
  * `scene` as the Pen Set with the values `penSet` and the Umbau-Filter with the values `filter`
  * draw its components `entityIds`, whose Renovation Status `statusOf` gives, and as the
- * Override-Regeln say of them, `looks`: another pen or a Line Type of `lineTypes` in the pieces
- * themselves, another colour and a fill in `appearances`. The geometry stays.
+ * Override-Regeln and the View Overrides say of them, `looks`: another pen or a Line Type of
+ * `lineTypes` in the pieces themselves, another colour and a fill in `appearances`. The geometry
+ * stays.
  */
 export function withAppearances(
   scene: StoreyScene,

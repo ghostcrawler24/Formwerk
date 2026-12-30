@@ -189,6 +189,8 @@ const CHANGES: Record<AnswersWith<ChangeResult>, true> = {
   createIssueFromComment: true,
   decideAiEntries: true,
   answerAiLock: true,
+  setViewOverride: true,
+  resetViewOverrides: true,
 };
 
 /**

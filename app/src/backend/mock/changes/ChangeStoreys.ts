@@ -17,6 +17,7 @@ import {
 } from "../MockProject";
 import { MOCK_EMPTY_PLAN } from "../Scene";
 import { savedViewsAfter } from "../SavedViews";
+import { overrideNumber, withoutOverrides } from "../ViewOverrides";
 import { floorPlanView, VIEW_PREFIX, views, viewsAfter } from "../Views";
 
 /**
@@ -94,10 +95,17 @@ export function changeStoreys(storeys: StoreyEntry[]): MockChange {
       viewNumber += 1;
       return floorPlanView(numberedId(VIEW_PREFIX, viewNumber), storey);
     });
+    const changedViews = viewsAfter(project, changedStoreys, newViews);
+    // A View that goes takes its View Overrides along (#591).
+    const goneViews = new Set(
+      views(project)
+        .map(({ id }) => id)
+        .filter((id) => !changedViews.some((view) => view.id === id)),
+    );
     const changed: ProjectState = {
-      ...project,
+      ...withoutOverrides(project, ({ viewId }) => goneViews.has(viewId)),
       storeys: changedStoreys,
-      views: viewsAfter(project, changedStoreys, newViews),
+      views: changedViews,
       // The Saved Views of a deleted Storey's View go along (#578).
       ...(project.savedViews === undefined
         ? {}
@@ -132,7 +140,11 @@ export function changeStoreys(storeys: StoreyEntry[]): MockChange {
       }),
     };
     return changedTo({ ...state, project: changed }, {
-      numbers: { storey: storeyNumber, view: viewNumber },
+      numbers: {
+        storey: storeyNumber,
+        view: viewNumber,
+        override: overrideNumber(state, numbers.override),
+      },
     });
   };
 }

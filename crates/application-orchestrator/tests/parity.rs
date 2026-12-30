@@ -5794,3 +5794,77 @@ fn the_mock_shows_each_open_saved_view_by_its_layer_combination() {
         ],
     );
 }
+
+#[test]
+fn view_overrides() {
+    let text = |key: &str, value: &str| json!({ "key": key, "value": value });
+    // The state after a change, and how the plans draw it.
+    let drawn = || call("chooseOverrideRules", json!([[]]));
+    check_parity(
+        "view-overrides",
+        "View Overrides (#591): zwei Wände, die erste rot und gestrichelt, dann mit Stift und \
+         ausgeblendet; Geometrie, eine unbekannte View und keine Farbe werden abgelehnt; die \
+         gelöschte Wand nimmt ihre Darstellung im selben Schritt mit; ein Zurücksetzen; im Merge \
+         ein Eintrag je View Override.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [4.0, 0.0])])),
+            call("createWall", json!([wall([0.0, 3.0], [4.0, 3.0])])),
+            call("modelCommit", json!(["Zwei Wände", ""])),
+            call(
+                "setViewOverride",
+                json!([
+                    "view-001",
+                    ["wall-001"],
+                    [
+                        text("lineTypeRef", "line-type-002"),
+                        text("color", "#ff0000")
+                    ]
+                ]),
+            ),
+            drawn(),
+            call("workingChanges", json!([])),
+            call(
+                "setViewOverride",
+                json!([
+                    "view-001",
+                    ["wall-001", "wall-002"],
+                    [{ "key": "pen", "value": 2 }, { "key": "color", "value": null }]
+                ]),
+            ),
+            drawn(),
+            call(
+                "setViewOverride",
+                json!(["view-001", ["wall-001"], [text("visibility", "hidden")]]),
+            ),
+            call(
+                "setViewOverride",
+                json!(["view-001", ["wall-001"], [{ "key": "offset", "value": 0.1 }]]),
+            ),
+            call(
+                "setViewOverride",
+                json!(["view-009", ["wall-001"], [text("color", "#ff0000")]]),
+            ),
+            call(
+                "setViewOverride",
+                json!(["view-001", ["wall-002"], [text("color", "rot")]]),
+            ),
+            call("deleteObjects", json!([["wall-001"]])),
+            call("undo", json!([])),
+            call("resetViewOverrides", json!(["view-001", ["wall-001"]])),
+            call("resetViewOverrides", json!(["view-001", ["wall-009"]])),
+            call("modelCommit", json!(["Stift", ""])),
+            call("createBranch", json!(["variante"])),
+            call(
+                "setViewOverride",
+                json!(["view-001", ["wall-001"], [text("fill", "#eeeeee")]]),
+            ),
+            call("resetViewOverrides", json!(["view-001", ["override-002"]])),
+            call("modelCommit", json!(["Füllung", ""])),
+            call("switchBranch", json!(["main"])),
+            call("mergeStart", json!(["variante"])),
+            call("mergeTakeAllWithoutConflict", json!([])),
+            call("mergeFinish", json!([])),
+            drawn(),
+        ],
+    );
+}

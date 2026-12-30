@@ -1,10 +1,11 @@
 /*
- * What the kernel's validation says of the Override-Regeln (#590), in its words. Apart from
+ * What the kernel's validation says of the Override-Regeln (#590) and of what a View Override
+ * (#591) draws, in its words. Apart from
  * `OverrideRules.ts`, which reads the components, since `Attributes.ts` checks with it.
  */
 
 import type { ProjectDiagnostic } from "../BackendClient";
-import type { MockAttributes } from "./Attributes";
+import type { MockAttributeEntry, MockAttributes } from "./Attributes";
 
 /** The diagnostic of the rule `id` with the text `message` after its name, like the kernel's. */
 function diagnostic(
@@ -41,29 +42,34 @@ export function overrideRuleWarnings(attributes: MockAttributes): ProjectDiagnos
 
 /** The Validation Errors of the looks of the rules of `attributes`. */
 export function overrideRuleErrors(attributes: MockAttributes): ProjectDiagnostic[] {
-  return attributes.overrideRule.flatMap(({ id, values }) => {
-    const { pen = null, lineTypeRef = null } = values;
-    const penNumber =
-      typeof pen === "number" && Number.isInteger(pen) && pen >= 1 && pen <= 255;
-    const colour = (field: string) => {
-      const value = values[field] ?? null;
-      return value === null || (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value))
-        ? []
-        : [diagnostic("error", id, `${field} must be #rrggbb`)];
-    };
-    return [
-      ...(pen === null || penNumber ? [] : [diagnostic("error", id, "pen must be a pen number")]),
-      ...colour("color"),
-      ...colour("fill"),
-      ...(lineTypeRef === null || attributes.lineType.some((entry) => entry.id === lineTypeRef)
-        ? []
-        : [
-            diagnostic(
-              "error",
-              id,
-              `lineTypeRef references missing Line Type ${String(lineTypeRef)}`,
-            ),
-          ]),
-    ];
-  });
+  return attributes.overrideRule.flatMap(({ id, values }) =>
+    lookErrors(values, attributes, (message) => diagnostic("error", id, message)),
+  );
+}
+
+/**
+ * The Validation Errors, each made by `error`, of what an Override-Regel or a View Override
+ * (#591) with the values `values` draws, by the Line Types of `attributes`.
+ */
+export function lookErrors(
+  values: MockAttributeEntry["values"],
+  attributes: Pick<MockAttributes, "lineType">,
+  error: (message: string) => ProjectDiagnostic,
+): ProjectDiagnostic[] {
+  const { pen = null, lineTypeRef = null } = values;
+  const penNumber = typeof pen === "number" && Number.isInteger(pen) && pen >= 1 && pen <= 255;
+  const colour = (field: string) => {
+    const value = values[field] ?? null;
+    return value === null || (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value))
+      ? []
+      : [error(`${field} must be #rrggbb`)];
+  };
+  return [
+    ...(pen === null || penNumber ? [] : [error("pen must be a pen number")]),
+    ...colour("color"),
+    ...colour("fill"),
+    ...(lineTypeRef === null || attributes.lineType.some((entry) => entry.id === lineTypeRef)
+      ? []
+      : [error(`lineTypeRef references missing Line Type ${String(lineTypeRef)}`)]),
+  ];
 }

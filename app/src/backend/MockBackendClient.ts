@@ -116,7 +116,7 @@ import {
   withRecordId,
 } from "./mock/Criteria";
 import { drawnComponentProperties } from "./mock/ComponentProperties";
-import { ruleLooks } from "./mock/OverrideRules";
+import { overrideLooks } from "./mock/OverrideRules";
 import {
   MOCK_AUTHOR,
   MockProject,
@@ -158,6 +158,11 @@ import {
   type MockWallParameters,
 } from "./mock/WallParameters";
 import { undrawnProperties } from "./mock/Undrawn";
+import {
+  resetViewOverrides,
+  setViewOverride,
+  viewOverrideParameters,
+} from "./mock/ViewOverrides";
 import { componentsOnLayers, shownComponents } from "./mock/Visibility";
 import { commitBlocked } from "./mock/WorkingChanges";
 import {
@@ -416,6 +421,7 @@ export class MockBackendClient implements BackendClient {
     notes: new Map(),
     views: new Map(),
     savedViews: new Map(),
+    overrides: new Map(),
     attributes: new Map(),
   };
   /**
@@ -1889,8 +1895,9 @@ export class MockBackendClient implements BackendClient {
       const known = new Set(components.map(({ entityId }) => entityId));
       const resolved = criteria.map((criterion) => withRecordId(criterion, aliases, known));
       // Like the core, only what the floor plan shows: nothing on a hidden Layer (#171) and
-      // nothing the Umbau-Filter (#326) or an Override-Regel (#590) hides; and nothing locked.
-      const looks = ruleLooks(state, project.ruleDisplay);
+      // nothing the Umbau-Filter (#326), an Override-Regel (#590) or a View Override (#591) hides;
+      // and nothing locked.
+      const looks = overrideLooks(state, project.ruleDisplay);
       const seen = withLayerStates(state, display.layers);
       const { inPlan } = shownComponents(seen, project.renovationFilter, looks);
       const locked = componentsOnLayers(state, (layer) => layer.values.locked === true);
@@ -2458,6 +2465,33 @@ export class MockBackendClient implements BackendClient {
 
   resetAiPrices(): Promise<Result<AiPriceList, ErrorMessage>> {
     return Promise.resolve(this.#ai.resetPrices());
+  }
+
+  /** The fields of a View Override (#591), see `mock/ViewOverrides.ts`. */
+  viewOverrideParameters(): Promise<Result<ParameterDefinition[], ErrorMessage>> {
+    return this.#query((project) => viewOverrideParameters(project.state.attributes));
+  }
+
+  /** „Darstellung in View ändern“ (#591), see {@link setViewOverride}. */
+  setViewOverride(
+    viewId: string,
+    entityIds: string[],
+    settings: ParameterSetting[],
+  ): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      setViewOverride(viewId, entityIds, settings),
+      "Darstellung in View ändern",
+      "Die Darstellung wurde nicht geändert",
+    );
+  }
+
+  /** „Darstellung in View zurücksetzen“ (#591), see {@link resetViewOverrides}. */
+  resetViewOverrides(viewId: string, ids: string[]): Promise<Result<ChangeResult, ErrorMessage>> {
+    return this.#apply(
+      resetViewOverrides(viewId, ids),
+      "Darstellung in View zurücksetzen",
+      "Die Darstellung wurde nicht zurückgesetzt",
+    );
   }
 
   /**

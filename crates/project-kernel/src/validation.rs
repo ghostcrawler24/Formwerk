@@ -31,6 +31,7 @@ use crate::representation::{
     STOREYS_RECORD, documentation_object_reference, object_host_reference, string_field,
 };
 use crate::saved_view::validate_saved_views;
+use crate::view_override::validate_view_overrides;
 use crate::{Object3d, ProjectRecord, ProjectSnapshot, Storey};
 
 pub(crate) const RECORD_SCHEMA_VERSION: i64 = 1;
@@ -84,6 +85,7 @@ pub fn validate_project(snapshot: &ProjectSnapshot) -> ValidationReport {
     validate_view_records(snapshot, &mut diagnostics);
     validate_annotation_object_records(snapshot, &mut diagnostics);
     validate_view_override_records(snapshot, &mut diagnostics);
+    validate_view_overrides(snapshot, &mut diagnostics);
     validate_comment_threads(snapshot, &mut diagnostics);
     validate_notes(snapshot, &mut diagnostics);
     validate_saved_views(snapshot, &mut diagnostics);

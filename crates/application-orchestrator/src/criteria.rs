@@ -94,9 +94,9 @@ impl Orchestrator {
         let hits = project_kernel::select_by_criteria(snapshot, &criteria, storey)
             .map_err(|error| kernel_error(snapshot.root(), error))?;
         // Only what a selection may take: shown in the floor plan, so not on a hidden Layer nor
-        // hidden by the Umbau-Filter (#326) or an Override-Regel (#590), and on no locked Layer.
+        // hidden by the Umbau-Filter (#326) or an override (#590, #591), and on no locked Layer.
         let hidden_statuses = self.hidden_renovation_statuses();
-        let looks = self.rule_display().looks(snapshot);
+        let looks = self.override_display().looks(snapshot);
         let as_in_view = layers.and_then(|layers| snapshot.with_layer_states(layers));
         let shown = ShownComponents::of(snapshot, as_in_view.as_ref(), &hidden_statuses, &looks);
         let locked = project_kernel::objects_on_locked_layers(snapshot);

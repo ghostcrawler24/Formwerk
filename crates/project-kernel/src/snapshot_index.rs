@@ -1,6 +1,6 @@
 //! Where in the lists of a [`ProjectSnapshot`](crate::ProjectSnapshot) a record, a Storey, a
-//! 3D Object, a floor plan View, a Saved View or a CAD Attribute stands (#495), so that a
-//! lookup by path or ID does not walk through them. The lists keep the order of the project;
+//! 3D Object, a floor plan View, a View Override, a Saved View or a CAD Attribute stands (#495),
+//! so that a lookup by path or ID does not walk through them. The lists keep the order of the project;
 //! the index holds positions in them.
 //!
 //! An ID may stand at several positions, which is a Validation Error but no reason not to
@@ -20,7 +20,7 @@ use crate::component_kind::ComponentKind;
 use crate::floor_plan_view::is_floor_plan;
 use crate::plane::Point;
 use crate::representation::{
-    CadAttribute, Object3d, ProjectIndex, ProjectRecord, Storey, View, string_field,
+    CadAttribute, Object3d, ProjectIndex, ProjectRecord, Storey, View, ViewOverride, string_field,
 };
 use crate::saved_view::SavedView;
 
@@ -38,6 +38,8 @@ pub(crate) struct SnapshotIndex {
     hosted_objects: Positions<String>,
     /// The floor plan Views by the ID in their `storeyRef` (#577).
     floor_plan_views: Positions<String>,
+    /// The View Overrides by the ID of the View they lie under (#591).
+    view_overrides: Positions<String>,
     /// The Saved Views by the ID in their `viewRef` (#578).
     saved_views: Positions<String>,
     /// The slabs by the ID in their `references.baseStorey`, in the order of the project.
@@ -49,11 +51,13 @@ pub(crate) struct SnapshotIndex {
 }
 
 impl SnapshotIndex {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn build(
         records: &[ProjectRecord],
         storeys: &[Storey],
         objects: &[Object3d],
         views: &[View],
+        view_overrides: &[ViewOverride],
         saved_views: &[SavedView],
         cad_attributes: &[CadAttribute],
         project_index: &ProjectIndex,
@@ -97,6 +101,11 @@ impl SnapshotIndex {
                     .filter(|_| is_floor_plan(view))
                     .map(str::to_string)
             })),
+            view_overrides: Positions::of(
+                view_overrides
+                    .iter()
+                    .map(|view_override| Some(view_override.view_id().to_string())),
+            ),
             saved_views: Positions::of(
                 saved_views
                     .iter()
@@ -132,6 +141,11 @@ impl SnapshotIndex {
     /// The positions of the floor plan Views of the Storey `storey_id`.
     pub(crate) fn floor_plan_views(&self, storey_id: &str) -> &[usize] {
         self.floor_plan_views.at(storey_id)
+    }
+
+    /// The positions of the View Overrides of the View `view_id`.
+    pub(crate) fn view_overrides(&self, view_id: &str) -> &[usize] {
+        self.view_overrides.at(view_id)
     }
 
     /// The positions of the Saved Views of the View `view_id`.

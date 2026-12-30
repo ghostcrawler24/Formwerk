@@ -25,6 +25,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::appearance::Appearance;
 use crate::cad_attributes::CadAttributeKind;
 use crate::comment_thread::{CommentThread, parse_comment_threads};
 use crate::component::component_module;
@@ -119,6 +120,7 @@ impl ProjectSnapshot {
             &storeys,
             &objects,
             &views,
+            &view_overrides,
             &saved_views,
             &cad_attributes,
             &index,
@@ -298,6 +300,14 @@ impl ProjectSnapshot {
 
     pub fn view_overrides(&self) -> &[ViewOverride] {
         &self.view_overrides
+    }
+
+    /// The View Overrides of the View `view_id`, by path.
+    pub fn view_overrides_of(&self, view_id: &str) -> impl Iterator<Item = &ViewOverride> {
+        self.positions
+            .view_overrides(view_id)
+            .iter()
+            .map(|position| &self.view_overrides[*position])
     }
 
     pub fn provenance_logs(&self) -> &[ProvenanceLog] {
@@ -760,6 +770,7 @@ pub struct ViewOverride {
     record_path: PathBuf,
     view_reference: Option<String>,
     related_object_reference: Option<String>,
+    appearance: Appearance,
 }
 
 impl ViewOverride {
@@ -769,6 +780,21 @@ impl ViewOverride {
 
     pub fn override_type(&self) -> &str {
         &self.override_type
+    }
+
+    /// The ID of the View it lies under, that of the folder `views/<view-id>/`; empty for a
+    /// folder name that is no text.
+    pub fn view_id(&self) -> &str {
+        self.record_path
+            .components()
+            .nth(1)
+            .and_then(|folder| folder.as_os_str().to_str())
+            .unwrap_or_default()
+    }
+
+    /// How it draws its component (#591), its `parameters`.
+    pub fn appearance(&self) -> &Appearance {
+        &self.appearance
     }
 
     pub fn record_path(&self) -> &Path {
@@ -1574,6 +1600,10 @@ fn parse_view_overrides(records: &[ProjectRecord]) -> Vec<ViewOverride> {
                 record_path: record.relative_path.clone(),
                 view_reference: view_reference(json).map(str::to_string),
                 related_object_reference: documentation_object_reference(json).map(str::to_string),
+                appearance: json
+                    .get("parameters")
+                    .map(Appearance::of_override)
+                    .unwrap_or_default(),
             })
         })
         .collect()
@@ -1799,7 +1829,7 @@ fn is_annotation_object_record_path(path: &Path) -> bool {
             == Some("annotations")
 }
 
-fn is_view_override_record_path(path: &Path) -> bool {
+pub(crate) fn is_view_override_record_path(path: &Path) -> bool {
     path.starts_with("views")
         && path.extension().and_then(|extension| extension.to_str()) == Some("json")
         && path.components().count() == 4

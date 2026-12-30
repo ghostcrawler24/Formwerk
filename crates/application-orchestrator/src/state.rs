@@ -13,8 +13,10 @@ use serde::Serialize;
 
 use crate::history::{Direction, History};
 use crate::saved_views::{ProjectSavedView, ViewSessions};
+use crate::view_overrides::view_overrides_of;
 use crate::{
-    AllStoreysScene, GeometryHint, MovedId, OpenProject, ProjectUnits, StoreyScene, ViewScene,
+    AllStoreysScene, GeometryHint, MovedId, OpenProject, ProjectUnits, ProjectViewOverride,
+    StoreyScene, ViewScene,
 };
 
 /// State of the open project after every operation.
@@ -117,6 +119,9 @@ pub struct ProjectState {
     /// `views`.
     #[specta(optional)]
     pub saved_views: Vec<ProjectSavedView>,
+    /// The project's View Overrides (#591) by record path.
+    #[specta(optional)]
+    pub view_overrides: Vec<ProjectViewOverride>,
 }
 
 /// A View of the open project (#577).
@@ -387,6 +392,7 @@ impl ProjectState {
                 })
                 .collect(),
             saved_views: view_sessions.listed(&project.snapshot),
+            view_overrides: view_overrides_of(&project.snapshot),
         }
     }
 }

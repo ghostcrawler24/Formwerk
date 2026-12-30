@@ -7,9 +7,9 @@
 use std::path::Path;
 
 use application_orchestrator::{
-    CadAttributeEdit, CadAttributeKind, CompareBase, CompareMark, NewSavedView, Orchestrator,
-    OrchestratorError, ParameterSetting, ParameterValue, ProjectState, SavedViewSetting, Stage,
-    StoreyEntry, StoreyScene, ViewCombination, WallEnd, WallEndRef,
+    CadAttributeEdit, CadAttributeKind, CompareBase, CompareMark, NewSavedView, NewWall,
+    Orchestrator, OrchestratorError, ParameterSetting, ParameterValue, ProjectState,
+    SavedViewSetting, Stage, StoreyEntry, StoreyScene, ViewCombination, WallEnd, WallEndRef,
 };
 use git2::{Repository, StatusOptions};
 use serde_json::{Value, json};
@@ -326,6 +326,67 @@ fn what_shows_through_from_the_storey_below_goes_by_the_combination_too() {
     assert_eq!(ground.view_scenes[1].scene_below, None, "the lowest");
 }
 
+#[test]
+fn a_view_override_is_in_every_scene_of_its_view_also_with_a_combination_and_in_no_other() {
+    let (user_data, engine) = (UserDataFolder::new(), FakeEngine::new());
+    let project = project_with_corner();
+    let mut orchestrator = with_saved_views(&engine, &user_data, &project);
+    let storey = |id: Option<&str>, name: &str, elevation: f64| StoreyEntry {
+        id: id.map(str::to_string),
+        name: name.to_string(),
+        elevation,
+        height: 3.0,
+    };
+    let two = orchestrator
+        .change_storeys(&[
+            storey(Some("storey-ground"), "Erdgeschoss", 0.0),
+            storey(None, "Obergeschoss", 3.0),
+        ])
+        .unwrap();
+    assert_accepted(&two);
+    let above = NewWall {
+        base_storey: two.state.storeys[1].id.clone(),
+        ..wall_from([0.0, 0.0], [4.0, 0.0])
+    };
+    assert_accepted(&orchestrator.create_wall(&above).unwrap());
+    let upper_view = two.state.views[1].id.clone();
+    let upper = NewSavedView {
+        view_id: upper_view.clone(),
+        ..saved_view("Oben")
+    };
+    assert_accepted(&orchestrator.create_saved_view(&upper).unwrap());
+    for id in [UMBAU, OVERVIEW, "saved-view-003"] {
+        orchestrator.open_saved_view(id).unwrap();
+    }
+    choose(&mut orchestrator, UMBAU, Some(STRUCTURE));
+
+    for (view, wall, color) in [
+        ("view-001", "wall-001", "#ff0000"),
+        (upper_view.as_str(), "wall-003", "#00ff00"),
+    ] {
+        let setting = ParameterSetting {
+            key: "color".to_string(),
+            value: Some(ParameterValue::Text(color.to_string())),
+        };
+        let changed = orchestrator
+            .set_view_override(view, &[wall.to_string()], vec![setting])
+            .unwrap();
+        assert_accepted(&changed);
+    }
+
+    let state = orchestrator.project_state().unwrap();
+    let [umbau, overview, upper] = &state.view_scenes[..] else {
+        panic!("three scenes: {:?}", state.view_scenes);
+    };
+    let (red, green) = (vec![("wall-001", "#ff0000")], vec![("wall-003", "#00ff00")]);
+    assert_eq!(walls(&umbau.scene), ["wall-001"], "with its combination");
+    assert_eq!(colors(&umbau.scene), red);
+    assert_eq!(colors(&overview.scene), red);
+    assert_eq!(colors(&state.scenes[0]), red);
+    assert_eq!(colors(&upper.scene), green);
+    assert_eq!(colors(&state.scenes[1]), green);
+}
+
 /// `cad/layers.json` with „Tragwerk“ and „Vorsatzschale“, both shown and in group 1, three Layer
 /// Combinations, and two walls 0.24 thick around their axis: `wall-001` (`layer-001`) along x to
 /// (4, 0) and `wall-002` (`layer-002`) from there along y, connected at that L corner.
@@ -455,6 +516,18 @@ fn scenes(state: &ProjectState) -> [&StoreyScene; 2] {
         panic!("two scenes: {:?}", state.view_scenes);
     };
     [&first.scene, &second.scene]
+}
+
+/// The components `scene` draws in a colour of their own, each with it.
+fn colors(scene: &StoreyScene) -> Vec<(&str, &str)> {
+    scene
+        .appearances
+        .iter()
+        .flatten()
+        .filter_map(|appearance| {
+            Some((appearance.entity_id.as_str(), appearance.color.as_deref()?))
+        })
+        .collect()
 }
 
 fn walls(scene: &StoreyScene) -> Vec<&str> {

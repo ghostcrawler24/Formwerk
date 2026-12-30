@@ -1343,6 +1343,33 @@ backend_commands! {
     /// Drops that the view `view_id` stands on the branch `branch`: its tab is closed.
     fn forget_view_branch(view_id: String, branch: String)
         => forget_view_branch(&view_id, &branch);
+
+    /// The fields of a View Override (#591): Sichtbarkeit, Stift, Farbe, Füllung and Linientyp,
+    /// each optional, with the Line Types of the open project as options. An error without an
+    /// open project.
+    fn view_override_parameters() -> Result<Vec<ParameterDefinition>, ErrorMessage>
+        => view_override_parameters();
+
+    /// „Darstellung in View ändern“ (#591): draws the components `entity_ids` by `settings` in
+    /// the floor plan View `view_id` and in no other, one Undo Step. A field without a value
+    /// leaves the View Override, the others stay; one that keeps no field is removed. `blocked`
+    /// for a value a drawing cannot have. An error, which writes nothing, for a field that is
+    /// not about the drawing (e.g. `offset`), an unknown View or component, one on another
+    /// Storey, or no component.
+    fn set_view_override(
+        view_id: String,
+        entity_ids: Vec<String>,
+        settings: Vec<ParameterSetting>,
+    ) -> Result<ChangeResult, ErrorMessage>
+        => set_view_override(&view_id, &entity_ids, settings);
+
+    /// „Darstellung in View zurücksetzen“ (#591): removes the View Overrides in the View
+    /// `view_id` that `ids` name, by their components or by their own IDs, e.g. where the
+    /// component is missing; one Undo Step. A component without one stays as it is. An error for
+    /// an unknown View or ID and for no ID.
+    fn reset_view_overrides(view_id: String, ids: Vec<String>)
+        -> Result<ChangeResult, ErrorMessage>
+        => reset_view_overrides(&view_id, &ids);
 }
 
 /// Asks the user for a folder with the native dialog of the operating system, titled

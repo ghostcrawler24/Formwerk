@@ -27,6 +27,12 @@ import { commentRecord, commentRecordPath, commentThreads } from "./Comments";
 import { idForm } from "./Ids";
 import { noteRecord, noteRecordPath, notes } from "./Notes";
 import { savedViewRecord, savedViewRecordPath, savedViews } from "./SavedViews";
+import {
+  viewOverrideParameters,
+  viewOverrideRecord,
+  viewOverrideRecordPath,
+  viewOverrides,
+} from "./ViewOverrides";
 import { viewRecord, viewRecordPath, views } from "./Views";
 import { mockEntities, type MockProjectState } from "./MockProject";
 import { MOCK_WALL_PARAMETERS } from "./WallParameters";
@@ -48,16 +54,18 @@ export interface MockRecord {
  * `item`, a changed parameter or a contradiction at its path in `record`, with the label and
  * kind of its field, like the orchestrator names it after the kernel's parameter lists (#354):
  * for the paths the mock's records have, a wall's parameters under `parameters`, its axis and
- * its connections (#375) and a CAD Attribute entry's fields.
+ * its connections (#375), a CAD Attribute entry's fields and those of a View Override (#591).
  */
 export function namedParameter<T extends { readonly path: string }>(record: MockRecord, item: T): T {
   const field =
     record.entityKind === "object3d" && record.name === "Wand"
       ? (MOCK_WALL_PARAMETERS.find(({ key }) => `parameters.${key}` === item.path) ??
         WALL_RECORD_FIELDS[item.path])
-      : record.attributeKind === undefined
-        ? undefined
-        : mockAttributeParameters(record.attributeKind).find(({ key }) => key === item.path);
+      : record.entityKind === "viewOverride"
+        ? viewOverrideParameters().find(({ key }) => `parameters.${key}` === item.path)
+        : record.attributeKind === undefined
+          ? undefined
+          : mockAttributeParameters(record.attributeKind).find(({ key }) => key === item.path);
   return field === undefined ? item : { ...item, label: field.label, kind: field.kind };
 }
 
@@ -212,6 +220,16 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
       hostId: null,
       recordPath: viewRecordPath(view.id),
       record: viewRecord(view),
+      text: "",
+    });
+  }
+  for (const override of viewOverrides(project)) {
+    records.set(override.id, {
+      entityKind: "viewOverride",
+      name: `View Override ${override.entityId ?? ""}`,
+      hostId: null,
+      recordPath: viewOverrideRecordPath(override),
+      record: viewOverrideRecord(override),
       text: "",
     });
   }

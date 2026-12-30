@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::scene::RuleDisplay;
+use crate::scene::OverrideDisplay;
 use crate::{Orchestrator, OrchestratorError, ProjectState};
 
 impl Orchestrator {
@@ -34,14 +34,14 @@ impl Orchestrator {
         self.redraw()
     }
 
-    /// What the Override-Regeln of the session do, as the open project has them, see
-    /// [`RuleDisplay`]; nothing without an open project. A view of another state (a commit, a
+    /// What the Override-Regeln of the session and the View Overrides do, see
+    /// [`OverrideDisplay`]; nothing without an open project. A view of another state (a commit, a
     /// branch) is drawn with the same rules.
-    pub(crate) fn rule_display(&self) -> RuleDisplay {
+    pub(crate) fn override_display(&self) -> OverrideDisplay {
         self.open_project
             .as_ref()
-            .map_or_else(RuleDisplay::default, |open| {
-                RuleDisplay::of(&open.snapshot, &self.override_rules, &open.id_aliases)
+            .map_or_else(OverrideDisplay::default, |open| {
+                OverrideDisplay::of(&open.snapshot, &self.override_rules, &open.id_aliases)
             })
     }
 }
