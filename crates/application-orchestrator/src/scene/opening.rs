@@ -2,9 +2,10 @@
 //! Project Kernel's typed opening parameters: on the Storey of their wall, under their own
 //! cache key, and the data of the opening the tools work with. Their hole is no body of
 //! theirs but cut out of the layers of the wall (`wall.rs`, through
-//! `WallParameters::openings`), so it stays where the opening itself is hidden. In the floor
-//! plan an opening is the area of its hole across the wall (#332), which a click hits and the
-//! selection highlights. A window has its own body since #333 (`geometry::WindowBody`): one
+//! `WallParameters::openings`), so it stays where the opening itself is hidden; only the floor
+//! plan closes it where its Umbau-Filter hides the opening (#587). In the floor plan an opening
+//! is the area of its hole across the wall (#332), which a click hits and the selection
+//! highlights. A window has its own body since #333 (`geometry::WindowBody`): one
 //! mesh with its ID, its groups `frame`, `glass`, `sill-interior` and `sill-exterior` (and of a
 //! divided window, #341, `mullion`, `transom` and `sash` with the Surface of the frame) each with
 //! the Surface of its Building Material, and the lines of its parts in the floor plan. A door

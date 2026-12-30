@@ -1,7 +1,7 @@
 //! The floor plan of a Storey: the pieces its components give at the cut plane, with the
 //! tables of the Hatch Patterns, pens and Line Types they are drawn with.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use project_kernel::{
     Appearance, ComponentKind, DisplayStyle, ModelViewSettings, PlanDisplay, ProjectSnapshot,
@@ -41,6 +41,8 @@ pub struct PlanAttributes {
     options: ModelViewSettings,
     /// The style of the plan (#593).
     style: DisplayStyle,
+    /// The IDs of the windows and doors whose hole the plan does not show (#587).
+    closed_openings: BTreeSet<String>,
 }
 
 impl PlanAttributes {
@@ -53,6 +55,7 @@ impl PlanAttributes {
             line_types: derive_line_types(snapshot),
             options: ModelViewSettings::default(),
             style: DisplayStyle::default(),
+            closed_openings: BTreeSet::new(),
         }
     }
 
@@ -64,6 +67,20 @@ impl PlanAttributes {
     /// The attributes drawing in `style`.
     pub(super) fn with_style(self, style: DisplayStyle) -> Self {
         Self { style, ..self }
+    }
+
+    /// The attributes drawing the walls whole where the windows and doors `closed_openings` are.
+    pub(super) fn with_closed_openings(self, closed_openings: BTreeSet<String>) -> Self {
+        Self {
+            closed_openings,
+            ..self
+        }
+    }
+
+    /// Whether the plan shows the wall whole where the window or door `id` is, because its
+    /// Umbau-Filter hides it (#587).
+    pub fn closes_opening(&self, id: &str) -> bool {
+        self.closed_openings.contains(id)
     }
 
     /// Whether an Assembly shows its core layers only (#588).

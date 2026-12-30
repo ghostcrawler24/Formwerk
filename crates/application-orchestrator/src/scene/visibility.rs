@@ -3,7 +3,9 @@
 //! and besides what its Override-Regeln and the View Overrides (#591) say. A rule comes after the
 //! filter, so it also brings back what the filter hides, and a View Override after the rules, but
 //! they only change the drawing of the plan: 3D goes by the Layers and the filter alone, and a
-//! hidden Layer stays hidden.
+//! hidden Layer stays hidden. A window or door the filter hides is not built, or gone, in the
+//! state the plan shows, so its wall is whole there (#587); one that anything else hides leaves
+//! its hole.
 
 use std::collections::BTreeSet;
 
@@ -26,6 +28,14 @@ pub(crate) struct ShownComponents<'s> {
     hidden_statuses: &'s [&'static str],
     /// What the Override-Regeln and the View Overrides say.
     looks: &'s Looks,
+}
+
+/// What the overrides and the Umbau-Filter make of a component in a floor plan.
+#[derive(Clone, Copy, PartialEq)]
+enum InPlan {
+    Shown,
+    HiddenByOverride,
+    HiddenByFilter,
 }
 
 impl<'s> ShownComponents<'s> {
@@ -63,28 +73,47 @@ impl<'s> ShownComponents<'s> {
     /// as the filter says for its own status; else like its host, so that a window goes with its
     /// wall.
     pub(crate) fn in_plan(&self, id: &str) -> bool {
-        if self.on_hidden_layers.contains(id) {
-            return false;
-        }
+        !self.on_hidden_layers.contains(id) && self.without_layers(id) == InPlan::Shown
+    }
+
+    /// The windows and doors whose hole the floor plan does not show, by their IDs: those the
+    /// Umbau-Filter hides, whatever their Layer, and with them other components, which have none.
+    pub(crate) fn closed_in_plan(&self) -> BTreeSet<String> {
+        self.filtered
+            .iter()
+            .filter(|id| self.without_layers(id) == InPlan::HiddenByFilter)
+            .cloned()
+            .collect()
+    }
+
+    /// Whether the floor plan shows the component `id` as far as its Layer goes.
+    fn without_layers(&self, id: &str) -> InPlan {
+        let by_override = |visible: bool| {
+            if visible {
+                InPlan::Shown
+            } else {
+                InPlan::HiddenByOverride
+            }
+        };
         if let Some(visible) = self
             .with_hosts(id)
             .find_map(|id| self.looks.shown_by_view(id))
         {
-            return visible;
+            return by_override(visible);
         }
         for current in self.with_hosts(id) {
             if let Some(visible) = self.looks.of(current).and_then(|look| look.visible) {
-                return visible;
+                return by_override(visible);
             }
             if self.filtered.contains(current)
                 && self
                     .hidden_statuses
                     .contains(&renovation_plan_status(self.snapshot, current))
             {
-                return false;
+                return InPlan::HiddenByFilter;
             }
         }
-        true
+        InPlan::Shown
     }
 
     /// The component `id`, its host, the host of that and so on.

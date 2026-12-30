@@ -100,7 +100,9 @@ impl ComponentSource for WallSource {
 
     /// The lines of the wall, its cut areas and their outlines, or its view line below the
     /// cut plane; nothing above it. An area whose Building Material has no cut fill, or one
-    /// with a Hatch Pattern that does not exist, has only its outline.
+    /// with a Hatch Pattern that does not exist, has only its outline. The wall is whole where
+    /// the Umbau-Filter hides a window or door (#587), also where the second leg of a corner
+    /// window is; its bodies keep the hole.
     fn plan_pieces(&self, cut_z: f64, attributes: &PlanAttributes) -> PlanPieces {
         let wall = self.wall();
         let mut pieces = PlanPieces::default();
@@ -110,7 +112,9 @@ impl ComponentSource for WallSource {
             pen: wall.cut_contour_pen(),
             kind,
         };
-        let body = self.body();
+        let mut body = self.body();
+        body.openings
+            .retain(|opening| !attributes.closes_opening(&opening.entity_id));
         let contour_line_type = attributes.line_type(wall.cut_contour_line_type());
         pieces.lines.extend(
             SceneLine::of_wall(wall, &body, cut_z, attributes.core_only())

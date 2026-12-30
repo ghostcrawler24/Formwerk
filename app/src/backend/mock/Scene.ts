@@ -717,12 +717,19 @@ export function derivedState(
     const { layers, options, style } = display;
     const looks = overrideLooks(state, display.rules);
     // Hidden by a Layer, by the Umbau-Filter of the view, by a rule (#590) or a View Override (#591).
-    const { inPlan } = shownComponents(withLayerStates(state, layers), display.renovation, looks);
+    const { inPlan, closesHole } = shownComponents(
+      withLayerStates(state, layers),
+      display.renovation,
+      looks,
+    );
     const scenes = scenesOf(layers, inPlan)
       .map((scene, index) =>
         withMockPlan(
           scene,
-          withOpenings(copy.scenes[index]).openings ?? [],
+          // The wall is whole where the Umbau-Filter hides a window or door (#587).
+          (withOpenings(copy.scenes[index]).openings ?? []).filter(
+            ({ entityId }) => !closesHole(entityId),
+          ),
           (wallId) => Number(state.parameters.get(wallId)?.baseOffset ?? 0),
           (slabId) => slabContour(state, slabId),
         ),

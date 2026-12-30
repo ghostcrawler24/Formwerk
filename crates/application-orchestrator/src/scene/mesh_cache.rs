@@ -108,6 +108,8 @@ struct ShownInPlan<'s> {
     renovation: &'s RenovationDisplay,
     overrides: &'s OverrideDisplay,
     shown: ShownComponents<'s>,
+    /// See [`ShownComponents::closed_in_plan`].
+    closed: BTreeSet<String>,
 }
 
 /// A state as the scenes draw it: that of the project, or one of its [`LayeredState`]s.
@@ -152,10 +154,12 @@ impl<'s> DrawnState<'s> {
                 .any(|plan| plan.renovation == renovation && plan.overrides == overrides)
             {
                 let looks = looks.by(overrides);
+                let shown = ShownComponents::of(snapshot, view, &renovation.hidden, looks);
                 in_plans.push(ShownInPlan {
                     renovation,
                     overrides,
-                    shown: ShownComponents::of(snapshot, view, &renovation.hidden, looks),
+                    closed: shown.closed_in_plan(),
+                    shown,
                 });
             }
         }
@@ -195,12 +199,22 @@ impl<'s> DrawnState<'s> {
     /// Whether the floor plan with `display`, one of those the state was made for, shows the
     /// component `id`.
     fn in_plan(&self, display: &PlanDisplay, id: &str) -> bool {
-        self.in_plans
-            .iter()
-            .find(|plan| {
-                *plan.renovation == display.renovation && *plan.overrides == display.overrides
-            })
+        self.plan_with(display)
             .is_some_and(|plan| plan.shown.in_plan(id))
+    }
+
+    /// The windows and doors whose hole the floor plan with `display`, one of those the state was
+    /// made for, does not show.
+    fn closed_in_plan(&self, display: &PlanDisplay) -> BTreeSet<String> {
+        self.plan_with(display)
+            .map(|plan| plan.closed.clone())
+            .unwrap_or_default()
+    }
+
+    fn plan_with(&self, display: &PlanDisplay) -> Option<&ShownInPlan<'s>> {
+        self.in_plans.iter().find(|plan| {
+            *plan.renovation == display.renovation && *plan.overrides == display.overrides
+        })
     }
 }
 
@@ -517,6 +531,7 @@ impl MeshCache {
             let plan = PlanAttributes::of(snapshot, pen_set.values)
                 .with_options(display.options.clone())
                 .with_style(display.style)
+                .with_closed_openings(state.closed_in_plan(display))
                 .plan(&drawn, storey.elevation() + CUT_PLANE_HEIGHT, &appearances);
             StoreyScene {
                 pen_set_id: pen_set.id.map(str::to_string),

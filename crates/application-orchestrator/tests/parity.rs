@@ -5494,6 +5494,35 @@ fn umbau_filter() {
 }
 
 #[test]
+fn umbau_filter_fenster() {
+    let status = |id: &str, value: &str| {
+        call(
+            "changeObjectParameters",
+            json!([[id], [{ "key": "renovationStatus", "value": value }]]),
+        )
+    };
+    let draw = |filter: &str| draw_with("view-001", combination("renovationFilter", filter));
+    check_parity(
+        "umbau-filter-fenster",
+        "Umbau-Filter (#587): ein neues Fenster in einer Bestandswand fehlt mit „Abbruch und \
+         Bestand“ samt seinem Loch, als Abbruch ist es wieder da und fehlt mit „Neu und \
+         Bestand“; „Alle“ zeigt beides.",
+        &[
+            call("createWall", json!([wall([0.0, 0.0], [8.0, 0.0])])),
+            call(
+                "createWindow",
+                json!([window("wall-001", 1.5, "center", "left")]),
+            ),
+            status("wall-001", "existing"),
+            draw("renovation-filter-003"),
+            status("window-001", "demolish"),
+            draw("renovation-filter-002"),
+            draw("renovation-filter-001"),
+        ],
+    );
+}
+
+#[test]
 fn saved_view_anlegen() {
     let ground =
         json!({ "id": "storey-ground", "name": "Erdgeschoss", "elevation": 0.0, "height": 3.0 });

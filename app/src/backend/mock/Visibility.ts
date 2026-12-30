@@ -36,6 +36,11 @@ export interface MockShownComponents {
   inModel(entityId: string): boolean;
   /** Whether the floor plan shows the component. */
   inPlan(entityId: string): boolean;
+  /**
+   * Whether the floor plan shows the wall whole where the window or door is: the Umbau-Filter hides
+   * it, whatever its Layer (#587). What anything else hides leaves its hole.
+   */
+  closesHole(entityId: string): boolean;
 }
 
 /**
@@ -55,16 +60,16 @@ export function shownComponents(
   const hostOf = new Map(
     state.project.scenes.flatMap(openingsOf).map(({ entityId, hostId }) => [entityId, hostId]),
   );
-  const kept = (entityId: string, byRules: boolean): boolean => {
+  const kept = (entityId: string, byRules: boolean): "shown" | "byRule" | "byFilter" => {
     const visible = byRules ? looks.byComponent.get(entityId)?.visible : undefined;
     if (visible !== undefined) {
-      return visible;
+      return visible ? "shown" : "byRule";
+    }
+    if (statuses.includes(mockRenovationStatus(state, entityId))) {
+      return "byFilter";
     }
     const host = hostOf.get(entityId);
-    return (
-      !statuses.includes(mockRenovationStatus(state, entityId)) &&
-      (host === undefined || kept(host, byRules))
-    );
+    return host === undefined ? "shown" : kept(host, byRules);
   };
   const byView = (entityId: string): boolean | undefined => {
     const host = hostOf.get(entityId);
@@ -73,7 +78,10 @@ export function shownComponents(
     );
   };
   return {
-    inModel: (entityId) => !onHiddenLayers.has(entityId) && kept(entityId, false),
-    inPlan: (entityId) => !onHiddenLayers.has(entityId) && (byView(entityId) ?? kept(entityId, true)),
+    inModel: (entityId) => !onHiddenLayers.has(entityId) && kept(entityId, false) === "shown",
+    inPlan: (entityId) =>
+      !onHiddenLayers.has(entityId) && (byView(entityId) ?? kept(entityId, true) === "shown"),
+    closesHole: (entityId) =>
+      byView(entityId) === undefined && kept(entityId, true) === "byFilter",
   };
 }
