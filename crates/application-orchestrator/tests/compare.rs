@@ -281,18 +281,26 @@ fn the_pen_set_of_the_view_holds_for_what_comes_from_the_commit() {
             .delete_objects(&["wall-002".to_string()])
             .unwrap(),
     );
-    let standard = orchestrator
+    let mut standard = orchestrator
         .compare_scene("storey-ground", &CompareBase::LastCommit, None)
         .unwrap();
 
     let state = orchestrator
         .choose_plan_pen_set("storey-ground", Some("pen-set-003"))
         .unwrap();
-    let draft = orchestrator
+    let mut draft = orchestrator
         .compare_scene("storey-ground", &CompareBase::LastCommit, None)
         .unwrap();
 
     assert_eq!(from_base(&draft), ["wall-002", "window-001"]);
+    // The Plan Key names the look too, so it differs; the form does not (#662).
+    let [drawn, before] = [&mut draft, &mut standard].map(|scene| {
+        let keys = scene.base_plan_keys.take().unwrap();
+        let forms = keys.into_iter().map(|key| key.geometry_key.unwrap());
+        forms.collect::<Vec<_>>()
+    });
+    assert_eq!(drawn.len(), 2);
+    assert_eq!(drawn, before);
     assert_eq!(draft, standard);
     // The outlines from the commit name pens the floor plan of „Entwurf“ has.
     let pens: Vec<u32> = state.scenes[0].pens.iter().map(|pen| pen.number).collect();

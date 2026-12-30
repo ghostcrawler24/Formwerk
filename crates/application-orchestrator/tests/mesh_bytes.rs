@@ -1,7 +1,9 @@
 //! The binary format of the display meshes (#619): what `meshes(keys)` answers and what the
 //! disk cache is to hold. The first test pins it byte by byte; the Golden File
 //! `app/tests/parity/meshes.bin` (ADR 0001, Paritäts-Seam) holds the answer for a small project,
-//! which `app/tests/mesh-bytes.test.ts` reads with the reader of the UI. Write it anew with
+//! which `app/tests/mesh-bytes.test.ts` reads with the reader of the UI. The triangles of the
+//! floor plan (#662) are another kind of layer in the same format, pinned here and in
+//! `app/tests/parity/plan-meshes.bin` the same way. Write both anew with
 //! `FORMWERK_UPDATE_PARITY=1 cargo test -p application-orchestrator --test mesh_bytes`.
 
 use std::path::PathBuf;
@@ -9,8 +11,8 @@ use std::sync::Arc;
 use std::{env, fs};
 
 use application_orchestrator::{
-    FoundMeshes, MeshBytesError, MeshGeometry, NewSlab, OutlinePoint, ParameterSetting,
-    SceneFaceGroup,
+    FoundMeshes, MeshBytesError, MeshGeometry, NewSlab, NewSlabCutout, Orchestrator, OutlinePoint,
+    ParameterSetting, ParameterValue, PlanGeometry, PlanPolygon, SceneFaceGroup,
 };
 
 mod support;
@@ -39,7 +41,36 @@ fn found() -> FoundMeshes {
             ("a1".to_string(), Arc::new(triangle)),
             ("b2".to_string(), Arc::default()),
         ],
+        plans: Vec::new(),
         missing: vec!["c3".to_string()],
+    }
+}
+
+/// [`found`] with two floor plans, the second without anything.
+fn found_with_plans() -> FoundMeshes {
+    let plan = PlanGeometry {
+        anchor: [2600000.25, -1.5],
+        positions: vec![0.0, 0.0, 4.0, 0.0, 4.0, 0.25, 0.0, 0.0, 4.0, 0.0, 4.0, 0.5],
+        indices: vec![0, 1, 2, 3, 4, 5],
+        fills: vec![PlanPolygon {
+            first_vertex: 0,
+            vertex_count: 3,
+            start: 0,
+            count: 3,
+        }],
+        outlines: vec![PlanPolygon {
+            first_vertex: 3,
+            vertex_count: 3,
+            start: 3,
+            count: 3,
+        }],
+    };
+    FoundMeshes {
+        plans: vec![
+            ("d4".to_string(), Arc::new(plan)),
+            ("e5".to_string(), Arc::default()),
+        ],
+        ..found()
     }
 }
 
@@ -54,6 +85,29 @@ const HEADER: &str = concat!(
     r#""indices":{"offset":27,"length":0},"edges":{"offset":27,"length":0}}],"#,
     r#""missing":["c3"]}"#
 );
+
+/// What the header of [`found_with_plans`] has after that of [`found`].
+const HEADER_OF_PLANS: &str = concat!(
+    r#","plans":[{"geometryKey":"d4","anchor":[2600000.25,-1.5],"#,
+    r#""fills":[{"firstVertex":0,"vertexCount":3,"start":0,"count":3}],"#,
+    r#""outlines":[{"firstVertex":3,"vertexCount":3,"start":3,"count":3}],"#,
+    r#""positions":{"offset":27,"length":12},"indices":{"offset":39,"length":6}},"#,
+    r#"{"geometryKey":"e5","anchor":[0.0,0.0],"fills":[],"outlines":[],"#,
+    r#""positions":{"offset":45,"length":0},"indices":{"offset":45,"length":0}}]}"#
+);
+
+fn header_with_plans() -> String {
+    format!("{}{HEADER_OF_PLANS}", HEADER.strip_suffix('}').unwrap())
+}
+
+/// The numbers of [`found_with_plans`] in their order.
+fn numbers_with_plans() -> Vec<[u8; 4]> {
+    let positions: [f32; 12] = [0.0, 0.0, 4.0, 0.0, 4.0, 0.25, 0.0, 0.0, 4.0, 0.0, 4.0, 0.5];
+    let mut numbers = numbers();
+    numbers.extend(positions.map(f32::to_le_bytes));
+    numbers.extend([0_u32, 1, 2, 3, 4, 5].map(u32::to_le_bytes));
+    numbers
+}
 
 /// The format written by hand: identifier, version, length of the header, the header filled up
 /// to 4 bytes, `numbers`.
@@ -95,6 +149,62 @@ fn the_format_is_an_identifier_a_version_a_json_header_and_the_numbers_of_each_m
         bytes_of(r#"{"meshes":[],"missing":[]}"#, &[])
     );
     assert_eq!(FoundMeshes::from_bytes(&nothing.to_bytes()), Ok(nothing));
+}
+
+#[test]
+fn floor_plans_come_after_the_meshes_and_change_nothing_about_their_bytes() {
+    let bytes = found_with_plans().to_bytes();
+
+    assert_eq!(bytes, bytes_of(&header_with_plans(), &numbers_with_plans()));
+    assert_eq!(FoundMeshes::from_bytes(&bytes), Ok(found_with_plans()));
+    for length in 0..bytes.len() {
+        assert_eq!(
+            FoundMeshes::from_bytes(&bytes[..length]),
+            Err(MeshBytesError::Truncated),
+            "the first {length} of {} bytes",
+            bytes.len()
+        );
+    }
+}
+
+#[test]
+fn lengths_of_a_floor_plan_that_do_not_fit_together_are_refused() {
+    let header = header_with_plans();
+    for (from, to, what) in [
+        (
+            r#""offset":27,"length":12},"indices":{"offset":39,"length":6"#,
+            r#""offset":27,"length":11},"indices":{"offset":38,"length":7"#,
+            "half a point",
+        ),
+        (
+            r#""offset":27,"length":12},"indices":{"offset":39,"length":6"#,
+            r#""offset":27,"length":14},"indices":{"offset":41,"length":4"#,
+            "no whole triangles",
+        ),
+        (
+            r#""firstVertex":3,"vertexCount":3"#,
+            r#""firstVertex":4,"vertexCount":3"#,
+            "vertices behind the last",
+        ),
+        (
+            r#""start":3,"count":3"#,
+            r#""start":6,"count":3"#,
+            "indices behind the last",
+        ),
+        (
+            r#""start":3,"count":3"#,
+            r#""start":3,"count":2"#,
+            "a polygon of no whole triangles",
+        ),
+    ] {
+        assert!(header.contains(from), "{from}");
+        let bytes = bytes_of(&header.replacen(from, to, 1), &numbers_with_plans());
+        let read = FoundMeshes::from_bytes(&bytes);
+        assert!(
+            matches!(read, Err(MeshBytesError::Damaged { .. })),
+            "{what}: {read:?}"
+        );
+    }
 }
 
 #[test]
@@ -184,46 +294,46 @@ fn lengths_that_do_not_fit_together_are_refused() {
     }
 }
 
-/// A wall of 4 m along x and a slab under it, and a key nobody knows. The meshes are those of
-/// the fake engine, the same on every computer.
-#[test]
-fn the_golden_file_of_the_ui_holds_the_meshes_of_a_small_project() {
+/// A wall of 4 m along x and a slab under it in an orchestrator with the fake engine, whose
+/// meshes are the same on every computer.
+fn small_project(user_data: &UserDataFolder) -> (Orchestrator, ProjectFixture) {
     hide_machine_git_configuration();
-    let user_data = UserDataFolder::new();
     let folder = ProjectFixture::empty_folder("Musterhaus");
-    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), user_data);
     orchestrator.create_project(folder.path()).unwrap();
     let walled = orchestrator
         .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
         .unwrap();
     assert_accepted(&walled);
-    let corner = |point| OutlinePoint {
-        point,
-        bulge: 0.0,
-        edge_angle: None,
-    };
     let slabbed = orchestrator
         .create_slab(&NewSlab {
             base_storey: "storey-ground".to_string(),
-            outline: [[0.0, 1.0], [4.0, 1.0], [4.0, 3.0], [0.0, 3.0]]
-                .map(corner)
-                .to_vec(),
+            outline: ring([[0.0, 1.0], [4.0, 1.0], [4.0, 3.0], [0.0, 3.0]]),
             parameters: vec![ParameterSetting::number("thickness", 0.25)],
         })
         .unwrap();
     assert_accepted(&slabbed);
-    let meshes = &slabbed.state.all_storeys_scene.meshes;
-    let shown: Vec<&str> = meshes.iter().map(|mesh| mesh.entity_id.as_str()).collect();
-    assert_eq!(shown, ["wall-001", "slab-001"]);
-    let mut keys: Vec<String> = meshes.iter().map(|mesh| mesh.mesh_key.clone()).collect();
-    keys.push("0".repeat(32));
+    (orchestrator, folder)
+}
 
-    let found = orchestrator.mesh_store().meshes(&keys);
+fn ring(points: [[f64; 2]; 4]) -> Vec<OutlinePoint> {
+    points
+        .map(|point| OutlinePoint {
+            point,
+            bulge: 0.0,
+            edge_angle: None,
+        })
+        .to_vec()
+}
+
+/// The Golden File `name` of the UI holds `found`.
+#[track_caller]
+fn assert_golden(name: &str, found: &FoundMeshes) {
     let bytes = found.to_bytes();
-
-    assert_eq!(found.meshes.len(), 2);
-    assert_eq!(FoundMeshes::from_bytes(&bytes).as_ref(), Ok(&found));
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/tests/parity/meshes.bin");
+    assert_eq!(FoundMeshes::from_bytes(&bytes).as_ref(), Ok(found));
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../app/tests/parity")
+        .join(name);
     if env::var_os(UPDATE_PARITY).is_some() {
         fs::write(&path, &bytes).expect("the Golden File should be writable");
     }
@@ -233,4 +343,69 @@ fn the_golden_file_of_the_ui_holds_the_meshes_of_a_small_project() {
          `{UPDATE_PARITY}=1 cargo test -p application-orchestrator --test mesh_bytes`.",
         path.display()
     );
+}
+
+/// The small project and a key nobody knows.
+#[test]
+fn the_golden_file_of_the_ui_holds_the_meshes_of_a_small_project() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _folder) = small_project(&user_data);
+    let meshes = orchestrator
+        .project_state()
+        .unwrap()
+        .all_storeys_scene
+        .meshes;
+    let shown: Vec<&str> = meshes.iter().map(|mesh| mesh.entity_id.as_str()).collect();
+    assert_eq!(shown, ["wall-001", "slab-001"]);
+    let mut keys: Vec<String> = meshes.iter().map(|mesh| mesh.mesh_key.clone()).collect();
+    keys.push("0".repeat(32));
+
+    let found = orchestrator.mesh_store().meshes(&keys);
+
+    assert_eq!(found.meshes.len(), 2);
+    assert_golden("meshes.bin", &found);
+}
+
+/// The small project with a cut-out in its slab, which is hatched: its floor plans and the mesh
+/// of the wall.
+#[test]
+fn the_golden_file_of_the_ui_holds_the_floor_plans_of_a_small_project() {
+    let user_data = UserDataFolder::new();
+    let (mut orchestrator, _folder) = small_project(&user_data);
+    let cut = orchestrator
+        .create_slab_cutout(&NewSlabCutout {
+            slab_id: "slab-001".to_string(),
+            ring: ring([[1.0, 1.5], [2.0, 1.5], [2.0, 2.5], [1.0, 2.5]]),
+        })
+        .unwrap();
+    assert_accepted(&cut);
+    let pattern = cut.state.scenes[0].cut_polygons[0].hatch_pattern_id.clone();
+    let hatched = orchestrator
+        .change_object_parameters(
+            &["slab-001".to_string()],
+            &[ParameterSetting {
+                key: "coverHatchRef".to_string(),
+                value: Some(ParameterValue::Text(pattern)),
+            }],
+        )
+        .unwrap();
+    assert_accepted(&hatched);
+    let scene = &hatched.state.scenes[0];
+    let mut keys = vec![scene.meshes[0].mesh_key.clone()];
+    for plan in scene.plan_keys.iter().flatten() {
+        keys.extend(plan.geometry_key.clone());
+    }
+
+    let found = orchestrator.mesh_store().meshes(&keys);
+
+    assert_eq!((found.meshes.len(), found.plans.len()), (1, 2));
+    // The wall is cut, the slab has its hatch: a ring of 4 + 7 points round the cut-out.
+    let polygons: Vec<_> = found
+        .plans
+        .iter()
+        .map(|(_, plan)| (plan.fills.len(), plan.outlines.len()))
+        .collect();
+    assert_eq!(polygons, [(1, 1), (1, 1)]);
+    assert_eq!(found.plans[1].1.fills[0].vertex_count, 11);
+    assert_golden("plan-meshes.bin", &found);
 }

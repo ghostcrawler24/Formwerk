@@ -22,6 +22,9 @@
 //! its triangles by them (ADR 0007): the faces of a wall's layers are named after the
 //! wall's Element Sides (`left`, `right`, `start`, `end`, `top`, `bottom`).
 //!
+//! The polygons of the floor plan become triangles here too ([`triangulated`], #662), without an
+//! engine.
+//!
 //! The walls come from the Project Kernel's typed wall parameters ([`WallParameters`]), the
 //! slabs from its typed slab parameters ([`SlabBody`], one extrusion per layer of the
 //! outline); this crate reads no Project Records (ADR 0004).
@@ -42,6 +45,7 @@ mod slab_joint;
 mod solid;
 mod stair_body;
 mod stair_handrail;
+mod triangulation;
 mod wall_body;
 mod wall_opening;
 mod wall_pocket;
@@ -52,6 +56,7 @@ pub use plan_lines::{PlanLine, PlanLineKind};
 pub use slab_body::{SLOPE_DIVIDER, SlabBody, SlabSlope};
 pub use solid::{FaceNames, Placement, Plane, Profile, Segment, Solid, circle_through};
 pub use stair_body::StairBody;
+pub use triangulation::triangulated;
 pub use wall_body::{LayerKind, WallBody, WallCorner, WallEnd, WallTee};
 pub use wall_opening::{Reveal, WallOpening};
 pub use wall_pocket::OpeningPocket;

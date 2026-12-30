@@ -65,14 +65,14 @@ test("the Tauri adapter reads the bytes that `meshes` answers", async () => {
   const golden = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "parity/meshes.bin"));
   const calls = invoked(Uint8Array.from(golden).buffer);
 
-  const { meshes, missing } = await backend.meshes(["a", "b"]);
+  const { meshes, plans, missing } = await backend.meshes(["a", "b"]);
 
   expect(calls).toEqual([["meshes", { keys: ["a", "b"] }]]);
   expect(meshes.size).toBe(2);
   expect(missing).toHaveLength(1);
   // Without its own protocol the webview gets the bytes as a list of numbers.
   invoked([...golden]);
-  expect(await backend.meshes(["a", "b"])).toEqual({ meshes, missing });
+  expect(await backend.meshes(["a", "b"])).toEqual({ meshes, plans, missing });
   invoked(new ArrayBuffer(0));
   await expect(backend.meshes([])).rejects.toThrow("Die Mesh-Daten sind unvollständig.");
 });
@@ -80,7 +80,11 @@ test("the Tauri adapter reads the bytes that `meshes` answers", async () => {
 test("the mock names the Mesh Keys it does not know as missing, each once", async () => {
   const backend: BackendClient = new MockBackendClient();
 
-  expect(await backend.meshes(["a", "b", "a"])).toEqual({ meshes: new Map(), missing: ["a", "b"] });
+  expect(await backend.meshes(["a", "b", "a"])).toEqual({
+    meshes: new Map(),
+    plans: new Map(),
+    missing: ["a", "b"],
+  });
 });
 
 test("the Tauri adapter calls the listener with the end of an order", async () => {

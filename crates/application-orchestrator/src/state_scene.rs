@@ -17,7 +17,8 @@ use crate::progress::Progress;
 use crate::renovation_filter::RenovationFilter;
 use crate::scene::{ComponentSources, MeshCache, MeshStore, ProjectScenes};
 use crate::{
-    AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
+    AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, ScenePlanKey,
+    StoreyScene,
 };
 
 /// How many states stay in memory; the one drawn longest ago is forgotten first.
@@ -174,6 +175,8 @@ pub(crate) struct StatePlan<M> {
     pub(crate) base_meshes: Vec<SceneMesh>,
     /// Their outlines in the floor plan, as the base has them.
     pub(crate) base_outlines: Vec<SceneOutline>,
+    /// Their keys in the floor plan, as the base has them (#662).
+    pub(crate) base_plan_keys: Vec<ScenePlanKey>,
     /// The marks of the components on the Storey in either state.
     pub(crate) marks: Vec<M>,
 }
@@ -208,6 +211,13 @@ impl<M: SceneMark> StatePlan<M> {
                 .outlines
                 .iter()
                 .filter(|outline| drawn_from_base(&outline.entity_id))
+                .cloned()
+                .collect(),
+            base_plan_keys: base
+                .plan_keys
+                .iter()
+                .flatten()
+                .filter(|key| drawn_from_base(&key.entity_id))
                 .cloned()
                 .collect(),
             scene,

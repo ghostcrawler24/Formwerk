@@ -16,7 +16,8 @@ use crate::renovation_filter::RenovationFilter;
 use crate::scene::{ComponentSources, MeshStore};
 use crate::state_scene::{KeptStates, SceneMark, StateKey, StateModel, StatePainter, StatePlan};
 use crate::{
-    AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, StoreyScene,
+    AllStoreysScene, Orchestrator, OrchestratorError, SceneMesh, SceneOutline, ScenePlanKey,
+    StoreyScene,
 };
 
 /// The floor plans of a Storey in the tab *Merge*.
@@ -41,6 +42,11 @@ pub struct MergeScene {
     pub deleted_meshes: Vec<SceneMesh>,
     /// The outlines in the floor plan of what the state deleted, as in the common state.
     pub deleted_outlines: Vec<SceneOutline>,
+    /// The keys of its floor plan, as in the common state: the `geometryKey` of each names the
+    /// triangles of its `deletedOutlines` (#662). Optional in TypeScript; the core always sends
+    /// it.
+    #[specta(optional)]
+    pub deleted_plan_keys: Option<Vec<ScenePlanKey>>,
     /// Every component of the Storey that differs from the common state, by ID.
     pub marks: Vec<MergeMark>,
 }
@@ -244,6 +250,7 @@ impl From<StatePlan<MergeMark>> for MergeScene {
             scene: plan.scene,
             deleted_meshes: plan.base_meshes,
             deleted_outlines: plan.base_outlines,
+            deleted_plan_keys: Some(plan.base_plan_keys),
             marks: plan.marks,
         }
     }

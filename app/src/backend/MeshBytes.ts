@@ -1,9 +1,44 @@
 /**
- * The binary format of display meshes (#619), the answer of the core to `meshes(keys)`. The
+ * The binary format of display meshes (#619) and of the triangles of the floor plan (#662), the answer of the core to `meshes(keys)`. The
  * core writes and documents it in `crates/application-orchestrator/src/scene/mesh_bytes.rs`;
  * here is the reader of the UI. The numbers stay where they are: every array of a mesh is a view
  * into the bytes, so the bytes are in memory as long as one of their meshes is.
  */
+
+/** Where the vertices and triangles of a polygon lie in a {@link PlanGeometry}. */
+export interface PlanPolygon {
+  /** Its first vertex; the others follow in the order of its points. */
+  readonly firstVertex: number;
+  /** Number of its vertices, one per point. */
+  readonly vertexCount: number;
+  /** Position of its first index in `indices`. */
+  readonly start: number;
+  /** Number of its indices, three per triangle. */
+  readonly count: number;
+}
+
+/** The triangles of the polygons of a component in the floor plan (#662). */
+export interface PlanGeometry {
+  /**
+   * Where the positions count from, in project coordinates (metres), so that they stay exact as
+   * 32 bit numbers however far the component lies from the origin.
+   */
+  readonly anchor: readonly [x: number, y: number];
+  /** Vertex positions as consecutive x, y, from the anchor on. */
+  readonly positions: Float32Array<ArrayBuffer>;
+  /** Every three indices into the vertices form one triangle, counter-clockwise. */
+  readonly indices: Uint32Array<ArrayBuffer>;
+  /**
+   * The cut areas, as many as the component has in `StoreyScene.cutPolygons` and in their order,
+   * without the holes in them.
+   */
+  readonly fills: readonly PlanPolygon[];
+  /**
+   * The outlines, as many as it has in `StoreyScene.outlines` and in their order; those of a slab
+   * with its cut-outs filled.
+   */
+  readonly outlines: readonly PlanPolygon[];
+}
 
 /** The triangles of a display mesh on the faces of one name, with their Surface. */
 export interface MeshFaceGroup {
@@ -45,7 +80,12 @@ export interface MeshGeometry {
 export interface FoundMeshes {
   /** The geometry of every mesh the backend holds, by Mesh Key, in the order of the keys. */
   readonly meshes: ReadonlyMap<string, MeshGeometry>;
-  /** The Mesh Keys the backend does not know (any more), each once. */
+  /**
+   * The triangles of the floor plan of every component the backend holds, by
+   * Plan-Geometrie-Schlüssel (`ScenePlanKey.geometryKey`), in the order of the keys.
+   */
+  readonly plans: ReadonlyMap<string, PlanGeometry>;
+  /** The keys the backend does not know (any more), each once. */
   readonly missing: readonly string[];
 }
 
@@ -75,10 +115,19 @@ interface Header {
     readonly edges: Section;
   }[];
   readonly missing: readonly string[];
+  /** Only if there are any. */
+  readonly plans?: readonly {
+    readonly geometryKey: string;
+    readonly anchor: readonly [number, number];
+    readonly fills: readonly PlanPolygon[];
+    readonly outlines: readonly PlanPolygon[];
+    readonly positions: Section;
+    readonly indices: Section;
+  }[];
 }
 
 /**
- * The meshes in `bytes`. Throws an `Error` with a text for the user for bytes that are none, have
+ * The meshes and floor plans in `bytes`. Throws an `Error` with a text for the user for bytes that are none, have
  * another version of the format or are cut off or damaged, instead of giving wrong numbers.
  *
  * The typed arrays read in the byte order of the computer, which is little endian like the
@@ -137,10 +186,24 @@ export function meshesFromBytes(bytes: ArrayBuffer): FoundMeshes {
     }
     meshes.set(meshKey, mesh);
   }
+  const plans = new Map<string, PlanGeometry>();
+  for (const { geometryKey, anchor, fills, outlines, positions, indices } of header.plans ?? []) {
+    const plan: PlanGeometry = {
+      anchor,
+      positions: floats(positions),
+      indices: new Uint32Array(bytes, placeOf(indices), indices.length),
+      fills,
+      outlines,
+    };
+    if (!planFitsTogether(plan)) {
+      throw damaged(`Die Längen des Grundrisses „${geometryKey}“ passen nicht zusammen`);
+    }
+    plans.set(geometryKey, plan);
+  }
   if (firstNumber + read * NUMBER !== bytes.byteLength) {
     throw damaged("Nach dem letzten Mesh folgen weitere Bytes");
   }
-  return { meshes, missing: header.missing };
+  return { meshes, plans, missing: header.missing };
 }
 
 /** The header in `bytes`, with every field it must have. */
@@ -159,7 +222,15 @@ function headerIn(bytes: Uint8Array<ArrayBuffer>): Header {
         typeof mesh?.meshKey === "string" &&
         Array.isArray(mesh.groups) &&
         [mesh.positions, mesh.normals, mesh.indices, mesh.edges].every(Boolean),
-    );
+    ) &&
+    (header.plans === undefined ||
+      (Array.isArray(header.plans) &&
+        (header.plans as Partial<NonNullable<Header["plans"]>[number]>[]).every(
+          (plan) =>
+            typeof plan?.geometryKey === "string" &&
+            [plan.anchor, plan.fills, plan.outlines].every(Array.isArray) &&
+            [plan.positions, plan.indices].every(Boolean),
+        )));
   if (!complete) {
     throw damaged("Dem Header fehlen Angaben");
   }
@@ -175,6 +246,42 @@ function fitsTogether({ positions, normals, indices, groups, edges }: MeshGeomet
     edges.length % 6 === 0 &&
     groups.every(({ start, count }) => start >= 0 && count >= 0 && start + count <= indices.length)
   );
+}
+
+/** Whether the lengths of `plan` make whole points and triangles and its polygons lie in them. */
+function planFitsTogether({ positions, indices, fills, outlines }: PlanGeometry): boolean {
+  const within = (start: number, count: number, length: number) =>
+    start >= 0 && count >= 0 && start + count <= length;
+  return (
+    positions.length % 2 === 0 &&
+    indices.length % 3 === 0 &&
+    [...fills, ...outlines].every(
+      ({ firstVertex, vertexCount, start, count }) =>
+        within(firstVertex, vertexCount, positions.length / 2) &&
+        within(start, count, indices.length) &&
+        count % 3 === 0,
+    )
+  );
+}
+
+/** The triangles of one polygon, ready for a buffer of its own. */
+export interface PolygonTriangles {
+  /** Its points as consecutive x, y, from the anchor of its component on. */
+  readonly positions: Float32Array<ArrayBuffer>;
+  /** Every three indices into these points form one triangle, counter-clockwise. */
+  readonly indices: Uint32Array<ArrayBuffer>;
+}
+
+/**
+ * The triangles of `polygon`, one of the `fills` or `outlines` of `plan`. Its positions are a view
+ * into those of `plan`, its indices are its own.
+ */
+export function trianglesOfPolygon(plan: PlanGeometry, polygon: PlanPolygon): PolygonTriangles {
+  const { firstVertex, vertexCount, start, count } = polygon;
+  return {
+    positions: plan.positions.subarray(2 * firstVertex, 2 * (firstVertex + vertexCount)),
+    indices: plan.indices.slice(start, start + count).map((index) => index - firstVertex),
+  };
 }
 
 function damaged(reason: string): Error {

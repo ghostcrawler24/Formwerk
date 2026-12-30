@@ -7,11 +7,15 @@
 //! (a commit of the Compare Mode or of a view on a branch, the states of a merge). They are kept
 //! apart, so a view on a branch never pushes out a mesh of the open project. The geometry is
 //! shared with the mesh caches, not copied.
+//!
+//! Beside each mesh it holds the triangles of the floor plans of these scenes (#662), under their
+//! Plan-Geometrie-Schlüssel, for as long and found the same way.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::types::{SceneFaceGroup, SceneMesh};
+use super::plan_geometry::PlanGeometry;
+use super::types::{SceneFaceGroup, SceneMesh, ScenePlanKey};
 use crate::AiAccess;
 use crate::state_scene::StateKey;
 
@@ -125,48 +129,65 @@ fn mesh_key(cache_key: &str, layer_index: u32, geometry_version: u32) -> String 
     hasher.finalize().to_hex()[..KEY_LENGTH].to_string()
 }
 
-/// The geometry of the meshes of a scene, by Mesh Key.
-#[derive(Default)]
-pub(crate) struct SceneGeometry(HashMap<String, Arc<MeshGeometry>>);
+/// The geometry of the meshes of a scene, by Mesh Key, and the triangles of its floor plans, by
+/// Plan-Geometrie-Schlüssel.
+#[derive(Clone, Default)]
+pub(crate) struct SceneGeometry {
+    meshes: HashMap<String, Arc<MeshGeometry>>,
+    plans: HashMap<String, Arc<PlanGeometry>>,
+}
 
 impl SceneGeometry {
-    /// The geometry of `meshes`.
-    pub(super) fn of(meshes: &[&KeptMesh]) -> Self {
-        Self(
-            meshes
+    /// The geometry of `meshes` and the triangles `plans`.
+    pub(super) fn of(meshes: &[&KeptMesh], plans: Vec<(String, Arc<PlanGeometry>)>) -> Self {
+        Self {
+            meshes: meshes
                 .iter()
                 .map(|mesh| (mesh.mesh_key.clone(), Arc::clone(&mesh.geometry)))
                 .collect(),
-        )
+            plans: plans.into_iter().collect(),
+        }
     }
 
-    /// The geometry of `meshes`, each from the first of `scenes` that has it.
-    pub(crate) fn from_scenes(meshes: &[SceneMesh], scenes: [&Self; 2]) -> Self {
-        Self(
-            meshes
+    /// The geometry of `meshes` and the triangles `plans` name, each from the first of `scenes`
+    /// that has it.
+    pub(crate) fn from_scenes<'a>(
+        meshes: &[SceneMesh],
+        plans: impl Iterator<Item = &'a ScenePlanKey>,
+        scenes: [&Self; 2],
+    ) -> Self {
+        fn first<T>(key: &str, maps: [&HashMap<String, Arc<T>>; 2]) -> Option<(String, Arc<T>)> {
+            let found = maps.iter().find_map(|map| map.get(key))?;
+            Some((key.to_string(), Arc::clone(found)))
+        }
+        Self {
+            meshes: meshes
                 .iter()
-                .filter_map(|mesh| {
-                    let geometry = scenes
-                        .iter()
-                        .find_map(|scene| scene.0.get(&mesh.mesh_key))?;
-                    Some((mesh.mesh_key.clone(), Arc::clone(geometry)))
-                })
+                .filter_map(|mesh| first(&mesh.mesh_key, scenes.map(|scene| &scene.meshes)))
                 .collect(),
-        )
+            plans: plans
+                .filter_map(|plan| plan.geometry_key.as_deref())
+                .filter_map(|key| first(key, scenes.map(|scene| &scene.plans)))
+                .collect(),
+        }
     }
 
-    /// Whether it has every mesh of `other`.
+    /// Whether it has every mesh and all triangles of `other`.
     fn has_all_of(&self, other: &Self) -> bool {
-        other.0.keys().all(|key| self.0.contains_key(key))
+        other.meshes.keys().all(|key| self.meshes.contains_key(key))
+            && other.plans.keys().all(|key| self.plans.contains_key(key))
     }
 }
 
-/// The meshes `keys` names, as [`MeshStore::meshes`] finds them.
+/// The geometry `keys` names, as [`MeshStore::meshes`] finds them.
 #[derive(Debug, Default, PartialEq)]
 pub struct FoundMeshes {
     /// Every mesh the store holds with its Mesh Key, each once, in the order of the keys.
     pub meshes: Vec<(String, Arc<MeshGeometry>)>,
-    /// The Mesh Keys it does not know, each once, in their order.
+    /// The triangles of the floor plan of every component the store holds with its
+    /// Plan-Geometrie-Schlüssel (#662), like the meshes.
+    pub plans: Vec<(String, Arc<PlanGeometry>)>,
+    /// The keys it does not know, each once, in their order.
     pub missing: Vec<String>,
 }
 
@@ -177,16 +198,19 @@ pub struct MeshStore {
 }
 
 impl MeshStore {
-    /// The geometry of the meshes `keys`. An unknown key is no error: its state is older than
-    /// those the store holds.
+    /// What `keys` name, Mesh Keys and Plan-Geometrie-Schlüssel in any order. An unknown key is
+    /// no error: its state is older than those the store holds.
     pub fn meshes(&self, keys: &[String]) -> FoundMeshes {
         let held = self.held();
         let mut asked = HashSet::new();
         let mut found = FoundMeshes::default();
         for key in keys.iter().filter(|key| asked.insert(key.as_str())) {
-            match held.geometry(key) {
-                Some(geometry) => found.meshes.push((key.clone(), Arc::clone(geometry))),
-                None => found.missing.push(key.clone()),
+            if let Some(geometry) = held.geometry(key) {
+                found.meshes.push((key.clone(), Arc::clone(geometry)));
+            } else if let Some(geometry) = held.plan_geometry(key) {
+                found.plans.push((key.clone(), Arc::clone(geometry)));
+            } else {
+                found.missing.push(key.clone());
             }
         }
         found
@@ -241,6 +265,12 @@ impl MeshStore {
         held.unwrap_or_else(|| Arc::new(built))
     }
 
+    /// The triangles held under the Plan-Geometrie-Schlüssel `geometry_key`: those of a form some
+    /// state has are not cut again for another.
+    pub(super) fn plan_geometry(&self, geometry_key: &str) -> Option<Arc<PlanGeometry>> {
+        self.held().plan_geometry(geometry_key).cloned()
+    }
+
     /// What it holds; also after a panic while it was locked, since every step leaves it whole.
     fn held(&self) -> MutexGuard<'_, Held> {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
@@ -258,11 +288,19 @@ struct Held {
 
 impl Held {
     fn geometry(&self, mesh_key: &str) -> Option<&Arc<MeshGeometry>> {
+        self.scenes().find_map(|scene| scene.meshes.get(mesh_key))
+    }
+
+    fn plan_geometry(&self, geometry_key: &str) -> Option<&Arc<PlanGeometry>> {
+        self.scenes()
+            .find_map(|scene| scene.plans.get(geometry_key))
+    }
+
+    fn scenes(&self) -> impl Iterator<Item = &Arc<SceneGeometry>> {
         [&self.project, &self.preview]
             .into_iter()
             .chain(self.states.iter().rev().map(|(_, state)| state))
             .flat_map(|state| [&state.newest, &state.before])
-            .find_map(|scene| scene.0.get(mesh_key))
     }
 }
 
@@ -274,11 +312,11 @@ struct LastTwo {
 }
 
 impl LastTwo {
-    /// `scene` goes out. With the same meshes as the newest one (a blocked change, another Pen
-    /// Set, a Layer locked) it is no further state, so the one before stays.
+    /// `scene` goes out. With the same meshes and triangles as the newest one (a blocked change,
+    /// another Pen Set, a Layer locked) it is no further state, so the one before stays.
     fn goes_out(&mut self, scene: &Arc<SceneGeometry>) {
         let same = Arc::ptr_eq(&self.newest, scene)
-            || (self.newest.0.len() == scene.0.len() && self.newest.has_all_of(scene));
+            || (self.newest.has_all_of(scene) && scene.has_all_of(&self.newest));
         if !same {
             self.before = std::mem::replace(&mut self.newest, Arc::clone(scene));
         }
@@ -289,12 +327,10 @@ impl LastTwo {
         if scene.has_all_of(&self.newest) {
             self.newest = Arc::clone(scene);
         } else if !self.newest.has_all_of(scene) {
-            let both = [&self.newest, scene]
-                .into_iter()
-                .flat_map(|scene| &scene.0)
-                .map(|(key, geometry)| (key.clone(), Arc::clone(geometry)))
-                .collect();
-            self.newest = Arc::new(SceneGeometry(both));
+            let mut both = SceneGeometry::clone(&self.newest);
+            both.meshes.extend(scene.meshes.clone());
+            both.plans.extend(scene.plans.clone());
+            self.newest = Arc::new(both);
         }
     }
 }

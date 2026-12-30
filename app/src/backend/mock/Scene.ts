@@ -23,7 +23,7 @@ import { footprint, roundCoordinate } from "../../plan/WallPlan";
 import { trianglesOf } from "../../viewport/Triangulation";
 import { withAiAccess } from "../MockComponents";
 import { colorsByRenovationStatus, type MockAttributeEntry } from "./Attributes";
-import type { MockContent, MockMesh, MockStoreyScene } from "./Meshes";
+import type { MockContent, MockMesh, MockMeshes, MockStoreyScene } from "./Meshes";
 import type { MockProjectState } from "./MockProject";
 import { withLegs } from "./Corner";
 import { detachedErrors, openingsOf, withOpenings } from "./Openings";
@@ -125,9 +125,10 @@ function keyOf(parts: readonly unknown[]): string {
  * `scene` with the Plan Key (#624) of each component it shows, made of its component, the pieces
  * of its floor plan, the Hatch Patterns, pens and Line Types they name and its colour by the
  * Renovation Status, so that like in the core the same key means the same floor plan in every
- * scene.
+ * scene. Its Plan-Geometrie-Schlüssel (#662) is made of the form of these pieces alone; `meshes`
+ * keeps their polygons under it.
  */
-function withPlanKeys(scene: StoreyScene): StoreyScene {
+function withPlanKeys(scene: StoreyScene, meshes: MockMeshes): StoreyScene {
   const components = [
     ...scene.walls,
     ...(scene.slabs ?? []),
@@ -144,8 +145,19 @@ function withPlanKeys(scene: StoreyScene): StoreyScene {
       ...cutPolygons.flatMap(({ foregroundPen, backgroundPen }) => [foregroundPen, backgroundPen]),
       ...[...outlines, ...lines].map(({ pen }) => pen),
     ]);
+    const geometryKey = keyOf([
+      entityId,
+      cutPolygons.map(({ points, hatchOrientation }) => [points, hatchOrientation]),
+      outlines.map(({ points, kind }) => [points, kind]),
+      lines.map(({ points, kind }) => [points, kind]),
+    ]);
+    meshes.holdPlan(geometryKey, {
+      fills: cutPolygons.map(({ points }) => points),
+      outlines: outlines.map(({ points }) => points),
+    });
     return {
       entityId,
+      geometryKey,
       planKey: keyOf([
         entityId,
         cutPolygons,
@@ -818,7 +830,10 @@ export function derivedState(
       )
       .map((scene) => withStairPlans(state, scene))
       .map((scene) =>
-        withPlanKeys(withPlanPens(state, planPenSets, withLineTypes(state, state.meshes.named(scene)))),
+        withPlanKeys(
+          withPlanPens(state, planPenSets, withLineTypes(state, state.meshes.named(scene))),
+          state.meshes,
+        ),
       ),
     allStoreysScene: state.meshes.named<AllStoreysScene>(mockAllStoreysScene(shown)),
     ...history,

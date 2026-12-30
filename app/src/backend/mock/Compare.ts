@@ -93,6 +93,7 @@ export function compareScene(
     changes,
     baseMeshes: (base?.meshes ?? []).filter(({ entityId }) => fromBase.has(entityId)),
     baseOutlines: (base?.outlines ?? []).filter(({ entityId }) => fromBase.has(entityId)),
+    basePlanKeys: (base?.planKeys ?? []).filter(({ entityId }) => fromBase.has(entityId)),
     marks,
   };
 }

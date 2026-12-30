@@ -10,7 +10,7 @@ import type {
   SceneMesh,
 } from "../backend/BackendClient";
 import { useBackend, useMeshStore, useWithMeshes } from "../backend/BackendContext";
-import { keysOfMeshes, type MeshStore } from "../backend/MeshStore";
+import { keysOfMeshes, keysOfPlans, type MeshStore } from "../backend/MeshStore";
 import { SymbolButton } from "../layout/SymbolButton";
 import {
   ModelViewportView,
@@ -97,7 +97,7 @@ export function MergePlans({
   });
   // The floor plans by Storey and the 3D views by side, each of the merge it was asked for.
   const [answers, setAnswers] = useState(NO_ANSWERS);
-  const { plans, models } = useWithMeshes(answers, meshKeysOf, NO_ANSWERS);
+  const { plans, models } = useWithMeshes(answers, keysOf, NO_ANSWERS);
   const asked = useRef<{ merge: MergeState; keys: Set<string> }>({ merge, keys: new Set() });
   const [view, setView] = useState<ViewportCamera | null>(null);
   const [camera, setCamera] = useState<ModelCamera | null>(null);
@@ -374,15 +374,18 @@ function startStorey(storeys: readonly ProjectStorey[], storeyId: string | null)
   return (shown ?? lowestFirst.find((storey) => storey.elevation === 0) ?? lowestFirst[0])?.id ?? "";
 }
 
-/** The Mesh Keys of everything `answers` show, with the deleted components. */
-function meshKeysOf({ plans, models }: Answers): ReadonlySet<string> {
-  const scenes = [
-    ...[...plans.values()].flatMap(({ data }) => [data.target, data.incoming, data.result]),
-    ...[...models.values()].map(({ data }) => data),
+/** The keys of the meshes and floor plans `answers` show, with the deleted components. */
+function keysOf({ plans, models }: Answers): Iterable<string> {
+  const sides = [...plans.values()]
+    .flatMap(({ data }) => [data.target, data.incoming, data.result])
+    .filter((side) => side !== null);
+  const scenes = [...sides, ...[...models.values()].map(({ data }) => data)];
+  return [
+    ...keysOfMeshes(
+      ...scenes.flatMap((side) => (side === null ? [] : [side.scene.meshes, side.deletedMeshes])),
+    ),
+    ...keysOfPlans(...sides.flatMap((side) => [side.scene.planKeys, side.deletedPlanKeys])),
   ];
-  return keysOfMeshes(
-    ...scenes.flatMap((side) => (side === null ? [] : [side.scene.meshes, side.deletedMeshes])),
-  );
 }
 
 /**

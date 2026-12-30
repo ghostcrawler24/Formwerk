@@ -207,8 +207,9 @@ fn moving_a_wall_at_an_l_corner_changes_the_keys_of_it_its_partner_and_their_sla
 
 /// How many bytes of the answer to a change a wall may take at most, everything about it
 /// together: its data for the tools, its two references to its mesh and its floor plan. It was
-/// 1,374 when the numbers of the meshes left the state (#623), before `planKeys` (#624) came in.
-const BYTES_PER_WALL: usize = 1_600;
+/// 1,374 when the numbers of the meshes left the state (#623), before `planKeys` (#624) came in,
+/// and is 1,649 with the key of the form of the plan (#662).
+const BYTES_PER_WALL: usize = 1_700;
 
 /// How long the answer to moving `wall-001` is as JSON in a project with `count` walls beside
 /// each other.

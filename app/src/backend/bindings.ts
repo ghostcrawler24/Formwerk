@@ -3642,6 +3642,11 @@ baseMeshes: SceneMesh[];
  */
 baseOutlines: SceneOutline[]; 
 /**
+ * The keys of their floor plans, as in the commit: the `geometryKey` of each names the
+ * triangles of its `baseOutlines` (#662). Optional in TypeScript; the core always sends it.
+ */
+basePlanKeys?: ScenePlanKey[] | null; 
+/**
  * Every component of the Storey that differs from the commit, by ID, in the order of
  * `changes`, the subblocks deleted with a host after it; the others are unchanged.
  */
@@ -4231,6 +4236,12 @@ deletedMeshes: SceneMesh[];
  * The outlines in the floor plan of what the state deleted, as in the common state.
  */
 deletedOutlines: SceneOutline[]; 
+/**
+ * The keys of its floor plan, as in the common state: the `geometryKey` of each names the
+ * triangles of its `deletedOutlines` (#662). Optional in TypeScript; the core always sends
+ * it.
+ */
+deletedPlanKeys?: ScenePlanKey[] | null; 
 /**
  * Every component of the Storey that differs from the common state, by ID.
  */
@@ -5592,7 +5603,14 @@ entityId: string;
  * its colour by the Renovation Status. It changes with any of them and with nothing else;
  * no two components share one.
  */
-planKey: string }
+planKey: string; 
+/**
+ * The Plan-Geometrie-Schlüssel (#662, ADR 0024): the same key means the same form, whatever
+ * pens, Hatch Patterns, Line Types and colours draw it. `BackendClient.meshes` gives under it
+ * the triangles of the component's `cutPolygons` and `outlines`. Optional in TypeScript, for
+ * a scene that names none; the core always sends it.
+ */
+geometryKey?: string | null }
 /**
  * A Renovation Status with the colour the floor plan draws its components in (#327).
  */
