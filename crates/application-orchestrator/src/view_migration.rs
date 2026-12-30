@@ -82,14 +82,14 @@ impl Orchestrator {
         let mut branches = Vec::new();
         let mut upstreams = Vec::new();
         for (name, tip) in &tips {
-            let snapshot = self.commit_state(folder, tip)?;
+            let snapshot = self.commit_records(folder, tip)?;
             let code = branch_code_of(&snapshot, name).filter(|_| name != MAIN);
             let upstream = version_control
                 .upstream_commit(folder, name)
                 .map_err(version_control_error)?
                 .filter(|upstream| upstream != tip);
             if let Some(upstream) = upstream {
-                upstreams.push((code.clone(), self.commit_state(folder, &upstream)?));
+                upstreams.push((code.clone(), self.commit_records(folder, &upstream)?));
             }
             branches.push(BranchState {
                 name: name.clone(),
@@ -172,6 +172,17 @@ impl Orchestrator {
         Ok(pending)
     }
 
+    /// The project state of the commit `commit_id`, made in memory: opening a project writes no
+    /// commit to its folder. In a repository Formwerk did not set up, `.gitignore` need not
+    /// exclude `.cache/`, and it would show as Working Changes.
+    fn commit_records(
+        &self,
+        folder: &Path,
+        commit_id: &str,
+    ) -> Result<ProjectSnapshot, OrchestratorError> {
+        self.commit_state_like(folder, commit_id, &ProjectSnapshot::empty(folder))
+    }
+
     /// The state of `main` in the Remote, if there is no local one.
     fn main_in_remote(&self, folder: &Path) -> Result<Option<ProjectSnapshot>, OrchestratorError> {
         self.version_control
@@ -180,7 +191,7 @@ impl Orchestrator {
             .into_iter()
             .find(|branch| branch.name == MAIN)
             .and_then(|branch| branch.commit_id)
-            .map(|commit| self.commit_state(folder, &commit))
+            .map(|commit| self.commit_records(folder, &commit))
             .transpose()
     }
 
@@ -284,8 +295,8 @@ impl Orchestrator {
         let Some(parent) = parent else {
             return Ok(());
         };
-        let before = self.commit_state(folder, &parent)?;
-        let after = self.commit_state(folder, &tip)?;
+        let before = self.commit_records(folder, &parent)?;
+        let after = self.commit_records(folder, &tip)?;
         let committed: BTreeSet<String> = before
             .records()
             .iter()
