@@ -63,6 +63,10 @@ impl Opening for Window {
         ]
     }
 
+    fn opening_criteria() -> &'static [&'static str] {
+        &["windowType", "typeRef", "host"]
+    }
+
     fn part_materials(resolved: &Value) -> Vec<String> {
         fields::materials(resolved)
     }

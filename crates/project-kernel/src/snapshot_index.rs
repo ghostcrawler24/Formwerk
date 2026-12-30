@@ -13,8 +13,20 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::path::{Path, PathBuf};
 
+use serde_json::Value;
+
+use crate::component::slab::outline::{outline_extent, slab_outline};
+use crate::component_kind::ComponentKind;
 use crate::floor_plan_view::is_floor_plan;
-use crate::representation::{CadAttribute, Object3d, ProjectIndex, ProjectRecord, Storey, View};
+use crate::plane::Point;
+use crate::representation::{
+    CadAttribute, Object3d, ProjectIndex, ProjectRecord, Storey, View, string_field,
+};
+
+/// How far outside the bounds of its outline a slab still counts as near (metres): more than
+/// the tolerance of the plan math, within which a point is on the outline, and than the
+/// rounding of large coordinates.
+const BOUNDS_MARGIN: f64 = 1e-6;
 
 #[derive(Debug)]
 pub(crate) struct SnapshotIndex {
@@ -25,6 +37,8 @@ pub(crate) struct SnapshotIndex {
     hosted_objects: Positions<String>,
     /// The floor plan Views by the ID in their `storeyRef` (#577).
     floor_plan_views: Positions<String>,
+    /// The slabs by the ID in their `references.baseStorey`, in the order of the project.
+    slabs: HashMap<String, Vec<SlabInPlan>>,
     cad_attributes: Positions<String>,
     /// The ID of the one Project Entity of the Project Index in the record at a path; `None`
     /// for a record with several.
@@ -47,12 +61,26 @@ impl SnapshotIndex {
                 .and_modify(|only| *only = None)
                 .or_insert_with(|| Some(entity.id().to_string()));
         }
+        let record_positions = Positions::of(
+            records
+                .iter()
+                .map(|record| Some(record.relative_path().to_path_buf())),
+        );
+        let mut slabs = HashMap::<String, Vec<SlabInPlan>>::new();
+        for (position, object) in objects.iter().enumerate() {
+            if object.kind() != &ComponentKind::Slab {
+                continue;
+            }
+            let json = record_positions
+                .at(object.record_path())
+                .first()
+                .and_then(|record| records[*record].json());
+            if let Some((storey, slab)) = json.and_then(|json| SlabInPlan::of(position, json)) {
+                slabs.entry(storey).or_default().push(slab);
+            }
+        }
         Self {
-            records: Positions::of(
-                records
-                    .iter()
-                    .map(|record| Some(record.relative_path().to_path_buf())),
-            ),
+            records: record_positions,
             storeys: Positions::of(storeys.iter().map(|storey| Some(storey.id().to_string()))),
             objects: Positions::of(objects.iter().map(|object| Some(object.id().to_string()))),
             hosted_objects: Positions::of(
@@ -65,6 +93,7 @@ impl SnapshotIndex {
                     .filter(|_| is_floor_plan(view))
                     .map(str::to_string)
             })),
+            slabs,
             cad_attributes: Positions::of(
                 cad_attributes
                     .iter()
@@ -96,6 +125,17 @@ impl SnapshotIndex {
         self.floor_plan_views.at(storey_id)
     }
 
+    /// The positions of the slabs with the Base Storey `storey_id` that may hold `point` in
+    /// plan: it lies in the bounds of their outline.
+    pub(crate) fn slabs_near(&self, storey_id: &str, point: Point) -> impl Iterator<Item = usize> {
+        self.slabs
+            .get(storey_id)
+            .into_iter()
+            .flatten()
+            .filter(move |slab| slab.may_hold(point))
+            .map(|slab| slab.position)
+    }
+
     pub(crate) fn cad_attributes(&self, id: &str) -> &[usize] {
         self.cad_attributes.at(id)
     }
@@ -104,6 +144,41 @@ impl SnapshotIndex {
     /// several.
     pub(crate) fn only_entity(&self, path: &Path) -> Option<&str> {
         self.only_entities.get(path)?.as_deref()
+    }
+}
+
+/// Where a slab lies in plan, so that a search for the slab at a point reads and tests only
+/// the few outlines round it.
+#[derive(Debug)]
+struct SlabInPlan {
+    position: usize,
+    /// The least and the greatest x and y of its outline with its arcs.
+    min: Point,
+    max: Point,
+}
+
+impl SlabInPlan {
+    /// The ID of the Base Storey of the slab `json` at `position`, and where it lies; `None`
+    /// without a Base Storey or a readable outline.
+    fn of(position: usize, json: &Value) -> Option<(String, Self)> {
+        let storey = string_field(json.get("references")?, "baseStorey")?;
+        let mut min = [f64::INFINITY; 2];
+        let mut max = [f64::NEG_INFINITY; 2];
+        for point in outline_extent(&slab_outline(json)?) {
+            for axis in 0..2 {
+                min[axis] = min[axis].min(point[axis]);
+                max[axis] = max[axis].max(point[axis]);
+            }
+        }
+        Some((storey.to_string(), Self { position, min, max }))
+    }
+
+    /// Whether `point` lies in the bounds, a little wider ([`BOUNDS_MARGIN`]).
+    fn may_hold(&self, point: Point) -> bool {
+        (0..2).all(|axis| {
+            point[axis] >= self.min[axis] - BOUNDS_MARGIN
+                && point[axis] <= self.max[axis] + BOUNDS_MARGIN
+        })
     }
 }
 

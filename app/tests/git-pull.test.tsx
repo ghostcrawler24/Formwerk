@@ -196,6 +196,9 @@ test("Pull auf main: die eigene neue Wand rückt nach, das Hinweisband nennt es 
   expect(history.status === "ok" && history.data[0].description).toBe("- wall-002 heißt jetzt wall-003");
   // The tab „Merge“ came to the front; back in „Git“ the band is still there.
   const left = screen.getByRole("complementary", { name: "Linkes Panel" });
+  await waitFor(() =>
+    expect(within(left).getByRole("tab", { name: "Merge" })).toHaveAttribute("aria-selected", "true"),
+  );
   fireEvent.click(within(left).getByRole("tab", { name: "Git" }));
   const still = within(gitPanel()).getByRole("note", { name: "Neue Nummern" });
   expect(still).toHaveTextContent("wall-002 → wall-003");

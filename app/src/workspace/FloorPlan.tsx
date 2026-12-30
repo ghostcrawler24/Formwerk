@@ -33,7 +33,7 @@ import { PetPalette } from "./PetPalette";
 import { PointerInput } from "./PointerInput";
 import { usePointerState } from "./PointerState";
 import { SegmentPalette } from "./SegmentPalette";
-import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { branchColour } from "./BranchViews";
 import { StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
@@ -185,14 +185,9 @@ export function FloorPlan({
     storeys,
     onChanged,
   });
-  // The point of the project the plan was last moved to by the panel *Prüfung* (#347).
-  const [centreOn, setCentreOn] = useState<{ point: ProjectPoint; signal: number } | null>(null);
-  useSelectionTarget(selectionTargets, storey.id, tools.selection, tools.within, (entityId) => {
-    const point = placeOf(scene, entityId);
-    if (point !== null) {
-      setCentreOn((last) => ({ point, signal: (last?.signal ?? 0) + 1 }));
-    }
-  });
+  // The components a panel or an entry of the AI last moved the plan to (#347, #522).
+  const [revealed, reveal] = useReveal((entityId) => placeOf(scene, entityId));
+  useSelectionTarget(selectionTargets, storey.id, tools.selection, tools.within, reveal);
   const { userOrigin } = aids;
   // Where the last click in the plan was, in px from its top left corner, for the Pet
   // Palette, which a click there opens; a click on the palette itself is none in the plan.
@@ -321,7 +316,7 @@ export function FloorPlan({
           onDrag={tools.onDrag}
           onScale={followScale}
           showAllSignal={showAllSignal}
-          centreOn={centreOn}
+          reveal={revealed}
           onView={setCamera}
         />
         <CommentBubbles

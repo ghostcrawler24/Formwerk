@@ -70,3 +70,7 @@ Jedes Adapter-Crate prüft seine Übersetzung in `tests/contract.rs` mit einem F
 - **Vorgang, der nicht endet:** libgit2 setzt unter Windows (WinHTTP) kein Zeitlimit für Senden und Empfangen und bietet keines an, ein stummer Server hält Fetch also offen. Nach 60 s gibt das Installieren auf („… läuft noch. Versuche es noch einmal …“), statt ihn abzuschneiden oder ewig zu warten.
 - **Signierte Version:** `requireSignedVersion` ist an. Die Signatur muss die Version nennen, die `latest.json` ankündigt; sonst könnte eine veränderte `latest.json` ein älteres, echt signiertes Paket als neues ausgeben. `tauri build` signiert so, von Hand braucht `tauri signer sign` die Option `--app-version`.
 - **Zeitlimit:** Die 30 s gelten nur für die Prüfung, nicht für den Download.
+
+## Nachtrag 29.12.2026: OpenAI über die Responses API (M23, [#566](https://github.com/ghostcrawler24/Formwerk/issues/566))
+
+`ai-openai` übersetzt seitdem für zwei APIs: Aufträge an OpenAI selbst gehen über die **Responses API** (`responses.rs`), weil dessen aktuelle Modelle nur dort Werkzeuge aufrufen; lokale OpenAI-kompatible Server weiter über **Chat Completions** (`request.rs`, `response.rs`), weil sie die verbreitete Schnittstelle solcher Server ist. Der Zuschnitt oben bleibt: ein Adapter-Crate, reine Übersetzung um `Transport`, Netz nur über `ai-http`. Die Vertragstests stehen je API in `tests/responses.rs` und `tests/contract.rs`.

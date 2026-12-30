@@ -39,6 +39,7 @@ use types::ComponentTypes;
 use crate::component_kind::{ComponentKind, ComponentRole};
 use crate::derived_outputs::BoundingBox;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::plan_area::PlanPart;
 use crate::polygon::Vertex;
 use crate::side_surfaces::SurfaceSide;
 use crate::validation::ValidationDiagnostic;
@@ -140,6 +141,13 @@ pub trait ComponentModule: Sync {
     /// before. `None` if it stays as it is, also where a value it needs is unreadable.
     fn mirror_hosted(&self, _json: &Value, _host: &Value) -> Option<Value> {
         None
+    }
+
+    /// The fields of a criterion („Nach Kriterien auswählen“) that a component of the kind has
+    /// a value for, beside those every component has, e.g. `host` of a window; see
+    /// [`crate::criterion_fields`]. None for a kind without.
+    fn criteria(&self) -> &'static [&'static str] {
+        &[]
     }
 
     /// The standard value of each parameter of [`ComponentModule::parameter_list`] in
@@ -264,6 +272,16 @@ pub trait ComponentModule: Sync {
     /// ([`crate::derive_project_outputs`]): by default its CAD Attributes and its host.
     fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
         cache_inputs::output_inputs(snapshot, json)
+    }
+
+    /// Where the body of the component `json` lies in plan (#520), for the criteria
+    /// `insideArea` and `touchesArea`: one part or more, none where its values are unreadable.
+    /// The rectangle of its bounding box for a kind that does not know better.
+    fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
+        self.bounding_box(snapshot, json)
+            .iter()
+            .map(PlanPart::of_box)
+            .collect()
     }
 
     /// The quantities of the component `json` by name, e.g. `length` and `volume` of a wall,

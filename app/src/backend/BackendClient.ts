@@ -139,12 +139,14 @@ export type { AvailableUpdate } from "./bindings";
 export type { AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderEnded, AiOrderStatus } from "./bindings";
 export type { AiFile, AiOrderAttachments } from "./bindings";
 export type { AiEntryChange, AiEntryStatus, AiSetEntry } from "./bindings";
+export type { AiPatch, AiPatchedEntry, AiPatchedField } from "./bindings";
 export type { AiAccount, AiKeyCheck, AiServer } from "./bindings";
 export type { AiDecision, AiOpenEntry, AiOpenSet, AiPreview, AiProposed } from "./bindings";
 export type { AiChatRecord, AiChatSummary, AiModel, AiProviderInfo } from "./bindings";
 export type { AiLockAnswer, AiLockQuestion } from "./bindings";
 export type { BackendProgress, ProgressAction } from "./bindings";
-export type { AiOrderUsage, AiPrice, AiPriceList, AiUsage, AiUsageRow } from "./bindings";
+export type { AiDirective, AiDirectiveList, AiDirectiveScope, AiMemory } from "./bindings";
+export type { AiOrderUsage, AiPrice, AiPriceList, AiRates, AiUsage, AiUsageRow } from "./bindings";
 
 /** The commands generated from Rust, each with the documentation of its Tauri command. */
 type Commands = typeof commands;

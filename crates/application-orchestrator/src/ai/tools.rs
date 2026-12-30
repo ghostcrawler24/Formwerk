@@ -1,18 +1,23 @@
-//! The tools of the AI (Tool Use), each with its JSON Schema, and running them on the
-//! orchestrator. Reading tools are offered in every mode; tools that change the project
-//! come with the modes Approval and Full Access.
+//! Formwerk's own tools of the AI (Tool Use) for the AI Command Registry (`registry.rs`):
+//! the reading ones with their JSON Schema and what they do on the orchestrator, then the
+//! writing ones of `proposal.rs`, `patch.rs` and `memory.rs`.
 
-use ai_provider::{AiTool, AiToolCall, AiToolResult};
+use std::collections::HashSet;
+
+use ai_provider::AiTool;
+use project_kernel::{Object3d, ProjectSnapshot};
 use serde_json::{Map, Value, json};
 
-use super::context::overview;
+use super::context::{key_values, overview};
 use super::docs::describe;
-use super::ids::{path_with_record_ids, with_record_ids};
-use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file};
-use super::{AiChatLine, AiMode};
-use crate::{Criterion, Orchestrator, ValueOrigin};
+use super::ids::path_with_record_ids;
+use super::project_files::{MAX_FILE_BYTES, READ_PLACES, read_file, shown};
+use super::registry::{AiProjectReader, AiToolAnswer, RegisteredAiTool, current_ids};
+use crate::parameters::object_parameters_of;
+use crate::{Criterion, OrchestratorError, ValueOrigin};
 
-/// „Übersicht“: the overview of the model, as in the system text, but as it is now.
+/// „Übersicht“: the overview of the model, as in the system text, but as it is now, with the
+/// proposals of the order (#564).
 const OVERVIEW: &str = "overview";
 /// „Bauteil lesen“: the parameters of one component.
 const READ_COMPONENT: &str = "read_component";
@@ -24,96 +29,89 @@ pub(crate) const READ_PROJECT_FILE: &str = "read_project_file";
 /// „Typ beschreiben“ (#286): the fields and rules of a type, or a term, as Markdown.
 pub(crate) const DESCRIBE_TYPE: &str = "describe_type";
 
-/// The tools offered to the AI in `mode`; in Ask only the reading ones. With the patch
-/// prototype `patch` (#289) on, Approval and Full Access also offer `propose_patch`.
-pub(crate) fn offered(mode: AiMode, patch: bool) -> Vec<AiTool> {
-    match mode {
-        AiMode::Ask => reading_tools(),
-        AiMode::FullAccess | AiMode::Approval => [reading_tools(), changing_tools(patch)].concat(),
-    }
-}
-
-/// Of `tools`, those `limit` names, in their order (#290); all of them without a limit.
-pub(crate) fn limited(tools: Vec<AiTool>, limit: Option<&[String]>) -> Vec<AiTool> {
-    match limit {
-        Some(limit) => tools
-            .into_iter()
-            .filter(|tool| limit.contains(&tool.name))
-            .collect(),
-        None => tools,
-    }
-}
-
-/// The tools that change the project, for Approval and Full Access: „Änderung
-/// vorschlagen“, run by the AI Change Set of the order, and with `patch` „Patch
-/// vorschlagen“ of the patch prototype, run by the patches of the order; neither by
-/// [`run`].
-fn changing_tools(patch: bool) -> Vec<AiTool> {
-    let mut tools = vec![super::proposal::tool()];
-    if patch {
-        tools.push(super::patch::tool());
-    }
-    tools
-}
-
-/// The tools that only read, for every mode.
-fn reading_tools() -> Vec<AiTool> {
+/// Formwerk's own tools, in the order the AI gets them: the reading ones, then „Änderung
+/// vorschlagen“, „Patch vorschlagen“ and „Merken“. A new tool is an entry here.
+pub(super) fn own() -> Vec<RegisteredAiTool> {
     vec![
-        AiTool {
-            name: OVERVIEW.to_string(),
-            description: "Übersicht des Modells, wie sie jetzt ist: Storeys und Bauteile mit ID, \
-                          Typ, Name, Beschreibung, Host-Baum, Kennwerten und Meldungen der Prüfung \
-                          (findings; alle Parameter: read_component)."
-                .to_string(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {},
-                "additionalProperties": false,
-            }),
-        },
-        AiTool {
-            name: READ_COMPONENT.to_string(),
-            description: "Liest die Parameter eines Bauteils (Längen in Metern, Winkel in Grad); \
-                          bei Fenster und Tür mit Typ auch, welche Werte aus dem Typ kommen \
-                          (fromType) und welche es überschreibt (overridden)."
-                .to_string(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "description": "ID des Bauteils, z. B. wall-001",
-                    },
-                },
-                "required": ["id"],
-                "additionalProperties": false,
-            }),
-        },
-        select_by_criteria_tool(),
-        read_project_file_tool(),
-        AiTool {
-            name: DESCRIBE_TYPE.to_string(),
-            description: "Beschreibt einen Typ als Markdown mit Feldern (Schlüssel, Art, Einheit, \
-                          Grenzen, Standard) und Regeln: eine Bauteilart (z. B. wall, window), \
-                          eine Attributart (z. B. layer, assembly), project, storeys oder einen \
-                          Befehl von propose_change (z. B. createWall), ids (Main ID, \
-                          Branch ID, branchId); oder schlägt einen Begriff nach (z. B. \
-                          Subblock, Bezugsseite). Ein unbekannter Name liefert die Liste der \
-                          bekannten."
-                .to_string(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "description": "Name des Typs oder Begriffs, z. B. wall",
-                    },
-                },
-                "required": ["name"],
-                "additionalProperties": false,
-            }),
-        },
+        RegisteredAiTool::own_reading(overview_tool(), read_overview),
+        RegisteredAiTool::own_reading(read_component_tool(), read_component),
+        RegisteredAiTool::own_reading(select_by_criteria_tool(), select_by_criteria),
+        RegisteredAiTool::own_reading(read_project_file_tool(), read_project_file),
+        RegisteredAiTool::own_reading(describe_type_tool(), describe_type),
+        super::help::registered(),
+        super::recall::registered(),
+        super::proposal::registered(),
+        super::patch::registered(),
+        super::memory::registered(),
     ]
+}
+
+/// The tool „Übersicht“: the overview of the model as it is now.
+fn overview_tool() -> AiTool {
+    AiTool {
+        name: OVERVIEW.to_string(),
+        description: "Übersicht des Modells, wie es jetzt ist, samt deinen gültigen, noch nicht \
+                      angewendeten Einträgen: Storeys und Bauteile mit ID, Typ, Name, \
+                      Beschreibung, Host-Baum, Kennwerten und Meldungen der Prüfung \
+                      (findings; alle Parameter: read_component)."
+            .to_string(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false,
+        }),
+    }
+}
+
+/// The tool „Bauteil lesen“: the parameters of one component.
+fn read_component_tool() -> AiTool {
+    AiTool {
+        name: READ_COMPONENT.to_string(),
+        description: "Liest die Parameter eines Bauteils (Längen in Metern, Winkel in Grad), auch \
+                      die eines Bauteils, das du in diesem Auftrag vorgeschlagen hast; \
+                      bei Fenster und Tür mit Typ auch, welche Werte aus dem Typ kommen \
+                      (fromType) und welche es überschreibt (overridden). keyValues nennt \
+                      Kennwerte, die kein Parameter sind, z. B. die Höhen der Ober- und \
+                      Unterkante einer Decke (top, bottom)."
+            .to_string(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "description": "ID des Bauteils, z. B. wall-001",
+                },
+            },
+            "required": ["id"],
+            "additionalProperties": false,
+        }),
+    }
+}
+
+/// The tool „Typ beschreiben“ (#286): a type or a term as Markdown.
+fn describe_type_tool() -> AiTool {
+    AiTool {
+        name: DESCRIBE_TYPE.to_string(),
+        description: "Beschreibt einen Typ als Markdown mit Feldern (Schlüssel, Art, Einheit, \
+                      Grenzen, Standard) und Regeln: eine Bauteilart (z. B. wall, window), \
+                      eine Attributart (z. B. layer, assembly), project, storeys oder einen \
+                      Befehl von propose_change (z. B. createWall), ids (Main ID, \
+                      Branch ID, branchId); oder schlägt einen Begriff nach (z. B. \
+                      Subblock, Bezugsseite). Ein unbekannter Name liefert die Liste der \
+                      bekannten."
+            .to_string(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "Name des Typs oder Begriffs, z. B. wall",
+                },
+            },
+            "required": ["name"],
+            "additionalProperties": false,
+        }),
+    }
 }
 
 /// The tool „Projektdatei lesen“ (#285): the text of a file of the project as the open
@@ -123,7 +121,8 @@ fn read_project_file_tool() -> AiTool {
         name: READ_PROJECT_FILE.to_string(),
         description: format!(
             "Liest den Text einer Datei des Projekts, wie das offene Projekt sie jetzt hat \
-             (auch mit Änderungen, die noch nicht gesichert sind). Erlaubt sind {}; höchstens \
+             (auch mit Änderungen, die noch nicht gesichert sind, und mit deinen gültigen \
+             Einträgen). Erlaubt sind {}; höchstens \
              {} KB je Datei. Ein Block liegt in objects/<ID>/object.json, ein Subblock (z. B. \
              ein Fenster) im Ordner seines Hosts in objects/<Host-ID>/<ID>.json. Ändert nichts \
              am Projekt.",
@@ -150,7 +149,9 @@ fn select_by_criteria_tool() -> AiTool {
     AiTool {
         name: SELECT_BY_CRITERIA.to_string(),
         description: "Wählt die Bauteile aus, auf die alle Kriterien zutreffen (ohne Kriterien: \
-                      alle), in der aktiven View des Nutzers und gibt ihre IDs zurück. Bauteile \
+                      alle), in der aktiven View des Nutzers und gibt ihre IDs zurück. Markiert \
+                      nur, was es im Projekt gibt; Treffer, die nur vorgeschlagen sind, \
+                      nennt die Antwort unter proposed. Bauteile \
                       auf ausgeblendeten oder gesperrten Layern fehlen. Ändert nichts am Projekt. \
                       Felder: type (Bauteilart: wall, slab, window, door, freeform für eine \
                       Freiform, genericObject für ein Objekt), layer (Layer-ID), assembly \
@@ -161,12 +162,21 @@ fn select_by_criteria_tool() -> AiTool {
                       floor), windowType und doorType (ID des Fenster- bzw. Türtyps), typeRef \
                       (ID eines Fenster- oder Türtyps, null für ohne Typ), host (ID der Wand, \
                       in der ein Fenster oder eine Tür steht), id (ID des Bauteils, die Main ID \
-                      oder die Branch ID, die es vorher hatte). Vergleiche: is und isNot; für \
+                      oder die Branch ID, die es vorher hatte), connectedTo (ID einer Wand: die \
+                      Wände, die mit ihr an einer Ecke oder einem T-Anschluss verbunden sind; \
+                      null: ohne Verbindung), insideArea (ganz in einem Bereich des Grundrisses) \
+                      und touchesArea (ganz oder teilweise darin, auch nur am Rand berührt). Ein \
+                      Bereich gilt für alle Storeys; es zählt der Körper im Grundriss, bei \
+                      Fenster und Tür ihr Stück der Wand, bei der Decke der Umriss ohne \
+                      Aussparungen. Vergleiche: is und isNot; für \
                       height und thickness auch lessThan und greaterThan; für name und id auch \
                       contains (ohne Groß-/Kleinschreibung). \
                       Der Wert ist Text für type, storey, name, renovationStatus, function und id, \
                       eine ID für layer, assembly, buildingMaterial, windowType, doorType, \
-                      typeRef und host, eine Zahl für height und thickness."
+                      typeRef, host und connectedTo, eine Zahl für height und thickness, für \
+                      insideArea und touchesArea eine Liste von Punkten [x, y] in Metern: zwei \
+                      gegenüberliegende Ecken eines Rechtecks, z. B. [[0, 0], [5, 4]], oder die \
+                      Ecken eines Polygons der Reihe nach."
             .to_string(),
         input_schema: json!({
             "type": "object",
@@ -179,18 +189,15 @@ fn select_by_criteria_tool() -> AiTool {
                         "properties": {
                             "field": {
                                 "type": "string",
-                                "enum": [
-                                    "type", "layer", "assembly", "buildingMaterial", "storey",
-                                    "height", "thickness", "name", "renovationStatus", "function",
-                                    "windowType", "doorType", "typeRef", "host", "id"
-                                ],
+                                "enum": super::commands::criteria(),
                             },
                             "operator": {
                                 "type": "string",
                                 "enum": ["is", "isNot", "lessThan", "greaterThan", "contains"],
                             },
                             "value": {
-                                "description": "Text, ID oder Zahl, je nach Feld; null für keine ID.",
+                                "description": "Text, ID, Zahl oder Liste von Punkten [x, y], \
+                                                je nach Feld; null für keine ID.",
                             },
                         },
                         "required": ["field", "operator", "value"],
@@ -207,85 +214,59 @@ fn select_by_criteria_tool() -> AiTool {
     }
 }
 
-/// What running a tool call gave: the result for the AI and the line for the chat.
-pub(crate) struct ToolRun {
-    pub(crate) result: AiToolResult,
-    pub(crate) line: AiChatLine,
-    /// The IDs the call selected for the active view, if it was a selection.
-    pub(crate) select: Option<Vec<String>>,
+/// „Übersicht“: the overview of the model as JSON, and the line „Übersicht gelesen“.
+fn read_overview(
+    project: &AiProjectReader<'_>,
+    _arguments: &Value,
+) -> Result<AiToolAnswer, String> {
+    let (snapshot, report) = project.state().map_err(|error| error.to_string())?;
+    Ok(AiToolAnswer::new(
+        overview(snapshot, report),
+        "Übersicht gelesen",
+    ))
 }
 
-/// Runs `call` on `orchestrator`, which has an open project. A call the tools cannot run
-/// (an unknown tool, a missing argument, an unknown component) is a result with
-/// `is_error` for the AI to read, never an error of the order.
-pub(crate) fn run(orchestrator: &Orchestrator, call: &AiToolCall) -> ToolRun {
-    let mut select = None;
-    // A component may be named by either form of its ID; the tools see the ID its records
-    // have (#462, #453).
-    let current = || match orchestrator.current_project() {
-        Ok(project) => with_record_ids(&project.id_aliases, &call.arguments),
-        Err(_) => call.arguments.clone(),
-    };
-    let outcome = match call.name.as_str() {
-        OVERVIEW => orchestrator
+/// Why something of the project cannot be read, before „es“ or „sie“.
+const DELETED_BY_PROPOSAL: &str = "dein Vorschlag löscht";
+
+/// Whether a proposal of the order deletes the component `id`: the open project has it, the
+/// state `snapshot` that `project` reads does not.
+fn deleted_by_proposal(
+    project: &AiProjectReader<'_>,
+    snapshot: &ProjectSnapshot,
+    id: &str,
+) -> bool {
+    let has_it = |snapshot: &ProjectSnapshot| snapshot.first_object(id).is_some();
+    !has_it(snapshot)
+        && project
+            .orchestrator()
             .current_project()
-            .map(|project| {
-                let rechecked = orchestrator.rechecked(project);
-                let (snapshot, report) = project.state_or(rechecked.as_deref());
-                (overview(snapshot, report), "Übersicht gelesen".to_string())
-            })
-            .map_err(|error| error.to_string()),
-        READ_COMPONENT => read_component(orchestrator, &current()),
-        SELECT_BY_CRITERIA => {
-            select_by_criteria(orchestrator, &current()).map(|(content, done, ids)| {
-                select = Some(ids);
-                (content, done)
-            })
-        }
-        READ_PROJECT_FILE => read_project_file(orchestrator, &call.arguments),
-        DESCRIBE_TYPE => describe_type(orchestrator, &call.arguments),
-        name => Err(format!("Unbekanntes Werkzeug „{name}“")),
-    };
-    // A failed call tells the AI and the chat the same message.
-    let (content, line, ok) = match outcome {
-        Ok((content, done)) => (content, done, true),
-        Err(message) => (message.clone(), message, false),
-    };
-    ToolRun {
-        result: AiToolResult {
-            call_id: call.id.clone(),
-            content,
-            is_error: !ok,
-        },
-        line: AiChatLine::System { ok, text: line },
-        select,
-    }
+            .is_ok_and(|open| has_it(&open.snapshot))
 }
 
 /// „Bauteil lesen“: the ID, type and parameters of the component `arguments.id` as JSON,
 /// and the line „Bauteil … gelesen“. The parameters of a window or door with a type are the
 /// values as they resolve with it; `fromType` names the keys whose value comes from the type,
-/// `overridden` those whose value of the type it overrides (Story 43).
+/// `overridden` those whose value of the type it overrides (Story 43), and `keyValues` the
+/// Kennwerte of the overview that are no parameter.
 fn read_component(
-    orchestrator: &Orchestrator,
+    project: &AiProjectReader<'_>,
     arguments: &Value,
-) -> Result<(String, String), String> {
+) -> Result<AiToolAnswer, String> {
+    let arguments = current_ids(project.orchestrator(), arguments);
     let Some(id) = arguments.get("id").and_then(Value::as_str) else {
         return Err("read_component braucht die ID eines Bauteils (id).".to_string());
     };
     let not_read = |message: String| format!("Bauteil {id} nicht gelesen: {message}");
-    let snapshot = &orchestrator
-        .current_project()
-        .map_err(|error| not_read(error.to_string()))?
-        .snapshot;
-    let parameters = orchestrator
-        .object_parameters(&[id.to_string()])
+    let (snapshot, _) = project
+        .state()
         .map_err(|error| not_read(error.to_string()))?;
-    let object_type = snapshot
-        .objects()
-        .iter()
-        .find(|object| object.id() == id)
-        .map(|object| object.object_type());
+    if deleted_by_proposal(project, snapshot, id) {
+        return Err(not_read(format!("{DELETED_BY_PROPOSAL} es")));
+    }
+    let parameters = object_parameters_of(snapshot, &[id.to_string()])
+        .map_err(|error| not_read(error.to_string()))?;
+    let object_type = snapshot.first_object(id).map(|object| object.object_type());
     // The values of the type of a window or door with a type (#434): which come from the type
     // and which it overrides.
     let keys_from = |origin: ValueOrigin| -> Vec<&str> {
@@ -309,45 +290,72 @@ fn read_component(
         content["fromType"] = json!(from_type);
         content["overridden"] = json!(overridden);
     }
-    Ok((content.to_string(), format!("Bauteil {id} gelesen")))
+    // What the overview says of it beyond its parameters, e.g. the top and bottom of a slab.
+    let further: Map<String, Value> = snapshot
+        .first_object(id)
+        .map(|object| key_values(snapshot, object))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(key, _)| !parameters.iter().any(|parameter| parameter.key == *key))
+        .collect();
+    if !further.is_empty() {
+        content["keyValues"] = Value::Object(further);
+    }
+    Ok(AiToolAnswer::new(
+        content.to_string(),
+        format!("Bauteil {id} gelesen"),
+    ))
 }
 
 /// „Projektdatei lesen“: the text of the file `arguments.path` from the snapshot of the
-/// open project, and the line „Datei … gelesen“. A path outside the allowed places, a
-/// missing or a too large file is a message for the AI.
+/// open project with the proposals of the order, as the next AI Patch finds it, and the line
+/// „Datei … gelesen“. A path outside the allowed places, a missing or a too large file is a
+/// message for the AI.
 fn read_project_file(
-    orchestrator: &Orchestrator,
+    project: &AiProjectReader<'_>,
     arguments: &Value,
-) -> Result<(String, String), String> {
+) -> Result<AiToolAnswer, String> {
     let Some(path) = arguments.get("path").and_then(Value::as_str) else {
         return Err("read_project_file braucht den Pfad einer Datei (path).".to_string());
     };
-    let project = orchestrator
-        .current_project()
-        .map_err(|error| format!("Datei {path} nicht gelesen: {error}"))?;
+    let not_read = |error: OrchestratorError| format!("Datei {path} nicht gelesen: {error}");
+    let open = project.orchestrator().current_project().map_err(not_read)?;
+    let (snapshot, _) = project.state().map_err(not_read)?;
     // A path may name the component by either form of its ID (#453).
-    let path = path_with_record_ids(&project.id_aliases, path);
-    let (shown, text) = read_file(&project.snapshot, &path)?;
-    Ok((text, format!("Datei {shown} gelesen")))
+    let path = path_with_record_ids(&open.id_aliases, path);
+    let (shown, text) = read_file(snapshot, &path).map_err(|message| {
+        let deleted = open
+            .snapshot
+            .objects()
+            .iter()
+            .filter(|object| shown(object.record_path()) == path)
+            .any(|object| deleted_by_proposal(project, snapshot, object.id()));
+        if deleted {
+            format!("Datei {path} nicht gelesen: {DELETED_BY_PROPOSAL} sie")
+        } else {
+            message
+        }
+    })?;
+    Ok(AiToolAnswer::new(text, format!("Datei {shown} gelesen")))
 }
 
 /// „Typ beschreiben“: the description of the type `arguments.name` ([`describe`]), with the
-/// standard values of the open project, and the line „Typ … beschrieben“. An unknown name
+/// standard values of the project, and the line „Typ … beschrieben“. An unknown name
 /// gives the list of the known ones, for the AI to choose from, not an error.
-fn describe_type(
-    orchestrator: &Orchestrator,
-    arguments: &Value,
-) -> Result<(String, String), String> {
+fn describe_type(project: &AiProjectReader<'_>, arguments: &Value) -> Result<AiToolAnswer, String> {
     let Some(name) = arguments.get("name").and_then(Value::as_str) else {
         return Err("describe_type braucht den Namen eines Typs (name).".to_string());
     };
-    let snapshot = orchestrator
+    // A type is no state of the model: the standard values come from the open project, and the
+    // answer says nothing about proposals.
+    let snapshot = project
+        .orchestrator()
         .current_project()
         .ok()
         .map(|project| &project.snapshot);
     Ok(match describe(name, snapshot) {
-        Ok(text) => (text, format!("Typ {name} beschrieben")),
-        Err(known) => (
+        Ok(text) => AiToolAnswer::new(text, format!("Typ {name} beschrieben")),
+        Err(known) => AiToolAnswer::new(
             known,
             format!("Typ {name} unbekannt, Liste der Typen gelesen"),
         ),
@@ -356,11 +364,15 @@ fn describe_type(
 
 /// „Nach Kriterien auswählen“: the IDs that `arguments.criteria` (all components without)
 /// hit, with `arguments.storey` only those of that Storey, as JSON for the AI, the line
-/// „n Bauteile ausgewählt“ and the IDs. It reads only: nothing changes, nothing is logged.
+/// „n Bauteile ausgewählt“ and the IDs. The criteria hold for the state with the proposals of
+/// the order (#564); a hit that only a proposal has cannot be selected and stands under
+/// `proposed` instead. It reads only: nothing changes, nothing is logged.
 fn select_by_criteria(
-    orchestrator: &Orchestrator,
+    project: &AiProjectReader<'_>,
     arguments: &Value,
-) -> Result<(String, String, Vec<String>), String> {
+) -> Result<AiToolAnswer, String> {
+    let orchestrator = project.orchestrator();
+    let arguments = current_ids(orchestrator, arguments);
     let not_selected =
         |message: String| format!("Auswahl nach Kriterien fehlgeschlagen: {message}");
     let criteria: Vec<Criterion> = match arguments.get("criteria") {
@@ -376,14 +388,32 @@ fn select_by_criteria(
         Some(Value::String(storey)) => Some(storey.as_str()),
         Some(_) => return Err(not_selected("storey braucht eine ID als Text".to_string())),
     };
-    let ids = orchestrator
-        .select_by_criteria(&criteria, storey)
+    let (snapshot, _) = project
+        .state()
         .map_err(|error| not_selected(error.to_string()))?;
+    let hits = orchestrator
+        .select_by_criteria_in(snapshot, &criteria, storey)
+        .map_err(|error| not_selected(error.to_string()))?;
+    let open = orchestrator
+        .current_project()
+        .map_err(|error| not_selected(error.to_string()))?;
+    let in_project: HashSet<&str> = open.snapshot.objects().iter().map(Object3d::id).collect();
+    let (ids, proposed): (Vec<String>, Vec<String>) = hits
+        .into_iter()
+        .partition(|id| in_project.contains(id.as_str()));
     let count = ids.len();
-    let line = match count {
+    let mut line = match count {
         1 => "1 Bauteil ausgewählt".to_string(),
         count => format!("{count} Bauteile ausgewählt"),
     };
-    let content = json!({ "count": count, "ids": ids }).to_string();
-    Ok((content, line, ids))
+    let mut content = json!({ "count": count, "ids": ids });
+    if !proposed.is_empty() {
+        line.push_str(&format!(" ({} Treffer nur vorgeschlagen)", proposed.len()));
+        content["proposed"] = json!(proposed);
+        content["note"] = json!(
+            "Die Bauteile unter proposed sind nur vorgeschlagen und darum nicht markiert. \
+             Sag das dem Nutzer; schlage sie nicht noch einmal vor."
+        );
+    }
+    Ok(AiToolAnswer::new(content.to_string(), line).selecting(ids))
 }

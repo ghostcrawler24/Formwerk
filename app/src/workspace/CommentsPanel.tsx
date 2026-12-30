@@ -92,7 +92,7 @@ export function CommentsPanel({
     target?.select(thread.objectRefs, "replace");
     const first = thread.objectRefs[0];
     if (first !== undefined) {
-      target?.reveal?.(first);
+      target?.reveal?.([first]);
     }
   };
 

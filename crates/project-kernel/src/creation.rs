@@ -3,7 +3,9 @@
 //! Attributes under `cad/`, the floor plan View of its Storey under `views/` and
 //! `id-counters.json` with the counters of their IDs. Git is not part of the kernel.
 
+use std::collections::hash_map::RandomState;
 use std::fs;
+use std::hash::{BuildHasher, Hasher};
 use std::path::Path;
 
 use serde::Serialize;
@@ -24,7 +26,8 @@ const GROUND_NAME: &str = "Erdgeschoss";
 /// from there.
 ///
 /// `project.json` takes the folder name as project name and derives the project
-/// ID from it; `storeys.json` holds the one Storey `storey-ground` „Erdgeschoss“
+/// ID from it, with a random ending, so that another project in a folder of the same name
+/// has another ID; `storeys.json` holds the one Storey `storey-ground` „Erdgeschoss“
 /// at elevation 0.0 with the Storey height 3.0. The standard set of CAD Attributes goes to
 /// `cad/` and the floor plan View of the Storey (#577) to `views/view-001/`, with IDs given
 /// out through `id-counters.json`. A folder with any entry is
@@ -137,7 +140,8 @@ fn folder_name(folder: &Path) -> std::io::Result<String> {
 
 /// `project-` plus the folder name in lower case, with umlauts and ß transliterated
 /// first (ä → ae, ö → oe, ü → ue, ß → ss) and every run of characters other than
-/// a–z and 0–9 joined into one `-`, without `-` at either end of the name part.
+/// a–z and 0–9 joined into one `-`, without `-` at either end of the name part; then `-` and
+/// six random hex digits. A folder name without any of these characters has no name part.
 fn project_id(folder_name: &str) -> String {
     let mut transliterated = String::new();
     for character in folder_name.to_lowercase().chars() {
@@ -155,8 +159,12 @@ fn project_id(folder_name: &str) -> String {
     let words = transliterated
         .split(|character: char| !matches!(character, 'a'..='z' | '0'..='9'))
         .filter(|word| !word.is_empty());
+    // Every `RandomState` gets fresh keys, so the hash of nothing with them is a random number
+    // (as in `IdRandom`).
+    let random = RandomState::new().build_hasher().finish() & 0xff_ffff;
     std::iter::once("project")
         .chain(words)
+        .chain([format!("{random:06x}").as_str()])
         .collect::<Vec<_>>()
         .join("-")
 }

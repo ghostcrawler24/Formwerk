@@ -73,6 +73,46 @@
 }
 ```
 
+## Bedienung
+
+### Wand zeichnen
+<!-- Stichwörter: Wände, Mauer, neue Wand, Methode, Polywand -->
+1. Im Grundriss das Werkzeug **Wand** einschalten (Taste W).
+2. Die **Methode** wählen: an der Palette am Zeiger vor dem ersten Punkt oder im Feld *Methode* der Infobox. Es gibt *Einzeln*, *Polywand*, *Rechteck*, *Gedrehtes Rechteck* und drei Bogenarten.
+3. *Einzeln*: Anfangspunkt klicken, dann Endpunkt. *Polywand*: Punkt für Punkt klicken; Doppelklick oder Enter beendet den Zug, ein Klick auf den ersten Punkt schließt ihn, Backspace nimmt den letzten Punkt zurück.
+Escape bricht ab. Höhe, Dicke oder Aufbau und Bezugsseite der neuen Wand stehen in der Infobox.
+
+### Rechteck aus Wänden zeichnen
+<!-- Stichwörter: rechteckig, Raum, Zimmer, vier Wände, Grundriss -->
+Werkzeug **Wand** (W), Methode *Rechteck*: eine Ecke klicken, dann die gegenüberliegende Ecke. Es entstehen vier verbundene Wände entlang der Achsen des Plans. Für ein schräg liegendes Rechteck die Methode *Gedrehtes Rechteck* nehmen.
+
+### Gedrehtes Rechteck zeichnen (Wand und Decke)
+<!-- Stichwörter: gedreht, schräg, schiefes Rechteck, Winkel, Methode -->
+1. Werkzeug **Wand** (W) oder **Decke** (F) einschalten und als Methode *Gedrehtes Rechteck* wählen (Palette am Zeiger oder Infobox).
+2. Zwei Klicks setzen eine Seite: erster Punkt, dann ihr Endpunkt. So legt man die Drehung fest. Mit gedrückter Shift-Taste rastet die Richtung auf feste Winkel ein; Länge und Winkel lassen sich auch tippen.
+3. Der dritte Klick gibt die Tiefe: den Abstand von der Seite, rechtwinklig dazu, links oder rechts davon.
+Bei der Wand entstehen vier verbundene Wände, bei der Decke ein Umriss. Escape bricht ab.
+
+### Bogenwand zeichnen
+<!-- Stichwörter: gebogen, rund, Kreisbogen, Radius, krümmen -->
+Werkzeug **Wand** (W), Methode *Bogen: Mitte und Radius* (Mittelpunkt, Anfang, Ende), *Bogen: drei Punkte* (Anfang, Punkt auf dem Bogen, Ende) oder *Bogen: tangential* (von einem Wandende in dessen Richtung weiter). In einer *Polywand* wählt die Palette *Segment* am Zeiger je Stück gerade oder Bogen (Tasten G, T, D, R). Eine bestehende gerade Wand krümmt man: auswählen, auf die Bezugslinie klicken und in der Pet Palette *Kante krümmen* wählen.
+
+### Wand verschieben, drehen, spiegeln, kopieren
+<!-- Stichwörter: rotieren, duplizieren, Ecke, Ende verlängern -->
+Zuerst auswählen (Werkzeug *Auswahl*). **Verschieben:** auf den Körper der ausgewählten Wand klicken, dann auf das Ziel. **Drehen:** Strg+E, dann Drehzentrum, Startrichtung, Zielrichtung. **Spiegeln:** Strg+M, dann zwei Punkte der Spiegelachse. **Kopie:** während Verschieben, Drehen oder Spiegeln einmal Strg drücken. **Ecke verschieben:** auf das Ende der Achse klicken, dann auf die neue Lage. Verbundene, mit ausgewählte Wände wandern mit. **Erhöhen** (Höhe über dem Geschoss ändern) wählt man in der Pet Palette am Körper und tippt den Unterschied.
+
+### Reihe von Kopien (Multiplizieren)
+<!-- Stichwörter: mehrere Kopien, Abstand, verteilen, Array -->
+Bauteile auswählen, Strg+U oder *Multiplizieren* in der Pet Palette. Im Dialog die Aktion (Verschieben, Drehen, Spiegeln, Erhöhen), die Anzahl und die Methode (Abstand, Verteilen oder Füllen) wählen. Jede Kopie ist ein eigenes Bauteil.
+
+### Wand stutzen, versetzen, anpassen, teilen
+<!-- Stichwörter: kürzen, abschneiden, verlängern, parallel, trennen, Ecke verbinden, Schnittpunkt -->
+**Stutzen:** Strg+Klick auf den überstehenden Teil einer geraden Wand schneidet ihn bis zur kreuzenden Wand ab. **Versetzen** (parallel verschieben): eine Wand auswählen, auf den Körper klicken und in der Pet Palette *Versetzen* wählen, dann Lage klicken oder Abstand tippen. **Anpassen:** Wände auswählen, Aktion *Anpassen*, dann die Ziel-Wand klicken; sie werden bis dorthin verlängert oder gekürzt. **Schnittpunkt:** zwei Wände auswählen und *Schnittpunkt* wählen, sie treffen sich und sind verbunden. **Teilen:** Aktion *Teilen* und zwei Punkte der Trennlinie, oder auf die Bezugslinie einer ausgewählten Wand klicken (neuer Punkt).
+
+### Wand einstellen (Höhe, Dicke, Aufbau, Bezugsseite)
+<!-- Stichwörter: Eigenschaften, Parameter, Layer, Oberfläche, Geschosshöhe, Doppelklick -->
+Für eine ausgewählte Wand stehen die wichtigsten Werte in der **Infobox**. Alle Einstellungen: Doppelklick auf die Wand oder Strg+T (mehrere Wände gemeinsam). Die *Höhe* kann fest sein oder bis zu einem oberen Geschoss reichen; statt *Dicke* kann ein *Aufbau* mit Schichten gewählt werden. Die Aktion *Bezugsseite* wechselt links, Mitte, rechts. Startwerte neuer Wände: Doppelklick auf den Knopf *Wand*.
+
 ## Neue Wand
 
 Seit M1 legt der Project Kernel eine Wand mit der Änderung **„Wand anlegen“** an (`apply_change`, siehe [Project Kernel](../software-architektur/project-kernel.md#was-der-code-noch-nicht-kann)). Eingabe sind Base Storey (ID), Start- und Endpunkt im Grundriss (x, y in m), Dicke und Höhe (seit M3 alle Parameter des Haupt-Nodes, `parameters`, mit den Schlüsseln der Parameterliste, [#76](https://github.com/ghostcrawler24/Formwerk/issues/76)), seit M2 ([#51](https://github.com/ghostcrawler24/Formwerk/issues/51)) optional je Ende die Wandenden, mit denen die neue Wand verknüpft wird (`connections`, siehe *Ecken und Anschlüsse* oben). Der Kernel

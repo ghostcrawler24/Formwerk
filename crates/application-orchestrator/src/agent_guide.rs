@@ -25,12 +25,13 @@ use project_kernel::{
 };
 use serde_json::{Map, Value, json};
 
+use crate::ai::commands;
 use crate::ai::docs::{self, NameGroup};
 use crate::ai::examples;
 
 /// The version of the Agent-Doku, a whole number, named in the head of `AGENTS.md`. Raise it
 /// with every change of what `AGENTS.md` or `schema/` say.
-pub const AGENT_GUIDE_VERSION: u32 = 16;
+pub const AGENT_GUIDE_VERSION: u32 = 17;
 
 /// The path of the guide below the project folder, as the AI reads it and earlier versions
 /// wrote it.
@@ -151,8 +152,8 @@ pub(crate) fn guide_text() -> String {
         }
     }
     text.push_str(EXAMPLES_INTRODUCTION);
-    for example in examples::all() {
-        text.push_str(&format!("\n### `{}`\n\n", example.command));
+    for (command, example) in commands::examples() {
+        text.push_str(&format!("\n### `{command}`\n\n"));
         text.push_str(&demote(&demote(&examples::describe(example))));
     }
     text.push_str("\n## Begriffe\n\n");

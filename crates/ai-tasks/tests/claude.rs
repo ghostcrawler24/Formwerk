@@ -12,8 +12,6 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use serde_json::Value;
-
 #[path = "../../application-orchestrator/tests/support/mod.rs"]
 mod support;
 
@@ -21,7 +19,7 @@ mod support;
 mod ai_tasks;
 use ai_tasks::{
     Archive, Budget, IDS_VARIABLE, MILESTONE_VARIABLE, Outcome, Run, TEST_PROJECT_FOLDER,
-    TaskStatus, VARIANTS, Variant, run_tasks_in, select, tasks, user_data_folder,
+    TaskStatus, VARIANTS, Variant, run_tasks_in, select, summary, tasks, user_data_folder,
 };
 
 /// The model of the run against Claude, the same before and after M3.8 (spec #279).
@@ -36,7 +34,8 @@ const BUDGET_VARIABLE: &str = "FORMWERK_AI_TASKS_BUDGET_USD";
 /// The environment variable with the API key of Anthropic for the run against Claude.
 const KEY_VARIABLE: &str = "FORMWERK_AI_TASKS_KEY";
 
-/// The environment variable that names the [`Variant`] of the run; without it `heute`.
+/// The environment variable that names the [`Variant`] of the run; without it `harness`, the
+/// tools of the app.
 const VARIANT_VARIABLE: &str = "FORMWERK_AI_VARIANT";
 
 /// The run of the orders against Claude (spec #279, *Testaufträge und Lauf*): not in the CI,
@@ -86,8 +85,8 @@ fn tasks_run_against_claude() {
     };
     let outcomes: Vec<Outcome> = run_tasks_in(&selected.tasks, &run, Some(&archive), |outcome| {
         println!(
-            "{}: {} ({} Werkzeugaufrufe, {} + {} Tokens, {} Reparaturversuche, {:.4} USD; \
-             bisher {:.4} von {:.2} USD)",
+            "{}: {} ({} Werkzeugaufrufe, {} + {} Tokens, größte Anfrage {}, {} \
+             Reparaturversuche, {:.4} USD; bisher {:.4} von {:.2} USD)",
             outcome.id,
             match (outcome.success, outcome.status) {
                 (true, _) => "erreicht",
@@ -97,6 +96,7 @@ fn tasks_run_against_claude() {
             outcome.tool_calls.len(),
             outcome.tokens.input,
             outcome.tokens.output,
+            outcome.largest_request_input,
             outcome.repair_attempts,
             outcome.cost_usd,
             budget.spent_usd(),
@@ -145,10 +145,10 @@ fn budget_from_environment() -> f64 {
         })
 }
 
-/// The variant `FORMWERK_AI_VARIANT` names, `heute` without it; any other name is an error
+/// The variant `FORMWERK_AI_VARIANT` names, `harness` without it; any other name is an error
 /// that lists the variants.
 fn variant_from_environment() -> &'static Variant {
-    let name = std::env::var(VARIANT_VARIABLE).unwrap_or_else(|_| "heute".to_string());
+    let name = std::env::var(VARIANT_VARIABLE).unwrap_or_else(|_| "harness".to_string());
     VARIANTS
         .iter()
         .find(|variant| variant.name == name)
@@ -183,24 +183,4 @@ fn results_folder() -> PathBuf {
         .nth(3)
         .expect("the test program lies in target/<profile>/deps");
     target.join("ai-tasks")
-}
-
-/// The sums over the results of all tasks, with the budget of the run.
-fn summary(outcomes: &[Outcome], budget: &Budget) -> Value {
-    serde_json::json!({
-        "tasks": outcomes.len(),
-        "skipped": outcomes
-            .iter()
-            .filter(|outcome| outcome.status == TaskStatus::Skipped)
-            .count(),
-        "successes": outcomes.iter().filter(|outcome| outcome.success).count(),
-        "toolCalls": outcomes.iter().map(|outcome| outcome.tool_calls.len()).sum::<usize>(),
-        "tokens": {
-            "input": outcomes.iter().map(|outcome| outcome.tokens.input).sum::<u64>(),
-            "output": outcomes.iter().map(|outcome| outcome.tokens.output).sum::<u64>(),
-        },
-        "budgetUsd": budget.limit_usd,
-        "costUsd": outcomes.iter().map(|outcome| outcome.cost_usd).sum::<f64>(),
-        "repairAttempts": outcomes.iter().map(|outcome| outcome.repair_attempts).sum::<u32>(),
-    })
 }

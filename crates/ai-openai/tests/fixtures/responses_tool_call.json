@@ -1,0 +1,26 @@
+{
+  "id": "resp_02",
+  "object": "response",
+  "model": "gpt-6.2-sol",
+  "status": "completed",
+  "output": [
+    { "id": "rs_02", "type": "reasoning", "summary": [], "encrypted_content": "Z2VoZWlt" },
+    {
+      "id": "msg_02",
+      "type": "message",
+      "role": "assistant",
+      "status": "completed",
+      "phase": "commentary",
+      "content": [{ "type": "output_text", "text": "Ich lese die Wand.", "annotations": [] }]
+    },
+    {
+      "id": "fc_01",
+      "type": "function_call",
+      "call_id": "call_01",
+      "name": "read_component",
+      "arguments": "{\"id\": \"wall-001\"}",
+      "status": "completed"
+    }
+  ],
+  "usage": { "input_tokens": 900, "output_tokens": 55 }
+}

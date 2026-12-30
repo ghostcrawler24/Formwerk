@@ -748,14 +748,7 @@ export class Viewport {
    */
   showAll(): void {
     // The bodies of the components, without the width of the pens in the plan.
-    const box = new Box3();
-    for (const object of this.#objects.children) {
-      for (const part of object.children) {
-        if ((part.userData.role ?? "pick") === "pick") {
-          box.expandByObject(part);
-        }
-      }
-    }
+    const box = bodiesBox(this.#objects.children);
     this.#showAllPending = false;
     if (box.isEmpty()) {
       return;
@@ -782,6 +775,40 @@ export class Viewport {
   centerOn(point: ProjectPoint): void {
     this.#centre = { x: point.x, y: point.y };
     this.#updateCamera();
+  }
+
+  /**
+   * Brings the components `entityIds` into view (#522), also those only the proposal has
+   * (see {@link setProposed}): their middle in the middle of the view, which zooms out as far
+   * as it takes to show all of them and never in. `places` are points of them to show too,
+   * e.g. for one that draws nothing (#347). With nothing of them to show, or before the
+   * element has a size, the view stays as it is.
+   */
+  reveal(entityIds: readonly string[], places: readonly ProjectPoint[] = []): void {
+    const wanted = new Set(entityIds);
+    const box = bodiesBox(
+      [...this.#objects.children, ...this.#proposed.group.children].filter((object) =>
+        wanted.has(object.name),
+      ),
+    );
+    for (const { x, y } of places) {
+      box.expandByPoint(new Vector3(x, y, 0));
+    }
+    if (box.isEmpty() || this.#width === 0 || this.#height === 0) {
+      return;
+    }
+    const size = box.getSize(new Vector3());
+    const centre = box.getCenter(new Vector3());
+    this.#showAllPending = false;
+    this.#pixelsPerMetre = clampScale(
+      Math.min(
+        this.#pixelsPerMetre,
+        SHOW_ALL_FILL * Math.min(this.#width / size.x, this.#height / size.y),
+      ),
+    );
+    // No zoom of the user: the plan is drawn at this scale at once.
+    this.#cancelPlanRedraw();
+    this.centerOn({ x: centre.x, y: centre.y });
   }
 
   /** The three.js scene it draws, for tests; see {@link viewportScene}. */
@@ -1911,4 +1938,17 @@ export function createRenderer(
 
 function clampScale(pixelsPerMetre: number): number {
   return Math.min(MAX_PIXELS_PER_METRE, Math.max(MIN_PIXELS_PER_METRE, pixelsPerMetre));
+}
+
+/** The box around the bodies of the components `objects`, without the pens of the plan. */
+function bodiesBox(objects: readonly Object3D[]): Box3 {
+  const box = new Box3();
+  for (const object of objects) {
+    for (const part of object.children) {
+      if ((part.userData.role ?? "pick") === "pick") {
+        box.expandByObject(part);
+      }
+    }
+  }
+  return box;
 }

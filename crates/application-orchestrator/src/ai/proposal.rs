@@ -1,7 +1,8 @@
 //! „Änderung vorschlagen“ (#222): the tool with which the AI proposes a change to the
 //! project, offered in Approval and Full Access. A proposal is one of the changes the user
 //! makes with a command, with the same input types the UI sends; its JSON Schema comes from
-//! those serde/specta types ([`super::schema`]). Nothing else: not AI Access, which only the
+//! those serde/specta types ([`super::schema`]). A field without a command it changes with an
+//! AI Patch (`patch.rs`, #513). Nothing else here: not AI Access, which only the
 //! user changes, nor Wiederherstellen, CAD-Attribute ergänzen, Attribute ändern (but of
 //! Window and Door Types, `changeOpeningTypes`, #434) and the Project Settings.
 
@@ -10,6 +11,8 @@ use project_kernel::{ProjectChange, ProjectSnapshot};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::change_set::{EntryProposal, Proposal};
+use super::registry::RegisteredAiTool;
 use super::schema::json_schema;
 use crate::{
     CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
@@ -19,7 +22,7 @@ use crate::{
 };
 
 /// The name of the tool „Änderung vorschlagen“.
-pub(crate) const PROPOSE_CHANGE: &str = "propose_change";
+const PROPOSE_CHANGE: &str = "propose_change";
 
 /// A change the AI proposes, by its `type`; lengths in metres, angles in degrees.
 #[derive(Debug, Clone, PartialEq, Deserialize, specta::Type)]
@@ -271,14 +274,22 @@ pub enum ProposedChange {
 pub(crate) struct ProposalInput {
     /// The proposed change.
     pub(crate) change: ProposedChange,
-    /// Only for an AI Repair Attempt: the number of the invalid entry this change replaces,
-    /// as the result of its proposal named it.
+    /// Only for an AI Repair Attempt: the number of the invalid or locked entry this change
+    /// replaces, as the result of its proposal named it.
     #[serde(default)]
     pub(crate) replaces: Option<u32>,
 }
 
+/// „Änderung vorschlagen“ for the AI Command Registry: each call is an entry of the AI Change
+/// Set of the order, whose summary stands for it in the chat.
+pub(super) fn registered() -> RegisteredAiTool {
+    RegisteredAiTool::own_writing(tool(), |writes, orchestrator, call| {
+        (writes.set.propose(orchestrator, call, read), None)
+    })
+}
+
 /// The tool „Änderung vorschlagen“ with its schema.
-pub(crate) fn tool() -> AiTool {
+fn tool() -> AiTool {
     AiTool {
         name: PROPOSE_CHANGE.to_string(),
         description: "Schlägt eine Änderung am Modell vor, wie sie der Nutzer mit einem Befehl \
@@ -286,7 +297,10 @@ pub(crate) fn tool() -> AiTool {
                       Eintrag sofort auf dem Stand nach den vorigen gültigen Einträgen und \
                       antwortet mit seiner Nummer und dem Ergebnis. Ist er ungültig, darfst du \
                       genau einmal einen Ersatz vorschlagen (replaces = seine Nummer). \
-                      Warnungen sind erlaubt, repariere sie nicht."
+                      Ist er blockiert, weil Bauteile für die KI gesperrt sind, darf der eine \
+                      Ersatz nur dieselbe Änderung für dieselben Bauteile ohne die gesperrten \
+                      sein; die Antwort sagt, ob er möglich ist. Warnungen sind erlaubt, \
+                      repariere sie nicht."
             .to_string(),
         input_schema: json_schema::<ProposalInput>(),
     }
@@ -294,9 +308,16 @@ pub(crate) fn tool() -> AiTool {
 
 /// Reads the input of a call of „Änderung vorschlagen“; an error says for the AI what is
 /// wrong with it.
-pub(crate) fn read(arguments: &Value) -> Result<ProposalInput, String> {
-    ProposalInput::deserialize(arguments)
-        .map_err(|error| format!("Die Änderung ist nicht lesbar: {error}"))
+pub(crate) fn read(arguments: &Value) -> Result<Proposal, String> {
+    let input = ProposalInput::deserialize(arguments)
+        .map_err(|error| format!("Die Änderung ist nicht lesbar: {error}"))?;
+    Ok(Proposal {
+        proposal: EntryProposal::Command {
+            change: Box::new(input.change),
+            input: arguments["change"].clone(),
+        },
+        replaces: input.replaces,
+    })
 }
 
 impl ProposedChange {

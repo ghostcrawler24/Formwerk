@@ -257,6 +257,59 @@ fn of_two_slabs_below_the_door_the_one_whose_top_lies_nearest_the_foot_of_the_wa
     assert_near(threshold(&fixture), 0.1);
 }
 
+/// `slab-001` with the outline through `points`, each with the bulge of the piece after it.
+fn reshape_slab(fixture: &ProjectFixture, points: &[([f64; 2], f64)]) {
+    let path = "objects/slab-001/object.json";
+    let text = std::fs::read_to_string(fixture.path().join(path)).unwrap();
+    let mut slab: Value = serde_json::from_str(&text).unwrap();
+    slab["placement"]["outline"] = points
+        .iter()
+        .map(|(point, bulge)| json!({ "point": point, "bulge": bulge }))
+        .collect();
+    write_json(fixture, path, slab);
+}
+
+#[test]
+fn a_slab_counts_where_only_its_arc_reaches_the_door() {
+    let fixture = project();
+    create_door(&fixture, vec![]);
+    let up_to_the_wall = |bulge| {
+        [
+            ([0.0, -3.0], 0.0),
+            ([4.0, -3.0], 0.0),
+            ([4.0, 0.0], bulge),
+            ([0.0, 0.0], 0.0),
+        ]
+    };
+
+    // The corners end 1 m before the door at (2, 1), the half circle over them reaches y = 2.
+    reshape_slab(&fixture, &up_to_the_wall(1.0));
+    assert_near(threshold(&fixture), 0.1);
+
+    reshape_slab(&fixture, &up_to_the_wall(0.0));
+    assert_near(threshold(&fixture), 0.0);
+}
+
+#[test]
+fn a_slab_counts_where_the_centre_of_the_door_lies_on_its_edge() {
+    let fixture = project();
+    create_door(&fixture, vec![]);
+    let up_to = |y: f64| {
+        [
+            ([0.0, -3.0], 0.0),
+            ([4.0, -3.0], 0.0),
+            ([4.0, y], 0.0),
+            ([0.0, y], 0.0),
+        ]
+    };
+
+    reshape_slab(&fixture, &up_to(1.0));
+    assert_near(threshold(&fixture), 0.1);
+
+    reshape_slab(&fixture, &up_to(0.999));
+    assert_near(threshold(&fixture), 0.0);
+}
+
 #[test]
 fn a_slab_over_the_room_does_not_count_and_the_door_stands_on_the_slab_below_it() {
     let fixture = project();

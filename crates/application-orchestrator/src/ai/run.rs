@@ -1,25 +1,25 @@
 //! The loop of an order: request → tool calls → run the tools → results back, until the AI
-//! answers without calling a tool, at most as many times as the order allows (#452, [`DEFAULT_MAX_ROUNDS`] without a
-//! number).
+//! answers without calling a tool, at most as many times as the order allows (#452,
+//! [`DEFAULT_MAX_ROUNDS`] without a number).
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ai_provider::{
-    AiError, AiErrorKind, AiMessage, AiRequest, AiTool, KeyUse, PageFetcher, SecretStore,
+    AiError, AiErrorKind, AiMessage, AiRequest, KeyUse, PageFetcher, SecretStore, StopReason,
     TokenUsage,
 };
 
 use super::approval::Lapse;
 use super::attachments::{self, AiOrderAttachments};
 use super::change_set::{AiEntryStatus, ChangeSet};
-use super::context::system_text;
-use super::patch::{PROPOSE_PATCH, Patches};
-use super::proposal::PROPOSE_CHANGE;
+use super::chat::ChatPlace;
+use super::context::Context;
+use super::conversation;
 use super::provenance::{OrderRecord, log_failure, result_entries};
 use super::references;
+use super::registry::{OrderWrites, RegisteredAiTool, ToolRun};
 use super::servers::AiServer;
 use super::state::KnownProvider;
-use super::tools;
 use super::{AiCancel, AiChatLine, AiMode, AiOrder, AiOrderEnd, AiOrderStatus};
 use crate::Orchestrator;
 
@@ -41,11 +41,17 @@ pub const MAX_ROUNDS_LIMIT: u32 = 100;
 /// no open project, no provider, a failing provider and too many rounds end the order as
 /// [`AiOrderStatus::Failed`] with a line that says why.
 ///
-/// In Full Access the AI proposes changes with „Änderung vorschlagen“ into the AI Change
-/// Set of the order; once it answers, the valid entries are applied as one Undo Step and the
-/// last line is the summary of the set ([`AiChatLine::ChangeSet`]). An entry blocked by a
-/// lock for the AI stays in the open AI Change Set with a question to the user (#226). A
-/// cancelled or failed order applies nothing.
+/// In Full Access the AI proposes changes with „Änderung vorschlagen“ and „Patch vorschlagen“
+/// into the AI Change Set of the order; once it answers, the valid entries are applied as one
+/// Undo Step and the last line is the summary of the set ([`AiChatLine::ChangeSet`]). An entry
+/// blocked by a lock for the AI stays in the open AI Change Set with a question to the user
+/// (#226). A cancelled or failed order applies nothing.
+///
+/// With „Merken“ the AI proposes AI Directives (#517): the order keeps none, its questions
+/// ([`AiChatLine::Directive`]) stand after every other line of an answered order.
+///
+/// The earlier orders of the current conversation go along as its history (#565,
+/// `conversation.rs`), as far as the UI saved it ([`Orchestrator::save_ai_chat`]).
 ///
 /// An order belongs to the project it started on: once that is closed, or another one
 /// opened or created, the order ends at its next step as [`AiOrderStatus::Cancelled`] with
@@ -79,21 +85,29 @@ pub fn run_ai_order_with(
 ) -> AiOrderEnd {
     let mut spent = Spent::default();
     let mut end = run_order(orchestrator, order, attached, cancel, &mut spent);
+    let is_question = |line: &AiChatLine| matches!(line, AiChatLine::Directive { .. });
+    match end.status {
+        // The questions about AI Directives (#517) stand last, where the user sees them.
+        AiOrderStatus::Answered => end.lines.sort_by_key(is_question),
+        // A dropped order asks nothing, least of all in the chat of another project.
+        AiOrderStatus::Cancelled => end.lines.retain(|line| !is_question(line)),
+        AiOrderStatus::Failed => {}
+    }
     // The tokens count however the order ended: the provider took them.
     if let Some(provider) = spent.provider {
         end.usage =
-            lock(orchestrator).record_ai_usage(&provider, spent.model.as_deref(), spent.tokens);
+            lock(orchestrator).record_ai_usage(&provider, spent.model.as_deref(), &spent.requests);
     }
     end
 }
 
-/// What an order cost so far: the provider and model it went to and the tokens of its
-/// answers.
+/// What an order cost so far: the provider and model it went to and the tokens of each of
+/// its requests, as the price of a model may depend on the length of one (#566).
 #[derive(Default)]
 struct Spent {
     provider: Option<String>,
     model: Option<String>,
-    tokens: TokenUsage,
+    requests: Vec<TokenUsage>,
 }
 
 /// What an order starts with, taken from the orchestrator under its lock.
@@ -102,12 +116,15 @@ struct Start {
     provider: Option<(KnownProvider, AiServer, Option<String>)>,
     store: Arc<dyn SecretStore>,
     fetcher: Option<Arc<dyn PageFetcher>>,
-    /// The system text, with the details of what the order names.
-    system: String,
+    /// The system text in its parts, with the details of what the order names.
+    context: Context,
+    /// Where the order stands in its conversation.
+    place: Option<ChatPlace>,
     /// The open project when the order began; another one ends it.
     project: u64,
-    /// The tools of the mode, as far as the limit of the run keeps them (#290).
-    offered: Vec<AiTool>,
+    /// The tools of the mode, as far as the limit of the run keeps them (#290); no other one
+    /// runs in the order.
+    offered: Vec<Arc<RegisteredAiTool>>,
 }
 
 fn run_order(
@@ -118,8 +135,7 @@ fn run_order(
     spent: &mut Spent,
 ) -> AiOrderEnd {
     let mut lines = Vec::new();
-    let mut set = ChangeSet::default();
-    let mut patches = Patches::default();
+    let mut writes = OrderWrites::default();
     let start = {
         let mut orchestrator = lock(orchestrator);
         // A new order discards the open AI Change Set (#223); the chat says so before.
@@ -130,10 +146,18 @@ fn run_order(
                 text: failure,
             });
         }
-        let offered = tools::limited(
-            tools::offered(order.mode, orchestrator.ai.patch_prototype),
-            orchestrator.ai.tool_limit.as_deref(),
+        // Read after the open set was discarded: what lapsed with it is part of it (#565).
+        let so_far = orchestrator.conversation_so_far(&order.text);
+        let memory = orchestrator.ai_memory().unwrap_or_default();
+        lines.extend(
+            memory
+                .failures()
+                .map(|text| AiChatLine::System { ok: false, text }),
         );
+        let offered = orchestrator
+            .ai
+            .registry
+            .offered(order.mode, orchestrator.ai.tool_limit.as_deref());
         orchestrator.current_project().map(|open| Start {
             provider: orchestrator
                 .ai
@@ -150,11 +174,20 @@ fn run_order(
                 }),
             store: orchestrator.ai.secret_store(),
             fetcher: orchestrator.page_fetcher(),
-            system: {
+            context: {
                 let rechecked = orchestrator.rechecked(open);
                 let (snapshot, report) = open.state_or(rechecked.as_deref());
-                system_text(snapshot, report, order.mode, &offered)
-            } + &references::details(&orchestrator, &order.text),
+                Context::new(
+                    snapshot,
+                    report,
+                    order.mode,
+                    &offered,
+                    memory.context(),
+                    conversation::context(&orchestrator, &so_far.exchanges),
+                    references::details(&orchestrator, &order.text),
+                )
+            },
+            place: so_far.place,
             project: orchestrator.ai.project,
             offered,
         })
@@ -163,7 +196,8 @@ fn run_order(
         provider,
         store,
         fetcher,
-        system,
+        context,
+        place,
         project,
         offered,
     } = match start {
@@ -173,9 +207,6 @@ fn run_order(
     let Some((known, server, model)) = provider else {
         return failed(lines, "Es ist kein KI-Anbieter eingerichtet.");
     };
-    // „Patch vorschlagen“ runs only where it is offered: with the patch prototype on, in
-    // Approval and Full Access, and kept by the limit of the run (#289).
-    let patch = offered.iter().any(|tool| tool.name == PROPOSE_PATCH);
     let key = match known.provider.key_use() {
         KeyUse::NotUsed => None,
         KeyUse::Required | KeyUse::Optional => match store.read(&known.id) {
@@ -200,7 +231,7 @@ fn run_order(
             ),
         );
     }
-    let mut record = OrderRecord::of(order, &known.id, model.clone());
+    let mut record = OrderRecord::of(order, &known.id, model.clone(), place);
     let provider = known.provider;
     spent.provider = Some(known.id.clone());
     spent.model = model.clone();
@@ -229,12 +260,13 @@ fn run_order(
     let mut select = Vec::new();
     let mut request = AiRequest {
         model,
-        system,
+        system: context.text(),
+        stable_system_len: context.stable().len(),
         messages: vec![AiMessage::User {
             text,
             attachments: prepared.attachments,
         }],
-        tools: offered,
+        tools: offered.iter().map(|entry| entry.tool().clone()).collect(),
         key,
         address: server.address().map(str::to_string),
     };
@@ -244,8 +276,7 @@ fn run_order(
         }
         let response = provider.send(&request);
         if let Ok(response) = &response {
-            spent.tokens.input += response.tokens.input;
-            spent.tokens.output += response.tokens.output;
+            spent.requests.push(response.tokens);
         }
         if cancel.is_cancelled() {
             return cancelled(lines);
@@ -264,6 +295,14 @@ fn run_order(
             });
         }
         if response.tool_calls.is_empty() {
+            let unfinished = unfinished(response.stop_reason, response.text.is_empty());
+            let set = writes.set;
+            // Nothing came at all: the order failed.
+            if response.text.is_empty() && set.is_empty() {
+                if let Some(reason) = unfinished {
+                    return failed(lines, reason);
+                }
+            }
             record.repair_attempts = set.repair_attempts();
             let mut orchestrator = lock(orchestrator);
             if orchestrator.ai.project != project {
@@ -277,6 +316,12 @@ fn run_order(
             } else {
                 apply(&mut orchestrator, set, record, &mut lines)
             };
+            if let Some(reason) = unfinished {
+                lines.push(AiChatLine::System {
+                    ok: false,
+                    text: reason.to_string(),
+                });
+            }
             return AiOrderEnd {
                 status: AiOrderStatus::Answered,
                 lines,
@@ -294,18 +339,11 @@ fn run_order(
                 .tool_calls
                 .iter()
                 .map(|call| {
-                    if call.name == PROPOSE_CHANGE && order.mode != AiMode::Ask {
-                        // The summary of the set stands for these calls in the chat.
-                        return set.propose(&orchestrator, call);
-                    }
-                    if call.name == PROPOSE_PATCH && patch {
-                        // Checked, never applied (#289).
-                        let (result, line) = patches.propose(&orchestrator, call);
-                        lines.push(line);
-                        return result;
-                    }
-                    let run = tools::run(&orchestrator, call);
-                    lines.push(run.line);
+                    let run = match offered.iter().find(|entry| entry.name() == call.name) {
+                        Some(entry) => entry.run(&orchestrator, call, &mut writes),
+                        None => ToolRun::unknown(call),
+                    };
+                    lines.extend(run.line);
                     if let Some(ids) = run.select {
                         select = ids;
                     }
@@ -326,6 +364,19 @@ fn run_order(
     )
 }
 
+/// What the chat says of an answer without tool calls that is not complete (#566): cut off at
+/// the limit of the output, which the thinking of a model counts against, or, without any
+/// text, refused.
+fn unfinished(stop_reason: StopReason, silent: bool) -> Option<&'static str> {
+    match stop_reason {
+        StopReason::MaxTokens => Some("Die Antwort wurde am Ausgabelimit abgeschnitten."),
+        StopReason::Other if silent => {
+            Some("Der Anbieter hat ohne Antwort aufgehört (abgelehnt oder unvollständig).")
+        }
+        _ => None,
+    }
+}
+
 /// Applies the valid entries of `set` as the Undo Step of the order `record` and adds its
 /// summary to `lines`, then writes the Provenance Log (#227); returns whether the project
 /// changed. The entries blocked by a lock for the AI then wait for the user's answer in the
@@ -336,7 +387,7 @@ fn apply(
     record: OrderRecord,
     lines: &mut Vec<AiChatLine>,
 ) -> bool {
-    let applied = orchestrator.apply_ai_change_set(&mut set, &record.request);
+    let applied = orchestrator.apply_ai_change_set(&mut set, &record);
     let changed = *applied.as_ref().unwrap_or(&false);
     let mut failure = applied.err().map(|error| error.to_string());
     let applied = failure.is_none();

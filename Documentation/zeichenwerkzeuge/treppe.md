@@ -18,6 +18,8 @@ Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein 
 - **Verknüpfung** mit anderen Elementen wie bei allen Werkzeugen (siehe [Verknüpfung](zeichenwerkzeuge-README.md#verknüpfung)); mit der Decke darüber nicht in M6 (siehe *Deckenausschnitt*).
 - **Nodes:** alle Parameter unter [Nodes der Werkzeuge](../node-flow/werkzeug-nodes.md#treppe).
 
+<!-- read_help geplant: Treppe, Stiege, Wendeltreppe -->
+
 ## Normprüfung
 
 - **Beim Zeichnen gibt es keine Warnungen** zu Normen.

@@ -22,13 +22,14 @@ use crate::derived_outputs::BoundingBox;
 use crate::hatch_orientation::validate_wall_hatch_orientation;
 use crate::numerical_interpretation::resolved_wall_height;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::plan_area::PlanPart;
 use crate::polygon::Vertex;
 use crate::representation::string_field;
 use crate::side_surfaces::{SurfaceSide, swap_start_and_end};
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
-pub(in crate::component) use outputs::wall_faces;
+pub(in crate::component) use outputs::{plan_piece, wall_faces};
 pub(crate) use parameters::write_new_wall;
 
 pub(super) struct Wall;
@@ -52,6 +53,16 @@ impl ComponentModule for Wall {
             "Links und rechts gelten in Richtung der Achse, vom Anfang (placement.axis[0]) zum Ende gesehen: Mit der Bezugsseite left ist die Achse die linke Längsseite und die Wand liegt rechts davon, mit right umgekehrt; die Schichten des Aufbaus liegen von links nach rechts, und referenceLayerBoundary und referenceOffset zählen von links.",
             "Innen und außen: Die Außenseite einer Wand ist die Seite, left oder right gesehen vom Anfang ihrer Achse zum Ende, die vom umschlossenen Bereich weg zeigt. In einem geschlossenen Wandzug, der im Grundriss gegen den Uhrzeigersinn läuft, ist das rechts (right), im Uhrzeigersinn links (left). Fenster und Tür nennen die Außenseite ihrer Wand in der Übersicht als exteriorDirection, einen Einheitsvektor im Grundriss von der Wand nach außen (das Fenster aus seiner exteriorSide, die Tür aus den Wänden um sie).",
             "Eine Verbindung (references.connections) nennt eine andere bestehende Wand, die zurück verbunden ist; verbundene Enden treffen sich im Grundriss, und ein T-Anschluss liegt auf der Bezugslinie zwischen den Enden der anderen Wand.",
+        ]
+    }
+
+    fn criteria(&self) -> &'static [&'static str] {
+        &[
+            "assembly",
+            "buildingMaterial",
+            "height",
+            "thickness",
+            "connectedTo",
         ]
     }
 
@@ -186,6 +197,10 @@ impl ComponentModule for Wall {
     /// Its z and height follow its Storeys too.
     fn output_inputs(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<CacheInput> {
         storey_output_inputs(snapshot, json)
+    }
+
+    fn plan_parts(&self, snapshot: &ProjectSnapshot, json: &Value) -> Vec<PlanPart> {
+        outputs::plan_parts(snapshot, json)
     }
 
     fn quantities(

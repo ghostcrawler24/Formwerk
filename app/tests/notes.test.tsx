@@ -211,6 +211,96 @@ test("choosing another note while the saving is refused changes nothing there, a
   expect(text()).toHaveValue("");
 });
 
+/**
+ * Lets the calls of `method` of `backend` wait until the returned function is called; then they
+ * run in their order, as in the core (#501).
+ */
+function hold(backend: MockBackendClient, method: "createNote" | "changeNote"): () => void {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  if (method === "createNote") {
+    const create = backend.createNote.bind(backend);
+    vi.spyOn(backend, method).mockImplementation((...note) => held.then(() => create(...note)));
+  } else {
+    const change = backend.changeNote.bind(backend);
+    vi.spyOn(backend, method).mockImplementation((...note) => held.then(() => change(...note)));
+  }
+  return release;
+}
+
+test("what is typed into the old note while the core still creates the new one is saved (#600)", async () => {
+  const backend = musterhausBackend();
+  const panel = await notesPanel(backend);
+  const add = await within(panel).findByRole("button", { name: "Neue Notiz" });
+  fireEvent.click(add);
+  await within(panel).findByRole("listitem", { name: "note-001" });
+  const text = () => within(panel).getByRole("textbox", { name: "Text" });
+  const release = hold(backend, "createNote");
+
+  fireEvent.click(add);
+  fireEvent.change(text(), { target: { value: "Entwurf" } });
+  release();
+
+  // The new note takes the place of the old one, whose field nobody has left.
+  await within(panel).findByRole("listitem", { name: "note-002" });
+  await waitFor(() => expect(text()).toHaveValue(""));
+  await waitFor(async () =>
+    expect(await backend.notes()).toMatchObject({
+      data: [{ id: "note-001", text: "Entwurf" }, { id: "note-002", text: "" }],
+    }),
+  );
+  fireEvent.click(within(panel).getByRole("button", { name: /^note-001/ }));
+  expect(text()).toHaveValue("Entwurf");
+});
+
+test("what is typed on while the core still saves the note stays, and Rückgängig goes back step by step (#600)", async () => {
+  const backend = musterhausBackend();
+  const panel = await notesPanel(backend);
+  fireEvent.click(await within(panel).findByRole("button", { name: "Neue Notiz" }));
+  const title = await within(panel).findByRole("textbox", { name: "Titel" });
+  const text = within(panel).getByRole("textbox", { name: "Text" });
+  const release = hold(backend, "changeNote");
+
+  fireEvent.change(title, { target: { value: "Besprechung" } });
+  fireEvent.change(text, { target: { value: "Ent" } });
+  fireEvent.blur(text);
+  fireEvent.change(text, { target: { value: "Entwurf" } });
+  release();
+
+  // The list shows the first saving; the field still has all that was typed.
+  await within(panel).findByRole("button", { name: "note-001 · Besprechung" });
+  expect(text).toHaveValue("Entwurf");
+  fireEvent.blur(text);
+  await waitFor(async () =>
+    expect(await backend.notes()).toMatchObject({ data: [{ title: "Besprechung", text: "Entwurf" }] }),
+  );
+  fireEvent.click(undoButton());
+  await waitFor(() => expect(text).toHaveValue("Ent"));
+  fireEvent.click(undoButton());
+  await waitFor(() => expect(text).toHaveValue(""));
+  expect(title).toHaveValue("Neue Notiz");
+});
+
+test("typing back what the note had while the core still saves the change is saved too (#600)", async () => {
+  const backend = musterhausBackend();
+  const panel = await notesPanel(backend);
+  fireEvent.click(await within(panel).findByRole("button", { name: "Neue Notiz" }));
+  const text = await within(panel).findByRole("textbox", { name: "Text" });
+  const release = hold(backend, "changeNote");
+
+  fireEvent.change(text, { target: { value: "Entwurf" } });
+  fireEvent.blur(text);
+  fireEvent.change(text, { target: { value: "" } });
+  fireEvent.blur(text);
+  release();
+
+  await waitFor(() => expect(backend.changeNote).toHaveBeenCalledTimes(2));
+  await waitFor(async () => expect(await backend.notes()).toMatchObject({ data: [{ text: "" }] }));
+  expect(text).toHaveValue("");
+});
+
 test("„Löschen“ removes the chosen note and Rückgängig brings it back", async () => {
   const backend = musterhausBackend();
   const panel = await notesPanel(backend);

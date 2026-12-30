@@ -123,6 +123,7 @@ fn result(
         decision,
         title: title.to_string(),
         message: message.map(str::to_string),
+        patch: None,
     }
 }
 

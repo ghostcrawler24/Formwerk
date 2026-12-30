@@ -8,7 +8,9 @@ use std::path::PathBuf;
 
 use project_kernel::{ChangeStatus, ProjectChange, RecordRestoration};
 
+use super::OrderStep;
 use super::change_set::{ChangeSet, EntryCheck, blocked};
+use super::provenance::OrderRecord;
 use crate::projects::kernel_error;
 use crate::{Orchestrator, OrchestratorError};
 
@@ -19,17 +21,17 @@ impl Orchestrator {
     /// Applies the valid entries of `set` to the open project in order, each checked again
     /// on the project as it is now, with the components the user allowed once (#226): one
     /// the kernel blocks now, or refuses, becomes blocked with its message. The entries
-    /// applied are one Undo Step named after the order `order_text`; then the state after
+    /// applied are one Undo Step of the order `record`, named after it; then the state after
     /// them becomes the open one. Returns whether a file changed.
     pub(crate) fn apply_ai_change_set(
         &mut self,
         set: &mut ChangeSet,
-        order_text: &str,
+        record: &OrderRecord,
     ) -> Result<bool, OrchestratorError> {
         let valid: Vec<usize> = (0..set.entries().len())
             .filter(|&index| set.entries()[index].is_valid())
             .collect();
-        Ok(self.apply_ai_entries(set, &valid, order_text)?.changed)
+        Ok(self.apply_ai_entries(set, &valid, record)?.changed)
     }
 
     /// Applies the valid ones of the entries `which` of `set` in their order, as
@@ -40,7 +42,7 @@ impl Orchestrator {
         &mut self,
         set: &mut ChangeSet,
         which: &[usize],
-        order_text: &str,
+        record: &OrderRecord,
     ) -> Result<AppliedEntries, OrchestratorError> {
         let folder = self.open_folder()?;
         let before = self.current_project()?.snapshot.clone();
@@ -52,11 +54,24 @@ impl Orchestrator {
         let mut redo = Vec::new();
         let mut applied = Vec::new();
         for &index in which {
-            let entry = &set.entries()[index];
-            if !entry.is_valid() {
+            if !set.entries()[index].is_valid() {
                 continue;
             }
-            match self.apply_to_disk(&mut disk, &entry.change, &source, &entry.random_parts) {
+            let change = self
+                .state_of_disk(&mut disk)
+                .map_err(|error| EntryCheck::Invalid {
+                    message: error.to_string(),
+                })
+                .and_then(|on_disk| set.change_for(index, on_disk));
+            let change = match change {
+                Ok(change) => change,
+                Err(check) => {
+                    set.refused(index, check);
+                    continue;
+                }
+            };
+            let random_parts = &set.entries()[index].random_parts;
+            match self.apply_to_disk(&mut disk, &change, &source, random_parts) {
                 Ok(outcome) if outcome.status() == ChangeStatus::Accepted => {
                     if let (
                         Some(ProjectChange::RestoreRecords(undone)),
@@ -79,17 +94,19 @@ impl Orchestrator {
         }
         let (undo, redo) = (joined(&undo, Joined::Undo), joined(&redo, Joined::Redo));
         let changed = !undo.is_empty();
+        let indices: Vec<usize> = applied.iter().map(|(index, _)| *index).collect();
         if changed {
+            let place = record.place.as_ref();
             self.history.record(
-                &step_name(order_text),
+                &step_name(&record.request),
                 ProjectChange::RestoreRecords(undo),
                 ProjectChange::RestoreRecords(redo),
+                place.map(|place| OrderStep::new(place, &indices)),
             );
         }
         self.adopt(disk)?;
         // The Change Entries as applied, named by the project now or, if deleted, before.
         let after = &self.current_project()?.snapshot;
-        let indices = applied.iter().map(|(index, _)| *index).collect();
         for (index, applied) in applied {
             set.applied(index, applied, &[after, &before]);
         }

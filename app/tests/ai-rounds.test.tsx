@@ -69,8 +69,10 @@ test("the button opens a popup with the field; a changed number goes with the ne
 
   send("Hallo?");
 
-  expect(sendOrder).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ text: "Hallo?", maxRounds: 25 }),
+  await waitFor(() =>
+    expect(sendOrder).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ text: "Hallo?", maxRounds: 25 }),
+    ),
   );
   await waitFor(() => expect(within(chat()).getByText("Fertig.")).toBeInTheDocument());
 });
@@ -107,5 +109,7 @@ test("an invalid value (0, 101, empty) is not taken over", async () => {
   }
   expect(await backend.aiMaxRounds()).toBe(7);
   send("Hallo?");
-  expect(sendOrder).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ maxRounds: 7 }));
+  await waitFor(() =>
+    expect(sendOrder).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ maxRounds: 7 })),
+  );
 });

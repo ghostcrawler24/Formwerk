@@ -26,7 +26,8 @@ use project_kernel::{
     ProvenanceMode, ProvenanceResult, ProvenanceResultEntry, ProvenanceTokens,
 };
 
-use super::change_set::{AiEntryStatus, EntryCheck, SetEntry};
+use super::change_set::{AiEntryStatus, EntryCheck, EntryProposal, SetEntry};
+use super::chat::ChatPlace;
 use super::{AiMode, AiOrder};
 use crate::calendar::rfc3339_utc;
 use crate::projects::kernel_error;
@@ -53,12 +54,20 @@ pub(crate) struct OrderRecord {
     pub(crate) repair_attempts: u32,
     /// The tokens of all requests of the order.
     pub(crate) tokens: TokenUsage,
+    /// Where the order stands in its conversation, for what becomes of its AI Change Set
+    /// (#565); not logged. `None` if the conversation was not saved with it.
+    pub(crate) place: Option<ChatPlace>,
 }
 
 impl OrderRecord {
     /// The record of `order` that went to the provider `provider` with the model `model`,
-    /// with nothing used yet.
-    pub(crate) fn of(order: &AiOrder, provider: &str, model: Option<String>) -> Self {
+    /// with nothing used yet; it stands at `place` in its conversation.
+    pub(crate) fn of(
+        order: &AiOrder,
+        provider: &str,
+        model: Option<String>,
+        place: Option<ChatPlace>,
+    ) -> Self {
         Self {
             provider: provider.to_string(),
             model,
@@ -66,6 +75,7 @@ impl OrderRecord {
             request: order.text.clone(),
             repair_attempts: 0,
             tokens: TokenUsage::default(),
+            place,
         }
     }
 
@@ -80,14 +90,14 @@ impl OrderRecord {
 
     /// Adds the tokens of one more request.
     pub(crate) fn add_tokens(&mut self, tokens: TokenUsage) {
-        self.tokens.input += tokens.input;
-        self.tokens.output += tokens.output;
+        self.tokens += tokens;
     }
 }
 
 /// The result entries of an entry of an AI Change Set that `status` says what became of:
 /// one per 3D Object it changed (or would have changed, when rejected), one per 3D Object
-/// that blocked it by its lock, or one without a 3D Object for an invalid proposal.
+/// that blocked it by its lock, or one without a 3D Object for an invalid proposal. The first of
+/// an AI Patch (#513) also has its file and operations.
 pub(crate) fn result_entries(
     entry: &SetEntry,
     status: AiEntryStatus,
@@ -95,7 +105,7 @@ pub(crate) fn result_entries(
     let shown = entry.shown(status);
     let decision = match status {
         AiEntryStatus::Accepted => ProvenanceDecision::Accepted,
-        AiEntryStatus::Rejected => ProvenanceDecision::Rejected,
+        AiEntryStatus::Rejected | AiEntryStatus::Lapsed => ProvenanceDecision::Rejected,
         AiEntryStatus::Blocked | AiEntryStatus::Open => ProvenanceDecision::Blocked,
     };
     let result = |entity_id: Option<String>, operation, message| ProvenanceResultEntry {
@@ -104,9 +114,10 @@ pub(crate) fn result_entries(
         decision,
         title: shown.title.clone(),
         message,
+        patch: None,
     };
-    if !shown.changes.is_empty() {
-        return shown
+    let mut results: Vec<ProvenanceResultEntry> = if !shown.changes.is_empty() {
+        shown
             .changes
             .iter()
             .map(|change| {
@@ -117,30 +128,40 @@ pub(crate) fn result_entries(
                 };
                 result(Some(change.entity_id.clone()), Some(operation), None)
             })
-            .collect();
+            .collect()
+    } else {
+        match &entry.check {
+            EntryCheck::Locked { locked, .. } if !locked.is_empty() => locked
+                .iter()
+                .map(|locked| {
+                    result(
+                        Some(locked.entity_id().to_string()),
+                        None,
+                        shown.message.clone(),
+                    )
+                })
+                .collect(),
+            _ => vec![result(None, None, shown.message.clone())],
+        }
+    };
+    if let (EntryProposal::Patch(patch), Some(first)) = (&entry.proposal, results.first_mut()) {
+        first.patch = Some(patch.provenance());
     }
-    match &entry.check {
-        EntryCheck::Locked { locked, .. } if !locked.is_empty() => locked
-            .iter()
-            .map(|locked| {
-                result(
-                    Some(locked.entity_id().to_string()),
-                    None,
-                    shown.message.clone(),
-                )
-            })
-            .collect(),
-        _ => vec![result(None, None, shown.message.clone())],
-    }
+    results
+}
+
+/// What the user reads of an entry that lapsed undecided (E3) for `reason`.
+pub(super) fn lapsed_text(reason: &str) -> String {
+    format!("verfallen: {reason}")
 }
 
 /// The result entries of an entry of an AI Change Set that lapsed undecided (E3): rejected,
 /// with the message „verfallen: <`reason`>“.
 pub(crate) fn lapsed_entries(entry: &SetEntry, reason: &str) -> Vec<ProvenanceResultEntry> {
-    result_entries(entry, AiEntryStatus::Rejected)
+    result_entries(entry, AiEntryStatus::Lapsed)
         .into_iter()
         .map(|result| ProvenanceResultEntry {
-            message: Some(format!("verfallen: {reason}")),
+            message: Some(lapsed_text(reason)),
             ..result
         })
         .collect()

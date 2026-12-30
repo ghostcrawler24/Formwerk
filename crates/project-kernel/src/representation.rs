@@ -32,6 +32,7 @@ use crate::component_kind::ComponentKind;
 use crate::id_scheme::IdScheme;
 use crate::note::{Note, parse_notes};
 use crate::numerical_interpretation::round_coordinate;
+use crate::plane::Point;
 use crate::provenance::{self, InvalidProvenanceLine, ProvenanceEntry};
 use crate::snapshot_index::SnapshotIndex;
 use crate::{ChangedRecord, format_project_record_path};
@@ -424,6 +425,18 @@ impl ProjectSnapshot {
             .collect();
         positions
             .into_iter()
+            .map(|position| &self.objects[position])
+    }
+
+    /// The slabs with the Base Storey `storey_id` that may hold `point` in plan, in collection
+    /// order: every one that does, and few others.
+    pub(crate) fn slabs_near(
+        &self,
+        storey_id: &str,
+        point: Point,
+    ) -> impl Iterator<Item = &Object3d> {
+        self.positions
+            .slabs_near(storey_id, point)
             .map(|position| &self.objects[position])
     }
 

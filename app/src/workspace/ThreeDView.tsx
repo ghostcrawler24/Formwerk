@@ -24,7 +24,7 @@ import { useUndrawnIds } from "./ComponentListSource";
 import { useViewportComparison, type Compared, type ViewCompare } from "./CompareMode";
 import { useObjectSettingsDialog } from "./ObjectSettingsDialog";
 import { useSelection } from "./Selection";
-import { useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
+import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { ViewHead } from "./ViewHead";
 import "./ThreeDView.css";
 
@@ -133,7 +133,8 @@ export function ThreeDView({
   // The preview of an open AI Change Set (#223), drawn with the model.
   const proposal = useAiPreview()?.allStoreysScene ?? null;
   const within = (entityIds: readonly string[]) => markedOf(marked, entityIds);
-  useSelectionTarget(selectionTargets, null, selection, within);
+  const [revealed, reveal] = useReveal();
+  useSelectionTarget(selectionTargets, null, selection, within, reveal);
   // What „Kopieren“ and „Ausschneiden“ take of the selection.
   const limited = useMarqueeSubjects(selection, within, marked);
   /** Opens the settings dialog for the components `entityIds`. */
@@ -187,6 +188,7 @@ export function ThreeDView({
           scene={shown}
           highlighted={selection.ids}
           proposed={proposal}
+          reveal={revealed}
           comparison={viewportComparison}
           displayMode={displayMode}
           pointerStyle={pointerStyle}

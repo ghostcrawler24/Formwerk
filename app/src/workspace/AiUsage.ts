@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type {
   AiPriceList,
+  AiRates,
   AiUsage,
   BackendClient,
 } from "../backend/BackendClient";
@@ -14,7 +15,7 @@ export interface AiUsageAndPrices {
   /** The price list; `null` until loaded. */
   readonly prices: AiPriceList | null;
   /** Sets the price of `model`; the core's message if it did not, else `null`. */
-  setPrice(model: string, input: number, output: number): Promise<string | null>;
+  setPrice(model: string, rates: AiRates): Promise<string | null>;
   /** Takes every change of the prices back. The core's message if it did not, else `null`. */
   resetPrices(): Promise<string | null>;
 }
@@ -59,8 +60,8 @@ export function useAiUsageAndPrices(): AiUsageAndPrices {
   return {
     usage,
     prices,
-    async setPrice(model, input, output) {
-      const answer = await backend.setAiPrice(model, input, output);
+    async setPrice(model, rates) {
+      const answer = await backend.setAiPrice(model, rates);
       if (answer.status === "error") {
         return answer.error.message;
       }

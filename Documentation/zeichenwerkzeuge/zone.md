@@ -4,6 +4,8 @@
 
 Wie das Zonen-Werkzeug in Archicad beschreibt eine Zone einen **Raum**: Name, Nummer, Kategorie, Flächen und ein Raumstempel im Grundriss. Sie ist die Grundlage für Raumlisten und Flächenberechnungen (siehe [BIM-Daten](../bim-daten/bim-daten-README.md)).
 
+<!-- read_help geplant: Zone -->
+
 ## Erzeugen
 
 | Methode | Was gespeichert wird | Umriss |

@@ -82,6 +82,10 @@ impl Opening for Door {
         ]
     }
 
+    fn opening_criteria() -> &'static [&'static str] {
+        &["doorType", "typeRef", "host"]
+    }
+
     fn part_materials(resolved: &Value) -> Vec<String> {
         fields::materials(resolved)
     }
