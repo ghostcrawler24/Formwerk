@@ -1488,6 +1488,10 @@ flowchart LR
 
 ### 7.8 Künftige 2D-Ansichten: Schnitt, Ansicht, Layout (M25, M14)
 
+**Festgelegt in [ADR 0024](../../docs/adr/0024-2d-renderer-und-view-cache.md)** ([#659](https://github.com/ghostcrawler24/Formwerk/issues/659)):
+ein WebGL-Kontext für alle 2D-Ansichten, Puffer und Shader, Genauigkeit, Schlüssel, View-Cache
+und Verdeckung, dazu, was M25 und M14 selbst entscheiden. Wo der Text unten abweicht, gilt der ADR.
+
 Schnitte und Ansichten sind deutlich teurer als der Grundriss: Sie brauchen den Schnitt der
 3D-Körper mit einer beliebigen Ebene und für die Ansichtskanten eine **Verdeckungsrechnung**
 (Hidden Line Removal, HLR). OCCT-HLR (`HLRBRep`) braucht bei großen Modellen Sekunden. Das

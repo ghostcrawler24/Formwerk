@@ -493,6 +493,18 @@ _Avoid_: Cache Key (sagt, wann neu gerechnet wird, nicht, was gezeichnet wird), 
 Speicher der Geometrie der zuletzt gelieferten Szenen unter ihrem Mesh Key, einer für Projekt, Compare Mode, Branches, Merge und Vorschau der KI. Ein unbekannter Mesh Key ist kein Fehler, er wird als fehlend genannt. Die Oberfläche hat ihren eigenen: Er holt nur, was ihm fehlt, und gibt einen Zustand erst weiter, wenn alle seine Meshes da sind.
 _Avoid_: Mesh-Cache (rechnet und behält die Meshes eines Zustands)
 
+**Plan Geometry Key (Plan-Geometrie-Schlüssel)**:
+Schlüssel der Form eines Bauteils in einer 2D-Ansicht: Hash aus seiner ID, seinen Schnittflächen, Umrissen und Linien und der Ausrichtung seiner Schraffur. Stifte, Muster, Linientypen, Farben und Sichtbarkeit ändern ihn nicht. Kommt mit M29 und löst den Plan Key ab ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#schlüssel-und-caches)).
+_Avoid_: Plan Key (enthält auch das Aussehen), Mesh Key (gilt für 3D)
+
+**Plan Role (Rolle)**:
+Stufe, in der ein Teil einer 2D-Ansicht gezeichnet wird, von unten nach oben: Hintergrund, Vordergrund (Vollfläche oder Schraffur), Pick (Fläche, die ein Klick trifft), Linie. Je Rolle und Geschoss gibt es ab M29 einen Puffer ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#puffer)).
+_Avoid_: Layer (ist ein CAD Attribute), Ebene
+
+**View-Cache**:
+Gemerkte Ergebnisse von Schnitt und Ansicht, je Bauteil unter einem Schlüssel aus den Parametern der View, seinem Cache Key und denen der Bauteile, die es verdecken können. Wird nur berechnet, nie im Projekt gespeichert. Kommt mit M25 ([ADR 0024](docs/adr/0024-2d-renderer-und-view-cache.md#schlüssel-und-caches)).
+_Avoid_: Mesh-Store (hält Geometrie für 3D)
+
 ## KI
 
 **AI Interaction Mode**:
