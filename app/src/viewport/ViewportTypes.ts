@@ -646,6 +646,15 @@ export interface ViewportCamera {
 }
 
 /**
+ * The part of the project a view shows, whatever its size on the screen (#584): the project point
+ * in its middle and its width in metres; the height follows from the size.
+ */
+export interface ViewportRegion {
+  readonly centre: ProjectPoint;
+  readonly width: number;
+}
+
+/**
  * The reference line of a highlighted wall, which the viewport shows over it: its axis, the
  * two end points drawn as handles that a click can grab.
  */

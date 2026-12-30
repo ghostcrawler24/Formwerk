@@ -17,6 +17,7 @@ import type {
   SavedViewSetting,
   SavedViewSettings,
   ViewCombination,
+  ViewRegion,
 } from "../BackendClient";
 import type { JsonValue } from "../bindings";
 import { MOCK_ATTRIBUTE_KINDS, type MockAttributes } from "./Attributes";
@@ -95,15 +96,24 @@ export function savedViews(project: ProjectState): readonly ProjectSavedView[] {
   return project.savedViews ?? [];
 }
 
-/** A Saved View at 1:`scale` with `combinations` as the project has it, with nothing unsaved. */
+/**
+ * A Saved View at 1:`scale` with `combinations` and `region`, `null` for the whole View, as the
+ * project has it, with nothing unsaved.
+ */
 export function mockSavedView(
   id: string,
   name: string,
   viewId: string | null,
   scale: number,
   combinations: ViewCombination[] = [],
+  region: ViewRegion | null = null,
 ): ProjectSavedView {
-  return asSaved({ id, name, viewId }, { scale, combinations });
+  return asSaved({ id, name, viewId }, { scale, ...regionField(region), combinations });
+}
+
+/** The field `region` of settings; left out for the whole View, like the backend. */
+function regionField(region: ViewRegion | null): Pick<SavedViewSettings, "region"> {
+  return region === null ? {} : { region: { center: region.center, width: region.width } };
 }
 
 /** The Saved View `view` with the settings `saved` and nothing unsaved. */
@@ -130,7 +140,13 @@ export function savedViewRecord({ name, viewId, saved }: ProjectSavedView): Json
     const id = combinationOf(saved, kind);
     return id === null ? [] : [[field, id] as const];
   });
-  return { name, viewRef: viewId, scale: saved.scale, ...Object.fromEntries(references) };
+  return {
+    name,
+    viewRef: viewId,
+    scale: saved.scale,
+    ...regionField(saved.region ?? null),
+    ...Object.fromEntries(references),
+  };
 }
 
 /**
@@ -138,16 +154,24 @@ export function savedViewRecord({ name, viewId, saved }: ProjectSavedView): Json
  * merge makes it.
  */
 export function savedViewOf(id: string, record: JsonValue): ProjectSavedView {
-  const { name, viewRef, scale, ...references } = record as {
+  const { name, viewRef, scale, region, ...references } = record as {
     name?: string;
     viewRef?: string | null;
     scale?: number;
+    region?: ViewRegion;
   } & Record<string, unknown>;
   const combinations = COMBINATIONS.flatMap(([field, kind]) => {
     const named = references[field];
     return typeof named === "string" ? [{ kind, id: named }] : [];
   });
-  return mockSavedView(id, name ?? "", viewRef ?? null, scale ?? STANDARD_SCALE, combinations);
+  return mockSavedView(
+    id,
+    name ?? "",
+    viewRef ?? null,
+    scale ?? STANDARD_SCALE,
+    combinations,
+    region ?? null,
+  );
 }
 
 /** The Saved Views of `project` once its Storeys are `storeys`: one goes with its View. */
@@ -168,14 +192,15 @@ export function savedViewsAfter(
 }
 
 /**
- * „Saved View anlegen“ like the core: a new Saved View of a View with a name, a scale and
- * combinations, the next ID of the counter `saved-view`. A name of only spaces, an ID that is no
+ * „Saved View anlegen“ like the core: a new Saved View of a View with a name, a scale, a region
+ * and combinations, the next ID of the counter `saved-view`. A name of only spaces, an ID that is no
  * View and a setting it cannot have are an invalid change, in the kernel's words.
  */
 export function createSavedView({
   viewId,
   name,
   scale,
+  region = null,
   combinations = [],
 }: NewSavedView): MockChange {
   return (state, numbers) => {
@@ -188,6 +213,7 @@ export function createSavedView({
     }
     const settings: SavedViewSetting[] = [
       { setting: "scale", value: scale },
+      { setting: "region", value: region },
       ...combinations.map(({ kind, id }) => ({ setting: "combination" as const, kind, id })),
     ];
     const refusal = settingsRefusal(state, settings);
@@ -309,20 +335,34 @@ function keyOf(setting: SavedViewSetting): string {
   return setting.setting === "combination" ? setting.kind : setting.setting;
 }
 
+/** The value of a setting. */
+type SettingValue = number | string | ViewRegion | null;
+
 /** The value of `setting`, and of what it sets in `settings`. */
-function valueOf(setting: SavedViewSetting): number | string | null {
+function valueOf(setting: SavedViewSetting): SettingValue {
   return setting.setting === "combination" ? setting.id : setting.value;
 }
-function valueIn(settings: SavedViewSettings, setting: SavedViewSetting): number | string | null {
+function valueIn(settings: SavedViewSettings, setting: SavedViewSetting): SettingValue {
   return setting.setting === "combination"
     ? combinationOf(settings, setting.kind)
-    : settings[setting.setting];
+    : (settings[setting.setting] ?? null);
+}
+
+/** Whether two values of a setting are the same, a region by its numbers. */
+function sameValue(left: SettingValue, right: SettingValue): boolean {
+  return typeof left === "object" && typeof right === "object" && left !== null && right !== null
+    ? left.width === right.width && left.center.every((value, axis) => value === right.center[axis])
+    : left === right;
 }
 
 /** `settings` with `setting` in its place; the combinations in the order of the table. */
 function withSetting(settings: SavedViewSettings, setting: SavedViewSetting): SavedViewSettings {
-  if (setting.setting !== "combination") {
-    return { ...settings, [setting.setting]: setting.value };
+  if (setting.setting === "scale") {
+    return { ...settings, scale: setting.value };
+  }
+  if (setting.setting === "region") {
+    const { scale, combinations } = settings;
+    return { scale, ...regionField(setting.value), combinations };
   }
   return {
     ...settings,
@@ -335,7 +375,7 @@ function withSetting(settings: SavedViewSettings, setting: SavedViewSetting): Sa
 
 /** Whether `setting` is another value than `saved` has. */
 function isNew(saved: SavedViewSettings, setting: SavedViewSetting): boolean {
-  return valueIn(saved, setting) !== valueOf(setting);
+  return !sameValue(valueIn(saved, setting), valueOf(setting));
 }
 
 /** Why no Saved View of `state` can have `setting`, in the kernel's words; `null` if one can. */
@@ -344,6 +384,13 @@ function settingRefusal(state: MockProjectState, setting: SavedViewSetting): str
     return Number.isFinite(setting.value) && setting.value > 0
       ? null
       : "invalid change: the scale of a Saved View must be a number above 0";
+  }
+  if (setting.setting === "region") {
+    const region = setting.value;
+    return region === null ||
+      ([...region.center, region.width].every(Number.isFinite) && region.width > 0)
+      ? null
+      : "invalid change: the region of a Saved View must have a center and a width above 0";
   }
   const { kind, id } = setting;
   if (!COMBINATIONS.some(([, named]) => named === kind)) {
@@ -424,8 +471,9 @@ export class MockViewSessions {
    */
   set(state: MockProjectState, id: string, settings: readonly SavedViewSetting[]): string | null {
     const isSavedView = savedViews(state.project).some((savedView) => savedView.id === id);
-    const hasScale = settings.some(({ setting }) => setting === "scale");
-    if (savedSettings(state.project, id) === null || (hasScale && !isSavedView)) {
+    // Only a Saved View has a scale and a region.
+    const ofSavedViewOnly = settings.some(({ setting }) => setting !== "combination");
+    if (savedSettings(state.project, id) === null || (ofSavedViewOnly && !isSavedView)) {
       return `invalid change: ${id} is no Saved View`;
     }
     const refusal = settingsRefusal(state, settings);

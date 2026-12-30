@@ -414,7 +414,10 @@ export type ActionIcon =
   | "new-saved-view"
   // „Saved View speichern“ and „Saved View zurücksetzen“ (#581).
   | "save"
-  | "reset";
+  | "reset"
+  // „Ausschnitt übernehmen“ and „Ganzen Grundriss zeigen“ of a Saved View (#584).
+  | "take-region"
+  | "whole-plan";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

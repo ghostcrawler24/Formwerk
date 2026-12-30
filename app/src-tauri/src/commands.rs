@@ -653,8 +653,8 @@ backend_commands! {
     /// „Saved View anlegen“ (#580): a new Saved View `saved-views/saved-view-<n>.json` of the
     /// View `saved_view.viewId`, with a name and a scale; it is in `ProjectState.savedViews`
     /// then. One Undo Step „Saved View anlegen“ and a Working Change. An error without an open
-    /// project, for an empty name, for an ID that is no View, for a scale that is not above 0
-    /// and for a combination the project lacks („invalid change: …“).
+    /// project, for an empty name, for an ID that is no View, for a scale or a width of the
+    /// region that is not above 0 and for a combination the project lacks („invalid change: …“).
     fn create_saved_view(saved_view: NewSavedView) -> Result<ChangeResult, ErrorMessage>
         => create_saved_view(&saved_view);
 

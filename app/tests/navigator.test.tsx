@@ -2,12 +2,14 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
-import type { ProjectState } from "../src/backend/BackendClient";
+import type { ProjectState, ViewRegion } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { mockSavedView } from "../src/backend/mock/SavedViews";
+import { roundCoordinate } from "../src/plan/WallPlan";
 import { viewportContent } from "../src/viewport";
 import { newBranchButton, switchToBranch } from "./branchSupport";
 import { centerTabs, findToolButton, showLeftPanels } from "./shellButtons";
+import { VIEWPORT_SIZE } from "./viewportSize";
 
 // Der Navigator (#580): die Abschnitte *Views* und *Saved Views* im linken Panel, „Saved View
 // anlegen…“ für den gezeigten Grundriss, und jede Saved View in einem eigenen Tab mit ihrem
@@ -132,11 +134,19 @@ test("a click selects a View, a double click opens its tab, also a closed one", 
   expect(entry(navigator, "Erdgeschoss")).not.toHaveAttribute("aria-current");
 });
 
-test("„Saved View anlegen…“ keeps the plan shown with a name and a scale; opened as a tab, its scale holds for the pens, and the plan itself stays at 1:100", async () => {
+test("„Saved View anlegen…“ keeps the plan shown with a name, its region and a scale; opened as a tab, its scale holds for the pens, and the plan itself stays at 1:100", async () => {
   const backend = backendWith(musterhaus());
   const navigator = await openNavigator(backend);
   const atHundred = await lineWidths("Grundriss Erdgeschoss");
   expect(paperScale()).toHaveDisplayValue("1:100");
+  // The whole plan as wide as the window (#584).
+  const { centre, pixelsPerMetre } = viewportContent(
+    screen.getByRole("img", { name: "Grundriss Erdgeschoss" }),
+  )!;
+  const shownRegion: ViewRegion = {
+    center: [centre.x, centre.y],
+    width: roundCoordinate(VIEWPORT_SIZE.width / pixelsPerMetre),
+  };
 
   await createWithDialog(navigator, "Umbau", "50");
 
@@ -144,7 +154,7 @@ test("„Saved View anlegen…“ keeps the plan shown with a name and a scale; 
   expect(entry(navigator, "Umbau 1:50")).toHaveAttribute("aria-pressed", "true");
   const state = await backend.projectState();
   expect(state.status === "ok" && state.data.savedViews).toEqual([
-    mockSavedView("saved-view-001", "Umbau", "view-001", 50),
+    mockSavedView("saved-view-001", "Umbau", "view-001", 50, [], shownRegion),
   ]);
   // Creating opens no tab; the double click does.
   expect(viewTabs()).not.toContain("Umbau · main");

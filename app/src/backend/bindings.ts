@@ -1066,8 +1066,8 @@ async deleteNote(id: string) : Promise<Result<ChangeResult, ErrorMessage>> {
  * „Saved View anlegen“ (#580): a new Saved View `saved-views/saved-view-<n>.json` of the
  * View `saved_view.viewId`, with a name and a scale; it is in `ProjectState.savedViews`
  * then. One Undo Step „Saved View anlegen“ and a Working Change. An error without an open
- * project, for an empty name, for an ID that is no View, for a scale that is not above 0
- * and for a combination the project lacks („invalid change: …“).
+ * project, for an empty name, for an ID that is no View, for a scale or a width of the
+ * region that is not above 0 and for a combination the project lacks („invalid change: …“).
  */
 async createSavedView(savedView: NewSavedView) : Promise<Result<ChangeResult, ErrorMessage>> {
     try {
@@ -4598,6 +4598,10 @@ name: string;
  */
 scale: number; 
 /**
+ * The part of the View it shows, that of the plan shown (#584); left out, the whole View.
+ */
+region?: ViewRegion | null; 
+/**
  * The combinations it is shown with, e.g. the Pen Set of the plan shown (#583); left out,
  * the standards.
  */
@@ -5546,6 +5550,10 @@ export type SavedViewSetting =
  */
 { setting: "scale"; value: number } | 
 /**
+ * The part of the View it shows (#584), with a width above 0; `null` for the whole View.
+ */
+{ setting: "region"; value: ViewRegion | null } | 
+/**
  * The combination of a kind by its ID, e.g. the Pen Set (#583); `null` for the standard.
  */
 { setting: "combination"; kind: CadAttributeKind; id: string | null }
@@ -5557,6 +5565,10 @@ export type SavedViewSettings = {
  * The denominator of the scale, 50 for 1:50; 100 if the record has none that counts.
  */
 scale: number; 
+/**
+ * The part of the View it shows when it is opened (#584); left out, the whole View.
+ */
+region?: ViewRegion | null; 
 /**
  * The combination of each kind it names, e.g. its Pen Set (#583); for a kind left out, and
  * for an entry the project lacks, the standard counts.
@@ -6478,6 +6490,19 @@ kind: CadAttributeKind;
  * The ID of the entry, e.g. `pen-set-002`.
  */
 id: string }
+/**
+ * The part of its View a Saved View shows when it is opened (Ausschnitt, #584), in metres of the
+ * project. Its height follows from the window.
+ */
+export type ViewRegion = { 
+/**
+ * The point in its middle, `[x, y]`.
+ */
+center: [number, number]; 
+/**
+ * Its width, above 0.
+ */
+width: number }
 /**
  * The scene of an open Saved View (#583): the Storey of its View, drawn as it is shown.
  */

@@ -500,4 +500,16 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
   reset: (
     <path d="M3 3.5v11M15 9H6M9.5 5.5 6 9l3.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
   ),
+  // Two crop marks around a part (Ausschnitt übernehmen, #584).
+  "take-region": (
+    <path d="M5.5 2v10.5H16M2 5.5h10.5V16" strokeLinecap="round" strokeLinejoin="round" />
+  ),
+  // Arrows from the middle into the corners (Ganzen Grundriss zeigen, #584).
+  "whole-plan": (
+    <path
+      d="M3 6.5V3h3.5M11.5 3H15v3.5M15 11.5V15h-3.5M6.5 15H3v-3.5M3 3l4 4M15 3l-4 4M15 15l-4-4M3 15l4-4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  ),
 };

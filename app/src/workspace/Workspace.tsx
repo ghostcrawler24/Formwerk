@@ -80,6 +80,7 @@ import { MARQUEES, touchedBy, withMarquee } from "./Marquee";
 import { ProjectActions } from "./ProjectActions";
 import { EarlierIdInfoboxHost } from "./EarlierIdInfobox";
 import { SavedViewHead } from "./SavedViewSaving";
+import { ShownRegion } from "./ShownRegion";
 import {
   capturedCombinations,
   penSetSetting,
@@ -181,6 +182,8 @@ export function Workspace({
     },
     [project.savedViews, changeSavedView],
   );
+  // What the floor plan shown shows of the project (#584), asked only when it is taken.
+  const [shownRegion] = useState(() => new ShownRegion());
   // The input aids (Eingabehilfen), e.g. the switch „Fang“, for every tab and the session;
   // not in the project, nor stored.
   const [inputAids, setInputAids] = useState<InputAids>(DEFAULT_INPUT_AIDS);
@@ -431,7 +434,8 @@ export function Workspace({
       : floorPlanId(floorPlanViewId(project.views, lastStoreyId));
   }, [lastFloorPlan, lastStoreyId, openSavedViews, branchViews, project.views]);
   // What „Saved View anlegen…“ keeps (#580): the floor plan of the current branch shown last with
-  // the scale and the combinations it is shown with, else that of the Erdgeschoss.
+  // the region (#584), the scale and the combinations it is shown with, else that of the
+  // Erdgeschoss. A tab that is not in front, e.g. behind 3D, shows the region it opens with.
   const capture = useMemo((): Capture => {
     if (shownBranch !== null) {
       return {
@@ -451,9 +455,10 @@ export function Workspace({
       viewId: view.id,
       storey,
       scale: paperScaleOf(project, paperScales, tabId),
+      region: () => shownRegion.current() ?? savedViewOfTab(project, tabId)?.shown.region ?? null,
       combinations: capturedCombinations(project, savedViewOfTab(project, tabId), storey.id),
     };
-  }, [project, shownBranch, lastStoreyId, lastFloorPlanTab, paperScales]);
+  }, [project, shownBranch, lastStoreyId, lastFloorPlanTab, paperScales, shownRegion]);
   // The branches each view overlays (#392) by the ID of its tab, in the order they were chosen,
   // kept here while the tab is not shown; not in the project. Closing the tab drops them.
   const [overlaid, setOverlaid] = useState<ReadonlyMap<string, readonly string[]>>(() => new Map());
@@ -716,6 +721,7 @@ export function Workspace({
         chooseOverrideRules,
         paperScales,
         setPaperScale,
+        shownRegion,
         componentListPlacement,
         remoteOnGithub,
         issuesCreated,
@@ -784,6 +790,7 @@ export function Workspace({
       chooseOverrideRules,
       paperScales,
       setPaperScale,
+      shownRegion,
       componentListPlacement,
       remoteOnGithub,
       issuesCreated,
@@ -855,7 +862,8 @@ export function Workspace({
  * the Markierungsbereich of the floor plan shown last, the only ones the tab 3D shows
  * (`null` without one); `removeThreeDMarquee` removes it. A floor plan chooses the Pen Set
  * it is drawn with through `changeSavedView` (#185, #583). `paperScales` is the paper scale of each
- * floor plan by the ID of its tab, which it changes with `setPaperScale` (#193). `merge` is
+ * floor plan by the ID of its tab, which it changes with `setPaperScale` (#193). `shownRegion`
+ * gives the part of the project the floor plan shown shows (#584). `merge` is
  * the merge that runs (#363), with its list in the tab
  * „Merge“ of the left panel and its views in the tab „Merge“ in the middle while it runs (#377),
  * which share `mergeSelection`; `setMerge` takes its state after every answer, `null` once it
@@ -915,6 +923,7 @@ function workspaceRegistrations({
   chooseOverrideRules,
   paperScales,
   setPaperScale,
+  shownRegion,
   componentListPlacement,
   remoteOnGithub,
   issuesCreated,
@@ -988,6 +997,7 @@ function workspaceRegistrations({
   chooseOverrideRules: (ruleIds: readonly string[]) => Promise<void>;
   paperScales: ReadonlyMap<string, number>;
   setPaperScale: (viewId: string, paperScale: number) => void;
+  shownRegion: ShownRegion;
   componentListPlacement: ComponentListPlacement;
   /** Whether the Remote lies on GitHub: only then the tab „Issues“ (#411). */
   remoteOnGithub: boolean;
@@ -1103,6 +1113,8 @@ function workspaceRegistrations({
           onOverrideRulesChange={chooseOverrideRules}
           paperScale={paperScaleOf(project, paperScales, viewId)}
           onPaperScaleChange={(paperScale) => setPaperScale(viewId, paperScale)}
+          region={savedView?.shown.region}
+          shownRegion={shownRegion}
           compare={compareOf(viewId, comparisons)}
           project={project}
           onShowThread={showThread}
@@ -1493,6 +1505,7 @@ function workspaceRegistrations({
           capture={capture}
           onOpenSavedView={openSavedView}
           onSetSavedView={changeSavedView}
+          shownRegion={shownRegion.current}
           answers={{ handleChange, onChanged, notify: showToast }}
         />
       ),

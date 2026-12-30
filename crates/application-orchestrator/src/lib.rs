@@ -200,6 +200,7 @@ pub use remote::{
 };
 pub use saved_views::{
     NewSavedView, ProjectSavedView, SavedViewSetting, SavedViewSettings, ViewCombination,
+    ViewRegion,
 };
 pub use scene::SceneFaceGroup;
 pub use scene::SceneHatchOrientation;

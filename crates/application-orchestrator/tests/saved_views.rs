@@ -1,12 +1,14 @@
-//! „Saved View anlegen“ (#580), „Ändern heißt speichern“ (#581) and renaming, duplicating and
-//! deleting a Saved View (#582) at Seam B (ADR 0001): with a temporary project folder, the real Project Kernel and real libgit2. Like `notes.rs`, this
-//! test program hides the machine's Git configuration and sets the author in each repository.
+//! „Saved View anlegen“ (#580), „Ändern heißt speichern“ (#581), renaming, duplicating and
+//! deleting a Saved View (#582) and the region (#584) at Seam B (ADR 0001): with a temporary
+//! project folder, the real Project Kernel and real libgit2. Like `notes.rs`, this test program
+//! hides the machine's Git configuration and sets the author in each repository.
 
 use std::path::Path;
 
 use application_orchestrator::{
-    ChangeOperation, ChangedEntityKind, NewSavedView, Orchestrator, OrchestratorError,
-    ProjectSavedView, ProjectState, SavedViewSetting, SavedViewSettings, SwitchChoice,
+    ChangeOperation, ChangedEntityKind, DiagnosticSeverity, NewSavedView, Orchestrator,
+    OrchestratorError, ProjectSavedView, ProjectState, SavedViewSetting, SavedViewSettings,
+    SwitchChoice, ViewRegion,
 };
 use git2::{Repository, StatusOptions};
 
@@ -441,6 +443,146 @@ fn names(state: &ProjectState) -> Vec<String> {
         .collect()
 }
 
+#[test]
+fn a_region_is_unsaved_until_it_is_saved_and_the_same_after_the_project_is_opened_again() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+    let region = region_of(2.5, -1.25, 7.5);
+
+    let taken = orchestrator
+        .change_saved_view(
+            "saved-view-001",
+            &[SavedViewSetting::Region { value: region }],
+        )
+        .unwrap();
+
+    assert_eq!(regions(&taken), (None, region, true));
+    assert_eq!(changed_files(folder.path()), NONE);
+
+    let saved = orchestrator.save_saved_view("saved-view-001").unwrap();
+
+    assert_accepted(&saved);
+    assert_eq!(regions(&saved.state), (region, region, false));
+    assert_eq!(saved.state.undo.as_deref(), Some("Saved View speichern"));
+    assert_eq!(
+        changed_files(folder.path()),
+        ["saved-views/saved-view-001.json"]
+    );
+    drop(orchestrator);
+    let mut again = support::orchestrator(&user_data);
+    let reopened = again.open_project(folder.path()).unwrap();
+    assert_eq!(regions(&reopened), (region, region, false));
+
+    // Another one taken and reset; then the whole View again, saved and undone.
+    let set = |value| [SavedViewSetting::Region { value }];
+    let other = region_of(0.0, 0.0, 3.0);
+    let changed = again
+        .change_saved_view("saved-view-001", &set(other))
+        .unwrap();
+    assert_eq!(regions(&changed), (region, other, true));
+    let reset = again.reset_saved_view("saved-view-001").unwrap();
+    assert_eq!(regions(&reset), (region, region, false));
+    again
+        .change_saved_view("saved-view-001", &set(None))
+        .unwrap();
+    let whole = again.save_saved_view("saved-view-001").unwrap();
+    assert_eq!(regions(&whole.state), (None, None, false));
+    let undone = again.undo().unwrap();
+    assert_eq!(regions(&undone.state), (region, region, false));
+}
+
+#[test]
+fn a_new_saved_view_keeps_the_region_of_the_plan_shown() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = new_project(&user_data, &folder);
+    let region = region_of(4.0, 3.0, 12.0);
+
+    let created = orchestrator
+        .create_saved_view(&NewSavedView {
+            region,
+            ..saved_view("view-001", "Bad", 20.0)
+        })
+        .unwrap();
+
+    assert_accepted(&created);
+    assert_eq!(regions(&created.state), (region, region, false));
+}
+
+#[test]
+fn a_width_of_0_is_refused_a_validation_error_in_a_file_and_a_floor_plan_view_has_no_region() {
+    let user_data = UserDataFolder::new();
+    let folder = ProjectFixture::empty_folder("Musterhaus");
+    let mut orchestrator = with_saved_view(&user_data, &folder);
+    let set = |width| {
+        [SavedViewSetting::Region {
+            value: region_of(0.0, 0.0, width),
+        }]
+    };
+
+    let errors = [
+        orchestrator
+            .change_saved_view("saved-view-001", &set(0.0))
+            .unwrap_err(),
+        orchestrator
+            .change_saved_view("view-001", &set(4.0))
+            .unwrap_err(),
+    ]
+    .map(|error| error.to_string());
+
+    assert_eq!(
+        errors,
+        [
+            "invalid change: the region of a Saved View must have a center and a width above 0",
+            "invalid change: view-001 is no Saved View",
+        ]
+    );
+    assert_eq!(
+        regions(&orchestrator.project_state().unwrap()),
+        (None, None, false)
+    );
+    drop(orchestrator);
+    for width in ["0", "-3"] {
+        folder.write(
+            "saved-views/saved-view-001.json",
+            format!(
+                r#"{{"id":"saved-view-001","recordSchemaVersion":1,"type":"savedView","name":"Umbau","viewRef":"view-001","scale":50,"region":{{"center":[0,0],"width":{width}}}}}"#
+            ),
+        );
+        let state = support::orchestrator(&user_data)
+            .open_project(folder.path())
+            .unwrap();
+        let errors = state
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error)
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            errors,
+            ["Saved View saved-view-001 region must have a center [x, y] and a width above 0"]
+        );
+    }
+}
+
+fn region_of(x: f64, y: f64, width: f64) -> Option<ViewRegion> {
+    Some(ViewRegion {
+        center: [x, y],
+        width,
+    })
+}
+
+/// The region saved and shown of the first Saved View of `state`, and whether it is unsaved.
+fn regions(state: &ProjectState) -> (Option<ViewRegion>, Option<ViewRegion>, bool) {
+    let saved_view = &state.saved_views[0];
+    (
+        saved_view.saved.region,
+        saved_view.shown.region,
+        saved_view.unsaved,
+    )
+}
+
 /// The scale saved and shown of the first Saved View of `state`, and whether it is unsaved.
 fn settings(state: &ProjectState) -> (f64, f64, bool) {
     let saved_view = &state.saved_views[0];
@@ -455,6 +597,7 @@ fn settings(state: &ProjectState) -> (f64, f64, bool) {
 fn as_saved(scale: f64) -> SavedViewSettings {
     SavedViewSettings {
         scale,
+        region: None,
         combinations: Vec::new(),
     }
 }
@@ -495,6 +638,7 @@ fn saved_view(view_id: &str, name: &str, scale: f64) -> NewSavedView {
         view_id: view_id.to_string(),
         name: name.to_string(),
         scale,
+        region: None,
         combinations: Vec::new(),
     }
 }

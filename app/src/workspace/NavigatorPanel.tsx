@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { useLockReason } from "../backend/BackendContext";
-import type { ProjectState, SavedViewSetting } from "../backend/BackendClient";
+import type { ProjectState, SavedViewSetting, ViewRegion } from "../backend/BackendClient";
 import { useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
 import { UnsavedMark } from "../layout/UnsavedMark";
@@ -37,7 +37,8 @@ export type Capture = CapturedView | { readonly impossible: string };
  * an entry opens it, and renames, duplicates and deletes a Saved View (#582, see
  * {@link useSavedViewItems}). Below them stand
  * the settings of the Saved View selected (#583), open or not: `onSetSavedView` shows it with
- * another one, unsaved until „Speichern“ beside them, whose answers go to `answers`.
+ * another one, unsaved until „Speichern“ beside them, whose answers go to `answers`. Its region
+ * is taken from the plan of its tab, as `shownRegion` gives it (#584).
  *
  * Below stands the section *View Overrides* of the View chosen last, by a click here or by its tab
  * (#592, see {@link NavigatorViewOverrides}).
@@ -52,6 +53,7 @@ export function NavigatorPanel({
   capture,
   onOpenSavedView,
   onSetSavedView,
+  shownRegion,
   answers,
 }: {
   project: ProjectState;
@@ -61,6 +63,7 @@ export function NavigatorPanel({
   capture: Capture;
   onOpenSavedView: (savedViewId: string) => Promise<string | null>;
   onSetSavedView: (savedViewId: string, setting: SavedViewSetting) => void;
+  shownRegion: () => ViewRegion | null;
   answers: SavedViewAnswers;
 }) {
   const contract = useLayoutContract();
@@ -209,6 +212,7 @@ export function NavigatorPanel({
           <SavedViewFields
             project={project}
             savedView={selectedSavedView}
+            shownRegion={selected === shownTabId ? shownRegion : null}
             onSet={(setting) => onSetSavedView(selectedSavedView.id, setting)}
           />
         </NavigatorSection>

@@ -681,6 +681,94 @@ fn a_combination_is_set_and_taken_away_again_by_its_field_and_a_new_saved_view_t
 }
 
 #[test]
+fn a_region_is_set_and_taken_away_again_and_a_new_saved_view_takes_one_along() {
+    let fixture = new_project();
+    let region = |x: f64, y: f64, width: f64| {
+        SavedViewSetting::Region(Some(ViewRegion {
+            center: [x, y],
+            width,
+        }))
+    };
+    let created = ProjectChange::CreateSavedView(NewSavedView {
+        view_id: "view-001".to_string(),
+        name: "Bad".to_string(),
+        scale: 50.0,
+        settings: vec![region(2.0, 1.5, 6.0)],
+    });
+    apply_change(fixture.path(), &created).unwrap();
+    assert_eq!(
+        json_of(&fixture, SAVED_VIEW)["region"],
+        json!({"center": [2.0, 1.5], "width": 6.0})
+    );
+    let edit = |setting: SavedViewSetting| {
+        ProjectChange::ChangeSavedView(SavedViewEdit {
+            id: "saved-view-001".to_string(),
+            settings: vec![setting],
+        })
+    };
+
+    apply_change(fixture.path(), &edit(region(-3.25, 0.125, 12.5))).unwrap();
+
+    let project = load(&fixture);
+    assert_eq!(diagnostics(&project), NONE);
+    let expected = Some(ViewRegion {
+        center: [-3.25, 0.125],
+        width: 12.5,
+    });
+    assert_eq!(project.saved_views()[0].region(), expected);
+    assert_eq!(project.saved_views()[0].settings().region, expected);
+    let before = files(&fixture);
+    for refused in [
+        region(0.0, 0.0, 0.0),
+        region(0.0, 0.0, -4.0),
+        region(0.0, 0.0, f64::NAN),
+        region(f64::INFINITY, 0.0, 4.0),
+    ] {
+        let error = apply_change(fixture.path(), &edit(refused)).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "invalid change: the region of a Saved View must have a center and a width above 0"
+        );
+    }
+    let same = apply_change(fixture.path(), &edit(region(-3.25, 0.125, 12.5))).unwrap_err();
+    assert_eq!(
+        same.to_string(),
+        "invalid change: nothing of saved-view-001 is unsaved"
+    );
+    assert_eq!(files(&fixture), before);
+
+    // Without one the whole View shows: the field goes.
+    apply_change(fixture.path(), &edit(SavedViewSetting::Region(None))).unwrap();
+    assert_eq!(json_of(&fixture, SAVED_VIEW).get("region"), None);
+    assert_eq!(load(&fixture).saved_views()[0].region(), None);
+}
+
+/// A region is never merged to one half of it: taken away in one branch and changed in the other,
+/// it is one contradiction.
+#[test]
+fn a_region_taken_away_in_one_branch_and_changed_in_the_other_is_one_contradiction() {
+    let base = new_project();
+    let region = |width: f64| json!({"center": [2.0, 1.0], "width": width});
+    write_saved_view(&base, "saved-view-001", "Bad", "region", region(6.0));
+    let (main, branch) = (copy_of(&base), copy_of(&base));
+    write_saved_view(&main, "saved-view-001", "Bad", "scale", json!(50));
+    write_saved_view(&branch, "saved-view-001", "Bad", "region", region(9.0));
+
+    let mut session = start(&base, &main, &branch);
+    session.keep_all();
+    session.take_all_without_conflict();
+
+    let state = session.state();
+    assert!(state.result().is_none(), "the contradiction is open");
+    let conflicts = state.step2()[0]
+        .conflicts()
+        .iter()
+        .map(|conflict| conflict.path())
+        .collect::<Vec<_>>();
+    assert_eq!(conflicts, ["region"]);
+}
+
+#[test]
 fn renaming_changes_only_the_name_and_undo_brings_the_old_file_back() {
     let fixture = new_project();
     let mut record = rich_saved_view(&fixture);

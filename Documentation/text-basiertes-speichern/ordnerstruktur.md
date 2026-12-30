@@ -201,7 +201,7 @@ Die Prüfung verlangt `recordSchemaVersion` 1, `type` `note`, eine `id` mit dem 
 
 ## saved-views/
 
-Eine **Saved View** (M24, [#578](https://github.com/ghostcrawler24/Formwerk/issues/578)) ist ein Project Record ohne Host: eine Datei pro Saved View, `saved-views/<id>.json`, mit Präfix und Zähler `saved-view` in `id-counters.json` (`saved-view-001`, eine gelöschte Nummer kommt nie wieder). Eine View hat beliebig viele. „Saved View anlegen“ ([#580](https://github.com/ghostcrawler24/Formwerk/issues/580)) schreibt `name`, `viewRef` und `scale` in eine neue Datei und die Nummer in `id-counters.json`, sonst nichts. *Umbenennen* ändert nur `name`; *Duplizieren* schreibt alle Felder außer `id`, `branchId` und `name` in eine neue Datei; *Löschen* entfernt die Datei ([#582](https://github.com/ghostcrawler24/Formwerk/issues/582)). Der Kernel lädt, prüft und schreibt sie wie jeden Record; sie erscheint in den Working Changes und im Merge mit ihrem Namen („Saved View Umbau 1:50“). Wird das Geschoss gelöscht, gehen die Saved Views seiner View in derselben Änderung mit.
+Eine **Saved View** (M24, [#578](https://github.com/ghostcrawler24/Formwerk/issues/578)) ist ein Project Record ohne Host: eine Datei pro Saved View, `saved-views/<id>.json`, mit Präfix und Zähler `saved-view` in `id-counters.json` (`saved-view-001`, eine gelöschte Nummer kommt nie wieder). Eine View hat beliebig viele. „Saved View anlegen“ ([#580](https://github.com/ghostcrawler24/Formwerk/issues/580)) schreibt `name`, `viewRef`, `scale` und den gezeigten Ausschnitt (`region`, [#584](https://github.com/ghostcrawler24/Formwerk/issues/584)) in eine neue Datei und die Nummer in `id-counters.json`, sonst nichts. *Umbenennen* ändert nur `name`; *Duplizieren* schreibt alle Felder außer `id`, `branchId` und `name` in eine neue Datei; *Löschen* entfernt die Datei ([#582](https://github.com/ghostcrawler24/Formwerk/issues/582)). Der Kernel lädt, prüft und schreibt sie wie jeden Record; sie erscheint in den Working Changes und im Merge mit ihrem Namen („Saved View Umbau 1:50“). Wird das Geschoss gelöscht, gehen die Saved Views seiner View in derselben Änderung mit.
 
 ```json
 {
@@ -224,11 +224,11 @@ Eine **Saved View** (M24, [#578](https://github.com/ghostcrawler24/Formwerk/issu
 ```
 
 - `name`, `viewRef`, `scale`: Pflicht. `viewRef` ist die View, die sie zeigt, `scale` der Nenner des Maßstabs (50 für 1:50), größer als 0.
-- `region` (optional): der Ausschnitt, Mittelpunkt `[x, y]` und Breite in Metern; fehlt er, die ganze View.
+- `region` (optional): der Ausschnitt, Mittelpunkt `[x, y]` und Breite in Metern, größer als 0 (sonst ein Validation Error); fehlt er, die ganze View. Die Höhe steht nicht in der Datei, sie folgt aus dem Fenster.
 - `penSetRef`, `layerCombinationRef` (optional): die Kombinationen unter `cad/`; fehlen sie, gilt der Standard. Ein Verweis auf eine Kombination, die es nicht (mehr) gibt, ist nur eine **Warnung**: Es gilt der Standard, die Datei bleibt, wie sie ist.
 - `display.style` (optional): `hiddenLine` (Standard) oder `wireframe`. Die Generated View Geometry entsteht je Saved View mit diesem Stil; eine View ohne Saved View gilt als `hiddenLine`. Ein `display` in einer View im alten Format wird noch gelesen, solange die Saved View keinen eigenen Stil hat.
 
-Die Prüfung verlangt `recordSchemaVersion` 1, `type` `savedView`, eine `id` mit dem Präfix `saved-view-`, die gleich dem Dateinamen ist und nicht schon vergeben, eine View, die es gibt, und lesbare Werte in den Feldern oben. Der Merge nimmt eine Saved View pro Feld wie eine Notiz; `region.center` und `region.width` sind zwei Felder. Eine Umstellung in der Oberfläche steht erst nach *Saved View speichern* in der Datei ([#581](https://github.com/ghostcrawler24/Formwerk/issues/581)), und nur die umgestellten Felder ändern sich.
+Die Prüfung verlangt `recordSchemaVersion` 1, `type` `savedView`, eine `id` mit dem Präfix `saved-view-`, die gleich dem Dateinamen ist und nicht schon vergeben, eine View, die es gibt, und lesbare Werte in den Feldern oben. Der Merge nimmt eine Saved View pro Feld wie eine Notiz; `region.center` und `region.width` sind zwei Felder; hebt ein Branch den Ausschnitt auf und ändert ihn der andere, ist `region` als Ganzes ein Widerspruch. Eine Umstellung in der Oberfläche steht erst nach *Saved View speichern* in der Datei ([#581](https://github.com/ghostcrawler24/Formwerk/issues/581)), und nur die umgestellten Felder ändern sich.
 
 ## Nicht im Projektordner: Gespräche der KI
 

@@ -448,6 +448,7 @@ fn saved_view(name: &str) -> NewSavedView {
         view_id: "view-001".to_string(),
         name: name.to_string(),
         scale: 50.0,
+        region: None,
         combinations: Vec::new(),
     }
 }

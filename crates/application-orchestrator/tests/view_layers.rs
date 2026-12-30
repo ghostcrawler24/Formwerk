@@ -9,7 +9,8 @@ use std::path::Path;
 use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, CompareBase, CompareMark, NewSavedView, NewWall,
     Orchestrator, OrchestratorError, ParameterSetting, ParameterValue, ProjectState,
-    SavedViewSetting, Stage, StoreyEntry, StoreyScene, ViewCombination, WallEnd, WallEndRef,
+    SavedViewSetting, Stage, StoreyEntry, StoreyScene, ViewCombination, ViewRegion, WallEnd,
+    WallEndRef,
 };
 use git2::{Repository, StatusOptions};
 use serde_json::{Value, json};
@@ -388,12 +389,22 @@ fn a_view_override_is_in_every_scene_of_its_view_also_with_a_combination_and_in_
 }
 
 #[test]
-fn a_copy_of_a_saved_view_has_its_pen_set_and_its_combination_and_looks_the_same() {
+fn a_copy_of_a_saved_view_has_its_region_its_pen_set_and_its_combination_and_looks_the_same() {
     let (user_data, engine) = (UserDataFolder::new(), FakeEngine::new());
     let project = project_with_corner();
     let mut orchestrator = with_saved_views(&engine, &user_data, &project);
+    let region = Some(ViewRegion {
+        center: [2.0, 1.5],
+        width: 6.0,
+    });
     orchestrator
-        .change_saved_view(UMBAU, &[support::pen_set("pen-set-003")])
+        .change_saved_view(
+            UMBAU,
+            &[
+                support::pen_set("pen-set-003"),
+                SavedViewSetting::Region { value: region },
+            ],
+        )
         .unwrap();
     choose(&mut orchestrator, UMBAU, Some(STRUCTURE));
     assert_accepted(&orchestrator.save_saved_view(UMBAU).unwrap());
@@ -404,6 +415,7 @@ fn a_copy_of_a_saved_view_has_its_pen_set_and_its_combination_and_looks_the_same
     let [original, _, copy] = &copied.state.saved_views[..] else {
         panic!("three Saved Views: {:?}", copied.state.saved_views);
     };
+    assert_eq!(copy.saved.region, region);
     assert_eq!(copy.saved.combinations.len(), 2);
     assert_eq!(copy.saved, original.saved);
     orchestrator.open_saved_view(UMBAU).unwrap();
@@ -517,6 +529,7 @@ fn saved_view(name: &str) -> NewSavedView {
         view_id: "view-001".to_string(),
         name: name.to_string(),
         scale: 50.0,
+        region: None,
         combinations: Vec::new(),
     }
 }

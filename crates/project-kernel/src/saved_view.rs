@@ -54,8 +54,8 @@ pub struct NewSavedView {
     pub name: String,
     /// The denominator of its scale, 50 for 1:50; above 0.
     pub scale: f64,
-    /// What else it is shown with, e.g. the Pen Set of the plan shown (#583); the standard
-    /// counts for the others.
+    /// What else it is shown with, e.g. the region (#584) and the Pen Set (#583) of the plan
+    /// shown; the standard counts for the others.
     pub settings: Vec<SavedViewSetting>,
 }
 
@@ -65,6 +65,8 @@ pub struct NewSavedView {
 pub struct SavedViewSettings {
     /// The denominator of the scale, 50 for 1:50.
     pub scale: f64,
+    /// The part of the View shown when it is opened (#584); `None` for the whole View.
+    pub region: Option<ViewRegion>,
     /// The combination of each kind it names, e.g. its Pen Set (#583), by its ID, whether the
     /// project has it or not; for a kind left out the standard counts.
     pub combinations: Vec<(CadAttributeKind, String)>,
@@ -75,6 +77,7 @@ impl Default for SavedViewSettings {
     fn default() -> Self {
         Self {
             scale: STANDARD_SCALE,
+            region: None,
             combinations: Vec::new(),
         }
     }
@@ -91,6 +94,7 @@ impl SavedViewSettings {
         let mut settings = self.clone();
         match setting {
             SavedViewSetting::Scale(scale) => settings.scale = *scale,
+            SavedViewSetting::Region(region) => settings.region = *region,
             SavedViewSetting::Combination(kind, id) => {
                 let named = settings
                     .combinations
@@ -123,6 +127,8 @@ impl SavedViewSettings {
 pub enum SavedViewSetting {
     /// The denominator of the scale, 50 for 1:50; above 0.
     Scale(f64),
+    /// The part of the View it shows (#584), with a width above 0; `None` for the whole View.
+    Region(Option<ViewRegion>),
     /// The combination of a kind by its ID, e.g. the Pen Set (#583); `None` for the standard.
     Combination(CadAttributeKind, Option<String>),
 }
@@ -131,7 +137,7 @@ impl SavedViewSetting {
     /// Whether `other` sets the same as this one, with whatever value.
     pub fn sets_same(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Scale(_), Self::Scale(_)) => true,
+            (Self::Scale(_), Self::Scale(_)) | (Self::Region(_), Self::Region(_)) => true,
             (Self::Combination(kind, _), Self::Combination(other, _)) => kind == other,
             _ => false,
         }
@@ -147,6 +153,12 @@ impl SavedViewSetting {
                 ))
             }
             Self::Scale(_) => Ok(()),
+            Self::Region(Some(region)) if !region.can_be_shown() => {
+                Err(ProjectKernelError::invalid_change(
+                    "the region of a Saved View must have a center and a width above 0",
+                ))
+            }
+            Self::Region(_) => Ok(()),
             Self::Combination(kind, _) if combination_field(*kind).is_none() => {
                 Err(ProjectKernelError::invalid_change(format!(
                     "a Saved View names no {}",
@@ -167,6 +179,12 @@ impl SavedViewSetting {
     fn write(&self, fields: &mut Map<String, Value>) {
         let (field, value) = match self {
             Self::Scale(scale) => ("scale", Some(scale_number(*scale))),
+            Self::Region(region) => (
+                "region",
+                region.map(
+                    |ViewRegion { center, width }| json!({ "center": center, "width": width }),
+                ),
+            ),
             Self::Combination(kind, id) => match combination_field(*kind) {
                 Some(field) => (field, id.clone().map(Value::from)),
                 None => return,
@@ -219,11 +237,23 @@ pub struct SavedView {
     display_style: Option<String>,
 }
 
-/// The part of its View a Saved View shows, in metres of the project.
+/// The part of its View a Saved View shows (Ausschnitt), in metres of the project. Its height
+/// follows from the window it is shown in.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ViewRegion {
+    /// The point in its middle, `[x, y]`.
     pub center: [f64; 2],
+    /// Its width, above 0.
     pub width: f64,
+}
+
+impl ViewRegion {
+    /// Whether it is a part of a plan: numbers, and a width above 0.
+    fn can_be_shown(&self) -> bool {
+        self.center.iter().all(|coordinate| coordinate.is_finite())
+            && self.width.is_finite()
+            && self.width > 0.0
+    }
 }
 
 impl SavedView {
@@ -254,6 +284,7 @@ impl SavedView {
     pub fn settings(&self) -> SavedViewSettings {
         SavedViewSettings {
             scale: self.scale,
+            region: self.region,
             combinations: self.combinations.clone(),
         }
     }

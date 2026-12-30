@@ -5622,6 +5622,46 @@ fn saved_view_speichern() {
     );
 }
 
+#[test]
+fn saved_view_ausschnitt() {
+    let region = |x: f64, y: f64, width: f64| json!({ "center": [x, y], "width": width });
+    let set = |id: &str, region: Value| {
+        call(
+            "changeSavedView",
+            json!([id, [{ "setting": "region", "value": region }]]),
+        )
+    };
+    let create = |name: &str, region: Value| {
+        call(
+            "createSavedView",
+            json!([{ "viewId": "view-001", "name": name, "scale": 50.0, "region": region }]),
+        )
+    };
+    let saved = |id: &str| call("saveSavedView", json!([id]));
+    check_parity(
+        "saved-view-ausschnitt",
+        "Ausschnitt in der Saved View (#584): eine mit dem Ausschnitt des Grundrisses, eine mit Breite 0 abgelehnt, eine ohne; Model Commit; ein übernommener Ausschnitt ist ungespeichert, mit dem gespeicherten Wert nicht mehr; Breite 0 und die View eines Geschosses abgelehnt; Speichern, Working Changes, Rückgängig; ohne Ausschnitt wieder die ganze View.",
+        &[
+            create("Bad", region(4.0, 3.0, 12.0)),
+            create("Leer", region(4.0, 3.0, 0.0)),
+            create("Übersicht", Value::Null),
+            call("modelCommit", json!(["Start", ""])),
+            set("saved-view-001", region(2.5, -1.25, 7.5)),
+            set("saved-view-001", region(4.0, 3.0, 12.0)),
+            saved("saved-view-001"),
+            set("saved-view-001", region(0.0, 0.0, -1.0)),
+            set("view-001", region(0.0, 0.0, 4.0)),
+            set("saved-view-001", region(2.5, -1.25, 7.5)),
+            saved("saved-view-001"),
+            call("workingChanges", json!([])),
+            call("undo", json!([])),
+            set("saved-view-001", Value::Null),
+            saved("saved-view-001"),
+            call("workingChanges", json!([])),
+        ],
+    );
+}
+
 /// The mock keeps the open Saved Views and what each is drawn with like the backend (#583).
 #[test]
 fn the_mock_draws_each_open_saved_view_with_its_own_pen_set() {

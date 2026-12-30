@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -18,6 +19,7 @@ import type {
   ProjectState,
   ProjectStorey,
   StoreyScene,
+  ViewRegion,
 } from "../backend/BackendClient";
 import { useLayoutContract, useStatusChoice } from "../layout/contract";
 import { useShortcuts } from "../shortcuts/useShortcuts";
@@ -26,6 +28,7 @@ import {
   type PreviewShape,
   type ProjectPoint,
   type ViewportCamera,
+  type ViewportHandle,
   type ViewportLineWeight,
   type ViewportPointer,
 } from "../viewport";
@@ -47,6 +50,7 @@ import { usePointerState } from "./PointerState";
 import { SegmentPalette } from "./SegmentPalette";
 import { useReveal, useSelectionTarget, type SelectionTargets } from "./SelectionTarget";
 import { branchColour } from "./BranchViews";
+import { useShownRegion, viewportRegion, type ShownRegion } from "./ShownRegion";
 import { floorPlanViewId, StoreySwitcher } from "./StoreySwitcher";
 import { useTools } from "./Tools";
 import { useOpenViewAppearance } from "./ViewAppearanceDialog";
@@ -90,7 +94,10 @@ export function floorPlanTitle(storey: ProjectStorey): string {
  * {@link usePointerState}). The Pet Palette of the
  * tools stands beside the click that opened it (see {@link PetPalette}).
  * The button „Alles zeigen“ over its top right corner and the key Pos1 show the whole scene
- * in the middle again. The status bar offers its paper scale „Maßstab“ (`paperScale`,
+ * in the middle again. With a `region` (Ausschnitt), that of the Saved View it shows (#584), it
+ * opens with that instead, goes there with each other one, and the button „Ausschnitt zeigen“
+ * goes back to it; zooming and moving change nothing but the view, and `shownRegion` can be asked
+ * what it shows. The status bar offers its paper scale „Maßstab“ (`paperScale`,
  * which the caller keeps while the tab is open; another goes to `onPaperScaleChange`, #193),
  * the reference of pen widths and patterns bound to paper, and shows the zoom beside it in
  * percent of the paper size at that scale (96 CSS px per inch), anew after every zoom. Over
@@ -140,6 +147,8 @@ export function FloorPlan({
   onOverrideRulesChange,
   paperScale,
   onPaperScaleChange,
+  region = null,
+  shownRegion,
   compare,
   project,
   onShowThread,
@@ -188,6 +197,10 @@ export function FloorPlan({
   /** The paper scale of the tab, 1:`paperScale`, which the caller keeps while it is open (#193). */
   paperScale: number;
   onPaperScaleChange: (paperScale: number) => void;
+  /** The part of the plan its Saved View shows (#584); `null` or left out, the whole plan. */
+  region?: ViewRegion | null;
+  /** Where the plan offers the part it shows now, for „Ausschnitt übernehmen“ (#584). */
+  shownRegion: ShownRegion;
   /** The Compare Mode of the plan (#386), which the caller keeps for the tab. */
   compare: ViewCompare<CompareScene & Compared>;
   /** The open project, whose Comment Threads the plan shows as bubbles (#388). */
@@ -307,6 +320,12 @@ export function FloorPlan({
   const [showAllSignal, setShowAllSignal] = useState(0);
   const showAll = () => setShowAllSignal((signal) => signal + 1);
   useShortcuts({ Home: showAll });
+  // The region of the Saved View and the one shown (#584).
+  const viewport = useRef<ViewportHandle>(null);
+  useShownRegion(
+    shownRegion,
+    useCallback(() => viewport.current?.region() ?? null, []),
+  );
   // The Compare Mode in the colours of the working environment.
   const viewportComparison = useViewportComparison(compare, aids.environment.compareColors);
   // The overlaid branches as thin lines under the plan (#392), and the branches to choose.
@@ -346,6 +365,7 @@ export function FloorPlan({
         }}
       >
         <ViewportView
+          ref={viewport}
           label={label ?? floorPlanTitle(storey)}
           scene={scene}
           underlay={sceneBelow}
@@ -374,6 +394,7 @@ export function FloorPlan({
           onDrag={tools.onDrag}
           onScale={followScale}
           showAllSignal={showAllSignal}
+          region={region === null ? null : viewportRegion(region)}
           reveal={revealed}
           onView={setCamera}
         />
@@ -390,6 +411,16 @@ export function FloorPlan({
           <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>
             Alles zeigen
           </button>
+          {region !== null && (
+            <button
+              type="button"
+              className="btn"
+              title="Ausschnitt der Saved View zeigen"
+              onClick={() => viewport.current?.showRegion(viewportRegion(region))}
+            >
+              Ausschnitt zeigen
+            </button>
+          )}
           <ThinLinesSwitch
             thin={lineWeight === "thin"}
             onToggle={() => onLineWeightChange(lineWeight === "thin" ? "pen" : "thin")}

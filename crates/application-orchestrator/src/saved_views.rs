@@ -11,6 +11,9 @@
 //! the Pen Set (#583): it has the standards, and what is chosen for it holds for the session
 //! and cannot be saved. An open Saved View has a scene of its own; what a view is drawn with is
 //! in `plan_views.rs`.
+//!
+//! The region (Ausschnitt, #584) is a setting like the others: the UI takes it from the plan
+//! shown only when the user says so. Zooming and moving stay in the viewport and never come here.
 
 use std::collections::HashMap;
 
@@ -33,11 +36,38 @@ pub struct NewSavedView {
     pub name: String,
     /// The denominator of its scale, 50 for 1:50.
     pub scale: f64,
+    /// The part of the View it shows, that of the plan shown (#584); left out, the whole View.
+    #[serde(default)]
+    #[specta(optional)]
+    pub region: Option<ViewRegion>,
     /// The combinations it is shown with, e.g. the Pen Set of the plan shown (#583); left out,
     /// the standards.
     #[serde(default)]
     #[specta(optional)]
     pub combinations: Vec<ViewCombination>,
+}
+
+/// The part of its View a Saved View shows when it is opened (Ausschnitt, #584), in metres of the
+/// project. Its height follows from the window.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewRegion {
+    /// The point in its middle, `[x, y]`.
+    pub center: [f64; 2],
+    /// Its width, above 0.
+    pub width: f64,
+}
+
+impl From<ViewRegion> for project_kernel::ViewRegion {
+    fn from(ViewRegion { center, width }: ViewRegion) -> Self {
+        Self { center, width }
+    }
+}
+
+impl From<project_kernel::ViewRegion> for ViewRegion {
+    fn from(project_kernel::ViewRegion { center, width }: project_kernel::ViewRegion) -> Self {
+        Self { center, width }
+    }
 }
 
 /// The combination of a kind a view is shown with, e.g. its Pen Set (#583).
@@ -52,17 +82,20 @@ pub struct ViewCombination {
 
 impl From<&NewSavedView> for project_kernel::NewSavedView {
     fn from(saved_view: &NewSavedView) -> Self {
+        let region = saved_view
+            .region
+            .map(|region| project_kernel::SavedViewSetting::Region(Some(region.into())));
+        let combinations = saved_view
+            .combinations
+            .iter()
+            .map(|ViewCombination { kind, id }| {
+                project_kernel::SavedViewSetting::Combination((*kind).into(), Some(id.clone()))
+            });
         Self {
             view_id: saved_view.view_id.clone(),
             name: saved_view.name.clone(),
             scale: saved_view.scale,
-            settings: saved_view
-                .combinations
-                .iter()
-                .map(|ViewCombination { kind, id }| {
-                    project_kernel::SavedViewSetting::Combination((*kind).into(), Some(id.clone()))
-                })
-                .collect(),
+            settings: region.into_iter().chain(combinations).collect(),
         }
     }
 }
@@ -91,6 +124,10 @@ pub struct ProjectSavedView {
 pub struct SavedViewSettings {
     /// The denominator of the scale, 50 for 1:50; 100 if the record has none that counts.
     pub scale: f64,
+    /// The part of the View it shows when it is opened (#584); left out, the whole View.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub region: Option<ViewRegion>,
     /// The combination of each kind it names, e.g. its Pen Set (#583); for a kind left out, and
     /// for an entry the project lacks, the standard counts.
     pub combinations: Vec<ViewCombination>,
@@ -100,6 +137,7 @@ impl From<project_kernel::SavedViewSettings> for SavedViewSettings {
     fn from(settings: project_kernel::SavedViewSettings) -> Self {
         Self {
             scale: settings.scale,
+            region: settings.region.map(ViewRegion::from),
             combinations: settings
                 .combinations
                 .into_iter()
@@ -118,6 +156,8 @@ impl From<project_kernel::SavedViewSettings> for SavedViewSettings {
 pub enum SavedViewSetting {
     /// The denominator of the scale, 50 for 1:50; above 0.
     Scale { value: f64 },
+    /// The part of the View it shows (#584), with a width above 0; `null` for the whole View.
+    Region { value: Option<ViewRegion> },
     /// The combination of a kind by its ID, e.g. the Pen Set (#583); `null` for the standard.
     Combination {
         kind: CadAttributeKind,
@@ -129,6 +169,7 @@ impl From<&SavedViewSetting> for project_kernel::SavedViewSetting {
     fn from(setting: &SavedViewSetting) -> Self {
         match setting {
             SavedViewSetting::Scale { value } => Self::Scale(*value),
+            SavedViewSetting::Region { value } => Self::Region(value.map(Into::into)),
             SavedViewSetting::Combination { kind, id } => {
                 Self::Combination((*kind).into(), id.clone())
             }
@@ -298,10 +339,10 @@ fn storey_of<'s>(snapshot: &'s ProjectSnapshot, saved_view: &SavedView) -> Optio
 
 impl Orchestrator {
     /// „Saved View anlegen“: a new Saved View of a View of the project, with a name, a scale
-    /// and the combinations of the plan shown. Accepted, it is the Undo Step „Saved View
-    /// anlegen“. An error means there is no open project, the kernel refuses the change (an empty
-    /// name, an ID that is no View, a scale that is not above 0, an unknown combination) or the
-    /// project folder could not be read or written.
+    /// and the region and the combinations of the plan shown. Accepted, it is the Undo Step
+    /// „Saved View anlegen“. An error means there is no open project, the kernel refuses the
+    /// change (an empty name, an ID that is no View, a scale or a width of the region that is not
+    /// above 0, an unknown combination) or the project folder could not be read or written.
     pub fn create_saved_view(
         &mut self,
         saved_view: &NewSavedView,
@@ -379,8 +420,8 @@ impl Orchestrator {
     /// has the Saved View; nothing is written, so there is neither a Working Change nor an Undo
     /// Step, and no component is built. `id` may also be a floor plan View (#583), which takes
     /// combinations, e.g. the Pen Set, in place of the standards until the project is closed;
-    /// its scale is up to its tab. An error means there is no open project, `id` is neither or a
-    /// value is one it cannot have.
+    /// its scale and its region are up to its tab. An error means there is no open project, `id`
+    /// is neither or a value is one it cannot have.
     pub fn change_saved_view(
         &mut self,
         id: &str,
@@ -393,11 +434,15 @@ impl Orchestrator {
             .iter()
             .map(project_kernel::SavedViewSetting::from)
             .collect::<Vec<_>>();
-        let has_scale = settings
-            .iter()
-            .any(|setting| matches!(setting, project_kernel::SavedViewSetting::Scale(_)));
-        if has_scale {
-            // Only a Saved View has a scale.
+        let of_saved_view_only = settings.iter().any(|setting| {
+            matches!(
+                setting,
+                project_kernel::SavedViewSetting::Scale(_)
+                    | project_kernel::SavedViewSetting::Region(_)
+            )
+        });
+        if of_saved_view_only {
+            // Only a Saved View has a scale and a region.
             saved_view_of(snapshot, id).map_err(refused)?;
         }
         for setting in &settings {

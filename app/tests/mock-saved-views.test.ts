@@ -134,7 +134,7 @@ test("a Saved View deleted on the branch goes in main with the merge; its copy f
   ]);
 });
 
-test("a copy has the Pen Set and the Layer Combination of the original; renamed, an open Saved View keeps its scene, deleted it loses it", async () => {
+test("a copy has the region, the Pen Set and the Layer Combination of the original; renamed, an open Saved View keeps its scene, deleted it loses it", async () => {
   const backend = await withUmbau();
   const created = await ok(
     backend.changeCadAttributes([
@@ -148,20 +148,22 @@ test("a copy has the Pen Set and the Layer Combination of the original; renamed,
       },
     ]),
   );
+  const region = { center: [2, 1.5] as [number, number], width: 6 };
   const combinations = [
     { kind: "penSet" as const, id: "pen-set-003" },
     { kind: "layerCombination" as const, id: created.state.layerCombinations![0].id },
   ];
   await ok(
-    backend.changeSavedView(
-      "saved-view-001",
-      combinations.map((combination) => ({ setting: "combination" as const, ...combination })),
-    ),
+    backend.changeSavedView("saved-view-001", [
+      { setting: "region", value: region },
+      ...combinations.map((combination) => ({ setting: "combination" as const, ...combination })),
+    ]),
   );
   const saved = await ok(backend.saveSavedView("saved-view-001"));
 
   const copied = await ok(backend.duplicateSavedView("saved-view-001"));
   expect(copied.state.savedViews?.[1].saved).toEqual(saved.state.savedViews?.[0].saved);
+  expect(copied.state.savedViews?.[1].saved.region).toEqual(region);
   expect(copied.state.savedViews?.[1].saved.combinations).toHaveLength(2);
 
   await ok(backend.openSavedView("saved-view-001"));

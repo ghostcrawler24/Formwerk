@@ -98,6 +98,7 @@ export type {
   SavedViewSetting,
   SavedViewSettings,
   ViewCombination,
+  ViewRegion,
   ViewScene,
 } from "./bindings";
 export type { ProjectLayerCombination, ProjectOverrideRule } from "./bindings";

@@ -20,3 +20,19 @@
   width: 100%;
   min-width: 0;
 }
+
+/* Der Ausschnitt (#584): seine Breite, dahinter Übernehmen und Aufheben. */
+.saved-view-region {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  min-width: 0;
+}
+
+.saved-view-region-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

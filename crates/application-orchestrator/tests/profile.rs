@@ -271,6 +271,7 @@ fn a_component_is_built_once_however_many_saved_views_are_open() {
                     view_id: "view-001".to_string(),
                     name: name.to_string(),
                     scale: 50.0,
+                    region: None,
                     combinations: Vec::new(),
                 })
                 .unwrap(),
