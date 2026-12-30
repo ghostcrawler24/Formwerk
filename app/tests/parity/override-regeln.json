@@ -1,0 +1,1720 @@
+{
+  "about": "Override-Regeln (#590): zwei Wände, eine Regel für beide und eine für die erste, in beiden Reihenfolgen; das Kriterien-Set der zweiten trifft dann die andere Wand; eine Regel blendet sie aus; ohne ihr Kriterien-Set trifft sie nichts, mit einer Warnung.",
+  "folder": "override-regeln",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "override-regeln",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "views": [
+        {
+          "id": "view-001",
+          "viewType": "floorPlan",
+          "name": "Erdgeschoss",
+          "storeyId": "storey-ground"
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            0.0
+          ],
+          "end": [
+            4.0,
+            0.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-001",
+              "operation": "created",
+              "recordPath": "objects/wall-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "override-regeln",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createWall",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "start": [
+            0.0,
+            3.0
+          ],
+          "end": [
+            4.0,
+            3.0
+          ],
+          "parameters": [
+            {
+              "key": "height",
+              "value": 2.8
+            },
+            {
+              "key": "thickness",
+              "value": 0.24
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "wall-002",
+              "operation": "created",
+              "recordPath": "objects/wall-002/object.json"
+            }
+          ],
+          "state": {
+            "name": "override-regeln",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Wand anlegen",
+            "undoSteps": [
+              "Wand anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        3.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        3.12
+                      ],
+                      [
+                        0.0,
+                        3.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeCadAttributes",
+      "args": [
+        [
+          {
+            "action": "create",
+            "kind": "criteriaSet",
+            "settings": [
+              {
+                "key": "name",
+                "value": "Wände"
+              },
+              {
+                "key": "criteria",
+                "value": [
+                  [
+                    {
+                      "key": "field",
+                      "value": "type"
+                    },
+                    {
+                      "key": "operator",
+                      "value": "is"
+                    },
+                    {
+                      "key": "value",
+                      "value": "wall"
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          {
+            "action": "create",
+            "kind": "criteriaSet",
+            "settings": [
+              {
+                "key": "name",
+                "value": "Eine Wand"
+              },
+              {
+                "key": "criteria",
+                "value": [
+                  [
+                    {
+                      "key": "field",
+                      "value": "id"
+                    },
+                    {
+                      "key": "operator",
+                      "value": "is"
+                    },
+                    {
+                      "key": "value",
+                      "value": "wall-001"
+                    }
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "criteria-001",
+              "operation": "created",
+              "recordPath": "cad/criteria.json"
+            },
+            {
+              "entityId": "criteria-002",
+              "operation": "created",
+              "recordPath": "cad/criteria.json"
+            }
+          ],
+          "state": {
+            "name": "override-regeln",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern",
+              "Wand anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        3.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        3.12
+                      ],
+                      [
+                        0.0,
+                        3.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "changeCadAttributes",
+      "args": [
+        [
+          {
+            "action": "create",
+            "kind": "overrideRule",
+            "settings": [
+              {
+                "key": "name",
+                "value": "Grau gestrichelt"
+              },
+              {
+                "key": "criteriaSetRef",
+                "value": "criteria-001"
+              },
+              {
+                "key": "color",
+                "value": "#999999"
+              },
+              {
+                "key": "lineTypeRef",
+                "value": "line-type-002"
+              }
+            ]
+          },
+          {
+            "action": "create",
+            "kind": "overrideRule",
+            "settings": [
+              {
+                "key": "name",
+                "value": "Schwarz gefüllt"
+              },
+              {
+                "key": "criteriaSetRef",
+                "value": "criteria-002"
+              },
+              {
+                "key": "color",
+                "value": "#000000"
+              },
+              {
+                "key": "fill",
+                "value": "#222222"
+              }
+            ]
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "override-rule-001",
+              "operation": "created",
+              "recordPath": "cad/override-rules.json"
+            },
+            {
+              "entityId": "override-rule-002",
+              "operation": "created",
+              "recordPath": "cad/override-rules.json"
+            }
+          ],
+          "state": {
+            "name": "override-regeln",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern",
+              "Attribute ändern",
+              "Wand anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        3.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        3.12
+                      ],
+                      [
+                        0.0,
+                        3.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "chooseOverrideRules",
+      "args": [
+        [
+          "override-rule-001",
+          "override-rule-002"
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "override-regeln",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Attribute ändern",
+          "undoSteps": [
+            "Attribute ändern",
+            "Attribute ändern",
+            "Wand anlegen",
+            "Wand anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                },
+                {
+                  "entityId": "wall-002",
+                  "axis": [
+                    [
+                      0.0,
+                      3.0
+                    ],
+                    [
+                      4.0,
+                      3.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "wall-002",
+                  "points": [
+                    [
+                      0.0,
+                      2.88
+                    ],
+                    [
+                      4.0,
+                      2.88
+                    ],
+                    [
+                      4.0,
+                      3.12
+                    ],
+                    [
+                      0.0,
+                      3.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "appearances": [
+                {
+                  "entityId": "wall-001",
+                  "color": "#000000",
+                  "fill": "#222222"
+                },
+                {
+                  "entityId": "wall-002",
+                  "color": "#999999"
+                }
+              ],
+              "lineTypes": [
+                "line-type-002"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "chooseOverrideRules",
+      "args": [
+        [
+          "override-rule-002",
+          "override-rule-001",
+          "override-rule-099"
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "override-regeln",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Attribute ändern",
+          "undoSteps": [
+            "Attribute ändern",
+            "Attribute ändern",
+            "Wand anlegen",
+            "Wand anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                },
+                {
+                  "entityId": "wall-002",
+                  "axis": [
+                    [
+                      0.0,
+                      3.0
+                    ],
+                    [
+                      4.0,
+                      3.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "wall-002",
+                  "points": [
+                    [
+                      0.0,
+                      2.88
+                    ],
+                    [
+                      4.0,
+                      2.88
+                    ],
+                    [
+                      4.0,
+                      3.12
+                    ],
+                    [
+                      0.0,
+                      3.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "appearances": [
+                {
+                  "entityId": "wall-001",
+                  "color": "#999999",
+                  "fill": "#222222"
+                },
+                {
+                  "entityId": "wall-002",
+                  "color": "#999999"
+                }
+              ],
+              "lineTypes": [
+                "line-type-002"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeCadAttributes",
+      "args": [
+        [
+          {
+            "action": "change",
+            "id": "criteria-002",
+            "settings": [
+              {
+                "key": "criteria",
+                "value": [
+                  [
+                    {
+                      "key": "field",
+                      "value": "id"
+                    },
+                    {
+                      "key": "operator",
+                      "value": "is"
+                    },
+                    {
+                      "key": "value",
+                      "value": "wall-002"
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          {
+            "action": "change",
+            "id": "override-rule-002",
+            "settings": [
+              {
+                "key": "visibility",
+                "value": "hidden"
+              }
+            ]
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "criteria-002",
+              "operation": "updated",
+              "recordPath": "cad/criteria.json"
+            },
+            {
+              "entityId": "override-rule-002",
+              "operation": "updated",
+              "recordPath": "cad/override-rules.json"
+            }
+          ],
+          "state": {
+            "name": "override-regeln",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern",
+              "Attribute ändern",
+              "Attribute ändern",
+              "Wand anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "chooseOverrideRules",
+      "args": [
+        [
+          "override-rule-002"
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "override-regeln",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [],
+          "geometryHints": [],
+          "undo": "Attribute ändern",
+          "undoSteps": [
+            "Attribute ändern",
+            "Attribute ändern",
+            "Attribute ändern",
+            "Wand anlegen",
+            "Wand anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "appearances": [
+                {
+                  "entityId": "wall-001",
+                  "color": "#ff0000"
+                }
+              ],
+              "lineTypes": [
+                "line-type-001"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "changeCadAttributes",
+      "args": [
+        [
+          {
+            "action": "delete",
+            "id": "criteria-002"
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [
+            {
+              "severity": "warning",
+              "entityId": "override-rule-002",
+              "recordPath": "cad/override-rules.json",
+              "message": "Override Rule override-rule-002 criteriaSetRef references missing Criteria Set criteria-002, so it hits no component"
+            }
+          ],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "criteria-002",
+              "operation": "deleted",
+              "recordPath": "cad/criteria.json"
+            }
+          ],
+          "state": {
+            "name": "override-regeln",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [
+              {
+                "severity": "warning",
+                "entityId": "override-rule-002",
+                "recordPath": "cad/override-rules.json",
+                "message": "Override Rule override-rule-002 criteriaSetRef references missing Criteria Set criteria-002, so it hits no component"
+              }
+            ],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern",
+              "Attribute ändern",
+              "Attribute ändern",
+              "Attribute ändern",
+              "Wand anlegen",
+              "Wand anlegen"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [
+                  {
+                    "entityId": "wall-001",
+                    "axis": [
+                      [
+                        0.0,
+                        0.0
+                      ],
+                      [
+                        4.0,
+                        0.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "axis": [
+                      [
+                        0.0,
+                        3.0
+                      ],
+                      [
+                        4.0,
+                        3.0
+                      ]
+                    ],
+                    "arcAngle": 0.0,
+                    "thickness": 0.24,
+                    "height": 2.8,
+                    "referenceOffset": 0.12,
+                    "connections": {
+                      "start": [],
+                      "end": []
+                    }
+                  }
+                ],
+                "outlines": [
+                  {
+                    "entityId": "wall-001",
+                    "points": [
+                      [
+                        0.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        -0.12
+                      ],
+                      [
+                        4.0,
+                        0.12
+                      ],
+                      [
+                        0.0,
+                        0.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  },
+                  {
+                    "entityId": "wall-002",
+                    "points": [
+                      [
+                        0.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        2.88
+                      ],
+                      [
+                        4.0,
+                        3.12
+                      ],
+                      [
+                        0.0,
+                        3.12
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "chooseOverrideRules",
+      "args": [
+        []
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "name": "override-regeln",
+          "units": {
+            "length": "m",
+            "lengthDecimals": 2,
+            "area": "m2",
+            "areaDecimals": 2,
+            "volume": "m3",
+            "volumeDecimals": 2,
+            "angle": "deg",
+            "angleDecimals": 1
+          },
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0,
+              "height": 3.0
+            }
+          ],
+          "views": [
+            {
+              "id": "view-001",
+              "viewType": "floorPlan",
+              "name": "Erdgeschoss",
+              "storeyId": "storey-ground"
+            }
+          ],
+          "diagnostics": [
+            {
+              "severity": "warning",
+              "entityId": "override-rule-002",
+              "recordPath": "cad/override-rules.json",
+              "message": "Override Rule override-rule-002 criteriaSetRef references missing Criteria Set criteria-002, so it hits no component"
+            }
+          ],
+          "geometryHints": [],
+          "undo": "Attribute ändern",
+          "undoSteps": [
+            "Attribute ändern",
+            "Attribute ändern",
+            "Attribute ändern",
+            "Attribute ändern",
+            "Wand anlegen",
+            "Wand anlegen"
+          ],
+          "redo": null,
+          "scenes": [
+            {
+              "storeyId": "storey-ground",
+              "walls": [
+                {
+                  "entityId": "wall-001",
+                  "axis": [
+                    [
+                      0.0,
+                      0.0
+                    ],
+                    [
+                      4.0,
+                      0.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                },
+                {
+                  "entityId": "wall-002",
+                  "axis": [
+                    [
+                      0.0,
+                      3.0
+                    ],
+                    [
+                      4.0,
+                      3.0
+                    ]
+                  ],
+                  "arcAngle": 0.0,
+                  "thickness": 0.24,
+                  "height": 2.8,
+                  "referenceOffset": 0.12,
+                  "connections": {
+                    "start": [],
+                    "end": []
+                  }
+                }
+              ],
+              "outlines": [
+                {
+                  "entityId": "wall-001",
+                  "points": [
+                    [
+                      0.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      -0.12
+                    ],
+                    [
+                      4.0,
+                      0.12
+                    ],
+                    [
+                      0.0,
+                      0.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                },
+                {
+                  "entityId": "wall-002",
+                  "points": [
+                    [
+                      0.0,
+                      2.88
+                    ],
+                    [
+                      4.0,
+                      2.88
+                    ],
+                    [
+                      4.0,
+                      3.12
+                    ],
+                    [
+                      0.0,
+                      3.12
+                    ]
+                  ],
+                  "pen": 1,
+                  "kind": "cut"
+                }
+              ],
+              "appearances": [
+                {
+                  "entityId": "wall-001",
+                  "color": "#ff0000"
+                },
+                {
+                  "entityId": "wall-002",
+                  "color": "#ff0000"
+                }
+              ],
+              "lineTypes": [
+                "line-type-001"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

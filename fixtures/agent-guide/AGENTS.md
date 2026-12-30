@@ -1,37 +1,49 @@
 <!-- Erzeugt von Formwerk, nicht von Hand ändern. -->
-<!-- Version der Agent-Doku: 16 -->
+<!-- Version der Agent-Doku: 17 -->
 
 # Formwerk-Projekt für Agents
 
-Dieser Ordner ist ein Projekt von Formwerk, einer CAD- und BIM-Software für Gebäude. Das Projekt
-besteht aus Textdateien (JSON) und ist ein Git-Repository. Du darfst die Dateien lesen und
-ändern.
+Ein Projekt von Formwerk, einer CAD- und BIM-Software für Gebäude, ist ein Ordner mit Textdateien
+(JSON) und zugleich ein Git-Repository. Diese Beschreibung liegt nicht darin: Formwerk erzeugt sie
+und die Schemas selbst, und du liest beides mit `read_project_file`, `AGENTS.md` und
+`schema/object.<Bauteilart>.schema.json` bzw. `schema/project.schema.json`. Eine Datei dieser Namen
+im Projektordner ist nicht von Formwerk oder stammt aus einer früheren Version.
+
+Mit `read_project_file` liest du auch `project.json`, `storeys.json` und die Dateien unter
+`objects/` und `cad/`. Du änderst keine Datei selbst, sondern schlägst Änderungen mit den
+Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien schreibt Formwerk.
 
 ## Aufbau des Ordners
 
 - `project.json`: ID, Name und Projekt-Einstellungen.
 - `storeys.json`: die Geschosse (Storeys) mit Höhenlage und Geschosshöhe.
-- `id-counters.json`: die höchste je vergebene Nummer je ID-Präfix. Eine neue ID zählt von dort
-  weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
+- `id-counters.json`: die höchste je vergebene Nummer einer Main ID je ID-Präfix. Eine neue Main ID
+  zählt von dort weiter, auch wenn das Bauteil mit der höheren Nummer gelöscht wurde.
 - `branch-codes.json`: der Branch Code je Branch, aus dem die Branch IDs entstehen (siehe *IDs*).
-- `objects/<ID>/object.json`: ein Bauteil (Block); Subblöcke (Fenster, Türen, Öffnungen) liegen
-  als weitere Dateien in dessen Ordner.
+- `objects/<ID>/object.json`: ein Bauteil (Block), auch eine Freiform (`freeform`) oder ein Objekt
+  (`genericObject`); Subblöcke (Fenster, Türen) liegen als `<ID>.json` im Ordner ihres Hosts.
 - `views/<ID>/view.json`: die Grundriss-View eines Geschosses mit `viewType` `floorPlan`, `name`
-  und `storeyRef`. Jedes Geschoss hat genau eine; wer ein Geschoss von Hand anlegt oder löscht,
-  legt auch seine View an oder löscht sie. Ältere Projekte haben keine.
+  und `storeyRef`. Jedes Geschoss hat genau eine: Formwerk legt sie mit dem Geschoss an und löscht
+  sie mit ihm. Ältere Projekte haben keine.
+- `saved-views/<ID>.json`: eine Saved View mit `type` `savedView`, `name`, `viewRef` (die View, die
+  sie zeigt) und `scale` (50 für 1:50, größer als 0). Dürfen fehlen: `region` (`center` `[x, y]` und
+  `width` in Metern), `penSetRef`, `layerCombinationRef` und `display.style` (`hiddenLine` oder
+  `wireframe`). Wird das Geschoss gelöscht, löscht Formwerk auch die Saved Views seiner View.
+- `assets/<ID>/`: eine importierte Datei mit ihrer `asset.json`, auf die ein Objekt verweist.
 - `cad/*.json`: die CAD-Attribute (Layer, Stiftsets, Schraffuren, Oberflächen, Baustoffe,
   Aufbauten …).
-- `provenance.jsonl`: das Herkunftsprotokoll der Aktionen der KI in Formwerk.
-- `schema/`: JSON-Schemas je Dateiart (`object.<Bauteilart>.schema.json`, `project.schema.json`).
-- `AGENTS.md`: diese Datei.
+- `provenance/ai/`: das Herkunftsprotokoll der KI in Formwerk, eine Datei je Auftrag, der etwas
+  vorgeschlagen hat.
+- `provenance/merge/`: eine Datei je Merge und je Übernahme aus einem Branch, auch mit den
+  Zuordnungen alter zu neuen IDs (siehe *IDs*).
 
 ## Regel: Änderungen müssen gültig bleiben
 
-Formwerk prüft das Projekt beim Öffnen. Eine Änderung muss das Projekt gültig lassen: Die Dateien
-müssen den Schemas entsprechen, jede Referenz (`layerRef`, `baseStorey`, `wallRef` …) muss auf
-etwas zeigen, das es gibt, und IDs bleiben stabil und eindeutig. Ein Projekt mit einem Validation
-Error öffnet Formwerk trotzdem, zeigt aber den Fehler an. Ändere nichts an `AGENTS.md` und
-`schema/`: Formwerk schreibt beides neu, wenn sich die Version der Agent-Doku ändert.
+Formwerk prüft das Projekt beim Öffnen und jede Änderung, bevor es sie anwendet. Eine Änderung muss
+das Projekt gültig lassen: Jede Referenz (`layerRef`, `baseStorey`, `wallRef` …) muss auf etwas
+zeigen, das es gibt, und IDs bleiben stabil und eindeutig. Eine Änderung, nach der das Projekt einen
+Validation Error hat, blockiert Formwerk. Ein Projekt, das schon einen hat, öffnet es trotzdem und
+zeigt den Fehler an.
 
 ## IDs
 
@@ -47,11 +59,16 @@ Jede Project Entity hat eine stabile ID in einer von zwei Formen:
 Kommt ein Objekt mit Branch ID zum ersten Mal nach `main` (Merge, *Auswahl in main übernehmen*),
 bekommt es die nächste Main ID: Ordner, `id` und alle Verweise wechseln einmal, die Branch ID
 bleibt im Feld `branchId` direkt nach `id` stehen, und die Zuordnung Branch ID → Main ID steht in
-den Dateien unter `provenance/merge/` (`mainIds`). Danach ändert sich die ID nie mehr. Texte
-(Kommentare, Notizen, Commit-Texte) behalten die alte ID, wie sie geschrieben wurde.
+den Dateien unter `provenance/merge/` (`mainIds`). Danach ändert sich die ID nur noch in zwei
+Fällen: Wurde auf `main` gleichzeitig gearbeitet, rücken die eigenen, noch nicht gepushten Objekte
+nach. Und eine Freiform aus einem älteren Projekt, damals ein Objekt (`genericObject`) mit
+`parameters.kind` `primitive`, stellt Formwerk beim Öffnen auf die Art `freeform` um: Aus
+`generic-001` wird z. B. `freeform-001`, auch das steht in `mainIds`. Texte (Kommentare, Notizen,
+Commit-Texte) behalten die alte ID, wie sie geschrieben wurde.
 
 Die KI in Formwerk nimmt in Befehlen, `read_component` und `select_by_criteria` die Main ID oder
-eine frühere Branch ID und antwortet mit der aktuellen ID. Neue IDs vergibt Formwerk nach den
+eine frühere ID (die Branch ID, bei einer umgestellten Freiform die alte `generic-001`) und
+antwortet mit der aktuellen ID. Neue IDs vergibt Formwerk nach den
 Regeln des aktuellen Branch: Die KI gibt keine ID vor. Erfinde keine ID und schreibe keine um,
 weder `id` noch `branchId` noch einen Verweis.
 
@@ -135,7 +152,7 @@ weder `id` noch `branchId` noch einen Verweis.
 ### Regeln
 
 - Die Decke steht auf einem Base Storey des Projekts (references.baseStorey); ihre Bezugslinie liegt auf dessen Höhe plus baseOffset, und die Bezugsseite sagt, welche Fläche der Decke das ist.
-- Die Decke über einem Raum liegt auf dem Geschoss darüber (baseStorey das Geschoss darüber, Bezugsseite top: ihre Oberkante auf dessen Höhe) oder auf dem Geschoss des Raums mit baseOffset gleich der Geschosshöhe (height des Storeys). Wo eine Decke liegt, nennt die Übersicht als top: die Höhe ihrer Oberkante über der Projektnull, ohne Gefälle.
+- Die Decke über einem Raum liegt auf dem Geschoss darüber (baseStorey das Geschoss darüber, Bezugsseite top: ihre Oberkante auf dessen Höhe) oder auf dem Geschoss des Raums mit baseOffset gleich der Geschosshöhe (height des Storeys). Wo eine Decke liegt, nennt die Übersicht als top und bottom: die Höhen ihrer Oberkante und ihrer Unterkante über der Projektnull, mit Gefälle die am Startpunkt des Pfeils.
 - Die Bezugsseite der Decke ist top, bottom, center, layer oder free (fehlt sie: top); layer braucht einen Aufbau, referenceLayerBoundary ist eine Grenze zwischen zwei seiner Schichten (von oben gezählt), und referenceOffset liegt zwischen 0 und der Gesamtdicke, gemessen ab der Oberkante.
 - Der Umriss (placement.outline) ist ein geschlossener Ring aus mindestens drei Punkten mit Fläche, je mit point [x, y] und bulge des Abschnitts zum nächsten Punkt (0 gerade, sonst ein Bogen: Tangens eines Viertels des Zentriwinkels, positiv gegen den Uhrzeigersinn; ein Kreis sind zwei Punkte mit bulge 1), der sich nicht selbst schneidet oder berührt; eine Decke hat entweder einen Umriss oder das alte Rechteck parameters.size, nie beides.
 - Die Aussparungen (placement.cutouts) sind Ringe im Format des Umrisses und gehen durch alle Schichten; jede liegt innerhalb des Umrisses, ohne ihn zu berühren, und überlappt oder berührt keine andere.
@@ -312,6 +329,22 @@ weder `id` noch `branchId` noch einen Verweis.
 - Die Tür liegt auf einem Layer des Projekts (layerRef).
 - Die Übersicht nennt bei der Tür thresholdHeight, doorKind, swingSide, bei der Drehflügeltür hingeSide und die Drehrichtung nach DIN (handing), bei der Schiebetür statt dessen slidingKind (surface oder pocket) und slideTo, die Blattart leafKind (plain, glazedCutout, allGlass oder panelled) exteriorDirection und bei der Drehflügeltür swingDirection, beide Einheitsvektoren im Grundriss von der Wand weg, bei der Bogenwand an der Mitte der Tür. exteriorDirection ist wie beim Fenster die Außenseite der Wand: die Seite, die vom Bereich weg zeigt, den die Achsen der Wände des Geschosses umschließen; sie fehlt, wo beide Seiten oder keine in einem solchen Bereich liegen (Innenwand zwischen zwei Räumen, freistehende Wand). swingDirection zeigt zur Aufschlagseite (swingSide), in die das Blatt aufgeht; bei der Schiebetür fehlt sie, bei der Schiebetür in die Wand (pocket) auch swingSide. swingSide ist left oder right gesehen vom Anfang der Wandachse zum Ende, nicht von der Tür aus: Geht die Tür nach außen auf, ist swingDirection gleich exteriorDirection, geht sie nach innen auf, entgegengesetzt; in einem geschlossenen Wandzug gegen den Uhrzeigersinn geht sie mit swingSide right nach außen und mit left nach innen auf.
 
+## Bauteilart `freeform` (Freiform)
+
+### Felder
+
+- `renovationStatus` (Umbau-Status), im Record `renovationStatus`: eins von `existing` (Bestand), `demolish` (Abbruch), `new` (Neu)
+- `description` (Beschreibung), im Record `description`: Text; darf leer sein
+
+Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest nur die Beschreibung und den Umbau-Status, den Record liest read_project_file.
+
+### Regeln
+
+- Die Freiform steht auf einem Base Storey des Projekts (references.baseStorey).
+- Die Freiform liegt auf einem Layer des Projekts (layerRef).
+- Die Freiform ist ein Quader: parameters.size nennt Breite, Tiefe und Höhe in Metern, jede größer als 0.
+- Kein Befehl legt eine Freiform an, verschiebt sie im Grundriss oder ändert ihre Größe; ihr Werkzeug ist noch nicht gebaut.
+
 ## Bauteilart `genericObject`
 
 ### Felder
@@ -323,9 +356,9 @@ Die übrigen Felder (Lage, Maße …) stehen nur im Record; read_component liest
 
 ### Regeln
 
-- Die Freeform steht auf einem Base Storey des Projekts (references.baseStorey).
-- Die Freeform liegt auf einem Layer des Projekts (layerRef).
-- Eine Freeform aus einem Asset (parameters.kind assetReference) nennt ein bestehendes Asset des Projekts (parameters.assetRef).
+- Das Objekt steht auf einem Base Storey des Projekts (references.baseStorey).
+- Das Objekt liegt auf einem Layer des Projekts (layerRef).
+- Das Objekt ist ein importiertes Mesh (parameters.kind assetReference) und nennt ein bestehendes Asset des Projekts (parameters.assetRef); einen Grundkörper (primitive) kennt es nicht, das ist eine Freiform (freeform).
 
 ## Attributarten
 
@@ -624,13 +657,22 @@ Die Einträge stehen in `cad/renovation-filters.json`, unter `entries`, mit IDs 
 
 - `name` (Name): Text
 - `existing.visible` (Bestand sichtbar): true oder false
+- `existing.pen` (Bestand Stift): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `existing.color` (Bestand Farbe): Farbe `#rrggbb`; darf leer sein
+- `existing.lineTypeRef` (Bestand Linientyp): ID eines Eintrags Line Type; darf leer sein
 - `demolish.visible` (Abbruch sichtbar): true oder false
+- `demolish.pen` (Abbruch Stift): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `demolish.color` (Abbruch Farbe): Farbe `#rrggbb`; darf leer sein
+- `demolish.lineTypeRef` (Abbruch Linientyp): ID eines Eintrags Line Type; darf leer sein
 - `new.visible` (Neu sichtbar): true oder false
+- `new.pen` (Neu Stift): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `new.color` (Neu Farbe): Farbe `#rrggbb`; darf leer sein
+- `new.lineTypeRef` (Neu Linientyp): ID eines Eintrags Line Type; darf leer sein
 
 ### Begriff
 
 **Renovation Filter (Umbau-Filter)**:
-Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`existing.visible`, `demolish.visible`, `new.visible`; fehlt das Feld, gezeigt). Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“; ein Projekt ohne die Datei hat sie auch so. Der gewählte Filter gilt für die Sitzung, die Saved View speichert ihn, sobald sie ihn hält; was er ausblendet, fehlt in 2D und 3D und wird nicht ausgewählt.
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“ in SIA-Farben, je auch „· Graustufen“ und „· Entwurf“; ein Projekt ohne die Datei hat die ersten drei, ohne Darstellung. Der gewählte Filter gilt für die Sitzung, die Saved View speichert ihn, sobald sie ihn hält; was er ausblendet, fehlt in 2D und 3D und wird nicht ausgewählt.
 _Avoid_: Filter, Phasenfilter
 
 ## Attributart `modelViewOptions` (Model View Options)
@@ -642,12 +684,34 @@ Die Einträge stehen in `cad/model-view-options.json`, unter `entries`, mit IDs 
 - `name` (Name): Text
 - `hatches` (Schraffuren): true oder false
 - `assemblies` (Aufbauten): eins von `full` (Voll), `core` (Nur Kern)
+- `window.display` (Fenster): eins von `detailed` (Detailliert), `simplified` (Vereinfacht)
+- `door.display` (Türen): eins von `detailed` (Detailliert), `simplified` (Vereinfacht)
 
 ### Begriff
 
 **Model View Options (Modellansichtsoptionen)**:
-Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll). Mitgeliefert: „Detailliert“ und „Übersicht“; ein Projekt ohne die Datei hat sie auch so. Die gewählten Optionen gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält; 3D und Mengen ändern sie nie.
-_Avoid_: Detailgrad, Model View Settings
+Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll), dazu je Bauteilart, deren Component Module Stufen nennt, `display` (`window.display`, `door.display`: `detailed` detailliert, `simplified` vereinfacht). Mitgeliefert: „Detailliert“ und „Übersicht“; ein Projekt ohne die Datei hat sie auch so. Die gewählten Optionen gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält; 3D und Mengen ändern sie nie.
+_Avoid_: Detail Level, LOD, Detailgrad, Model View Settings
+
+## Attributart `overrideRule` (Override Rule)
+
+Die Einträge stehen in `cad/override-rules.json`, unter `entries`, mit IDs wie `override-rule-001`.
+
+### Felder eines Eintrags
+
+- `name` (Name): Text
+- `criteriaSetRef` (Kriterien-Set): ID eines Eintrags Criteria Set; darf leer sein
+- `visibility` (Sichtbarkeit): eins von `visible` (Sichtbar), `hidden` (Ausgeblendet); darf leer sein
+- `pen` (Stift): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `color` (Farbe): Farbe `#rrggbb`; darf leer sein
+- `fill` (Füllung): Farbe `#rrggbb`; darf leer sein
+- `lineTypeRef` (Linientyp): ID eines Eintrags Line Type; darf leer sein
+
+### Begriff
+
+**Override Rule (Override-Regel)**:
+Eintrag in `cad/override-rules.json`, der ein Criteria Set (`criteriaSetRef`) mit einer Darstellung verbindet: Stift (`pen`), Farbe (`color`), Füllung (`fill`), Linientyp (`lineTypeRef`), Sichtbarkeit (`visibility`), je nur wenn genannt. Ändert nur die Darstellung im Grundriss, nie das Bauteil, seine Geometrie oder 3D. Mehrere gelten in fester Reihenfolge, die spätere gewinnt Feld für Feld; sie kommen nach Stiftset und Umbau-Filter und vor dem View Override. Die gewählten Regeln gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält.
+_Avoid_: Graphic Override Rule, Override-Kombination
 
 ## Projekt-Dateien
 
@@ -688,8 +752,7 @@ Die Storeys stehen in `storeys.json`, unter `storeys`; geändert werden sie mit 
 
 Zu jedem Befehl, mit dem die KI in Formwerk ein Bauteil ändert, mindestens ein geprüftes Beispiel:
 die Eingabe, die Dateien, die er ändert oder löscht, wie sie vorher waren, und die Dateien, die
-danach neu oder geändert sind. Du änderst die Dateien direkt; die Beispiele zeigen, wie sie
-nachher aussehen müssen.
+danach neu oder geändert sind. Du schickst nur die Eingabe; die Dateien schreibt Formwerk.
 
 ### `adjustWalls`
 
@@ -4390,7 +4453,7 @@ _Avoid_: Branch-Präfix
 Art, wie der Project Kernel im aktuellen Stand neue IDs vergibt: *Main* (Main ID) oder *Branch mit Code* (Branch ID). Der Application Orchestrator setzt es aus dem Git-Branch und seinem Branch Code (`IdScheme`).
 
 **Zuordnungstabelle**:
-Zuordnung Branch ID → Main ID aller Bauteile, die in `main` angekommen sind. Sie ist keine eigene Datei, sondern steht zusammen in den Dateien unter `provenance/merge/`; alte Branch IDs in Texten werden darüber aufgelöst.
+Zuordnung Branch ID → Main ID aller Bauteile, die in `main` angekommen sind. Sie ist keine eigene Datei, sondern steht zusammen in den Dateien unter `provenance/merge/`; alte Branch IDs in Texten werden darüber aufgelöst. Sie nennt auch die neue ID jeder Freiform, die beim Öffnen vom Object zur eigenen Art umgestellt wurde (`generic-001` → `freeform-001`).
 
 **Promotion**:
 Ein Non-Addressable Detail (z. B. eine Wandschicht) zu einer eigenen Project Entity machen.
@@ -4413,11 +4476,11 @@ Bauteil mit 3D-Darstellung.
 _Avoid_: Body
 
 **Component Kind (Bauteilart)**:
-Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür) und `genericObject`, das im Code noch die Freeform ist; nach [ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md) heißt die Freeform `freeform`, und `genericObject` bleibt dem Object. Sie kennt ihren Anzeigenamen („Wand“). Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader und Mengen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
+Art eines 3D Object, aus dem Feld `type` seines Project Record beim Laden gelesen. Der Kernel kennt heute `wall` (Wand), `slab` (Decke), `window` (Fenster), `door` (Tür), `freeform` (Freeform) und `genericObject` (Object). Sie kennt ihren Anzeigenamen („Wand“); eine Art ohne eigenen, heute das Object, sagt das und heißt in Meldungen „Bauteil“. Eine unbekannte Art behält ihren Text und wird von der Prüfung gemeldet. Was der Kernel sonst über eine Art weiß (z. B. Parameterliste, Prüfung, Mengen, Typen), steht in ihrem Component Module; die Registry findet es ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)).
 _Avoid_: Object Type, Typ
 
 **Component Module (Bauteilmodul)**:
-Code-Modul einer Component Kind im Project Kernel hinter der Schnittstelle `ComponentModule` (`crates/project-kernel/src/component/`): Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader, Mengen, ID-Präfix, Rolle, Werte für Kriterien, Verbindungen, Spiegeln und Asset-Verweise. Die Registry liefert es zu jeder Art ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)). Nicht das Module (Modul) aus Bauteilen wie in Archicad.
+Code-Modul einer Component Kind im Project Kernel hinter der Schnittstelle `ComponentModule` (`crates/project-kernel/src/component/`): Parameterliste, Werte lesen und schreiben, Prüfung, Hüllquader, Mengen, ID-Präfix, Rolle, Regeln und Kennwerte für die KI, Werte für Kriterien, Verbindungen, Spiegeln, Asset-Verweise, Verschneidung, Eingaben des Cache Key und Typen. Pflicht sind Art, ID-Präfix und Regeln. Die Registry liefert es zu jeder Art ([ADR 0010](docs/adr/0010-modul-pro-bauteilart.md)). Nicht das Module (Modul) aus Bauteilen wie in Archicad.
 _Avoid_: Modul (allein), Werkzeug-Modul
 
 **Component Source**:
@@ -4436,11 +4499,11 @@ _Avoid_: Host Object
 _Avoid_: Child Object
 
 **Freeform (Freiform)**:
-Element ohne Werkzeug, gezeichnet oder per Node Workflow aufgebaut: ein Main Node (3D: Position, Geschoss, Drehung und Standard-Baustoff; 2D: die View) und einfache Nodes. Feld `type` `freeform`, IDs `freeform-001` ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md); im Code heute noch `genericObject`, ältere Projekte werden beim Laden migriert). Parametrische und mitgelieferte Elemente der Library sind Freeforms; ein importiertes Mesh ist ein Object. In 2D ist sie ein Annotation Object der View.
+Element ohne Werkzeug, gezeichnet oder per Node Workflow aufgebaut: ein Main Node (3D: Position, Geschoss, Drehung und Standard-Baustoff; 2D: die View) und einfache Nodes. Feld `type` `freeform`, IDs `freeform-001` ([ADR 0020](docs/adr/0020-grundsaetze-des-node-graphen.md)). Bis ihr Main Node und ihre Nodes gebaut sind (M11), ist sie ein Quader mit `parameters.size`. Parametrische und mitgelieferte Elemente der Library sind Freeforms; ein importiertes Mesh ist ein Object. In 2D ist sie ein Annotation Object der View.
 _Avoid_: Base, Grundkörper, genericObject (das ist das Object)
 
 **Object (Objekt)**:
-3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form. Liegt wie die Freiform-Vorlagen in der Library. Kann keine Subblocks aufnehmen.
+3D Object aus einer Datei, Feld `type` `genericObject`: ein importiertes Mesh (z. B. OBJ, glTF) als Asset unter `assets/`, platziert, gedreht und pro Achse skaliert, ohne Nodes für seine Form (`parameters.kind` `assetReference`; ein Grundkörper `primitive` ist ein Validation Error, das ist eine Freeform). Liegt wie die Freiform-Vorlagen in der Library. Kann keine Subblocks aufnehmen.
 _Avoid_: Bibliotheksobjekt (für mitgelieferte parametrische Elemente, das sind Freeforms), Asset (das ist die Datei)
 
 **Library (Bibliothek)**:
@@ -4530,12 +4593,8 @@ Ob ein Bauteil Bestand (`existing`), Abbruch (`demolish`) oder Neu (`new`) ist. 
 _Avoid_: Phase
 
 **Renovation Filter (Umbau-Filter)**:
-Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`existing.visible`, `demolish.visible`, `new.visible`; fehlt das Feld, gezeigt). Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“; ein Projekt ohne die Datei hat sie auch so. Der gewählte Filter gilt für die Sitzung, die Saved View speichert ihn, sobald sie ihn hält; was er ausblendet, fehlt in 2D und 3D und wird nicht ausgewählt.
+Benannter Eintrag in `cad/renovation-filters.json`, der je Renovation Status sagt, ob seine Bauteile gezeigt werden (`visible`; fehlt das Feld, gezeigt) und wie: Stift (`pen`), Farbe (`color`) und Linientyp (`lineTypeRef`), zusätzlich zum Stiftset; ein leeres Feld ändert nichts. Mitgeliefert: „Alle“, „Neu und Bestand“, „Abbruch und Bestand“ in SIA-Farben, je auch „· Graustufen“ und „· Entwurf“; ein Projekt ohne die Datei hat die ersten drei, ohne Darstellung. Der gewählte Filter gilt für die Sitzung, die Saved View speichert ihn, sobald sie ihn hält; was er ausblendet, fehlt in 2D und 3D und wird nicht ausgewählt.
 _Avoid_: Filter, Phasenfilter
-
-**Model View Options (Modellansichtsoptionen)**:
-Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll). Mitgeliefert: „Detailliert“ und „Übersicht“; ein Projekt ohne die Datei hat sie auch so. Die gewählten Optionen gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält; 3D und Mengen ändern sie nie.
-_Avoid_: Detailgrad, Model View Settings
 
 **CAD Attribute**:
 Wiederverwendbare Einstellung: Layer, Building Material, Surface, Hatch Pattern, Aufbau, Stift, Profil, Einheit.
@@ -4597,11 +4656,11 @@ Gespeicherte Bedingungen, welche Bauteile gemeint sind, z. B. „alle tragenden 
 _Avoid_: Filter, Query
 
 **Model View Options (Modellansichtsoptionen)**:
-Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll). Mitgeliefert: „Detailliert“ und „Übersicht“; ein Projekt ohne die Datei hat sie auch so. Die gewählten Optionen gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält; 3D und Mengen ändern sie nie.
-_Avoid_: Detailgrad, Model View Settings
+Benannter Eintrag in `cad/model-view-options.json`, der nur die Darstellung im Grundriss ändert: `hatches` (Schraffuren an oder aus) und `assemblies` (`full`: alle Schichten eines Aufbaus, `core`: nur die der Schichtart `core`; ein Aufbau ohne Kern bleibt voll), dazu je Bauteilart, deren Component Module Stufen nennt, `display` (`window.display`, `door.display`: `detailed` detailliert, `simplified` vereinfacht). Mitgeliefert: „Detailliert“ und „Übersicht“; ein Projekt ohne die Datei hat sie auch so. Die gewählten Optionen gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält; 3D und Mengen ändern sie nie.
+_Avoid_: Detail Level, LOD, Detailgrad, Model View Settings
 
 **Override Rule (Override-Regel)**:
-View Override, der für alle Bauteile eines Criteria Set gilt; ändert nur die Darstellung. Eine Saved View wählt ihre Override-Regeln wie ihre Layer-Kombination.
+Eintrag in `cad/override-rules.json`, der ein Criteria Set (`criteriaSetRef`) mit einer Darstellung verbindet: Stift (`pen`), Farbe (`color`), Füllung (`fill`), Linientyp (`lineTypeRef`), Sichtbarkeit (`visibility`), je nur wenn genannt. Ändert nur die Darstellung im Grundriss, nie das Bauteil, seine Geometrie oder 3D. Mehrere gelten in fester Reihenfolge, die spätere gewinnt Feld für Feld; sie kommen nach Stiftset und Umbau-Filter und vor dem View Override. Die gewählten Regeln gelten für die Sitzung, die Saved View speichert sie, sobald sie sie hält.
 _Avoid_: Graphic Override Rule, Override-Kombination
 
 **View**:
@@ -4621,7 +4680,7 @@ Die Linie im Grundriss, aus der eine Section oder Elevation entsteht, mit Verwei
 _Avoid_: Schnittlinie (allein), Section Line
 
 **Saved View (Ausschnitt)**:
-View mit festgehaltenem Ausschnitt, Maßstab und Darstellung (Layer-Kombination, Stiftset, Override-Regeln, View Overrides). Kommt mit M24; M14 setzt sie auf Layouts. Nur eine Saved View auf einem Layout hält einen Model Branch im Projekt; die Branch-Wahl einer offenen View ist nutzerlokal.
+View mit festgehaltenem Ausschnitt, Maßstab und Darstellung (Layer-Kombination, Stiftset, Override-Regeln, View Overrides); eine View hat beliebig viele, je eine Datei unter `saved-views/`. M14 setzt sie auf Layouts. Nur eine Saved View auf einem Layout hält einen Model Branch im Projekt; die Branch-Wahl einer offenen View ist nutzerlokal.
 
 **Layout (Plan)**:
 Blatt mit Title Block, auf dem Saved Views platziert sind. „Plan“ meint in der UI immer das Layout.
@@ -4858,6 +4917,14 @@ _Avoid_: AI Changelist, AI Result
 Ein Chat der KI mit dem Nutzer in einem Projekt, vom ersten Auftrag bis *Neuer Chat*. Jedes Gespräch bleibt als JSON (Quelle) mit einer daraus erzeugten lesbaren Markdown-Datei im Benutzerordner (`ai/chats/<Projekt-ID>/`) erhalten, nie im Projekt; ein leeres Gespräch legt keine Datei an. Im Chat-Tab zeigt *Verlauf* die früheren Gespräche des Projekts zum Lesen und Löschen.
 _Avoid_: Chat-Verlauf, Session
 
+**AI Memory (Gedächtnis)**:
+Die AI Directives, die über ein Gespräch hinaus gelten: je Projekt `ai/memory/<Projekt-ID>.json`, für alle Projekte `ai/memory/global.json` im Benutzerordner, nie im Projekt und nie in Git. Es gehört nicht zum Modell, also erreicht es kein Undo Step.
+_Avoid_: Memory Bank, KI-Notizen, Verlauf
+
+**AI Directive (Vorgabe)**:
+Ein Satz des Nutzers, den die KI in jedem Auftrag einhält, z. B. „Innenwände immer 12,5 cm“. Die KI schlägt ihn vor; gemerkt wird er erst, wenn der Nutzer im Chat *Merken* wählt, auch im Full Access Mode. Der aktuelle Auftrag geht einer Vorgabe vor.
+_Avoid_: Regel, Einstellung, Notiz
+
 **Agent Guide (Agent-Doku)**:
 Die `AGENTS.md` mit den JSON-Schemas unter `schema/`: wie ein Projekt aufgebaut ist und was in seinen Dateien stehen darf. Sie entsteht aus derselben Quelle wie das Werkzeug `describe_type` (Doc-Kommentare, Parameter-Definitionen, dieses Glossar) und trägt eine Versionsnummer im Kopf. Die KI in Formwerk liest sie mit `read_project_file` aus dem Programm; in den Projektordner schreibt Formwerk sie nicht, und was eine frühere Version dort geschrieben hat, entfernt Formwerk beim Öffnen und nach einem Branch-Wechsel. Sie ist kein Project Record.
 _Avoid_: README, Handbuch
@@ -4883,7 +4950,7 @@ Die wenigen Werte eines Bauteils, die die KI in der Übersicht des Modells auf e
 _Avoid_: Mengen, Eckdaten
 
 **AI Patch**:
-Prototyp eines Schreibwegs, bei dem die KI statt eines Befehls einen JSON Patch (RFC 6902) auf eine Projektdatei schickt (Werkzeug `propose_patch`). Formwerk prüft das Ergebnis über den Befehl *Records ersetzen*, wendet nichts an und ist nur mit einem Debug-Schalter aktiv; er dient der Messung an den Testaufträgen.
+Schreibweg der KI für ein Feld ohne eigenen Befehl, z. B. den Namen eines Layers: ein JSON Patch (RFC 6902) auf genau eine bestehende Projektdatei (Werkzeug `propose_patch`, nur im Approval Mode und Full Access). Ein AI Patch ist ein Eintrag des AI Change Set wie ein Befehl, mit Prüfung, AI Repair Attempt, Undo Step und Eintrag im Provenance Log. Hat ein geändertes Feld einen Befehl, lehnt Formwerk den Patch ab und nennt den Befehl. Verknüpfungen, IDs, AI Access, die Sperre eines Layers, das Anlegen und das Löschen ändert kein Patch.
 _Avoid_: Diff, Edit
 
 **AI Repair Attempt**:
@@ -4896,6 +4963,10 @@ Sperre pro Element nur für die KI: free (darf ändern) oder locked (darf nicht 
 **AI Orchestrator**:
 Teil des Application Orchestrators, der einen Auftrag an einen KI-Anbieter schickt, die Werkzeugaufrufe der KI ausführt und die Ergebnisse zurückgibt, bis die KI antwortet.
 _Avoid_: Agent, AI Runner
+
+**AI Command Registry (Befehls-Register der KI)**:
+Liste aller Werkzeuge der KI, je Werkzeug ein Eintrag mit Name, Beschreibung, JSON-Schema, erlaubten AI Interaction Modes und Ausführung. Ein Auftrag bietet der KI die Einträge seines Modus an und führt nur diese aus. Ein weiteres Werkzeug lässt sich von außen anmelden, wie ein AI Provider: Es liest das Projekt nur, und eine Änderung schlägt es als Eintrag im AI Change Set vor.
+_Avoid_: Tool Registry (das ist die Werkzeugleiste des Grundrisses), AI Tool Registry, Plugin
 
 **AI Provider (KI-Anbieter)**:
 Austauschbarer Zugang zu einem Sprachmodell hinter `trait AiProvider`, z. B. Claude, OpenAI oder der geskriptete Fake-Anbieter der Tests.
@@ -4960,7 +5031,7 @@ Verweis auf den Ursprung einer Änderung.
 _Avoid_: Dependency, Parent Link
 
 **Provenance Log**:
-Protokoll der ändernden Aktionen der KI und der Merges im Projekt, eine Datei je Eintrag unter `provenance/<quelle>/`: `provenance/ai/` je Auftrag in Approval oder Full Access, `provenance/merge/` je Merge und je Übernahme aus einem Branch. Änderungen des Nutzers werden nicht protokolliert; ein älteres `provenance.jsonl` zählt der Kernel nur.
+Protokoll der ändernden Aktionen der KI und der Merges im Projekt, eine Datei je Eintrag unter `provenance/<quelle>/`: `provenance/ai/` je Auftrag in Approval oder Full Access, `provenance/merge/` je Merge und je Übernahme aus einem Branch. Änderungen des Nutzers werden nicht protokolliert; von einem älteren Protokoll in einer einzigen Datei zählt der Kernel nur die Zeilen.
 _Avoid_: Audit Log, History File
 
 **Paritäts-Seam**:

@@ -564,11 +564,11 @@ pub struct AllStoreysScene {
     pub surfaces: Vec<SceneSurface>,
     /// The slabs among them that no Storey's scene has, since an Override-Regel hides them in
     /// the floor plan (#590): their settings are open from 3D. Left out without any.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
     #[specta(optional)]
     pub plan_hidden_slabs: Vec<SceneSlab>,
     /// The windows and doors that no Storey's scene has, likewise.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
     #[specta(optional)]
     pub plan_hidden_openings: Vec<SceneOpening>,
 }

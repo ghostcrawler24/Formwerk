@@ -1745,12 +1745,13 @@ async choosePlanPenSet(storeyId: string, penSetId: string | null) : Promise<Resu
 }
 },
 /**
- * The Umbau-Filter of the floor plan (#326): `all` shows everything, `newAndExisting` leaves
- * out the components under demolition, `demolitionAndExisting` the new ones (a component
- * without `renovationStatus` is new). The state of the project, whose scenes lack the hidden
- * components, in 2D and in 3D, and which no selection takes. The choice holds for the
- * session through every change, until the project is opened or closed; nothing is written,
- * so there is neither a Working Change nor an Undo Step. An error without an open project.
+ * The Umbau-Filter of the floor plan (#326): chooses the Umbau-Filter `filter_id` of the
+ * project (#586; an ID it does not have stands for its first entry), which hides components
+ * by their `renovationStatus` (a component without it is new). The state of the project,
+ * whose scenes lack the hidden components, in 2D and in 3D, and which no selection takes. The
+ * choice holds for the session through every change, until the project is opened or closed;
+ * nothing is written, so there is neither a Working Change nor an Undo Step. An error without
+ * an open project.
  */
 async chooseRenovationFilter(filterId: string) : Promise<Result<ProjectState, ErrorMessage>> {
     try {
@@ -5131,6 +5132,34 @@ id: string;
  */
 name: string }
 /**
+ * A Saved View of the open project (#580) with its settings as saved and as shown (#581).
+ */
+export type ProjectSavedView = { 
+/**
+ * ID of the Saved View, e.g. `saved-view-001`.
+ */
+id: string; 
+/**
+ * Its name, e.g. „Umbau 1:50“; empty if its record has none.
+ */
+name: string; 
+/**
+ * The View it shows, one of [`ProjectState::views`]; `null` if its record names none.
+ */
+viewId: string | null; 
+/**
+ * Its settings as the project has them, which count when it is opened.
+ */
+saved: SavedViewSettings; 
+/**
+ * Its settings as its tab shows them now: the saved ones with what was set since.
+ */
+shown: SavedViewSettings; 
+/**
+ * Whether something set is not saved yet, so that `shown` differs from `saved`.
+ */
+unsaved: boolean }
+/**
  * The Project Settings for the dialog: the parameter list and the value of each of its
  * parameters (never `varied`).
  */
@@ -5255,34 +5284,6 @@ views?: ProjectView[];
  * `views`.
  */
 savedViews?: ProjectSavedView[] }
-/**
- * A Saved View of the open project (#580) with its settings as saved and as shown (#581).
- */
-export type ProjectSavedView = { 
-/**
- * ID of the Saved View, e.g. `saved-view-001`.
- */
-id: string; 
-/**
- * Its name, e.g. „Umbau 1:50“; empty if its record has none.
- */
-name: string; 
-/**
- * The View it shows, one of [`ProjectState::views`]; `null` if its record names none.
- */
-viewId: string | null; 
-/**
- * Its settings as the project has them, which count when it is opened.
- */
-saved: SavedViewSettings; 
-/**
- * Its settings as its tab shows them now: the saved ones with what was set since.
- */
-shown: SavedViewSettings; 
-/**
- * Whether something set is not saved yet, so that `shown` differs from `saved`.
- */
-unsaved: boolean }
 /**
  * A Storey of the open project.
  */
