@@ -25,6 +25,11 @@ Werkzeugen vor, die dein Modus dir gibt, z. B. `propose_change`; die Dateien sch
 - `views/<ID>/view.json`: die Grundriss-View eines Geschosses mit `viewType` `floorPlan`, `name`
   und `storeyRef`. Jedes Geschoss hat genau eine: Formwerk legt sie mit dem Geschoss an und löscht
   sie mit ihm. Ältere Projekte haben keine.
+- `views/<ID>/overrides/<ID>.json`: ein View Override mit `type` `viewOverride`, `overrideType`
+  `graphical` und `references` mit `viewRef` und `targetObjectRef` (das Bauteil). Er ändert nur,
+  wie die View das Bauteil zeichnet, nie seine Geometrie: Unter `parameters` stehen `visibility`
+  (`visible` oder `hidden`), `pen`, `color`, `fill` (`#rrggbb`) und `lineTypeRef`, je nur wenn
+  gesetzt; jedes andere Feld ist ein Validation Error. Er geht mit seinem Bauteil.
 - `saved-views/<ID>.json`: eine Saved View mit `type` `savedView`, `name`, `viewRef` (die View, die
   sie zeigt) und `scale` (50 für 1:50, größer als 0). Dürfen fehlen: `region` (`center` `[x, y]` und
   `width` in Metern), `penSetRef`, `layerCombinationRef` und `display.style` (`hiddenLine` oder
@@ -4719,7 +4724,7 @@ _Avoid_: Annotation, 2D Object
 _Avoid_: Draft Element, View Geometry
 
 **View Override**:
-Änderung der Darstellung in einer View (Stift, Farbe, Füllung, Linientyp, Sichtbarkeit), nie des Bauteils selbst. Im MVP ändert er nie die Geometrie der View.
+Änderung der Darstellung in einer View (Stift, Farbe, Füllung, Linientyp, Sichtbarkeit), nie des Bauteils selbst. Im MVP ändert er nie die Geometrie der View. Ein Project Record je Bauteil und View, `views/<view-id>/overrides/<id>.json`, mit `overrideType` `graphical`; er gilt in allen Saved Views der View vor Stiftset, Umbau-Filter und Override Rules und geht mit seinem Bauteil.
 _Avoid_: Graphical View Override, Geometric View Override, Edited View Geometry, 2D Patch, Style Edit, Graphic Patch, Model Edit, 2D Geometry Edit
 
 **Layout Contract (Layout-Vertrag)**:
@@ -4746,7 +4751,7 @@ _Avoid_: Mode, Modus (das ist der AI Interaction Mode), Bearbeitungsmodus
 Auswahl der gerade gezeigten View, die eine Komponente außerhalb der Views liest und ändert, z. B. das Panel *Suchen & Auswählen*, mit dem Storey, den die View zeigt (`SelectionTarget`).
 
 **Navigator**:
-Panel links mit den *Views* und *Saved Views* des Projekts, später auch Layouts und Plansets. Ein Klick wählt einen Eintrag, ein Doppelklick öffnet ihn als Tab in der Mitte; jede Saved View hat ihren eigenen (`app/src/workspace/NavigatorPanel.tsx`).
+Panel links mit den *Views* und *Saved Views* des Projekts und den *View Overrides* der gewählten View, später auch Layouts und Plansets. Ein Klick wählt einen Eintrag, ein Doppelklick öffnet ihn als Tab in der Mitte; jede Saved View hat ihren eigenen. Das Kontextmenü benennt eine Saved View um, dupliziert und löscht sie (`app/src/workspace/NavigatorPanel.tsx`).
 _Avoid_: Projektbaum, Ausschnitt-Mappe
 
 **Infobox**:
