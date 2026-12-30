@@ -689,6 +689,7 @@ pub enum DerivedOutputKind {
     WallParameters,
     SlabParameters,
     OpeningParameters,
+    StairParameters,
 }
 
 impl DerivedOutputKind {
@@ -700,6 +701,7 @@ impl DerivedOutputKind {
             DerivedOutputKind::WallParameters => "wall-parameters",
             DerivedOutputKind::SlabParameters => "slab-parameters",
             DerivedOutputKind::OpeningParameters => "opening-parameters",
+            DerivedOutputKind::StairParameters => "stair-parameters",
         }
     }
 }

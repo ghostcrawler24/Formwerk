@@ -1408,6 +1408,124 @@
           "text": "Ausgewählt: #wall-002 und #wall-004."
         }
       ]
+    },
+    {
+      "id": "treppe-eg-og",
+      "milestone": "M6",
+      "category": "zeichnen",
+      "text": "Leg eine gerade Treppe vom Erdgeschoss ins Obergeschoss an, 1,10 m breit, Antritt an der Innenwand, und mach sie danach 1,20 m breit.",
+      "mode": "fullAccess",
+      "records": {
+        "storeys.json": {
+          "recordSchemaVersion": 1,
+          "type": "storeyCollection",
+          "storeys": [
+            {
+              "id": "storey-ground",
+              "name": "Erdgeschoss",
+              "elevation": 0.0
+            },
+            {
+              "id": "storey-upper",
+              "name": "Obergeschoss",
+              "elevation": 2.8
+            }
+          ]
+        }
+      },
+      "expect": [
+        {
+          "criteria": [
+            {
+              "field": "type",
+              "operator": "is",
+              "value": "stair"
+            }
+          ],
+          "count": 1
+        },
+        {
+          "parametersOf": [
+            {
+              "field": "type",
+              "operator": "is",
+              "value": "stair"
+            }
+          ],
+          "values": {
+            "baseStorey": "storey-ground",
+            "topStorey": "storey-upper",
+            "width": 1.2
+          }
+        },
+        {
+          "rangesOf": [
+            {
+              "field": "type",
+              "operator": "is",
+              "value": "stair"
+            }
+          ],
+          "ranges": {
+            "riserHeight": [
+              0.15,
+              0.19
+            ]
+          }
+        }
+      ],
+      "solution": [
+        {
+          "toolCalls": [
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "createStair",
+                  "baseStorey": "storey-ground",
+                  "topStorey": "storey-upper",
+                  "walkingLine": [
+                    [
+                      4.06,
+                      3.0
+                    ],
+                    [
+                      7.86,
+                      3.0
+                    ]
+                  ],
+                  "parameters": [
+                    {
+                      "key": "width",
+                      "value": 1.1
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "propose_change",
+              "arguments": {
+                "change": {
+                  "type": "changeObjectParameters",
+                  "entityIds": [
+                    "stair-001"
+                  ],
+                  "settings": [
+                    {
+                      "key": "width",
+                      "value": 1.2
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "text": "Die Treppe führt vom Erdgeschoss ins Obergeschoss und ist 1,20 m breit."
+        }
+      ]
     }
   ]
 }

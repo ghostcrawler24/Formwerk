@@ -402,7 +402,9 @@ export type ActionIcon =
   | "ai-directives"
   | "edit"
   | "all-projects"
-  | "this-project";
+  | "this-project"
+  // The tool Treppe (#609).
+  | "stair";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

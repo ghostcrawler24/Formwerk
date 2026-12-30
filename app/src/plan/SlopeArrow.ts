@@ -40,8 +40,15 @@ export function slopeArrowLines(
   start: PlanPoint,
   direction: PlanPoint,
 ): [[number, number][], [number, number][]] {
-  const [dx, dy] = direction;
   const tip = slopeArrowTip(start, direction);
+  return [[[start[0], start[1]], tip], arrowHead(tip, direction)];
+}
+
+/**
+ * The head of an arrow with its `tip` along `direction`, of unit length, from the end of one
+ * stroke over the tip to that of the other; the Walking Line of a stair has the same (#606).
+ */
+export function arrowHead(tip: PlanPoint, [dx, dy]: PlanPoint): [number, number][] {
   const stroke = (sign: number): [number, number] => {
     const radians = (sign * HEAD_DEGREES * Math.PI) / 180;
     const [sin, cos] = [Math.sin(radians), Math.cos(radians)];
@@ -51,8 +58,5 @@ export function slopeArrowLines(
       tip[1] - HEAD_LENGTH * (dx * sin + dy * cos),
     ];
   };
-  return [
-    [[start[0], start[1]], tip],
-    [stroke(1), tip, stroke(-1)],
-  ];
+  return [stroke(1), [tip[0], tip[1]], stroke(-1)];
 }

@@ -301,6 +301,34 @@ fn a_change_of_one_wall_checks_only_what_looks_at_it() {
     assert_eq!(alone.again, ["wall-004"]);
 }
 
+const STAIR: &str = "objects/stair-001/object.json";
+
+/// A stair (#603) is wrong when its Top Storey no longer lies above its Base Storey or a Building
+/// Material it names is gone, and looks at no other component.
+#[test]
+fn a_stair_is_checked_again_with_its_storeys_and_materials_and_with_nothing_else() {
+    assert_concerns("stair-001", every_dependency::records(), |records| {
+        records.get_mut("storeys.json").unwrap()["storeys"][1]["elevation"] = json!(-1.0);
+    });
+    assert_concerns("stair-001", every_dependency::records(), |records| {
+        let materials = &mut records.get_mut("cad/building-materials.json").unwrap()["entries"];
+        materials.as_array_mut().unwrap().remove(1);
+    });
+    let moved = after_change_of(every_dependency::records(), |records| {
+        records.get_mut(STAIR).unwrap()["placement"]["walkingLine"] =
+            json!([[20.0, 1.0], [24.2, 1.0]]);
+    });
+    assert_eq!(moved.again, ["stair-001"]);
+    let wall = after_change_of(every_dependency::records(), |records| {
+        parameters(records, WALL_2)["height"] = json!(2.6);
+    });
+    assert!(
+        !wall.again.contains(&"stair-001".to_string()),
+        "{:?}",
+        wall.again
+    );
+}
+
 /// No opening names the others in its wall; the one with the larger ID reports the overlap.
 #[test]
 fn an_opening_that_comes_over_another_in_its_wall_is_noticed_by_the_other() {

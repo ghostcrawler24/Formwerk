@@ -38,7 +38,8 @@ const CENTRE: Metres = { x: 3, y: 0 };
 /**
  * The clicks that draw a component with any tool, one after the other until there is one: at a
  * point of wall-001 (what stands at a point), beside it (what has two points, or sits in a wall
- * and asks for a side), and on around a triangle back to the first (what has an outline).
+ * and asks for a side), and on around a triangle back to the first (what has an outline). After
+ * each click Enter ends what goes on until it is ended (the Walking Line of a stair).
  */
 const DRAWING_CLICKS: readonly Metres[] = [
   { x: 1.2, y: 0 },
@@ -61,13 +62,18 @@ export interface PatternSources {
   readonly page?: (name: string) => string | null;
 }
 
-/** The mock with Musterhaus: wall-001 from (0, 0) to (6, 0). */
+/**
+ * The mock with Musterhaus: wall-001 from (0, 0) to (6, 0), and a Storey above, for what leads to
+ * another one.
+ */
 export function patternBackend(): MockBackendClient {
   const project = mockProject(FOLDER, "Musterhaus");
+  project.storeys.push({ id: "storey-001", name: "Obergeschoss", elevation: 3, height: 3 });
   project.scenes = [
     mockStoreyScene("storey-ground", [
       { entityId: "wall-001", start: { x: 0, y: 0 }, end: { x: 6, y: 0 } },
     ]),
+    mockStoreyScene("storey-001"),
   ];
   return new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-12-29T09:30:00Z" }],
@@ -177,12 +183,15 @@ async function missingInApp(tool: DrawingTool, client: BackendClient): Promise<s
     if (entityId === null) {
       return [...missing, `Bauteil der Art ${kind} lässt sich nicht zeichnen`];
     }
-    await selectInPanel(entityId);
+    // The list names a component by its name, else by its ID.
+    const listed = dataOf(await client.componentList()).find(({ id }) => id === entityId);
+    const listName = listed?.name ?? entityId;
+    await selectInPanel(listName);
     await settled();
     if (!(await opensSettings("Einstellungen", settled))) {
       missing.push("Einstellungsdialog fehlt");
     }
-    if (!(await opensPetPalette(plan, entityId, kind, settled))) {
+    if (!(await opensPetPalette(plan, entityId, listName, kind, settled))) {
       missing.push(`Pet Palette mit Befehlen der Art ${kind} fehlt`);
     }
     return missing;
@@ -292,23 +301,29 @@ async function draw(
     dataOf(await client.componentList()).filter(({ objectType }) => objectType === kind);
   const before = new Set((await ofKind()).map(({ id }) => id));
   for (const point of DRAWING_CLICKS) {
-    click(plan, point);
-    await settled();
-    const drawn = (await ofKind()).find(({ id }) => !before.has(id));
-    if (drawn !== undefined) {
-      return drawn.id;
+    for (const step of [
+      () => click(plan, point),
+      () => fireEvent.keyDown(document.body, { key: "Enter" }),
+    ]) {
+      step();
+      await settled();
+      const drawn = (await ofKind()).find(({ id }) => !before.has(id));
+      if (drawn !== undefined) {
+        return drawn.id;
+      }
     }
   }
   return null;
 }
 
 /**
- * Whether a click on the selected component `entityId` opens the Pet Palette with an Edit Action
- * that is for `kind` and possible there.
+ * Whether a click on the selected component `entityId`, listed as `listName`, opens the Pet Palette
+ * with an Edit Action that is for `kind` and possible there.
  */
 async function opensPetPalette(
   plan: HTMLElement,
   entityId: string,
+  listName: string,
   kind: string,
   settled: () => Promise<void>,
 ): Promise<boolean> {
@@ -333,7 +348,7 @@ async function opensPetPalette(
     }
     // Beside it: the click may have selected another one.
     fireEvent.keyDown(document.body, { key: "Escape" });
-    await selectInPanel(entityId);
+    await selectInPanel(listName);
     await settled();
   }
   return false;

@@ -6,6 +6,7 @@ import type {
   Result,
   SceneOpening,
   SceneSlab,
+  SceneStair,
   SceneWall,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
@@ -32,8 +33,9 @@ export function eyedropperAction(
   pickedUp: boolean,
   slabs: readonly SceneSlab[] = [],
   openings: readonly SceneOpening[] = [],
+  stairs: readonly SceneStair[] = [],
 ): EyedropperAction | null {
-  return altClick(entityId, keys, walls, pickedUp, slabs, openings)?.action ?? null;
+  return altClick(entityId, keys, walls, pickedUp, slabs, openings, stairs)?.action ?? null;
 }
 
 /**
@@ -49,6 +51,7 @@ function altClick(
   pickedUp: boolean,
   slabs: readonly SceneSlab[] = [],
   openings: readonly SceneOpening[] = [],
+  stairs: readonly SceneStair[] = [],
 ): {
   component: SceneComponent["component"];
   tool: DrawingTool;
@@ -57,7 +60,7 @@ function altClick(
   if (!keys.alt) {
     return null;
   }
-  const found = componentOf({ walls, slabs, openings }, entityId);
+  const found = componentOf({ walls, slabs, openings, stairs }, entityId);
   const tool = found === null ? undefined : toolOfKind(found.kind);
   if (found === null || tool === undefined) {
     return null;
@@ -119,6 +122,7 @@ export function useEyedropper({
   walls,
   slabs = [],
   openings = [],
+  stairs = [],
   savePresets,
   onPicked,
   handleChange,
@@ -128,6 +132,8 @@ export function useEyedropper({
   slabs?: readonly SceneSlab[];
   /** The windows of the view: Pipette and Spritze work on them too (#332). */
   openings?: readonly SceneOpening[];
+  /** The stairs of the view (#609). */
+  stairs?: readonly SceneStair[];
   /** Saves `settings` into the presets of the tool that draws `kind` (see `ToolPresets.savePresets`). */
   savePresets: (
     kind: DrawnKind,
@@ -221,7 +227,8 @@ export function useEyedropper({
   }
 
   return {
-    actionFor: (entityId) => eyedropperAction(entityId, held, walls, pickedUp, slabs, openings),
+    actionFor: (entityId) =>
+      eyedropperAction(entityId, held, walls, pickedUp, slabs, openings, stairs),
     wallUnderPointer: held.wallId,
     onPointer: (pointer) => {
       if (pointer.kind !== "move") {
@@ -236,7 +243,7 @@ export function useEyedropper({
     },
     markPickedUp: () => setPickedUp(true),
     onPick: (entityId, pointer) => {
-      const click = altClick(entityId, pointer, walls, pickedUp, slabs, openings);
+      const click = altClick(entityId, pointer, walls, pickedUp, slabs, openings, stairs);
       if (click === null) {
         return false;
       }

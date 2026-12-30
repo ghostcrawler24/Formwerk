@@ -62,6 +62,7 @@ fn keys(model: &DerivedModel) -> BTreeSet<(String, String)> {
         .filter_map(|opening| opening.corner().and_then(OpeningCorner::leg));
     (model.walls().iter().map(|wall| wall.metadata()))
         .chain(model.slabs().iter().map(|slab| slab.metadata()))
+        .chain(model.stairs().iter().map(|stair| stair.metadata()))
         .chain(model.openings().iter().map(|opening| opening.metadata()))
         .chain(legs.map(|leg| leg.metadata()))
         .map(|metadata| {
@@ -128,7 +129,10 @@ fn assert_like_all_of_it(
             } else {
                 counted.changes += 1;
                 counted.again += derived.components().len();
-                counted.all += all.walls().len() + all.slabs().len() + all.openings().len();
+                counted.all += all.walls().len()
+                    + all.slabs().len()
+                    + all.stairs().len()
+                    + all.openings().len();
             }
             model = derived.into_model();
             state = after;
@@ -287,6 +291,75 @@ fn a_change_of_the_project_settings_a_material_or_an_assembly_derives_what_depen
         }),
         Vec::<String>::new()
     );
+}
+
+const STAIR: &str = "objects/stair-001/object.json";
+
+/// A stair (#603) reaches from its Base Storey to its Top Storey, and nothing meets it.
+#[test]
+fn a_stair_is_derived_again_with_its_storeys_and_materials_and_with_nothing_else() {
+    let mut on_other_storeys = every_dependency::records();
+    let storeys = on_other_storeys.get_mut("storeys.json").unwrap()["storeys"]
+        .as_array_mut()
+        .unwrap();
+    storeys.push(json!({ "id": "storey-top", "name": "DG", "elevation": 6.0 }));
+    let references = &mut on_other_storeys.get_mut(STAIR).unwrap()["references"];
+    *references = json!({ "baseStorey": "storey-upper", "topStorey": "storey-top" });
+    assert_eq!(
+        derived_after_in(on_other_storeys, |records| {
+            records.get_mut("storeys.json").unwrap()["storeys"][2]["elevation"] = json!(5.8);
+        }),
+        ["stair-001"]
+    );
+    assert_eq!(
+        derived_after(|records| {
+            records.get_mut(STAIR).unwrap()["placement"]["walkingLine"] =
+                json!([[20.0, 1.0], [24.2, 1.0]]);
+        }),
+        ["stair-001"]
+    );
+    // The Surface of `material-002`, that of its treads.
+    let of_surface = derived_after(|records| {
+        records.get_mut("cad/building-materials.json").unwrap()["entries"][1]["surfaceRef"] =
+            json!("surface-009");
+    });
+    assert!(
+        of_surface.contains(&"stair-001".to_string()),
+        "{of_surface:?}"
+    );
+    let of_wall = derived_after(|records| {
+        records.get_mut("objects/wall-001/object.json").unwrap()["placement"]["axis"] =
+            json!([[0.0, 0.5, 0.0], [6.0, 0.0, 0.0]]);
+    });
+    assert!(!of_wall.contains(&"stair-001".to_string()), "{of_wall:?}");
+}
+
+/// The record of a winder stair may still name the Building Material of a landing. The stair has
+/// none, so it depends on no Surface of it, as its cache key says.
+#[test]
+fn a_stair_does_not_depend_on_the_material_of_a_part_it_does_not_have() {
+    let mut records = every_dependency::records();
+    let parameters = &mut records.get_mut(STAIR).unwrap()["parameters"];
+    parameters["form"] = json!("winder");
+    parameters["landing"] = json!({ "materialRef": "material-009" });
+
+    let derived = derived_after_in(records, |records| {
+        records.get_mut("cad/building-materials.json").unwrap()["entries"][3]["surfaceRef"] =
+            json!("surface-001");
+    });
+
+    assert_eq!(derived, Vec::<String>::new());
+}
+
+/// Only walls are left out of it.
+#[test]
+fn a_model_with_some_walls_left_out_keeps_its_stairs() {
+    let model = DerivedModel::of(&anew(&every_dependency()));
+
+    let some = model.with_walls(|wall| wall.entity_id() != "wall-004");
+
+    assert_eq!(some.stairs().len(), 1);
+    assert_eq!(some.stairs(), model.stairs());
 }
 
 #[test]

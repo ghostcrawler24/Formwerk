@@ -12,8 +12,9 @@ use project_kernel::{
 };
 use project_kernel::{
     CommentIssueLink, CommentReply, CommentResolution, MergeInfo, NewComment, NewCommentEntry,
-    NewNote, NoteEdit, OpeningTypeSave, OpeningTypeValue, TakeOver,
+    NewNote, NewStair, NoteEdit, OpeningTypeSave, OpeningTypeValue, TakeOver,
 };
+use project_kernel::{WalkingLineEdit, WalkingLineOperation};
 
 #[path = "../../../tests/support/project_fixture.rs"]
 mod project_fixture;
@@ -41,6 +42,12 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
         entity_ids: ids(),
         storeys: vec!["storey-upper".to_string()],
         copy,
+    };
+    let walking_line_edit = |operation| {
+        ProjectChange::EditWalkingLine(WalkingLineEdit {
+            stair_id: "stair-001".to_string(),
+            operation,
+        })
     };
     vec![
         (
@@ -116,6 +123,41 @@ fn described_changes() -> Vec<(ProjectChange, &'static str, &'static str, bool)>
             ProjectChange::ChangeOpeningTypes(Vec::new()),
             "Attribute ändern",
             "Die Attribute wurden nicht geändert",
+            false,
+        ),
+        (
+            ProjectChange::CreateStair(NewStair {
+                base_storey: "storey-001".to_string(),
+                top_storey: "storey-002".to_string(),
+                walking_line: vec![[0.0, 0.0], [4.0, 0.0]],
+                parameters: Vec::new(),
+            }),
+            "Treppe anlegen",
+            "Die Treppe wurde nicht angelegt",
+            false,
+        ),
+        (
+            walking_line_edit(WalkingLineOperation::InsertPoint {
+                segment: 0,
+                point: [2.0, 0.0],
+            }),
+            "Knick einfügen",
+            "Der Knick wurde nicht eingefügt",
+            false,
+        ),
+        (
+            walking_line_edit(WalkingLineOperation::MovePoint {
+                index: 1,
+                to: [5.0, 0.0],
+            }),
+            "Punkt der Lauflinie verschieben",
+            "Der Punkt der Lauflinie wurde nicht verschoben",
+            false,
+        ),
+        (
+            walking_line_edit(WalkingLineOperation::DeletePoint { index: 1 }),
+            "Knick löschen",
+            "Der Knick wurde nicht gelöscht",
             false,
         ),
         (
@@ -746,10 +788,12 @@ fn variant(change: &ProjectChange) -> usize {
         ProjectChange::TakeOverFromBranch(_) => 45,
         ProjectChange::LinkCommentToIssue(_) => 46,
         ProjectChange::ChangeOpeningTypes(_) => 47,
+        ProjectChange::CreateStair(_) => 48,
+        ProjectChange::EditWalkingLine(_) => 49,
     }
 }
 
-const VARIANTS: usize = 48;
+const VARIANTS: usize = 50;
 
 #[test]
 fn every_variant_is_described() {

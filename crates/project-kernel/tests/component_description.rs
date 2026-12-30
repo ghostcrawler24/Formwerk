@@ -97,6 +97,7 @@ fn the_parameter_list_of_every_kind_has_the_description_once() {
         "door",
         "freeform",
         "genericObject",
+        "stair",
     ] {
         let list = parameter_list(tool).expect("every kind has a parameter list");
         let descriptions = list

@@ -23,7 +23,9 @@ use application_orchestrator::AllStoreysScene;
 use application_orchestrator::CommentThread;
 use application_orchestrator::ComponentIssue;
 use application_orchestrator::GithubIssue;
+use application_orchestrator::NewStair;
 use application_orchestrator::Note;
+use application_orchestrator::WalkingLineEdit;
 use application_orchestrator::WorkingChanges;
 use application_orchestrator::ai::{
     AiAccount, AiChatRecord, AiChatSummary, AiDecision, AiDirectiveScope, AiLockAnswer, AiMemory,
@@ -1275,6 +1277,31 @@ backend_commands! {
     /// written.
     fn delete_ai_directive(scope: AiDirectiveScope, id: String) -> Result<(), ErrorMessage>
         => delete_ai_directive(scope, &id);
+
+    /// „Treppe anlegen“ (#604): creates a stair on the Storey `stair.baseStorey` up to the higher
+    /// Storey `stair.topStorey`, along the Walking Line `stair.walkingLine` from the Antritt to
+    /// the Austritt (points `[x, y]` in metres), with the parameters `stair.parameters` over the
+    /// standard values, e.g. the Werkzeug-Voreinstellungen of the tool `stair` (`tool_presets`);
+    /// what they name and the project lacks falls back, and `notice` says so. Accepted, it is the
+    /// Undo Step „Treppe anlegen“ and writes `objects/<stair>/object.json`. A Walking Line no
+    /// stair can be built on, and Storeys that are missing or not one above the other, are
+    /// `blocked`: nothing is written, and `message` reads „Die Treppe wurde nicht angelegt: …“.
+    /// An error means there is no open project, a parameter is unknown, computed, of the wrong
+    /// kind or does not apply, or the project folder could not be read or written.
+    fn create_stair(stair: NewStair) -> Result<ChangeResult, ErrorMessage>
+        => create_stair(&stair);
+
+    /// „Lauflinie bearbeiten“ (#610): one operation of the Pet Palette on the Walking Line of the
+    /// stair `edit.stairId`, by its `kind`: „Knick einfügen“ (`insertPoint` on the piece
+    /// `segment`), „Punkt der Lauflinie verschieben“ (`movePoint`) or „Knick löschen“
+    /// (`deletePoint`); points and pieces are counted from 0 from the Antritt. Accepted, it is
+    /// the Undo Step of that name and writes `objects/<stair>/object.json`; the width stays. A
+    /// Walking Line no stair can be built on is `blocked`: nothing is written. An error means
+    /// there is no open project, `stairId` is no stair, its Walking Line lacks the point or piece
+    /// or would lose one of its last two points, or the project folder could not be read or
+    /// written.
+    fn edit_walking_line(edit: WalkingLineEdit) -> Result<ChangeResult, ErrorMessage>
+        => edit_walking_line(&edit);
 
     use app_version;
 

@@ -1,0 +1,74 @@
+{
+  "id": "stair-001",
+  "recordSchemaVersion": 1,
+  "type": "stair",
+  "role": "block",
+  "name": "Treppe",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "topStorey": "storey-upper"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "walkingLine": [
+      [
+        0.5,
+        0.5
+      ],
+      [
+        3.24,
+        0.5
+      ],
+      [
+        3.24,
+        3.24
+      ]
+    ]
+  },
+  "parameters": {
+    "form": "landing",
+    "walkingLineSide": "center",
+    "width": 1.0,
+    "spiral": {
+      "turn": "left",
+      "angle": 360.0
+    },
+    "baseOffset": 0.0,
+    "topOffset": 0.0,
+    "riserMode": "targetRiser",
+    "targetRiser": 0.175,
+    "stepRule": 0.63,
+    "construction": "solid",
+    "waist": {
+      "thickness": 0.18
+    },
+    "stringer": {
+      "side": "both",
+      "height": 0.3,
+      "thickness": 0.05
+    },
+    "tread": {
+      "thickness": 0.04,
+      "nosing": 0.03
+    },
+    "riser": {
+      "closed": true,
+      "thickness": 0.02
+    },
+    "landing": {
+      "thickness": 0.2
+    },
+    "handrail": {
+      "enabled": true,
+      "side": "both",
+      "height": 0.9,
+      "wallOffset": 0.05
+    },
+    "plan": {
+      "numbers": false
+    },
+    "cutContourPen": 1,
+    "cutContourLineTypeRef": "line-type-001"
+  }
+}

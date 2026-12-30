@@ -14,7 +14,9 @@ use application_orchestrator::ai::{
     AiCancel, AiDecision, AiEntryStatus, AiMode, AiOpenSet, AiOrder, AiOrderStatus, AiProposed,
     run_ai_order,
 };
-use application_orchestrator::{AiAccess, ChangeOperation, ChangeStatus, Orchestrator, Stage};
+use application_orchestrator::{
+    AiAccess, ChangeOperation, ChangeStatus, Orchestrator, ParameterKind, ParameterState, Stage,
+};
 
 mod support;
 use support::{
@@ -555,4 +557,37 @@ fn the_ai_proposes_a_description_and_on_a_wall_locked_for_it_the_proposal_is_blo
     .unwrap();
     assert_eq!(door["description"], "Haustür, einbruchhemmend");
     assert_eq!(std::fs::read_to_string(&wall).unwrap(), locked);
+}
+
+/// The list of the proposals names what a command changes of a component (#612): each field
+/// with its name and its value before and after, as the Working Changes do; nothing of a
+/// component it creates. The AI gets the line it got before.
+#[test]
+fn a_changed_wall_names_its_changed_fields_with_old_and_new_value() {
+    let user_data = UserDataFolder::new();
+    let (orchestrator, _project) = open_with(
+        &user_data,
+        &proposing(&[
+            propose_height("wall-001", 3.0),
+            propose_wall([0.0, 5.0], [4.0, 5.0]),
+        ]),
+    );
+
+    order(&orchestrator, "Mach die Wand 3 m hoch und lege eine an");
+
+    let set = open_set(&orchestrator).expect("an open AI Change Set");
+    let [height] = set.entries[0].changes[0].parameters.as_slice() else {
+        panic!("one field: {:?}", set.entries[0].changes);
+    };
+    assert_eq!(height.path, "parameters.height");
+    assert_eq!(height.label.as_deref(), Some("Höhe"));
+    assert_eq!(height.kind, Some(ParameterKind::Length));
+    assert_eq!(
+        (&height.before, &height.after),
+        (
+            &ParameterState::Set { value: 2.8.into() },
+            &ParameterState::Set { value: 3.0.into() }
+        )
+    );
+    assert_eq!(set.entries[1].changes[0].parameters, []);
 }

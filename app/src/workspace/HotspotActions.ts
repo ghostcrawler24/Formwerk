@@ -10,9 +10,11 @@ export type HotspotOf<Kind extends HotspotKind> = Extract<
  * A kind of hotspot of a selected component: an end point of a wall's axis (`endpoint`), its
  * reference line between the ends (`referenceLine`) or its body (`body`); a point of a ring of
  * a slab (`vertex`) or an edge of it (`edge`, #309), the shaft of a slope arrow of a slab
- * (`slopeArrow`, #314). Like in ArchiCAD, the body moves and the end points, the reference
- * line and the arrow manipulate; which Edit Actions
- * start on each, and which first, says the list of the Edit Actions (see `EditActions.ts`).
+ * (`slopeArrow`, #314); a point of the Walking Line of a stair (`walkingLinePoint`), the line
+ * between its points (`walkingLine`) or an edge of its runs and landings (`stairEdge`, #610).
+ * Like in ArchiCAD, the body moves and the end points, the reference line and the arrow
+ * manipulate; which Edit Actions start on each, and which first, says the list of the Edit
+ * Actions (see `EditActions.ts`).
  */
 export type HotspotKind = ViewportHotspot["kind"];
 

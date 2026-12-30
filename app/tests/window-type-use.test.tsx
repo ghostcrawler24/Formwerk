@@ -111,6 +111,50 @@ async function openEditor(
   return screen.findByRole("dialog", { name });
 }
 
+test("a building material counts once per window, door and type that names it for a part (#613)", async () => {
+  const backend = await musterhausBackend();
+  await backend.openProject(FOLDER);
+  const change = async (id: string, values: Record<string, string>) => {
+    const settings = Object.entries(values).map(([key, value]) => ({ key, value }));
+    const result = await backend.changeObjectParameters([id], settings);
+    expect(result).toMatchObject({ status: "ok", data: { status: "accepted" } });
+  };
+  const usages = async (id: string) => {
+    const lists = await backend.cadAttributes();
+    if (lists.status === "error") {
+      throw new Error(lists.error.message);
+    }
+    return lists.data
+      .find(({ kind }) => kind === "buildingMaterial")
+      ?.entries.find((entry) => entry.id === id)?.usages;
+  };
+  const before = await usages("material-002");
+
+  // Two parts of one window count once.
+  await change("window-003", {
+    "frame.materialRef": "material-002",
+    "glazing.materialRef": "material-002",
+  });
+  expect(await usages("material-002")).toBe((before ?? 0) + 1);
+
+  await change("door-001", { "leaf.materialRef": "material-002" });
+  expect(await usages("material-002")).toBe((before ?? 0) + 2);
+
+  // With its type the door loses what it had of its own; the type counts, not the windows that
+  // take the material from it.
+  await useTypes(backend);
+  expect(await usages("material-002")).toBe((before ?? 0) + 1);
+  const typed = await backend.changeCadAttributes([
+    {
+      action: "change",
+      id: "window-type-001",
+      settings: [{ key: "frame.materialRef", value: "material-002" }],
+    },
+  ]);
+  expect(typed).toMatchObject({ status: "ok", data: { status: "accepted" } });
+  expect(await usages("material-002")).toBe((before ?? 0) + 2);
+});
+
 test("a used window type can be deleted after a question, and its windows keep its values", async () => {
   const backend = await musterhausBackend();
   const change = vi.spyOn(backend, "changeCadAttributes");

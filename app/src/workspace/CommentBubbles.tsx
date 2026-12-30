@@ -6,10 +6,12 @@ import type {
   ProjectStorey,
   SceneOpening,
   SceneSlab,
+  SceneStair,
   SceneWall,
   StoreyScene,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
+import { middleOf } from "../plan/WalkingLine";
 import { useProject, useProjectEffect } from "../project/ProjectContext";
 import type { ProjectPoint, ViewportCamera } from "../viewport";
 import "./CommentBubbles.css";
@@ -111,17 +113,18 @@ function bubblesOf(
   });
 }
 
-/** What {@link placeOf} needs of a scene: its walls, windows and doors and slabs. */
+/** What {@link placeOf} needs of a scene: its walls, windows and doors, slabs and stairs. */
 export interface PlacingScene {
   readonly walls: readonly SceneWall[];
   readonly openings?: readonly SceneOpening[] | null;
   readonly slabs?: readonly SceneSlab[] | null;
+  readonly stairs?: readonly SceneStair[] | null;
 }
 
 /**
  * Where the component `entityId` stands in `scene`, in project coordinates: the middle of
- * the ends of a window or door, of the axis of a wall, the centre of the area of a slab;
- * `null` for another component or one the scene lacks.
+ * the ends of a window or door, of the axis of a wall, the centre of the area of a slab, halfway along the Walking Line of a
+ * stair; `null` for another component or one the scene lacks.
  */
 export function placeOf(scene: PlacingScene, entityId: string): ProjectPoint | null {
   const opening = scene.openings?.find((candidate) => candidate.entityId === entityId);
@@ -131,7 +134,11 @@ export function placeOf(scene: PlacingScene, entityId: string): ProjectPoint | n
     return { x: (ends[0][0] + ends[1][0]) / 2, y: (ends[0][1] + ends[1][1]) / 2 };
   }
   const slab = scene.slabs?.find((candidate) => candidate.entityId === entityId);
-  return slab === undefined ? null : centroidOf(slab);
+  if (slab !== undefined) {
+    return centroidOf(slab);
+  }
+  const stair = scene.stairs?.find((candidate) => candidate.entityId === entityId);
+  return stair === undefined ? null : middleOf(stair.walkingLine);
 }
 
 /**

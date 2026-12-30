@@ -475,4 +475,6 @@ const SYMBOLS: Readonly<Record<ActionIcon, ReactNode>> = {
     </>
   ),
   "this-project": <path d="M2.5 14.5v-11H7l1.5 2h7v9z" strokeLinejoin="round" />,
+  // Steps up to the right (Treppe, #609).
+  stair: <path d="M2 15h3.5v-3.5H9V8h3.5V4.5H16" strokeLinejoin="round" />,
 };

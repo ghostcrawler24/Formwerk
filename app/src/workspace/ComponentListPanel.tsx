@@ -353,21 +353,58 @@ function ComponentButton({ entry, actions }: { entry: ComponentEntry; actions: R
   );
 }
 
-/** The quantities of a slab in the list, in their order, with the unit of each (#318). */
-const SLAB_QUANTITIES: readonly (readonly [key: string, label: string, unit: string])[] = [
-  ["areaGross", "Fläche brutto", "m²"],
-  ["areaNet", "Fläche netto", "m²"],
-  ["perimeter", "Umfang", "m"],
-  ["edgeArea", "Kantenfläche", "m²"],
-  ["volumeNet", "Volumen netto", "m³"],
-];
+/** A quantity of the list: its key in the core, its label and its unit, `""` for a count. */
+type Quantity = readonly [key: string, label: string, unit: string];
+
+/** What the list shows of the quantities of a kind. */
+interface KindQuantities {
+  /** What the line under the row names, each with its label there; without one of them no line. */
+  readonly line: readonly Quantity[];
+  /** What the line opens, in this order. */
+  readonly all: readonly Quantity[];
+}
+
+/** The quantities in the list by the type of a component (#318, #613). */
+const LISTED_QUANTITIES: Partial<Record<string, KindQuantities>> = {
+  slab: {
+    line: [
+      ["areaNet", "Fläche netto", "m²"],
+      ["volumeNet", "Volumen", "m³"],
+    ],
+    all: [
+      ["areaGross", "Fläche brutto", "m²"],
+      ["areaNet", "Fläche netto", "m²"],
+      ["perimeter", "Umfang", "m"],
+      ["edgeArea", "Kantenfläche", "m²"],
+      ["volumeNet", "Volumen netto", "m³"],
+    ],
+  },
+  stair: {
+    line: [
+      ["riserCount", "Steigungen", ""],
+      ["volume", "Volumen", "m³"],
+    ],
+    all: [
+      ["riserCount", "Steigungen", ""],
+      ["runLength", "Lauflänge", "m"],
+      ["treadArea", "Trittfläche", "m²"],
+      ["landingArea", "Podestfläche", "m²"],
+      ["height", "Höhe", "m"],
+      ["volume", "Volumen", "m³"],
+    ],
+  },
+};
+
+/** `value` with its `unit`, a count without decimals. */
+function withUnit(value: number, unit: string): string {
+  return unit === "" ? String(value) : `${formatQuantity(value)} ${unit}`;
+}
 
 /**
- * The quantities of a component under its row (#318): of a slab its net area and its net
- * volume, as the core derives them (`areaNet`, `volumeNet`), as a button that opens all of
- * them (US 68/69): the areas, the perimeter, the edge area, the net volume and the area and
- * volume of each layer (`layer<n>Area`, `layer<n>Volume`, from the top). Nothing for a
- * component without.
+ * The quantities of a component under its row (#318), as the core derives them: of a slab its
+ * net area and its net volume, of a stair its risers and its volume (#613), as a button that
+ * opens all of them (US 68/69), of a slab also the area and volume of each layer
+ * (`layer<n>Area`, `layer<n>Volume`, from the top). Nothing for a component without.
  */
 function ComponentQuantities({
   entry,
@@ -382,9 +419,13 @@ function ComponentQuantities({
   if (quantities !== undefined && quantities !== null && quantities.roughArea !== undefined) {
     return <OpeningQuantities entry={entry} quantities={quantities} open={open} toggle={toggle} />;
   }
-  const area = quantities?.areaNet;
-  const volume = quantities?.volumeNet;
-  if (quantities === undefined || quantities === null || area === undefined || volume === undefined) {
+  const kind = LISTED_QUANTITIES[entry.objectType];
+  if (
+    kind === undefined ||
+    quantities === undefined ||
+    quantities === null ||
+    kind.line.some(([key]) => quantities[key] === undefined)
+  ) {
     return null;
   }
   const layers: [string, string][] = [];
@@ -397,9 +438,9 @@ function ComponentQuantities({
     ]);
   }
   const lines: [string, string][] = [
-    ...SLAB_QUANTITIES.flatMap(([key, label, unit]): [string, string][] => {
+    ...kind.all.flatMap(([key, label, unit]): [string, string][] => {
       const value = quantities[key];
-      return value === undefined ? [] : [[label, `${formatQuantity(value)} ${unit}`]];
+      return value === undefined ? [] : [[label, withUnit(value, unit)]];
     }),
     ...layers,
   ];
@@ -408,11 +449,15 @@ function ComponentQuantities({
       <button
         type="button"
         className="component-list-quantities"
-        title={`${entry.id}: Fläche netto, Volumen`}
+        title={`${entry.id}: ${kind.line.map(([, label]) => label).join(", ")}`}
         aria-expanded={open}
         onClick={toggle}
       >
-        Fläche netto {formatQuantity(area)} m² · Volumen {formatQuantity(volume)} m³
+        {kind.line
+          .map(([key, label, unit]) =>
+            `${label} ${withUnit(quantities[key] ?? 0, unit)}`,
+          )
+          .join(" · ")}
       </button>
       {open ? (
         <dl className="component-list-quantity-list">

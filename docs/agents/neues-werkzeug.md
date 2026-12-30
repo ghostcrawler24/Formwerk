@@ -24,7 +24,7 @@ Checkliste der Regel *Werkzeug-Muster* in [`docs/plan.md`](../plan.md#regeln). Z
 
 - **Stelle:** Variante `Create<Art>` von `ProjectChange` in `crates/project-kernel/src/change_application.rs`; Name des Undo-Schritts und Text der Ablehnung in `ProjectChange::describe` in `crates/project-kernel/src/change_description.rs` (ein `match` ohne Auffangzweig); der Befehl in einer eigenen Datei; `pub use` in `crates/project-kernel/src/lib.rs`.
 - **Vorbild:** `crates/project-kernel/src/door_creation.rs`, mit Umriss `crates/project-kernel/src/slab_creation.rs`.
-- **Bearbeiten:** *Löschen* und *Auf Geschoss* gelten für jede Art, *Einstellungen ändern* über `write` des Moduls. *Verschieben*, *Drehen* und *Spiegeln* brauchen eine Achse oder einen Umriss in `placement`.
+- **Bearbeiten:** *Löschen* und *Auf Geschoss* gelten für jede Art, *Einstellungen ändern* über `write` des Moduls. *Verschieben*, *Drehen* und *Spiegeln* brauchen eine Achse (`axis`), einen Umriss (`outline`) oder eine Lauflinie (`walkingLine`) in `placement`. Ein eigener Befehl zum Bearbeiten kommt nur dazu, wenn keiner davon passt, z. B. `editWalkingLine` (`crates/project-kernel/src/walking_line_edit.rs`): Ein Punkt der Lauflinie ist keine Einstellung.
 - **Test:** `crates/project-kernel/tests/change_description.rs`, dazu eigene wie `crates/project-kernel/tests/door_creation.rs`.
 
 ### 3. Operation im Orchestrator und Anbindung
@@ -108,6 +108,7 @@ Alle stehen in der Werkzeugdatei aus Schritt 7 oder werden von dort aufgerufen.
 | **Typ** | nur für eine Art mit [Typen](#typen): Typ wählen, übernehmen, zurücksetzen | `app/src/workspace/WindowInfobox.ts`, `app/src/workspace/SaveAsTypeAction.tsx` |
 | **Kürzel** | `shortcut` der Beschreibung, frei unter allen Werkzeugen und Edit Actions | `app/src/workspace/DoorTool.ts` |
 | **Symbol** | Name in `ActionIcon` in `app/src/layout/contract.ts`, Zeichnung in `app/src/layout/icons.tsx` | `door` |
+| **Hotspots** | nur für eine Art, deren Form sich an Punkten oder Kanten im Grundriss ziehen lässt: Hotspot-Art und Treffer in `app/src/viewport/HitTest.ts`, Zeichnung in `app/src/viewport/Viewport.ts` | die Lauflinie der Treppe (`walkingLinePoint`, `stairEdge`) |
 
 ## Verschneidung
 

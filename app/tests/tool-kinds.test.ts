@@ -22,6 +22,7 @@ test("every tool that draws names its Component Kind and an existing page", () =
     ["slab", "slab", "decke.md"],
     ["window", "window", "fenster-tuer.md"],
     ["door", "door", "fenster-tuer.md"],
+    ["stair", "stair", "treppe.md"],
   ]);
   for (const [, , page] of drawn) {
     expect(existsSync(resolve(PAGES, page)), page).toBe(true);
@@ -32,6 +33,7 @@ test("a Component Kind gives its tool, one without a tool none", () => {
   expect(toolOfKind("door")?.id).toBe("door");
   expect(toolOfKind("freeform")).toBeUndefined();
   expect(toolOfKind("genericObject")).toBeUndefined();
+  expect(toolOfKind("stair")?.id).toBe("stair");
 });
 
 test("every Edit Action names the kinds it is for", () => {
@@ -41,10 +43,10 @@ test("every Edit Action names the kinds it is for", () => {
   }
   expect(kindsOf("corner")).toEqual(["wall"]);
   expect(kindsOf("vertex-move")).toEqual(["slab"]);
-  expect(kindsOf("move")).toEqual(["wall", "slab"]);
+  expect(kindsOf("move")).toEqual(["wall", "slab", "stair"]);
   expect(kindsOf("fit")).toEqual(["window", "door"]);
   expect(kindsOf("flip-swing")).toEqual(["door"]);
-  expect(kindsOf("delete")).toEqual(["wall", "slab", "window", "door"]);
+  expect(kindsOf("delete")).toEqual(["wall", "slab", "window", "door", "stair"]);
 });
 
 /** The modules of `workspace` that `file` needs at run time, types left out. */
