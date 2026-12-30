@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 
 import type {
   CadAttributeEdit,
@@ -12,6 +12,8 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { LongSelect } from "../preview";
+import { useProject } from "../project/ProjectContext";
+import { useCadAttributeLists } from "./AttributePreviews";
 import { createdIds, type ChangeHandler } from "./Changes";
 import { valueOf } from "./ParameterForm";
 import type { SelectionUpdate } from "./Selection";
@@ -199,7 +201,7 @@ interface Choices {
  * rows of field, operator (Vergleich) and value, which all hold together; a row is added
  * with „Kriterium hinzufügen“ and taken out with its „Entfernen“. The values of Layer,
  * Aufbau and Baustoff are chosen from the entries of the project (`cadAttributes`, loaded
- * anew with every new `project`, so they follow „Attribute ändern“), with „keiner“ for
+ * anew whenever they may have changed, so they follow „Attribute ändern“), with „keiner“ for
  * none; those of Geschoss from its Storeys; Höhe and Dicke are typed in the length unit of
  * the project, Name as a text. The walls for „Wand“ are a {@link LongSelect} (#626): there can
  * be thousands, and only the visible ones are in the DOM.
@@ -227,24 +229,19 @@ interface Choices {
  * It offers the command „Suchen & Auswählen“, which shows the panel (and its side, if
  * hidden) and goes to its first field.
  */
-export function FindSelectPanel({
-  project,
+export const FindSelectPanel = memo(function FindSelectPanel({
   targets,
   handleChange,
 }: {
-  project: ProjectState;
   targets: SelectionTargets;
   handleChange: ChangeHandler;
 }) {
   const backend = useBackend();
   const units = useUnits();
   const target = useCurrentSelectionTarget(targets);
-  const attributes = useCadAttributes(project);
-  const choices: Choices = {
-    attributes,
-    storeys: project.storeys,
-    walls: project.scenes.flatMap((scene) => scene.walls.map((wall) => wall.entityId)),
-  };
+  const attributes = useCadAttributes();
+  const ofProject = useProject(choicesOf);
+  const choices = useMemo((): Choices => ({ attributes, ...ofProject }), [attributes, ofProject]);
   const nextKey = useRef(0);
   const newKey = () => nextKey.current++;
   const [rows, setRows] = useState<readonly CriterionRow[]>(() =>
@@ -457,7 +454,13 @@ export function FindSelectPanel({
       </p>
     </div>
   );
-}
+});
+
+/** What the {@link Choices} take of the state of the project. */
+const choicesOf = (project: ProjectState): Omit<Choices, "attributes"> => ({
+  storeys: project.storeys,
+  walls: project.scenes.flatMap((scene) => scene.walls.map((wall) => wall.entityId)),
+});
 
 /** The field, operator and value of one row. */
 function CriterionEditor({
@@ -475,6 +478,8 @@ function CriterionEditor({
 }) {
   const field = fieldOf(row.field);
   const value = field.value;
+  // With a wall per option there can be thousands.
+  const options = useMemo(() => optionsOf(value, choices), [value, choices]);
   return (
     <>
       <select
@@ -526,7 +531,7 @@ function CriterionEditor({
           className="field-input"
           label="Wert"
           value={row.value}
-          options={optionsOf(value, choices)}
+          options={options}
           onChoose={(chosen) => onChange((current) => ({ ...current, value: chosen }))}
         />
       ) : (
@@ -539,7 +544,7 @@ function CriterionEditor({
             onChange((current) => ({ ...current, value: chosen }));
           }}
         >
-          {optionsOf(value, choices).map((option) => (
+          {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
             </option>
@@ -695,23 +700,12 @@ function criteriaRows(criteria: readonly Criterion[]): ParameterSetting[][] {
 }
 
 /**
- * The CAD Attributes of the open project (`cadAttributes`), loaded anew with every new
- * `project`; none until loaded or if the backend cannot give them. The panel „Ebenen“
- * (#174) reads its Layers through it as well.
+ * The CAD Attributes of the open project (`cadAttributes`), loaded anew whenever they may have
+ * changed; none until loaded or if the backend cannot give them. The panels „Ebenen“ (#174) and
+ * „Oberflächen-Katalog“ read theirs through it as well, and the core is asked once for all.
  */
-export function useCadAttributes(project: ProjectState): readonly CadAttributeList[] {
-  const backend = useBackend();
-  const [attributes, setAttributes] = useState<readonly CadAttributeList[]>([]);
-  useEffect(() => {
-    let current = true;
-    void backend.cadAttributes().then((loaded) => {
-      if (current) {
-        setAttributes(loaded.status === "ok" ? loaded.data : []);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [backend, project]);
-  return attributes;
+export function useCadAttributes(): readonly CadAttributeList[] {
+  return useCadAttributeLists(true) ?? NO_ATTRIBUTES;
 }
+
+const NO_ATTRIBUTES: readonly CadAttributeList[] = [];

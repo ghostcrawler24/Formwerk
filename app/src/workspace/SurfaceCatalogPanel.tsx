@@ -1,9 +1,8 @@
-import { useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 
 import type {
   CadAttributeList,
   ObjectParameter,
-  ProjectState,
   SuppliedCadAttribute,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
@@ -36,11 +35,9 @@ const TAKE_SURFACE = "Oberfläche übernehmen";
  * It offers the command „Oberflächen-Katalog“ in the menu „Attribute“, which shows the panel
  * (and its side, if hidden); the Surface editor reaches it through its button „Katalog“.
  */
-export function SurfaceCatalogPanel({
-  project,
+export const SurfaceCatalogPanel = memo(function SurfaceCatalogPanel({
   handleChange,
 }: {
-  project: ProjectState;
   handleChange: ChangeHandler;
 }) {
   const backend = useBackend();
@@ -52,7 +49,8 @@ export function SurfaceCatalogPanel({
     title: "Oberflächen-Katalog: mitgelieferte Oberflächen ins Projekt übernehmen",
     run: () => contract.showPanel(SURFACE_CATALOG_PANEL),
   });
-  const catalogue = catalogueOf(useCadAttributes(project));
+  const attributes = useCadAttributes();
+  const catalogue = useMemo(() => catalogueOf(attributes), [attributes]);
   const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
   const sending = useRef(false);
@@ -121,7 +119,7 @@ export function SurfaceCatalogPanel({
       </button>
     </div>
   );
-}
+});
 
 /** The Surfaces of the catalogue: the supplied entries of the Surfaces in `attributes`. */
 function catalogueOf(attributes: readonly CadAttributeList[]): readonly SuppliedCadAttribute[] {

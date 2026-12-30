@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useState } from "react";
 
 import type { ModelBranch, ProjectState } from "../backend/BackendClient";
-import { useBackend, useBackendActivity } from "../backend/BackendContext";
+import { useBackendActivity } from "../backend/BackendContext";
 import { keepEqual } from "../project/keepEqual";
-import { useProject, useProjectEffect } from "../project/ProjectContext";
+import { useAnswerEffect, useLoad, useProject } from "../project/ProjectContext";
+import { BRANCHES } from "../project/questions";
 
 /** What a list of branches shows: nothing yet, the core's message, or the branches. */
 export type LoadedBranches =
@@ -12,15 +13,16 @@ export type LoadedBranches =
   | { readonly kind: "loaded"; readonly branches: readonly ModelBranch[] };
 
 /**
- * The Model Branches of the open project, loaded anew with every new state (so after
- * every change and every switch) and `reload`, and `set` to put the answer of a call in their
- * place. Until the core answers, those of before stay, but after a switch the new ones came with
- * the state ({@link BackendActivity.branchesOf}): every place names the new branch in the very
- * moment the model of it shows, however long the other questions to the core take (#503).
+ * The Model Branches of the open project, loaded anew whenever the repository may have changed
+ * (after a switch, a Pull, „Aktualisieren“ or a Model Commit, not after a change of a component),
+ * once for all places that show them, and `set` to put the answer of a call in their place. Until
+ * the core answers, those of before stay, but after a switch the new ones came with the state
+ * ({@link BackendActivity.branchesOf}): every place names the new branch in the very moment the
+ * model of it shows, however long the other questions to the core take (#503).
  * The caller renders only when they changed (#627).
  */
-export function useBranches(reload: unknown = null) {
-  const backend = useBackend();
+export function useBranches() {
+  const load = useLoad();
   const activity = useBackendActivity();
   // Those that came last with a state: the next states, which bring none, are no news.
   const known = useProject(
@@ -38,10 +40,10 @@ export function useBranches(reload: unknown = null) {
     setTaken(known);
     setLoaded({ kind: "loaded", branches: known });
   }
-  useProjectEffect(() => {
+  useAnswerEffect(["repository"], () => {
     // Only the answer for the newest state counts.
     let current = true;
-    void backend.branches().then((result) => {
+    void load(BRANCHES).then((result) => {
       if (current) {
         const answer: LoadedBranches =
           result.status === "ok"
@@ -53,7 +55,7 @@ export function useBranches(reload: unknown = null) {
     return () => {
       current = false;
     };
-  }, [backend, reload]);
+  }, [load]);
   const set = useCallback(
     (branches: readonly ModelBranch[]) => setLoaded({ kind: "loaded", branches }),
     [],

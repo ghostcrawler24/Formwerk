@@ -9,7 +9,8 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
-import { useProjectEffect } from "../project/ProjectContext";
+import { useAnswerEffect, useLoad } from "../project/ProjectContext";
+import { parameterListOf } from "../project/questions";
 import { useProjectFields } from "./ReadOnlyField";
 import { appearanceFields } from "./AppearanceInfobox";
 import { attributePreview, useCadAttributeLists } from "./AttributePreviews";
@@ -202,17 +203,18 @@ function useSlabParameters(
   slabId: string | null,
 ): { parameters: readonly ParameterDefinition[]; values: readonly ObjectParameter[] } | null {
   const backend = useBackend();
+  const load = useLoad();
   const [loaded, setLoaded] = useState<{
     slabId: string;
     parameters: ParameterDefinition[];
     values: ObjectParameter[];
   } | null>(null);
-  useProjectEffect(() => {
+  useAnswerEffect(["components"], () => {
     if (slabId === null) {
       return;
     }
     let current = true;
-    void Promise.all([backend.parameterList("slab"), backend.objectParameters([slabId])]).then(
+    void Promise.all([load(parameterListOf("slab")), backend.objectParameters([slabId])]).then(
       ([parameters, values]) => {
         if (current) {
           setLoaded(
@@ -226,7 +228,7 @@ function useSlabParameters(
     return () => {
       current = false;
     };
-  }, [backend, slabId]);
+  }, [backend, load, slabId]);
   return loaded !== null && loaded.slabId === slabId ? loaded : null;
 }
 
@@ -236,7 +238,7 @@ function useSlabParameters(
  * project, loaded anew with every new state; a change goes to the core as
  * `changeObjectParameters` (the Undo Step „Einstellungen ändern“), after `onChange`, and the
  * answer to `handleChange`. Otherwise nothing. The fields of the tool *Decke* for the next
- * slab come from the tool itself.
+ * slab come from the tool itself, which offers none over a selected slab.
  */
 export function useSlabInfobox({
   selection,

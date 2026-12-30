@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 
 import type {
   CompareScene,
@@ -260,6 +268,13 @@ export function FloorPlan({
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   // What the plan shows, for the bubbles of the Comment Threads (#388).
   const [camera, setCamera] = useState<ViewportCamera | null>(null);
+  const showThread = useCallback(
+    (threadId: string) => {
+      onShowThread(threadId);
+      contract.showPanel(COMMENTS_PANEL);
+    },
+    [onShowThread, contract],
+  );
 
   return (
     <div className="floor-plan">
@@ -318,10 +333,7 @@ export function FloorPlan({
         <CommentBubbles
           storey={storey}
           camera={camera}
-          onShow={(threadId) => {
-            onShowThread(threadId);
-            contract.showPanel(COMMENTS_PANEL);
-          }}
+          onShow={showThread}
         />
         <div className="floor-plan-navigation">
           <button type="button" className="btn" title="Alles zeigen (Pos1)" onClick={showAll}>

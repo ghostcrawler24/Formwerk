@@ -8,7 +8,8 @@ import type {
   SceneOpening,
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
-import { useProjectEffect } from "../project/ProjectContext";
+import { useAnswerEffect, useLoad } from "../project/ProjectContext";
+import { parameterListOf } from "../project/questions";
 import {
   useInfobox,
   type InfoboxField,
@@ -179,6 +180,7 @@ export function useWindowInfobox({
   handleChange: ChangeHandler;
 }): void {
   const backend = useBackend();
+  const load = useLoad();
   const units = useUnits();
   const format = useMemo(() => infoboxLengthFormat(units), [units]);
   const [selectedId] = !hidden && selection.ids.size === 1 ? selection.ids : [];
@@ -190,12 +192,12 @@ export function useWindowInfobox({
     parameters: ParameterDefinition[];
     values: ObjectParameter[];
   } | null>(null);
-  useProjectEffect(() => {
+  useAnswerEffect(["components"], () => {
     if (windowId === null) {
       return;
     }
     let current = true;
-    void Promise.all([backend.parameterList(kind), backend.objectParameters([windowId])]).then(
+    void Promise.all([load(parameterListOf(kind)), backend.objectParameters([windowId])]).then(
       ([parameters, values]) => {
         if (current) {
           setLoaded(
@@ -209,7 +211,7 @@ export function useWindowInfobox({
     return () => {
       current = false;
     };
-  }, [backend, windowId, kind]);
+  }, [backend, load, windowId, kind]);
   // The types to choose with their previews (#344), anew with every new state.
   const attributes = useCadAttributeLists(windowId !== null);
   const fields =
