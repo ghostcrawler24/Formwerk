@@ -11,6 +11,7 @@ use project_kernel::{DerivedModel, ProjectSnapshot};
 use super::opening::opening_sources;
 use super::plan::PlanAttributes;
 use super::slab::slab_sources;
+use super::stair::stair_sources;
 use super::types::{
     GeometryHint, SceneCutPolygon, SceneLine, SceneMesh, SceneOpening, SceneOutline, SceneSlab,
     SceneWall,
@@ -80,20 +81,21 @@ pub struct PlanPieces {
 type SourcesOf =
     Box<dyn Fn(&ProjectSnapshot, &Arc<DerivedModel>) -> Vec<Box<dyn ComponentSource>> + Send>;
 
-/// The Component Kinds of the scene: the wall, the slab and the window and door, which it
-/// always knows, then those the orchestrator was given (`Orchestrator::add_component_sources`).
+/// The Component Kinds of the scene: the wall, the slab, the window and door and the stair,
+/// which it always knows, then those the orchestrator was given (`Orchestrator::add_component_sources`).
 pub(crate) struct ComponentSources {
     kinds: Vec<SourcesOf>,
 }
 
 impl Default for ComponentSources {
-    /// The wall, the slab (#303) and the window and door (#331).
+    /// The wall, the slab (#303), the window and door (#331) and the stair (#605).
     fn default() -> Self {
         Self {
             kinds: vec![
                 Box::new(wall_sources),
                 Box::new(|_, derived| slab_sources(derived)),
                 Box::new(|_, derived| opening_sources(derived)),
+                Box::new(|_, derived| stair_sources(derived)),
             ],
         }
     }

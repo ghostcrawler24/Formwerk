@@ -141,6 +141,7 @@ pub use component::stair::layout::{
     StairForm, StairLanding, StairLayout, StairLayoutError, StairRise, StairRun, StairShape,
     StairStep, WalkingLineSide,
 };
+pub use component::stair::parts::{StairFace, StairLevel, StairPart, StairSection};
 pub use component::stair::typed::{
     StairConstruction, StairHandrail, StairMaterial, StairParameters, StairPlate, StairSides,
     StairStringer, StairTread, derive_stair_parameters,

@@ -26,6 +26,7 @@ mod opening;
 mod plan;
 mod slab;
 mod source;
+mod stair;
 mod types;
 mod wall;
 

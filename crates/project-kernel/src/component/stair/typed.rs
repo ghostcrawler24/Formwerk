@@ -18,6 +18,7 @@ use super::fields::{
 use super::layout::{
     StairForm, StairLayout, StairLayoutError, StairRise, StairShape, WalkingLineSide,
 };
+use super::parts::{StairPart, parts};
 use crate::component_kind::ComponentKind;
 use crate::derivation::{
     DEFAULT_CUT_CONTOUR_PEN, DerivedOutputKind, DerivedOutputMetadata, cut_contour_pen,
@@ -346,6 +347,12 @@ impl StairParameters {
     /// [`crate::SlabParameters::cut_contour_line_type`].
     pub fn cut_contour_line_type(&self) -> Option<&str> {
         self.cut_contour_line_type.as_deref()
+    }
+
+    /// The parts its body consists of, which touch but never overlap: treads and riser boards,
+    /// landings and the waist (`parts.rs`).
+    pub fn parts(&self) -> Vec<StairPart> {
+        parts(self)
     }
 
     pub fn metadata(&self) -> &DerivedOutputMetadata {

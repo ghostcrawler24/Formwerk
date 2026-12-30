@@ -2,12 +2,14 @@
 //! its Base Storey up to its Top Storey, each with an offset. Everything else is a table of
 //! fields (`fields.rs`); how the Walking Line splits into runs, landings and steps stands in one
 //! place (`layout.rs`), from which the check (`validation.rs`), the Kennwerte, the quantities and
-//! the typed parameters for body and plan (`typed.rs`, like the wall's of ADR 0004) read. A
-//! stair has no types and stores no height.
+//! the typed parameters for body and plan (`typed.rs`, like the wall's of ADR 0004) read. The
+//! parts of its body with their volume follow from these (`parts.rs`). A stair has no types and
+//! stores no height.
 
 mod fields;
 pub(crate) mod layout;
 mod parameters;
+pub(crate) mod parts;
 pub(crate) mod typed;
 mod validation;
 
@@ -23,14 +25,17 @@ use super::shape::{aabb_from_points, plan_point, round_length, round_quantity};
 use super::{ComponentModule, CriteriaValues};
 use crate::component_kind::ComponentKind;
 use crate::derived_outputs::BoundingBox;
+use crate::numerical_interpretation::round_coordinate;
 use crate::object_parameters::{ParameterDefinition, ParameterSetting, ParameterValue};
+use crate::plane::{scale, sub};
 use crate::polygon::{Vertex, signed_area};
 use crate::representation::string_field;
 use crate::validation::ValidationDiagnostic;
 use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, ProjectSnapshot};
 
 pub(crate) use fields::stair_fields;
-use typed::{extent, stair_layout, walking_line};
+use parts::StairPart;
+use typed::{StairConstruction, extent, stair_layout, walking_line};
 
 pub(super) struct Stair;
 
@@ -55,7 +60,7 @@ impl ComponentModule for Stair {
             "Jedes Stück der Lauflinie braucht Platz für die Podeste an seinen Enden, die Lauflinie läuft nicht auf sich selbst zurück, und neben den Podesten bleibt Länge für die Stufen.",
             "Die Form (form) ist landing (Podest an jedem Knick); winder (gewendelt) und spiral (Spindel) sind experimentell und noch nicht gebaut, eine solche Treppe ist ein Fehler.",
             "Die Konstruktionsart (construction) ist solid mit Laufplatte (waist) oder stringer mit Wangen (stringer); die Werte von waist gelten nur bei solid, die von stringer nur bei stringer, riser.thickness nur mit riser.closed und die übrigen von handrail nur mit handrail.enabled.",
-            "Dicken und Höhen von waist, stringer, tread, riser, landing und handrail sind größer als 0, tread.nosing (Unterschneidung) und handrail.wallOffset mindestens 0.",
+            "Dicken und Höhen von waist, stringer, tread, riser, landing und handrail sind größer als 0, tread.nosing (Unterschneidung) und handrail.wallOffset mindestens 0; tread.thickness ist kleiner als die Steigungshöhe (riserHeight), riser.thickness einer geschlossenen Setzstufe kleiner als der Auftritt (going).",
             "Die Treppe liegt auf einem Layer des Projekts (layerRef), und die Baustoffe ihrer Teile (materialRef von tread, landing, waist, stringer und handrail) nennen bestehende Einträge; Profile gibt es im Projekt noch nicht, handrail.profileRef bleibt darum leer (Standardprofil).",
             "Die Übersicht nennt bei der Treppe baseStorey und topStorey (mit baseOffset und topOffset, wenn nicht 0), walkingLine, walkingLineSide, form, construction, width und berechnet totalHeight, riserCount, riserHeight, going, runLength (Lauflänge ohne Podeste) und landings (Anzahl Podeste); die Länge der gezeichneten Lauflinie ist ohne goingOverride runLength plus die Podeste.",
             "Kein Befehl legt eine Treppe an, ihr Werkzeug ist noch nicht gebaut; changeObjectParameters ändert ihre Werte, nicht die Lauflinie.",
@@ -131,8 +136,7 @@ impl ComponentModule for Stair {
         json: &'j Value,
     ) -> CriteriaValues<'j> {
         CriteriaValues {
-            height: extent(snapshot, json)
-                .map(|[base, top]| crate::numerical_interpretation::round_coordinate(top - base)),
+            height: extent(snapshot, json).map(|[base, top]| round_coordinate(top - base)),
             materials: fields::materials(json),
             ..CriteriaValues::default()
         }
@@ -190,17 +194,27 @@ impl ComponentModule for Stair {
         validation::validate_stair(snapshot, record, json)
     }
 
-    /// Its runs and landings in plan, from its base to its top.
+    /// Its runs and landings in plan with the nosing of every tread, from its base to its top.
     fn bounding_box(&self, snapshot: &ProjectSnapshot, json: &Value) -> Option<BoundingBox> {
         let layout = stair_layout(snapshot, json).ok()?;
-        let steps = layout.steps().flat_map(|step| step.outline());
+        let nosing = fields::length_of("tread.nosing", json);
+        let noses = layout.runs().iter().flat_map(|run| {
+            let back = scale(run.direction(), nosing);
+            let fronts = run.steps().iter().flat_map(|step| {
+                let [right, _, _, left] = *step.outline();
+                [right, left]
+            });
+            fronts.map(move |front| sub(front, back).map(round_coordinate))
+        });
+        let steps = layout.steps().flat_map(|step| *step.outline());
         let landings = layout
             .landings()
             .iter()
-            .flat_map(|landing| landing.outline());
+            .flat_map(|landing| landing.outline().iter().copied());
         let points: Vec<[f64; 3]> = steps
+            .chain(noses)
             .chain(landings)
-            .flat_map(|&[x, y]| [[x, y, layout.base()], [x, y, layout.top()]])
+            .flat_map(|[x, y]| [[x, y, layout.base()], [x, y, layout.top()]])
             .collect();
         Some(aabb_from_points(&points))
     }
@@ -221,13 +235,14 @@ impl ComponentModule for Stair {
     }
 
     /// `riserCount`, `runLength` (without the landings), `treadArea` (the going of every tread
-    /// times the width, without the nosing), `landingArea` and `height` (the total height). None
-    /// for a stair whose layout cannot be made.
+    /// times the width, without the nosing), `landingArea`, `height` (the total height) and
+    /// `volume`, that of all its parts (`parts.rs`); none for a stair whose layout cannot be made.
+    /// A stair with stringers has no `volume` as long as they have no body.
     fn quantities(
         &self,
         snapshot: &ProjectSnapshot,
         json: &Value,
-        _derived: &DerivedModel,
+        derived: &DerivedModel,
     ) -> BTreeMap<String, f64> {
         let Ok(layout) = stair_layout(snapshot, json) else {
             return BTreeMap::new();
@@ -244,6 +259,10 @@ impl ComponentModule for Stair {
                 signed_area(&ring)
             })
             .sum();
+        let volume = string_field(json, "id")
+            .and_then(|id| derived.stair(id))
+            .filter(|stair| matches!(stair.construction(), StairConstruction::Solid(_)))
+            .map(|stair| stair.parts().iter().map(StairPart::volume).sum());
         [
             ("riserCount", f64::from(layout.riser_count())),
             ("runLength", layout.run_length()),
@@ -255,6 +274,7 @@ impl ComponentModule for Stair {
             ("height", layout.height()),
         ]
         .into_iter()
+        .chain(volume.map(|volume| ("volume", volume)))
         .map(|(name, value)| (name.to_string(), round_quantity(value)))
         .collect()
     }

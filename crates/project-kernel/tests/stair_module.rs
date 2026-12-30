@@ -132,7 +132,8 @@ fn the_offsets_of_both_storeys_count_to_the_height() {
     assert_eq!(value(&snapshot, "totalHeight"), number(2.5));
     let outputs = derive_project_outputs(&snapshot);
     let bounds = outputs.bounding_geometry()[0].bounding_box();
-    assert_eq!(bounds.min(), &[1.0, 1.5, 0.1]);
+    // From the nosing of the first tread, 3 cm before the Antritt (#605).
+    assert_eq!(bounds.min(), &[0.97, 1.5, 0.1]);
     assert_eq!(bounds.max(), &[5.2, 2.5, 2.6]);
 }
 
@@ -158,6 +159,31 @@ fn the_quantities_name_risers_length_of_the_runs_and_area_of_the_treads() {
         stair["parameters"]["width"] = json!(1.2);
     }));
     assert_eq!(quantities(&corner), [1.0, 16.0, 4.0, 4.8, 1.44, 2.8]);
+}
+
+#[test]
+fn the_volume_is_that_of_steps_landings_and_waist() {
+    let volume = |snapshot: &ProjectSnapshot| {
+        derive_project_outputs(snapshot).quantity_summaries()[0].quantity("volume")
+    };
+    // 15 treads of 0.31 × 0.04 m, 14 of them 2 cm further under the next riser board, make
+    // 0.1972 m³; 15 boards of 0.135 × 0.02 m and the last one of 0.175 × 0.02 m make 0.044 m³.
+    // The raw steps from x = 0.02 to 4.2 m enclose 5.6603 m² with the floor, less the triangle
+    // under the soffit, 2.360235 m high at its slope of 0.625, 4.456569 m²: 1.203731 m³.
+    assert_eq!(volume(&valid_stair()), Some(1.444931));
+    // Two such runs of 7 treads and a landing of 1 × 1 × 0.2 m. The waist of the first runs on
+    // under the landing, that of the second begins at the height of its underside.
+    let corner = |parameters: Value| {
+        load(&stair_project(2.8, |stair| {
+            stair["placement"]["walkingLine"] = json!([[0.0, 0.0], [2.46, 0.0], [2.46, 2.46]]);
+            for (key, value) in parameters.as_object().unwrap() {
+                stair["parameters"][key] = value.clone();
+            }
+        }))
+    };
+    assert_eq!(volume(&corner(json!({}))), Some(1.587731));
+    // The stringers have no body yet, so there is no volume that would leave them out.
+    assert_eq!(volume(&corner(json!({ "construction": "stringer" }))), None);
 }
 
 #[test]

@@ -191,6 +191,26 @@ fn an_override_the_stair_cannot_have_is_an_error() {
 }
 
 #[test]
+fn a_step_thicker_than_its_riser_or_its_going_is_an_error() {
+    // Risers of 0.175 m and a going of 0.28 m.
+    assert_eq!(
+        with("tread.thickness", json!(0.175)),
+        [
+            "stair stair-001 parameters.tread.thickness must be less than the riser height of 0.175 m"
+        ]
+    );
+    assert_eq!(
+        with("riser.thickness", json!(0.3)),
+        ["stair stair-001 parameters.riser.thickness must be less than the going of 0.28 m"]
+    );
+    assert!(with("tread.thickness", json!(0.17)).is_empty());
+    let open = errors(|stair| {
+        stair["parameters"]["riser"] = json!({ "closed": false, "thickness": 0.3 });
+    });
+    assert!(open.is_empty(), "open risers have no thickness: {open:?}");
+}
+
+#[test]
 fn a_walking_line_without_room_for_its_landings_is_an_error() {
     let with_line = |line: Value| errors(|stair| stair["placement"]["walkingLine"] = line);
     assert_eq!(

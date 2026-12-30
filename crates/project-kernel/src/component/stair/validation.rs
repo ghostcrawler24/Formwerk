@@ -4,10 +4,13 @@
 
 use serde_json::Value;
 
-use super::fields::{HANDRAIL_PROFILE, named_materials, text_of, value_errors};
+use super::fields::{
+    HANDRAIL_PROFILE, RISER_CLOSED, is_on, length_of, named_materials, text_of, value_errors,
+};
 use super::layout::{StairLayout, StairLayoutError};
 use super::typed::{stair_layout, walking_line};
 use crate::cad_attributes::CadAttributeKind;
+use crate::plane::TOLERANCE;
 use crate::representation::{Storey, string_field};
 use crate::validation::ValidationDiagnostic;
 use crate::{ProjectRecord, ProjectSnapshot};
@@ -60,12 +63,10 @@ pub(super) fn validate_stair(
         errors.push(StairLayoutError::WalkingLine.to_string());
     }
     if errors.is_empty() && storeys.iter().all(Option::is_some) {
-        errors.extend(
-            stair_layout(snapshot, json)
-                .map(|_: StairLayout| ())
-                .err()
-                .map(|error| error.to_string()),
-        );
+        match stair_layout(snapshot, json) {
+            Ok(layout) => errors.extend(step_errors(&layout, json)),
+            Err(error) => errors.push(error.to_string()),
+        }
     }
     errors
         .into_iter()
@@ -76,4 +77,25 @@ pub(super) fn validate_stair(
             )
         })
         .collect()
+}
+
+/// What of the steps of the stair `json` does not fit into its `layout`: a tread that would
+/// reach down to the one below it, a riser board as thick as a tread is deep.
+fn step_errors(layout: &StairLayout, json: &Value) -> Vec<String> {
+    let closed = is_on(RISER_CLOSED, json);
+    [
+        (
+            "tread.thickness",
+            "riser height",
+            layout.riser_height(),
+            true,
+        ),
+        ("riser.thickness", "going", layout.going(), closed),
+    ]
+    .into_iter()
+    .filter(|&(key, _, limit, applies)| applies && length_of(key, json) >= limit - TOLERANCE)
+    .map(|(key, what, limit, _)| {
+        format!("parameters.{key} must be less than the {what} of {limit} m")
+    })
+    .collect()
 }
