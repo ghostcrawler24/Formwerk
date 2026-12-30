@@ -23,6 +23,8 @@ const GROUND: &str = "view-001";
 const UPPER: &str = "view-002";
 /// The supplied Umbau-Filter „Abbruch und Bestand“, which hides what is new.
 const WITHOUT_NEW: &str = "renovation-filter-003";
+/// The colour the standard Umbau-Filter „Alle“ draws a new wall in (#587).
+const NEW: &str = "#ff0000";
 
 fn text(key: &str, value: &str) -> ParameterSetting {
     ParameterSetting {
@@ -147,17 +149,17 @@ fn a_colour_is_in_the_scene_of_its_view_only_and_each_change_is_one_undo_step() 
     let (mut orchestrator, _folder, _user_data) = two_storeys();
     let before = orchestrator.project_state().unwrap();
 
-    let state = set(&mut orchestrator, GROUND, &["wall-001"], color("#ff0000"));
+    let state = set(&mut orchestrator, GROUND, &["wall-001"], color("#0000ff"));
 
     assert_eq!(
         overrides(&state),
         [("override-001", GROUND, Some("wall-001"))]
     );
-    assert_eq!(state.view_overrides[0].values, color("#ff0000"));
+    assert_eq!(state.view_overrides[0].values, color("#0000ff"));
     assert_eq!(state.undo.as_deref(), Some("Darstellung in View ändern"));
     assert_eq!(
         color_in(&state.scenes[0], "wall-001").as_deref(),
-        Some("#ff0000")
+        Some("#0000ff")
     );
     assert_eq!(state.scenes[1], before.scenes[1]);
     assert_eq!(state.all_storeys_scene, before.all_storeys_scene);
@@ -388,22 +390,22 @@ fn another_state_is_drawn_by_its_own_overrides_and_a_merge_without_any() {
     let (mut orchestrator, _folder, _user_data) = two_storeys();
     orchestrator.model_commit("Start", "").unwrap();
     orchestrator.create_branch("variante", None).unwrap();
-    set(&mut orchestrator, GROUND, &["wall-001"], color("#ff0000"));
+    set(&mut orchestrator, GROUND, &["wall-001"], color("#0000ff"));
     set(
         &mut orchestrator,
         GROUND,
         &["wall-002"],
         vec![text("visibility", "hidden")],
     );
-    orchestrator.model_commit("Rot", "").unwrap();
+    orchestrator.model_commit("Blau", "").unwrap();
     let main = orchestrator.switch_branch("main", None).unwrap();
     assert_eq!(walls(&main), ["wall-001", "wall-002"]);
-    assert_eq!(color_in(&main.scenes[0], "wall-001"), None);
+    assert_eq!(color_in(&main.scenes[0], "wall-001").as_deref(), Some(NEW));
 
     let branch = orchestrator
         .branch_scene("variante", "storey-ground", None)
         .unwrap();
-    assert_eq!(color_in(&branch, "wall-001").as_deref(), Some("#ff0000"));
+    assert_eq!(color_in(&branch, "wall-001").as_deref(), Some("#0000ff"));
     assert!(branch.walls.iter().all(|wall| wall.entity_id != "wall-002"));
 
     orchestrator.merge_start("variante").unwrap();

@@ -412,7 +412,7 @@ fn a_view_override_is_in_every_scene_of_its_view_also_with_a_combination_and_in_
     choose(&mut orchestrator, UMBAU, Some(STRUCTURE));
 
     for (view, wall, color) in [
-        ("view-001", "wall-001", "#ff0000"),
+        ("view-001", "wall-001", "#0000ff"),
         (upper_view.as_str(), "wall-003", "#00ff00"),
     ] {
         let setting = ParameterSetting {
@@ -429,11 +429,13 @@ fn a_view_override_is_in_every_scene_of_its_view_also_with_a_combination_and_in_
     let [umbau, overview, upper] = &state.view_scenes[..] else {
         panic!("three scenes: {:?}", state.view_scenes);
     };
-    let (red, green) = (vec![("wall-001", "#ff0000")], vec![("wall-003", "#00ff00")]);
+    // Without one, wall-002 has the red the standard Umbau-Filter draws what is new in (#587).
+    let ground = [("wall-001", "#0000ff"), ("wall-002", "#ff0000")];
+    let green = [("wall-003", "#00ff00")];
     assert_eq!(walls(&umbau.scene), ["wall-001"], "with its combination");
-    assert_eq!(colors(&umbau.scene), red);
-    assert_eq!(colors(&overview.scene), red);
-    assert_eq!(colors(&state.scenes[0]), red);
+    assert_eq!(colors(&umbau.scene), ground[..1]);
+    assert_eq!(colors(&overview.scene), ground);
+    assert_eq!(colors(&state.scenes[0]), ground);
     assert_eq!(colors(&upper.scene), green);
     assert_eq!(colors(&state.scenes[1]), green);
 }
