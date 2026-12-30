@@ -484,7 +484,7 @@ Die Tests starten die gebaute Debug-App und bauen sie nicht selbst. Ohne Änderu
 - **Mehrere Läufe auf einem Rechner** gehen mit eigenen Ports nebeneinander; Projekt, nutzerlokale Daten und WebView2-Ordner hat ohnehin jeder Lauf in einem eigenen temporären Ordner. Im [Autopilot](../docs/agents/autopilot.md) rechnet jede Lane ihren Port als `FWT_E2E_PORT_BASE` (Rechner-Datei) + 2 × Lane-Index (a = 0 … d = 3), bei Basis 4444 also a = 4444, b = 4446, c = 4448, d = 4450, und `tools/autopilot/fwlock.sh app …` sperrt je Port (`app-<port>`; auf 4444 zusätzlich `app` wie das frühere Skript). Messungen mit dem Mess-Skript gehören nicht neben andere Läufe, weil diese die Zeiten verfälschen.
 - Während des Laufs (rund 40 s, die Demo von M26 rund 4 min, auf einem ausgelasteten Rechner auch länger) öffnet sich das Fenster der App und wird ferngesteuert, für jede Demo neu und in der von M2 nach dem Neustart noch einmal; Maus und Tastatur ruhen lassen.
 - Zeilen mit `FORMWERK_E2E_PICKED_FOLDER` und `FORMWERK_E2E_USER_DATA_FOLDER` sind Hinweise der App bei jedem Start, keine Fehler; PowerShell zeigt sie manchmal rot.
-- Grün endet der Lauf mit `Test Files  21 passed (21)`.
+- Grün endet der Lauf mit `Test Files  22 passed (22)`.
 
 ### Wenn er nicht startet
 

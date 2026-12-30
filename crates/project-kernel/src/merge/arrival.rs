@@ -13,9 +13,8 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::MergeInfo;
 use super::outcome::{records_between, switch_to_main_ids};
-use super::provenance::{MainId, ProvenanceHead, ProvenanceStamp};
+use super::provenance::{MainId, MergeLogKind, ProvenanceHead, ProvenanceStamp};
 use crate::writing::{format_project_record, write_changed_records};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 
@@ -42,7 +41,7 @@ pub fn arrive_in_main(
     }
     records.push(provenance_record(
         snapshot,
-        "arrival",
+        MergeLogKind::Arrival,
         "main",
         &main_ids,
         ProvenanceStamp { time, short_id },
@@ -85,7 +84,7 @@ impl ArrivalInMain {
 /// without a merge, for the migration of the old Freeforms (`freeform_migration.rs`, #553).
 pub(crate) fn main_ids_record(
     snapshot: &ProjectSnapshot,
-    kind: &'static str,
+    kind: MergeLogKind,
     target: &str,
     ids: &BTreeMap<String, String>,
     stamp: ProvenanceStamp<'_>,
@@ -99,23 +98,16 @@ pub(crate) fn main_ids_record(
 
 fn provenance_record(
     snapshot: &ProjectSnapshot,
-    kind: &'static str,
+    kind: MergeLogKind,
     target: &str,
     main_ids: &[MainId],
     stamp: ProvenanceStamp<'_>,
 ) -> ChangedRecord {
-    let info = MergeInfo {
-        target: target.to_string(),
-        source: String::new(),
-        base_commit: String::new(),
-        target_commit: String::new(),
-        source_commit: String::new(),
-    };
     ChangedRecord::new(
         snapshot,
         stamp.record_path(),
         Some(format_project_record(&ArrivalProvenance {
-            head: ProvenanceHead::new(Some(kind), stamp, &info),
+            head: ProvenanceHead::without_commits(kind, target, stamp),
             main_ids,
         })),
     )

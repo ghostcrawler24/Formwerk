@@ -31,7 +31,6 @@ import { startDesktopApp, type DesktopApp } from "./desktopApp";
 import { chooseLeftTab, methodButton, snapButton, titleBar } from "./shellButtons";
 import { step } from "./step";
 import {
-  WAIT_TIMEOUT_MS,
   axisOf,
   bindDemo,
   browser,
@@ -42,7 +41,10 @@ import {
   floorPlan,
   git,
   gitIn,
+  gitPanel,
+  modelCommit,
   typeOver,
+  WAIT_TIMEOUT_MS,
   wallRecord,
 } from "./support";
 
@@ -282,11 +284,6 @@ async function projectState<State>(): Promise<State> {
   }) as Promise<State>;
 }
 
-/** The panel „Git“ at the left (#376). */
-function gitPanel(): ChainablePromiseElement {
-  return browser().$("aside.shell-left .git-panel");
-}
-
 /**
  * Clicks the icon `name` („Push“, „Pull“) in the head of the history once it may be used, and
  * waits until the exchange with the Remote has ended without a refusal.
@@ -300,18 +297,6 @@ async function exchange(name: "Push" | "Pull"): Promise<void> {
   await gitPanel().$(`p[role="status"]=${name} läuft…`).waitForExist({ reverse: true });
   const refusal = gitPanel().$('p[role="alert"]');
   expect(await refusal.isExisting(), (await refusal.isExisting()) ? await refusal.getText() : "").toBe(false);
-}
-
-/**
- * A Model Commit from the panel „Git“ (#374): `title` in its field, then „Commit“; the panel
- * confirms it, and nothing is left to commit.
- */
-async function modelCommit(title: string): Promise<void> {
-  await gitPanel().$('input[aria-label="Titel"]').setValue(title);
-  await gitPanel().$("button.git-commit-button").click();
-  await gitPanel().$(`p[role="status"]=Model Commit „${title}“ erstellt.`).waitForDisplayed();
-  expect(git("status", "--porcelain")).toBe("");
-  expect(git("log", "-1", "--format=%s").trim()).toBe(title);
 }
 
 /**
