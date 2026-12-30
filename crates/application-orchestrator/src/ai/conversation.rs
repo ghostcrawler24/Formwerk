@@ -105,6 +105,11 @@ impl Now<'_> {
             || self.snapshot.cad_attribute(id).is_some()
             || self.snapshot.views().iter().any(|view| view.id() == id)
             || saved_view_of(self.snapshot, id).is_ok()
+            || self
+                .snapshot
+                .view_overrides()
+                .iter()
+                .any(|view_override| view_override.id() == id)
     }
 }
 

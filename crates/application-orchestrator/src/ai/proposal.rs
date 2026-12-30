@@ -15,6 +15,7 @@ use super::change_set::{EntryProposal, Proposal};
 use super::registry::RegisteredAiTool;
 use super::saved_views::{ProposedSavedView, ProposedSavedViewEdit, floor_plan_view_refusal};
 use super::schema::json_schema;
+use super::view_overrides::{ProposedViewOverride, ProposedViewOverrideReset};
 use crate::{
     CadAttributeEdit, CornerMove, MultiplyOpening, NewDoor, NewSlab, NewSlabCutout, NewWall,
     NewWindow, ObjectTransform, OpeningFlip, OpeningMove, OpeningRehost, OpeningTypeSave,
@@ -287,6 +288,21 @@ pub enum ProposedChange {
     /// names no View of. Blocked when the Storey is unknown or has its View already.
     #[serde(rename_all = "camelCase")]
     CreateFloorPlanView { storey_id: String },
+    /// „Darstellung in View ändern“: draws the components `entityIds` differently in the View
+    /// `viewId` and all its Saved Views, in no other View: each gets a View Override with
+    /// `settings`, or its own one changes. Only the drawing: visibility, pen, color, fill and
+    /// lineTypeRef. A geometry only in one View does not exist; change the component itself, which
+    /// every View shows. For all components of a kind take an Override-Regel in a Saved View
+    /// instead. Blocked when the View, a component or the Line Type is unknown, a component is on
+    /// another Storey than the View shows, a field is another one or its value of the wrong kind,
+    /// or a component is locked for the AI or on a locked Layer.
+    SetViewOverride(ProposedViewOverride),
+    /// „Darstellung in View zurücksetzen“: removes the View Overrides of the components
+    /// `entityIds` in the View `viewId` (the overview names them there), which are then drawn as
+    /// in every other View. To remove only one field, use setViewOverride with `null` as its value.
+    /// Blocked when the View or an ID is unknown, none of the components has a View Override there,
+    /// or a component is locked for the AI or on a locked Layer.
+    ResetViewOverrides(ProposedViewOverrideReset),
 }
 
 /// The input of the tool „Änderung vorschlagen“.
@@ -366,6 +382,8 @@ impl ProposedChange {
             Self::CreateSavedView(saved_view) => saved_view.refusal(snapshot),
             Self::ChangeSavedView(edit) => edit.refusal(snapshot),
             Self::CreateFloorPlanView { storey_id } => floor_plan_view_refusal(snapshot, storey_id),
+            Self::SetViewOverride(setting) => setting.refusal(snapshot),
+            Self::ResetViewOverrides(reset) => reset.refusal(snapshot),
             _ => None,
         }
     }
@@ -456,6 +474,8 @@ impl ProposedChange {
             Self::CreateFloorPlanView { storey_id } => {
                 ProjectChange::CreateFloorPlanView(storey_id.clone())
             }
+            Self::SetViewOverride(setting) => setting.for_kernel(),
+            Self::ResetViewOverrides(reset) => reset.for_kernel(),
         }
     }
 }

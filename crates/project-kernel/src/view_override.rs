@@ -119,11 +119,17 @@ pub fn view_override_appearances(snapshot: &ProjectSnapshot) -> Vec<(&str, &Appe
         .iter()
         .filter_map(|view_override| {
             let entity_id = view_override.related_object_reference()?;
-            let view = snapshot.floor_plan_view(storey_of(snapshot, entity_id)?)?;
+            let view = view_of_component(snapshot, entity_id)?;
             (view.id() == view_override.view_id())
                 .then_some((entity_id, view_override.appearance()))
         })
         .collect()
+}
+
+/// The floor plan View of `snapshot` that draws the component `entity_id`, the one of its Storey:
+/// only there a View Override changes how it is drawn.
+pub fn view_of_component<'s>(snapshot: &'s ProjectSnapshot, entity_id: &str) -> Option<&'s View> {
+    snapshot.floor_plan_view(storey_of(snapshot, entity_id)?)
 }
 
 /// „View Override setzen“: the IDs of the new overrides, the changed records of the components

@@ -29,7 +29,7 @@ pub(crate) const READ_PLACES: Places = Places {
 };
 
 /// What an AI Patch (#513) may change: the same places without `AGENTS.md`, `schema/` and the
-/// Views and Saved Views, which have commands of their own.
+/// Views, their View Overrides and Saved Views, which have commands of their own.
 pub(crate) const PATCH_PLACES: Places = Places {
     files: &["project.json", "storeys.json"],
     folders: &["objects", "cad"],

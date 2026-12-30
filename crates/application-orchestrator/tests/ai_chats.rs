@@ -137,6 +137,7 @@ fn the_markdown_is_derived_from_the_json_with_the_sections_of_the_conversation()
                 entity_id: id.to_string(),
                 label: format!("Wand {id}"),
                 operation: ChangeOperation::Created,
+                component: None,
             })
             .collect(),
         warnings: Vec::new(),

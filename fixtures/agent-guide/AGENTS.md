@@ -31,7 +31,8 @@ schreibt Formwerk.
   `graphical` und `references` mit `viewRef` und `targetObjectRef` (das Bauteil). Er ändert nur,
   wie die View das Bauteil zeichnet, nie seine Geometrie: Unter `parameters` stehen `visibility`
   (`visible` oder `hidden`), `pen`, `color`, `fill` (`#rrggbb`) und `lineTypeRef`, je nur wenn
-  gesetzt; jedes andere Feld ist ein Validation Error. Er geht mit seinem Bauteil.
+  gesetzt; jedes andere Feld ist ein Validation Error. Er geht mit seinem Bauteil. Die Übersicht
+  nennt sie je View (`overrides`); `setViewOverride` setzt sie, `resetViewOverrides` entfernt sie.
 - `saved-views/<ID>.json`: eine Saved View mit `type` `savedView`, `name`, `viewRef` (die View, die
   sie zeigt) und `scale` (50 für 1:50, größer als 0). Dürfen fehlen: `region` (`center` `[x, y]` und
   `width` in Metern), `penSetRef`, `layerCombinationRef`, `renovationFilterRef`,
@@ -817,6 +818,40 @@ Einstellungen. Sie ändert kein Bauteil; ein Eintrag, den sie nennt, muss im Pro
 
 **Saved View (Ausschnitt)**:
 View mit festgehaltenem Ausschnitt, Maßstab und Darstellung (Layer-Kombination, Stiftset, Override-Regeln, View Overrides); statt auf eine benannte Kombination zu verweisen, kann sie eigene Werte nur für sich haben („Eigene Einstellungen“). Eine View hat beliebig viele, je eine Datei unter `saved-views/`; auch die KI legt sie an und stellt sie ein. M14 setzt sie auf Layouts. Nur eine Saved View auf einem Layout hält einen Model Branch im Projekt; die Branch-Wahl einer offenen View ist nutzerlokal.
+
+## `viewOverride`: View Overrides
+
+Ein View Override zeichnet ein Bauteil in einer View anders als in den übrigen, in
+`views/<View-ID>/overrides/<ID>.json`. Er gilt in allen Saved Views dieser View und geht vor
+Stiftset, Umbau-Filter und Override-Regeln. Der Befehl `setViewOverride` legt ihn an oder ändert
+ihn, `resetViewOverrides` entfernt ihn. Je View hat ein Bauteil einen, und nur in der View seines
+Geschosses.
+
+Er ändert nur die Darstellung, nie die Geometrie: Lage, Maße und Form gelten in jeder View und
+werden am Bauteil selbst geändert. Jedes andere Feld lehnt Formwerk ab. Ein Bauteil, das für die KI
+gesperrt ist (AI Access) oder auf einem gesperrten Layer liegt, behält auch seine Darstellung.
+
+### Felder
+
+- `id`: ID wie `override-001`
+- `overrideType`: `graphical`
+- `references.viewRef`: ID der View
+- `references.targetObjectRef`: ID des Bauteils
+
+Unter `parameters`, je nur wenn der View Override sie hat; ohne Wert (`null` in `setViewOverride`)
+gilt wieder, was darunter liegt:
+
+- `visibility` (Sichtbarkeit): eins von `visible` (Sichtbar), `hidden` (Ausgeblendet); darf leer sein
+- `pen` (Stift): Nummer eines Stifts, ganze Zahl; darf leer sein; Grenzen: ≥ 1, ≤ 255
+- `color` (Farbe): Farbe `#rrggbb`; darf leer sein
+- `fill` (Füllung): Farbe `#rrggbb`; darf leer sein
+- `lineTypeRef` (Linientyp): ID eines Eintrags Line Type; darf leer sein
+
+### Begriff
+
+**View Override**:
+Änderung der Darstellung in einer View (Stift, Farbe, Füllung, Linientyp, Sichtbarkeit), nie des Bauteils selbst. Im MVP ändert er nie die Geometrie der View. Ein Project Record je Bauteil und View, `views/<view-id>/overrides/<id>.json`, mit `overrideType` `graphical`; er gilt in allen Saved Views der View vor Stiftset, Umbau-Filter und Override Rules und geht mit seinem Bauteil. Auch die KI setzt und entfernt ihn, außer bei Bauteilen, die für sie gesperrt sind.
+_Avoid_: Graphical View Override, Geometric View Override, Edited View Geometry, 2D Patch, Style Edit, Graphic Patch, Model Edit, 2D Geometry Edit
 
 ## Beispiele
 
@@ -4478,6 +4513,7 @@ Dateien vorher (geänderte und gelöschte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
+    "override": 1,
     "pen-set": 2,
     "renovation-filter": 9,
     "saved-view": 1,
@@ -4497,6 +4533,7 @@ Dateien nachher (neue und geänderte, vollständig):
   "counters": {
     "line-type": 4,
     "model-view-options": 2,
+    "override": 1,
     "pen-set": 2,
     "renovation-filter": 9,
     "saved-view": 2,
@@ -4634,6 +4671,125 @@ Dateien nachher (neue und geänderte, vollständig):
   "storeyRef": "storey-ground"
 }
 ```
+
+### `setViewOverride`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "setViewOverride",
+    "viewId": "view-001",
+    "entityIds": ["wall-001"],
+    "settings": [
+      { "key": "color", "value": "#cc0000" },
+      { "key": "pen", "value": 7 }
+    ]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "model-view-options": 2,
+    "override": 1,
+    "pen-set": 2,
+    "renovation-filter": 9,
+    "saved-view": 1,
+    "view": 1
+  }
+}
+```
+
+Dateien nachher (neue und geänderte, vollständig):
+
+`id-counters.json`
+
+```json
+{
+  "recordSchemaVersion": 1,
+  "type": "idCounters",
+  "counters": {
+    "line-type": 4,
+    "model-view-options": 2,
+    "override": 2,
+    "pen-set": 2,
+    "renovation-filter": 9,
+    "saved-view": 1,
+    "view": 1
+  }
+}
+```
+
+`views/view-001/overrides/override-002.json`
+
+```json
+{
+  "id": "override-002",
+  "recordSchemaVersion": 1,
+  "type": "viewOverride",
+  "overrideType": "graphical",
+  "references": {
+    "viewRef": "view-001",
+    "targetObjectRef": "wall-001"
+  },
+  "parameters": {
+    "pen": 7,
+    "color": "#cc0000"
+  }
+}
+```
+
+### `resetViewOverrides`
+
+#### Beispiel
+
+Eingabe von `propose_change`, so schickt sie die KI:
+
+```json
+{
+  "change": {
+    "type": "resetViewOverrides",
+    "viewId": "view-001",
+    "entityIds": ["wall-003"]
+  }
+}
+```
+
+Dateien vorher (geänderte und gelöschte, vollständig):
+
+`views/view-001/overrides/override-001.json`
+
+```json
+{
+  "id": "override-001",
+  "recordSchemaVersion": 1,
+  "type": "viewOverride",
+  "overrideType": "graphical",
+  "references": {
+    "viewRef": "view-001",
+    "targetObjectRef": "wall-003"
+  },
+  "parameters": {
+    "color": "#808080"
+  }
+}
+```
+
+Gelöschte Dateien:
+
+- `views/view-001/overrides/override-001.json`
 
 ### `changeObjectParameters`
 
@@ -5113,7 +5269,7 @@ _Avoid_: Annotation, 2D Object
 _Avoid_: Draft Element, View Geometry
 
 **View Override**:
-Änderung der Darstellung in einer View (Stift, Farbe, Füllung, Linientyp, Sichtbarkeit), nie des Bauteils selbst. Im MVP ändert er nie die Geometrie der View. Ein Project Record je Bauteil und View, `views/<view-id>/overrides/<id>.json`, mit `overrideType` `graphical`; er gilt in allen Saved Views der View vor Stiftset, Umbau-Filter und Override Rules und geht mit seinem Bauteil.
+Änderung der Darstellung in einer View (Stift, Farbe, Füllung, Linientyp, Sichtbarkeit), nie des Bauteils selbst. Im MVP ändert er nie die Geometrie der View. Ein Project Record je Bauteil und View, `views/<view-id>/overrides/<id>.json`, mit `overrideType` `graphical`; er gilt in allen Saved Views der View vor Stiftset, Umbau-Filter und Override Rules und geht mit seinem Bauteil. Auch die KI setzt und entfernt ihn, außer bei Bauteilen, die für sie gesperrt sind.
 _Avoid_: Graphical View Override, Geometric View Override, Edited View Geometry, 2D Patch, Style Edit, Graphic Patch, Model Edit, 2D Geometry Edit
 
 **Layout Contract (Layout-Vertrag)**:

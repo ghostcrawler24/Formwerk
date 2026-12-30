@@ -198,7 +198,8 @@ schreibt Formwerk.
   `graphical` und `references` mit `viewRef` und `targetObjectRef` (das Bauteil). Er ändert nur,
   wie die View das Bauteil zeichnet, nie seine Geometrie: Unter `parameters` stehen `visibility`
   (`visible` oder `hidden`), `pen`, `color`, `fill` (`#rrggbb`) und `lineTypeRef`, je nur wenn
-  gesetzt; jedes andere Feld ist ein Validation Error. Er geht mit seinem Bauteil.
+  gesetzt; jedes andere Feld ist ein Validation Error. Er geht mit seinem Bauteil. Die Übersicht
+  nennt sie je View (`overrides`); `setViewOverride` setzt sie, `resetViewOverrides` entfernt sie.
 - `saved-views/<ID>.json`: eine Saved View mit `type` `savedView`, `name`, `viewRef` (die View, die
   sie zeigt) und `scale` (50 für 1:50, größer als 0). Dürfen fehlen: `region` (`center` `[x, y]` und
   `width` in Metern), `penSetRef`, `layerCombinationRef`, `renovationFilterRef`,

@@ -28,7 +28,7 @@ use serde_json::Value;
 
 use super::AiMode;
 use super::change_set::{
-    AiEntryChange, AiEntryStatus, AiSetEntry, ChangeSet, EntryCheck, SetEntry,
+    AiEntryChange, AiEntryStatus, AiSetEntry, ChangeSet, EntryCheck, SetEntry, overridden_component,
 };
 use super::chat::SetOutcome;
 use super::lock_question::AiLockQuestion;
@@ -670,7 +670,8 @@ impl OpenSet {
 
 /// What the valid ones of the entries `undecided` do to each component, by its ID: created
 /// by one of them stays created whatever comes after, unless deleted again; changed and then
-/// deleted is deleted.
+/// deleted is deleted. One a View Override draws anew (#596) is changed, if nothing else happens
+/// to it.
 fn proposed(entries: &[SetEntry], undecided: &[usize]) -> BTreeMap<String, AiProposed> {
     let mut proposed = BTreeMap::new();
     for &index in undecided {
@@ -678,6 +679,12 @@ fn proposed(entries: &[SetEntry], undecided: &[usize]) -> BTreeMap<String, AiPro
             continue;
         };
         for change in entries {
+            if let Some(component) = overridden_component(change) {
+                proposed
+                    .entry(component.to_string())
+                    .or_insert(AiProposed::Updated);
+                continue;
+            }
             let id = change.entity_id().to_string();
             match (proposed.get(&id), change.operation()) {
                 (Some(AiProposed::Created), KernelOperation::Deleted) => {

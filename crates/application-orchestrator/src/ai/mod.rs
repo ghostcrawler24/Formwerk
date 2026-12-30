@@ -30,7 +30,8 @@
 //! entry blocked by such a lock, #512), `attachments.rs` (files and links attached to an
 //! order, #230).
 //! Views and Saved Views (#595): `saved_views.rs` (what the AI proposes for them, why it is
-//! refused, and how the context names them).
+//! refused, and how the context names them), `view_overrides.rs` (the same for View Overrides,
+//! #596).
 //! Both forms of an ID (#462): `ids.rs` (an earlier Branch ID read as today's ID in the
 //! arguments of the tools and in references).
 //! Reading files (#285): `project_files.rs` (the paths the AI may name and the text of a
@@ -85,6 +86,7 @@ mod state;
 mod store;
 mod tools;
 mod usage;
+mod view_overrides;
 mod without_locked;
 mod words;
 
@@ -111,3 +113,4 @@ pub use saved_views::{ProposedSavedView, ProposedSavedViewEdit};
 pub use servers::AiServer;
 pub(crate) use state::AiState;
 pub use usage::{AiOrderUsage, AiUsage, AiUsageRow};
+pub use view_overrides::{ProposedViewOverride, ProposedViewOverrideReset};

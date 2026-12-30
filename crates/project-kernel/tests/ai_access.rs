@@ -4,12 +4,13 @@
 //! block every change whose Change Entries name a locked 3D Object before or after it, also
 //! indirectly, with a message of its own and the locked 3D Objects listed; the user changes
 //! them like any other. What the user allowed once lifts the lock, also that of a locked
-//! Layer.
+//! Layer. The View Overrides of a locked 3D Object are locked with it (#596).
 
 use project_kernel::{
     AiAccess, AiLock, ChangeOutcome, ChangeSource, ChangeStatus, CornerMove, LockedForAi, NewWall,
-    ParameterSetting, ProjectChange, ValidationSeverity, WallEnd, WallEndRef, apply_change,
-    apply_change_from, check_change, load_project, objects_locked_for_ai, validate_project,
+    ParameterSetting, ProjectChange, ValidationSeverity, ViewOverrideReset, ViewOverrideSetting,
+    WallEnd, WallEndRef, apply_change, apply_change_from, check_change, load_project,
+    objects_locked_for_ai, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -99,6 +100,31 @@ fn move_wall_001() -> ProjectChange {
         entity_ids: ids(&["wall-001"]),
         offset: [1.0, 0.0],
     }
+}
+
+/// wall-001 drawn with pen 7 in the View of its Storey, or with `None` as everywhere again.
+fn pen_of_wall_001(pen: Option<f64>) -> ProjectChange {
+    let entity_ids = ids(&["wall-001"]);
+    let view_id = "view-001".to_string();
+    match pen {
+        Some(pen) => ProjectChange::SetViewOverride(ViewOverrideSetting {
+            view_id,
+            entity_ids,
+            settings: vec![ParameterSetting::number("pen", pen)],
+        }),
+        None => ProjectChange::ResetViewOverrides(ViewOverrideReset {
+            view_id,
+            ids: entity_ids,
+        }),
+    }
+}
+
+/// The View of the Storey, which `fixture` lacks.
+fn write_view(fixture: &ProjectFixture) {
+    fixture.write(
+        "views/view-001/view.json",
+        r#"{"id":"view-001","recordSchemaVersion":1,"type":"view","viewType":"floorPlan","name":"EG","storeyRef":"storey-ground"}"#,
+    );
 }
 
 // --- The field ---------------------------------------------------------------------------
@@ -323,6 +349,60 @@ fn for_the_ai_a_locked_layer_is_a_lock_of_its_own_that_allowed_once_lifts_too() 
     assert_eq!(user.status(), ChangeStatus::Blocked);
     assert!(user.locked_for_ai().is_empty());
     accept(&fixture, &move_wall_001(), &ai_allowing(&["wall-001"]));
+}
+
+/// #596: the record of the override is another one than that of the component, and names it.
+#[test]
+fn the_ai_neither_sets_nor_changes_nor_removes_a_view_override_of_a_locked_component() {
+    let fixture = wall_with_openings();
+    write_view(&fixture);
+    let wall = read(&fixture, WALL_001);
+    fixture.write(WALL_001, locked(&wall));
+    let message = ["Die Wand wall-001 ist für die KI gesperrt"];
+    let lock = [locked_for_ai("wall-001", AiLock::AiAccess)];
+
+    let created = apply_change_from(fixture.path(), &pen_of_wall_001(Some(7.0)), &ai()).unwrap();
+    assert_eq!(blocked(&created), message);
+    assert_eq!(created.locked_for_ai(), lock);
+
+    // For the user nothing is locked, nor for the AI what the user allowed once.
+    accept(&fixture, &pen_of_wall_001(Some(7.0)), &ChangeSource::User);
+    for change in [pen_of_wall_001(Some(3.0)), pen_of_wall_001(None)] {
+        let outcome = apply_change_from(fixture.path(), &change, &ai()).unwrap();
+        assert_eq!(blocked(&outcome), message, "{change:?}");
+        assert_eq!(outcome.locked_for_ai(), lock, "{change:?}");
+    }
+    // Deleted with its override, the wall is named once.
+    let delete = ProjectChange::DeleteObjects(ids(&["wall-001"]));
+    let deleted = apply_change_from(fixture.path(), &delete, &ai()).unwrap();
+    assert_eq!(deleted.locked_for_ai(), lock);
+    accept(
+        &fixture,
+        &pen_of_wall_001(None),
+        &ai_allowing(&["wall-001"]),
+    );
+
+    // A free component on a locked Layer.
+    fixture.write(WALL_001, wall);
+    fixture.write(
+        "cad/layers.json",
+        r#"{
+  "recordSchemaVersion": 1,
+  "entries": [
+    { "id": "layer-001", "name": "Wand", "visible": true, "locked": true }
+  ]
+}
+"#,
+    );
+    let on_layer = apply_change_from(fixture.path(), &pen_of_wall_001(Some(7.0)), &ai()).unwrap();
+    assert_eq!(
+        blocked(&on_layer),
+        ["Die Wand wall-001 liegt auf dem gesperrten Layer „Wand“"]
+    );
+    assert_eq!(
+        on_layer.locked_for_ai(),
+        [locked_for_ai("wall-001", AiLock::Layer)]
+    );
 }
 
 #[test]

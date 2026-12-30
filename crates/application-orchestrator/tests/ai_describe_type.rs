@@ -332,6 +332,38 @@ fn describe_type_explains_view_saved_view_and_what_a_saved_view_is_shown_with() 
     );
 }
 
+/// #596: the fields of the drawing, that the geometry is none of them, and the locks.
+#[test]
+fn describe_type_explains_the_view_override_and_its_commands() {
+    let (results, _) = describe(&[
+        "viewOverride",
+        "View Override",
+        "setViewOverride",
+        "resetViewOverrides",
+    ]);
+
+    let [fields, term, set, reset] = results.as_slice() else {
+        panic!("four results: {results:?}");
+    };
+    for field in ["visibility", "pen", "color", "fill", "lineTypeRef"] {
+        field_line(fields, field);
+    }
+    for text in [
+        "nie die Geometrie",
+        "`setViewOverride`",
+        "`resetViewOverrides`",
+        "AI Access",
+        "**View Override**",
+    ] {
+        assert!(fields.contains(text), "{text}: {fields}");
+    }
+    assert!(term.contains("**View Override**"), "{term}");
+    for command in [set, reset] {
+        assert!(command.contains("für die KI gesperrt"), "{command}");
+        field_line(command, "entityIds");
+    }
+}
+
 /// The two forms of an ID (#462, ADR 0019): `branchId` and `ids` explain Main ID, Branch
 /// ID, Branch Code, the field `branchId`, the mapping and that the AI gives no ID.
 #[test]
@@ -401,6 +433,7 @@ fn an_unknown_name_gives_the_list_of_the_known_ones() {
         "`storeys`",
         "`view`",
         "`savedView`",
+        "`viewOverride`",
         "`createWall`",
         "`createSavedView`",
         "`changeStoreys`",

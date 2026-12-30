@@ -151,6 +151,7 @@ Views, Saved Views, Layouts und Plansets stehen im **Navigator** im linken Panel
 - **Zurücksetzen** im Dialog entfernt die View Overrides der Auswahl in dieser View, ebenfalls ein Undo Step.
 - **Finden:** Der Abschnitt *View Overrides* im Navigator nennt die der zuletzt gewählten View, ob durch Klick auf einen Eintrag oder durch ihren Tab, je Bauteil mit dem, was gesetzt ist. So findet man auch ein **ausgeblendetes** Bauteil wieder: Ein Klick öffnet seinen Dialog, der Knopf dahinter setzt es zurück, *Alle zurücksetzen* alle der View in einem Undo Step. 3D hat keine.
 - **Ohne Wirkung:** Ein View Override, dessen Bauteil fehlt, auf einem anderen Geschoss steht oder nicht genannt ist, steht durchgestrichen mit dem Grund in der Liste und lässt sich nur zurücksetzen.
+- **Die KI** setzt und entfernt View Overrides auf Zuruf ([#596](https://github.com/ghostcrawler24/Formwerk/issues/596)), z. B. „Zeichne #wall-001 im Grundriss rot“, außer bei Bauteilen, die für sie gesperrt sind. Eine Geometrie nur für eine View lehnt sie mit Grund ab.
 - **Nur lesbar:** In einer View auf einem anderen Branch ist der Eintrag im Kontextmenü ausgegraut und nennt den Branch im Tooltip, ebenso der Abschnitt im Navigator.
 
 ### Ändern und speichern

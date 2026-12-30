@@ -2786,7 +2786,12 @@ entityId: string;
  * Its name for the chat: type and name or ID, e.g. „Wand wall-004“ or „Wand „Nord“
  * (wall-004)“.
  */
-label: string; operation: ChangeOperation }
+label: string; operation: ChangeOperation; 
+/**
+ * ID of the component a View Override draws (#596), which a click on the entry selects; left
+ * out for every other entity.
+ */
+component?: string | null }
 /**
  * What became of an entry of an AI Change Set.
  */

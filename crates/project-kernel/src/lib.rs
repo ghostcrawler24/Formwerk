@@ -257,7 +257,7 @@ pub use view_migration::{
     ViewIds, migrate_views, migrate_views_in_folder, needs_view_migration, with_views_as_in,
 };
 pub use view_override::{
-    ViewOverrideReset, ViewOverrideSetting, view_override_appearances,
+    ViewOverrideReset, ViewOverrideSetting, view_of_component, view_override_appearances,
     view_override_parameter_list, view_override_record_path, view_override_values,
 };
 pub use wall_adjust::{WallAdjust, parallel_to_target};

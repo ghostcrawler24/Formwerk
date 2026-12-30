@@ -175,6 +175,8 @@ fn commands_stand_with_their_kind_or_in_the_place_for_none() {
         "createSavedView",
         "changeSavedView",
         "createFloorPlanView",
+        "setViewOverride",
+        "resetViewOverrides",
     ] {
         assert!(kinds_of(general).is_empty(), "{general}");
     }

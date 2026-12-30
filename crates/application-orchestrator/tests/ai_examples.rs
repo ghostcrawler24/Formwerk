@@ -81,6 +81,8 @@ fn command_name(change: &ProposedChange) -> &'static str {
         ProposedChange::CreateSavedView(_) => "createSavedView",
         ProposedChange::ChangeSavedView(_) => "changeSavedView",
         ProposedChange::CreateFloorPlanView { .. } => "createFloorPlanView",
+        ProposedChange::SetViewOverride(_) => "setViewOverride",
+        ProposedChange::ResetViewOverrides(_) => "resetViewOverrides",
     }
 }
 
@@ -117,7 +119,9 @@ const COMMANDS: &[&str] = &[
     "offsetWall",
     "rehostOpening",
     "resetToType",
+    "resetViewOverrides",
     "saveAsType",
+    "setViewOverride",
     "splitObjects",
     "splitWall",
     "switchReferenceSides",

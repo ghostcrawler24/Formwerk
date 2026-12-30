@@ -148,7 +148,7 @@ pub(crate) fn details(orchestrator: &Orchestrator, text: &str) -> String {
         } else if let Some(view) = snapshot.views().iter().find(|view| view.id() == id)
             && reference.key.is_none()
         {
-            views.push(view_entry(view));
+            views.push(view_entry(snapshot, view));
         } else if let Ok(saved_view) = saved_view_of(snapshot, &id)
             && reference.key.is_none()
         {

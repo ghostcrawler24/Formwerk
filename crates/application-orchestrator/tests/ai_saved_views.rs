@@ -405,7 +405,10 @@ fn the_overview_and_a_reference_name_views_and_saved_views() {
     let before = overview(&requests[0]);
     assert_eq!(
         before["views"],
-        json!([{ "id": "view-001", "name": "Erdgeschoss", "storey": "storey-ground" }])
+        json!([{
+            "id": "view-001", "name": "Erdgeschoss", "storey": "storey-ground",
+            "overrides": { "override-001": "wall-003" }
+        }])
     );
     assert_eq!(
         before["savedViews"],

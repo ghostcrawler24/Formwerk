@@ -59,18 +59,7 @@ impl ProposedSavedView {
 
     /// Why the project cannot have it, if it is refused here.
     pub(super) fn refusal(&self, snapshot: &ProjectSnapshot) -> Option<String> {
-        if !snapshot
-            .views()
-            .iter()
-            .any(|view| view.id() == self.view_id)
-        {
-            let views = snapshot
-                .views()
-                .iter()
-                .map(|view| (view.id(), view.name().unwrap_or_default()));
-            return Some(missing("View", &self.view_id, views));
-        }
-        self.applied(snapshot).refused
+        unknown_view(snapshot, &self.view_id).or_else(|| self.applied(snapshot).refused)
     }
 
     fn applied(&self, snapshot: &ProjectSnapshot) -> Applied {
@@ -111,6 +100,17 @@ impl ProposedSavedViewEdit {
                 .then(|| format!("{} hat diese Einstellungen schon", label(id, &[snapshot])))
         })
     }
+}
+
+/// Why nothing can name the View `id`, with the Views there are: the project lacks it.
+pub(super) fn unknown_view(snapshot: &ProjectSnapshot, id: &str) -> Option<String> {
+    let views = snapshot.views();
+    views.iter().all(|view| view.id() != id).then(|| {
+        let known = views
+            .iter()
+            .map(|view| (view.id(), view.name().unwrap_or_default()));
+        missing("View", id, known)
+    })
 }
 
 /// Why the Storey `storey_id` gets no floor plan View: the project lacks it, or it has one.
@@ -254,8 +254,9 @@ fn beside_the_standards(shown: SavedViewSettings) -> Vec<project_kernel::SavedVi
     settings
 }
 
-/// `view` as the overview names it: ID, name and Storey.
-pub(super) fn view_entry(view: &View) -> Value {
+/// `view` of `snapshot` as the overview names it: ID, name and Storey, and in `overrides` its View
+/// Overrides (#596), the ID of each with the one of its component.
+pub(super) fn view_entry(snapshot: &ProjectSnapshot, view: &View) -> Value {
     let mut entry = Map::new();
     entry.insert("id".to_string(), json!(view.id()));
     if let Some(name) = view.name() {
@@ -263,6 +264,16 @@ pub(super) fn view_entry(view: &View) -> Value {
     }
     if let Some(storey) = view.storey_reference() {
         entry.insert("storey".to_string(), json!(storey));
+    }
+    let overrides: Map<String, Value> = snapshot
+        .view_overrides_of(view.id())
+        .map(|view_override| {
+            let component = view_override.related_object_reference();
+            (view_override.id().to_string(), json!(component))
+        })
+        .collect();
+    if !overrides.is_empty() {
+        entry.insert("overrides".to_string(), Value::Object(overrides));
     }
     Value::Object(entry)
 }
@@ -306,7 +317,11 @@ pub(super) fn saved_view_entry(saved_view: &SavedView) -> Value {
 
 /// „Stiftset pen-set-009 gibt es im Projekt nicht; vorhanden: pen-set-001 „Standard“, …“ for the
 /// `what` called `id`, with the ID and name of each of the `known` ones.
-fn missing<'a>(what: &str, id: &str, known: impl Iterator<Item = (&'a str, &'a str)>) -> String {
+pub(super) fn missing<'a>(
+    what: &str,
+    id: &str,
+    known: impl Iterator<Item = (&'a str, &'a str)>,
+) -> String {
     let known: Vec<String> = known
         .map(|(id, name)| {
             if name.is_empty() {

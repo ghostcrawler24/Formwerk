@@ -15,6 +15,7 @@ use project_kernel::{
     ComponentKind, ParameterBound, ParameterCondition, ParameterDefinition, ParameterKind,
     ParameterSetting, ParameterValue, ProjectSnapshot, component_module, new_cad_attribute_values,
     parameter_list, parameter_record_path, project_settings_parameter_list,
+    view_override_parameter_list,
 };
 use serde_json::Value;
 
@@ -37,6 +38,9 @@ const VIEW: &str = "view";
 
 /// The name of the Saved Views in `saved-views/`.
 const SAVED_VIEW: &str = "savedView";
+
+/// The name of the View Overrides in `views/<ID>/overrides/`.
+const VIEW_OVERRIDE: &str = "viewOverride";
 
 /// What a floor plan View is made of (#595), for `describe_type` and `AGENTS.md`; the term of
 /// the glossary follows.
@@ -89,6 +93,32 @@ Einstellungen. Sie ändert kein Bauteil; ein Eintrag, den sie nennt, muss im Pro
   jeder Regel)
 ";
 
+/// What a View Override is made of (#596), as [`VIEW_FIELDS`]; the fields of the drawing follow
+/// ([`view_override`]).
+const VIEW_OVERRIDE_FIELDS: &str = "# `viewOverride`: View Overrides
+
+Ein View Override zeichnet ein Bauteil in einer View anders als in den übrigen, in
+`views/<View-ID>/overrides/<ID>.json`. Er gilt in allen Saved Views dieser View und geht vor
+Stiftset, Umbau-Filter und Override-Regeln. Der Befehl `setViewOverride` legt ihn an oder ändert
+ihn, `resetViewOverrides` entfernt ihn. Je View hat ein Bauteil einen, und nur in der View seines
+Geschosses.
+
+Er ändert nur die Darstellung, nie die Geometrie: Lage, Maße und Form gelten in jeder View und
+werden am Bauteil selbst geändert. Jedes andere Feld lehnt Formwerk ab. Ein Bauteil, das für die KI
+gesperrt ist (AI Access) oder auf einem gesperrten Layer liegt, behält auch seine Darstellung.
+
+## Felder
+
+- `id`: ID wie `override-001`
+- `overrideType`: `graphical`
+- `references.viewRef`: ID der View
+- `references.targetObjectRef`: ID des Bauteils
+
+Unter `parameters`, je nur wenn der View Override sie hat; ohne Wert (`null` in `setViewOverride`)
+gilt wieder, was darunter liegt:
+
+";
+
 /// What blocks every command of `propose_change`, beside what its own description says
 /// (see [`project_kernel::ChangeDescription`]: none of them is exempt from the locks but
 /// [`VIEW_COMMANDS`]).
@@ -139,8 +169,8 @@ weder `id` noch `branchId` noch einen Verweis.
 ";
 
 /// The description of the type `name` as Markdown: a Component Kind (`wall` …), a kind of
-/// CAD Attribute (`layer` …), `project`, `storeys`, `view`, `savedView`, a command of
-/// `propose_change` (`createWall` …), the two forms of an ID ([`IDS`], as `ids` or `branchId`)
+/// CAD Attribute (`layer` …), `project`, `storeys`, `view`, `savedView`, `viewOverride`, a command
+/// of `propose_change` (`createWall` …), the two forms of an ID ([`IDS`], as `ids` or `branchId`)
 /// or a term of the glossary, in English or German, in any case. The standard values come from
 /// `snapshot` where there is one, e.g. the Layer of a new wall.
 /// An unknown name is an error with the list of the known ones.
@@ -169,6 +199,9 @@ pub(crate) fn describe(name: &str, snapshot: Option<&ProjectSnapshot>) -> Result
     if name == SAVED_VIEW {
         return Ok(with_term(SAVED_VIEW_FIELDS, "Saved View"));
     }
+    if name == VIEW_OVERRIDE {
+        return Ok(view_override());
+    }
     let commands = json_schema::<ProposedChange>();
     if let Some(variant) = variants(&commands).find(|(command, _)| *command == name) {
         return Ok(command(variant.0, variant.1, &commands));
@@ -187,7 +220,7 @@ pub(crate) fn describe(name: &str, snapshot: Option<&ProjectSnapshot>) -> Result
 pub(crate) enum NameGroup {
     ComponentKinds,
     AttributeKinds,
-    /// `project`, `storeys`, `view` and `savedView`.
+    /// `project`, `storeys`, `view`, `savedView` and `viewOverride`.
     Project,
     /// The commands of `propose_change`.
     Commands,
@@ -209,8 +242,8 @@ impl NameGroup {
 }
 
 /// The names [`describe`] knows, by group: Component Kinds, kinds of CAD Attribute,
-/// `project`, `storeys`, `view` and `savedView`, the commands of `propose_change` and the terms
-/// of the glossary (with the German name in brackets).
+/// `project`, `storeys`, `view`, `savedView` and `viewOverride`, the commands of `propose_change`
+/// and the terms of the glossary (with the German name in brackets).
 pub(crate) fn known_names() -> Vec<(NameGroup, Vec<String>)> {
     let commands = json_schema::<ProposedChange>();
     vec![
@@ -230,7 +263,7 @@ pub(crate) fn known_names() -> Vec<(NameGroup, Vec<String>)> {
         ),
         (
             NameGroup::Project,
-            [PROJECT, STOREYS, VIEW, SAVED_VIEW]
+            [PROJECT, STOREYS, VIEW, SAVED_VIEW, VIEW_OVERRIDE]
                 .map(str::to_string)
                 .to_vec(),
         ),
@@ -338,6 +371,12 @@ fn with_term(text: &str, name: &str) -> String {
         Some(entry) => format!("{text}\n## Begriff\n\n{entry}\n"),
         None => text.to_string(),
     }
+}
+
+/// The View Overrides in `views/<ID>/overrides/`.
+fn view_override() -> String {
+    let fields = field_list(&view_override_parameter_list(), &[], None);
+    with_term(&format!("{VIEW_OVERRIDE_FIELDS}{fields}"), "View Override")
 }
 
 /// The Project Settings in `project.json`.

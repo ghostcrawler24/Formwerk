@@ -83,6 +83,11 @@ pub struct AiEntryChange {
     /// (wall-004)“.
     pub label: String,
     pub operation: ChangeOperation,
+    /// ID of the component a View Override draws (#596), which a click on the entry selects; left
+    /// out for every other entity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub component: Option<String>,
 }
 
 /// An AI Change Set: its entries in the order the AI proposed them.
@@ -688,11 +693,14 @@ impl ChangeSet {
                 .iter()
                 .flat_map(|change| {
                     let id = change.entity_id();
-                    let host = hosts
+                    let needed = hosts
                         .iter()
-                        .find(|(hosted, _)| hosted == id)
+                        .filter(move |(hosted, _)| hosted == id)
                         .map(|(_, host)| host.as_str());
-                    std::iter::once(id).chain(host)
+                    // Of a View Override also when a later entry removed it from the state.
+                    std::iter::once(id)
+                        .chain(needed)
+                        .chain(overridden_component(change))
                 })
                 .collect();
             entry.depends_on = (0..index)
@@ -783,7 +791,8 @@ fn own(entries: &[project_kernel::ChangeEntry], id: &str) -> bool {
 }
 
 /// Each Project Entity of `snapshot` that needs another one, with the ID of that: a 3D Object its
-/// host, a View its Storey, a Saved View its View.
+/// host, a View its Storey, a Saved View its View, a View Override its View (its component stands in
+/// the Change Entry, [`overridden_component`]).
 fn host_references(snapshot: &ProjectSnapshot) -> Vec<(String, String)> {
     snapshot
         .objects()
@@ -801,6 +810,10 @@ fn host_references(snapshot: &ProjectSnapshot) -> Vec<(String, String)> {
             saved_view
                 .view_reference()
                 .map(|view| (saved_view.id().to_string(), view.to_string()))
+        }))
+        .chain(snapshot.view_overrides().iter().map(|view_override| {
+            let view = view_override.view_id();
+            (view_override.id().to_string(), view.to_string())
         }))
         .collect()
 }
@@ -951,12 +964,23 @@ pub(super) fn entry_change(
         label: label(&change.entity_id, snapshots),
         entity_id: change.entity_id,
         operation: change.operation,
+        component: overridden_component(entry).map(str::to_string),
     }
+}
+
+/// The component whose drawing the Change Entry `entry` of a View Override changes; `None` for
+/// every other entity.
+pub(super) fn overridden_component(entry: &project_kernel::ChangeEntry) -> Option<&str> {
+    (entry.entity_kind() == EntityKind::ViewOverride)
+        .then(|| entry.record_name())
+        .flatten()
+        .filter(|id| !id.is_empty())
 }
 
 /// The name of the Project Entity `id` for the chat: its type in German and its name, or
 /// its ID, e.g. „Wand wall-004“, „Wand „Nord“ (wall-004)“, „Geschoss „EG“ (storey-ground)“,
-/// „Saved View „Umbau 1:50“ (saved-view-001)“; a name that is just the type is left out.
+/// „Saved View „Umbau 1:50“ (saved-view-001)“, „View Override override-001 von Wand wall-004“; a
+/// name that is just the type is left out.
 pub(super) fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
     let named = |kind: &str, name: Option<&str>| match name {
         // A new wall is named „Wand“, which says nothing beside the type.
@@ -975,6 +999,14 @@ pub(super) fn label(id: &str, snapshots: &[&ProjectSnapshot]) -> String {
         }
         if let Ok(saved_view) = saved_view_of(snapshot, id) {
             return named(EntityKind::SavedView.label(), Some(saved_view.name()));
+        }
+        let mut overrides = snapshot.view_overrides().iter();
+        if let Some(view_override) = overrides.find(|view_override| view_override.id() == id) {
+            let name = format!("{} {id}", EntityKind::ViewOverride.label());
+            return match view_override.related_object_reference() {
+                Some(component) => format!("{name} von {}", label(component, snapshots)),
+                None => name,
+            };
         }
     }
     id.to_string()

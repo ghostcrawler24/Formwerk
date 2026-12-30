@@ -222,16 +222,21 @@ export function EntryChanges({ entry }: { entry: ShownEntry }) {
 }
 
 /**
- * The components a click on an entry shows: those it does not delete; for an AI Patch the
- * component it changes or those that use the changed CAD Attribute.
+ * The components a click on an entry shows: those it does not delete, for a View Override the
+ * component it draws, also when it goes; for an AI Patch the component it changes or those that
+ * use the changed CAD Attribute.
  */
 export function shownIds({ changes, patch }: ShownEntry): string[] {
   if (patch != null) {
     return patch.components;
   }
-  return changes
-    .filter((change) => change.operation !== "deleted")
-    .map((change) => change.entityId);
+  const deleted = new Set(
+    changes
+      .filter((change) => change.component == null && change.operation === "deleted")
+      .map((change) => change.entityId),
+  );
+  const shown = new Set(changes.map((change) => change.component ?? change.entityId));
+  return [...shown].filter((id) => !deleted.has(id));
 }
 
 /** Why *Annehmen* of `entry` is greyed out, as its tooltip; none when it is not. */

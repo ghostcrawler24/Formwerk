@@ -163,6 +163,36 @@ test("the floor plan gets the preview of the open set as data with `proposed` an
   expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002", "wall-003"]);
 });
 
+test("a click on a View Override selects the component it draws, not one deleted with its own (#596)", async () => {
+  const set = openSet();
+  const drawn = (id: string, component: string, operation: "created" | "deleted") => ({
+    entityId: id,
+    label: `View Override ${id} von Wand ${component}`,
+    operation,
+    component,
+  });
+  set.entries = [
+    { ...set.entries[2]!, title: "Darstellung", changes: [drawn("override-001", "wall-002", "created")] },
+    { ...set.entries[2]!, number: 4, title: "Zurücksetzen", changes: [drawn("override-002", "wall-001", "deleted")] },
+    {
+      ...set.entries[3]!,
+      number: 5,
+      changes: [...set.entries[3]!.changes, drawn("override-003", "wall-003", "deleted")],
+    },
+  ];
+  const plan = await orderProposals(musterhausBackend(set));
+  const click = (title: string) =>
+    fireEvent.click(within(entry(title)).getByRole("button", { name: /^Eintrag/ }));
+  await within(chat()).findByRole("list", { name: "Vorschläge der KI" });
+
+  click("Darstellung");
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]));
+  click("Zurücksetzen");
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-001"]));
+  click("Löschen");
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds ?? []).not.toContain("wall-003"));
+});
+
 test("a proposed window, without a wall in the preview, is marked in the floor plan from its mesh", async () => {
   const plan = await orderProposals(musterhausBackend(windowSet()));
 

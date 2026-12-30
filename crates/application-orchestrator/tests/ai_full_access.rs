@@ -125,6 +125,7 @@ fn created_wall(id: &str) -> AiEntryChange {
         entity_id: id.to_string(),
         label: format!("Wand {id}"),
         operation: ChangeOperation::Created,
+        component: None,
     }
 }
 
