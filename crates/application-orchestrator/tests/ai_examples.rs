@@ -83,6 +83,8 @@ fn command_name(change: &ProposedChange) -> &'static str {
         ProposedChange::CreateFloorPlanView { .. } => "createFloorPlanView",
         ProposedChange::SetViewOverride(_) => "setViewOverride",
         ProposedChange::ResetViewOverrides(_) => "resetViewOverrides",
+        ProposedChange::CreateStair(_) => "createStair",
+        ProposedChange::EditWalkingLine(_) => "editWalkingLine",
     }
 }
 
@@ -101,6 +103,7 @@ const COMMANDS: &[&str] = &[
     "createSlab",
     "createSlabCutout",
     "createSlabFromWalls",
+    "createStair",
     "createWall",
     "createWalls",
     "createWindow",
@@ -108,6 +111,7 @@ const COMMANDS: &[&str] = &[
     "deleteObjects",
     "editSlabOutline",
     "editSlabSlope",
+    "editWalkingLine",
     "fitOpenings",
     "flipOpenings",
     "joinCorners",

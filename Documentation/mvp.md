@@ -28,7 +28,8 @@ Diese ADRs werden an die Beschlüsse ab dem 12.10.2026 **angepasst**. Sie liegen
 | --- | --- | --- | --- |
 | Remote-Git | Rein lokal, kein Push/Pull (0030) | Push/Pull mit GitHub | – |
 | Merge | Nur Branches vergleichen (0031) | Echtes Mergen mit Konfliktlösung | [ADR 0016](../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md) |
-| Treppe, Dach | Später (0101, 0102) | Im MVP | – |
+| Treppe | Später, bis dahin Import oder Grundkörper (0102) | Im MVP, gebaut mit M6 ([Nachtrag](#nachtrag-zu-adr-0102-treppe)) | – |
+| Dach | Später (0101) | Im MVP | – |
 | Stütze, Balken | Im MVP (0075–0084) | Später (beschlossen am 13.10.2026). Das Geländer (0103) bleibt später. | – |
 | Wandachse | Nur gerade Strecken (0064) | Auch gebogen; dazu schräge Wände (beschlossen am 13.10.2026) | – |
 | Wandanschlüsse | Nur aus der Geometrie abgeleitet (0065) | Verknüpfung wird gespeichert (Fangen, Polywand); die Form der Ecke wird berechnet (beschlossen am 14.10.2026) | – |
@@ -52,9 +53,13 @@ Diese ADRs werden an die Beschlüsse ab dem 12.10.2026 **angepasst**. Sie liegen
 | Bauteillisten | Später (0126) | Listen als View im MVP (beschlossen am 21.10.2026) | – |
 | IDs beim Merge | Gleiche neue ID beim Merge umnummeriert ([ADR 0016](../docs/adr/0016-merge-pro-bauteil-in-zwei-schritten.md), [#367](https://github.com/ghostcrawler24/Formwerk/issues/367), Formwerk M8) | Branch-ID im Branch, Main-ID beim ersten Ankommen in `main`, kein Umnummerieren (beschlossen am 23.11.2026, gebaut in M9.3 mit [#454](https://github.com/ghostcrawler24/Formwerk/issues/454) bis [#467](https://github.com/ghostcrawler24/Formwerk/issues/467)) | [ADR 0019](../docs/adr/0019-id-system-branch-id-und-main-id.md) |
 
+### Nachtrag zu ADR 0102: Treppe
+
+30.12.2026, gebaut mit M6 (Spec [#574](https://github.com/ghostcrawler24/Formwerk/issues/574)). Die Treppe ist kein Import und kein Grundkörper, sondern eine eigene Bauteilart `stair` (Block, IDs `stair-001`), gebaut nach dem Component Module von [ADR 0010](../docs/adr/0010-modul-pro-bauteilart.md). Gespeichert sind die Lauflinie und die Eingaben; Steigungen, Auftritt, Läufe und Podeste berechnet der Kernel. Gerade, L- und U-Treppe mit Podest, massiv oder mit Wangen, mit einfachem Handlauf; gewendelte Stufen und Spindeltreppe experimentell. Keine Treppentypen. Die Treppe ändert nie die Decke: Den Ausschnitt zeichnet man von Hand, mit M20 kommt der Durchbruch. Geländer, Holmtreppe und Normprüfer bleiben später. Beschreibung: [Treppe](zeichenwerkzeuge/treppe.md).
+
 ## Noch offen
 
-- **Beim Bauen festzulegen:** `type` und Feldnamen von Treppe und Dach; Feldnamen von Freiform, AI Access einzelner Nodes und Parameter (für ganze Bauteile `aiAccess`, gebaut mit [#225](https://github.com/ghostcrawler24/Formwerk/issues/225)), Layout und Planset; Dateinamen der noch nicht gebauten Attribute in `cad/`; Felder des Plankopfs; Tastenkürzel der noch nicht gebauten Werkzeuge. Fest sind unter anderem die Felder der [Wand](zeichenwerkzeuge/wand.md) (auch Bezugsseite Schicht und frei, Bogen und Neigung), der [Decke](zeichenwerkzeuge/decke.md) (auch Gefälle), von [Fenster und Tür](zeichenwerkzeuge/fenster-tuer.md), von [View](text-basiertes-speichern/ordnerstruktur.md#views), [Saved View](text-basiertes-speichern/ordnerstruktur.md#saved-views) und [View Override](zeichenwerkzeuge/2d-annotationen.md#view-overrides).
+- **Beim Bauen festzulegen:** `type` und Feldnamen des Dachs; Feldnamen von Freiform, AI Access einzelner Nodes und Parameter (für ganze Bauteile `aiAccess`, gebaut mit [#225](https://github.com/ghostcrawler24/Formwerk/issues/225)), Layout und Planset; Dateinamen der noch nicht gebauten Attribute in `cad/`; Felder des Plankopfs; Tastenkürzel der noch nicht gebauten Werkzeuge. Fest sind unter anderem die Felder der [Wand](zeichenwerkzeuge/wand.md) (auch Bezugsseite Schicht und frei, Bogen und Neigung), der [Decke](zeichenwerkzeuge/decke.md) (auch Gefälle), von [Fenster und Tür](zeichenwerkzeuge/fenster-tuer.md), von [View](text-basiertes-speichern/ordnerstruktur.md#views), [Saved View](text-basiertes-speichern/ordnerstruktur.md#saved-views) und [View Override](zeichenwerkzeuge/2d-annotationen.md#view-overrides).
 - **Design:** Flow Mode und Topbar werden noch überarbeitet (siehe [UI](ui/ui-README.md#flow-mode)); Node-Kataloge für Linie, Polylinie, Kreis, Bemaßung und Text
 - **Archicad-Kernfunktionen** (21.10.2026): Strg+K für *Größe ändern* (kommt mit M13) gegen die mögliche Befehlsleiste (M4); entschieden im Spec von M3.3 ([#136](https://github.com/ghostcrawler24/Formwerk/issues/136)): Tab schaltet überlagerte Elemente durch, F2/F3 wechseln Grundriss/3D; Feldnamen der noch nicht gebauten Felder (siehe [Archicad-Kernfunktionen](archicad-funktionen.md#offen))
 - **Nach dem MVP:** Normprüfer, der nicht normgerechte Elemente rot und grenzwertige gelb markiert (siehe [Treppe](zeichenwerkzeuge/treppe.md#normprüfung))

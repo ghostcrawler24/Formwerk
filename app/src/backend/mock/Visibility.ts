@@ -12,6 +12,7 @@ import { openingsOnLayers } from "./OpeningSettings";
 import type { MockLooks } from "./OverrideRules";
 import { hiddenStatuses, mockRenovationStatus } from "./RenovationFilter";
 import { slabsOnLayers } from "./Slabs";
+import { stairsOnLayers } from "./Stairs";
 import { undrawnOnLayers } from "./Undrawn";
 import { wallsOnLayers } from "./WallParameters";
 
@@ -21,11 +22,12 @@ export function componentsOnLayers(
   which: (layer: MockAttributeEntry) => boolean,
 ): Set<string> {
   // Slabs lie on a Layer too (#306), and so do windows and doors (#332), whose holes stay in
-  // their walls.
+  // their walls, and stairs (#604).
   return new Set([
     ...wallsOnLayers(state, which),
     ...slabsOnLayers(state, which),
     ...openingsOnLayers(state, which),
+    ...stairsOnLayers(state, which),
     ...undrawnOnLayers(state, which),
   ]);
 }

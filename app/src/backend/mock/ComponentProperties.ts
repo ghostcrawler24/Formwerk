@@ -3,7 +3,8 @@
  * auswählen“ and for the Override-Regeln (#590), like the kernel's one evaluation: of a wall its
  * type `wall`, Layer, Assembly, Building Material (`materialRef`; the mock Assemblies have none),
  * Base Storey, height and thickness, of a slab likewise, of a window or door the type it names
- * and its wall. The mock components have no name, so `name` hits only with `isNot`.
+ * and its wall, of a stair the Building Materials of all its parts. The mock components but the
+ * stairs have no name, so `name` hits only with `isNot`.
  */
 
 import { idProperties, type CriterionProperties } from "./Criteria";
@@ -12,6 +13,7 @@ import { openingsOf } from "./Openings";
 import { openingParameters } from "./OpeningSettings";
 import { slabParameters } from "./SlabParameters";
 import { slabsOf } from "./Slabs";
+import { stairProperties } from "./Stairs";
 import { wallParameters } from "./WallParameters";
 
 /** A component a scene draws, with what a criterion compares of it. */
@@ -22,13 +24,16 @@ export interface MockComponentProperties {
   readonly properties: CriterionProperties;
 }
 
-/** The components of the scenes of `state`, Storey by Storey: walls, slabs, windows and doors. */
+/**
+ * The components of the scenes of `state`, Storey by Storey: walls, slabs, windows and doors; then
+ * the stairs (#604), which the state keeps beside its scenes.
+ */
 export function drawnComponentProperties(
   state: MockProjectState,
   aliases: Parameters<typeof idProperties>[1],
 ): MockComponentProperties[] {
   const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
-  return state.project.scenes.flatMap((scene) => {
+  const inScenes = state.project.scenes.flatMap((scene) => {
     const { storeyId } = scene;
     const walls = scene.walls.map(({ entityId, thickness }) => {
       const values = wallParameters(state, entityId) ?? {};
@@ -79,4 +84,5 @@ export function drawnComponentProperties(
       properties: { ...idProperties(entityId, aliases), storey: storeyId, ...own },
     }));
   });
+  return [...inScenes, ...stairProperties(state, aliases)];
 }

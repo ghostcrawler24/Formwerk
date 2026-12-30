@@ -428,7 +428,7 @@ test("„Typ ist Freiform“ finds the Freiform, and no imported Objekt (#554)",
   const selectByCriteria = vi.spyOn(backend, "selectByCriteria");
   const plan = await openPlan(backend);
   const [row] = within(panel()).getAllByRole("listitem");
-  expect(valueOptions(row)).toEqual(["Wand", "Decke", "Fenster", "Tür", "Freiform"]);
+  expect(valueOptions(row)).toEqual(["Wand", "Decke", "Fenster", "Tür", "Freiform", "Treppe"]);
 
   const value = within(row).getByRole("combobox", { name: "Wert" });
   fireEvent.change(value, { target: { value: "freeform" } });

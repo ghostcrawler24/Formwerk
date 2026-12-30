@@ -1,11 +1,20 @@
 import { useState } from "react";
 
-import type { AiPatch, AiPatchedField, ParameterState, ProjectUnits } from "../backend/BackendClient";
-import { stateText } from "./GitWorkingChanges";
+import type {
+  AiPatch,
+  AiPatchedField,
+  ParameterChange,
+  ParameterState,
+  ProjectUnits,
+} from "../backend/BackendClient";
+import { parameterName, parameterText, stateText } from "./GitWorkingChanges";
 import { angleText, lengthWithSymbol, useUnits } from "./Units";
 
-/** So many fields of a patch stand in its entry; the others only in its details. */
-const SHOWN_FIELDS = 5;
+/**
+ * So many fields of an entry stand in it; the others are counted (those of a patch stand in its
+ * details).
+ */
+export const SHOWN_FIELDS = 5;
 
 /** So many characters of a value stand in the entry; the whole of it in the details. */
 const SHOWN_LENGTH = 80;
@@ -20,7 +29,10 @@ const SHOWN_LENGTH = 80;
 export function AiPatchFields({ patch }: { patch: AiPatch }) {
   const units = useUnits();
   const fields = patch.entries.flatMap((entry) =>
-    entry.fields.map((field, index) => ({ field, heading: index === 0 ? entry.name : null })),
+    entry.fields.map((field, index) => ({
+      field,
+      heading: index === 0 ? entry.name : null,
+    })),
   );
   const more = fields.length - SHOWN_FIELDS;
   return (
@@ -36,11 +48,7 @@ export function AiPatchFields({ patch }: { patch: AiPatch }) {
           </span>
         </span>
       ))}
-      {more > 0 ? (
-        <span className="ai-change-detail">
-          {more === 1 ? "und 1 weiteres Feld" : `und ${more} weitere Felder`}
-        </span>
-      ) : null}
+      <AiMoreFields more={more} />
       <span className="ai-change-detail">{`Datei ${patch.file}`}</span>
       {patch.file.startsWith("cad/") && patch.components.length > 0 ? (
         <span className="ai-change-detail">
@@ -50,6 +58,39 @@ export function AiPatchFields({ patch }: { patch: AiPatch }) {
         </span>
       ) : null}
     </>
+  );
+}
+
+/** „und 2 weitere Felder“ below the fields shown; nothing without more. */
+export function AiMoreFields({ more }: { more: number }) {
+  return more > 0 ? (
+    <span className="ai-change-detail">
+      {more === 1 ? "und 1 weiteres Feld" : `und ${more} weitere Felder`}
+    </span>
+  ) : null;
+}
+
+/**
+ * A field a command changes of a component (#612), written like a field of a patch,
+ * „Laufbreite: 1.00 m → 1.20 m“; an axis, e.g. a Walking Line, and connections as the Working
+ * Changes write them.
+ */
+export function AiCommandField({ parameter }: { parameter: ParameterChange }) {
+  const units = useUnits();
+  const { path, label, kind, before, after } = parameter;
+  return (
+    <span className="ai-patch-field">
+      <span>
+        {kind === "axis" || kind === "connection" || kind === "connections" ? (
+          parameterText(parameter, units)
+        ) : (
+          <>
+            {`${parameterName(parameter)}: `}
+            <FieldValues field={{ pointer: path, label, kind, before, after }} units={units} />
+          </>
+        )}
+      </span>
+    </span>
   );
 }
 
@@ -77,11 +118,7 @@ function Swatch({ field, state }: { field: AiPatchedField; state: ParameterState
     state.state === "set" &&
     typeof state.value === "string" &&
     /^#[0-9a-f]{6}$/i.test(state.value) ? (
-    <span
-      className="ai-patch-swatch"
-      style={{ backgroundColor: state.value }}
-      aria-hidden="true"
-    />
+    <span className="ai-patch-swatch" style={{ backgroundColor: state.value }} aria-hidden="true" />
   ) : null;
 }
 

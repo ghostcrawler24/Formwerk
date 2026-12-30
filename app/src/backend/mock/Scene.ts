@@ -54,6 +54,7 @@ import { revealSides } from "./Reveal";
 import { atPlane } from "./WindowShape";
 import { slabContour, slabLayers, slabParameters, slabSurface } from "./SlabParameters";
 import { slabLayerMeshes } from "./Slabs";
+import { HIDDEN_LINE_TYPE, stairParts, withStairPlans } from "./StairScene";
 import { componentsOnLayers, shownComponents } from "./Visibility";
 import { wallParameters } from "./WallParameters";
 
@@ -306,6 +307,8 @@ export function withMockPlan(
   const notWalls = new Set([
     ...slabs.map((slab) => slab.entityId),
     ...openings.map((opening) => opening.entityId),
+    // The stairs (#609) come with {@link withStairPlans}.
+    ...(scene.stairs ?? []).map((stair) => stair.entityId),
   ]);
   const outlines = [
     ...scene.meshes
@@ -689,10 +692,11 @@ export function derivedState(
       withLayerStates(state, layers),
       (layer) => layer.values.wireframe === true,
     );
-    return copy.scenes.map((scene) =>
-      withSurfaces(state, {
+    return copy.scenes.map((scene) => {
+      const parts = stairParts(state, scene.storeyId);
+      return withSurfaces(state, {
         ...scene,
-        meshes: [...scene.meshes, ...windowMeshes(state, withOpenings(scene))]
+        meshes: [...scene.meshes, ...windowMeshes(state, withOpenings(scene)), ...parts.meshes]
           .filter((mesh) => shown(mesh.entityId))
           .flatMap((mesh) => slabMeshes(state, scene.slabs ?? [], mesh))
           .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked))
@@ -708,8 +712,16 @@ export function derivedState(
         openings: withOpenings(scene, (opening) => pocketOf(state, opening))
           .openings?.filter((opening) => shown(opening.entityId))
           .map((opening) => withAiAccess(withLock(opening, locked), state.lockedForAi)),
-      }),
-    );
+        // The stairs (#609), which the state keeps beside its scenes; none where there are none.
+        ...(parts.stairs.length === 0
+          ? {}
+          : {
+              stairs: parts.stairs
+                .filter((stair) => shown(stair.entityId))
+                .map((stair) => withAiAccess(withLock(stair, locked), state.lockedForAi)),
+            }),
+      });
+    });
   };
   // Hidden in 3D by a Layer or by its Umbau-Filter (#326).
   const modelScenes = scenesOf(null, shownComponents(state, renovation, NO_LOOKS).inModel);
@@ -735,9 +747,10 @@ export function derivedState(
         ),
       )
       .map((scene, index) => withOpeningLines(state, scene, copy.scenes[index].walls, options))
+      .map((scene) => withStairPlans(state, scene, mockPlanDisplay(options, "stair")))
       .map((scene) => withLineTypes(state, scene))
       // Lines only (#593).
-      .map((scene) => (style === "wireframe" ? { ...scene, cutPolygons: [] } : scene))
+      .map((scene) => (style === "wireframe" ? { ...scene, cutPolygons: [], hatchPatterns: [] } : scene))
       .map((scene) => withPlanPens(state, display, display.renovation, looks.byComponent, scene));
     return { scenes, inPlan };
   };
@@ -1009,9 +1022,12 @@ function withPlanPens(
   const pens = Array.isArray(penSet.values.pens) ? penSet.values.pens : [];
   const cell = (pen: ParameterSetting[], key: string) =>
     pen.find((setting) => setting.key === key)?.value;
-  const entityIds = [...scene.walls, ...(scene.slabs ?? []), ...openingsOf(scene)].map(
-    (component) => component.entityId,
-  );
+  const entityIds = [
+    ...scene.walls,
+    ...(scene.slabs ?? []),
+    ...openingsOf(scene),
+    ...(scene.stairs ?? []),
+  ].map((component) => component.entityId);
   const drawn = withAppearances(
     scene,
     entityIds,
@@ -1058,6 +1074,14 @@ function lineTypesOf(state: MockProjectState, lines: StoreyScene["lines"]): Stor
   const known = new Map(state.attributes.lineType.map((entry) => [entry.id, entry.values]));
   const used = [...new Set(lines.flatMap((line) => line.lineType ?? []))];
   const lineTypes = used.map((id) => {
+    if (id === HIDDEN_LINE_TYPE) {
+      return {
+        id,
+        kind: "dashed" as const,
+        dashes: [{ dash: 1, gap: 0.5 }],
+        scale: "paper" as const,
+      };
+    }
     const values = known.get(id) ?? {};
     const rows = Array.isArray(values.dashes) ? values.dashes : [];
     const cell = (row: ParameterSetting[], key: string) =>

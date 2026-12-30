@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 
 import type {
   AiDecision,
@@ -9,7 +9,13 @@ import type {
   ProjectState,
 } from "../backend/BackendClient";
 import { useBackend, useLockReason } from "../backend/BackendContext";
-import { AiPatchDetails, AiPatchFields } from "./AiPatchFields";
+import {
+  AiCommandField,
+  AiMoreFields,
+  AiPatchDetails,
+  AiPatchFields,
+  SHOWN_FIELDS,
+} from "./AiPatchFields";
 import type { SelectionTarget } from "./SelectionTarget";
 import "./AiProposals.css";
 
@@ -209,16 +215,38 @@ export function AiProposals({
 /** An entry of the open set or of the summary, as far as both show it alike. */
 type ShownEntry = Pick<AiOpenEntry, "changes" | "patch">;
 
-/** What an entry does: the fields of an AI Patch (#514), else a line per component. */
+/**
+ * What an entry does: the fields of an AI Patch (#514), else a line per component, below it
+ * the fields the command changes (#612), at most {@link SHOWN_FIELDS} of the whole entry.
+ */
 export function EntryChanges({ entry }: { entry: ShownEntry }) {
   if (entry.patch != null) {
     return <AiPatchFields patch={entry.patch} />;
   }
-  return entry.changes.map((change) => (
-    <span key={change.entityId} className="ai-change-detail">
-      {`${change.label} ${CHANGE_DONE[change.operation]}`}
-    </span>
-  ));
+  let room = SHOWN_FIELDS;
+  let more = 0;
+  const components = entry.changes.map((change) => {
+    const parameters = change.parameters ?? [];
+    const shown = parameters.slice(0, room);
+    room -= shown.length;
+    more += parameters.length - shown.length;
+    return (
+      <Fragment key={change.entityId}>
+        <span className="ai-change-detail">
+          {`${change.label} ${CHANGE_DONE[change.operation]}`}
+        </span>
+        {shown.map((parameter) => (
+          <AiCommandField key={parameter.path} parameter={parameter} />
+        ))}
+      </Fragment>
+    );
+  });
+  return (
+    <>
+      {components}
+      <AiMoreFields more={more} />
+    </>
+  );
 }
 
 /**

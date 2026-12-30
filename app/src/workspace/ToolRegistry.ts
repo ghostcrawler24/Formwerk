@@ -8,9 +8,11 @@
  */
 
 import type {
+  ProjectStorey,
   SceneMesh,
   SceneOpening,
   SceneSlab,
+  SceneStair,
   SceneWall,
 } from "../backend/BackendClient";
 import type { ActionIcon, InfoboxField } from "../layout/contract";
@@ -31,6 +33,7 @@ import type { ToolPresets } from "./ToolPresets";
 import { WALL_TOOL, type WallSegment } from "./WallTool";
 import { WINDOW_TOOL } from "./WindowTool";
 import { DOOR_TOOL } from "./DoorTool";
+import { STAIR_TOOL } from "./StairTool";
 
 /**
  * The tools of a view in the order of the toolbar; exactly one is on, the first at the start
@@ -42,6 +45,7 @@ export const TOOLS = [
   SLAB_TOOL,
   WINDOW_TOOL,
   DOOR_TOOL,
+  STAIR_TOOL,
   MEASURE_TOOL,
   MARQUEE_TOOL,
 ] as const;
@@ -212,15 +216,18 @@ export interface ToolContext {
   readonly savedViewId: string | null;
   /** Its elevation in metres; missing for a Storey the project does not list. */
   readonly elevation?: number;
+  /** The Storeys of the project, e.g. for the one a stair leads to (#609). */
+  readonly storeys: readonly ProjectStorey[];
   /**
-   * What the view shows of it: the display meshes, the walls, the slabs (#307) and the
-   * windows and doors (#331).
+   * What the view shows of it: the display meshes, the walls, the slabs (#307), the
+   * windows and doors (#331) and the stairs (#609).
    */
   readonly scene: Omit<SelectableScene, "openings"> & {
     readonly meshes: readonly SceneMesh[];
     readonly walls: readonly SceneWall[];
     readonly slabs?: readonly SceneSlab[] | null;
     readonly openings?: readonly SceneOpening[] | null;
+    readonly stairs?: readonly SceneStair[] | null;
   };
   /** The input aids (Eingabehilfen) with the track of the view, for the drawing aid. */
   readonly aids: InputAids;

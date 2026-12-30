@@ -158,7 +158,8 @@ fn select_by_criteria_tool() -> AiTool {
                       nennt die Antwort unter proposed. Bauteile \
                       auf ausgeblendeten oder gesperrten Layern fehlen. Ändert nichts am Projekt. \
                       Felder: type (Bauteilart: wall, slab, window, door, freeform für eine \
-                      Freiform, genericObject für ein Objekt), layer (Layer-ID), assembly \
+                      Freiform, genericObject für ein Objekt, stair für eine Treppe), layer \
+                      (Layer-ID), assembly \
                       (Assembly-ID, null für keine), buildingMaterial (Building-Material-ID), \
                       storey (ID des Base Storey; bei Fenstern und Türen das der Wand), height \
                       und thickness (Gesamtdicke, beide in Metern), name, renovationStatus \
@@ -172,7 +173,7 @@ fn select_by_criteria_tool() -> AiTool {
                       und touchesArea (ganz oder teilweise darin, auch nur am Rand berührt). Ein \
                       Bereich gilt für alle Storeys; es zählt der Körper im Grundriss, bei \
                       Fenster und Tür ihr Stück der Wand, bei der Decke der Umriss ohne \
-                      Aussparungen. Vergleiche: is und isNot; für \
+                      Aussparungen, bei der Treppe ihre Läufe und Podeste. Vergleiche: is und isNot; für \
                       height und thickness auch lessThan und greaterThan; für name und id auch \
                       contains (ohne Groß-/Kleinschreibung). \
                       Der Wert ist Text für type, storey, name, renovationStatus, function und id, \

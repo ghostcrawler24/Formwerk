@@ -239,7 +239,12 @@ fn play(
         return orchestrator
             .object_parameters(&arg::<Vec<String>>(args, 0))
             .map(|mut values| {
+                // A stair (#604) has none; it answers with all its values but the CAD Attributes.
+                let stair = values.iter().any(|value| value.key == "walkingLineSide");
                 values.retain(|value| {
+                    if stair {
+                        return !value.key.ends_with("Ref");
+                    }
                     ["surface", "separateSides"].contains(&value.key.as_str())
                         || value.key.starts_with("sideSurfaces.")
                 });
@@ -479,6 +484,11 @@ fn play(
         "curveWall" => orchestrator.curve_wall(&arg(args, 0)),
         "transformObjects" => orchestrator.transform_objects(&arg(args, 0)),
         "deleteObjects" => orchestrator.delete_objects(&arg::<Vec<String>>(args, 0)),
+        "moveToStoreys" => orchestrator.move_to_storeys(
+            &arg::<Vec<String>>(args, 0),
+            &arg::<Vec<String>>(args, 1),
+            arg::<bool>(args, 2),
+        ),
         "pasteFromClipboard" => orchestrator.paste_from_clipboard(&arg::<String>(args, 0)),
         "takeOverFromBranch" => orchestrator
             .take_over_from_branch(&arg::<String>(args, 0), &arg::<Vec<String>>(args, 1)),
@@ -494,6 +504,8 @@ fn play(
         },
         "createWindow" => orchestrator.create_window(&arg(args, 0)),
         "createDoor" => orchestrator.create_door(&arg(args, 0)),
+        "createStair" => orchestrator.create_stair(&arg(args, 0)),
+        "editWalkingLine" => orchestrator.edit_walking_line(&arg(args, 0)),
         "takeIntoType" => orchestrator.take_into_type(&arg(args, 0)),
         "resetToType" => orchestrator.reset_to_type(&arg(args, 0)),
         "saveAsType" => orchestrator.save_as_type(&arg(args, 0)),
@@ -901,29 +913,42 @@ fn looks_view(state: &ProjectState) -> Value {
 
 /// Adds to the view `scene` how the scene `full` draws its components: its `appearances` and the
 /// IDs of its Line Types (#587), and with windows or doors their `openingLines` (#589), the kind
-/// and the points of each line, by opening.
+/// and the points of each line, by opening; with stairs their `stairLines`, the kind, pen and Line
+/// Type of each line, by stair.
 fn add_looks(scene: &mut Value, full: &Value) {
     scene["appearances"] = full.get("appearances").cloned().unwrap_or(json!([]));
     scene["lineTypes"] = each(&full["lineTypes"], |line_type| line_type["id"].clone());
-    let Some(openings) = full["openings"].as_array().filter(|all| !all.is_empty()) else {
-        return;
-    };
     let lines = full["lines"].as_array().expect("the lines are an array");
-    scene["openingLines"] = openings
-        .iter()
-        .map(|opening| {
-            let drawn: Vec<Value> = lines
-                .iter()
-                .filter(|line| line["entityId"] == opening["entityId"])
-                .map(|line| json!({ "kind": line["kind"], "points": line["points"] }))
-                .collect();
-            json!({ "entityId": opening["entityId"], "lines": drawn })
-        })
-        .collect();
+    let mut add_lines = |name: &str, components: &str, view: &dyn Fn(&Value) -> Value| {
+        let Some(components) = full[components].as_array().filter(|all| !all.is_empty()) else {
+            return;
+        };
+        scene[name] = components
+            .iter()
+            .map(|component| {
+                let drawn: Vec<Value> = lines
+                    .iter()
+                    .filter(|line| line["entityId"] == component["entityId"])
+                    .map(view)
+                    .collect();
+                json!({ "entityId": component["entityId"], "lines": drawn })
+            })
+            .collect();
+    };
+    add_lines(
+        "openingLines",
+        "openings",
+        &|line| json!({ "kind": line["kind"], "points": line["points"] }),
+    );
+    add_lines(
+        "stairLines",
+        "stairs",
+        &|line| json!({ "kind": line["kind"], "pen": line["pen"], "lineType": line["lineType"] }),
+    );
 }
 
 /// What the mock must answer of the floor plan of a Storey the same, in a project state or
-/// on its own (#385): its walls and outlines, its slabs and openings where there are some.
+/// on its own (#385): its walls and outlines, its slabs, openings and stairs where there are some.
 fn scene_view(scene: &Value) -> Value {
     let mut view = json!({
         "storeyId": scene["storeyId"],
@@ -943,6 +968,13 @@ fn scene_view(scene: &Value) -> Value {
         .is_some_and(|openings| !openings.is_empty())
     {
         view["openings"] = each(&scene["openings"], slab_view);
+    }
+    // The stairs only where there are some, likewise (#609).
+    if scene["stairs"]
+        .as_array()
+        .is_some_and(|stairs| !stairs.is_empty())
+    {
+        view["stairs"] = each(&scene["stairs"], slab_view);
     }
     view
 }

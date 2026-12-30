@@ -28,7 +28,7 @@ fn everything() -> ModelViewSettings {
     }
 }
 
-/// What „Übersicht“ shows: no hatches, the core only, windows and doors simplified.
+/// What „Übersicht“ shows: no hatches, the core only, windows, doors and stairs simplified.
 fn overview() -> ModelViewSettings {
     ModelViewSettings {
         hatches: false,
@@ -36,6 +36,7 @@ fn overview() -> ModelViewSettings {
         plan_displays: [
             (ComponentKind::Window, PlanDisplay::Simplified),
             (ComponentKind::Door, PlanDisplay::Simplified),
+            (ComponentKind::Stair, PlanDisplay::Simplified),
         ]
         .into(),
     }
@@ -138,7 +139,8 @@ fn a_new_project_has_the_supplied_options_in_its_file() {
             "hatches": false,
             "assemblies": "core",
             "window": { "display": "simplified" },
-            "door": { "display": "simplified" }
+            "door": { "display": "simplified" },
+            "stair": { "display": "simplified" }
         })
     );
     assert_eq!(settings(&fixture, None), everything());
@@ -213,7 +215,14 @@ fn a_component_module_names_the_stages_its_kind_is_drawn_in() {
         .into_iter()
         .filter(|kind| !component_module(kind).unwrap().plan_displays().is_empty())
         .collect();
-    assert_eq!(staged, [ComponentKind::Window, ComponentKind::Door]);
+    assert_eq!(
+        staged,
+        [
+            ComponentKind::Window,
+            ComponentKind::Door,
+            ComponentKind::Stair
+        ]
+    );
 
     let fixture = new_project();
     let parameters = cad_attribute_parameter_list(CadAttributeKind::ModelViewOptions);
@@ -231,7 +240,11 @@ fn a_component_module_names_the_stages_its_kind_is_drawn_in() {
         .collect();
     assert_eq!(
         fields,
-        named(&[("window.display", "Fenster"), ("door.display", "Türen")])
+        named(&[
+            ("window.display", "Fenster"),
+            ("door.display", "Türen"),
+            ("stair.display", "Treppen"),
+        ])
     );
 
     let changed = change(

@@ -424,7 +424,9 @@ export type ActionIcon =
   | "reset"
   // „Ausschnitt übernehmen“ and „Ganzen Grundriss zeigen“ of a Saved View (#584).
   | "take-region"
-  | "whole-plan";
+  | "whole-plan"
+  // The tool Treppe (#609).
+  | "stair";
 
 /**
  * The registrations by id. Throws if two have the same id: every shell checks its

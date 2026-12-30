@@ -18,15 +18,16 @@ import { mockAttributeParameters, mockSettingProblem, type MockAttributes } from
 import {
   blockedBy,
   changedTo,
-  entityIdsOf,
   highestNumber,
   invalid,
   noChange,
   numberedId,
+  objectIdsOf,
   type MockChange,
   type MockProjectState,
 } from "./MockProject";
 import { lookErrors } from "./OverrideRuleChecks";
+import { stairsOf, stairStorey } from "./Stairs";
 import { undrawnAmong } from "./Undrawn";
 import { views } from "./Views";
 
@@ -103,7 +104,7 @@ function valuesOf(override: ProjectViewOverride): Record<string, ParameterSettin
 /** The IDs of the components of `state`, those no scene draws included. */
 function componentIds(state: MockProjectState): Set<string> {
   return new Set([
-    ...entityIdsOf(state.project),
+    ...objectIdsOf(state),
     ...undrawnAmong(state.components).map(({ id }) => id),
   ]);
 }
@@ -115,6 +116,9 @@ function storeysOf(state: MockProjectState): Map<string, string> {
     if (typeof storeyId === "string") {
       storeys.set(id, storeyId);
     }
+  }
+  for (const stair of stairsOf(state)) {
+    storeys.set(stair.id, stairStorey(stair));
   }
   for (const scene of state.project.scenes) {
     for (const { entityId } of [

@@ -4,13 +4,15 @@
     "hatches": true,
     "assemblies": "full",
     "window": { "display": "detailed" },
-    "door": { "display": "detailed" }
+    "door": { "display": "detailed" },
+    "stair": { "display": "detailed" }
   },
   {
     "name": "Übersicht",
     "hatches": false,
     "assemblies": "core",
     "window": { "display": "simplified" },
-    "door": { "display": "simplified" }
+    "door": { "display": "simplified" },
+    "stair": { "display": "simplified" }
   }
 ]

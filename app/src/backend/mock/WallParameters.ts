@@ -36,7 +36,6 @@ import {
   sideSurfaceParameters,
   switchSides,
 } from "./SideSurfaces";
-import { slabContour, slabSurfaces } from "./SlabParameters";
 
 /** The parameter values of a wall in the mock, by key of {@link MOCK_WALL_PARAMETERS}. */
 export type MockWallParameters = Record<string, ParameterValue | null>;
@@ -499,74 +498,6 @@ export function wallsOnLayers(
         return typeof layer === "string" && layers.has(layer);
       }),
   );
-}
-
-/**
- * The walls of the scenes of the open project in `state` on each Layer and with each Line
- * Type of their contour or of their boundaries (#180), by its ID, then the slabs with each
- * Line Type of their contour (#471) and with each Surface of their sides (#478).
- */
-export function attributeUsages(state: MockProjectState): Map<string, string[]> {
-  const usages = new Map<string, string[]>();
-  for (const wall of state.project.scenes.flatMap((scene) => scene.walls)) {
-    const values = wallParameters(state, wall.entityId);
-    for (const id of [
-      values?.layerRef,
-      values?.cutContourLineTypeRef,
-      values?.boundaryLineTypeRef,
-    ]) {
-      if (typeof id === "string") {
-        usages.set(id, [...(usages.get(id) ?? []), wall.entityId]);
-      }
-    }
-  }
-  for (const { entityId } of state.project.scenes.flatMap((scene) => scene.slabs ?? [])) {
-    const { lineType } = slabContour(state, entityId);
-    for (const id of [...(lineType === null ? [] : [lineType]), ...slabSurfaces(state, entityId)]) {
-      usages.set(id, [...(usages.get(id) ?? []), entityId]);
-    }
-  }
-  // The Line Types the Umbau-Filters name (#587), each counted once per filter.
-  for (const filter of state.attributes.renovationFilter) {
-    const named = new Set(
-      Object.entries(filter.values)
-        .filter(([key]) => key.endsWith(".lineTypeRef"))
-        .map(([, value]) => value),
-    );
-    for (const id of named) {
-      if (typeof id === "string") {
-        usages.set(id, [...(usages.get(id) ?? []), filter.id]);
-      }
-    }
-  }
-  // The Criteria Set and the Line Type of the Override-Regeln (#590).
-  for (const rule of state.attributes.overrideRule) {
-    for (const id of [rule.values.criteriaSetRef, rule.values.lineTypeRef]) {
-      if (typeof id === "string") {
-        usages.set(id, [...(usages.get(id) ?? []), rule.id]);
-      }
-    }
-  }
-  // The combinations the Saved Views name (#583), of every kind, and what their own values name
-  // like such an entry (#594), each counted once.
-  for (const { id: savedViewId, saved } of state.project.savedViews ?? []) {
-    const own = (saved.own ?? [])
-      .filter(({ kind }) => kind === "renovationFilter" || kind === "overrideRule")
-      .flatMap(({ entries }) => entries.flat())
-      .filter(({ key }) => /(^|\.)(lineTypeRef|criteriaSetRef)$/.test(key))
-      .flatMap(({ value }) => (typeof value === "string" ? [value] : []));
-    for (const id of new Set([...saved.combinations.map((named) => named.id), ...own])) {
-      usages.set(id, [...(usages.get(id) ?? []), savedViewId]);
-    }
-  }
-  // The Line Type of the View Overrides (#591).
-  for (const override of state.project.viewOverrides ?? []) {
-    const id = override.values.find(({ key }) => key === "lineTypeRef")?.value;
-    if (typeof id === "string") {
-      usages.set(id, [...(usages.get(id) ?? []), override.id]);
-    }
-  }
-  return usages;
 }
 
 /** The errors of the walls in `state` whose Assembly in `attributes` is not for walls. */

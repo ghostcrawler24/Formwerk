@@ -167,6 +167,8 @@ fn commands_stand_with_their_kind_or_in_the_place_for_none() {
     assert_eq!(kinds_of("trimWall"), ["wall"]);
     assert_eq!(kinds_of("editSlabSlope"), ["slab"]);
     assert_eq!(kinds_of("createDoor"), ["door"]);
+    assert_eq!(kinds_of("createStair"), ["stair"]);
+    assert_eq!(kinds_of("editWalkingLine"), ["stair"]);
     assert_eq!(kinds_of("moveOpenings"), ["window", "door"]);
     for general in [
         "changeStoreys",

@@ -53,6 +53,7 @@ import type { MockProjectState } from "./MockProject";
 import { findOpening } from "./OpeningSettings";
 import { openingEnds } from "./Openings";
 import { derivedState, rebuiltMesh } from "./Scene";
+import { stairsOf, withStairs } from "./Stairs";
 import { viewOverrideOf, viewOverrides, withoutOverrides, withViewOverrides } from "./ViewOverrides";
 import {
   mockRecords,
@@ -677,7 +678,13 @@ function withFix(state: MockProjectState, entityId: string, fix: MergeFix): Mock
       state.project,
       (override) => override.entityId !== null && gone.has(override.entityId),
     );
-    return { ...state, project: { ...project, scenes, geometryHints }, parameters };
+    const stairs = state.stairs?.filter(({ id }) => !gone.has(id));
+    return {
+      ...state,
+      project: { ...project, scenes, geometryHints },
+      parameters,
+      ...(stairs === undefined ? {} : { stairs }),
+    };
   }
   const found = findOpening(state, entityId);
   if (found === null) {
@@ -1079,6 +1086,7 @@ function resultState(
 ): MockProjectState {
   const project = structuredClone(sides.target.project);
   const parameters = new Map(sides.target.parameters);
+  let stairs = stairsOf(sides.target);
   const ids = [...new Set([...target.keys(), ...records.keys()])];
   for (const id of ids) {
     const now = records.get(id);
@@ -1093,10 +1101,13 @@ function resultState(
     }
     project.geometryHints = project.geometryHints.filter((hint) => hint.entityId !== id);
     parameters.delete(id);
+    stairs = stairs.filter((stair) => stair.id !== id);
     if (now === undefined) {
       continue;
     }
     const from = sides[now.origin];
+    // A stair compares as a whole, so it comes from one side.
+    stairs = [...stairs, ...stairsOf(from).filter((stair) => stair.id === id)];
     const values = from.parameters.get(id);
     if (values !== undefined) {
       parameters.set(id, values);
@@ -1143,6 +1154,7 @@ function resultState(
     scene.walls.sort((left, right) => order(left.entityId, right.entityId));
     scene.meshes.sort((left, right) => order(left.entityId, right.entityId));
   }
+  const united = { ...sides.target, project, parameters };
   return RECORDS_WITHOUT_HOST_KINDS.reduce<MockProjectState>(
     (state, { kind, withRecords }) =>
       withRecords(
@@ -1152,7 +1164,7 @@ function resultState(
           .sort(([left], [right]) => order(left, right))
           .map(([id, now]) => [id, now.merged ?? now.record.record!] as const),
       ),
-    { ...sides.target, project, parameters },
+    stairs.length === 0 && united.stairs === undefined ? united : withStairs(united, stairs),
   );
 }
 
@@ -1467,6 +1479,14 @@ function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, stri
     project: rename(state.project, "") as MockProjectState["project"],
     parameters: new Map([...state.parameters].map(([id, values]) => [renamed.get(id) ?? id, values])),
     lockedForAi: new Set([...state.lockedForAi].map((id) => renamed.get(id) ?? id)),
+    ...(state.stairs === undefined
+      ? {}
+      : {
+          stairs: withStairs(
+            state,
+            state.stairs.map((stair) => ({ ...stair, id: renamed.get(stair.id) ?? stair.id })),
+          ).stairs,
+        }),
   };
   return RECORDS_WITHOUT_HOST_KINDS.reduce(
     (now, { withRenamed }) => withRenamed(now, (id) => renamed.get(id) ?? id),

@@ -28,6 +28,8 @@ mod opening;
 mod plan;
 mod slab;
 mod source;
+mod stair;
+mod stair_plan;
 mod types;
 mod visibility;
 mod wall;
@@ -41,9 +43,10 @@ pub use types::{
     OpeningKind, OutlineKind, Protrusion, SceneAppearance, SceneBelow, SceneCorner,
     SceneCutPolygon, SceneDash, SceneEmission, SceneFaceGroup, SceneHatchLine,
     SceneHatchOrientation, SceneHatchPattern, SceneLine, SceneLineType, SceneMesh, SceneOpening,
-    SceneOutline, ScenePen, SceneReveal, SceneSlab, SceneSlope, SceneSlopeDivider, SceneSurface,
-    SceneWall, StoreyScene, ViewScene, WallConnections, WallEnd, WallEndRef,
+    SceneOutline, ScenePen, SceneReveal, SceneSlab, SceneSlope, SceneSlopeDivider, SceneStair,
+    SceneSurface, SceneWall, StoreyScene, ViewScene, WallConnections, WallEnd, WallEndRef,
 };
+pub use types::{SceneStairRise, SceneStairShape, SceneStairSpiral};
 
 pub(crate) use appearance::{NO_LOOKS, OverrideDisplay, RenovationDisplay};
 pub(crate) use visibility::ShownComponents;

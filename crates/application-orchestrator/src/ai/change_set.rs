@@ -29,7 +29,7 @@ use super::patch_fields::{AiPatch, file_title};
 use super::proposal::ProposedChange;
 use super::without_locked::WithoutLocked;
 use crate::profile::{Profiler, Stage};
-use crate::{ChangeOperation, Orchestrator};
+use crate::{ChangeOperation, Orchestrator, ParameterChange, WorkingChange};
 
 /// An entry of an AI Change Set as the chat shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -88,6 +88,13 @@ pub struct AiEntryChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub component: Option<String>,
+    /// The changed fields of an updated 3D Object, each with its name and its value before and
+    /// after, as the Working Changes give them (#612); none for a created or deleted one and
+    /// for any other Project Entity. They are for the user: the AI reads [`change_text`],
+    /// which leaves them out.
+    // specta takes the last of the two for whether TypeScript may leave it out.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub parameters: Vec<ParameterChange>,
 }
 
 /// An AI Change Set: its entries in the order the AI proposed them.
@@ -960,11 +967,16 @@ pub(super) fn entry_change(
     snapshots: &[&ProjectSnapshot],
 ) -> AiEntryChange {
     let change = crate::ChangeEntry::from(entry);
+    let parameters = match entry.entity_kind() {
+        EntityKind::Object3d => WorkingChange::from(entry).parameters,
+        _ => Vec::new(),
+    };
     AiEntryChange {
         label: label(&change.entity_id, snapshots),
         entity_id: change.entity_id,
         operation: change.operation,
         component: overridden_component(entry).map(str::to_string),
+        parameters,
     }
 }
 

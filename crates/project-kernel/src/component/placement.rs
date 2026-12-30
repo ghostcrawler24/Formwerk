@@ -28,19 +28,23 @@ impl CoordinateFrame {
 }
 
 /// Whether the 3D Object record `json` lies in plan on points the plan transformations
-/// („Verschieben“, „Drehen“, „Spiegeln“ …) change: the axis of a wall or the outline of a
-/// slab (#306), also of a slab in the old format, which the change writes as an outline first
-/// (US 78).
+/// („Verschieben“, „Drehen“, „Spiegeln“ …) change: the axis of a wall, the Walking Line of a
+/// stair (#604) or the outline of a slab (#306), also of a slab in the old format, which the
+/// change writes as an outline first (US 78).
 pub(crate) fn has_plan_points(json: &Value) -> bool {
-    ["/placement/axis", "/placement/outline"]
-        .iter()
-        .any(|pointer| json.pointer(pointer).is_some_and(Value::is_array))
+    [
+        "/placement/axis",
+        "/placement/walkingLine",
+        "/placement/outline",
+    ]
+    .iter()
+    .any(|pointer| json.pointer(pointer).is_some_and(Value::is_array))
         || has_old_outline(json)
 }
 
 /// The points in plan of the 3D Object record `json`, `[x, y]` or `[x, y, z]`, for a plan
-/// transformation to change in place: the points of `placement.axis`, of `placement.outline`
-/// and of every ring of `placement.cutouts` (#306), and the three points of a distorted cover
+/// transformation to change in place: the points of `placement.axis`, of
+/// `placement.walkingLine` (#604), of `placement.outline` and of every ring of `placement.cutouts` (#306), and the three points of a distorted cover
 /// hatch, `parameters.coverHatchFrame` (#320), so that the hatch goes along with the slab, and
 /// the start of every slope arrow `parameters.slopes[].start` (#314) and both ends of every
 /// slope divider `parameters.slopeDividers[].from`/`to` (#315). An entry that is no list stays
@@ -105,7 +109,7 @@ fn placement_points_mut(placement: &mut Value) -> Vec<&mut Vec<Value>> {
     };
     for (key, value) in placement.iter_mut() {
         match key.as_str() {
-            "axis" => points.extend(
+            "axis" | "walkingLine" => points.extend(
                 value
                     .as_array_mut()
                     .into_iter()
@@ -207,6 +211,14 @@ mod tests {
                 "cutouts": [[{"point": [1.0, 1.0], "bulge": -1.0}]]
             })
         );
+    }
+
+    #[test]
+    fn the_plan_points_of_a_stair_are_those_of_its_walking_line() {
+        let mut stair = json!({"placement": {"walkingLine": [[0.0, 0.0], [3.0, 0.0]]}});
+
+        assert_eq!(plan_points_mut(&mut stair).len(), 2);
+        assert!(has_plan_points(&stair));
     }
 
     #[test]

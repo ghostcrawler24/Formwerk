@@ -24,7 +24,7 @@ Checkliste der Regel *Werkzeug-Muster* in [`docs/plan.md`](../plan.md#regeln). Z
 
 - **Stelle:** Variante `Create<Art>` von `ProjectChange` in `crates/project-kernel/src/change_application.rs`; Name des Undo-Schritts und Text der Ablehnung in `ProjectChange::describe` in `crates/project-kernel/src/change_description.rs` (ein `match` ohne Auffangzweig); der Befehl in einer eigenen Datei; `pub use` in `crates/project-kernel/src/lib.rs`.
 - **Vorbild:** `crates/project-kernel/src/door_creation.rs`, mit Umriss `crates/project-kernel/src/slab_creation.rs`.
-- **Bearbeiten:** *Löschen* und *Auf Geschoss* gelten für jede Art, *Einstellungen ändern* über `write` des Moduls. *Verschieben*, *Drehen* und *Spiegeln* brauchen eine Achse oder einen Umriss in `placement`.
+- **Bearbeiten:** *Löschen* und *Auf Geschoss* gelten für jede Art, *Einstellungen ändern* über `write` des Moduls. *Verschieben*, *Drehen* und *Spiegeln* brauchen eine Achse (`axis`), einen Umriss (`outline`) oder eine Lauflinie (`walkingLine`) in `placement`. Ein eigener Befehl zum Bearbeiten kommt nur dazu, wenn keiner davon passt, z. B. `editWalkingLine` (`crates/project-kernel/src/walking_line_edit.rs`): Ein Punkt der Lauflinie ist keine Einstellung.
 - **Test:** `crates/project-kernel/tests/change_description.rs`, dazu eigene wie `crates/project-kernel/tests/door_creation.rs`.
 
 ### 3. Operation im Orchestrator und Anbindung
@@ -108,6 +108,7 @@ Alle stehen in der Werkzeugdatei aus Schritt 7 oder werden von dort aufgerufen.
 | **Typ** | nur für eine Art mit [Typen](#typen): Typ wählen, übernehmen, zurücksetzen | `app/src/workspace/WindowInfobox.ts`, `app/src/workspace/SaveAsTypeAction.tsx` |
 | **Kürzel** | `shortcut` der Beschreibung, frei unter allen Werkzeugen und Edit Actions | `app/src/workspace/DoorTool.ts` |
 | **Symbol** | Name in `ActionIcon` in `app/src/layout/contract.ts`, Zeichnung in `app/src/layout/icons.tsx` | `door` |
+| **Hotspots** | nur für eine Art, deren Form sich an Punkten oder Kanten im Grundriss ziehen lässt: Hotspot-Art und Treffer in `app/src/viewport/HitTest.ts`, Zeichnung in `app/src/viewport/Viewport.ts` | die Lauflinie der Treppe (`walkingLinePoint`, `stairEdge`) |
 
 ## Verschneidung
 
@@ -128,12 +129,12 @@ Ob die Art Typen hat ([ADR 0015](../adr/0015-typen-mit-ueberschreibung.md)), ent
 
 ## Darstellung und Views
 
-Für neue Arten und Optionen der Darstellung (M6, M11, M13, M14, M25). Die Darstellung liegt in der Saved View, nie in `views/<view-id>/view.json` und nie im Bauteil ([ADR 0023](../adr/0023-darstellung-in-der-saved-view.md)). Gezeichnet wird in fester Reihenfolge: Stiftset, Umbau-Filter, Override-Regeln, View Override (`crates/application-orchestrator/src/scene/appearance.rs`; was ausgeblendet ist, in `crates/application-orchestrator/src/scene/visibility.rs`).
+Für neue Arten und Optionen der Darstellung (M11, M13, M14, M25). Die Darstellung liegt in der Saved View, nie in `views/<view-id>/view.json` und nie im Bauteil ([ADR 0023](../adr/0023-darstellung-in-der-saved-view.md)). Gezeichnet wird in fester Reihenfolge: Stiftset, Umbau-Filter, Override-Regeln, View Override (`crates/application-orchestrator/src/scene/appearance.rs`; was ausgeblendet ist, in `crates/application-orchestrator/src/scene/visibility.rs`).
 
 | Was dazukommt | Stellen |
 | --- | --- |
-| **Stufe einer Bauteilart** in den Modellansichtsoptionen, z. B. Treppe vereinfacht (M6) | `plan_displays` im Modul der Art; daraus entstehen Feld `<art>.display`, Editor und Prüfung. Die Linien je Stufe zeichnet `crates/geometry`, die Stufe liest die Szene der Art mit `plan_display` (Vorbild `crates/application-orchestrator/src/scene/opening.rs`). Im Mock `app/src/backend/mock/Attributes.ts` und `app/src/backend/mock/ModelViewOptions.ts` |
-| **Andere Modellansichtsoption**, z. B. Stufennummern (M6) | Feld in `ModelViewSettings` in `crates/project-kernel/src/model_view_options.rs`, Tabelle `crates/project-kernel/src/cad_attribute_table.rs`, Prüfung `model_view_options` in `crates/project-kernel/src/cad_validation.rs`, mitgelieferte Werte `crates/project-kernel/data/model-view-options.json`; im Mock dieselben Dateien wie oben. Fehlt das Feld, sieht der Plan aus wie vorher |
+| **Stufe einer Bauteilart** in den Modellansichtsoptionen, z. B. Treppe vereinfacht | `plan_displays` im Modul der Art; daraus entstehen Feld `<art>.display`, Editor und Prüfung. Die Linien je Stufe zeichnet `crates/geometry` (bei der Treppe `crates/application-orchestrator/src/scene/stair_plan.rs`), die Stufe liest die Szene der Art mit `plan_display` (Vorbild `crates/application-orchestrator/src/scene/opening.rs`). Im Mock `app/src/backend/mock/Attributes.ts` und `app/src/backend/mock/ModelViewOptions.ts` |
+| **Andere Modellansichtsoption** | Feld in `ModelViewSettings` in `crates/project-kernel/src/model_view_options.rs`, Tabelle `crates/project-kernel/src/cad_attribute_table.rs`, Prüfung `model_view_options` in `crates/project-kernel/src/cad_validation.rs`, mitgelieferte Werte `crates/project-kernel/data/model-view-options.json`; im Mock dieselben Dateien wie oben. Fehlt das Feld, sieht der Plan aus wie vorher |
 | **Neue benannte Kombination** | Zeile in `COMBINATIONS` in `crates/project-kernel/src/saved_view.rs` und in `app/src/backend/mock/SavedViews.ts`; Feld in `PlanDisplay` in `crates/application-orchestrator/src/plan_views.rs`, gelesen in `crates/application-orchestrator/src/scene/mesh_cache.rs`; `MockPlanDisplay`; Feld in `app/src/workspace/SavedViewFields.tsx`, Name in `OWN_KINDS` und, wenn der erste Eintrag der Standard ist, Zeile in `CHOICES` in `app/src/workspace/SavedViews.ts`. Prüfen, Speichern, eigene Werte und Merge kommen damit |
 | **Andere Einstellung einer Saved View**, z. B. Bemaßungseinheit (M13), Commit einer platzierten Saved View (M14) | Feld in `SavedViewSettings` und Variante von `SavedViewSetting` im Kernel (`crates/project-kernel/src/saved_view.rs`), dasselbe Paar in `crates/application-orchestrator/src/saved_views.rs` und im Mock |
 | **Neues Feld für Override-Regel und View Override** | gemeinsam: `drawing_fields` in `crates/project-kernel/src/cad_attribute_table.rs`, `look` in `crates/project-kernel/src/cad_validation.rs` und `Appearance` in `crates/project-kernel/src/appearance.rs`; für die Regel dazu `FIELDS` in `crates/project-kernel/src/override_rules.rs`. Im Mock `app/src/backend/mock/Appearance.ts` und `app/src/backend/mock/OverrideRuleChecks.ts`. Nur Darstellung, nie Geometrie |

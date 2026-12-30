@@ -29,7 +29,8 @@
   color: var(--warning);
 }
 
-/* Felder eines AI Patch (#514): was sich ändert, in Worten; „Details“ mit Pfad und ganzen Werten. */
+/* Felder eines AI Patch (#514) und eines Befehls (#612): was sich ändert, in Worten; „Details“
+   eines Patch mit Pfad und ganzen Werten. */
 .ai-patch-field {
   display: flex;
   flex-direction: column;

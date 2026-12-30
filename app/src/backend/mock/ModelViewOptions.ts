@@ -1,8 +1,8 @@
 /*
  * The Modellansichtsoptionen of the floor plan (#588) in the mock: entries of the project, of
  * which each view names one (#593, see `SavedViews.ts`), like the core. The walls of the mock
- * have no layers and no hatches, so of the choice it draws only the windows and doors, in detail
- * or simplified (#589).
+ * have no layers and no hatches, so of the choice it draws only the windows, doors and stairs, in
+ * detail or simplified (#589).
  */
 
 import type { MockAttributeEntry, MockAttributes } from "./Attributes";
@@ -14,6 +14,7 @@ export type MockPlanDisplay = "detailed" | "simplified";
 export const MOCK_DISPLAYED_KINDS = [
   ["window", "Fenster"],
   ["door", "Türen"],
+  ["stair", "Treppen"],
 ] as const;
 
 /** How the options `entry` draw the components of `kind`; detailed where they do not say. */

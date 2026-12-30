@@ -10,6 +10,7 @@ import {
   withoutRowPositions,
   type MockAttributeEntry,
 } from "../Attributes";
+import { attributeUsages } from "../AttributeUsages";
 import {
   isTypeKind,
   mockSettingsProblem,
@@ -27,7 +28,6 @@ import {
   type MockProjectState,
 } from "../MockProject";
 import {
-  isSlab,
   slabLayers,
   slabParameters,
   slabReferenceError,
@@ -35,16 +35,16 @@ import {
   withSlabValues,
   type MockSlabParameters,
 } from "../SlabParameters";
-import { savedViewErrors, savedViews } from "../SavedViews";
+import { savedViewErrors } from "../SavedViews";
 import { slopeErrors } from "../SlabSlopes";
+import { stairErrors } from "../Stairs";
 import {
-  attributeUsages,
   referenceLineError,
   wallAssemblyErrors,
   wallParameters,
   type MockWallParameters,
 } from "../WallParameters";
-import { viewOverrideErrors, viewOverrides } from "../ViewOverrides";
+import { viewOverrideErrors } from "../ViewOverrides";
 import { withWallValues } from "./ChangeParameters";
 
 /**
@@ -127,20 +127,22 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     }
 
     const usages = attributeUsages(state);
-    // The slabs, the Override-Regeln (#590) and the View Overrides (#591) have errors of their
-    // own, see below, as do own values of a Saved View (#594); one whose combination goes only
-    // warns (#583).
-    const isOverride = (id: string) =>
-      before.overrideRule.some((rule) => rule.id === id) ||
-      viewOverrides(state.project).some((override) => override.id === id);
-    const isSavedView = (id: string) => savedViews(state.project).some((view) => view.id === id);
+    const walls = new Set(
+      state.project.scenes.flatMap((scene) => scene.walls.map(({ entityId }) => entityId)),
+    );
     const errors: ProjectDiagnostic[] = deleted.flatMap((id) =>
-      (usages.get(id) ?? []).filter((entityId) => !isSlab(state, entityId) && !isOverride(entityId) && !isSavedView(entityId)).map((entityId) => ({
-        severity: "error" as const,
-        entityId,
-        recordPath: `objects/${entityId}/object.json`,
-        message: `3D Object ${entityId} layerRef references missing Layer ${id}`,
-      })),
+      (usages.get(id) ?? [])
+        // Only the walls: the checks below are those of the slabs, the stairs, the
+        // Override-Regeln (#590), the View Overrides (#591) and the own values of a Saved View
+        // (#594); a Saved View whose combination goes only warns (#583), and the kernel has none
+        // of the materials of windows, doors and their types.
+        .filter((entityId) => walls.has(entityId))
+        .map((entityId) => ({
+          severity: "error" as const,
+          entityId,
+          recordPath: `objects/${entityId}/object.json`,
+          message: `3D Object ${entityId} layerRef references missing Layer ${id}`,
+        })),
     );
     errors.push(...mockAttributeErrors(after));
     errors.push(...typeErrors(after));
@@ -148,6 +150,7 @@ export function changeCadAttributes(edits: CadAttributeEdit[]): MockChange {
     errors.push(...viewOverrideErrors(state.project, after));
     errors.push(...wallAssemblyErrors(state, after));
     errors.push(...slabReferenceErrors(state, after));
+    errors.push(...stairErrors({ ...state, attributes: after }));
     const layered = withChangedAssemblies({ ...state, attributes: after }, before);
     errors.push(...layered.errors);
     if (errors.length > 0) {

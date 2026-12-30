@@ -126,6 +126,7 @@ fn created_wall(id: &str) -> AiEntryChange {
         label: format!("Wand {id}"),
         operation: ChangeOperation::Created,
         component: None,
+        parameters: Vec::new(),
     }
 }
 

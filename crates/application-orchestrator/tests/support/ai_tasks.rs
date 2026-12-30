@@ -208,6 +208,14 @@ pub enum Check {
         parameters_of: Vec<Criterion>,
         values: BTreeMap<String, Option<ParameterValue>>,
     },
+    /// Every component that the criteria `rangesOf` hit, and at least one, has each number of
+    /// `ranges` between its two bounds, both included, by the keys of its parameter list, also
+    /// a computed one such as the `riserHeight` of a stair (#612).
+    #[serde(rename_all = "camelCase")]
+    RangesOf {
+        ranges_of: Vec<Criterion>,
+        ranges: BTreeMap<String, [f64; 2]>,
+    },
     /// The entry `entry` of the CAD Attribute file `attributeFile` (e.g. `cad/layers.json`)
     /// has the values `values`, by its keys as the file writes them (#523): no parameter of a
     /// component and no criterion names them.
@@ -1520,6 +1528,23 @@ fn evaluate(
             }
             Err(error) => (false, error),
         },
+        Check::RangesOf { ranges_of, ranges } => match hits(ranges_of, None) {
+            Ok(ids) => {
+                let components: Vec<(bool, String)> = ids
+                    .iter()
+                    .map(|id| in_ranges(orchestrator, id, ranges))
+                    .collect();
+                (
+                    !components.is_empty() && components.iter().all(|(met, _)| *met),
+                    components
+                        .into_iter()
+                        .map(|(_, found)| found)
+                        .collect::<Vec<_>>()
+                        .join(" | "),
+                )
+            }
+            Err(error) => (false, error),
+        },
         Check::AttributeOf {
             attribute_file,
             entry,
@@ -1646,6 +1671,35 @@ fn has_values(
                 }
             },
         )
+        .collect();
+    (met, format!("{id}: {}", found.join(", ")))
+}
+
+/// Whether the component `id` has each number of `ranges` between its bounds, and its ID with
+/// the values it has for their keys.
+fn in_ranges(
+    orchestrator: &Orchestrator,
+    id: &str,
+    ranges: &BTreeMap<String, [f64; 2]>,
+) -> (bool, String) {
+    // A computed number on a bound counts, whatever its last digits.
+    const ROUNDING: f64 = 1e-9;
+    let parameters = match orchestrator.object_parameters(&[id.to_string()]) {
+        Ok(parameters) => parameters,
+        Err(error) => return (false, format!("{id}: {error}")),
+    };
+    let mut met = true;
+    let found: Vec<String> = ranges
+        .iter()
+        .map(|(key, [low, high])| {
+            let value = parameters
+                .iter()
+                .find(|parameter| parameter.key == *key)
+                .and_then(|parameter| parameter.value.as_ref());
+            met &= matches!(value, Some(ParameterValue::Number(number))
+                if (low - ROUNDING..=high + ROUNDING).contains(number));
+            format!("{key} = {}", value_text(value))
+        })
         .collect();
     (met, format!("{id}: {}", found.join(", ")))
 }
@@ -1897,6 +1951,15 @@ fn describe(check: &Check) -> String {
             values
                 .iter()
                 .map(|(key, value)| format!("{key} = {}", value_text(value.as_ref())))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Check::RangesOf { ranges_of, ranges } => format!(
+            "Werte von {}: {}",
+            criteria(ranges_of),
+            ranges
+                .iter()
+                .map(|(key, [low, high])| format!("{key} von {low} bis {high}"))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),

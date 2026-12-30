@@ -16,7 +16,7 @@ export type MockListedComponent = ComponentEntry & {
 };
 
 /** The kinds the scenes of the mock have; the others stand only in its Bauteil-Liste. */
-const KINDS_IN_SCENES: readonly string[] = ["wall", "slab", "window", "door"];
+const KINDS_IN_SCENES: readonly string[] = ["wall", "slab", "window", "door", "stair"];
 
 /** Those of `listed` of a kind no scene draws. */
 export function undrawnAmong(

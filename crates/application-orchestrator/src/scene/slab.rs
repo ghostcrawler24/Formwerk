@@ -202,6 +202,7 @@ impl ComponentSource for SlabSource {
                 kind: outline_kind,
             }],
             lines,
+            symbols: Vec::new(),
         }
     }
 
@@ -302,11 +303,17 @@ fn with_holes(outline: &[[f64; 2]], holes: &[Vec<[f64; 2]>]) -> Vec<[f64; 2]> {
 }
 
 /// The lines of the arrow of `slope` in plan: its shaft from the start along the direction,
-/// then its head, from one stroke's end over the tip to the other's.
+/// then its head.
 fn arrow_lines(slope: &SlabSlope) -> [Vec<[f64; 2]>; 2] {
     let [x, y] = slope.start;
     let [dx, dy] = slope.direction;
     let tip = [x + SLOPE_ARROW_LENGTH * dx, y + SLOPE_ARROW_LENGTH * dy];
+    [vec![slope.start, tip], arrow_head(tip, slope.direction)]
+}
+
+/// The head of an arrow in plan with its `tip` along `direction` (of length 1), from one
+/// stroke's end over the tip to the other's; the Walking Line of a stair has the same (#606).
+pub(super) fn arrow_head(tip: [f64; 2], [dx, dy]: [f64; 2]) -> Vec<[f64; 2]> {
     let (length, degrees) = SLOPE_ARROW_HEAD;
     let stroke = |sign: f64| {
         let (sin, cos) = (sign * degrees).to_radians().sin_cos();
@@ -316,5 +323,5 @@ fn arrow_lines(slope: &SlabSlope) -> [Vec<[f64; 2]>; 2] {
             tip[1] - length * (dx * sin + dy * cos),
         ]
     };
-    [vec![slope.start, tip], vec![stroke(1.0), tip, stroke(-1.0)]]
+    vec![stroke(1.0), tip, stroke(-1.0)]
 }

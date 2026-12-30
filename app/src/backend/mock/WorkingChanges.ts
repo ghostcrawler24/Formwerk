@@ -199,8 +199,10 @@ export function mockRecords(state: MockProjectState): Map<string, MockRecord> {
       });
     } else {
       // The scene has only the mesh of a component no tool draws; its ID names the kind.
-      const freeform = idForm(entityId)?.prefix === "freeform";
-      object(slab ? "Decke" : freeform ? "Freiform" : "Bauteil", null, null);
+      const prefix = idForm(entityId)?.prefix;
+      const undrawn =
+        prefix === "freeform" ? "Freiform" : prefix === "stair" ? "Treppe" : "Bauteil";
+      object(slab ? "Decke" : undrawn, null, null);
     }
   }
   for (const storey of project.storeys) {

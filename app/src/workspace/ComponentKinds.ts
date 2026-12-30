@@ -1,4 +1,4 @@
-import type { SceneOpening, SceneSlab, SceneWall } from "../backend/BackendClient";
+import type { SceneOpening, SceneSlab, SceneStair, SceneWall } from "../backend/BackendClient";
 
 /**
  * The Component Kinds (Bauteilarten) a tool of the Tool Registry draws, by the name the core
@@ -6,7 +6,7 @@ import type { SceneOpening, SceneSlab, SceneWall } from "../backend/BackendClien
  * (`freeform`), is none of them. A new kind with a tool adds its name here, and where
  * scenes have its components in {@link componentOf}.
  */
-export type DrawnKind = "wall" | "slab" | SceneOpening["kind"];
+export type DrawnKind = "wall" | "slab" | SceneOpening["kind"] | "stair";
 
 /** Whether `kind` is an opening of a wall, whose Edit Actions are its own (#337). */
 export function isOpeningKind(kind: DrawnKind): kind is SceneOpening["kind"] {
@@ -17,13 +17,15 @@ export function isOpeningKind(kind: DrawnKind): kind is SceneOpening["kind"] {
 export type SceneComponent =
   | { readonly kind: "wall"; readonly component: SceneWall }
   | { readonly kind: "slab"; readonly component: SceneSlab }
-  | { readonly kind: SceneOpening["kind"]; readonly component: SceneOpening };
+  | { readonly kind: SceneOpening["kind"]; readonly component: SceneOpening }
+  | { readonly kind: "stair"; readonly component: SceneStair };
 
 /** The parts of a scene that name the kind of a component. */
 export interface KindScene {
   readonly walls: readonly SceneWall[];
   readonly slabs?: readonly SceneSlab[] | null;
   readonly openings?: readonly SceneOpening[] | null;
+  readonly stairs?: readonly SceneStair[] | null;
 }
 
 /**
@@ -45,5 +47,9 @@ export function componentOf(
     return { kind: "slab", component: slab };
   }
   const opening = of(scene.openings);
-  return opening === undefined ? null : { kind: opening.kind, component: opening };
+  if (opening !== undefined) {
+    return { kind: opening.kind, component: opening };
+  }
+  const stair = of(scene.stairs);
+  return stair === undefined ? null : { kind: "stair", component: stair };
 }

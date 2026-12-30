@@ -732,6 +732,7 @@ export function mockStandardAttributeValue(kind: CadAttributeKind, key: string):
       return "full";
     case "modelViewOptions.window.display":
     case "modelViewOptions.door.display":
+    case "modelViewOptions.stair.display":
       return "detailed";
     case "layer.intersectionGroup":
       return 1;

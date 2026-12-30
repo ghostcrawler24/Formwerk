@@ -154,7 +154,7 @@ test("the view on another branch is read only: the band names it, the tools are 
   const band = screen.getByRole("note");
   expect(band).toHaveTextContent("Nur lesbar: variante");
   expect(within(band).getByRole("button", { name: "Zu variante wechseln" })).toBeEnabled();
-  for (const name of ["Wand", "Decke", "Fenster", "Tür", "Markierungsbereich"] as const) {
+  for (const name of ["Wand", "Decke", "Fenster", "Tür", "Treppe", "Markierungsbereich"] as const) {
     expect(toolButton(name)).toBeDisabled();
   }
   expect(toolButton("Auswahl")).toBeEnabled();

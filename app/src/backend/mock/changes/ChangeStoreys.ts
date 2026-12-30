@@ -17,14 +17,16 @@ import {
 } from "../MockProject";
 import { MOCK_EMPTY_PLAN } from "../Scene";
 import { savedViewsAfter } from "../SavedViews";
+import { stairErrors } from "../Stairs";
 import { overrideNumber, withoutOverrides } from "../ViewOverrides";
 import { floorPlanView, VIEW_PREFIX, views, viewsAfter } from "../Views";
 
 /**
  * „Geschosse ändern“ like the kernel: the Storeys become `storeys`, new ones with new IDs in
  * the order of the list, never given out twice, sorted by elevation; the meshes of a Storey
- * that moves go along in z, its windows and doors stay in their walls. Its floor plan View comes,
- * goes and is renamed with a Storey (#577, {@link viewsAfter}). The rules for Storeys
+ * that moves go along in z, its windows and doors stay in their walls; a stair (#604) reaches as
+ * high as its Storeys lie then. Its floor plan View comes, goes and is renamed with a Storey
+ * (#577, {@link viewsAfter}). The rules for Storeys
  * are blocked with the kernel's texts, an unknown ID is its error, and the same Storeys again
  * are no Undo Step.
  */
@@ -57,18 +59,17 @@ export function changeStoreys(storeys: StoreyEntry[]): MockChange {
       })
       .sort((lower, upper) => lower.elevation - upper.elevation);
 
-    const errors = storeyErrors(project, changedStoreys);
+    const errors = storeyErrors(project, changedStoreys).map(
+      (message): ProjectDiagnostic => ({
+        severity: "error",
+        entityId: null,
+        recordPath: "storeys.json",
+        message,
+      }),
+    );
+    errors.push(...stairErrors({ ...state, project: { ...project, storeys: changedStoreys } }));
     if (errors.length > 0) {
-      return blockedBy(
-        errors.map(
-          (message): ProjectDiagnostic => ({
-            severity: "error",
-            entityId: null,
-            recordPath: "storeys.json",
-            message,
-          }),
-        ),
-      );
+      return blockedBy(errors);
     }
     const unchanged =
       changedStoreys.length === project.storeys.length &&

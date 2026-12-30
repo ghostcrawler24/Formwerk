@@ -138,6 +138,7 @@ fn the_markdown_is_derived_from_the_json_with_the_sections_of_the_conversation()
                 label: format!("Wand {id}"),
                 operation: ChangeOperation::Created,
                 component: None,
+                parameters: Vec::new(),
             })
             .collect(),
         warnings: Vec::new(),

@@ -4,6 +4,7 @@
  * here needs no change there.
  */
 
+import type { StairShape } from "../plan/StairLayout";
 import type { PlanWall, WallEnd } from "../plan/WallPlan";
 import type { HatchOrientation, PlanGrid, PlanSegment } from "./PlanGeometry";
 import type { ViewportComparisonContent } from "./Comparison";
@@ -57,6 +58,18 @@ export interface ViewportSlab {
   readonly cutouts?: readonly (readonly ViewportRingPoint[])[] | null;
   readonly slopes?: readonly ViewportSlope[] | null;
   readonly slopeDividers?: readonly ViewportSlopeDivider[] | null;
+}
+
+/**
+ * A stair in plan (#610), whose Walking Line and edges a click can hit while it is selected: the
+ * line as drawn, from the Antritt to the Austritt, and what decides its layout beside it. A
+ * `SceneStair` of `BackendClient` is one.
+ */
+export interface ViewportStair {
+  /** ID of the stair (a Project Entity ID). */
+  readonly entityId: string;
+  readonly walkingLine: readonly (readonly [number, number])[];
+  readonly shape: Omit<StairShape, "walkingLine">;
 }
 
 /** A slope divider of a slab in plan (#315): its two ends. */
@@ -266,6 +279,8 @@ export interface ViewportScene {
    * they are shown.
    */
   readonly slabs?: readonly ViewportSlab[] | null;
+  /** The stairs in plan, whose Walking Line and edges (#610) a click hits while they are shown. */
+  readonly stairs?: readonly ViewportStair[] | null;
   readonly cutPolygons?: readonly ViewportCutPolygon[];
   readonly outlines?: readonly ViewportOutline[];
   /** The hatch patterns the cut polygons name. */
@@ -308,7 +323,12 @@ export interface ViewportAppearance {
  * its points (`"edge"`, the edge `edge` from point `edge` to the next, with `point`, the click
  * projected onto it), #309; the shaft of a slope arrow of a slab (`"slopeArrow"`, #314, with
  * `index`, its place in `parameters.slopes` from 0); the line of a slope divider of a slab
- * (`"slopeDivider"`, #315, with `index`, its place in `parameters.slopeDividers` from 0).
+ * (`"slopeDivider"`, #315, with `index`, its place in `parameters.slopeDividers` from 0); a
+ * point of the Walking Line of a stair (`"walkingLinePoint"`, `index` from 0 from the Antritt, at
+ * `point`), the line between its points (`"walkingLine"`, the piece `segment` from point `segment`
+ * to the next, with `point`, the click projected onto it) and an edge of its runs and landings
+ * beside the line (`"stairEdge"`, with `point`, the click projected onto it, and `outwards`, of
+ * length 1 across the edge away from the stair), #610.
  */
 export type ViewportHotspot =
   | { readonly kind: "body"; readonly entityId: string }
@@ -329,7 +349,25 @@ export type ViewportHotspot =
       readonly point: ProjectPoint;
     }
   | { readonly kind: "slopeArrow"; readonly entityId: string; readonly index: number }
-  | { readonly kind: "slopeDivider"; readonly entityId: string; readonly index: number };
+  | { readonly kind: "slopeDivider"; readonly entityId: string; readonly index: number }
+  | {
+      readonly kind: "walkingLinePoint";
+      readonly entityId: string;
+      readonly index: number;
+      readonly point: ProjectPoint;
+    }
+  | {
+      readonly kind: "walkingLine";
+      readonly entityId: string;
+      readonly segment: number;
+      readonly point: ProjectPoint;
+    }
+  | {
+      readonly kind: "stairEdge";
+      readonly entityId: string;
+      readonly point: ProjectPoint;
+      readonly outwards: ProjectPoint;
+    };
 
 /**
  * A line of the preview, e.g. the axis of the wall the wall tool would create; with an
@@ -737,6 +775,11 @@ export interface ViewportContent {
    * its slabs.
    */
   readonly slabHandles: readonly { readonly entityId: string; readonly points: readonly ProjectPoint[] }[];
+  /**
+   * The handles at the points of the Walking Lines of the highlighted stairs that have a display
+   * mesh (#610), one entry per stair, in the order of its stairs.
+   */
+  readonly stairHandles: readonly { readonly entityId: string; readonly points: readonly ProjectPoint[] }[];
   /**
    * The floor plan's cut as drawn at the current zoom, in the order of the scene: the cut
    * areas with a known pattern and the outlines; `null` for a scene without it.

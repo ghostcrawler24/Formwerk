@@ -75,7 +75,7 @@ function filterStage(
  * draw its components `entityIds`, whose Renovation Status `statusOf` gives, and as the
  * Override-Regeln and the View Overrides say of them, `looks`: another pen or a Line Type of
  * `lineTypes` in the pieces themselves, another colour and a fill in `appearances`. The geometry
- * stays.
+ * stays, and so does the Line Type of the symbols of a stair, e.g. of what lies above the cut plane.
  */
 export function withAppearances(
   scene: StoreyScene,
@@ -95,6 +95,7 @@ export function withAppearances(
     }),
   );
   const of = (entityId: string) => appearances.get(entityId);
+  const stairs = new Set((scene.stairs ?? []).map(({ entityId }) => entityId));
   const drawn = [...appearances]
     .filter(([, { color, fill }]) => color !== undefined || fill !== undefined)
     .map(([entityId, { color, fill }]) => ({
@@ -115,10 +116,11 @@ export function withAppearances(
     })),
     lines: scene.lines.map((line) => {
       const { pen, lineType } = of(line.entityId) ?? {};
+      const isFixed = stairs.has(line.entityId) && line.kind !== "view";
       return {
         ...line,
         pen: pen ?? line.pen,
-        ...(lineType !== undefined && lineTypes.has(lineType) ? { lineType } : {}),
+        ...(!isFixed && lineType !== undefined && lineTypes.has(lineType) ? { lineType } : {}),
       };
     }),
     ...(drawn.length === 0 ? {} : { appearances: drawn }),

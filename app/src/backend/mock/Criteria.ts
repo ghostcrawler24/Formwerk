@@ -8,7 +8,7 @@ import { PLANE_TOLERANCE } from "../../plan/Plane";
 import { MOCK_RENOVATION_STATUSES } from "./RenovationStatus";
 
 /** What a criterion compares of a component, by field. */
-export type CriterionProperties = Record<string, string | number | null>;
+export type CriterionProperties = Record<string, string | number | null | readonly string[]>;
 
 /** The operators of each field of a criterion, as in the core. */
 const CRITERION_OPERATORS: Record<string, readonly string[] | undefined> = {
@@ -78,6 +78,10 @@ export function criterionHolds(
   properties: CriterionProperties,
 ): boolean {
   const actual = properties[field] ?? null;
+  if (typeof actual === "object" && actual !== null) {
+    const has = value === null ? actual.length === 0 : actual.includes(String(value));
+    return has === (operator === "is");
+  }
   if (typeof value === "number") {
     if (typeof actual !== "number") {
       return operator === "isNot";

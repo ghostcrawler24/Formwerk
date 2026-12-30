@@ -327,5 +327,6 @@ fn empty_scene(storey_id: &str) -> StoreyScene {
         slabs: None,
         appearances: None,
         openings: None,
+        stairs: None,
     }
 }

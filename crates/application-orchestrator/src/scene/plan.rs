@@ -11,8 +11,42 @@ use serde_json::Value;
 
 use super::source::ComponentSource;
 use super::types::{
-    SceneCutPolygon, SceneHatchPattern, SceneLine, SceneLineType, SceneOutline, ScenePen,
+    HatchKind, HatchScale, LineTypeKind, LineTypeScale, SceneCutPolygon, SceneDash,
+    SceneHatchPattern, SceneLine, SceneLineType, SceneOutline, ScenePen,
 };
+
+/// ID of the Line Type of lines above the cut plane (#606), which the scene brings along: no
+/// CAD Attribute of the project, so that a project needs none for it. The table of the scene
+/// describes it like any other.
+pub(super) const HIDDEN_LINE_TYPE: &str = "builtin:hidden";
+
+/// ID of the Hatch Pattern that fills an area with its pen, brought along like
+/// [`HIDDEN_LINE_TYPE`].
+pub(super) const SOLID_FILL: &str = "builtin:solid";
+
+/// The Line Type `id` the scene brings along: dashes of 1 mm on paper, 0.5 mm apart.
+fn builtin_line_type(id: &str) -> Option<SceneLineType> {
+    (id == HIDDEN_LINE_TYPE).then(|| SceneLineType {
+        id: id.to_string(),
+        kind: LineTypeKind::Dashed,
+        dashes: vec![SceneDash {
+            dash: 1.0,
+            gap: 0.5,
+        }],
+        scale: LineTypeScale::Paper,
+    })
+}
+
+/// The Hatch Pattern `id` the scene brings along.
+fn builtin_hatch_pattern(id: &str) -> Option<SceneHatchPattern> {
+    (id == SOLID_FILL).then(|| SceneHatchPattern {
+        id: id.to_string(),
+        kind: HatchKind::Solid,
+        lines: Vec::new(),
+        scale: HatchScale::Model,
+        opacity: 100.0,
+    })
+}
 
 /// The floor plan of a Storey's components with the tables it is drawn with.
 pub(super) struct StoreyPlan {
@@ -95,8 +129,8 @@ impl PlanAttributes {
     }
 
     /// The floor plan of `components` with the cut plane at the height `cut_z`: their
-    /// pieces in their order, drawn with the pen and Line Type `appearances` give their
-    /// component, and the Hatch Patterns, pens and Line Types the pieces name.
+    /// pieces in their order, drawn with the pen and, if the project has it, the Line Type
+    /// `appearances` give their component, and the Hatch Patterns, pens and Line Types the pieces name.
     pub(super) fn plan(
         &self,
         components: &[&dyn ComponentSource],
@@ -107,33 +141,43 @@ impl PlanAttributes {
         let mut outlines = Vec::new();
         let mut lines = Vec::new();
         for component in components {
-            let pieces = component.plan_pieces(cut_z, self);
+            let mut pieces = component.plan_pieces(cut_z, self);
+            let appearance = appearances.get(component.entity_id());
+            let line_type = appearance.and_then(|look| self.line_type(look.line_type.as_deref()));
+            if let Some(line_type) = line_type {
+                for line in &mut pieces.lines {
+                    line.line_type = Some(line_type.id().to_string());
+                }
+            }
             cut_polygons.extend(pieces.cut_polygons);
             outlines.extend(pieces.outlines);
             lines.extend(pieces.lines);
+            lines.extend(pieces.symbols);
         }
-        // The outlines stay: they are what a click hits. So does the fill of an Override-Regel
-        // (#590), which is no hatch.
+        // The outlines stay: they are what a click hits. So do the fill of an Override-Regel
+        // (#590) and a dot like that at the Antritt of a stair (#606), which are no hatch.
         if !self.options.hatches {
             cut_polygons.retain(|polygon: &SceneCutPolygon| {
-                appearances
-                    .get(&polygon.entity_id)
-                    .is_some_and(|appearance| appearance.fill.is_some())
+                polygon.hatch_pattern_id == SOLID_FILL
+                    || appearances
+                        .get(&polygon.entity_id)
+                        .is_some_and(|appearance| appearance.fill.is_some())
             });
         }
         // Lines only (#593), so without the fill of a rule too.
         if self.style == DisplayStyle::Wireframe {
             cut_polygons.clear();
         }
-        self.draw_with(appearances, &mut cut_polygons, &mut outlines, &mut lines);
+        Self::draw_with(appearances, &mut cut_polygons, &mut outlines, &mut lines);
 
         let hatch_patterns = first_uses(
             cut_polygons
                 .iter()
                 .map(|polygon| polygon.hatch_pattern_id.as_str()),
         )
-        .filter_map(|id| self.hatch_pattern(id))
-        .map(SceneHatchPattern::from)
+        .filter_map(|id| {
+            builtin_hatch_pattern(id).or_else(|| self.hatch_pattern(id).map(Into::into))
+        })
         .collect();
         let used_pens: HashSet<u32> = cut_polygons
             .iter()
@@ -166,11 +210,9 @@ impl PlanAttributes {
         }
     }
 
-    /// Gives the pieces the pen and the Line Type of their component's look: the pen to the
-    /// outlines, the lines and the foreground of the hatch, the Line Type, if the project has
-    /// it, to the lines.
+    /// Gives the pieces the pen of their component's look: the outlines, the lines and the
+    /// foreground of the hatch.
     fn draw_with(
-        &self,
         appearances: &BTreeMap<String, Appearance>,
         cut_polygons: &mut [SceneCutPolygon],
         outlines: &mut [SceneOutline],
@@ -188,14 +230,8 @@ impl PlanAttributes {
             }
         }
         for line in lines {
-            let Some(appearance) = appearances.get(&line.entity_id) else {
-                continue;
-            };
-            if let Some(pen) = appearance.pen {
+            if let Some(pen) = pen(&line.entity_id) {
                 line.pen = pen;
-            }
-            if let Some(line_type) = self.line_type(appearance.line_type.as_deref()) {
-                line.line_type = Some(line_type.id().to_string());
             }
         }
     }
@@ -211,8 +247,9 @@ impl PlanAttributes {
     /// The Line Types `lines` name, each once, in the order of first use.
     fn line_types_of(&self, lines: &[SceneLine]) -> Vec<SceneLineType> {
         first_uses(lines.iter().filter_map(|line| line.line_type.as_deref()))
-            .filter_map(|id| self.line_type(Some(id)))
-            .map(SceneLineType::from)
+            .filter_map(|id| {
+                builtin_line_type(id).or_else(|| self.line_type(Some(id)).map(Into::into))
+            })
             .collect()
     }
 

@@ -1,0 +1,33 @@
+{
+  "id": "stair-001",
+  "recordSchemaVersion": 1,
+  "type": "stair",
+  "role": "block",
+  "name": "Haupttreppe",
+  "layerRef": "layer-001",
+  "references": {
+    "baseStorey": "storey-ground",
+    "topStorey": "storey-upper"
+  },
+  "placement": {
+    "coordinateFrame": "project",
+    "walkingLine": [
+      [
+        1.0,
+        2.0
+      ],
+      [
+        5.6,
+        2.0
+      ]
+    ]
+  },
+  "parameters": {
+    "form": "landing",
+    "walkingLineSide": "center",
+    "width": 1.0,
+    "riserMode": "targetRiser",
+    "targetRiser": 0.175,
+    "construction": "solid"
+  }
+}

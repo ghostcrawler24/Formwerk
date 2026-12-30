@@ -801,10 +801,12 @@ fn components_in(scene: &StoreyScene) -> impl Iterator<Item = &str> {
     let walls = scene.walls.iter().map(|wall| wall.entity_id.as_str());
     let slabs = scene.slabs.iter().flatten();
     let openings = scene.openings.iter().flatten();
+    let stairs = scene.stairs.iter().flatten();
     meshes
         .chain(walls)
         .chain(slabs.map(|slab| slab.entity_id.as_str()))
         .chain(openings.map(|opening| opening.entity_id.as_str()))
+        .chain(stairs.map(|stair| stair.entity_id.as_str()))
 }
 
 /// `scene` with only the components `mark` gives a mark, its walls and meshes marked.

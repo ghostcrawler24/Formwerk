@@ -82,6 +82,7 @@ mod slab_polygon;
 mod slab_slope;
 mod snapshot_index;
 mod split_objects;
+mod stair_creation;
 mod storey_change;
 mod storey_move;
 mod surface_catalog;
@@ -89,6 +90,7 @@ mod transform;
 mod validation;
 mod view_migration;
 mod view_override;
+mod walking_line_edit;
 mod wall_adjust;
 mod wall_creation;
 mod wall_curve;
@@ -151,6 +153,19 @@ pub use component::slab::cover_hatch::{CoverHatch, CoverHatchOrientation};
 pub use component::slab::outline::{OutlinePoint, vertices as outline_vertices};
 pub use component::slab::slopes::SlabSlope;
 pub use component::slab::typed::{SlabParameters, derive_slab_parameters};
+pub use component::stair::flight::{FlightEdge, StairFlight, WoundStep};
+pub use component::stair::flight_parts::StairWedge;
+pub use component::stair::handrail::StairRail;
+pub use component::stair::layout::{
+    StairForm, StairLanding, StairLayout, StairLayoutError, StairRise, StairRun, StairShape,
+    StairStep, WalkingLineSide,
+};
+pub use component::stair::parts::{StairFace, StairLevel, StairPart, StairSection};
+pub use component::stair::spiral::{SpiralTurn, StairColumn, StairSpiral};
+pub use component::stair::typed::{
+    StairConstruction, StairHandrail, StairMaterial, StairParameters, StairPlate, StairSides,
+    StairStringer, StairTread, derive_stair_parameters,
+};
 pub use component::types::{ComponentTypes, ValueOrigin, parameter_origins};
 pub use component::wall::fields::wall_fields;
 pub use component::{ComponentModule, CriteriaValues, component_module};
@@ -246,6 +261,7 @@ pub use slab_cutout::NewSlabCutout;
 pub use slab_edit::{EdgeAngleSetting, OutlineOperation, OutlineRing, SlabOutlineEdit};
 pub use slab_from_walls::{SlabFromWalls, WallEdge};
 pub use slab_slope::{NewSlope, SlabSlopeEdit, SlopeOperation};
+pub use stair_creation::NewStair;
 pub use storey_change::StoreyEntry;
 pub use transform::{ObjectTransform, Transformation};
 pub use validation::{
@@ -259,6 +275,7 @@ pub use view_override::{
     ViewOverrideReset, ViewOverrideSetting, view_of_component, view_override_appearances,
     view_override_parameter_list, view_override_record_path, view_override_values,
 };
+pub use walking_line_edit::{WalkingLineEdit, WalkingLineOperation};
 pub use wall_adjust::{WallAdjust, parallel_to_target};
 pub use wall_creation::WallChain;
 pub use wall_curve::WallCurve;

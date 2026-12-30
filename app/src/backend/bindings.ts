@@ -2420,6 +2420,45 @@ async deleteAiDirective(scope: AiDirectiveScope, id: string) : Promise<Result<nu
 }
 },
 /**
+ * „Treppe anlegen“ (#604): creates a stair on the Storey `stair.baseStorey` up to the higher
+ * Storey `stair.topStorey`, along the Walking Line `stair.walkingLine` from the Antritt to
+ * the Austritt (points `[x, y]` in metres), with the parameters `stair.parameters` over the
+ * standard values, e.g. the Werkzeug-Voreinstellungen of the tool `stair` (`tool_presets`);
+ * what they name and the project lacks falls back, and `notice` says so. Accepted, it is the
+ * Undo Step „Treppe anlegen“ and writes `objects/<stair>/object.json`. A Walking Line no
+ * stair can be built on, and Storeys that are missing or not one above the other, are
+ * `blocked`: nothing is written, and `message` reads „Die Treppe wurde nicht angelegt: …“.
+ * An error means there is no open project, a parameter is unknown, computed, of the wrong
+ * kind or does not apply, or the project folder could not be read or written.
+ */
+async createStair(stair: NewStair) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_stair", { stair }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * „Lauflinie bearbeiten“ (#610): one operation of the Pet Palette on the Walking Line of the
+ * stair `edit.stairId`, by its `kind`: „Knick einfügen“ (`insertPoint` on the piece
+ * `segment`), „Punkt der Lauflinie verschieben“ (`movePoint`) or „Knick löschen“
+ * (`deletePoint`); points and pieces are counted from 0 from the Antritt. Accepted, it is
+ * the Undo Step of that name and writes `objects/<stair>/object.json`; the width stays. A
+ * Walking Line no stair can be built on is `blocked`: nothing is written. An error means
+ * there is no open project, `stairId` is no stair, its Walking Line lacks the point or piece
+ * or would lose one of its last two points, or the project folder could not be read or
+ * written.
+ */
+async editWalkingLine(edit: WalkingLineEdit) : Promise<Result<ChangeResult, ErrorMessage>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("edit_walking_line", { edit }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The version of Formwerk, e.g. „0.1.0“: that of the app's crate, the only place that names
  * it.
  */
@@ -2804,7 +2843,14 @@ label: string; operation: ChangeOperation;
  * ID of the component a View Override draws (#596), which a click on the entry selects; left
  * out for every other entity.
  */
-component?: string | null }
+component?: string | null; 
+/**
+ * The changed fields of an updated 3D Object, each with its name and its value before and
+ * after, as the Working Changes give them (#612); none for a created or deleted one and
+ * for any other Project Entity. They are for the user: the AI reads [`change_text`],
+ * which leaves them out.
+ */
+parameters?: ParameterChange[] }
 /**
  * What became of an entry of an AI Change Set.
  */
@@ -3616,8 +3662,8 @@ export type CadAttributeKind = "layer" | "penSet" | "hatchPattern" | "surface" |
 /**
  * Modellansichtsoptionen, in `cad/model-view-options.json` (#588): a name, whether the
  * floor plan hatches (`hatches`) and whether an Assembly shows all layers or its core
- * only (`assemblies`: `full`, `core`), and how it draws windows and doors
- * (`window.display`, `door.display`: `detailed`, `simplified`, #589).
+ * only (`assemblies`: `full`, `core`), and how it draws windows, doors and
+ * stairs (`window.display`, `door.display`, `stair.display`: `detailed`, `simplified`, #589).
  */
 "modelViewOptions" | 
 /**
@@ -4725,6 +4771,29 @@ slope: number;
  */
 layer: number | null }
 /**
+ * Input of „Treppe anlegen“, as the UI sends it; lengths in metres.
+ */
+export type NewStair = { 
+/**
+ * ID of the Storey the stair stands on, e.g. `storey-ground`.
+ */
+baseStorey: string; 
+/**
+ * ID of the Storey the stair leads to, higher than its Base Storey, e.g. `storey-upper`.
+ */
+topStorey: string; 
+/**
+ * The Walking Line in plan: at least two points `[x, y]` from the Antritt at the bottom to
+ * the Austritt at the top, a landing at every corner.
+ */
+walkingLine: ([number, number])[]; 
+/**
+ * The settings of the stair, by the keys of its parameter list, e.g. the
+ * Werkzeug-Voreinstellungen: width, riserMode, construction, Layer. `baseStorey` and
+ * `topStorey` among them do not count.
+ */
+parameters: ParameterSetting[] }
+/**
  * Input of „Wand anlegen“, as the UI sends it; lengths in metres.
  */
 export type NewWall = { 
@@ -5139,9 +5208,10 @@ readOnly?: boolean }
  * a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall; of a
  * window or door (#331) „Lage“, „Höhe“, „Maße“, „Rahmen“, „Teilung“, „Verglasung“,
  * „Fensterbank“, „Laibung“, „Türblatt“, „Zarge“ and „Aufschlag“, and since M5.1 „Form“ and
- * „Eckfenster“.
+ * „Eckfenster“; of a stair (#603) „Steigung“, „Konstruktion“, „Stufen“, „Podest“ and
+ * „Handlauf“.
  */
-export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces" | "slope" | "placement" | "height" | "dimensions" | "frame" | "division" | "glazing" | "sill" | "reveal" | "leaf" | "doorFrame" | "swing" | "shape" | "corner"
+export type ParameterGroup = "geometry" | "storeys" | "structure" | "display" | "projectInfo" | "units" | "elevation" | "general" | "surfaces" | "slope" | "placement" | "height" | "dimensions" | "frame" | "division" | "glazing" | "sill" | "reveal" | "leaf" | "doorFrame" | "swing" | "shape" | "corner" | "rise" | "construction" | "steps" | "landing" | "handrail"
 /**
  * What a parameter holds: a length in metres, an angle in degrees, a number, a whole
  * number, one of its options, the ID of a CAD Attribute entry, the ID of a Storey, on
@@ -6197,6 +6267,89 @@ from: [number, number];
  */
 to: [number, number] }
 /**
+ * A stair of a Storey's scene (#609), as the tools work with it.
+ */
+export type SceneStair = { 
+/**
+ * ID of the stair's 3D Object.
+ */
+entityId: string; 
+/**
+ * The Walking Line in plan as drawn (`placement.walkingLine`), `[x, y]` in metres: from the
+ * Antritt at the bottom to the Austritt at the top; of a spiral stair the Antritt and the
+ * centre.
+ */
+walkingLine: ([number, number])[]; 
+/**
+ * What decides its layout beside the Walking Line, for the preview while the Pet Palette
+ * changes the line or the width (#610).
+ */
+shape: SceneStairShape; 
+/**
+ * Whether the stair's Layer is locked (#171). Optional in TypeScript, so that a stair
+ * without it is open.
+ */
+locked?: boolean; 
+/**
+ * Whether the AI may change the stair (#225). Optional in TypeScript, so that a stair
+ * without it is free.
+ */
+aiAccess?: AiAccess }
+/**
+ * What the number of risers of a stair follows from: a target riser or the step rule, with its
+ * length in metres.
+ */
+export type SceneStairRise = { kind: "targetRiser"; length: number } | { kind: "stepRule"; length: number }
+/**
+ * What the layout of a stair is made from beside its Walking Line (#610), as the kernel reads it
+ * from the parameters and the Storeys of the stair (`StairShape`); lengths in metres.
+ */
+export type SceneStairShape = { 
+/**
+ * Its form (`parameters.form`), e.g. `landing`.
+ */
+form: string; 
+/**
+ * How a spiral stair turns, `null` of any other form (#611).
+ */
+spiral: SceneStairSpiral | null; 
+/**
+ * Where the Walking Line lies in the run, seen upwards: `center`, `left` or `right`.
+ */
+walkingLineSide: string; 
+/**
+ * The width of its runs and landings.
+ */
+width: number; 
+/**
+ * The heights above the project zero at which it begins and ends.
+ */
+base: number; top: number; 
+/**
+ * The length of its landings, `null` for that of the standard.
+ */
+landingLength: number | null; rise: SceneStairRise; 
+/**
+ * Its number of risers where it overrides the computed one, else `null`.
+ */
+riserCount: number | null; 
+/**
+ * Its going where it overrides the computed one, else `null`.
+ */
+going: number | null }
+/**
+ * How a spiral stair turns round its column (`parameters.spiral`).
+ */
+export type SceneStairSpiral = { 
+/**
+ * Its way seen upwards: `left` or `right`.
+ */
+turn: string; 
+/**
+ * From the first to the last riser, in degrees.
+ */
+angle: number }
+/**
  * A Surface (CAD Attribute): how the layers of a Building Material look in 3D.
  */
 export type SceneSurface = { 
@@ -6502,7 +6655,14 @@ appearances?: SceneAppearance[] | null;
  * is missing here. Optional in TypeScript, so that a scene without it has no openings;
  * the core always sends it.
  */
-openings?: SceneOpening[] | null }
+openings?: SceneOpening[] | null; 
+/**
+ * The stairs that stand on the Storey with typed stair parameters (#609), in the order of
+ * the project's 3D Objects. Their meshes stand in `meshes`, their runs and landings in
+ * `outlines`. Optional in TypeScript, so that a scene without it has no stairs; the core
+ * always sends it.
+ */
+stairs?: SceneStair[] | null }
 /**
  * An entry Formwerk supplies, from which a new entry can start.
  */
@@ -6616,6 +6776,35 @@ sceneBelow?: StoreyScene | null }
  * The unit of volumes: cubic metres.
  */
 export type VolumeUnit = "m3"
+/**
+ * Input of „Lauflinie bearbeiten“, as the UI sends it; lengths in metres.
+ */
+export type WalkingLineEdit = { 
+/**
+ * ID of the stair, e.g. `stair-001`.
+ */
+stairId: string; 
+/**
+ * What is done to its Walking Line.
+ */
+operation: WalkingLineOperation }
+/**
+ * What „Lauflinie bearbeiten“ does, by its `kind`. Points and pieces are counted from 0, from
+ * the Antritt to the Austritt; piece `i` runs from point `i` to point `i + 1`.
+ */
+export type WalkingLineOperation = 
+/**
+ * „Knick einfügen“: a new point on piece `segment`, at `point`, `[x, y]`.
+ */
+{ kind: "insertPoint"; segment: number; point: [number, number] } | 
+/**
+ * „Punkt der Lauflinie verschieben“: point `index` goes to `to`, `[x, y]`.
+ */
+{ kind: "movePoint"; index: number; to: [number, number] } | 
+/**
+ * „Knick löschen“: point `index` goes, while two stay.
+ */
+{ kind: "deletePoint"; index: number }
 /**
  * Input of „Anpassen“, as the UI sends it.
  */

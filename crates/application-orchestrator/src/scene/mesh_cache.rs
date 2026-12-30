@@ -493,6 +493,10 @@ impl MeshCache {
             let opening = component.scene_opening()?;
             Some(opening.with_lock(&locked).with_ai_access(&locked_for_ai))
         };
+        let stair_of = |component: &dyn ComponentSource| {
+            let stair = component.scene_stair()?;
+            Some(stair.with_lock(&locked).with_ai_access(&locked_for_ai))
+        };
         let only_in_model = || {
             in_model.iter().copied().filter(|component| {
                 let display = views.of_storey(component.base_storey());
@@ -516,6 +520,7 @@ impl MeshCache {
                 .collect();
             let slabs = of_storey.iter().copied().filter_map(slab_of).collect();
             let openings = of_storey.iter().copied().filter_map(opening_of).collect();
+            let stairs = of_storey.iter().copied().filter_map(stair_of).collect();
             let drawn: Vec<&dyn ComponentSource> = of_storey
                 .into_iter()
                 .filter(|component| built(*component).is_ok())
@@ -546,6 +551,7 @@ impl MeshCache {
                 walls,
                 slabs: Some(slabs),
                 openings: Some(openings),
+                stairs: Some(stairs),
                 appearances: scene_appearances(&appearances),
                 meshes,
             }

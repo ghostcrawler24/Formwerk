@@ -7,6 +7,7 @@ import type {
   SceneOutline,
   SceneOpening,
   SceneSlab,
+  SceneStair,
   SceneWall,
 } from "../backend/BackendClient";
 import { useBackendActivity, useLockReason } from "../backend/BackendContext";
@@ -66,6 +67,7 @@ import {
 import { useUserOriginAction } from "./UserOriginAction";
 import { useWallInfobox } from "./WallInfobox";
 import { useSlabInfobox } from "./SlabInfobox";
+import { useStairInfobox } from "./StairInfobox";
 import { useWindowInfobox } from "./WindowInfobox";
 
 export type { SegmentChoice } from "./ToolRegistry";
@@ -249,6 +251,8 @@ export function useTools({
     readonly slabs?: readonly SceneSlab[] | null;
     /** The windows and doors of the view (#331); none where the scene has none. */
     readonly openings?: readonly SceneOpening[] | null;
+    /** The stairs of the view (#609); none where the scene has none. */
+    readonly stairs?: readonly SceneStair[] | null;
   };
   cancelInputSignal: number;
   /**
@@ -326,6 +330,7 @@ export function useTools({
     walls: scene.walls,
     slabs: scene.slabs ?? undefined,
     openings: scene.openings ?? undefined,
+    stairs: scene.stairs ?? undefined,
     aids: tracked,
     handleChange: finished,
     handleCommand: handleChange,
@@ -393,6 +398,7 @@ export function useTools({
     walls: scene.walls,
     slabs: scene.slabs ?? [],
     openings: scene.openings ?? [],
+    stairs: scene.stairs ?? [],
     savePresets: (kind, settings) => {
       const presets = latestInstances.current.find(({ presets }) => presets?.tool === kind)?.presets;
       return presets === undefined
@@ -416,6 +422,7 @@ export function useTools({
         storeyId,
         savedViewId,
         elevation: storeys.find(({ id }) => id === storeyId)?.elevation,
+        storeys,
         scene,
         aids: tracked,
         handleChange: finished,
@@ -662,6 +669,15 @@ export function useTools({
     selection,
     openings: scene.openings,
     hidden: hidden.includes("window"),
+    onChange: cancelEdit,
+    handleChange,
+  });
+
+  // The fields of the infobox for the selected stair (#609); „Treppe“ on shows the next one instead.
+  useStairInfobox({
+    selection,
+    stairs: scene.stairs,
+    hidden: hidden.includes("stair"),
     onChange: cancelEdit,
     handleChange,
   });

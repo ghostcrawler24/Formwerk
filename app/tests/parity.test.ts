@@ -22,6 +22,7 @@ import type {
   Result,
   SceneOpening,
   SceneSlab,
+  SceneStair,
   SceneWall,
   StoreyScene,
 } from "../src/backend/BackendClient";
@@ -254,6 +255,23 @@ const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
       "(project-kernel/tests/opening_quantities.rs).",
   },
   {
+    name: "Volumen der Treppe in der Bauteil-Liste",
+    why:
+      "Der Kern addiert das Volumen der Teile einer Treppe (#605, #607); der Mock zerlegt sie " +
+      "nicht und nähert es aus Trittstufen, Setzstufen, Podesten und Laufplatte oder Wangen an, " +
+      "ohne Handlauf und Säule. Die übrigen Mengen rechnet er wie der Kern (#613). Die " +
+      "Bauteil-Liste ist nicht Teil der Parität, die Mengen prüft Seam A " +
+      "(project-kernel/tests/stair_module.rs).",
+  },
+  {
+    name: "Decke und Treppe, die beide Seiten eines Merge ändern",
+    why:
+      "Der Kern merged jeden Record Feld für Feld (three_way.rs); der Mock tut das für Wände, " +
+      "Öffnungen, Geschosse und CAD-Attribute, eine Decke und eine Treppe vergleicht er als " +
+      "Ganzes und nimmt sie von einer Seite (Merge.ts). Kein Golden spielt einen solchen " +
+      "Merge; den Merge je Feld prüft Seam A (project-kernel/tests/merge.rs).",
+  },
+  {
     name: "Umschlag-Streifen im Grundriss",
     why:
       "Der Kern zeigt den Streifen einer umgeschlagenen Schicht in der Laibung der anderen " +
@@ -366,9 +384,9 @@ function looksView(state: ProjectState): unknown {
 /**
  * How `scene` draws its components: its `appearances` and the IDs of its Line Types (#587), and
  * with windows or doors their `openingLines` (#589), the kind and the points of each line, by
- * opening.
+ * opening; with stairs their `stairLines`, the kind, pen and Line Type of each line, by stair.
  */
-function looksOf({ appearances, lineTypes, openings, lines }: StoreyScene): object {
+function looksOf({ appearances, lineTypes, openings, stairs, lines }: StoreyScene): object {
   return {
     appearances: appearances ?? [],
     lineTypes: lineTypes.map(({ id }) => id),
@@ -380,6 +398,16 @@ function looksOf({ appearances, lineTypes, openings, lines }: StoreyScene): obje
             lines: lines
               .filter((line) => line.entityId === entityId)
               .map(({ kind, points }) => ({ kind, points })),
+          })),
+        }),
+    ...((stairs ?? []).length === 0
+      ? {}
+      : {
+          stairLines: (stairs ?? []).map(({ entityId }) => ({
+            entityId,
+            lines: lines
+              .filter((line) => line.entityId === entityId)
+              .map(({ kind, pen, lineType }) => ({ kind, pen, lineType: lineType ?? null })),
           })),
         }),
   };
@@ -451,8 +479,14 @@ function mergeModelSceneView(scene: MergeModelScene | null): unknown {
       };
 }
 
-/** The values of components: those of the group „Oberflächen“, see `support/parity.rs`. */
+/**
+ * The values of components: those of the group „Oberflächen“, of a stair (#604) all but the CAD
+ * Attributes; see `support/parity.rs`.
+ */
 function surfacesView(values: ObjectParameter[]): unknown {
+  if (values.some(({ key }) => key === "walkingLineSide")) {
+    return values.filter(({ key }) => !key.endsWith("Ref"));
+  }
   return values.filter(
     ({ key }) => ["surface", "separateSides"].includes(key) || key.startsWith("sideSurfaces."),
   );
@@ -620,7 +654,7 @@ function stateView(state: ProjectState): unknown {
 
 /**
  * What the mock must answer of the floor plan of a Storey like the core, in a project state or
- * on its own (#385): its walls and outlines, its slabs and openings where there are some.
+ * on its own (#385): its walls and outlines, its slabs, openings and stairs where there are some.
  */
 function sceneView(scene: StoreyScene): unknown {
   return {
@@ -633,6 +667,8 @@ function sceneView(scene: StoreyScene): unknown {
     ...((scene.openings ?? []).length > 0
       ? { openings: (scene.openings ?? []).map(slabView) }
       : {}),
+    // The stairs likewise (#609).
+    ...((scene.stairs ?? []).length > 0 ? { stairs: (scene.stairs ?? []).map(slabView) } : {}),
   };
 }
 
@@ -657,9 +693,9 @@ function wallView({ locked, aiAccess, proposed, connections, ...wall }: SceneWal
 
 /**
  * A slab of a scene without `locked` and `aiAccess` while they are the standard (#303); an
- * opening likewise (#331).
+ * opening (#331) and a stair (#609) likewise.
  */
-function slabView({ locked, aiAccess, ...slab }: SceneSlab | SceneOpening): unknown {
+function slabView({ locked, aiAccess, ...slab }: SceneSlab | SceneOpening | SceneStair): unknown {
   return {
     ...slab,
     ...(locked === true ? { locked } : {}),

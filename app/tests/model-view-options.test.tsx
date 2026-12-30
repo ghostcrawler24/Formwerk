@@ -274,10 +274,15 @@ test("the mock has the entries the backend supplies to a new project", async () 
         Object.fromEntries(values.map(({ key, value }) => [key, value])),
       ]),
   ).toEqual(
-    supplied.map(({ window, door, ...entry }, index) => [
+    supplied.map(({ window, door, stair, ...entry }, index) => [
       `model-view-options-00${index + 1}`,
       // The stage of each kind stands in an object of its own in the file (#589).
-      { ...entry, "window.display": window.display, "door.display": door.display },
+      {
+        ...entry,
+        "window.display": window.display,
+        "door.display": door.display,
+        "stair.display": stair.display,
+      },
     ]),
   );
 });
