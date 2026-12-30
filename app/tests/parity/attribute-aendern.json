@@ -1,5 +1,5 @@
 {
-  "about": "„Attribute ändern“: ein neuer Layer, der Layer der Wände gesperrt (eigener Undo Step), dann eine Wand auf ihm (Meldung der Prüfung), der neue Layer umbenannt und mit einem ungültigen Wert (Meldung der Prüfung).",
+  "about": "„Attribute ändern“: ein neuer Layer, der Layer der Wände gesperrt (eigener Undo Step), dann eine Wand auf ihm (Meldung der Prüfung), der neue Layer umbenannt und mit einem ungültigen Wert (Meldung der Prüfung), zuletzt ein Layer ohne „Sichtbar“ (Meldung der Prüfung).",
   "folder": "attribute-aendern",
   "start": {
     "status": "ok",
@@ -385,6 +385,84 @@
         "status": "error",
         "error": {
           "message": "invalid change: visible takes on or off"
+        }
+      }
+    },
+    {
+      "call": "changeCadAttributes",
+      "args": [
+        [
+          {
+            "action": "create",
+            "kind": "layer",
+            "settings": [
+              {
+                "key": "name",
+                "value": "Möbel"
+              }
+            ]
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "blocked",
+          "report": [
+            {
+              "severity": "error",
+              "entityId": "layer-003",
+              "recordPath": "cad/layers.json",
+              "message": "Layer layer-003 visible must be true or false"
+            }
+          ],
+          "message": "Die Attribute wurden nicht geändert: Layer layer-003 visible must be true or false.",
+          "entries": [],
+          "state": {
+            "name": "attribute-aendern",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 3.0
+              }
+            ],
+            "views": [
+              {
+                "id": "view-001",
+                "viewType": "floorPlan",
+                "name": "Erdgeschoss",
+                "storeyId": "storey-ground"
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Attribute ändern",
+            "undoSteps": [
+              "Attribute ändern",
+              "Layer sperren",
+              "Attribute ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
         }
       }
     }

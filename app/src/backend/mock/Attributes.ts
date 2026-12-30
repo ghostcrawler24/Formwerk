@@ -1074,6 +1074,9 @@ export function mockAttributeErrors(attributes: MockAttributes): ProjectDiagnost
     }
   }
   for (const entry of attributes.layer) {
+    if (typeof entry.values.visible !== "boolean") {
+      error("layer", entry.id, `Layer ${entry.id} visible must be true or false`);
+    }
     const group = entry.values.intersectionGroup;
     const whole = typeof group === "number" && Number.isInteger(group) && group >= 0;
     if (group !== undefined && !whole) {

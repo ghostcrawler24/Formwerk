@@ -1631,7 +1631,8 @@ fn attribute_aendern() {
         "attribute-aendern",
         "„Attribute ändern“: ein neuer Layer, der Layer der Wände gesperrt (eigener Undo Step), \
          dann eine Wand auf ihm (Meldung der Prüfung), der neue Layer umbenannt und mit einem \
-         ungültigen Wert (Meldung der Prüfung).",
+         ungültigen Wert (Meldung der Prüfung), zuletzt ein Layer ohne „Sichtbar“ (Meldung der \
+         Prüfung).",
         &[
             call(
                 "changeCadAttributes",
@@ -1670,6 +1671,14 @@ fn attribute_aendern() {
                     "action": "change",
                     "id": "layer-002",
                     "settings": [{ "key": "visible", "value": "ja" }],
+                }]]),
+            ),
+            call(
+                "changeCadAttributes",
+                json!([[{
+                    "action": "create",
+                    "kind": "layer",
+                    "settings": [{ "key": "name", "value": "Möbel" }],
                 }]]),
             ),
         ],
