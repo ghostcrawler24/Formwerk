@@ -44,14 +44,17 @@ import {
   axisOf,
   bindDemo,
   browser,
+  expectCurrentBranch,
   expectHint,
   expectHistory,
   git,
+  gitPanel,
+  modelCommit,
   movePointer,
+  type PlanFrame,
   readFrame,
   selectAt,
   wallFile,
-  type PlanFrame,
 } from "./support";
 
 /** How many components the project has, and the name the generator gives it. */
@@ -255,10 +258,10 @@ test("the demo of M26: a project of 1000 components opens with a bar while the w
     await startRecorder();
     await create.click();
     await dialog.waitForExist({ reverse: true, timeout: LONG_TIMEOUT_MS });
-    await expectCurrentBranch(VARIANT);
+    await expectCurrentBranch(VARIANT, LONG_TIMEOUT_MS);
     expectBar(await recorded(), "Branch wird angelegt");
     expect(axisOf(PARTITION.id)).toEqual(MOVED_AXIS);
-    await modelCommit("Trennwand versetzt");
+    await modelCommit("Trennwand versetzt", { timeout: LONG_TIMEOUT_MS });
   });
 
   await step(`back to ${MAIN} with the menu „Projekt“ opened during the switch: the bar counts, what changes the project is greyed out, and afterwards all can be used again`, async () => {
@@ -287,7 +290,7 @@ test("the demo of M26: a project of 1000 components opens with a bar while the w
     });
     await savePicture("5-wechsel-auf-main");
     const [switched] = await answersOf("switchBranch", 1);
-    await expectCurrentBranch(MAIN);
+    await expectCurrentBranch(MAIN, LONG_TIMEOUT_MS);
     await waitForShown(({ bar, menu }) => bar === null && menu?.locked.length === 0, "the menu free again");
     const shown = await recorded();
     expectBar(shown, "Branch wird gewechselt");
@@ -720,33 +723,6 @@ async function mainPlan(): Promise<WebdriverIO.Element> {
   const plan = browser().$('[role="img"][aria-label^="Grundriss Erdgeschoss"]');
   await plan.waitForDisplayed();
   return plan.getElement();
-}
-
-/** The panel „Git“ at the left (#376): the branch button, the Working Changes, the history. */
-function gitPanel(): ChainablePromiseElement {
-  return browser().$("aside.shell-left .git-panel");
-}
-
-/** Waits until the branch button names `name` as the current branch. */
-async function expectCurrentBranch(name: string): Promise<void> {
-  await expect
-    .poll(() => gitPanel().$("button.git-branch-button").getAttribute("aria-label"), { timeout: LONG_TIMEOUT_MS })
-    .toBe(`Aktueller Branch: ${name}`);
-}
-
-/** A Model Commit from the panel „Git“ (#374); nothing is left to commit afterwards. */
-async function modelCommit(title: string): Promise<void> {
-  const field = gitPanel().$('input[aria-label="Titel"]');
-  await field.setValue(title);
-  expect(await field.getValue()).toBe(title);
-  // A click on the button while it is disabled would do nothing, without an error.
-  const commit = gitPanel().$("button.git-commit-button");
-  await commit.waitForEnabled({ timeout: LONG_TIMEOUT_MS });
-  await commit.click();
-  await gitPanel()
-    .$(`p[role="status"]=Model Commit „${title}“ erstellt.`)
-    .waitForDisplayed({ timeout: LONG_TIMEOUT_MS });
-  expect(git("status", "--porcelain")).toBe("");
 }
 
 /** Leaves a picture of the whole window as `name` in {@link PICTURES}. */

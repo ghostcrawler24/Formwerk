@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::items::descendants;
 use super::parts::PartsResult;
-use super::provenance::{IdMove, MainId, ProvenanceHead, ProvenanceStamp};
+use super::provenance::{IdMove, MainId, MergeLogKind, ProvenanceHead, ProvenanceStamp};
 use super::three_way::same;
 use super::{
     MergeAnswer, MergeFix, MergeInfo, MergeItemStatus, MergeOutcome, MergeResult, MergeResultEntry,
@@ -389,7 +389,7 @@ pub(super) fn finish(
             .collect()
     };
     let provenance = MergeProvenance {
-        head: ProvenanceHead::new(None, stamp, info),
+        head: ProvenanceHead::new(MergeLogKind::Merge, stamp, info),
         main_ids: &main_ids,
         moved,
         answers: ProvenanceAnswers {

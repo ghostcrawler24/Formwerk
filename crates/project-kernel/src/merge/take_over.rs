@@ -284,7 +284,7 @@ pub(crate) fn take_over_from_branch(
             snapshot,
             stamp.record_path(),
             Some(format_project_record(&TakeOverProvenance {
-                head: ProvenanceHead::new(Some("takeOver"), stamp, info),
+                head: ProvenanceHead::new(MergeLogKind::TakeOver, stamp, info),
                 entity_ids: &entity_ids,
                 main_ids: &main_ids,
             })),

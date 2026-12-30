@@ -82,9 +82,9 @@ struct MergeLogEntry {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ProvenanceHead<'a> {
-    /// The word of [`MergeLogKind`]; left out in the file of a merge.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    kind: Option<&'static str>,
+    /// Left out in the file of a merge.
+    #[serde(skip_serializing_if = "MergeLogKind::is_merge")]
+    kind: MergeLogKind,
     time: &'a str,
     target: &'a str,
     source: &'a str,
@@ -94,11 +94,8 @@ pub(super) struct ProvenanceHead<'a> {
 }
 
 impl<'a> ProvenanceHead<'a> {
-    pub(super) fn new(
-        kind: Option<&'static str>,
-        stamp: ProvenanceStamp<'a>,
-        info: &'a MergeInfo,
-    ) -> Self {
+    /// Of the merge, the take-over, the arrival or the migration `info`.
+    pub(super) fn new(kind: MergeLogKind, stamp: ProvenanceStamp<'a>, info: &'a MergeInfo) -> Self {
         Self {
             kind,
             time: stamp.time,
@@ -194,7 +191,7 @@ impl Renumbering {
 }
 
 /// What wrote a Provenance file under `provenance/merge/`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MergeLogKind {
     /// A merge of the source into the target.
@@ -206,6 +203,12 @@ pub enum MergeLogKind {
     Arrival,
     /// The old Freeforms with the IDs they got as a kind of their own on opening (#553).
     Freeform,
+}
+
+impl MergeLogKind {
+    fn is_merge(&self) -> bool {
+        *self == Self::Merge
+    }
 }
 
 impl MergeLog {

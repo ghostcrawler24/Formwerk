@@ -21,7 +21,7 @@ use crate::component_kind::ComponentKind;
 use crate::id_counters::{IdAssignment, numbered_id};
 use crate::id_rewrite::{OldId, rename_ids};
 use crate::id_scheme::{IdForm, has_id_prefix};
-use crate::merge::{MainId, ProvenanceStamp, main_ids_record, read_merge_logs};
+use crate::merge::{MainId, MergeLogKind, ProvenanceStamp, main_ids_record, read_merge_logs};
 use crate::representation::string_field;
 use crate::writing::{format_project_record, write_changed_records};
 use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
@@ -143,7 +143,7 @@ pub fn migrate_freeforms(
     let mut changes = with_new_ids(snapshot, ids);
     changes.push(main_ids_record(
         snapshot,
-        "freeform",
+        MergeLogKind::Freeform,
         "",
         ids,
         ProvenanceStamp { time, short_id },
