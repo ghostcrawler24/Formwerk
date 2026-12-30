@@ -85,6 +85,7 @@ import { DrawCount } from "./DrawCount";
 import { MarkShapes, type ViewportMarks } from "./Marks";
 import { MeshTable } from "./MeshTable";
 import { hairlineOf, type PlanScene, PlanShapes, type PlanStyle } from "./PlanShapes";
+import { enableSamples } from "./plan2d";
 import { ProposedShapes, type ViewportProposal } from "./Proposed";
 import type {
   PreviewShape,
@@ -1780,6 +1781,7 @@ export function createRenderer(
   try {
     const webgl = new WebGLRenderer({ canvas, antialias: true });
     webgl.setPixelRatio(window.devicePixelRatio);
+    enableSamples(webgl);
     return webgl;
   } catch (error) {
     // Without a picture the viewport still reports clicks and the pointer.

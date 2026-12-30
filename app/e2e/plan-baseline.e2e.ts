@@ -11,8 +11,9 @@
  *   plan slower from its first call on.
  * - „Zähler“: the draw calls of each storey, checked against those of the renderer, and the
  *   geometry each change builds → `zaehler.md`.
- * - „Bilder“: every storey, whole and close, in Standard, Graustufen, Umbau and compared with the
- *   last commit, at 1:50, 1:100 and 1:200, with pens and with thin lines → `bilder/*.png`.
+ * - „Bilder“: every storey, whole, close and very close, in Standard, Graustufen, Umbau and
+ *   compared with the last commit, at 1:50, 1:100 and 1:200, with pens and with thin lines →
+ *   `bilder/*.png`.
  *
  * It works on a copy of the project in a temporary folder and only reads the source, whose files
  * it compares by their hash before and after. The pictures show the canvas alone, in the window as
@@ -58,7 +59,7 @@ const REPEAT = 5;
 
 /** Opening the project and drawing a plan may take long on a busy computer. */
 const LONG_TIMEOUT_MS = 600_000;
-/** A whole part: the pictures are 144. */
+/** A whole part: the pictures are 216. */
 const PART_TIMEOUT_MS = 3_600_000;
 
 const PEN_SETS = ["Standard", "Graustufen", "Umbau"] as const;
@@ -68,6 +69,11 @@ const USUAL_SCALE = 100;
 
 /** The events of the wheel that bring the plan close for a picture, about 4 times. */
 const CLOSER = { events: 8, delta: -120 };
+/**
+ * Those that bring it so close after {@link CLOSER} that the pens are wider than a pixel, about 8
+ * times, and over which place, in px from the middle: in `Test-8` a corner of walls.
+ */
+const VERY_CLOSE = { events: 12, delta: -120, at: { x: -225, y: -75 } };
 /** Those of a measured zoom, one per frame: 1 s, about 6 times. */
 const ZOOM_EVENTS = 60;
 const ZOOM_DELTA = 20;
@@ -244,13 +250,16 @@ describe.skipIf(OUT === "")("the floor plans of Test-8", () => {
       throw new Error(`${pictures} ist nicht leer: für jede Bildreihe einen eigenen Ordner nehmen.`);
     }
     for (const [index, storey] of (await storeyNames()).entries()) {
-      for (const section of ["ganz", "nah"] as const) {
+      for (const section of ["ganz", "nah", "sehr nah"] as const) {
         await step(`„${storey}“, ${section}`, async () => {
           await showStorey(storey);
           await usual();
           await showAll();
-          if (section === "nah") {
+          if (section !== "ganz") {
             await turnWheel(CLOSER.events, CLOSER.delta);
+          }
+          if (section === "sehr nah") {
+            await turnWheel(VERY_CLOSE.events, VERY_CLOSE.delta, VERY_CLOSE.at);
           }
           for (const mode of [...PEN_SETS, "Vergleich"] as const) {
             await setPenSet(mode === "Vergleich" ? "Standard" : mode);
@@ -262,7 +271,7 @@ describe.skipIf(OUT === "")("the floor plans of Test-8", () => {
                 await quiet();
                 const name = [
                   `${index + 1}-${fileName(storey)}`,
-                  section,
+                  fileName(section),
                   fileName(mode),
                   `1-${scale}`,
                   thin ? "duenn" : "stift",
@@ -413,18 +422,18 @@ async function showAll(): Promise<void> {
   await browser().$(".floor-plan-navigation").$("button=Alles zeigen").click();
 }
 
-/** Turns the wheel over the middle of the plan, which stays there, without the pointer. */
-async function turnWheel(events: number, delta: number): Promise<void> {
+/** Turns the wheel `at` px from the middle of the plan, a place that stays, without the pointer. */
+async function turnWheel(events: number, delta: number, at = { x: 0, y: 0 }): Promise<void> {
   await browser().execute(
-    (plan, count, deltaY) => {
+    (plan, count, deltaY, x, y) => {
       const element = document.querySelector(plan)!;
       const { left, top, width, height } = element.getBoundingClientRect();
       for (let event = 0; event < count; event += 1) {
         element.dispatchEvent(
           new WheelEvent("wheel", {
             deltaY,
-            clientX: left + width / 2,
-            clientY: top + height / 2,
+            clientX: left + width / 2 + x,
+            clientY: top + height / 2 + y,
             bubbles: true,
             cancelable: true,
           }),
@@ -434,6 +443,8 @@ async function turnWheel(events: number, delta: number): Promise<void> {
     PLAN,
     events,
     delta,
+    at.x,
+    at.y,
   );
 }
 

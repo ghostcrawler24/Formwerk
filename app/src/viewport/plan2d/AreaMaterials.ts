@@ -1,4 +1,4 @@
-import type { ShaderMaterial } from "three";
+import type { RawShaderMaterial } from "three";
 
 import type { ViewportHatchPattern } from "../ViewportTypes";
 import { HatchTable, type HatchView } from "./HatchTable";
@@ -6,19 +6,19 @@ import { PEN_WIDTH, type PenUniforms, planShader, SAMPLES, samplesAlong } from "
 
 /*
  * The shader of the solid fills and hatches (ADR 0024). No test runs it: `hatchOpacity` below is
- * the same formula in TypeScript, held against `hatchSegments` by the tests. Whoever changes one
+ * the same formula in TypeScript, as the opacity of the whole pixel, held against `hatchSegments` by the tests. Whoever changes one
  * changes the other.
  */
 
 const VERTEX_SHADER = /* glsl */ `
-  attribute vec2 hatch; // coordinate in the pattern
-  attribute vec4 axes; // its change per metre along x and along y
+  in vec2 hatch; // coordinate in the pattern
+  in vec4 axes; // its change per metre along x and along y
   ${PEN_WIDTH}
 
-  varying vec2 vHatch;
-  flat varying vec4 vPaint;
-  flat varying vec2 vPen; // half the width in pixels of the screen, row of the pattern
-  flat varying vec4 vStep; // change of vHatch per pixel of the screen to the right and up
+  out vec2 vHatch;
+  flat out vec4 vPaint;
+  flat out vec2 vPen; // half the width in pixels of the screen, row of the pattern
+  flat out vec4 vStep; // change of vHatch per pixel of the screen to the right and up
 
   void main() {
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
@@ -36,14 +36,13 @@ const VERTEX_SHADER = /* glsl */ `
 const FRAGMENT_SHADER = /* glsl */ `
   uniform highp sampler2D hatches;
 
-  varying vec2 vHatch;
-  flat varying vec4 vPaint;
-  flat varying vec2 vPen;
-  flat varying vec4 vStep;
+  in vec2 vHatch;
+  flat in vec4 vPaint;
+  flat in vec2 vPen;
+  flat in vec4 vStep;
 
-  // The opacity of the hatch in row at the pixel. At each sample it counts the lines that lie over
-  // it, of all families: with less than full opacity they show through each other.
-  float hatchOpacity(int row) {
+  // How many lines of the hatch in row lie over each sample, of all families.
+  vec4 hatchLayers(int row) {
     int families = int(texelFetch(hatches, ivec2(0, row), 0).x);
     vec4 layers = vec4(0.0);
     for (int index = 1; index <= families; index++) {
@@ -55,23 +54,23 @@ const FRAGMENT_SHADER = /* glsl */ `
         + ${samplesAlong(0)} * change.x + ${samplesAlong(1)} * change.y;
       layers += floor(at + halfWidth) - ceil(at - halfWidth) + 1.0;
     }
-    // The power of 0 to 0 is undefined.
-    vec4 through = mix(pow(vec4(1.0 - vPaint.a), max(layers, 1.0)), vec4(1.0), equal(layers, vec4(0.0)));
-    return 1.0 - dot(through, vec4(0.25));
+    return layers;
   }
 
   void main() {
-    float opacity = vPen.y < 0.0 ? vPaint.a : hatchOpacity(int(vPen.y));
-    if (opacity == 0.0) {
-      discard;
-    }
-    gl_FragColor = vec4(vPaint.rgb, opacity);
+    vec4 layers = vPen.y < 0.0 ? vec4(1.0) : hatchLayers(int(vPen.y));
+    bvec4 covered = greaterThan(layers, vec4(0.0));
+    // With less than full opacity the lines show through each other. A pixel has one opacity: the
+    // mean of its covered samples.
+    vec4 opacity = 1.0 - pow(vec4(1.0 - vPaint.a), max(layers, 1.0));
+    float mean = dot(opacity, vec4(covered)) / max(dot(vec4(covered), vec4(1.0)), 1.0);
+    drawSamples(vPaint.rgb, mean, covered);
   }
 `;
 
 /** The material of the solid fills and hatches of one view. */
 export class AreaMaterials {
-  readonly drawn: ShaderMaterial;
+  readonly drawn: RawShaderMaterial;
   readonly #hatches = new HatchTable();
 
   constructor({ uniforms }: PenUniforms) {
@@ -103,7 +102,7 @@ export class AreaMaterials {
 }
 
 /**
- * `hatchOpacity` of the fragment shader where the screen lies along x and y: how much a pixel shows
+ * What the fragment shader draws where the screen lies along x and y: how much a pixel shows
  * of a hatch whose lines are `width` metres wide, drawn with `opacity`. The middle of the pixel is
  * at `coordinate` in the pattern, which changes by `axes` per metre; a pixel is `pixel` metres.
  */

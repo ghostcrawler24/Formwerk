@@ -1,4 +1,4 @@
-import { Color, type ShaderMaterial, Vector4 } from "three";
+import { Color, type RawShaderMaterial, Vector4 } from "three";
 
 import type { ViewportLineType } from "../ViewportTypes";
 import { LineTypeTable } from "./LineTypeTable";
@@ -17,14 +17,14 @@ import { PEN_WIDTH, type PenUniforms, planShader, samplesAlong } from "./PlanSha
 const DASH_TOLERANCE = 1e-4;
 
 const VERTEX_SHADER = /* glsl */ `
-  attribute vec4 direction; // unit vector along the piece, end (-1, 1), side (-1, 1)
-  attribute vec2 run; // length of the line before the piece, length of the piece
+  in vec4 direction; // unit vector along the piece, end (-1, 1), side (-1, 1)
+  in vec2 run; // length of the line before the piece, length of the piece
   ${PEN_WIDTH}
 
-  varying float vAlong; // from the start of the piece
-  flat varying vec4 vPaint;
-  flat varying vec4 vPiece; // run, length, half the width, row of the Line Type
-  flat varying vec2 vStep; // along the piece per pixel of the screen to the right and up
+  out float vAlong; // from the start of the piece
+  flat out vec4 vPaint;
+  flat out vec4 vPiece; // run, length, half the width, row of the Line Type
+  flat out vec2 vStep; // along the piece per pixel of the screen to the right and up
 
   void main() {
     float halfWidth = halfPenWidth();
@@ -48,10 +48,10 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform float paper;
   uniform vec4 highlight; // a colour instead of that of the line where its alpha is 1
 
-  varying float vAlong;
-  flat varying vec4 vPaint;
-  flat varying vec4 vPiece;
-  flat varying vec2 vStep;
+  in float vAlong;
+  flat in vec4 vPaint;
+  flat in vec4 vPiece;
+  flat in vec2 vStep;
 
   // Whether a dash reaches the place along. Each dash is cut at the ends of the piece first and
   // then lengthened by half the width: so one within that distance has to lie in the piece.
@@ -74,28 +74,24 @@ const FRAGMENT_SHADER = /* glsl */ `
   }
 
   void main() {
-    float share = 1.0;
+    bvec4 covered = bvec4(true);
     if (vPiece.w >= 0.0) {
-      share = 0.0;
       vec4 samples = vAlong + ${samplesAlong(0)} * vStep.x + ${samplesAlong(1)} * vStep.y;
       for (int index = 0; index < 4; index++) {
         float along = clamp(samples[index], -vPiece.z, vPiece.y + vPiece.z);
-        share += inDash(along, vPiece.x, vPiece.y, vPiece.z, int(vPiece.w)) ? 0.25 : 0.0;
-      }
-      if (share == 0.0) {
-        discard;
+        covered[index] = inDash(along, vPiece.x, vPiece.y, vPiece.z, int(vPiece.w));
       }
     }
-    gl_FragColor = vec4(mix(vPaint.rgb, highlight.rgb, highlight.a), vPaint.a * share);
+    drawSamples(mix(vPaint.rgb, highlight.rgb, highlight.a), vPaint.a, covered);
   }
 `;
 
 /** The materials of the lines of one view. */
 export class LineMaterials {
   /** Draws each line in its look. */
-  readonly drawn: ShaderMaterial;
+  readonly drawn: RawShaderMaterial;
   /** Draws each line in the colour of the highlight. */
-  readonly highlighted: ShaderMaterial;
+  readonly highlighted: RawShaderMaterial;
   readonly #lineTypes = new LineTypeTable();
 
   constructor({ uniforms }: PenUniforms, highlightColour: string) {

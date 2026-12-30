@@ -17,5 +17,5 @@ export { FaceMaterials } from "./FaceMaterials";
 export { LINE_LAYOUT, type PlanLine } from "./LineLayout";
 export { LineMaterials } from "./LineMaterials";
 export { PlanOrigin } from "./PlanOrigin";
-export { PenUniforms, type PenView } from "./PlanShader";
+export { enableSamples, PenUniforms, type PenView } from "./PlanShader";
 export { type Block, type Place, type RangeWrites, StoreyBuffer } from "./StoreyBuffer";
