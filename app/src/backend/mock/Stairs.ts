@@ -266,17 +266,24 @@ export function stairErrors(
 
 /**
  * What of the steps of a stair with `values` does not fit into its `layout` (#605): a tread that
- * would reach down to the one below it, a riser board as thick as a tread is deep.
+ * would reach down to the one below it, a riser board as thick as a tread is deep, stringers
+ * that leave no width for the steps (#607).
  */
 function stepErrors(layout: MockStairLayout, values: MockStairValues): string[] {
   const reaches = (key: string, limit: number) =>
     Number(values[key] ?? 0) >= limit - PLANE_TOLERANCE;
+  const width = Number(values.width);
+  const [room, stringerLimit] =
+    values["stringer.side"] === "both" ? ["half width", width / 2] : ["width", width];
   return [
     ...(reaches("tread.thickness", layout.riserHeight)
       ? [`parameters.tread.thickness must be less than the riser height of ${layout.riserHeight} m`]
       : []),
     ...(values["riser.closed"] === true && reaches("riser.thickness", layout.going)
       ? [`parameters.riser.thickness must be less than the going of ${layout.going} m`]
+      : []),
+    ...(values.construction === "stringer" && reaches("stringer.thickness", stringerLimit)
+      ? [`parameters.stringer.thickness must be less than the ${room} of ${stringerLimit} m`]
       : []),
   ];
 }

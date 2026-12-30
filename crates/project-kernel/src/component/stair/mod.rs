@@ -3,9 +3,10 @@
 //! fields (`fields.rs`); how the Walking Line splits into runs, landings and steps stands in one
 //! place (`layout.rs`), from which the check (`validation.rs`), the Kennwerte, the quantities and
 //! the typed parameters for body and plan (`typed.rs`, like the wall's of ADR 0004) read. The
-//! parts of its body with their volume follow from these (`parts.rs`). A stair has no types and
-//! stores no height.
+//! parts of its body with their volume follow from these (`parts.rs`, `band.rs`). A stair
+//! has no types and stores no height.
 
+mod band;
 mod fields;
 pub(crate) mod layout;
 mod parameters;
@@ -36,7 +37,7 @@ use crate::{ChangedRecord, DerivedModel, ProjectKernelError, ProjectRecord, Proj
 
 pub(crate) use fields::stair_fields;
 use parts::StairPart;
-use typed::{StairConstruction, extent, stair_layout, walking_line};
+use typed::{extent, stair_layout, walking_line};
 
 pub(super) struct Stair;
 
@@ -61,6 +62,7 @@ impl ComponentModule for Stair {
             "Jedes Stück der Lauflinie braucht Platz für die Podeste an seinen Enden, die Lauflinie läuft nicht auf sich selbst zurück, und neben den Podesten bleibt Länge für die Stufen.",
             "Die Form (form) ist landing (Podest an jedem Knick); winder (gewendelt) und spiral (Spindel) sind experimentell und noch nicht gebaut, eine solche Treppe ist ein Fehler.",
             "Die Konstruktionsart (construction) ist solid mit Laufplatte (waist) oder stringer mit Wangen (stringer); die Werte von waist gelten nur bei solid, die von stringer nur bei stringer, riser.thickness nur mit riser.closed und die übrigen von handrail nur mit handrail.enabled.",
+            "Wangen (stringer) liegen innerhalb der Laufbreite, links, rechts oder beidseitig (stringer.side, aufwärts gesehen); Stufen und Podeste liegen zwischen ihnen. stringer.height misst quer zur Neigung, stringer.thickness quer zum Lauf: eine Wange ist dünner als width, zwei zusammen auch.",
             "Dicken und Höhen von waist, stringer, tread, riser, landing und handrail sind größer als 0, tread.nosing (Unterschneidung) und handrail.wallOffset mindestens 0; tread.thickness ist kleiner als die Steigungshöhe (riserHeight), riser.thickness einer geschlossenen Setzstufe kleiner als der Auftritt (going).",
             "Die Treppe liegt auf einem Layer des Projekts (layerRef), und die Baustoffe ihrer Teile (materialRef von tread, landing, waist, stringer und handrail) nennen bestehende Einträge; Profile gibt es im Projekt noch nicht, handrail.profileRef bleibt darum leer (Standardprofil).",
             "Die Übersicht nennt bei der Treppe baseStorey und topStorey (mit baseOffset und topOffset, wenn nicht 0), walkingLine, walkingLineSide, form, construction, width und berechnet totalHeight, riserCount, riserHeight, going, runLength (Lauflänge ohne Podeste) und landings (Anzahl Podeste); die Länge der gezeichneten Lauflinie ist ohne goingOverride runLength plus die Podeste.",
@@ -267,46 +269,41 @@ impl ComponentModule for Stair {
     }
 
     /// `riserCount`, `runLength` (without the landings), `treadArea` (the going of every tread
-    /// times the width, without the nosing), `landingArea`, `height` (the total height) and
-    /// `volume`, that of all its parts (`parts.rs`); none for a stair whose layout cannot be made.
-    /// A stair with stringers has no `volume` as long as they have no body.
+    /// times its breadth, the width less the stringers, without the nosing), `landingArea`
+    /// (between the stringers as well), `height` (the total height) and `volume`, that of all its
+    /// parts (`parts.rs`); none for a stair whose layout cannot be made.
     fn quantities(
         &self,
-        snapshot: &ProjectSnapshot,
+        _snapshot: &ProjectSnapshot,
         json: &Value,
         derived: &DerivedModel,
     ) -> BTreeMap<String, f64> {
-        let Ok(layout) = stair_layout(snapshot, json) else {
+        let Some(stair) = string_field(json, "id").and_then(|id| derived.stair(id)) else {
             return BTreeMap::new();
         };
+        let layout = stair.layout();
+        let between = stair.step_edge_distances();
         let landing_area: f64 = layout
             .landings()
             .iter()
             .map(|landing| {
                 let ring: Vec<Vertex> = landing
-                    .outline()
-                    .iter()
-                    .map(|&point| Vertex { point, bulge: 0.0 })
+                    .outline_between(between)
+                    .into_iter()
+                    .map(|point| Vertex { point, bulge: 0.0 })
                     .collect();
                 signed_area(&ring)
             })
             .sum();
-        let volume = string_field(json, "id")
-            .and_then(|id| derived.stair(id))
-            .filter(|stair| matches!(stair.construction(), StairConstruction::Solid(_)))
-            .map(|stair| stair.parts().iter().map(StairPart::volume).sum());
         [
             ("riserCount", f64::from(layout.riser_count())),
             ("runLength", layout.run_length()),
-            (
-                "treadArea",
-                layout.run_length() * fields::length_of(fields::WIDTH, json),
-            ),
+            ("treadArea", layout.run_length() * (between[0] + between[1])),
             ("landingArea", landing_area),
             ("height", layout.height()),
+            ("volume", stair.parts().iter().map(StairPart::volume).sum()),
         ]
         .into_iter()
-        .chain(volume.map(|volume| ("volume", volume)))
         .map(|(name, value)| (name.to_string(), round_quantity(value)))
         .collect()
     }

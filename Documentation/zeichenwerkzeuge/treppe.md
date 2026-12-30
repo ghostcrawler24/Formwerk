@@ -1,6 +1,6 @@
 # Treppe (`stair`)
 
-**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026; als Bauteilart gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603) (Felder, Steigungen, Prüfung, Mengen), Körper der massiven Treppe mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605), Grundriss mit [#606](https://github.com/ghostcrawler24/Formwerk/issues/606); anlegen und bearbeiten mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604); Werkzeug, Wangen und Handlauf folgen mit M6
+**Rolle:** Block · **Priorität:** 1 · **Stand:** Beschlossen am 12.10.2026 für das MVP, Parameter beschlossen am 15.10.2026; als Bauteilart gebaut mit [#603](https://github.com/ghostcrawler24/Formwerk/issues/603) (Felder, Steigungen, Prüfung, Mengen), Körper der massiven Treppe mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605), Grundriss mit [#606](https://github.com/ghostcrawler24/Formwerk/issues/606), Wangentreppe mit [#607](https://github.com/ghostcrawler24/Formwerk/issues/607); anlegen und bearbeiten mit [#604](https://github.com/ghostcrawler24/Formwerk/issues/604); Werkzeug und Handlauf folgen mit M6
 
 Die Treppe gehört ins MVP. Bisher war sie zurückgestellt und sollte durch ein importiertes Objekt oder einen Grundkörper ersetzt werden (ADR [0102](https://github.com/ghostcrawler24/CAD-Agent/blob/4471135/docs/adr/0102-mvp-defers-dedicated-stair-object-type.md)). Der ADR wird angepasst (siehe [Geänderte ADRs](../mvp.md#geänderte-adrs)).
 
@@ -47,7 +47,7 @@ Fehlt ein Feld, gilt der Standardwert der Tabelle. Er ist zugleich der Wert eine
 | --- | --- | --- |
 | `parameters.form` | `landing` (Podest an jedem Knick), `winder` (gewendelt), `spiral` (Spindel); die letzten zwei sind experimentell und bis [#611](https://github.com/ghostcrawler24/Formwerk/issues/611) ein Validation Error | `landing` |
 | `parameters.walkingLineSide` | Lage der Lauflinie im Lauf, aufwärts gesehen: `center`, `left` (an der linken Kante) oder `right` | `center` |
-| `parameters.width` | Laufbreite, größer als 0 | 1.00 m |
+| `parameters.width` | Laufbreite, größer als 0; das Außenmaß, auch mit Wangen | 1.00 m |
 | `references.baseStorey`, `parameters.baseOffset` | Bezugsgeschoss mit Versatz | –, 0 |
 | `references.topStorey`, `parameters.topOffset` | Oberes Geschoss mit Versatz, Pflicht; es liegt höher als das Bezugsgeschoss | –, 0 |
 | `parameters.riserMode` | `targetRiser` (Zielsteigung) oder `stepRule` (Schrittmaßregel) | `targetRiser` |
@@ -57,7 +57,7 @@ Fehlt ein Feld, gilt der Standardwert der Tabelle. Er ist zugleich der Wert eine
 | `parameters.goingOverride` | Auftritt überschreiben, größer als 0 | keiner |
 | `parameters.construction` | `solid` (massiv mit Laufplatte) oder `stringer` (Wangentreppe) | `solid` |
 | `parameters.waist.thickness`, `.materialRef` | Laufplatte quer zur Neigung, nur bei `solid` | 0.18 m |
-| `parameters.stringer.side`, `.height`, `.thickness`, `.materialRef` | Wange, nur bei `stringer`; Seite `both`, `left` oder `right` | `both`, 0.30 m, 0.05 m |
+| `parameters.stringer.side`, `.height`, `.thickness`, `.materialRef` | Wange, nur bei `stringer`; Seite `both`, `left` oder `right`, Höhe quer zur Neigung, Dicke quer zum Lauf ([Wangen](#wangen)) | `both`, 0.30 m, 0.05 m |
 | `parameters.tread.thickness`, `.nosing`, `.materialRef` | Trittstufe; die Unterschneidung darf 0 sein | 0.04 m, 0.03 m |
 | `parameters.riser.closed`, `.thickness` | Setzstufe geschlossen oder offen; Dicke nur, wenn geschlossen | `true`, 0.02 m |
 | `parameters.landing.length` | Podestlänge an der Außenkante | Laufbreite |
@@ -85,15 +85,25 @@ Läufe, Podeste und Stufen berechnet eine einzige Stelle, [`stair/layout.rs`](..
 
 ## Körper
 
-Gebaut mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605) für die massive Treppe. Der Kernel zerlegt die Treppe aus ihrer Aufteilung in Teile, die sich berühren und nie überlappen ([`stair/parts.rs`](../../crates/project-kernel/src/component/stair/parts.rs)); `StairBody` ([`stair_body.rs`](../../crates/geometry/src/stair_body.rs)) macht daraus einen geschlossenen Körper, die Mengen zählen ihr Volumen zusammen.
+Gebaut mit [#605](https://github.com/ghostcrawler24/Formwerk/issues/605) für die massive Treppe und mit [#607](https://github.com/ghostcrawler24/Formwerk/issues/607) für die Wangentreppe. Der Kernel zerlegt die Treppe aus ihrer Aufteilung in Teile, die sich berühren und nie überlappen ([`stair/parts.rs`](../../crates/project-kernel/src/component/stair/parts.rs)); `StairBody` ([`stair_body.rs`](../../crates/geometry/src/stair_body.rs)) macht daraus einen geschlossenen Körper, die Mengen zählen ihr Volumen zusammen.
 
-- **Setzstufe:** Ihre Vorderseite liegt auf der Linie der Steigung, das Brett dahinter. Offen hat sie kein Brett; zwischen den Trittstufen ist dann der Rohbau der Laufplatte zu sehen.
+- **Setzstufe:** Ihre Vorderseite liegt auf der Linie der Steigung, das Brett dahinter. Offen hat sie kein Brett; zwischen den Trittstufen ist dann der Rohbau der Laufplatte zu sehen, bei einer Wangentreppe nichts. Nach einem Podest reicht das erste Brett einer Wangentreppe hinter dessen Kante hinab, wie die übrigen hinter ihrer Trittstufe.
 - **Trittstufe:** von der Unterschneidung vor ihrer Steigung bis unter die nächste Setzstufe. Die Unterschneidung ändert den Auftritt nicht; Podeste haben keine.
 - **Letzte Steigung:** Am oberen Geschoss steht die Setzstufe auf der letzten Trittstufe vor dem Ende des Laufs, weil dahinter die Decke liegt; sie endet auf der Höhe des Austritts. Bei offenen Setzstufen ist der Rand der Decke die letzte Steigung. An einem Podest ist es dessen Kante.
 - **Laufplatte:** Ihre Dicke misst quer zur Neigung von der Unterseite bis zu den inneren Ecken der Rohstufen (unter den Trittstufen, hinter den Setzstufen). Unten endet sie eben auf dem Boden oder auf der Höhe der Podestunterseite, am oberen Geschoss senkrecht am Austritt. Unter einem Podest läuft sie weiter, bis sie dessen Unterseite trifft, höchstens bis zu seinem Rand.
 - **Podest:** eine Platte unter seiner Oberfläche; sie reicht nie unter den Boden, auf dem die Treppe beginnt.
 
-Wangen und Handlauf haben noch keinen Körper ([#607](https://github.com/ghostcrawler24/Formwerk/issues/607), [#608](https://github.com/ghostcrawler24/Formwerk/issues/608)); eine Wangentreppe zeigt bis dahin nur Stufen und Podeste.
+### Wangen
+
+Die Wangen liegen **innerhalb der Laufbreite**, wie bei einer Wangentreppe üblich: Die Laufbreite bleibt das Außenmaß, und dieselbe Treppe braucht massiv wie mit Wangen gleich viel Platz. Trittstufen, Setzstufen und Podeste liegen zwischen den Wangen und stoßen an sie.
+
+- **Höhe:** quer zur Neigung gemessen, auf dem Podest senkrecht. Die Stufen liegen in der Mitte dieser Höhe: Über den Vorderkanten der Trittstufen steht gleich viel vor wie unter ihren tiefsten Ecken.
+- **Am Lauf** ist die Wange geneigt wie die Stufen. Sie beginnt am Antritt mit der Vorderkante der ersten Trittstufe.
+- **Am Podest** läuft sie waagrecht und an den Knicken lückenlos auf Gehrung um die Ecke, ihre Oberkante so hoch über dem Podest wie über den Stufen. Einen Auftritt vor der ersten Steigung des nächsten Laufs steigt sie wieder an.
+- **Pfosten:** Ist am Podest auf einer Seite dafür kein Platz, meist an der Innenecke, steht dort ein Pfosten so dick wie die Wange. Er reicht von der Unterkante der ankommenden bis zur Oberkante der weiterführenden Wange, die eine Steigung höher liegt.
+- **An den Geschossen** ist sie abgeschnitten: Sie reicht nie unter den Boden, auf dem die Treppe beginnt, und nie über die Höhe des Austritts; dort endet sie senkrecht.
+
+Wie ein Teil an einer Seite der Treppe über Läufe und Podeste läuft, steht nur in [`stair/band.rs`](../../crates/project-kernel/src/component/stair/band.rs). Der Handlauf hat noch keinen Körper ([#608](https://github.com/ghostcrawler24/Formwerk/issues/608)).
 
 ## Grundriss
 
@@ -116,19 +126,20 @@ Die Namen nach [ADR 0007](../../docs/adr/0007-flaechen-tragen-namen.md). Jede Fl
 | Name | Fläche | Baustoff |
 | --- | --- | --- |
 | `tread` | alle Flächen der Trittstufen, die Seiten der Setzstufen | `tread.materialRef` |
-| `riser` | Vorderseite der Steigungen, auch die Podestkante über der letzten Trittstufe eines Laufs | geschlossen `tread.materialRef`, offen `waist.materialRef` |
+| `riser` | Vorderseite der Steigungen, auch die Podestkante über der letzten Trittstufe eines Laufs | geschlossen `tread.materialRef`, offen `waist.materialRef`, bei einer Wangentreppe `landing.materialRef` |
 | `landing-top`, `landing-bottom` | Ober- und Unterseite der Podeste | `landing.materialRef` |
 | `landing-edge` | die übrigen Kanten der Podeste | `landing.materialRef` |
 | `soffit` | Unterseite der Laufplatte | `waist.materialRef` |
 | `waist` | Seiten und Enden der Laufplatte mit den Rohstufen | `waist.materialRef` |
+| `stringer-left`, `stringer-right` | alle Flächen der linken und der rechten Wange, aufwärts gesehen, mit ihren Pfosten | `stringer.materialRef` |
 
 ## Prüfung
 
-Validation Errors sind: weniger als zwei Punkte, zwei gleiche Punkte hintereinander oder eine Lauflinie, die auf sich selbst zurückläuft; Laufbreite oder andere Maße nicht größer als 0; ein oberes Geschoss, das fehlt oder nicht höher liegt; eine Gesamthöhe nicht größer als 0; eine ungültige Überschreibung (Anzahl unter 2 oder keine ganze Zahl, zu wenige Steigungen für die Läufe, Auftritt nicht größer als 0 oder nicht kleiner als das Schrittmaß); kein Platz für Podeste oder Stufen; ein Podest kürzer, als seine Ecke braucht; eine Trittstufe so dick wie die Steigungshöhe oder dicker; eine geschlossene Setzstufe so dick wie der Auftritt oder dicker; ein Baustoff, den es nicht gibt. Normwerte werden nicht geprüft.
+Validation Errors sind: weniger als zwei Punkte, zwei gleiche Punkte hintereinander oder eine Lauflinie, die auf sich selbst zurückläuft; Laufbreite oder andere Maße nicht größer als 0; ein oberes Geschoss, das fehlt oder nicht höher liegt; eine Gesamthöhe nicht größer als 0; eine ungültige Überschreibung (Anzahl unter 2 oder keine ganze Zahl, zu wenige Steigungen für die Läufe, Auftritt nicht größer als 0 oder nicht kleiner als das Schrittmaß); kein Platz für Podeste oder Stufen; ein Podest kürzer, als seine Ecke braucht; eine Trittstufe so dick wie die Steigungshöhe oder dicker; eine geschlossene Setzstufe so dick wie der Auftritt oder dicker; Wangen, die zusammen so dick sind wie die Laufbreite oder dicker; ein Baustoff, den es nicht gibt. Normwerte werden nicht geprüft.
 
 ## Mengen
 
-`riserCount`, `runLength` (ohne Podeste), `treadArea` (Auftritt × Laufbreite aller Trittstufen, ohne Unterschneidung), `landingArea`, `height` und `volume`, das Volumen des [Körpers](#körper) aus Stufen, Podesten und Laufplatte in m³. Eine Wangentreppe hat noch kein `volume`, weil die Wangen fehlen würden ([#607](https://github.com/ghostcrawler24/Formwerk/issues/607)).
+`riserCount`, `runLength` (ohne Podeste), `treadArea` (Auftritt × Breite aller Trittstufen, ohne Unterschneidung; die Breite ist die Laufbreite, bei einer Wangentreppe ohne die Wangen), `landingArea` (ebenso zwischen den Wangen), `height` und `volume`, das Volumen des [Körpers](#körper) aus Stufen, Podesten und Laufplatte oder Wangen in m³.
 
 ## Anlegen
 

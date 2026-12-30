@@ -5480,7 +5480,7 @@ fn treppe_bearbeiten() {
          Erhöhen (nur der Versatz unten), Kopieren, Auf Geschoss kopieren und verschieben \
          (ohne Geschoss für oben gesperrt), zusammen mit einer Wand verschieben, Einstellungen \
          ändern (Breite, Schrittmaß, Auftritt, oberes Geschoss; berechnete und wirkungslose \
-         Angaben und ein Wert außerhalb der Grenzen), Geschosse ändern, Kopieren und Einfügen, Löschen mit einer \
+         Angaben, ein Wert außerhalb der Grenzen und zu dicke Wangen), Geschosse ändern, Kopieren und Einfügen, Löschen mit einer \
          Wand, Rückgängig und Wiederholen.",
         &[
             three_storeys(),
@@ -5538,6 +5538,16 @@ fn treppe_bearbeiten() {
             change_stair(json!([{ "key": "tread.thickness", "value": 0.3 }])),
             change_stair(json!([{ "key": "riser.thickness", "value": 0.3 }])),
             change_stair(json!([{ "key": "stringer.height", "value": 0.4 }])),
+            // Stringers that leave no width for the steps (#607), on one side and on both.
+            change_stair(json!([
+                { "key": "construction", "value": "stringer" },
+                { "key": "stringer.side", "value": "left" },
+                { "key": "stringer.thickness", "value": 1.3 }
+            ])),
+            change_stair(json!([
+                { "key": "construction", "value": "stringer" },
+                { "key": "stringer.thickness", "value": 0.65 }
+            ])),
             change_stair(json!([{ "key": "topStorey", "value": "storey-ground" }])),
             // A higher top Storey gives new risers; one a stair leads to cannot go.
             call(

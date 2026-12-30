@@ -1705,6 +1705,106 @@ fn stairs_with_thin_and_thick_parts_and_open_risers_are_closed_bodies() {
     }
 }
 
+#[test]
+fn a_straight_stair_with_stringers_has_the_volume_worked_out_by_hand() {
+    // #607: treads and riser boards 0.9 m wide between two stringers of 0.05 m, 0.21708 m³ and
+    // 2 × 0.0739878 m³ (see `stair_module.rs` of the kernel).
+    let line = json!([[1.0, 2.0], [5.2, 2.0]]);
+    let (mesh, outputs) = stair_mesh(line, json!({ "construction": "stringer" }));
+
+    assert_volume(signed_volume(&mesh), 0.365056, "the stair");
+    assert_matches_kernel(&mesh, &outputs);
+    assert_eq!(
+        group_names(&mesh),
+        ["riser", "tread", "stringer-left", "stringer-right"]
+    );
+}
+
+#[test]
+fn stairs_with_stringers_round_landings_are_closed_bodies_to_either_side() {
+    let l = |side: f64| json!([[0.0, 0.0], [2.46, 0.0], [2.46, side * 2.46]]);
+    let u = |side: f64, across: f64| {
+        json!([
+            [0.0, 0.0],
+            [2.46, 0.0],
+            [2.46, side * across],
+            [0.0, side * across]
+        ])
+    };
+    for side in [1.0, -1.0] {
+        // Runs that touch, a half landing and two landings with a run between.
+        for line in [l(side), u(side, 1.0), u(side, 1.2), u(side, 2.6)] {
+            for stringers in ["both", "left", "right"] {
+                for closed in [true, false] {
+                    let (mesh, outputs) = stair_mesh(
+                        line.clone(),
+                        json!({
+                            "construction": "stringer",
+                            "stringer": { "side": stringers },
+                            "riser": { "closed": closed }
+                        }),
+                    );
+                    assert_matches_kernel(&mesh, &outputs);
+                    for name in ["left", "right"] {
+                        assert_eq!(
+                            group_names(&mesh).contains(&format!("stringer-{name}").as_str()),
+                            stringers == "both" || stringers == name,
+                            "{name}: {line}, {stringers}"
+                        );
+                    }
+                }
+            }
+        }
+        for lies in ["left", "right"] {
+            stair_mesh(
+                l(side),
+                json!({ "construction": "stringer", "walkingLineSide": lies }),
+            );
+        }
+    }
+}
+
+#[test]
+fn stairs_with_stringers_of_any_angle_and_size_are_closed_bodies() {
+    for degrees in [-150.0_f64, -60.0, 15.0, 75.0, 140.0] {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let line = json!([
+            [0.3, 0.1],
+            [0.3 + 5.0 * 0.8, 0.1 + 5.0 * 0.6],
+            [
+                0.3 + 5.0 * 0.8 + 5.0 * (0.8 * cos - 0.6 * sin),
+                0.1 + 5.0 * 0.6 + 5.0 * (0.6 * cos + 0.8 * sin)
+            ]
+        ]);
+        stair_mesh(
+            line,
+            json!({ "construction": "stringer", "landing": { "length": 3.8 } }),
+        );
+    }
+    let l = json!([[0.0, 0.0], [2.46, 0.0], [2.46, 2.46]]);
+    // It begins with the landing, one riser up; and it ends one riser after it.
+    let first = json!([[0.0, 0.0], [0.5, 0.0], [0.5, 4.7]]);
+    let last = json!([[0.0, 0.0], [4.7, 0.0], [4.7, 0.5]]);
+    for line in [&l, &first, &last] {
+        for (height, thickness) in [(0.1, 0.02), (0.3, 0.05), (0.6, 0.1), (1.2, 0.3)] {
+            for landing in [0.05, 0.2, 0.6] {
+                for (closed, nosing) in [(true, 0.03), (true, 0.0), (false, 0.05)] {
+                    stair_mesh(
+                        line.clone(),
+                        json!({
+                            "construction": "stringer",
+                            "stringer": { "height": height, "thickness": thickness },
+                            "landing": { "thickness": landing },
+                            "riser": { "closed": closed },
+                            "tread": { "nosing": nosing }
+                        }),
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// The display mesh of `door-001` in `wall-001` of the minimal project (4 m long, 0.24 m
 /// thick), centred 2 m along it, 0.9 × 2.1 m, with `parameters` besides its rough opening
 /// and threshold height, by OpenCascade, closed and with valid buffers.

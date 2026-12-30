@@ -64,7 +64,8 @@ pub struct StairPlate {
     pub material: StairMaterial,
 }
 
-/// The stringers (Wangen) of a stair.
+/// The stringers (Wangen) of a stair, inside its width: their height across the slope and their
+/// thickness across the run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StairStringer {
     pub sides: StairSides,
@@ -310,6 +311,22 @@ impl StairParameters {
         &self.layout
     }
 
+    /// How far its treads and landings reach to the left and to the right of its Walking Line:
+    /// like the stair itself ([`StairLayout::edge_distances`]), less its stringers.
+    pub fn step_edge_distances(&self) -> [f64; 2] {
+        let [left, right] = self.layout.edge_distances();
+        match &self.construction {
+            StairConstruction::Solid(_) => [left, right],
+            StairConstruction::Stringer(stringer) => {
+                let less = |has: bool| if has { stringer.thickness } else { 0.0 };
+                [
+                    left - less(stringer.sides.has_left()),
+                    right - less(stringer.sides.has_right()),
+                ]
+            }
+        }
+    }
+
     pub fn construction(&self) -> &StairConstruction {
         &self.construction
     }
@@ -350,7 +367,7 @@ impl StairParameters {
     }
 
     /// The parts its body consists of, which touch but never overlap: treads and riser boards,
-    /// landings and the waist (`parts.rs`).
+    /// landings and the waist or the stringers (`parts.rs`).
     pub fn parts(&self) -> Vec<StairPart> {
         parts(self)
     }

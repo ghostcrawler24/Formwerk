@@ -124,6 +124,31 @@ fn between_the_treads_of_open_risers_the_waist_shows() {
 }
 
 #[test]
+fn stringers_show_the_surface_of_their_own_building_material() {
+    let state = state(
+        l_shape(),
+        json!({
+            "construction": "stringer",
+            "stringer": { "materialRef": "material-002" }
+        }),
+    );
+
+    assert_eq!(state.geometry_hints, []);
+    assert_eq!(
+        surfaces(&scene(&state, "storey-ground").meshes[0]),
+        [
+            ("riser", Some("surface-001")),
+            ("tread", Some("surface-001")),
+            ("landing-edge", Some("surface-003")),
+            ("landing-bottom", Some("surface-003")),
+            ("landing-top", Some("surface-003")),
+            ("stringer-left", Some("surface-002")),
+            ("stringer-right", Some("surface-002")),
+        ]
+    );
+}
+
+#[test]
 fn in_the_floor_plan_a_click_hits_runs_and_landings_on_the_base_storey() {
     let state = state(l_shape(), json!({}));
 

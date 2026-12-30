@@ -262,6 +262,14 @@ const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
       "(project-kernel/tests/opening_quantities.rs).",
   },
   {
+    name: "Mengen der Treppe",
+    why:
+      "Der Kern gibt in der Bauteil-Liste je Treppe Mengen (Steigungen, Lauflänge, Trittfläche, " +
+      "Podestfläche, Höhe, Volumen, #605, #607); der Mock gibt für Treppen keine `quantities`, " +
+      "weil er ihre Teile nicht zerlegt. Die Bauteil-Liste ist nicht Teil der Parität, die " +
+      "Mengen prüft Seam A (project-kernel/tests/stair_module.rs).",
+  },
+  {
     name: "Umschlag-Streifen im Grundriss",
     why:
       "Der Kern zeigt den Streifen einer umgeschlagenen Schicht in der Laibung der anderen " +

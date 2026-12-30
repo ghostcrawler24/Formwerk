@@ -228,6 +228,8 @@ pub struct StairLanding {
     number: u32,
     elevation: f64,
     path: Vec<Point>,
+    /// The direction of each piece of the path, of length 1, also of one without a length.
+    directions: Vec<Point>,
     outline: Vec<Point>,
     sides: [Vec<Point>; 2],
 }
@@ -398,6 +400,36 @@ impl StairLanding {
     /// [`Self::path`]; at the inner corner of a turn they can be the same.
     pub fn sides(&self) -> &[Vec<Point>; 2] {
         &self.sides
+    }
+
+    /// The line `offset` to the left of [`Self::path`], with as many points: from the line of
+    /// the last riser before it round the turns to that of the first one after it. Within the
+    /// width of the stair a piece may have no length, but never runs back.
+    pub fn beside(&self, offset: f64) -> Vec<Point> {
+        let last = self.directions.len() - 1;
+        self.path
+            .iter()
+            .enumerate()
+            .map(|(index, &point)| {
+                let before = self.directions[index.saturating_sub(1)];
+                let after = self.directions[index.min(last)];
+                // The tangent of half the angle of the turn, as in `Line`.
+                let turn = cross(before, after) / (1.0 + dot(before, after));
+                let left = [-before[1], before[0]];
+                let aside = sub(left, scale(before, turn));
+                add(point, scale(aside, offset)).map(round_coordinate)
+            })
+            .collect()
+    }
+
+    /// The part of its outline up to `left` and `right` of the Walking Line, a ring like
+    /// [`Self::outline`].
+    pub fn outline_between(&self, [left, right]: [f64; 2]) -> Vec<Point> {
+        ring(
+            self.beside(-right)
+                .into_iter()
+                .chain(self.beside(left).into_iter().rev()),
+        )
     }
 }
 
@@ -741,6 +773,7 @@ impl Line {
                     number,
                     elevation: elevation(number),
                     path: edge(0.0),
+                    directions: self.directions[from..=to + 1].to_vec(),
                     outline: ring(edge(-right).into_iter().chain(edge(left).into_iter().rev())),
                     sides: [edge(-right), edge(left)],
                 });
@@ -797,7 +830,7 @@ fn distribute(treads: u32, rooms: &[f64], going: Option<f64>) -> Vec<u32> {
 }
 
 /// `points` as a ring without a corner on the one before it.
-fn ring(points: impl Iterator<Item = Point>) -> Vec<Point> {
+pub(super) fn ring(points: impl Iterator<Item = Point>) -> Vec<Point> {
     let mut ring = Vec::<Point>::new();
     for point in points {
         if ring

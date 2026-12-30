@@ -1,7 +1,8 @@
 //! The body of a stair (#605, ADR 0006): the parts the Project Kernel gives it
 //! ([`StairPart`]), each an extrusion, together one solid and one display mesh with the ID of
-//! the stair. The section of a run, its steps or its waist, stands upright along the run and is
-//! extruded across it; a landing is its outline extruded upwards. The parts touch and never
+//! the stair. The section of a run, its steps, its waist or a stringer, stands upright along
+//! the run and is extruded across it; a landing and a stringer on it are outlines extruded
+//! upwards. The parts touch and never
 //! overlap. The faces are named after what they are (ADR 0007), so that each takes the Surface
 //! of the Building Material of its part.
 
@@ -37,6 +38,8 @@ fn name(face: StairFace) -> String {
         StairFace::LandingTop => "landing-top",
         StairFace::LandingBottom => "landing-bottom",
         StairFace::LandingEdge => "landing-edge",
+        StairFace::StringerLeft => "stringer-left",
+        StairFace::StringerRight => "stringer-right",
     }
     .to_string()
 }

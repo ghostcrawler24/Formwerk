@@ -2,28 +2,36 @@
 //! that touch but never overlap, so that its body is their union and its volume their sum. The
 //! geometry builds its solid from them, the quantities add them up; neither works out a second
 //! time where a step ends. A part is the section of a run seen from its side, as deep as the run
-//! is wide ([`StairSection`]), or a level plate ([`StairLevel`]). Stringers and handrail become
-//! parts of their own beside these.
+//! is wide ([`StairSection`]), or a level plate ([`StairLevel`]). The handrail becomes a part of
+//! its own beside these.
 //!
 //! **Steps.** The front of a riser lies on its line of the layout, the riser board behind it. A
 //! tread reaches from its nosing back under the next riser board. The last riser, onto the upper
 //! floor, has its board in front of the end of the run, standing on the last tread, because
-//! behind the end lies the slab; a landing is its own riser with its edge.
+//! behind the end lies the slab; a landing is its own riser with its edge. Without a
+//! waist to stand on, the first board of a run reaches down behind the edge of the landing before
+//! it as the others do behind their treads.
 //!
 //! **Waist.** Its raw steps lie under the treads and behind the riser boards. Its thickness is
 //! that between its soffit and the inner corners of the raw steps, across the slope. The soffit
 //! ends level with the floor it begins on, with the underside of the landing it begins at, and
 //! upright at the upper floor; under the landing it leads to it runs on until it meets its
 //! underside, at most to the far edge of the landing.
+//!
+//! **Stringers** (#607). They lie inside the width of the stair, steps and landings between them.
+//! Across the slope they are as high as their field says, with the steps in the middle of that:
+//! as much of them above the front edges of the nosings as below the lowest corners of the
+//! steps. How they run on over the landings stands in `band.rs`.
 
+use super::band::Band;
 use super::layout::{StairLanding, StairRun};
-use super::typed::{StairConstruction, StairParameters, StairPlate};
+use super::typed::{StairConstruction, StairParameters, StairPlate, StairStringer};
 use crate::plane::{Point, cross, dot, sub};
 use crate::polygon::{Vertex, signed_area};
 
 /// Lengths up to this are none (metres): the smallest a geometry engine builds, with room to
 /// spare.
-const NO_LENGTH: f64 = 2e-6;
+pub(super) const NO_LENGTH: f64 = 2e-6;
 
 /// What a face of a part of a stair is; `geometry` names it (ADR 0007).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +47,9 @@ pub enum StairFace {
     LandingTop,
     LandingBottom,
     LandingEdge,
+    /// Any face of the left or the right stringer, seen upwards.
+    StringerLeft,
+    StringerRight,
 }
 
 /// A part of a stair.
@@ -91,13 +102,60 @@ impl StairPart {
 }
 
 /// The parts of `stair`: treads and riser boards of its runs, its landings, then the waist of
-/// each run if it has one.
+/// each run if it has one, or its stringers.
 pub(super) fn parts(stair: &StairParameters) -> Vec<StairPart> {
     let runs = runs(stair);
     let mut parts: Vec<StairPart> = runs.iter().flat_map(Run::steps).collect();
     parts.extend(runs.iter().flat_map(Run::landing_after));
     parts.extend(runs.iter().filter_map(Run::waist));
+    if let StairConstruction::Stringer(stringer) = stair.construction() {
+        parts.extend(stringers(stair, stringer));
+    }
     parts
+}
+
+/// The parts of the stringers `stringer` of `stair`, the left one first.
+fn stringers(stair: &StairParameters, stringer: &StairStringer) -> Vec<StairPart> {
+    let layout = stair.layout();
+    let riser = (layout.top() - layout.base()) / f64::from(layout.riser_count());
+    let rise = riser / layout.going();
+    let (tread, board) = (stair.tread(), stair.riser_thickness().unwrap_or(0.0));
+    // How far the steps reach above and below the line through their front edges, upright.
+    let above = tread.nosing * rise;
+    let below = tread.thickness + riser + board * rise;
+    let spare = stringer.height * rise.hypot(1.0) - above - below;
+    let [left, right] = layout.edge_distances();
+    let [inner_left, inner_right] = stair.step_edge_distances();
+    let has_nosing = layout
+        .runs()
+        .first()
+        .is_some_and(|run| !run.steps().is_empty());
+    [
+        (
+            stringer.sides.has_left(),
+            [inner_left, left],
+            StairFace::StringerLeft,
+        ),
+        (
+            stringer.sides.has_right(),
+            [-right, -inner_right],
+            StairFace::StringerRight,
+        ),
+    ]
+    .into_iter()
+    .filter(|&(has, ..)| has)
+    .flat_map(|(_, across, face)| {
+        Band {
+            layout,
+            across,
+            above: above + spare / 2.0,
+            height: stringer.height,
+            before: if has_nosing { tread.nosing } else { 0.0 },
+            face,
+        }
+        .parts()
+    })
+    .collect()
 }
 
 /// The landing a run leads onto.
@@ -224,9 +282,9 @@ impl Run<'_> {
         self.levels[self.levels.len() - 1]
     }
 
-    /// The section `corners` over the whole width.
+    /// The section `corners` over the whole width, with stringers between them.
     fn section(&self, corners: Vec<(Point, StairFace)>, sides: StairFace) -> StairPart {
-        let [left, right] = self.stair.layout().edge_distances();
+        let [left, right] = self.stair.step_edge_distances();
         StairPart::Section(StairSection {
             origin: self.run.start(),
             direction: self.run.direction(),
@@ -278,12 +336,22 @@ impl Run<'_> {
                 .into_iter()
                 .collect();
         }
+        // What the board of its first riser reaches down to.
+        let foot = match self.stair.construction() {
+            StairConstruction::Solid(_) => self.levels[0],
+            StairConstruction::Stringer(_) => (self.levels[0] - thickness).max(self.floor),
+        };
         // Up along the front of the risers and treads, down behind and under them.
         let mut corners = Vec::new();
         for tread in 1..=treads {
             let (front, top) = (self.riser(tread - 1), self.levels[tread]);
+            let below = if tread == 1 {
+                foot
+            } else {
+                self.levels[tread - 1]
+            };
             corners.extend([
-                ([front, self.levels[tread - 1]], Riser),
+                ([front, below], Riser),
                 ([front, top - thickness], Tread),
                 ([front - nosing, top - thickness], Tread),
                 ([front - nosing, top], Tread),
@@ -301,7 +369,7 @@ impl Run<'_> {
         for tread in (1..=treads).rev() {
             let back = self.riser(tread - 1) + self.board;
             let below = match tread {
-                1 => self.levels[0],
+                1 => foot,
                 _ => self.levels[tread - 1] - thickness,
             };
             corners.extend([
@@ -318,9 +386,12 @@ impl Run<'_> {
         let Some(after) = &self.after else {
             return Vec::new();
         };
+        let outline = after
+            .landing
+            .outline_between(self.stair.step_edge_distances());
         let plate = |[bottom, top]: [f64; 2], front: StairFace| {
             StairPart::Level(StairLevel {
-                outline: edges(after.landing.outline())
+                outline: edges(&outline)
                     .map(|(from, to)| {
                         let is_front = ends_at(self.run, from) && ends_at(self.run, to);
                         let face = if is_front {
@@ -340,7 +411,7 @@ impl Run<'_> {
         let last = self.last_level();
         let hidden = self
             .slope()
-            .is_some_and(|slope| slope.soffit(self.length()) <= bottom + NO_LENGTH);
+            .is_some_and(|slope| slope.at(self.length()) <= bottom + NO_LENGTH);
         if last - bottom > NO_LENGTH && !hidden {
             vec![
                 plate([bottom, last], StairFace::LandingEdge),
@@ -376,7 +447,7 @@ impl Run<'_> {
         if treads == 0 && self.thin_landing().is_none() {
             return None;
         }
-        let underside = |along: f64| slope.soffit(along).max(self.floor);
+        let underside = |along: f64| slope.at(along).max(self.floor);
         let raw = |tread: usize| self.levels[tread] - self.stair.tread().thickness;
         let first = self.levels[0];
         let mut corners = Vec::new();
@@ -420,28 +491,28 @@ impl Run<'_> {
     }
 }
 
-/// The line of a soffit: at `start` along the run it lies at `height` and rises by `rise` per
-/// metre.
-struct Slope {
-    start: f64,
-    height: f64,
-    rise: f64,
+/// A line that rises along a run, e.g. that of a soffit: at `start` it lies at `height`, and it
+/// rises by `rise` per metre.
+pub(super) struct Slope {
+    pub start: f64,
+    pub height: f64,
+    pub rise: f64,
 }
 
 impl Slope {
-    /// The height of the soffit `along` the run.
-    fn soffit(&self, along: f64) -> f64 {
+    /// Its height `along` the run.
+    pub fn at(&self, along: f64) -> f64 {
         self.height + (along - self.start) * self.rise
     }
 
-    /// Where along the run the soffit has the height `height`.
-    fn along(&self, height: f64) -> f64 {
+    /// Where along the run it has the height `height`.
+    pub fn along(&self, height: f64) -> f64 {
         self.start + (height - self.height) / self.rise
     }
 }
 
 /// The ring `corners` without the edges that have no length, e.g. those of a nosing of 0.
-fn without_short_edges(corners: Vec<(Point, StairFace)>) -> Vec<(Point, StairFace)> {
+pub(super) fn without_short_edges(corners: Vec<(Point, StairFace)>) -> Vec<(Point, StairFace)> {
     let mut ring: Vec<(Point, StairFace)> = Vec::new();
     for corner in corners {
         let short =

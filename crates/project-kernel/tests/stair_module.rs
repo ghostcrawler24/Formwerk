@@ -182,8 +182,35 @@ fn the_volume_is_that_of_steps_landings_and_waist() {
         }))
     };
     assert_eq!(volume(&corner(json!({}))), Some(1.587731));
-    // The stringers have no body yet, so there is no volume that would leave them out.
-    assert_eq!(volume(&corner(json!({ "construction": "stringer" }))), None);
+}
+
+#[test]
+fn the_quantities_of_a_stair_with_stringers_are_those_of_the_steps_between_them() {
+    let quantities = |stringer: Value| {
+        let snapshot = load(&stair_project(2.8, |stair| {
+            stair["parameters"]["construction"] = json!("stringer");
+            stair["parameters"]["stringer"] = stringer;
+        }));
+        let outputs = derive_project_outputs(&snapshot);
+        let summary = &outputs.quantity_summaries()[0];
+        ["runLength", "treadArea", "volume"].map(|name| summary.quantity(name).unwrap())
+    };
+    // Treads and boards of a run 1 m wide have 0.2412 m³. A stringer upright from x = -0.03 to
+    // 4.2 m: its upper edge rises by 0.625 from 0.228762 to 2.872512 m and encloses 6.559195 m²
+    // with the floor, less 0.004206 m² above the upper floor and less the triangle under its
+    // lower edge, 2.518738 m high, 5.075232 m²: 1.479756 m², 0.05 m thick.
+    assert_eq!(quantities(json!({})), [4.2, 3.78, 0.365056]);
+    for side in ["left", "right"] {
+        assert_eq!(quantities(json!({ "side": side })), [4.2, 3.99, 0.303128]);
+    }
+    // A landing of 1 × 1 m with 5 cm less all round, but open to both runs.
+    let corner = load(&stair_project(2.8, |stair| {
+        stair["placement"]["walkingLine"] = json!([[0.0, 0.0], [2.46, 0.0], [2.46, 2.46]]);
+        stair["parameters"]["construction"] = json!("stringer");
+    }));
+    let outputs = derive_project_outputs(&corner);
+    let area = outputs.quantity_summaries()[0].quantity("landingArea");
+    assert_eq!(area, Some(0.9));
 }
 
 #[test]

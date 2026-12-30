@@ -1,5 +1,5 @@
-//! The body of a solid stair (#605) in the neutral code of `geometry`, without OpenCascade: its
-//! steps, risers, landings and its waist from the Project Kernel's typed stair parameters, one
+//! The body of a stair, solid (#605) or with stringers (#607), in the neutral code of `geometry`, without OpenCascade: its
+//! steps, risers, landings and its waist or stringers from the Project Kernel's typed stair parameters, one
 //! solid with the ID of the stair whose faces carry the names of ADR 0007. How high, long and
 //! wide the parts lie is worked out by hand from the drawings in the comments; that they are one
 //! closed body with the volume of the kernel is tested against OpenCascade
@@ -251,4 +251,217 @@ fn a_landing_thicker_than_the_waist_shows_its_edge_below_the_first_run() {
             (low.min(z), high.max(z))
         });
     assert_eq!(edge, (0.8, 1.225));
+}
+
+/// `parameters` of a stair with stringers of 0.3 × 0.05 m, `more` besides.
+fn stringers(more: Value) -> Value {
+    let mut parameters = json!({ "construction": "stringer" });
+    for (key, value) in more.as_object().unwrap() {
+        parameters[key] = value.clone();
+    }
+    parameters
+}
+
+/// The corners of the group `name` that `holds`, from the lowest to the highest.
+fn heights_at(mesh: &DisplayMesh, name: &str, holds: impl Fn(&[f64; 3]) -> bool) -> [f64; 2] {
+    triangles(mesh, name)
+        .iter()
+        .flatten()
+        .filter(|corner| holds(corner))
+        .fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], corner| {
+            [low.min(corner[2]), high.max(corner[2])]
+        })
+}
+
+// Every stringer of these stairs: 0.3 m across the slope of 0.175 : 0.28 are 0.3 × √(1 +
+// 0.625²) = 0.353774 m upright. The steps reach from 0.03 × 0.625 = 0.01875 m above the line
+// through the front edges of the steps to 0.04 + 0.175 + 0.02 × 0.625 = 0.2275 m below it; what
+// is left over lies half above and half below them. So the upper edge runs 0.072512 m above
+// that line, the lower one 0.281262 m below it.
+
+#[test]
+fn stringers_lie_inside_the_width_and_the_steps_between_them() {
+    let mesh = mesh(&STRAIGHT, stringers(json!({})));
+
+    assert_eq!(
+        names(&mesh),
+        ["riser", "tread", "stringer-left", "stringer-right"]
+    );
+    assert_eq!(levels(&mesh, "tread").len(), 15);
+    assert_eq!(
+        bounds(&mesh, "tread"),
+        [[0.97, 1.55, 0.0], [5.2, 2.45, 2.8]]
+    );
+    // From the nosing of the first tread to the Austritt, from floor to floor.
+    assert_eq!(
+        bounds(&mesh, "stringer-left"),
+        [[0.97, 2.45, 0.0], [5.2, 2.5, 2.8]]
+    );
+    assert_eq!(
+        bounds(&mesh, "stringer-right"),
+        [[0.97, 1.5, 0.0], [5.2, 1.55, 2.8]]
+    );
+}
+
+#[test]
+fn a_stringer_leans_like_the_run_and_is_cut_off_at_both_floors() {
+    let mesh = mesh(&STRAIGHT, stringers(json!({})));
+
+    // At its foot 3 cm before the first riser, whose front edge lies at 0.175 m.
+    assert_eq!(
+        heights_at(&mesh, "stringer-left", |corner| corner[0] == 0.97),
+        [0.0, round(0.175 - 0.01875 + 0.072512)]
+    );
+    // The upper floor cuts it off level; at the Austritt its underside lies below that floor.
+    assert_eq!(
+        heights_at(&mesh, "stringer-left", |corner| corner[0] == 5.2),
+        [round(2.8 - 0.281262), 2.8]
+    );
+    assert_eq!(levels(&mesh, "stringer-left"), [2.8]);
+    // It leaves the floor where its lower edge reaches it.
+    let lifts = triangles(&mesh, "stringer-left")
+        .iter()
+        .flatten()
+        .filter(|corner| corner[2] == 0.0)
+        .map(|corner| corner[0])
+        .fold(0.0, f64::max);
+    assert_eq!(lifts, round(1.0 + (0.281262 - 0.175) / 0.625));
+}
+
+#[test]
+fn a_stringer_on_one_side_leaves_the_steps_the_other_edge() {
+    for (side, name, [from, to]) in [
+        ("left", "stringer-left", [1.5, 2.45]),
+        ("right", "stringer-right", [1.55, 2.5]),
+    ] {
+        let mesh = mesh(
+            &STRAIGHT,
+            stringers(json!({ "stringer": { "side": side } })),
+        );
+
+        assert_eq!(names(&mesh), ["riser", "tread", name]);
+        let tread = bounds(&mesh, "tread");
+        assert_eq!([tread[0][1], tread[1][1]], [from, to]);
+    }
+}
+
+#[test]
+fn round_a_landing_the_outer_stringer_runs_level_and_the_inner_one_is_a_post() {
+    for (line, [outer, inner]) in [
+        (&L_LEFT[..], ["stringer-right", "stringer-left"]),
+        (&L_RIGHT[..], ["stringer-left", "stringer-right"]),
+        (&U_LEFT[..], ["stringer-right", "stringer-left"]),
+        (&U_RIGHT[..], ["stringer-left", "stringer-right"]),
+    ] {
+        let mesh = mesh(line, stringers(json!({})));
+
+        assert_eq!(
+            names(&mesh),
+            [
+                "riser",
+                "tread",
+                "landing-edge",
+                "landing-bottom",
+                "landing-top",
+                "stringer-left",
+                "stringer-right"
+            ],
+            "{line:?}"
+        );
+        // 0.3 m high on the landing at 1.4 m, its upper edge as far above it as above the steps.
+        let level = 1.4 + 0.072512;
+        assert_eq!(levels(&mesh, outer), [round(level), 2.8], "{line:?}");
+        // Its far edge lies on that of the landing at x = 2.96.
+        let far = heights_at(&mesh, outer, |corner| {
+            corner[0] == 2.96 && corner[1].abs() == 0.5 && corner[2] < level + 1e-5
+        });
+        assert_eq!(far, [round(level - 0.3), round(level)], "{line:?}");
+        // At the inner edge the landing is shorter than a going: from the lower edge of the
+        // stringer that arrives to the upper edge of the one that leaves, a riser higher.
+        assert_eq!(
+            levels(&mesh, inner),
+            [round(level + 0.175), 2.8],
+            "{line:?}"
+        );
+        let post = heights_at(&mesh, inner, |corner| {
+            corner[0] == 2.01 && corner[1].abs() == 0.45
+        });
+        assert_eq!(
+            post,
+            [round(1.4 - 0.281262), round(level + 0.175)],
+            "{line:?}"
+        );
+    }
+}
+
+#[test]
+fn the_landing_lies_between_the_stringers() {
+    let mesh = mesh(&L_LEFT, stringers(json!({})));
+
+    // Two plates, the lower one up to the last tread at 1.225 m (see `parts.rs`).
+    assert_eq!(
+        bounds(&mesh, "landing-top"),
+        [[1.96, -0.45, 1.225], [2.91, 0.5, 1.4]]
+    );
+    let outer = bounds(&mesh, "stringer-right");
+    assert_eq!([outer[0][1], outer[1][0]], [-0.5, 2.96]);
+}
+
+#[test]
+fn between_stringers_open_risers_have_no_body_and_closed_ones_their_thickness() {
+    let open = mesh(
+        &STRAIGHT,
+        stringers(json!({ "riser": { "closed": false } })),
+    );
+    assert_eq!(names(&open), ["tread", "stringer-left", "stringer-right"]);
+
+    let closed = mesh(
+        &STRAIGHT,
+        stringers(json!({ "riser": { "closed": true, "thickness": 0.05 } })),
+    );
+    // The first board stands on the floor: its front and its back.
+    let mut board: Vec<f64> = triangles(&closed, "riser")
+        .iter()
+        .flatten()
+        .filter(|corner| corner[2] == 0.0)
+        .map(|corner| corner[0])
+        .collect();
+    board.sort_by(f64::total_cmp);
+    board.dedup();
+    assert_eq!(board, [1.0, 1.05]);
+}
+
+#[test]
+fn between_stringers_the_nosing_moves_the_front_of_the_treads_only() {
+    let with = |nosing: f64| {
+        mesh(
+            &STRAIGHT,
+            stringers(json!({ "tread": { "nosing": nosing } })),
+        )
+    };
+    let (without, wide) = (with(0.0), with(0.05));
+
+    assert_eq!(bounds(&without, "tread")[0][0], 1.0);
+    assert_eq!(bounds(&wide, "tread")[0][0], 0.95);
+    let fronts = |mesh: &DisplayMesh| {
+        let mut fronts: Vec<f64> = triangles(mesh, "riser")
+            .iter()
+            .flatten()
+            .map(|corner| corner[0])
+            .collect();
+        fronts.sort_by(f64::total_cmp);
+        fronts.dedup();
+        fronts
+    };
+    assert_eq!(fronts(&without), fronts(&wide));
+    assert_eq!(levels(&without, "tread"), levels(&wide, "tread"));
+}
+
+#[test]
+fn the_first_riser_board_after_a_landing_reaches_down_behind_its_edge() {
+    let mesh = mesh(&L_LEFT, stringers(json!({})));
+
+    // At y = 0.5 behind the landing at 1.4 m, 4 cm down as behind a tread.
+    let front = heights_at(&mesh, "riser", |corner| corner[1] == 0.5);
+    assert_eq!(front, [1.36, 1.535]);
 }

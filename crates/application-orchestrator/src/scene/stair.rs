@@ -153,15 +153,16 @@ impl ComponentSource for StairSource {
 /// of the waist, whose raw steps show between the treads.
 fn material_of<'s>(stair: &'s StairParameters, name: &str) -> Option<&'s StairMaterial> {
     let tread = &stair.tread().material;
-    let waist = match stair.construction() {
-        StairConstruction::Solid(waist) => Some(&waist.material),
-        StairConstruction::Stringer(_) => None,
+    let (waist, stringer) = match stair.construction() {
+        StairConstruction::Solid(waist) => (Some(&waist.material), None),
+        StairConstruction::Stringer(stringer) => (None, Some(&stringer.material)),
     };
     match name {
         "tread" => Some(tread),
         "riser" if stair.riser_thickness().is_some() => Some(tread),
         "riser" => waist.or(Some(&stair.landing().material)),
         "waist" | "soffit" => waist,
+        "stringer-left" | "stringer-right" => stringer,
         "landing-top" | "landing-bottom" | "landing-edge" => Some(&stair.landing().material),
         _ => None,
     }

@@ -211,6 +211,28 @@ fn a_step_thicker_than_its_riser_or_its_going_is_an_error() {
 }
 
 #[test]
+fn stringers_that_leave_no_width_for_the_steps_are_an_error() {
+    let with_stringer = |construction: &str, side: &str, thickness: f64| {
+        errors(|stair| {
+            stair["parameters"]["construction"] = json!(construction);
+            stair["parameters"]["stringer"] = json!({ "side": side, "thickness": thickness });
+        })
+    };
+    // The stair is 1 m wide.
+    assert_eq!(
+        with_stringer("stringer", "both", 0.5),
+        ["stair stair-001 parameters.stringer.thickness must be less than the half width of 0.5 m"]
+    );
+    assert_eq!(
+        with_stringer("stringer", "left", 1.0),
+        ["stair stair-001 parameters.stringer.thickness must be less than the width of 1 m"]
+    );
+    assert!(with_stringer("stringer", "both", 0.49).is_empty());
+    assert!(with_stringer("stringer", "right", 0.5).is_empty());
+    assert!(with_stringer("solid", "both", 0.5).is_empty());
+}
+
+#[test]
 fn a_walking_line_without_room_for_its_landings_is_an_error() {
     let with_line = |line: Value| errors(|stair| stair["placement"]["walkingLine"] = line);
     assert_eq!(

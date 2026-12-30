@@ -5,7 +5,8 @@
 use serde_json::Value;
 
 use super::fields::{
-    HANDRAIL_PROFILE, RISER_CLOSED, is_on, length_of, named_materials, text_of, value_errors,
+    CONSTRUCTION, HANDRAIL_PROFILE, RISER_CLOSED, STRINGER_SIDE, WIDTH, is_on, length_of,
+    named_materials, text_of, value_errors,
 };
 use super::layout::{StairLayout, StairLayoutError};
 use super::typed::{stair_layout, walking_line};
@@ -80,9 +81,16 @@ pub(super) fn validate_stair(
 }
 
 /// What of the steps of the stair `json` does not fit into its `layout`: a tread that would
-/// reach down to the one below it, a riser board as thick as a tread is deep.
+/// reach down to the one below it, a riser board as thick as a tread is deep, stringers that
+/// leave no width for the steps.
 fn step_errors(layout: &StairLayout, json: &Value) -> Vec<String> {
     let closed = is_on(RISER_CLOSED, json);
+    let width = length_of(WIDTH, json);
+    let (stringer_room, stringer_limit) = match text_of(STRINGER_SIDE, json).as_deref() {
+        Some("left" | "right") => ("width", width),
+        _ => ("half width", width / 2.0),
+    };
+    let has_stringers = text_of(CONSTRUCTION, json).as_deref() == Some("stringer");
     [
         (
             "tread.thickness",
@@ -91,6 +99,12 @@ fn step_errors(layout: &StairLayout, json: &Value) -> Vec<String> {
             true,
         ),
         ("riser.thickness", "going", layout.going(), closed),
+        (
+            "stringer.thickness",
+            stringer_room,
+            stringer_limit,
+            has_stringers,
+        ),
     ]
     .into_iter()
     .filter(|&(key, _, limit, applies)| applies && length_of(key, json) >= limit - TOLERANCE)
