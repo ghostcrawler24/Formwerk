@@ -100,7 +100,7 @@ const NAME: &str = "name";
 /// The object with the [`STYLE`].
 const DISPLAY: &str = "display";
 /// The field of [`DISPLAY`] with the [`DisplayStyle`].
-const STYLE: &str = "style";
+pub(crate) const STYLE: &str = "style";
 
 /// The style a View is drawn in (#593).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -125,7 +125,7 @@ impl DisplayStyle {
     }
 
     /// The style `value` names; `None` for one that is none.
-    fn of(value: &str) -> Option<Self> {
+    pub(crate) fn of(value: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|style| style.value() == value)
     }
 }

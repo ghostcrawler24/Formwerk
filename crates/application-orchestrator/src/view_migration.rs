@@ -185,7 +185,8 @@ impl Orchestrator {
     }
 
     /// Whether the commit `commit_id` is from before the Views. Most are not, so it reads only the
-    /// records that say so and loads no state.
+    /// records that say so, those of the Views and their View Overrides among them, and loads no
+    /// state.
     pub(crate) fn lacks_views(
         &self,
         folder: &Path,
@@ -209,9 +210,26 @@ impl Orchestrator {
             let id = serde_json::from_str::<Value>(&text)
                 .ok()
                 .and_then(|view| Some(view.get("id")?.as_str()?.to_string()));
-            if let Some(id) = id {
-                let path = PathBuf::from(format!("views/{id}/view.json"));
-                texts.push((path, Some(text)));
+            let Some(id) = id else { continue };
+            let folder_of_view = format!("views/{id}");
+            let overrides = version_control
+                .files_in_folders(
+                    folder,
+                    &[commit_id.to_string()],
+                    &folder_of_view,
+                    "overrides",
+                )
+                .map_err(version_control_error)?;
+            texts.push((
+                PathBuf::from(format!("{folder_of_view}/view.json")),
+                Some(text),
+            ));
+            // Only their content counts, so any name does.
+            for (index, view_override) in overrides.into_iter().enumerate() {
+                if let Ok(view_override) = String::from_utf8(view_override) {
+                    let path = format!("{folder_of_view}/overrides/{index}.json");
+                    texts.push((PathBuf::from(path), Some(view_override)));
+                }
             }
         }
         Ok(needs_view_migration(

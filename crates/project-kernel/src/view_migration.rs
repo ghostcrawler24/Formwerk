@@ -13,7 +13,9 @@
 //! Nothing gets lost: a View in the old format keeps its name, its Annotation Objects and its
 //! View Overrides; one that is no Storey's floor plan (a second one, or without a Storey the
 //! project has) stays in the old format but for its `display`. Umbau-Filters the user changed or
-//! deleted stay so.
+//! deleted stay so. Two values from before are none any more: a `style` no View is drawn in, whose
+//! View has the standard then, and `lineWeight` of a View Override, which drew nothing and becomes
+//! the pen of that weight (#591), if the project has one.
 //!
 //! A merge reads states from before in the same way (`merge/views.rs`).
 
@@ -22,6 +24,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
+use crate::appearance::PEN;
 use crate::cad_attributes::{CadAttributeKind, cad_file_text, cad_record_text};
 use crate::floor_plan_view::{
     FLOOR_PLAN, OLD_PLAN, VIEW_PREFIX, floor_plan_view_record, view_record_path,
@@ -32,17 +35,18 @@ use crate::id_scheme::{
     BRANCH_ID_ALPHABET, BRANCH_ID_RANDOM_LENGTH, IdForm, has_id_prefix, marks_branch_id,
 };
 use crate::merge::records_between;
+use crate::plan_attributes::derive_pens;
 use crate::record_folder::SAVED_VIEWS;
 use crate::renovation_filters::{self, supplied_renovation_filter_entries};
 use crate::representation::{View, string_field};
-use crate::saved_view::STANDARD_SCALE;
+use crate::saved_view::{DisplayStyle, STANDARD_SCALE, STYLE};
 use crate::validation::RECORD_SCHEMA_VERSION;
 use crate::writing::{format_project_record, write_changed_records};
-use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot, model_view_options};
+use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot, ViewOverride, model_view_options};
 
 /// Whether `snapshot` is from before the Views: a Storey has no floor plan View, a View says
-/// itself how it is shown, or the supplied Umbau-Filters or Modellansichtsoptionen are missing
-/// from their files.
+/// itself how it is shown, a View Override has a `lineWeight`, or the supplied Umbau-Filters or
+/// Modellansichtsoptionen are missing from their files.
 pub fn needs_view_migration(snapshot: &ProjectSnapshot) -> bool {
     snapshot
         .storeys()
@@ -52,6 +56,10 @@ pub fn needs_view_migration(snapshot: &ProjectSnapshot) -> bool {
             .views()
             .iter()
             .any(|view| display(snapshot, view).is_some())
+        || snapshot
+            .view_overrides()
+            .iter()
+            .any(|view_override| line_weight(snapshot, view_override).is_some())
         || lacks_file(snapshot, CadAttributeKind::ModelViewOptions)
         || lacks_file(snapshot, CadAttributeKind::RenovationFilter)
         || incomplete_filters(snapshot).is_some()
@@ -351,10 +359,11 @@ pub fn migrate_views(
             counters.retire(view.id());
         }
         if let Some((id, display)) = shown {
+            let display = with_known_style(display);
             // An empty `display` showed the View like any other.
             if !display.is_empty() {
                 let name = string_field(&after, "name").unwrap_or(view.id());
-                changes.push(saved_view_record(&state, &id, name, view.id(), display));
+                changes.push(saved_view_record(&state, &id, name, view.id(), &display));
                 counters.retire(&id);
             }
             given.insert(id);
@@ -367,6 +376,7 @@ pub fn migrate_views(
         changes.push(floor_plan_view_record(&state, id, storey_id, name));
         counters.retire(id);
     }
+    changes.extend(overrides_with_pens(&state));
     changes.extend(supplied_entries(&state, ids, &mut counters));
     changes.extend(counters.changed_record());
 
@@ -566,6 +576,60 @@ fn new_format(
         after.insert("name".to_string(), Value::from(name));
     }
     Value::Object(after)
+}
+
+/// `display` of an old View without a `style` no View is drawn in: a Saved View without one has
+/// the standard. An earlier Formwerk took any.
+fn with_known_style(display: &Map<String, Value>) -> Map<String, Value> {
+    let mut display = display.clone();
+    let unknown = display
+        .get(STYLE)
+        .is_some_and(|style| style.as_str().and_then(DisplayStyle::of).is_none());
+    if unknown {
+        display.shift_remove(STYLE);
+    }
+    display
+}
+
+/// `parameters.lineWeight` of `view_override`, which an earlier Formwerk took and never drew.
+fn line_weight<'s>(
+    snapshot: &'s ProjectSnapshot,
+    view_override: &ViewOverride,
+) -> Option<&'s Value> {
+    snapshot
+        .record(view_override.record_path())?
+        .json()?
+        .get(PARAMETERS)?
+        .get(LINE_WEIGHT)
+}
+
+/// The View Overrides of `snapshot` with a `lineWeight`, without it: `heavy` becomes the pen of
+/// that weight, unless the override names a pen itself or the first Pen Set has none.
+fn overrides_with_pens(snapshot: &ProjectSnapshot) -> Vec<ChangedRecord> {
+    let heavy_pen = entries(snapshot, CadAttributeKind::PenSet)
+        .and_then(<[Value]>::first)
+        .and_then(|pen_set| {
+            derive_pens(pen_set)
+                .into_iter()
+                .find(|pen| pen.width() == HEAVY_WIDTH)
+        })
+        .map(|pen| pen.number());
+    snapshot
+        .view_overrides()
+        .iter()
+        .filter_map(|view_override| {
+            let weight = line_weight(snapshot, view_override)?;
+            let path = view_override.record_path();
+            let mut json = snapshot.record(path)?.json()?.clone();
+            let parameters = json.get_mut(PARAMETERS)?.as_object_mut()?;
+            parameters.shift_remove(LINE_WEIGHT);
+            if let Some(pen) = heavy_pen.filter(|_| weight.as_str() == Some(HEAVY)) {
+                parameters.entry(PEN).or_insert_with(|| Value::from(pen));
+            }
+            let text = format_project_record(&json);
+            Some(ChangedRecord::new(snapshot, path, Some(text)))
+        })
+        .collect()
 }
 
 /// The Saved View `id` of the View `view_id` that shows it as its `display` did.
@@ -775,3 +839,10 @@ const ENTRIES: &str = "entries";
 const DISPLAY: &str = "display";
 const DEPENDENCIES: &str = "dependencies";
 const STOREY_REFS: &str = "storeyRefs";
+const PARAMETERS: &str = "parameters";
+/// The field of a View Override that said how thick its lines are before it could name a pen.
+const LINE_WEIGHT: &str = "lineWeight";
+/// The only value of [`LINE_WEIGHT`] in a project Formwerk made.
+const HEAVY: &str = "heavy";
+/// The width of the pen „Linie kräftig“ of the supplied Pen Sets, in millimetres.
+const HEAVY_WIDTH: f64 = 0.35;

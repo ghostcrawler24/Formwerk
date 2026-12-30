@@ -9,7 +9,7 @@
 //!
 //! ```json
 //! {
-//!   "migrations": 1,
+//!   "migrations": 2,
 //!   "migratedBranches": {
 //!     "C:\\Projekte\\Musterhaus": { "main": "3f2a…", "variante": "9c41…" }
 //!   }
@@ -37,7 +37,7 @@ const MIGRATED_BRANCHES_FILE: &str = "migrated-branches.json";
 
 /// Which migrations the file speaks of. Goes up with every migration that is added or looks for
 /// more than before: what an earlier Formwerk found in the new format is read again then.
-const MIGRATIONS: u32 = 1;
+const MIGRATIONS: u32 = 2;
 
 /// The last commit of each branch, by its name.
 pub(crate) type BranchTips = BTreeMap<String, String>;

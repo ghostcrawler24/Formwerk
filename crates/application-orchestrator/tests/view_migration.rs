@@ -9,8 +9,8 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use application_orchestrator::{
-    CompareBase, Orchestrator, ParameterSetting, ParameterValue, ProjectState, PullOutcome,
-    SwitchChoice, pull_remote,
+    CompareBase, DiagnosticSeverity, Orchestrator, ParameterSetting, ParameterValue,
+    ProjectDiagnostic, ProjectState, PullOutcome, SwitchChoice, pull_remote,
 };
 use git2::build::CheckoutBuilder;
 use git2::{
@@ -131,6 +131,39 @@ fn the_display_of_an_old_view_goes_into_a_saved_view() {
     let saved = record(&folder, "saved-views/saved-view-ground-plan.json");
     assert_eq!(saved["viewRef"], "view-ground-plan");
     assert_eq!(saved["display"], json!({ "style": "wireframe" }));
+}
+
+/// A View Override alone is enough to migrate a branch: an earlier Formwerk took `lineWeight` and
+/// drew nothing with it.
+#[test]
+fn a_view_override_with_a_line_weight_is_migrated() {
+    let folder = old_project();
+    let user_data = UserDataFolder::new();
+    let mut orchestrator = support::orchestrator(&user_data);
+    open(&mut orchestrator, &folder);
+    orchestrator.close_project();
+    let path = "views/view-ground-plan/overrides/override-001.json";
+    folder.write(
+        path,
+        text_of(&json!({
+            "id": "override-001", "recordSchemaVersion": 1, "type": "viewOverride",
+            "overrideType": "graphical",
+            "references": { "viewRef": "view-ground-plan", "targetObjectRef": "wall-001" },
+            "parameters": { "lineWeight": "heavy", "color": "#ff0000" }
+        })),
+    );
+    commit_by_git(&folder, "Override von früher");
+
+    let state = open(&mut orchestrator, &folder);
+
+    assert_eq!(message_on(&folder, "main"), MESSAGE);
+    // The project has no Pen Set, so there is no pen to name.
+    assert_eq!(
+        record(&folder, path)["parameters"],
+        json!({ "color": "#ff0000" })
+    );
+    let errors = |diagnostic: &&ProjectDiagnostic| diagnostic.severity == DiagnosticSeverity::Error;
+    assert_eq!(state.diagnostics.iter().filter(errors).count(), 0);
 }
 
 /// Opening asks and commits nothing, neither on `main` nor on the branches it gives the IDs to.
@@ -554,7 +587,7 @@ fn a_branch_found_in_the_new_format_is_not_read_again() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), known);
 
     // What an earlier Formwerk found says nothing about the migrations of this one.
-    let earlier = known.replace("\"migrations\": 1", "\"migrations\": 0");
+    let earlier = known.replace("\"migrations\": 2", "\"migrations\": 1");
     assert_ne!(earlier, known);
     std::fs::write(&file, earlier).unwrap();
     open(&mut orchestrator, &folder);

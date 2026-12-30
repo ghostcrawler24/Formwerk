@@ -125,6 +125,75 @@ fn a_view_in_the_old_format_becomes_the_floor_plan_and_its_display_a_saved_view(
     assert_eq!(errors(&project), NONE);
 }
 
+/// An earlier Formwerk took any `style`. One no View is drawn in is left out, so that the standard
+/// counts; the rest of `display` stays, and without any there is no Saved View.
+#[test]
+fn a_style_no_view_is_drawn_in_becomes_the_standard() {
+    let project = old_project();
+    write_old_view(&project, "view-ground-plan", "storey-ground", "shaded");
+    write_old_view(&project, "view-upper-plan", "storey-upper", "shaded");
+    let path = "views/view-upper-plan/view.json";
+    let mut upper = json_of(&project, path);
+    upper["display"]["hinweis"] = json!("Kunde");
+    project.write(path, upper.to_string());
+
+    migrate_main(&project);
+
+    assert_eq!(
+        text(&project, "saved-views/saved-view-ground-plan.json"),
+        None
+    );
+    assert_eq!(
+        json_of(&project, "saved-views/saved-view-upper-plan.json")["display"],
+        json!({ "hinweis": "Kunde" })
+    );
+    assert!(!needs_view_migration(&load(&project)));
+    assert_eq!(errors(&project), NONE);
+}
+
+/// `lineWeight` of a View Override was never drawn and is a Validation Error now (#591): `heavy`
+/// becomes the pen of that weight, but not over a pen the override names; any other goes.
+#[test]
+fn the_line_weight_of_an_old_view_override_becomes_a_pen() {
+    let project = old_project();
+    project.write(
+        "cad/pen-sets.json",
+        include_str!("../../../fixtures/valid-multilayer-joints/cad/pen-sets.json"),
+    );
+    write_old_view(&project, "view-ground-plan", "storey-ground", "wireframe");
+    write_old_view(&project, "view-upper-plan", "storey-upper", "wireframe");
+    let ground = "views/view-ground-plan/overrides/override-view-ground-plan.json";
+    let upper = "views/view-upper-plan/overrides/override-view-upper-plan.json";
+    let with_parameters = |path: &str, parameters: Value| {
+        let mut json = json_of(&project, path);
+        json["parameters"] = parameters;
+        project.write(path, json.to_string());
+    };
+    let cases = [
+        (json!({ "lineWeight": "heavy" }), json!({ "pen": 4 })),
+        (
+            json!({ "lineWeight": "heavy", "pen": 2 }),
+            json!({ "pen": 2 }),
+        ),
+        (
+            json!({ "lineWeight": "light", "color": "#ff0000" }),
+            json!({ "color": "#ff0000" }),
+        ),
+    ];
+    for (before, after) in cases {
+        with_parameters(ground, before.clone());
+        with_parameters(upper, before.clone());
+        assert!(needs_view_migration(&load(&project)), "{before}");
+
+        migrate_main(&project);
+
+        assert_eq!(json_of(&project, ground)["parameters"], after);
+        assert_eq!(json_of(&project, upper)["parameters"], after);
+        assert!(!needs_view_migration(&load(&project)), "{before}");
+        assert_eq!(errors(&project), NONE);
+    }
+}
+
 /// The first View of a Storey becomes its floor plan; the others stay, but for their `display`.
 #[test]
 fn a_second_old_view_and_one_without_a_storey_lose_nothing() {
