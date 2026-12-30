@@ -1,6 +1,6 @@
 # Gefördertes Detail (`part`)
 
-**Rolle:** Subblock (in Fenster oder Tür) · **Priorität:** 1 · **Stand:** Beschlossen am 29.12.2026 ([ADR 0022](../../docs/adr/0022-verschachtelung-und-promotion.md)), im Kernel gebaut mit M7 ([#643](https://github.com/ghostcrawler24/Formwerk/issues/643)); Infobox, Befehle und KI folgen mit den weiteren Tickets von M7
+**Rolle:** Subblock (in Fenster oder Tür) · **Priorität:** 1 · **Stand:** Beschlossen am 29.12.2026 ([ADR 0022](../../docs/adr/0022-verschachtelung-und-promotion.md)), im Kernel gebaut mit M7 ([#643](https://github.com/ghostcrawler24/Formwerk/issues/643), [#644](https://github.com/ghostcrawler24/Formwerk/issues/644)); Infobox, Befehle und KI folgen mit den weiteren Tickets von M7
 
 Ein **gefördertes Detail** ist ein Detail von [Fenster oder Tür](fenster-tuer.md) mit eigener ID und Datei: *Detail fördern* macht z. B. den Rahmen von `window-001` zu `part-001`. Danach kann es selbst Host sein. Es ist kein Zeichenwerkzeug; angelegt wird es nur durch das Fördern.
 
@@ -17,7 +17,10 @@ Ein **gefördertes Detail** ist ein Detail von [Fenster oder Tür](fenster-tuer.
 - **Werte:** Nur die eigenen Werte des Fensters ziehen um. Es gilt der Wert im `part` vor dem im Typ des Fensters vor dem Standardwert; das Fenster sieht vor und nach dem Fördern gleich aus. Einstellungen am Fenster und am Detail ändern dieselben Werte.
 - **Vom Host:** Layer, Geschoss, Umbau-Status, Sichtbarkeit und AI-Lock. Eigene Mengen hat das Detail nicht, die zählt das Fenster; sein Hüllquader ist der des Fensters.
 - **Fördern** geht nur mit einem Detail, das das Fenster hat (Fensterbank an, kein leeres Fenster), und nur einmal.
-- **Nicht ausschalten:** Fensterbank aus, leeres Fenster, ein Typ ohne die Fensterbank und das Löschen des `part` allein sind gesperrt; die Meldung verweist auf *Detail zurücknehmen*.
+- **Nicht ausschalten:** Fensterbank aus, leeres Fenster und ein Typ ohne das Detail sind gesperrt; die Meldung verweist auf *Detail zurücknehmen*.
+- **Typ:** *Typ zuweisen*, *Als Typ speichern*, *In Typ übernehmen* und *Auf Typ zurücksetzen* am Fenster rechnen die Werte seiner Details ein; die Details bleiben gefördert. *In Typ übernehmen* und *Auf Typ zurücksetzen* gehen für die Werte des Details auch am Detail selbst und wirken wie am Fenster. *Typ zuweisen* und *Als Typ speichern* sind am Detail gesperrt, weil ein Typ das ganze Fenster beschreibt; die Meldung nennt das Fenster.
+- **Löschen** des Details nimmt es zurück und löscht alles, was in ihm sitzt, in einem Undo Step; seine Werte stehen danach wieder im Fenster. Ist das Fenster mit ausgewählt, wird es mit allen Details gelöscht.
+- **Spiegeln und Kopien:** *Links/rechts spiegeln* am Fenster tauscht auch die Rahmenbreiten im geförderten Rahmen. Beim Kopieren, Multiplizieren, Einfügen und Kopieren auf andere Geschosse bekommt jede Kopie eigene Details mit eigenen Werten; beim Verschieben, Teilen und Spiegeln der Wand gehen die Details mit.
 - **Zurücknehmen** geht nur ohne eigene Subblocks. Wurde nichts geändert, ist die Datei des Fensters danach Zeichen für Zeichen wie vorher; die ID bleibt stillgelegt.
 - **Validation Errors:** zwei `part` desselben Details (`duplicatePart`), das Feld noch im Fenster (`detailInHost`), ein unbekanntes Detail, ein Host der falschen Art, ein Host ohne das Detail und Felder, die der Host bestimmt.
 

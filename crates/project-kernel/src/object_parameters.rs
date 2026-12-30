@@ -19,7 +19,9 @@ use serde_json::Value;
 
 use crate::cad_attributes::CadAttributeKind;
 use crate::component::description::{self, DESCRIPTION};
+use crate::component::opening::details::refuse_type_of_part;
 use crate::component::renovation::{self, RENOVATION_STATUS};
+use crate::component::types::TYPE_REF;
 use crate::component::{ComponentModule, component_module};
 use crate::component_kind::ComponentKind;
 use crate::numerical_interpretation::json_number;
@@ -498,6 +500,9 @@ pub(crate) fn change_object_parameters(
     for id in entity_ids {
         let (module, list, _) = component(snapshot, id)?;
         for setting in settings {
+            if setting.key == TYPE_REF {
+                refuse_type_of_part(snapshot, id)?;
+            }
             check_setting(
                 &list,
                 setting,

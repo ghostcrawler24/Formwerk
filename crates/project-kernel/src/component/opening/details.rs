@@ -14,9 +14,11 @@
 //! and which holds the values at the path they had in the opening, always as an object, empty
 //! without any. `parameters.hostPosition` is where that object stood among the parameters of the
 //! opening, so that taking it back ([`taken_back`]) leaves the file of the opening as it was; it
-//! is missing where the opening had none.
+//! moves along when an edit of the opening moves the object ([`edit_values`]) and is missing
+//! where the opening had none.
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
 
@@ -255,6 +257,54 @@ pub(crate) fn promoted_detail_stays(
     }
 }
 
+/// A type is one of a whole window or door (#644): for the promoted detail `entity_id` of
+/// `snapshot`, assigning one and „Als Typ speichern“ are refused, naming its host. Anything else
+/// passes.
+pub(crate) fn refuse_type_of_part(
+    snapshot: &ProjectSnapshot,
+    entity_id: &str,
+) -> Result<(), ProjectKernelError> {
+    let Some((detail, host)) = promoted_part(snapshot, entity_id) else {
+        return Ok(());
+    };
+    Err(ProjectKernelError::Refused {
+        message: format!(
+            "{entity_id} ist ein gefördertes Detail ({}) und hat keinen eigenen Typ; wähle {}, dessen Typ auch für das Detail gilt",
+            detail.label(),
+            host.id()
+        ),
+    })
+}
+
+/// The opening whose value `key` a command on a value of a type means by the ID `entity_id`
+/// (#644): for a promoted detail its host, if the value is one of the detail, else
+/// [`ProjectKernelError::InvalidChange`]; any other ID itself.
+pub(crate) fn opening_of_value<'s>(
+    snapshot: &'s ProjectSnapshot,
+    entity_id: &'s str,
+    key: &str,
+) -> Result<&'s str, ProjectKernelError> {
+    match promoted_part(snapshot, entity_id) {
+        None => Ok(entity_id),
+        Some((detail, host)) if detail.has(key) => Ok(host.id()),
+        Some((detail, _)) => Err(ProjectKernelError::invalid_change(format!(
+            "{key} is no value of the detail {}",
+            detail.name()
+        ))),
+    }
+}
+
+/// The same as [`promoted_from`] by the ID of the `part`; `None` for another 3D Object, too.
+fn promoted_part<'s>(
+    snapshot: &'s ProjectSnapshot,
+    entity_id: &str,
+) -> Option<(&'static OpeningDetail, &'s Object3d)> {
+    let object = snapshot
+        .first_object(entity_id)
+        .filter(|object| object.kind() == &ComponentKind::Part)?;
+    promoted_from(snapshot, record_of(snapshot, object)?)
+}
+
 /// The promoted details of the opening `host_id` of `snapshot`, each with its `part`, in the
 /// order of the snapshot. Of two `part` of one detail, a Validation Error, only the first.
 pub(crate) fn parts_of<'s>(
@@ -338,7 +388,8 @@ pub(crate) fn own_values<'j>(snapshot: &ProjectSnapshot, json: &'j Value) -> Cow
 /// Edits the opening `entity_id` in `edits`: `edit` gets it as [`own_values`] gives it, as
 /// edited so far, and what it leaves there is written where each value is stored: those of a
 /// promoted detail into its `part`, which keeps an empty object without any, the rest into the
-/// record of the opening. Of an opening with a `part` only the records that change are edited.
+/// record of the opening. The [`HOST_POSITION`] of a `part` with values follows where they stand
+/// now. Of an opening with a `part` only the records that change are edited.
 /// `None` if there is no such 3D Object or its record is no JSON.
 pub(crate) fn edit_values<R>(
     edits: &mut RecordEdits<'_>,
@@ -360,7 +411,11 @@ pub(crate) fn edit_values<R>(
         .collect::<Vec<_>>();
     let mut full = assembled(&host, &of_details);
     let result = edit(&mut full);
-    for (detail, id, before) in parts {
+    let positions = parts
+        .iter()
+        .map(|(detail, ..)| position_of(&full, detail))
+        .collect::<Vec<_>>();
+    for ((detail, id, before), position) in parts.into_iter().zip(positions) {
         let values = full
             .get_mut("parameters")
             .and_then(Value::as_object_mut)
@@ -372,6 +427,9 @@ pub(crate) fn edit_values<R>(
                 Value::Object(Map::new())
             });
             parameters.insert(detail.field.to_string(), values);
+            if let (Some(stored), Some(position)) = (parameters.get_mut(HOST_POSITION), position) {
+                *stored = Value::from(position);
+            }
         }
         if part != before {
             *edits.object_mut(id)? = part;
@@ -381,6 +439,14 @@ pub(crate) fn edit_values<R>(
         *edits.object_mut(entity_id)? = full;
     }
     Some(result)
+}
+
+/// Where the values of `detail` stand among the parameters of the opening `json`.
+fn position_of(json: &Value, detail: &OpeningDetail) -> Option<usize> {
+    json.get("parameters")?
+        .as_object()?
+        .keys()
+        .position(|key| key == detail.field)
 }
 
 /// The opening `json` of `snapshot` once `detail` is promoted, and the `parameters` of the new
@@ -401,11 +467,7 @@ pub(crate) fn split_off(
     let values = match values {
         Some(Value::Object(values)) => {
             // Among all its parameters, so also those of the details promoted before.
-            let position = own_values(snapshot, json)
-                .get("parameters")?
-                .as_object()?
-                .keys()
-                .position(|key| key == detail.field)?;
+            let position = position_of(&own_values(snapshot, json), detail)?;
             parameters.insert(HOST_POSITION.to_string(), Value::from(position));
             values
         }
@@ -416,47 +478,49 @@ pub(crate) fn split_off(
     Some((host, Value::Object(parameters)))
 }
 
-/// The opening `json` of `snapshot` once the `part` `part_id` is taken back: with its values
-/// where they stood before they were promoted. A `part` without any, promoted from an opening
-/// without any, leaves nothing, but for a sill the opening would then no longer have, which
-/// stays on. An opening with another `part` of the same detail keeps the values of that one.
-pub(crate) fn taken_back(snapshot: &ProjectSnapshot, json: &Value, part_id: &str) -> Value {
+/// The opening `json` of `snapshot` once those of its `part` among `part_ids` are taken back:
+/// with their values where they stood before they were promoted. A `part` without any, promoted
+/// from an opening without any, leaves nothing, but for a sill the opening would then no longer
+/// have, which stays on. A detail another `part` still holds keeps the values of that one.
+pub(crate) fn taken_back(
+    snapshot: &ProjectSnapshot,
+    json: &Value,
+    part_ids: &BTreeSet<&str>,
+) -> Value {
     let Some(host_id) = string_field(json, "id") else {
         return json.clone();
     };
-    let parts = parts_of(snapshot, host_id);
-    let Some((taken, record)) = parts
-        .iter()
-        .find(|(_, part)| part.id() == part_id)
-        .and_then(|(detail, part)| Some((*detail, record_of(snapshot, part)?)))
-    else {
-        return json.clone();
-    };
-    let twice = snapshot
+    let held_on: Vec<_> = snapshot
         .objects_hosted_by([host_id])
-        .filter(|object| object.id() != part_id && object.kind() == &ComponentKind::Part)
-        .filter_map(|object| record_of(snapshot, object))
-        .any(|other| detail_of_part(other) == Some(taken));
-    if twice {
+        .filter(|object| object.kind() == &ComponentKind::Part && !part_ids.contains(object.id()))
+        .filter_map(|object| detail_of_part(record_of(snapshot, object)?))
+        .collect();
+    let (taken, kept): (Vec<_>, Vec<_>) = parts_of(snapshot, host_id)
+        .into_iter()
+        .partition(|(detail, part)| part_ids.contains(part.id()) && !held_on.contains(detail));
+    if taken.is_empty() {
         return json.clone();
     }
     let mut full = own_values(snapshot, json).into_owned();
-    let nothing_to_leave = taken.values(record).is_none_or(Map::is_empty)
-        && record["parameters"].get(HOST_POSITION).is_none();
     if let Some(parameters) = full.get_mut("parameters").and_then(Value::as_object_mut) {
-        for (detail, part) in &parts {
-            if part.id() != part_id {
-                parameters.shift_remove(detail.field);
-            }
+        for (detail, _) in kept {
+            parameters.shift_remove(detail.field);
         }
     }
-    if nothing_to_leave {
+    for (detail, part) in taken {
+        let nothing_to_leave = record_of(snapshot, part).is_some_and(|record| {
+            detail.values(record).is_none_or(Map::is_empty)
+                && record["parameters"].get(HOST_POSITION).is_none()
+        });
+        if !nothing_to_leave {
+            continue;
+        }
         let mut without = full.clone();
         if let Some(parameters) = without.get_mut("parameters").and_then(Value::as_object_mut) {
-            parameters.shift_remove(taken.field);
+            parameters.shift_remove(detail.field);
         }
-        if taken.is_in(&with_type(snapshot, &without)) {
-            return without;
+        if detail.is_in(&with_type(snapshot, &without)) {
+            full = without;
         }
     }
     full

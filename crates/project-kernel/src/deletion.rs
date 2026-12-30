@@ -1,11 +1,12 @@
 //! „Löschen“: 3D Objects go together with everything that sits in them through
-//! `references.hostRef`, at any depth (Verschachtelung). Annotation Objects and View
+//! `references.hostRef`, at any depth (Verschachtelung). A promoted detail (`part`, ADR 0022) is
+//! taken back: its window or door stays and gets its values (#644). Annotation Objects and View
 //! Overrides that refer to a deleted 3D Object stay; validation warns them as orphaned.
 //! A wall connected to a deleted wall loses that connection (Verknüpfung).
 
 use std::collections::BTreeSet;
 
-use crate::component::opening::details::{promoted_detail_stays, promoted_from};
+use crate::component::opening::details::{promoted_from, taken_back};
 use crate::connection::RecordEdits;
 use crate::id_counters::IdAssignment;
 use crate::representation::object_json;
@@ -14,12 +15,11 @@ use crate::{ChangedRecord, ProjectKernelError, ProjectSnapshot};
 /// The records „Löschen“ of the 3D Objects `ids` deletes, by path: theirs and those of
 /// every 3D Object whose `references.hostRef` names a deleted one, level by level until
 /// none is added. Then the records of the walls that lose their connection to a deleted
-/// wall, and `id-counters.json`, if a counter is below the number of a deleted
-/// ID, so that this ID never comes back. No ID, an unknown one or one of another kind of
+/// wall and of the windows and doors that stay without a deleted `part` and get its values,
+/// and `id-counters.json`, if a counter is below the number of a deleted ID, so that this ID
+/// never comes back. No ID, an unknown one or one of another kind of
 /// Project Entity (in M2 also an Annotation Object) is a
-/// [`ProjectKernelError::InvalidChange`] naming it. A promoted detail (`part`, ADR 0022) goes
-/// only with its host: alone, the opening would lose the values of a detail it keeps, so that
-/// is [`ProjectKernelError::Refused`]. One that has no fitting host can be deleted.
+/// [`ProjectKernelError::InvalidChange`] naming it.
 pub(crate) fn delete_objects(
     snapshot: &ProjectSnapshot,
     ids: &[String],
@@ -60,15 +60,6 @@ pub(crate) fn delete_objects(
         deleted.extend(hosted);
     }
 
-    for id in &deleted {
-        if let Some((detail, host)) =
-            object_json(snapshot, id).and_then(|json| promoted_from(snapshot, json))
-            && !deleted.contains(host.id())
-        {
-            return Err(promoted_detail_stays(host.id(), detail, id));
-        }
-    }
-
     let mut counters = IdAssignment::new(snapshot);
     for id in &deleted {
         counters.retire(id);
@@ -80,9 +71,26 @@ pub(crate) fn delete_objects(
         .map(|object| ChangedRecord::new(snapshot, object.record_path(), None))
         .collect::<Vec<_>>();
 
-    let mut partners = RecordEdits::new(snapshot);
-    partners.remove_connections_to(&deleted);
-    records.extend(partners.into_changed_records());
+    let mut staying = RecordEdits::new(snapshot);
+    staying.remove_connections_to(&deleted);
+    let openings = deleted
+        .iter()
+        .filter_map(|id| promoted_from(snapshot, object_json(snapshot, id)?))
+        .map(|(_, host)| host.id())
+        .filter(|host| !deleted.contains(host))
+        .collect::<BTreeSet<_>>();
+    for id in openings {
+        let Some(before) = object_json(snapshot, id) else {
+            continue;
+        };
+        let after = taken_back(snapshot, before, &deleted);
+        if after != *before
+            && let Some(json) = staying.object_mut(id)
+        {
+            *json = after;
+        }
+    }
+    records.extend(staying.into_changed_records());
     records.extend(counters.changed_record());
     Ok(records)
 }

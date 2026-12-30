@@ -3,6 +3,8 @@
 //! own, and goes back into its host. Where its values stand meanwhile says
 //! `component/opening/details.rs`; the window looks the same before and after.
 
+use std::collections::BTreeSet;
+
 use serde_json::json;
 
 use crate::component::opening::details::{
@@ -132,7 +134,7 @@ pub(crate) fn demote_part(
     };
 
     let mut records = vec![ChangedRecord::new(snapshot, object.record_path(), None)];
-    let after = taken_back(snapshot, before, entity_id);
+    let after = taken_back(snapshot, before, &BTreeSet::from([entity_id]));
     if after != *before {
         records.push(ChangedRecord::new(
             snapshot,
