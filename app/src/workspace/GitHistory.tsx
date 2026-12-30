@@ -8,6 +8,9 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useDialogFor, useLayoutContract } from "../layout/contract";
+import { useAnswerEffect, useLoad, useProject } from "../project/ProjectContext";
+import { BRANCHES } from "../project/questions";
+import { useKeptState } from "../project/useKeptState";
 import { CHANGES_PANEL } from "./ChangesPanel";
 import { CommitHover, useCommitHover } from "./CommitHover";
 import { CommitText } from "./CommitText";
@@ -15,7 +18,6 @@ import { ContextMenu } from "./ContextMenu";
 import { NewBranchDialog, SwitchChangesDialog } from "./GitBranches";
 import { historyLanes, type HistoryRow } from "./HistoryLanes";
 import { useOpenModelCommit } from "./ModelCommitDialog";
-import type { WorkingChangesLoader } from "./WorkingChangesSource";
 
 /** The id of the dialog „Branch hier anlegen“ with the layout contract. */
 export const NEW_BRANCH_AT_DIALOG = "new-branch-at";
@@ -49,9 +51,8 @@ type Loaded =
       readonly commits: readonly HistoryCommit[];
       /** Whether the last page is loaded. */
       readonly complete: boolean;
-      /** The current branch, and whether the project has Working Changes. */
+      /** The current branch. */
       readonly current: string | null;
-      readonly workingChanges: boolean;
     };
 
 /**
@@ -75,25 +76,26 @@ type Loaded =
  * ({@link CommitHover}), the keyboard focus on its title at once; `github` is the page of the
  * repository on GitHub, for „Auf GitHub öffnen“ there, `null` without one.
  *
- * The first {@link HISTORY_PAGE_SIZE} commits load with every new loader `loadWorkingChanges`,
- * so after every change, switch, new branch and Model Commit; further pages load when the
- * end of the list comes into view, or with „Weitere Commits laden“.
+ * The first {@link HISTORY_PAGE_SIZE} commits load after every switch, new branch, merge, Pull and
+ * Model Commit, not after a change of the model; further pages load when the end of the list
+ * comes into view, or with „Weitere Commits laden“. Whether the project `hasWorkingChanges`, which
+ * the mark needs, comes with the state itself (#629).
  */
 export function GitHistory({
-  project,
-  loadWorkingChanges,
+  hasWorkingChanges,
   onChanged,
   onCompare,
   github,
 }: {
-  project: ProjectState;
-  loadWorkingChanges: WorkingChangesLoader;
+  hasWorkingChanges: boolean;
   onChanged: (state: ProjectState) => void;
   onCompare: (commitId: string) => string | null;
   github: string | null;
 }) {
   const backend = useBackend();
+  const load = useLoad();
   const contract = useLayoutContract();
+  const idAliases = useProject(idAliasesOf);
   // The tab compared from the context menu, shown once its Compare Mode is registered.
   const [compared, setCompared] = useState<string | null>(null);
   useEffect(() => {
@@ -103,7 +105,7 @@ export function GitHistory({
       setCompared(null);
     }
   }, [contract, compared]);
-  const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
+  const [loaded, setLoaded] = useKeptState<Loaded>({ kind: "loading" });
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [menu, setMenu] = useState<{ x: number; y: number; commit: HistoryCommit } | null>(null);
   // Whether a page is on its way, so the end of the list does not ask twice.
@@ -113,15 +115,14 @@ export function GitHistory({
   // Whether the focus comes from the pointer, which opens no hover at once.
   const pressed = useRef(false);
 
-  useEffect(() => {
+  useAnswerEffect(["repository"], () => {
     // Only the answer for the newest state counts.
     let current = true;
     loading.current = true;
     void Promise.all([
       backend.history(0, HISTORY_PAGE_SIZE),
-      backend.branches(),
-      loadWorkingChanges(),
-    ]).then(([history, branches, changes]) => {
+      load(BRANCHES),
+    ]).then(([history, branches]) => {
       loading.current = false;
       if (!current) {
         return;
@@ -135,13 +136,12 @@ export function GitHistory({
         commits: history.data,
         complete: history.data.length < HISTORY_PAGE_SIZE,
         current: currentBranch(branches.status === "ok" ? branches.data : []),
-        workingChanges: changes.status === "ok" && changes.data.entries.length > 0,
       });
     });
     return () => {
       current = false;
     };
-  }, [backend, loadWorkingChanges]);
+  }, [backend, load, setLoaded]);
 
   const loadMore = useCallback(async () => {
     if (loading.current || loaded.kind !== "loaded" || loaded.complete) {
@@ -162,7 +162,7 @@ export function GitHistory({
           : now,
       );
     }
-  }, [backend, loaded]);
+  }, [backend, loaded, setLoaded]);
 
   const openModelCommit = useOpenModelCommit();
 
@@ -246,7 +246,7 @@ export function GitHistory({
     });
   // The newest commit of the current branch carries the mark of the Working Changes.
   const head =
-    loaded.workingChanges && loaded.current !== null
+    hasWorkingChanges && loaded.current !== null
       ? loaded.commits.findIndex((commit) => commit.branches.includes(loaded.current ?? ""))
       : -1;
 
@@ -303,7 +303,7 @@ export function GitHistory({
                       }}
                       onClick={() => toggle(commit.id)}
                     >
-                      <CommitText text={commit.title} aliases={project.idAliases} />
+                      <CommitText text={commit.title} aliases={idAliases} />
                     </button>
                     <BranchTags commit={commit} />
                   </div>
@@ -314,7 +314,7 @@ export function GitHistory({
                     <div className="git-commit-details">
                       {commit.description === "" ? null : (
                         <p>
-                          <CommitText text={commit.description} aliases={project.idAliases} />
+                          <CommitText text={commit.description} aliases={idAliases} />
                         </p>
                       )}
                       {commit.warnings.length === 0 ? null : (
@@ -344,7 +344,7 @@ export function GitHistory({
             hasBranches(hover.shown.commit) ? <BranchTags commit={hover.shown.commit} /> : null
           }
           github={github}
-          aliases={project.idAliases}
+          aliases={idAliases}
           onEnter={hover.stay}
           onLeave={hover.leave}
           onClose={hover.close}
@@ -374,6 +374,8 @@ export function GitHistory({
     </>
   );
 }
+
+const idAliasesOf = (project: ProjectState) => project.idAliases;
 
 /**
  * The names of the branches at `commit`, the local ones first, then the remote-tracking ones

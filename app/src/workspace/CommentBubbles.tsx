@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useCallback } from "react";
 
 import type {
   CommentThread,
@@ -6,11 +6,14 @@ import type {
   ProjectStorey,
   SceneOpening,
   SceneSlab,
+  SceneStair,
   SceneWall,
   StoreyScene,
 } from "../backend/BackendClient";
-import { useBackend } from "../backend/BackendContext";
-import { useProject, useProjectEffect } from "../project/ProjectContext";
+import { middleOf } from "../plan/WalkingLine";
+import { useAnswerEffect, useLoad, useProject } from "../project/ProjectContext";
+import { COMMENT_THREADS } from "../project/questions";
+import { useKeptState } from "../project/useKeptState";
 import type { ProjectPoint, ViewportCamera } from "../viewport";
 import "./CommentBubbles.css";
 
@@ -18,11 +21,11 @@ import "./CommentBubbles.css";
  * The speech bubbles of the open Comment Threads in the floor plan of `storey` (#388): one
  * at the middle of the first component of a thread that the project still has, if that
  * stands on this Storey; a resolved thread has none. `camera` is what the plan shows, so the
- * bubbles follow every zoom and move; a new state of the project loads the threads anew and the
+ * bubbles follow every zoom and move; a change of the comments loads the threads anew and the
  * bubble follows its component to the new scene. A click goes to `onShow` with the ID of the thread.
  * The layer lets every click through but the bubbles'.
  */
-export function CommentBubbles({
+export const CommentBubbles = memo(function CommentBubbles({
   storey,
   camera,
   onShow,
@@ -32,12 +35,11 @@ export function CommentBubbles({
   camera: ViewportCamera | null;
   onShow: (threadId: string) => void;
 }) {
-  const backend = useBackend();
-  const scenes = useProject(scenesOf);
-  const [threads, setThreads] = useState<readonly CommentThread[]>([]);
-  useProjectEffect(() => {
+  const load = useLoad();
+  const [threads, setThreads] = useKeptState<readonly CommentThread[]>([]);
+  useAnswerEffect(["comments"], () => {
     let current = true;
-    void backend.commentThreads().then((result) => {
+    void load(COMMENT_THREADS).then((result) => {
       if (current && result.status === "ok") {
         setThreads(result.data);
       }
@@ -45,11 +47,14 @@ export function CommentBubbles({
     return () => {
       current = false;
     };
-  }, [backend]);
+  }, [load]);
 
-  const bubbles = useMemo(
-    () => bubblesOf(threads, scenes, storey.id),
-    [threads, scenes, storey.id],
+  // Only where they stand, so that no other component moves them.
+  const bubbles = useProject(
+    useCallback(
+      (project: ProjectState) => bubblesOf(threads, project.scenes, storey.id),
+      [threads, storey.id],
+    ),
   );
   if (camera === null) {
     return null;
@@ -82,9 +87,7 @@ export function CommentBubbles({
       ))}
     </div>
   );
-}
-
-const scenesOf = (project: ProjectState): readonly StoreyScene[] => project.scenes;
+});
 
 /**
  * The bubbles on the Storey `storeyId`: of each open thread the first component in
@@ -111,17 +114,18 @@ function bubblesOf(
   });
 }
 
-/** What {@link placeOf} needs of a scene: its walls, windows and doors and slabs. */
+/** What {@link placeOf} needs of a scene: its walls, windows and doors, slabs and stairs. */
 export interface PlacingScene {
   readonly walls: readonly SceneWall[];
   readonly openings?: readonly SceneOpening[] | null;
   readonly slabs?: readonly SceneSlab[] | null;
+  readonly stairs?: readonly SceneStair[] | null;
 }
 
 /**
  * Where the component `entityId` stands in `scene`, in project coordinates: the middle of
- * the ends of a window or door, of the axis of a wall, the centre of the area of a slab;
- * `null` for another component or one the scene lacks.
+ * the ends of a window or door, of the axis of a wall, the centre of the area of a slab, halfway
+ * along the Walking Line of a stair; `null` for another component or one the scene lacks.
  */
 export function placeOf(scene: PlacingScene, entityId: string): ProjectPoint | null {
   const opening = scene.openings?.find((candidate) => candidate.entityId === entityId);
@@ -131,7 +135,11 @@ export function placeOf(scene: PlacingScene, entityId: string): ProjectPoint | n
     return { x: (ends[0][0] + ends[1][0]) / 2, y: (ends[0][1] + ends[1][1]) / 2 };
   }
   const slab = scene.slabs?.find((candidate) => candidate.entityId === entityId);
-  return slab === undefined ? null : centroidOf(slab);
+  if (slab !== undefined) {
+    return centroidOf(slab);
+  }
+  const stair = scene.stairs?.find((candidate) => candidate.entityId === entityId);
+  return stair === undefined ? null : middleOf(stair.walkingLine);
 }
 
 /**

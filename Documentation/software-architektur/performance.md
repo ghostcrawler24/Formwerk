@@ -89,7 +89,7 @@ Die fünf Hauptursachen:
 | 2 | Es läuft ein Debug-Build ohne Optimierung (`target/debug/formwerk-desktop.exe`, kein Profil im Workspace) | [Cargo.toml](../../Cargo.toml) |
 | 3 | Jede Aktion liefert den ganzen `ProjectState` mit allen Meshes zurück, als JSON-Zahlenlisten, jedes Mesh doppelt (Geschoss + 3D) (behoben mit #623: der Zustand nennt die Meshes nur noch, Abschnitt 4.1) | [state.rs:20-60](../../crates/application-orchestrator/src/state.rs#L20-L60), [changes.rs:114-135](../../crates/application-orchestrator/src/changes.rs#L114-L135) |
 | 4 | Das Frontend verwirft bei jedem neuen Zustand alle three.js-Objekte und baut sie neu, inkl. `EdgesGeometry` und Schraffuren | [ModelViewport.ts:489](../../app/src/viewport/ModelViewport.ts#L489), [Viewport.ts:429](../../app/src/viewport/Viewport.ts#L429) |
-| 5 | Der Grundriss baut sogar bei **jeder Zoom-Stufe** alles neu (Schraffuren, Strichlinien, Triangulierung, Materialien; seit #505 einmal nach dem Zoomen, Abschnitt 7.2), mit einem Mesh und Material pro Linie (Kapitel 7) | [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213), [Viewport.ts:1310](../../app/src/viewport/Viewport.ts#L1310) |
+| 5 | Der Grundriss baut sogar bei **jeder Zoom-Stufe** alles neu (Schraffuren, Strichlinien, Triangulierung, Materialien; seit #505 einmal nach dem Zoomen; behoben mit #660, Abschnitt 7.2), mit einem Mesh und Material pro Linie (Kapitel 7) | [Viewport.ts:1213](../../app/src/viewport/Viewport.ts#L1213), [Viewport.ts:1310](../../app/src/viewport/Viewport.ts#L1310) |
 
 ---
 
@@ -781,17 +781,11 @@ flowchart TD
     zu laden; sonst bleibt es bei 0× / 0×. Das Schema bestimmen heißt, `HEAD` und den schon
     geladenen Record `branch-codes.json` zu lesen: rund 6 ms bei 2513 Records im Debug-Build,
     unter 1 % der 680 ms, die `working_changes` dort insgesamt braucht.
-  - **Abweichung von Abschnitt 11:** Die Working Changes kommen **nicht** mit dem Zustand. Die UI
-    ruft `workingChanges()` weiter selbst auf; das ändert die Schnittstelle und gehört zu M27.
-  - **Oberfläche:** Zwei Aufrufe je Schritt kamen von zwei Teilen des Panels *Git*, der Liste
-    *Changes* und dem Verlauf mit seiner Markierung. Beide teilen sich jetzt den laufenden
-    Aufruf (`useWorkingChangesLoader` in
-    [WorkingChangesSource.ts](../../app/src/workspace/WorkingChangesSource.ts)); eine fertige
-    Antwort wird nicht aufgehoben, damit keine Liste veraltet.
   - Dass Einträge, Reihenfolge und `commitBlocked` die eines frischen Ladens sind, prüft der
-    Orchestrator der Tests bei **jedem** Aufruf in allen Testprogrammen
-    (`set_after_working_changes`, `assert_fresh_working_changes` in `tests/support`).
-  - Richtwert je Aufruf (Release, generierte Projekte, Median, Rechner unter Last): 1000 Elemente
+    Orchestrator der Tests bei **jedem** Aufruf und seit #629 bei jedem Zustand in allen
+    Testprogrammen (`set_after_working_changes`, `assert_fresh_working_changes` in
+    `tests/support`).
+  - Richtwert je Aufruf (vor #629) (Release, generierte Projekte, Median, Rechner unter Last): 1000 Elemente
     0,9 s → 0,11 s, 2500 Elemente 2,9 s → 0,3 s. Was bleibt, ist fast nur der Gang durch den
     Ordner (0,08–0,16 s bzw. 0,23–0,37 s); alle Dateien zu lesen kostete dort 0,2–0,3 s bzw.
     0,6–0,8 s.
@@ -802,6 +796,36 @@ flowchart TD
     1,7–2,6 s, Dateien schreiben 3,7–4,9 s, Blobs aus Git lesen 1,6–2,3 s, Laden 0,8–1,5 s;
     Umbenennen nur 0,01 s. Dieselben Bytes in **eine** Datei zu schreiben dauert 0,01 s, es liegt
     also am Preis je Datei (Dateisystem und Virenscanner, nicht getrennt gemessen).
+- **Working Changes mit jedem Zustand, gebaut
+  ([#629](https://github.com/ghostcrawler24/Formwerk/issues/629)).** Vorher rief das Panel *Git*
+  nach jedem Schritt `workingChanges()` auf, und das ging jedes Mal den Projektordner durch und
+  verglich alle Entities.
+  - Jeder `ProjectState` trägt `workingChanges`, denselben Typ wie die Antwort des Commands. Der
+    Command bleibt für andere Aufrufer, z. B. die Frage vor einem Pull.
+  - **Verglichen werden nur geänderte Dateien:** `summarize_checked_change` nimmt die Records, die
+    in beiden Ständen nicht dieselben sind (`records_changed_to`: gemeinsame Records erkennt es am
+    Zeiger, sonst am Text), und vergleicht nur deren Entities. Ist eine Datei unter `cad/` anders,
+    zählen alle CAD-Attribute, weil eine doppelte ID dort über Dateien hinweg gilt.
+  - **Nichts wird fortgeschrieben:** Verglichen wird immer der Stand jetzt mit dem des letzten
+    Commits, nicht mit den Working Changes davor. Darum kann nach Rückgängig, Branch-Wechsel, Merge,
+    Pull oder einem Commit neben Formwerk nichts veralten.
+  - Nach einer Änderung, einem Wechsel oder beim Öffnen steht der Stand gerade so auf der Platte;
+    niemand geht den Ordner dafür noch einmal durch. Nur `projectState()` (*Aktualisieren*) sieht im
+    Ordner nach und zeigt so auch Änderungen von Hand.
+  - Das erste gelöschte Bauteil braucht die Prüfung des Commit-Stands. Sie entsteht aus der des
+    offenen Stands (#632), geprüft wird nur, was seit dem Commit anders ist.
+  - **Ohne Git-Repository oder bei einem Git-Fehler** gilt die Änderung trotzdem: Der Zustand trägt
+    statt `workingChanges` den Grund als `workingChangesFailure`, und das Panel zeigt ihn.
+  - **Oberfläche:** Liste, Commit-Knopf und die Markierung im Verlauf lesen aus dem Projekt-Store.
+    Nach einem Model Commit holt der Workspace den Zustand neu (`useStateAfterCommit`). Remote,
+    Branches und Verlauf lädt das Panel nur nach, wenn sich das Repository geändert haben kann.
+  - Zufällige Folgen vergleichen mit der vollen Berechnung: `derived_after_change.rs` im Kernel und
+    `state_working_changes.rs` im Orchestrator (Änderung, Rückgängig, Commit, Branch, Merge, Pull,
+    Handänderung, Commit neben Formwerk).
+  - Gemessen am 30.12.2026 **vor** dem Umbau (Commit `c4e1e019`, Release, 5000 Bauteile, 20
+    Änderungen, neben anderen Läufen): eine Änderung 463 ms im Median (384 bis 664), der Aufruf
+    `workingChanges()` danach noch einmal 254 ms (216 bis 282), der erste 1357 ms. Dieser Aufruf
+    entfällt. Die Messung nach dem Umbau steht noch aus.
 
 ### 3.6 Fang auf Schnittpunkte ohne O(n²) pro Mausbewegung
 
@@ -1020,7 +1044,7 @@ flowchart TD
 `useSyncExternalStore`, ohne neue Abhängigkeit. Er hält den ganzen Zustand, nicht nur die Szene:
 Ansichten und Panels lesen aus derselben Quelle und zeigen so nie verschiedene Stände. Grundriss
 und 3D-View lesen ihre Szene selbst; der Rahmen (`Workspace`) rendert nach einer Änderung an
-Bauteilen nicht. Die Panels stellt #628 um.
+Bauteilen nicht.
 
 Weil jeder Zustand neu aus JSON kommt, ersetzt der Store gleich gebliebene Teile durch die Objekte
 von vorher. Schnittflächen, Umrisse und Linien nimmt er dabei nach dem Plan Key. Gemessen am
@@ -1033,6 +1057,44 @@ und zehn Linien; 16,5 MB JSON; Vitest unter Node, Median aus sieben Läufen, neb
 | nichts geändert | 65 ms | 239 ms |
 
 Zum Vergleich: `JSON.parse` desselben Zustands brauchte 191 bis 212 ms.
+
+**Gebaut ([#628](https://github.com/ghostcrawler24/Formwerk/issues/628)): Panels lesen nur, was sie
+zeigen, und fragen nur, was anders sein kann.** Der `BackendGuard` leitet aus den Change Entries ab,
+welche Antworten des Kerns eine Änderung betrifft; ohne diese Angabe (Branch-Wechsel, Pull, Merge,
+„Aktualisieren“) gelten alle. Fragen mehrere Panels dasselbe, geht ein Aufruf hinaus. Regeln in
+[app/README.md](../../app/README.md#projekt-store).
+
+Gezählt am 30.12.2026 im Test (`app/tests/panel-renders.test.tsx`, Mock, alle Panels eingehängt)
+nach dem Verschieben **einer Wand**, die einen Kommentar trägt:
+
+| Frage an den Kern | vorher | nachher | gefragt von |
+|---|---|---|---|
+| `componentList` | 1 | 1 | Bauteile, KI-Chat, Kommentare, Notizblock, 3D-View (geteilt) |
+| `parameterList` | 3 | 0 | KI-Chat, Kommentare, Notizblock |
+| `cadAttributes` | 3 | 0 | Suchen & Auswählen, Ebenen, Oberflächen-Katalog |
+| `commentThreads` | 2 | 0 | Kommentare, Kommentar-Blasen |
+| `notes` | 1 | 0 | Notizblock |
+| `aiOpenSet` | 1 | 0 | KI-Chat (1, solange Vorschläge offen sind) |
+| `remoteOnGithub` | 2 | 0 | Workspace, Kommentare |
+| `branches` | 5 | 0 | Workspace, Panel *Git* mit Verlauf (#629) |
+| `remote`, `history` | 2 | 0 | Panel *Git* (#629) |
+| `workingChanges` | 1 | 0 | Panel *Git*; kommt jetzt mit dem Zustand (#629) |
+| **Summe** | **21** | **1** | |
+| zusätzlich bei ausgewählter Wand | 3 | 1 | Infobox: `objectParameters` |
+| zusätzlich mit Remote auf GitHub: `knownGithubIssues` | 1 | 0 | Issues |
+
+| Panel | gerendert vorher | nachher |
+|---|---|---|
+| Topbar (Rückgängig) | 1 | 1 |
+| Git (zeigt die Wand in den Working Changes) | nicht gezählt | 1 |
+| Kommentar-Blasen (die Blase wandert mit) | 4 | 1 |
+| Bauteile | 3 | 0 |
+| Suchen & Auswählen, Ebenen, Oberflächen-Katalog, Kommentare, Notizblock, KI-Chat, Statusleiste | je 2 | 0 |
+| Prüfung | 1 | 0 |
+
+Eine **gelöschte** Wand rendert jedes Panel, das Bauteile nennt, einmal; die Bauteil-Liste ein
+zweites Mal, weil die Virtualisierung danach andere Zeilen zeigt. Neue `parameterList`-Aufrufe
+bringt nur eine Änderung an Attributen oder Geschossen, deren Namen in den Listen stehen.
 
 **Umgesetzt (#626)** mit `@tanstack/react-virtual` 3.15.5 und dessen `@tanstack/virtual-core` 3.22.3
 (beide MIT, ohne weitere Abhängigkeiten):
@@ -1298,20 +1360,26 @@ flowchart TD
 ```
 
 Was den Grundriss bis M26 **komplett** neu baute (Spalte *Neu gebaut*) und was seit
-[#625](https://github.com/ghostcrawler24/Formwerk/issues/625) im Frontend noch gebaut wird:
+[#625](https://github.com/ghostcrawler24/Formwerk/issues/625) und
+[#660](https://github.com/ghostcrawler24/Formwerk/issues/660) im Frontend noch gebaut wird:
 
-| Auslöser | Stelle | Neu gebaut (bis M26) | Seit #625 im Frontend |
+| Auslöser | Stelle | Neu gebaut (bis M26) | Seit #625 und #660 im Frontend |
 |---|---|---|---|
 | jede Änderung, Undo, Branch-Wechsel | `setScene` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | Backend + Frontend, alle Geschosse | nur Bauteile mit neuem Plan Key |
-| Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, seit M26 einmal 150 ms nach dem letzten Ereignis | nur Linien, deren Breite sich ändert (dünner als 1 px, oder *Dünne Linien*) |
-| Vergleichsmodus | `setComparison` | alles im Frontend | nichts, nur andere Materialien |
-| Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend | die Linien, deren Breite sich ändert |
-| Papiermassstab | `setPaperScale` | alles im Frontend | Schraffuren und Striche mit Längen auf Papier, Linien mit neuer Breite; keine Flächen |
+| Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, seit M26 einmal 150 ms nach dem letzten Ereignis | nichts, nur Werte des Shaders |
+| Vergleichsmodus | `setComparison` | alles im Frontend | nichts, nur andere Materialien und Farben im Puffer der Linien |
+| Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend | nichts, nur ein Wert des Shaders |
+| Papiermassstab | `setPaperScale` | alles im Frontend | Schraffuren mit Längen auf Papier (bis #661); keine Linien, keine Flächen |
 | Stiftset, Umbau-Filter | Backend-Command → neuer Zustand | Backend + Frontend | Bauteile mit neuem Plan Key |
 
 Pan (Verschieben) baut nichts neu, nur das Raster. Das ist gut.
 
 ### 7.2 Hauptproblem: Zoomen baut alles neu
+
+> **Gebaut** ([#660](https://github.com/ghostcrawler24/Formwerk/issues/660), M29): Zoomen baut und schreibt keine
+> Geometrie mehr. Breite und Striche rechnet der Shader, die Übergangslösung mit 150 ms ist weg.
+> Belegt ist das durch die Zähler in Vitest. **Noch offen:** die Zeiten und der Bildvergleich an
+> `Test-8` im Fenster. Der Rest dieses Abschnitts beschreibt den Stand bis M28.
 
 Schraffurabstände, Strichlängen und Stiftbreiten hängen vom **Papiermassstab** ab, nicht vom
 Zoom (`hatchLength`, `dashLength`, `penWidth` in
@@ -1353,27 +1421,33 @@ sequenceDiagram
 
 **Lösung:**
 
-- **Linienbreite im Shader:** Die Geometrie jeder Linie einmal in Metern bauen. Jeder Vertex
-  trägt Start, Ende, Seite (±1) und Stiftbreite in mm. Der Vertex-Shader rechnet die Breite:
+- **Linienbreite im Shader (gebaut mit #660):** Die Geometrie jeder Linie einmal in Metern bauen. Jeder Vertex
+  trägt Lage, Richtung, Ende und Seite (±1) und Stiftbreite in mm. Der Vertex-Shader rechnet die Breite:
   `max(stiftbreite_mm × papiermassstab / 1000, 1 px / pixelsPerMetre)`. Zoomen setzt dann nur
-  noch ein Uniform. Vorbild: `LineSegments2` / `LineMaterial` aus three.js (mit
-  `worldUnits`), oder ein eigenes `ShaderMaterial`.
-- **Übergang bis dahin (gebaut mit M26, #505):** Maßstab und Mitte ändern sich mit dem
+  noch ein Uniform. Gebaut als eigenes `ShaderMaterial` (`plan2d/LineMaterials.ts`). Auch die
+  Linien der Schraffuren laufen hindurch, ihre Stücke schneidet bis #661 noch JavaScript.
+- **Übergang bis dahin (M26, #505; der verzögerte Neubau entfiel mit #660, das Bündeln der Kamera
+  bleibt):** Maßstab und Mitte ändern sich mit dem
   Ereignis, die Kamera (samt Raster, Zeiger und Vorschau) folgt höchstens einmal pro Frame
   über `requestAnimationFrame`, und den Grundriss baut `#drawPlan` einmal 150 ms nach dem
   letzten Zoom-Ereignis neu. Die Linien sind bis dahin kurz zu dick oder zu dünn, dafür
   flüssig. Ein neuer Zustand, ein Stiftset oder ein Wechsel der Darstellung baut sofort und
-  hebt den wartenden Neubau auf.
+  hebt den wartenden Neubau auf. Seit #660 folgt die Breite der Linien der Kamera im selben Frame.
 
 ### 7.3 Draw Calls, Materialien, Transparenz
 
-Heute bekommt jede Linie ein eigenes Mesh, seit #625 mit einem `MeshBasicMaterial` je Farbe und
+> **Gebaut davon** ([#660](https://github.com/ghostcrawler24/Formwerk/issues/660)): Alle Linien eines
+> Geschosses sind **ein** Puffer und ein Draw Call, die Hervorhebung ist ein zweiter Index darauf.
+> Eine Schraffur kostet einen Draw Call statt zwei. Flächen und Pick-Flächen sind weiter ein Teil je
+> Fläche, mit zwei Draw Calls; sie folgen mit #661 und #663.
+
+Bis #660 bekam jede Linie ein eigenes Mesh, seit #625 mit einem `MeshBasicMaterial` je Farbe und
 Deckkraft statt je Linie (`PlanShapes.ts`), alle mit `transparent: true`. Alle Striche einer Linie
 und alle Linien einer Schraffur sind je ein Mesh. three.js sortiert transparente Objekte in **jedem** Frame; bei Tausenden
 Teilen kostet schon das Sortieren Zeit, dazu kommen Tausende Draw Calls. Dazu zeichnet three.js jedes
 Mesh, dessen Material durchsichtig und zweiseitig ist (`DoubleSide` ohne `forceSinglePass`),
 **zweimal**, erst die Rück-, dann die Vorderseite: Heute kostet jedes Teil des Grundrisses zwei Draw
-Calls. Ein `ShaderMaterial` hat `forceSinglePass` von Haus aus.
+Calls. Die Linien setzen `forceSinglePass`.
 
 ```mermaid
 %%{init: {'theme': 'dark'}}%%
@@ -1421,9 +1495,14 @@ Festgelegt mit [#658](https://github.com/ghostcrawler24/Formwerk/issues/658); ge
   so nicht am Zoom. Der Renderer lässt es weg; für den Abgleich mit `renderer.info.render.calls`
   nennt der Zähler deshalb zusätzlich die Aufrufe aller Quellen im Ausschnitt.
 - **Neu gebaute Geometrien** sind alle, die seit dem letzten Rücksetzen dazugekommen sind, auch
-  wieder verworfene. Zahlen, die in einem Puffer am Ort überschrieben werden, sieht der Zähler nicht.
+  wieder verworfene.
+- **Geschriebene Bereiche** (seit #660) stehen daneben: `written` zählt die Bereiche eines Puffers,
+  die am Ort ganz neu geschrieben wurden, `painted` die, bei denen sich nur Farbe, Stift oder
+  Linientyp geändert hat.
+- **Der Puffer der Linien** ist so groß wie der Grundriss und wird immer gezeichnet, auch wenn gerade
+  keine Linie im Ausschnitt liegt.
 
-Ohne WebGL (Vitest) ist es dieselbe Zählung, nur ohne den Abgleich. Den Stand vor M29 hält
+Ohne WebGL (Vitest) ist es dieselbe Zählung, nur ohne den Abgleich. Den gebauten Stand hält
 `app/tests/plan-draw-count.test.ts` fest.
 
 ### 7.4 Schraffuren
@@ -1463,11 +1542,15 @@ flowchart TD
 
 ### 7.5 Linientypen (Strichlinien)
 
-Heute zerlegt `dashSegments` jede gestrichelte Linie in JavaScript in einzelne Striche, jeder
-Strich ein eigenes Rechteck. Ziel wie bei den Schraffuren: pro Vertex die **Lauflänge entlang
-der Linie** speichern, der Fragment-Shader verwirft die Lücken nach dem Muster (Uniform-Array
-oder Textur pro Linientyp). Dasselbe Prinzip nutzt die Vorschau schon mit `LineDashedMaterial`
-(`#dashedPreviewMaterial`). Ein Wechsel des Linientyps ist dann nur ein Attribut-Update.
+**Gebaut** ([#660](https://github.com/ghostcrawler24/Formwerk/issues/660)): Jeder Vertex trägt die
+**Lauflänge entlang der Linie**, der Fragment-Shader verwirft die Lücken nach dem Muster. Die Muster
+stehen in einer kleinen Textur, eine Zeile je Linientyp, in Längen auf Papier oder im Modell; ein
+anderer Papiermaßstab ändert sie nicht. Bis dahin zerlegte `dashSegments` jede gestrichelte Linie in
+JavaScript in einzelne Rechtecke. Wie dort wird jeder Strich erst auf sein Stück zugeschnitten und
+dann an beiden Enden um die halbe Breite verlängert. Reste bis 0,1 mm gelten als Rundung und werden
+nicht gezeichnet (bisher bis 1 nm), weil die Grafikkarte in float32 rechnet. Die Formel steht zum
+Prüfen auch in TypeScript und wird gegen `dashSegments` gehalten. Dass das Bild an den Enden der
+Striche gleich bleibt, belegt erst der Bildvergleich im Fenster.
 
 ### 7.6 Füllflächen und Pick-Flächen
 

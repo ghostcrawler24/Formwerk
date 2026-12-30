@@ -3,6 +3,11 @@
 //! component with its changed parameters. Before the first commit, the folder is compared
 //! with an empty project.
 //!
+//! Every state of the project carries them (#629, [`crate::ProjectState::working_changes`]). Only
+//! the records that are not the same in both states are compared, so after a change they cost what
+//! changed since the last commit, not the whole project; nothing is remembered from the Working
+//! Changes before.
+//!
 //! Both states are in memory (#500): the last commit as [`LastCommit`], made the first time it
 //! is needed after `HEAD` moved, and the project folder as the open project with its
 //! validation, as long as the folder holds its records ([`RecordFiles`]). Only after an edit by
@@ -56,7 +61,8 @@ pub(crate) struct LastCommit {
     /// `None` before the first commit, with an empty project.
     commit_id: Option<String>,
     snapshot: Arc<ProjectSnapshot>,
-    /// The kernel's validation of `snapshot`, once a deleted component needs it.
+    /// The kernel's validation of `snapshot`, once a deleted component needs it; made from that of
+    /// the project folder (#632).
     report: OnceCell<ValidationReport>,
 }
 
@@ -119,7 +125,7 @@ pub enum ChangedEntityKind {
 
 /// One changed parameter: its path below the record, joined with `.` (e.g.
 /// `parameters.height`), with its value before and after.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ParameterChange {
     pub path: String,
@@ -169,16 +175,27 @@ impl Orchestrator {
     /// is no open project, or the folder or the last commit could not be read.
     pub fn working_changes(&self) -> Result<WorkingChanges, OrchestratorError> {
         let open = self.current_project()?;
+        self.working_changes_of(open, self.is_on_disk(&open.snapshot))
+    }
+
+    /// The [`Self::working_changes`] of `open`, the open project or about to be, for its state
+    /// (#629). With `on_disk` the project folder holds its records, as after a change, and nobody
+    /// looks at the folder.
+    pub(crate) fn working_changes_of(
+        &self,
+        open: &OpenProject,
+        on_disk: bool,
+    ) -> Result<WorkingChanges, OrchestratorError> {
         let folder = open.snapshot.root();
-        let other = self.state_in_folder(open, self.is_on_disk(&open.snapshot))?;
+        let other = self.state_in_folder(open, on_disk)?;
         let (current, report) = open.state_or(other.as_deref());
         let committed = self.last_commit(folder, current)?;
-        let (summary, validations) =
-            summarize_checked_change(&committed.snapshot, &committed.report, current, report);
-        self.profiler.validated(validations);
+        let summary = self.profiler.compared(|| {
+            summarize_checked_change(&committed.snapshot, &committed.report, current, report)
+        });
         let changes = WorkingChanges {
             entries: summary.entries().iter().map(WorkingChange::from).collect(),
-            commit_blocked: commit_blocked(&self.report_for_commit(current, report)?)
+            commit_blocked: commit_blocked(&self.report_for_commit(open, current, report))
                 .map(|blocked| blocked.to_string()),
         };
         if let Some(hook) = &self.after_working_changes {
@@ -208,7 +225,7 @@ impl Orchestrator {
 
     /// Whether the project folder holds the records of the open state `snapshot`, see
     /// [`project_kernel::RecordFiles`].
-    fn is_on_disk(&self, snapshot: &ProjectSnapshot) -> bool {
+    pub(crate) fn is_on_disk(&self, snapshot: &ProjectSnapshot) -> bool {
         self.record_files.borrow_mut().hold(snapshot)
     }
 

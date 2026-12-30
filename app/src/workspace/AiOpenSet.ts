@@ -3,12 +3,13 @@ import { useCallback, useSyncExternalStore } from "react";
 import type { AiChatLine, AiOpenSet, AiPreview, BackendClient } from "../backend/BackendClient";
 import { useBackend, useMeshStore } from "../backend/BackendContext";
 import { keysOfMeshes, keysOfPlans, type MeshHold, type MeshStore } from "../backend/MeshStore";
+import { SUBJECTS, type Subject } from "../backend/Subjects";
 
 /**
  * The open AI Change Set of the project (Approval Mode, #223) as the workspace shows it: the
  * chat lists its entries, the floor plans and the 3D view draw its preview. One per backend,
  * shared by every component that reads it; {@link AiOpenSetStore.reload} reads it anew, which
- * the chat does after every order and every new state of the project.
+ * the chat does after every order and whenever a change may have touched it.
  */
 interface AiOpenSetStore {
   current: AiOpenSet | null;
@@ -22,6 +23,8 @@ interface AiOpenSetStore {
   readonly listeners: Set<() => void>;
   /** The number of the last reload, so that an older answer does not win. */
   loading: number;
+  /** How many reloads the backend has not answered yet. */
+  asking: number;
 }
 
 const stores = new WeakMap<BackendClient, AiOpenSetStore>();
@@ -29,7 +32,14 @@ const stores = new WeakMap<BackendClient, AiOpenSetStore>();
 function storeOf(backend: BackendClient): AiOpenSetStore {
   let store = stores.get(backend);
   if (store === undefined) {
-    store = { current: null, preview: null, hold: null, listeners: new Set(), loading: 0 };
+    store = {
+      current: null,
+      preview: null,
+      hold: null,
+      listeners: new Set(),
+      loading: 0,
+      asking: 0,
+    };
     stores.set(backend, store);
   }
   return store;
@@ -49,7 +59,10 @@ async function reload(backend: BackendClient, meshStore: MeshStore): Promise<voi
     store.preview = preview;
     store.listeners.forEach((listener) => listener());
   };
-  const openSet = await backend.aiOpenSet();
+  store.asking += 1;
+  const openSet = await backend.aiOpenSet().finally(() => {
+    store.asking -= 1;
+  });
   if (!newest()) {
     return;
   }
@@ -76,9 +89,17 @@ async function reload(backend: BackendClient, meshStore: MeshStore): Promise<voi
 export interface AiOpenSetState {
   /** `null` without one. */
   readonly openSet: AiOpenSet | null;
+  /**
+   * What a change can touch of it: nothing as long as there surely is none, since only an order
+   * opens one. A state that does not say what changed always counts.
+   */
+  readonly touchedBy: () => readonly Subject[];
   /** Reads it anew from the backend. */
   reload(): void;
 }
+
+/** What only changes with a state that does not say what changed. */
+const ONLY_UNKNOWN: readonly Subject[] = ["repository"];
 
 /** The open AI Change Set of the backend's project, as last read (see {@link AiOpenSetState}). */
 export function useAiOpenSet(): AiOpenSetState {
@@ -87,7 +108,11 @@ export function useAiOpenSet(): AiOpenSetState {
   const openSet = useSyncExternalStore(useSubscribe(store), () => store.current);
   const meshStore = useMeshStore();
   const read = useCallback(() => void reload(backend, meshStore), [backend, meshStore]);
-  return { openSet, reload: read };
+  const touchedBy = useCallback(
+    () => (store.current !== null || store.asking > 0 ? SUBJECTS : ONLY_UNKNOWN),
+    [store],
+  );
+  return { openSet, touchedBy, reload: read };
 }
 
 /** The preview of the open AI Change Set for the views, with all its meshes; `null` without one. */

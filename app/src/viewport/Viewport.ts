@@ -42,6 +42,7 @@ import {
   WebGLRenderer,
 } from "three";
 
+import { StairLayoutError, stairEdges, stairLayout } from "../plan/StairLayout";
 import { axisArc, referenceLinePoints } from "../plan/WallPlan";
 import {
   frameRendered,
@@ -64,7 +65,7 @@ import {
   type GestureState,
 } from "./Gestures";
 import { arrange } from "./Arrange";
-import { hitInRectangle, hitTest, type Hit, type HitBody } from "./HitTest";
+import { hitInRectangle, hitTest, type Hit, type HitBody, type HitStair } from "./HitTest";
 import { PointerLayer } from "./PointerLayer";
 import {
   AREA_OPACITY,
@@ -100,6 +101,7 @@ import type {
   ViewportOverlay,
   ViewportScene,
   ViewportSlab,
+  ViewportStair,
   ViewportWall,
 } from "./ViewportTypes";
 
@@ -117,8 +119,6 @@ const MIN_PIXELS_PER_METRE = 0.5;
 const MAX_PIXELS_PER_METRE = 20_000;
 /** The share of width or height the scene fills after {@link Viewport.showAll}. */
 const SHOW_ALL_FILL = 0.8;
-/** How long after the last zoom the floor plan is drawn anew, in ms. */
-const ZOOM_REDRAW_MILLISECONDS = 150;
 /** How opaque the fills of the underlay are: pale beside the scene. */
 const UNDERLAY_OPACITY = 0.3;
 /** How opaque the lines of the underlay are: thin, so a little stronger than its fills. */
@@ -152,7 +152,8 @@ export function viewportContent(element: Element): ViewportContent | undefined {
  * The three.js scene of the viewport in `element` (or `element` itself); `undefined` if there
  * is no viewport in it. For tests of what WebGL draws over what, which `viewportContent`
  * cannot tell: the preview lies in the group named `"preview"`, the reference lines in
- * `"referenceLines"`, a component in the group named by its ID.
+ * `"referenceLines"`, a component in the group named by its ID, the lines of all of them in the
+ * floor plan in `"planLines"`.
  */
 export function viewportScene(element: Element): Scene | undefined {
   for (const [host, viewport] of live) {
@@ -190,6 +191,8 @@ export class Viewport {
   readonly #options: ViewportOptions;
   readonly #canvas: HTMLCanvasElement;
   readonly #renderer: WebGLRenderer | null;
+  /** The pixels of the screen per CSS pixel the renderer draws with, see {@link createRenderer}. */
+  readonly #pixelRatio = window.devicePixelRatio;
   /** The commands whose scene the next frame draws first (#616). */
   #unshown: SentCommand[] = [];
   readonly #scene = new Scene();
@@ -202,6 +205,8 @@ export class Viewport {
   #walls: readonly ViewportWall[] = [];
   /** The slabs of the scene in plan, whose points, edges (#309) and slope arrows (#314) a click can hit. */
   #slabs: readonly ViewportSlab[] = [];
+  /** The stairs of the scene in plan, whose Walking Line and edges (#610) a click can hit. */
+  #stairs: readonly RememberedStair[] = [];
   readonly #fillMaterial: MeshBasicMaterial;
   readonly #outlineMaterial: LineBasicMaterial;
   readonly #highlightFillMaterial: MeshBasicMaterial;
@@ -233,8 +238,6 @@ export class Viewport {
   readonly #handleMaterial: PointsMaterial;
   /** The floor plan's cut of the scene; shows nothing for a scene that shows its meshes. */
   readonly #plan: PlanShapes;
-  /** The scale the plan was last drawn at. */
-  #planScale = 0;
   /** How the plan draws its lines, see {@link setLineWeight}. */
   #lineWeight: ViewportLineWeight = "pen";
   /** The paper scale of the plan, 1:n, see {@link setPaperScale}. */
@@ -309,8 +312,6 @@ export class Viewport {
   #frame = 0;
   /** Whether the camera follows a zoom only at the next frame, see {@link #zoomed}. */
   #cameraPending = false;
-  /** The timer that draws the plan anew after zooming, see {@link #zoomed}; 0: none. */
-  #planRedraw = 0;
 
   constructor(host: HTMLElement, options: ViewportOptions) {
     this.#host = host;
@@ -426,6 +427,7 @@ export class Viewport {
       this.#underlay,
       this.#overlays,
       this.#objects,
+      this.#plan.lines,
       this.#proposed.group,
       this.#marks.group,
       this.#comparisonShapes.group,
@@ -461,6 +463,8 @@ export class Viewport {
   #showScene(scene: ViewportScene): void {
     this.#walls = scene.walls ?? [];
     this.#slabs = scene.slabs ?? [];
+    const before = new Map(this.#stairs.map((stair) => [stair.entityId, stair]));
+    this.#stairs = (scene.stairs ?? []).map((stair) => hitStair(stair, before.get(stair.entityId)));
     if (hasPlan(scene)) {
       if (!this.#plan.shown) {
         this.#clearObjects();
@@ -792,8 +796,6 @@ export class Viewport {
     this.#pixelsPerMetre = clampScale(
       SHOW_ALL_FILL * Math.min(this.#width / size.x, this.#height / size.y),
     );
-    // No zoom of the user: the plan is drawn at this scale at once.
-    this.#cancelPlanRedraw();
     this.#updateCamera();
   }
 
@@ -835,8 +837,6 @@ export class Viewport {
         SHOW_ALL_FILL * Math.min(this.#width / size.x, this.#height / size.y),
       ),
     );
-    // No zoom of the user: the plan is drawn at this scale at once.
-    this.#cancelPlanRedraw();
     this.centerOn({ x: centre.x, y: centre.y });
   }
 
@@ -848,15 +848,15 @@ export class Viewport {
   /** Counts what it draws and builds, from the first time it is asked for. */
   get drawCount(): DrawCount {
     this.#drawCount ??= new DrawCount(this.#scene, this.#camera, this.#renderer, {
-      storey: this.#objects,
-      grid: this.#gridShapes,
-      underlay: this.#underlay,
-      overlays: this.#overlays,
-      proposed: this.#proposed.group,
-      marks: this.#marks.group,
-      comparison: this.#comparisonShapes.group,
-      referenceLines: this.#referenceShapes,
-      preview: this.#previewShapes,
+      storey: [this.#objects, this.#plan.lines],
+      grid: [this.#gridShapes],
+      underlay: [this.#underlay],
+      overlays: [this.#overlays],
+      proposed: [this.#proposed.group],
+      marks: [this.#marks.group],
+      comparison: [this.#comparisonShapes.group],
+      referenceLines: [this.#referenceShapes],
+      preview: [this.#previewShapes],
     });
     return this.#drawCount;
   }
@@ -887,6 +887,7 @@ export class Viewport {
       comparison: this.#comparisonShapes.content(),
       referenceLines: this.#referenceLines(),
       slabHandles: this.#slabHandles(),
+      stairHandles: this.#stairHandles(),
       plan: this.#plan.content(),
       grid: this.#gridContent,
       pointer: this.#pointer.shape(),
@@ -923,7 +924,6 @@ export class Viewport {
     this.#listening.abort();
     this.#resizeObserver?.disconnect();
     cancelAnimationFrame(this.#frame);
-    this.#cancelPlanRedraw();
     this.#clearObjects();
     this.#fillMaterial.dispose();
     this.#outlineMaterial.dispose();
@@ -1217,28 +1217,13 @@ export class Viewport {
   }
 
   /**
-   * After the scale changed by zooming: it is reported and asked for at once, the camera
-   * follows at the next frame, and the floor plan is drawn anew once, after the last zoom.
-   * Until then its lines are as wide as at the scale before.
+   * After the scale changed by zooming: it is reported and asked for at once, the camera and with
+   * it the width of the lines follow at the next frame.
    */
   #zoomed(): void {
     this.#reportScale();
-    this.#cancelPlanRedraw();
-    if (this.#plan.shown) {
-      this.#planRedraw = window.setTimeout(() => {
-        this.#planRedraw = 0;
-        if (this.#planScale !== this.#pixelsPerMetre) {
-          this.#drawPlan();
-        }
-      }, ZOOM_REDRAW_MILLISECONDS);
-    }
     this.#cameraPending = true;
     this.#requestFrame();
-  }
-
-  #cancelPlanRedraw(): void {
-    window.clearTimeout(this.#planRedraw);
-    this.#planRedraw = 0;
   }
 
   /** Where the pointer of `event` is in the element, in px from its top left corner. */
@@ -1277,10 +1262,16 @@ export class Viewport {
 
   /**
    * What a click at `point` hits: the topmost component, or none, every hotspot there and all
-   * components there, see {@link hitTest}; of the walls and slabs only those with a display mesh.
+   * components there, see {@link hitTest}; of the walls, slabs and stairs only those
+   * with a display mesh.
    */
   #hitAt(point: ProjectPoint): Hit {
-    const shapes = { walls: this.#shownWalls(), slabs: this.#shownSlabs(), bodies: this.#bodies };
+    const shapes = {
+      walls: this.#shownWalls(),
+      slabs: this.#shownSlabs(),
+      stairs: this.#shownStairs(),
+      bodies: this.#bodies,
+    };
     return hitTest(shapes, point, this.#pixelsPerMetre);
   }
 
@@ -1288,6 +1279,12 @@ export class Viewport {
   #shownSlabs(): ViewportSlab[] {
     const shown = new Set(this.#objects.children.map((object) => object.name));
     return this.#slabs.filter((slab) => shown.has(slab.entityId));
+  }
+
+  /** The stairs of the scene that are shown; one without shows nothing to hit. */
+  #shownStairs(): HitStair[] {
+    const shown = new Set(this.#objects.children.map((object) => object.name));
+    return this.#stairs.filter((stair) => shown.has(stair.entityId));
   }
 
   /** Reports `entityIds` to {@link ViewportOptions.onHover} if they are other than before. */
@@ -1358,9 +1355,9 @@ export class Viewport {
     camera.updateMatrixWorld();
     // The grid covers the visible area only, so it follows every move.
     this.#drawGrid();
-    if (this.#plan.shown && this.#planRedraw === 0 && this.#planScale !== this.#pixelsPerMetre) {
-      this.#drawPlan();
-    } else if (this.#preview.some((shape) => isScreenBound(shape.kind))) {
+    // The width of its lines is a value of the shader: nothing is built.
+    this.#plan.draw(this.#planStyle());
+    if (this.#preview.some((shape) => isScreenBound(shape.kind))) {
       this.#drawPreview();
     }
     this.#drawKeptPoints();
@@ -1448,21 +1445,25 @@ export class Viewport {
     this.#bodies = [];
   }
 
-  /**
-   * Draws the floor plan at the current zoom, that of `scene` instead of the objects before or
-   * the one shown, see {@link PlanShapes}: only what changed is built. Pens and lengths bound to
-   * paper hold at the paper scale (#193); only the smallest line width (1 px, and every line with
-   * thin lines) depends on the zoom, so it draws again when the zoom changes.
-   */
-  #drawPlan(scene?: PlanScene): void {
-    // Drawn now, at the scale of the moment: a redraw still waiting after a zoom is moot.
-    this.#cancelPlanRedraw();
-    const style: PlanStyle = {
+  /** What the floor plan is drawn with now. */
+  #planStyle(): PlanStyle {
+    return {
       pixelsPerMetre: this.#pixelsPerMetre,
+      pixelRatio: this.#pixelRatio,
       paperScale: this.#paperScale,
       lineWeight: this.#lineWeight,
       comparison: this.#comparison,
     };
+  }
+
+  /**
+   * Draws the floor plan, that of `scene` instead of the objects before or the one shown, see
+   * {@link PlanShapes}: only what changed is built. Pens and lengths bound to paper hold at the
+   * paper scale (#193); only the smallest line width (1 px, and every line with thin lines) depends
+   * on the zoom, which the camera sets, see {@link #updateCamera}.
+   */
+  #drawPlan(scene?: PlanScene): void {
+    const style = this.#planStyle();
     if (scene !== undefined) {
       this.#plan.show(scene, style);
       this.#bodies = this.#plan.bodies;
@@ -1471,7 +1472,6 @@ export class Viewport {
     } else {
       return;
     }
-    this.#planScale = this.#pixelsPerMetre;
     this.#drawReferenceLines();
     // Outlines in the preview follow the new objects.
     this.#drawPreview();
@@ -1666,7 +1666,7 @@ export class Viewport {
         overScene(new Points(handles, this.#handleMaterial)),
       );
     }
-    for (const { points } of this.#slabHandles()) {
+    for (const { points } of [...this.#slabHandles(), ...this.#stairHandles()]) {
       const handles = new BufferGeometry().setFromPoints(
         points.map((point) => new Vector3(point.x, point.y, 0)),
       );
@@ -1686,6 +1686,16 @@ export class Viewport {
         points: [slab.outline, ...(slab.cutouts ?? [])].flatMap((ring) =>
           ring.map(({ point: [x, y] }) => ({ x, y })),
         ),
+      }));
+  }
+
+  /** The handles of the highlighted stairs that have a display mesh (#610): the line's points. */
+  #stairHandles(): { entityId: string; points: ProjectPoint[] }[] {
+    return this.#shownStairs()
+      .filter((stair) => this.#highlighted.has(stair.entityId))
+      .map(({ entityId, walkingLine }) => ({
+        entityId,
+        points: walkingLine.map(([x, y]) => ({ x, y })),
       }));
   }
 
@@ -1755,6 +1765,34 @@ export function createRenderer(
     console.error("The viewport cannot draw: WebGL 2 is not available.", error);
     return null;
   }
+}
+
+/** What a click can hit of a stair, with the text of what it was made of. */
+interface RememberedStair extends HitStair {
+  readonly madeOf: string;
+}
+
+/**
+ * What a click can hit of `stair` (#610); one without a layout has no edges. `before`, that of the
+ * scene before, stays where the stair is as it was, for each change of the project brings a new
+ * scene and the layout of a wound stair takes up to half a millisecond.
+ */
+function hitStair(
+  { entityId, walkingLine, shape }: ViewportStair,
+  before: RememberedStair | undefined,
+): RememberedStair {
+  const madeOf = JSON.stringify([walkingLine, shape]);
+  if (before?.madeOf === madeOf) {
+    return before;
+  }
+  const layout = stairLayout({ ...shape, walkingLine });
+  return {
+    entityId,
+    madeOf,
+    walkingLine,
+    edges: layout instanceof StairLayoutError ? [] : stairEdges(layout),
+    bends: shape.form !== "spiral",
+  };
 }
 
 function clampScale(pixelsPerMetre: number): number {

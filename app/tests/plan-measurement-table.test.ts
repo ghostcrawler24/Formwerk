@@ -8,7 +8,13 @@ import type { DrawCounts, DrawTally } from "../src/viewport";
  * Geschoss und neu gebaute Geometrien je Wechsel.
  */
 
-const tally = (parts = 0, calls = 0, built = 0): DrawTally => ({ parts, calls, built });
+const tally = (parts = 0, calls = 0, built = 0): DrawTally => ({
+  parts,
+  calls,
+  built,
+  written: 0,
+  painted: 0,
+});
 
 const COUNTS: DrawCounts = {
   sources: {

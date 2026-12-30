@@ -24,6 +24,7 @@ pub(crate) mod placement;
 pub(crate) mod renovation;
 mod shape;
 pub(crate) mod slab;
+pub(crate) mod stair;
 mod thickness;
 pub(crate) mod types;
 pub(crate) mod wall;
@@ -327,6 +328,7 @@ pub fn component_module(kind: &ComponentKind) -> Option<&'static dyn ComponentMo
         ComponentKind::Door => Some(&door::Door),
         ComponentKind::Freeform => Some(&freeform::Freeform),
         ComponentKind::GenericObject => Some(&generic_object::GenericObject),
+        ComponentKind::Stair => Some(&stair::Stair),
         ComponentKind::Other(_) => None,
     }
 }

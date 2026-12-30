@@ -277,6 +277,20 @@ impl Profiler {
         Arc::new(derived.into_model())
     }
 
+    /// The Change Summary `compare` makes for a state, with its checks: its time without them
+    /// belongs to [`Stage::State`] without being a run of it.
+    pub(crate) fn compared(
+        &self,
+        compare: impl FnOnce() -> (ChangeSummary, ValidationRuns),
+    ) -> ChangeSummary {
+        let start = Instant::now();
+        let (summary, runs) = compare();
+        let duration = start.elapsed().saturating_sub(runs.duration);
+        self.add(Stage::State, 0, duration);
+        self.validated(runs);
+        summary
+    }
+
     /// Adds the checks the kernel made inside one of its operations.
     pub(crate) fn validated(&self, runs: ValidationRuns) {
         self.add(Stage::Validate, runs.count, runs.duration);
@@ -398,13 +412,22 @@ impl Orchestrator {
         summary
     }
 
-    /// The state of `project`, open or about to be, a run of [`Stage::State`].
-    pub(crate) fn state_of(&self, project: &OpenProject) -> ProjectState {
+    /// The state of `project`, open or about to be, a run of [`Stage::State`]. `on_disk` says that
+    /// the project folder holds its records, see [`Self::working_changes_of`]. If the Working
+    /// Changes cannot be told, e.g. without a repository, the state says why; it holds all the same.
+    pub(crate) fn state_of(&self, project: &OpenProject, on_disk: bool) -> ProjectState {
         self.mesh_store.project_goes_out(&project.scenes.geometry);
         let rechecked = self.rechecked(project);
         let (_, report) = project.state_or(rechecked.as_deref());
+        let working_changes = self.working_changes_of(project, on_disk);
         self.profiler.time(Stage::State, || {
-            ProjectState::of(project, report, &self.history, self.renovation_filter)
+            ProjectState::of(
+                project,
+                report,
+                &self.history,
+                self.renovation_filter,
+                working_changes,
+            )
         })
     }
 }

@@ -1,6 +1,6 @@
 # Plan: Formwerk MVP
 
-**Stand:** 26.11.2026 (Performance als M26–M30 eingeplant; zuvor 23.11.2026: Reihenfolge, Abhängigkeiten und neue Meilensteine nach der Prüfung von Doku und Plan neu geplant)
+**Stand:** 30.12.2026 (Checkpoint CP1: M5.2, M5.3, M17, M23 und M26 fertig; Specs M24, M7, M6 und M29 am 29.12.2026 vorab freigegeben; zuvor 26.11.2026: Performance als M26–M30 eingeplant)
 
 Dieser Plan teilt das [MVP](../Documentation/mvp.md) in **Meilensteine**. Jeder Meilenstein wird mit `/to-spec` zu genau einem **Spec-Issue** und mit `/to-tickets` zu Tickets mit Blocking-Kanten. Der Plan legt Reihenfolge, Umfang, Abhängigkeiten und Termine fest. **Was** gebaut wird, steht in [`Documentation/`](../Documentation/Documentation-README.md); bei Widersprüchen gilt die Dokumentation. Fachbegriffe: [`GLOSSARY.md`](../GLOSSARY.md).
 
@@ -97,10 +97,10 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M4 | UI-Grundanordnung | – | UI | Partner | offen | |
 | M5 | Decke, Fenster, Tür | M3.7 | Werkzeuge | Pascal | fertig | [#301](https://github.com/ghostcrawler24/Formwerk/issues/301) (A Decke, Tickets #303–#320), [#302](https://github.com/ghostcrawler24/Formwerk/issues/302) (B Fenster und Tür, Tickets #330–#350), PR [#321](https://github.com/ghostcrawler24/Formwerk/pull/321) |
 | M5.1 | Fenster- und Türformen, KI für Decke, Fenster und Tür | M5 | Werkzeuge | Pascal | fertig | [#431](https://github.com/ghostcrawler24/Formwerk/issues/431) (Tickets #432–#446, Nachtrag #448–#452, PR [#447](https://github.com/ghostcrawler24/Formwerk/pull/447)) |
-| M5.2 | Nachbesserungen nach M5 und M5.1 | M5.1, M9.3 | Werkzeuge | Pascal | Tickets | [#470](https://github.com/ghostcrawler24/Formwerk/issues/470) |
-| M5.3 | Struktur verbessern vor M11 | M5.2, M26 | Basis | Pascal | offen | |
-| M6 | Treppe | M5, M5.3 | Werkzeuge | Pascal | offen | |
-| M7 | Blöcke und Verschachtelung | M5, M5.3 | Werkzeuge | Pascal | offen | |
+| M5.2 | Nachbesserungen nach M5 und M5.1 | M5.1, M9.3 | Werkzeuge | Pascal | fertig | [#470](https://github.com/ghostcrawler24/Formwerk/issues/470) (PR [#537](https://github.com/ghostcrawler24/Formwerk/pull/537)) |
+| M5.3 | Struktur verbessern vor M11 | M5.2, M26 | Basis | Pascal | fertig | [#486](https://github.com/ghostcrawler24/Formwerk/issues/486) (Tickets #546–#563, PR [#568](https://github.com/ghostcrawler24/Formwerk/pull/568)) |
+| M6 | Treppe | M5, M5.3 | Werkzeuge | Pascal | Bauen | [#574](https://github.com/ghostcrawler24/Formwerk/issues/574) (Tickets #603–#613) |
+| M7 | Blöcke und Verschachtelung | M5, M5.3 | Werkzeuge | Pascal | Spec frei | [#572](https://github.com/ghostcrawler24/Formwerk/issues/572) |
 | P2 | Prototyp: Merge pro Bauteil | M5 | Git | Pascal | fertig | [#351](https://github.com/ghostcrawler24/Formwerk/issues/351) (Prototyp, [ADR 0016](adr/0016-merge-pro-bauteil-in-zwei-schritten.md)) |
 | M8 | Git lokal: Branch, Verlauf, Merge | P2, M4L | Git | Pascal | fertig | [#354](https://github.com/ghostcrawler24/Formwerk/issues/354) (A Git, Tickets #352, #356–#371, Nachtrag #373–#381, Demo `demo-m8`, PR [#372](https://github.com/ghostcrawler24/Formwerk/pull/372)), [#355](https://github.com/ghostcrawler24/Formwerk/issues/355) (B Vergleich und Kommentare, Tickets #382–#397, Demo `demo-m8-vergleich`, PR [#399](https://github.com/ghostcrawler24/Formwerk/pull/399)) |
 | M9 | GitHub: Push/Pull, Issues | M8 | Git | Pascal | fertig | [#404](https://github.com/ghostcrawler24/Formwerk/issues/404) (Tickets #405–#416, Demo `demo-m9`, PR [#417](https://github.com/ghostcrawler24/Formwerk/pull/417)) |
@@ -117,7 +117,7 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M14 | Pläne: Layouts, Plansets, Index | M8, M13, M25 | 2D/Pläne | Pascal | offen | |
 | M15 | Export | M12, M14 | 2D/Pläne | Pascal | offen | |
 | M16 | Import | M7, M12, M13, M15 | Werkzeuge | Pascal | offen | |
-| M17 | Installer, Signieren und Updates | M4L, M9.1 | Basis | Pascal | offen | |
+| M17 | Installer, Signieren und Updates | M4L, M9.1 | Basis | Pascal | fertig | [#485](https://github.com/ghostcrawler24/Formwerk/issues/485) (PR [#538](https://github.com/ghostcrawler24/Formwerk/pull/538); Releases 0.1.0, 0.1.1) |
 | M17.1 | Formwerk-Konto | M10, M17 | Basis | Pascal | offen | |
 | M3.2 | Eingabehilfen nach Archicad | M3.1 | Werkzeuge | Pascal | fertig | [#114](https://github.com/ghostcrawler24/Formwerk/issues/114) |
 | M3.3 | Bearbeiten und Auswahl nach Archicad | M3.2, M4L | Werkzeuge | Pascal | fertig | [#136](https://github.com/ghostcrawler24/Formwerk/issues/136) |
@@ -131,13 +131,13 @@ Status: offen · Spec · Tickets · in Arbeit · fertig
 | M20 | Verschneidung und Durchbruch | M6, M12 | Werkzeuge | Pascal | offen | |
 | M21 | BIM-Daten und Listen | M13.1, M14, M19 | BIM | Pascal | offen | |
 | M22 | Gruppen und Module | M7, M3.3 | Werkzeuge | Pascal | offen | |
-| M23 | AI Harness | – | KI | Pascal | offen | |
-| M24 | Views-Grundlage | M5.3, M8 | 2D/Pläne | Pascal | offen | |
+| M23 | AI Harness | – | KI | Pascal | fertig | [#488](https://github.com/ghostcrawler24/Formwerk/issues/488) (PR [#536](https://github.com/ghostcrawler24/Formwerk/pull/536)) |
+| M24 | Views-Grundlage | M5.3, M8 | 2D/Pläne | Pascal | Bauen | [#567](https://github.com/ghostcrawler24/Formwerk/issues/567) (Tickets #577–#599) |
 | M25 | Schnitt und Ansicht | M13, M24, M29 | 2D/Pläne | Pascal | offen | |
-| M26 | Performance: Messen und schnelle Gewinne | M9.3 | Performance | Pascal | offen | |
-| M27 | Performance: nur Änderungen übertragen und zeichnen | M26 | Performance | Pascal | offen | |
+| M26 | Performance: Messen und schnelle Gewinne | M9.3 | Performance | Pascal | fertig | [#489](https://github.com/ghostcrawler24/Formwerk/issues/489) (Tickets #491–#509, #540, #543, #544, PR [#539](https://github.com/ghostcrawler24/Formwerk/pull/539)) |
+| M27 | Performance: nur Änderungen übertragen und zeichnen | M26 | Performance | Pascal | Bauen | [#487](https://github.com/ghostcrawler24/Formwerk/issues/487) (Tickets #616–#634) |
 | M28 | Performance: erstes Öffnen schnell | M27 | Performance | Pascal | offen | |
-| M29 | Performance: 2D-Ansichten | M27 | Performance | Pascal | offen | |
+| M29 | Performance: 2D-Ansichten | M27 | Performance | Pascal | Spec frei | [#575](https://github.com/ghostcrawler24/Formwerk/issues/575) |
 | M30 | Performance: Rendering skalieren | M27 | Performance | Pascal | offen | |
 
 ```mermaid
@@ -181,8 +181,8 @@ flowchart TB
 
     classDef done fill:#c8e6c9,stroke:#2e7d32,color:#000
     classDef open fill:#ffffff,stroke:#455a64,color:#000
-    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,M51,P2,M8,M9,M91,M92,M93 done
-    class M4,M52,M53,M6,M7,M24,M11,M111,M112,M12,M13,M131,M25,M14,M15,M16,M17,M171,M18,M19,M20,M21,M22,M23,M26,M27,M28,M29,M30 open
+    class M0,P1,M1,M2,M3,M31,M32,M33,M34,M35,M4L,M10,M36,M37,M38,M5,M51,P2,M8,M9,M91,M92,M93,M52,M53,M17,M23,M26 done
+    class M4,M6,M7,M24,M11,M111,M112,M12,M13,M131,M25,M14,M15,M16,M171,M18,M19,M20,M21,M22,M27,M28,M29,M30 open
 ```
 
 **Legende:** grün = fertig · weiß = offen (auch in Arbeit). Von oben nach unten in der Reihenfolge der Abhängigkeiten; den Strang jedes Meilensteins zeigt die Tabelle. M4 steht allein, weil der Partner es ohne Abhängigkeit baut; M23 steht allein, weil der AI Harness die fertige KI aus M10 und M3.8 ersetzt und kein Meilenstein auf ihn wartet. Kanten, die schon über einen anderen Weg gelten, sind weggelassen (z. B. M5 → M12 über M5.3 und M11, M13 → M14 über M25, M12 → M16 über M15); die Tabelle nennt sie trotzdem, wo sie fachlich gemeint sind.

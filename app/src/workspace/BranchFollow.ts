@@ -1,41 +1,53 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect } from "react";
 
-import type { ModelBranch } from "../backend/BackendClient";
+import type { ModelBranch, ProjectState } from "../backend/BackendClient";
+import { useBackend } from "../backend/BackendContext";
 import { useLayoutContract } from "../layout/contract";
-import { useProject, wholeProject } from "../project/ProjectContext";
+import { useProjectStore, useRevision } from "../project/ProjectContext";
 import { useBranches } from "./Branches";
 import { onBranchDeleted } from "./GitBranches";
 import { onModelCommitted } from "./ModelCommitDialog";
 
 /**
- * Counts the Model Commits made while the calling component is mounted: they bring no new state
- * of the project, but a new last commit of the branch, so what shows a commit loads anew.
+ * While the calling component is mounted, asks the core for the state of the project after every
+ * Model Commit and hands it to `onChanged`: the commit changes nothing in the model, but the Working
+ * Changes that come with its state (#629). With the state, all that shows the branches or their last
+ * commits asks for them anew. For the workspace, once.
  */
-export function useModelCommits(): number {
-  const [commits, setCommits] = useState(0);
-  useEffect(() => onModelCommitted(() => setCommits((count) => count + 1)), []);
-  return commits;
+export function useStateAfterCommit(onChanged: (state: ProjectState) => void): void {
+  const backend = useBackend();
+  const { outdate } = useProjectStore();
+  useEffect(
+    () =>
+      onModelCommitted(() => {
+        void backend.projectState().then((result) => {
+          if (result.status === "ok") {
+            onChanged(result.data);
+          } else {
+            outdate(["repository"]);
+          }
+        });
+      }),
+    [backend, onChanged, outdate],
+  );
 }
 
 /**
  * What a view only to look at on a Model Branch loads anew with (#393): a token that changes
- * with every new state of the project (which every switch, change and merge
- * brings) and with every Model Commit (see {@link useModelCommits}).
+ * whenever a branch may have another last commit, with every switch, Pull, merge and
+ * „Aktualisieren“ and with every Model Commit (see {@link useStateAfterCommit}).
  */
 export function useBranchReload(): unknown {
-  const reload = useProject(wholeProject);
-  const commits = useModelCommits();
-  return useMemo(() => ({ reload, commits }), [reload, commits]);
+  return useRevision("repository");
 }
 
 /**
- * The Model Branches of the open project (see {@link useBranches}), loaded anew with every new
- * state and every Model Commit; empty until the core answered. The one query of the workspace for
- * its views: which branch is the current one (see {@link currentBranch}), which a view can
- * overlay and which a comparison can take as its base.
+ * The Model Branches of the open project (see {@link useBranches}); empty until the core answered.
+ * The one query of the workspace for its views: which branch is the current one (see
+ * {@link currentBranch}), which a view can overlay and which a comparison can take as its base.
  */
 export function useModelBranches(): readonly ModelBranch[] {
-  const { loaded } = useBranches(useModelCommits());
+  const { loaded } = useBranches();
   return loaded.kind === "loaded" ? loaded.branches : NO_BRANCHES;
 }
 

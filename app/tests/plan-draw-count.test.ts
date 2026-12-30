@@ -5,9 +5,9 @@ import { Viewport, viewportDrawCount, type ViewportScene } from "../src/viewport
 
 /*
  * Was der Grundriss zeichnet und neu baut (#658, Seam C): Zähler für Teile und Draw Calls je
- * Quelle und Rolle und für neu gebaute Geometrien. Die Zahlen halten den Stand vor M29 fest: ein
- * Teil je Fläche und Linie, und jedes davon zeichnet three.js zweimal, weil sein Material
- * durchsichtig und zweiseitig ist. Die Tickets von M29 verschärfen sie.
+ * Quelle und Rolle und für neu gebaute Geometrien. Alle Linien sind ein Teil und ein Draw Call
+ * (#660). Flächen sind noch ein Teil je Fläche, und jede davon zeichnet three.js zweimal, weil ihr
+ * Material durchsichtig und zweiseitig ist; eine Schraffur zeichnet es einmal.
  */
 
 const opened: { viewport: Viewport; host: HTMLElement }[] = [];
@@ -87,7 +87,7 @@ function scene(y = 2): ViewportScene {
   };
 }
 
-/** Zooms closer with the wheel and waits until the plan is drawn for the new scale. */
+/** Zooms closer with the wheel and waits longer than anything could still draw. */
 function zoom(host: HTMLElement) {
   fireEvent.wheel(host, { deltaY: -100, clientX: 400, clientY: 300 });
   vi.advanceTimersByTime(1000);
@@ -96,11 +96,12 @@ function zoom(host: HTMLElement) {
 test("the parts and draw calls of the storey are counted by role", () => {
   const { sources, roles } = openPlan().count.read();
 
-  expect(sources.storey).toMatchObject({ parts: 8, calls: 16 });
+  expect(sources.storey).toMatchObject({ parts: 6, calls: 10 });
   expect(roles).toMatchObject({
-    fill: { parts: 3, calls: 6 },
+    // The hatch once, its background and the solid fill twice each.
+    fill: { parts: 3, calls: 5 },
     pick: { parts: 2, calls: 4 },
-    line: { parts: 3, calls: 6 },
+    line: { parts: 1, calls: 1 },
     // The outlines the preview moves are built, but not drawn.
     outline: { parts: 0, calls: 0, built: 2 },
   });
@@ -139,46 +140,30 @@ test("the grid, the underlay, an overlaid branch, marks, a preview and the refer
 
 test("the calls expected of the renderer leave out what lies outside the view; without WebGL there are none of its own", () => {
   const { viewport, count } = openPlan();
-  expect(count.read()).toMatchObject({ callsInView: 16, rendererCalls: null });
+  expect(count.read()).toMatchObject({ callsInView: 10, rendererCalls: null });
 
   // 16 × 12 m around (2, 50): both walls are far below.
   viewport.setView({ centre: { x: 2, y: 50 }, pixelsPerMetre: 50 });
   const { sources, callsInView } = count.read();
-  expect(callsInView).toBe(0);
-  expect(sources.storey.calls).toBe(16);
+  // The lines are one part as large as the plan, which is always drawn.
+  expect(callsInView).toBe(1);
+  expect(sources.storey.calls).toBe(10);
 });
 
-test("zooming builds the lines whose width is a fixed number of pixels, and nothing else", () => {
-  const { host, count } = openPlan();
-  count.reset();
-  expect(count.read().sources.storey.built).toBe(0);
+test.each(["pen", "thin"] as const)(
+  "zooming builds and writes nothing, whatever the width of the lines (%s)",
+  (lineWeight) => {
+    const { viewport, host, count } = openPlan();
+    viewport.setLineWeight(lineWeight);
+    count.reset();
+    expect(count.read().sources.storey.built).toBe(0);
 
-  zoom(host);
-  expect(count.read().roles).toMatchObject({
-    fill: { built: 0 },
-    pick: { built: 0 },
-    line: { built: 1 },
-  });
+    zoom(host);
+    zoom(host);
 
-  // What was built and thrown away in between counts too.
-  zoom(host);
-  zoom(host);
-  expect(count.read().roles.line?.built).toBe(3);
-});
-
-test("zooming with thin lines builds every line and hatch", () => {
-  const { viewport, host, count } = openPlan();
-  viewport.setLineWeight("thin");
-  count.reset();
-
-  zoom(host);
-
-  expect(count.read().roles).toMatchObject({
-    fill: { built: 1 },
-    pick: { built: 0 },
-    line: { built: 3 },
-  });
-});
+    expect(count.read().sources.storey).toMatchObject({ built: 0, written: 0, painted: 0 });
+  },
+);
 
 test("a changed component is built with all its parts, the others are not", () => {
   const { viewport, count } = openPlan();
@@ -186,11 +171,12 @@ test("a changed component is built with all its parts, the others are not", () =
 
   viewport.setScene(scene(3));
 
-  // Its fill, the area a click hits, the outline the preview moves and its line.
-  expect(count.read().sources.storey).toMatchObject({ parts: 8, built: 4 });
+  // Its fill, the area a click hits and the outline the preview moves; its line is written into
+  // the buffer of all.
+  expect(count.read().sources.storey).toMatchObject({ parts: 6, built: 3, written: 1 });
 });
 
-test("the Compare Mode builds nothing of the storey, another paper scale its hatches and widths", () => {
+test("the Compare Mode builds nothing of the storey, another paper scale only its hatches", () => {
   const { viewport, count } = openPlan();
   count.reset();
 
@@ -202,7 +188,8 @@ test("the Compare Mode builds nothing of the storey, another paper scale its hat
     baseOutlines: [{ entityId: "wall-1", points: outlineAt(0) }],
   });
   expect(count.read().sources).toMatchObject({
-    storey: { built: 0 },
+    // The look of the lines of both walls and of the one hatch.
+    storey: { built: 0, written: 0, painted: 3 },
     comparison: { parts: 1, calls: 1, built: 1 },
   });
 
@@ -211,8 +198,7 @@ test("the Compare Mode builds nothing of the storey, another paper scale its hat
   expect(count.read().roles).toMatchObject({
     fill: { built: 1 },
     pick: { built: 0 },
-    // The one thinner than a pixel stays as wide as that.
-    line: { built: 2 },
+    line: { built: 0, written: 0 },
   });
 });
 

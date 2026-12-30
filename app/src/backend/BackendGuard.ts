@@ -9,6 +9,7 @@ import type {
   Result,
 } from "./BackendClient";
 import { MeshStore } from "./MeshStore";
+import { SUBJECTS, subjectsOf, type Subject } from "./Subjects";
 
 /**
  * How long a long action runs before the UI shows it (bar, greyed out tools). A short one, e.g.
@@ -188,6 +189,8 @@ const CHANGES: Record<AnswersWith<ChangeResult>, true> = {
   createIssueFromComment: true,
   decideAiEntries: true,
   answerAiLock: true,
+  createStair: true,
+  editWalkingLine: true,
 };
 
 /**
@@ -234,10 +237,14 @@ const LOCKED_TOO: readonly Method[] = [
 
 /**
  * The changes that name a part by its place in the scene shown: the number of a point, an edge,
- * a slope arrow or a slope divider. While another change is on its way, the scene shown is the
- * one before it, and the number may mean another part afterwards.
+ * a piece of a Walking Line, a slope arrow or a slope divider. While another change is on its
+ * way, the scene shown is the one before it, and the number may mean another part afterwards.
  */
-const BY_PLACE: ReadonlySet<Method> = new Set<Method>(["editSlabOutline", "editSlabSlope"]);
+const BY_PLACE: ReadonlySet<Method> = new Set<Method>([
+  "editSlabOutline",
+  "editSlabSlope",
+  "editWalkingLine",
+]);
 
 /**
  * The methods with a state of the project in their answer that run beside the queue of the
@@ -262,6 +269,27 @@ const BESIDE: ReadonlySet<Method> = new Set<Method>([
  * reads the meshes beside its queue, and the {@link MeshStore} asks it directly (#620).
  */
 const IN_ORDER_TOO: ReadonlySet<Method> = new Set<Method>(["installUpdate"]);
+
+/**
+ * What a call changes of the core's answers without a state to tell it: a Fetch the state of the
+ * branches, the issues read from GitHub the titles beside the comments. The next state says so.
+ * A Model Commit is not among them: the state is asked for after it (`useStateAfterCommit`).
+ */
+const CHANGED_BESIDE: Partial<Record<Method, Subject>> = {
+  createBranch: "repository",
+  setBranchCode: "repository",
+  deleteBranch: "repository",
+  connectRemote: "repository",
+  connectNewGithubRepository: "repository",
+  fetchRemote: "repository",
+  pushRemote: "repository",
+  pullRemote: "repository",
+  updateBranch: "repository",
+  mergeStart: "repository",
+  mergeIntoMainStart: "repository",
+  mergeIntoMainFinish: "repository",
+  githubIssues: "comments",
+};
 
 const LOCKED: ReadonlySet<Method> = new Set<Method>([
   ...(Object.keys(CHANGES) as Method[]),
@@ -291,6 +319,12 @@ export interface BackendActivity {
   /** Notes `branches` for {@link branchesOf}, from an answer without a state (a new branch). */
   readonly noteBranches: (project: ProjectState, branches: readonly ModelBranch[]) => void;
   /**
+   * What the core may answer otherwise since the last call (#628), for the state that is shown now:
+   * what the accepted changes touched (see {@link subjectsOf}), and everything once a state came
+   * that names no changes, e.g. of another branch, a Pull or „Aktualisieren“.
+   */
+  readonly takeChanged: () => ReadonlySet<Subject>;
+  /**
    * Runs `work`, which reads before it changes or changes several times, as one step in the
    * order of the user: what is sent after it (e.g. Rückgängig) waits until `work` is done.
    * `work` uses the client it gets, whose calls do not wait.
@@ -307,6 +341,7 @@ export const IDLE: BackendActivity = {
   changePending: () => false,
   branchesOf: () => undefined,
   noteBranches: () => {},
+  takeChanged: () => new Set(SUBJECTS),
   inOrder: () => Promise.reject(new Error("inOrder needs a BackendProvider")),
 };
 
@@ -338,6 +373,9 @@ export class BackendGuard implements BackendActivity {
   readonly #states = { queue: 0, beside: 0 };
   /** The Model Branches that came with a state. */
   readonly #branches = new WeakMap<ProjectState, readonly ModelBranch[]>();
+
+  /** What {@link takeChanged} gives next. */
+  #outdated = new Set<Subject>();
 
   /** The geometry of the meshes of the project. */
   readonly meshStore: MeshStore;
@@ -385,6 +423,12 @@ export class BackendGuard implements BackendActivity {
 
   readonly noteBranches = (project: ProjectState, branches: readonly ModelBranch[]): void =>
     void this.#branches.set(project, branches);
+
+  readonly takeChanged = (): ReadonlySet<Subject> => {
+    const changed = this.#outdated;
+    this.#outdated = new Set();
+    return changed;
+  };
 
   readonly inOrder = <T>(work: (backend: BackendClient) => Promise<T>): Promise<T> => {
     if (this.refusal() !== null) {
@@ -467,7 +511,13 @@ export class BackendGuard implements BackendActivity {
 
   /** Sends the call to the backend. */
   #send(name: Method, input: unknown[]): unknown {
-    const send = () => (this.#backend[name] as Call)(...input);
+    const beside = CHANGED_BESIDE[name];
+    const send = () => {
+      const answer = (this.#backend[name] as Call)(...input);
+      return beside === undefined
+        ? answer
+        : (answer as Promise<unknown>).finally(() => this.#outdated.add(beside));
+    };
     if (BESIDE.has(name) || name in CHANGES || name in STATES) {
       return this.#newest(name, send as () => Promise<AnyAnswer>);
     }
@@ -500,6 +550,8 @@ export class BackendGuard implements BackendActivity {
         return answer;
       }
       this.#states[own] += 1;
+      // Noted now, not with the state: it may never be shown, and the next one has its changes.
+      changedBy(answer).forEach((subject) => this.#outdated.add(subject));
       const state = this.#states[other] === before ? held.state : await this.#stateNow();
       if (state === null) {
         return answer;
@@ -596,6 +648,18 @@ export class BackendGuard implements BackendActivity {
 /** Why nothing changes while `running` locks the project; `null` without one. */
 function reasonOf(running: Running | undefined): string | null {
   return running === undefined ? null : ACTION_TEXTS[running.state.action].reason;
+}
+
+/**
+ * What the core may answer otherwise after `answer`, which has a state: what the entries of an
+ * accepted change touched; everything if it names none.
+ */
+function changedBy(answer: AnyAnswer): readonly Subject[] {
+  const { status, entries } =
+    answer.status === "ok" ? (answer.data as Partial<ChangeResult>) : {};
+  return status === "accepted" && entries !== undefined && entries.length > 0
+    ? entries.flatMap(subjectsOf)
+    : SUBJECTS;
 }
 
 /** The state of the project in an answer, and the same answer with another state in its place. */

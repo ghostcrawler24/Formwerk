@@ -14,7 +14,9 @@ pub type Records = BTreeMap<String, Value>;
 /// `slab-002` by itself; in `wall-001` the window `window-001` with a type, the corner window
 /// `window-002` over the corner into `wall-002` and the pocket door `door-001` with a type,
 /// measured from the top of `slab-001`; a freeform and a generic object of the Asset
-/// `asset-001`. The entries named `…-009` nothing refers to.
+/// `asset-001`; the stair `stair-001` from the ground to the upper Storey, solid, its treads of
+/// a Building Material and its stringers, which it does not have, of another. The entries named
+/// `…-009` nothing refers to.
 pub fn records() -> Records {
     let object = |kind: &str, id: &str, storey: &str| {
         json!({
@@ -60,6 +62,14 @@ pub fn records() -> Records {
     generic["parameters"] = json!({ "kind": "assetReference", "assetRef": "asset-001" });
     let mut freeform = object("freeform", "freeform-001", "storey-ground");
     freeform["parameters"] = json!({ "size": [1.0, 1.0, 1.0] });
+    let mut stair = object("stair", "stair-001", "storey-ground");
+    stair["references"]["topStorey"] = json!("storey-upper");
+    stair["placement"] =
+        json!({ "coordinateFrame": "project", "walkingLine": [[20.0, 0.0], [24.2, 0.0]] });
+    stair["parameters"] = json!({
+        "tread": { "materialRef": "material-002" },
+        "stringer": { "materialRef": "material-003" }
+    });
     let entries = |entries: Value| json!({ "recordSchemaVersion": 1, "entries": entries });
     let surface = |id: &str| {
         json!({
@@ -261,6 +271,7 @@ pub fn records() -> Records {
         ),
         ("objects/freeform-001/object.json", freeform),
         ("objects/generic-001/object.json", generic),
+        ("objects/stair-001/object.json", stair),
     ];
     files
         .into_iter()

@@ -13,14 +13,15 @@ use std::path::{Path, PathBuf};
 
 use geometry::{
     DisplayMesh, DoorBody, FaceNames, GeometryEngine, GeometryError, LayerKind, OpeningPocket,
-    Placement, Plane, Profile, Reveal, SLOPE_DIVIDER, Segment, Solid, SolidDefect, WallBody,
-    WallOpening, WindowBody, contract, slab_meshes, wall_meshes,
+    Placement, Plane, Profile, Reveal, SLOPE_DIVIDER, Segment, Solid, SolidDefect, StairBody,
+    WallBody, WallOpening, WindowBody, contract, slab_meshes, wall_meshes,
 };
 use geometry_occt::OpenCascadeEngine;
 use glam::{DVec3, Vec3};
 use project_kernel::{
     DerivedModel, DerivedProjectOutputs, OpeningShape, ProjectSnapshot, ShapeOutline, WallSide,
-    derive_opening_parameters, derive_project_outputs, derive_wall_parameters, load_project,
+    derive_opening_parameters, derive_project_outputs, derive_stair_parameters,
+    derive_wall_parameters, load_project,
 };
 use serde_json::{Value, json};
 
@@ -1565,6 +1566,396 @@ fn the_body_of_a_door_is_one_closed_mesh_of_its_frame_and_leaf_with_their_names(
     );
 }
 
+/// The display mesh by OpenCascade of a stair 1 m wide and 2.8 m high along `walking_line` with
+/// `parameters` in its record, closed and with valid buffers, its volume that of the kernel.
+fn stair_mesh(walking_line: Value, parameters: Value) -> (DisplayMesh, DerivedProjectOutputs) {
+    let (mesh, outputs) = closed_stair_mesh(walking_line, parameters);
+    let expected = kernel_quantity(&outputs, "stair-001", "volume");
+    assert_volume(signed_volume(&mesh), expected, "the stair");
+    (mesh, outputs)
+}
+
+/// [`stair_mesh`] without the check of its volume.
+fn closed_stair_mesh(
+    walking_line: Value,
+    parameters: Value,
+) -> (DisplayMesh, DerivedProjectOutputs) {
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "storeys.json",
+        include_str!("../../../fixtures/valid-stair/storeys.json"),
+    );
+    fixture.write(
+        "objects/stair-001/object.json",
+        json!({
+            "id": "stair-001", "recordSchemaVersion": 1, "type": "stair", "role": "block",
+            "layerRef": "layer-001",
+            "references": { "baseStorey": "storey-ground", "topStorey": "storey-upper" },
+            "placement": { "coordinateFrame": "project", "walkingLine": walking_line },
+            "parameters": parameters
+        })
+        .to_string(),
+    );
+    let snapshot = load_project(fixture.path()).unwrap();
+    let report = project_kernel::validate_project(&snapshot);
+    let errors: Vec<_> = report
+        .diagnostics_of(project_kernel::ValidationSeverity::Error)
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    let outputs = derive_project_outputs(&snapshot);
+    let mesh = StairBody::from(&derive_stair_parameters(&snapshot)[0])
+        .display_mesh(&OpenCascadeEngine)
+        .expect("the stair should become a display mesh")
+        .expect("the stair has parts");
+    assert_eq!(mesh.entity_id, "stair-001");
+    assert_valid_buffers(&mesh);
+    assert_closed_and_outward(&mesh);
+    (mesh, outputs)
+}
+
+#[test]
+fn a_straight_stair_is_one_closed_body_with_the_volume_worked_out_by_hand() {
+    // #605: 16 risers of 0.175 m, 15 treads of 0.28 m. Treads 0.1972 m³, riser boards 0.044 m³
+    // and the waist with its raw steps 1.203731 m³ (see `stair_module.rs` of the kernel).
+    let (mesh, outputs) = stair_mesh(json!([[1.0, 2.0], [5.2, 2.0]]), json!({}));
+
+    assert_volume(signed_volume(&mesh), 1.444931, "the stair");
+    assert_matches_kernel(&mesh, &outputs);
+    assert_eq!(group_names(&mesh), ["riser", "tread", "waist", "soffit"]);
+    let (corners, _) = group_triangles(&mesh, "soffit");
+    let highest = corners.iter().map(|corner| corner.z).fold(0.0, f64::max);
+    assert!(
+        (highest - 2.360235).abs() < COORDINATE_TOLERANCE,
+        "{highest}"
+    );
+    let (_, risers) = group_triangles(&mesh, "riser");
+    // 15 fronts of 0.135 m under the nosings, the last one of 0.175 m with its top of 0.02 m
+    // and its back, which runs down behind the last tread.
+    let back = 0.175 + 0.04;
+    let expected = 15.0 * 0.135 + 0.175 + 0.02 + back;
+    assert!((risers - expected).abs() < 1e-3, "{risers}, not {expected}");
+}
+
+#[test]
+fn a_stair_has_an_edge_across_every_tread() {
+    // #617: 15 treads, 1 m wide from y = 1.5 to 2.5 m, one every 0.175 m; each has at least the
+    // edge at its nosing.
+    let (mesh, _) = stair_mesh(json!([[1.0, 2.0], [5.2, 2.0]]), json!({}));
+
+    let segments = segments(&mesh);
+    for tread in 1..=15 {
+        let height = 0.175 * f64::from(tread);
+        let across: f64 = segments
+            .iter()
+            .filter(|[a, b]| {
+                [a, b]
+                    .iter()
+                    .all(|end| (end.z - height).abs() <= COORDINATE_TOLERANCE)
+                    && (a.x - b.x).abs() <= COORDINATE_TOLERANCE
+            })
+            .map(|[a, b]| a.distance(*b))
+            .sum();
+        assert!(
+            across >= 1.0 - 1e-4,
+            "the edges across tread {tread} are {across} m long"
+        );
+    }
+}
+
+#[test]
+fn stairs_with_landings_are_closed_bodies_to_either_side() {
+    let l = |side: f64| json!([[0.0, 0.0], [2.46, 0.0], [2.46, side * 2.46]]);
+    // Two runs with `gap` between them, their Walking Lines as far apart as `lines` more.
+    let u = |side: f64, gap: f64, lines: f64| {
+        let across = side * (gap + lines);
+        json!([[0.0, 0.0], [2.46, 0.0], [2.46, across], [0.0, across]])
+    };
+    for side in [1.0, -1.0] {
+        for (lies, lines) in [("center", 1.0), ("left", 1.0 - side), ("right", 1.0 + side)] {
+            // A half landing, for runs that touch as well, and two landings with a run between.
+            let mut lines_of_stairs = vec![l(side), u(side, 0.2, lines), u(side, 1.6, lines)];
+            if lines > 0.0 {
+                lines_of_stairs.push(u(side, 0.0, lines));
+            }
+            for line in lines_of_stairs {
+                let (mesh, outputs) = stair_mesh(line.clone(), json!({ "walkingLineSide": lies }));
+                assert_matches_kernel(&mesh, &outputs);
+                for name in [
+                    "tread",
+                    "riser",
+                    "landing-top",
+                    "landing-bottom",
+                    "landing-edge",
+                    "soffit",
+                    "waist",
+                ] {
+                    assert!(group_names(&mesh).contains(&name), "{name}: {line}, {lies}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn stairs_with_turns_of_any_angle_are_closed_bodies() {
+    for degrees in [
+        -150.0_f64, -120.0, -60.0, -30.0, 15.0, 45.0, 75.0, 110.0, 140.0,
+    ] {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        // Off the axes, too.
+        let line = json!([
+            [0.3, 0.1],
+            [0.3 + 5.0 * 0.8, 0.1 + 5.0 * 0.6],
+            [
+                0.3 + 5.0 * 0.8 + 5.0 * (0.8 * cos - 0.6 * sin),
+                0.1 + 5.0 * 0.6 + 5.0 * (0.6 * cos + 0.8 * sin)
+            ]
+        ]);
+        stair_mesh(line, json!({ "landing": { "length": 3.8 } }));
+    }
+}
+
+#[test]
+fn stairs_with_thin_and_thick_parts_and_open_risers_are_closed_bodies() {
+    let l = json!([[0.0, 0.0], [2.46, 0.0], [2.46, 2.46]]);
+    // It begins with the landing, one riser up; and it ends one riser after it.
+    let first = json!([[0.0, 0.0], [0.5, 0.0], [0.5, 4.7]]);
+    let last = json!([[0.0, 0.0], [4.7, 0.0], [4.7, 0.5]]);
+    for line in [&l, &first, &last] {
+        for landing in [0.05, 0.12, 0.2, 0.6] {
+            for closed in [true, false] {
+                for (waist, nosing) in [(0.18, 0.03), (0.05, 0.0), (0.4, 0.05)] {
+                    stair_mesh(
+                        line.clone(),
+                        json!({
+                            "landing": { "thickness": landing },
+                            "riser": { "closed": closed },
+                            "waist": { "thickness": waist },
+                            "tread": { "nosing": nosing }
+                        }),
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_straight_stair_with_stringers_has_the_volume_worked_out_by_hand() {
+    // #607: treads and riser boards 0.9 m wide between two stringers of 0.05 m, 0.21708 m³ and
+    // 2 × 0.0739878 m³ (see `stair_module.rs` of the kernel).
+    let line = json!([[1.0, 2.0], [5.2, 2.0]]);
+    let (mesh, outputs) = stair_mesh(line, json!({ "construction": "stringer" }));
+
+    assert_volume(signed_volume(&mesh), 0.365056, "the stair");
+    assert_matches_kernel(&mesh, &outputs);
+    assert_eq!(
+        group_names(&mesh),
+        ["riser", "tread", "stringer-left", "stringer-right"]
+    );
+}
+
+#[test]
+fn stairs_with_stringers_round_landings_are_closed_bodies_to_either_side() {
+    let l = |side: f64| json!([[0.0, 0.0], [2.46, 0.0], [2.46, side * 2.46]]);
+    let u = |side: f64, across: f64| {
+        json!([
+            [0.0, 0.0],
+            [2.46, 0.0],
+            [2.46, side * across],
+            [0.0, side * across]
+        ])
+    };
+    for side in [1.0, -1.0] {
+        // Runs that touch, a half landing and two landings with a run between.
+        for line in [l(side), u(side, 1.0), u(side, 1.2), u(side, 2.6)] {
+            for stringers in ["both", "left", "right"] {
+                for closed in [true, false] {
+                    let (mesh, outputs) = stair_mesh(
+                        line.clone(),
+                        json!({
+                            "construction": "stringer",
+                            "stringer": { "side": stringers },
+                            "riser": { "closed": closed }
+                        }),
+                    );
+                    assert_matches_kernel(&mesh, &outputs);
+                    for name in ["left", "right"] {
+                        assert_eq!(
+                            group_names(&mesh).contains(&format!("stringer-{name}").as_str()),
+                            stringers == "both" || stringers == name,
+                            "{name}: {line}, {stringers}"
+                        );
+                    }
+                }
+            }
+        }
+        for lies in ["left", "right"] {
+            stair_mesh(
+                l(side),
+                json!({ "construction": "stringer", "walkingLineSide": lies }),
+            );
+        }
+    }
+}
+
+#[test]
+fn stairs_with_stringers_of_any_angle_and_size_are_closed_bodies() {
+    for degrees in [-150.0_f64, -60.0, 15.0, 75.0, 140.0] {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let line = json!([
+            [0.3, 0.1],
+            [0.3 + 5.0 * 0.8, 0.1 + 5.0 * 0.6],
+            [
+                0.3 + 5.0 * 0.8 + 5.0 * (0.8 * cos - 0.6 * sin),
+                0.1 + 5.0 * 0.6 + 5.0 * (0.6 * cos + 0.8 * sin)
+            ]
+        ]);
+        stair_mesh(
+            line,
+            json!({ "construction": "stringer", "landing": { "length": 3.8 } }),
+        );
+    }
+    let l = json!([[0.0, 0.0], [2.46, 0.0], [2.46, 2.46]]);
+    // It begins with the landing, one riser up; and it ends one riser after it.
+    let first = json!([[0.0, 0.0], [0.5, 0.0], [0.5, 4.7]]);
+    let last = json!([[0.0, 0.0], [4.7, 0.0], [4.7, 0.5]]);
+    for line in [&l, &first, &last] {
+        for (height, thickness) in [(0.1, 0.02), (0.3, 0.05), (0.6, 0.1), (1.2, 0.3)] {
+            for landing in [0.05, 0.2, 0.6] {
+                for (closed, nosing) in [(true, 0.03), (true, 0.0), (false, 0.05)] {
+                    stair_mesh(
+                        line.clone(),
+                        json!({
+                            "construction": "stringer",
+                            "stringer": { "height": height, "thickness": thickness },
+                            "landing": { "thickness": landing },
+                            "riser": { "closed": closed },
+                            "tread": { "nosing": nosing }
+                        }),
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The display mesh of a stair as [`stair_mesh`] with a handrail of the fields `handrail`, whose
+/// round section the mesh draws with chords: its volume is that of the kernel up to a tenth of
+/// the handrail, its bounds up to 1 mm.
+fn handrail_mesh(
+    walking_line: &Value,
+    mut parameters: Value,
+    handrail: Value,
+) -> (DisplayMesh, DerivedProjectOutputs) {
+    let volume_of = |outputs| kernel_quantity(&outputs, "stair-001", "volume");
+    let without = volume_of(closed_stair_mesh(walking_line.clone(), parameters.clone()).1);
+    parameters["handrail"] = json!({ "enabled": true });
+    for (key, value) in handrail.as_object().unwrap() {
+        parameters["handrail"][key] = value.clone();
+    }
+    let what = format!("{walking_line} with {parameters}");
+    let (mesh, outputs) = closed_stair_mesh(walking_line.clone(), parameters);
+    assert_eq!(group_names(&mesh).last(), Some(&"handrail"), "{what}");
+    let expected = kernel_quantity(&outputs, "stair-001", "volume");
+    let rails = expected - without;
+    assert!(rails > 0.0, "{what}");
+    let missing = expected - signed_volume(&mesh);
+    assert!(
+        (-1e-5..0.1 * rails).contains(&missing),
+        "{missing} m³ missing, the handrail has {rails}: {what}"
+    );
+    assert_matches_kernel_within(&mesh, &outputs, 1e-3, 0.1 * rails / expected);
+    (mesh, outputs)
+}
+
+#[test]
+fn a_straight_stair_with_a_handrail_has_the_volume_worked_out_by_hand() {
+    // #608: two tubes of 0.042 m, 4.23 × √(1 + 0.625²) m long, have 0.013822 m³ besides the
+    // 1.444931 m³ of the stair (see `stair_module.rs` of the kernel).
+    let line = json!([[1.0, 2.0], [5.2, 2.0]]);
+    let (mesh, outputs) = handrail_mesh(&line, json!({}), json!({}));
+
+    let volume = kernel_quantity(&outputs, "stair-001", "volume");
+    assert!((volume - 1.458753).abs() < 1e-6, "{volume}");
+    let (corners, area) = group_triangles(&mesh, "handrail");
+    let highest = corners.iter().map(|corner| corner.z).fold(0.0, f64::max);
+    assert!(
+        (highest - 3.71875).abs() < COORDINATE_TOLERANCE,
+        "{highest}"
+    );
+    // The jackets, and at the upright ends four ellipses.
+    let slant = 0.625_f64.hypot(1.0);
+    let expected = 2.0 * std::f64::consts::PI * 0.021 * (2.0 * 4.23 * slant + 2.0 * 0.021 * slant);
+    assert!(
+        (area - expected).abs() < 0.03 * expected,
+        "{area}, not {expected}"
+    );
+}
+
+#[test]
+fn handrails_round_landings_are_closed_bodies_on_either_side() {
+    let l = |side: f64| json!([[0.0, 0.0], [2.46, 0.0], [2.46, side * 2.46]]);
+    let u = |side: f64, across: f64| {
+        json!([
+            [0.0, 0.0],
+            [2.46, 0.0],
+            [2.46, side * across],
+            [0.0, side * across]
+        ])
+    };
+    for side in [1.0, -1.0] {
+        // Runs that touch, a half landing and two landings with a run between.
+        for line in [l(side), u(side, 1.0), u(side, 1.2), u(side, 2.6)] {
+            for (rails, offset) in [
+                ("both", 0.05),
+                ("both", 0.0),
+                ("left", 0.05),
+                ("right", 0.05),
+            ] {
+                let handrail = json!({ "side": rails, "wallOffset": offset });
+                handrail_mesh(&line, json!({}), handrail);
+            }
+            handrail_mesh(&line, json!({ "construction": "stringer" }), json!({}));
+        }
+        for lies in ["left", "right"] {
+            handrail_mesh(&l(side), json!({ "walkingLineSide": lies }), json!({}));
+        }
+    }
+}
+
+#[test]
+fn handrails_of_any_angle_and_at_single_risers_are_closed_bodies() {
+    for degrees in [
+        -150.0_f64, -120.0, -60.0, -30.0, 5.0, 15.0, 45.0, 75.0, 140.0,
+    ] {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let line = json!([
+            [0.3, 0.1],
+            [0.3 + 5.0 * 0.8, 0.1 + 5.0 * 0.6],
+            [
+                0.3 + 5.0 * 0.8 + 5.0 * (0.8 * cos - 0.6 * sin),
+                0.1 + 5.0 * 0.6 + 5.0 * (0.6 * cos + 0.8 * sin)
+            ]
+        ]);
+        handrail_mesh(&line, json!({ "landing": { "length": 3.8 } }), json!({}));
+    }
+    // It begins with the landing, one riser up; it ends one riser after it; and a jog too short
+    // for two mitres.
+    let first = json!([[0.0, 0.0], [0.5, 0.0], [0.5, 4.7]]);
+    let last = json!([[0.0, 0.0], [4.7, 0.0], [4.7, 0.5]]);
+    let jog = json!([[0.0, 0.0], [2.46, 0.0], [2.46, 0.01], [5.0, 0.01]]);
+    for line in [&first, &last, &jog] {
+        for (nosing, offset) in [(0.03, 0.05), (0.0, 0.05), (0.0, 0.0), (0.05, 0.3)] {
+            handrail_mesh(
+                line,
+                json!({ "tread": { "nosing": nosing } }),
+                json!({ "wallOffset": offset }),
+            );
+        }
+    }
+}
+
 /// The display mesh of `door-001` in `wall-001` of the minimal project (4 m long, 0.24 m
 /// thick), centred 2 m along it, 0.9 × 2.1 m, with `parameters` besides its rough opening
 /// and threshold height, by OpenCascade, closed and with valid buffers.
@@ -3103,4 +3494,86 @@ fn fixture_path(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures")
         .join(name)
+}
+
+#[test]
+fn stairs_with_winders_are_closed_bodies_with_the_volume_of_the_kernel() {
+    let l = |side: f64| json!([[0.0, 0.0], [2.5, 0.0], [2.5, side * 2.5]]);
+    let u = |side: f64, across: f64| {
+        json!([
+            [0.0, 0.0],
+            [2.5, 0.0],
+            [2.5, side * across],
+            [0.0, side * across]
+        ])
+    };
+    let blunt = json!([[0.0, 0.0], [2.5, 0.0], [4.5, 1.2]]);
+    for line in [
+        l(1.0),
+        l(-1.0),
+        u(1.0, 1.0),
+        u(1.0, 1.2),
+        u(-1.0, 3.0),
+        blunt,
+    ] {
+        for (construction, closed) in [
+            ("solid", true),
+            ("solid", false),
+            ("stringer", true),
+            ("stringer", false),
+        ] {
+            let parameters = json!({
+                "form": "winder", "construction": construction, "riser": { "closed": closed }
+            });
+            let (mesh, outputs) = stair_mesh(line.clone(), parameters.clone());
+            assert_matches_kernel(&mesh, &outputs);
+            assert!(!group_names(&mesh).contains(&"landing-top"));
+            handrail_mesh(&line, parameters, json!({}));
+        }
+    }
+    // With the Walking Line on either side.
+    for lies in ["left", "right"] {
+        for side in [1.0, -1.0] {
+            stair_mesh(
+                l(side),
+                json!({ "form": "winder", "walkingLineSide": lies }),
+            );
+        }
+    }
+}
+
+#[test]
+fn a_spiral_stair_has_the_volume_worked_out_by_hand() {
+    // Waist 1.162615 m³, treads 0.173926 m³, column 0.347853 m³ (see `stair_module.rs` of the
+    // kernel).
+    for turn in ["left", "right"] {
+        let (mesh, outputs) = stair_mesh(
+            json!([[0.0, 0.0], [0.0, 0.7]]),
+            json!({
+                "form": "spiral", "spiral": { "turn": turn }, "riserCountOverride": 25,
+                "tread": { "nosing": 0.0 }, "riser": { "closed": false }
+            }),
+        );
+        assert_volume(signed_volume(&mesh), 1.684394, "the stair");
+        assert_matches_kernel(&mesh, &outputs);
+        assert!(group_names(&mesh).contains(&"column"));
+    }
+}
+
+#[test]
+fn spiral_stairs_are_closed_bodies_for_either_turn_and_any_angle() {
+    let line = json!([[0.3, 0.1], [0.3, 0.8]]);
+    for turn in ["left", "right"] {
+        for angle in [100.0, 270.0, 360.0, 450.0] {
+            for construction in ["solid", "stringer"] {
+                let parameters = json!({
+                    "form": "spiral", "spiral": { "turn": turn, "angle": angle },
+                    "construction": construction
+                });
+                let (mesh, outputs) = stair_mesh(line.clone(), parameters.clone());
+                assert_matches_kernel(&mesh, &outputs);
+                handrail_mesh(&line, parameters, json!({}));
+            }
+        }
+    }
 }

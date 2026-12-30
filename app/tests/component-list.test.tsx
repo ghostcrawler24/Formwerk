@@ -528,6 +528,51 @@ test("the line of quantities of a slab opens all its quantities, layer by layer 
   ]);
 });
 
+test("a stair shows its risers and its volume under its row and opens all its quantities (#613)", async () => {
+  const stair = {
+    id: "stair-001",
+    objectType: "stair",
+    name: "Treppe",
+    storeyId: "storey-ground",
+    quantities: {
+      count: 1,
+      riserCount: 16,
+      runLength: 4.2,
+      treadArea: 4.8,
+      landingArea: 1.44,
+      height: 2.8,
+      volume: 1.444931,
+    },
+  };
+  const backend = new MockBackendClient({
+    recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
+    folders: {
+      [FOLDER]: { project: musterhaus(), components: [...COMPONENTS, stair] },
+    },
+  });
+  await openPlan(backend);
+  const region = await panel();
+  const line = await within(region).findByRole("button", {
+    name: "Steigungen 16 · Volumen 1,44 m³",
+  });
+  expect(line).toHaveAttribute("title", "stair-001: Steigungen, Volumen");
+
+  fireEvent.click(line);
+
+  expect(
+    within(region)
+      .getAllByRole("term")
+      .map((term) => [term.textContent, term.nextElementSibling?.textContent]),
+  ).toEqual([
+    ["Steigungen", "16"],
+    ["Lauflänge", "4,20 m"],
+    ["Trittfläche", "4,80 m²"],
+    ["Podestfläche", "1,44 m²"],
+    ["Höhe", "2,80 m"],
+    ["Volumen", "1,44 m³"],
+  ]);
+});
+
 test("the line of quantities of a window opens its rough size, frame size, glass, frame share and reveal (#349)", async () => {
   const window = {
     id: "window-001",

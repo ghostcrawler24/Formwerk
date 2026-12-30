@@ -156,8 +156,11 @@ function useSlabInstance(context: ToolContext): ToolInstance {
       ? [
           ...(drawing.wandShown ? [edgeField(edge, setEdge)] : []),
           // The values of the next slab, from its Werkzeug-Voreinstellungen: a change saves
-          // them (no change to the project, no Undo Step).
-          ...(presets === null || list.length === 0
+          // them (no change to the project, no Undo Step). Over a selected slab the tool draws a
+          // cut-out, which takes none of them, and the infobox shows the values of that slab.
+          ...(presets === null ||
+          list.length === 0 ||
+          selectedSlab(selection.ids, scene.slabs) !== null
             ? []
             : slabFields(
                 {

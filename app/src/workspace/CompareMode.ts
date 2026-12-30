@@ -12,7 +12,6 @@ import { useBackend, useWithMeshes } from "../backend/BackendContext";
 import { keysOfMeshes, keysOfPlans } from "../backend/MeshStore";
 import { useProjectEffect } from "../project/ProjectContext";
 import type { ViewportCompareColours } from "../viewport";
-import { useModelCommits } from "./BranchFollow";
 import { DEFAULT_WORK_ENVIRONMENT } from "./WorkEnvironment";
 
 /**
@@ -171,7 +170,6 @@ function useCompared<
   const [comparisons, setComparisons] = useState<ReadonlyMap<string, Scene & Compared>>(
     () => new Map(),
   );
-  const commits = useModelCommits();
   useProjectEffect(() => {
     if (requests.length === 0) {
       setComparisons((was) => (was.size === 0 ? was : new Map()));
@@ -196,7 +194,7 @@ function useCompared<
     return () => {
       current = false;
     };
-  }, [backend, requests, commits, compare]);
+  }, [backend, requests, compare]);
   return useWithMeshes(comparisons, baseKeys, NO_COMPARISONS);
 }
 

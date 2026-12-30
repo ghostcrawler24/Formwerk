@@ -66,7 +66,7 @@ pub enum MergeIntoMain {
     },
     /// The merge commit is in `main` (and pushed, with a Remote); the project was loaded again
     /// and shows the Main IDs.
-    Finished { project: ProjectState },
+    Finished { project: Box<ProjectState> },
 }
 
 /// What „In main mergen“ keeps between its tries: the branch merged, the answers of the last
@@ -339,7 +339,7 @@ pub fn merge_into_main_finish(
         let mut guard = lock(orchestrator);
         let orchestrator = &mut *guard;
         if !orchestrator.merge_pushes() {
-            let project = orchestrator.merge_finish()?;
+            let project = Box::new(orchestrator.merge_finish()?);
             orchestrator.forget_into_main();
             return Ok(MergeIntoMain::Finished { project });
         }
@@ -380,7 +380,7 @@ pub fn merge_into_main_finish(
             Ok(()) => {
                 locked.forget_into_main();
                 return Ok(MergeIntoMain::Finished {
-                    project: locked.project_state()?,
+                    project: Box::new(locked.project_state()?),
                 });
             }
             Err(error) => error,

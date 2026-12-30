@@ -71,7 +71,7 @@ const CLOSER = { events: 8, delta: -120 };
 /** Those of a measured zoom, one per frame: 1 s, about 6 times. */
 const ZOOM_EVENTS = 60;
 const ZOOM_DELTA = 20;
-/** How long after the last event the frames still count: the plan is built 150 ms after it. */
+/** How long after the last event the frames still count: until M29 the plan was built 150 ms after it. */
 const AFTER_ZOOM_MS = 1_000;
 
 let temporary = "";
@@ -606,7 +606,7 @@ async function settledPicture(): Promise<string> {
   try {
     const canvas = await browser().$(`${PLAN} canvas`).getElement();
     const picture = () => browser().takeElementScreenshot(canvas.elementId);
-    // The plan is built 150 ms after the last zoom, so never between two of the same.
+    // Until M29 the plan was built 150 ms after the last zoom, so never between two of the same.
     let last = await picture();
     await browser().waitUntil(
       async () => {

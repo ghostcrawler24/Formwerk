@@ -108,6 +108,7 @@ test("every tool that draws a component has the field „Methode“ first in the
     ["Decke", ["Polygon", "Rechteck", "Gedrehtes Rechteck", "Kreis", "Zauberstab"]],
     ["Fenster", ["Fenster", "Eckfenster"]],
     ["Tür", ["Tür"]],
+    ["Treppe", ["Einzeln", "Rechteck"]],
   ] as const) {
     const button = await findToolButton(tool);
     if (button.getAttribute("aria-pressed") !== "true") {

@@ -1491,7 +1491,10 @@ impl SwingSymbol {
 }
 
 /// The Surface of the Building Material `material`, if both exist.
-fn material_surface(snapshot: &ProjectSnapshot, material: Option<&str>) -> Option<String> {
+pub(in crate::component) fn material_surface(
+    snapshot: &ProjectSnapshot,
+    material: Option<&str>,
+) -> Option<String> {
     let material = snapshot.cad_attribute_of(CadAttributeKind::BuildingMaterial, material?)?;
     string_field(material.json(), "surfaceRef")
         .filter(|surface| {

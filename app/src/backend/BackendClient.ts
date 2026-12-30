@@ -25,6 +25,7 @@ export type {
   NewSlab,
   NewSlabCutout,
   NewSlope,
+  NewStair,
   NewWall,
   NewWindow,
   ObjectParameter,
@@ -65,6 +66,7 @@ export type {
   SceneSlab,
   SceneSlope,
   SceneSlopeDivider,
+  SceneStair,
   SceneSurface,
   SceneWall,
   SlabFromWalls,
@@ -91,6 +93,7 @@ export type {
 } from "./bindings";
 
 export type { AiAccess, ComponentEntry } from "./bindings";
+export type { SceneStairShape, WalkingLineEdit, WalkingLineOperation } from "./bindings";
 export type { RenovationFilter } from "./bindings";
 export type { BranchUpstream, HistoryCommit, ModelBranch, SwitchChoice } from "./bindings";
 export type { MovedId, ProjectRemote, PullOutcome, RemotePage } from "./bindings";

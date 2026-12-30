@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 
 import type {
   AiChatSummary,
@@ -10,6 +10,7 @@ import type {
 import { useBackendActivity, useLockReason } from "../backend/BackendContext";
 import { useAction, useLayoutContract } from "../layout/contract";
 import { SymbolButton } from "../layout/SymbolButton";
+import { useAnswerEffect } from "../project/ProjectContext";
 import { ACCOUNTS_DIALOG, AccountKeyField } from "./AccountsDialog";
 import { maskedKey, useAiAccounts } from "./AiAccounts";
 import { AiAttachmentBar } from "./AiAttachmentBar";
@@ -92,8 +93,8 @@ export const AI_CHAT_TITLE = "KI";
  * goes to `onChanged`.
  *
  * After an order in Approval (#223) the open AI Change Set stands under the lines (see
- * {@link AiProposals}), read anew after every order and every new state of the project; while
- * it is open, a note under the field says that a new order or closing the project discards
+ * {@link AiProposals}), read anew after every order and, while there is one, after every change;
+ * while it is open, a note under the field says that a new order or closing the project discards
  * it. When a change of the user makes entries invalid, or ends the set so, a line of the chat
  * says it (see {@link lapsedLines}); a decision of the user and an order end it without a word.
  *
@@ -101,12 +102,10 @@ export const AI_CHAT_TITLE = "KI";
  * as well (see {@link AiDirectiveQuestion}). *Vorgaben* in the head shows those kept, to change
  * and delete them (#518, see {@link AiMemoryList}).
  */
-export function AiChatPanel({
-  project,
+export const AiChatPanel = memo(function AiChatPanel({
   targets,
   onChanged,
 }: {
-  project: ProjectState;
   targets: SelectionTargets;
   onChanged?: (state: ProjectState) => void;
 }) {
@@ -125,17 +124,17 @@ export function AiChatPanel({
   });
   const chat = useAiChat(targets, onChanged);
   const attachments = useAiAttachments();
-  const index = useReferenceIndex(project);
+  const index = useReferenceIndex();
   // The account of the provider chosen: a local server (#219) is marked as experimental.
   const accounts = useAiAccounts();
   const chosen = accounts.accounts?.find((account) => account.provider === chat.provider);
   const target = useCurrentSelectionTarget(targets);
-  const { openSet, reload: reloadOpenSet } = useAiOpenSet();
-  useEffect(() => {
+  const { openSet, touchedBy, reload: reloadOpenSet } = useAiOpenSet();
+  useAnswerEffect(touchedBy, () => {
     if (!chat.working) {
       reloadOpenSet();
     }
-  }, [project, chat.working, reloadOpenSet]);
+  }, [chat.working, reloadOpenSet]);
   // The open set last seen, and whether the next one comes from a decision or an order (no
   // word about lapsing then).
   const seen = useRef<{ openSet: typeof openSet; quiet: boolean }>({ openSet, quiet: true });
@@ -338,7 +337,7 @@ export function AiChatPanel({
       )}
     </div>
   );
-}
+});
 
 /** The AI Interaction Modes the head offers, with the names the user knows. */
 const MODES: readonly { value: AiMode; label: string }[] = [

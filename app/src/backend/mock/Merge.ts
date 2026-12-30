@@ -51,6 +51,7 @@ import type { MockProjectState } from "./MockProject";
 import { findOpening } from "./OpeningSettings";
 import { openingEnds } from "./Openings";
 import { derivedState, rebuiltMesh } from "./Scene";
+import { stairsOf, withStairs } from "./Stairs";
 import {
   mockRecords,
   namedParameter,
@@ -606,7 +607,13 @@ function withFix(state: MockProjectState, entityId: string, fix: MergeFix): Mock
       openings: scene.openings?.filter((opening) => !gone.has(opening.entityId)),
     }));
     const geometryHints = state.project.geometryHints.filter((hint) => !gone.has(hint.entityId));
-    return { ...state, project: { ...state.project, scenes, geometryHints }, parameters };
+    const stairs = state.stairs?.filter(({ id }) => !gone.has(id));
+    return {
+      ...state,
+      project: { ...state.project, scenes, geometryHints },
+      parameters,
+      ...(stairs === undefined ? {} : { stairs }),
+    };
   }
   const found = findOpening(state, entityId);
   if (found === null) {
@@ -1008,6 +1015,7 @@ function resultState(
 ): MockProjectState {
   const project = structuredClone(sides.target.project);
   const parameters = new Map(sides.target.parameters);
+  let stairs = stairsOf(sides.target);
   const ids = [...new Set([...target.keys(), ...records.keys()])];
   for (const id of ids) {
     const now = records.get(id);
@@ -1022,10 +1030,13 @@ function resultState(
     }
     project.geometryHints = project.geometryHints.filter((hint) => hint.entityId !== id);
     parameters.delete(id);
+    stairs = stairs.filter((stair) => stair.id !== id);
     if (now === undefined) {
       continue;
     }
     const from = sides[now.origin];
+    // A stair compares as a whole, so it comes from one side.
+    stairs = [...stairs, ...stairsOf(from).filter((stair) => stair.id === id)];
     const values = from.parameters.get(id);
     if (values !== undefined) {
       parameters.set(id, values);
@@ -1079,10 +1090,9 @@ function resultState(
       .map(([id, now]) => of(id, now.merged ?? now.record.record!));
     return items.length > 0 || sides.target[field] !== undefined ? [[field, items] as const] : [];
   });
+  const united = { ...sides.target, project, parameters };
   return {
-    ...sides.target,
-    project,
-    parameters,
+    ...(stairs.length === 0 && united.stairs === undefined ? united : withStairs(united, stairs)),
     ...(Object.fromEntries(withoutHost) as Partial<MockProjectState>),
   };
 }
@@ -1329,6 +1339,14 @@ function renamedState(state: MockProjectState, renamed: ReadonlyMap<string, stri
     project: rename(state.project, "") as MockProjectState["project"],
     parameters: new Map([...state.parameters].map(([id, values]) => [renamed.get(id) ?? id, values])),
     lockedForAi: new Set([...state.lockedForAi].map((id) => renamed.get(id) ?? id)),
+    ...(state.stairs === undefined
+      ? {}
+      : {
+          stairs: withStairs(
+            state,
+            state.stairs.map((stair) => ({ ...stair, id: renamed.get(stair.id) ?? stair.id })),
+          ).stairs,
+        }),
     ...(Object.fromEntries(
       RECORDS_WITHOUT_HOST_KINDS.flatMap(({ field, renamed: renamedItem }) => {
         const items = state[field];

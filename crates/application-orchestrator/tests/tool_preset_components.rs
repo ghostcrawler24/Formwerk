@@ -1,12 +1,12 @@
 //! The new components of every tool with Werkzeug-Voreinstellungen at Seam B (ADR 0001, #551):
-//! what wall, slab, window and door get from their saved presets, with every reference in the
+//! what wall, slab, window, door and stair get from their saved presets, with every reference in the
 //! project and with references the project lacks, and the notice that names each fallback.
 
 use std::path::Path;
 
 use application_orchestrator::{
-    CadAttributeEdit, ChangeResult, NewDoor, NewSlab, NewWall, NewWindow, OpeningAnchor,
-    Orchestrator, OutlinePoint, ParameterSetting, ParameterValue, WallSide,
+    CadAttributeEdit, ChangeResult, NewDoor, NewSlab, NewStair, NewWall, NewWindow, OpeningAnchor,
+    Orchestrator, OutlinePoint, ParameterSetting, ParameterValue, StoreyEntry, WallSide,
 };
 use serde_json::{Value, json};
 
@@ -31,7 +31,8 @@ fn number(key: &str, value: f64) -> ParameterSetting {
 }
 
 /// The tool `tool` makes its component with `parameters`, as the UI sends them: the wall and
-/// the slab on the ground Storey, the window and the door in `wall-001`.
+/// the slab on the ground Storey, the window and the door in `wall-001`, the stair from the ground
+/// Storey up to `storey-001`.
 fn create(
     orchestrator: &mut Orchestrator,
     tool: &str,
@@ -73,12 +74,18 @@ fn create(
             swing_side: WallSide::Left,
             parameters,
         }),
+        "stair" => orchestrator.create_stair(&NewStair {
+            base_storey,
+            top_storey: "storey-001".to_string(),
+            walking_line: vec![[1.0, 2.0], [5.2, 2.0]],
+            parameters,
+        }),
         _ => panic!("{tool} is no tool with presets"),
     }
     .unwrap()
 }
 
-/// A new project with `wall-001`, in which the Assembly `assembly-002` is for roofs only; the
+/// A new project of two Storeys with `wall-001`, in which the Assembly `assembly-002` is for roofs only; the
 /// presets `presets` saved for the tool `tool`, and then its component made with them: what of
 /// its record comes from the presets, and the notice.
 fn component_from_presets(tool: &str, presets: &[ParameterSetting]) -> (Value, Option<String>) {
@@ -86,6 +93,20 @@ fn component_from_presets(tool: &str, presets: &[ParameterSetting]) -> (Value, O
     let folder = ProjectFixture::empty_folder("Musterhaus");
     let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
     orchestrator.create_project(folder.path()).unwrap();
+    let storey = |id: Option<&str>, name: &str, elevation: f64| StoreyEntry {
+        id: id.map(str::to_string),
+        name: name.to_string(),
+        elevation,
+        height: 2.8,
+    };
+    assert_accepted(
+        &orchestrator
+            .change_storeys(&[
+                storey(Some("storey-ground"), "Erdgeschoss", 0.0),
+                storey(None, "Obergeschoss", 2.8),
+            ])
+            .unwrap(),
+    );
     assert_accepted(
         &orchestrator
             .create_wall(&wall_from([0.0, 0.0], [4.0, 0.0]))
@@ -110,6 +131,7 @@ fn component_from_presets(tool: &str, presets: &[ParameterSetting]) -> (Value, O
     let path = match tool {
         "wall" => "objects/wall-002/object.json",
         "slab" => "objects/slab-001/object.json",
+        "stair" => "objects/stair-001/object.json",
         "window" => "objects/wall-001/window-001.json",
         _ => "objects/wall-001/door-001.json",
     };
@@ -314,6 +336,48 @@ fn a_new_window_and_a_new_door_take_the_presets_and_replace_only_layer_and_type(
         );
         assert_eq!(notice, Some(format!("{layer} {of_type}")));
     }
+}
+
+/// The Building Material of a part falls to none with a notice that names the part (#604), a
+/// part the stair does not have keeps the standard one without a notice; the Top Storey is the one of the tool.
+#[test]
+fn a_new_stair_takes_the_presets_and_says_which_reference_fell_back() {
+    let (stair, notice) = component_from_presets(
+        "stair",
+        &[
+            number("width", 1.2),
+            text("tread.materialRef", "material-099"),
+            text("handrail.materialRef", "material-098"),
+            text("topStorey", "storey-099"),
+            text("layerRef", "layer-099"),
+            text("cutContourLineTypeRef", "line-type-099"),
+            text("renovationStatus", "existing"),
+        ],
+    );
+
+    assert_eq!(stair["layerRef"], "layer-001");
+    assert_eq!(stair["renovationStatus"], "existing");
+    assert_eq!(
+        stair["references"],
+        json!({ "baseStorey": "storey-ground", "topStorey": "storey-001" })
+    );
+    let parameters = &stair["parameters"];
+    assert_eq!(parameters["width"], json!(1.2));
+    assert_eq!(parameters["tread"].get("materialRef"), None);
+    // The handrail is off, so the preset has no say and it keeps the standard one, like the waist.
+    let standard = &parameters["waist"]["materialRef"];
+    assert!(standard.is_string(), "{stair}");
+    assert_eq!(&parameters["handrail"]["materialRef"], standard);
+    assert_eq!(
+        notice,
+        Some(format!(
+            "{}; die Treppe hat keinen „Baustoff Stufe“. {}; die Treppe liegt auf „Wand“. \
+             {}; die Kontur der Treppe hat „Durchgezogen“.",
+            missing("Den Baustoff", "material-099"),
+            missing("Den Layer", "layer-099"),
+            missing("Den Linientyp", "line-type-099"),
+        ))
+    );
 }
 
 #[test]

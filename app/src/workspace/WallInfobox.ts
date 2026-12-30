@@ -10,7 +10,8 @@ import type {
 } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { useInfobox, type InfoboxField, type LengthFormat } from "../layout/contract";
-import { useProjectEffect } from "../project/ProjectContext";
+import { useAnswerEffect, useLoad } from "../project/ProjectContext";
+import { parameterListOf } from "../project/questions";
 import { roundCoordinate } from "../plan/WallPlan";
 import { useProjectFields } from "./ReadOnlyField";
 import { appearanceFields } from "./AppearanceInfobox";
@@ -146,13 +147,14 @@ interface WallParameters {
  */
 function useWallParameters(wallId: string | null): WallParameters | null {
   const backend = useBackend();
+  const load = useLoad();
   const [loaded, setLoaded] = useState<(WallParameters & { wallId: string }) | null>(null);
-  useProjectEffect(() => {
+  useAnswerEffect(["components"], () => {
     if (wallId === null) {
       return;
     }
     let current = true;
-    void Promise.all([backend.parameterList("wall"), backend.objectParameters([wallId])]).then(
+    void Promise.all([load(parameterListOf("wall")), backend.objectParameters([wallId])]).then(
       ([parameters, values]) => {
         if (!current) {
           return;
@@ -167,7 +169,7 @@ function useWallParameters(wallId: string | null): WallParameters | null {
     return () => {
       current = false;
     };
-  }, [backend, wallId]);
+  }, [backend, load, wallId]);
   return loaded !== null && loaded.wallId === wallId ? loaded : null;
 }
 

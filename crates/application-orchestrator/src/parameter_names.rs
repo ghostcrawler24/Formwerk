@@ -76,6 +76,7 @@ fn record_field(path: &str) -> Option<(String, ParameterKind)> {
         "name" => ("Name", ParameterKind::Text),
         "placement.axis" => ("Achse", ParameterKind::Axis),
         "placement.outline" => ("Umriss", ParameterKind::Outline),
+        "placement.walkingLine" => ("Lauflinie", ParameterKind::Axis),
         "references.hostRef" => ("Host", ParameterKind::Text),
         "references.connections" => ("Anschlüsse", ParameterKind::Connections),
         "references.connections.start" => ("Anschluss Anfang", ParameterKind::Connection),

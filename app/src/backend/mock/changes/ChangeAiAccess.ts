@@ -13,7 +13,9 @@ export function changeAiAccess(
   listed: readonly ComponentEntry[] | undefined,
 ): MockChange {
   return (state) => {
-    const known = new Set(mockComponentList(state.project, listed).map(({ id }) => id));
+    const known = new Set(
+      mockComponentList(state.project, listed, state.lockedForAi, state.stairs).map(({ id }) => id),
+    );
     const unknown = entityIds.find((id) => !known.has(id));
     if (entityIds.length === 0 || unknown !== undefined) {
       return invalid(

@@ -20,7 +20,7 @@
 //! - wording and ordering are compatibility policies because callers render them directly.
 
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -55,14 +55,15 @@ pub fn summarize_project_change_with_runs(
 ) -> (ChangeSummary, ValidationRuns) {
     let mut runs = ValidationRuns::default();
     let after_report = runs.validate(after, None);
-    let before_report = OnceCell::new();
-    let summary = folded_summary(before, &before_report, after, &after_report, &mut runs);
-    (summary, runs)
+    let summary = change_summary(before, &OnceCell::new(), after, &after_report, &mut runs);
+    (folded(summary), runs)
 }
 
 /// [`summarize_project_change`] with the validations already at hand, and the ones it still
 /// took: `after_report` of `after`, and `before_report` of `before`, which is filled the first
 /// time a deleted entry needs it and serves the next Change Summary from `before` (#500).
+/// Compared are only the entities of the Project Records that are not the same in both states
+/// (#629): the others are no change, and what a state shares with the other one costs nothing.
 pub fn summarize_checked_change(
     before: &ProjectSnapshot,
     before_report: &OnceCell<ValidationReport>,
@@ -70,22 +71,58 @@ pub fn summarize_checked_change(
     after_report: &ValidationReport,
 ) -> (ChangeSummary, ValidationRuns) {
     let mut runs = ValidationRuns::default();
-    let summary = folded_summary(before, before_report, after, after_report, &mut runs);
-    (summary, runs)
+    let entity_ids = entities_of_changed_records(before, after);
+    let summary = summary_of(
+        entity_ids,
+        before,
+        before_report,
+        after,
+        after_report,
+        &mut runs,
+    );
+    (folded(summary), runs)
 }
 
-/// The [`change_summary`] with the deleted subblocks in the entries of their hosts.
-fn folded_summary(
-    before: &ProjectSnapshot,
-    before_report: &OnceCell<ValidationReport>,
-    after: &ProjectSnapshot,
-    after_report: &ValidationReport,
-    runs: &mut ValidationRuns,
-) -> ChangeSummary {
-    let entries = change_summary(before, before_report, after, after_report, runs).into_entries();
+/// `summary` with the deleted subblocks in the entries of their hosts.
+fn folded(summary: ChangeSummary) -> ChangeSummary {
     ChangeSummary {
-        entries: fold_deleted_subblocks(entries),
+        entries: fold_deleted_subblocks(summary.into_entries()),
     }
+}
+
+/// The IDs of the entities that may be others in `after` than in `before`: those of the records
+/// that are not the same in both, by path and text. Whether an entity changed is told by its own
+/// record alone, also which of several with the same ID counts. Only a CAD Attribute is looked up
+/// across the files of `cad/`, so with one of them all count.
+fn entities_of_changed_records<'s>(
+    before: &'s ProjectSnapshot,
+    after: &'s ProjectSnapshot,
+) -> BTreeSet<&'s str> {
+    let paths: HashSet<&Path> = before
+        .records_changed_to(after)
+        .into_iter()
+        .filter_map(|(was, is)| {
+            let record = match (was, is) {
+                (_, Some(position)) => &after.records()[position],
+                (Some(position), None) => &before.records()[position],
+                (None, None) => return None,
+            };
+            Some(record.relative_path())
+        })
+        .collect();
+    if paths.is_empty() {
+        return BTreeSet::new();
+    }
+    let cad_attributes = paths.iter().any(|path| path.starts_with("cad"));
+    [before, after]
+        .into_iter()
+        .flat_map(|snapshot| snapshot.index().entities())
+        .filter(|entry| {
+            paths.contains(entry.record_path())
+                || (cad_attributes && matches!(entry.kind(), EntityKind::CadAttribute(_)))
+        })
+        .map(ProjectIndexEntry::id)
+        .collect()
 }
 
 /// [`summarize_project_change`] with the validation `after_report` of `after` already at
@@ -98,27 +135,38 @@ pub(crate) fn change_summary(
     after_report: &ValidationReport,
     runs: &mut ValidationRuns,
 ) -> ChangeSummary {
-    let mut entity_ids = BTreeSet::new();
+    let entity_ids = [before, after]
+        .into_iter()
+        .flat_map(|snapshot| snapshot.index().entities())
+        .map(ProjectIndexEntry::id)
+        .collect();
+    summary_of(entity_ids, before, before_report, after, after_report, runs)
+}
 
-    for entry in before
-        .index()
-        .entities()
-        .filter(|entry| is_reported_change_entity(entry))
-    {
-        entity_ids.insert(entry.id().to_string());
-    }
-    for entry in after
-        .index()
-        .entities()
-        .filter(|entry| is_reported_change_entity(entry))
-    {
-        entity_ids.insert(entry.id().to_string());
-    }
-
+/// The [`change_summary`] of the entities `entity_ids`, as if there were no others.
+fn summary_of(
+    entity_ids: BTreeSet<&str>,
+    before: &ProjectSnapshot,
+    before_report: &OnceCell<ValidationReport>,
+    after: &ProjectSnapshot,
+    after_report: &ValidationReport,
+    runs: &mut ValidationRuns,
+) -> ChangeSummary {
+    let after_diagnostics = OnceCell::new();
+    let before_diagnostics = OnceCell::new();
     let mut entries = Vec::new();
     for entity_id in entity_ids {
-        let before_entry = before.index().entity(&entity_id);
-        let after_entry = after.index().entity(&entity_id);
+        let before_entry = before.index().entity(entity_id);
+        let after_entry = after.index().entity(entity_id);
+        // An ID counts as soon as one of the two states reports it.
+        if ![before_entry, after_entry]
+            .into_iter()
+            .flatten()
+            .any(is_reported_change_entity)
+        {
+            continue;
+        }
+        let entity_id = entity_id.to_string();
         let (operation, parameter_changes) = match (before_entry, after_entry) {
             (None, Some(_)) => (ChangeOperation::Created, Vec::new()),
             (Some(_), None) => (ChangeOperation::Deleted, Vec::new()),
@@ -135,14 +183,16 @@ pub(crate) fn change_summary(
             .expect("change operation has entry");
         let diagnostics = match operation {
             ChangeOperation::Created | ChangeOperation::Updated => {
-                diagnostics_for_entry(after_report, entry)
+                after_diagnostics.get_or_init(|| diagnostics_by_path(after_report))
             }
-            ChangeOperation::Deleted => {
-                let before_report =
-                    before_report.get_or_init(|| runs.validate(before, Some(after_report)));
-                diagnostics_for_entry(before_report, entry)
-            }
-        };
+            ChangeOperation::Deleted => before_diagnostics.get_or_init(|| {
+                diagnostics_by_path(
+                    before_report.get_or_init(|| runs.validate(before, Some(after_report))),
+                )
+            }),
+        }
+        .get(entry.record_path())
+        .map_or(&[][..], Vec::as_slice);
 
         let component_kind = match operation {
             ChangeOperation::Deleted => before.first_object(&entity_id),
@@ -177,8 +227,8 @@ pub(crate) fn change_summary(
                 != after_entry.map(ProjectIndexEntry::record_path);
         let set_id = entity_id.clone();
         let pen_validation = (
-            validation_status_for_diagnostics(&diagnostics),
-            warning_references_for_diagnostics(&diagnostics),
+            validation_status_for_diagnostics(diagnostics),
+            warning_references_for_diagnostics(diagnostics),
         );
         let record_paths = ChangeRecordPaths {
             before: before_entry.map(|entry| entry.record_path().to_path_buf()),
@@ -215,8 +265,8 @@ pub(crate) fn change_summary(
             host_id: entry.host_reference().map(str::to_string),
             operation,
             summary: change_entry_summary(operation, entry),
-            validation_status: validation_status_for_diagnostics(&diagnostics),
-            warning_references: warning_references_for_diagnostics(&diagnostics),
+            validation_status: validation_status_for_diagnostics(diagnostics),
+            warning_references: warning_references_for_diagnostics(diagnostics),
             parameter_changes,
             deleted_subblocks: Vec::new(),
             attribute_name,
@@ -491,15 +541,15 @@ fn pen_changes(
         .collect()
 }
 
-fn diagnostics_for_entry<'report>(
-    report: &'report ValidationReport,
-    entry: &ProjectIndexEntry,
-) -> Vec<&'report ValidationDiagnostic> {
-    report
-        .diagnostics()
-        .iter()
-        .filter(|diagnostic| diagnostic.path() == Some(entry.record_path()))
-        .collect()
+/// The diagnostics of `report` by the path of their Project Record, each list in its order.
+fn diagnostics_by_path(report: &ValidationReport) -> HashMap<&Path, Vec<&ValidationDiagnostic>> {
+    let mut by_path: HashMap<&Path, Vec<&ValidationDiagnostic>> = HashMap::new();
+    for diagnostic in report.diagnostics() {
+        if let Some(path) = diagnostic.path() {
+            by_path.entry(path).or_default().push(diagnostic);
+        }
+    }
+    by_path
 }
 
 fn validation_status_for_diagnostics(diagnostics: &[&ValidationDiagnostic]) -> ValidationStatus {
