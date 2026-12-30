@@ -1,6 +1,6 @@
 //! Working Changes of the open project: the Change Summary of the Project Kernel from the
 //! last commit of the current branch to the project folder as it is now, one entry per
-//! component with its changed parameters. Before the first commit, the folder is compared
+//! component with its changed parameters, also for each one deleted with its host. Before the first commit, the folder is compared
 //! with an empty project.
 //!
 //! Both states are in memory (#500): the last commit as [`LastCommit`], made the first time it
@@ -86,11 +86,9 @@ pub struct WorkingChange {
     /// What the UI calls it, e.g. „Wand“, „Fenster“, „Geschoss“.
     pub name: String,
     pub operation: ChangeOperation,
-    /// ID of the host of a subblock, e.g. `wall-001` for a window in it.
+    /// ID of the host of a subblock, e.g. `wall-001` for a window in it; one deleted with its
+    /// host stands under the entry of that host in the UI (#641).
     pub host_id: Option<String>,
-    /// IDs of the subblocks deleted with a deleted host („Wand wall-003 mit window-004
-    /// gelöscht“).
-    pub deleted_subblocks: Vec<String>,
     /// The changed parameters of an updated entity; empty for a created or deleted one.
     pub parameters: Vec<ParameterChange>,
     /// The kernel's check of the entity after the change, of a deleted one before it.
@@ -403,7 +401,6 @@ impl From<&project_kernel::ChangeEntry> for WorkingChange {
                 project_kernel::ChangeOperation::Deleted => ChangeOperation::Deleted,
             },
             host_id: entry.host_id().map(str::to_string),
-            deleted_subblocks: entry.deleted_subblocks().to_vec(),
             parameters: entry
                 .parameter_changes()
                 .iter()

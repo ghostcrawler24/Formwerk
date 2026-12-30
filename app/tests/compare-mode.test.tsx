@@ -130,7 +130,6 @@ function comparison(): CompareScene {
         name: "Wand",
         operation: "updated",
         hostId: null,
-        deletedSubblocks: [],
         parameters: [
           {
             path: "parameters.height",
@@ -148,7 +147,6 @@ function comparison(): CompareScene {
         name: "Wand",
         operation: "created",
         hostId: null,
-        deletedSubblocks: [],
         parameters: [],
         validation: "valid",
       },
@@ -158,7 +156,6 @@ function comparison(): CompareScene {
         name: "Wand",
         operation: "deleted",
         hostId: null,
-        deletedSubblocks: [],
         parameters: [],
         validation: "valid",
       },

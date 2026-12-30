@@ -120,7 +120,6 @@ function changedWall(): CompareScene {
         name: "Wand",
         operation: "updated",
         hostId: null,
-        deletedSubblocks: [],
         parameters: [],
         validation: "valid",
       },

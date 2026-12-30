@@ -101,7 +101,6 @@ function comparison(): CompareModelScene {
     name: "Wand",
     operation,
     hostId: null,
-    deletedSubblocks: [],
     parameters: [],
     validation: "valid" as const,
   });

@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 
 mod support;
 use support::{
-    ProjectFixture, UserDataFolder, assert_accepted, hide_machine_git_configuration,
-    set_test_author, wall_from,
+    ProjectFixture, UserDataFolder, assert_accepted, fixture_project,
+    hide_machine_git_configuration, set_test_author, wall_from,
 };
 
 #[test]
@@ -426,6 +426,45 @@ fn the_axis_and_the_connections_of_a_wall_have_a_label_and_kind() {
                 value: json!([{ "wallRef": "wall-004", "end": "start" }])
             }
         )
+    );
+}
+
+/// wall-001 with window-001, in it freeform-001 and in that freeform-002: each has an entry with
+/// its host, by which the UI puts it under that one (#641).
+#[test]
+fn each_level_deleted_with_a_wall_has_an_entry_of_its_own() {
+    let user_data = UserDataFolder::new();
+    let folder = fixture_project("valid-wall-nested-subblocks");
+    git2::Repository::init(folder.path()).unwrap();
+    set_test_author(folder.path());
+    let mut orchestrator = orchestrator(&user_data);
+    orchestrator.open_project(folder.path()).unwrap();
+    orchestrator.model_commit("Kette", "").unwrap();
+
+    assert_accepted(
+        &orchestrator
+            .delete_objects(&["wall-001".to_string()])
+            .unwrap(),
+    );
+
+    let changes = orchestrator.working_changes().unwrap();
+    let entries: Vec<_> = changes
+        .entries
+        .iter()
+        .map(|entry| {
+            assert_eq!(entry.operation, ChangeOperation::Deleted);
+            let host = entry.host_id.as_deref();
+            (entry.entity_id.as_str(), entry.name.as_str(), host)
+        })
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            ("freeform-001", "Freiform", Some("window-001")),
+            ("freeform-002", "Freiform", Some("freeform-001")),
+            ("wall-001", "Wand", None),
+            ("window-001", "Fenster", Some("wall-001")),
+        ]
     );
 }
 

@@ -613,7 +613,6 @@
               "name": "Wand",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             },
@@ -623,7 +622,6 @@
               "name": "Fenster",
               "operation": "created",
               "hostId": "wall~DV-m23ynw",
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             }

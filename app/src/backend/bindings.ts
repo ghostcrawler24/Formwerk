@@ -3589,7 +3589,7 @@ changes: WorkingChange[];
 baseMeshes: SceneMesh[]; 
 /**
  * Every component shown in either state that differs from the commit, by ID, in the
- * order of `changes`, the subblocks deleted with a host after it.
+ * order of `changes`.
  */
 marks: CompareMark[] }
 /**
@@ -3616,7 +3616,7 @@ baseMeshes: SceneMesh[];
 baseOutlines: SceneOutline[]; 
 /**
  * Every component of the Storey that differs from the commit, by ID, in the order of
- * `changes`, the subblocks deleted with a host after it; the others are unchanged.
+ * `changes`; the others are unchanged.
  */
 marks: CompareMark[] }
 /**
@@ -6236,14 +6236,10 @@ entityKind: ChangedEntityKind;
  */
 name: string; operation: ChangeOperation; 
 /**
- * ID of the host of a subblock, e.g. `wall-001` for a window in it.
+ * ID of the host of a subblock, e.g. `wall-001` for a window in it; one deleted with its
+ * host stands under the entry of that host in the UI (#641).
  */
 hostId: string | null; 
-/**
- * IDs of the subblocks deleted with a deleted host („Wand wall-003 mit window-004
- * gelöscht“).
- */
-deletedSubblocks: string[]; 
 /**
  * The changed parameters of an updated entity; empty for a created or deleted one.
  */

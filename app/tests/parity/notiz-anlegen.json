@@ -155,7 +155,6 @@
               "name": "Notiz",
               "operation": "created",
               "hostId": null,
-              "deletedSubblocks": [],
               "parameters": [],
               "validation": "valid"
             }

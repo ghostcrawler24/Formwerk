@@ -11,8 +11,8 @@
 //! - a CAD Attribute is named by its entry ([`ChangeEntry::attribute_name`]); of a Pen Set
 //!   every changed, new or deleted pen is an entry of its own, `<Pen Set id>/pen-<number>`,
 //!   not the Pen Set with its 255 pens as one parameter;
-//! - a deleted subblock whose host is deleted too stands in the entry of its topmost deleted
-//!   host, but only in [`summarize_project_change`];
+//! - a deleted subblock whose host is deleted too has an entry of its own (#641); it stands in
+//!   the entry of its topmost deleted host only in the short form, [`ChangeSummary::folded`];
 //! - index lookup winner rules are inherited unchanged from representation, including duplicate
 //!   IDs, record moves, and kind changes;
 //! - created and updated entries use after-snapshot diagnostics, while deleted entries use
@@ -37,10 +37,8 @@ use crate::validation::{
 };
 
 /// The Change Summary from `before` to `after`, e.g. the Working Changes since the last
-/// commit. Unlike the Change Entries of one change ([`crate::ChangeOutcome::entries`]), which
-/// keep one entry per Project Entity for the locks, a deleted subblock whose host is deleted
-/// too stands in the entry of its topmost deleted host („Deleted 3D Object wall-003 with
-/// window-004“).
+/// commit: like the Change Entries of one change ([`crate::ChangeOutcome::entries`]), one entry
+/// per Project Entity, also for each one deleted with its host.
 pub fn summarize_project_change(
     before: &ProjectSnapshot,
     after: &ProjectSnapshot,
@@ -56,7 +54,7 @@ pub fn summarize_project_change_with_runs(
     let mut runs = ValidationRuns::default();
     let after_report = runs.validate(after);
     let before_report = OnceCell::new();
-    let summary = folded_summary(before, &before_report, after, &after_report, &mut runs);
+    let summary = change_summary(before, &before_report, after, &after_report, &mut runs);
     (summary, runs)
 }
 
@@ -70,22 +68,8 @@ pub fn summarize_checked_change(
     after_report: &ValidationReport,
 ) -> (ChangeSummary, ValidationRuns) {
     let mut runs = ValidationRuns::default();
-    let summary = folded_summary(before, before_report, after, after_report, &mut runs);
+    let summary = change_summary(before, before_report, after, after_report, &mut runs);
     (summary, runs)
-}
-
-/// The [`change_summary`] with the deleted subblocks in the entries of their hosts.
-fn folded_summary(
-    before: &ProjectSnapshot,
-    before_report: &OnceCell<ValidationReport>,
-    after: &ProjectSnapshot,
-    after_report: &ValidationReport,
-    runs: &mut ValidationRuns,
-) -> ChangeSummary {
-    let entries = change_summary(before, before_report, after, after_report, runs).into_entries();
-    ChangeSummary {
-        entries: fold_deleted_subblocks(entries),
-    }
 }
 
 /// [`summarize_project_change`] with the validation `after_report` of `after` already at
@@ -247,6 +231,15 @@ impl ChangeSummary {
         self.entries.is_empty()
     }
 
+    /// The short form, for a text that names the changes in few words: a deleted subblock whose
+    /// host is deleted too stands in the entry of its topmost deleted host („Deleted 3D Object
+    /// wall-003 with window-004“, [`ChangeEntry::deleted_subblocks`]).
+    pub fn folded(self) -> ChangeSummary {
+        ChangeSummary {
+            entries: fold_deleted_subblocks(self.entries),
+        }
+    }
+
     pub(crate) fn into_entries(self) -> Vec<ChangeEntry> {
         self.entries
     }
@@ -312,7 +305,7 @@ impl ChangeEntry {
     }
 
     /// IDs of the subblocks deleted with this deleted host, below it at any depth, in the
-    /// order of their records; only in a [`summarize_project_change`].
+    /// order of their records; only in the short form, [`ChangeSummary::folded`].
     pub fn deleted_subblocks(&self) -> &[String] {
         &self.deleted_subblocks
     }

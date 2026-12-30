@@ -171,3 +171,55 @@ test("what sits in a drawn window has the Storey and the Block of its wall (#640
     ["freeform-002", "storey-ground"],
   ]);
 });
+
+test("deleting a wall deletes what sits in it at any depth, each with its Working Change (#641)", async () => {
+  const backend = await chainBackend();
+  const committed = await backend.modelCommit("Kette", "");
+  expect(committed.status).toBe("ok");
+
+  const { entries } = accepted(await backend.deleteObjects(["wall-001"]));
+
+  const chain = ["freeform-001", "freeform-002", "wall-001", "window-001"];
+  expect(entries.map(({ entityId, operation }) => [entityId, operation])).toEqual(
+    chain.map((id) => [id, "deleted"]),
+  );
+  expect(await freeforms(backend)).toEqual([]);
+  const changes = await backend.workingChanges();
+  expect(
+    changes.status === "ok" &&
+      changes.data.entries.map(({ entityId, name, operation, hostId }) => [
+        entityId,
+        name,
+        operation,
+        hostId,
+      ]),
+  ).toEqual([
+    ["freeform-001", "Freiform", "deleted", "window-001"],
+    ["freeform-002", "Freiform", "deleted", "freeform-001"],
+    ["wall-001", "Wand", "deleted", null],
+    ["window-001", "Fenster", "deleted", "wall-001"],
+  ]);
+  const compared = await backend.compareScene("storey-ground", { kind: "lastCommit" }, null);
+  expect(
+    compared.status === "ok" && compared.data.changes.map(({ entityId }) => entityId),
+  ).toEqual(chain);
+
+  accepted(await backend.undo());
+  expect(await freeforms(backend)).toEqual(CHAIN);
+});
+
+test("deleting a component within the chain leaves its host and takes what sits in it (#641)", async () => {
+  const backend = await chainBackend();
+
+  accepted(await backend.deleteObjects(["freeform-001"]));
+  expect(await freeforms(backend)).toEqual([]);
+  accepted(await backend.undo());
+
+  const { entries } = accepted(await backend.deleteObjects(["window-001"]));
+  expect(entries.map(({ entityId }) => entityId)).toEqual([
+    "freeform-001",
+    "freeform-002",
+    "window-001",
+  ]);
+  expect(await freeforms(backend)).toEqual([]);
+});

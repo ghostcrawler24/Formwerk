@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, expect, test, vi } from "vitest";
 
 import { App } from "../src/App";
-import type { ProjectState, WorkingChanges } from "../src/backend/BackendClient";
+import type { ProjectState, WorkingChange, WorkingChanges } from "../src/backend/BackendClient";
 import { MockBackendClient, mockProject, mockStoreyScene } from "../src/backend/MockBackendClient";
 import { viewportContent } from "../src/viewport";
 import { clientPoint, type Metres } from "./planSupport";
@@ -84,7 +84,6 @@ const WORKING_CHANGES: WorkingChanges = {
       name: "Wand",
       operation: "updated",
       hostId: null,
-      deletedSubblocks: [],
       parameters: [
         {
           path: "parameters.height",
@@ -109,7 +108,6 @@ const WORKING_CHANGES: WorkingChanges = {
       name: "Fenster",
       operation: "created",
       hostId: "wall-001",
-      deletedSubblocks: [],
       parameters: [],
       validation: "error",
     },
@@ -119,7 +117,6 @@ const WORKING_CHANGES: WorkingChanges = {
       name: "Wand",
       operation: "deleted",
       hostId: null,
-      deletedSubblocks: ["window-004"],
       parameters: [],
       validation: "valid",
     },
@@ -173,7 +170,7 @@ test("the Working Changes list each component with its parameters before → aft
     expect(await entryTitles()).toEqual([
       "Wand wall-001",
       "Fenster window-001 in wall-001",
-      "Wand wall-003 mit window-004",
+      "Wand wall-003",
     ]),
   );
   const list = await workingChangesList();
@@ -219,7 +216,6 @@ const PLACEMENT_CHANGES: WorkingChanges = {
       name: "Wand",
       operation: "updated",
       hostId: null,
-      deletedSubblocks: [],
       parameters: [
         {
           path: "references.connections.end",
@@ -287,7 +283,6 @@ const PLACEMENT_CHANGES: WorkingChanges = {
       name: "Wand",
       operation: "updated",
       hostId: null,
-      deletedSubblocks: [],
       parameters: [
         {
           path: "placement.axis",
@@ -371,7 +366,6 @@ test("a CAD Attribute stands in the Working Changes by its name with its field, 
           name: "Layer Wand",
           operation: "updated",
           hostId: null,
-          deletedSubblocks: [],
           parameters: [
             {
               path: "locked",
@@ -389,7 +383,6 @@ test("a CAD Attribute stands in the Working Changes by its name with its field, 
           name: "Stift 3 von Stiftset Standard",
           operation: "updated",
           hostId: null,
-          deletedSubblocks: [],
           parameters: [
             {
               path: "color",
@@ -696,4 +689,68 @@ test("dragging the separator makes the history higher or lower, and the height s
       name: "Höhe des Verlaufs",
     }),
   ).toHaveAttribute("aria-valuenow", String(before + 40));
+});
+
+/** A deletion as the core gives it, `hostId` for what sat in another component. */
+function deletion(entityId: string, name: string, hostId: string | null): WorkingChange {
+  return {
+    entityId,
+    entityKind: "object3d",
+    name,
+    operation: "deleted",
+    hostId,
+    parameters: [],
+    validation: "valid",
+  };
+}
+
+/** The titles of the rows of `list`, each with those nested under it. */
+function nestedTitles(list: HTMLElement): unknown[] {
+  return [...list.children].map((item) => {
+    const nested = item.querySelector<HTMLElement>(":scope > ul.git-changes-subblocks");
+    return [
+      item.querySelector(".git-change-title")?.textContent,
+      ...(nested === null ? [] : nestedTitles(nested)),
+    ];
+  });
+}
+
+test("each level deleted with a wall is a row of its own, indented under its host (#641)", async () => {
+  const backend = musterhausBackend();
+  const entries: WorkingChange[] = [
+    { ...deletion("wall-002", "Wand", null), operation: "updated" },
+    // In the order of the core, by the paths of the records.
+    deletion("freeform-001", "Freiform", "window-001"),
+    deletion("freeform-002", "Freiform", "freeform-001"),
+    deletion("wall-001", "Wand", null),
+    deletion("window-001", "Fenster", "wall-001"),
+    // Its wall is still there.
+    deletion("window-002", "Fenster", "wall-002"),
+  ];
+  vi.spyOn(backend, "workingChanges").mockResolvedValue({ status: "ok", data: { entries } });
+  await openPlan(backend);
+  const list = await workingChangesList();
+
+  await waitFor(() =>
+    expect(nestedTitles(list)).toEqual([
+      ["Wand wall-002"],
+      [
+        "Wand wall-001",
+        [
+          "Fenster window-001 in wall-001",
+          [
+            "Freiform freeform-001 in window-001",
+            ["Freiform freeform-002 in freeform-001"],
+          ],
+        ],
+      ],
+      ["Fenster window-002 in wall-002"],
+    ]),
+  );
+  const levels = within(list)
+    .getAllByRole("listitem")
+    .map((item) => item.getAttribute("aria-level"));
+  expect(levels).toEqual(["1", "1", "2", "3", "4", "1"]);
+  // The head counts every one.
+  expect(screen.getByRole("button", { name: /^Changes/ })).toHaveTextContent("6");
 });
