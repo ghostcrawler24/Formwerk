@@ -15,7 +15,8 @@
 //! There are two kinds of layers: the meshes of the bodies in 3D (`meshes` in the header, by Mesh
 //! Key) and the triangles of the floor plan of a component, the kind „Plan“ (`plans`, by
 //! Plan-Geometrie-Schlüssel, #662). These have two coordinates per vertex, counted from the
-//! `anchor`, which stands in the header as f64, and no normals and edges. Without any, the header
+//! `anchor`, which stands in the header as f64, and no normals and edges; the header names their
+//! `areas` only where an outline has cut-outs (#664). Without any plan, the header
 //! does not name `plans`: the bytes of bodies are what they were before there were plans, and a
 //! reader from then refuses the others as too long.
 //!
@@ -77,6 +78,9 @@ struct HeaderPlan<'a> {
     anchor: [f64; 2],
     fills: Cow<'a, [PlanPolygon]>,
     outlines: Cow<'a, [PlanPolygon]>,
+    /// Only if they are not the `outlines`.
+    #[serde(default, skip_serializing_if = "<[PlanPolygon]>::is_empty")]
+    areas: Cow<'a, [PlanPolygon]>,
     positions: Section,
     indices: Section,
 }
@@ -157,6 +161,7 @@ impl FoundMeshes {
                     anchor: geometry.anchor,
                     fills: (&geometry.fills).into(),
                     outlines: (&geometry.outlines).into(),
+                    areas: (&geometry.areas).into(),
                     positions: section(geometry.positions.len()),
                     indices: section(geometry.indices.len()),
                 })
@@ -237,6 +242,7 @@ impl FoundMeshes {
                     indices: numbers.read(plan.indices, u32::from_le_bytes)?,
                     fills: plan.fills.into_owned(),
                     outlines: plan.outlines.into_owned(),
+                    areas: plan.areas.into_owned(),
                 };
                 check_plan(&plan.geometry_key, &geometry)?;
                 Ok((plan.geometry_key.into_owned(), Arc::new(geometry)))
@@ -342,6 +348,7 @@ fn check_plan(geometry_key: &str, geometry: &PlanGeometry) -> Result<(), MeshByt
         indices,
         fills,
         outlines,
+        areas,
     } = geometry;
     let vertices = positions.len() / 2;
     let within = |start: u32, count: u32, length: usize| {
@@ -354,7 +361,8 @@ fn check_plan(geometry_key: &str, geometry: &PlanGeometry) -> Result<(), MeshByt
     };
     if positions.len() % 2 == 0
         && indices.len() % 3 == 0
-        && fills.iter().chain(outlines).all(lies_in)
+        && (areas.is_empty() || areas.len() == outlines.len())
+        && fills.iter().chain(outlines).chain(areas).all(lies_in)
     {
         Ok(())
     } else {

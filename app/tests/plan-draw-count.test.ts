@@ -28,7 +28,7 @@ afterEach(() => {
 function openPlan(shown: ViewportScene = scene()) {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new Viewport(host, { renderer: "none", geometryOf: () => undefined });
+  const viewport = new Viewport(host, { renderer: "none" });
   opened.push({ viewport, host });
   viewport.setScene(shown);
   return { viewport, host, count: viewportDrawCount(host)! };
@@ -50,7 +50,6 @@ const outlineAt = (y: number): [number, number][] => [
 function scene(y = 2): ViewportScene {
   const plan = (entityId: string, at: number) => ({ entityId, points: outlineAt(at) });
   return {
-    meshes: [],
     cutPolygons: [
       { ...plan("wall-1", 0), layers: [0], hatchPatternId: "lines", foregroundPen: 1, backgroundPen: 3 },
       { ...plan("wall-2", y), layers: [0], hatchPatternId: "solid", foregroundPen: 1, backgroundPen: null },
@@ -154,7 +153,6 @@ function storeyOf(count: number): ViewportScene {
   }
   const { hatchPatterns, pens } = scene();
   return {
-    meshes: [],
     cutPolygons,
     outlines,
     lines,
@@ -189,11 +187,10 @@ test("the grid, the underlay, an overlaid branch, marks, a preview and the refer
   const colours = { unchanged: "#888888", deleted: "#aa0000", added: "#00aa00", changed: "#0000aa" };
 
   viewport.setGrid({ major: 1, minor: 0.5, angle: 0 });
-  viewport.setUnderlay({ meshes: [], outlines });
-  viewport.setOverlays([{ id: "variant", colour: "#ff0000", meshes: [], outlines }]);
+  viewport.setUnderlay({ outlines });
+  viewport.setOverlays([{ id: "variant", colour: "#ff0000", outlines }]);
   viewport.setMarks({
     marks: [{ entityId: "below", change: "created", confirmed: false }],
-    meshes: [],
     outlines,
     colours,
   });
@@ -205,7 +202,8 @@ test("the grid, the underlay, an overlaid branch, marks, a preview and the refer
     grid: { parts: 2, calls: 2 },
     underlay: { parts: 1, calls: 1 },
     overlays: { parts: 1, calls: 1 },
-    marks: { parts: 1, calls: 1 },
+    // The fill and the line of what lies above.
+    marks: { parts: 2, calls: 2 },
     preview: { parts: 1, calls: 1 },
     comparison: { parts: 0, calls: 0 },
     proposed: { parts: 0, calls: 0 },
@@ -216,7 +214,6 @@ test("the grid, the underlay, an overlaid branch, marks, a preview and the refer
 test("the calls expected of the renderer leave out what lies outside the view; without WebGL there are none of its own", () => {
   const { viewport, count } = openPlan();
   viewport.setUnderlay({
-    meshes: [],
     outlines: [{ entityId: "below", points: outlineAt(1), pen: 1, kind: "cut" }],
   });
   expect(count.read()).toMatchObject({ callsInView: 4, rendererCalls: null });
@@ -224,8 +221,8 @@ test("the calls expected of the renderer leave out what lies outside the view; w
   // 16 × 12 m around (2, 50): both walls and the underlay are far below.
   viewport.setView({ centre: { x: 2, y: 50 }, pixelsPerMetre: 50 });
   const { sources, callsInView } = count.read();
-  // Each part of the storey is as large as the plan, which is always drawn.
-  expect(callsInView).toBe(3);
+  // Each buffer is as large as the plan, which is always drawn.
+  expect(callsInView).toBe(4);
   expect(sources.storey.calls).toBe(3);
 });
 
@@ -262,7 +259,6 @@ test("neither the Compare Mode nor another paper scale builds anything of the st
     colours: { unchanged: "#888888", deleted: "#aa0000", added: "#00aa00", changed: "#0000aa" },
     changedAsOverlay: true,
     marks: [{ entityId: "wall-1", change: "changed" }],
-    baseMeshes: [],
     baseOutlines: [{ entityId: "wall-1", points: outlineAt(0) }],
   });
   expect(count.read().sources).toMatchObject({

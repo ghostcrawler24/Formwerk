@@ -105,6 +105,32 @@ test("of the same polygons the mock gives the floor plans the core gives (#662)"
   expect([...plans.values()].map(written)).toEqual([...golden.plans.values()].map(contentOf));
 });
 
+test("like the core, the mock names the area of a slab beside its cut-outs, and its outline over them (#664)", () => {
+  const golden = [...meshesFromBytes(goldenFile("plan-meshes.bin").buffer).plans.values()];
+  const mock = new MockMeshes();
+  const square = (x: number, y: number, width: number, height: number): [number, number][] => [
+    [x, y],
+    [x + width, y],
+    [x + width, y + height],
+    [x, y + height],
+  ];
+  mock.holdPlan("wall", { fills: [], outlines: [square(0, 0, 4, 0.24)] });
+  mock.holdPlan("slab", {
+    fills: [],
+    outlines: [square(0, 1, 4, 2)],
+    cutouts: [square(1, 1.5, 1, 1)],
+  });
+
+  const { plans } = meshesFromBytes(mock.bytes(["wall", "slab"]));
+
+  const filledBy = (plan: PlanGeometry) =>
+    (["outlines", "areas"] as const).map((name) =>
+      plan[name].map((polygon) => areaOf(trianglesOfPolygon(plan, polygon)).toFixed(4)),
+    );
+  expect([...plans.values()].map(filledBy)).toEqual(golden.map(filledBy));
+  expect(filledBy(plans.get("slab")!)).toEqual([["8.0000"], ["7.0000"]]);
+});
+
 test("the mock gives the triangles of every floor plan its scenes name (#662)", async () => {
   const backend = windowAndSlabBackend();
   const opened = ok(await backend.openProject(FOLDER)).scenes[0]!;

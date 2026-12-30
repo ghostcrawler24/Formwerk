@@ -38,6 +38,11 @@ export interface PlanGeometry {
    * with its cut-outs filled.
    */
   readonly outlines: readonly PlanPolygon[];
+  /**
+   * The outlines without the cut-outs in them, for a view that fills the component itself, as many
+   * as `outlines` and in their order; the `outlines` themselves if none has a cut-out.
+   */
+  readonly areas: readonly PlanPolygon[];
 }
 
 /** The triangles of a display mesh on the faces of one name, with their Surface. */
@@ -121,6 +126,8 @@ interface Header {
     readonly anchor: readonly [number, number];
     readonly fills: readonly PlanPolygon[];
     readonly outlines: readonly PlanPolygon[];
+    /** Only if they are not the `outlines`. */
+    readonly areas?: readonly PlanPolygon[];
     readonly positions: Section;
     readonly indices: Section;
   }[];
@@ -187,13 +194,15 @@ export function meshesFromBytes(bytes: ArrayBuffer): FoundMeshes {
     meshes.set(meshKey, mesh);
   }
   const plans = new Map<string, PlanGeometry>();
-  for (const { geometryKey, anchor, fills, outlines, positions, indices } of header.plans ?? []) {
+  for (const { geometryKey, positions, indices, ...named } of header.plans ?? []) {
+    const { anchor, fills, outlines, areas = outlines } = named;
     const plan: PlanGeometry = {
       anchor,
       positions: floats(positions),
       indices: new Uint32Array(bytes, placeOf(indices), indices.length),
       fills,
       outlines,
+      areas,
     };
     if (!planFitsTogether(plan)) {
       throw damaged(`Die Längen des Grundrisses „${geometryKey}“ passen nicht zusammen`);
@@ -228,7 +237,7 @@ function headerIn(bytes: Uint8Array<ArrayBuffer>): Header {
         (header.plans as Partial<NonNullable<Header["plans"]>[number]>[]).every(
           (plan) =>
             typeof plan?.geometryKey === "string" &&
-            [plan.anchor, plan.fills, plan.outlines].every(Array.isArray) &&
+            [plan.anchor, plan.fills, plan.outlines, plan.areas ?? []].every(Array.isArray) &&
             [plan.positions, plan.indices].every(Boolean),
         )));
   if (!complete) {
@@ -249,13 +258,15 @@ function fitsTogether({ positions, normals, indices, groups, edges }: MeshGeomet
 }
 
 /** Whether the lengths of `plan` make whole points and triangles and its polygons lie in them. */
-function planFitsTogether({ positions, indices, fills, outlines }: PlanGeometry): boolean {
+function planFitsTogether(plan: PlanGeometry): boolean {
+  const { positions, indices, fills, outlines, areas } = plan;
   const within = (start: number, count: number, length: number) =>
     start >= 0 && count >= 0 && start + count <= length;
   return (
     positions.length % 2 === 0 &&
     indices.length % 3 === 0 &&
-    [...fills, ...outlines].every(
+    areas.length === outlines.length &&
+    [...fills, ...outlines, ...areas].every(
       ({ firstVertex, vertexCount, start, count }) =>
         within(firstVertex, vertexCount, positions.length / 2) &&
         within(start, count, indices.length) &&
@@ -273,8 +284,8 @@ export interface PolygonTriangles {
 }
 
 /**
- * The triangles of `polygon`, one of the `fills` or `outlines` of `plan`. Its positions are a view
- * into those of `plan`, its indices are its own.
+ * The triangles of `polygon`, one of the `fills`, `outlines` or `areas` of `plan`. Its positions are
+ * a view into those of `plan`, its indices are its own.
  */
 export function trianglesOfPolygon(plan: PlanGeometry, polygon: PlanPolygon): PolygonTriangles {
   const { firstVertex, vertexCount, start, count } = polygon;

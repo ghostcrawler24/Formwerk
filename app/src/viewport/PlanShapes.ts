@@ -23,16 +23,18 @@ import {
   isGlobal,
   LINE_LAYOUT,
   LineMaterials,
+  middleOf,
   patternAxes,
-  PenUniforms,
+  type PenUniforms,
   type PenView,
   PICK_LAYOUT,
   type Place,
   type PlanArea,
   type PlanBackground,
   type PlanFace,
+  type PlanLayer,
   type PlanLine,
-  PlanOrigin,
+  type PlanOrigin,
   StoreyBuffer,
   trianglesFrom,
 } from "./plan2d";
@@ -62,9 +64,6 @@ const LINE_ORDER = 0.75;
 const HIGHLIGHTED_ORDER = 1;
 
 const NO_TRIANGLES: FaceTriangles = { anchor: [0, 0], positions: [], indices: [], firstVertex: 0 };
-
-/** A scene with the floor plan's cut. */
-export type PlanScene = ViewportScene & Required<Pick<ViewportScene, "outlines">>;
 
 /** What the floor plan is drawn with beside its scene; none of it is part of a Plan Key. */
 export interface PlanStyle extends PenView {
@@ -138,16 +137,17 @@ export class PlanShapes {
   readonly #planGeometryOf: NonNullable<ViewportOptions["planGeometryOf"]>;
   /** The colour of a pen the scene does not have. */
   readonly #penFallbackColour: string;
-  readonly #origin = new PlanOrigin();
-  readonly #pens = new PenUniforms();
+  readonly #origin: PlanOrigin;
+  readonly #layer: PlanLayer;
+  readonly #pens: PenUniforms;
   readonly #faceMaterials: FaceMaterials;
-  readonly #areaMaterials = new AreaMaterials(this.#pens);
+  readonly #areaMaterials: AreaMaterials;
   readonly #lineMaterials: LineMaterials;
   readonly #backgrounds: StoreyBuffer<PlanBackground, keyof typeof BACKGROUND_LAYOUT.geometry>;
   readonly #areas: StoreyBuffer<PlanArea, keyof typeof AREA_LAYOUT.geometry>;
   readonly #picks: StoreyBuffer<PlanFace, keyof typeof PICK_LAYOUT.geometry>;
   readonly #lines: StoreyBuffer<PlanLine, keyof typeof LINE_LAYOUT.geometry>;
-  #scene: PlanScene | null = null;
+  #scene: ViewportScene | null = null;
   #tables: PlanTables = { pens: new Map(), patterns: new Map(), lineTypes: new Map() };
   /** Whether the outlines are drawn as lines, as the scene has no `lines`. */
   #outlinesAsLines = false;
@@ -159,9 +159,11 @@ export class PlanShapes {
 
   /**
    * Draws into {@link buffers}, with the triangles `planGeometryOf` gives, see
-   * {@link ViewportOptions.planGeometryOf}.
+   * {@link ViewportOptions.planGeometryOf}. It leads `origin` and sets `pens`, which everything
+   * else of the plan shares.
    */
   constructor(
+    { origin, pens }: { readonly origin: PlanOrigin; readonly pens: PenUniforms },
     planGeometryOf: ViewportOptions["planGeometryOf"],
     colours: {
       /** The tint of a highlighted component. */
@@ -172,6 +174,10 @@ export class PlanShapes {
       readonly penFallback: string;
     },
   ) {
+    this.#origin = origin;
+    this.#layer = origin.layer("planBuffers");
+    this.#pens = pens;
+    this.#areaMaterials = new AreaMaterials(pens);
     this.#planGeometryOf = planGeometryOf ?? (() => undefined);
     this.#penFallbackColour = colours.penFallback;
     this.#faceMaterials = new FaceMaterials(colours.highlightFill);
@@ -182,13 +188,13 @@ export class PlanShapes {
       material,
       order,
     });
-    this.#backgrounds = new StoreyBuffer(BACKGROUND_LAYOUT, this.#origin, {
+    this.#backgrounds = new StoreyBuffer(BACKGROUND_LAYOUT, this.#layer, {
       drawn: mesh("backgrounds", "background", this.#faceMaterials.drawn, BACKGROUND_ORDER),
     });
-    this.#areas = new StoreyBuffer(AREA_LAYOUT, this.#origin, {
+    this.#areas = new StoreyBuffer(AREA_LAYOUT, this.#layer, {
       drawn: mesh("areas", "fill", this.#areaMaterials.drawn, FOREGROUND_ORDER),
     });
-    this.#picks = new StoreyBuffer(PICK_LAYOUT, this.#origin, {
+    this.#picks = new StoreyBuffer(PICK_LAYOUT, this.#layer, {
       highlighted: mesh(
         "highlightedAreas",
         "pick",
@@ -196,7 +202,7 @@ export class PlanShapes {
         PICK_ORDER + HIGHLIGHTED_ORDER,
       ),
     });
-    this.#lines = new StoreyBuffer(LINE_LAYOUT, this.#origin, {
+    this.#lines = new StoreyBuffer(LINE_LAYOUT, this.#layer, {
       drawn: mesh("lines", "line", this.#lineMaterials.drawn, LINE_ORDER),
       highlighted: mesh(
         "highlightedLines",
@@ -209,18 +215,12 @@ export class PlanShapes {
 
   /** What draws the buffers of the storey, for the scene of three.js. */
   get buffers(): Group {
-    return this.#origin.group;
-  }
-
-  /** Whether it shows a scene. */
-  get shown(): boolean {
-    return this.#scene !== null;
+    return this.#layer.group;
   }
 
   /** What a click can hit, in the order of the scene. */
   get bodies(): HitBody[] {
     return (this.#scene?.outlines ?? []).map(({ entityId, points }) => ({
-      kind: "polygon",
       entityId,
       points,
     }));
@@ -257,7 +257,7 @@ export class PlanShapes {
   }
 
   /** Shows `scene` in `style` instead of the previous one, writing only what is new. */
-  show(scene: PlanScene, style: PlanStyle): void {
+  show(scene: ViewportScene, style: PlanStyle): void {
     const outlinesAsLines = (scene.lines ?? null) === null;
     // How a component is drawn, but for its key.
     const sameRules = outlinesAsLines === this.#outlinesAsLines;
@@ -268,7 +268,13 @@ export class PlanShapes {
       patterns: new Map((scene.hatchPatterns ?? []).map((pattern) => [pattern.id, pattern])),
       lineTypes: new Map((scene.lineTypes ?? []).map((lineType) => [lineType.id, lineType])),
     };
-    this.#origin.follow(middleOf(scene));
+    this.#origin.follow(
+      middleOf(
+        [...scene.outlines, ...(scene.lines ?? []), ...(scene.cutPolygons ?? [])].map(
+          ({ points }) => points,
+        ),
+      ),
+    );
     this.#areaMaterials.setPatterns(scene.hatchPatterns ?? []);
     this.#lineMaterials.setLineTypes(scene.lineTypes ?? []);
     const keys = new Map((scene.planKeys ?? []).map((entry) => [entry.entityId, entry]));
@@ -318,6 +324,8 @@ export class PlanShapes {
    * tables of the shaders, whatever the size of the scene.
    */
   draw(style: PlanStyle): void {
+    // Without a scene, what lies beside it is drawn with them all the same.
+    this.#pens.set(style);
     if (this.#scene === null) {
       return;
     }
@@ -347,23 +355,17 @@ export class PlanShapes {
     return this.#content;
   }
 
-  /** Removes the scene. */
-  clear(): void {
+  /** Removes the scene and frees the resources of three.js. */
+  dispose(): void {
     this.#components.forEach(free);
     this.#components.clear();
     this.#backgrounds.clear();
     this.#areas.clear();
     this.#picks.clear();
     this.#lines.clear();
-    this.#origin.clear();
     this.#scene = null;
     this.#style = null;
     this.#content = null;
-  }
-
-  /** Frees the resources of three.js. */
-  dispose(): void {
-    this.clear();
     this.#faceMaterials.dispose();
     this.#areaMaterials.dispose();
     this.#lineMaterials.dispose();
@@ -373,7 +375,7 @@ export class PlanShapes {
    * The places of the pieces of each component drawn, the components in the order in which the
    * cut polygons, then the outlines and then the lines first name them.
    */
-  #placesOf(scene: PlanScene): Map<string, PlanPlaces> {
+  #placesOf(scene: ViewportScene): Map<string, PlanPlaces> {
     const byId = new Map<string, PlanPlaces>();
     const placesOf = (entityId: string): PlanPlaces => {
       let places = byId.get(entityId);
@@ -399,7 +401,7 @@ export class PlanShapes {
   }
 
   /** What is drawn in a pen: the lines of `scene`, without any its outlines. */
-  #linesOf(scene: PlanScene) {
+  #linesOf(scene: ViewportScene) {
     return this.#outlinesAsLines ? scene.outlines : (scene.lines ?? []);
   }
 
@@ -408,7 +410,7 @@ export class PlanShapes {
    * backgrounds in their pens, all else still without a colour.
    */
   #build(
-    scene: PlanScene,
+    scene: ViewportScene,
     entityId: string,
     planKey: string | undefined,
     places: PlanPlaces,
@@ -486,11 +488,11 @@ export class PlanShapes {
     this.#style = style;
     this.#content = null;
     this.#pens.set(style);
-    this.#areaMaterials.setView({ paperScale: style.paperScale, origin: this.#origin.at });
+    this.#areaMaterials.setView({ paperScale: style.paperScale, origin: this.#layer.at });
   }
 
   /** Brings all components of `scene` up to date with `style`. */
-  #update(scene: PlanScene, style: PlanStyle): void {
+  #update(scene: ViewportScene, style: PlanStyle): void {
     this.#setStyle(style);
     const tintOf = tintsOf(scene, style.comparison);
     for (const component of this.#components.values()) {
@@ -510,7 +512,7 @@ export class PlanShapes {
    * Draws `component` in `tint` or, without one, in the colours of its pens; its backgrounds
    * stay in those.
    */
-  #tint(scene: PlanScene, component: PlanComponent, tint: string | null): void {
+  #tint(scene: ViewportScene, component: PlanComponent, tint: string | null): void {
     const { areas, lines, places } = component;
     areas.items.forEach((area, index) => {
       const { foregroundPen } = scene.cutPolygons![places.areas[index]];
@@ -541,7 +543,7 @@ export class PlanShapes {
     this.#lines.highlight(new Set(components.map(({ lines }) => lines)));
   }
 
-  #contentOf(scene: PlanScene): NonNullable<ViewportContent["plan"]> {
+  #contentOf(scene: ViewportScene): NonNullable<ViewportContent["plan"]> {
     const areas: [number, ViewportPlanArea][] = [];
     const lines: [number, ViewportPlanLine][] = [];
     const inScene = this.#linesOf(scene);
@@ -623,7 +625,7 @@ function showIn<Item extends PlanFace | PlanLine, Name extends string>(
  * for the backgrounds of its cut areas; `null`: in those of its pens.
  */
 function tintsOf(
-  scene: PlanScene,
+  scene: ViewportScene,
   comparison: ComparisonColouring | null,
 ): (entityId: string) => string | null {
   // In the Compare Mode (#386) the colour of a component is that of what was done to it.
@@ -651,29 +653,15 @@ function tintsOf(
   return (entityId) => colours.get(entityId) ?? newColour;
 }
 
-/** The middle of all that `scene` draws in its lines and outlines. */
-function middleOf({ outlines, lines }: PlanScene): PlanCoordinates {
-  let [left, bottom, right, top] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const { points } of [...outlines, ...(lines ?? [])]) {
-    for (const [x, y] of points) {
-      left = Math.min(left, x);
-      right = Math.max(right, x);
-      bottom = Math.min(bottom, y);
-      top = Math.max(top, y);
-    }
-  }
-  return left <= right ? [(left + right) / 2, (bottom + top) / 2] : [0, 0];
-}
-
 /** Frees the geometry of `component` outside the buffers. */
 function free({ moved }: PlanComponent): void {
   moved?.geometry.dispose();
 }
 
 /** The edges of the closed outlines `rings` as thin lines in the plane z = 0, from `from` on. */
-export function hairlineOf(
+function hairlineOf(
   rings: readonly (readonly PlanCoordinates[])[],
-  from: PlanCoordinates = [0, 0],
+  from: PlanCoordinates,
 ): BufferGeometry {
   return new BufferGeometry().setFromPoints(
     rings

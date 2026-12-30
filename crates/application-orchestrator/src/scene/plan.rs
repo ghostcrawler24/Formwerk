@@ -180,6 +180,7 @@ impl PlanAttributes {
                 cut_polygons: polygons,
                 outlines: contours,
                 lines: strokes,
+                areas: _,
             } = kept.pieces();
             cut_polygons.extend_from_slice(polygons);
             outlines.extend_from_slice(contours);
@@ -190,6 +191,7 @@ impl PlanAttributes {
             cut_polygons,
             outlines,
             lines,
+            areas: Vec::new(),
         };
         let PlanTables {
             hatch_patterns,
@@ -215,6 +217,7 @@ impl PlanAttributes {
             cut_polygons,
             outlines,
             lines,
+            areas: _,
         } = pieces;
         let used_pens: HashSet<u32> = cut_polygons
             .iter()

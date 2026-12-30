@@ -15,6 +15,9 @@ vi.mock("three", async (importOriginal) => ({
   WebGLRenderer: class {
     shadowMap = { enabled: false, type: 0 };
     toneMapping = 0;
+    getContext() {
+      return { getExtension: () => null };
+    }
     setPixelRatio() {}
     setClearColor() {}
     setSize() {}
@@ -37,6 +40,8 @@ const SET_SCENE_PLAN = "formwerk-profile:set-scene-plan";
 const COMMAND_TO_FRAME = "formwerk-profile:command-to-frame";
 
 const PROJECT = mockProject("C:\\Projekte\\Haus", "Haus");
+/** Ein Grundriss ohne Bauteile. */
+const PLAN = { outlines: [] };
 const MESHES = [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })];
 
 beforeEach(() => {
@@ -82,10 +87,10 @@ function showModel(): void {
   });
 }
 
-function showPlan(outlines?: []): void {
+function showPlan(): void {
   withHost((host) => {
-    const viewport = new Viewport(host, { renderer: "none", geometryOf: () => undefined });
-    viewport.setScene({ meshes: MESHES, outlines });
+    const viewport = new Viewport(host, { renderer: "none" });
+    viewport.setScene(PLAN);
     return viewport;
   });
 }
@@ -129,9 +134,9 @@ test("setScene of the 3D view leaves an entry", () => {
   expect(measures()).toEqual([SET_SCENE_3D]);
 });
 
-test("setScene of the floor plan leaves an entry, drawn from meshes or as a plan", () => {
+test("setScene of the floor plan leaves an entry with every scene", () => {
   showPlan();
-  showPlan([]);
+  showPlan();
 
   expect(measures()).toEqual([SET_SCENE_PLAN, SET_SCENE_PLAN]);
 });
@@ -174,27 +179,33 @@ function accepted() {
   return { status: "accepted", report: [], message: null, state: PROJECT, entries: [] };
 }
 
-for (const { view, create, scene } of [
+for (const { view, open, scene } of [
   {
     view: "the floor plan",
-    create: (host: HTMLElement): Viewport | ModelViewport => new Viewport(host, { renderer: "webgl", geometryOf: () => undefined }),
+    open: (host: HTMLElement) => {
+      const viewport = new Viewport(host, { renderer: "webgl" });
+      return { viewport, show: () => viewport.setScene(PLAN) };
+    },
     scene: SET_SCENE_PLAN,
   },
   {
     view: "the 3D view",
-    create: (host: HTMLElement) => new ModelViewport(host, { renderer: "webgl", geometryOf: () => undefined }),
+    open: (host: HTMLElement) => {
+      const viewport = new ModelViewport(host, { renderer: "webgl", geometryOf: () => undefined });
+      return { viewport, show: () => viewport.setScene({ meshes: MESHES, surfaces: [] }) };
+    },
     scene: SET_SCENE_3D,
   },
 ]) {
   test(`from sending a command to the frame of ${view} with its scene the entries are in order`, async () => {
     const host = document.createElement("div");
     document.body.append(host);
-    const viewport = create(host);
+    const { viewport, show } = open(host);
     await twoFrames();
     mockIPC(() => accepted());
 
     await tauriBackendClient.moveObjects(["wall-001"], [0.1, 0]);
-    viewport.setScene({ meshes: MESHES, surfaces: [] });
+    show();
     expect(measures(), "nothing is drawn yet").not.toContain(COMMAND_TO_FRAME);
     const drawnBefore = renders.length;
     await twoFrames();
@@ -217,18 +228,18 @@ for (const { view, create, scene } of [
 test("a frame without the scene of the answer does not end the way of a command", async () => {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new Viewport(host, { renderer: "webgl", geometryOf: () => undefined });
+  const viewport = new Viewport(host, { renderer: "webgl" });
   mockIPC(() => accepted());
 
-  viewport.setScene({ meshes: MESHES });
+  viewport.setScene(PLAN);
   await tauriBackendClient.moveObjects(["wall-001"], [0.1, 0]);
   await twoFrames();
 
   expect(measures()).not.toContain(COMMAND_TO_FRAME);
 
-  viewport.setScene({ meshes: MESHES });
+  viewport.setScene(PLAN);
   await twoFrames();
-  viewport.setScene({ meshes: MESHES });
+  viewport.setScene(PLAN);
   await twoFrames();
 
   expect(measures().filter((name) => name === COMMAND_TO_FRAME)).toHaveLength(1);

@@ -19,6 +19,7 @@ import {
   type ViewportCamera,
   type ViewportCompareColours,
   type ViewportMarks,
+  type ViewportModelMarks,
 } from "../viewport";
 import "./MergePlans.css";
 
@@ -70,7 +71,7 @@ const NO_ANSWERS: Answers = { plans: new Map(), models: new Map() };
  * to the middle of its components. A click on a component goes to `onPick`. The core draws
  * them anew after every answer (`merge`), and only what a view shows: the floor plans of a
  * Storey and the 3D view of a side once one view asks for them, then from memory until the
- * next answer; it shows them once the mesh store has their meshes (#622).
+ * next answer; it shows them once the mesh store has their triangles or meshes (#622, #662).
  */
 export function MergePlans({
   merge,
@@ -162,13 +163,15 @@ export function MergePlans({
       return;
     }
     const { shownSides, planOf, modelOf, view, camera } = latest.current;
-    const plan = boxOf(
+    const plan = boxAround(
       shownSides.flatMap((side) => {
         const scene = planOf(side);
-        return scene === null ? [] : [...scene.scene.meshes, ...scene.deletedMeshes];
+        return scene === null
+          ? []
+          : [...scene.scene.outlines, ...scene.deletedOutlines]
+              .filter(({ entityId }) => focus.entityIds.includes(entityId))
+              .flatMap(({ points }) => points.map(([x, y]): Point => [x, y, 0]));
       }),
-      focus.entityIds,
-      meshStore,
     );
     if (plan !== null) {
       setView({
@@ -176,13 +179,15 @@ export function MergePlans({
         pixelsPerMetre: view?.pixelsPerMetre ?? DEFAULT_PIXELS_PER_METRE,
       });
     }
-    const model = boxOf(
+    const model = boxAround(
       shownSides.flatMap((side) => {
         const scene = modelOf(side);
-        return scene === null ? [] : [...scene.scene.meshes, ...scene.deletedMeshes];
+        return scene === null
+          ? []
+          : [...scene.scene.meshes, ...scene.deletedMeshes]
+              .filter(({ entityId }) => focus.entityIds.includes(entityId))
+              .flatMap((mesh) => cornersOf(mesh, meshStore));
       }),
-      focus.entityIds,
-      meshStore,
     );
     if (model !== null && camera !== null) {
       const middle = (axis: 0 | 1 | 2) => (model.min[axis] + model.max[axis]) / 2;
@@ -276,7 +281,6 @@ function MergePlan({
   onFullScreen: (on: boolean) => void;
 }) {
   const meshStore = useMeshStore();
-  const geometryOf = (meshKey: string) => meshStore.geometry(meshKey);
   const planMarks = useMemo(
     (): ViewportMarks | null =>
       plan === null
@@ -284,13 +288,13 @@ function MergePlan({
         : {
             colours: compareColors,
             marks: plan.marks,
-            meshes: [...plan.scene.meshes, ...plan.deletedMeshes],
             outlines: [...plan.scene.outlines, ...plan.deletedOutlines],
+            planKeys: [...(plan.scene.planKeys ?? []), ...(plan.deletedPlanKeys ?? [])],
           },
     [plan, compareColors],
   );
   const modelMarks = useMemo(
-    (): ViewportMarks | null =>
+    (): ViewportModelMarks | null =>
       model === null
         ? null
         : {
@@ -312,7 +316,7 @@ function MergePlan({
           <ModelViewportView
             label={`3D ${name}`}
             scene={model.scene}
-            geometryOf={geometryOf}
+            geometryOf={(meshKey) => meshStore.geometry(meshKey)}
             marks={modelMarks}
             highlighted={highlighted}
             pointerStyle="arrow"
@@ -325,7 +329,6 @@ function MergePlan({
         <ViewportView
           label={`Grundriss ${name}`}
           scene={plan.scene}
-          geometryOf={geometryOf}
           planGeometryOf={(geometryKey) => meshStore.planGeometry(geometryKey)}
           marks={planMarks}
           highlighted={highlighted}
@@ -375,41 +378,45 @@ function startStorey(storeys: readonly ProjectStorey[], storeyId: string | null)
   return (shown ?? lowestFirst.find((storey) => storey.elevation === 0) ?? lowestFirst[0])?.id ?? "";
 }
 
-/** The keys of the meshes and floor plans `answers` show, with the deleted components. */
+/**
+ * The keys of what `answers` show, with the deleted components: the triangles of the floor plans
+ * and the meshes of the 3D views.
+ */
 function keysOf({ plans, models }: Answers): Iterable<string> {
   const sides = [...plans.values()]
     .flatMap(({ data }) => [data.target, data.incoming, data.result])
     .filter((side) => side !== null);
-  const scenes = [...sides, ...[...models.values()].map(({ data }) => data)];
+  const inThreeD = [...models.values()].map(({ data }) => data).filter((side) => side !== null);
   return [
-    ...keysOfMeshes(
-      ...scenes.flatMap((side) => (side === null ? [] : [side.scene.meshes, side.deletedMeshes])),
-    ),
     ...keysOfPlans(...sides.flatMap((side) => [side.scene.planKeys, side.deletedPlanKeys])),
+    ...keysOfMeshes(...inThreeD.flatMap((side) => [side.scene.meshes, side.deletedMeshes])),
   ];
 }
 
-/**
- * The box around the meshes of the components `entityIds` among `meshes`, whose geometry
- * `meshStore` has, its corners in project coordinates (metres); `null` if none of them has a mesh.
- */
-function boxOf(
-  meshes: readonly SceneMesh[],
-  entityIds: readonly string[],
-  meshStore: MeshStore,
-): { min: Point; max: Point } | null {
+/** The box around `points`, by its corners; `null` without any. */
+function boxAround(points: readonly Point[]): { min: Point; max: Point } | null {
+  if (points.length === 0) {
+    return null;
+  }
   const min: Point = [Infinity, Infinity, Infinity];
   const max: Point = [-Infinity, -Infinity, -Infinity];
-  for (const { meshKey } of meshes.filter(({ entityId }) => entityIds.includes(entityId))) {
-    const positions = meshStore.geometry(meshKey)?.positions ?? [];
-    for (let index = 0; index + 2 < positions.length; index += 3) {
-      for (const axis of [0, 1, 2] as const) {
-        min[axis] = Math.min(min[axis], positions[index + axis]);
-        max[axis] = Math.max(max[axis], positions[index + axis]);
-      }
+  for (const point of points) {
+    for (const axis of [0, 1, 2] as const) {
+      min[axis] = Math.min(min[axis], point[axis]);
+      max[axis] = Math.max(max[axis], point[axis]);
     }
   }
-  return min[0] > max[0] ? null : { min, max };
+  return { min, max };
+}
+
+/** The corners of `mesh`, as far as `meshStore` has its geometry. */
+function cornersOf({ meshKey }: SceneMesh, meshStore: MeshStore): Point[] {
+  const positions = meshStore.geometry(meshKey)?.positions ?? [];
+  return Array.from({ length: Math.floor(positions.length / 3) }, (_, index): Point => [
+    positions[3 * index],
+    positions[3 * index + 1],
+    positions[3 * index + 2],
+  ]);
 }
 
 /** A point in project coordinates (metres). */

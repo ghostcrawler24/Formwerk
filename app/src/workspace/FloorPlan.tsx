@@ -57,7 +57,7 @@ export function floorPlanTitle(storey: ProjectStorey): string {
 }
 
 /**
- * The floor plan of a Storey: its walls from above, as the display meshes of its scene,
+ * The floor plan of a Storey: its walls from above, as the plan of its scene cuts them,
  * which it reads from the project store (#627), over the floor plan of the Storey
  * below in pale („Durchscheinen“), which nothing can select or snap to. It
  * is no Project Record. It holds
@@ -300,7 +300,6 @@ export function FloorPlan({
         <ViewportView
           label={label ?? floorPlanTitle(storey)}
           scene={scene}
-          geometryOf={(meshKey) => meshStore.geometry(meshKey)}
           planGeometryOf={(geometryKey) => meshStore.planGeometry(geometryKey)}
           underlay={underlay}
           overlays={overlays}

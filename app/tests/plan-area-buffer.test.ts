@@ -43,7 +43,7 @@ function closeAll() {
 function openPlan(shown: ViewportScene) {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new Viewport(host, { renderer: "none", geometryOf: () => undefined });
+  const viewport = new Viewport(host, { renderer: "none" });
   opened.push({ viewport, host });
   viewport.setScene(shown);
   return { viewport, host, count: viewportDrawCount(host)! };
@@ -89,7 +89,6 @@ const PATTERNS: readonly Pattern[] = [
 
 function sceneOf(areas: readonly TestArea[], patterns = PATTERNS): ViewportScene {
   return {
-    meshes: [],
     cutPolygons: areas.map(({ id, points, hatch = "paper", pen = 1, orientation }) => ({
       entityId: id,
       layers: [0],
@@ -215,7 +214,6 @@ test("another colour writes the look of the areas it changes, not where they lie
     colours,
     changedAsOverlay: true,
     marks: [{ entityId: "a", change: "added" }],
-    baseMeshes: [],
     baseOutlines: [],
   });
 

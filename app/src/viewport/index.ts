@@ -1,7 +1,7 @@
 /**
  * The viewport: the only module of the UI that uses three.js. Everything else imports it
- * from here and talks to it in plain data: a scene of display meshes, the shapes of a
- * preview, the IDs to highlight, and back the ID of a clicked component with the hotspots
+ * from here and talks to it in plain data: the scene of a floor plan or of display meshes, the
+ * shapes of a preview, the IDs to highlight, and back the ID of a clicked component with the hotspots
  * under the pointer (end points and reference lines of walls, bodies), the pointer in
  * project coordinates and drags with the components they touch. Beside the floor plan
  * ({@link Viewport}) it has the 3D view ({@link ModelViewport}), perspective, simply shaded
@@ -16,7 +16,12 @@ export { EDGE_PIXELS, HOTSPOT_PIXELS, REFERENCE_LINE_PIXELS } from "./HitTest";
 export type * from "./ViewportTypes";
 export { DEFAULT_PAPER_SCALE, GRID_MIN_PIXELS, hatchSegments } from "./PlanGeometry";
 export { ViewportView, type ViewportViewProps } from "./ViewportView";
-export { type ViewportMark, type ViewportMarkChange, type ViewportMarks } from "./Marks";
+export {
+  type ViewportMark,
+  type ViewportMarkChange,
+  type ViewportMarks,
+  type ViewportModelMarks,
+} from "./Marks";
 export {
   type ViewportCompareChange,
   type ViewportCompareColours,
@@ -26,6 +31,7 @@ export {
   type ViewportModelComparison,
 } from "./Comparison";
 export {
+  type ViewportPlanProposal,
   type ViewportProposal,
   type ViewportProposed,
   type ViewportProposedComponent,

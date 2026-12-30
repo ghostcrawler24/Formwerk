@@ -970,7 +970,8 @@ Formatversion 1, alles Little Endian, ohne Lücke hintereinander:
   Projektkoordinaten (f64): So bleiben sie als f32 auch weit vom Ursprung genau. `fills` und
   `outlines` sind die Polygone des Bauteils in der Reihenfolge von `cutPolygons` und `outlines` der
   Szene, mit ihren Ecken (`firstVertex`, `vertexCount`: die Punkte des Polygons in ihrer Reihenfolge)
-  und Indizes (`start`, `count`). Dreiecke laufen gegen den Uhrzeigersinn.
+  und Indizes (`start`, `count`). `areas` sind die Umrisse ohne ihre Aussparungen (#664); das Feld
+  steht nur da, wo es welche gibt. Dreiecke laufen gegen den Uhrzeigersinn.
 - Ohne Grundrisse fehlt `plans`; die Bytes von Körpern sind dieselben wie vor #662, die
   Formatversion bleibt darum 1. Ein Leser von davor lehnt Daten mit Grundrissen als zu lang ab.
 - Jeder Abschnitt beginnt auf einem Vielfachen von 4 Byte, damit `Float32Array` und `Uint32Array`
@@ -1369,7 +1370,7 @@ gebaut wird:
 | jede Änderung, Undo, Branch-Wechsel | `setScene` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | Backend + Frontend, alle Geschosse | nur die Bereiche der Bauteile mit neuem Plan Key, dazu der Index jeder Rolle |
 | Auswahl | `setHighlighted` | Material je Teil | nur der Index des Overlays |
 | Zoomen (Mausrad, Trackpad, gekoppelte Ansicht) | `#zoomed` in [Viewport.ts](../../app/src/viewport/Viewport.ts) | alles im Frontend, seit M26 einmal 150 ms nach dem letzten Ereignis | nichts, nur Werte des Shaders |
-| Vergleichsmodus | `setComparison` | alles im Frontend | nichts, nur andere Farben in den Puffern |
+| Vergleichsmodus | `setComparison` | alles im Frontend | von der Zeichnung nichts, nur andere Farben in den Puffern; dazu seit #664 ein eigener Puffer für das, was aus der Basis kommt |
 | Strichstärke „dünn“ / „Stift“ | `setLineWeight` | alles im Frontend | nichts, nur ein Wert des Shaders |
 | Papiermassstab | `setPaperScale` | alles im Frontend | nichts, nur ein Wert und die Tabelle der Muster |
 | Stiftset, Umbau-Filter | Backend-Command → neuer Zustand | Backend + Frontend | Bauteile mit neuem Plan Key |
@@ -1453,8 +1454,10 @@ sequenceDiagram
 > `renderer.info.render.calls`, die Zeiten und der Bildvergleich an `Test-8` im Fenster.
 > Den Index aller Rollen neu zu schreiben kostet bei 5000 erzeugten Bauteilen 14–20 ms, eine ganze
 > `setScene` mit einem geänderten Bauteil rund 60 ms (Vitest, ohne GPU, Rechner unter Last).
-> Unterlage, Überlagerungen, Marken, Vergleich und Approval-Vorschau zählen für sich und zeichnen
-> weiter je Umriss ein Teil ([#664](https://github.com/ghostcrawler24/Formwerk/issues/664)).
+> Unterlage, Überlagerungen, Marken, Vergleich und Approval-Vorschau zählen für sich. Seit
+> [#664](https://github.com/ghostcrawler24/Formwerk/issues/664) liegen auch sie in Puffern:
+> Unterlage, alle Überlagerungen zusammen und Approval-Vorschau brauchen je **1**, Marken und
+> Vergleich je höchstens **2** (Füllungen, Linien), bei 4 Bauteilen wie bei 400.
 
 Bis #660 bekam jede Linie ein eigenes Mesh, seit #625 mit einem `MeshBasicMaterial` je Farbe und
 Deckkraft statt je Linie (`PlanShapes.ts`), alle mit `transparent: true`. Alle Striche einer Linie
@@ -1611,14 +1614,18 @@ Striche gleich bleibt, belegt erst der Bildvergleich im Fenster.
     `basePlanKeys`, eine Merge-Ansicht `deletedPlanKeys`. Die Dreiecke holt `meshes(keys)` im
     [Binärformat](#das-binärformat) aus demselben Mesh-Store wie die Meshes.
   - Füllung und Umriss sind verschiedene Polygone: Die Füllung einer Decke lässt die Aussparungen
-    frei, ihr Umriss (für den Klick) nicht.
+    frei, ihr Umriss (für den Klick) nicht. Für Marken und Vergleich nennt die `PlanGeometry` dazu
+    den Umriss ohne Aussparungen (`areas`, seit [#664](https://github.com/ghostcrawler24/Formwerk/issues/664)),
+    auch ohne Schraffur; mit Schraffur sind es dieselben Dreiecke wie die der Füllung. Im Binärformat
+    steht das Feld nur, wo es Aussparungen gibt.
   - Verfahren: Ohren abschneiden (Ear Clipping) mit exakten Vorzeichen, damit Ringe mit Brücken zu
     den Aussparungen, doppelte Punkte und Kanten aufeinander ohne Sonderfall gehen. Eigener Code ohne
     Abhängigkeit. Die Zeit wächst mit dem Quadrat der Punkte: rund 0,1 ms bei 50 Punkten, 7 ms bei
     1000 (Release, Rechner unter Last).
 - **Gebaut im Frontend ([#663](https://github.com/ghostcrawler24/Formwerk/issues/663)):** Der Grundriss
   zeichnet Hintergründe, Vollflächen, Schraffuren und Pick-Flächen mit den Dreiecken des Backends und
-  zerlegt selbst nichts mehr. Nur wo eine Szene keinen Schlüssel nennt, schneidet der Viewport noch
+  zerlegt selbst nichts mehr, seit [#664](https://github.com/ghostcrawler24/Formwerk/issues/664)
+  auch in Merge und Vergleich nicht. Nur wo eine Szene keinen Schlüssel nennt, schneidet der Viewport noch
   selbst (earcut), an einer Stelle: `plan2d/ComponentTriangles.ts`. Die Dreiecke zählen ab einem Anker
   am Bauteil; Anker minus Ursprung des Geschosses wird in f64 gerechnet.
 - Bis #663 entstand je Umriss eine unsichtbare Hairline (`LineSegments`) nur für die Vorschau. Jetzt

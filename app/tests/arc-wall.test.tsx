@@ -6,13 +6,10 @@ import type { ProjectState } from "../src/backend/BackendClient";
 import {
   MockBackendClient,
   mockProject,
-  mockSceneWall,
   mockStoreyScene,
-  mockWallMesh,
 } from "../src/backend/MockBackendClient";
 import { Viewport, viewportContent } from "../src/viewport";
 
-import { showingMocks } from "./meshSupport";
 import { clientPoint } from "./planSupport";
 
 // An arc wall: a half circle bulging to +y from (0, 0) to (4, 0), radius 2 around (2, 0),
@@ -35,14 +32,13 @@ afterEach(() => {
 function openViewport(onPick = vi.fn()): { viewport: Viewport; host: HTMLElement } {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = showingMocks(
-    (geometryOf) => new Viewport(host, { onPick, renderer: "none", geometryOf }),
-  );
+  const viewport = new Viewport(host, { onPick, renderer: "none" });
   opened.push({ viewport, host });
-  viewport.setScene({
-    meshes: [mockWallMesh("wall-001", START, END, ARC)],
-    walls: [mockSceneWall("wall-001", START, END, ARC)],
-  });
+  viewport.setScene(
+    mockStoreyScene("storey-ground", [
+      { entityId: "wall-001", start: START, end: END, measures: ARC },
+    ]),
+  );
   return { viewport, host };
 }
 

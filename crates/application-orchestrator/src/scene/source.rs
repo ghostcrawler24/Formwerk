@@ -84,6 +84,10 @@ pub struct PlanPieces {
     pub outlines: Vec<SceneOutline>,
     /// The lines by kind, as `StoreyScene::lines`.
     pub lines: Vec<SceneLine>,
+    /// What the outlines cover without the cut-outs in them, one polygon per outline in their
+    /// order, where there are cut-outs; empty: the outlines themselves. The scene does not name
+    /// them, only their triangles do (`PlanGeometry::areas`).
+    pub areas: Vec<Vec<[f64; 2]>>,
 }
 
 /// The sources of the components of one kind in a snapshot with its derived model.

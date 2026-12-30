@@ -75,12 +75,16 @@ test("the reader gives the floor plans the core wrote, by their Plan-Geometrie-S
   const areas = [wall, slab].map((plan) => ({
     fills: plan.fills.map((polygon) => areaOf(trianglesOfPolygon(plan, polygon))),
     outlines: plan.outlines.map((polygon) => areaOf(trianglesOfPolygon(plan, polygon))),
+    areas: plan.areas.map((polygon) => areaOf(trianglesOfPolygon(plan, polygon))),
   }));
   // The wall is 4 m long and 0.24 m thick, the slab 4 × 2 m.
   expect(areas[0].fills).toEqual([expect.closeTo(0.96, 5)]);
   expect(areas[0].outlines).toEqual([expect.closeTo(0.96, 5)]);
   expect(areas[1].fills).toEqual([expect.closeTo(7, 5)]);
   expect(areas[1].outlines).toEqual([expect.closeTo(8, 5)]);
+  // The core names the area without the cut-out only where there is one (#664).
+  expect(wall.areas).toBe(wall.outlines);
+  expect(areas[1].areas).toEqual([expect.closeTo(7, 5)]);
   // The positions count from the first corner of the outline.
   for (const plan of [wall, slab]) {
     const [outline] = plan.outlines;
@@ -129,6 +133,10 @@ test("lengths of a floor plan that do not fit together are refused", () => {
   expect(read({ fills: [{ firstVertex: 4, vertexCount: 3, start: 0, count: 3 }] })).toThrow(damaged);
   expect(read({ fills: [{ firstVertex: 0, vertexCount: 3, start: 6, count: 3 }] })).toThrow(damaged);
   expect(read({ fills: [{ firstVertex: 0, vertexCount: 3, start: 0, count: 2 }] })).toThrow(damaged);
+  expect(read({ areas: plan.fills })().plans.get("d4")?.areas).toEqual(plan.fills);
+  expect(read({ areas: 1 })).toThrow(damaged);
+  expect(read({ areas: [...plan.fills, ...plan.outlines] })).toThrow(damaged);
+  expect(read({ areas: [{ firstVertex: 0, vertexCount: 3, start: 6, count: 3 }] })).toThrow(damaged);
 });
 
 test("the numbers lie in the bytes themselves, not in a copy", () => {

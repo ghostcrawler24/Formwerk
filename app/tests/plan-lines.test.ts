@@ -1,14 +1,13 @@
 import { fireEvent } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { mockSceneWall, mockWallMesh } from "../src/backend/MockBackendClient";
+import { mockSceneWall } from "../src/backend/MockBackendClient";
 import {
   Viewport,
   viewportContent,
   type ViewportOptions,
   type ViewportScene,
 } from "../src/viewport";
-import { showingMocks } from "./meshSupport";
 import { clientPoint } from "./planSupport";
 
 const opened: { viewport: Viewport; host: HTMLElement }[] = [];
@@ -24,15 +23,13 @@ afterEach(() => {
  * A viewport of 800 × 600 px without renderer, as in plan-cut.test.ts: the point (x, y)
  * lies at (400 + 50·x, 300 − 50·y) px before anyone zooms.
  */
-function openViewport(options: Omit<ViewportOptions, "renderer" | "geometryOf"> = {}): {
+function openViewport(options: Omit<ViewportOptions, "renderer"> = {}): {
   viewport: Viewport;
   host: HTMLElement;
 } {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = showingMocks(
-    (geometryOf) => new Viewport(host, { ...options, renderer: "none", geometryOf }),
-  );
+  const viewport = new Viewport(host, { ...options, renderer: "none" });
   opened.push({ viewport, host });
   return { viewport, host };
 }
@@ -54,7 +51,6 @@ function strip(bottom: number, top: number): [number, number][] {
  * free ends.
  */
 const scene: ViewportScene = {
-  meshes: [mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 })],
   walls: [
     mockSceneWall("wall-001", { x: 0, y: -0.025 }, { x: 4, y: -0.025 }, { thickness: 0.25 }),
   ],

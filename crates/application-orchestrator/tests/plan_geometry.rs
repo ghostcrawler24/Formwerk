@@ -472,30 +472,58 @@ fn a_slab_with_arcs_and_cut_outs_is_filled_without_them_and_its_outline_with_the
             .unwrap();
         assert_accepted(&cut);
     }
+    let plan_in = |state: &ProjectState, store: &MeshStore| {
+        let scene = state
+            .scenes
+            .iter()
+            .find(|scene| scene.storey_id == GROUND)
+            .expect("the ground Storey has a scene");
+        assert_found(store, scene, "slab");
+        let found = store.meshes(&[keys_in(&scene.plan_keys)["slab-001"].clone()]);
+        Arc::clone(&found.plans[0].1)
+    };
+    let triangles = |plan: &PlanGeometry, polygon: &PlanPolygon| -> Vec<[[f64; 2]; 3]> {
+        plan.indices[polygon.start as usize..][..polygon.count as usize]
+            .chunks_exact(3)
+            .map(|triangle| {
+                [0, 1, 2].map(|corner| {
+                    let at = 2 * triangle[corner] as usize;
+                    [0, 1].map(|axis| f64::from(plan.positions[at + axis]))
+                })
+            })
+            .collect()
+    };
+    let store = orchestrator.mesh_store();
+
+    // Without a hatch it has no cut area, but what a view fills leaves the cut-outs open (#664).
+    let plain = plan_in(&orchestrator.project_state().unwrap(), &store);
+    assert_eq!((plain.fills.len(), plain.areas.len()), (0, 1));
+    let covers = |polygon: &PlanPolygon, [x, y]: [f64; 2]| {
+        triangles(&plain, polygon).iter().any(|corners| {
+            let side = |from: usize| {
+                let ([ax, ay], [bx, by]) = (corners[from], corners[(from + 1) % 3]);
+                (bx - ax) * (y - ay) - (by - ay) * (x - ax)
+            };
+            (0..3).all(|from| side(from) >= 0.0)
+        })
+    };
+    for hole in [[1.4, 2.1], [3.4, 2.1], [5.4, 2.1]] {
+        assert!(!covers(&plain.areas[0], hole), "{hole:?} lies in a hole");
+        assert!(covers(&plain.outlines[0], hole), "a click hits {hole:?}");
+    }
+    assert!(covers(&plain.areas[0], [2.6, 0.7]));
+
     let state = set(
         &mut orchestrator,
         "slab-001",
         &[text("coverHatchRef", "hatch-diagonal")],
     );
-
-    let scene = state
-        .scenes
-        .iter()
-        .find(|scene| scene.storey_id == GROUND)
-        .expect("the ground Storey has a scene");
-    let store = orchestrator.mesh_store();
-    assert_found(&store, scene, "slab");
-    let found = store.meshes(&[keys_in(&scene.plan_keys)["slab-001"].clone()]);
-    let plan = &found.plans[0].1;
+    let plan = plan_in(&state, &store);
+    assert_eq!(plan.areas, plan.fills, "both have the same triangles");
     let filled = |polygon: &PlanPolygon| -> f64 {
-        plan.indices[polygon.start as usize..][..polygon.count as usize]
-            .chunks_exact(3)
-            .map(|triangle| {
-                area(&[0, 1, 2].map(|corner| {
-                    let at = 2 * triangle[corner] as usize;
-                    [0, 1].map(|axis| f64::from(plan.positions[at + axis]))
-                }))
-            })
+        triangles(&plan, polygon)
+            .iter()
+            .map(|corners| area(corners))
             .sum()
     };
     // Chords leave out a little of a circle.

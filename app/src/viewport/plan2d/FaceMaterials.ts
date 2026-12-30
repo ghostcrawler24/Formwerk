@@ -31,7 +31,8 @@ export class FaceMaterials {
   /** Tints the areas of highlighted components. */
   readonly highlighted: MeshBasicMaterial;
 
-  constructor(highlightColour: string) {
+  /** Without a `highlightColour`, for faces nothing highlights, that material is never drawn. */
+  constructor(highlightColour = "#000000") {
     this.highlighted = new MeshBasicMaterial({
       color: new Color(highlightColour),
       opacity: TINT_OPACITY,

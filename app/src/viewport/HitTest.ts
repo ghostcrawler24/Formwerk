@@ -7,14 +7,7 @@
  * so are the points of the Walking Line of a stair, the line itself and its edges (#610).
  */
 
-import {
-  AREA_TOLERANCE,
-  distance,
-  dot,
-  onSegment,
-  orientation,
-  type Point,
-} from "../plan/Plane";
+import { distance, dot, onSegment, type Point } from "../plan/Plane";
 import {
   WALL_ENDS,
   alongAndAcross,
@@ -42,7 +35,7 @@ export const HOTSPOT_PIXELS = 6;
  */
 export const REFERENCE_LINE_PIXELS = 3;
 /**
- * A click beside every display mesh as close as this to a long edge of a wall, in px on the
+ * A click beside every body as close as this to a long edge of a wall, in px on the
  * screen, hits its body: the edge drawn belongs to it. The long edge that is the reference
  * line has the strip of {@link REFERENCE_LINE_PIXELS} instead.
  */
@@ -55,23 +48,13 @@ export const SLOPE_ARROW_PIXELS = 4;
 
 /**
  * What a click can hit of a component, seen from above: a polygon in the plane z = 0, e.g. an
- * outline of the floor plan's cut, or the triangles of a display mesh.
+ * outline of the floor plan's cut.
  */
-export type HitBody =
-  | {
-      readonly kind: "polygon";
-      readonly entityId: string;
-      /** The closed polygon, `[x, y]` in metres, its corners without repeating the first. */
-      readonly points: readonly (readonly [number, number])[];
-    }
-  | {
-      readonly kind: "mesh";
-      readonly entityId: string;
-      /** Vertex positions as consecutive x, y, z. */
-      readonly positions: ArrayLike<number>;
-      /** Every three indices into the vertices form one triangle. */
-      readonly indices: ArrayLike<number>;
-    };
+export interface HitBody {
+  readonly entityId: string;
+  /** The closed polygon, `[x, y]` in metres, its corners without repeating the first. */
+  readonly points: readonly (readonly [number, number])[];
+}
 
 /** A stair in plan with the hotspots a click can hit (#610): its Walking Line and its edges. */
 export interface HitStair {
@@ -114,9 +97,7 @@ export interface Hit {
  * every hotspot there: end points, reference lines, Walking Lines, the edges of slabs and stairs,
  * the shafts of slope arrows and the bodies,
  * a body under the point or else a long edge beside it, and all components there, see
- * `ViewportOptions.onPick`. Among
- * bodies one above the other the highest comes first, among bodies at the same height (all
- * polygons) the first in the scene.
+ * `ViewportOptions.onPick`. Among bodies one above the other the first in the scene comes first.
  */
 export function hitTest(shapes: HitShapes, point: ProjectPoint, pixelsPerMetre: number): Hit {
   const under = bodiesAt(shapes.bodies, point);
@@ -172,19 +153,15 @@ export function hitInRectangle(
 }
 
 /**
- * The IDs of the components whose body lies under `point`, the topmost first: the highest
- * body first, among bodies at the same height the first in the scene, except that a body of
- * exactly the same shape as one before it, e.g. a copy pasted onto its original, comes before
- * it: what is added last lies on top, and a click on the spot takes the copy.
+ * The IDs of the components whose body lies under `point`, the topmost first: the first in the
+ * scene first, except that a body of exactly the same shape as one before it, e.g. a copy pasted
+ * onto its original, comes before it: what is added last lies on top, and a click on the spot
+ * takes the copy.
  */
 function bodiesAt(bodies: readonly HitBody[], point: Point): string[] {
-  const hits: { height: number; entityId: string; shape: string; index: number }[] = [];
-  for (const body of bodies) {
-    const height = body.kind === "mesh" ? meshHeightAt(body, point) : polygonHeightAt(body, point);
-    if (height !== null) {
-      hits.push({ height, entityId: body.entityId, shape: shapeOf(body), index: hits.length });
-    }
-  }
+  const hits = bodies
+    .filter((body) => covers(body, point))
+    .map(({ entityId, points }, index) => ({ entityId, shape: points.join(";"), index }));
   // Where the first body of each shape stands among the hits.
   const first = new Map<string, number>();
   for (const hit of hits) {
@@ -193,25 +170,18 @@ function bodiesAt(bodies: readonly HitBody[], point: Point): string[] {
     }
   }
   const order = (hit: (typeof hits)[number]) => first.get(hit.shape) ?? hit.index;
-  hits.sort((a, b) => b.height - a.height || order(a) - order(b) || b.index - a.index);
+  hits.sort((a, b) => order(a) - order(b) || b.index - a.index);
   return [...new Set(hits.map((hit) => hit.entityId))];
 }
 
-/** What makes two bodies the same shape: their corners, and for a mesh its triangles. */
-function shapeOf(body: HitBody): string {
-  return body.kind === "polygon"
-    ? `p${body.points.join(";")}`
-    : `m${Array.from(body.positions).join(",")}|${Array.from(body.indices).join(",")}`;
-}
-
-/** 0, the height of the polygon `body`, if `point` lies in it or on its edge; else `null`. */
-function polygonHeightAt(body: Extract<HitBody, { kind: "polygon" }>, point: Point): 0 | null {
+/** Whether `point` lies in the polygon of `body` or on its edge. */
+function covers(body: HitBody, point: Point): boolean {
   const corners = cornersOf(body);
   let inside = false;
   for (let i = 0; i < corners.length; i += 1) {
     const [a, b] = [corners[i], corners[(i + 1) % corners.length]];
     if (onSegment(point, a, b)) {
-      return 0;
+      return true;
     }
     // Even-odd: count the edges a ray from `point` to the right crosses.
     if (a.y > point.y !== b.y > point.y) {
@@ -221,31 +191,7 @@ function polygonHeightAt(body: Extract<HitBody, { kind: "polygon" }>, point: Poi
       }
     }
   }
-  return inside ? 0 : null;
-}
-
-/**
- * How high the topmost triangle of the mesh `body` lies over `point`, seen from above, its
- * edges included; `null` if none lies over it. A triangle seen edge-on covers nothing.
- */
-function meshHeightAt(body: Extract<HitBody, { kind: "mesh" }>, point: Point): number | null {
-  let top: number | null = null;
-  for (const [a, b, c] of trianglesOf(body)) {
-    const area = orientation(a, b, c);
-    if (Math.abs(area) <= AREA_TOLERANCE) {
-      continue;
-    }
-    // The shares of the corners opposite each edge, times the area: none below 0 inside the
-    // triangle or on its edge.
-    const sign = Math.sign(area);
-    const shares = [orientation(b, c, point), orientation(c, a, point), orientation(a, b, point)];
-    if (shares.some((share) => share * sign < -AREA_TOLERANCE)) {
-      continue;
-    }
-    const height = (shares[0] * a.z + shares[1] * b.z + shares[2] * c.z) / area;
-    top = top === null ? height : Math.max(top, height);
-  }
-  return top;
+  return inside;
 }
 
 /** The end points of the axes of `walls` within `radius` of `point`, the nearest first. */
@@ -541,20 +487,16 @@ function inBox(point: Point, box: Box): boolean {
 
 /** Whether `box` overlaps `body` seen from above or meets its edge. */
 function meets(body: HitBody, box: Box): boolean {
-  if (body.kind === "mesh") {
-    // A triangle seen edge-on is a line, which meets the box as well.
-    return trianglesOf(body).some((triangle) => convexMeets(triangle, box));
-  }
   // An edge in or across the box, or the box within the polygon.
   const corners = cornersOf(body);
   return (
     corners.some((corner, i) => convexMeets([corner, corners[(i + 1) % corners.length]], box)) ||
-    polygonHeightAt(body, box.min) !== null
+    covers(body, box.min)
   );
 }
 
 /**
- * Whether the convex polygon through `corners` (a segment or a triangle, also one of no area)
+ * Whether the convex polygon through `corners` (an edge of a body is one of two)
  * overlaps `box` or meets its edge: neither an axis of the box nor one across an edge of the
  * polygon separates them.
  */
@@ -581,38 +523,7 @@ function convexMeets(corners: readonly Point[], box: Box): boolean {
   });
 }
 
-/** Every corner of `body`, seen from above. */
-function cornersOf(body: HitBody): Point[] {
-  if (body.kind === "polygon") {
-    return body.points.map(([x, y]) => ({ x, y }));
-  }
-  return Array.from({ length: Math.floor(body.positions.length / 3) }, (_, index) =>
-    vertexOf(body, index),
-  );
-}
-
-/** The triangles of the mesh `body`, each as its three corners. */
-function trianglesOf(
-  body: Extract<HitBody, { kind: "mesh" }>,
-): [Vertex, Vertex, Vertex][] {
-  const triangles: [Vertex, Vertex, Vertex][] = [];
-  const { indices } = body;
-  for (let i = 0; i + 2 < indices.length; i += 3) {
-    triangles.push([
-      vertexOf(body, indices[i]),
-      vertexOf(body, indices[i + 1]),
-      vertexOf(body, indices[i + 2]),
-    ]);
-  }
-  return triangles;
-}
-
-/** A corner of a mesh: where it lies in plan and how high. */
-interface Vertex extends Point {
-  readonly z: number;
-}
-
-function vertexOf(body: Extract<HitBody, { kind: "mesh" }>, index: number): Vertex {
-  const { positions } = body;
-  return { x: positions[3 * index], y: positions[3 * index + 1], z: positions[3 * index + 2] };
+/** Every corner of `body`. */
+function cornersOf({ points }: HitBody): Point[] {
+  return points.map(([x, y]) => ({ x, y }));
 }

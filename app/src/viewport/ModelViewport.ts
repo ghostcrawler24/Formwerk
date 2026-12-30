@@ -76,7 +76,7 @@ import {
   MarkMaterials,
   type ViewportDrawnMark,
   type ViewportMark,
-  type ViewportMarks,
+  type ViewportModelMarks,
 } from "./Marks";
 import {
   comparisonColouring,
@@ -612,7 +612,7 @@ export class ModelViewport {
    * ones, which the scene does not have, are drawn from the meshes of `marks`, translucent,
    * and cannot be clicked. A highlighted component keeps the highlight; a new scene keeps them.
    */
-  setMarks(marks: ViewportMarks | null): void {
+  setMarks(marks: ViewportModelMarks | null): void {
     this.#marks = marks === null ? [] : marks.marks.map((mark) => ({ ...mark }));
     this.#clearDeleted();
     if (marks === null) {

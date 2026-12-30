@@ -128,7 +128,7 @@ function keyOf(parts: readonly unknown[]): string {
  * scene. Its Plan-Geometrie-Schlüssel (#662) is made of the form of these pieces alone; `meshes`
  * keeps their polygons under it.
  */
-function withPlanKeys(scene: StoreyScene, meshes: MockMeshes): StoreyScene {
+export function withPlanKeys(scene: StoreyScene, meshes: MockMeshes): StoreyScene {
   const components = [
     ...scene.walls,
     ...(scene.slabs ?? []),
@@ -141,6 +141,7 @@ function withPlanKeys(scene: StoreyScene, meshes: MockMeshes): StoreyScene {
     const cutPolygons = ownOf(scene.cutPolygons);
     const outlines = ownOf(scene.outlines);
     const lines = ownOf(scene.lines);
+    const cutouts = ownOf(scene.slabs ?? []).flatMap((slab) => slab.cutouts ?? []).map(ringPolyline);
     const pens = new Set([
       ...cutPolygons.flatMap(({ foregroundPen, backgroundPen }) => [foregroundPen, backgroundPen]),
       ...[...outlines, ...lines].map(({ pen }) => pen),
@@ -150,10 +151,12 @@ function withPlanKeys(scene: StoreyScene, meshes: MockMeshes): StoreyScene {
       cutPolygons.map(({ points, hatchOrientation }) => [points, hatchOrientation]),
       outlines.map(({ points, kind }) => [points, kind]),
       lines.map(({ points, kind }) => [points, kind]),
+      cutouts,
     ]);
     meshes.holdPlan(geometryKey, {
       fills: cutPolygons.map(({ points }) => points),
       outlines: outlines.map(({ points }) => points),
+      cutouts,
     });
     return {
       entityId,
@@ -358,8 +361,8 @@ const MOCK_CONTOUR_PEN = { number: 1, color: "#000000", width: 0.13 };
 
 /**
  * `scene` with its floor plan as the mock cuts it: every mesh of a wall is cut, without
- * Building Material, so each shows the outline of its plan (the convex hull of its vertices
- * seen from above, which a straight wall is) in pen 1, and there are no cut polygons. Its
+ * Building Material, so each shows the outline of its plan (see {@link wallOutline}) in pen 1,
+ * and there are no cut polygons. Its
  * lines are the outlines as contour, each closed. A slab (#303) lies below the cut plane, as
  * in the core: its outline seen from above (`view`), its arcs split into chords (#304), after
  * the walls; each of its cut-outs is one more line (#307), and its slope arrows (#314) and
@@ -398,7 +401,10 @@ export function withMockPlan(
       .filter((mesh) => !notWalls.has(mesh.entityId))
       .flatMap((mesh) =>
         cutByOpenings(
-          convexHull(mesh.positions),
+          wallOutline(
+            mesh,
+            scene.walls.find(({ entityId }) => entityId === mesh.entityId),
+          ),
           allHoles
             .filter(({ hostId, bottom, top }) => {
               const plane = MOCK_CUT_PLANE - floorOf(hostId);
@@ -589,11 +595,21 @@ export function mockSlabMesh(
   return withMeshKey(mesh);
 }
 
+/**
+ * The outline of the wall `wall` seen from above: the convex hull of the vertices of `mesh`, which
+ * a straight wall is; of an arc wall, which is not convex, the ring between its long faces.
+ */
+function wallOutline(mesh: MockMesh, wall: SceneWall | undefined): [number, number][] {
+  return wall === undefined || (wall.arcAngle ?? 0) === 0
+    ? convexHull(mesh.positions)
+    : footprint(wall).map(({ x, y }) => [x, y]);
+}
+
 /** Height of the cut plane of the floor plan above the Storey in the mock (metres). */
 const MOCK_CUT_PLANE = 1.1;
 
 /**
- * The pieces of the convex outline `points` of the wall `wall` beside the holes of `openings`,
+ * The pieces of the outline `points` of the wall `wall` beside the holes of `openings`,
  * those of its openings the cut plane passes through, like the notches of the core: the outline
  * cut at the reveals of each opening (square to its chord through its ends, or splayed and with
  * a rebate, #343, {@link revealSides}), the pieces from the start of the wall to its end.

@@ -1,13 +1,12 @@
 import { afterEach, expect, test } from "vitest";
 
-import { mockSceneWall, mockWallMesh } from "../src/backend/MockBackendClient";
+import { mockSceneWall } from "../src/backend/MockBackendClient";
 import {
   Viewport,
   viewportContent,
   type ViewportOptions,
   type ViewportScene,
 } from "../src/viewport";
-import { showingMocks } from "./meshSupport";
 
 /*
  * The floor plan with the Pen Set „Umbau“ (#327) at Seam C, in the data of the viewport: a
@@ -24,15 +23,13 @@ afterEach(() => {
   }
 });
 
-function openViewport(options: Omit<ViewportOptions, "renderer" | "geometryOf"> = {}): {
+function openViewport(options: Omit<ViewportOptions, "renderer"> = {}): {
   viewport: Viewport;
   host: HTMLElement;
 } {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = showingMocks(
-    (geometryOf) => new Viewport(host, { ...options, renderer: "none", geometryOf }),
-  );
+  const viewport = new Viewport(host, { ...options, renderer: "none" });
   opened.push({ viewport, host });
   return { viewport, host };
 }
@@ -49,9 +46,6 @@ function strip(bottom: number, top: number): [number, number][] {
 
 /** Three walls, each cut with lines on a white background and outlined in pen 3 (0.25 mm). */
 const scene: ViewportScene = {
-  meshes: [0, 1, 2].map((index) =>
-    mockWallMesh(`wall-00${index + 1}`, { x: 0, y: index }, { x: 4, y: index }),
-  ),
   walls: [0, 1, 2].map((index) =>
     mockSceneWall(`wall-00${index + 1}`, { x: 0, y: index }, { x: 4, y: index }),
   ),

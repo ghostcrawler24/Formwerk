@@ -30,7 +30,7 @@ afterEach(() => {
 function openPlan(shown: ViewportScene) {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = new Viewport(host, { renderer: "none", geometryOf: () => undefined });
+  const viewport = new Viewport(host, { renderer: "none" });
   opened.push({ viewport, host });
   viewport.setScene(shown);
   return { viewport, host, count: viewportDrawCount(host)! };
@@ -49,7 +49,6 @@ interface TestLine {
 
 function sceneOf(lines: readonly TestLine[]): ViewportScene {
   return {
-    meshes: [],
     cutPolygons: [],
     outlines: lines.map(({ id, x = 0, y = 0 }) => ({
       entityId: id,
@@ -145,7 +144,6 @@ test("another colour writes the look of the components it changes, not where the
       colours,
       changedAsOverlay: true,
       marks: [{ entityId, change: "added" }],
-      baseMeshes: [],
       baseOutlines: [],
     });
   compare("a");
@@ -227,7 +225,7 @@ test("the buffer grows with room to spare, and gaps do not pile up", () => {
 
   viewport.setScene(sceneOf([{ id: "a" }]));
   expect(drawnPieces(host)).toHaveLength(1);
-  viewport.setScene({ ...sceneOf([]), outlines: undefined });
+  viewport.setScene(sceneOf([]));
   expect(drawnPieces(host)).toEqual([]);
 });
 

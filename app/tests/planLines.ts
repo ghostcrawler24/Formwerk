@@ -44,32 +44,91 @@ export interface DrawnPiece {
 
 interface Node {
   readonly name: string;
+  readonly visible: boolean;
   readonly children: readonly unknown[];
   readonly matrix: { readonly elements: readonly number[] };
 }
 
-function groupOf(host: Element): Node {
+/**
+ * What draws buffers in the floor plan: the storey itself, or beside it the underlay, the overlaid
+ * branches, the preview of the AI, the marks of a merge and the base of a comparison (#664).
+ */
+export type PlanLayerName =
+  | "planBuffers"
+  | "underlay"
+  | "overlays"
+  | "proposed"
+  | "marks"
+  | "comparison";
+
+function groupOf(host: Element, layer: PlanLayerName): Node {
   return (viewportScene(host) as unknown as Node).children.find(
-    (child) => (child as Node).name === "planBuffers",
+    (child) => (child as Node).name === layer,
   ) as Node;
 }
 
-/** The mesh with the name `name` that draws a buffer of the storey. */
-export function planMesh(host: Element, name: string): LineMesh {
-  return planMeshes(host).find((mesh) => mesh.name === name)!;
+/** The mesh with the name `name` that draws a buffer of the storey, or of another `layer`. */
+export function planMesh(
+  host: Element,
+  name: string,
+  layer: PlanLayerName = "planBuffers",
+): LineMesh {
+  return planMeshes(host, layer).find((mesh) => mesh.name === name)!;
 }
 
-/** All meshes that draw the buffers of the storey, those that draw nothing now too. */
-export const planMeshes = (host: Element): LineMesh[] =>
-  groupOf(host).children as readonly unknown[] as LineMesh[];
+/** All meshes that draw the buffers of a layer, those that draw nothing now too. */
+export const planMeshes = (host: Element, layer: PlanLayerName = "planBuffers"): LineMesh[] =>
+  groupOf(host, layer).children as readonly unknown[] as LineMesh[];
+
+/** All {@link PlanLayerName}s. */
+const LAYERS: readonly string[] = [
+  "planBuffers",
+  "underlay",
+  "overlays",
+  "proposed",
+  "marks",
+  "comparison",
+] satisfies PlanLayerName[];
+
+/**
+ * The visible meshes of all layers in the order in which three.js draws them: by the render
+ * order of the group, then of the mesh, then by age. All of them are transparent and in one plane.
+ */
+export function drawnLayers(host: Element): string[] {
+  const { children } = viewportScene(host) as unknown as { readonly children: readonly unknown[] };
+  type Sorted = Node & LineMesh & { readonly id: number };
+  return (children as readonly Sorted[])
+    .filter(({ name }) => LAYERS.includes(name))
+    .filter(({ visible }) => visible)
+    .flatMap((group) =>
+      (group.children as readonly Sorted[])
+        .filter(({ visible }) => visible)
+        .map((mesh) => ({
+          name: `${group.name} ${mesh.name}`,
+          keys: [group.renderOrder, mesh.renderOrder, mesh.id],
+        })),
+    )
+    .sort((one, other) => {
+      const differs = one.keys.findIndex((key, index) => key !== other.keys[index]);
+      return one.keys[differs] - other.keys[differs];
+    })
+    .map(({ name }) => name);
+}
+
+/** Whether `mesh` of `layer` is drawn: a layer that is switched off keeps its meshes. */
+export const isDrawn = (host: Element, mesh: LineMesh, layer: PlanLayerName): boolean =>
+  mesh.visible && groupOf(host, layer).visible;
 
 /** The mesh of all lines, or the one that draws the highlighted ones again. */
 export const lineMesh = (host: Element, name: "lines" | "highlightedLines" = "lines"): LineMesh =>
   planMesh(host, name);
 
-/** The project point the positions in the buffers are relative to. */
-export function planOrigin(host: Element): [number, number] {
-  const { elements } = groupOf(host).matrix;
+/** The project point the positions in the buffers of a layer are relative to. */
+export function planOrigin(
+  host: Element,
+  layer: PlanLayerName = "planBuffers",
+): [number, number] {
+  const { elements } = groupOf(host, layer).matrix;
   return [elements[12], elements[13]];
 }
 
@@ -77,13 +136,14 @@ export function planOrigin(host: Element): [number, number] {
 export function drawnPieces(
   host: Element,
   name: "lines" | "highlightedLines" = "lines",
+  layer: PlanLayerName = "planBuffers",
 ): DrawnPiece[] {
-  const mesh = lineMesh(host, name);
-  if (!mesh.visible) {
+  const mesh = planMesh(host, name, layer);
+  if (!isDrawn(host, mesh, layer)) {
     return [];
   }
   const { attributes, index, drawRange } = mesh.geometry;
-  const [originX, originY] = planOrigin(host);
+  const [originX, originY] = planOrigin(host, layer);
   const at = (attribute: string, vertex: number): number[] => {
     const { array, itemSize } = attributes[attribute];
     return Array.from({ length: itemSize }, (_, item) => array[vertex * itemSize + item]);

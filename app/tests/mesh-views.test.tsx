@@ -19,7 +19,7 @@ import {
   withVariante,
 } from "./branchSupport";
 import { baseChoice, compareSwitch, openThreeD } from "./compareSupport";
-import { drawnFaces } from "./planAreas";
+import { areaOfTriangles, covers, drawnFaces } from "./planAreas";
 import { clientPoint } from "./planSupport";
 import { findToolButton } from "./shellButtons";
 
@@ -150,7 +150,7 @@ test("the 3D view on another branch asks only for the meshes the project does no
   ]);
 });
 
-test("the views of a merge, in the floor plan and in 3D, ask only for the meshes the project does not have", async () => {
+test("the views of a merge ask for meshes only in 3D, and only for those the project does not have", async () => {
   const backend = twoWallsBackend();
   await varianteHigherWithoutWall002(backend);
   const higher = await keysOnBranch(backend, "variante", ["wall-001"]);
@@ -166,7 +166,8 @@ test("the views of a merge, in the floor plan and in 3D, ask only for the meshes
       ["wall-002", "deleted"],
     ]),
   );
-  expect(asked(meshes)).toEqual([higher]);
+  // Only higher, wall-001 has the floor plan of the project.
+  expect(meshes).not.toHaveBeenCalled();
 
   const view = screen.getByRole("group", { name });
   fireEvent.change(within(view).getByRole("combobox", { name: "Ansicht" }), {
@@ -176,7 +177,7 @@ test("the views of a merge, in the floor plan and in 3D, ask only for the meshes
   const model = await within(view).findByRole("img", { name: `3D ${name}` });
   await waitFor(() => expect(modelViewportContent(model)?.deletedIds).toEqual(["wall-002"]));
   expect(resources(model).geometries.map(({ edges }) => edges.length)).toEqual([72, 72]);
-  expect(meshes).toHaveBeenCalledOnce();
+  expect(asked(meshes)).toEqual([higher]);
 });
 
 test("the floor plan on another branch asks for the triangles the project does not have, before it is drawn (#662)", async () => {
@@ -207,11 +208,13 @@ test("the floor plan on another branch asks for the triangles the project does n
   await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001", "wall-002"]));
 });
 
-test("the floor plan and that of another branch draw the triangles of the backend (#663)", async () => {
-  const backend = twoWallsBackend();
+/**
+ * Lets `backend` give the triangles of the floor plan 100 m beside where the scene has the
+ * components: what no view can have cut itself. Returns the spy on its `meshes`.
+ */
+function shiftedTriangles(backend: MockBackendClient) {
   const real = backend.meshes.bind(backend);
-  // 100 m beside where the scene has the components: what the plan cannot have cut itself.
-  vi.spyOn(backend, "meshes").mockImplementation(async (keys) => {
+  return vi.spyOn(backend, "meshes").mockImplementation(async (keys) => {
     const found = await real(keys);
     const plans = [...found.plans].map(([key, plan]) => {
       const [x, y] = plan.anchor;
@@ -219,6 +222,122 @@ test("the floor plan and that of another branch draw the triangles of the backen
     });
     return { ...found, plans: new Map(plans) };
   });
+}
+
+/**
+ * The left edge and the middle in y, in whole centimetres, of each run of triangles of one colour
+ * that `layer` fills in `view`.
+ */
+function filled(view: HTMLElement, layer: "marks" | "comparison"): [string, number, number][] {
+  const byColour = new Map<string, (readonly [number, number])[]>();
+  for (const { color, corners } of drawnFaces(view, "fills", layer)) {
+    byColour.set(color, [...(byColour.get(color) ?? []), ...corners]);
+  }
+  const cm = (value: number) => Math.round(value * 100) / 100 + 0;
+  return [...byColour].map(([color, corners]) => {
+    const [xs, ys] = [corners.map(([x]) => x), corners.map(([, y]) => y)];
+    return [color, cm(Math.min(...xs)), cm((Math.min(...ys) + Math.max(...ys)) / 2)];
+  });
+}
+
+/** `variante` with wall-001 moved 1 m down and without wall-002; `main` is open afterwards. */
+const movedWithoutWall002 = (backend: MockBackendClient) =>
+  withVariante(backend, "Verschoben", async () => {
+    expect((await backend.moveObjects(["wall-001"], [0, -1])).status).toBe("ok");
+    expect((await backend.deleteObjects(["wall-002"])).status).toBe("ok");
+  });
+
+test("the floor plans of a merge fill what they mark with the triangles of the backend, and fetch no mesh for it (#664)", async () => {
+  const backend = twoWallsBackend();
+  const meshes = shiftedTriangles(backend);
+  await movedWithoutWall002(backend);
+  const branch = await backend.branchScene("variante", "storey-ground");
+  if (branch.status !== "ok") {
+    throw new Error(branch.error.message);
+  }
+  const moved = branch.data.planKeys!.find(({ entityId }) => entityId === "wall-001")!;
+  meshes.mockClear();
+
+  await branchMenu("variante", "In main mergen");
+
+  const incoming = await screen.findByRole("img", { name: "Grundriss variante (hereinkommend)" });
+  await waitFor(() => expect(viewportContent(incoming)?.marks).toHaveLength(2));
+  // wall-001 where the branch has it; the deleted wall-002 has a dashed line, but no fill.
+  expect(filled(incoming, "marks")).toEqual([[expect.any(String), 100, -1]]);
+  expect(asked(meshes)).toEqual([[moved.geometryKey]]);
+});
+
+test("the Compare Mode of a floor plan fills what was deleted with the triangles of the base, and fetches no mesh for it (#664)", async () => {
+  const backend = twoWallsBackend();
+  const meshes = shiftedTriangles(backend);
+  const plan = await withVariante(backend, "Verschoben", async () => {
+    expect((await backend.moveObjects(["wall-001"], [0, -1])).status).toBe("ok");
+  });
+  const branch = await backend.branchScene("variante", "storey-ground");
+  if (branch.status !== "ok") {
+    throw new Error(branch.error.message);
+  }
+  const moved = branch.data.planKeys!.find(({ entityId }) => entityId === "wall-001")!;
+  fireEvent.click(plan, clientPoint(plan, { x: 1, y: 3 }, viewportContent(plan)!.centre));
+  await waitFor(() => expect(viewportContent(plan)?.highlightedIds).toEqual(["wall-002"]));
+  fireEvent.keyDown(document.body, { key: "Delete" });
+  await waitFor(() => expect(viewportContent(plan)?.objectIds).toEqual(["wall-001"]));
+  meshes.mockClear();
+
+  fireEvent.click(compareSwitch(plan));
+  fireEvent.change(await baseChoice(plan), { target: { value: "branch:variante" } });
+
+  await waitFor(() =>
+    expect(viewportContent(plan)?.comparison?.fromBase).toEqual(["wall-001", "wall-002"]),
+  );
+  // The old state of wall-001 is lines only, the deleted wall-002 is filled where the base has it.
+  expect(filled(plan, "comparison")).toEqual([[expect.any(String), 100, 3]]);
+  expect(asked(meshes)).toEqual([[moved.geometryKey]]);
+});
+
+test("a slab that a merge marks or that was deleted since the base is filled beside its cut-out, not over it (#664)", async () => {
+  const backend = twoWallsBackend();
+  const corner = (x: number, y: number) => ({ point: [x, y] as [number, number], bulge: 0 });
+  // 4 × 2 m with a hole of 1 × 1 m; only `variante` has it.
+  let slabId = "";
+  const plan = await withVariante(backend, "Decke", async () => {
+    const slab = await backend.createSlab({
+      baseStorey: "storey-ground",
+      outline: [corner(0, 5), corner(4, 5), corner(4, 7), corner(0, 7)],
+      parameters: [],
+    });
+    if (slab.status !== "ok") {
+      throw new Error(slab.error.message);
+    }
+    slabId = slab.data.state.scenes[0]!.slabs![0]!.entityId;
+    const ring = [corner(1, 5.5), corner(2, 5.5), corner(2, 6.5), corner(1, 6.5)];
+    expect((await backend.createSlabCutout({ slabId, ring })).status).toBe("ok");
+  });
+  /** What `layer` fills in `view`: the area, and whether it covers the hole and the slab beside it. */
+  const slabIn = (view: HTMLElement, layer: "marks" | "comparison") => {
+    const faces = drawnFaces(view, "fills", layer);
+    return {
+      area: Math.round(areaOfTriangles(faces) * 1e3) / 1e3,
+      hole: covers(faces, [1.4, 6.1]),
+      beside: covers(faces, [3.1, 6.2]),
+    };
+  };
+  const open = { area: 7, hole: false, beside: true };
+
+  fireEvent.click(compareSwitch(plan));
+  fireEvent.change(await baseChoice(plan), { target: { value: "branch:variante" } });
+  await waitFor(() => expect(viewportContent(plan)?.comparison?.fromBase).toEqual([slabId]));
+  expect(slabIn(plan, "comparison")).toEqual(open);
+
+  await branchMenu("variante", "In main mergen");
+  const incoming = await screen.findByRole("img", { name: "Grundriss variante (hereinkommend)" });
+  await waitFor(() => expect(viewportContent(incoming)?.marks).toHaveLength(1));
+  expect(slabIn(incoming, "marks")).toEqual(open);
+});
+
+test("the floor plan and that of another branch draw the triangles of the backend (#663)", async () => {
+  const backend = twoWallsBackend();
+  shiftedTriangles(backend);
   /** Clicks wall-001, which lies on `y` in `view`; its tint is where the backend says. */
   const expectBackendTriangles = async (view: HTMLElement, y: number) => {
     await waitFor(() => expect(viewportContent(view)?.objectIds).toHaveLength(2));
@@ -282,7 +401,7 @@ function musterhaus(): ProjectState {
   return project;
 }
 
-test("the preview of the AI asks only for what it creates or changes, and a deleted component shares its mesh with the model", async () => {
+test("the preview of the AI asks only for what it creates or changes, and a deleted component shares its mesh and its triangles with the model", async () => {
   const set = openSet();
   const backend = new MockBackendClient({
     recentProjects: [{ folder: FOLDER, name: "Musterhaus", lastOpened: "2026-10-18T09:30:00Z" }],
@@ -308,7 +427,15 @@ test("the preview of the AI asks only for what it creates or changes, and a dele
     ]),
   );
   const previewed = set.preview.allStoreysScene.meshes;
-  expect(asked(meshes)).toEqual([[previewed[0]!.meshKey, previewed[1]!.meshKey].sort()]);
+  // Like the core the preview names the triangles of its floor plan (#664).
+  const planKeys = (await backend.aiOpenSet())!.preview.scenes[0]!.planKeys!;
+  expect(planKeys.map(({ entityId }) => entityId)).toEqual(["wall-004", "wall-002", "wall-003"]);
+  expect(asked(meshes)).toEqual([
+    [
+      ...previewed.slice(0, 2).map(({ meshKey }) => meshKey),
+      ...planKeys.slice(0, 2).map(({ geometryKey }) => geometryKey!),
+    ].sort(),
+  ]);
   expect(resources(view).built).toBe(5);
   expect(resources(view).geometries.map(({ edges }) => edges.length)).toEqual(Array(5).fill(72));
 

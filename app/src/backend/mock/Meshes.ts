@@ -67,6 +67,8 @@ type Ring = readonly (readonly [x: number, y: number])[];
 export interface MockPlanPolygons {
   readonly fills: readonly Ring[];
   readonly outlines: readonly Ring[];
+  /** The cut-outs in its outline, if it has any: those of a slab. */
+  readonly cutouts?: readonly Ring[];
 }
 
 export class MockMeshes {
@@ -130,27 +132,35 @@ function geometryOf({ positions, normals, indices, groups }: MockMesh): MeshGeom
   };
 }
 
-/** The triangles of `fills` and `outlines` as the core gives them, from their first point on. */
-function planGeometryOf({ fills, outlines }: MockPlanPolygons): PlanGeometry {
+/**
+ * The triangles of `fills` and `outlines`, and of the outlines without `cutouts`, as the core gives
+ * them, from their first point on.
+ */
+function planGeometryOf({ fills, outlines, cutouts = [] }: MockPlanPolygons): PlanGeometry {
   const [x0, y0] = [...outlines, ...fills].flat()[0] ?? [0, 0];
   const positions: number[] = [];
   const indices: number[] = [];
-  const add = (points: Ring): PlanPolygon => {
+  const add = (points: Ring, holes: readonly Ring[]): PlanPolygon => {
+    const corners = [points, ...holes].flat();
     const firstVertex = positions.length / 2;
     const start = indices.length;
-    positions.push(...points.flatMap(([x, y]) => [x - x0, y - y0]));
+    positions.push(...corners.flatMap(([x, y]) => [x - x0, y - y0]));
     const clockwise = signedArea(points.map((point) => ({ point, bulge: 0 }))) < 0;
-    for (const [a, b, c] of points.length < 3 ? [] : trianglesOf(points, [])) {
+    for (const [a, b, c] of points.length < 3 ? [] : trianglesOf(points, holes)) {
       indices.push(...(clockwise ? [a, c, b] : [a, b, c]).map((index) => firstVertex + index));
     }
-    return { firstVertex, vertexCount: points.length, start, count: indices.length - start };
+    return { firstVertex, vertexCount: corners.length, start, count: indices.length - start };
   };
-  const polygons = { fills: fills.map(add), outlines: outlines.map(add) };
+  const whole = (points: Ring) => add(points, []);
+  const drawn = { fills: fills.map(whole), outlines: outlines.map(whole) };
+  const areas =
+    cutouts.length === 0 ? drawn.outlines : outlines.map((points) => add(points, cutouts));
   return {
     anchor: [x0, y0],
     positions: Float32Array.from(positions),
     indices: Uint32Array.from(indices),
-    ...polygons,
+    ...drawn,
+    areas,
   };
 }
 
@@ -178,13 +188,14 @@ export function meshBytes({ meshes, plans, missing }: FoundMeshes): ArrayBuffer 
       missing,
       // Left out if there is none, as the core does it.
       ...(plans.size > 0 && {
-        plans: [...plans].map(([geometryKey, { anchor, fills, outlines, positions, indices }]) => ({
+        plans: [...plans].map(([geometryKey, { anchor, fills, outlines, areas, ...numbers }]) => ({
           geometryKey,
           anchor,
           fills,
           outlines,
-          positions: section(positions),
-          indices: section(indices),
+          ...(areas !== outlines && { areas }),
+          positions: section(numbers.positions),
+          indices: section(numbers.indices),
         })),
       }),
     }),

@@ -1,12 +1,11 @@
 import { fireEvent } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { mockSceneWall, mockWallMesh } from "../src/backend/MockBackendClient";
+import { mockSceneWall } from "../src/backend/MockBackendClient";
 import {
   Viewport,
   viewportContent,
   viewportDrawCount,
-  type ModelGeometry,
   type ViewportComparison,
   type ViewportLineWeight,
   type ViewportOptions,
@@ -67,39 +66,21 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The geometry of the meshes of the scenes of the test, by Mesh Key. */
-const geometries = new Map<string, ModelGeometry>();
-
 /** The triangles of the plan of the walls of the test, by Plan-Geometrie-Schlüssel. */
 const planTriangles = new Map<string, ViewportPlanTriangles>();
 
 /** A viewport of 800 × 600 px (see `planSupport`) at 50 px per metre. */
-function openViewport(options: Omit<ViewportOptions, "renderer" | "geometryOf"> = {}) {
+function openViewport(options: Omit<ViewportOptions, "renderer"> = {}) {
   const host = document.createElement("div");
   document.body.append(host);
   const viewport = new Viewport(host, {
     ...options,
     renderer: "none",
-    geometryOf: (meshKey) => geometries.get(meshKey),
     planGeometryOf: (geometryKey) => planTriangles.get(geometryKey),
   });
   const own = { viewport, host };
   opened.push(own);
   return own;
-}
-
-/** The parts drawn from display meshes in `host` by component; a floor plan lies in buffers. */
-function partsOf(host: Element): { entityId: string; part: Drawn }[] {
-  const { objectIds } = viewportContent(host)!;
-  const objects = (viewportScene(host) as unknown as Drawn).children.find(
-    ({ children }) =>
-      children.length > 0 &&
-      children.length === objectIds.length &&
-      children.every(({ name }, index) => name === objectIds[index]),
-  );
-  return (objects?.children ?? []).flatMap((object) =>
-    object.children.map((part) => ({ entityId: object.name, part })),
-  );
 }
 
 /** What was built, written and painted in the buffer of each role since `reset` of the counter. */
@@ -119,33 +100,6 @@ const onlyWritten = (written: number) => ({
   pick: [0, written, 0],
   line: [0, written, 0],
 });
-
-/** Whether `one` and `other` are the very same things in the same order. */
-const sameThings = (one: readonly unknown[], other: readonly unknown[]) =>
-  one.length === other.length && one.every((thing, index) => thing === other[index]);
-
-/**
- * The picture of the display meshes in `host`: what WebGL draws of them, in its order, by
- * `renderOrder`, then by `id`.
- */
-function meshesOf(host: Element) {
-  return partsOf(host)
-    .filter(({ part }) => part.visible)
-    .sort(({ part: a }, { part: b }) => a.renderOrder - b.renderOrder || a.id - b.id)
-    .map(({ entityId, part }) => ({
-      entityId,
-      colour: part.material!.color.getHexString(),
-      opacity: part.material!.opacity,
-      place: part.matrix.elements,
-      corners: Object.fromEntries(
-        Object.entries(part.geometry!.attributes).map(([name, { array }]) => [
-          name,
-          Array.from(array),
-        ]),
-      ),
-      triangles: Array.from(part.geometry!.index?.array ?? []),
-    }));
-}
 
 /** The lines `mesh` draws in `host`, their ends to a hundredth of a millimetre. */
 const linesOf = (host: Element, mesh: "lines" | "highlightedLines") =>
@@ -190,9 +144,8 @@ const facesOf = (host: Element, mesh: "backgrounds" | "highlightedAreas") =>
     corners: corners.flat().map((value) => Math.round(value * 1e5) + 0),
   }));
 
-/** The picture of the whole plan in `host`: what its buffers draw, or its display meshes. */
+/** The picture of the whole plan in `host`: what its buffers draw. */
 const pictureOf = (host: Element) => ({
-  meshes: meshesOf(host),
   backgrounds: facesOf(host, "backgrounds"),
   tinted: facesOf(host, "highlightedAreas"),
   areas: areasOf(host),
@@ -273,24 +226,6 @@ const LINE_TYPES: NonNullable<ViewportScene["lineTypes"]> = [
   { id: "dashed", kind: "dashed", dashes: [{ dash: 3, gap: 2 }], scale: "paper" },
 ];
 
-/** The mesh of a wall, which only names its geometry. */
-function meshOf({ entityId, x, y, length }: TestWall): { entityId: string; meshKey: string } {
-  const meshKey = JSON.stringify([entityId, x, y, length]);
-  const { positions, normals, indices, groups } = mockWallMesh(
-    entityId,
-    { x, y },
-    { x: x + length, y },
-  );
-  geometries.set(meshKey, {
-    positions: Float32Array.from(positions),
-    normals: Float32Array.from(normals),
-    indices: Uint32Array.from(indices),
-    groups,
-    edges: Float32Array.from(positions.slice(0, 6)),
-  });
-  return { entityId, meshKey };
-}
-
 /**
  * The floor plan of `walls` in their order, frozen; with `statuses`, the status of some of them,
  * in the colours of „Umbau“. A Plan Key is all that is drawn of a wall, as text.
@@ -339,7 +274,6 @@ function sceneOf(
   });
   const statusOf = (entityId: string) => statuses?.[entityId] ?? "new";
   return frozen({
-    meshes: walls.map(meshOf),
     walls: walls.map(({ entityId, x, y, length }) =>
       mockSceneWall(entityId, { x, y }, { x: x + length, y }),
     ),
@@ -406,7 +340,6 @@ const comparisonOf = (
   colours: { unchanged: "#888888", deleted: "#aa0000", added: "#00aa00", changed: "#0000aa" },
   changedAsOverlay,
   marks,
-  baseMeshes: [],
   baseOutlines: [],
 });
 
@@ -458,7 +391,6 @@ test("highlighting, marks and the Compare Mode build no geometry of the plan", (
   viewport.setMarks({
     colours: { unchanged: "#888888", deleted: "#aa0000", added: "#00aa00", changed: "#0000aa" },
     marks: [{ entityId: "wall-1", change: "updated", confirmed: false }],
-    meshes: [],
     outlines: [],
   });
   viewport.setComparison(comparisonOf([{ entityId: "wall-1", change: "added" }]));
@@ -566,41 +498,6 @@ test("over many states neither geometries nor materials pile up", () => {
   expect(alive.size).toBe(0);
 });
 
-test("the underlay keeps the lines of the components whose Plan Key stays", () => {
-  const { viewport, host } = openViewport();
-  const underlay = () => {
-    const group = (viewportScene(host) as unknown as Drawn).children.find(
-      ({ children }) => children.length > 0,
-    );
-    return Object.fromEntries(
-      (group?.children ?? []).map(({ name, children }) => [
-        name,
-        children.map(({ geometry }) => geometry!),
-      ]),
-    );
-  };
-  const [one, two, three] = walls(3);
-  viewport.setUnderlay(sceneOf([one, two, three]));
-  const before = underlay();
-  const freed = vi.fn();
-  Object.values(before)
-    .flat()
-    .forEach((geometry) => geometry.addEventListener("dispose", freed));
-
-  viewport.setUnderlay(sceneOf([three, { ...one, x: 1 }]));
-
-  const after = underlay();
-  expect(viewportContent(host)!.underlayIds).toEqual(["wall-3", "wall-1"]);
-  expect(sameThings(after["wall-3"], before["wall-3"])).toBe(true);
-  expect(after["wall-1"][0].attributes.position.array[0]).toBe(1);
-  // The old lines of wall-1 and those of wall-2.
-  expect(freed).toHaveBeenCalledTimes(2);
-
-  viewport.setUnderlay(null);
-  expect(freed).toHaveBeenCalledTimes(3);
-  expect(viewportContent(host)!.underlayIds).toEqual([]);
-});
-
 /** A fixed sequence of numbers from 0 to below 1. */
 function randomFrom(seed: number): () => number {
   let state = seed;
@@ -622,7 +519,6 @@ test.each([1, 2, 3, 4, 5, 6])(
     let next = list.length + 1;
     let statuses: Record<string, string> | null = null;
     let withLines = true;
-    let asMeshes = false;
     let lineWeight: ViewportLineWeight = "pen";
     let paperScale = 100;
     let highlighted = new Set<string>();
@@ -630,8 +526,8 @@ test.each([1, 2, 3, 4, 5, 6])(
     let view = { centre: { x: 2, y: 2 }, pixelsPerMetre: 50 };
 
     const shown = (): ViewportScene => {
-      const { lines, outlines, ...scene } = sceneOf(list, statuses);
-      return asMeshes ? scene : { ...scene, outlines, ...(withLines ? { lines } : {}) };
+      const { lines, ...scene } = sceneOf(list, statuses);
+      return withLines ? { ...scene, lines } : scene;
     };
     const someWall = (entityId: string) =>
       wall(entityId, {
@@ -687,10 +583,6 @@ test.each([1, 2, 3, 4, 5, 6])(
       },
       () => {
         withLines = !withLines;
-        showScene();
-      },
-      () => {
-        asMeshes = random() < 0.3;
         showScene();
       },
       () => {

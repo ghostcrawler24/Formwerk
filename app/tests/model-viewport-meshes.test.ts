@@ -40,6 +40,9 @@ vi.mock("three", async (importOriginal) => ({
   WebGLRenderer: class {
     shadowMap = { enabled: false, type: 0 };
     toneMapping = 0;
+    getContext() {
+      return { getExtension: () => null };
+    }
     setPixelRatio() {}
     setClearColor() {}
     setSize() {}

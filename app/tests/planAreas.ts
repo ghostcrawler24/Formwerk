@@ -1,6 +1,6 @@
 import { hatchSegments, type HatchOrientation, type PlanSegment } from "../src/viewport/PlanGeometry";
 import type { ViewportPlanTriangles } from "../src/viewport";
-import { planMesh, planOrigin, type LineMesh } from "./planLines";
+import { isDrawn, planMesh, planOrigin, type LineMesh, type PlanLayerName } from "./planLines";
 
 /*
  * What the buffers of the faces of the floor plan hold (#661, #663), read as WebGL reads them:
@@ -124,14 +124,22 @@ export interface DrawnFace {
   readonly opacity: number;
 }
 
-/** The triangles of all backgrounds, or of the tint of what is highlighted, in the order drawn. */
-export function drawnFaces(host: Element, name: "backgrounds" | "highlightedAreas"): DrawnFace[] {
-  const { visible, geometry, material } = planMesh(host, name);
-  if (!visible) {
+/**
+ * The triangles of all backgrounds, of the tint of what is highlighted or of the fills of another
+ * `layer` than the storey, in the order drawn.
+ */
+export function drawnFaces(
+  host: Element,
+  name: "backgrounds" | "highlightedAreas" | "fills",
+  layer: PlanLayerName = "planBuffers",
+): DrawnFace[] {
+  const mesh = planMesh(host, name, layer);
+  if (!isDrawn(host, mesh, layer)) {
     return [];
   }
+  const { geometry, material } = mesh;
   const { position, paint } = geometry.attributes;
-  const [originX, originY] = planOrigin(host);
+  const [originX, originY] = planOrigin(host, layer);
   const tint = material as unknown as {
     readonly color: { getHexString(): string };
     readonly opacity: number;
@@ -168,13 +176,27 @@ export const areaOfTriangles = (
     return sum + Math.abs(doubled) / 2;
   }, 0);
 
+/** Whether `point` lies in one of `triangles`. */
+export const covers = (
+  triangles: readonly { readonly corners: readonly Pair[] }[],
+  [x, y]: Pair,
+): boolean =>
+  triangles.some(({ corners }) => {
+    const sides = corners.map(([ax, ay], corner) => {
+      const [bx, by] = corners[(corner + 1) % 3];
+      return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+    });
+    return sides.every((side) => side >= 0) || sides.every((side) => side <= 0);
+  });
+
 /**
  * The convex polygons of a component as the backend gives them (#662): f32 from an anchor on, each
- * a fan around its second corner. The viewport itself cuts a rectangle along the other diagonal.
+ * a fan around its second corner; `areas`: what is left of the outlines without their cut-outs. The viewport itself cuts a rectangle along the other diagonal.
  */
 export function backendTriangles(
   fills: readonly (readonly Pair[])[],
   outlines: readonly (readonly Pair[])[],
+  areas?: readonly (readonly Pair[])[],
 ): ViewportPlanTriangles {
   const anchor = outlines[0][0];
   const positions: number[] = [];
@@ -188,10 +210,11 @@ export function backendTriangles(
     }
     return { firstVertex, vertexCount: points.length, start, count: indices.length - start };
   };
+  const drawn = { fills: fills.map(polygonOf), outlines: outlines.map(polygonOf) };
   return {
     anchor,
-    fills: fills.map(polygonOf),
-    outlines: outlines.map(polygonOf),
+    ...drawn,
+    areas: areas?.map(polygonOf) ?? drawn.outlines,
     positions: Float32Array.from(positions),
     indices: Uint32Array.from(indices),
   };

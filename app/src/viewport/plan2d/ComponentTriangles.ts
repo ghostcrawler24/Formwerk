@@ -5,17 +5,19 @@ import type { FaceTriangles } from "./FaceLayout";
 
 /**
  * The triangles of the faces of a component: those of its `index`-th cut polygon (`"fills"`) or
- * outline in the scene, whose corners are `points`.
+ * outline (`"outlines"`, or `"areas"` without the cut-outs in it) in the scene, whose corners are
+ * `points`.
  */
 export type ComponentTriangles = (
-  kind: "fills" | "outlines",
+  kind: "fills" | "outlines" | "areas",
   index: number,
   points: readonly PlanCoordinates[],
 ) => FaceTriangles;
 
 /**
  * The one place where the triangles of the plan come from: from the backend with `component`, or,
- * where there is none (a scene without Plan-Geometrie-Schlüssel, as in tests), cut here.
+ * where there is none (a scene without Plan-Geometrie-Schlüssel, as in tests), cut here,
+ * where nothing is known of cut-outs.
  */
 export function trianglesFrom(component: ViewportPlanTriangles | undefined): ComponentTriangles {
   return (kind, index, points) => {

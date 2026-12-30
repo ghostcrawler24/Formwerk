@@ -117,7 +117,7 @@ export interface CompareRequest extends Compared {
 export function useComparisons(
   requests: readonly CompareRequest[],
 ): ReadonlyMap<string, CompareScene & Compared> {
-  return useCompared(requests, compareFloorPlan);
+  return useCompared(requests, compareFloorPlan, floorPlanKeys);
 }
 
 function compareFloorPlan(
@@ -142,7 +142,7 @@ export interface ModelCompareRequest extends Compared {
 export function useModelComparisons(
   requests: readonly ModelCompareRequest[],
 ): ReadonlyMap<string, CompareModelScene & Compared> {
-  return useCompared(requests, compareModel);
+  return useCompared(requests, compareModel, modelKeys);
 }
 
 function compareModel(
@@ -154,17 +154,15 @@ function compareModel(
 
 /**
  * The answers of the core to `requests`, each asked with `compare` (the same function on every
- * render), by the key of its request: anew with every new state (every change, Rückgängig
- * and Wiederholen) and after every Model Commit, which changes the base but no project state.
+ * render, like `keysOf`), by the key of its request: anew with every new state (every change,
+ * Rückgängig and Wiederholen) and after every Model Commit, which changes the base but no project state.
  * Without a request it asks the core nothing; a request the core refuses is missing, and until
- * it answers and the meshes of the bases are there (#622), so is every one.
+ * it answers and what `keysOf` names of the bases is there (#622), so is every one.
  */
-function useCompared<
-  Request extends Compared & { readonly key: string },
-  Scene extends Pick<CompareModelScene, "baseMeshes">,
->(
+function useCompared<Request extends Compared & { readonly key: string }, Scene extends object>(
   requests: readonly Request[],
   compare: (backend: BackendClient, request: Request) => Promise<Result<Scene, ErrorMessage>>,
+  keysOf: (comparisons: ReadonlyMap<string, Scene>) => Iterable<string>,
 ): ReadonlyMap<string, Scene & Compared> {
   const backend = useBackend();
   const [comparisons, setComparisons] = useState<ReadonlyMap<string, Scene & Compared>>(
@@ -195,22 +193,18 @@ function useCompared<
       current = false;
     };
   }, [backend, requests, compare]);
-  return useWithMeshes(comparisons, baseKeys, NO_COMPARISONS);
+  return useWithMeshes(comparisons, keysOf, NO_COMPARISONS);
 }
 
 /** Before the first answer: the same map for every view. */
 const NO_COMPARISONS: ReadonlyMap<string, never> = new Map<string, never>();
 
-/** The keys of the meshes and floor plans `comparisons` draw from their bases. */
-function baseKeys(
-  comparisons: ReadonlyMap<
-    string,
-    Pick<CompareModelScene, "baseMeshes"> & Partial<Pick<CompareScene, "basePlanKeys">>
-  >,
-): Iterable<string> {
-  const scenes = [...comparisons.values()];
-  return [
-    ...keysOfMeshes(...scenes.map(({ baseMeshes }) => baseMeshes)),
-    ...keysOfPlans(...scenes.map(({ basePlanKeys }) => basePlanKeys)),
-  ];
+/** The keys of the triangles `comparisons` draw from the floor plans of their bases. */
+function floorPlanKeys(comparisons: ReadonlyMap<string, CompareScene>): Iterable<string> {
+  return keysOfPlans(...[...comparisons.values()].map(({ basePlanKeys }) => basePlanKeys));
+}
+
+/** The keys of the meshes `comparisons` draw from their bases. */
+function modelKeys(comparisons: ReadonlyMap<string, CompareModelScene>): Iterable<string> {
+  return keysOfMeshes(...[...comparisons.values()].map(({ baseMeshes }) => baseMeshes));
 }

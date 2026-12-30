@@ -44,7 +44,6 @@ function openPlan(shown: ViewportScene, options: Partial<ViewportOptions> = {}) 
   document.body.append(host);
   const viewport = new Viewport(host, {
     renderer: "none",
-    geometryOf: () => undefined,
     ...options,
   });
   opened.push({ viewport, host });
@@ -71,7 +70,6 @@ const strip = (y: number, x = 0, width = 4): Point[] => [
 
 function sceneOf(faces: readonly TestFace[]): ViewportScene {
   return {
-    meshes: [],
     cutPolygons: faces.map(({ id, points, hatch = "solid", background = 3 }) => ({
       entityId: id,
       layers: [0],

@@ -64,6 +64,7 @@ fn found_with_plans() -> FoundMeshes {
             start: 3,
             count: 3,
         }],
+        areas: Vec::new(),
     };
     FoundMeshes {
         plans: vec![
@@ -163,6 +164,48 @@ fn floor_plans_come_after_the_meshes_and_change_nothing_about_their_bytes() {
             Err(MeshBytesError::Truncated),
             "the first {length} of {} bytes",
             bytes.len()
+        );
+    }
+}
+
+/// The areas in the header of [`found_with_plans`] with `areas`, after the outlines of its first
+/// floor plan.
+fn header_with_areas(areas: &str) -> String {
+    let outlines = r#""outlines":[{"firstVertex":3,"vertexCount":3,"start":3,"count":3}]"#;
+    header_with_plans().replacen(outlines, &format!(r#"{outlines},"areas":{areas}"#), 1)
+}
+
+#[test]
+fn the_header_names_the_areas_of_a_floor_plan_only_where_an_outline_has_cut_outs() {
+    let mut found = found_with_plans();
+    let mut plan = PlanGeometry::clone(&found.plans[0].1);
+    plan.areas = plan.fills.clone();
+    found.plans[0].1 = Arc::new(plan);
+
+    let bytes = found.to_bytes();
+
+    let areas = r#"[{"firstVertex":0,"vertexCount":3,"start":0,"count":3}]"#;
+    assert_eq!(
+        bytes,
+        bytes_of(&header_with_areas(areas), &numbers_with_plans())
+    );
+    assert_eq!(FoundMeshes::from_bytes(&bytes), Ok(found));
+
+    for (areas, what) in [
+        (
+            r#"[{"firstVertex":0,"vertexCount":3,"start":6,"count":3}]"#,
+            "indices behind the last",
+        ),
+        (
+            r#"[{"firstVertex":0,"vertexCount":3,"start":0,"count":3},{"firstVertex":0,"vertexCount":3,"start":0,"count":3}]"#,
+            "two areas for one outline",
+        ),
+    ] {
+        let read =
+            FoundMeshes::from_bytes(&bytes_of(&header_with_areas(areas), &numbers_with_plans()));
+        assert!(
+            matches!(read, Err(MeshBytesError::Damaged { .. })),
+            "{what}: {read:?}"
         );
     }
 }
@@ -407,5 +450,8 @@ fn the_golden_file_of_the_ui_holds_the_floor_plans_of_a_small_project() {
         .collect();
     assert_eq!(polygons, [(1, 1), (1, 1)]);
     assert_eq!(found.plans[1].1.fills[0].vertex_count, 11);
+    // Filled itself, the slab leaves the cut-out open too: with the triangles of its hatch.
+    assert!(found.plans[0].1.areas.is_empty());
+    assert_eq!(found.plans[1].1.areas, found.plans[1].1.fills);
     assert_golden("plan-meshes.bin", &found);
 }

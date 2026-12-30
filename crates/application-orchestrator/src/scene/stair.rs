@@ -155,6 +155,7 @@ impl ComponentSource for StairSource {
                 })
                 .collect(),
             lines,
+            areas: Vec::new(),
         }
     }
 

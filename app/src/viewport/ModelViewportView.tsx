@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
 import type { ViewportModelComparison } from "./Comparison";
-import type { ViewportMarks } from "./Marks";
+import type { ViewportModelMarks } from "./Marks";
 import type { ModelGeometry } from "./MeshTable";
 import {
   ModelViewport,
@@ -38,7 +38,7 @@ export interface ModelViewportViewProps {
    * The marks of a state of a merge (#379, see {@link ModelViewport.setMarks}); without them,
    * none.
    */
-  marks?: ViewportMarks | null;
+  marks?: ViewportModelMarks | null;
   /**
    * The Compare Mode of the 3D view (#390, see {@link ModelViewport.setComparison}); without
    * it, none.

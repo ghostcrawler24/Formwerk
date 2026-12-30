@@ -94,7 +94,8 @@ export class LineMaterials {
   readonly highlighted: RawShaderMaterial;
   readonly #lineTypes = new LineTypeTable();
 
-  constructor({ uniforms }: PenUniforms, highlightColour: string) {
+  /** Without a `highlightColour`, for lines nothing highlights, that material is never drawn. */
+  constructor({ uniforms }: PenUniforms, highlightColour = "#000000") {
     // Both materials hold the very same values, but for the highlight.
     const material = (highlight: Vector4) =>
       planShader(VERTEX_SHADER, FRAGMENT_SHADER, {

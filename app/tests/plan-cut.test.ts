@@ -1,7 +1,7 @@
 import { fireEvent } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { mockSceneWall, mockWallMesh } from "../src/backend/MockBackendClient";
+import { mockSceneWall } from "../src/backend/MockBackendClient";
 import {
   Viewport,
   viewportContent,
@@ -9,7 +9,6 @@ import {
   type ViewportScene,
 } from "../src/viewport";
 import type { PlanSegment } from "../src/viewport/PlanGeometry";
-import { showingMocks } from "./meshSupport";
 import { drawnHatchLines } from "./planAreas";
 import { clientPoint } from "./planSupport";
 
@@ -26,15 +25,13 @@ afterEach(() => {
  * A viewport of 800 × 600 px without renderer, as in viewport.test.ts: the point (x, y)
  * lies at (400 + 50·x, 300 − 50·y) px before anyone zooms.
  */
-function openViewport(options: Omit<ViewportOptions, "renderer" | "geometryOf"> = {}): {
+function openViewport(options: Omit<ViewportOptions, "renderer"> = {}): {
   viewport: Viewport;
   host: HTMLElement;
 } {
   const host = document.createElement("div");
   document.body.append(host);
-  const viewport = showingMocks(
-    (geometryOf) => new Viewport(host, { ...options, renderer: "none", geometryOf }),
-  );
+  const viewport = new Viewport(host, { ...options, renderer: "none" });
   opened.push({ viewport, host });
   return { viewport, host };
 }
@@ -53,13 +50,9 @@ function strip(bottom: number, top: number): [number, number][] {
  * wall-001 along x from 0 to 4 with two cut areas: concrete from y = −0.15 to 0.05, lines at
  * 0° every 0.1 m in the model on a white background, and plaster from 0.05 to 0.1, a solid
  * light grey at 50 %; both outlined with pen 3. wall-002 on y = 3 lies above the cut plane:
- * it has a mesh, but nothing in plan.
+ * it has nothing in plan.
  */
 const scene: ViewportScene = {
-  meshes: [
-    mockWallMesh("wall-001", { x: 0, y: 0 }, { x: 4, y: 0 }),
-    mockWallMesh("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }),
-  ],
   walls: [
     mockSceneWall("wall-001", { x: 0, y: -0.025 }, { x: 4, y: -0.025 }, { thickness: 0.25 }),
     mockSceneWall("wall-002", { x: 0, y: 3 }, { x: 4, y: 3 }),

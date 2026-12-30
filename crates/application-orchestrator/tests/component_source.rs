@@ -105,6 +105,7 @@ impl ComponentSource for FakeSlab {
                 layer: None,
                 line_type: None,
             }],
+            areas: Vec::new(),
         }
     }
 }

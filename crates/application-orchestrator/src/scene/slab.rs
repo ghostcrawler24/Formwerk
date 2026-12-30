@@ -171,6 +171,8 @@ impl ComponentSource for SlabSource {
                     line_type: None,
                 }),
         );
+        // What a hatch or a mark fills leaves the cut-outs open; the outline a click hits does not.
+        let area = with_holes(&points, &cutouts);
         let cut_polygons = slab
             .cover_hatch()
             .filter(|cover| attributes.has_hatch_pattern(cover.hatch_pattern()))
@@ -179,7 +181,7 @@ impl ComponentSource for SlabSource {
                 SceneCutPolygon {
                     entity_id: slab.entity_id().to_string(),
                     layers: Vec::new(),
-                    points: with_holes(&points, &cutouts),
+                    points: area.clone(),
                     hatch_pattern_id: cover.hatch_pattern().to_string(),
                     foreground_pen: cover.foreground_pen(),
                     background_pen: cover.background_pen(),
@@ -201,6 +203,11 @@ impl ComponentSource for SlabSource {
                 kind: outline_kind,
             }],
             lines,
+            areas: if cutouts.is_empty() {
+                Vec::new()
+            } else {
+                vec![area]
+            },
         }
     }
 

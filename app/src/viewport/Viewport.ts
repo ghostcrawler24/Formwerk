@@ -1,14 +1,13 @@
 /**
- * The viewport: shows display meshes and reports clicks and the pointer. It is the only
+ * The viewport: shows a floor plan and reports clicks and the pointer. It is the only
  * module of the UI that uses three.js; the rest of the UI hands it plain data and gets
  * IDs and project coordinates back, so the engine that draws can be exchanged (see
  * "Viewport als abgeschlossene Komponente" in
  * Documentation/software-architektur/rendering-export.md). It does not know
  * `BackendClient`.
  *
- * It is a floor plan: an orthographic view from above, looking down along Z. A scene with
- * the floor plan's cut (`outlines`, since M3) shows its cut areas with their hatch patterns
- * and pens and its outlines; a scene without shows the meshes from above. The middle mouse
+ * It is a floor plan: an orthographic view from above, looking down along Z. It shows the cut
+ * areas of its scene with their hatch patterns and pens and its outlines. The middle mouse
  * button moves the view, and so does the primary button while Space is held; the wheel
  * zooms about the pointer, also with Ctrl, as the browser reports a pinch on the trackpad.
  * It draws components highlighted when told their IDs, e.g. those of the selection, whose
@@ -21,7 +20,6 @@
  */
 
 import {
-  Box3,
   BufferGeometry,
   Color,
   DoubleSide,
@@ -32,7 +30,6 @@ import {
   LineSegments,
   Mesh,
   MeshBasicMaterial,
-  Object3D,
   OrthographicCamera,
   Points,
   PointsMaterial,
@@ -64,8 +61,7 @@ import {
   type GesturePointer,
   type GestureState,
 } from "./Gestures";
-import { arrange } from "./Arrange";
-import { hitInRectangle, hitTest, type Hit, type HitBody, type HitStair } from "./HitTest";
+import { hitInRectangle, hitTest, type Hit, type HitStair } from "./HitTest";
 import { PointerLayer } from "./PointerLayer";
 import {
   AREA_OPACITY,
@@ -73,7 +69,6 @@ import {
   isScreenBound,
   overScene,
   type PreviewContext,
-  type PreviewOutline,
 } from "./PreviewDrawers";
 import {
   comparisonColouring,
@@ -83,10 +78,11 @@ import {
 } from "./Comparison";
 import { DrawCount } from "./DrawCount";
 import { MarkShapes, type ViewportMarks } from "./Marks";
-import { MeshTable } from "./MeshTable";
-import { hairlineOf, type PlanScene, PlanShapes, type PlanStyle } from "./PlanShapes";
-import { enableSamples } from "./plan2d";
-import { ProposedShapes, type ViewportProposal } from "./Proposed";
+import { enableSamples, OutlineMaterials, PenUniforms, PlanOrigin } from "./plan2d";
+import { PlanOutlines } from "./PlanOutlines";
+import { PlanShapes, type PlanStyle } from "./PlanShapes";
+import { ProposedOutlines, type ViewportPlanProposal } from "./Proposed";
+import { OverlayShapes, underlayOutlines } from "./Underlays";
 import type {
   PreviewShape,
   ProjectPoint,
@@ -104,6 +100,7 @@ import type {
   ViewportScene,
   ViewportSlab,
   ViewportStair,
+  ViewportUnderlay,
   ViewportWall,
 } from "./ViewportTypes";
 
@@ -121,16 +118,12 @@ const MIN_PIXELS_PER_METRE = 0.5;
 const MAX_PIXELS_PER_METRE = 20_000;
 /** The share of width or height the scene fills after {@link Viewport.showAll}. */
 const SHOW_ALL_FILL = 0.8;
-/** How opaque the fills of the underlay are: pale beside the scene. */
-const UNDERLAY_OPACITY = 0.3;
-/** How opaque the lines of the underlay are: thin, so a little stronger than its fills. */
-const UNDERLAY_LINE_OPACITY = 0.5;
 /** The underlay is drawn after the grid (−2, −1) and before the scene (0 and up). */
 const UNDERLAY_ORDER = -0.5;
 /** The overlaid branches (#392) are drawn over the underlay, still before the scene. */
 const OVERLAY_ORDER = -0.4;
-/** How opaque the lines of an overlaid branch are: thin lines like a tracing. */
-const OVERLAY_LINE_OPACITY = 0.85;
+/** What a proposal, a merge and a comparison draw lies over the scene. */
+const OVER_SCENE = { order: 2, overScene: true } as const;
 /** The camera looks down from this height; it sees from 5 km below to 5 km above zero. */
 const CAMERA_HEIGHT = 5_000;
 
@@ -154,8 +147,9 @@ export function viewportContent(element: Element): ViewportContent | undefined {
  * The three.js scene of the viewport in `element` (or `element` itself); `undefined` if there
  * is no viewport in it. For tests of what WebGL draws over what, which `viewportContent`
  * cannot tell: the preview lies in the group named `"preview"`, the reference lines in
- * `"referenceLines"`, the floor plan of all components in `"planBuffers"`, a mesh per role; a
- * component drawn from its display mesh in the group named by its ID.
+ * `"referenceLines"`, the floor plan of all components in `"planBuffers"`, a mesh per role, and
+ * beside it, each in the group of its name, `"underlay"`, `"overlays"`, `"proposed"`, `"marks"`
+ * and `"comparison"`.
  */
 export function viewportScene(element: Element): Scene | undefined {
   for (const [host, viewport] of live) {
@@ -199,20 +193,12 @@ export class Viewport {
   #unshown: SentCommand[] = [];
   readonly #scene = new Scene();
   readonly #camera = new OrthographicCamera();
-  /** Of a scene that shows its meshes: one group per component, named by its ID. */
-  readonly #objects = new Group();
-  /** The bodies of all components, which a click or a drag can hit, in the order drawn. */
-  #bodies: HitBody[] = [];
   /** The walls of the scene in plan, whose end points a click can hit. */
   #walls: readonly ViewportWall[] = [];
   /** The slabs of the scene in plan, whose points, edges (#309) and slope arrows (#314) a click can hit. */
   #slabs: readonly ViewportSlab[] = [];
   /** The stairs of the scene in plan, whose Walking Line and edges (#610) a click can hit. */
   #stairs: readonly RememberedStair[] = [];
-  readonly #fillMaterial: MeshBasicMaterial;
-  readonly #outlineMaterial: LineBasicMaterial;
-  readonly #highlightFillMaterial: MeshBasicMaterial;
-  readonly #highlightOutlineMaterial: LineBasicMaterial;
   /** The IDs to draw highlighted, also in a later scene. */
   #highlighted: ReadonlySet<string> = new Set();
   /** The IDs of the components under the pointer as last reported to `onHover`. */
@@ -238,7 +224,7 @@ export class Viewport {
   /** The reference lines of the highlighted walls and their handles. */
   readonly #referenceShapes = new Group();
   readonly #handleMaterial: PointsMaterial;
-  /** The floor plan's cut of the scene; shows nothing for a scene that shows its meshes. */
+  /** The floor plan's cut of the scene. */
   readonly #plan: PlanShapes;
   /** How the plan draws its lines, see {@link setLineWeight}. */
   #lineWeight: ViewportLineWeight = "pen";
@@ -252,34 +238,24 @@ export class Viewport {
   readonly #gridMinorMaterial: LineBasicMaterial;
   /** What the grid draws, as plain data. */
   #gridContent: ViewportContent["grid"] = null;
-  /**
-   * The pale underlay, see {@link setUnderlay}: one group per component, between the grid
-   * and the scene; nothing in it can be hit.
-   */
-  readonly #underlay = new Group();
-  /**
-   * The overlaid branches, see {@link setOverlays}: one group per branch, in it one group per
-   * component, between the underlay and the scene.
-   */
-  readonly #overlays = new Group();
-  readonly #underlayFillMaterial: MeshBasicMaterial;
-  readonly #underlayLineMaterial: LineBasicMaterial;
-  /** The geometry of every mesh drawn, by Mesh Key (#622, #623). */
-  readonly #meshes: MeshTable;
-  /** The Mesh Keys of the meshes of the scene it draws from {@link #meshes}. */
-  readonly #sceneKeys = new Set<string>();
-  /** The same for the underlay. */
-  readonly #underlayKeys = new Set<string>();
-  /** The same for the overlays. */
-  readonly #overlayKeys = new Set<string>();
+  /** The materials of all that is drawn by its outlines beside the scene. */
+  readonly #outlineMaterials: OutlineMaterials;
+  /** The colour of the pale underlay, see {@link setUnderlay}. */
+  readonly #underlayColour: string;
+  /** The overlaid branches, see {@link setOverlays}, between the underlay and the scene. */
+  readonly #overlays: OverlayShapes;
   /** The preview of an open AI Change Set (#223), see {@link setProposed}. */
-  readonly #proposed: ProposedShapes;
+  readonly #proposed: ProposedOutlines;
   /** The marks of the floor plan of a merge (#368), see {@link setMarks}. */
   readonly #marks: MarkShapes;
   /** The Compare Mode (#386), see {@link setComparison}; `null`: off. */
   #comparison: ComparisonColouring | null = null;
   /** What the Compare Mode draws from its base, over the scene. */
   readonly #comparisonShapes: ComparisonShapes;
+  /** Everything drawn by its outlines beside the scene, by its source. */
+  readonly #layers: Readonly<
+    Record<"underlay" | "overlays" | "proposed" | "marks" | "comparison", PlanOutlines>
+  >;
   /** Counts what it draws, once somebody asked for it. */
   #drawCount: DrawCount | undefined;
 
@@ -330,23 +306,6 @@ export class Viewport {
       return new Color(value === "" ? fallback : value);
     };
     this.#renderer?.setClearColor(colour("--panel", "#ffffff"));
-    this.#fillMaterial = new MeshBasicMaterial({
-      color: colour("--dim", "#86868b"),
-      side: DoubleSide,
-    });
-    // Lines lie in the planes of the faces; without the depth test they stay visible.
-    this.#outlineMaterial = new LineBasicMaterial({
-      color: colour("--text", "#1d1d1f"),
-      depthTest: false,
-    });
-    this.#highlightFillMaterial = new MeshBasicMaterial({
-      color: colour("--accent-dim", "#8ab8f0"),
-      side: DoubleSide,
-    });
-    this.#highlightOutlineMaterial = new LineBasicMaterial({
-      color: colour("--accent", "#0a84ff"),
-      depthTest: false,
-    });
     // The preview, the reference lines and their handles are transparent, though fully
     // opaque to the eye: WebGL draws all opaque objects first and the transparent ones after,
     // `renderOrder` sorts only within each list. The floor plan is transparent, so in the
@@ -377,7 +336,9 @@ export class Viewport {
       opacity: 0.45,
       depthTest: false,
     });
-    this.#plan = new PlanShapes(options.planGeometryOf, {
+    const origin = new PlanOrigin();
+    const pens = new PenUniforms();
+    this.#plan = new PlanShapes({ origin, pens }, options.planGeometryOf, {
       highlightFill: colour("--accent-dim", "#8ab8f0").getStyle(),
       highlightLine: colour("--accent", "#0a84ff").getStyle(),
       penFallback: `#${colour("--text", "#1d1d1f").getHexString()}`,
@@ -401,40 +362,35 @@ export class Viewport {
       });
     this.#gridMajorMaterial = gridMaterial(1);
     this.#gridMinorMaterial = gridMaterial(0.45);
-    // The underlay pale in `--dim`, without writing depth: the components cover it, and
-    // the meshes of a scene without a floor plan, which lie higher, hide it.
-    this.#underlayFillMaterial = new MeshBasicMaterial({
-      color: colour("--dim", "#86868b"),
-      side: DoubleSide,
-      transparent: true,
-      opacity: UNDERLAY_OPACITY,
-      depthWrite: false,
-    });
-    this.#underlayLineMaterial = new LineBasicMaterial({
-      color: colour("--dim", "#86868b"),
-      transparent: true,
-      opacity: UNDERLAY_LINE_OPACITY,
-      depthWrite: false,
-    });
-    this.#meshes = new MeshTable(options.geometryOf);
-    this.#proposed = new ProposedShapes(
-      this.#meshes,
+    this.#outlineMaterials = new OutlineMaterials(pens);
+    const { planGeometryOf } = options;
+    const shared = { origin, materials: this.#outlineMaterials, planGeometryOf };
+    this.#layers = {
+      underlay: new PlanOutlines({ name: "underlay", order: UNDERLAY_ORDER }, shared),
+      overlays: new PlanOutlines({ name: "overlays", order: OVERLAY_ORDER }, shared),
+      proposed: new PlanOutlines({ name: "proposed", ...OVER_SCENE }, shared),
+      marks: new PlanOutlines({ name: "marks", ...OVER_SCENE }, shared),
+      comparison: new PlanOutlines({ name: "comparison", ...OVER_SCENE }, shared),
+    };
+    this.#underlayColour = colour("--dim", "#86868b").getStyle();
+    this.#overlays = new OverlayShapes(this.#layers.overlays, (value) => this.#cssColour(value));
+    this.#proposed = new ProposedOutlines(
+      this.#layers.proposed,
       colour("--accent", "#0a84ff").getStyle(),
       colour("--dim", "#86868b").getStyle(),
     );
-    this.#marks = new MarkShapes(this.#meshes);
-    this.#comparisonShapes = new ComparisonShapes(this.#meshes);
+    this.#marks = new MarkShapes(this.#layers.marks);
+    this.#comparisonShapes = new ComparisonShapes(this.#layers.comparison);
     this.#previewShapes.name = "preview";
     this.#referenceShapes.name = "referenceLines";
     this.#scene.add(
       this.#gridShapes,
-      this.#underlay,
-      this.#overlays,
-      this.#objects,
+      this.#layers.underlay.group,
+      this.#layers.overlays.group,
       this.#plan.buffers,
-      this.#proposed.group,
-      this.#marks.group,
-      this.#comparisonShapes.group,
+      this.#layers.proposed.group,
+      this.#layers.marks.group,
+      this.#layers.comparison.group,
       this.#referenceShapes,
       this.#previewShapes,
     );
@@ -454,8 +410,8 @@ export class Viewport {
   /**
    * Shows `scene` instead of the previous one: one object per component ID. What the view
    * shows and which IDs are highlighted stay as they are.
-   * It keeps `scene` without a copy and never changes it; nor may the caller from now on. In the
-   * floor plan it builds only the components whose Plan Key is new (#625), see {@link PlanShapes}.
+   * It keeps `scene` without a copy and never changes it; nor may the caller from now on. It
+   * writes only the components whose Plan Key is new (#625), see {@link PlanShapes}.
    */
   setScene(scene: ViewportScene): void {
     measured(PROFILE_MEASURES.setScenePlan, () => this.#showScene(scene));
@@ -469,159 +425,31 @@ export class Viewport {
     this.#slabs = scene.slabs ?? [];
     const before = new Map(this.#stairs.map((stair) => [stair.entityId, stair]));
     this.#stairs = (scene.stairs ?? []).map((stair) => hitStair(stair, before.get(stair.entityId)));
-    if (hasPlan(scene)) {
-      if (!this.#plan.shown) {
-        this.#clearObjects();
-      }
-      this.#drawPlan(scene);
-      this.#keepMeshes();
-      return;
-    }
-    this.#clearObjects();
-    const byId = new Map<string, Group>();
-    for (const mesh of scene.meshes) {
-      const built = this.#meshes.get(mesh);
-      this.#sceneKeys.add(mesh.meshKey);
-      const fill = sharing(new Mesh(built.faces, this.#fillMaterial));
-      const outline = sharing(new LineSegments(built.edges, this.#outlineMaterial));
-      outline.renderOrder = 1;
-
-      let object = byId.get(mesh.entityId);
-      if (object === undefined) {
-        object = new Group();
-        object.name = mesh.entityId;
-        byId.set(mesh.entityId, object);
-        this.#objects.add(object);
-      }
-      object.add(fill, outline);
-      this.#bodies.push({
-        kind: "mesh",
-        entityId: mesh.entityId,
-        positions: built.faces.getAttribute("position").array,
-        indices: built.faces.getIndex()?.array ?? [],
-      });
-    }
-    this.#keepMeshes();
-    this.#applyHighlight();
-    this.#drawReferenceLines();
-    // Outlines in the preview follow the new scene.
-    this.#drawPreview();
-    this.#scene.updateMatrixWorld();
-    this.#requestRender();
+    this.#plan.show(scene, this.#planStyle());
+    this.#planDrawn();
   }
 
   /**
    * Shows `underlay` pale under the scene, e.g. the scene of the Storey below
-   * („Durchscheinen“), instead of the previous one; `null`: none. Like {@link setScene} it
-   * draws the floor plan's cut where it has `outlines`: each outline as a thin pale line,
-   * without fills, hatches and pens; otherwise its meshes, pale filled and outlined. A
-   * click, a drag, a hotspot or a highlight never finds it, and a new scene keeps it.
+   * („Durchscheinen“), instead of the previous one; `null`: none. Of its floor plan it draws
+   * each outline as a thin pale line, without fills, hatches and pens. A click, a drag, a
+   * hotspot or a highlight never finds it, and a new scene keeps it.
    */
-  setUnderlay(underlay: Pick<ViewportScene, "meshes" | "outlines" | "planKeys"> | null): void {
-    const planKeys = new Map(
-      (underlay?.outlines === undefined ? [] : (underlay.planKeys ?? [])).map(
-        ({ entityId, planKey }) => [entityId, planKey],
-      ),
+  setUnderlay(underlay: ViewportUnderlay | null): void {
+    this.#layers.underlay.show(
+      underlay === null ? [] : underlayOutlines(underlay, this.#underlayColour),
     );
-    // A component with the Plan Key it had keeps its lines, as in the scene (#625).
-    const kept = new Map(
-      this.#underlay.children
-        .filter(
-          ({ name, userData }) =>
-            userData.planKey !== undefined && userData.planKey === planKeys.get(name),
-        )
-        .map((object) => [object.name, object]),
-    );
-    this.#clearUnderlay(new Set(kept.values()));
-    const byId = new Map<string, Object3D>();
-    const objectOf = (entityId: string): Object3D => {
-      let object = byId.get(entityId);
-      if (object === undefined) {
-        object = kept.get(entityId) ?? new Group();
-        object.name = entityId;
-        object.userData.planKey = planKeys.get(entityId);
-        byId.set(entityId, object);
-      }
-      return object;
-    };
-    if (underlay?.outlines !== undefined) {
-      for (const outline of underlay.outlines) {
-        const object = objectOf(outline.entityId);
-        if (kept.has(outline.entityId)) {
-          continue;
-        }
-        const line = new LineSegments(hairlineOf([outline.points]), this.#underlayLineMaterial);
-        line.renderOrder = UNDERLAY_ORDER;
-        object.add(line);
-      }
-    } else {
-      for (const mesh of underlay?.meshes ?? []) {
-        const built = this.#meshes.get(mesh);
-        this.#underlayKeys.add(mesh.meshKey);
-        const fill = sharing(new Mesh(built.faces, this.#underlayFillMaterial));
-        const line = sharing(new LineSegments(built.edges, this.#underlayLineMaterial));
-        fill.renderOrder = line.renderOrder = UNDERLAY_ORDER;
-        objectOf(mesh.entityId).add(fill, line);
-      }
-    }
-    arrange(this.#underlay, [...byId.values()]);
-    this.#keepMeshes();
-    this.#underlay.updateMatrixWorld();
     this.#requestRender();
   }
 
   /**
    * Shows `overlays` as thin lines in the colour of each over the underlay and under the scene
-   * (#392), instead of the previous ones; none: none. Like {@link setUnderlay} it draws the cut
-   * of the floor plan where it has `outlines`, otherwise the edges of its meshes, never fills.
-   * A click, a drag, a hotspot or a highlight never finds them, and a new scene keeps them.
+   * (#392), instead of the previous ones; none: none. Like {@link setUnderlay} it draws the
+   * outlines of their floor plans, never fills. A click, a drag, a hotspot or a highlight never
+   * finds them, and a new scene keeps them.
    */
   setOverlays(overlays: readonly ViewportOverlay[]): void {
-    this.#clearOverlays();
-    for (const overlay of overlays) {
-      const group = new Group();
-      group.name = overlay.id;
-      group.userData = { colour: overlay.colour };
-      const material = new LineBasicMaterial({
-        color: this.#cssColour(overlay.colour),
-        transparent: true,
-        opacity: OVERLAY_LINE_OPACITY,
-        depthTest: false,
-        depthWrite: false,
-      });
-      const byId = new Map<string, Group>();
-      const objectOf = (entityId: string): Group => {
-        let object = byId.get(entityId);
-        if (object === undefined) {
-          object = new Group();
-          object.name = entityId;
-          byId.set(entityId, object);
-          group.add(object);
-        }
-        return object;
-      };
-      if (overlay.outlines !== undefined) {
-        for (const outline of overlay.outlines) {
-          const line = new LineSegments(
-            hairlineOf([outline.points]),
-            material,
-          );
-          line.renderOrder = OVERLAY_ORDER;
-          objectOf(outline.entityId).add(line);
-        }
-      } else {
-        for (const mesh of overlay.meshes ?? []) {
-          const line = sharing(new LineSegments(this.#meshes.get(mesh).edges, material));
-          this.#overlayKeys.add(mesh.meshKey);
-          line.renderOrder = OVERLAY_ORDER;
-          objectOf(mesh.entityId).add(line);
-        }
-      }
-      group.userData.material = material;
-      this.#overlays.add(group);
-    }
-    this.#keepMeshes();
-    this.#overlays.updateMatrixWorld();
+    this.#overlays.set(overlays);
     this.#requestRender();
   }
 
@@ -631,20 +459,19 @@ export class Viewport {
    */
   setHighlighted(ids: ReadonlySet<string>): void {
     this.#highlighted = new Set(ids);
-    this.#applyHighlight();
+    this.#plan.setHighlighted(this.#highlighted);
     this.#drawReferenceLines();
     this.#requestRender();
   }
 
   /**
    * Shows `proposal`, the preview of an open AI Change Set (#223), over the scene instead of
-   * the previous one; `null`: none. Its outlines (or meshes without) are drawn in the colour
+   * the previous one; `null`: none. Its outlines are drawn in the colour
    * of the highlight, deleted components dashed and pale; a click never finds them, and a
    * new scene keeps them.
    */
-  setProposed(proposal: ViewportProposal | null): void {
+  setProposed(proposal: ViewportPlanProposal | null): void {
     this.#proposed.set(proposal);
-    this.#keepMeshes();
     this.#requestRender();
   }
 
@@ -656,7 +483,6 @@ export class Viewport {
    */
   setMarks(marks: ViewportMarks | null): void {
     this.#marks.set(marks);
-    this.#keepMeshes();
     this.#requestRender();
   }
 
@@ -674,23 +500,8 @@ export class Viewport {
     }
     this.#comparison = comparisonColouring(comparison);
     this.#comparisonShapes.set(comparison);
-    this.#keepMeshes();
     this.#drawPlan();
     this.#requestRender();
-  }
-
-  /** Frees the geometry nothing drawn uses any more. */
-  #keepMeshes(): void {
-    this.#meshes.keep(
-      new Set([
-        ...this.#sceneKeys,
-        ...this.#underlayKeys,
-        ...this.#overlayKeys,
-        ...this.#proposed.meshKeys,
-        ...this.#marks.meshKeys,
-        ...this.#comparisonShapes.meshKeys,
-      ]),
-    );
   }
 
   /**
@@ -784,8 +595,7 @@ export class Viewport {
    * scene leaves the view as it is; before the element has a size, it waits for one.
    */
   showAll(): void {
-    // The bodies of the components, without the width of the pens in the plan.
-    const box = this.#plan.shown ? this.#plan.boxOf() : boxAround(this.#objects.children);
+    const box = this.#plan.boxOf();
     this.#showAllPending = false;
     if (box.isEmpty()) {
       return;
@@ -821,11 +631,7 @@ export class Viewport {
    */
   reveal(entityIds: readonly string[], places: readonly ProjectPoint[] = []): void {
     const wanted = new Set(entityIds);
-    const box = boxAround(
-      [...this.#objects.children, ...this.#proposed.group.children].filter((object) =>
-        wanted.has(object.name),
-      ),
-    ).union(this.#plan.boxOf(wanted));
+    const box = this.#plan.boxOf(wanted).union(this.#layers.proposed.boxOf(wanted));
     for (const { x, y } of places) {
       box.expandByPoint(new Vector3(x, y, 0));
     }
@@ -852,13 +658,13 @@ export class Viewport {
   /** Counts what it draws and builds, from the first time it is asked for. */
   get drawCount(): DrawCount {
     this.#drawCount ??= new DrawCount(this.#scene, this.#camera, this.#renderer, {
-      storey: [this.#objects, this.#plan.buffers],
+      storey: [this.#plan.buffers],
       grid: [this.#gridShapes],
-      underlay: [this.#underlay],
-      overlays: [this.#overlays],
-      proposed: [this.#proposed.group],
-      marks: [this.#marks.group],
-      comparison: [this.#comparisonShapes.group],
+      underlay: [this.#layers.underlay.group],
+      overlays: [this.#layers.overlays.group],
+      proposed: [this.#layers.proposed.group],
+      marks: [this.#layers.marks.group],
+      comparison: [this.#layers.comparison.group],
       referenceLines: [this.#referenceShapes],
       preview: [this.#previewShapes],
     });
@@ -870,19 +676,15 @@ export class Viewport {
     return {
       pixelsPerMetre: this.#pixelsPerMetre,
       centre: this.#centre,
-      objectIds: this.#shownIds(),
-      underlayIds: this.#underlay.children.map((object) => object.name),
-      overlays: this.#overlays.children.map((group) => ({
-        id: group.name,
-        colour: group.userData.colour as string,
-        entityIds: group.children.map((object) => object.name),
-      })),
+      objectIds: this.#plan.entityIds,
+      underlayIds: this.#layers.underlay.components.map(({ entityId }) => entityId),
+      overlays: this.#overlays.content(),
       preview: this.#preview.map((shape) =>
         shape.kind === "outlines"
           ? { ...shape, entityIds: this.#shownOf(shape.entityIds) }
           : shape,
       ),
-      highlightedIds: this.#shownIds().filter((id) => this.#highlighted.has(id)),
+      highlightedIds: this.#plan.entityIds.filter((id) => this.#highlighted.has(id)),
       keptPoints: this.#keptPoints,
       proposed: this.#proposed.content(),
       marks: this.#marks.content(),
@@ -926,11 +728,6 @@ export class Viewport {
     this.#listening.abort();
     this.#resizeObserver?.disconnect();
     cancelAnimationFrame(this.#frame);
-    this.#clearObjects();
-    this.#fillMaterial.dispose();
-    this.#outlineMaterial.dispose();
-    this.#highlightFillMaterial.dispose();
-    this.#highlightOutlineMaterial.dispose();
     this.#clearPreview();
     this.setKeptPoints([]);
     this.#previewMaterial.dispose();
@@ -940,14 +737,8 @@ export class Viewport {
     this.#clearGrid();
     this.#gridMajorMaterial.dispose();
     this.#gridMinorMaterial.dispose();
-    this.#clearUnderlay();
-    this.#clearOverlays();
-    this.#underlayFillMaterial.dispose();
-    this.#underlayLineMaterial.dispose();
-    this.#proposed.dispose();
-    this.#marks.dispose();
-    this.#comparisonShapes.dispose();
-    this.#meshes.keep(new Set());
+    Object.values(this.#layers).forEach((layer) => layer.clear());
+    this.#outlineMaterials.dispose();
     this.#clearReferenceLines();
     this.#handleMaterial.dispose();
     this.#plan.dispose();
@@ -1265,27 +1056,27 @@ export class Viewport {
   /**
    * What a click at `point` hits: the topmost component, or none, every hotspot there and all
    * components there, see {@link hitTest}; of the walls, slabs and stairs only those
-   * with a display mesh.
+   * shown.
    */
   #hitAt(point: ProjectPoint): Hit {
     const shapes = {
       walls: this.#shownWalls(),
       slabs: this.#shownSlabs(),
       stairs: this.#shownStairs(),
-      bodies: this.#bodies,
+      bodies: this.#plan.bodies,
     };
     return hitTest(shapes, point, this.#pixelsPerMetre);
   }
 
   /** The slabs of the scene that are shown; one without shows nothing to hit. */
   #shownSlabs(): ViewportSlab[] {
-    const shown = new Set(this.#shownIds());
+    const shown = new Set(this.#plan.entityIds);
     return this.#slabs.filter((slab) => shown.has(slab.entityId));
   }
 
   /** The stairs of the scene that are shown; one without shows nothing to hit. */
   #shownStairs(): HitStair[] {
-    const shown = new Set(this.#shownIds());
+    const shown = new Set(this.#plan.entityIds);
     return this.#stairs.filter((stair) => shown.has(stair.entityId));
   }
 
@@ -1299,21 +1090,21 @@ export class Viewport {
     this.#options.onHover?.(entityIds);
   }
 
-  /** The walls of the scene that have a display mesh; one without shows nothing to hit. */
+  /** The walls of the scene that are shown; one without shows nothing to hit. */
   #shownWalls(): ViewportWall[] {
-    const shown = new Set(this.#shownIds());
+    const shown = new Set(this.#plan.entityIds);
     return this.#walls.filter((wall) => shown.has(wall.entityId));
   }
 
   /**
-   * The IDs of the components whose display mesh the rectangle `corners` touches in the plan
+   * The IDs of the components whose outlines the rectangle `corners` touches in the plan
    * and of those it contains completely, see {@link hitInRectangle}, in the order of the scene.
    */
   #inRectangle(corners: readonly [ProjectPoint, ProjectPoint]): {
     entityIds: string[];
     containedEntityIds: string[];
   } {
-    const { entityIds, containedEntityIds } = hitInRectangle(this.#bodies, corners);
+    const { entityIds, containedEntityIds } = hitInRectangle(this.#plan.bodies, corners);
     // The bodies come in the order drawn, the components in that of the scene: in the floor plan
     // those with cut polygons before the others.
     return {
@@ -1422,32 +1213,6 @@ export class Viewport {
     });
   }
 
-  /** Gives every component the materials for highlighted or not. */
-  #applyHighlight(): void {
-    this.#plan.setHighlighted(this.#highlighted);
-    if (this.#plan.shown) {
-      return;
-    }
-    for (const object of this.#objects.children) {
-      const highlighted = this.#highlighted.has(object.name);
-      for (const part of object.children) {
-        if (part instanceof Mesh) {
-          part.material = highlighted ? this.#highlightFillMaterial : this.#fillMaterial;
-        } else if (part instanceof LineSegments) {
-          part.material = highlighted ? this.#highlightOutlineMaterial : this.#outlineMaterial;
-        }
-      }
-    }
-  }
-
-  /** Removes the objects; the geometry of meshes belongs to the {@link MeshTable}. */
-  #clearObjects(): void {
-    this.#plan.clear();
-    this.#objects.clear();
-    this.#sceneKeys.clear();
-    this.#bodies = [];
-  }
-
   /** What the floor plan is drawn with now. */
   #planStyle(): PlanStyle {
     return {
@@ -1460,21 +1225,17 @@ export class Viewport {
   }
 
   /**
-   * Draws the floor plan, that of `scene` instead of the objects before or the one shown, see
-   * {@link PlanShapes}: only what changed is built. Pens and lengths bound to paper hold at the
-   * paper scale (#193); only the smallest line width (1 px, and every line with thin lines) depends
-   * on the zoom, which the camera sets, see {@link #updateCamera}.
+   * Draws the floor plan shown anew, see {@link PlanShapes}: nothing is built. Pens and lengths
+   * bound to paper hold at the paper scale (#193); only the smallest line width (1 px, and every
+   * line with thin lines) depends on the zoom, which the camera sets, see {@link #updateCamera}.
    */
-  #drawPlan(scene?: PlanScene): void {
-    const style = this.#planStyle();
-    if (scene !== undefined) {
-      this.#plan.show(scene, style);
-      this.#bodies = this.#plan.bodies;
-    } else if (this.#plan.shown) {
-      this.#plan.draw(style);
-    } else {
-      return;
-    }
+  #drawPlan(): void {
+    this.#plan.draw(this.#planStyle());
+    this.#planDrawn();
+  }
+
+  /** After the plan was drawn: what follows it. */
+  #planDrawn(): void {
     this.#drawReferenceLines();
     // Outlines in the preview follow the new objects.
     this.#drawPreview();
@@ -1529,43 +1290,12 @@ export class Viewport {
     this.#gridContent = { major: major.map(lineOf), minor: minor.map(lineOf) };
   }
 
-  #clearOverlays(): void {
-    for (const group of this.#overlays.children) {
-      (group.userData.material as LineBasicMaterial).dispose();
-      for (const object of group.children) {
-        for (const part of object.children) {
-          if (part instanceof LineSegments) {
-            disposeOwn(part);
-          }
-        }
-      }
-    }
-    this.#overlays.clear();
-    this.#overlayKeys.clear();
-  }
-
   /** A colour of the page: a CSS variable `var(--x)` as the host has it, else the colour itself. */
-  #cssColour(value: string): Color {
+  #cssColour(value: string): string {
     const variable = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
     const resolved =
       variable === undefined ? value : getComputedStyle(this.#host).getPropertyValue(variable).trim();
-    return new Color(resolved === "" ? "#86868b" : resolved);
-  }
-
-  /** Removes the objects of the underlay and frees their geometry, but for that of `kept`. */
-  #clearUnderlay(kept: ReadonlySet<Object3D> = new Set()): void {
-    for (const object of this.#underlay.children) {
-      if (kept.has(object)) {
-        continue;
-      }
-      for (const part of object.children) {
-        if (part instanceof Mesh || part instanceof LineSegments) {
-          disposeOwn(part);
-        }
-      }
-    }
-    arrange(this.#underlay, [...kept]);
-    this.#underlayKeys.clear();
+    return resolved === "" ? "#86868b" : resolved;
   }
 
   #clearGrid(): void {
@@ -1590,7 +1320,7 @@ export class Viewport {
       width: this.#width,
       height: this.#height,
       centre: this.#centre,
-      outlinesOf: (ids) => this.#outlinesOf(new Set(ids)),
+      outlinesOf: (ids) => this.#plan.outlinesOf(new Set(ids)),
       addLabel: (className, text, point, left, top, tooltip) =>
         this.#addLabel(className, text, point, left, top, tooltip),
     };
@@ -1642,7 +1372,7 @@ export class Viewport {
     });
   }
 
-  /** The reference lines of the highlighted walls that have a display mesh. */
+  /** The reference lines of the highlighted walls that are shown. */
   #referenceLines(): ViewportReferenceLine[] {
     return this.#shownWalls()
       .filter((wall) => this.#highlighted.has(wall.entityId))
@@ -1678,7 +1408,7 @@ export class Viewport {
   }
 
   /**
-   * The handles of the highlighted slabs that have a display mesh (#309): the points of the
+   * The handles of the highlighted slabs that are shown (#309): the points of the
    * outline, then of the cut-outs.
    */
   #slabHandles(): { entityId: string; points: ProjectPoint[] }[] {
@@ -1692,7 +1422,7 @@ export class Viewport {
       }));
   }
 
-  /** The handles of the highlighted stairs that have a display mesh (#610): the line's points. */
+  /** The handles of the highlighted stairs that are shown (#610): the line's points. */
   #stairHandles(): { entityId: string; points: ProjectPoint[] }[] {
     return this.#shownStairs()
       .filter((stair) => this.#highlighted.has(stair.entityId))
@@ -1712,28 +1442,10 @@ export class Viewport {
     this.#referenceShapes.clear();
   }
 
-  /** The IDs of the components it shows, in the order of the scene. */
-  #shownIds(): string[] {
-    return this.#plan.shown
-      ? this.#plan.entityIds
-      : this.#objects.children.map((object) => object.name);
-  }
-
   /** Those of the components `ids` it shows, in the order of the scene. */
   #shownOf(ids: readonly string[]): string[] {
     const wanted = new Set(ids);
-    return this.#shownIds().filter((id) => wanted.has(id));
-  }
-
-  /** The outlines of the components `ids`, of a scene that shows its meshes their model edges. */
-  #outlinesOf(ids: ReadonlySet<string>): PreviewOutline[] {
-    return this.#plan.shown
-      ? this.#plan.outlinesOf(ids)
-      : this.#objects.children
-          .filter((object) => ids.has(object.name))
-          .flatMap((object) => object.children)
-          .filter((part) => part instanceof LineSegments)
-          .map(({ geometry }) => ({ geometry, at: [0, 0] }));
+    return this.#plan.entityIds.filter((id) => wanted.has(id));
   }
 
   /** Removes the preview; the geometry of moved outlines belongs to the scene. */
@@ -1748,24 +1460,6 @@ export class Viewport {
       label.remove();
     }
     this.#labels = [];
-  }
-}
-
-/** Whether `scene` has the floor plan's cut. */
-function hasPlan(scene: ViewportScene): scene is PlanScene {
-  return scene.outlines !== undefined;
-}
-
-/** Marks `part` as drawing geometry of the {@link MeshTable}, which frees it itself. */
-function sharing<T extends Mesh | LineSegments>(part: T): T {
-  part.userData.shared = true;
-  return part;
-}
-
-/** Frees the geometry of `part`, unless it is {@link sharing} that of the {@link MeshTable}. */
-function disposeOwn(part: Mesh | LineSegments): void {
-  if (part.userData.shared !== true) {
-    part.geometry.dispose();
   }
 }
 
@@ -1820,13 +1514,4 @@ function hitStair(
 
 function clampScale(pixelsPerMetre: number): number {
   return Math.min(MAX_PIXELS_PER_METRE, Math.max(MIN_PIXELS_PER_METRE, pixelsPerMetre));
-}
-
-/** The box around the parts of the components `objects`. */
-function boxAround(objects: readonly Object3D[]): Box3 {
-  const box = new Box3();
-  for (const object of objects) {
-    object.children.forEach((part) => box.expandByObject(part));
-  }
-  return box;
 }

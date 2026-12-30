@@ -69,8 +69,8 @@ export function useOverlays({
               {
                 id: branch,
                 colour: branchColour(seen, branch),
-                meshes: scene.meshes,
                 outlines: scene.outlines,
+                planKeys: scene.planKeys,
               },
             ];
       }),

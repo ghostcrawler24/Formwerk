@@ -148,7 +148,7 @@ import {
 import { AliasedIds, MockGithub, type MockGithubIssue, type MockGithubState } from "./mock/Github";
 import { MOCK_PROJECT_SETTINGS_PARAMETERS, projectSettingValues } from "./mock/ProjectSettings";
 import { MOCK_RENOVATION_STATUS, renovationStatusError } from "./mock/RenovationStatus";
-import { newProject } from "./mock/Scene";
+import { newProject, withPlanKeys } from "./mock/Scene";
 import { HIDES_NEW, hiddenByRenovationFilter } from "./mock/RenovationFilter";
 import {
   MOCK_DESCRIPTION,
@@ -2396,7 +2396,7 @@ export class MockBackendClient implements BackendClient {
 
   /**
    * The open AI Change Set (#223): see {@link MockAi}. From then on `meshes` also answers with the
-   * geometry of its preview (#622).
+   * geometry of its preview (#622), whose scenes name the triangles of their floor plans (#664).
    */
   aiOpenSet(): Promise<AiOpenSet | null> {
     const openSet = this.#ai.openSet();
@@ -2409,7 +2409,7 @@ export class MockBackendClient implements BackendClient {
     return Promise.resolve({
       ...openSet,
       preview: {
-        scenes: scenes.map((scene) => meshes.named(scene)),
+        scenes: scenes.map((scene) => withPlanKeys(meshes.named(scene), meshes)),
         allStoreysScene: meshes.named(allStoreysScene),
       },
     });

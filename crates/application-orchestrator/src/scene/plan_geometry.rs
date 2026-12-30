@@ -22,7 +22,7 @@ pub struct PlanGeometry {
     /// the origin.
     pub anchor: [f64; 2],
     /// Vertex positions as consecutive x, y, from the anchor on: the points of every polygon, one
-    /// polygon after the other, first those of `fills`, then those of `outlines`.
+    /// polygon after the other, first those of `fills`, then those of `outlines` and `areas`.
     pub positions: Vec<f32>,
     /// Every three indices into the vertices form one triangle, counter-clockwise.
     pub indices: Vec<u32>,
@@ -32,6 +32,10 @@ pub struct PlanGeometry {
     /// The outlines, as many as it has in `StoreyScene::outlines` and in their order; those of a
     /// slab with its cut-outs filled.
     pub outlines: Vec<PlanPolygon>,
+    /// The outlines without the cut-outs in them, for a view that fills the component itself, as
+    /// many as `outlines` and in their order; empty if none has a cut-out, then they are the
+    /// `outlines`. One that is also a cut area is that of `fills`.
+    pub areas: Vec<PlanPolygon>,
 }
 
 /// Where the vertices and triangles of a polygon lie in a [`PlanGeometry`].
@@ -61,6 +65,14 @@ impl PlanGeometry {
         geometry.anchor = anchor;
         geometry.fills = fills().map(|points| geometry.add(points)).collect();
         geometry.outlines = outlines().map(|points| geometry.add(points)).collect();
+        geometry.areas = pieces
+            .areas
+            .iter()
+            .map(|points| match fills().position(|fill| fill == points) {
+                Some(index) => geometry.fills[index],
+                None => geometry.add(points),
+            })
+            .collect();
         geometry
     }
 
@@ -91,13 +103,14 @@ impl PlanGeometry {
 }
 
 /// The Plan-Geometrie-Schlüssel of the component `entity_id` with `pieces`: blake3 over its ID,
-/// the points of its cut areas, outlines and lines, the kinds of the last two and the orientation
-/// of its hatches, 128 bits as hex.
+/// the points of its cut areas, outlines, lines and areas without cut-outs, the kinds of outlines
+/// and lines and the orientation of its hatches, 128 bits as hex.
 pub(super) fn geometry_key(entity_id: &str, pieces: &PlanPieces) -> String {
     let PlanPieces {
         cut_polygons,
         outlines,
         lines,
+        areas,
     } = pieces;
     let hash = hash_of(&(
         VERSION,
@@ -114,6 +127,7 @@ pub(super) fn geometry_key(entity_id: &str, pieces: &PlanPieces) -> String {
             .iter()
             .map(|line| (&line.points, line.kind))
             .collect::<Vec<_>>(),
+        areas,
     ));
     hash.to_hex()[..KEY_LENGTH].to_string()
 }
