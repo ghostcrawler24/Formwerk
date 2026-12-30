@@ -427,7 +427,7 @@ test("a state with the same scenes reaches the panels, and no view draws anew", 
   await waitFor(() => expect(banner.getByRole("button", { name: "Rückgängig" })).toBeEnabled());
   await settle();
   const setPlan = vi.spyOn(Viewport.prototype, "setScene");
-  const threads = vi.spyOn(backend, "commentThreads");
+  const notes = vi.spyOn(backend, "notes");
   frame.renders = 0;
   const sent = { command: "undo", start: performance.now() };
   undoAs(backend, async () => {
@@ -445,7 +445,7 @@ test("a state with the same scenes reaches the panels, and no view draws anew", 
   expect(setPlan).not.toHaveBeenCalled();
   expect(frame.renders).toBe(0);
   // What the state does not hold is asked anew all the same.
-  expect(threads).toHaveBeenCalled();
+  expect(notes).toHaveBeenCalled();
   // The way of the command ends with the next frame, not with the next scene (#616).
   expect(takeUnshown()).toEqual([]);
   await waitFor(() =>

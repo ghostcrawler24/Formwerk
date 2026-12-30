@@ -1,0 +1,521 @@
+{
+  "about": "„Treppe anlegen“ mit Voreinstellungen, die das Projekt nicht hat (#604): Baustoff der Stufe, des Handlaufs, den sie nicht hat (kein Hinweis), Layer und Linientyp der Kontur; der Hinweis nennt jeden Rückfall.",
+  "folder": "treppe-voreinstellung-fehlt",
+  "start": {
+    "status": "ok",
+    "data": {
+      "name": "treppe-voreinstellung-fehlt",
+      "units": {
+        "length": "m",
+        "lengthDecimals": 2,
+        "area": "m2",
+        "areaDecimals": 2,
+        "volume": "m3",
+        "volumeDecimals": 2,
+        "angle": "deg",
+        "angleDecimals": 1
+      },
+      "storeys": [
+        {
+          "id": "storey-ground",
+          "name": "Erdgeschoss",
+          "elevation": 0.0,
+          "height": 3.0
+        }
+      ],
+      "diagnostics": [],
+      "geometryHints": [],
+      "undo": null,
+      "undoSteps": [],
+      "redo": null,
+      "scenes": [
+        {
+          "storeyId": "storey-ground",
+          "walls": [],
+          "outlines": []
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "call": "changeStoreys",
+      "args": [
+        [
+          {
+            "id": "storey-ground",
+            "name": "Erdgeschoss",
+            "elevation": 0.0,
+            "height": 2.8
+          },
+          {
+            "id": null,
+            "name": "Obergeschoss",
+            "elevation": 2.8,
+            "height": 2.8
+          },
+          {
+            "id": null,
+            "name": "Dachgeschoss",
+            "elevation": 5.6,
+            "height": 2.8
+          }
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "entries": [
+            {
+              "entityId": "storey-ground",
+              "operation": "updated",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "storey-001",
+              "operation": "created",
+              "recordPath": "storeys.json"
+            },
+            {
+              "entityId": "storey-002",
+              "operation": "created",
+              "recordPath": "storeys.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-voreinstellung-fehlt",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Geschosse ändern",
+            "undoSteps": [
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "createStair",
+      "args": [
+        {
+          "baseStorey": "storey-ground",
+          "topStorey": "storey-001",
+          "walkingLine": [
+            [
+              1.0,
+              2.0
+            ],
+            [
+              5.2,
+              2.0
+            ]
+          ],
+          "parameters": [
+            {
+              "key": "tread.materialRef",
+              "value": "material-099"
+            },
+            {
+              "key": "handrail.enabled",
+              "value": false
+            },
+            {
+              "key": "handrail.materialRef",
+              "value": "material-098"
+            },
+            {
+              "key": "layerRef",
+              "value": "layer-099"
+            },
+            {
+              "key": "cutContourLineTypeRef",
+              "value": "line-type-099"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "status": "ok",
+        "data": {
+          "status": "accepted",
+          "report": [],
+          "message": null,
+          "notice": "Den Baustoff „material-099“ der Voreinstellung gibt es im Projekt nicht; die Treppe hat keinen „Baustoff Stufe“. Den Layer „layer-099“ der Voreinstellung gibt es im Projekt nicht; die Treppe liegt auf „Wand“. Den Linientyp „line-type-099“ der Voreinstellung gibt es im Projekt nicht; die Kontur der Treppe hat „Durchgezogen“.",
+          "entries": [
+            {
+              "entityId": "stair-001",
+              "operation": "created",
+              "recordPath": "objects/stair-001/object.json"
+            }
+          ],
+          "state": {
+            "name": "treppe-voreinstellung-fehlt",
+            "units": {
+              "length": "m",
+              "lengthDecimals": 2,
+              "area": "m2",
+              "areaDecimals": 2,
+              "volume": "m3",
+              "volumeDecimals": 2,
+              "angle": "deg",
+              "angleDecimals": 1
+            },
+            "storeys": [
+              {
+                "id": "storey-ground",
+                "name": "Erdgeschoss",
+                "elevation": 0.0,
+                "height": 2.8
+              },
+              {
+                "id": "storey-001",
+                "name": "Obergeschoss",
+                "elevation": 2.8,
+                "height": 2.8
+              },
+              {
+                "id": "storey-002",
+                "name": "Dachgeschoss",
+                "elevation": 5.6,
+                "height": 2.8
+              }
+            ],
+            "diagnostics": [],
+            "geometryHints": [],
+            "undo": "Treppe anlegen",
+            "undoSteps": [
+              "Treppe anlegen",
+              "Geschosse ändern"
+            ],
+            "redo": null,
+            "scenes": [
+              {
+                "storeyId": "storey-ground",
+                "walls": [],
+                "outlines": [
+                  {
+                    "entityId": "stair-001",
+                    "points": [
+                      [
+                        1.0,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        1.5
+                      ],
+                      [
+                        5.2,
+                        2.5
+                      ],
+                      [
+                        1.0,
+                        2.5
+                      ]
+                    ],
+                    "pen": 1,
+                    "kind": "cut"
+                  }
+                ],
+                "stairs": [
+                  {
+                    "entityId": "stair-001",
+                    "walkingLine": [
+                      [
+                        1.0,
+                        2.0
+                      ],
+                      [
+                        5.2,
+                        2.0
+                      ]
+                    ],
+                    "shape": {
+                      "form": "landing",
+                      "spiral": null,
+                      "walkingLineSide": "center",
+                      "width": 1.0,
+                      "base": 0.0,
+                      "top": 2.8,
+                      "landingLength": null,
+                      "rise": {
+                        "kind": "targetRiser",
+                        "length": 0.175
+                      },
+                      "riserCount": null,
+                      "going": null
+                    }
+                  }
+                ]
+              },
+              {
+                "storeyId": "storey-001",
+                "walls": [],
+                "outlines": []
+              },
+              {
+                "storeyId": "storey-002",
+                "walls": [],
+                "outlines": []
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "call": "objectParameters",
+      "args": [
+        [
+          "stair-001"
+        ]
+      ],
+      "answer": {
+        "status": "ok",
+        "data": [
+          {
+            "key": "form",
+            "value": "landing",
+            "varied": false
+          },
+          {
+            "key": "walkingLineSide",
+            "value": "center",
+            "varied": false
+          },
+          {
+            "key": "width",
+            "value": 1.0,
+            "varied": false
+          },
+          {
+            "key": "spiral.turn",
+            "value": "left",
+            "varied": false
+          },
+          {
+            "key": "spiral.angle",
+            "value": 360.0,
+            "varied": false
+          },
+          {
+            "key": "baseStorey",
+            "value": "storey-ground",
+            "varied": false
+          },
+          {
+            "key": "baseOffset",
+            "value": 0.0,
+            "varied": false
+          },
+          {
+            "key": "topStorey",
+            "value": "storey-001",
+            "varied": false
+          },
+          {
+            "key": "topOffset",
+            "value": 0.0,
+            "varied": false
+          },
+          {
+            "key": "riserMode",
+            "value": "targetRiser",
+            "varied": false
+          },
+          {
+            "key": "targetRiser",
+            "value": 0.175,
+            "varied": false
+          },
+          {
+            "key": "stepRule",
+            "value": 0.63,
+            "varied": false
+          },
+          {
+            "key": "riserCountOverride",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "goingOverride",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "totalHeight",
+            "value": 2.8,
+            "varied": false
+          },
+          {
+            "key": "riserCount",
+            "value": 16.0,
+            "varied": false
+          },
+          {
+            "key": "riserHeight",
+            "value": 0.175,
+            "varied": false
+          },
+          {
+            "key": "going",
+            "value": 0.28,
+            "varied": false
+          },
+          {
+            "key": "runLength",
+            "value": 4.2,
+            "varied": false
+          },
+          {
+            "key": "construction",
+            "value": "solid",
+            "varied": false
+          },
+          {
+            "key": "waist.thickness",
+            "value": 0.18,
+            "varied": false
+          },
+          {
+            "key": "stringer.side",
+            "value": "both",
+            "varied": false
+          },
+          {
+            "key": "stringer.height",
+            "value": 0.3,
+            "varied": false
+          },
+          {
+            "key": "stringer.thickness",
+            "value": 0.05,
+            "varied": false
+          },
+          {
+            "key": "tread.thickness",
+            "value": 0.04,
+            "varied": false
+          },
+          {
+            "key": "tread.nosing",
+            "value": 0.03,
+            "varied": false
+          },
+          {
+            "key": "riser.closed",
+            "value": true,
+            "varied": false
+          },
+          {
+            "key": "riser.thickness",
+            "value": 0.02,
+            "varied": false
+          },
+          {
+            "key": "landing.length",
+            "value": null,
+            "varied": false
+          },
+          {
+            "key": "landing.thickness",
+            "value": 0.2,
+            "varied": false
+          },
+          {
+            "key": "handrail.enabled",
+            "value": false,
+            "varied": false
+          },
+          {
+            "key": "handrail.side",
+            "value": "both",
+            "varied": false
+          },
+          {
+            "key": "handrail.height",
+            "value": 0.9,
+            "varied": false
+          },
+          {
+            "key": "handrail.wallOffset",
+            "value": 0.05,
+            "varied": false
+          },
+          {
+            "key": "plan.numbers",
+            "value": false,
+            "varied": false
+          },
+          {
+            "key": "cutContourPen",
+            "value": 1.0,
+            "varied": false
+          },
+          {
+            "key": "renovationStatus",
+            "value": "new",
+            "varied": false
+          },
+          {
+            "key": "description",
+            "value": null,
+            "varied": false
+          }
+        ]
+      }
+    }
+  ]
+}

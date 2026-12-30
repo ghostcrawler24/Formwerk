@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import type {
   BackendClient,
@@ -130,12 +130,7 @@ export function ObjectSettingsDialog({
   const backend = useBackend();
   const contract = useLayoutContract();
   const units = useUnits();
-  // The one of the state shown now: a new state must not load the fields anew under the user.
   const loadComponents = useComponentListLoader();
-  const currentLoadComponents = useRef(loadComponents);
-  useEffect(() => {
-    currentLoadComponents.current = loadComponents;
-  }, [loadComponents]);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [form, setForm] = useState<ParameterForm>({});
   // Why the core did not change the settings, until the next try.
@@ -150,9 +145,9 @@ export function ObjectSettingsDialog({
   const source = useMemo(
     () =>
       branch === undefined
-        ? projectSource(backend, () => currentLoadComponents.current())
+        ? projectSource(backend, loadComponents)
         : branchSource(backend, branch),
-    [backend, branch],
+    [backend, branch, loadComponents],
   );
   const { readOnly } = source;
   const edges = loaded?.edges ?? [];
@@ -401,7 +396,8 @@ async function componentFields(
 
 /**
  * The fields of the Werkzeug-Voreinstellungen of `tool`: those of its parameter list the presets
- * have, a reference the project lacks as none.
+ * have, a reference the project lacks as none. A Storey the component must have (the Top Storey
+ * of a stair, #609) is no field: it goes with where the component is drawn, not with the presets.
  */
 async function presetFields(
   backend: BackendClient,
@@ -418,7 +414,10 @@ async function presetFields(
     return values;
   }
   const shown = withKnownReferences(parameters.data, values.data);
-  const fields = parameters.data.filter(({ key }) => shown.some((value) => value.key === key));
+  const fields = parameters.data.filter(
+    ({ key, kind, optional }) =>
+      shown.some((value) => value.key === key) && (kind !== "storey" || optional),
+  );
   return {
     status: "ok",
     data: { parameters: fields, values: shown, edges: [], protrusions: [] },

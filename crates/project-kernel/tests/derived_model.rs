@@ -1,5 +1,5 @@
 //! The `DerivedModel` of a snapshot (M26, #496) at Seam A (ADR 0001): it has the typed
-//! parameters of all walls, slabs and openings as the single `derive_*` functions give them,
+//! parameters of all walls, slabs, stairs and openings as the single `derive_*` functions give them,
 //! in the same order, and finds a component by its ID as a search from the first one does. It
 //! names for each wall and slab the partners it is cut against (#497), and the quantities of
 //! the Bauteil-Liste made with it are those of the Derived Outputs.
@@ -9,7 +9,8 @@ use std::path::Path;
 
 use project_kernel::{
     ComponentKind, DerivedModel, ProjectSnapshot, component_quantities, derive_opening_parameters,
-    derive_project_outputs, derive_slab_parameters, derive_wall_parameters, load_project,
+    derive_project_outputs, derive_slab_parameters, derive_stair_parameters,
+    derive_wall_parameters, load_project,
 };
 use serde_json::{Value, json};
 
@@ -24,6 +25,7 @@ fn model_like_the_single_functions(snapshot: &ProjectSnapshot) -> DerivedModel {
     let model = DerivedModel::of(snapshot);
     assert_eq!(model.walls(), derive_wall_parameters(snapshot));
     assert_eq!(model.slabs(), derive_slab_parameters(snapshot));
+    assert_eq!(model.stairs(), derive_stair_parameters(snapshot));
     assert_eq!(model.openings(), derive_opening_parameters(snapshot));
     model
 }

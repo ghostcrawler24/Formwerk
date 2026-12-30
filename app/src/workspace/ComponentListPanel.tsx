@@ -1,5 +1,6 @@
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -13,6 +14,8 @@ import {
 import type { ComponentEntry, ProjectState } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import type { Registration } from "../layout/contract";
+import { useAnswerEffect, useProject } from "../project/ProjectContext";
+import { useKeptState } from "../project/useKeptState";
 import { AI_CHAT_PANEL } from "./AiChatPanel";
 import {
   listRows,
@@ -69,7 +72,7 @@ export function placedNextToChat(
 
 /**
  * The panel „Bauteile“ (#224): the components of the open project by name, else by ID, as
- * the orchestrator lists them (`componentList`, loaded anew for every new state of the project), no
+ * the orchestrator lists them (`componentList`, loaded anew whenever it may have changed), no
  * parameters. Without a selection they stand by Storey, each Subblock (window, door)
  * indented under its host; with one, the components selected in the view shown (read from
  * `targets`) stand at the top with their Subblocks, under „Auswahl“. A click on a row selects
@@ -91,13 +94,11 @@ export function placedNextToChat(
  * Its switch „Bauteile“ stands in the title bar with those of the other panels (#235), without
  * a key.
  */
-export function ComponentListPanel({
-  project,
+export const ComponentListPanel = memo(function ComponentListPanel({
   targets,
   placement,
   handleChange,
 }: {
-  project: ProjectState;
   targets: SelectionTargets;
   placement: ComponentListPlacement;
   handleChange: ChangeHandler;
@@ -105,10 +106,14 @@ export function ComponentListPanel({
   const backend = useBackend();
   const target = useCurrentSelectionTarget(targets);
   const entries = useComponentList();
+  const { storeys, aliases } = useProject((project) => ({
+    storeys: project.storeys,
+    aliases: project.idAliases,
+  }));
   const selected = target?.ids;
   const groups = useMemo(
-    () => groupComponents(entries, project.storeys, selected ?? NOTHING),
-    [entries, project.storeys, selected],
+    () => groupComponents(entries, storeys, selected ?? NOTHING),
+    [entries, storeys, selected],
   );
   const rows = useMemo(() => listRows(groups), [groups]);
 
@@ -196,7 +201,7 @@ export function ComponentListPanel({
     selected: selected ?? NOTHING,
     select,
     lock,
-    aliases: project.idAliases,
+    aliases,
     open,
     toggle,
   };
@@ -275,7 +280,7 @@ export function ComponentListPanel({
       </div>
     </div>
   );
-}
+});
 
 const NOTHING: ReadonlySet<string> = new Set();
 
@@ -353,21 +358,58 @@ function ComponentButton({ entry, actions }: { entry: ComponentEntry; actions: R
   );
 }
 
-/** The quantities of a slab in the list, in their order, with the unit of each (#318). */
-const SLAB_QUANTITIES: readonly (readonly [key: string, label: string, unit: string])[] = [
-  ["areaGross", "Fläche brutto", "m²"],
-  ["areaNet", "Fläche netto", "m²"],
-  ["perimeter", "Umfang", "m"],
-  ["edgeArea", "Kantenfläche", "m²"],
-  ["volumeNet", "Volumen netto", "m³"],
-];
+/** A quantity of the list: its key in the core, its label and its unit, `""` for a count. */
+type Quantity = readonly [key: string, label: string, unit: string];
+
+/** What the list shows of the quantities of a kind. */
+interface KindQuantities {
+  /** What the line under the row names, each with its label there; without one of them no line. */
+  readonly line: readonly Quantity[];
+  /** What the line opens, in this order. */
+  readonly all: readonly Quantity[];
+}
+
+/** The quantities in the list by the type of a component (#318, #613). */
+const LISTED_QUANTITIES: Partial<Record<string, KindQuantities>> = {
+  slab: {
+    line: [
+      ["areaNet", "Fläche netto", "m²"],
+      ["volumeNet", "Volumen", "m³"],
+    ],
+    all: [
+      ["areaGross", "Fläche brutto", "m²"],
+      ["areaNet", "Fläche netto", "m²"],
+      ["perimeter", "Umfang", "m"],
+      ["edgeArea", "Kantenfläche", "m²"],
+      ["volumeNet", "Volumen netto", "m³"],
+    ],
+  },
+  stair: {
+    line: [
+      ["riserCount", "Steigungen", ""],
+      ["volume", "Volumen", "m³"],
+    ],
+    all: [
+      ["riserCount", "Steigungen", ""],
+      ["runLength", "Lauflänge", "m"],
+      ["treadArea", "Trittfläche", "m²"],
+      ["landingArea", "Podestfläche", "m²"],
+      ["height", "Höhe", "m"],
+      ["volume", "Volumen", "m³"],
+    ],
+  },
+};
+
+/** `value` with its `unit`, a count without decimals. */
+function withUnit(value: number, unit: string): string {
+  return unit === "" ? String(value) : `${formatQuantity(value)} ${unit}`;
+}
 
 /**
- * The quantities of a component under its row (#318): of a slab its net area and its net
- * volume, as the core derives them (`areaNet`, `volumeNet`), as a button that opens all of
- * them (US 68/69): the areas, the perimeter, the edge area, the net volume and the area and
- * volume of each layer (`layer<n>Area`, `layer<n>Volume`, from the top). Nothing for a
- * component without.
+ * The quantities of a component under its row (#318), as the core derives them: of a slab its
+ * net area and its net volume, of a stair its risers and its volume (#613), as a button that
+ * opens all of them (US 68/69), of a slab also the area and volume of each layer
+ * (`layer<n>Area`, `layer<n>Volume`, from the top). Nothing for a component without.
  */
 function ComponentQuantities({
   entry,
@@ -382,9 +424,13 @@ function ComponentQuantities({
   if (quantities !== undefined && quantities !== null && quantities.roughArea !== undefined) {
     return <OpeningQuantities entry={entry} quantities={quantities} open={open} toggle={toggle} />;
   }
-  const area = quantities?.areaNet;
-  const volume = quantities?.volumeNet;
-  if (quantities === undefined || quantities === null || area === undefined || volume === undefined) {
+  const kind = LISTED_QUANTITIES[entry.objectType];
+  if (
+    kind === undefined ||
+    quantities === undefined ||
+    quantities === null ||
+    kind.line.some(([key]) => quantities[key] === undefined)
+  ) {
     return null;
   }
   const layers: [string, string][] = [];
@@ -397,9 +443,9 @@ function ComponentQuantities({
     ]);
   }
   const lines: [string, string][] = [
-    ...SLAB_QUANTITIES.flatMap(([key, label, unit]): [string, string][] => {
+    ...kind.all.flatMap(([key, label, unit]): [string, string][] => {
       const value = quantities[key];
-      return value === undefined ? [] : [[label, `${formatQuantity(value)} ${unit}`]];
+      return value === undefined ? [] : [[label, withUnit(value, unit)]];
     }),
     ...layers,
   ];
@@ -408,11 +454,15 @@ function ComponentQuantities({
       <button
         type="button"
         className="component-list-quantities"
-        title={`${entry.id}: Fläche netto, Volumen`}
+        title={`${entry.id}: ${kind.line.map(([, label]) => label).join(", ")}`}
         aria-expanded={open}
         onClick={toggle}
       >
-        Fläche netto {formatQuantity(area)} m² · Volumen {formatQuantity(volume)} m³
+        {kind.line
+          .map(([key, label, unit]) =>
+            `${label} ${withUnit(quantities[key] ?? 0, unit)}`,
+          )
+          .join(" · ")}
       </button>
       {open ? (
         <dl className="component-list-quantity-list">
@@ -506,22 +556,26 @@ function formatQuantity(value: number): string {
 }
 
 /**
- * The components of the open project, loaded anew whenever it has a new state: after every
- * change, which can add, delete or rename components.
+ * The components of the open project, loaded anew after every change that can add, delete or
+ * rename components or change what the list says of them; the same list as long as it is equal.
  */
 export function useComponentList(): readonly ComponentEntry[] {
   const loadComponents = useComponentListLoader();
-  const [entries, setEntries] = useState<readonly ComponentEntry[]>([]);
-  useEffect(() => {
-    let current = true;
-    void loadComponents().then((loaded) => {
-      if (current) {
-        setEntries(loaded.status === "ok" ? loaded.data : []);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [loadComponents]);
+  const [entries, setEntries] = useKeptState<readonly ComponentEntry[]>([]);
+  useAnswerEffect(
+    ["components"],
+    () => {
+      let current = true;
+      void loadComponents().then((loaded) => {
+        if (current) {
+          setEntries(loaded.status === "ok" ? loaded.data : []);
+        }
+      });
+      return () => {
+        current = false;
+      };
+    },
+    [loadComponents],
+  );
   return entries;
 }

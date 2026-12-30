@@ -12,7 +12,7 @@ export const DELETE_ACTION: EditActionDescription = {
   name: "Löschen",
   icon: "delete",
   shortcut: null,
-  kinds: ["wall", "slab", "window", "door"],
+  kinds: ["wall", "slab", "window", "door", "stair"],
   withoutTool: true,
   hotspots: [],
   contextMenu: true,

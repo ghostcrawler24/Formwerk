@@ -78,6 +78,7 @@ pub(super) fn plan_point([x, y]: [f64; 2]) -> Value {
     json!([round_length(x) + 0.0, round_length(y) + 0.0])
 }
 
+/// `value` rounded to six decimals, without −0: a sum over no parts is −0.
 pub(super) fn round_quantity(value: f64) -> f64 {
-    (value * 1_000_000.0).round() / 1_000_000.0
+    (value * 1_000_000.0).round() / 1_000_000.0 + 0.0
 }

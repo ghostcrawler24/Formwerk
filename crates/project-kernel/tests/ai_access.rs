@@ -9,8 +9,8 @@
 use project_kernel::{
     AiAccess, AiLock, ChangeOutcome, ChangeSource, ChangeStatus, CornerMove, LockedForAi, NewWall,
     ParameterSetting, ProjectChange, ValidationSeverity, WallEnd, WallEndRef, apply_change,
-    apply_change_from, check_change, derive_opening_parameters, derive_wall_parameters,
-    load_project, objects_locked_for_ai, validate_project,
+    apply_change_from, check_change, derive_opening_parameters, derive_stair_parameters,
+    derive_wall_parameters, load_project, objects_locked_for_ai, validate_project,
 };
 
 #[path = "../../../tests/support/project_fixture.rs"]
@@ -379,4 +379,29 @@ fn ai_access_leaves_the_cache_keys_of_a_component_its_host_and_its_openings_as_t
     let window = change_ai_access(&["window-001"], AiAccess::Locked);
     accept(&fixture, &window, &ChangeSource::User);
     assert_eq!(cache_keys(&fixture), locked, "the window locked");
+}
+
+/// #603: so it is with a stair.
+#[test]
+fn ai_access_leaves_the_cache_key_of_a_stair_as_it_is() {
+    let fixture = ProjectFixture::empty_project();
+    fixture.write(
+        "storeys.json",
+        include_str!("../../../fixtures/valid-stair/storeys.json"),
+    );
+    fixture.write(
+        "objects/stair-001/object.json",
+        include_str!("../../../fixtures/valid-stair/objects/stair-001/object.json"),
+    );
+    let key_after = |access: AiAccess| {
+        let change = change_ai_access(&["stair-001"], access);
+        accept(&fixture, &change, &ChangeSource::User);
+        let stairs = derive_stair_parameters(&load_project(fixture.path()).unwrap());
+        assert_eq!(stairs.len(), 1);
+        stairs[0].metadata().cache_key().to_string()
+    };
+
+    let locked = key_after(AiAccess::Locked);
+
+    assert_eq!(key_after(AiAccess::Free), locked);
 }

@@ -42,6 +42,8 @@ import { revealSides } from "./Reveal";
 import { atPlane } from "./WindowShape";
 import { slabContour, slabLayers, slabParameters, slabSurface } from "./SlabParameters";
 import { slabLayerMeshes, slabsOnLayers } from "./Slabs";
+import { HIDDEN_LINE_TYPE, stairParts, withStairPlans } from "./StairScene";
+import { findStair, stairsOnLayers } from "./Stairs";
 import { wallParameters, wallsOnLayers } from "./WallParameters";
 
 /** The colours of the floor plan drawn with „Umbau“ (#327), by status, as in the kernel. */
@@ -126,7 +128,12 @@ function keyOf(parts: readonly unknown[]): string {
  * scene.
  */
 function withPlanKeys(scene: StoreyScene): StoreyScene {
-  const components = [...scene.walls, ...(scene.slabs ?? []), ...openingsOf(scene)];
+  const components = [
+    ...scene.walls,
+    ...(scene.slabs ?? []),
+    ...openingsOf(scene),
+    ...(scene.stairs ?? []),
+  ];
   const planKeys = components.map(({ entityId }) => {
     const ownOf = <T extends { entityId: string }>(pieces: readonly T[]) =>
       pieces.filter((piece) => piece.entityId === entityId);
@@ -371,6 +378,8 @@ export function withMockPlan(
   const notWalls = new Set([
     ...slabs.map((slab) => slab.entityId),
     ...openings.map((opening) => opening.entityId),
+    // The stairs (#609) come with {@link withStairPlans}.
+    ...(scene.stairs ?? []).map((stair) => stair.entityId),
   ]);
   const outlines = [
     ...scene.meshes
@@ -753,6 +762,7 @@ export function derivedState(
       ...wallsOnLayers(state, which),
       ...slabsOnLayers(state, which),
       ...openingsOnLayers(state, which),
+      ...stairsOnLayers(state, which),
     ]);
   // Hidden by a Layer or by the Umbau-Filter of the session (#326).
   const hidden = new Set([
@@ -762,10 +772,11 @@ export function derivedState(
   const wireframe = onLayers((layer) => layer.values.wireframe === true);
   // Walls on a locked Layer stay, marked, like in the core (#171).
   const locked = onLayers((layer) => layer.values.locked === true);
-  const shown = copy.scenes.map((scene) =>
-    withSurfaces(state, {
+  const shown = copy.scenes.map((scene) => {
+    const parts = stairParts(state, scene.storeyId);
+    return withSurfaces(state, {
       ...scene,
-      meshes: [...scene.meshes, ...windowMeshes(state, withOpenings(scene))]
+      meshes: [...scene.meshes, ...windowMeshes(state, withOpenings(scene)), ...parts.meshes]
         .filter((mesh) => !hidden.has(mesh.entityId))
         .flatMap((mesh) => slabMeshes(state, scene.slabs ?? [], mesh))
         .map((mesh) => withLock({ ...mesh, wireframe: wireframe.has(mesh.entityId) }, locked))
@@ -781,8 +792,16 @@ export function derivedState(
       openings: withOpenings(scene, (opening) => pocketOf(state, opening))
         .openings?.filter((opening) => !hidden.has(opening.entityId))
         .map((opening) => withAiAccess(withLock(opening, locked), state.lockedForAi)),
-    }),
-  );
+      // The stairs (#609), which the state keeps beside its scenes; none where there are none.
+      ...(parts.stairs.length === 0
+        ? {}
+        : {
+            stairs: parts.stairs
+              .filter((stair) => !hidden.has(stair.entityId))
+              .map((stair) => withAiAccess(withLock(stair, locked), state.lockedForAi)),
+          }),
+    });
+  });
   return {
     ...copy,
     // The warnings of the slopes of flat roofs (#314) follow from the slabs and the Project
@@ -797,6 +816,7 @@ export function derivedState(
           (slabId) => slabContour(state, slabId),
         ),
       )
+      .map((scene) => withStairPlans(state, scene))
       .map((scene) =>
         withPlanKeys(withPlanPens(state, planPenSets, withLineTypes(state, state.meshes.named(scene)))),
       ),
@@ -938,12 +958,16 @@ function withPlanPens(
   // one, like the core.
   const byStatus = colorsByRenovationStatus(penSet.values);
   const statusOf = (entityId: string) => {
-    const status = state.parameters.get(entityId)?.renovationStatus;
+    const status = (state.parameters.get(entityId) ?? findStair(state, entityId)?.values)
+      ?.renovationStatus;
     return status === "demolish" || status === "existing" ? status : "new";
   };
-  const entityIds = [...scene.walls, ...(scene.slabs ?? []), ...openingsOf(scene)].map(
-    (component) => component.entityId,
-  );
+  const entityIds = [
+    ...scene.walls,
+    ...(scene.slabs ?? []),
+    ...openingsOf(scene),
+    ...(scene.stairs ?? []),
+  ].map((component) => component.entityId);
   const used = new Set([...scene.outlines, ...scene.lines].map(({ pen }) => pen));
   return {
     ...scene,
@@ -983,6 +1007,14 @@ function withLineTypes(state: MockProjectState, scene: StoreyScene): StoreyScene
   });
   const used = [...new Set(lines.flatMap((line) => line.lineType ?? []))];
   const lineTypes = used.map((id) => {
+    if (id === HIDDEN_LINE_TYPE) {
+      return {
+        id,
+        kind: "dashed" as const,
+        dashes: [{ dash: 1, gap: 0.5 }],
+        scale: "paper" as const,
+      };
+    }
     const values = known.get(id) ?? {};
     const rows = Array.isArray(values.dashes) ? values.dashes : [];
     const cell = (row: ParameterSetting[], key: string) =>

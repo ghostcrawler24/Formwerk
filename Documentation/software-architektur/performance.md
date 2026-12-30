@@ -781,17 +781,11 @@ flowchart TD
     zu laden; sonst bleibt es bei 0× / 0×. Das Schema bestimmen heißt, `HEAD` und den schon
     geladenen Record `branch-codes.json` zu lesen: rund 6 ms bei 2513 Records im Debug-Build,
     unter 1 % der 680 ms, die `working_changes` dort insgesamt braucht.
-  - **Abweichung von Abschnitt 11:** Die Working Changes kommen **nicht** mit dem Zustand. Die UI
-    ruft `workingChanges()` weiter selbst auf; das ändert die Schnittstelle und gehört zu M27.
-  - **Oberfläche:** Zwei Aufrufe je Schritt kamen von zwei Teilen des Panels *Git*, der Liste
-    *Changes* und dem Verlauf mit seiner Markierung. Beide teilen sich jetzt den laufenden
-    Aufruf (`useWorkingChangesLoader` in
-    [WorkingChangesSource.ts](../../app/src/workspace/WorkingChangesSource.ts)); eine fertige
-    Antwort wird nicht aufgehoben, damit keine Liste veraltet.
   - Dass Einträge, Reihenfolge und `commitBlocked` die eines frischen Ladens sind, prüft der
-    Orchestrator der Tests bei **jedem** Aufruf in allen Testprogrammen
-    (`set_after_working_changes`, `assert_fresh_working_changes` in `tests/support`).
-  - Richtwert je Aufruf (Release, generierte Projekte, Median, Rechner unter Last): 1000 Elemente
+    Orchestrator der Tests bei **jedem** Aufruf und seit #629 bei jedem Zustand in allen
+    Testprogrammen (`set_after_working_changes`, `assert_fresh_working_changes` in
+    `tests/support`).
+  - Richtwert je Aufruf (vor #629) (Release, generierte Projekte, Median, Rechner unter Last): 1000 Elemente
     0,9 s → 0,11 s, 2500 Elemente 2,9 s → 0,3 s. Was bleibt, ist fast nur der Gang durch den
     Ordner (0,08–0,16 s bzw. 0,23–0,37 s); alle Dateien zu lesen kostete dort 0,2–0,3 s bzw.
     0,6–0,8 s.
@@ -802,6 +796,36 @@ flowchart TD
     1,7–2,6 s, Dateien schreiben 3,7–4,9 s, Blobs aus Git lesen 1,6–2,3 s, Laden 0,8–1,5 s;
     Umbenennen nur 0,01 s. Dieselben Bytes in **eine** Datei zu schreiben dauert 0,01 s, es liegt
     also am Preis je Datei (Dateisystem und Virenscanner, nicht getrennt gemessen).
+- **Working Changes mit jedem Zustand, gebaut
+  ([#629](https://github.com/ghostcrawler24/Formwerk/issues/629)).** Vorher rief das Panel *Git*
+  nach jedem Schritt `workingChanges()` auf, und das ging jedes Mal den Projektordner durch und
+  verglich alle Entities.
+  - Jeder `ProjectState` trägt `workingChanges`, denselben Typ wie die Antwort des Commands. Der
+    Command bleibt für andere Aufrufer, z. B. die Frage vor einem Pull.
+  - **Verglichen werden nur geänderte Dateien:** `summarize_checked_change` nimmt die Records, die
+    in beiden Ständen nicht dieselben sind (`records_changed_to`: gemeinsame Records erkennt es am
+    Zeiger, sonst am Text), und vergleicht nur deren Entities. Ist eine Datei unter `cad/` anders,
+    zählen alle CAD-Attribute, weil eine doppelte ID dort über Dateien hinweg gilt.
+  - **Nichts wird fortgeschrieben:** Verglichen wird immer der Stand jetzt mit dem des letzten
+    Commits, nicht mit den Working Changes davor. Darum kann nach Rückgängig, Branch-Wechsel, Merge,
+    Pull oder einem Commit neben Formwerk nichts veralten.
+  - Nach einer Änderung, einem Wechsel oder beim Öffnen steht der Stand gerade so auf der Platte;
+    niemand geht den Ordner dafür noch einmal durch. Nur `projectState()` (*Aktualisieren*) sieht im
+    Ordner nach und zeigt so auch Änderungen von Hand.
+  - Das erste gelöschte Bauteil braucht die Prüfung des Commit-Stands. Sie entsteht aus der des
+    offenen Stands (#632), geprüft wird nur, was seit dem Commit anders ist.
+  - **Ohne Git-Repository oder bei einem Git-Fehler** gilt die Änderung trotzdem: Der Zustand trägt
+    statt `workingChanges` den Grund als `workingChangesFailure`, und das Panel zeigt ihn.
+  - **Oberfläche:** Liste, Commit-Knopf und die Markierung im Verlauf lesen aus dem Projekt-Store.
+    Nach einem Model Commit holt der Workspace den Zustand neu (`useStateAfterCommit`). Remote,
+    Branches und Verlauf lädt das Panel nur nach, wenn sich das Repository geändert haben kann.
+  - Zufällige Folgen vergleichen mit der vollen Berechnung: `derived_after_change.rs` im Kernel und
+    `state_working_changes.rs` im Orchestrator (Änderung, Rückgängig, Commit, Branch, Merge, Pull,
+    Handänderung, Commit neben Formwerk).
+  - Gemessen am 30.12.2026 **vor** dem Umbau (Commit `c4e1e019`, Release, 5000 Bauteile, 20
+    Änderungen, neben anderen Läufen): eine Änderung 463 ms im Median (384 bis 664), der Aufruf
+    `workingChanges()` danach noch einmal 254 ms (216 bis 282), der erste 1357 ms. Dieser Aufruf
+    entfällt. Die Messung nach dem Umbau steht noch aus.
 
 ### 3.6 Fang auf Schnittpunkte ohne O(n²) pro Mausbewegung
 
@@ -996,7 +1020,7 @@ flowchart TD
 `useSyncExternalStore`, ohne neue Abhängigkeit. Er hält den ganzen Zustand, nicht nur die Szene:
 Ansichten und Panels lesen aus derselben Quelle und zeigen so nie verschiedene Stände. Grundriss
 und 3D-View lesen ihre Szene selbst; der Rahmen (`Workspace`) rendert nach einer Änderung an
-Bauteilen nicht. Die Panels stellt #628 um.
+Bauteilen nicht.
 
 Weil jeder Zustand neu aus JSON kommt, ersetzt der Store gleich gebliebene Teile durch die Objekte
 von vorher. Schnittflächen, Umrisse und Linien nimmt er dabei nach dem Plan Key. Gemessen am
@@ -1009,6 +1033,44 @@ und zehn Linien; 16,5 MB JSON; Vitest unter Node, Median aus sieben Läufen, neb
 | nichts geändert | 65 ms | 239 ms |
 
 Zum Vergleich: `JSON.parse` desselben Zustands brauchte 191 bis 212 ms.
+
+**Gebaut ([#628](https://github.com/ghostcrawler24/Formwerk/issues/628)): Panels lesen nur, was sie
+zeigen, und fragen nur, was anders sein kann.** Der `BackendGuard` leitet aus den Change Entries ab,
+welche Antworten des Kerns eine Änderung betrifft; ohne diese Angabe (Branch-Wechsel, Pull, Merge,
+„Aktualisieren“) gelten alle. Fragen mehrere Panels dasselbe, geht ein Aufruf hinaus. Regeln in
+[app/README.md](../../app/README.md#projekt-store).
+
+Gezählt am 30.12.2026 im Test (`app/tests/panel-renders.test.tsx`, Mock, alle Panels eingehängt)
+nach dem Verschieben **einer Wand**, die einen Kommentar trägt:
+
+| Frage an den Kern | vorher | nachher | gefragt von |
+|---|---|---|---|
+| `componentList` | 1 | 1 | Bauteile, KI-Chat, Kommentare, Notizblock, 3D-View (geteilt) |
+| `parameterList` | 3 | 0 | KI-Chat, Kommentare, Notizblock |
+| `cadAttributes` | 3 | 0 | Suchen & Auswählen, Ebenen, Oberflächen-Katalog |
+| `commentThreads` | 2 | 0 | Kommentare, Kommentar-Blasen |
+| `notes` | 1 | 0 | Notizblock |
+| `aiOpenSet` | 1 | 0 | KI-Chat (1, solange Vorschläge offen sind) |
+| `remoteOnGithub` | 2 | 0 | Workspace, Kommentare |
+| `branches` | 5 | 0 | Workspace, Panel *Git* mit Verlauf (#629) |
+| `remote`, `history` | 2 | 0 | Panel *Git* (#629) |
+| `workingChanges` | 1 | 0 | Panel *Git*; kommt jetzt mit dem Zustand (#629) |
+| **Summe** | **21** | **1** | |
+| zusätzlich bei ausgewählter Wand | 3 | 1 | Infobox: `objectParameters` |
+| zusätzlich mit Remote auf GitHub: `knownGithubIssues` | 1 | 0 | Issues |
+
+| Panel | gerendert vorher | nachher |
+|---|---|---|
+| Topbar (Rückgängig) | 1 | 1 |
+| Git (zeigt die Wand in den Working Changes) | nicht gezählt | 1 |
+| Kommentar-Blasen (die Blase wandert mit) | 4 | 1 |
+| Bauteile | 3 | 0 |
+| Suchen & Auswählen, Ebenen, Oberflächen-Katalog, Kommentare, Notizblock, KI-Chat, Statusleiste | je 2 | 0 |
+| Prüfung | 1 | 0 |
+
+Eine **gelöschte** Wand rendert jedes Panel, das Bauteile nennt, einmal; die Bauteil-Liste ein
+zweites Mal, weil die Virtualisierung danach andere Zeilen zeigt. Neue `parameterList`-Aufrufe
+bringt nur eine Änderung an Attributen oder Geschossen, deren Namen in den Listen stehen.
 
 **Umgesetzt (#626)** mit `@tanstack/react-virtual` 3.15.5 und dessen `@tanstack/virtual-core` 3.22.3
 (beide MIT, ohne weitere Abhängigkeiten):

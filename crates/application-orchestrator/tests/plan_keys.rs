@@ -13,7 +13,8 @@ use application_orchestrator::{
     CadAttributeEdit, CadAttributeKind, CompareBase, ComponentMesh, ComponentSource, GeometryHint,
     LineKind, NewSlab, NewWall, NewWindow, OpeningAnchor, Orchestrator, OutlinePoint,
     ParameterSetting, ParameterValue, PlanAttributes, PlanPieces, ProjectState, RenovationFilter,
-    SceneLine, StoreyEntry, StoreyScene, WallConnections, WallEnd, WallEndRef, WallSide,
+    SceneLine, StoreyEntry, StoreyScene, WalkingLineEdit, WalkingLineOperation, WallConnections,
+    WallEnd, WallEndRef, WallSide,
 };
 use geometry::GeometryEngine;
 use project_kernel::ProjectSnapshot;
@@ -441,7 +442,7 @@ fn a_wall_follows_the_wall_it_crosses_in_the_body_of_a_third() {
 }
 
 /// The Fixtures that open, with every Component Kind.
-const FIXTURES: [&str; 14] = [
+const FIXTURES: [&str; 15] = [
     "ai-example-projects/kreuzung",
     "ai-example-projects/raum",
     "ai-example-projects/raum-mit-decke",
@@ -453,6 +454,7 @@ const FIXTURES: [&str; 14] = [
     "valid-freeform",
     "valid-generic-object-asset-reference",
     "valid-multilayer-joints",
+    "valid-stair",
     "valid-thickness-rules",
     "valid-two-storeys",
     "valid-wall-hosted-opening",
@@ -848,4 +850,74 @@ fn the_wall_of_the_second_leg_follows_the_slab_the_corner_window_is_measured_fro
         .open_project(folder.path())
         .unwrap();
     assert_eq!(after.scenes, fresh.scenes);
+}
+
+/// A stair (#606) is drawn from its Walking Line, its two Storeys, the pens and the cut plane, so
+/// its key changes with each of them and with nothing else.
+#[test]
+fn the_key_of_a_stair_follows_its_walking_line_and_the_storey_it_leads_to() {
+    let user_data = UserDataFolder::new();
+    let project = support::fixture_project("valid-stair");
+    let mut orchestrator = orchestrator_with(FakeEngine::new(), &user_data);
+    let mut seen = Seen::default();
+    let mut before = keys(&orchestrator.open_project(project.path()).unwrap());
+    let mut follow = |state: &ProjectState, expected: &[&str], at: &str| {
+        let after = keys(state);
+        assert_eq!(changed(&before, &after), ids(expected), "{at}");
+        before = after;
+        for scene in &state.scenes {
+            seen.check(scene, at);
+        }
+        // The pieces kept are those a new session makes.
+        let fresh = orchestrator_with(FakeEngine::new(), &UserDataFolder::new())
+            .open_project(project.path())
+            .unwrap();
+        assert_eq!(state.scenes, fresh.scenes, "{at}");
+    };
+
+    let beside = wall(&mut orchestrator, [0.0, 9.0], [4.0, 9.0]);
+    follow(&beside, &["wall-001"], "a wall beside it");
+
+    let bent = orchestrator
+        .edit_walking_line(&WalkingLineEdit {
+            stair_id: "stair-001".to_string(),
+            operation: WalkingLineOperation::MovePoint {
+                index: 1,
+                to: [5.4, 2.0],
+            },
+        })
+        .unwrap();
+    assert_accepted(&bent);
+    follow(&bent.state, &["stair-001"], "a longer Walking Line");
+
+    let storeys = |upper: f64| {
+        [("storey-ground", 0.0), ("storey-upper", upper)].map(|(id, elevation)| StoreyEntry {
+            id: Some(id.to_string()),
+            name: id.to_string(),
+            elevation,
+            height: upper,
+        })
+    };
+    // More risers, although its own record stays as it is.
+    let raised = orchestrator.change_storeys(&storeys(3.2)).unwrap();
+    assert_accepted(&raised);
+    follow(&raised.state, &["stair-001"], "a higher upper Storey");
+
+    let numbered = set(
+        &mut orchestrator,
+        "stair-001",
+        &[switch("plan.numbers", true)],
+    );
+    follow(&numbered, &["stair-001"], "with the numbers of its steps");
+
+    let thicker = set(
+        &mut orchestrator,
+        "stair-001",
+        &[number("waist.thickness", 0.2)],
+    );
+    follow(
+        &thicker,
+        &[],
+        "a thicker waist, which the plan does not show",
+    );
 }

@@ -200,7 +200,7 @@ pub fn change(random: &mut Random, texts: &mut Texts, original: &Texts, ids: &[S
             let id = random.of(ids).clone();
             let end = *random.of(&["start", "end"]);
             let other = *random.of(&["start", "end", "body"]);
-            let (field, value) = match random.below(13) {
+            let (field, value) = match random.below(17) {
                 0 | 1 => ("/parameters/heightReference", json!("slabTop")),
                 2 => (
                     "/parameters/corner",
@@ -220,6 +220,17 @@ pub fn change(random: &mut Random, texts: &mut Texts, original: &Texts, ids: &[S
                     json!({ "pocketClearance": random.below(5) as f64 / 100.0 }),
                 ),
                 11 => ("/entries/0/visible", json!(random.below(2) == 0)),
+                12 => ("/parameters/tread", json!({ "materialRef": id })),
+                // Of a stair, whose landing and stringers not each one has.
+                13 => ("/parameters/landing", json!({ "materialRef": id })),
+                14 => (
+                    "/parameters/form",
+                    json!(random.of(&["landing", "winder", "spiral"])),
+                ),
+                15 => (
+                    "/parameters/construction",
+                    json!(random.of(&["solid", "stringer"])),
+                ),
                 _ => ("/entries/0/intersectionGroup", json!(random.below(3))),
             };
             let (parent, key) = field.rsplit_once('/').unwrap();

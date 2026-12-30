@@ -82,7 +82,8 @@ pub struct TableGrid {
 /// a CAD Attribute entry, and „Oberflächen“ for the Surface of each side of a wall; of a
 /// window or door (#331) „Lage“, „Höhe“, „Maße“, „Rahmen“, „Teilung“, „Verglasung“,
 /// „Fensterbank“, „Laibung“, „Türblatt“, „Zarge“ and „Aufschlag“, and since M5.1 „Form“ and
-/// „Eckfenster“.
+/// „Eckfenster“; of a stair (#603) „Steigung“, „Konstruktion“, „Stufen“, „Podest“ and
+/// „Handlauf“.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ParameterGroup {
@@ -109,6 +110,11 @@ pub enum ParameterGroup {
     Swing,
     Shape,
     Corner,
+    Rise,
+    Construction,
+    Steps,
+    Landing,
+    Handrail,
 }
 
 /// What a parameter holds: a length in metres, an angle in degrees, a number, a whole
@@ -321,7 +327,8 @@ impl Orchestrator {
     /// Werkzeug-Voreinstellungen of its tool (see [`Orchestrator::tool_presets`]), without its
     /// place and geometry: of a wall its axis, its arc angle and its Storeys with their
     /// offsets stay, of a slab its outline, its Base Storey and the offset from it (#305), of a
-    /// window or door its place in the wall. A field of the presets that does not apply to the
+    /// stair its Walking Line and its Storeys with their offsets (#604), of a window or door its
+    /// place in the wall. A field of the presets that does not apply to the
     /// component as it then is (e.g. the height of a wall with a Top Storey, a thickness beside
     /// an Assembly) is left out, and a reference the project lacks falls back as for a new
     /// component of its kind, with [`ChangeResult::notice`] saying which. Only the fields whose
@@ -584,6 +591,11 @@ pub(crate) fn definition(
             project_kernel::ParameterGroup::Swing => ParameterGroup::Swing,
             project_kernel::ParameterGroup::Shape => ParameterGroup::Shape,
             project_kernel::ParameterGroup::Corner => ParameterGroup::Corner,
+            project_kernel::ParameterGroup::Rise => ParameterGroup::Rise,
+            project_kernel::ParameterGroup::Construction => ParameterGroup::Construction,
+            project_kernel::ParameterGroup::Steps => ParameterGroup::Steps,
+            project_kernel::ParameterGroup::Landing => ParameterGroup::Landing,
+            project_kernel::ParameterGroup::Handrail => ParameterGroup::Handrail,
         },
         kind,
         attribute_kind,

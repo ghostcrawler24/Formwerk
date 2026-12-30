@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
-import type { CadAttributeEdit, ChangeStatus, ProjectState } from "../backend/BackendClient";
+import type { CadAttributeEdit, ChangeStatus } from "../backend/BackendClient";
 import { useBackend } from "../backend/BackendContext";
 import { CommitInput } from "../layout/CommitInput";
 import { useAction, useLayoutContract } from "../layout/contract";
@@ -49,7 +49,7 @@ const SHOW_ALL_LAYERS = "Alle Layer einblenden";
  * „Alle Layer einblenden“ shows every hidden Layer as the Undo Step of that name, greyed out
  * while all are shown. A double click on a Layer opens the Layer editor on it.
  *
- * The Layers come from `cadAttributes`, loaded anew with every new `project`, so the panel
+ * The Layers come from `cadAttributes`, loaded anew whenever they may have changed, so the panel
  * follows every change, Rückgängig and Wiederholen; each answer of the core goes to
  * `handleChange`. While the core works on one change, another click sends nothing.
  *
@@ -63,12 +63,10 @@ const SHOW_ALL_LAYERS = "Alle Layer einblenden";
  * marking of another Layer makes it active, for the session; it goes neither to the backend
  * nor into the history. With the switch off, no Layer is marked.
  */
-export function LayersPanel({
-  project,
+export const LayersPanel = memo(function LayersPanel({
   handleChange,
   activeLayer,
 }: {
-  project: ProjectState;
   handleChange: ChangeHandler;
   /**
    * The marking of the active Layer (#177) while the switch „Neue Bauteile auf die aktive
@@ -86,8 +84,11 @@ export function LayersPanel({
     title: "Ebenen: Layer in Ordnern ein- und ausblenden, sperren, als Drahtmodell",
     run: () => contract.showPanel(LAYERS_PANEL),
   });
-  const attributes = useCadAttributes(project);
-  const layers = panelLayers(attributes.find((list) => list.kind === "layer"));
+  const attributes = useCadAttributes();
+  const layers = useMemo(
+    () => panelLayers(attributes.find((list) => list.kind === "layer")),
+    [attributes],
+  );
   const active: ActiveRow | null =
     activeLayer === null
       ? null
@@ -142,7 +143,7 @@ export function LayersPanel({
       />
     </div>
   );
-}
+});
 
 /**
  * What the rows of the tree get: all Layers, how to send a change and to edit a Layer, and
