@@ -26,7 +26,7 @@ import {
  * „Treppe anlegen“ (#604) like the core: the next stair ID, the Walking Line as sent, its Storeys
  * and the settings of `stair` over the standard values of a new stair. What the presets name and
  * the project lacks falls back, with the core's notice (see `newParameters`); a setting that does
- * not apply is invalid, and the kernel's Validation Errors block it. No scene draws the stair.
+ * not apply is invalid, and the kernel's Validation Errors block it.
  */
 export function createStair(stair: NewStair): MockChange {
   return (state, numbers) => {

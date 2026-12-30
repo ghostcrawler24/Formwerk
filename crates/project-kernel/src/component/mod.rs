@@ -121,13 +121,6 @@ pub trait ComponentModule: Sync {
         CriteriaValues::default()
     }
 
-    /// The Building Materials the component `json` names for its parts, beside its own
-    /// `parameters.materialRef`, so that they count as used (`cad_attribute_usages`), e.g. that
-    /// of the treads of a stair. None by default; windows and doors do not name theirs yet.
-    fn named_part_materials(&self, _json: &Value) -> Vec<String> {
-        Vec::new()
-    }
-
     /// Whether components of the kind can be connected to one another
     /// (`references.connections`, see `connection.rs`): their connections go over to copies
     /// and follow a component taken over from another branch.

@@ -309,7 +309,7 @@ fn fallback(
             let reason = missing("Den Baustoff");
             // That of a part, e.g. „Baustoff Stufe“ of a stair, by its label (#604); of a part the
             // component does not have it counts for nothing.
-            let notice = if definition.label == "Baustoff" {
+            let notice = if definition.key == "materialRef" {
                 format!("{reason}; {subject} hat keinen Baustoff.")
             } else if applies(definition, parameters) {
                 format!("{reason}; {subject} hat keinen „{}“.", definition.label)

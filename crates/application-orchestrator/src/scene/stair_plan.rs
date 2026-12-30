@@ -484,10 +484,8 @@ impl Band {
             risers: Vec::new(),
         };
         for (index, run) in layout.runs().iter().enumerate() {
-            if let (Some(first), Some(last)) = (run.steps().first(), run.steps().last()) {
+            if let Some([lower_right, upper_right, upper_left, lower_left]) = run.outline() {
                 let piece = band.pieces.len();
-                let [lower_right, _, _, lower_left] = *first.outline();
-                let [_, upper_right, upper_left, _] = *last.outline();
                 band.pieces.push(Piece {
                     right: [lower_right, upper_right],
                     left: [lower_left, upper_left],

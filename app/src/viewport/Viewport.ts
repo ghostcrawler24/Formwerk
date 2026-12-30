@@ -192,7 +192,7 @@ export class Viewport {
   /** The slabs of the scene in plan, whose points, edges (#309) and slope arrows (#314) a click can hit. */
   #slabs: readonly ViewportSlab[] = [];
   /** The stairs of the scene in plan, whose Walking Line and edges (#610) a click can hit. */
-  #stairs: readonly HitStair[] = [];
+  #stairs: readonly RememberedStair[] = [];
   readonly #fillMaterial: MeshBasicMaterial;
   readonly #outlineMaterial: LineBasicMaterial;
   readonly #highlightFillMaterial: MeshBasicMaterial;
@@ -452,7 +452,8 @@ export class Viewport {
   #showScene(scene: ViewportScene): void {
     this.#walls = structuredClone(scene.walls ?? []);
     this.#slabs = structuredClone(scene.slabs ?? []);
-    this.#stairs = (scene.stairs ?? []).map(hitStair);
+    const before = new Map(this.#stairs.map((stair) => [stair.entityId, stair]));
+    this.#stairs = (scene.stairs ?? []).map((stair) => hitStair(stair, before.get(stair.entityId)));
     if (scene.outlines !== undefined) {
       this.#plan = structuredClone({
         cutPolygons: scene.cutPolygons ?? [],
@@ -1967,11 +1968,28 @@ export function createRenderer(
   }
 }
 
-/** What a click can hit of `stair` (#610); one without a layout has no edges. */
-function hitStair({ entityId, walkingLine, shape }: ViewportStair): HitStair {
+/** What a click can hit of a stair, with the text of what it was made of. */
+interface RememberedStair extends HitStair {
+  readonly madeOf: string;
+}
+
+/**
+ * What a click can hit of `stair` (#610); one without a layout has no edges. `before`, that of the
+ * scene before, stays where the stair is as it was, for each change of the project brings a new
+ * scene and the layout of a wound stair takes up to half a millisecond.
+ */
+function hitStair(
+  { entityId, walkingLine, shape }: ViewportStair,
+  before: RememberedStair | undefined,
+): RememberedStair {
+  const madeOf = JSON.stringify([walkingLine, shape]);
+  if (before?.madeOf === madeOf) {
+    return before;
+  }
   const layout = stairLayout({ ...shape, walkingLine });
   return {
     entityId,
+    madeOf,
     walkingLine: structuredClone(walkingLine),
     edges: layout instanceof StairLayoutError ? [] : stairEdges(layout),
     bends: shape.form !== "spiral",

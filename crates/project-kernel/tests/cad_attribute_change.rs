@@ -7,6 +7,7 @@ use project_kernel::{
     ParameterValue, ProjectChange, ProjectKernelError, apply_change, cad_attribute_parameter_list,
     cad_attribute_record_path, cad_attribute_usages, cad_attribute_values, load_project,
 };
+use serde_json::{Value, json};
 
 #[path = "../../../tests/support/project_fixture.rs"]
 mod project_fixture;
@@ -305,6 +306,58 @@ fn usages_count_the_components_and_entries_that_reference_an_entry() {
 
     assert_eq!(usages.get("layer-001"), Some(&1));
     assert_eq!(usages.get("layer-002"), None);
+}
+
+/// The Building Materials of the parts of windows, doors and their types (#611): each record and
+/// each entry counts once, however many parts name the material.
+#[test]
+fn a_building_material_of_a_part_of_a_window_door_or_type_counts_as_used() {
+    let fixture = ProjectFixture::new();
+    let entries =
+        |entries: Value| json!({ "recordSchemaVersion": 1, "entries": entries }).to_string();
+    let material = |id: &str| json!({ "id": id, "name": id });
+    fixture.write(
+        "cad/building-materials.json",
+        entries(json!([
+            material("material-001"),
+            material("material-002"),
+            material("material-003")
+        ])),
+    );
+    fixture.write(
+        "cad/window-types.json",
+        entries(json!([{
+            "id": "window-type-001",
+            "name": "Holz",
+            "values": { "frame": { "materialRef": "material-001" } }
+        }])),
+    );
+    let opening = |id: &str, kind: &str, parameters: Value| {
+        fixture.write(
+            &format!("objects/{id}/object.json"),
+            json!({ "id": id, "recordSchemaVersion": 1, "type": kind, "parameters": parameters })
+                .to_string(),
+        );
+    };
+    opening(
+        "window-001",
+        "window",
+        json!({
+            "frame": { "materialRef": "material-001" },
+            "glazing": { "materialRef": "material-001" }
+        }),
+    );
+    opening(
+        "door-001",
+        "door",
+        json!({ "leaf": { "materialRef": "material-002" } }),
+    );
+
+    let usages = cad_attribute_usages(&load_project(fixture.path()).unwrap());
+
+    assert_eq!(usages.get("material-001"), Some(&2), "window and type");
+    assert_eq!(usages.get("material-002"), Some(&1), "door");
+    assert_eq!(usages.get("material-003"), None);
 }
 
 /// Where a parameter stands in the entry (#511): the values of a type below `values`.

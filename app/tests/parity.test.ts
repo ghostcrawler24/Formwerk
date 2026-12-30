@@ -261,6 +261,14 @@ const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
       "(project-kernel/tests/stair_module.rs).",
   },
   {
+    name: "Decke und Treppe, die beide Seiten eines Merge ändern",
+    why:
+      "Der Kern merged jeden Record Feld für Feld (three_way.rs); der Mock tut das für Wände, " +
+      "Öffnungen, Geschosse und CAD-Attribute, eine Decke und eine Treppe vergleicht er als " +
+      "Ganzes und nimmt sie von einer Seite (Merge.ts). Kein Golden spielt einen solchen " +
+      "Merge; den Merge je Feld prüft Seam A (project-kernel/tests/merge.rs).",
+  },
+  {
     name: "Umschlag-Streifen im Grundriss",
     why:
       "Der Kern zeigt den Streifen einer umgeschlagenen Schicht in der Laibung der anderen " +

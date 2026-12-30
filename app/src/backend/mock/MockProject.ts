@@ -104,7 +104,7 @@ export type MockFolder =
        * doors and names; left out, the walls of its scenes.
        */
       components?: MockListedComponent[];
-      /** The stairs of the project (#604), which its scenes here leave out; left out, none. */
+      /** The stairs of the project (#604), which its scenes draw from here (#609); left out, none. */
       stairs?: readonly MockStair[];
       /**
        * The history of the project (#362), the newest commit first, each with the names of the

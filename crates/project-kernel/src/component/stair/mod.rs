@@ -162,13 +162,6 @@ impl ComponentModule for Stair {
         }
     }
 
-    fn named_part_materials(&self, json: &Value) -> Vec<String> {
-        fields::named_materials(json)
-            .into_iter()
-            .map(|(_, material)| material)
-            .collect()
-    }
-
     /// The Walking Line keeps its order from the Antritt to the Austritt, so what is on its left
     /// is on its right afterwards: the side of the Walking Line, the stringer and the handrail,
     /// and the way a spiral stair turns, also one that does not say it and so turns to the left.
@@ -248,21 +241,19 @@ impl ComponentModule for Stair {
         };
         let nosing = fields::length_of("tread.nosing", json);
         let wound = layout.flight().into_iter().flat_map(|flight| {
-            let nose = flight.noses(nosing).first().copied();
+            let [right, left] = flight.first_nose(nosing);
             flight.steps().iter().enumerate().map(move |(index, step)| {
-                let outline = step.outline().to_vec();
-                match nose {
+                let outline = step.outline().iter().copied();
+                if index == 0 && nosing > 0.0 {
                     // The nose before the lower edge, from the left to the right.
-                    Some([right, left]) if index == 0 && nosing > 0.0 => {
-                        outline.into_iter().chain([left, right]).collect()
-                    }
-                    _ => outline,
+                    outline.chain([left, right]).collect()
+                } else {
+                    outline.collect()
                 }
             })
         });
         let runs = layout.runs().iter().filter_map(|run| {
-            let [right, _, _, left] = *run.steps().first()?.outline();
-            let [_, right_end, left_end, _] = *run.steps().last()?.outline();
+            let [right, right_end, left_end, left] = run.outline()?;
             let back = scale(run.direction(), nosing);
             Some(vec![sub(right, back), right_end, left_end, sub(left, back)])
         });

@@ -425,6 +425,14 @@ impl StairRun {
     pub fn steps(&self) -> &[StairStep] {
         &self.steps
     }
+
+    /// Its outline in plan without the nosing, counterclockwise from the right end of its first
+    /// riser; `None` for a run of one riser, which has no steps.
+    pub fn outline(&self) -> Option<[Point; 4]> {
+        let [right, _, _, left] = *self.steps.first()?.outline();
+        let [_, far_right, far_left, _] = *self.steps.last()?.outline();
+        Some([right, far_right, far_left, left])
+    }
 }
 
 impl StairStep {

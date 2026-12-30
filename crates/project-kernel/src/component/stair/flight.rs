@@ -272,19 +272,11 @@ impl StairFlight {
             .sum()
     }
 
-    /// The front edge of the nosing of its first step and of every other one, `nosing` before
-    /// their risers: the right and the left end.
-    pub(super) fn noses(&self, nosing: f64) -> Vec<[Point; 2]> {
+    /// The front edge of the nosing of its first step, `nosing` before its riser: the right and
+    /// the left end.
+    pub(super) fn first_nose(&self, nosing: f64) -> [Point; 2] {
         let [left, right] = self.edge_distances;
-        let sides = [self.edge(-right), self.edge(left)];
-        (0..self.steps.len())
-            .map(|step| {
-                [0, 1].map(|side| {
-                    let side: &FlightEdge = &sides[side];
-                    side.point(side.before(step, nosing))
-                })
-            })
-            .collect()
+        [self.edge(-right), self.edge(left)].map(|side| side.point(side.before(0, nosing)))
     }
 }
 

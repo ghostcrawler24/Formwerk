@@ -23,8 +23,9 @@ import {
   type MockChange,
   type MockProjectState,
 } from "./MockProject";
-import { handrailErrors, stringerSides, turnErrors } from "./StairHandrail";
+import { handrailErrors } from "./StairHandrail";
 import {
+  sidesOf,
   stairApplies,
   stairMaterials,
   stairValueErrors,
@@ -354,7 +355,7 @@ export function stairErrors(
       } else if (layout !== null) {
         own.push(
           ...stepErrors(layout, values),
-          ...handrailErrors(layout, values),
+          ...handrailErrors(layout, values, stringerSides(layout, values)),
           ...turnErrors(layout, values),
         );
       }
@@ -367,6 +368,18 @@ export function stairErrors(
         }),
       );
     });
+}
+
+/**
+ * Whether a stair with `layout` and `values` has a stringer on its left and on its right where
+ * its values say so: never at the column of a spiral stair.
+ */
+function stringerSides(
+  { flight }: StairLayout,
+  values: MockStairValues,
+): readonly [boolean, boolean] {
+  const sides = sidesOf(values["stringer.side"]);
+  return flight?.withStringer(sides) ?? sides;
 }
 
 /**
@@ -391,6 +404,37 @@ function stepErrors(layout: StairLayout, values: MockStairValues): string[] {
       ? [`parameters.stringer.thickness must be less than the ${room} of ${stringerLimit} m`]
       : []),
   ];
+}
+
+/**
+ * Why a spiral stair with `values` would run into itself where one turn lies above the one before;
+ * nothing for any other stair and for less than a turn.
+ */
+function turnErrors(layout: StairLayout, values: MockStairValues): string[] {
+  const round = layout.flight?.round ?? null;
+  if (round === null) {
+    return [];
+  }
+  const length = (key: string) => Number(values[key] ?? 0);
+  const { riserHeight: riser, going, riserCount } = layout;
+  const step = going / round.radius;
+  // The nosing and the handrail begin up to half a step before the first riser.
+  if (step * (riserCount - 1 + 0.5) <= 2 * Math.PI) {
+    return [];
+  }
+  const slant = Math.hypot(riser / going, 1);
+  const stringer = values.construction === "stringer" ? length("stringer.height") * slant : null;
+  const below = stringer ?? length("tread.thickness") + length("waist.thickness") * slant;
+  const rail = values["handrail.enabled"] === true ? length("handrail.height") : 0;
+  const above = Math.max(stringer ?? 0, rail);
+  // Its lines lie at most a riser off the front edges of the steps, on either side.
+  const needed = Math.ceil((above + below + 2 * riser) * 1000) / 1000;
+  const height = Math.round(((riser * 2 * Math.PI) / step) * 1000) / 1000;
+  return height < needed - PLANE_TOLERANCE
+    ? [
+        `parameters.spiral.angle leaves ${height} m of height for a full turn, but the stair itself takes up ${needed} m: turn it by less or make it higher`,
+      ]
+    : [];
 }
 
 /**

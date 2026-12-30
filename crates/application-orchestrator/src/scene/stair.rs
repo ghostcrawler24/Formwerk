@@ -116,11 +116,10 @@ impl ComponentSource for StairSource {
         } else {
             OutlineKind::View
         };
-        let runs = layout.runs().iter().filter_map(|run| {
-            let [right, _, _, left] = *run.steps().first()?.outline();
-            let [_, far_right, far_left, _] = *run.steps().last()?.outline();
-            Some(vec![right, far_right, far_left, left])
-        });
+        let runs = layout
+            .runs()
+            .iter()
+            .filter_map(|run| run.outline().map(Vec::from));
         let landings = layout
             .landings()
             .iter()

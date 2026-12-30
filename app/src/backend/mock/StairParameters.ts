@@ -22,6 +22,11 @@ import {
 /** The parameter values of a stair in the mock, by key of {@link MOCK_STAIR_PARAMETERS}. */
 export type MockStairValues = Readonly<Record<string, ParameterValue | null>>;
 
+/** The sides, left and right seen upwards, the value `side` of a handrail or stringer names. */
+export function sidesOf(side: unknown): readonly [boolean, boolean] {
+  return [side !== "right", side !== "left"];
+}
+
 /** A parameter of the stair without what the arguments leave out. */
 function parameter(
   key: string,
